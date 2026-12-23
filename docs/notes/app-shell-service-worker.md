@@ -80,6 +80,7 @@ What shaped it:
 
 - **It takes over at once.** Every other rule on this page keeps a new worker waiting for the sake of open pages; here the open pages are what runs the script.
 - **It deletes storage on every request, not only at the takeover.** A page can write as it unloads. It stops once a successor is installing, which would otherwise lose what it has just stored.
+- **It opens each page at the address it was first loaded at, without the fragment.** That address is the one the browser gives a worker, and it does not follow in-app navigation. With the fragment kept, a page opened from an invitation link, whose fragment the app then removes, was not loaded again and its script went on. The accept page keeps its own copy of the invitation for a reload; a page that had moved on from it does not.
 - **It fetches build files past the HTTP cache.** They are served with a one-year lifetime, so a harmful deploy's copy would otherwise answer for a URL the fixed build still uses.
 - **The normal worker returns under a new storage name.** Its install keeps an entry it finds already stored, so a copy left under the old name would be served.
 
@@ -89,12 +90,14 @@ Measured in Chromium, headless, against the built app, on 2026-12-23. The cases 
 | ---------- | ------------- |
 | Copies itself into every store on a timer and as the page unloads, in two tabs | Ended in both; storage empty; each page reloaded once (tested) |
 | Blocks its page for 1.5 s while unloading, then writes (tested), or blocks it 0.9 s of every second | Ended; the second took 22 s |
+| Is in a page opened from an invitation link, or moved by in-app navigation since it was loaded | Ended; the page is back at its first address, without a fragment (tested) |
 | Calls `window.stop()` every millisecond and cancels navigation events | Ended |
 | Is in the back/forward cache at the takeover | Ended; going back loaded a clean page |
 | Registers a planted file as a worker | Refused: the browser fetches a worker's script from the server (tested) |
 | Registers `/serviceWorker.js` again with a query | Ended |
 | Registers `/serviceWorker.js` for a narrower scope, with a page open in it | Survives in that page, which the emergency worker for the wider scope cannot reload, until the page is closed (tested) |
 | Asks to stay at the leave-page prompt, and the user does | Survives in that page until it is closed (tested) |
+| Runs a script file the server has in an `about:blank` or `blob:` window it opened | Survives in that window until it is closed; `clients.matchAll` does not list the window, uncontrolled clients included (tested) |
 | Keeps the old worker busy with route warms | Held the takeover back 305 s, then ended |
 | Runs in a shared worker, plain | Ended with the page |
 | Runs in a shared worker with an extended lifetime | Went on writing to storage for 296 s after the pages reloaded, then ended |

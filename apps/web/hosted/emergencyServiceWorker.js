@@ -4,10 +4,11 @@
  * a harmful script in the browser's stored files. When and how to deploy it:
  * docs/INCIDENT_RESPONSE.md, "Clear stored files from users' browsers".
  *
- * It takes over at once, deletes every cache of the origin, and reloads each
- * open page. It answers no request from storage, and leaves IndexedDB and the
- * rest of the browser's storage alone. It cannot stop script already running
- * in a page that does not reload; what survives it is measured in
+ * It takes over at once, deletes every cache of the origin, and loads each open
+ * page again at the address it was first loaded at. It answers no request from
+ * storage, and leaves IndexedDB and the rest of the browser's storage alone. It
+ * cannot stop script already running in a page it cannot load again; what
+ * survives it is measured in
  * `apps/web/test/integration/emergencyServiceWorker.test.ts`.
  */
 
@@ -43,7 +44,13 @@ async function takeOver() {
   await self.clients.claim();
   const pages = await self.clients.matchAll({ type: "window" });
   // Not awaited: a page's reload is itself held until this activation ends.
-  for (const page of pages) page.navigate(page.url).catch(() => undefined);
+  for (const page of pages) {
+    // An address with a fragment can be answered inside the document already
+    // open, which would leave its script running.
+    const address = new URL(page.url);
+    address.hash = "";
+    page.navigate(address.href).catch(() => undefined);
+  }
 }
 
 /** Never rejects, so a browser that refuses storage still gets the takeover. */

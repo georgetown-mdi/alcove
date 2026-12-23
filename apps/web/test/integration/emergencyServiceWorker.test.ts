@@ -310,6 +310,28 @@ describe.skipIf(!hasHostedBuild)("the emergency service worker", () => {
     expect(await harmfulRuns(returned)).toBe(runsBefore + 1);
   }, 120_000);
 
+  test("ends the script in a page whose address changed since it was loaded", async () => {
+    await openWithHarmfulScript();
+    const accepting = await open("/accept#a-link");
+    await expect
+      .poll(() => accepting.evaluate(() => location.href))
+      .toBe(`${host.origin}/accept`);
+    const moved = await open();
+    await moved.locator('a[href="/verify"]').first().click();
+    await moved.waitForURL("**/verify");
+    for (const page of [accepting, moved])
+      expect((await stateOf(page))?.harmful).toBe(true);
+    await moved.waitForTimeout(SETTLED_MS);
+
+    files.set(WORKER_PATH, emergencyServiceWorkerSource());
+    await open("/quick");
+
+    await expectClean(accepting);
+    await expectClean(moved);
+    expect(new URL(accepting.url()).pathname).toBe("/accept");
+    expect(new URL(moved.url()).pathname).toBe("/");
+  }, 120_000);
+
   test("ends the script in a page that is slow to close", async () => {
     const tab = await openWithHarmfulScript(
       "/",
@@ -442,5 +464,46 @@ describe.skipIf(!hasHostedBuild)("the emergency service worker", () => {
       },
       120_000,
     );
+
+    test("a blank or blob window the script opened goes on writing storage, until it is closed", async () => {
+      const script = "/window.js";
+      files.set(
+        script,
+        `setInterval(async () => {
+          await (await caches.open("from " + location.protocol)).put("${host.origin}/", new Response(""));
+        }, 50);`,
+      );
+      const opener = await openWithHarmfulScript(
+        "/",
+        `addEventListener("click", () => {
+          const source = location.origin + "${script}";
+          open(URL.createObjectURL(new Blob(['<script src="' + source + '"></' + "script>"], { type: "text/html" })));
+          const blank = open("").document;
+          blank.body.append(Object.assign(blank.createElement("script"), { src: source }));
+        }, { once: true, capture: true });`,
+      );
+      await opener.mouse.click(5, 5);
+      const written = ["from about:", "from blob:"];
+      const cacheNames = async () => (await stateOf(opener))?.caches.sort();
+      await expect
+        .poll(cacheNames, { timeout: TAKEOVER_MS })
+        .toEqual(expect.arrayContaining(written));
+
+      files.set(WORKER_PATH, emergencyServiceWorkerSource());
+      const launched = await open();
+      for (const page of [launched, opener])
+        await expect
+          .poll(async () => (await stateOf(page))?.harmful, {
+            timeout: TAKEOVER_MS,
+          })
+          .toBe(false);
+      await opener.waitForTimeout(SETTLED_MS);
+      expect(await cacheNames()).toEqual(written);
+
+      for (const page of context.pages())
+        if (!page.url().startsWith("http")) await page.close();
+      await opener.reload();
+      await expectClean(opener);
+    }, 120_000);
   });
 });

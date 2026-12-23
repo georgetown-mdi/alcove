@@ -3,16 +3,14 @@ import { readFileSync } from "node:fs";
 
 import type { Plugin } from "vite";
 
-/** Which service worker a hosted build can write at `/serviceWorker.js`. */
-export type DeployedServiceWorker = "normal" | "emergency";
-
 /**
- * The service worker the hosted build writes at `/serviceWorker.js`: `"normal"`
- * for `public/serviceWorker.js`, `"emergency"` for `emergencyServiceWorker.js`
- * beside this file. When to change it, and what else to change on the way back:
+ * The files at the site's root that the hosted build writes as the emergency
+ * worker (`emergencyServiceWorker.js` beside this file). Empty in a normal
+ * build; `["serviceWorker.js"]` puts it in place of `public/serviceWorker.js`.
+ * When to change it, and what else to change on the way back:
  * docs/INCIDENT_RESPONSE.md, "Clear stored files from users' browsers".
  */
-export const DEPLOYED_SERVICE_WORKER: DeployedServiceWorker = "normal";
+export const EMERGENCY_WORKER_FILES: ReadonlyArray<string> = [];
 
 /** The emergency worker's source. */
 export function emergencyServiceWorkerSource(): string {
@@ -22,21 +20,19 @@ export function emergencyServiceWorkerSource(): string {
   );
 }
 
-/** Writes the emergency worker over the normal one in the hosted build's
- * output when `deployed` names it, and adds nothing otherwise. */
-export function deployedServiceWorkerFile(
-  deployed: DeployedServiceWorker,
-): Plugin {
+/** Writes the emergency worker as each of `fileNames` in the hosted build's
+ * output, over a file of that name from `public/`. */
+export function emergencyWorkerFiles(fileNames: ReadonlyArray<string>): Plugin {
   return {
-    name: "alcove-deployed-service-worker",
+    name: "alcove-emergency-worker-files",
     apply: "build",
     generateBundle() {
-      if (deployed !== "emergency") return;
-      this.emitFile({
-        type: "asset",
-        fileName: "serviceWorker.js",
-        source: emergencyServiceWorkerSource(),
-      });
+      for (const fileName of fileNames)
+        this.emitFile({
+          type: "asset",
+          fileName,
+          source: emergencyServiceWorkerSource(),
+        });
     },
   };
 }

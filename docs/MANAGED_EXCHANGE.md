@@ -341,9 +341,10 @@ traffic passes through it, and no exchange work happens in it.
   [MANAGED_EXCHANGE_SCHEDULE.md](spec/MANAGED_EXCHANGE_SCHEDULE.md#applying-a-waiting-app-version-between-windows).
 - After a build that may have run a harmful script, the project can deploy a
   service worker that does not wait: it clears the app's cached code and
-  reloads every open page once, which interrupts a running exchange. Your
-  saved exchanges stay. The app then does not open offline until the normal
-  one is back.
+  reloads every open page once, which interrupts a running exchange. Each page
+  opens where it was first loaded, so you may have to find your place or open
+  an invitation link again. Your saved exchanges stay. The app then does not
+  open offline until the normal one is back.
 - While a new version waits, the update notice says what is holding it back
   (a running exchange, an open invitation or file, results on screen, or an
   unsaved change) and how to clear each. You do not have to answer it: the

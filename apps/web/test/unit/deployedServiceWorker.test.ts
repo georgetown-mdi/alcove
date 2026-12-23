@@ -12,9 +12,9 @@ import { afterEach, describe, expect, test } from "vitest";
 import { build } from "vite";
 
 import {
-  DEPLOYED_SERVICE_WORKER,
-  deployedServiceWorkerFile,
+  EMERGENCY_WORKER_FILES,
   emergencyServiceWorkerSource,
+  emergencyWorkerFiles,
 } from "../../hosted/deployedServiceWorker";
 import {
   serviceWorkerPath,
@@ -24,23 +24,36 @@ import { hostedOutput } from "../integration/prodServer";
 
 import { hostedBuildAvailable } from "./hostedBuildGate";
 
-import type { DeployedServiceWorker } from "../../hosted/deployedServiceWorker";
+/** What a site built with `fileNames` serves at its root, by file name. */
+const expectedWorkers = (fileNames: ReadonlyArray<string>) => ({
+  "serviceWorker.js": serviceWorkerSource(),
+  ...Object.fromEntries(
+    fileNames.map((name) => [name, emergencyServiceWorkerSource()]),
+  ),
+});
 
-const sources: Record<DeployedServiceWorker, () => string> = {
-  normal: serviceWorkerSource,
-  emergency: emergencyServiceWorkerSource,
-};
+/** The script files at the root of the site in `directory`, by file name. */
+const rootScripts = (directory: string) =>
+  Object.fromEntries(
+    readdirSync(directory)
+      .filter((name) => name.endsWith(".js"))
+      .map((name) => [name, readFileSync(join(directory, name), "utf8")]),
+  );
 
-describe("the service worker a hosted build writes", () => {
+describe("the service workers a hosted build writes", () => {
   let root: string | undefined;
   afterEach(() => {
     if (root !== undefined) rmSync(root, { recursive: true });
     root = undefined;
   });
 
-  test.each(["normal", "emergency"] as const)(
-    "is the %s one alone when the switch names it",
-    async (deployed) => {
+  test.each([
+    { fileNames: [] },
+    { fileNames: ["serviceWorker.js"] },
+    { fileNames: ["serviceWorker.js", "other.js"] },
+  ])(
+    "are the emergency one under $fileNames, and the normal one otherwise",
+    async ({ fileNames }) => {
       root = mkdtempSync(join(tmpdir(), "deployed-service-worker-"));
       cpSync(serviceWorkerPath, join(root, "public/serviceWorker.js"));
       await build({
@@ -48,7 +61,7 @@ describe("the service worker a hosted build writes", () => {
         configFile: false,
         logLevel: "silent",
         plugins: [
-          deployedServiceWorkerFile(deployed),
+          emergencyWorkerFiles(fileNames),
           {
             name: "empty-entry",
             resolveId: (id) => (id === "virtual:entry" ? id : null),
@@ -58,22 +71,18 @@ describe("the service worker a hosted build writes", () => {
         build: { rollupOptions: { input: "virtual:entry" } },
       });
 
-      const output = join(root, "dist");
-      expect(readFileSync(join(output, "serviceWorker.js"), "utf8")).toBe(
-        sources[deployed](),
+      expect(rootScripts(join(root, "dist"))).toEqual(
+        expectedWorkers(fileNames),
       );
-      expect(
-        readdirSync(output).filter((name) => /service.?worker/i.test(name)),
-      ).toEqual(["serviceWorker.js"]);
     },
   );
 });
 
 test.skipIf(!hostedBuildAvailable())(
-  "the built site serves the service worker the switch names",
+  "the built site serves the service workers the list names",
   () => {
-    expect(readFileSync(join(hostedOutput, "serviceWorker.js"), "utf8")).toBe(
-      sources[DEPLOYED_SERVICE_WORKER](),
+    expect(rootScripts(hostedOutput)).toEqual(
+      expectedWorkers(EMERGENCY_WORKER_FILES),
     );
   },
 );

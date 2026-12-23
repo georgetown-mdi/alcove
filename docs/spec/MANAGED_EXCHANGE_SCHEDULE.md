@@ -408,7 +408,15 @@ The hosted app is deployed continuously, and a new deployment's service worker
 waits behind a running page rather than taking it over (see
 [MANAGED_EXCHANGE.md](../MANAGED_EXCHANGE.md#how-a-new-version-reaches-an-installed-app)).
 An installed app left open to run its schedule may see no navigation for
-weeks, so the runner applies a waiting version itself:
+weeks, so the runner applies a waiting version itself.
+
+The rules below are for the app's normal service worker. The emergency one,
+which the project deploys only after a build that may have run a harmful
+script, does not wait to be applied: once installed it takes over every window
+and loads each page again, during a run too
+([INCIDENT_RESPONSE.md](../INCIDENT_RESPONSE.md#clear-stored-files-from-users-browsers)).
+None of the holds below applies to it. Where a page has its leave-page prompt
+armed, the browser may ask the user before that page loads again.
 
 - **When.** Just before the first attempt at a due window, never between
   two attempts at one, so a window that has made an attempt runs its retries
@@ -446,7 +454,11 @@ weeks, so the runner applies a waiting version itself:
   window, past every hold below. It is harmless with the worker as it is: the
   takeover claims each open window, which keeps running the code it loaded,
   and `CACHE_VERSION` is the same across deployments, so the takeover purges
-  no cache from under that code. Only the reload is held back, and it waits
+  no cache from under that code, except at the return from the emergency
+  service worker, which changes `CACHE_VERSION`. In a browser that never ran
+  the emergency one, that takeover deletes the files the earlier build stored,
+  and a window still running that build may fail to load code it has not
+  loaded yet until it is reloaded. Only the reload is held back, and it waits
   for a later window's first attempt.
 - **What a page warms.** A page that finds a worker waiting when it loads
   does not ask the outgoing worker to warm the routes, since the new worker
