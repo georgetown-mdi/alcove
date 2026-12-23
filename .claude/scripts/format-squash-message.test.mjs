@@ -236,7 +236,6 @@ describe("format-squash-message refusals", () => {
   it.each([
     ["a word with a colon inside it", "check:changed skips a check."],
     ["a first word ending in a colon", "Fix: skip a check."],
-    ["a word ending in a colon that is no scheme", "(Note): skip a check."],
     ["a code span the normalizer unwraps", "`check:changed` skips a check."],
     ["a list item the normalizer unwraps", "- check:changed skips a check."],
     ["an indented first line", "  check:changed --base main"],
@@ -250,6 +249,8 @@ describe("format-squash-message refusals", () => {
     "Skip a check when check:changed cannot reach it.",
     "scripts/run-checks.mjs:42 names the exception.",
     "A colon later: this one passes.",
+    "apps/web: skip a check.",
+    "(Note): skip a check.",
     "The points:\n- one\n- two",
   ])("passes an ordinary body: %j", (body) => {
     expect(refusedFor(body)).toEqual([]);

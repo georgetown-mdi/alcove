@@ -423,8 +423,8 @@ The release's push and a push by hand use different credentials.
 - **A push by hand.** No token is held for it. The hand build above logs in with a personal access token created for that push, when one is needed:
   - **Provider:** GitHub, a classic personal access token, created on the `vdorie` account.
   - **Scope:** `write:packages`.
-  - **Expiry:** chosen when the token is created; delete the token once the push is done.
-  - **Storage:** `docker login ghcr.io` stores it with Docker Desktop's credential helper in the macOS Keychain until `docker logout ghcr.io`, which you run once the push is done.
+  - **Expiry:** chosen when the token is created.
+  - **Storage:** `docker login ghcr.io` stores it with Docker Desktop's credential helper in the macOS Keychain until `docker logout ghcr.io`.
 
 #### The Docker Hub copy
 

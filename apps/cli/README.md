@@ -62,9 +62,12 @@ docker buildx build --builder multiarch-builder \
   --platform linux/amd64,linux/arm64 \
   -t ghcr.io/georgetown-mdi/alcove:latest \
   --push .
+docker logout ghcr.io
 
 docker buildx stop multiarch-builder
 ```
+
+Then delete the token on GitHub.
 
 ## To build for testing
 

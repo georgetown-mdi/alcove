@@ -213,7 +213,7 @@ The split is whether the fix keeps the words.
 Rewrapping a paragraph, dropping a markdown marker and turning a list item into a paragraph leave the text saying what it said, so they happen silently.
 A fix that would not keep them is refused: reflowing an over-wide line inside an indented block destroys the shape it was indented for.
 Leaving an indented block verbatim and refusing an over-wide line inside it keeps the wrap guarantee total.
-A first word that is a URL scheme with its colon, or that ends in a colon, is refused for the same reason: removing the colon changes the words.
+A first word that starts like a URL scheme, as `check:changed` and `note:` do, is refused for the same reason: removing the colon changes the words.
 A body starting `check:changed` reached `staging` percent-encoded; that the browser copied it as a link is likely, not proven.
 A block holding a list marker at column 0 is a list rather than indented text, whatever its items are indented by.
 

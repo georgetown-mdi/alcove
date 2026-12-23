@@ -23,9 +23,9 @@ export const BODY_WRAP_COLUMNS = 70;
 /** The most words a body may hold: an arbitrary working value. */
 export const BODY_MAX_WORDS = 100;
 
-// A first word a browser can take for a link: a URL scheme and its colon, as
-// in `check:changed`, or any first word ending in a colon.
-const LINK_START = /^(?:[A-Za-z][A-Za-z0-9+.-]*:|\S*:(?!\S))/;
+// A first word a browser can take for a link: it starts like a URL scheme,
+// as in `check:changed`.
+const LINK_START = /^[A-Za-z][A-Za-z0-9+.-]*:/;
 
 /** A fenced-code delimiter, whose line is dropped whole. */
 const CODE_FENCE = /^\s*(?:```|~~~)/;
@@ -239,8 +239,9 @@ export function refusals(draft) {
   if (linkStart !== null) {
     found.push(
       `The body starts with "${quoted(linkStart)}". Pasted into GitHub, a ` +
-        "body starting with a word and a colon can be taken for a link and " +
-        "arrive percent-encoded. Start it with a word that has no colon.",
+        "body whose first word starts like a URL scheme (letters, then a " +
+        "colon) can be taken for a link and arrive percent-encoded. Start it " +
+        "with a different word.",
     );
   }
   const words = wordCountOf(draft);
