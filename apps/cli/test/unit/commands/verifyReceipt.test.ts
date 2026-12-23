@@ -117,9 +117,8 @@ const tmp = () => {
   return dir;
 };
 afterEach(() => {
-  for (const dir of tempDirectories)
+  for (const dir of tempDirectories.splice(0))
     rmSync(dir, { recursive: true, force: true });
-  expect(tempDirectories.splice(0).filter(fs.existsSync)).toEqual([]);
 });
 
 /** Rewrite the identity file at `identityPath` as one in a format older than

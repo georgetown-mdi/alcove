@@ -424,6 +424,7 @@ async function traceToLogFile(probe: () => Promise<unknown>): Promise<{
       return true;
     });
   let failure: unknown;
+  let logged: string[];
   try {
     const logging = configureLogging({
       logLevel: logLibrary.levels.TRACE,
@@ -438,15 +439,13 @@ async function traceToLogFile(probe: () => Promise<unknown>): Promise<{
       logging.close();
     }
     await new Promise((resolve) => setTimeout(resolve, 250));
+    logged = fs.readFileSync(logFile, "utf8").split("\n");
   } finally {
     setLogLevel(previousLevel);
     stderrWrite.mockRestore();
+    fs.rmSync(dir, { recursive: true, force: true });
   }
-  return {
-    logged: fs.readFileSync(logFile, "utf8").split("\n"),
-    stderr: stderr.join(""),
-    failure,
-  };
+  return { logged, stderr: stderr.join(""), failure };
 }
 
 describe("a trace at the root level with a --log-file", () => {

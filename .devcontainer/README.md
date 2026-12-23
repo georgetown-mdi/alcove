@@ -342,9 +342,10 @@ What it does not protect against:
   `runArgs`) and `post-create.sh` runs `gh auth setup-git`, so `git push` and
   `gh pr create` authenticate with no prompt. A checkout's `.git/config` can
   carry an SSH `pushurl`, and a container is not meant to hold a GitHub SSH key,
-  so `post-create.sh` also has git reach `git@github.com:` URLs over HTTPS. It
-  writes that rewrite to the container's `~/.gitconfig`, not to `.git/config`,
-  which the host shares. Use a fine-grained PAT
+  so `post-create.sh` also has git reach `git@github.com:` and
+  `ssh://git@github.com/` URLs over HTTPS. It writes those rewrites to the
+  container's `~/.gitconfig`, not to `.git/config`, which the host shares. Use a
+  fine-grained PAT
   scoped to this repo (contents + pull-requests write); add the organization
   Projects (read and write) permission as well if the session uses the
   `.claude/scripts` board tooling, since those hit the org's GitHub Projects
@@ -417,10 +418,6 @@ the checkout's `origin` push URL is SSH:
 ```sh
 git -C <tree> push origin <branch>:<branch>
 ```
-
-A container where `git config --global url.https://github.com/.insteadOf` prints
-nothing needs a rebuild for this, and until then pushes to
-`https://github.com/georgetown-mdi/alcove.git` in place of `origin`.
 
 With no token, push/PR are unauthenticated and fail.
 
