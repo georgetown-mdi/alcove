@@ -49,6 +49,7 @@ export default defineConfig({
   plugins: [widenStrykerTestNamePattern, runInForksPool],
   test: {
     include: ["apps/cli/test/unit/**/*.{test,spec}.?(c|m)[jt]s?(x)"],
+    globalSetup: ["scripts/lib/realTmpdir.mjs"],
     // Carry every setup file the unit project runs: a reporter one test leaves
     // behind fails the next file's fd 3 assertion.
     setupFiles: [

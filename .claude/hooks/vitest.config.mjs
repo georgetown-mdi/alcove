@@ -11,6 +11,7 @@ export default defineConfig({
     root: fileURLToPath(new URL(".", import.meta.url)),
     include: ["**/*.test.mjs"],
     environment: "node",
+    globalSetup: ["../../scripts/lib/realTmpdir.mjs"],
     // Every test here runs its hook as a real process, and the ones that settle
     // a question about git's behavior by driving git build a throwaway repo and
     // a linked worktree per row -- around a hundred subprocesses in the heaviest

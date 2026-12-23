@@ -110,6 +110,18 @@ function gathering(reached: ReadonlyArray<string>): RelayCandidateGathering {
     });
 }
 
+/**
+ * `text` with `folder` replaced by CHECK_DIR, both in a plain line and inside a
+ * JSON string, where a Windows separator is escaped.
+ */
+function asRecorded(text: string, folder: string, separator: string): string {
+  const escaped = JSON.stringify(folder + separator).slice(1, -1);
+  return text
+    .replaceAll(escaped, `${CHECK_DIR}/`)
+    .replaceAll(folder + separator, `${CHECK_DIR}/`)
+    .replaceAll(folder, CHECK_DIR);
+}
+
 async function printed(options: {
   registrarAnswers?: Response[];
   reached: ReadonlyArray<string>;
@@ -129,12 +141,28 @@ async function printed(options: {
     },
     now: new Date("2026-01-01T00:00:00Z"),
   });
+  const recordedForm = (text: string) => asRecorded(text, dir, path.sep);
   return {
-    statement,
-    lines: verdictLines(report),
-    json: verdictJson(report).replaceAll(dir, CHECK_DIR),
+    statement: statement.map(recordedForm),
+    lines: verdictLines(report).map(recordedForm),
+    json: recordedForm(verdictJson(report)),
   };
 }
+
+test("a Windows folder is replaced in the --json line and in a plain line", () => {
+  const folder = String.raw`C:\Users\RUNNER~1\AppData\Local\Temp\alcove-doctor-output-1bvS2n`;
+  const recorded = RECORDED.turnReachedWebSocketNotAdmitted?.json ?? "";
+  const received = recorded.replaceAll(
+    `${CHECK_DIR}/`,
+    JSON.stringify(`${folder}\\`).slice(1, -1),
+  );
+
+  expect(received).not.toBe(recorded);
+  expect(asRecorded(received, folder, "\\")).toBe(recorded);
+  expect(asRecorded(`${folder}\\alcove.yaml`, folder, "\\")).toBe(
+    `${CHECK_DIR}/alcove.yaml`,
+  );
+});
 
 const INVITATION_FIRST = {
   invitation_relay: {
