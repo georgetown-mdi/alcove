@@ -118,10 +118,10 @@ jobs:
           persist-credentials: false
           sparse-checkout-cone-mode: false
           sparse-checkout: |
-            /.github/wrangler/package.json
-            /.github/wrangler/package-lock.json
+            /scripts/wrangler/package.json
+            /scripts/wrangler/package-lock.json
       - name: Install the deploy tool from its lockfile
-        working-directory: .github/wrangler
+        working-directory: scripts/wrangler
         run: npm ci --no-audit --no-fund
       - name: Download the site
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -139,7 +139,7 @@ jobs:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           wranglerVersion: "4.147.0"
-          workingDirectory: .github/wrangler
+          workingDirectory: scripts/wrangler
           command: pages deploy ${{ runner.temp }}/site --project-name=${{ vars.CLOUDFLARE_SITE_PAGES_PROJECT }} --branch=staging --commit-hash=${{ github.sha }}
 
   # As in pages_deploy.yaml: a job of its own, since it runs repository code,

@@ -29,7 +29,7 @@ import { WORKFLOW_DIR, workflowDocument } from "./lib/workflows.mjs";
 const REPOSITORY_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const PINNED = /^FROM \S+:(\S+) AS buildx$/m.exec(
   readFileSync(
-    join(REPOSITORY_ROOT, ".github/tool-versions/Dockerfile"),
+    join(REPOSITORY_ROOT, "scripts/tool-versions/Dockerfile"),
     "utf8",
   ),
 )[1];

@@ -199,7 +199,7 @@ export const BUILD_PRODUCTS = [
 export const DEPLOY_ACTION = "cloudflare/wrangler-action@";
 
 /** The directory holding the deploy tool's manifest and lockfile, alone. */
-export const DEPLOY_TOOL_DIR = ".github/wrangler";
+export const DEPLOY_TOOL_DIR = "scripts/wrangler";
 
 /** The files of DEPLOY_TOOL_DIR an upload job checks out, as sparse patterns. */
 export const DEPLOY_TOOL_PATTERNS = [

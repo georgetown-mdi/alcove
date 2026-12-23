@@ -3,7 +3,7 @@
 # release of a tool the consumer below installs. Nothing builds or pulls this
 # file.
 #
-# The docker entry for /.github/tool-versions in .github/dependabot.yml raises a
+# The docker entry for /scripts/tool-versions in .github/dependabot.yml raises a
 # bump of a tag here, and scripts/tool-versions.test.mjs fails until the same
 # pull request moves the consumer to that release.
 #

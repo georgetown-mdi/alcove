@@ -195,7 +195,7 @@ After a deploy-token incident, rotate the token first ([Rotate a leaked credenti
 4. **Delete the deployments that serve the affected build.** Every upload stays served at its own address, `<hash>.<project>.pages.dev`, after a later one replaces it, so a rollback alone leaves the affected build reachable there. From a checkout, with the locked deploy tool and a token in `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` set:
 
    ```sh
-   cd .github/wrangler && npm ci
+   cd scripts/wrangler && npm ci
    npx wrangler pages deployment list --project-name <project>
    npx wrangler pages deployment delete <deployment-id> --project-name <project>
    ```
