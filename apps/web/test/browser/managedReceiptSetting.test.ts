@@ -22,6 +22,7 @@ import { ManagedExchangeDetail } from "@recurring/ManagedExchangeDetail";
 import { applyManagedExchangeLocalEdits } from "@psi/managed/managedRecordLocalEdits";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
+import { clickSettled } from "./collapsePanels";
 
 import type { ComponentProps } from "react";
 import type { ManagedExchangeLocalEdits } from "@psi/managed/managedRecordLocalEdits";
@@ -172,9 +173,9 @@ describe("a saved exchange's receipt setting", () => {
       .element(cardHeader().getByText("Off", { exact: true }))
       .toBeInTheDocument();
     await expect.element(saveButton()).toBeDisabled();
-    await userEvent.click(cardHeader());
-    await userEvent.click(signCheckbox());
-    await userEvent.click(
+    await clickSettled(cardHeader());
+    await clickSettled(signCheckbox());
+    await clickSettled(
       page.getByRole("button", { name: `Make a new identity for "${PARTY}"` }),
     );
     await expect
@@ -186,7 +187,7 @@ describe("a saved exchange's receipt setting", () => {
         ),
       )
       .toBeInTheDocument();
-    await userEvent.click(saveButton());
+    await clickSettled(saveButton());
 
     await vi.waitFor(() => {
       expect(saved).toHaveLength(1);
@@ -222,8 +223,8 @@ describe("a saved exchange's receipt setting", () => {
         }),
       )
       .toBeEnabled();
-    await userEvent.click(cardHeader());
-    await userEvent.click(signCheckbox());
+    await clickSettled(cardHeader());
+    await clickSettled(signCheckbox());
     await expect
       .element(
         page.getByText(
@@ -233,7 +234,7 @@ describe("a saved exchange's receipt setting", () => {
         ),
       )
       .toBeInTheDocument();
-    await userEvent.click(saveButton());
+    await clickSettled(saveButton());
 
     await vi.waitFor(() => {
       expect(saved).toEqual([{ signingIdentity: null }]);
@@ -244,7 +245,7 @@ describe("a saved exchange's receipt setting", () => {
     });
     expect(current().signingIdentity).toEqual({ kind: "none" });
 
-    await userEvent.click(signCheckbox());
+    await clickSettled(signCheckbox());
     await userEvent.selectOptions(
       page.getByRole("combobox", { name: "Sign as" }),
       identity.fingerprint,
@@ -261,7 +262,7 @@ describe("a saved exchange's receipt setting", () => {
         ),
       )
       .toBeInTheDocument();
-    await userEvent.click(saveButton());
+    await clickSettled(saveButton());
 
     await vi.waitFor(() => {
       expect(saved).toHaveLength(2);
@@ -279,7 +280,7 @@ describe("a saved exchange's receipt setting", () => {
     other.file.discard();
     const { saved } = renderSaving(record(own.identity.fingerprint));
 
-    await userEvent.click(cardHeader());
+    await clickSettled(cardHeader());
     await userEvent.selectOptions(
       page.getByRole("combobox", { name: "Sign as" }),
       other.identity.fingerprint,
@@ -303,7 +304,7 @@ describe("a saved exchange's receipt setting", () => {
     next.file.discard();
     const { saved, current } = renderSaving(record(own.identity.fingerprint));
 
-    await userEvent.click(cardHeader());
+    await clickSettled(cardHeader());
     await userEvent.selectOptions(
       page.getByRole("combobox", { name: "Sign as" }),
       next.identity.fingerprint,
@@ -313,7 +314,7 @@ describe("a saved exchange's receipt setting", () => {
         page.getByText(/After saving, re-invite your partner so their runs/),
       )
       .toBeInTheDocument();
-    await userEvent.click(saveButton());
+    await clickSettled(saveButton());
 
     await vi.waitFor(() => {
       expect(saved).toEqual([{ signingIdentity: next.identity.fingerprint }]);
@@ -346,7 +347,7 @@ describe("a saved exchange's receipt setting", () => {
     const missingAlert = () =>
       page.getByText("The signing identity is missing");
     await expect.element(missingAlert()).toBeInTheDocument();
-    await userEvent.click(cardHeader());
+    await clickSettled(cardHeader());
     const loadButton = page.getByRole("button", {
       name: "Load an identity from a file",
     });
@@ -367,7 +368,7 @@ describe("a saved exchange's receipt setting", () => {
         }),
       )
       .toBeEnabled();
-    await userEvent.click(cardHeader());
+    await clickSettled(cardHeader());
 
     await expect
       .element(cardHeader().getByText(`Signed as "${PARTY}"`))

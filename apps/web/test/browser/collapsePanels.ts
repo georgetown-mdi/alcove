@@ -2,6 +2,8 @@ import { expect } from "vitest";
 
 import { page, userEvent } from "vitest/browser";
 
+import type { Locator } from "vitest/browser";
+
 /**
  * Reads of a Mantine Collapse disclosure that wait for its content to commit.
  *
@@ -143,9 +145,9 @@ export async function readyDisclosures(container: HTMLElement): Promise<void> {
  * on a state nothing produced. The gap between aiming and dispatching widens
  * under CPU contention, which is where that showed up.
  *
- * A panel whose visible height is its whole content's height is one the
- * transition has finished with, under both endings Mantine gives it: the inline
- * height cleared, or pinned to a content height re-measured at the end.
+ * The wait is over once the panel's visible height is its whole content's
+ * height. A content height re-measured as the transition ends that differs is
+ * not a resting state: Mantine pins the panel to it and transitions on.
  */
 export async function openDisclosure(
   name: string | RegExp,
@@ -166,6 +168,44 @@ export async function openDisclosure(
     )
     .toBe("open");
   return panel;
+}
+
+/**
+ * Whether a disclosure panel is part-way through opening or closing. An open
+ * panel at rest has no inline height, and a closed one is not displayed;
+ * Mantine's Collapse leaves both states for the length of its height
+ * transition. Mantine writes its transition styles in a frame after the toggle
+ * commits, so the panel is compared with its toggle's `aria-expanded`, which
+ * differs from the first commit on.
+ */
+export function disclosurePanelMoving(): boolean {
+  return [...document.querySelectorAll("[aria-expanded][aria-controls]")].some(
+    (toggle) => {
+      const panelId = toggle.getAttribute("aria-controls") ?? "";
+      const collapse = document.getElementById(panelId)?.firstElementChild;
+      if (!(collapse instanceof HTMLElement)) return false;
+      return toggle.getAttribute("aria-expanded") === "true"
+        ? collapse.style.height !== "" || collapse.style.display === "none"
+        : collapse.checkVisibility();
+    },
+  );
+}
+
+/**
+ * Clicks `target` once no disclosure panel is moving. A press on a button the
+ * moving panel's edge still clips focuses it, the browser scrolls the panel to
+ * show it, and the release lands on whatever then sits under the pointer: the
+ * click goes to an ancestor and the button's handler never runs. A panel moving
+ * above the target can shift it between press and release the same way.
+ */
+export async function clickSettled(target: Locator): Promise<void> {
+  await expect
+    .poll(disclosurePanelMoving, {
+      message: "a disclosure panel was still opening or closing",
+      timeout: DEFERRED_COMMIT_TIMEOUT_MS,
+    })
+    .toBe(false);
+  await userEvent.click(target);
 }
 
 /**
