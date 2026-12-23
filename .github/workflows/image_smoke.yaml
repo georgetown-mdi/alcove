@@ -81,7 +81,7 @@ on:
       - ".github/image-app-layout/**"
       # The FIPS leg reads the SSH offer of a CLI process the console starts through this.
       - "scripts/read-ssh-client-offer.mjs"
-      # The bind-mount and arbitrary-uid smoke steps wait on their two exchange halves through this.
+      # The smoke steps that run an exchange wait on its two halves through this.
       - "scripts/wait-container-pair.mjs"
       # The Kubernetes example job runs this check, which installs this chart.
       - "scripts/kubernetes-example-check.mjs"
@@ -893,15 +893,16 @@ jobs:
               --linkage-strategy single-pass file:///share input.csv output
           done
 
-          codes=$(timeout 900 docker wait exchange-a exchange-b || true)
-          echo "party exit codes: $codes"
+          pair_status=0
+          node scripts/wait-container-pair.mjs 900 \
+            "a=exchange-a" "b=exchange-b" || pair_status=$?
           for party in a b; do
             echo "--- party $party ---"
             docker logs "exchange-$party" 2>&1 || true
           done
           docker rm -f exchange-a exchange-b >/dev/null 2>&1 || true
 
-          if [ "$codes" != "$(printf '0\n0')" ]; then
+          if [ "$pair_status" != 0 ]; then
             echo "an exchange party did not exit 0" >&2
             exit 1
           fi
@@ -1026,8 +1027,10 @@ jobs:
       # The image never creates /run/signing: `docker diff` on each unmounted
       # run's container shows no entry there, as uid 1000, as an arbitrary uid
       # with gid 0, and as uid 0, and the refused run adds nothing under /work,
-      # /home/node or /tmp.
-      - name: Smoke the signing identity's default location
+      # /home/node or /tmp. A path named under /run/signing with nothing mounted
+      # there is refused the same way, before a key is made: exit 64, and neither
+      # the file nor the folder is left in the container.
+      - name: Smoke where the signing identity is kept
         run: |
           set -euo pipefail
           signing="$RUNNER_TEMP/signing-mounted"
@@ -1081,17 +1084,7 @@ jobs:
               exit 1
             fi
             docker rm "signing-none-$uid" >/dev/null
-          done
 
-      # A path named under /run/signing with nothing mounted there is refused
-      # before a key is made: exit 64, and neither the file nor the /run/signing
-      # folder is left in the container.
-      - name: Smoke a named identity path under an unmounted /run/signing
-        run: |
-          set -euo pipefail
-          for user in 1000:1000 1000650000:0 0:0
-          do
-            uid=${user%%:*}
             status=0
             docker run --name "signing-named-$uid" --user "$user" \
               ${{ matrix.tag }} identity fingerprint --identity "Smoke Party" \
@@ -1100,10 +1093,7 @@ jobs:
               echo "identity fingerprint as $user naming /run/signing/x.json with nothing mounted exited $status, expected 64" >&2
               exit 1
             fi
-            if docker diff "signing-named-$uid" | grep -E "^A /run/signing(/|\$)"; then
-              echo "the refused identity fingerprint as $user left /run/signing behind" >&2
-              exit 1
-            fi
+            refuse_created "signing-named-$uid"
             docker rm "signing-named-$uid" >/dev/null
           done
 
