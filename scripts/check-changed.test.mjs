@@ -28,6 +28,7 @@ import {
   isShippedSource,
   matchesProject,
   moduleResolver,
+  onlyReExports,
   parseArguments,
   planChecks,
   planCommands,
@@ -379,6 +380,24 @@ describe("the workspace packages", () => {
       "packages/lib",
       "packages/broker",
     ]);
+  });
+});
+
+describe("an index file", () => {
+  it("does nothing but import and re-export", () => {
+    for (const text of [
+      'export * from "./a.ts";\n',
+      'import type { A } from "./a.ts";\nimport "./b.ts";\nexport type { A };\nexport { c } from "./c.ts";\n',
+    ])
+      expect(onlyReExports("index.ts", text), text).toBe(true);
+    for (const text of [
+      'export * from "./a.ts";\nexport const b = 1;\n',
+      "export function c() {}\n",
+      "export interface D {}\n",
+      'import { e } from "./e.ts";\nexport default e;\n',
+      'import { f } from "./f.ts";\nf();\n',
+    ])
+      expect(onlyReExports("module.ts", text), text).toBe(false);
   });
 });
 
@@ -908,6 +927,32 @@ describe("the facts read from this repository", () => {
     expect(
       result.tests.skipped.find((entry) => entry.project === "apps/cli").reason,
     ).toContain(integration);
+  });
+
+  it("tells core's and cli-contract's index files from the modules they export", async () => {
+    const real = await repositoryFacts(ROOT);
+    expect(real.indexFiles).toEqual(
+      expect.arrayContaining([
+        "packages/core/src/main.ts",
+        "packages/core/src/testing.ts",
+        "packages/cli-contract/src/index.ts",
+      ]),
+    );
+
+    const location = "packages/cli-contract/src/signingIdentityLocation.ts";
+    expect(real.indexFiles).not.toContain(location);
+    const cli = planChecks({ paths: [location] }, real).tests.run.find(
+      (run) => run.project === "apps/cli",
+    );
+    expect(cli.files).toEqual(
+      expect.arrayContaining([
+        "apps/cli/test/unit/commands/check.test.ts",
+        "apps/cli/test/unit/namedFolderJoins.test.ts",
+      ]),
+    );
+
+    const main = planChecks({ paths: ["packages/core/src/main.ts"] }, real);
+    expect(main.tests.run.map((run) => run.project)).toEqual(["packages/core"]);
   });
 
   it("resolves the web app's aliases, source extensions and the workspace packages' names", async () => {

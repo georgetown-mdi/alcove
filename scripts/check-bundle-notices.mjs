@@ -192,8 +192,7 @@ async function clientChunks(profile, { workspace, config }, outDir) {
 /**
  * The packages missing a notice: one line per gap. A chunk with `noticesPath`
  * has its notices in that file, whose text is its `code`; any other has them
- * in its own code. `upstream` maps a built file's real path to the package
- * directories its build inlined.
+ * in its own code.
  */
 export function missingNotices(chunks) {
   const gaps = new Map();

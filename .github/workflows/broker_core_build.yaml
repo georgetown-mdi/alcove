@@ -33,6 +33,7 @@ on:
       - "NOTICE"
       - "scripts/lib/bundleNotices.mjs"
       - "scripts/lib/serviceBundle.mjs"
+      - "scripts/lib/transpileTypeScript.mjs"
       - "package-lock.json"
       - "lib/**"
       - ".github/actions/setup/**"

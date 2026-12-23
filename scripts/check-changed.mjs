@@ -138,11 +138,30 @@ export const REPLACED_CHECKS = {
 };
 
 /**
- * The packages whose `exports` name index files, each re-exporting most of its
- * package: nearly every app test imports one, and it changes with most changes
- * to the package. A change to one selects no test of another workspace.
+ * The packages whose `exports` name index files among their modules: the files
+ * doing nothing but re-export, and those of INDEXES_BY_EXPORT_NAME. Nearly
+ * every app test imports an index, and it changes with most changes to its
+ * package, so a change to one selects no test of another workspace. A change to
+ * any other exported module does.
  */
 const INDEXED_PACKAGES = ["packages/core", "packages/cli-contract"];
+
+// Indexes that declare test helpers of their own beside their re-exports.
+const INDEXES_BY_EXPORT_NAME = { "packages/core": ["./testing"] };
+
+/**
+ * Whether the module `text` at `path` does nothing but re-export: every
+ * top-level statement is an import, an `export ... from` or an `export { }`
+ * list.
+ */
+export function onlyReExports(path, text) {
+  return ts
+    .createSourceFile(path, text, ts.ScriptTarget.Latest)
+    .statements.every(
+      (statement) =>
+        ts.isImportDeclaration(statement) || ts.isExportDeclaration(statement),
+    );
+}
 
 /** The reason given for a check that declares no inputs. */
 export const ALWAYS = "declares no inputs, so always runs";
@@ -245,9 +264,9 @@ const fromDirectoryOf = (from, specifier) =>
 /**
  * A function placing a workspace package's specifier at the source file its
  * `exports` map names, relative to the root `read` and `files` answer for, or at
- * nothing for any other specifier. An {@link INDEXED_PACKAGES} specifier is one
- * of those: its index reaches the whole package, so a check that reads one says
- * so in its `inputs`.
+ * nothing for any other specifier. A specifier of one of the
+ * {@link INDEXED_PACKAGES} is such an other: their indexes reach the whole
+ * package, so a check that reads one of them says so in its `inputs`.
  */
 export function packageSources(files, read) {
   const byName = new Map(
@@ -515,9 +534,14 @@ export async function repositoryFacts(root = repositoryRoot()) {
   }
 
   const indexFiles = INDEXED_PACKAGES.flatMap((dir) =>
-    Object.values(JSON.parse(read(`${dir}/package.json`)).exports).map((file) =>
-      posix.join(dir, file),
-    ),
+    Object.entries(JSON.parse(read(`${dir}/package.json`)).exports)
+      .map(([name, target]) => [name, posix.join(dir, target)])
+      .filter(
+        ([name, file]) =>
+          INDEXES_BY_EXPORT_NAME[dir]?.includes(name) ||
+          onlyReExports(file, read(file)),
+      )
+      .map(([, file]) => file),
   );
 
   const realRoot = realpathSync(root);

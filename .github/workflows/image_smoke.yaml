@@ -51,6 +51,8 @@ on:
       - "scripts/lib/bundleNotices.mjs"
       - "scripts/lib/cliBundle.mjs"
       - "scripts/lib/serviceBundle.mjs"
+      - "scripts/lib/transpileTypeScript.mjs"
+      - "tsconfig.library.json"
       # The FIPS leg runs both harnesses out of this directory.
       - "support/fips-probe/**"
       # The file-drop setup and launcher scripts delegate every check they make

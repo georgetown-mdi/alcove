@@ -15,8 +15,8 @@ import { join, posix } from "node:path";
 export const CLI_WORKSPACE = "apps/cli";
 
 /**
- * The third-party packages the bundle carries. Node loads canonicalize, a
- * CommonJS package, for a `require` of it as a module namespace, which the
+ * The third-party packages the bundle carries. Node loads canonicalize, an
+ * ES module, for a `require` of it as a module namespace, which the
  * bundle's own import would call as a function and fail:
  * docs/spec/THIRD_PARTY_CODE.md, "Inlined dependencies and their remediation
  * path".

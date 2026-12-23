@@ -1176,7 +1176,8 @@ Each rule is pinned by a test on a fixture diff in `scripts/check-changed.test.m
   A relative specifier naming a tracked file is that file, whatever TypeScript would place it at.
   An alias a vite config declares and the tsconfig does not is not resolved.
   A type-only import does not count, since the typecheck covers it.
-  An index file of core or cli-contract (`INDEXED_PACKAGES` in `scripts/check-changed.mjs`) selects no test of another workspace: nearly every app test imports one, and it changes with most changes to its package.
+  An index file of core or cli-contract selects no test of another workspace: nearly every app test imports one, and it changes with most changes to its package.
+  An index file is a file their `exports` name that does nothing but re-export, and core's `./testing`, which declares test helpers too (`INDEXES_BY_EXPORT_NAME` in `scripts/check-changed.mjs`); any other exported module selects like any changed file.
   A test helper is a changed file like any other, so the tests importing it run.
   The tests of `test:scripts` are selected the same way.
 - A test that lists a directory and names a `src` root (`wcagSourceChecks`, `managedExchangeLockHolders`, `unattendedRuntimeBoundaries`) runs whenever its workspace has a changed source file.

@@ -25,6 +25,7 @@ on:
       - "scripts/stage-runtime.mjs"
       # The CLI build and the staging both read it.
       - "scripts/lib/cliBundle.mjs"
+      - "scripts/lib/transpileTypeScript.mjs"
       # The production install's inputs, scripts/stage-runtime.mjs INSTALL_INPUTS.
       - ".npmrc"
       - "package.json"

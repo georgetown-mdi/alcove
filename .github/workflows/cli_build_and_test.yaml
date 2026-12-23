@@ -55,7 +55,7 @@ jobs:
           # (apps/cli/test/signaling/brokerProcess.ts); the CLI's unit suite is
           # driven by fixtures packages/testkit holds (docs/TESTING.md, Shared
           # test material); the CLI depends on packages/cli-contract; the two
-          # relays' checks run on this gate; the CLI build reads the two
+          # relays' checks run on this gate; the CLI build reads the three
           # scripts/lib modules.
           paths: |
             apps/cli/**
@@ -63,6 +63,7 @@ jobs:
             lib/**
             scripts/lib/bundleNotices.mjs
             scripts/lib/cliBundle.mjs
+            scripts/lib/transpileTypeScript.mjs
             package-lock.json
             tsconfig.base.json
             tsconfig.library.json

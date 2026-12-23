@@ -9,10 +9,9 @@ FROM node:26-alpine@sha256:454d0b047f8c94058fee4e5c4c05c6ff84eb61989321c334cbb6f
 
 WORKDIR /build
 
-# The lockfile-exact install of the workspaces the bundle reads: core, built
-# for its `websocket-relay` and `untrusted-text` entries, and the relay with
-# its build tools. The root .npmrc puts the install-script policy in force
-# here as in CI.
+# The lockfile-exact install of the workspaces the bundle reads: core, for its
+# `websocket-relay` and `untrusted-text` entries, and the relay with its build
+# tools. The root .npmrc puts the install-script policy in force here as in CI.
 COPY .npmrc package.json package-lock.json ./
 COPY packages/core/package.json packages/core/
 COPY packages/websocket-service/package.json packages/websocket-service/
@@ -23,7 +22,7 @@ RUN --mount=type=cache,target=/root/.npm \
 
 COPY tsconfig.base.json tsconfig.library.json tsconfig.json ./
 # The relay's build configuration, and the plugin that heads each chunk of the
-# core and relay builds with the license text of each package the chunk inlines.
+# relay build with the license text of each package the chunk inlines.
 COPY scripts/lib/bundleNotices.mjs scripts/lib/serviceBundle.mjs scripts/lib/transpileTypeScript.mjs scripts/lib/
 COPY packages/core/tsconfig.json packages/core/
 COPY packages/core/src packages/core/src/

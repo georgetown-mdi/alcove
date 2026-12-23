@@ -18,7 +18,6 @@ import {
   BUNDLES,
   bundleNoticesInputs,
   cliRuntimePackageDirs,
-  coreUpstream,
   missingNotices,
   unattributedPackages,
 } from "./check-bundle-notices.mjs";
