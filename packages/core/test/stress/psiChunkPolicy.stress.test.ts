@@ -17,6 +17,9 @@ import {
 // is the opt-in tier; PSI_CHUNK_STRESS_N raises N for a heavier run.
 const N = Number(process.env.PSI_CHUNK_STRESS_N ?? 24_576);
 
+// The WebAssembly case took 355 s and 376 s on hosted runners at the default N.
+const TIMEOUT_MS = 900_000;
+
 const { serverValues, clientValues } = chunkIdentityValues(N);
 
 const wasm = await PSI();
@@ -54,5 +57,5 @@ describe.each([
       processClientRequest: expectedCounts,
       computeAssociationTable: expectedCounts,
     });
-  });
+  }, TIMEOUT_MS);
 });
