@@ -10,8 +10,6 @@ import type { InvitationToken, LinkageTerms } from "@alcove/core";
 import type { JobHeldInvitationResponse } from "@alcove/console-job-api/invitationFile";
 import type { ReviewedInvitation } from "@alcove/cli-contract";
 
-import type { AcceptedInvitationTerms } from "@psi/acceptInvitation";
-
 const reviewedTerms = {
   identity: "County Health Department",
   date: "2026-01-01",
@@ -46,7 +44,7 @@ export const REVIEWED_INVITATION: ReviewedInvitation = {
 };
 
 /** The terms the accept page reads from {@link REVIEWED_INVITATION}. */
-export const REVIEWED_TERMS: AcceptedInvitationTerms = {
+export const REVIEWED_TERMS: ReviewedInvitation = {
   expires: "2099-01-01T00:00:00.000Z",
   connectionEndpoint: reviewedEndpoint,
   linkageTerms: reviewedTerms,
