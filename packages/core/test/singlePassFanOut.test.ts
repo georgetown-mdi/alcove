@@ -29,7 +29,7 @@ import { MAX_LINKAGE_ENTRIES } from "../src/config/linkageTermsSchema";
 import { createMessagePipe } from "../src/connection/messageConnection";
 import { UsageError, ConnectionError } from "../src/errors";
 import type { LinkageTerms } from "../src/config/linkageTermsSchema";
-import type { AssociationTable } from "../src/types";
+import type { AssociationTable } from "../src/psi/associationTable";
 
 const psiLibrary = await PSI();
 

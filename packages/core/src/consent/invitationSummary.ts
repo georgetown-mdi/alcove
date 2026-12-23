@@ -59,7 +59,7 @@ import type {
   LinkageTerms,
   TransformStep,
 } from "../config/linkageTermsSchema.js";
-import type { Algorithm } from "../types.js";
+import type { Algorithm } from "../config/algorithm.js";
 import type { Displayable } from "../utils/sanitizeForDisplay.js";
 
 /**

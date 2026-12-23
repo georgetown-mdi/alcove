@@ -7,7 +7,7 @@ import {
   createMessagePipe,
   type MessageConnection,
 } from "../../src/connection/messageConnection";
-import type { AssociationTable } from "../../src/types";
+import type { AssociationTable } from "../../src/psi/associationTable";
 import {
   candidateSetBounds,
   declaredKeyWidths,

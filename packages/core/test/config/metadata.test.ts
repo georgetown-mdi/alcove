@@ -18,7 +18,7 @@ import { UsageError } from "../../src/errors";
 import { buildOutputTable } from "../../src/payloadExchange";
 
 import type { Metadata } from "../../src/config/metadata";
-import type { SemanticType } from "../../src/types";
+import type { SemanticType } from "../../src/config/semanticType";
 
 // --- inferMetadata: linkage columns ------------------------------------------
 

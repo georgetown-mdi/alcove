@@ -28,7 +28,7 @@ import {
 } from "../../src/records/signingIdentity";
 import { prepared } from "../utils/support";
 
-import type { HandshakeRole } from "../../src/types";
+import type { HandshakeRole } from "../../src/connection/handshakeRole";
 import type { MessageConnection } from "../../src/connection/messageConnection";
 import type { PartnerPredecessor } from "../../src/config/signing";
 

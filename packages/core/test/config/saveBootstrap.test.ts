@@ -8,7 +8,7 @@ import {
 } from "../../src/protocolSetup";
 import { runExchange } from "../../src/exchange";
 import { SHARED_SECRET_REGEX } from "../../src/config/connection";
-import type { HandshakeRole } from "../../src/types";
+import type { HandshakeRole } from "../../src/connection/handshakeRole";
 import type { LinkageTerms } from "../../src/config/linkageTermsSchema";
 import type { ExchangeResult } from "../../src/exchange";
 

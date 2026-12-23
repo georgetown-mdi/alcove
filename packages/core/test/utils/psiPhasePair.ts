@@ -26,7 +26,7 @@ import { roundKeyIterable } from "../../src/standardization";
 
 import type { LinkageTerms } from "../../src/config/linkageTermsSchema";
 import type { PreparedExchange } from "../../src/exchange";
-import type { AssociationTable } from "../../src/types";
+import type { AssociationTable } from "../../src/psi/associationTable";
 
 /** The set a party's engine was handed to encrypt, and which one it was. */
 export interface EngineSet {

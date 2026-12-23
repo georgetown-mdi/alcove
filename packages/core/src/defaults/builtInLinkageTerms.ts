@@ -17,7 +17,7 @@ import type {
   Standardization,
   StandardizationTransformation,
 } from "../config/standardizationSchema";
-import type { SemanticType } from "../types";
+import type { SemanticType } from "../config/semanticType";
 
 /**
  * The built-in linkage fields: the standardized form of each PII element the

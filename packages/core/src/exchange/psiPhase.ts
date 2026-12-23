@@ -30,7 +30,7 @@ import type {
 import type { PsiEngine, PsiEngineMode } from "../psi/psiEngine.js";
 import type { StillWorkingLayer } from "./stillWorking.js";
 import type { StandardizedKeyIterable } from "../standardization.js";
-import type { AssociationTable } from "../types.js";
+import type { AssociationTable } from "../psi/associationTable.js";
 
 /** The id a party's PSI participant and its messages name it by. */
 export function psiParticipantId(isReceiver: boolean): "client" | "server" {

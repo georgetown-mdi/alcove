@@ -24,7 +24,7 @@ import {
   parsePeerIdTemplate,
   type PeerIdFieldSource,
 } from "../config/peerIdTemplate";
-import type { HandshakeRole } from "../types";
+import type { HandshakeRole } from "./handshakeRole";
 import {
   AuthenticationError,
   InternalConsistencyError,

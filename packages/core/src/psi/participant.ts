@@ -1,6 +1,7 @@
 import * as z from "zod";
 
-import type { AssociationTable, Config } from "../types";
+import type { AssociationTable } from "./associationTable";
+import type { Config } from "./psiConfig";
 import type { MessageConnection } from "../connection/messageConnection";
 import {
   MAX_PSI_DECODE_ELEMENTS,

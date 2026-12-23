@@ -57,7 +57,7 @@ import {
 } from "./linkageTermsPolicy.js";
 import { isDisclosedToPartner } from "./config/metadata.js";
 import type { ColumnMetadata } from "./config/metadata.js";
-import type { SemanticType } from "./types.js";
+import type { SemanticType } from "./config/semanticType.js";
 import {
   SSN4_FROM_SSN_STEPS,
   SSN_MAX_PEOPLE_PER_VALUE,

@@ -60,7 +60,7 @@ import type {
   RunExchangeOptions,
   SinglePassPartnerSize,
 } from "../src/exchange";
-import type { Algorithm } from "../src/types";
+import type { Algorithm } from "../src/config/algorithm";
 import { prepared } from "./utils/support";
 
 // The checks a party makes once the terms are exchanged and before any PSI set

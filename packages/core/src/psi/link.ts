@@ -27,7 +27,7 @@ import {
   roundCandidatePairSweep,
   type RoundAcceptance,
 } from "./roundResolution";
-import type { AssociationTable } from "../types";
+import type { AssociationTable } from "./associationTable";
 import {
   connectionEndReader,
   type MessageConnection,
@@ -2371,11 +2371,11 @@ export async function linkViaSinglePassPSI(
 
     // The receiver computes the resolved table, so each half is checked
     // against the two authenticated row counts before it becomes this party's
-    // match set. The local half ascends (AssociationTable, types.ts), and is
-    // non-decreasing where it is the "one" side's; this party's own resolved
-    // label says which half repeats, and the other anchors the length
-    // (docs/spec/DEDUPLICATING_MATCHES.md, Deriving one table from the
-    // exchanged association maps).
+    // match set. The local half ascends (AssociationTable,
+    // psi/associationTable.ts), and is non-decreasing where it is the "one"
+    // side's; this party's own resolved label says which half repeats, and the
+    // other anchors the length (docs/spec/DEDUPLICATING_MATCHES.md, Deriving
+    // one table from the exchanged association maps).
     // BigInt keeps the pair-count bound exact past 2^53.
     const maxPairs = BigInt(numRecords) * BigInt(partnerRecordCount);
     const table = await receiveResolvedTable(

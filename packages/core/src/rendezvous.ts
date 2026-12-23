@@ -3,7 +3,7 @@ import { SHARED_SECRET_REGEX } from "./config/connection.js";
 import { InternalConsistencyError } from "./errors.js";
 import { RENDEZVOUS_ROLES } from "./rendezvousRoles.js";
 import type { RendezvousRole } from "./rendezvousRoles.js";
-import type { HandshakeRole } from "./types.js";
+import type { HandshakeRole } from "./connection/handshakeRole.js";
 
 export { RENDEZVOUS_ROLES };
 export type { RendezvousRole };

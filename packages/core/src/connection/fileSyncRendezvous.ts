@@ -35,7 +35,7 @@ import {
   JsonStructureBoundError,
 } from "../utils/boundedJson";
 import type { getLoggerForVerbosity } from "../utils/logger";
-import type { HandshakeRole } from "../types";
+import type { HandshakeRole } from "./handshakeRole";
 import {
   UsageError,
   BilateralModeMismatchError,

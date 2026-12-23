@@ -8,7 +8,7 @@ import { getDefaultStandardization } from "../../src/defaults/builtInStandardiza
 
 import type { ColumnMetadata, Metadata } from "../../src/config/metadata";
 import type { Standardization } from "../../src/config/standardizationSchema";
-import type { SemanticType } from "../../src/types";
+import type { SemanticType } from "../../src/config/semanticType";
 
 const col = (
   name: string,

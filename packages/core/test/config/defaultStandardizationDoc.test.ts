@@ -11,7 +11,7 @@ import {
 import { safeParseLinkageTerms } from "../../src/config/linkageTermsSchema";
 import { getDefaultStandardization } from "../../src/defaults/builtInStandardization";
 import { runPipeline, suffixes, titles } from "../../src/standardization";
-import { SEMANTIC_TYPES } from "../../src/types";
+import { SEMANTIC_TYPES } from "../../src/config/semanticType";
 import { US_STATE_CODES } from "../../src/usStateCodes";
 import { DIRECTIONALS, STREET_SUFFIXES } from "../../src/uspsStreetName";
 import { SECONDARY_UNIT_DESIGNATORS } from "../../src/defaults/secondaryUnitDesignators";
@@ -27,7 +27,7 @@ import type {
   LinkageTerms,
 } from "../../src/config/linkageTermsSchema";
 import type { StandardizationStep } from "../../src/config/standardizationSchema";
-import type { SemanticType } from "../../src/types";
+import type { SemanticType } from "../../src/config/semanticType";
 
 // docs/spec/DEFAULT_STANDARDIZATION.md mirrors registries that live only in
 // code: the per-type step arrays, the inference alias table, and the

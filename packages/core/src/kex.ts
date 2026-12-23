@@ -9,7 +9,7 @@ import {
   sha256,
   hkdfDerive,
 } from "./utils/crypto.js";
-import type { HandshakeRole } from "./types.js";
+import type { HandshakeRole } from "./connection/handshakeRole.js";
 import {
   isReceiveDeadlineFailure,
   type MessageConnection,

@@ -1,4 +1,4 @@
-import type { HandshakeRole } from "./types.js";
+import type { HandshakeRole } from "./connection/handshakeRole.js";
 import {
   bytesEqual,
   fromBase64Url,

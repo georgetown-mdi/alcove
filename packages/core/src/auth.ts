@@ -2,7 +2,7 @@ import { hkdfDerive, fromBase64Url } from "./utils/crypto.js";
 import { runKex, supportedVersions, type ImplementedKexSuite } from "./kex.js";
 import type { NegotiatedVersions, SupportedVersions } from "./versionHello.js";
 
-import type { HandshakeRole } from "./types.js";
+import type { HandshakeRole } from "./connection/handshakeRole.js";
 import type { NextSecretInputs } from "./nextSecret.js";
 import {
   ROTATION_HISTORY_MAX_ENTRIES,

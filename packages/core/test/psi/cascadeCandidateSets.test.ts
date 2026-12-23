@@ -18,7 +18,7 @@ import {
   removeDuplicatesAndUndefineds,
   type LinkageCardinality,
 } from "../../src/psi/link";
-import type { AssociationTable } from "../../src/types";
+import type { AssociationTable } from "../../src/psi/associationTable";
 import { sortAssociationTable } from "../../src/testing";
 import { recordingConnection } from "../utils/recordingConnection";
 import { readPartFrame } from "../utils/matchedListPartFrames";

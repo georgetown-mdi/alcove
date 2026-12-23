@@ -3,7 +3,7 @@ import { expect, test } from "vitest";
 import PSI from "@openmined/psi.js";
 
 import { entityClusters } from "../../src/psi/entityClosure";
-import type { AssociationTable } from "../../src/types";
+import type { AssociationTable } from "../../src/psi/associationTable";
 import type { Column } from "../utils/candidateSetBounds";
 import { runCascade, tablesOf } from "../utils/support";
 

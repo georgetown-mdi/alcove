@@ -34,7 +34,7 @@ import {
   verifyWithMlDsa87,
 } from "./mlDsa87.js";
 
-import type { HandshakeRole } from "../types.js";
+import type { HandshakeRole } from "../connection/handshakeRole.js";
 import type { MessageConnection } from "../connection/messageConnection.js";
 import type { CanonicalValue } from "../utils/canonical.js";
 import type { CommittedPayload } from "./exchangeRecord.js";

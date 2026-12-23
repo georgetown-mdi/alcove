@@ -11,7 +11,7 @@ import { getLogger } from "../src/utils/logger";
 
 import type { LinkageTerms } from "../src/config/linkageTermsSchema";
 import type { MessageConnection } from "../src/connection/messageConnection";
-import type { HandshakeRole } from "../src/types";
+import type { HandshakeRole } from "../src/connection/handshakeRole";
 
 // A party that ends the exchange at any frame past the terms exchange, by
 // sending an abort in that frame's place or by dropping the connection: the

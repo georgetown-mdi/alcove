@@ -16,7 +16,8 @@ import { PeerAbortError } from "../src/errors";
 import { randomBytes } from "../src/utils/crypto";
 import { getLogger } from "../src/utils/logger";
 import type { LinkageTerms } from "../src/config/linkageTermsSchema";
-import type { HandshakeRole, PsiRole } from "../src/types";
+import type { HandshakeRole } from "../src/connection/handshakeRole";
+import type { PsiRole } from "../src/exchange/psiRole";
 
 // The initiator drops the previous secret it kept on the responder's first
 // frame after terms message 3 that is not an abort

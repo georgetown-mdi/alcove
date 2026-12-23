@@ -31,7 +31,7 @@ import type {
   Payload,
 } from "../src/config/linkageTermsSchema";
 import type { PartnerPayload } from "../src/payloadExchange";
-import type { AssociationTable } from "../src/types";
+import type { AssociationTable } from "../src/psi/associationTable";
 
 import { createMessagePipe } from "../src/connection/messageConnection";
 import type { MessageConnection } from "../src/connection/messageConnection";

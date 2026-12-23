@@ -20,7 +20,7 @@ import {
   PartnerCopyBehindError,
 } from "../src/errors";
 import { randomBytes, toBase64Url } from "../src/utils/crypto";
-import type { HandshakeRole } from "../src/types";
+import type { HandshakeRole } from "../src/connection/handshakeRole";
 
 // The key exchange's previous-secret trial verification and the history proofs
 // and behind notices (docs/spec/KEY_EXCHANGE.md, "Which secret a handshake uses",

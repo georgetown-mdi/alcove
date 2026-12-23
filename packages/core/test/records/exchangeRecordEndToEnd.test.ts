@@ -10,7 +10,7 @@ import { StandardizedDataset } from "../../src/standardization";
 import { LinkageTermsUnsatisfiableError, UsageError } from "../../src/errors";
 import { sanitizeErrorForDisplay } from "../../src/utils/sanitizeErrorForDisplay";
 
-import type { Algorithm } from "../../src/types";
+import type { Algorithm } from "../../src/config/algorithm";
 import type { BuiltExchangeRecord } from "../../src/records/exchangeRecord";
 import type { Output } from "../../src/config/linkageTermsSchema";
 import type { ExchangeResult } from "../../src/exchange";

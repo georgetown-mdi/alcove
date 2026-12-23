@@ -1,6 +1,6 @@
 import logLibrary from "loglevel";
 
-import type { AssociationTable } from "./types";
+import type { AssociationTable } from "./psi/associationTable";
 import type { ExchangeResult, PreparedExchange } from "./exchange.js";
 import { getDefaultLinkageTerms } from "./defaults/builtInLinkageTerms.js";
 import { StandardizedDataset } from "./standardization.js";
@@ -254,7 +254,7 @@ export {
 export { FAILURE_CAUSE_KINDS } from "./failureCause.js";
 export { REPRESENTATIVE_FAILURE_CAUSES } from "./failureCauseSamples.js";
 export { PSIParticipant } from "./psi/participant.js";
-export type { AssociationTable } from "./types.js";
+export type { AssociationTable } from "./psi/associationTable.js";
 export type { FrameStructureRefusal } from "./connection/binaryPackBounds.js";
 export { canonicalBytes } from "./utils/canonical.js";
 export type { CanonicalValue } from "./utils/canonical.js";

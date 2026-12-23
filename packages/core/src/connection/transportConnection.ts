@@ -1,16 +1,3 @@
-import { z } from "zod";
-
-/**
- * Paired arrays of matched row indices produced by PSI linkage: `[0]` contains
- * our row indices and `[1]` the partner's, so entry `i` is one matched pair.
- * `[0]` is strictly ascending, except on the "one" side of a deduplicating
- * exchange, where it is non-decreasing (the mirror case repeats `[1]`).
- * `assertMatchedPairsWellFormed` (exchange.ts) and, for a table received from
- * the partner, {@link assertPartnerIndexTable} check this. See
- * docs/spec/LINKAGE_MESSAGES.md#partner-supplied-index-tables-are-checked-against-local-state.
- */
-export type AssociationTable = [Array<number>, Array<number>];
-
 /**
  * Listener signature per Connection event. `data` passes the length the
  * transport read the message from (a message file's bytes), which the inbound
@@ -91,42 +78,3 @@ export type Connection = {
   // close does not wait on the peer (WebRTC).
   markLastSentUnread?: () => void;
 };
-
-type Role = "starter" | "joiner" | "either";
-export type HandshakeRole = "initiator" | "responder";
-
-export interface Config {
-  role: Role;
-  verbose?: number;
-}
-
-export const AlgorithmSchema = z.enum(["psi", "psi-c"]);
-export type Algorithm = z.infer<typeof AlgorithmSchema>;
-
-export type PsiRole = "sender" | "receiver";
-
-export const SEMANTIC_TYPES = [
-  "ssn",
-  "ssn4",
-  "first_name",
-  "last_name",
-  "date_of_birth",
-  "identifier",
-  "other_id",
-  "phone_number",
-  "email_address",
-  "street_number",
-  "street_name",
-  "unit",
-  "city",
-  "zip_code",
-  "state",
-  "county",
-  "other",
-] as const;
-
-export type SemanticType = (typeof SEMANTIC_TYPES)[number];
-
-export type Prettify<T> = {
-  [K in keyof T]: T[K];
-} & {};

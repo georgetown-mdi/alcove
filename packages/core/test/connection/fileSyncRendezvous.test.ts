@@ -37,7 +37,7 @@ import type {
 import { messageFilename } from "../../src/connection/fileSyncMessageLoop";
 import { failureCauseOf } from "../../src/failureCause";
 import { MAX_FRAME_SIZE_BYTES } from "../../src/connection/frameSize";
-import type { HandshakeRole } from "../../src/types";
+import type { HandshakeRole } from "../../src/connection/handshakeRole";
 import { getLoggerForVerbosity } from "../../src/utils/logger";
 import {
   capReadsAtMaxBytes,

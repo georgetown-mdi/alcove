@@ -57,7 +57,7 @@ import { matchedPairCount } from "../../src/exchange";
 import { buildOutputTable, preparePayload } from "../../src/payloadExchange";
 import type { Metadata } from "../../src/config/metadata";
 import type { CSVRow } from "../../src/file";
-import type { AssociationTable } from "../../src/types";
+import type { AssociationTable } from "../../src/psi/associationTable";
 import { receivePsiSet, sendPsiSet } from "../../src/psi/psiSetParts";
 import { setupOrderUncheckedJoiner } from "../utils/setupOrderUncheckedJoiner";
 import {

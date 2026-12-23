@@ -6,7 +6,7 @@ import type { LinkageTerms } from "./config/linkageTermsSchema.js";
 import type { Standardization } from "./config/standardizationSchema.js";
 import type { CSVRow } from "./file.js";
 import type { PersonColumn } from "./standardization.js";
-import type { SemanticType } from "./types.js";
+import type { SemanticType } from "./config/semanticType.js";
 
 const PERSON_COLUMN_TYPES: ReadonlyArray<SemanticType> = [
   "first_name",

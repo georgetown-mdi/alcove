@@ -128,13 +128,10 @@ import type { Standardization } from "./config/standardizationSchema.js";
 import { safeParseLinkageTerms } from "./config/linkageTermsSchema.js";
 import type { LinkageTerms } from "./config/linkageTermsSchema.js";
 import type { StandardizedDataset } from "./standardization.js";
-import type {
-  HandshakeRole,
-  AssociationTable,
-  PsiRole,
-  Prettify,
-  Algorithm,
-} from "./types.js";
+import type { HandshakeRole } from "./connection/handshakeRole.js";
+import type { AssociationTable } from "./psi/associationTable.js";
+import type { PsiRole } from "./exchange/psiRole.js";
+import type { Algorithm } from "./config/algorithm.js";
 import type { MessageConnection } from "./connection/messageConnection.js";
 import type { PresentedHostKey } from "./connection/fileSyncConnection.js";
 import type { PackedEngine } from "@openmined/psi.js/packed";
@@ -180,6 +177,10 @@ export {
   resolveDirectionDisclosesPayload,
 } from "./exchange/termsRefusals.js";
 export type { PayloadDisclosureDirections } from "./exchange/termsRefusals.js";
+
+type Prettify<T> = {
+  [K in keyof T]: T[K];
+} & {};
 
 /**
  * The subset of an exchange specification that governs data preparation.
