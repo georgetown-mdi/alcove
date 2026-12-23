@@ -320,7 +320,7 @@ describe("the format, lint and typecheck steps", () => {
       expect.arrayContaining(["c/web.json", "apps/web/src/page.tsx"]),
     );
     // Changed files alone do not make a cache worth sharing.
-    expect(byScript("lint web").publish).toBeUndefined();
+    expect(byScript("lint web").share).toBe(false);
     const typecheck = byScript("typecheck apps/cli/tsconfig.test.json");
     expect(typecheck.command).toEqual([
       "npx",
@@ -331,9 +331,7 @@ describe("the format, lint and typecheck steps", () => {
       "--tsBuildInfoFile",
       "c/apps/cli/tsconfig.test.json.tsbuildinfo",
     ]);
-    expect(typecheck.publish()).toBe(
-      "c/apps/cli/tsconfig.test.json.tsbuildinfo",
-    );
+    expect(typecheck.share).toBe(true);
   });
 
   it("share the lint caches of a whole-tree lint", () => {
@@ -343,8 +341,11 @@ describe("the format, lint and typecheck steps", () => {
     expect(
       commands
         .filter((step) => step.script?.startsWith("lint"))
-        .map((step) => step.publish()),
-    ).toEqual(["c/rest.json", "c/web.json"]);
+        .map((step) => [step.path, step.share]),
+    ).toEqual([
+      ["c/rest.json", true],
+      ["c/web.json", true],
+    ]);
   });
 });
 

@@ -204,13 +204,13 @@ export function cachePaths(root) {
   };
 }
 
-export const prettierCommand = (caches, targets, flags) => [
+export const prettierCommand = (cache, targets, flags) => [
   "npx",
   "prettier",
   ...flags,
   "--cache",
   "--cache-location",
-  caches.prettier(),
+  cache,
   ...targets,
 ];
 
@@ -234,7 +234,7 @@ export function lintParts(files) {
   ].filter(({ targets }) => targets.length > 0);
 }
 
-export const eslintCommand = (caches, { part, targets }, flags = []) => [
+export const eslintCommand = (cache, { targets }, flags = []) => [
   "npx",
   "eslint",
   ...flags,
@@ -242,16 +242,16 @@ export const eslintCommand = (caches, { part, targets }, flags = []) => [
   "--cache-strategy",
   "content",
   "--cache-location",
-  caches.eslint(part),
+  cache,
   ...targets,
 ];
 
-export const typecheckCommand = (caches, project) => [
+export const typecheckCommand = (cache, project) => [
   "npx",
   ...project.command,
   "--incremental",
   "--tsBuildInfoFile",
-  caches.tsc(project.name),
+  cache,
 ];
 
 /** The primary checkout of the clone `root` belongs to. */
@@ -298,6 +298,50 @@ export function publishCache(root, path) {
   } catch (error) {
     console.warn(`check caches: ${path} was not shared: ${error.message}`);
   }
+}
+
+/**
+ * A step whose cache `locate` names and whose command `command` builds around
+ * that name, both when first read: a step before it can change the files the
+ * name is a digest of. `share` marks a step covering a whole tree or tsc
+ * project, whose cache new worktrees take.
+ */
+export function cachedStep(script, locate, command, share = false) {
+  let path;
+  let built;
+  return {
+    script,
+    locate,
+    share,
+    get path() {
+      return (path ??= locate());
+    },
+    get command() {
+      return (built ??= command(this.path));
+    },
+  };
+}
+
+/**
+ * Runs `step` with `execute` and returns its result, passing `report` what
+ * `execute` holds back: why a tool did not start. Where a file changed during
+ * the run, the cache written holds results the files its name is a digest of
+ * did not give, so it is removed; otherwise it is shared if the step says so.
+ */
+export async function runStep(
+  root,
+  step,
+  execute,
+  report = (text) => process.stderr.write(text),
+) {
+  const result = await execute(step, step.cwd ?? root);
+  if (result.output) report(result.output);
+  if (step.locate) {
+    if (step.locate() !== step.path)
+      rmSync(join(root, step.path), { force: true });
+    else if (step.share) publishCache(root, step.path);
+  }
+  return result;
 }
 
 // A tsc build info names each file relative to its own directory, and a

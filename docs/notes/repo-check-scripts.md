@@ -1233,8 +1233,8 @@ CI runs every check and every suite on the draft pull request, so each of these 
 
 ### What is kept by hand
 
-The file kinds `check-changed.mjs` treats as tool configs, and which checks export their inputs.
-Everything else is read from the repository on each run: the workspaces and their dependencies, the vitest projects and their unit globs, the tsc projects, the built packages and whether each dist is fresh, the scripts each check runs, and what the two skippable checks read.
+The file kinds `check-changed.mjs` treats as tool configs, which checks export their inputs, and the tsc projects (`TYPECHECK_PROJECTS` in `scripts/lib/checkCaches.mjs`).
+Everything else is read from the repository on each run: the workspaces and their dependencies, the vitest projects and their unit globs, the built packages and whether each dist is fresh, the scripts each check runs, and what the two skippable checks read.
 
 ## Check caches
 
@@ -1255,6 +1255,8 @@ Each tool's own cache key is not enough, so each cache file is also named by a d
 
 The test fails if a file outside `apps/web` takes such a rule or an `import/` one, or if the app's program gains a source the digest does not read.
 tsc's incremental build checks dependency types and compiler options itself.
+Where a file that a cache's name digests changes while the tool runs, the cache written is removed and not shared.
+A file changed and changed back within one run goes unnoticed.
 CI starts with no cache: its dependency cache is saved before any check runs.
 
 ### What a new worktree takes

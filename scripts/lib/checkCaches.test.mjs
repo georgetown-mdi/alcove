@@ -1,5 +1,6 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -22,15 +23,19 @@ import {
   typeAwareRuleNames,
 } from "../eslint-strip-type-aware-layer.mjs";
 import {
+  CACHE_DIR,
   LINT_CONFIG_INPUTS,
+  SHARED_DIR,
   TYPE_AWARE_DIR,
   TYPECHECK_PROJECTS,
   cachePaths,
+  cachedStep,
   eslintCommand,
   filesUnder,
   lintParts,
   prettierCommand,
   publishCache,
+  runStep,
   seedCaches,
   typecheckCommand,
   webTypeFiles,
@@ -99,14 +104,13 @@ function run(root, [, tool, ...args]) {
   return { status: result.status, output: result.stdout + result.stderr };
 }
 
-const lint = (root, part, caches = cachePaths(root)) =>
-  run(
-    root,
-    eslintCommand(
-      caches,
-      lintParts(null).find((entry) => entry.part === part),
-    ),
-  );
+const lintPart = (part) => lintParts(null).find((entry) => entry.part === part);
+
+const lint = (root, part, cache = cachePaths(root).eslint(part)) =>
+  run(root, eslintCommand(cache, lintPart(part)));
+
+const shared = (root, path) =>
+  join(root, SHARED_DIR, relative(CACHE_DIR, path));
 
 // A plugin outside the config inputs stands in for an installed one: only the
 // lockfile says it changed.
@@ -209,18 +213,70 @@ describe("a cached lint", () => {
     });
 
     // The control: under the earlier cache name the stale result still passes.
-    expect(lint(root, "web", { eslint: () => kept }).status).toBe(0);
+    expect(lint(root, "web", kept).status).toBe(0);
     const { status, output } = lint(root, "web");
 
     expect(status).toBe(1);
     expect(output).toContain("no-unnecessary-condition");
+  }, 120_000);
+
+  it("neither shares nor reuses what it cached while a source changed", async () => {
+    const source = (type) => ({
+      "packages/dep/src/title.ts": `export const title = "" as ${type};\n`,
+    });
+    const step = () =>
+      cachedStep(
+        "lint web",
+        () => cachePaths(root).eslint("web"),
+        (cache) => eslintCommand(cache, lintPart("web")),
+        true,
+      );
+    // The source `page.ts` passes against replaces, mid-run, the one it
+    // fails against.
+    const changingMidRun = (started) => {
+      const { command } = started;
+      write(root, source("string | undefined"));
+      return run(root, command);
+    };
+
+    write(root, source("string"));
+    // No result cached by an earlier test under the failing source's name.
+    rmSync(join(root, CACHE_DIR, "eslint"), { recursive: true });
+    const unguarded = step();
+    changingMidRun(unguarded);
+    write(root, source("string"));
+    // The control: a cache left under the first name passes the failing file.
+    expect(lint(root, "web").status).toBe(0);
+    rmSync(join(root, unguarded.path));
+
+    const guarded = step();
+    expect(await runStep(root, guarded, changingMidRun)).toMatchObject({
+      status: 0,
+    });
+    expect(existsSync(join(root, guarded.path))).toBe(false);
+    expect(existsSync(shared(root, guarded.path))).toBe(false);
+    write(root, source("string"));
+    expect(lint(root, "web").output).toContain("no-unnecessary-condition");
+
+    write(root, source("string | undefined"));
+    const still = step();
+    await runStep(root, still, (started) => run(root, started.command));
+    expect(existsSync(join(root, still.path))).toBe(true);
+    expect(existsSync(shared(root, still.path))).toBe(true);
   }, 120_000);
 });
 
 describe("a cached format check", () => {
   let root;
   const check = () =>
-    run(root, prettierCommand(cachePaths(root), ["src"], ["--list-different"]));
+    run(
+      root,
+      prettierCommand(
+        cachePaths(root).prettier(),
+        ["src"],
+        ["--list-different"],
+      ),
+    );
   beforeAll(() => {
     root = repository({
       "src/clean.js": "export const a = 1;\n",
@@ -261,8 +317,7 @@ const DEP = (type) => ({
 const typecheck = (root) =>
   run(
     root,
-    typecheckCommand(cachePaths(root), {
-      name: "tsconfig.json",
+    typecheckCommand(cachePaths(root).tsc("tsconfig.json"), {
       command: ["tsc", "-p", "tsconfig.json"],
     }),
   );
@@ -299,6 +354,22 @@ describe("an incremental typecheck", () => {
     write(root, { "package-lock.json": '{ "version": 2 }\n' });
     expect(cachePaths(root).tsc("tsconfig.json")).not.toBe(before);
   });
+
+  it("drops the build info written while the lockfile changed", async () => {
+    const step = cachedStep(
+      "typecheck",
+      () => cachePaths(root).tsc("tsconfig.json"),
+      (cache) =>
+        typecheckCommand(cache, { command: ["tsc", "-p", "tsconfig.json"] }),
+      true,
+    );
+    await runStep(root, step, (started) => {
+      const result = run(root, started.command);
+      write(root, { "package-lock.json": '{ "version": 3 }\n' });
+      return result;
+    });
+    expect(existsSync(join(root, step.path))).toBe(false);
+  }, 60_000);
 });
 
 describe("caches shared with a new worktree", () => {
@@ -356,9 +427,9 @@ export default [
   });
 
   const lintRest = (root) =>
-    run(root, eslintCommand(cachePaths(root), lintParts(null)[0]));
+    run(root, eslintCommand(cachePaths(root).eslint("rest"), lintPart("rest")));
   const typecheckCore = (root) =>
-    run(root, typecheckCommand(cachePaths(root), project));
+    run(root, typecheckCommand(cachePaths(root).tsc(project.name), project));
   const linted = (root) =>
     readFileSync(join(root, "linted.log"), "utf8").trim().split("\n");
 
@@ -403,23 +474,37 @@ describe("the whole-tree runs", () => {
   it("cache every tool, and share what a new worktree can use", () => {
     const [format] = wholeTreeRuns("formatcheck", caches).runs;
     expect(format.command).toContain("c/prettier");
-    expect(format.publish).toBeUndefined();
+    expect(format.share).toBe(false);
     expect(
-      wholeTreeRuns("lint", caches, ["--fix"]).runs.map((run) => [
-        run.publish,
-        run.command.includes("--fix"),
+      wholeTreeRuns("lint", caches, ["--fix"]).runs.map((step) => [
+        step.path,
+        step.share,
+        step.command.includes("--fix"),
       ]),
     ).toEqual([
-      ["c/rest.json", true],
-      ["c/web.json", true],
+      ["c/rest.json", true, true],
+      ["c/web.json", true, true],
     ]);
     const typecheck = wholeTreeRuns("typecheck", caches);
     expect(typecheck.stopOnFailure).toBe(true);
-    expect(typecheck.runs.map((run) => run.publish)).toEqual(
-      TYPECHECK_PROJECTS.map((project) => `c/${project.name}`),
+    expect(typecheck.runs.map((step) => [step.path, step.share])).toEqual(
+      TYPECHECK_PROJECTS.map((project) => [`c/${project.name}`, true]),
     );
     expect(wholeTreeRuns("build", caches)).toBeNull();
   });
+
+  it("say why a tool did not start", () => {
+    const env = Object.fromEntries(
+      Object.entries(process.env).filter(([name]) => !/^path$/i.test(name)),
+    );
+    const result = spawnSync(
+      process.execPath,
+      [join(REPO, "scripts/cached-checks.mjs"), "formatcheck"],
+      { cwd: REPO, encoding: "utf8", env: { ...env, PATH: "" } },
+    );
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("npx");
+  }, 60_000);
 });
 
 describe("what the cache names cover in this repository", () => {

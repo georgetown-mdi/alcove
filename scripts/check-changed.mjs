@@ -30,10 +30,11 @@ import { configIntegrityInputs } from "./check-config-integrity.mjs";
 import {
   TYPECHECK_PROJECTS,
   cachePaths,
+  cachedStep,
   eslintCommand,
   lintParts,
   prettierCommand,
-  publishCache,
+  runStep,
   typecheckCommand,
 } from "./lib/checkCaches.mjs";
 import {
@@ -948,23 +949,9 @@ export function formatPlan(plan, source) {
   return lines.join("\n");
 }
 
-// A step whose command is built when it is first read, after the steps before
-// it: a cache is named by the files the build and format steps write.
-function cachedStep(script, command, publish) {
-  let built;
-  return {
-    script,
-    get command() {
-      return (built ??= command());
-    },
-    ...(publish && { publish }),
-  };
-}
-
 /**
- * The plan as commands, each `{script, command, cwd}`, in run order. A step
- * holding `publish` covers a whole tree or tsc project, so the cache it wrote,
- * which `publish` names, is the one new worktrees take.
+ * The plan as commands, each `{script, command, cwd}`, in run order, those of
+ * a tool with a cache a {@link cachedStep}.
  */
 export function planCommands(plan, root, caches = cachePaths(root)) {
   const steps = [];
@@ -974,12 +961,15 @@ export function planCommands(plan, root, caches = cachePaths(root)) {
   if (plan.format.scope !== "none") {
     const targets = plan.format.scope === "all" ? ["."] : plan.format.files;
     steps.push(
-      cachedStep("format", () =>
-        prettierCommand(caches, targets, [
-          "--write",
-          "--list-different",
-          "--ignore-unknown",
-        ]),
+      cachedStep(
+        "format",
+        () => caches.prettier(),
+        (cache) =>
+          prettierCommand(cache, targets, [
+            "--write",
+            "--list-different",
+            "--ignore-unknown",
+          ]),
       ),
     );
   }
@@ -989,8 +979,9 @@ export function planCommands(plan, root, caches = cachePaths(root)) {
       steps.push(
         cachedStep(
           `lint ${part.part}`,
-          () => eslintCommand(caches, part, ["--no-warn-ignored"]),
-          whole && (() => caches.eslint(part.part)),
+          () => caches.eslint(part.part),
+          (cache) => eslintCommand(cache, part, ["--no-warn-ignored"]),
+          whole,
         ),
       );
     }
@@ -999,8 +990,9 @@ export function planCommands(plan, root, caches = cachePaths(root)) {
     steps.push(
       cachedStep(
         `typecheck ${project.name}`,
-        () => typecheckCommand(caches, project),
         () => caches.tsc(project.name),
+        (cache) => typecheckCommand(cache, project),
+        true,
       ),
     );
   }
@@ -1135,8 +1127,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       continue;
     }
     console.log(`\n[check:changed] ${step.script}: ${step.command.join(" ")}`);
-    results.push(await runCheck(step, step.cwd ?? root));
-    if (step.publish) publishCache(root, step.publish());
+    results.push(await runStep(root, step, runCheck));
   }
   const summary = summarize(
     results,
