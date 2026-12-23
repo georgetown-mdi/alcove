@@ -198,7 +198,18 @@ describe("ci path-filter drift guard (live workflows)", () => {
     );
     const gate = compileFilter(prEntries);
     for (const root of GUARDED_ROOTS) {
-      expect(gate.matches(`${root}/test/x.test.ts`), root).toBe(true);
+      const tracked = execFileSync(
+        "git",
+        ["-C", repoRoot, "ls-files", "-z", "--", root],
+        { encoding: "utf8" },
+      )
+        .split("\0")
+        .filter((path) => path !== "" && !path.endsWith(".md"));
+      expect(tracked.length, root).toBeGreaterThan(0);
+      expect(
+        tracked.filter((path) => !gate.matches(path)),
+        root,
+      ).toEqual([]);
     }
   });
 

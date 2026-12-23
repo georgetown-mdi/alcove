@@ -43,7 +43,6 @@ import { TYPECHECK_PROJECTS } from "./scripts/lib/checkCaches.mjs";
 import { libraryPackageDirs } from "./scripts/lib/libraryPackages.mjs";
 import { SCANNED_ROOTS } from "./scripts/lib/shippedSources.mjs";
 import { AUDIT_ARGS } from "./scripts/npm-audit-retry.mjs";
-import { rootCommands } from "./scripts/run-root-script.mjs";
 
 const eslint = new ESLint({ cwd: import.meta.dirname });
 const rules = async (file) => (await eslint.calculateConfigForFile(file)).rules;
@@ -67,7 +66,6 @@ console.log(
     vitestConfigs: GUARDED_VITEST_CONFIGS,
     audit: AUDIT_ARGS,
     typecheck: TYPECHECK_PROJECTS,
-    rootScripts: rootCommands(),
     cryptoLoad: loading("node:crypto"),
     libraryLoad: loading("@alcove/core"),
     serviceLoad: loading("@alcove/peerjs-broker"),
@@ -162,7 +160,7 @@ describe("a package nobody has listed", () => {
     ).toContain(`${MADE_UP_NAME} (unit)`);
   });
 
-  it("is audited, typechecked, tested, and covered", () => {
+  it("is audited and typechecked", () => {
     expect(probe.audit).toContain(MADE_UP);
     expect(probe.typecheck.map((project) => project.command)).toContainEqual([
       "tsc",
@@ -170,8 +168,6 @@ describe("a package nobody has listed", () => {
       `${MADE_UP}/tsconfig.json`,
       "--noEmit",
     ]);
-    expect(probe.rootScripts.test).toContain(MADE_UP);
-    expect(probe.rootScripts.coverage).toContain(MADE_UP);
   });
 });
 
@@ -258,6 +254,17 @@ describe("CI's test runs", () => {
       expect(releaseCommands).toContain(`npm run test:corpus -w ${dir}`);
     }
   });
+
+  // The root `npm test` and `npm run coverage` pass --if-present, which skips
+  // a workspace without the script and says nothing.
+  it.each(libraryPackageDirs())(
+    "%s declares what the root scripts run",
+    (dir) => {
+      expect(Object.keys(packageManifest(dir).scripts ?? {})).toEqual(
+        expect.arrayContaining(["test", "coverage"]),
+      );
+    },
+  );
 
   it("leaves out of the libraries only packages that exist", () => {
     for (const name of NON_LIBRARY_PACKAGES) {

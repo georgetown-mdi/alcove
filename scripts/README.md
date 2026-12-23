@@ -7,7 +7,6 @@ check off it. Beside them:
 
 - `check-doc-links.mjs`, the doc-link checker;
 - `dev.mjs`, the `npm run dev` launcher;
-- `run-root-script.mjs`, the root `npm test` and `npm run coverage`;
 - `stryker-security.mjs`, the mutation run;
 - `verify-prebuild-provenance.mjs` and `check-release-version.mjs`, the release
   and provenance verifiers;
