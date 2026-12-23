@@ -635,6 +635,10 @@ Ratified by the owner:
   runs that exchange on the packaged artifact for every release; and the docs
   name the container image as the recommended default and state what the
   native install gives up.
+- **Split into packages** (board 10) -- Done is: `packages/core` is gone and its
+  code sits in packages named for a subject; `apps/web` and `apps/cli` are in
+  folders named for a subject; and the relay host runs only files from the
+  signed archive.
 
 Drafted, pending the owner's ratification:
 
