@@ -1,6 +1,6 @@
 # Host hand-off brief template
 
-A hand-off brief moves steps the dev container cannot take -- ones that need Docker, the open internet, a cloud account, another machine, or the owner's hands -- to a Claude Code session on the host. That session reads `CLAUDE.md` but not `.claude/orchestration/ruleset.md`, so everything it works under travels in the brief. Work that needs a whole host session rather than steps is seeded as Host orchestration sessions, below, sets out.
+A hand-off brief moves steps the dev container cannot take -- ones that need Docker, the open internet, a cloud account, another machine, or the owner's hands -- to a Claude Code session on the host. That session reads `CLAUDE.md`, and `.claude/orchestration/ruleset.md` only before it spawns an agent (Host rules in the Template), so everything it works under travels in the brief. Work that needs a whole host session rather than steps is seeded as Host orchestration sessions, below, sets out.
 
 A hand-off asks the owner for as little as it can. The owner's part is the launch and the few steps only his hands can take -- a sign-in, a password, a physical click -- and the host session or a script does everything else. A brief whose owner part is more than a few actions is redesigned before it goes out.
 
@@ -87,6 +87,7 @@ Agent-written, a proposal until the owner ratifies it. Read `CLAUDE.md` first; y
 
 ## Host rules
 
+- Spawns. Before your first `Agent` or `Workflow` call, read `<repo>/.claude/orchestration/ruleset.md`: the repository's hook refuses the call until you have.
 - Paths. Run from the alcove checkout (`<repo>` below). Every path here is relative to it or absolute on this machine; a `/workspace/...` path is the dev container's view of `<repo>` -- read it as `<repo>/...`.
 - Git. Never run `git worktree`, `git checkout`, `git switch` or `git stash` in `<repo>`: it shares `.git` with the dev container, and a host-side worktree command prunes the container's worktree entries. Build from a fresh clone with `.claude/scripts/host-build.sh`.
 - Shell. Your Bash tool runs zsh: an unquoted `$var` does not split into words and an unmatched glob is an error. Put any command longer than one line in a file starting `#!/usr/bin/env bash` and run it with `bash <file>`; quote every variable. Shell variables do not survive between tool calls, so each command sets what it uses.

@@ -77,7 +77,7 @@ Adding, renaming, or removing a route file therefore changes two files.
 Refresh the generated one with any web tooling, or with the cheapest invocation on its own, and commit the result alongside the route:
 
 ```sh
-npm exec --workspace apps/web -- vitest list --project unit
+npm exec --workspace apps/web -- vitest list --project unit --filesOnly
 ```
 
 `npm run check:routetree` guards the checked-in copy, on every pull request and locally.

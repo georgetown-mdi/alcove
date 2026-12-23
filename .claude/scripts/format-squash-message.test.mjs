@@ -11,6 +11,7 @@ import {
   bodyLinesOf,
   fenced,
   formatDraft,
+  linkStartOf,
   normalizeDraft,
   parseArgs,
   refusals,
@@ -205,7 +206,7 @@ const CORPUS = [
   "## Heading\n\n    an indented block under it",
   "## Heading\n- item\n\n    an indented block after the list",
   `${"word ".repeat(40)}end`,
-  `Lead-in:\n- ${"word ".repeat(30)}end\n- second`,
+  `A lead-in:\n- ${"word ".repeat(30)}end\n- second`,
   "A paragraph.\n\n## Another heading\n+ plus item\n+ another",
 ];
 
@@ -230,6 +231,36 @@ describe("format-squash-message refusals", () => {
 
   it("refuses an empty draft", () => {
     expect(refusals("   \n\n")).toHaveLength(1);
+  });
+
+  it.each([
+    ["a word with a colon inside it", "check:changed skips a check."],
+    ["a first word ending in a colon", "Fix: skip a check."],
+    ["a code span the normalizer unwraps", "`check:changed` skips a check."],
+    ["a list item the normalizer unwraps", "- check:changed skips a check."],
+    ["an indented first line", "  check:changed --base main"],
+  ])("refuses a body starting with %s, saying why", (_name, body) => {
+    const found = refusedFor(body);
+    expect(found).toHaveLength(1);
+    expect(found[0]).toContain("percent-encoded");
+  });
+
+  it.each([
+    "Skip a check when check:changed cannot reach it.",
+    "scripts/run-checks.mjs:42 names the exception.",
+    "A colon later: this one passes.",
+    "apps/web: skip a check.",
+    "(Note): skip a check.",
+    "The points:\n- one\n- two",
+  ])("passes an ordinary body: %j", (body) => {
+    expect(refusedFor(body)).toEqual([]);
+  });
+
+  it("exits 2 with nothing printed for a body starting like a link", () => {
+    const result = run([], draft("check:changed skips a check."));
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain('starts with "check:"');
+    expect(result.stdout).toBe("");
   });
 
   it("accepts a body of exactly the word bound", () => {
@@ -434,10 +465,12 @@ function landedBodies(count) {
 
 describe("format-squash-message against real commit messages", () => {
   // The repository's own recent history is the only corpus that proves the
-  // rules do not fire on messages written under them. Bodies landed before
-  // the word bound existed may exceed it, so the corpus keeps those within it.
+  // rules do not fire on messages written under them. A landed body may exceed
+  // the word bound or start like a link, so the corpus keeps those that do
+  // neither.
   const landed = landedBodies(50).filter(
-    ({ body }) => wordCountOf(body) <= BODY_MAX_WORDS,
+    ({ body }) =>
+      wordCountOf(body) <= BODY_MAX_WORDS && linkStartOf(body) === null,
   );
 
   it("reads a corpus of messages rather than an empty list", () => {

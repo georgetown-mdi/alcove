@@ -71,9 +71,7 @@ const READ_RUNS = {
 process.chdir(root);
 ${loadThroughVite(["apps/web/vite.console.config.ts", "apps/web/vite.hosted.config.ts"])}`,
   ),
-  "check:routetree": {
-    argv: [...REGENERATE_COMMAND.split(" "), "--filesOnly"],
-  },
+  "check:routetree": { argv: REGENERATE_COMMAND.split(" ") },
   "check:deploy-trigger-graph": program(
     "check-deploy-trigger-graph.mjs",
     `check.parsedWorkflows(root);${loadThroughVite(["apps/web/vite.hosted.config.ts"])}`,

@@ -45,10 +45,28 @@ export const ROUTE_TREE = "apps/web/src/routeTree.gen.ts";
 
 const WEB_CONFIG = "apps/web/vite.config.ts";
 
+// What the web config imports by a computed path under vitest, which following
+// its imports does not reach.
+const COMPUTED_PATH_IMPORTS = [
+  "apps/web/test/devServer/relayTls.ts",
+  "apps/web/test/devServer/sshTargetCommands.ts",
+  "apps/web/test/liveWebrtc/legCommands.ts",
+];
+
+// The packages whose sources those modules import; core is loaded built.
+const SOURCE_PACKAGES = [
+  "peerjs-broker",
+  "sftp-relay",
+  "testkit",
+  "websocket-relay",
+  "websocket-service",
+];
+
 /**
- * What this check reads, for `npm run check:changed`: the route files, what the
- * web app's vitest config loads, the workspace packages' sources among it, and
- * the test files `vitest list` parses.
+ * What this check reads, for `npm run check:changed`: the route files, whose
+ * contents the codegen reads, and what the web app's vitest config loads. The
+ * listing only looks up the test files and `globalSetup` files, so for those
+ * an addition or deletion is all that counts.
  */
 export const routeTreeInputs = async (root) => {
   const config = await loadVitestConfig(root, WEB_CONFIG);
@@ -57,14 +75,20 @@ export const routeTreeInputs = async (root) => {
       ROUTE_TREE,
       WEB_CONFIG,
       ...reporterFiles(config, "apps/web"),
-      ...globalSetupFiles(config, "apps/web"),
       "apps/web/postcss.config.cjs",
-      ...filesIn(["apps/web/src/routes", "apps/web/test", "packages/*/src"]),
+      ...COMPUTED_PATH_IMPORTS,
+      ...filesIn([
+        "apps/web/src/routes",
+        ...SOURCE_PACKAGES.map((name) => `packages/${name}/src`),
+      ]),
       ...builtPackageInputs(CORE_PACKAGE),
       ...workspaceFiles(root, "package.json"),
       ...workspaceFiles(root, "tsconfig*.json"),
     ],
-    addedOrDeletedInputs: filesIn(["apps/web/public"]),
+    addedOrDeletedInputs: [
+      ...globalSetupFiles(config, "apps/web"),
+      ...filesIn(["apps/web/public", "apps/web/test"]),
+    ],
   };
 };
 
@@ -82,6 +106,7 @@ const REGENERATE_ARGV = [
   "list",
   "--project",
   "unit",
+  "--filesOnly",
 ];
 
 /** The regeneration invocation, as a contributor would type it. */
@@ -103,12 +128,7 @@ export function runCodegen(root) {
   execFileSync(command, args, {
     cwd: root,
     encoding: "utf8",
-    // The listing names every web unit test, past the 1 MiB default, which
-    // fails the run with ENOBUFS.
-    maxBuffer: 64 * 1024 * 1024,
     stdio: ["ignore", "pipe", "pipe"],
-    // `vitest list` prints every unit test's name, past the 1 MiB default.
-    maxBuffer: 64 * 1024 * 1024,
   });
 }
 

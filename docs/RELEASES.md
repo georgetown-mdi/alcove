@@ -420,11 +420,11 @@ The release's push and a push by hand use different credentials.
   - **Scope:** this repository's packages, for which the package's "Manage Actions access" setting grants the Write role.
   - **Expiry:** the end of the job.
   - **Storage:** none; GitHub issues the token to the job. The `chart` job pushes the Helm chart under its own `GITHUB_TOKEN` the same way.
-- **A push by hand.** The hand build above logs in with a personal access token:
+- **A push by hand.** No token is held for it. The hand build above logs in with a personal access token created for that push, when one is needed:
   - **Provider:** GitHub, a classic personal access token, created on the `vdorie` account.
   - **Scope:** `write:packages`.
-  - **Expiry:** 2026-12-23. A hand push after that date needs a new token with the same scope, created for that push.
-  - **Storage:** given to `docker login ghcr.io`, which stores it with Docker Desktop's credential helper in the macOS Keychain.
+  - **Expiry:** chosen when the token is created.
+  - **Storage:** `docker login ghcr.io` stores it with Docker Desktop's credential helper in the macOS Keychain until `docker logout ghcr.io`.
 
 #### The Docker Hub copy
 
