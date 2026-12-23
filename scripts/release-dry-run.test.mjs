@@ -810,6 +810,118 @@ describe("the Docker Hub copy's signature", () => {
     expect(flags.issuers).toEqual([published.issuer]);
   });
 
+  // Docker Hub can answer that it holds no signature for one just pushed, so
+  // each verify step tries that answer again. Run with fake cosign and sleep
+  // commands on PATH: cosign gives the answers in ALCOVE_ANSWERS in turn, one
+  // to a line and the last one for good, and sleep logs its wait.
+  describe.each([
+    ["images'", "Verify each signature on Docker Hub", EXPECTED_REFERENCES],
+    [
+      "chart's",
+      "Verify the chart's signature on Docker Hub",
+      [`docker.io/gumdi/alcove-chart@sha256:${"d".repeat(64)}`],
+    ],
+  ])("the %s verify step's retry", (_what, name, references) => {
+    const step = steps.find((candidate) => candidate.name === name);
+    const NOT_FOUND = "Error: no signatures found";
+    const VERIFIED = "verified";
+
+    function runVerify(answers) {
+      const scratch = mkdtempSync(join(tmpdir(), "release-verify-"));
+      const log = join(scratch, "log");
+      writeFileSync(log, "");
+      const command = (file, body) =>
+        writeFileSync(join(scratch, file), `#!/usr/bin/env bash\n${body}`, {
+          mode: 0o755,
+        });
+      command(
+        "cosign",
+        `echo "\${@: -1}" >>"$ALCOVE_LOG"
+call="$(grep -c @ "$ALCOVE_LOG")"
+answer="$(sed -n "\${call}p" <<<"$ALCOVE_ANSWERS")"
+answer="\${answer:-$(tail -n 1 <<<"$ALCOVE_ANSWERS")}"
+if [ "$answer" = "${VERIFIED}" ]; then echo "$answer"; exit 0; fi
+echo "$answer" >&2
+exit 10
+`,
+      );
+      command("sleep", 'echo "sleep $1" >>"$ALCOVE_LOG"\n');
+      const result = spawnSync("bash", ["-c", step.run], {
+        env: {
+          PATH: `${scratch}:${process.env.PATH}`,
+          ALCOVE_LOG: log,
+          ALCOVE_ANSWERS: answers.join("\n"),
+          ...REPOSITORIES,
+          ...DIGESTS,
+          CHART_DIGEST: `sha256:${"d".repeat(64)}`,
+        },
+        encoding: "utf8",
+      });
+      const calls = readFileSync(log, "utf8").split("\n").filter(Boolean);
+      rmSync(scratch, { recursive: true, force: true });
+      return { ...result, calls };
+    }
+
+    it("reads each signature once when it is found at once", () => {
+      const { status, stderr, calls } = runVerify([VERIFIED]);
+      expect(stderr).toBe("");
+      expect(status).toBe(0);
+      expect(calls).toEqual(references);
+    });
+
+    it("passes a signature found on the third try", () => {
+      const { status, stdout, calls } = runVerify([
+        NOT_FOUND,
+        NOT_FOUND,
+        VERIFIED,
+      ]);
+      expect(status).toBe(0);
+      expect(stdout).toContain(VERIFIED);
+      const [first, ...rest] = references;
+      expect(calls).toEqual([
+        first,
+        "sleep 10",
+        first,
+        "sleep 10",
+        first,
+        ...rest,
+      ]);
+    });
+
+    it("fails after six tries over 50 seconds when the signature is never found", () => {
+      const { status, stderr, calls } = runVerify([NOT_FOUND]);
+      expect(status).toBe(1);
+      expect(stderr).toContain(
+        `::error::Docker Hub returned no signature for ${references[0]} in 6 tries over 50 seconds.`,
+      );
+      expect(calls.filter((call) => call !== "sleep 10")).toEqual(
+        Array(6).fill(references[0]),
+      );
+      expect(calls.filter((call) => call === "sleep 10")).toHaveLength(5);
+      expect(calls.at(-1)).toBe(references[0]);
+    });
+
+    it.each([
+      "Error: no matching signatures: none of the expected identities matched",
+      "Error: GET https://index.docker.io/v2/: TOOMANYREQUESTS",
+    ])("fails on the first try on another failure: %s", (failure) => {
+      const { status, stderr, calls } = runVerify([failure, VERIFIED]);
+      expect(status).toBe(1);
+      expect(stderr).toBe(`${failure}\n`);
+      expect(calls).toEqual([references[0]]);
+    });
+
+    it("fails at once on another failure that follows a signature not found", () => {
+      const { status, calls } = runVerify([
+        NOT_FOUND,
+        "Error: no matching signatures",
+        VERIFIED,
+      ]);
+      expect(status).toBe(1);
+      expect(calls).toEqual([references[0], "sleep 10", references[0]]);
+    });
+  });
+
   it("names the repositories the copy runs between", () => {
     expect(dockerhub?.env).toEqual(REPOSITORIES);
   });

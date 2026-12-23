@@ -542,6 +542,28 @@ jobs:
         with:
           cosign-release: v3.1.4
 
+      # The buildx that merges and tags the images. Dependabot moves it in the
+      # buildx stage of .github/tool-versions/Dockerfile, and
+      # scripts/tool-versions.test.mjs holds this version to that stage. The
+      # checksum, from the release's checksums.txt, moves by hand with it. The
+      # job fails unless `docker buildx` then reports this version.
+      - name: Install buildx
+        env:
+          BUILDX_VERSION: v0.39.1
+          BUILDX_SHA256: 903090816da68f8bc1a2ff5346dd163a5adacfce4548d003c75df42cd47a9bf4
+        run: |
+          set -euo pipefail
+          binary="$RUNNER_TEMP/buildx"
+          curl -fsSLo "$binary" "https://github.com/docker/buildx/releases/download/$BUILDX_VERSION/buildx-$BUILDX_VERSION.linux-amd64"
+          echo "$BUILDX_SHA256  $binary" | sha256sum -c -
+          install -D -m 0755 "$binary" "$HOME/.docker/cli-plugins/docker-buildx"
+          reported="$(docker buildx version)"
+          echo "$reported"
+          if [[ " $reported " != *" $BUILDX_VERSION "* ]]; then
+            echo "::error::docker buildx does not report $BUILDX_VERSION after the install. Find the plugin it runs with 'docker info' and change this step to replace that one." >&2
+            exit 1
+          fi
+
       - name: Log in to the GitHub Container Registry
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
@@ -988,6 +1010,24 @@ jobs:
         with:
           cosign-release: v3.1.4
 
+      # The buildx the publish job runs, installed the same way.
+      - name: Install buildx
+        env:
+          BUILDX_VERSION: v0.39.1
+          BUILDX_SHA256: 903090816da68f8bc1a2ff5346dd163a5adacfce4548d003c75df42cd47a9bf4
+        run: |
+          set -euo pipefail
+          binary="$RUNNER_TEMP/buildx"
+          curl -fsSLo "$binary" "https://github.com/docker/buildx/releases/download/$BUILDX_VERSION/buildx-$BUILDX_VERSION.linux-amd64"
+          echo "$BUILDX_SHA256  $binary" | sha256sum -c -
+          install -D -m 0755 "$binary" "$HOME/.docker/cli-plugins/docker-buildx"
+          reported="$(docker buildx version)"
+          echo "$reported"
+          if [[ " $reported " != *" $BUILDX_VERSION "* ]]; then
+            echo "::error::docker buildx does not report $BUILDX_VERSION after the install. Find the plugin it runs with 'docker info' and change this step to replace that one." >&2
+            exit 1
+          fi
+
       # The release .github/actions/setup-helm pins, installed inline because
       # this job runs no local action. scripts/release-helm-chart.test.mjs
       # holds the two pins equal.
@@ -1144,6 +1184,10 @@ jobs:
       # release before it is published. The `--certificate-` arguments are the
       # published literals, held to that document by
       # `npm run check:release-signing`.
+      #
+      # Docker Hub can answer "no signatures found" for a signature just
+      # pushed, so that answer alone is tried again. The measured delay is in
+      # docs/notes/cosign-keyless-signing.md.
       - name: Verify each signature on Docker Hub
         env:
           DEFAULT_DIGEST: ${{ needs.publish.outputs.digest }}
@@ -1151,14 +1195,32 @@ jobs:
           SFTP_RELAY_DIGEST: ${{ needs.publish.outputs.sftp_relay_digest }}
         run: |
           set -euo pipefail
+          verify_signature() {
+            for attempt in 1 2 3 4 5 6; do
+              if output="$(cosign verify \
+                --certificate-identity-regexp '^https://github\.com/georgetown-mdi/alcove/\.github/workflows/release\.yaml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+(-(beta|rc)\.[0-9]+)?$' \
+                --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+                "$1" 2>&1)"; then
+                printf '%s\n' "${output}"
+                return 0
+              fi
+              printf '%s\n' "${output}" >&2
+              case "${output}" in
+                *"no signatures found"*) ;;
+                *) return 1 ;;
+              esac
+              if [ "${attempt}" -lt 6 ]; then
+                sleep 10
+              fi
+            done
+            echo "::error::Docker Hub returned no signature for $1 in 6 tries over 50 seconds. Do not publish the release until a re-run passes this job: see docs/RELEASES.md, step 8." >&2
+            return 1
+          }
           for reference in \
             "${DOCKERHUB_REPOSITORY}@${DEFAULT_DIGEST}" \
             "${DOCKERHUB_REPOSITORY}@${FIPS_DIGEST}" \
             "${SFTP_RELAY_DOCKERHUB_REPOSITORY}@${SFTP_RELAY_DIGEST}"; do
-            cosign verify \
-              --certificate-identity-regexp '^https://github\.com/georgetown-mdi/alcove/\.github/workflows/release\.yaml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+(-(beta|rc)\.[0-9]+)?$' \
-              --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-              "${reference}"
+            verify_signature "${reference}"
           done
 
       # Attested in place for the reason each image is signed in place: the
@@ -1233,15 +1295,35 @@ jobs:
           set -euo pipefail
           cosign sign --yes "${CHART_DOCKERHUB_REPOSITORY}@${CHART_DIGEST}"
 
+      # Retries "no signatures found" alone, as the images' verify step above
+      # does.
       - name: Verify the chart's signature on Docker Hub
         env:
           CHART_DIGEST: ${{ needs.chart.outputs.digest }}
         run: |
           set -euo pipefail
-          cosign verify \
-            --certificate-identity-regexp '^https://github\.com/georgetown-mdi/alcove/\.github/workflows/release\.yaml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+(-(beta|rc)\.[0-9]+)?$' \
-            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-            "${CHART_DOCKERHUB_REPOSITORY}@${CHART_DIGEST}"
+          verify_signature() {
+            for attempt in 1 2 3 4 5 6; do
+              if output="$(cosign verify \
+                --certificate-identity-regexp '^https://github\.com/georgetown-mdi/alcove/\.github/workflows/release\.yaml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+(-(beta|rc)\.[0-9]+)?$' \
+                --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+                "$1" 2>&1)"; then
+                printf '%s\n' "${output}"
+                return 0
+              fi
+              printf '%s\n' "${output}" >&2
+              case "${output}" in
+                *"no signatures found"*) ;;
+                *) return 1 ;;
+              esac
+              if [ "${attempt}" -lt 6 ]; then
+                sleep 10
+              fi
+            done
+            echo "::error::Docker Hub returned no signature for $1 in 6 tries over 50 seconds. Do not publish the release until a re-run passes this job: see docs/RELEASES.md, step 8." >&2
+            return 1
+          }
+          verify_signature "${CHART_DOCKERHUB_REPOSITORY}@${CHART_DIGEST}"
 
   # The Helm chart in charts/alcove, packaged at the release's version, pushed
   # to ghcr.io as alcove-chart beside the image, and signed there by digest

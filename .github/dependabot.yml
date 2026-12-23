@@ -328,15 +328,17 @@ updates:
           - "*"
         update-types: ["minor", "patch"]
 
-  # Tool versions a workflow input or a Dockerfile ARG names: the Cosign
-  # release the cosign-installer steps pass, the Python the re2js reference
-  # comparison sets up, the development container's AWS CLI, and the OpenTofu
-  # the infrastructure workflows install.
+  # Tool versions a workflow input, a step's env, or a Dockerfile ARG names:
+  # the Cosign release the cosign-installer steps pass, the Python the re2js
+  # reference comparison sets up, the development container's AWS CLI, the
+  # OpenTofu the infrastructure workflows install, and the buildx the release
+  # merges, tags, and copies its images with.
   # .github/tool-versions/Dockerfile holds each as an image tag, since no
   # Dependabot block reads those consumers; a bump here fails
   # scripts/tool-versions.test.mjs until the same pull request moves the
-  # consumer by hand, and an AWS CLI bump also re-verifies the archive digests
-  # as .devcontainer/README.md describes.
+  # consumer by hand. An AWS CLI bump also re-verifies the archive digests as
+  # .devcontainer/README.md describes, and a buildx bump also moves the
+  # checksum in its install steps.
   - package-ecosystem: docker
     directory: "/.github/tool-versions"
     target-branch: "staging"
