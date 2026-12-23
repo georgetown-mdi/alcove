@@ -483,9 +483,7 @@ describeOnScriptHost("pull.sh", () => {
           manifest: (text) =>
             text.replace(/^[0-9a-f]+ {2}-$/m, `${sha256("")}  -`),
         }),
-      ).toBe(
-        `${ARCHIVE} holds a file named -, which sha256sum cannot check`,
-      );
+      ).toBe(`${ARCHIVE} holds a file named -, which sha256sum cannot check`);
     });
 
     it("takes a manifest that names its files with ./", () => {
