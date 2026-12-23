@@ -1,7 +1,7 @@
-# Shared CI setup prologue: pin Node and install from the lockfile. The four
-# build/test workflows (static_checks, cli_build_and_test, release,
-# web_build_and_test) each run this before their app-specific build and test
-# steps, so the Node version and install/cache strategy live in one place.
+# Shared CI setup prologue: pin Node and install from the lockfile. The
+# build/test workflows (static_checks, cli_build_and_test, web_build_and_test)
+# each run this before their app-specific build and test steps, so the Node
+# version and install/cache strategy live in one place.
 #
 # Checkout is NOT part of this action: a local action referenced as
 # ./.github/actions/setup only exists on the runner after actions/checkout has

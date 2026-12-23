@@ -182,7 +182,7 @@ sets up -- two loopback werift peers meeting through the vendored broker, with
 no SFTP server involved -- while `test:integration` is run repeatedly per pull
 request, once per SFTP backend and once per hardened-`sshd` profile. As its own
 project it runs exactly once (see `.github/workflows/cli_build_and_test.yaml`,
-and the ship-gate step in `release.yaml`), and a new file joins it by being
+which `release.yaml` calls as its ship gate), and a new file joins it by being
 written in that directory rather than by matching a naming convention. Its
 project skips the SFTP `globalSetup` entirely, so no server is started for it.
 
@@ -299,8 +299,8 @@ Each drives a filedrop directory, a listener it stands up itself, or nothing on
 a socket at all, so every backend and hardened profile would reach the same
 result for it -- and `test:integration` is run six times per pull request. Like
 the WebRTC project it starts no SFTP server, runs exactly once (see
-`.github/workflows/cli_build_and_test.yaml`, and the ship-gate step in
-`release.yaml`), and a new file joins it by being written in that directory.
+`.github/workflows/cli_build_and_test.yaml`, which `release.yaml` calls as its
+ship gate), and a new file joins it by being written in that directory.
 
 The bar for writing a file there is that no leg differentiates what it
 EXERCISES, not merely what it asserts. A file that reaches the suite's server at
@@ -611,7 +611,8 @@ suite covers that case between two browser parties.
 
 It runs on both `cli_build_and_test.yaml` and `web_build_and_test.yaml`. That is
 by design rather than redundant: the drift it exists to catch can land on
-either runtime, and each workflow's path scope sees only its own.
+either runtime, and each workflow's path scope sees only its own. A release
+calls both workflows whole, so it runs the suite on each.
 
 ## The console server's tests
 
@@ -841,7 +842,7 @@ What it does not reach:
 
 Core's slow, exhaustive sweeps are a vitest project of their own, `corpus`: the linkage-quality corpus, the cascade candidate-set corpus, the two halves of the largest-pairing differential, and the sharded engine's count-only-permuted differential at the shipped shard size. Its files are in `packages/core/test/corpus/`; the `unit` project leaves that folder out, so `npm test` does not run them. `npm run test:corpus -w packages/core` does. As with the stress files, the sweeps sit apart from the modules they exercise.
 
-CI runs the project on every pull request that changes `packages/core`, as a suite leg of its own in `.github/workflows/web_build_and_test.yaml`, and the release's test job runs it too. `npm run coverage` includes these files, the mutation run leaves them out, and `npm run check:changed` runs one only when the diff changes it.
+CI runs the project on every pull request that changes `packages/core`, as a suite leg of its own in `.github/workflows/web_build_and_test.yaml`, which a release calls whole before it builds an image. `npm run coverage` includes these files, the mutation run leaves them out, and `npm run check:changed` runs one only when the diff changes it.
 
 Put a file in that folder when it is both slow and exhaustive, a sweep over a generated or enumerated set of inputs. A module's quick tests and checked-in vectors stay in `unit`, so a slow sweep in a module's test file moves to a file of its own.
 

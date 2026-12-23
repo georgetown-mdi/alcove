@@ -4,8 +4,8 @@ name: CLI Build and Test
 # web_build_and_test.yaml -- which builds and tests only the web app for its
 # Cloudflare Pages deploy. It catches a dependency bump breaking the ssh2
 # SFTPWrapper coupling the SFTP adapter relies on (see
-# docs/spec/DEPENDENCY_PINS.md, "Upgrading the SFTP Stack"); the same
-# integration suite also runs in release.yaml as the ship gate before publish.
+# docs/spec/DEPENDENCY_PINS.md, "Upgrading the SFTP Stack"). release.yaml calls
+# the whole workflow as the ship gate before publish.
 #
 # The terminal `CLI Build and Test` job is a required status check on main and
 # staging, so the workflow runs on EVERY pull request: a `paths:`-filtered
@@ -24,10 +24,40 @@ on:
     branches: [main, staging]
   push:
     branches: [staging]
+  # The ship gate. In a called run the github context is the caller's: a tag
+  # push, or the dispatch of a release dry run.
+  workflow_call:
+    inputs:
+      release:
+        description: "Run every job, each on a clean install of the lockfile"
+        type: boolean
+        required: true
+    secrets:
+      DOCKERHUB_USERNAME:
+        description: "Docker Hub account the Samba job pulls an image as"
+        required: false
+      DOCKERHUB_TOKEN:
+        description: "Its read-only token; without it the pull is anonymous"
+        required: false
+    outputs:
+      # A called run with a skipped job still succeeds, so the release reads
+      # each job's result. scripts/release-test-legs.test.mjs holds that every
+      # job is here.
+      results:
+        description: "Every job's result, as job=result pairs"
+        value: >-
+          scope=${{ jobs.scope.result }}
+          suite=${{ jobs.suite.result }}
+          test=${{ jobs.test.result }}
+          hardened-native=${{ jobs.hardened-native.result }}
+          chroot-native=${{ jobs.chroot-native.result }}
+          smb-doctor=${{ jobs.smb-doctor.result }}
 
-# Cancel a superseded run when a newer commit lands on the same PR/branch.
+# Cancel a superseded run when a newer commit lands on the same PR/branch. Not
+# keyed on github.workflow, which in a called run is the caller's name; a
+# release's group is its own run, so nothing cancels it.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  group: cli-build-and-test-${{ inputs.release && github.run_id || github.head_ref || github.ref }}
   cancel-in-progress: true
 
 # Least privilege: this build/test gate only needs to read the repo.
@@ -185,7 +215,11 @@ jobs:
       # would otherwise repeat; the action restores it from a content-keyed
       # cache, so it is paid once per lockfile across the whole repository rather
       # than once per leg.
+      # Uncached for a release: what gates it is an install of the lockfile
+      # rather than a cache entry any run in the repository could have written.
       - uses: ./.github/actions/setup
+        with:
+          cache: ${{ !inputs.release }}
       # sshd ships on the Ubuntu runner, but its build fatally checks for the
       # privilege-separation directory at startup even when run unprivileged.
       - name: Create the sshd privilege-separation directory
@@ -271,6 +305,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
+        with:
+          cache: ${{ !inputs.release }}
       - name: Integration tests (CLI, native sshd, ${{ matrix.profile }} profile)
         run: |
           # sshd fatally checks for its privilege-separation directory at startup
@@ -288,12 +324,12 @@ jobs:
   # runChrootProfile.mjs) would skip cleanly with exit 0 where root is
   # unavailable. PATH is forwarded through sudo so npm and node resolve as root.
   #
-  # Gated to same-repository (non-fork) PRs and pushes: this is the one leg that
-  # runs a whole test process as root via passwordless sudo, so it is not exposed
-  # to fork PRs, which run untrusted workflow/code. Branch PRs (this repo's
-  # normal flow) and pushes to staging still get full chroot coverage. If this
-  # job is ever made a required status check, configure branch protection so
-  # the skipped fork-PR run does not block the PR.
+  # Gated to same-repository (non-fork) PRs, pushes and releases: this is the
+  # one leg that runs a whole test process as root via passwordless sudo, so it
+  # is not exposed to fork PRs, which run untrusted workflow/code. Branch PRs
+  # (this repo's normal flow), pushes to staging and releases get full chroot
+  # coverage. If this job is ever made a required status check, configure branch
+  # protection so the skipped fork-PR run does not block the PR.
   chroot-native:
     name: Hardened native sshd (chroot)
     needs: scope
@@ -301,11 +337,13 @@ jobs:
     timeout-minutes: 30
     if: >-
       needs.scope.outputs.run == 'true' &&
-      (github.event_name == 'push' ||
+      (inputs.release || github.event_name == 'push' ||
       github.event.pull_request.head.repo.full_name == github.repository)
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
+        with:
+          cache: ${{ !inputs.release }}
       - name: Integration tests (CLI, native sshd, chroot profile)
         run: |
           # sshd needs its privilege-separation directory present at startup.
@@ -340,7 +378,7 @@ jobs:
     needs: scope
     if: >-
       needs.scope.outputs.run == 'true' &&
-      (github.event_name == 'push' ||
+      (inputs.release || github.event_name == 'push' ||
       github.event.pull_request.head.repo.full_name == github.repository)
     env:
       SMB_TEST_USER: runner
@@ -351,6 +389,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
+        with:
+          cache: ${{ !inputs.release }}
       - name: Build CLI
         run: npm run build -w apps/cli
       - uses: ./.github/actions/docker-hub-mirror

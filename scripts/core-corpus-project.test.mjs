@@ -52,9 +52,10 @@ describe("core's corpus project", () => {
     expect(unreached).toEqual([]);
   });
 
-  it("is run by the release's test job", () => {
-    const { steps } = workflowDocument(ROOT, RELEASE_WORKFLOW).jobs.test;
-    expect(steps.map((step) => step.run)).toContain(COMMAND);
+  it("is run by a release, which calls the web workflow and waits on it", () => {
+    const { web, build } = workflowDocument(ROOT, RELEASE_WORKFLOW).jobs;
+    expect(web.uses).toBe(`./${WEB_WORKFLOW}`);
+    expect(build.needs).toContain("web");
   });
 
   it("and unit split core's test files outside the stress tier between them", async () => {

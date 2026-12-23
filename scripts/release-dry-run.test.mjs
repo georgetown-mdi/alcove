@@ -47,9 +47,9 @@ const GATING_JOBS = ["prepare"];
 const DRY_RUN_JOB = "dry-run";
 const HOSTED_APP_DEPLOY_JOB = "pages";
 const HOSTED_APP_JOBS = [HOSTED_APP_DEPLOY_JOB];
-// The hosted app's build and its manifest run on a dispatch too, so a dry run
-// proves both without deploying or signing.
-const DISPATCHED_HOSTED_APP_JOBS = ["web", "hosted-manifest"];
+// The test suites, the hosted app's build and its manifest run on a dispatch
+// too, so a dry run proves them without deploying or signing.
+const DISPATCHED_JOBS = ["cli", "web", "hosted-manifest"];
 
 const PUBLISHING_ACTIONS = [
   /(^|\/)login-action@/,
@@ -183,7 +183,7 @@ describe("the release workflow's dry run", () => {
     expect(deploy?.environment).toBe("Production");
   });
 
-  for (const job of DISPATCHED_HOSTED_APP_JOBS) {
+  for (const job of DISPATCHED_JOBS) {
     it(`runs the ${job} job on a tag push and a dispatch alike, read-only`, () => {
       expect(document.jobs[job]).toBeDefined();
       expect(document.jobs[job].if).toBeUndefined();
@@ -191,14 +191,23 @@ describe("the release workflow's dry run", () => {
     });
   }
 
-  it("has no publishing step in the manifest job a dispatch runs", () => {
-    const steps = document.jobs["hosted-manifest"]?.steps ?? [];
-    expect(steps.length).toBeGreaterThan(0);
-    const found = steps
-      .map((step) => ({ name: step.name ?? step.uses, why: publishes(step) }))
-      .filter(({ why }) => why !== undefined);
-    expect(found).toEqual([]);
-  });
+  it.each(DISPATCHED_JOBS)(
+    "has no publishing step in the %s job a dispatch runs",
+    (id) => {
+      const job = document.jobs[id];
+      const steps =
+        job.uses === undefined
+          ? job.steps
+          : Object.values(
+              workflowDocument(repoRoot, job.uses.replace(/^\.\//, "")).jobs,
+            ).flatMap((called) => called.steps);
+      expect(steps.length).toBeGreaterThan(0);
+      const found = steps
+        .map((step) => ({ name: step.name ?? step.uses, why: publishes(step) }))
+        .filter(({ why }) => why !== undefined);
+      expect(found).toEqual([]);
+    },
+  );
 
   it("runs the Docker Hub copy in the Release environment", () => {
     expect(document.jobs.dockerhub?.environment).toBe("Release");
@@ -206,15 +215,6 @@ describe("the release workflow's dry run", () => {
 
   it("runs the dry-run job on a manual dispatch only", () => {
     expect(dryRun?.if).toBe(DISPATCH_ONLY);
-  });
-
-  it("keeps the test job read-only", () => {
-    const permissions = document.jobs.test?.permissions;
-    if (permissions === undefined) {
-      expect(document.permissions).toEqual({ contents: "read" });
-    } else {
-      expect(permissions).toEqual({ contents: "read" });
-    }
   });
 
   it("gives the dry-run job read access to the repository and nothing else", () => {
@@ -355,7 +355,7 @@ describe("the images built per architecture", () => {
   }
 
   it("pushes nothing before every check passes, and merges nothing before every build and scan does", () => {
-    const checks = ["test", "verify-tag", "prepare"];
+    const checks = ["cli", "web", "test", "verify-tag", "prepare"];
     expect(build.needs).toEqual(expect.arrayContaining(checks));
     expect(publish.needs).toEqual(
       expect.arrayContaining([...checks, "build", "scan"]),
@@ -363,7 +363,7 @@ describe("the images built per architecture", () => {
     expect(publish.if).toBe(TAG_PUSH_ONLY);
     for (const job of [...checks, "build", "scan"]) {
       expect(document.jobs[job]["continue-on-error"]).toBeUndefined();
-      for (const step of document.jobs[job].steps) {
+      for (const step of document.jobs[job].steps ?? []) {
         expect(step["continue-on-error"]).toBeUndefined();
       }
     }

@@ -23,7 +23,22 @@ on:
   # against its digest, so it deploys and signs the bytes this run's package
   # job uploaded.
   workflow_call:
+    inputs:
+      release:
+        description: "Run the suites on a clean install of the lockfile"
+        type: boolean
+        default: false
     outputs:
+      # A called run with a skipped job still succeeds, so the release reads
+      # each job's result. scripts/release-test-legs.test.mjs holds that every
+      # job is here.
+      results:
+        description: "Every job's result, as job=result pairs"
+        value: >-
+          scope=${{ jobs.scope.result }}
+          package=${{ jobs.package.result }}
+          suite=${{ jobs.suite.result }}
+          build-and-test=${{ jobs.build-and-test.result }}
       artifactId:
         description: "Id of the uploaded hosted static site artifact"
         value: ${{jobs.package.outputs.artifactId}}
@@ -320,7 +335,7 @@ jobs:
           # (scripts/required-suites.mjs drops the --shard argument).
           #
           # The integration project gates the web deploy on the app's own
-          # behavior (independent of the CLI, whose tests live in release.yaml);
+          # behavior (the CLI's own tests are in cli_build_and_test.yaml);
           # the browser project covers the security-relevant accept-screen
           # controls (the consent gate over the PII exchange and the decode-error
           # escaping) plus the live PSI exchange and cross-implementation vectors
@@ -351,7 +366,10 @@ jobs:
       # would otherwise repeat; the action restores it from a content-keyed
       # cache, so it is paid once per lockfile across the whole repository rather
       # than once per leg.
+      # Uncached for a release, as in cli_build_and_test.yaml.
       - uses: ./.github/actions/setup
+        with:
+          cache: ${{ !inputs.release }}
       # The web suites skip the legs whose environment prerequisites are absent
       # (a loopback TLS certificate, which needs `openssl`), and
       # apps/web/test/requireTestPrerequisites.ts turns such a skip into a
