@@ -124,7 +124,7 @@ would change nothing that is installed.
 
 What protects their internals is how an upgrade arrives. Alcove's code uses
 those internals, so each upgrade normally comes in a Dependabot pull request
-of its stack's reviewed group, held out of the routine `non-critical` batch,
+of its stack's reviewed group, held out of the `routine` batch,
 and is checked against its checklist below before it merges. Any upgrade
 changes `package-lock.json` in a pull request, and the CLI suites
 (`.github/workflows/cli_build_and_test.yaml`) run on every pull request,
@@ -142,7 +142,7 @@ request is held back with a range cap (`>=1.17.0 <1.18.0`) or a Dependabot
   (`apps/cli/src/connection/ssh2SftpAdapter.ts`) drives `ssh2` internals past the
   public `ssh2-sftp-client` API. Both are declared in `apps/cli/package.json`
   and pulled out of the routine Dependabot batch into the reviewed
-  `cryptographic` group (`.github/dependabot.yml`).
+  `crypto` group (`.github/dependabot.yml`).
 - **WebRTC stack (`peerjs` / `peerjs-js-binarypack`).** The web data-channel
   inbound bound replaces the PeerJS internal each datagram is handed to
   (`apps/web/src/psi/transport/boundedReassembly.ts`). Both are declared in
@@ -183,7 +183,7 @@ request is held back with a range cap (`>=1.17.0 <1.18.0`) or a Dependabot
   (`.github/dependabot.yml`) ended, by the maintainer's decision: its
   published tarball was first rebuilt byte for byte from the upstream tag
   `v0.27.0`, and it showed no install scripts and no new capability.
-- **Browser SSH client library (`@microsoft/dev-tunnels-ssh`).** The web app's SSH client reaches past its main entry. It is declared in `apps/web/package.json` at an exact version, the one exception to the ranges above, and pulled out of the routine Dependabot batch into the reviewed `cryptographic` group (`.github/dependabot.yml`). See [Upgrading the browser SSH client (@microsoft/dev-tunnels-ssh)](#upgrading-the-browser-ssh-client-microsoftdev-tunnels-ssh).
+- **Browser SSH client library (`@microsoft/dev-tunnels-ssh`).** The web app's SSH client reaches past its main entry. It is declared in `apps/web/package.json` at an exact version, the one exception to the ranges above, and pulled out of the routine Dependabot batch into the reviewed `crypto` group (`.github/dependabot.yml`). See [Upgrading the browser SSH client (@microsoft/dev-tunnels-ssh)](#upgrading-the-browser-ssh-client-microsoftdev-tunnels-ssh).
 - **PSI crypto addon (`@openmined/psi.js`).** Pinned by construction: Alcove's
   own build of the engine, vendored as a local `file:` tarball
   (`lib/openmined-psi.js-<version>.tgz`), whose path resolves to exactly the
@@ -526,7 +526,7 @@ The web app's SSH client (`apps/web/src/psi/transport/browserSsh/`) runs its ses
 
 ### The exact pin
 
-`apps/web/package.json` declares the exact version, `3.12.42`, not a range. This is the one exception to the ranges in [How these packages are versioned](#how-these-packages-are-versioned). An `npm update` or `npm audit fix` cannot move it: only a manifest edit does. Dependabot opens that edit in the `cryptographic` group (`.github/dependabot.yml`), and the pull request is checked against this section before it merges.
+`apps/web/package.json` declares the exact version, `3.12.42`, not a range. This is the one exception to the ranges in [How these packages are versioned](#how-these-packages-are-versioned). An `npm update` or `npm audit fix` cannot move it: only a manifest edit does. Dependabot opens that edit in the `crypto` group (`.github/dependabot.yml`), and the pull request is checked against this section before it merges.
 
 ### The internal assumptions
 

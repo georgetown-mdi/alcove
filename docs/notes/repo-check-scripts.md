@@ -141,8 +141,8 @@ Which version is installed is fixed by the lockfile, not the spec, so the spec m
 
 ### Reading choices
 
-- A group that names the package outright in its `patterns` is its deliberate reviewed treatment (`cryptographic`, `webrtc-stack`), so it needs no exclude entry.
-  A group declaring no `patterns` matches every package (`non-critical`), so it always needs one.
+- A group that names the package outright in its `patterns` is its deliberate reviewed treatment (`crypto`, `webrtc-stack`), so it needs no exclude entry.
+  A group declaring no `patterns` matches every package (`routine`), so it always needs one.
 - The cross-group rule is bounded by the update block, because groups compete for a bump only inside the block raising the pull request.
 - A heading naming no package, or a token that is not an npm package name, fails rather than being passed over: a section no name can be read out of is a checklist nothing can be held against.
 - Specs are compared as written, not as the version sets they admit: `^2.1.0` and `2.1.0` disagree even though both admit the installed version, and two spellings of one range disagree too.
