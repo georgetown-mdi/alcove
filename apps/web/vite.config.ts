@@ -620,6 +620,7 @@ export default defineConfig((configEnv) => {
             // leg's Node side starts it (test/liveWebrtc/legCommands.ts).
             testTimeout: 420_000,
             hookTimeout: 120_000,
+            globalSetup: ["./test/liveWebrtc/requireFreshCliBuild.ts"],
             browser: {
               // The same substring locator matching as the browser project
               // above, for the same reason.

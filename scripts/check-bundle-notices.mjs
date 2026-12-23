@@ -11,11 +11,11 @@
 // itself (scripts/lib/bundleNotices.mjs).
 //
 // The CLI build keeps every third-party dependency external, its own and those
-// of the workspace packages it inlines (apps/cli/rollup.config.ts); the
-// container images load them from /app/node_modules, each with the license file
-// it ships. A package the CLI loads that ships none must have its declared
-// notice in NOTICE, and npm's listing of the images' production install names
-// those packages.
+// of the workspace packages it inlines (apps/cli/rollup.config.ts), apart from
+// what core's dist already inlines; the container images load them from
+// /app/node_modules, each with the license file it ships. A package the CLI
+// loads that ships none must have its declared notice in NOTICE, and npm's
+// listing of the images' production install names those packages.
 //
 // Reads core's dist and cli-contract's from disk for the downstream bundles, so
 // a stale core dist fails here as a missing notice and a missing one stops it;

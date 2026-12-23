@@ -86,7 +86,9 @@ build that needs another class extends the test's reviewed list in the same diff
 **What the CLI bundle holds.** `apps/cli/dist/index.js` and the PSI worker
 beside it each inline the code of `@alcove/core` and `@alcove/cli-contract` they
 use, so the image has no separate copy of either package. Every third-party
-package stays external and is installed in `node_modules`.
+package stays external and is loaded from `node_modules`, except one core's
+build inlines into its `dist/`, which both files carry
+([Inlined dependencies](THIRD_PARTY_CODE.md#inlined-dependencies-and-their-remediation-path)).
 `scripts/lib/cliBundle.mjs` reads both sets from the `dependencies` of the CLI's
 `package.json` and of each workspace package it reaches. The CLI build fails on
 an import that is neither inlined, a Node module, nor in the external set, and

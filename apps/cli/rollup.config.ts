@@ -16,7 +16,8 @@ import {
 const repoRoot = fileURLToPath(new URL("../..", import.meta.url));
 
 // The workspace packages the CLI depends on are bundled from their built dist/,
-// and every third-party package stays external, any subpath of one included:
+// with whatever core's build already inlined there. Every other third-party
+// package stays external, any subpath of one included:
 // the native PSI addon (@openmined/psi.js/psi_native_node.js) finds its
 // prebuilds/ relative to the installed package, which bundling would break.
 const { external: externalPackages } = cliBundlePackages(repoRoot);

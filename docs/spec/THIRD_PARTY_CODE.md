@@ -147,8 +147,9 @@ bumping the dependency and rebuilding `@alcove/core` and then every artifact
 that bundles it, the CLI among them. Which
 dependencies that covers is therefore an upgrade-path fact, not a build detail.
 
-`@openmined/psi.js` and [`canonicalize`](https://www.npmjs.com/package/canonicalize)
-are inlined into every build. `canonicalize` is the RFC 8785 serializer behind
+`@openmined/psi.js` is inlined into the browser builds and
+[`canonicalize`](https://www.npmjs.com/package/canonicalize) into every build.
+`canonicalize` is the RFC 8785 serializer behind
 [CANONICAL_ENCODING.md](CANONICAL_ENCODING.md). It is inlined because it is an
 ES module with a default export and the CJS build uses rollup's default
 `interop`, which treats a `require()` result as the default export itself.

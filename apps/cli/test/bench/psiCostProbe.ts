@@ -33,6 +33,7 @@ import {
   type ResidentSetMemory,
 } from "@alcove/testkit/benchMeasurement";
 
+import { requireFreshCliBundle } from "../../../../scripts/lib/distFreshness.mjs";
 import { loadCliPsiBackend } from "../../src/psiBackend";
 import {
   psiWorkerInit,
@@ -397,6 +398,7 @@ async function run(args: string[]): Promise<void> {
     existsSync(WORKER_ENTRY),
     `${WORKER_ENTRY} is missing: run npm run build -w apps/cli`,
   );
+  requireFreshCliBundle();
   const scratch = mkdtempSync(join(tmpdir(), "psi-cost-probe-"));
   const inputs = flags.inputs ?? scratch;
   mkdirSync(inputs, { recursive: true });

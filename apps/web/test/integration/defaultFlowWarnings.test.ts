@@ -14,6 +14,7 @@ import { chromium } from "playwright";
 
 import { browserDisableFeaturesSwitch } from "../../vite.config.ts";
 import { cliEntry } from "../interop/cliParty.ts";
+import { requireFreshCliBundle } from "../../../../scripts/lib/distFreshness.mjs";
 import { startStandaloneBroker } from "../utils/standaloneBroker.ts";
 import { startStaticHost } from "../staticHost/server.ts";
 
@@ -412,6 +413,7 @@ describe.skipIf(!hasConsoleBuild)("the console build's default flows", () => {
       throw new Error(
         `the built CLI is missing at ${cliEntry}: run npm run build -w apps/cli`,
       );
+    requireFreshCliBundle();
     root = mkdtempSync(join(tmpdir(), "alcove-flow-warnings-"));
     browser = await chromium.launch({ args: [browserDisableFeaturesSwitch] });
     context = await browser.newContext({

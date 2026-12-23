@@ -11,6 +11,10 @@
 // core's rollup watcher alongside the web dev server so every later edit
 // rebuilds, and takes the whole loop down as soon as either side exits.
 //
+// For an app script in CLI_APP_SCRIPTS the app's server runs the built CLI,
+// whose bundle holds core and cli-contract, so the loop brings cli-contract and
+// the CLI up to date and watches both the same way.
+//
 // Teardown holds for every signal in TEARDOWN_SIGNALS, whether it reaches the
 // whole process group (a terminal Ctrl-C) or this process alone (`pkill -f
 // scripts/dev.mjs`), and scripts/dev.test.mjs fails on a child that outlives the
@@ -43,6 +47,11 @@ import {
 } from "@alcove/peerjs-broker/standaloneOptions";
 
 import { DEV_SIGNALING_PORT_ENV } from "../apps/web/src/utils/devSignalingPort.ts";
+import {
+  CLI_BUNDLE,
+  CLI_CONTRACT_PACKAGE,
+  describeDistStaleness,
+} from "./lib/distFreshness.mjs";
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -62,6 +71,22 @@ export const BROKER_WORKSPACE = "packages/peerjs-broker";
 /** The app scripts that serve the hosted app, whose page dials signaling at the
  * dev server's own /api/. The console serves no signaling. */
 export const SIGNALING_APP_SCRIPTS = ["dev"];
+
+/** The app scripts whose server runs the built CLI. */
+export const CLI_APP_SCRIPTS = ["dev:console"];
+
+/**
+ * What those scripts need beside core, in build order. Each workspace's build
+ * script takes `watchArgs` to rebuild on change.
+ */
+export const CLI_BUILDS = [
+  {
+    workspace: "packages/cli-contract",
+    pkg: CLI_CONTRACT_PACKAGE,
+    watchArgs: ["--watch", "--preserveWatchOutput"],
+  },
+  { workspace: "apps/cli", pkg: CLI_BUNDLE, watchArgs: ["--watch"] },
+];
 
 /** Longest the loop waits for the broker's readiness endpoint to answer. */
 export const SIGNALING_READY_TIMEOUT_MS = 30_000;
@@ -204,30 +229,43 @@ export async function signalingBrokerAnswers(port) {
 }
 
 /**
- * Bring core's dist up to date, then run its watcher, the signaling broker when
- * the app script needs one, and the app's dev server until one of them exits,
- * and resolve to the loop's exit code.
+ * Bring up to date core's dist, and the CLI_BUILDS when the app script runs the
+ * CLI, then run their watchers, the signaling broker when the app script needs
+ * one, and the app's dev server until one of them exits, and resolve to the
+ * loop's exit code.
  *
  * `runToCompletion` runs one npm invocation and resolves to its exit code;
  * `startWatcher` starts a long-running one, with extra environment variables,
  * and returns `{ kill, exited }`; `pickSignalingPort` resolves to the port the
  * broker binds; `waitForSignaling` resolves to whether the broker on that port
  * answered; `teardownSignal` reports the teardown signal that has arrived,
- * or null. They and the currency check are injected so the ordering and the
+ * or null. They and the currency checks are injected so the ordering and the
  * teardown this function owns are exercisable without spawning a dev server.
  */
 export async function runDevLoop({
   appScript,
   isCoreBuildCurrent,
+  isBuildCurrent = (pkg) => describeDistStaleness(pkg) === null,
   runToCompletion,
   startWatcher,
   pickSignalingPort = freeLoopbackPort,
   waitForSignaling = signalingBrokerAnswers,
   teardownSignal = () => null,
 }) {
-  if (!isCoreBuildCurrent()) {
-    const built = await runToCompletion(["run", "build", "-w", CORE_WORKSPACE]);
+  const cliBuilds = CLI_APP_SCRIPTS.includes(appScript) ? CLI_BUILDS : [];
+  const builds = [
+    { workspace: CORE_WORKSPACE, isCurrent: isCoreBuildCurrent },
+    ...cliBuilds.map(({ workspace, pkg }) => ({
+      workspace,
+      isCurrent: () => isBuildCurrent(pkg),
+    })),
+  ];
+  // Each check runs after the builds before it, whose output it may read.
+  for (const { workspace, isCurrent } of builds) {
+    if (isCurrent()) continue;
+    const built = await runToCompletion(["run", "build", "-w", workspace]);
     if (built !== 0) return built;
+    if (teardownSignal() !== null) break;
   }
 
   // The signal that tore the build down reaches nothing started after it, so
@@ -242,6 +280,11 @@ export async function runDevLoop({
     : undefined;
 
   const watchers = [startWatcher(["run", "dev", "-w", CORE_WORKSPACE], {})];
+  for (const { workspace, watchArgs } of cliBuilds) {
+    watchers.push(
+      startWatcher(["run", "build", "-w", workspace, "--", ...watchArgs], {}),
+    );
+  }
   const stopAll = async () => {
     for (const watcher of watchers) watcher.kill("SIGTERM");
     await Promise.allSettled(watchers.map((watcher) => watcher.exited));

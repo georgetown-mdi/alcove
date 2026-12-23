@@ -1,7 +1,8 @@
 // What the CLI's rollup bundle holds and what it leaves for node_modules, read
 // from the package.json files: a dependency on a folder of this repository is
 // a workspace the bundle inlines, and every other dependency, of the CLI or of
-// a workspace it inlines, stays external and is installed beside the bundle.
+// a workspace it inlines, stays external and is installed beside the bundle,
+// though the bundle still carries what core's dist already inlines.
 // apps/cli/rollup.config.ts builds with this and scripts/stage-runtime.mjs
 // stages the runtime with it. Imports only Node's own modules: the image
 // builders copy it alone.
@@ -22,7 +23,8 @@ const readManifest = (root, dir) =>
 /**
  * The packages the CLI's bundle is built from, in the checkout at `root`:
  * `cli`, its own workspace; `workspaces`, those it inlines; and `external`,
- * the names of the packages it loads from node_modules, sorted.
+ * the third-party dependencies of all of those, sorted, which the install must
+ * hold. The bundle still carries any that core's dist inlines.
  */
 export function cliBundlePackages(root) {
   const workspaces = new Map();

@@ -3,9 +3,11 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   symlinkSync,
+  writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -21,10 +23,12 @@ import { afterAll, describe, expect, it } from "vitest";
 // .rollup.cache/ copy is missing (a restored dist, a moved checkout -- its
 // paths are absolute), rollup parses the raw TypeScript. This drives the real
 // build over a copy of each workspace that holds such a build-info file and no
-// cache.
+// cache. The CLI build takes core and cli-contract from stand-ins with an empty
+// dist, so this needs neither package built.
 
 const repoRoot = fileURLToPath(new URL("..", import.meta.url));
 const WORKSPACES = ["packages/core", "apps/cli"];
+const STOOD_IN = ["core", "cli-contract"];
 const COPIED = [
   "package.json",
   "tsconfig.json",
@@ -62,6 +66,40 @@ function linkNodeModules(fromDir, toDir) {
   if (existsSync(source)) symlinkSync(source, join(toDir, "node_modules"));
 }
 
+// The root node_modules with each STOOD_IN package replaced by a CommonJS
+// stand-in of the same subpaths, which the build takes any named import from.
+// The stand-ins sit outside node_modules, where the workspaces they replace
+// resolve to.
+function linkRootModules() {
+  const modules = join(repoRoot, "node_modules");
+  mkdirSync(join(scratch, "node_modules/@alcove"), { recursive: true });
+  for (const name of readdirSync(modules)) {
+    if (name === "@alcove") continue;
+    symlinkSync(join(modules, name), join(scratch, "node_modules", name));
+  }
+  for (const name of STOOD_IN) {
+    const manifest = JSON.parse(
+      readFileSync(join(repoRoot, "packages", name, "package.json"), "utf8"),
+    );
+    const standIn = join(scratch, "stand-ins", name);
+    mkdirSync(join(standIn, "dist"), { recursive: true });
+    writeFileSync(join(standIn, "dist/standIn.js"), "module.exports = {};\n");
+    writeFileSync(
+      join(standIn, "package.json"),
+      JSON.stringify({
+        name: manifest.name,
+        exports: Object.fromEntries(
+          Object.keys(manifest.exports).map((subpath) => [
+            subpath,
+            "./dist/standIn.js",
+          ]),
+        ),
+      }),
+    );
+    symlinkSync(standIn, join(scratch, "node_modules/@alcove", name));
+  }
+}
+
 function copyWorkspaces() {
   for (const file of [
     "tsconfig.base.json",
@@ -71,7 +109,7 @@ function copyWorkspaces() {
   ]) {
     cpSync(join(repoRoot, file), join(scratch, file), { recursive: true });
   }
-  linkNodeModules(repoRoot, scratch);
+  linkRootModules();
   for (const workspace of WORKSPACES) {
     const target = join(scratch, workspace);
     mkdirSync(target, { recursive: true });

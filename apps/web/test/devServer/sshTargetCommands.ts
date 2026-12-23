@@ -16,6 +16,8 @@ import {
 import { SFTP_RELAY_PATH } from "@alcove/sftp-relay/protocol";
 import { attachSftpRelay } from "@alcove/sftp-relay";
 
+import { requireFreshCliBundle } from "../../../../scripts/lib/distFreshness.mjs";
+
 import {
   cliSftpPartyOutcome,
   rerunCliSftpParty,
@@ -291,6 +293,7 @@ export const sshTargetCommands = {
     _context: unknown,
     id: number,
   ): Promise<string> => waitForSharedDirectoryHello(id),
+  requireFreshCliBuild: (): void => requireFreshCliBundle(),
   startCliSftpParty: (
     _context: unknown,
     targetId: number,

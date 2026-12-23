@@ -13,6 +13,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   APP_WORKSPACE,
   BROKER_WORKSPACE,
+  CLI_APP_SCRIPTS,
+  CLI_BUILDS,
   CORE_WORKSPACE,
   DEFAULT_APP_SCRIPT,
   SIGNALING_APP_SCRIPTS,
@@ -40,11 +42,26 @@ import { DEV_SIGNALING_PORT_ENV } from "../apps/web/src/utils/devSignalingPort.t
 /** The port the fakes below hand the loop for the signaling broker. */
 const PICKED_PORT = 45_678;
 
+/** The watchers the console's app script needs beside core's, in order. */
+const CLI_WATCHERS = [
+  [
+    "run",
+    "build",
+    "-w",
+    "packages/cli-contract",
+    "--",
+    "--watch",
+    "--preserveWatchOutput",
+  ],
+  ["run", "build", "-w", "apps/cli", "--", "--watch"],
+];
+
 /** Recording process-control fakes for runDevLoop. `watcherCount` is how many
  * watchers the loop starts for the app script the test names. */
 function harness({
   buildCode = 0,
   buildIsCurrent = false,
+  cliBuildsAreCurrent = false,
   watcherCount = 3,
   signalingAnswers = Promise.resolve(true),
 } = {}) {
@@ -56,6 +73,7 @@ function harness({
   });
 
   const isCoreBuildCurrent = () => buildIsCurrent;
+  const isBuildCurrent = () => cliBuildsAreCurrent;
 
   const runToCompletion = async (args) => {
     order.push(["run-to-completion", args]);
@@ -88,6 +106,7 @@ function harness({
     watchers,
     started,
     isCoreBuildCurrent,
+    isBuildCurrent,
     runToCompletion,
     startWatcher,
     pickSignalingPort: async () => PICKED_PORT,
@@ -105,6 +124,7 @@ async function startedLoop(harnessState, appScript = "dev") {
   const loop = runDevLoop({
     appScript,
     isCoreBuildCurrent: harnessState.isCoreBuildCurrent,
+    isBuildCurrent: harnessState.isBuildCurrent,
     runToCompletion: harnessState.runToCompletion,
     startWatcher: harnessState.startWatcher,
     pickSignalingPort: harnessState.pickSignalingPort,
@@ -192,16 +212,99 @@ describe("the root dev loop", () => {
   });
 
   it("starts no broker for the console's app script", async () => {
-    const h = harness({ watcherCount: 2 });
+    const h = harness({ watcherCount: 4 });
     const { loop } = await startedLoop(h, "dev:console");
-    h.watchers[1].exit(0);
+    h.watchers[3].exit(0);
     await loop;
 
     expect(SIGNALING_APP_SCRIPTS).not.toContain("dev:console");
     expect(h.watchers.map((w) => [w.args, w.env])).toEqual([
       [["run", "dev", "-w", CORE_WORKSPACE], {}],
+      ...CLI_WATCHERS.map((args) => [args, {}]),
       [["run", "dev:console", "-w", APP_WORKSPACE], {}],
     ]);
+  });
+
+  it("builds core, cli-contract and the CLI before the console starts", async () => {
+    const h = harness({ watcherCount: 4 });
+    const { loop } = await startedLoop(h, "dev:console");
+    h.watchers[3].exit(0);
+    await loop;
+
+    expect(CLI_APP_SCRIPTS).toEqual(["dev:console"]);
+    expect(h.order.slice(0, 3)).toEqual(
+      [CORE_WORKSPACE, "packages/cli-contract", "apps/cli"].map((workspace) => [
+        "run-to-completion",
+        ["run", "build", "-w", workspace],
+      ]),
+    );
+    expect(h.order.slice(3).map(([kind]) => kind)).not.toContain(
+      "run-to-completion",
+    );
+  });
+
+  it("builds nothing for the console when every dist is current", async () => {
+    const h = harness({
+      buildIsCurrent: true,
+      cliBuildsAreCurrent: true,
+      watcherCount: 4,
+    });
+    const { loop } = await startedLoop(h, "dev:console");
+    h.watchers[3].exit(0);
+    await loop;
+
+    expect(h.order.map(([kind]) => kind)).not.toContain("run-to-completion");
+  });
+
+  it("starts nothing when a build the console needs fails", async () => {
+    const h = harness({ buildIsCurrent: true, buildCode: 2 });
+    await expect(
+      runDevLoop({
+        appScript: "dev:console",
+        isCoreBuildCurrent: h.isCoreBuildCurrent,
+        isBuildCurrent: h.isBuildCurrent,
+        runToCompletion: h.runToCompletion,
+        startWatcher: h.startWatcher,
+      }),
+    ).resolves.toBe(2);
+    expect(h.order).toHaveLength(1);
+  });
+
+  it("starts no further build once a signal arrives during one", async () => {
+    const h = harness();
+    await expect(
+      runDevLoop({
+        appScript: "dev:console",
+        isCoreBuildCurrent: h.isCoreBuildCurrent,
+        isBuildCurrent: h.isBuildCurrent,
+        runToCompletion: h.runToCompletion,
+        startWatcher: h.startWatcher,
+        teardownSignal: () => "SIGINT",
+      }),
+    ).resolves.toBe(130);
+    expect(h.order).toHaveLength(1);
+  });
+
+  it("takes the console down when the CLI watcher exits", async () => {
+    const h = harness({ watcherCount: 4 });
+    const { loop } = await startedLoop(h, "dev:console");
+    h.watchers[2].exit(9);
+
+    expect(await loop).toBe(9);
+    for (const index of [0, 1, 3])
+      expect(h.watchers[index].killed).toEqual(["SIGTERM"]);
+  });
+
+  it("watches workspaces whose build script takes the watch flag", () => {
+    for (const { workspace } of CLI_BUILDS) {
+      const { scripts } = JSON.parse(
+        readFileSync(
+          join(import.meta.dirname, "..", workspace, "package.json"),
+          "utf8",
+        ),
+      );
+      expect(scripts.build).toMatch(/^(rollup|tsc) /);
+    }
   });
 
   it("starts nothing long-running when the core build fails", async () => {

@@ -5,6 +5,7 @@ import { promisify } from "node:util";
 
 import { expect, test } from "vitest";
 
+import { requireFreshCliBundle } from "../../../../../scripts/lib/distFreshness.mjs";
 import { loadCliPsiBackend } from "../../../src/psiBackend";
 
 import type { PsiCostRecord } from "../../bench/psiCostProbe";
@@ -22,6 +23,8 @@ if (process.env.ALCOVE_REQUIRE_WORKER_BUILD === "1" && !workerBuilt)
   throw new Error(
     "ALCOVE_REQUIRE_WORKER_BUILD=1 but the CLI worker bundle is absent: run npm run build -w apps/cli",
   );
+
+requireFreshCliBundle();
 
 const { backend } = await loadCliPsiBackend();
 

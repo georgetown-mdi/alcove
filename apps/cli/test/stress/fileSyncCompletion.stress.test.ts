@@ -14,6 +14,7 @@ import { fileURLToPath } from "node:url";
 
 import { expect, test } from "vitest";
 
+import { requireFreshCliBundle } from "../../../../scripts/lib/distFreshness.mjs";
 import {
   CLI,
   EXTRA_CLI_ARGS,
@@ -123,6 +124,8 @@ function peerHelloPresent(dir: string): boolean {
     throw error;
   }
 }
+
+requireFreshCliBundle();
 
 test(
   `two file-sync parties of ${ROWS} records a side complete with the known result`,
