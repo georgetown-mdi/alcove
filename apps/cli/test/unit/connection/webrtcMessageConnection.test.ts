@@ -631,6 +631,24 @@ test("a present partner going silent fails at inactivity_timeout_ms while the ar
   }
 });
 
+test("a set limit that ends a wait during matching is raised, not removed", async () => {
+  vi.useFakeTimers();
+  try {
+    const { session } = harness();
+    const connection = webRtcMessageConnection(session, {
+      inactivityTimeoutMs: 1_000,
+    });
+    connection.setPartnerStepWait?.(60_000);
+    const parked = connection.receive().catch((err: unknown) => err);
+    await vi.advanceTimersByTimeAsync(1_000);
+    const message = sanitizeErrorForDisplay(await parked);
+    expect(message).toContain("raise that limit under connection.options");
+    expect(message).not.toContain("remove");
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 test("a silent partner's failure names inactivity_timeout_ms", async () => {
   vi.useFakeTimers();
   try {

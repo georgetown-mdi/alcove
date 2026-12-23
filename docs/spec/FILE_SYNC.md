@@ -404,13 +404,14 @@ The server observed refusing renames answered each of these with `SSH_FX_NO_SUCH
 
 A party computing a PSI step sends nothing until the step is done, and over `sftp` and `filedrop` no still-working message shows that it is computing. So once both parties' counts are known, a party on the default inactivity budget waits longer for its partner, for as long as the counts call for. `partnerStepWaitMs` (`packages/core/src/internal/connection/partnerStepWait.ts`) derives the wait, the same in the web application and the CLI.
 
-**The sum.** One hour (`DEFAULT_PEER_INACTIVITY_TIMEOUT_MS`), plus two PSI steps over the larger of the two parties' sets at the recorded rate times the margin. The hour stays in the sum for a sync service's own delay in delivering a file.
+**The sum.** One hour (`DEFAULT_PEER_INACTIVITY_TIMEOUT_MS`), plus two PSI steps over the larger of the two parties' sets at a recorded rate times the margin. Up to 8,388,608 values, the most a browser party accepts, the rate is a browser's; above that it is the CLI's native engine's, and the wait is never under the 8 h of that size. The hour stays in the sum for a sync service's own delay in delivering a file.
 
 | Term | Value | What it was set from |
 |---|---|---|
-| Rate | 9,812.7 s for 8,388,608 elements, about 1.17 ms an element | The slowest PSI step recorded: a browser starter creating its setup on one worker, on an Intel Core i3-14100 ([psi-p384-engine-results.md](../notes/psi-p384-engine-results.md#browser-rounds-at-223-a-side)). |
+| Rate, up to 8,388,608 values | 9,812.7 s for 8,388,608 elements, about 1.17 ms an element | The slowest PSI step recorded: a browser starter creating its setup on one worker, on an Intel Core i3-14100 ([psi-p384-engine-results.md](../notes/psi-p384-engine-results.md#browser-rounds-at-223-a-side)). |
+| Rate, above 8,388,608 values | 0.372 ms an element | The slowest rate recorded for the native engine on one thread: masking a request on an Apple M1 Max ([psi-p384-engine-results.md](../notes/psi-p384-engine-results.md#native-arm64-apple-m1-max)). |
 | Steps | 2 | The most a party runs between two of its messages: a single-pass sender's setup and answer, or a count-only receiver's match and next request. |
-| Margin | 1.25 | A working value for a computer slower than that one. It was not set from a measurement: no browser step has been measured on a slower computer. |
+| Margin | 1.25 | A working value for a computer slower than the one each rate was recorded on. It was not set from a measurement: no step has been measured on a slower computer. |
 | Rounding | Up to a whole minute; from an hour of step time, up to a whole hour | The time a message states. Step time under one minute adds nothing. |
 
 **The waits it gives**, by calculation from the sum:
@@ -420,8 +421,8 @@ A party computing a PSI step sends nothing until the step is done, and over `sft
 | 20,000 | 1 h |
 | 1,000,000 | 1 h 49 min |
 | 8,388,608, the most a browser party accepts | 8 h |
-| 16,777,216, the most in one cascade or count-only round | 15 h |
-| 87,652,393, the most in one single-pass set over file-sync | 73 h |
+| 16,777,216, the most in one cascade or count-only round | 8 h |
+| 87,652,393, the most in one single-pass set over file-sync | 24 h |
 
 **The partner's count is limited, not refused, here.** A set is counted from its party's record count: the values of the widest key's round under `cascade` and in a count-only exchange, and every key's value slots under `single-pass`. The partner's record count is remote input, and a run can admit a count above what a set may hold, since distinct values can be fewer. Each size is therefore held to the most values a set may hold in that exchange before it enters the sum, so an overstated count waits no longer than the last three rows above. A record count over 10^12 is refused when the terms are read, before any wait is derived from it.
 
@@ -438,11 +439,12 @@ A party computing a PSI step sends nothing until the step is done, and over `sft
 - On a run with a shared secret, a partner's abort marker still ends the wait as soon as it is read ([Sender-side peer-silence attribution](#sender-side-peer-silence-attribution)).
 - Under `connection_per_poll`, a run of failed reconnections to the SFTP server still ends a waiting receive at the inactivity budget, with an error that says the server could not be reached, and a waiting send still ends with the dial error at its next listing ([SFTP_SESSION_RECOVERY.md](SFTP_SESSION_RECOVERY.md#what-the-accounting-counts)).
 
-**When the wait runs out.** The web application reports the `partner-stopped-responding` cause with the time waited: "Your partner stopped responding during matching: nothing arrived from them for 8 hours." A recurring exchange's record holds no time, so its next visit states the cause alone. The CLI keeps its own peer-silence message, which states the time and that the two record counts set it, and asks for a longer `--inactivity-timeout` where the partner is only slow.
+**When the wait runs out.** The web application reports the `partner-stopped-responding` cause with the time waited: "Your partner stopped responding during matching: nothing arrived from them for 8 hours." A recurring exchange's record holds no time, so its next visit states the cause alone. The CLI keeps its own peer-silence message, which states the time and that the two record counts set it, and asks for a longer `--inactivity-timeout` where the partner is only slow. Where the configuration's `inactivity_timeout_ms` ended a wait the record counts would have made longer, the CLI says to remove it from the configuration, or raise it. Where `--inactivity-timeout` set the limit, it says to raise it.
 
 **Stated limits.**
 
-- A computer more than 1.25 times slower than the one measured can outrun the step time in the sum. The rounding and the hour may still cover it, and a longer `inactivity_timeout_ms` does.
+- A computer more than 1.25 times slower than the one its rate was recorded on can outrun the step time in the sum. The rounding and the hour may still cover it, and a longer `inactivity_timeout_ms` does.
+- Above 8,388,608 values, a partner on the WebAssembly engine can outrun the wait, and no check refuses the run for its engine. Such a partner is a CLI with no native addon for its platform, or a browser whose own set is larger than the most it accepts. At the 1.163 ms an element recorded for that engine, two steps in a row outrun the wait above about 12,400,000 values. Set a longer `inactivity_timeout_ms` for such a partner.
 - A partner that stops without an abort marker is noticed only when the wait ends.
 - No file-sync run with a step longer than an hour has been made. The steps were measured over WebRTC.
 

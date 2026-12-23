@@ -291,6 +291,10 @@ export interface FileSyncRuntimeOptions {
   /** The caller printed the write-without-renaming notice before the run, so
    * only its event-stream warning is emitted here. */
   writeWithoutRenamingNoticeShown?: boolean;
+  /** The run's `inactivity_timeout_ms` is the configuration's own, not
+   * `--inactivity-timeout`'s, so a run it ends during matching can say to
+   * remove the line. */
+  inactivityTimeoutSetInConfiguration?: boolean;
   /**
    * `--event-stream`: emit the opt-in NDJSON machine-interface stream on fd 3
    * (see eventStream.ts and docs/spec/CLI_EVENTS.md). Unset (the default)

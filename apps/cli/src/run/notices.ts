@@ -25,12 +25,14 @@ export const SIGNING_IDENTITY_WITHOUT_ML_DSA_87_NOTICE =
  * Guidance appended to the file-sync peer-silence timeout when no abort marker
  * names the failure; it hedges, since this side cannot know the cause:
  * docs/spec/FILE_SYNC.md#sender-side-peer-silence-attribution. `limit` is
- * where the error says its limit came from, and `fileSyncAtDefault` that the
- * run sets no limit of its own.
+ * where the error says its limit came from, `fileSyncAtDefault` that the run
+ * sets no limit of its own, and `setInConfiguration` that its configuration
+ * sets it.
  */
 export const peerSilenceGuidance = (
   limit: InactivityLimitSource,
   fileSyncAtDefault = false,
+  setInConfiguration = false,
 ): string =>
   "The peer completed the rendezvous but has sent nothing since. The likely " +
   "cause is on the peer's side: its process may have exited, or its exchange " +
@@ -39,7 +41,7 @@ export const peerSilenceGuidance = (
   "next message also cannot record why, so this side cannot name the cause. " +
   "Check the peer's own logs for the underlying error. If the peer is instead " +
   "still working on a large dataset, " +
-  `${lengthenInactivityWait(limit, fileSyncAtDefault)}.`;
+  `${lengthenInactivityWait(limit, fileSyncAtDefault, setInConfiguration)}.`;
 
 /**
  * Guidance replacing {@link peerSilenceGuidance} when the peer hello was
