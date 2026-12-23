@@ -493,6 +493,7 @@ import {
   minimalPreparedExchange,
   PROTOCOL_VERSION,
 } from "@alcove/core/testing";
+import type { InactivityLimitSource, MessageConnection } from "@alcove/core";
 import type {
   AssociationTable,
   PartnerPayload,
@@ -507,6 +508,7 @@ import {
 } from "../../src/protocol";
 import {
   preflightRun,
+  prepareTransport,
   fileSyncInactivityTimeoutMs,
 } from "../../src/run/prepare";
 import {
@@ -722,7 +724,7 @@ afterEach(async () => {
 // pinned in packages/core/test/connection/messageConnection.test.ts). This pins the wording
 // itself.
 test("peerSilenceGuidance names likely receiver-side causes without overclaiming", () => {
-  const guidance = peerSilenceGuidance(false);
+  const guidance = peerSilenceGuidance("unnamed");
   // Names the two probable receiver-side faults.
   expect(guidance).toContain("exited");
   expect(guidance).toContain("unwritable");
@@ -735,8 +737,36 @@ test("peerSilenceGuidance names likely receiver-side causes without overclaiming
   expect(guidance).toContain("--inactivity-timeout");
   expect(guidance).not.toContain("--peer-timeout");
   // An error that already names the setting gets it referred to, not repeated.
-  expect(peerSilenceGuidance(true)).not.toContain("inactivity_timeout_ms");
-  expect(peerSilenceGuidance(true)).toContain("raise that limit");
+  const named = peerSilenceGuidance("setting");
+  expect(named).not.toContain("inactivity_timeout_ms");
+  expect(named).toContain("raise that limit");
+  // A wait set from the record counts is replaced by a set value, so the
+  // guidance asks for one longer than it.
+  expect(peerSilenceGuidance("record counts")).toContain(
+    "run again with an --inactivity-timeout longer than that wait",
+  );
+});
+
+test("peerSilenceGuidance at the default says a set value replaces the longer wait, within the display cap", () => {
+  const clause =
+    "a value set either way also replaces the longer wait during matching, " +
+    "so set it at least that long.";
+  const guidance = peerSilenceGuidance("setting", true);
+  expect(guidance.endsWith(`in the configuration; ${clause}`)).toBe(true);
+  expect(peerSilenceGuidance("setting")).not.toContain("replaces");
+  expect(peerSilenceGuidance("record counts", true)).toBe(
+    peerSilenceGuidance("record counts"),
+  );
+  expect(
+    sanitizeErrorForDisplay(
+      new ConnectionError(
+        "no message arrived within 604800000 ms (the limit " +
+          "inactivity_timeout_ms sets); the partner appears to have gone " +
+          `silent. ${guidance}`,
+        "transport",
+      ),
+    ),
+  ).toContain(clause);
 });
 
 test.each([
@@ -3263,36 +3293,84 @@ test("a file-sync run whose partner never arrives names --peer-timeout alone, wi
   );
 });
 
-test("a file-sync run hands its connection the guidance on raising the inactivity limit", async () => {
-  // Core appends it to its per-operation and send-wait timeout failures
-  // (pinned in core's fileSyncPeerWaits.test.ts).
-  let guidance: { inactivityTimeoutGuidance?: string } | undefined;
-  const openSpy = vi
-    .spyOn(FileSyncConnection.prototype, "open")
-    .mockImplementation(async function (this: FileSyncConnection) {
-      guidance = (this as unknown as { options: typeof guidance }).options;
-      throw new Error("stop after construction");
+test.each([
+  { options: undefined, replaces: true },
+  { options: { inactivityTimeoutMs: 90_000 }, replaces: false },
+])(
+  "a file-sync run with options $options hands its connection the guidance on raising the inactivity limit",
+  async ({ options, replaces }) => {
+    // Core appends it to its per-operation and send-wait timeout failures
+    // (pinned in core's fileSyncPeerWaits.test.ts).
+    let guidance:
+      | { inactivityTimeoutGuidance?: (limit: InactivityLimitSource) => string }
+      | undefined;
+    const openSpy = vi
+      .spyOn(FileSyncConnection.prototype, "open")
+      .mockImplementation(async function (this: FileSyncConnection) {
+        guidance = (this as unknown as { options: typeof guidance }).options;
+        throw new Error("stop after construction");
+      });
+    try {
+      await Promise.allSettled([
+        runProtocol({
+          connection: { channel: "filedrop", path: dropDir, options },
+          auth: null,
+          prepared: minimalPrepared,
+          output: undefined,
+          verbosity: -1,
+          loggerName: "test-a",
+        }),
+      ]);
+    } finally {
+      openSpy.mockRestore();
+    }
+    expect(guidance).not.toHaveProperty("peerTimeoutGuidance");
+    expect(
+      guidance
+        ?.inactivityTimeoutGuidance?.("setting")
+        .includes("replaces the longer wait"),
+    ).toBe(replaces);
+    const text = guidance?.inactivityTimeoutGuidance?.("setting");
+    expect(text).toContain("raise that limit under connection.options");
+    expect(text).toContain("--inactivity-timeout");
+  },
+);
+
+test.each([
+  { options: undefined, replaces: true },
+  { options: { inactivityTimeoutMs: 90_000 }, replaces: false },
+])(
+  "a file-sync run with options $options gives its receive timeout the matching hint",
+  async ({ options, replaces }) => {
+    const build: Parameters<typeof prepareTransport>[0] = {};
+    await prepareTransport(build, {
+      connection: { channel: "filedrop", path: dropDir, options },
+      prepared: minimalPrepared,
+      output: undefined,
+      auth: null,
+      saveIntent: undefined,
+      onlineSetup: undefined,
+      signing: null,
+      writeRecord: false,
+      signingWithoutRecordWarned: false,
+      undeclaredColumnsWarned: false,
+      allowMemoryShortfall: false,
+      memoryBudgetReported: false,
+      verbosity: -1,
+      logFile: undefined,
+      fileSyncRuntime: {},
+      log: getLogger("test-a"),
+      emit: () => {},
     });
-  try {
-    await Promise.allSettled([
-      runProtocol({
-        connection: { channel: "filedrop", path: dropDir },
-        auth: null,
-        prepared: minimalPrepared,
-        output: undefined,
-        verbosity: -1,
-        loggerName: "test-a",
-      }),
-    ]);
-  } finally {
-    openSpy.mockRestore();
-  }
-  expect(guidance).not.toHaveProperty("peerTimeoutGuidance");
-  expect(guidance?.inactivityTimeoutGuidance).toContain(
-    "raise that limit under connection.options",
-  );
-  expect(guidance?.inactivityTimeoutGuidance).toContain("--inactivity-timeout");
-});
+    const bridge = build.transport as unknown as {
+      inactivityHint: (limit: InactivityLimitSource) => string;
+    };
+    expect(
+      bridge.inactivityHint("setting").includes("replaces the longer wait"),
+    ).toBe(replaces);
+    await build.transport?.close();
+  },
+);
 
 // --- Version selection at the file-sync rendezvous ---------------------------
 
@@ -3438,6 +3516,82 @@ test.each([
     });
   },
 );
+
+// Runs a file-sync exchange up to its data exchange, has the connection told
+// its partner may be in an eight-hour PSI step, and returns the message a
+// receive nothing answers ends with after `silentMs`, or undefined while it
+// still waits.
+async function receiveFailureInPartnerStep(
+  options: { inactivityTimeoutMs?: number },
+  silentMs: number,
+): Promise<string | undefined> {
+  const spies = [
+    vi.spyOn(FileSyncConnection.prototype, "open").mockResolvedValue(undefined),
+    vi
+      .spyOn(FileSyncConnection.prototype, "synchronize")
+      .mockImplementation(async function (this: FileSyncConnection) {
+        this.handshakeRole = "initiator";
+      }),
+    vi
+      .spyOn(FileSyncConnection.prototype, "start")
+      .mockImplementation(() => {}),
+    vi
+      .spyOn(FileSyncConnection.prototype, "close")
+      .mockResolvedValue(undefined),
+  ];
+  let failure: string | undefined;
+  let failureByThen: string | undefined;
+  vi.mocked(runExchange).mockImplementationOnce((async (
+    conn: MessageConnection,
+  ) => {
+    vi.useFakeTimers();
+    try {
+      conn.setPartnerStepWait?.(8 * 60 * 60 * 1000);
+      conn.receive().catch((err: unknown) => {
+        failure = (err as Error).message;
+      });
+      await vi.advanceTimersByTimeAsync(silentMs);
+      // Teardown ends a receive still parked, so the answer is read here.
+      failureByThen = failure;
+    } finally {
+      vi.useRealTimers();
+    }
+    return {
+      associationTable: [[], []],
+      partnerPayload: {},
+      matching: STUB_MATCHING,
+    };
+  }) as never);
+  try {
+    await runProtocol({
+      connection: { channel: "filedrop", path: dropDir, options },
+      auth: null,
+      prepared: minimalPrepared,
+      output: undefined,
+      verbosity: -1,
+      loggerName: "test",
+    });
+  } finally {
+    for (const spy of spies) spy.mockRestore();
+  }
+  return failureByThen;
+}
+
+test("a file-sync run that sets no inactivity_timeout_ms waits out a partner's long step", async () => {
+  const hour = 60 * 60 * 1000;
+  expect(await receiveFailureInPartnerStep({}, 8 * hour - 1)).toBeUndefined();
+  const message = await receiveFailureInPartnerStep({}, 8 * hour);
+  expect(message).toContain(
+    "(8 hours, the wait set from the two parties' record counts)",
+  );
+  expect(message).toContain("--inactivity-timeout longer than that wait");
+});
+
+test("a file-sync run's own inactivity_timeout_ms is not lengthened by a partner's long step", async () => {
+  expect(
+    await receiveFailureInPartnerStep({ inactivityTimeoutMs: 90_000 }, 90_000),
+  ).toContain("within 90000 ms (the limit inactivity_timeout_ms sets)");
+});
 
 test("an unkeyed run whose connection reports no selected versions leaves the protocol version unset", async () => {
   const { exchangeOptions } = await runPairRecordingVersionWiring(
@@ -5341,13 +5495,10 @@ function runSigningParty(
   configPath?: string,
   writeRecord = outputFolder !== undefined,
   identityFilePath?: string,
+  options: Partial<typeof TWO_PARTY_OPTIONS> = TWO_PARTY_OPTIONS,
 ): Promise<unknown> {
   return runProtocol({
-    connection: {
-      channel: "filedrop",
-      path: dropDir,
-      options: TWO_PARTY_OPTIONS,
-    },
+    connection: { channel: "filedrop", path: dropDir, options },
     auth: { sharedSecret: TOKEN_A, keyStore: fileKeyStore(keyFilePath) },
     prepared: minimalPrepared,
     output: outputFolder,
@@ -5798,10 +5949,20 @@ test(
   },
 );
 
-test(
-  "a non-receipt failure with signing configured warns the receipt is missing",
+test.each([
+  { label: "setting", options: TWO_PARTY_OPTIONS, replaces: false },
+  {
+    label: "not setting",
+    options: {
+      pollIntervalMs: TWO_PARTY_OPTIONS.pollIntervalMs,
+      peerTimeoutMs: TWO_PARTY_OPTIONS.peerTimeoutMs,
+    },
+    replaces: true,
+  },
+])(
+  "a non-receipt failure with signing configured warns the receipt is missing, $label an inactivity timeout",
   { timeout: BOTH_ARMED_HANG_BACKSTOP_MS + 5_000 },
-  async () => {
+  async ({ options, replaces }) => {
     const keyFileA = path.join(tmpDir, "a.key");
     const keyFileB = path.join(tmpDir, "b.key");
     saveKeyFile(keyFileA, { sharedSecret: TOKEN_A });
@@ -5812,22 +5973,34 @@ test(
       throw new ConnectionError("simulated transport fault", "transport");
     }) as never);
 
+    const run = (keyFile: string, name: string) =>
+      runSigningParty(
+        keyFile,
+        name,
+        undefined,
+        {},
+        undefined,
+        false,
+        undefined,
+        options,
+      );
     const [resultA, resultB] = await Promise.allSettled([
-      runSigningParty(keyFileA, "test-a"),
-      runSigningParty(keyFileB, "test-b"),
+      run(keyFileA, "test-a"),
+      run(keyFileB, "test-b"),
     ]);
     expect(resultA.status).toBe("rejected");
     expect(resultB.status).toBe("rejected");
     expect(mockState.runExchangeEntries).toBe(2);
 
-    expect(
-      mockState.infos.some(
-        (m) =>
-          m.includes(MISSING_RECEIPT_WARNING) &&
-          m.includes("--inactivity-timeout") &&
-          m.includes("inactivity_timeout_ms"),
-      ),
-    ).toBe(true);
+    const warnings = mockState.infos.filter((m) =>
+      m.includes(MISSING_RECEIPT_WARNING),
+    );
+    expect(warnings).not.toHaveLength(0);
+    for (const warning of warnings) {
+      expect(warning).toContain("--inactivity-timeout");
+      expect(warning).toContain("inactivity_timeout_ms");
+      expect(warning.includes("replaces the longer wait")).toBe(replaces);
+    }
     // The console reads the terminal event, which does not state the warning.
     for (const result of [resultA, resultB])
       expect(

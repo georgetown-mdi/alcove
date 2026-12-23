@@ -34,7 +34,14 @@ import {
   errorMessage,
   markStatesItsOwnNextStep,
 } from "../errors.ts";
-import { failureCauseSentence, markFailureCause } from "../failureCause.ts";
+import {
+  failureCauseSentence,
+  formatWaitDuration,
+  markFailureCause,
+  partnerStoppedRespondingError,
+} from "../failureCause.ts";
+import { inactivityLimitClause } from "./messageConnection.ts";
+import type { InactivityLimitSource } from "./messageConnection.ts";
 import type { FailureCauseOfKind } from "../failureCause.ts";
 import { MAX_DERIVED_FRAME_BYTES, MAX_FRAME_SIZE_BYTES } from "./frameSize.ts";
 import { inboundFrameReadBytes } from "./inboundFrameMemory.ts";
@@ -344,7 +351,7 @@ export interface MessageLoopOptions {
   timestampInFilename: boolean;
   pollingFrequency: number;
   unexpectedFiles?: "error" | "warn" | "ignore";
-  inactivityTimeoutGuidance?: string;
+  inactivityTimeoutGuidance?: (limit: InactivityLimitSource) => string;
   writeWithoutRenaming?: boolean;
   renameRefusedGuidance?: string;
   maxJsonMessageBytes?: number;
@@ -362,12 +369,44 @@ export type InboundFrameMemoryCheck = (
   needBytes: number,
 ) => void;
 
-const INACTIVITY_LIMIT_CLAUSE = ` (the limit ${INACTIVITY_TIMEOUT_KEY} sets)`;
+/** @internal */
+export interface PartnerWait {
+  readonly ms: number;
+  readonly limit: InactivityLimitSource;
+  /** Whether the partner may be running a PSI step. */
+  readonly throughStep: boolean;
+}
 
-const inactivityGuidanceSuffix = (options: MessageLoopOptions): string =>
-  options.inactivityTimeoutGuidance === undefined
-    ? ""
-    : `. ${options.inactivityTimeoutGuidance}`;
+function partnerWaitExpiredError(
+  what: string,
+  { ms, limit, throughStep }: PartnerWait,
+  guidance: MessageLoopOptions["inactivityTimeoutGuidance"],
+): Error {
+  if (guidance === undefined && throughStep)
+    return partnerStoppedRespondingError(ms);
+  return new UsageError(
+    `timed out waiting for ${what}` +
+      inactivityLimitClause(limit, ms, INACTIVITY_TIMEOUT_KEY) +
+      (guidance === undefined ? "" : `. ${guidance(limit)}`),
+  );
+}
+
+// The cause is the dial failure the transport reports, so a failure cause marked
+// on it is still read off this error.
+function serverUnreachableError(
+  budgetMs: number,
+  dialFailure: unknown,
+): ConnectionError {
+  return new ConnectionError(
+    `The server could not be reached for ${formatWaitDuration(budgetMs)}` +
+      inactivityLimitClause("setting", budgetMs, INACTIVITY_TIMEOUT_KEY) +
+      ": every attempt to reconnect in that time failed. Check that the " +
+      "server is running, that this computer can reach it, and that the " +
+      "account can still sign in.",
+    "transport",
+    dialFailure === undefined ? undefined : { cause: dialFailure },
+  );
+}
 
 // The connection-owned state the coordinator reads across the boundary.
 // Three kinds:
@@ -395,6 +434,8 @@ export interface MessageLoopDeps {
   role: () => string;
   log: () => ReturnType<typeof getLoggerForVerbosity>;
   options: () => MessageLoopOptions;
+  partnerWait: () => PartnerWait;
+  // The inactivity budget, which a partner's PSI step does not lengthen.
   inactivityBudgetMs: () => number;
   path: () => string | undefined;
   outbound: () => string | undefined;
@@ -468,7 +509,7 @@ export class FileSyncMessageLoop {
   // oldest first: the queue holds the newest that many, since a receive
   // takes a delivery directly only while the queue is empty.
   private queuedMessages: (() => number) | undefined;
-  private receiveWaiting: (() => boolean) | undefined;
+  private receiveWaitingSinceMs: (() => number | undefined) | undefined;
   private deliveredFileBytes: number[] = [];
 
   private poller: NodeJS.Timeout | undefined;
@@ -482,6 +523,9 @@ export class FileSyncMessageLoop {
   // because close() reads it through the connection's delegating getter.
   lastSentFile: string | undefined;
   private consecutiveEnoentCount = 0;
+  // The Date.now() of the first failure in an unbroken run of failed
+  // cycle-start reconnections; undefined while the last one succeeded.
+  private reconnectFailingSinceMs: number | undefined;
   // The message write whose outcome the transport could not settle, if one has
   // happened this session: the seq it spent, and the transport's own error, which
   // the refusal holds as its `cause` so the destination and status that error
@@ -624,7 +668,8 @@ export class FileSyncMessageLoop {
     // an honest peer ever gets to reply). Matches the receive side, where
     // every transport await races a fresh budget (see boundTransport). An
     // unresponsive peer is still bounded: this wait ends within one budget.
-    const waitDeadlineMs = Date.now() + deps.inactivityBudgetMs();
+    const partnerWait = deps.partnerWait();
+    const waitDeadlineMs = Date.now() + partnerWait.ms;
 
     try {
       if (deps.options().retainFiles) {
@@ -651,10 +696,10 @@ export class FileSyncMessageLoop {
           while (true) {
             if (await ackForLastSentPresent(expectedAck)) break;
             if (Date.now() > waitDeadlineMs) {
-              throw new UsageError(
-                `timed out waiting for ack ${expectedAck} from ` +
-                  `${deps.peerId()!}${INACTIVITY_LIMIT_CLAUSE}` +
-                  inactivityGuidanceSuffix(deps.options()),
+              throw partnerWaitExpiredError(
+                `ack ${expectedAck} from ${deps.peerId()!}`,
+                partnerWait,
+                deps.options().inactivityTimeoutGuidance,
               );
             }
             await deps.wait(deps.options().pollingFrequency);
@@ -669,10 +714,10 @@ export class FileSyncMessageLoop {
             );
           while (await hasOutstandingMessage()) {
             if (Date.now() > waitDeadlineMs) {
-              throw new UsageError(
-                `timed out waiting for message from ${deps.id()} to be ` +
-                  `consumed${INACTIVITY_LIMIT_CLAUSE}` +
-                  inactivityGuidanceSuffix(deps.options()),
+              throw partnerWaitExpiredError(
+                `message from ${deps.id()} to be consumed`,
+                partnerWait,
+                deps.options().inactivityTimeoutGuidance,
               );
             }
             await deps.wait(deps.options().pollingFrequency);
@@ -1314,6 +1359,31 @@ export class FileSyncMessageLoop {
     }
   }
 
+  // Called at each failed cycle-start reconnection. Checked only there, so one
+  // failure never ends the run, however long the poll interval is. With no
+  // receive waiting it only records when the failures began: the server may be
+  // back before this party next needs it, and a send's own listing rejects with
+  // the dial error.
+  private endReceiveIfServerStaysUnreachable(): void {
+    if (!this.pollerActive) return;
+    const { deps } = this;
+    const nowMs = Date.now();
+    this.reconnectFailingSinceMs ??= nowMs;
+    const waitingSinceMs = this.receiveWaitingSinceMs?.();
+    if (waitingSinceMs === undefined) return;
+    const budgetMs = deps.inactivityBudgetMs();
+    if (
+      nowMs - Math.max(this.reconnectFailingSinceMs, waitingSinceMs) <
+      budgetMs
+    )
+      return;
+    this.pollerActive = false;
+    deps.emit(
+      "error",
+      serverUnreachableError(budgetMs, deps.client().lastReconnectFailure?.()),
+    );
+  }
+
   private async poll() {
     const { deps } = this;
     if (!this.pollerActive) return;
@@ -1342,9 +1412,9 @@ export class FileSyncMessageLoop {
       // finally below), so re-establish one before this cycle's ops run. A
       // no-op for the default whole-exchange session and for a connectionless
       // transport (the method is absent). A transient re-dial failure returns
-      // false, skipping this cycle for a retry on the next tick; a re-dial
-      // that REJECTS is terminal. Which failures reject is the transport
-      // adapter's own classification.
+      // false, skipping this cycle for a retry on the next tick, until a run
+      // of them ends a waiting receive; a re-dial that REJECTS is terminal.
+      // Which failures reject is the transport adapter's own classification.
       let sessionReady: boolean | undefined;
       try {
         sessionReady = await deps.client().ensureConnected?.();
@@ -1358,7 +1428,11 @@ export class FileSyncMessageLoop {
         );
         return;
       }
-      if (sessionReady === false) return;
+      if (sessionReady === false) {
+        this.endReceiveIfServerStaysUnreachable();
+        return;
+      }
+      this.reconnectFailingSinceMs = undefined;
       deps
         .log()
         .trace(
@@ -1564,6 +1638,7 @@ export class FileSyncMessageLoop {
     this.lastAckedNNN = -1;
     this.lastSentFile = undefined;
     this.indeterminateWrite = undefined;
+    this.reconnectFailingSinceMs = undefined;
     this.warnedUnexpectedFiles.clear();
     // Clear any per-exchange inbound cap so a stale tight cap from a prior
     // exchange on a reused connection cannot reject a later one. The protocol
@@ -1608,14 +1683,15 @@ export class FileSyncMessageLoop {
   }
 
   // The consumer's count of messages it has not yet received, which bounds
-  // what poll() reads ahead of it (readAheadFull), and whether a receive is
-  // parked on the next one (consumerWaitsForFrame).
+  // what poll() reads ahead of it (readAheadFull), and when the receive parked
+  // on the next one began to wait, undefined while none is
+  // (consumerWaitsForFrame, endReceiveIfServerStaysUnreachable).
   setInboundQueueReader(
     queuedMessages: () => number,
-    receiveWaiting?: () => boolean,
+    receiveWaitingSinceMs?: () => number | undefined,
   ): void {
     this.queuedMessages = queuedMessages;
-    this.receiveWaiting = receiveWaiting;
+    this.receiveWaitingSinceMs = receiveWaitingSinceMs;
   }
 
   // Whether the next message read is the one a parked receive waits on: no
@@ -1623,7 +1699,11 @@ export class FileSyncMessageLoop {
   // every message read is taken as asked for.
   private consumerWaitsForFrame(): boolean {
     if (this.queuedMessages === undefined) return true;
-    return this.queuedMessages() === 0 && (this.receiveWaiting?.() ?? true);
+    if (this.queuedMessages() !== 0) return false;
+    return (
+      this.receiveWaitingSinceMs === undefined ||
+      this.receiveWaitingSinceMs() !== undefined
+    );
   }
 
   // The most bytes the next message file may hold. A cap above the static one

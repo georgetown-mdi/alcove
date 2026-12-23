@@ -58,7 +58,6 @@ import {
   PARTNER_STOP_AT_MATCHING_START_TITLE,
   RAN_ELSEWHERE_IMPORT_REMEDY,
   RECORDED_PARTNER_PROTOCOL_REFUSAL_REMEDY,
-  RECORDED_PARTNER_STOPPED_RESPONDING_MESSAGE,
   RECORDED_SIGNING_IDENTITY_MISSING_TITLE,
   RECURRING_CERTIFICATE_REMEDY,
   REFUSED_PARTNER_CERTIFICATE_PROBLEM,
@@ -83,6 +82,7 @@ import {
   partnerProtocolRefusalCopy,
   partnerProtocolRefusalMessage,
   partnerStoppedRespondingCopy,
+  recordedPartnerStoppedRespondingMessage,
   recordedSigningIdentityMissingMessage,
   replacedPartnerCertificateStep,
   signingIdentityMissingMessage,
@@ -683,15 +683,21 @@ function partnerProtocolRefusalFailure(copy: {
   };
 }
 
-/** The recorded state of a run whose partner sent nothing for the
- * partner-silence bound during matching: the live alert's copy, retried in
- * place. */
-const RECORDED_PARTNER_STOPPED_RESPONDING_FAILURE: ManagedRunFailure = {
-  kind: "partner-stopped-responding",
-  title: PARTNER_STOPPED_RESPONDING_TITLE,
-  message: RECORDED_PARTNER_STOPPED_RESPONDING_MESSAGE,
-  recovery: "retry",
-};
+/** The recorded state of a run whose partner sent nothing during matching for
+ * as long as the run waits ({@link recordedPartnerStoppedRespondingMessage}),
+ * retried in place. */
+function recordedPartnerStoppedRespondingFailure(
+  record: ManagedExchangeRecord,
+): ManagedRunFailure {
+  return {
+    kind: "partner-stopped-responding",
+    title: PARTNER_STOPPED_RESPONDING_TITLE,
+    message: recordedPartnerStoppedRespondingMessage(
+      record.exchangeFile.connection.channel,
+    ),
+    recovery: "retry",
+  };
+}
 
 /** The state of a run whose split encryption stopped on a PSI worker that
  * reported no progress, live or recorded: retried in place. */
@@ -1203,7 +1209,7 @@ export function managedRunTierFailure(
     case "partner-stop-at-matching-start":
       return PARTNER_STOP_AT_MATCHING_START_FAILURE;
     case "partner-stopped-responding":
-      return RECORDED_PARTNER_STOPPED_RESPONDING_FAILURE;
+      return recordedPartnerStoppedRespondingFailure(record);
     case "shard-stalled":
       return SHARD_STALLED_FAILURE;
     case "too-large":

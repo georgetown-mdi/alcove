@@ -10,7 +10,6 @@ import { applyConnectionOverrides } from "../../../src/config";
 import { LocalFSClient } from "../../../src/connection/localFSClient";
 import {
   INACTIVITY_TIMEOUT_FLAG,
-  INACTIVITY_TIMEOUT_GUIDANCE,
   inactivityTimeoutGuidance,
 } from "../../../src/connection/timeoutGuidance";
 import {
@@ -30,21 +29,45 @@ afterEach(async () => {
 });
 
 test("the guidance names the setting only when the message does not", () => {
-  expect(INACTIVITY_TIMEOUT_GUIDANCE).not.toContain(INACTIVITY_TIMEOUT_KEY);
-  expect(INACTIVITY_TIMEOUT_GUIDANCE).toContain("raise that limit");
+  expect(inactivityTimeoutGuidance("setting")).not.toContain(
+    INACTIVITY_TIMEOUT_KEY,
+  );
+  expect(inactivityTimeoutGuidance("setting")).toContain("raise that limit");
   expect(inactivityTimeoutGuidance("unnamed")).toContain(
     `raise ${INACTIVITY_TIMEOUT_KEY} under connection.options`,
   );
 });
 
 test("the guidance names the flag alongside the setting", () => {
-  for (const guidance of [
-    INACTIVITY_TIMEOUT_GUIDANCE,
-    inactivityTimeoutGuidance("unnamed"),
-  ])
-    expect(guidance).toContain(
+  for (const limit of ["setting", "unnamed"] as const)
+    expect(inactivityTimeoutGuidance(limit)).toContain(
       "run again with a longer --inactivity-timeout, or raise",
     );
+});
+
+const REPLACES_LONGER_WAIT =
+  "; a value set either way also replaces the longer wait during matching, " +
+  "so set it at least that long";
+
+test("a file-sync run at the default is told a set value replaces the longer wait", () => {
+  for (const limit of ["setting", "unnamed"] as const) {
+    expect(inactivityTimeoutGuidance(limit, true)).toBe(
+      inactivityTimeoutGuidance(limit) + REPLACES_LONGER_WAIT,
+    );
+    expect(inactivityTimeoutGuidance(limit)).not.toContain("replaces");
+  }
+  expect(inactivityTimeoutGuidance("record counts", true)).toBe(
+    inactivityTimeoutGuidance("record counts"),
+  );
+});
+
+test("for a wait set from the record counts, the guidance asks for a value longer than it", () => {
+  expect(inactivityTimeoutGuidance("record counts")).toBe(
+    "If the partner or server is only slow, run again with an " +
+      "--inactivity-timeout longer than that wait, or set " +
+      "inactivity_timeout_ms to a longer wait under connection.options in " +
+      "the configuration",
+  );
 });
 
 test("the flag the guidance names is the one that sets the setting", () => {
@@ -66,7 +89,7 @@ test("a file-sync timeout failure names inactivity_timeout_ms once", async () =>
   const client = new LocalFSClient();
   const conn = new FileSyncConnection(client, {
     verbose: -1,
-    inactivityTimeoutGuidance: INACTIVITY_TIMEOUT_GUIDANCE,
+    inactivityTimeoutGuidance: (limit) => inactivityTimeoutGuidance(limit),
   });
   await conn.open({
     channel: "filedrop",
@@ -81,7 +104,7 @@ test("a file-sync timeout failure names inactivity_timeout_ms once", async () =>
   );
   const message = String(failure);
   expect(message).toContain(`(the limit ${INACTIVITY_TIMEOUT_KEY} sets)`);
-  expect(message).toContain(INACTIVITY_TIMEOUT_GUIDANCE);
+  expect(message).toContain(inactivityTimeoutGuidance("setting"));
   expect(occurrences(message, INACTIVITY_TIMEOUT_KEY)).toBe(1);
   await conn.close();
 });

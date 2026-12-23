@@ -779,6 +779,10 @@ export class EncryptedMessageConnection implements Required<
     return this.inner.exchangesStillWorkingFrames?.() ?? false;
   }
 
+  setPartnerStepWait(waitMs: number | undefined): void {
+    this.inner.setPartnerStepWait?.(waitMs);
+  }
+
   armPartnerSilenceBound(ms: number | undefined): void {
     this.inner.armPartnerSilenceBound?.(ms);
   }

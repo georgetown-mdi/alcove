@@ -701,10 +701,14 @@ describe("the placeholder shows core's own default in the chosen unit", () => {
     for (const capabilities of [
       SFTP_CONNECTION_TUNING,
       FILEDROP_CONNECTION_TUNING,
-    ])
-      expect(inactivityTimeoutDescription(capabilities)).not.toContain(
-        "still-working",
+    ]) {
+      const description = inactivityTimeoutDescription(capabilities);
+      expect(description).not.toContain("still working");
+      expect(description).toContain(
+        "Left blank, it is longer while matching a large exchange, set from " +
+          "how many records you each have. A value set here is used as given.",
       );
+    }
   });
 
   // A rounded bare number here would misstate the default, or read "0", a

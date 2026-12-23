@@ -14,6 +14,9 @@ connection:
   # Every wait for the partner's next file costs up to one poll_interval_ms, and
   # an exchange makes many, so the interval adds up across a run. Lower it on a
   # directory or a server you control.
+  # Unset, inactivity_timeout_ms is one hour, and longer while matching
+  # a large exchange, set from both parties' record counts. A value set here
+  # is used as given.
   # options:
   #   poll_interval_ms: 5000
   #   server_connect_timeout_ms: 30000

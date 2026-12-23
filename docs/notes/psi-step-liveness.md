@@ -7,7 +7,7 @@ title: "Liveness Through a Partner's PSI Step"
 *Status: decided on the maintainer's rulings and built; measured in part in a real browser.
 A host run of 2026-11-09 recorded the arrival gap of the frames a hidden tab sends, and not the sent gap or the main thread's longest hold ([The interval and the bound](#the-interval-and-the-bound)).
 The interval and the silence bound stay working values until those two figures are measured.
-A browser party waiting through a browser partner's step over SFTP is open ([File-sync](#file-sync)).
+Over file-sync the wait is set from the two parties' counts instead ([File-sync](#file-sync)).
 See [docs/notes/README.md](README.md).*
 
 A party waiting through its partner's PSI step used to wait in silence for a time derived from the two parties' counts, 8,439.4 s at the browser's receive ceiling, and a partner that had stopped looked the same as one still computing until that wait ended.
@@ -23,7 +23,7 @@ The normative rows are in [WEBRTC_TRANSPORT.md, The wait through a partner's PSI
   `EncryptedMessageConnection` supports one `send()` at a time, since two would race its per-direction sequence counter, which is the AES-GCM nonce.
   A timer-driven send needs a queue in front of it.
 - **The local stall check covers split operations only.**
-  `BROWSER_PSI_SHARD_PROGRESS_TIMEOUT_MS` (33 min) fails a pool worker that stops reporting.
+  `BROWSER_PSI_SHARD_PROGRESS_TIMEOUT_MS` (7 min) fails a pool worker that stops reporting.
   The one-worker browser path and the CLI have no such check.
 
 ## Measurements
@@ -86,9 +86,10 @@ What the figures decide:
   Outside that window, or with any other shape that has a `working` key, it is a `protocol` error.
 - **The failure.**
   Reaching the 120 s bound ends the run with a new cause in core's catalog, `partner-stopped-responding` ([failure-cause-catalog.md](failure-cause-catalog.md)), with the remedy to ask the partner to check their run, then run the exchange again.
-- **What retired.**
+- **What retired on WebRTC and the WebSocket relay.**
   `partnerStepWaitMs`, its raise in the PSI phase, and `raiseInactivityTimeout`.
-  No send's hand-off waits through a partner step: only file-sync holds off reading, so the hand-off keeps the whole-frame budget.
+  On those two channels no send's hand-off waits through a partner step: only file-sync holds off reading, so their hand-off keeps the whole-frame budget.
+  File-sync has its own `partnerStepWaitMs` ([File-sync](#file-sync)).
 
 ### The interval and the bound
 
@@ -115,19 +116,22 @@ What the figures decide:
 
 ### File-sync
 
-Stays WebRTC and the WebSocket relay only.
+The still-working message stays on WebRTC and the WebSocket relay only.
+Over file-sync a party waits for a time derived from the two parties' counts ([FILE_SYNC.md](../spec/FILE_SYNC.md#the-wait-through-a-partners-psi-step)).
 
-- **A CLI party has a remedy.**
-  A CLI file-sync party can set `inactivity_timeout_ms`.
-  A browser party over SFTP has no inactivity setting in the UI: its run takes the exchange document's `connection.options.inactivityTimeoutMs`, else the 1 h default (`apps/web/src/psi/transport/sftpRunConnection.ts`), and its connection states no still-working frames.
-  That case is open, below.
-- **The steps are short on the CLI's own backend.**
-  At the native rate above, an operation over 2^24 elements runs about 245 s, far inside the 1 h default.
 - **Each message is a file.**
   Every 30 s it would be a write, a listing, a read, and a delete on a server or a synced folder the parties may not run.
-- **Open: a browser party waiting through a browser partner's step over SFTP.**
-  At `BROWSER_PSI_SET_MAX_ELEMENTS` (8,388,608 elements) each step of the P-384 rounds took 3,730 s to 9,813 s ([PROTOCOL.md](../spec/PROTOCOL.md#what-a-browser-tab-can-match)), above the 1 h (3,600 s) default whole-frame budget.
-  Those rounds ran over WebRTC: no browser file-sync run at the ceiling has been timed.
+  The owner, 2026-11-09: "We have users behind file sync services with delays of an hour, so it would break those setups."
+- **The hour alone is too short.**
+  At `BROWSER_PSI_SET_MAX_ELEMENTS` (8,388,608 elements) each step of the P-384 rounds took 3,730 s to 9,813 s ([PROTOCOL.md](../spec/PROTOCOL.md#what-a-browser-tab-can-match)), above the 1 h (3,600 s) default.
+  A native step over 2^24 elements takes about 26 minutes on six threads and about 79 on one, by calculation from the bench box's mask rates, 0.0925 ms and 0.281 ms an element ([psi-p384-engine-results.md](psi-p384-engine-results.md)).
+- **A derived wait, though WebRTC dropped its own.**
+  WebRTC replaced a wait of this kind because a partner that had stopped looked the same as one still computing until the wait ended.
+  That cost remains over file-sync, where no cheap sign of a working partner exists.
+- **The hour is added to the step time, not replaced by it,** for a sync service's own delay.
+- **Not timed.**
+  Those rounds ran over WebRTC: no file-sync run at the ceiling has been timed, and no browser step has been measured on a computer slower than the bench box.
+
 ### Mixed builds
 
 No wire field and no fallback.

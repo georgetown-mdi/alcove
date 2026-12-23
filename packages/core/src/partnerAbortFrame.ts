@@ -448,11 +448,15 @@ export async function sendAbortFrame(
  * and the receipt bindings (`assertReceiptBindingsOrAbort`), the latter
  * again at the signature swap. Each is one-sided, so without the abort the
  * partner waits out its peer-inactivity budget.
+ *
+ * Ends the longer wait through a partner's PSI step first: the send waits on
+ * the partner, and one that has gone would hold the caller's refusal that long.
  */
 export async function sendAbort(
   conn: MessageConnection,
   abortReasons: readonly [AbortReasonAfterTerms],
 ): Promise<void> {
+  conn.setPartnerStepWait?.(undefined);
   await sendAbortFrame(conn, decisionOnlyAbortFrame([...abortReasons]));
 }
 

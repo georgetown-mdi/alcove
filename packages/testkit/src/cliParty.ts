@@ -154,7 +154,8 @@ export function fillInConnection(configPath: string, block: string): void {
   if (start === -1)
     throw new Error(`${configPath} carries no connection block to fill in`);
   let end = start + 1;
-  while (end < lines.length && /^\s+\S/.test(lines[end])) end += 1;
+  // A blank line can sit inside the block, under a commented-out option.
+  while (end < lines.length && /^(\s|$)/.test(lines[end])) end += 1;
   writeFileSync(
     configPath,
     [...lines.slice(0, start), block.trimEnd(), ...lines.slice(end)].join("\n"),

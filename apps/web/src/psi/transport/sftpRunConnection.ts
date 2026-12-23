@@ -142,6 +142,8 @@ export async function openSftpRunConnection(
         inactivityTimeoutMs:
           connection.options?.inactivityTimeoutMs ??
           DEFAULT_PEER_INACTIVITY_TIMEOUT_MS,
+        inactivityTimeoutIsDefault:
+          connection.options?.inactivityTimeoutMs === undefined,
       }),
       release: () => {},
       handshakeRole,

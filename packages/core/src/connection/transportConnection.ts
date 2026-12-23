@@ -66,15 +66,21 @@ export type Connection = {
   requireBinaryFrames?: () => void;
   // Takes a reader of how many delivered frames wait unreceived in the
   // consumer's queue, so a transport that reads frames on its own schedule
-  // holds off reading the next, and of whether a receive is parked, so it can
-  // tell the frame the consumer waits on from one read ahead. Omitted by a
-  // transport whose frames are pushed to it (WebRTC).
+  // holds off reading the next, and of when the parked receive began to wait
+  // (undefined while none is parked), so it can tell the frame the consumer
+  // waits on from one read ahead and time a lost server against the wait.
+  // Omitted by a transport whose frames are pushed to it (WebRTC).
   setInboundQueueReader?: (
     queuedMessages: () => number,
-    receiveWaiting?: () => boolean,
+    receiveWaitingSinceMs?: () => number | undefined,
   ) => void;
   // Marks the last frame sent as one the peer will not read, so a clean close
   // does not wait for the peer to consume it. Omitted by a transport whose
   // close does not wait on the peer (WebRTC).
   markLastSentUnread?: () => void;
+  // Marks the partner as running PSI steps it sends no sign of, until cleared
+  // (`undefined`): a send's wait for the partner to take the last message waits
+  // `waitMs` where the operator set no budget. Omitted by a transport whose
+  // send does not wait on the peer (WebRTC).
+  setPartnerStepWait?: (waitMs: number | undefined) => void;
 };

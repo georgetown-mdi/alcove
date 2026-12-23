@@ -45,10 +45,12 @@ import { ackMarkerName, type AgreedHelloNames } from "./fileSyncNames.ts";
 import {
   FileSyncMessageLoop,
   type InboundFrameMemoryCheck,
+  type PartnerWait,
 } from "./fileSyncMessageLoop.ts";
 import { MAX_FRAME_SIZE_BYTES } from "./frameSize.ts";
 import { joinFileSyncPath } from "./fileSyncPath.ts";
 import { renameOwnTemp } from "./fileSyncWrite.ts";
+import type { InactivityLimitSource } from "./messageConnection.ts";
 import type { PresentedHostKey } from "../utils/sshHostKey.ts";
 import { AbortMarkerSubsystem } from "./abortMarker.ts";
 import { SftpSession } from "./sftpSession.ts";
@@ -208,8 +210,10 @@ interface Options {
   // reach the abort path without a real-time wait.
   joinerRecoveryMs: number;
   // A sentence appended to a timeout failure naming the setting that bounds
-  // it. Unset leaves the message bare.
-  inactivityTimeoutGuidance?: string;
+  // it, told where the limit came from. Unset leaves the message bare, and a
+  // wait that runs out through a partner's PSI step takes the
+  // `partner-stopped-responding` cause.
+  inactivityTimeoutGuidance?: (limit: InactivityLimitSource) => string;
   // Write every exchange file straight to its final name, never through a
   // temp and a rename. See FileSyncOptions.writeWithoutRenaming.
   writeWithoutRenaming: boolean;
@@ -341,9 +345,17 @@ export interface FileTransportClient {
    * Companion to {@link FileTransportClient.releaseForIdle}, called at the start
    * of a cycle and before close()'s drain: resolves `true` once a session is
    * live, `false` on a transient re-dial failure (the cycle is skipped), and
-   * rejects only on a fatal host-key or credential refusal.
+   * rejects only on a fatal host-key or credential refusal. An unbroken run of
+   * `false` ends a waiting receive at the inactivity budget.
    */
   ensureConnected?: () => Promise<boolean>;
+  /**
+   * The dial failure behind the current unbroken run of `false` from
+   * {@link FileTransportClient.ensureConnected}, and the `cause` of the error
+   * that ends it: the latest with a failure cause marked on it, or the latest
+   * of all where none has one.
+   */
+  lastReconnectFailure?: () => unknown;
   /**
    * Called once at the top of {@link FileSyncConnection.close} so the re-dials
    * teardown still makes (the abort-marker write, the terminal-frame drain) are
@@ -416,6 +428,7 @@ export class FileSyncConnection extends EventEmitter<Events, never> {
   private versionsSelected: RendezvousSelectedVersions | undefined;
   // A sent frame the peer will not read, which close() does not drain.
   private unreadSentFile: string | undefined;
+  private partnerStepWaitMs: number | undefined;
   // Grammar-failing names present at synchronize() entry, which the poll loop
   // tolerates; the new-foreign-file warning counts only later arrivals. Rebuilt
   // at each entry and not cleared by resetSessionState(). See
@@ -490,14 +503,22 @@ export class FileSyncConnection extends EventEmitter<Events, never> {
   /** Implements `Connection.setInboundQueueReader`. */
   setInboundQueueReader(
     queuedMessages: () => number,
-    receiveWaiting?: () => boolean,
+    receiveWaitingSinceMs?: () => number | undefined,
   ): void {
-    this.messageLoop.setInboundQueueReader(queuedMessages, receiveWaiting);
+    this.messageLoop.setInboundQueueReader(
+      queuedMessages,
+      receiveWaitingSinceMs,
+    );
   }
 
   /** Implements `Connection.markLastSentUnread`. */
   markLastSentUnread(): void {
     this.unreadSentFile = this.lastSentFile;
+  }
+
+  /** Implements `Connection.setPartnerStepWait`. */
+  setPartnerStepWait(waitMs: number | undefined): void {
+    this.partnerStepWaitMs = waitMs;
   }
 
   private get lastSentFile(): string | undefined {
@@ -601,6 +622,7 @@ export class FileSyncConnection extends EventEmitter<Events, never> {
       role: () => this.role,
       log: () => this.log,
       options: () => this.options,
+      partnerWait: () => this.partnerWait(),
       inactivityBudgetMs: () => this.inactivityBudgetMs(),
       path: () => this.path,
       outbound: () => this.outbound,
@@ -680,6 +702,19 @@ export class FileSyncConnection extends EventEmitter<Events, never> {
     );
   }
 
+  // The budget for a send's wait on the partner, which a PSI step of the
+  // partner's lengthens; a file operation keeps inactivityBudgetMs().
+  private partnerWait(): PartnerWait {
+    const budgetMs = this.inactivityBudgetMs();
+    const stepMs = this.partnerStepWaitMs;
+    const throughStep = stepMs !== undefined;
+    return throughStep &&
+      stepMs > budgetMs &&
+      this.config?.options?.inactivityTimeoutMs === undefined
+      ? { ms: stepMs, limit: "record counts", throughStep }
+      : { ms: budgetMs, limit: "setting", throughStep };
+  }
+
   // Races every data-plane await against a fresh peer-inactivity budget: the
   // safety check beneath the SFTP adapter's per-operation bounds, and the only
   // bound on LocalFSClient's operations. Fresh per await rather than one
@@ -699,7 +734,7 @@ export class FileSyncConnection extends EventEmitter<Events, never> {
           operation,
           ms,
           targets,
-          this.options.inactivityTimeoutGuidance,
+          this.options.inactivityTimeoutGuidance?.("setting"),
           INACTIVITY_TIMEOUT_KEY,
         ),
       );
@@ -742,6 +777,7 @@ export class FileSyncConnection extends EventEmitter<Events, never> {
       // ensureConnected's re-dial has its own connect bounds.
       releaseForIdle: raw.releaseForIdle?.bind(raw),
       ensureConnected: raw.ensureConnected?.bind(raw),
+      lastReconnectFailure: raw.lastReconnectFailure?.bind(raw),
       beginTeardown: raw.beginTeardown?.bind(raw),
     };
   }
@@ -1143,6 +1179,7 @@ export class FileSyncConnection extends EventEmitter<Events, never> {
     this.outbound = undefined;
     this.config = undefined;
     this.versionsSelected = undefined;
+    this.partnerStepWaitMs = undefined;
     // Here, not in resetSessionState(), which resets only per-session send
     // state.
     this.abortMarker.clear();

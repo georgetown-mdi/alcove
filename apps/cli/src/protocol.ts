@@ -2801,6 +2801,9 @@ export async function runProtocol(
       exchangeComplete: run.exchangeComplete,
       receiptRefused: isReceiptVerificationFailure(err),
       localConfigRefused: isLocalConfigRefusal(err),
+      fileSyncAtDefault:
+        connection.channel !== "webrtc" &&
+        connection.options?.inactivityTimeoutMs === undefined,
     });
     if (receiptWarning !== undefined) log.info(receiptWarning);
 

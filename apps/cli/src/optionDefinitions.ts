@@ -650,9 +650,10 @@ export function addConnectionTuningOptions(cmd: Argv): Argv {
         "folder may go unanswered, " +
         "before the exchange fails " +
         `(maximum: ${MAX_TIMEOUT_SECONDS / 86_400}d); its key in ` +
-        "alcove.yaml is connection.options.inactivity_timeout_ms. On " +
-        "webrtc it defaults " +
-        "to 1h; during matching each sign from your partner that it is " +
+        "alcove.yaml is connection.options.inactivity_timeout_ms. It " +
+        "defaults to 1h; on sftp and filedrop, longer while matching a " +
+        "large exchange, set from both parties' record counts, and a value " +
+        "given here is used as is. On webrtc, during matching each sign from your partner that it is " +
         `still working restarts it, and ${PARTNER_SILENCE_BOUND_MS / 60_000} ` +
         "minutes with nothing from them ends the run. The project's " +
         "WebSocket relay closes a pairing idle for about 2h26m, so a " +

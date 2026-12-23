@@ -20,6 +20,7 @@ import {
   SftpHeartbeat,
   TransportOperationStalledError,
   UsageError,
+  failureCauseOf,
   failureCauseSentence,
   getLogger,
   getLoggerForVerbosity,
@@ -530,6 +531,9 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
   // reaching the re-dial after that round failed, is refused rather than running
   // a round of its own.
   private recoveryRoundGeneration: number | undefined;
+  // The dial failure lastReconnectFailure() reports; undefined once a dial
+  // succeeds. Written through recordCycleRedialFailure().
+  private lastCycleRedialFailure: unknown;
   // The per-operation liveness bound (ms) every server-driven op is held to. See
   // the constructor's stallDeadlineMs doc for the test-override and
   // not-operator-configurable rationale.
@@ -1754,6 +1758,7 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
     // and a drop can take, and one whose loss held the generation of the session
     // it replaced would go unreported.
     this.ledger.dialSucceeded();
+    this.lastCycleRedialFailure = undefined;
 
     const internals = this.client as unknown as Ssh2SftpClientInternals;
 
@@ -2747,12 +2752,34 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
     });
   }
 
+  /** See {@link FileTransportClient.lastReconnectFailure}. */
+  lastReconnectFailure(): unknown {
+    return this.lastCycleRedialFailure;
+  }
+
+  // A failure with a marked cause tells the operator what is wrong with the
+  // server, so a later one without a cause does not replace it.
+  private recordCycleRedialFailure(failure: unknown): void {
+    if (
+      failureCauseOf(failure) === undefined &&
+      failureCauseOf(this.lastCycleRedialFailure) !== undefined
+    )
+      return;
+    this.lastCycleRedialFailure = failure;
+  }
+
   private reestablishSession(): Promise<boolean> {
     return this.runTransition({
       kind: "ensureConnected",
       skipped: () => true,
       abandoned: () => {
         this.warnCycleRedialDeclined();
+        this.recordCycleRedialFailure(
+          transitionWaitExpiredError(
+            "ensureConnected",
+            TRANSITION_ACQUIRE_TIMEOUT_MS,
+          ),
+        );
         return false;
       },
       run: async (held) => {
@@ -2786,8 +2813,9 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
           // transient dial failure returns false (skip the cycle), not a throw",
           // holds this arm, and ephemeralSessionExchange.test.ts drives the
           // consequence end to end. Nothing here bounds a streak that never
-          // resolves: that is the consumer's peer-inactivity ceiling
-          // (docs/spec/SFTP_STACK.md#key-exchange-ciphers-and-delete-of-a-missing-path).
+          // resolves: core ends a waiting receive at the inactivity budget
+          // (docs/spec/SFTP_SESSION_RECOVERY.md, "What the accounting counts").
+          this.recordCycleRedialFailure(error);
           this.log.info(
             "ephemeral SFTP re-dial failed; skipping this poll cycle and " +
               `retrying on the next tick: ${sanitizeErrorForDisplay(error)}`,
@@ -2815,8 +2843,8 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
   //
   // A host-key verification failure means the server is presenting a different or
   // unknown key -- a trust-boundary fault (possible MITM) that must fail loudly
-  // and fast, never hidden as a transient network blip and ridden to a generic
-  // peer-silence timeout. ssh2's "Host denied (verification failed)" is wrapped
+  // and fast, never hidden as a transient network blip and retried until a wait
+  // on the partner runs out. ssh2's "Host denied (verification failed)" is wrapped
   // by ssh2-sftp-client as a new Error with the same message, so the stable
   // fragment from kex.js is matched rather than a code the error does not
   // carry (re-verify on any ssh2 upgrade per docs/spec/SFTP_STACK.md#host-key-diagnostics-and-authentication).
@@ -2828,8 +2856,8 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
   // (see sftpKexCapability).
   //
   // Bad credentials are caught at the initial connect() before any cycle; a
-  // mid-exchange credential rotation is transient here and bounded by the
-  // peer-inactivity ceiling.
+  // mid-exchange credential rotation is transient here, and core ends a waiting
+  // receive once the failed re-dials it causes last the inactivity budget.
   private isFatalDialError(error: unknown): boolean {
     if (error instanceof Error && error.message.includes("Host denied"))
       return true;

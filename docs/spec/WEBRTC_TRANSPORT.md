@@ -1194,8 +1194,8 @@ ends the run when they stop.
 
 - **Where it applies.** The web and CLI WebRTC transports and both WebSocket
   relay clients. The file-sync channels send none, and a file-sync run's wait
-  through a partner step is the parked-receive budget alone
-  ([FILE_SYNC.md](FILE_SYNC.md)).
+  through a partner step is set from the two parties' counts
+  ([FILE_SYNC.md](FILE_SYNC.md#the-wait-through-a-partners-psi-step)).
 - **Sending.** A party sends one when its PSI phase starts, before its PSI
   engine is built, and then whenever the still-working interval, 30 s, passes
   with nothing sent. Every send through the phase goes through one queue, so a

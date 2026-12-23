@@ -2,17 +2,30 @@
 // use it: peer_timeout_ms bounds the partner's arrival at the rendezvous, and
 // inactivity_timeout_ms bounds each wait on a partner (or its server) once it
 // is present. Each case sets the other budget to the seven-day ceiling, so a
-// wait that read the wrong setting would outlast the test's clock.
+// wait that read the wrong setting would outlast the test's clock. The last
+// two blocks cover the send waits through a partner's PSI step, and a server
+// that stays unreachable while a receive waits.
 
 import { afterEach, describe, expect, test, vi } from "vitest";
 
 import { FileSyncConnection } from "../../src/connection/fileSyncConnection.ts";
-import { failureCauseOf } from "../../src/failureCause.ts";
+import { fromEventConnection } from "../../src/connection/messageConnection.ts";
+import { ConnectionError } from "../../src/errors.ts";
+import {
+  MESSAGE_TYPE_OBJECT,
+  serializeFileSyncMessage,
+} from "../../src/connection/fileSyncFraming.ts";
+import { failureCauseOf, markFailureCause } from "../../src/failureCause.ts";
+import {
+  LOCAL_FAULT_ABORT_REASON,
+  sendAbort,
+} from "../../src/partnerAbortFrame.ts";
 import { MAX_TIMEOUT_SECONDS } from "../../src/config/connection.ts";
 import { messageLoopInternals } from "../utils/fileSyncConnectionFixture.ts";
 import { makeMockClient } from "../utils/support.ts";
 
 import type { FileTransportClient } from "../../src/connection/fileSyncConnection.ts";
+import type { InactivityLimitSource } from "../../src/connection/messageConnection.ts";
 import type {
   FileDropConnectionConfig,
   SFTPConnectionConfig,
@@ -146,7 +159,7 @@ describe("each timeout failure ends with the guidance the caller supplied", () =
   ): Promise<FileSyncConnection> {
     const conn = new FileSyncConnection(client, {
       verbose: -1,
-      inactivityTimeoutGuidance: INACTIVITY_TIMEOUT_GUIDANCE,
+      inactivityTimeoutGuidance: () => INACTIVITY_TIMEOUT_GUIDANCE,
     });
     await conn.open({
       channel: "filedrop",
@@ -247,4 +260,301 @@ describe("each timeout failure ends with the guidance the caller supplied", () =
     );
     await conn.close();
   });
+});
+
+describe("a send's wait on a partner that may be in a PSI step", () => {
+  const HOUR_MS = 60 * 60 * 1000;
+  const STEP_WAIT_MS = 8 * HOUR_MS;
+  const POLL_MS = 60_000;
+
+  const MODES = {
+    delete: {},
+    retain: {
+      retainFiles: true,
+      timestampInFilename: true,
+      locklessRendezvous: true,
+    },
+  } as const;
+
+  // A connection past the rendezvous whose last message the partner has not
+  // taken (delete mode) or acknowledged (retain mode).
+  async function waitingSend(
+    mode: keyof typeof MODES,
+    options: {
+      inactivityTimeoutMs?: number;
+      guidance?: (limit: InactivityLimitSource) => string;
+      stepWaitMs?: number | undefined;
+      send?: (conn: FileSyncConnection) => Promise<unknown>;
+    },
+  ): Promise<{ failure: () => unknown; conn: FileSyncConnection }> {
+    vi.useFakeTimers();
+    const { client, files } = makeMockClient();
+    const conn = new FileSyncConnection(client, {
+      verbose: -1,
+      inactivityTimeoutGuidance: options.guidance,
+    });
+    await conn.open({
+      channel: "filedrop",
+      path: DIRECTORY,
+      options: {
+        ...MODES[mode],
+        pollIntervalMs: POLL_MS,
+        inactivityTimeoutMs: options.inactivityTimeoutMs,
+      },
+    });
+    conn.peerId = "stub-peer";
+    conn.setPartnerStepWait(STEP_WAIT_MS);
+    if ("stepWaitMs" in options) conn.setPartnerStepWait(options.stepWaitMs);
+    if (mode === "retain")
+      (messageLoopInternals(conn) as { seq?: number }).seq = 1;
+    const sentName = `${conn.id}-99.json`;
+    files.set(`${DIRECTORY}/${sentName}`, Buffer.from("{}"));
+    messageLoopInternals(conn).lastSentFile = sentName;
+    const send = options.send ?? ((c) => c.send({ next: true }));
+    return { failure: track(send(conn)), conn };
+  }
+
+  async function expectEndsAt(
+    failure: () => unknown,
+    boundMs: number,
+  ): Promise<void> {
+    await vi.advanceTimersByTimeAsync(boundMs - POLL_MS);
+    expect(failure()).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(3 * POLL_MS);
+    expect(failure()).toBeDefined();
+  }
+
+  describe.each(["delete", "retain"] as const)("in %s mode", (mode) => {
+    test("a silent partner ends the send at the set wait, with the time waited", async () => {
+      const { failure } = await waitingSend(mode, {});
+      await expectEndsAt(failure, STEP_WAIT_MS);
+      expect(failureCauseOf(failure())).toEqual({
+        kind: "partner-stopped-responding",
+        silentMs: STEP_WAIT_MS,
+      });
+    });
+
+    test("the caller's guidance is told the record counts set the wait", async () => {
+      const { failure } = await waitingSend(mode, {
+        guidance: (limit) => `guidance for ${limit}`,
+      });
+      await expectEndsAt(failure, STEP_WAIT_MS);
+      expect(String(failure())).toMatch(
+        /timed out waiting for .* \(8 hours, the wait set from the two parties' record counts\)\. guidance for record counts$/,
+      );
+    });
+
+    test.each([BOUND_MS * 10, 12 * HOUR_MS])(
+      "an inactivity_timeout_ms of %i is used as given",
+      async (inactivityTimeoutMs) => {
+        const { failure } = await waitingSend(mode, {
+          inactivityTimeoutMs,
+          guidance: (limit) => `guidance for ${limit}`,
+        });
+        await expectEndsAt(failure, inactivityTimeoutMs);
+        expect(String(failure())).toMatch(
+          /\(the limit inactivity_timeout_ms sets\)\. guidance for setting$/,
+        );
+      },
+    );
+
+    test.each([
+      ["a wait of the default hour", HOUR_MS],
+      ["a cleared wait", undefined],
+    ])("%s keeps the one-hour default", async (_, stepWaitMs) => {
+      const { failure } = await waitingSend(mode, { stepWaitMs });
+      await expectEndsAt(failure, HOUR_MS);
+    });
+
+    test("an abort sent while the longer wait is set waits the one-hour default", async () => {
+      let returned = false;
+      await waitingSend(mode, {
+        send: async (conn) => {
+          const messages = fromEventConnection(conn, {
+            inactivityTimeoutMs: HOUR_MS,
+            inactivityTimeoutIsDefault: true,
+          });
+          messages.setPartnerStepWait?.(STEP_WAIT_MS);
+          await sendAbort(messages, [LOCAL_FAULT_ABORT_REASON]);
+          returned = true;
+        },
+      });
+      await vi.advanceTimersByTimeAsync(HOUR_MS - POLL_MS);
+      expect(returned).toBe(false);
+      await vi.advanceTimersByTimeAsync(3 * POLL_MS);
+      expect(returned).toBe(true);
+    });
+  });
+
+  test("a single file operation keeps the one-hour default", async () => {
+    vi.useFakeTimers();
+    const { client } = makeMockClient();
+    const conn = new FileSyncConnection(client, { verbose: -1 });
+    await conn.open({ channel: "filedrop", path: DIRECTORY });
+    conn.peerId = "stub-peer";
+    conn.setPartnerStepWait(STEP_WAIT_MS);
+    client.put = () => new Promise<void>(() => {});
+    const failure = track(conn.send({ first: true }));
+    await vi.advanceTimersByTimeAsync(HOUR_MS - 1);
+    expect(failure()).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(String(failure())).toContain(
+      `${HOUR_MS} ms (the limit inactivity_timeout_ms sets)`,
+    );
+  });
+});
+
+describe("a server that stays unreachable between poll cycles", () => {
+  const MINUTE_MS = 60_000;
+  const HOUR_MS = 60 * MINUTE_MS;
+  const STEP_WAIT_MS = 8 * HOUR_MS;
+  const DIAL_FAILURE = markFailureCause(new Error("connect ECONNREFUSED"), {
+    kind: "sftp-server-not-ssh",
+    answer: "closed-unanswered",
+  });
+
+  // A started connection-per-poll connection, told of a long PSI step, whose
+  // cycle-start reconnections resolve as `reachable` answers.
+  async function startPolling(
+    reachable: () => boolean,
+    options: {
+      inactivityTimeoutMs?: number;
+      messageWaitMs?: number;
+      pollIntervalMs?: number;
+    } = {},
+  ): Promise<{
+    conn: FileSyncConnection;
+    messages: ReturnType<typeof fromEventConnection>;
+    files: Map<string, Buffer>;
+  }> {
+    vi.useFakeTimers();
+    const { client, files } = makeMockClient();
+    client.ensureConnected = async () => reachable();
+    client.releaseForIdle = async () => {};
+    client.lastReconnectFailure = () => DIAL_FAILURE;
+    const conn = await openConnection(client, {
+      channel: "sftp",
+      server: { host: "sftp.example.org", path: DIRECTORY },
+      options: {
+        pollIntervalMs: options.pollIntervalMs ?? MINUTE_MS,
+        inactivityTimeoutMs: options.inactivityTimeoutMs,
+      },
+    });
+    conn.peerId = "stub-peer";
+    const messages = fromEventConnection(conn, {
+      inactivityTimeoutMs: options.messageWaitMs ?? HOUR_MS,
+      inactivityTimeoutIsDefault: options.messageWaitMs === undefined,
+    });
+    messages.setPartnerStepWait?.(STEP_WAIT_MS);
+    return { conn, messages, files };
+  }
+
+  function expectUnreachable(failure: unknown, waited: string): void {
+    expect(failure).toBeInstanceOf(ConnectionError);
+    expect((failure as ConnectionError).kind).toBe("transport");
+    expect((failure as ConnectionError).message).toContain(
+      `The server could not be reached for ${waited} (the limit ` +
+        "inactivity_timeout_ms sets): every attempt to reconnect",
+    );
+    expect((failure as ConnectionError).cause).toBe(DIAL_FAILURE);
+    expect(failureCauseOf(failure)).toEqual({
+      kind: "sftp-server-not-ssh",
+      answer: "closed-unanswered",
+    });
+  }
+
+  test("ends a parked receive at the unlengthened budget", async () => {
+    const { conn, messages } = await startPolling(() => false);
+    const failure = track(messages.receive());
+    conn.start();
+    await vi.advanceTimersByTimeAsync(HOUR_MS - MINUTE_MS);
+    expect(failure()).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(2 * MINUTE_MS);
+    expectUnreachable(failure(), "1 hour");
+  });
+
+  test("a reconnection that succeeds restarts the count", async () => {
+    let up = false;
+    const { conn, messages } = await startPolling(() => up);
+    const failure = track(messages.receive());
+    conn.start();
+    await vi.advanceTimersByTimeAsync(50 * MINUTE_MS);
+    up = true;
+    await vi.advanceTimersByTimeAsync(MINUTE_MS);
+    up = false;
+    await vi.advanceTimersByTimeAsync(HOUR_MS);
+    expect(failure()).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(2 * MINUTE_MS);
+    expectUnreachable(failure(), "1 hour");
+  });
+
+  describe("that nothing waited on for three hours", () => {
+    async function receiveAfterStreak(up: () => boolean) {
+      const { conn, messages, files } = await startPolling(up);
+      const errors: unknown[] = [];
+      conn.on("error", (err) => errors.push(err));
+      conn.start();
+      await vi.advanceTimersByTimeAsync(3 * HOUR_MS);
+      expect(errors).toEqual([]);
+      const received = messages.receive();
+      return { files, received, failure: track(received) };
+    }
+
+    test("gives a receive parked after it the whole budget", async () => {
+      const { failure } = await receiveAfterStreak(() => false);
+      await vi.advanceTimersByTimeAsync(HOUR_MS - MINUTE_MS);
+      expect(failure()).toBeUndefined();
+      await vi.advanceTimersByTimeAsync(2 * MINUTE_MS);
+      expectUnreachable(failure(), "1 hour");
+    });
+
+    test("lets the receive finish once the server is back", async () => {
+      let up = false;
+      const { files, received, failure } = await receiveAfterStreak(() => up);
+      await vi.advanceTimersByTimeAsync(50 * MINUTE_MS);
+      up = true;
+      await vi.advanceTimersByTimeAsync(2 * HOUR_MS);
+      expect(failure()).toBeUndefined();
+      const message = serializeFileSyncMessage(
+        MESSAGE_TYPE_OBJECT,
+        0,
+        Buffer.from('{"n":1}'),
+      );
+      files.set(`${DIRECTORY}/stub-peer-${message.length}.json`, message);
+      await vi.advanceTimersByTimeAsync(2 * MINUTE_MS);
+      expect(await received).toEqual({ n: 1 });
+    });
+  });
+
+  test("one failed reconnection does not end the run at a poll interval over the budget", async () => {
+    const answers = [false];
+    const { conn, messages } = await startPolling(
+      () => answers.shift() ?? true,
+      { pollIntervalMs: 2 * HOUR_MS },
+    );
+    const failure = track(messages.receive());
+    conn.start();
+    await vi.advanceTimersByTimeAsync(5 * HOUR_MS);
+    expect(answers).toEqual([]);
+    expect(failure()).toBeUndefined();
+  });
+
+  test.each([
+    [10 * MINUTE_MS, "10 minutes"],
+    [12 * HOUR_MS, "12 hours"],
+  ])(
+    "an inactivity_timeout_ms of %i is the limit where set",
+    async (inactivityTimeoutMs, waited) => {
+      const { conn, messages } = await startPolling(() => false, {
+        inactivityTimeoutMs,
+        messageWaitMs: CEILING_MS,
+      });
+      const failure = track(messages.receive());
+      conn.start();
+      await vi.advanceTimersByTimeAsync(inactivityTimeoutMs - MINUTE_MS);
+      expect(failure()).toBeUndefined();
+      await vi.advanceTimersByTimeAsync(2 * MINUTE_MS);
+      expectUnreachable(failure(), waited);
+    },
+  );
 });

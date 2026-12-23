@@ -167,6 +167,10 @@ test("renderConfigTemplate: defaults are pre-filled and the active body parses",
   // Default connection options are present and pre-filled.
   expect(template).toContain("server_connect_timeout_ms: 30000");
   expect(template).toContain("port: 22");
+  // Shown commented out: written active, it would replace the wait a run sets
+  // from the record counts.
+  expect(template).toContain("# inactivity_timeout_ms: 3600000\n");
+  expect(parsed.connection.options?.inactivityTimeoutMs).toBeUndefined();
 });
 
 test("renderConfigTemplate: the delimiter init was given is written into the template", async () => {

@@ -361,6 +361,11 @@ function makeLoop(
     role: () => state.role,
     log: () => log,
     options: () => options,
+    partnerWait: () => ({
+      ms: budget.ms,
+      limit: "setting",
+      throughStep: false,
+    }),
     inactivityBudgetMs: () => budget.ms,
     path: () => DIR,
     outbound: () => undefined,
@@ -1067,7 +1072,7 @@ describe("FileSyncMessageLoop inboundFrameCap", () => {
     const f = makeLoop({}, {}, files);
     f.loop.setInboundQueueReader(
       () => 0,
-      () => waiting.now,
+      () => (waiting.now ? 0 : undefined),
     );
     return f;
   }
@@ -1119,7 +1124,7 @@ describe("FileSyncMessageLoop inboundFrameCap", () => {
     const queued = makeLoop();
     queued.loop.setInboundQueueReader(
       () => 1,
-      () => true,
+      () => 0,
     );
     queued.loop.setInboundFrameCap(MAX_FRAME_SIZE_BYTES + 100);
     expect(internals(queued.loop).readGateBytes()).toBe(MAX_FRAME_SIZE_BYTES);

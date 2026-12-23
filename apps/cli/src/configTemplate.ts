@@ -11,7 +11,9 @@ import {
   DEFAULT_PEER_TIMEOUT_MS,
   defaultPollingFrequencyMs,
   DEFAULT_SERVER_CONNECT_TIMEOUT_MS,
+  FILE_SYNC_INACTIVITY_LINES,
   identifierTypedColumnNames,
+  INACTIVITY_TIMEOUT_KEY,
   PLACEHOLDER_SFTP_HOST,
   PLACEHOLDER_SSH_USERNAME,
   POLL_INTERVAL_LINES,
@@ -157,15 +159,15 @@ export const FIELD_DOCS: Array<{ path: Array<string>; lines: Array<string> }> =
       lines: ["How long to wait for the partner to arrive, in ms."],
     },
     {
-      path: ["connection", "options", "inactivity_timeout_ms"],
+      path: ["connection", "options", "poll_interval_ms"],
+      // The inactivity timeout is shown commented out: a value written here
+      // would replace the wait a run sets from the record counts.
       lines: [
         "How long the partner, once arrived, may send nothing before the",
         "exchange fails, in ms.",
-      ],
-    },
-    {
-      path: ["connection", "options", "poll_interval_ms"],
-      lines: [
+        ...FILE_SYNC_INACTIVITY_LINES,
+        `${INACTIVITY_TIMEOUT_KEY}: ${DEFAULT_PEER_INACTIVITY_TIMEOUT_MS}`,
+        "",
         "How often to check for the partner's file, in ms.",
         ...POLL_INTERVAL_LINES,
       ],
@@ -614,7 +616,6 @@ export function renderConfigTemplate(
       options: {
         serverConnectTimeoutMs: DEFAULT_SERVER_CONNECT_TIMEOUT_MS,
         peerTimeoutMs: DEFAULT_PEER_TIMEOUT_MS,
-        inactivityTimeoutMs: DEFAULT_PEER_INACTIVITY_TIMEOUT_MS,
         pollIntervalMs: defaultPollingFrequencyMs(connection.channel),
         maxReconnectAttempts: DEFAULT_MAX_RECONNECT_ATTEMPTS,
         timestampInFilename: false,
