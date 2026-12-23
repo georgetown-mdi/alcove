@@ -124,15 +124,10 @@ function legsOf(job) {
   const { include = [], ...axes } = job.strategy?.matrix ?? {};
   const product = Object.entries(axes).reduce(
     (legs, [name, values]) =>
-      legs.flatMap((leg) =>
-        values.map((value) => ({ ...leg, [name]: value })),
-      ),
+      legs.flatMap((leg) => values.map((value) => ({ ...leg, [name]: value }))),
     [{}],
   );
-  const legs = [
-    ...(Object.keys(axes).length > 0 ? product : []),
-    ...include,
-  ];
+  const legs = [...(Object.keys(axes).length > 0 ? product : []), ...include];
   return legs.length > 0 ? legs : [{}];
 }
 
@@ -143,8 +138,7 @@ function legsOf(job) {
 function setupNodeRestores(step, manifest) {
   if (!step.uses?.startsWith("actions/setup-node@")) return false;
   if (step.with?.cache) return true;
-  const named =
-    manifest.packageManager ?? manifest.devEngines?.packageManager;
+  const named = manifest.packageManager ?? manifest.devEngines?.packageManager;
   return (
     named !== undefined &&
     String(step.with?.["package-manager-cache"]) !== "false"
@@ -403,9 +397,8 @@ describe("the release's test gate", () => {
     [
       "a browser restored from a cache",
       ({ web }) => {
-        web.jobs.suite.steps.find(
-          (step) => step.id === "browser-cache",
-        ).if = "matrix.playwright == 'true'";
+        web.jobs.suite.steps.find((step) => step.id === "browser-cache").if =
+          "matrix.playwright == 'true'";
       },
       ["web's suite restores a cache: Restore the Playwright browser build"],
     ],
