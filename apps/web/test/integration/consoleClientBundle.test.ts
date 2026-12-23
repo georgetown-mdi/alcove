@@ -14,6 +14,7 @@ import type { ChildProcess } from "node:child_process";
 // its own, through the package scripts an operator runs.
 
 const APP_ROOT = path.resolve(import.meta.dirname, "../..");
+const CONSOLE_ROOT = path.resolve(APP_ROOT, "../console");
 
 let scratch: string;
 let server: ChildProcess | undefined;
@@ -32,11 +33,11 @@ function shellEnv(extra: Record<string, string>): NodeJS.ProcessEnv {
   };
 }
 
-/** Run `command` in the app directory and resolve once it exits 0. */
-function run(command: string, args: Array<string>): Promise<void> {
+/** Run `command` in the app directory `cwd` and resolve once it exits 0. */
+function run(cwd: string, command: string, args: Array<string>): Promise<void> {
   return new Promise((resolve, reject) => {
     const child = spawn(command, args, {
-      cwd: APP_ROOT,
+      cwd,
       env: shellEnv({}),
       stdio: ["ignore", "pipe", "pipe"],
     });
@@ -55,8 +56,14 @@ beforeAll(async () => {
   scratch = fs.mkdtempSync(path.join(os.tmpdir(), "console-bundle-"));
   const clientDir = path.join(scratch, "dist", "console");
   const serverDir = path.join(scratch, "dist", "console-server");
-  await run("npm", ["run", "build:console", "--", "--outDir", clientDir]);
-  await run("npm", [
+  await run(APP_ROOT, "npm", [
+    "run",
+    "build:console",
+    "--",
+    "--outDir",
+    clientDir,
+  ]);
+  await run(CONSOLE_ROOT, "npm", [
     "run",
     "build:console-server",
     "--",
