@@ -107,7 +107,7 @@ unaffected: it reads `tsconfig.json`, which keeps `composite`.
 build-info file an incremental compile writes and no cache, and runs each
 `npm run build`; it runs in the `scripts` project, which
 `npm run check:all` drives, not in the unit suites, because two full builds
-take about a minute.
+take about a minute of CPU.
 
 ## Superseded: removing the build-info file on a cache hit
 

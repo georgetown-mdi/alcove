@@ -28,14 +28,11 @@ import {
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
-// Bound for the describes below whose cases scan `repoRoot`: they walk the whole
-// working tree, and the parser guard among them parses every JavaScript-family
-// source in it a second time. Alone on an idle container the heaviest runs 3.8s
-// against vitest's 5s default -- and 11.4s with the rest of the suite competing
-// for the same cores, which is the contention that failed it. Sized at roughly
-// five times that worst measurement, this stays a hang safety check -- an extractor
-// that loops, or a walk that never terminates, still fails here -- rather than
-// an assertion about how fast the scan runs.
+// Bound for the describes below whose cases read `repoRoot`: the first walks and
+// parses the whole working tree, and the parser guard parses every
+// JavaScript-family source in it again. Sized well above what that takes on a
+// loaded machine, so it fails a hang rather than asserting how fast the scan
+// runs.
 const SCAN_TIMEOUT_MS = 60_000;
 
 // Fixture paths under the scanned roots. Nothing here is read from disk: the
@@ -68,6 +65,11 @@ const parseOf = (source, scriptKind = ts.ScriptKind.TS) => {
   visit(parsed);
   return { literals, parseErrors: parsed.parseDiagnostics.length };
 };
+
+// The scan parses every shipped source, so the cases over the working tree
+// share one.
+let repoScanned;
+const scanOfRepo = () => (repoScanned ??= scanRepo(repoRoot));
 
 const LITERAL = 'const u = "https://evil.example/x";\n';
 
@@ -724,7 +726,7 @@ describe("scanned roots", { timeout: SCAN_TIMEOUT_MS }, () => {
     expect(/^ENTRYPOINT\s+\["\/app\/(\S+?)"\]/m.exec(dockerfile)[1]).toBe(
       "docker-entrypoint.sh",
     );
-    const { files } = scanRepo(repoRoot);
+    const { files } = scanOfRepo();
     expect(files).toContain("docker-entrypoint.sh");
     expect(files).toContain("Dockerfile");
   });
@@ -751,7 +753,7 @@ describe("scanned roots", { timeout: SCAN_TIMEOUT_MS }, () => {
     expect(SCANNED_ROOTS.some((root) => entryPath.startsWith(`${root}/`))).toBe(
       true,
     );
-    expect(scanRepo(repoRoot).files).toContain(entryPath);
+    expect(scanOfRepo().files).toContain(entryPath);
   });
 
   it("scans a root's own tree and not a sibling sharing its prefix", () => {
@@ -1005,7 +1007,7 @@ describe("literal extraction", () => {
 
 describe("the repository as it stands", { timeout: SCAN_TIMEOUT_MS }, () => {
   it("holds no URL literal outside the allowlist", () => {
-    const { files, violations } = scanRepo(repoRoot);
+    const { files, violations } = scanOfRepo();
     expect(violations).toEqual([]);
     expect(files.length).toBeGreaterThan(100);
   });
@@ -1038,7 +1040,7 @@ describe("the repository as it stands", { timeout: SCAN_TIMEOUT_MS }, () => {
     ).toBeGreaterThan(0);
     expect(parseErrors("const a = 1;\n", "probe.ts")).toBe(0);
 
-    const sources = scanRepo(repoRoot).files.filter(isJavaScriptFamily);
+    const sources = scanOfRepo().files.filter(isJavaScriptFamily);
     expect(sources.length).toBeGreaterThan(100);
     const unparsed = sources.filter(
       (file) =>
@@ -1053,10 +1055,16 @@ describe("the repository as it stands", { timeout: SCAN_TIMEOUT_MS }, () => {
     // longer matches anything is either stale or covering a literal whose shape
     // moved, and both are edits to make here rather than to discover on the
     // next unrelated failure.
-    const { files } = scanRepo(repoRoot);
+    const { files } = scanOfRepo();
     const admitted = new Set();
     for (const file of files) {
       const source = readFileSync(resolve(repoRoot, file), "utf8");
+      // Only a file spelling an entry's URL can add to `admitted`, so skipping
+      // the others can fail the equality below but never pass it.
+      const wanted = ALLOWLIST.some(
+        (entry) => !admitted.has(entry.url) && source.includes(entry.url),
+      );
+      if (!wanted) continue;
       for (const { url } of urlLiterals(source, file)) {
         const entry = allowlistEntryFor(url);
         if (entry !== undefined) admitted.add(entry.url);
@@ -1069,7 +1077,7 @@ describe("the repository as it stands", { timeout: SCAN_TIMEOUT_MS }, () => {
     // Scanning a stylesheet raw costs nothing measurable here: the shipped
     // stylesheets have their URL literals in real declarations, not in
     // comments, so the hits are the allowlisted SVG namespace and no others.
-    const { files } = scanRepo(repoRoot);
+    const { files } = scanOfRepo();
     const stylesheets = files.filter((file) => file.endsWith(".css"));
     expect(stylesheets.length).toBeGreaterThan(0);
     const hits = [];
