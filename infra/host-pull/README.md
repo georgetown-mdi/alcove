@@ -52,14 +52,11 @@ It does so on every run, and the deployment check reports the refusal, until ste
 3. Downloads `alcove-broker-core-<commit>.tar.gz` and its Sigstore bundle from the `broker-core-build` prerelease ([docs/RELEASES.md](../../docs/RELEASES.md#the-broker-core-build)) and verifies the signature with the command in [`infra/broker/README.md`, Install](../broker/README.md#install), step 5.
    The identity is the publishing workflow on `refs/heads/main`, and `--certificate-github-workflow-sha` is the tip from step 1, so a correctly signed archive of any other commit is refused, whichever its form, before it is unpacked or anything in it runs.
 4. Makes a new tree, `/opt/alcove-broker/trees/<commit>`, as [the archive's form](#the-two-archive-forms) says.
-   For either form it checks the unpacked files against the archive's `SHA256SUMS`, refuses a member the manifest does not list or a name it lists that no member has, and makes the tree owned by root and readable by all.
-   A manifest line lists a file only as `sha256sum` writes it: 64 lowercase hex digits, two spaces or a space and `*`, and the name; a line `sha256sum -c` finds malformed refuses the archive.
-   It also refuses an absolute path, and a file named `-`, which `sha256sum -c` would read from standard input instead.
+   For either form it first refuses an archive holding an absolute path, a path with a `..` component, or anything but files and directories.
+   It then unpacks the archive and refuses it unless the SHA-256 lines of the files, `SHA256SUMS` aside, are exactly its lines (a leading `./` or binary `*` aside), then makes the tree owned by root and readable by all.
 
    For core's build, it fetches `main` into the tree and goes no further unless the fetched commit is the tip from step 1, unpacks the build into the tree's `packages/core/dist`, and installs the broker workspace with `npm ci --ignore-scripts` at low priority.
    No package's install script runs: in the broker workspace's dependencies only `esbuild`, through `tsx`, and `tsx`'s optional, darwin-only `fsevents` (which Linux skips) declare one, and the broker started without it when that was measured, at `esbuild` 0.28.1.
-
-   For a host tree, it first refuses an archive holding an absolute path, a path with a `..` component, or anything but files and directories, so nothing it unpacks lands outside the tree.
 5. Points `/opt/alcove-broker/src` at the new tree, restarts `alcove-broker.service` if it is running, and runs the tree's `infra/broker/install.sh`, then its `infra/relay/install.sh`, which ends with `verify.sh`.
    When both pass, it writes the tip to the deployed marker and trees are removed as step 7 says.
 6. When the restart, either install script or `verify.sh` fails, it rolls back: it points `/opt/alcove-broker/src` at the tree of the commit the deployed marker names, whichever form that tree was made from, restarts the broker and runs that tree's two install scripts again.
@@ -90,7 +87,7 @@ A host that is down at 09:30 skips the day rather than pulling at boot.
 | --- | --- | --- |
 | `unchanged` | 0 | the tip of `main` is the deployed commit |
 | `skipped` | 0 | a push-triggered workflow run has not completed, none has started yet, the prerelease does not yet have the tip's build, or `main` moved during the run |
-| `refused` | 1 | a push-triggered workflow run completed with another conclusion, other than a cancelled run that step 2 counts, the signature does not verify, the archive is of neither form or holds a member step 4 refuses, or the unpacked files do not match `SHA256SUMS` or the names it lists |
+| `refused` | 1 | a push-triggered workflow run completed with another conclusion, other than a cancelled run that step 2 counts, the signature does not verify, the archive is of neither form or holds a member step 4 refuses, or the unpacked files do not match `SHA256SUMS` |
 | `failed` | 1 | a step could not run: a download, the fetch, `npm ci`, a precondition below, the installs at the tip when there was no deployed commit to roll back to, or the run was stopped by a signal, such as `timeout`'s at the run's one-hour maximum |
 | `rolled-back` | 1 | the installs at the tip failed, and both install scripts and `verify.sh` passed again on the deployed commit |
 | `rollback-failed` | 1 | the installs at the tip failed, and so did those on the deployed commit; the units are as far as the second attempt got |

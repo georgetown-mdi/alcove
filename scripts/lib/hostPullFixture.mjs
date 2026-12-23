@@ -15,6 +15,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { gunzipSync, gzipSync } from "node:zlib";
 import { describe, expect } from "vitest";
 
 // The fixture the host-pull script tests share (infra/host-pull): a host with
@@ -206,12 +207,62 @@ export const BUILD_FILES = {
   "shared2.esm.js": "export const shared = 1;\n",
 };
 
+// An old-format GNU sparse member (type S) of that name holding one line. tar
+// lists a name ending in / as a directory and unpacks it as a file.
+const sparseMember = (name) => {
+  const data = Buffer.from("sparse\n");
+  const header = Buffer.alloc(512);
+  const put = (offset, text) => header.write(text, offset, "latin1");
+  const octal = (offset, width, value) =>
+    put(offset, value.toString(8).padStart(width - 1, "0"));
+  put(0, name);
+  octal(100, 8, 0o644);
+  octal(108, 8, 0);
+  octal(116, 8, 0);
+  octal(124, 12, data.length);
+  octal(136, 12, 0);
+  put(156, "S");
+  put(257, "ustar  ");
+  // The sparse map's one entry, then the file's full size.
+  octal(386, 12, 0);
+  octal(398, 12, data.length);
+  octal(483, 12, data.length);
+  header.fill(" ", 148, 156);
+  const checksum = header.reduce((sum, byte) => sum + byte, 0);
+  put(148, `${checksum.toString(8).padStart(6, "0")}\0 `);
+  return Buffer.concat([header, data, Buffer.alloc(512 - data.length)]);
+};
+
+// Archives the members of `dir` and its manifest, with a sparse member of the
+// name `sparse` ahead of them when one is given.
+const packArchive = (path, dir, members, sparse) => {
+  const tar = spawnSync("tar", [
+    "-P",
+    "-czf",
+    path,
+    "-C",
+    dir,
+    ...members,
+    "SHA256SUMS",
+  ]);
+  expect(tar.status).toBe(0);
+  if (sparse !== undefined) {
+    const packed = gunzipSync(readFileSync(path));
+    writeFileSync(
+      path,
+      gzipSync(Buffer.concat([sparseMember(sparse), packed])),
+    );
+  }
+};
+
 /**
  * A core build archive: the entry point, one chunk and the manifest. `unlisted`
  * adds a member the manifest does not name; `unarchived` leaves a listed file
  * out of the archive. `emptyEntry` empties the entry point, and `outside` adds
- * a member named by that path from the archive's directory; the manifest has
- * the digest of each as packed.
+ * a member named by that path from the archive's directory, and `link` one
+ * linking to a file outside it; the manifest has the digest of each as packed.
+ * `outsideDirectory` adds an empty directory by that path, and `sparse` is as
+ * packArchive's.
  */
 const buildArchive = (
   root,
@@ -222,6 +273,9 @@ const buildArchive = (
     unarchived = undefined,
     emptyEntry = false,
     outside = undefined,
+    outsideDirectory = undefined,
+    link = undefined,
+    sparse = undefined,
   } = {},
 ) => {
   const dir = join(root, "build");
@@ -235,6 +289,11 @@ const buildArchive = (
   for (const [name, text] of Object.entries(files)) {
     writeFileSync(resolve(dir, name), text);
   }
+  if (link !== undefined) {
+    writeFileSync(join(root, "linked-to"), "outside\n");
+    symlinkSync(join(root, "linked-to"), join(dir, link));
+    files[link] = "outside\n";
+  }
   writeFileSync(
     join(dir, "SHA256SUMS"),
     Object.entries(files)
@@ -247,16 +306,11 @@ const buildArchive = (
     writeFileSync(join(dir, unlisted), "export const extra = 1;\n");
     members.push(unlisted);
   }
-  const tar = spawnSync("tar", [
-    "-P",
-    "-czf",
-    path,
-    "-C",
-    dir,
-    ...members,
-    "SHA256SUMS",
-  ]);
-  expect(tar.status).toBe(0);
+  if (outsideDirectory !== undefined) {
+    mkdirSync(resolve(dir, outsideDirectory));
+    members.push(outsideDirectory);
+  }
+  packArchive(path, dir, members, sparse);
 };
 
 /** The members pull.sh takes an archive to be a host tree by. */
@@ -279,8 +333,8 @@ export const HOST_TREE_FILES = [
 /**
  * A host tree archive: HOST_TREE_FILES, with the stubbed scripts, and a
  * manifest of them. `without` leaves files out of both, `extra` adds files by
- * name to both, `corrupt` changes a file after the manifest is made, `unlisted`
- * and `unarchived` are as buildArchive's. `outside` adds a member named by that
+ * name to both, `corrupt` changes a file after the manifest is made, `unlisted`,
+ * `unarchived` and `sparse` are as buildArchive's. `outside` adds a member named by that
  * path from the archive's directory, and `link` one linking to a file outside
  * it; the manifest names either with its content's digest. `manifest` rewrites
  * the manifest's text, and `worldWritable` names what is recorded writable by
@@ -299,6 +353,7 @@ const hostTreeArchive = (
     link = undefined,
     manifest = (text) => text,
     worldWritable = [],
+    sparse = undefined,
   } = {},
 ) => {
   const dir = join(root, "host-tree");
@@ -341,16 +396,7 @@ const hostTreeArchive = (
     writeFileSync(join(dir, unlisted), "extra\n");
     members.push(unlisted);
   }
-  const tar = spawnSync("tar", [
-    "-P",
-    "-czf",
-    path,
-    "-C",
-    dir,
-    ...members,
-    "SHA256SUMS",
-  ]);
-  expect(tar.status).toBe(0);
+  packArchive(path, dir, members, sparse);
 };
 
 let builtArchive;

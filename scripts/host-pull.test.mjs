@@ -51,6 +51,9 @@ import { packBrokerCore } from "./pack-broker-core.mjs";
 
 afterEach(removeFixtureDirs);
 
+const MISMATCH = `the files in ${ARCHIVE} do not match its SHA256SUMS`;
+const differsAt = (name) => `${MISMATCH}, first at ${name}`;
+
 describeOnScriptHost("pull.sh", () => {
   it("installs a green, signed tip in a new tree, then both installs, and records it", () => {
     const h = host();
@@ -306,7 +309,7 @@ describeOnScriptHost("pull.sh", () => {
     const h = host();
     h.archive({ corrupt: true });
     const r = outcome(h, "refused", 1);
-    expect(r.record.reason).toContain("SHA256SUMS");
+    expect(r.record.reason).toBe(differsAt("shared2.esm.js"));
     expect(named(r.calls, "npm")).toEqual([]);
     untouched(h);
   });
@@ -315,15 +318,13 @@ describeOnScriptHost("pull.sh", () => {
     const h = host();
     h.archive({ unlisted: "extra.esm.js" });
     const r = outcome(h, "refused", 1);
-    expect(r.record.reason).toBe(
-      `${ARCHIVE} holds extra.esm.js, which its SHA256SUMS does not list`,
-    );
+    expect(r.record.reason).toBe(differsAt("extra.esm.js"));
     expect(named(r.calls, "npm")).toEqual([]);
     untouched(h);
   });
 
-  // The fetched tree already has the listed file with its listed content, so
-  // sha256sum -c passes and only the member names show the gap.
+  // The checkout already has the listed file, which must not stand in for the
+  // one the archive lacks.
   it("refuses a build missing a file its SHA256SUMS lists", () => {
     const h = host();
     const checkedOut = join(h.root, "remote/packages/core/dist");
@@ -334,9 +335,7 @@ describeOnScriptHost("pull.sh", () => {
     );
     h.archive({ unarchived: "shared2.esm.js" });
     const r = outcome(h, "refused", 1);
-    expect(r.record.reason).toBe(
-      `${ARCHIVE} has no shared2.esm.js, which its SHA256SUMS lists`,
-    );
+    expect(r.record.reason).toBe(differsAt("shared2.esm.js"));
     expect(named(r.calls, "npm")).toEqual([]);
     untouched(h);
   });
@@ -408,21 +407,17 @@ describeOnScriptHost("pull.sh", () => {
     });
 
     it("refuses one whose files do not match its SHA256SUMS", () => {
-      expect(refusal({ corrupt: true })).toBe(
-        `the files in ${ARCHIVE} do not match its SHA256SUMS`,
-      );
+      expect(refusal({ corrupt: true })).toBe(differsAt("services/broker.mjs"));
     });
 
     it("refuses one holding a member its SHA256SUMS does not list", () => {
       expect(refusal({ unlisted: "infra/relay/extra.sh" })).toBe(
-        `${ARCHIVE} holds infra/relay/extra.sh, which its SHA256SUMS does not list`,
+        differsAt("infra/relay/extra.sh"),
       );
     });
 
     it("refuses one missing a file its SHA256SUMS lists", () => {
-      expect(refusal({ unarchived: "LICENSE" })).toBe(
-        `the files in ${ARCHIVE} do not match its SHA256SUMS`,
-      );
+      expect(refusal({ unarchived: "LICENSE" })).toBe(differsAt("LICENSE"));
     });
 
     // Each listed with its content's digest, so the manifest checks pass.
@@ -444,8 +439,6 @@ describeOnScriptHost("pull.sh", () => {
       );
     });
 
-    const mismatch = `the files in ${ARCHIVE} do not match its SHA256SUMS`;
-
     it("refuses a changed file whose manifest line has a short digest", () => {
       expect(
         refusal({
@@ -453,7 +446,7 @@ describeOnScriptHost("pull.sh", () => {
           manifest: (text) =>
             text.replace(/^.(?=.*services\/broker\.mjs$)/m, ""),
         }),
-      ).toBe(mismatch);
+      ).toBe(differsAt("services/broker.mjs"));
     });
 
     it("refuses a file listed by a bare name", () => {
@@ -462,20 +455,21 @@ describeOnScriptHost("pull.sh", () => {
           unlisted: "infra/relay/extra.sh",
           manifest: (text) => `${text}infra/relay/extra.sh\n`,
         }),
-      ).toBe(mismatch);
+      ).toBe(differsAt("infra/relay/extra.sh"));
     });
 
-    // sha256sum -c skips the line, so the file is never hashed.
+    // sha256sum -c would skip the line, so it lists nothing.
     it("refuses a file listed only by a comment line", () => {
       expect(
         refusal({
           unlisted: "# extra",
           manifest: (text) => `${text}# extra\n`,
         }),
-      ).toBe(`${ARCHIVE} holds # extra, which its SHA256SUMS does not list`);
+      ).toBe(differsAt("# extra"));
     });
 
-    // The line has the digest of the empty input sha256sum -c reads for -.
+    // The line has the digest of standard input when empty, which a check that
+    // read - as standard input would accept.
     it("refuses a member named -", () => {
       expect(
         refusal({
@@ -483,15 +477,54 @@ describeOnScriptHost("pull.sh", () => {
           manifest: (text) =>
             text.replace(/^[0-9a-f]+ {2}-$/m, `${sha256("")}  -`),
         }),
-      ).toBe(`${ARCHIVE} holds a file named -, which sha256sum cannot check`);
+      ).toBe(differsAt("-"));
     });
 
-    it("takes a manifest that names its files with ./", () => {
+    it("refuses one with a repeated manifest line", () => {
+      expect(
+        refusal({ manifest: (text) => `${text}${text.split("\n")[0]}\n` }),
+      ).toBe(differsAt(HOST_TREE_FILES[0]));
+    });
+
+    it("refuses one with an empty manifest", () => {
+      expect(refusal({ manifest: () => "" })).toContain(
+        `${MISMATCH}, first at `,
+      );
+    });
+
+    it("refuses a sparse member whose name ends in /", () => {
+      expect(refusal({ sparse: "infra/relay/extra.sh/" })).toBe(
+        differsAt("infra/relay/extra.sh"),
+      );
+    });
+
+    it.each([
+      ["names its files with ./", "  ././"],
+      ["marks its files as read in binary", " *"],
+    ])("takes a manifest that %s", (_, separator) => {
       const h = host();
       h.hostTree({
-        manifest: (text) => text.replace(/ {2}/g, "  ././"),
+        manifest: (text) => text.replace(/ {2}/g, separator),
       });
       outcome(h, "updated", 0);
+    });
+
+    // tar lists no FIFO here: the stub makes one in the tree it has unpacked.
+    it("refuses a tree holding anything but files and directories", () => {
+      const h = host();
+      writeStub(
+        join(h.root, "bin/tar"),
+        '/usr/bin/tar "$@" || exit\n[ "$1" != -xzf ] || mkfifo "${@: -1}/pipe"',
+      );
+      expect(refusal({}, h)).toBe(
+        `${ARCHIVE} holds pipe, which is not a file or a directory`,
+      );
+    });
+
+    it.each(["find", "sha256sum"])("refuses one when %s fails", (tool) => {
+      const h = host();
+      writeStub(join(h.root, "bin", tool), "exit 1");
+      expect(refusal({}, h)).toContain("could not be read");
     });
 
     // As root, tar keeps the archive's modes; TAR_OPTIONS gives this run the
@@ -562,6 +595,22 @@ describeOnScriptHost("pull.sh", () => {
       (h) => ({ outside: join(h.root, "escaped") }),
       (h) =>
         `${ARCHIVE} holds ${join(h.root, "escaped")}, a path outside its tree`,
+    ],
+    [
+      "a directory recorded by an absolute path",
+      (h) => ({ outsideDirectory: join(h.root, "escaped") }),
+      (h) =>
+        `${ARCHIVE} holds ${join(h.root, "escaped")}/, a path outside its tree`,
+    ],
+    [
+      "a link its SHA256SUMS lists",
+      () => ({ link: "link.esm.js" }),
+      () => `${ARCHIVE} holds link.esm.js, which is not a file or a directory`,
+    ],
+    [
+      "a sparse member whose name ends in /",
+      () => ({ sparse: "extra.esm.js/" }),
+      () => differsAt("extra.esm.js"),
     ],
   ])("refuses a build with %s", (_, options, reason) => {
     const h = host();

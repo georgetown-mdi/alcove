@@ -194,43 +194,6 @@ require_green() {
   esac
 }
 
-# archive, manifest. sha256sum -c passes a file its manifest does not name, so
-# this compares the archive's member names, directories and the manifest
-# itself aside, with the manifest's. Only a line of 64 hex digits, two more
-# characters and a name lists a file: sha256sum -c skips a comment line, and
-# may read a line of another form as naming another file. Prints what rules the
-# archive out: an absolute member, else a member named -, which sha256sum -c
-# reads from standard input, else the first member not listed, else the first
-# listed name no member has, else nothing.
-manifest_gap() {
-  tar -tzf "$1" | awk -v manifest="$2" '
-    BEGIN {
-      while ((getline line < manifest) > 0) {
-        if (line !~ /^[0-9a-f]+ [ *]/ || index(line, " ") != 65) continue
-        line = substr(line, 67)
-        sub(/^(\.\/+)+/, "", line)
-        listed[line] = 1
-        order[++count] = line
-      }
-    }
-    {
-      sub(/^(\.\/+)+/, "")
-      if ($0 == "" || $0 ~ /\/$/ || $0 == "SHA256SUMS") next
-      member[$0] = 1
-      if ($0 ~ /^\// && absolute == "") absolute = $0
-      if ($0 == "-") dash = 1
-      if (!($0 in listed) && unlisted == "") unlisted = $0
-    }
-    END {
-      if (absolute != "") { print "holds " absolute ", a path outside its tree"; exit }
-      if (dash) { print "holds a file named -, which sha256sum cannot check"; exit }
-      if (unlisted != "") { print "holds " unlisted ", which its SHA256SUMS does not list"; exit }
-      for (i = 1; i <= count; i++) {
-        if (!(order[i] in member)) { print "has no " order[i] ", which its SHA256SUMS lists"; exit }
-      }
-    }'
-}
-
 # archive. Prints "core" for core's build, "host-tree" for a host tree, else
 # what rules both out.
 archive_form() {
@@ -266,19 +229,41 @@ member_outside() {
     END { if (outside != "") print outside }'
 }
 
-# archive name, directory. Unpacks the archive there, and refuses it unless the
-# files match its SHA256SUMS and their names are the ones it lists.
+# file of digest lines. Prints them sorted, each name without a leading ./ and
+# without the mark of a file read in binary.
+digest_lines() {
+  sed -E 's/^(\\?[0-9a-f]{64}) [ *](\.\/+)*/\1  /' "$1" | LC_ALL=C sort
+}
+
+# archive name, directory. Unpacks the archive there, and refuses it unless that
+# leaves only files and directories, and the digest lines of those files, the
+# top-level SHA256SUMS aside, are that manifest's lines. The two are compared
+# whole, so a malformed, missing, extra or repeated line is a difference.
 unpack() {
-  local gap
+  local outside other first
+  outside="$(member_outside "$WORK/$1")" \
+    || finish refused 1 "the member names of $1 could not be read"
+  [ -z "$outside" ] || finish refused 1 "$1 $outside"
   # As root, tar would otherwise give each file the archive's own mode, which
   # could let the broker's account write it until the final chmod.
   (umask 022 && tar -xzf "$WORK/$1" --no-same-owner --no-same-permissions -C "$2") \
     || finish refused 1 "$1 does not unpack"
-  (cd "$2" && sha256sum --quiet --strict -c SHA256SUMS) >&2 \
-    || finish refused 1 "the files in $1 do not match its SHA256SUMS"
-  gap="$(manifest_gap "$WORK/$1" "$2/SHA256SUMS")" \
-    || finish refused 1 "the member names of $1 could not be read"
-  [ -z "$gap" ] || finish refused 1 "$1 $gap"
+  other="$(cd "$2" && find . ! -type f ! -type d)" \
+    || finish refused 1 "the tree unpacked from $1 could not be read"
+  other="${other%%$'\n'*}"
+  [ -z "$other" ] || finish refused 1 "$1 holds ${other#./}, which is not a file or a directory"
+  # ./ before each name, so none is read as an option or as standard input.
+  (cd "$2" && find . -type f ! -path ./SHA256SUMS -exec sha256sum {} +) > "$WORK/unpacked" \
+    || finish refused 1 "the files unpacked from $1 could not be read"
+  [ -s "$WORK/unpacked" ] || finish refused 1 "$1 holds no file beside its SHA256SUMS"
+  { digest_lines "$WORK/unpacked" > "$WORK/found" \
+      && digest_lines "$2/SHA256SUMS" > "$WORK/listed"; } \
+    || finish refused 1 "the SHA256SUMS of $1 could not be compared with its files"
+  if ! cmp -s "$WORK/listed" "$WORK/found"; then
+    first="$(LC_ALL=C comm -3 "$WORK/listed" "$WORK/found" \
+      | sed -E '1!d; s/^\t?(\\?[0-9a-f]+ [ *])?//')"
+    finish refused 1 "the files in $1 do not match its SHA256SUMS, first at $first"
+  fi
 }
 
 # archive name. Makes $PARTIAL a checkout of main with core's build in it and
@@ -293,6 +278,8 @@ stage_core() {
   git -C "$PARTIAL" checkout -q --detach FETCH_HEAD
 
   dist="$PARTIAL/packages/core/dist"
+  # Only what the archive unpacks may answer for its manifest.
+  rm -rf "$dist"
   install -d "$dist"
   unpack "$1" "$dist"
   [ -s "$dist/$CORE_ENTRY" ] || finish refused 1 "the $CORE_ENTRY in $1 is empty"
@@ -305,10 +292,6 @@ stage_core() {
 
 # archive name. Makes $PARTIAL from the archive alone.
 stage_host_tree() {
-  local outside
-  outside="$(member_outside "$WORK/$1")" \
-    || finish refused 1 "the member names of $1 could not be read"
-  [ -z "$outside" ] || finish refused 1 "$1 $outside"
   install -d "$PARTIAL"
   unpack "$1" "$PARTIAL"
 }
