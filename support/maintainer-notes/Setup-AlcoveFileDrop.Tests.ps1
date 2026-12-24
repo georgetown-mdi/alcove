@@ -663,11 +663,27 @@ Describe 'Showing a command before it runs' {
 
     It 'shows the command with the password hidden, also one that holds a quote' {
         foreach ($password in 'hunter2', "hun'ter 2") {
-            $shown = [string] (Show-SetupCommand -Secret $password -Words @(
+            $shown = [string] (Show-SetupCommand -Words @(
                     'docker', 'volume', 'create', '--opt', "o=username=bob,password=$password,uid=1000") 6>&1)
 
             $shown | Should -BeExactly "  > docker volume create --opt 'o=username=bob,password=<password removed>,uid=1000'"
         }
+    }
+
+    It 'marks only the password where a name on the line is the same word: <Password>' -ForEach @(
+        @{ Password = 'exchange' }, @{ Password = 'alcoveci' }
+    ) {
+        function Invoke-Docker {
+            param([string[]] $DockerArgs, [string] $Engine)
+            Show-SetupCommand -Words (@('docker') + $DockerArgs)
+            return @{ Ran = $true; Output = ''; ExitCode = 0 }
+        }
+
+        $said = @(New-ShareVolume -VolumeName 'exchange' -Server 'fs-02' -Share 'exchange' `
+                -Username 'alcoveci' -Password $Password 6>&1 | ForEach-Object { [string] $_ })
+
+        @($said -like '*docker volume create*') | Should -BeExactly ('  > docker volume create --driver local --opt type=cifs ' +
+            "--opt device=//fs-02/exchange --opt 'o=username=alcoveci,password=<password removed>,uid=1000,gid=1000' exchange")
     }
 
     It 'prints nothing for a script that only loaded the functions' {
@@ -943,6 +959,21 @@ Describe 'Replacing a volume already on this PC' {
         $result.Made[0] | Should -BeTrue -Because $result.Said
         $result.Said | Should -Not -BeLike '*WARN*' -Because $result.Said
         ($script:DockerCalls -join ' :: ') | Should -BeLike '*volume create*' -Because $result.Said
+    }
+
+    It 'makes and removes nothing when the volumes cannot be listed' {
+        function Invoke-Docker {
+            param([string[]] $DockerArgs, [string] $Engine)
+            $script:DockerCalls += ($DockerArgs -join ' ')
+            return @{ Ran = $true; Output = 'error during connect'; ExitCode = 1 }
+        }
+
+        $result = Invoke-StubVolume
+
+        $result.Made[0] | Should -BeFalse -Because $result.Said
+        $result.Said | Should -BeLike '*volumes on this PC could not be listed.*Start Docker Desktop*error during connect*'
+        $script:DockerCalls -join ' :: ' | Should -BeExactly 'volume ls --quiet'
+        $script:SetupVolumesMade.Count | Should -Be 0
     }
 
     It 'leaves a volume that is not a network-share volume alone' {
@@ -1678,7 +1709,9 @@ Describe 'The setup flow, driven against a stub engine' {
                     has already, made for -HeldLocation.
 
                     -PassingSignIns, each "share username", are the only
-                    sign-ins the probe passes; any other ends it with 78. #>
+                    sign-ins the probe passes; any other ends it with 78.
+
+                    -VolumeListFails makes `volume ls` exit 1. #>
                 param(
                     [Parameter(Mandatory = $true)][string] $Name,
                     [string[]] $ProbeLines = @(),
@@ -1690,7 +1723,8 @@ Describe 'The setup flow, driven against a stub engine' {
                     [string] $EngineName = 'docker',
                     [string] $HeldVolume = '',
                     [string] $HeldLocation = '',
-                    [string[]] $PassingSignIns = @()
+                    [string[]] $PassingSignIns = @(),
+                    [switch] $VolumeListFails
                 )
 
                 $root = Join-Path $script:ReplayRoot $Name
@@ -1707,6 +1741,12 @@ Describe 'The setup flow, driven against a stub engine' {
                 }
                 [IO.File]::WriteAllText($probeFile, (@($ProbeLines | ForEach-Object { "$_`r`n" }) -join ''))
                 [IO.File]::WriteAllText($mountFile, (@($MountLines | ForEach-Object { "$_`r`n" }) -join ''))
+                $listFailsArm = @()
+                if ($VolumeListFails) {
+                    $listFailsArm = @(
+                        'echo %*| findstr /C:"volume ls" >nul',
+                        'if not errorlevel 1 goto listfails')
+                }
                 $heldArm = @()
                 if ($HeldVolume) {
                     $heldArm = @(
@@ -1736,7 +1776,7 @@ Describe 'The setup flow, driven against a stub engine' {
                     'echo %*| findstr /C:"doctor probe" >nul',
                     'if not errorlevel 1 goto doctorprobe',
                     'echo %*| findstr /C:"doctor mount" >nul',
-                    'if not errorlevel 1 goto doctormount') + $heldArm + @(
+                    'if not errorlevel 1 goto doctormount') + $listFailsArm + $heldArm + @(
                     'echo %*| findstr /C:"volume " >nul',
                     'if not errorlevel 1 goto succeed',
                     'echo unexpected engine call: %*',
@@ -1746,6 +1786,9 @@ Describe 'The setup flow, driven against a stub engine' {
                     'exit /b 0',
                     ':succeed',
                     'exit /b 0',
+                    ':listfails',
+                    'echo error during connect: the engine is not running 1>&2',
+                    'exit /b 1',
                     ':volumelist',
                     "echo $HeldVolume",
                     'exit /b 0',
@@ -1903,6 +1946,26 @@ Describe 'The setup flow, driven against a stub engine' {
             $run.Exit | Should -Be 0 -Because $shape
             $run.Calls | Should -Not -Match 'volume rm' -Because $run.Calls
             $run.Calls | Should -Match "volume create .* $([regex]::Escape($script:OwnVolume))" -Because $run.Calls
+        }
+
+        It 'stops when the volumes cannot be listed, naming the volume <How>' -ForEach @(
+            @{ How = 'itself'; Name = 'list-fails'; More = @() },
+            @{ How = 'from -VolumeName'; Name = 'list-fails-named'; More = @('-VolumeName', 'clinic') }
+        ) {
+            $run = Invoke-ReplayRun -MoreArguments $More -EngineRoot (
+                New-ReplayEngine -Name $Name -VolumeListFails)
+
+            Assert-SetupEndsWith -Run $run -Exit 8 -Screen @(
+                '  > docker volume ls --quiet',
+                '  FAIL  The volumes on this PC could not be listed.',
+                '        Start Docker Desktop, wait for the whale icon to stop animating,',
+                '        and run this script again.',
+                '',
+                'error during connect: the engine is not running',
+                '',
+                '        The test file alcove-setup-check.tmp may still be in',
+                '        //fs-04.agency.gov/exchange/dropbox. Delete it if you do not run this script again.')
+            $run.Calls | Should -Not -Match 'volume (create|rm)' -Because $run.Calls
         }
 
         It 'does not remove a kept volume when the checks over it fail' {

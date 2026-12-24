@@ -163,13 +163,17 @@ function ConvertTo-PastedArgument {
 }
 
 function Show-SetupCommand {
-    <#  Prints a command about to run, with the password removed from it. #>
-    param([Parameter(Mandatory = $true)][string[]] $Words, [string] $Secret = '')
+    <#  Prints a command about to run, with the password removed from a
+        volume's options word. The password is not searched for elsewhere:
+        marking a name equal to it would show what it is. #>
+    param([Parameter(Mandatory = $true)][string[]] $Words)
 
     if (-not $script:ShowSetupCommands) { return }
     $shown = foreach ($word in $Words) {
-        $hidden = Hide-Secret -Text $word -Secret $Secret
-        if ($hidden -match '^[A-Za-z0-9_./:=@\\-]+$') { $hidden } else { ConvertTo-PastedArgument -Value $hidden }
+        if ($word.StartsWith('o=')) {
+            $word = $word -replace '(?<=,password=).*?(?=,uid=|$)', '<password removed>'
+        }
+        if ($word -match '^[A-Za-z0-9_./:=@\\-]+$') { $word } else { ConvertTo-PastedArgument -Value $word }
     }
     Write-Host "  > $($shown -join ' ')" -ForegroundColor DarkGray
 }
@@ -186,8 +190,7 @@ function Invoke-Docker {
         arguments come as one array, so that "-v" is not read as -Verbose. #>
     param(
         [Parameter(Mandatory = $true)][string[]] $DockerArgs,
-        [string] $Engine = 'docker',
-        [string] $Secret = ''
+        [string] $Engine = 'docker'
     )
 
     if ([string]::IsNullOrWhiteSpace($Engine) -or -not (Get-Command $Engine -ErrorAction SilentlyContinue)) {
@@ -196,7 +199,7 @@ function Invoke-Docker {
         return @{ Ran = $false; Output = "$named is not a command on this PC."; ExitCode = 127 }
     }
 
-    Show-SetupCommand -Words (@($Engine) + $DockerArgs) -Secret $Secret
+    Show-SetupCommand -Words (@($Engine) + $DockerArgs)
     $previous = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'
     try {
@@ -560,12 +563,20 @@ function Get-VolumeOnPc {
         Existence comes from the volume list, not from the inspection's exit
         code: an inspection that fails for any other reason would otherwise
         read as "no such volume". The template holds no quotes, because Windows
-        PowerShell strips them from a native command line. #>
+        PowerShell strips them from a native command line.
+
+        Nothing, having said why, when the volumes cannot be listed. #>
     param([Parameter(Mandatory = $true)][string] $VolumeName, [string] $Engine = 'docker')
 
     $listed = Invoke-Docker -Engine $Engine -DockerArgs @('volume', 'ls', '--quiet')
-    if ($listed.ExitCode -ne 0 -or
-        @($listed.Output -split '\r?\n' | Where-Object { $_.Trim() -eq $VolumeName }).Count -eq 0) {
+    if ($listed.ExitCode -ne 0) {
+        Write-Bad 'The volumes on this PC could not be listed.'
+        Write-StartEngine -Engine $Engine
+        Write-Host ''
+        Write-Host $listed.Output
+        return
+    }
+    if (@($listed.Output -split '\r?\n' | Where-Object { $_.Trim() -eq $VolumeName }).Count -eq 0) {
         return @{ Exists = $false; IsShare = $false; Location = '' }
     }
     $existing = Invoke-Docker -Engine $Engine -DockerArgs @('volume', 'inspect', '--format',
@@ -599,7 +610,8 @@ function Get-ShareVolumeName {
 function Select-ShareVolumeName {
     <#  The volume name for a share when -VolumeName gives none: alcove-sync
         where that volume is on this PC for the same share, and otherwise the
-        name made from -NamedFrom, or from the share without it. #>
+        name made from -NamedFrom, or from the share without it. Nothing when
+        the volumes cannot be listed. #>
     param(
         [Parameter(Mandatory = $true)][string] $Location,
         [string] $NamedFrom = '',
@@ -607,6 +619,7 @@ function Select-ShareVolumeName {
     )
 
     $held = Get-VolumeOnPc -VolumeName 'alcove-sync' -Engine $Engine
+    if (-not $held) { return }
     if ($held.IsShare -and $held.Location -eq $Location) { return 'alcove-sync' }
     if (-not $NamedFrom) { $NamedFrom = $Location }
     return (Get-ShareVolumeName -Location $NamedFrom)
@@ -656,6 +669,7 @@ function New-ShareVolume {
     if ($MountVersion) { $opts = "$opts,vers=$MountVersion" }
 
     $held = Get-VolumeOnPc -VolumeName $VolumeName -Engine $Engine
+    if (-not $held) { return $false }
     if ($held.Exists) {
         if (-not $held.IsShare) {
             Write-Bad "A volume called '$VolumeName' already exists and was not"
@@ -723,7 +737,7 @@ function New-ShareVolume {
     }
 
     Write-Host "Creating volume '$VolumeName' for $device"
-    $create = Invoke-Docker -Engine $Engine -Secret $Password -DockerArgs @(
+    $create = Invoke-Docker -Engine $Engine -DockerArgs @(
         'volume', 'create', '--driver', 'local',
         '--opt', 'type=cifs', '--opt', "device=$device", '--opt', "o=$opts",
         $VolumeName)
@@ -1425,11 +1439,15 @@ try {
             $mount.Source = "$VolumeName-outbound"
         }
         $credential = $mount.Credential
-        $volumeReady = New-ShareVolume -VolumeName $mount.Source `
-            -Server $mount.Server -Share $mount.Share -SubPath $mount.SubPath `
-            -Username $credential.Username -Password $credential.Password -Domain $credential.Domain `
-            -MountVersion (Get-DialectMountVersion -Dialect $Dialect) -Engine $containerEngine `
-            -AskBeforeReplacing
+        $volumeReady = $false
+        # No name where the volumes could not be listed to choose one.
+        if ($mount.Source) {
+            $volumeReady = New-ShareVolume -VolumeName $mount.Source `
+                -Server $mount.Server -Share $mount.Share -SubPath $mount.SubPath `
+                -Username $credential.Username -Password $credential.Password -Domain $credential.Domain `
+                -MountVersion (Get-DialectMountVersion -Dialect $Dialect) -Engine $containerEngine `
+                -AskBeforeReplacing
+        }
         if (-not $volumeReady) {
             Remove-SetupVolumes -Engine $containerEngine
             exit 8
