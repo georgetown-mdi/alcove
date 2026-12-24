@@ -1753,7 +1753,7 @@ describe("acceptor columns step: several Common ID fields", () => {
       name: 'Common ID "case number"',
       exact: true,
     });
-    const start = page.getByRole("button", { name: "Start the exchange" });
+    const start = page.getByRole("button", { name: "Start exchange" });
     await expect.element(medicaid).toHaveValue("");
     await expect.element(caseNumber).toHaveValue("");
 
