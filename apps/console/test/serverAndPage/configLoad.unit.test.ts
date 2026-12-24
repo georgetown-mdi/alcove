@@ -19,6 +19,7 @@ import {
   readMountedConfiguration,
 } from "@jobs/configLoad";
 import {
+  OPEN_CONFIGURATION_LABEL,
   RELAY_ENROLLMENT_NOTICE,
   inlineCredentialNotice,
   keyFileNotice,
@@ -36,6 +37,7 @@ import {
   composeWebrtcConfigDocument,
 } from "@jobs/intentConfig";
 import { HANDOFF_SIGNING_IDENTITY_PLACEHOLDER } from "@alcove/printed-run-commands/handoffBindPaths";
+import { OTHER_SFTP_CONNECTION_WARNING } from "@jobs/jobManager";
 import { authoringStateFromDocument } from "@console/loadedConfig";
 import { editOwnSettings } from "@jobs/ownSettingsEdit";
 import { fetchMountedConfiguration } from "@psi/jobClient/mountedConfigClient";
@@ -143,6 +145,12 @@ function refusal(document: Record<string, unknown>): string {
   }
   throw new Error("the load was expected to refuse this document");
 }
+
+test("the warning of a run on another SFTP connection names the control as the start page does", () => {
+  expect(OTHER_SFTP_CONNECTION_WARNING).toContain(
+    `choose ${OPEN_CONFIGURATION_LABEL}.`,
+  );
+});
 
 describe("what the load discloses", () => {
   test("both peer waits, each as the file states it", () => {

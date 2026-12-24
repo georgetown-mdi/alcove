@@ -423,8 +423,11 @@ export type ConfigurationSettingsSaveResult =
   | { kind: "edit-refused"; detail: string };
 
 /** What an acceptance's sftp run warns of where the console holds another
- * connection than the one its `alcove.yaml` was written with. */
-const OTHER_SFTP_CONNECTION_WARNING =
+ * connection than the one its `alcove.yaml` was written with.
+ *
+ * @internal exported for testing
+ */
+export const OTHER_SFTP_CONNECTION_WARNING =
   "This exchange uses the SFTP connection in the alcove.yaml in your working " +
   "folder, not the one set here. To use another, edit the connection in that " +
   "file, then choose Open the configuration in my folder.";
