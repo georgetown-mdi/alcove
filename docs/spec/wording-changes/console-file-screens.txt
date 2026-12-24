@@ -3,4 +3,7 @@
 - - -> **Judged by the CLI.**
 - - -> While the steps hold the terms, metadata, and cleaning as the file was opened with them, the browser checks none of them, against the input's columns or otherwise, and holds neither the start nor a save on them: `alcove exchange` checks the file, and its answer is the run's.
 - - -> The intent then states the file's own terms, metadata, and standardization.
-- - -> Once the operator changes one of those blocks on the steps, the browser checks the steps as it does for a new invitation.
+- - -> The browser shows the file's terms in its summary of the exchange, in place of the steps' own.
+- - -> The party's name, `linkageTerms.identity`, is not such a change: the browser fills an empty name field from the file, and another name leaves the rest of the file's blocks as they are.
+- - -> Once the operator changes one of those blocks on the steps, the browser checks the steps as it does for a new invitation, before the save that writes them.
+- - -> Where only the party's name differs, that start sends the file's own terms, metadata, and standardization with `identity` changed.
