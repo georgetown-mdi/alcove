@@ -891,6 +891,48 @@ test("an inner send failure that is not a ConnectionError latches the wrapper as
   await enc.close();
 });
 
+test("a frame queued before a failed send is still read, and the latched error after it", async () => {
+  const [enc, peer] = await makeInjectable("responder");
+  await peer.send(await sealRawBytes("initiator", 0, jsonPlaintext({ n: 0 })));
+  await Promise.resolve();
+  await peer.close();
+  const first = await expectRejection(
+    enc.send({ x: 1 }),
+    "transport",
+    /peer closed/i,
+  );
+  expect(await enc.receive()).toEqual({ n: 0 });
+  expect(await expectRejection(enc.receive(), "transport", /peer/)).toBe(first);
+});
+
+test.each([
+  ["a tampered frame", { tampers: true, closes: false }],
+  ["this side's close", { tampers: false, closes: true }],
+])(
+  "after a failed send, %s ends the reading of queued frames",
+  async (_ending, { tampers, closes }) => {
+    const [enc, peer] = await makeInjectable("responder");
+    const queued = await sealRawBytes("initiator", 0, jsonPlaintext({ n: 0 }));
+    if (tampers) queued[queued.length - 1] ^= 0xff;
+    await peer.send(queued);
+    await peer.send(
+      await sealRawBytes("initiator", 1, jsonPlaintext({ n: 1 })),
+    );
+    await Promise.resolve();
+    await peer.close();
+    const first = await expectRejection(
+      enc.send({ x: 1 }),
+      "transport",
+      /peer closed/i,
+    );
+    if (closes) await enc.close();
+    for (let read = 0; read < 2; read++)
+      expect(
+        await expectRejection(enc.receive(), "transport", /peer closed/i),
+      ).toBe(first);
+  },
+);
+
 // --- Key material boundary ----------------------------------------------------
 
 test("the derived AES-GCM keys are imported non-extractable", async () => {

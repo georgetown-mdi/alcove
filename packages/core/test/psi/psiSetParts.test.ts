@@ -28,6 +28,7 @@ import {
   RoundSetLimitError,
 } from "@alcove/errors/errors";
 import {
+  connectionLayer,
   PARTNER_SET_OVER_CAPACITY_ABORT_REASON,
   PSI_SET_TOO_LARGE_ABORT_REASON,
   sendAbort,
@@ -195,6 +196,110 @@ test("a set within the bound but over this party's capacity is refused at its fi
       elements: 3,
     }),
   ).toEqual(bytes(25));
+});
+
+test("a joined set over the memory the caller has is refused at its first part, and the partner told", async () => {
+  const parts = partsOf(bytes(25), 10);
+  const refusal = new Error("too large to join");
+  const roomFor = (room: number) => (setBytes: number) => {
+    if (setBytes > room) throw refusal;
+  };
+  const [a, b] = createMessagePipe();
+  // Only the first part is queued: a receiver that read on would wait forever.
+  await a.send(parts[0]);
+  await expect(
+    receivePsiSet(b, "client", "response", 25, undefined, roomFor(24)),
+  ).rejects.toBe(refusal);
+  expect(await a.receive()).toEqual({
+    decision: "abort",
+    abortReasons: [PARTNER_SET_OVER_CAPACITY_ABORT_REASON],
+  });
+
+  const [c, d] = createMessagePipe();
+  for (const part of parts) await c.send(part);
+  expect(
+    await receivePsiSet(d, "client", "response", 25, undefined, roomFor(25)),
+  ).toEqual(bytes(25));
+});
+
+test("a set whose parts run past the length it was weighed at is refused at the part that does", async () => {
+  // Each header states 12 bytes for the 20 the two parts hold.
+  const parts = partsOf(bytes(20), 10);
+  for (const part of parts) new DataView(part.buffer).setBigUint64(8, 12n);
+  const checkJoinedSet = vi.fn();
+  const [a, b] = createMessagePipe();
+  for (const part of parts) await a.send(part);
+  await expect(
+    receivePsiSet(b, "client", "response", 25, undefined, checkJoinedSet),
+  ).rejects.toThrow(
+    new PartnerProtocolRefusalError(
+      "client protocol error: inbound PSI response part 1 runs past the " +
+        "set's declared length",
+    ),
+  );
+  expect(checkJoinedSet.mock.calls).toEqual([[12]]);
+});
+
+test.each([["plain"], ["encrypted"]])(
+  "a sender cut off mid-set on a %s connection raises the abort that arrived before the close",
+  async (kind) => {
+    const pipe = createMessagePipe();
+    const [a, b] =
+      kind === "plain"
+        ? pipe
+        : await Promise.all([
+            EncryptedMessageConnection.create(
+              pipe[0],
+              new Uint8Array(32).fill(7),
+              "initiator",
+            ),
+            EncryptedMessageConnection.create(
+              pipe[1],
+              new Uint8Array(32).fill(7),
+              "responder",
+            ),
+          ]);
+    const refusal = new Error("too large to join");
+    const refused = receivePsiSet(b, "client", "set", 100, undefined, () => {
+      throw refusal;
+    }).finally(() => b.close());
+    refused.catch(() => {});
+    // The second part waits until the partner has refused the first and closed.
+    let sent = 0;
+    const sender = connectionLayer(a, {
+      outboundWebRtcFrameBound: () => 80,
+      send: async (part) => {
+        if (sent++ > 0) await refused.catch(() => {});
+        return a.send(part);
+      },
+    });
+    const failure = await sendPsiSet(sender, bytes(100)).catch(
+      (error: unknown) => error,
+    );
+    await expect(refused).rejects.toBe(refusal);
+    expect(failure).toBeInstanceOf(PeerAbortError);
+    expect((failure as PeerAbortError).partnerReason).toBe(
+      PARTNER_SET_OVER_CAPACITY_ABORT_REASON,
+    );
+  },
+);
+
+test("a sender cut off mid-set with no abort received raises the send's failure", async () => {
+  const [a, b] = createMessagePipe();
+  await b.close();
+  await expect(sendPsiSet(a, bytes(25))).rejects.toThrow(
+    "peer closed the connection",
+  );
+});
+
+test("a set in one part is not weighed, since nothing is joined", async () => {
+  const checkJoinedSet = vi.fn();
+  for (const size of [0, 10]) {
+    const [a, b] = createMessagePipe();
+    for (const part of partsOf(bytes(size), 10)) await a.send(part);
+    await receivePsiSet(b, "client", "response", 25, undefined, checkJoinedSet);
+  }
+  expect(checkJoinedSet).not.toHaveBeenCalled();
 });
 
 test("a set over the bound is refused as a protocol error even when it is also over this party's capacity", async () => {

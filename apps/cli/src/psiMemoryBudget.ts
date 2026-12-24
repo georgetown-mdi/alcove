@@ -17,8 +17,10 @@ import {
   type FailureCauseOfKind,
 } from "@alcove/failure-causes/failureCause";
 import { type PsiBackendSelection } from "@alcove/core/psi/psiBackend";
+import { type JoinedSetCheck } from "@alcove/core/psi/psiSetParts";
 import { formatCount } from "@alcove/failure-causes/formatCount";
 
+import { exposeGc } from "./util/exposeGc";
 import { readRuntimeEnv, type RuntimeEnvSnapshot } from "./util/runtimeEnv";
 
 // The memory budget a CLI party's PSI round runs under: a heap ceiling sized to
@@ -601,5 +603,62 @@ export function inboundFrameMemoryCheck(
     throw markStatesItsOwnNextStep(
       markFailureCause(new UsageError(failureCauseSentence(cause)), cause),
     );
+  };
+}
+
+/** What this process holds, as {@link joinedSetRoomBytes} reads it. */
+export interface HeldMemoryReadings {
+  /** The host's memory, or the container's limit where it is lower. */
+  limitBytes: () => number;
+  availableBytes: () => number;
+  usage: () => Pick<
+    NodeJS.MemoryUsage,
+    "rss" | "heapTotal" | "heapUsed" | "arrayBuffers"
+  >;
+  collectGarbage: () => void;
+}
+
+const processMemoryReadings: HeldMemoryReadings = {
+  limitBytes: () => {
+    const { hostBytes, containerLimitBytes } = readMemory(true);
+    return containerLimitBytes ?? hostBytes;
+  },
+  availableBytes: () => process.availableMemory(),
+  usage: () => process.memoryUsage(),
+  collectGarbage: () => exposeGc()(),
+};
+
+/**
+ * The most memory this process can give a set it joins from parts, in bytes:
+ * the limit less what it holds that receiving the set cannot free, or the
+ * memory available now where that is more. This thread's array buffers are
+ * not counted as held, since they include the set's parts already received,
+ * nor is its heap's garbage; both make the memory available now read low
+ * (docs/spec/TRANSPORT_BOUNDS.md, "A message too large to join").
+ */
+export function joinedSetRoomBytes(readings: HeldMemoryReadings): number {
+  const before = readings.usage();
+  readings.collectGarbage();
+  const heldBytes =
+    Math.max(0, before.rss - before.heapTotal - before.arrayBuffers) +
+    readings.usage().heapUsed;
+  return Math.max(readings.availableBytes(), readings.limitBytes() - heldBytes);
+}
+
+/**
+ * Refuses a partner's set that joining from its parts cannot fit: one whose
+ * stated length alone, the least the join takes, is over
+ * {@link joinedSetRoomBytes}, with {@link inboundFrameMemoryCheck}'s refusal.
+ * A set the memory available now admits is not weighed further.
+ */
+export function joinedSetMemoryCheck(
+  readings: HeldMemoryReadings = processMemoryReadings,
+): JoinedSetCheck {
+  const refuseOverRoom = inboundFrameMemoryCheck(() =>
+    joinedSetRoomBytes(readings),
+  );
+  return (setBytes) => {
+    if (setBytes <= readings.availableBytes()) return;
+    refuseOverRoom(setBytes, setBytes);
   };
 }

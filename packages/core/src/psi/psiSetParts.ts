@@ -26,6 +26,7 @@ import {
 import {
   PARTNER_SET_OVER_CAPACITY_ABORT_REASON,
   sendAbort,
+  throwIfPartnerAbort,
 } from "@alcove/connection/partnerAbortFrame";
 import { receivePsiBinaryFrame } from "../internal/psi/psiBinaryFrame.ts";
 import { asResponseLengthRefusal } from "../internal/psi/responseLengthRefusal.ts";
@@ -177,13 +178,32 @@ export function* psiSetParts(
   }
 }
 
+/**
+ * Sends one part of a set. Where the send fails and the partner's abort had
+ * arrived, the abort is raised in place of the failure: a partner that refuses
+ * a set at its first part closes the connection while this party is still
+ * sending the parts after it.
+ */
+export async function sendPsiSetPart(
+  conn: MessageConnection,
+  part: Uint8Array,
+): Promise<void> {
+  try {
+    await conn.send(part);
+  } catch (error) {
+    // The failed send ended the connection, so this waits for nothing.
+    throwIfPartnerAbort(await conn.receive().catch(() => undefined));
+    throw error;
+  }
+}
+
 /** Sends `set` on `conn` in parts sized by {@link psiSetPartPayloadBytes}. */
 export async function sendPsiSet(
   conn: MessageConnection,
   set: Uint8Array,
 ): Promise<void> {
   for (const part of psiSetParts(set, psiSetPartPayloadBytes(conn)))
-    await conn.send(part);
+    await sendPsiSetPart(conn, part);
 }
 
 /**
@@ -216,9 +236,19 @@ export type PsiSetPieceSink = (
 ) => void | Promise<void>;
 
 /**
+ * Weighs the stated byte length of a set about to be joined from several parts
+ * against the memory this process has. A throw refuses the set.
+ */
+export type JoinedSetCheck = (setBytes: number) => void;
+
+/**
  * Receives one PSI set sent by {@link sendPsiSet} and returns its bytes,
  * joined. The checks are {@link receivePsiSetInPieces}'s; the buffer the parts
  * are joined into is allocated once the first part has passed them.
+ *
+ * @param checkJoinedSet - Called at the first part of a set in several parts,
+ *   before that buffer is allocated. Where it throws, the partner is sent
+ *   {@link PARTNER_SET_OVER_CAPACITY_ABORT_REASON} and the error propagates.
  */
 export async function receivePsiSet(
   conn: MessageConnection,
@@ -226,6 +256,7 @@ export async function receivePsiSet(
   what: string,
   maxSetBytes: number | PsiSetByteLimit,
   capacity?: PsiSetCapacity,
+  checkJoinedSet?: JoinedSetCheck,
 ): Promise<Uint8Array> {
   let set: Uint8Array | undefined;
   let filled = 0;
@@ -235,9 +266,19 @@ export async function receivePsiSet(
     what,
     maxSetBytes,
     capacity,
-    (piece, setBytes) => {
-      if (set === undefined)
-        set = piece.byteLength === setBytes ? piece : new Uint8Array(setBytes);
+    async (piece, setBytes) => {
+      if (set === undefined) {
+        if (piece.byteLength === setBytes) set = piece;
+        else {
+          try {
+            checkJoinedSet?.(setBytes);
+          } catch (error) {
+            await sendAbort(conn, [PARTNER_SET_OVER_CAPACITY_ABORT_REASON]);
+            throw error;
+          }
+          set = new Uint8Array(setBytes);
+        }
+      }
       if (set !== piece) set.set(piece, filled);
       filled += piece.byteLength;
     },

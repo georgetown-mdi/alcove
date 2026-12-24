@@ -187,6 +187,10 @@ export class EncryptedMessageConnection implements Required<
   // ConnectionError once dead. Every subsequent send/receive rejects with this
   // same latched error, mirroring QueuedMessageConnection's terminal state.
   private failed: ConnectionError | undefined = undefined;
+  // Whether the latched failure is the inner connection's own on a send. The
+  // frames it queued before that failure stay readable then, through the same
+  // checks, until one fails them or this side closes.
+  private failedOnSend = false;
   // Memoized inner-teardown promise: undefined until the first teardown, then
   // the single in-flight/settled inner.close() promise. Makes inner teardown
   // run exactly once whether triggered by a terminal failure or by close().
@@ -309,6 +313,7 @@ export class EncryptedMessageConnection implements Required<
   // replay above all - must not leave the underlying SFTP/filedrop connection
   // live waiting on the caller to remember to close().
   private fail(error: ConnectionError): ConnectionError {
+    this.failedOnSend = false;
     if (this.failed === undefined) {
       this.failed = error;
       void this.closeInner();
@@ -472,12 +477,17 @@ export class EncryptedMessageConnection implements Required<
       // MessageConnection.send contract), so latch it rather than letting it
       // escape with this.failed still undefined. asConnectionError passes an
       // inner ConnectionError through unchanged, preserving its kind.
-      throw this.fail(asConnectionError(err, "transport"));
+      const failure = asConnectionError(err, "transport");
+      const latched = this.fail(failure);
+      this.failedOnSend = latched === failure;
+      throw latched;
     }
   }
 
   async receive(timeoutMs?: number): Promise<unknown> {
-    if (this.failed !== undefined) throw this.failed;
+    const readsQueued =
+      this.failedOnSend && this.inner.nextQueuedMessageBytes?.() !== undefined;
+    if (this.failed !== undefined && !readsQueued) throw this.failed;
     let data: unknown;
     try {
       data = await this.inner.receive(timeoutMs);

@@ -82,7 +82,10 @@ import {
   singlePassMessageInParts,
   singlePassOwnSetMaximum,
 } from "./psi/link.ts";
-import { psiSetPartPayloadBytes } from "./psi/psiSetParts.ts";
+import {
+  psiSetPartPayloadBytes,
+  type JoinedSetCheck,
+} from "./psi/psiSetParts.ts";
 import type {
   LinkageCardinality,
   ResolvedMatching,
@@ -1262,6 +1265,15 @@ export interface RunExchangeOptions {
    */
   checkSinglePassOwnValues?: (distinctValues: number) => void | Promise<void>;
   /**
+   * Called at the first part of a partner's PSI set this party joins from
+   * several, with the byte length that part states and before the memory for
+   * it is allocated: a request, a response, or a single-pass reply's tail, and
+   * not a setup, which the engine takes part by part. A throw stops the run and
+   * propagates, and the partner is told. The command-line application refuses
+   * here a set too large for the memory it has.
+   */
+  checkJoinedSet?: JoinedSetCheck;
+  /**
    * Zero-setup `--save` intent for this party. `undefined` (the default) keeps
    * this exchange out of the bootstrap flow entirely: no `save` field is put on
    * the wire and {@link ExchangeResult.bootstrap} is `undefined`, so the
@@ -2170,6 +2182,7 @@ export async function runExchange(
     onStage,
     reportMatchedKeys: prepared.includeMatchingKey === true,
     checkSinglePassOwnValues: options.checkSinglePassOwnValues,
+    checkJoinedSet: options.checkJoinedSet,
   });
 
   // One entry per matched PAIR, in this party's own ascending row order, is what

@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { MAX_PSI_DECODE_ELEMENTS } from "@alcove/connection/frameSize";
 import {
@@ -18,6 +18,9 @@ import {
   assessPsiMemory,
   IMAGE_HEAP_LIMIT_MIB,
   inboundFrameMemoryCheck,
+  joinedSetMemoryCheck,
+  joinedSetRoomBytes,
+  type HeldMemoryReadings,
   INPUT_BYTES_PER_RECORD,
   inputMemoryNeedBytes,
   memoryWarning,
@@ -949,6 +952,69 @@ describe("the memory check before a partner message is read or handed to the wor
     const weigh = inboundFrameMemoryCheck();
     expect(() => weigh(1, 1)).not.toThrow();
     expect(() => weigh(1, Number.MAX_SAFE_INTEGER)).toThrow(UsageError);
+  });
+});
+
+describe("the memory check at the first part of a set joined from parts", () => {
+  // A 4 GB limit, and a process holding 1 GB it cannot free: 0.25 GB of live
+  // heap and 0.75 GB outside its heap and array buffers.
+  const readings = (
+    changes: Partial<HeldMemoryReadings> = {},
+  ): HeldMemoryReadings => {
+    let collected = false;
+    return {
+      limitBytes: () => 4_000_000_000,
+      availableBytes: () => 100_000_000,
+      usage: () => ({
+        rss: 3_750_000_000,
+        heapTotal: 1_000_000_000,
+        arrayBuffers: 2_000_000_000,
+        heapUsed: collected ? 250_000_000 : 900_000_000,
+      }),
+      collectGarbage: () => {
+        collected = true;
+      },
+      ...changes,
+    };
+  };
+
+  it("weighs what the process holds and cannot free, not its garbage or the parts received", () => {
+    expect(joinedSetRoomBytes(readings())).toBe(3_000_000_000);
+  });
+
+  it("admits a set just inside the room and refuses one byte more, naming its size", () => {
+    const check = joinedSetMemoryCheck(readings());
+    expect(() => check(3_000_000_000)).not.toThrow();
+    let refusal: unknown;
+    try {
+      check(3_000_000_001);
+    } catch (err) {
+      refusal = err;
+    }
+    expect(refusal).toBeInstanceOf(UsageError);
+    expect(shown(refusal)).toBe(
+      "Your partner's message is 3000.0 MB and needs about 3.00 GB of memory " +
+        "to process, but this machine has 3.00 GB available now, so the " +
+        "exchange stopped.\nRun the exchange on a host with more memory.",
+    );
+  });
+
+  it("collects no garbage for a set the memory available now admits", () => {
+    const collectGarbage = vi.fn();
+    joinedSetMemoryCheck(readings({ collectGarbage }))(100_000_000);
+    expect(collectGarbage).not.toHaveBeenCalled();
+  });
+
+  it("never gives less room than the memory available now", () => {
+    expect(
+      joinedSetRoomBytes(readings({ availableBytes: () => 3_500_000_000 })),
+    ).toBe(3_500_000_000);
+  });
+
+  it("reads this process when no readings are given", () => {
+    const check = joinedSetMemoryCheck();
+    expect(() => check(1)).not.toThrow();
+    expect(() => check(Number.MAX_SAFE_INTEGER)).toThrow(UsageError);
   });
 });
 

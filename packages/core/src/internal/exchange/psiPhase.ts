@@ -82,6 +82,7 @@ export async function runPsiPhase(p: {
   onStage: (id: string) => void;
   reportMatchedKeys?: boolean;
   checkSinglePassOwnValues?: RunExchangeOptions["checkSinglePassOwnValues"];
+  checkJoinedSet?: RunExchangeOptions["checkJoinedSet"];
 }): Promise<{
   associationTable: AssociationTable | undefined;
   intersectionCount: number | undefined;
@@ -113,6 +114,7 @@ export async function runPsiPhase(p: {
     onStage,
     reportMatchedKeys = false,
     checkSinglePassOwnValues,
+    checkJoinedSet,
   } = p;
 
   if (
@@ -190,6 +192,7 @@ export async function runPsiPhase(p: {
       roundsSentInParts
         ? { local: localReceiveCeiling, partner: partnerReceiveCeiling }
         : undefined,
+      checkJoinedSet,
     );
     // A crypto step does not start once the connection has ended, since its
     // result has nowhere to go, and one in flight stops at its next chunk
