@@ -38,15 +38,15 @@
  *     which miss the cache and are fetched.
  *   - A new worker does NOT call skipWaiting() on install. It waits, and takes
  *     over when the last client controlled by the old worker goes away (the next
- *     cold start), or when a client applying it posts SKIP_WAITING_MESSAGE: as
- *     it unloads on its operator's Reload, or, between the installed app's
- *     scheduled runs, before the reload that follows. Swapping under a live
+ *     cold start), or when a client applying it posts SKIP_WAITING_MESSAGE:
+ *     before the reload that follows, or, on its operator's Reload while the
+ *     leave-page prompt is armed, as it unloads. Swapping under a live
  *     client would purge, on activate, the very asset cache that client's
  *     already-loaded code lazily fetches from -- during an exchange, on an app
  *     whose exchanges are long-running and interactive. The waiting worker is
  *     the honest form of "an update is available"; it is not a way to defer one
- *     indefinitely. The unload-time post also means the confirming reload
- *     itself is dispatched while the old worker is still the controller: the
+ *     indefinitely. After an unload-time post the confirming reload itself is
+ *     dispatched while the old worker is still the controller: the
  *     new worker's rules govern from its activate-and-claim onward, and fully
  *     at the next load.
  *
@@ -133,9 +133,9 @@ const ASSET_CONTENT_TYPES = new Map([
   ["png", ["image/png"]],
 ]);
 
-/** The message a client posts to make a waiting worker take over now, as the
- * reload that applies it unloads the page, or just before that reload where
- * nothing in any window can be lost to the takeover.
+/** The message a client posts to make a waiting worker take over now: just before
+ * the reload that applies it, or as that reload unloads the page where its
+ * operator could still decline it.
  * Mirrored by the client registration in `apps/web/src/utils/appShellUpdate.ts`.
  */
 const SKIP_WAITING_MESSAGE = "alcove-skip-waiting";
@@ -311,13 +311,11 @@ async function warmRouteAssets() {
  * already-open clients. Claiming matters on the first install -- the page that
  * registered the worker is otherwise uncontrolled until its next navigation, so
  * nothing it loads reaches a cache and a reload straight into offline finds
- * nothing. Claiming on activate takes control of whatever client is open. A
- * client that asked for this takeover from its operator's Reload is not one of
- * them -- it posts SKIP_WAITING_MESSAGE as it unloads -- while the installed
- * app between scheduled runs is, and reloads on the claim
- * (`apps/web/src/utils/appShellUpdate.ts`). A SECOND client of the same
- * origin, left open in another tab, is claimed here while it goes on running
- * the old code: the discard beside the claim purges
+ * nothing. Claiming on activate takes control of whatever client is open. The
+ * client that asked for this takeover is one of them, and reloads on the claim,
+ * unless it asked as it unloaded (`apps/web/src/utils/appShellUpdate.ts`). A
+ * second client of the same origin, left open in another tab, is claimed here
+ * while it goes on running the old code: the discard beside the claim purges
  * nothing today because CACHE_VERSION is constant across deployments, and
  * bumping it would take that tab's asset cache out from under it. The claim does
  * not depend on the discard: a storage that will not enumerate leaves the old

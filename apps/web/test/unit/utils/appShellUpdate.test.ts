@@ -1,6 +1,10 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 
 import {
+  APP_UPDATE_TAKEOVER_WAIT_MS,
+  applyWaitingAppUpdateOnReload,
+} from "@psi/managed/managedAppUpdate";
+import {
   SKIP_WAITING_MESSAGE,
   WARM_ROUTES_MESSAGE,
   appShellUpdateApplying,
@@ -14,6 +18,11 @@ import {
   takeAutomaticAppShellUpdateNotice,
   takeOverWaitingAppShell,
 } from "@utils/appShellUpdate";
+import {
+  holdAppShellUpdateAcrossWindows,
+  holdAppShellUpdateHere,
+  resetAppShellUpdateHold,
+} from "@utils/appShellUpdateHold";
 
 import {
   createServiceWorkerHarness,
@@ -153,6 +162,7 @@ function fakePageUnloading() {
 
 afterEach(() => {
   resetAppShellUpdate();
+  resetAppShellUpdateHold();
   vi.unstubAllGlobals();
 });
 
@@ -209,24 +219,24 @@ describe("a redeployment", () => {
   });
 });
 
-describe("applying an update", () => {
-  /** A registered page with the shipped worker waiting behind its banner, and
-   * the boundaries that decide what pressing Reload comes to. */
-  async function readyToApply() {
-    const shipped = shippedWaitingWorker();
-    const unloading = fakePageUnloading();
-    const fake = fakeContainer({
-      controller: fakeWorker("activated").worker,
-      waiting: shipped.worker,
-    });
-    const reloads = { count: 0 };
-    await registerAppShell(fake.container, {
-      reload: () => (reloads.count += 1),
-      onPageUnloading: unloading.onPageUnloading,
-    });
-    return { shipped, unloading, fake, reloads };
-  }
+/** A registered page with the shipped worker waiting behind its banner, and the
+ * boundaries that decide what pressing Reload comes to. */
+async function readyToApply() {
+  const shipped = shippedWaitingWorker();
+  const unloading = fakePageUnloading();
+  const fake = fakeContainer({
+    controller: fakeWorker("activated").worker,
+    waiting: shipped.worker,
+  });
+  const reloads = { count: 0 };
+  await registerAppShell(fake.container, {
+    reload: () => (reloads.count += 1),
+    onPageUnloading: unloading.onPageUnloading,
+  });
+  return { shipped, unloading, fake, reloads };
+}
 
+describe("applying an update", () => {
   test("reloads the page and has the worker take over as it goes", async () => {
     const { shipped, unloading, reloads } = await readyToApply();
 
@@ -503,6 +513,164 @@ describe("a takeover ahead of the reload", () => {
 
     expect(appShellUpdateReady()).toBe(false);
     await expect(takeOverWaitingAppShell(BOUND_MS)).resolves.toBe(false);
+  });
+});
+
+describe("the banner's Reload", () => {
+  test("with no leave-page prompt armed, reloads once the takeover has landed and not before", async () => {
+    const { shipped, unloading, fake, reloads } = await readyToApply();
+
+    const applied = applyWaitingAppUpdateOnReload();
+
+    expect(await shipped.takeovers()).toBe(1);
+    expect(appShellUpdateApplying()).toBe(true);
+    expect(reloads.count).toBe(0);
+
+    fake.landTakeover();
+    await applied;
+
+    expect(reloads.count).toBe(1);
+    expect(unloading.armed).toBe(0);
+  });
+
+  test("reloads anyway when the takeover does not land within the wait, asking again as the page goes", async () => {
+    vi.useFakeTimers();
+    try {
+      const { shipped, unloading, reloads } = await readyToApply();
+
+      const applied = applyWaitingAppUpdateOnReload();
+      await vi.advanceTimersByTimeAsync(APP_UPDATE_TAKEOVER_WAIT_MS - 1);
+      expect(reloads.count).toBe(0);
+      await vi.advanceTimersByTimeAsync(1);
+      await applied;
+
+      expect(reloads.count).toBe(1);
+      expect(await shipped.takeovers()).toBe(1);
+      unloading.unloadPage();
+      expect(await shipped.takeovers()).toBe(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test.each(["run", "file"] as const)(
+    "with the prompt armed for a %s, reloads at once and leaves the update pending where the operator stays",
+    async (holder) => {
+      const { shipped, unloading, reloads } = await readyToApply();
+      const disarm = holdAppShellUpdateAcrossWindows(holder);
+
+      await applyWaitingAppUpdateOnReload();
+
+      // Stay: the page never unloads.
+      expect(reloads.count).toBe(1);
+      expect(await shipped.takeovers()).toBe(0);
+      expect(appShellUpdateReady()).toBe(true);
+      expect(appShellUpdateApplying()).toBe(false);
+
+      // The run ends, so nothing is left to decline.
+      disarm();
+      void applyWaitingAppUpdateOnReload();
+
+      expect(reloads.count).toBe(1);
+      expect(await shipped.takeovers()).toBe(1);
+      expect(unloading.armed).toBe(1);
+    },
+  );
+
+  test("with one of two armed prompts disarmed, still reloads first", async () => {
+    const { shipped, reloads } = await readyToApply();
+    const disarm = holdAppShellUpdateAcrossWindows("file");
+    holdAppShellUpdateAcrossWindows("run");
+    disarm();
+    disarm();
+
+    await applyWaitingAppUpdateOnReload();
+
+    expect(reloads.count).toBe(1);
+    expect(await shipped.takeovers()).toBe(0);
+  });
+
+  test("states the update is applying from the press, past the takeover landing and the reload", async () => {
+    const { fake, reloads } = await readyToApply();
+    const applyingAtChange: Array<boolean> = [];
+    subscribeAppShellUpdate(() =>
+      applyingAtChange.push(appShellUpdateApplying()),
+    );
+
+    const applied = applyWaitingAppUpdateOnReload();
+    fake.landTakeover();
+
+    expect(reloads.count).toBe(0);
+    expect(appShellUpdateApplying()).toBe(true);
+    await applied;
+    expect(reloads.count).toBe(1);
+    expect(appShellUpdateApplying()).toBe(true);
+    expect(applyingAtChange).toEqual([true]);
+  });
+
+  test("states the update is applying after the wait runs out, through the reload", async () => {
+    vi.useFakeTimers();
+    try {
+      const { reloads } = await readyToApply();
+      const applyingAtChange: Array<boolean> = [];
+      subscribeAppShellUpdate(() =>
+        applyingAtChange.push(appShellUpdateApplying()),
+      );
+
+      const applied = applyWaitingAppUpdateOnReload();
+      await vi.advanceTimersByTimeAsync(APP_UPDATE_TAKEOVER_WAIT_MS);
+      await applied;
+
+      expect(reloads.count).toBe(1);
+      expect(appShellUpdateApplying()).toBe(true);
+      expect(applyingAtChange).toEqual([true]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test.each(["lands", "runs out"] as const)(
+    "with a prompt armed during a wait that %s, offers the update again for a user who stays",
+    async (ending) => {
+      vi.useFakeTimers();
+      try {
+        const { fake, reloads } = await readyToApply();
+
+        const applied = applyWaitingAppUpdateOnReload();
+        holdAppShellUpdateAcrossWindows("run");
+        if (ending === "lands") fake.landTakeover();
+        else await vi.advanceTimersByTimeAsync(APP_UPDATE_TAKEOVER_WAIT_MS);
+        await applied;
+
+        expect(reloads.count).toBe(1);
+        expect(appShellUpdateApplying()).toBe(false);
+        expect(appShellUpdateReady()).toBe(true);
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
+
+  test("with no update left to apply, neither reloads nor states that it is applying", async () => {
+    const { fake, reloads } = await readyToApply();
+    fake.registration.waiting = null;
+
+    await applyWaitingAppUpdateOnReload();
+
+    expect(reloads.count).toBe(0);
+    expect(appShellUpdateApplying()).toBe(false);
+  });
+
+  test("is not held back by a view that holds the scheduled runner back", async () => {
+    const { shipped, fake, reloads } = await readyToApply();
+    holdAppShellUpdateHere("results");
+
+    const applied = applyWaitingAppUpdateOnReload();
+    expect(await shipped.takeovers()).toBe(1);
+    fake.landTakeover();
+    await applied;
+
+    expect(reloads.count).toBe(1);
   });
 });
 

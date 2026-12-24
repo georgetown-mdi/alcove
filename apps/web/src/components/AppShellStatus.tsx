@@ -5,11 +5,13 @@ import { Alert, Button, VisuallyHidden } from "@mantine/core";
 import {
   appShellUpdateApplying,
   appShellUpdateReady,
-  applyAppShellUpdate,
   subscribeAppShellUpdate,
   takeAutomaticAppShellUpdateNotice,
 } from "@utils/appShellUpdate";
-import { readAppUpdateHolders } from "@psi/managed/managedAppUpdate";
+import {
+  applyWaitingAppUpdateOnReload,
+  readAppUpdateHolders,
+} from "@psi/managed/managedAppUpdate";
 
 import {
   AUTOMATIC_UPDATE_APPLIED_TEXT,
@@ -27,7 +29,8 @@ const OFFLINE_TITLE = "You are offline";
 /** The waiting-update strip's title, announced the same way. */
 const UPDATE_READY_TITLE = "A new version of Alcove is ready";
 
-/** The strip's title while the scheduled runner applies the update. */
+/** The strip's title while the scheduled runner or a pressed Reload applies the
+ * update. */
 const UPDATE_APPLYING_TITLE = "Alcove is updating";
 
 /** How often the strip reads what holds the update back, which another window
@@ -44,7 +47,7 @@ function useAppShellUpdateReady(): boolean {
   );
 }
 
-/** Whether the scheduled runner is applying the update now. */
+/** Whether this page is applying the update now. */
 function useAppShellUpdateApplying(): boolean {
   return useSyncExternalStore(
     subscribeAppShellUpdate,
@@ -107,8 +110,8 @@ function useAutomaticApplyNotice(): [boolean, () => void] {
  * UPDATE READY. A new deployment's worker waits rather than swapping code under
  * a running page, so applying it is an explicit reload, or the scheduled
  * runner's own apply. The strip names what holds the update back and how to
- * release it, and states when the runner is applying it. See
- * `apps/web/src/utils/appShellUpdate.ts`.
+ * release it, and states when either is applying it. See
+ * `apps/web/src/psi/managed/managedAppUpdate.ts`.
  *
  * UPDATED. A page the runner reloaded onto an update states that once.
  *
@@ -179,7 +182,7 @@ export function AppShellStatus() {
           <Button
             size="compact-sm"
             variant="default"
-            onClick={applyAppShellUpdate}
+            onClick={() => void applyWaitingAppUpdateOnReload()}
           >
             Reload
           </Button>
