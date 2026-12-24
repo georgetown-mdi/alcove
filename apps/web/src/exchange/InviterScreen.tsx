@@ -305,7 +305,7 @@ import {
 import {
   consoleInvitationRequest,
   inviterServerJobTransport,
-} from "./runFailure";
+} from "./inviterServerJob";
 import { useInviterExchange } from "./useInviterExchange";
 
 import {
