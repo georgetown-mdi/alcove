@@ -530,12 +530,12 @@ export interface ManagedExchangeLastRun {
    * summary and the between-visit notice say the set could not be counted
    * and name no bound, even beside a `tooLargeBound`. */
   setUncounted?: true;
-  /** Present only on a `"partner-set-too-large"` failure stopped inside a
-   * round rather than at the terms exchange -- the partner's abort in place of
-   * its set, or this browser's refusal of the set's first part -- or on a
-   * `"partner-refused-set"` failure, so sets of this party's may have been
-   * sent. The run history then states the uncertain
-   * disclosure line rather than that nothing was disclosed. */
+  /** Present on a `"partner-refused-set"` failure, and on a
+   * `"partner-set-too-large"` one -- the partner's abort in place of its set,
+   * or this browser's refusal of the set's first part -- where sets of this
+   * party's may have been sent. The run history then states the uncertain
+   * disclosure line rather than that nothing was disclosed. An entry stored
+   * without it stopped at the terms exchange. */
   refusedInRound?: true;
   /** Present only on a `"succeeded"` run whose key exchange completed under
    * a previous secret, this side's or its partner's: the run healed one cut

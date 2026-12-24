@@ -24,7 +24,6 @@ import {
   relayProofExpiredRemedy,
   relayRegistrarUnreachableRemedy,
   markFailureCause,
-  memoryShortfallSplitStep,
   setOverLimitError,
   setOverLimitRemedy,
   SFTP_HOST_KEY_NOT_TRUSTED_REMEDY,
@@ -435,87 +434,11 @@ const SAMPLES: {
   "memory-shortfall": [
     {
       kind: "memory-shortfall",
-      check: "own-round",
-      records: 1_000_000,
-      needBytes: 1_447_000_000,
-      availableBytes: 1_000_000_000,
-      limitedBy: "container",
-    },
-    {
-      kind: "memory-shortfall",
-      check: "partner-round",
-      partnerValues: 1_000_000,
-      needBytes: 1_447_000_000,
-      availableBytes: 1_000_000_000,
-      limitedBy: "heap",
-    },
-    {
-      kind: "memory-shortfall",
-      check: "own-round",
-      records: 1_000_000,
-      needBytes: 1_465_000_000,
-      inputBytes: 800_000_000,
-      availableBytes: 1_000_000_000,
-      limitedBy: "host",
-    },
-    {
-      kind: "memory-shortfall",
-      check: "partner-round",
-      partnerValues: 1_000_000,
-      needBytes: 1_465_000_000,
-      inputBytes: 800_000_000,
-      availableBytes: 1_000_000_000,
-      limitedBy: "container",
-    },
-    {
-      kind: "memory-shortfall",
-      check: "single-pass-partner",
-      partnerRecords: 150_000,
-      task: "masking-own-values",
-      taskBytes: 2_652_000_000,
-      availableBytes: 2_000_000_000,
-    },
-    {
-      kind: "memory-shortfall",
-      check: "single-pass-partner",
-      partnerRecords: 150_000,
-      task: "reading",
-      taskBytes: 2_400_000_000,
-      availableBytes: 2_000_000_000,
-    },
-    {
-      kind: "memory-shortfall",
-      check: "single-pass-partner",
-      partnerRecords: 150_000,
-      task: "reading-and-masking",
-      taskBytes: 2_400_000_000,
-      ownMaskingBytes: 300_000_000,
-      availableBytes: 2_000_000_000,
-    },
-    {
-      kind: "memory-shortfall",
-      check: "single-pass-partner",
-      partnerRecords: 150_000,
-      task: "sending-reply",
-      taskBytes: 2_404_000_000,
-      ownMaskingBytes: 302_000_000,
-      availableBytes: 2_000_000_000,
-    },
-    {
-      kind: "memory-shortfall",
-      check: "single-pass-partner",
-      partnerRecords: 150_000,
-      task: "sending-values",
-      taskBytes: 2_400_000_000,
-      availableBytes: 2_000_000_000,
-    },
-    {
-      kind: "memory-shortfall",
-      check: "own-values-heap",
-      distinctValues: 2_000_000,
-      needBytes: 390_000_000,
-      heapLimitBytes: 268_435_456,
-      suggestedHeapMiB: 4096,
+      check: "own-input",
+      records: 40_000_000,
+      needBytes: 5_760_000_000,
+      heapLimitBytes: 4_395_630_592,
+      suggestedHeapMiB: 35_668,
     },
     {
       kind: "memory-shortfall",
@@ -881,42 +804,8 @@ describe("the failure-cause catalog", () => {
     expect(
       SAMPLES["memory-shortfall"].map((cause) => failureCauseSentence(cause)),
     ).toEqual([
-      "This run needs about 1.45 GB of memory to match its 1,000,000 records, and this process has 1.00 GB (its container's memory limit), so nothing was sent.",
-      "Your partner's set for one linkage key can hold up to 1,000,000 values, matching that many needs about 1.45 GB of memory, and this process has 1.00 GB (the PSI engine's heap limit), so the exchange stopped before any linkage key was sent and told your partner.",
-      "This run needs about 0.67 GB of memory to match its 1,000,000 records, plus 0.80 GB to hold them as its input, 1.47 GB in all, and this process has 1.00 GB (this host's memory), so nothing was sent.",
-      "Your partner's set for one linkage key can hold up to 1,000,000 values, matching that many needs about 0.67 GB of memory, plus 0.80 GB to hold your own input, 1.47 GB in all, and this process has 1.00 GB (its container's memory limit), so the exchange stopped before any linkage key was sent and told your partner.",
-      "Your partner declared 150,000 records, and masking your own values to answer your partner's request could take up to 2.65 GB of memory, but this machine has 2.00 GB available now, so the exchange stopped before any value was masked and told your partner.",
-      "Your partner declared 150,000 records, and reading what they send could take up to 2.40 GB of memory, but this machine has 2.00 GB available now, so the exchange stopped before any value was masked and told your partner.",
-      "Your partner declared 150,000 records, and reading and masking what they send could take up to 2.40 GB of memory, plus 0.30 GB for your own masked values, 2.70 GB in all, but this machine has 2.00 GB available now, so the exchange stopped before any value was masked and told your partner.",
-      "Your partner declared 150,000 records, and sending your reply could take up to 2.40 GB of memory, plus 0.30 GB for your own masked values, 2.70 GB in all, but this machine has 2.00 GB available now, so the exchange stopped before any value was masked and told your partner.",
-      "Your partner declared 150,000 records, and sending your values could take up to 2.40 GB of memory, but this machine has 2.00 GB available now, so the exchange stopped before any value was masked and told your partner.",
-      "Matching your 2,000,000 distinct values needs about 0.39 GB of heap, more than this process's limit of 0.27 GB, so the exchange stopped and told your partner.",
+      "The 40,000,000 CSV records this command reads need at least 5.76 GB of heap, more than this process's limit of 4.40 GB, so it stopped.",
       "Your partner's message is 52.4 MB and needs about 3.00 GB of memory to process, but this machine has 1.00 GB available now, so the exchange stopped.",
-    ]);
-  });
-
-  test("a memory shortfall's split step names whose input a smaller one clears", () => {
-    const steps = SAMPLES["memory-shortfall"].flatMap((cause) =>
-      cause.check === "own-values-heap" || cause.check === "partner-message"
-        ? []
-        : [memoryShortfallSplitStep(cause)],
-    );
-    const own =
-      "split the input into smaller files and run one exchange for each";
-    const partner =
-      "ask your partner to split their input into smaller files and run one exchange for each";
-    const either =
-      "split your input, or ask your partner to split theirs, into smaller files and run one exchange for each";
-    expect(steps).toEqual([
-      own,
-      partner,
-      own,
-      partner,
-      "split your input into smaller files and run one exchange for each",
-      partner,
-      either,
-      either,
-      either,
     ]);
   });
 
@@ -1182,7 +1071,7 @@ describe("failureCauseFromUntrusted", () => {
     ).toEqual({ kind: "partner-never-arrived", channel: "filedrop" });
   });
 
-  test("keeps a suggested heap on a heap shortfall only", () => {
+  test("keeps a suggested heap on an own-input shortfall only", () => {
     expect(
       failureCauseFromUntrusted({
         kind: "memory-shortfall",
@@ -1882,49 +1771,14 @@ describe("failureCauseFromUntrusted", () => {
       },
     ],
     [
-      "a memory shortfall whose limit is off the list",
-      {
-        kind: "memory-shortfall",
-        check: "own-round",
-        records: 1_000_000,
-        needBytes: 1_447_000_000,
-        availableBytes: 1_000_000_000,
-        limitedBy: "swap",
-      },
-    ],
-    [
       "a memory shortfall whose count is not a whole number",
       {
         kind: "memory-shortfall",
-        check: "partner-round",
-        partnerValues: "1,000,000",
-        needBytes: 1_447_000_000,
-        availableBytes: 1_000_000_000,
-        limitedBy: "heap",
-      },
-    ],
-    [
-      "a memory shortfall whose input is over its whole need",
-      {
-        kind: "memory-shortfall",
-        check: "own-round",
-        records: 1_000_000,
-        needBytes: 1_447_000_000,
-        inputBytes: 1_447_000_001,
-        availableBytes: 1_000_000_000,
-        limitedBy: "host",
-      },
-    ],
-    [
-      "a memory shortfall whose input is not a whole number",
-      {
-        kind: "memory-shortfall",
-        check: "partner-round",
-        partnerValues: 1_000_000,
-        needBytes: 1_447_000_000,
-        inputBytes: "800000000",
-        availableBytes: 1_000_000_000,
-        limitedBy: "host",
+        check: "own-input",
+        records: "40,000,000",
+        needBytes: 5_760_000_000,
+        heapLimitBytes: 4_395_630_592,
+        suggestedHeapMiB: 35_668,
       },
     ],
     [
@@ -1938,34 +1792,11 @@ describe("failureCauseFromUntrusted", () => {
       },
     ],
     [
-      "a single-pass memory shortfall whose task is off the list",
-      {
-        kind: "memory-shortfall",
-        check: "single-pass-partner",
-        partnerRecords: 150_000,
-        task: "decoding",
-        taskBytes: 2_400_000_000,
-        availableBytes: 2_000_000_000,
-      },
-    ],
-    [
-      "own masked values beside masking them as the whole task",
-      {
-        kind: "memory-shortfall",
-        check: "single-pass-partner",
-        partnerRecords: 150_000,
-        task: "masking-own-values",
-        taskBytes: 2_652_000_000,
-        ownMaskingBytes: 300_000_000,
-        availableBytes: 2_000_000_000,
-      },
-    ],
-    [
       "a heap shortfall with no suggested heap",
       {
         kind: "memory-shortfall",
-        check: "own-values-heap",
-        distinctValues: 2_000_000,
+        check: "own-input",
+        records: 2_000_000,
         needBytes: 390_000_000,
         heapLimitBytes: 268_435_456,
       },
@@ -1974,8 +1805,8 @@ describe("failureCauseFromUntrusted", () => {
       "a heap shortfall whose suggested heap is zero",
       {
         kind: "memory-shortfall",
-        check: "own-values-heap",
-        distinctValues: 2_000_000,
+        check: "own-input",
+        records: 2_000_000,
         needBytes: 390_000_000,
         heapLimitBytes: 268_435_456,
         suggestedHeapMiB: 0,
@@ -1985,8 +1816,8 @@ describe("failureCauseFromUntrusted", () => {
       "a heap shortfall whose suggested heap is fractional",
       {
         kind: "memory-shortfall",
-        check: "own-values-heap",
-        distinctValues: 2_000_000,
+        check: "own-input",
+        records: 2_000_000,
         needBytes: 390_000_000,
         heapLimitBytes: 268_435_456,
         suggestedHeapMiB: 4096.5,
@@ -1996,8 +1827,8 @@ describe("failureCauseFromUntrusted", () => {
       "a heap shortfall whose suggested heap is text",
       {
         kind: "memory-shortfall",
-        check: "own-values-heap",
-        distinctValues: 2_000_000,
+        check: "own-input",
+        records: 2_000_000,
         needBytes: 390_000_000,
         heapLimitBytes: 268_435_456,
         suggestedHeapMiB: "4096",
@@ -2007,8 +1838,8 @@ describe("failureCauseFromUntrusted", () => {
       "a heap shortfall with no heap limit",
       {
         kind: "memory-shortfall",
-        check: "own-values-heap",
-        distinctValues: 2_000_000,
+        check: "own-input",
+        records: 2_000_000,
         needBytes: 390_000_000,
       },
     ],

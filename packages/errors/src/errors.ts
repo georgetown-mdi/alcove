@@ -327,39 +327,22 @@ export class RoundSetLimitError extends UsageError {
 }
 
 /**
- * Where a {@link RoundCapacityError} was raised: `"terms-exchange"`, before any
- * PSI set moves, or `"set-first-part"`, at the first part of a partner's set
- * inside a round, after this party may have sent sets of its own -- its sets of
- * earlier rounds, and a sender's setup for the same round.
- */
-export type RoundCapacityStage = "terms-exchange" | "set-first-part";
-
-/**
- * A partner's PSI set for a linkage key that can hold more values than this
- * party can process, with the partner sent an abort: this party's own capacity
- * limit, not a fault in anything the partner sent. It is refused after the
- * terms exchange and before any set moves, from the partner's authenticated
- * record count (`checkPartnerRoundCapacity` in exchange.ts), or at the first
- * part of a partner's set over this party's receive ceiling (`receivePsiSet`);
- * `stage` states which. The message names the count, this party's limit, and
- * the remedy, or states a catalog cause whose remedy each app writes, and is
- * composed only from counts and fixed text. States its own
- * next step ({@link markStatesItsOwnNextStep}): a retry against the same
- * partner input refuses identically, so the CLI's generic retry advisory is
- * suppressed.
+ * A partner's PSI set for a linkage key that holds more values than this party
+ * can process, with the partner sent an abort: this party's own capacity
+ * limit, not a fault in anything the partner sent. It is refused at the first
+ * part of a set over this party's receive ceiling (`receivePsiSet`), when this
+ * party may have sent sets of its own: its sets of earlier rounds, and a
+ * sender's setup for the same round. The message names the count, this party's
+ * limit, and the remedy, and is composed only from counts and fixed text.
+ * States its own next step ({@link markStatesItsOwnNextStep}): a retry against
+ * the same partner input refuses identically, so the CLI's generic retry
+ * advisory is suppressed.
  */
 export class RoundCapacityError extends UsageError {
-  readonly stage: RoundCapacityStage;
-
-  constructor(
-    message: string,
-    stage: RoundCapacityStage,
-    options?: ErrorOptions,
-  ) {
+  constructor(message: string, options?: ErrorOptions) {
     super(message, options);
     this.name = "RoundCapacityError";
     markStatesItsOwnNextStep(this);
-    this.stage = stage;
   }
 }
 

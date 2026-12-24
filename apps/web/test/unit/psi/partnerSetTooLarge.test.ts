@@ -9,6 +9,7 @@ import {
 } from "@alcove/core/partnerAbortFrame";
 import {
   PSI_SET_PART_HEADER_BYTES,
+  partnerSetOverCeilingMessage,
   psiSetByteBound,
 } from "@alcove/core/psi/psiSetParts";
 import {
@@ -58,13 +59,10 @@ const NOW = Date.parse("2026-07-14T12:00:00.000Z");
 const RUN_AT = "2026-07-14T09:00:00.000Z";
 
 const refusal = new RoundCapacityError(
-  "Too large for this browser: your partner's set for one linkage key can " +
-    "hold up to 9000000 values, over the 8388608 a browser exchange can " +
-    "match, so the exchange stopped before any linkage key was sent and " +
-    "told your partner.",
-  "terms-exchange",
+  partnerSetOverCeilingMessage(BROWSER_PSI_SET_MAX_ELEMENTS),
 );
 
+// As an older version stored a refusal at the terms exchange.
 const stamped: ManagedExchangeLastRun = {
   at: RUN_AT,
   outcome: "failed",
@@ -158,7 +156,7 @@ describe("a managed exchange", () => {
         false,
         dataExchangeStarted,
       );
-      expect(lastRun).toEqual(stamped);
+      expect(lastRun).toEqual(stampedInRound);
       expect(lastRunSchema.safeParse(lastRun).success).toBe(true);
       expect(
         deriveManagedFailureTier(record({ lastRun }), undefined, NOW),
@@ -210,7 +208,6 @@ describe("a managed exchange", () => {
     );
     joiner.dispose();
     expect(error).toBeInstanceOf(RoundCapacityError);
-    expect((error as RoundCapacityError).stage).toBe("set-first-part");
     expect(sent).toEqual([
       {
         decision: "abort",
@@ -254,7 +251,7 @@ describe("a managed exchange", () => {
   test("a live launch shows the refusal's own message and offers no retry", () => {
     const failure = classifyManagedRunFailure(
       refusal,
-      { atLaunch: record(), afterRun: record({ lastRun: stamped }) },
+      { atLaunch: record(), afterRun: record({ lastRun: stampedInRound }) },
       undefined,
       NOW,
       true,
@@ -269,7 +266,7 @@ describe("a managed exchange", () => {
 
   test("the next visit states the cause and both remedies, and offers no retry", () => {
     const failure = managedRunFailureFromRecord(
-      record({ lastRun: stamped }),
+      record({ lastRun: stampedInRound }),
       undefined,
       NOW,
     );
@@ -290,7 +287,7 @@ describe("a managed exchange", () => {
 
   test("an unattended run's notification holds the same title and remedy", () => {
     const notice = betweenVisitNotice({
-      record: record({ lastRun: stamped }),
+      record: record({ lastRun: stampedInRound }),
       local: undefined,
       caughtUpMisses: 0,
       disposition: "failed",
@@ -306,13 +303,17 @@ describe("a managed exchange", () => {
   });
 
   test("the list row names the state and the command-line remedy", () => {
-    const row = savedExchangeRow(record({ lastRun: stamped }), undefined, NOW);
+    const row = savedExchangeRow(
+      record({ lastRun: stampedInRound }),
+      undefined,
+      NOW,
+    );
     expect(row.status).toMatch(
       /^Last run stopped: your partner's set is too large for this browser \(.*\); use the command-line application$/,
     );
   });
 
-  test("the run history states nothing was disclosed for a refusal at the terms exchange", () => {
+  test("the run history states nothing was disclosed for an entry stored without the in-round marker", () => {
     expect(lastRunMayHaveSentPayload({ lastRun: stamped })).toBe(false);
     expect(runHistoryEntries(record({ lastRun: stamped }))[0].disclosure).toBe(
       "Nothing was disclosed - the run stopped before any data was exchanged.",

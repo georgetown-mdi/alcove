@@ -382,7 +382,7 @@ describe("statesItsOwnNextStep", () => {
     const classMarked = [
       new InvitationTermDivergenceError("refused"),
       new RoundSetLimitError("too many", "over-set-maximum"),
-      new RoundCapacityError("too many", "terms-exchange"),
+      new RoundCapacityError("too many"),
       new FrameSizeExceededError("too large"),
       new DirectoryListingBoundsError("too many entries"),
       new TransportOperationStalledError("stalled"),
