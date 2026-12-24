@@ -85,8 +85,7 @@ export const DIVERGENT_CERTIFICATE_TITLE =
   "Your partner presented a different signing certificate";
 
 /** The label of the control that makes the presented fingerprint the pin. */
-export const TRUST_PRESENTED_FINGERPRINT_LABEL =
-  "Trust presented fingerprint";
+export const TRUST_PRESENTED_FINGERPRINT_LABEL = "Trust presented fingerprint";
 
 /** What the console says once the working folder's `alcove.yaml` pins the
  * presented fingerprint. */

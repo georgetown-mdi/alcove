@@ -387,7 +387,7 @@ async function reachConfirm() {
     .element(page.getByRole("heading", { level: 1, name: "The agreed server" }))
     .toBeInTheDocument();
   await page
-    .getByRole("button", { name: "Continue to confirm and run" })
+    .getByRole("button", { name: "Continue to confirm and start" })
     .click();
   await expect
     .element(page.getByRole("heading", { level: 1, name: "Confirm and start" }))
@@ -428,7 +428,7 @@ function inferredTermsText(): string {
     .textContent;
 }
 
-describe("direct exchange confirm and run", () => {
+describe("direct exchange confirm and start", () => {
   test("the confirm step shows the file's first rows on request", async () => {
     stubJobApi({ sftp: CONFIGURED_SFTP });
     app.render(createElement(DirectExchangeScreen));
@@ -740,7 +740,7 @@ describe("direct exchange confirm and run", () => {
     // And the run reads the file by the choice the step settled on, so the
     // columns this party confirmed are the columns it runs.
     await page
-      .getByRole("button", { name: "Continue to confirm and run" })
+      .getByRole("button", { name: "Continue to confirm and start" })
       .click();
     await trustAffirmation().click();
     await page.getByRole("button", { name: "Start exchange" }).click();
@@ -973,10 +973,12 @@ describe("direct exchange confirm and run", () => {
     await page.getByRole("button", { name: "Re-profile clients.csv" }).click();
     await page.getByRole("button", { name: "Use this file" }).click();
     await page
-      .getByRole("button", { name: "Continue to confirm and run" })
+      .getByRole("button", { name: "Continue to confirm and start" })
       .click();
     await expect
-      .element(page.getByRole("heading", { level: 1, name: "Confirm and start" }))
+      .element(
+        page.getByRole("heading", { level: 1, name: "Confirm and start" }),
+      )
       .toBeInTheDocument();
     await trustAffirmation().click();
     await expect
@@ -1552,7 +1554,7 @@ describe("direct exchange transport step", () => {
       .click();
     await expect
       .element(
-        page.getByRole("button", { name: "Continue to confirm and run" }),
+        page.getByRole("button", { name: "Continue to confirm and start" }),
       )
       .toBeDisabled();
     // Stated in full beside the cards, and the sentence at the button names which
@@ -1572,7 +1574,7 @@ describe("direct exchange transport step", () => {
     await page.getByLabelText("Keep every exchange file").click();
     await expect
       .element(
-        page.getByRole("button", { name: "Continue to confirm and run" }),
+        page.getByRole("button", { name: "Continue to confirm and start" }),
       )
       .toBeEnabled();
   });
@@ -1613,7 +1615,7 @@ describe("direct exchange file-handling gate", () => {
     // Retain mode alone is admissible: the notice is not a blocked state.
     await expect
       .element(
-        page.getByRole("button", { name: "Continue to confirm and run" }),
+        page.getByRole("button", { name: "Continue to confirm and start" }),
       )
       .toBeEnabled();
   });
@@ -1661,7 +1663,7 @@ describe("direct exchange file-handling gate", () => {
       .toBeInTheDocument();
     await expect
       .element(
-        page.getByRole("button", { name: "Continue to confirm and run" }),
+        page.getByRole("button", { name: "Continue to confirm and start" }),
       )
       .toBeDisabled();
 
@@ -1672,7 +1674,7 @@ describe("direct exchange file-handling gate", () => {
     );
     await expect
       .element(
-        page.getByRole("button", { name: "Continue to confirm and run" }),
+        page.getByRole("button", { name: "Continue to confirm and start" }),
       )
       .toBeEnabled();
     expect(
@@ -1763,7 +1765,7 @@ describe("direct exchange saved connection a quick exchange refuses", () => {
       expect(page.getByText("Ready to try").query()).toBeNull();
       expect(
         page
-          .getByRole("button", { name: "Continue to confirm and run" })
+          .getByRole("button", { name: "Continue to confirm and start" })
           .query(),
       ).toBeNull();
       await expect
@@ -1817,7 +1819,7 @@ describe("direct exchange saved connection a quick exchange refuses", () => {
     expect(page.getByText("Needs a change").query()).toBeNull();
     await expect
       .element(
-        page.getByRole("button", { name: "Continue to confirm and run" }),
+        page.getByRole("button", { name: "Continue to confirm and start" }),
       )
       .toBeEnabled();
   });

@@ -948,11 +948,7 @@ test("loadCSVFirstRows: equals a whole read's however the text is split", async 
   expect(expected.rows).toHaveLength(5);
   for (const pieceSize of [1, 7, content.length]) {
     expect(
-      await loadCSVFirstRows(
-        chunkedStreamOf(content, pieceSize),
-        5,
-        "detect",
-      ),
+      await loadCSVFirstRows(chunkedStreamOf(content, pieceSize), 5, "detect"),
     ).toEqual(expected);
   }
 });
@@ -977,9 +973,9 @@ test("loadCSVFirstRows: stops reading a large File once it holds the rows", asyn
         },
       }),
   });
-  expect(
-    await loadCSVFirstRows(file as unknown as FirstRowsSource, 5),
-  ).toEqual(firstFive);
+  expect(await loadCSVFirstRows(file as unknown as FirstRowsSource, 5)).toEqual(
+    firstFive,
+  );
   expect(cancelled).toBe(true);
   expect(pulls).toBeLessThan(5);
 });
