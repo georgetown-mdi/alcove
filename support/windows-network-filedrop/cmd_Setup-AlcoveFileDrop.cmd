@@ -410,6 +410,7 @@ echo(
 echo 3. After the first exchange, run a later one without the console:
 echo(
 echo(  !ENGINE! run --rm --network none !CARET!
+echo(    --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges !CARET!
 call :print_mounts
 echo(    !ALCOVE_IMAGE! !CARET!
 echo(    exchange --log-file=exchange.log /input/input.csv ./
@@ -1287,10 +1288,18 @@ if not defined HELD exit /b 0
 set WORDS=volume inspect --format "{{.Driver}} {{.Options.type}} {{.Options.device}}" "%VOLUME%"
 call :engine
 if errorlevel 1 exit /b 0
+rem The engine answers in UTF-8, and "for /f" reads a file in the window's code
+rem page, so that is changed for this one read and put back. It is left alone
+rem where chcp does not give a number to put back.
+set "CODE_PAGE="
+for /f "tokens=2 delims=:." %%c in ('"%SystemRoot%\System32\chcp.com"') do set "CODE_PAGE=%%c"
+for /f "delims=0123456789 " %%c in ("%CODE_PAGE%") do set "CODE_PAGE="
+if defined CODE_PAGE "%SystemRoot%\System32\chcp.com" 65001 >nul 2>&1
 for /f "usebackq tokens=1,2,*" %%a in ("%WORK%") do if "%%a %%b"=="local cifs" (
   set "HELD=share"
   set "HELD_DEVICE=%%c"
 )
+if defined CODE_PAGE "%SystemRoot%\System32\chcp.com" %CODE_PAGE% >nul 2>&1
 if not defined HELD_DEVICE goto volume_looked_up
 rem A double quote would unbalance the ones around it where it is compared.
 set "HELD_DEVICE=%HELD_DEVICE:"=%"
@@ -1439,8 +1448,10 @@ rem SMB_TOKEN are still set from part 3, which is what shows that the volume and
 rem those checks reached the same folder. Exits 1 having said why.
 call :use_folder %1
 call set "VOLUME=%%VOLUME%~1%%"
+set "TARGET=/rendezvous"
+if "%~1"=="2" if not defined ONE_MOUNT set "TARGET=/rendezvous-out"
 echo Mounting '%VOLUME%' and running the checks over it...
-set WORDS=run --rm --env SMB_MARKER --env SMB_TOKEN -v "%VOLUME%:/rz" %ALCOVE_IMAGE% doctor mount "/rz%WITHIN%"
+set WORDS=run --rm --env SMB_MARKER --env SMB_TOKEN -v "%VOLUME%:%TARGET%" %ALCOVE_IMAGE% doctor mount "%TARGET%%WITHIN%"
 call :engine
 set "VOL_RC=%errorlevel%"
 echo(

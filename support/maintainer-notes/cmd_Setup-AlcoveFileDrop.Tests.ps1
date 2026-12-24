@@ -16,7 +16,8 @@
     checks all pass. ALCOVE_STANDIN_IMAGE_ABSENT, ALCOVE_STANDIN_PULL_REFUSED
     and ALCOVE_STANDIN_PULL_MISMATCH take the image away and refuse its
     download; ALCOVE_STANDIN_VOLUMES, _DEVICE, _OPTIONS and _LIST_REFUSED say
-    what volumes the PC has; ALCOVE_STANDIN_PROBE_REFUSED and _MOUNT_EXIT fail
+    what volumes the PC has, inspected in UTF-8 as docker answers;
+    ALCOVE_STANDIN_PROBE_REFUSED and _MOUNT_EXIT fail
     a check; ALCOVE_STANDIN_VERSION replaces the line that answers `version`.
     What the containers get in their environment goes to a second log, with the
     arguments of `volume create`, each in brackets.
@@ -40,6 +41,7 @@
 #>
 
 BeforeAll {
+    . (Join-Path $PSScriptRoot 'ConsoleCodePage.ps1')
     $script:CmdScript = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\windows-network-filedrop\cmd_Setup-AlcoveFileDrop.cmd')).Path
     $script:Root = Join-Path $env:TEMP ('alcove-cmd-engine-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
     New-Item -ItemType Directory -Path $script:Root | Out-Null
@@ -150,7 +152,9 @@ public static class AlcoveCmdEngineStandIn {
         }
         if (args[1] == "inspect") {
             bool options = string.Join(" ", args).Contains(".Options.o}");
-            System.Console.WriteLine(Env(options ? "ALCOVE_STANDIN_OPTIONS" : "ALCOVE_STANDIN_DEVICE"));
+            byte[] answer = new System.Text.UTF8Encoding(false).GetBytes(
+                Env(options ? "ALCOVE_STANDIN_OPTIONS" : "ALCOVE_STANDIN_DEVICE") + System.Environment.NewLine);
+            using (System.IO.Stream output = System.Console.OpenStandardOutput()) output.Write(answer, 0, answer.Length);
         }
         return 0;
     }
@@ -455,7 +459,7 @@ Describe 'The Command Prompt setup script running its release''s image' {
         $lines | Should -Contain "2. Start the Alcove $script:TestAlcoveVersion console:" -Because $run.Lines
         @($run.Calls | Where-Object { $_ -like 'docker image inspect *' }) | Should -Be "docker image inspect $script:DockerHubImage" -Because $shape
         @($run.Calls | Where-Object { $_ -like '* doctor probe' }) | Should -BeLike "* $script:DockerHubImage doctor probe" -Because $shape
-        @($run.Calls | Where-Object { $_ -like '* doctor mount /rz' }) | Should -BeLike "* $script:DockerHubImage doctor mount /rz" -Because $shape
+        @($run.Calls | Where-Object { $_ -like '* doctor mount *' }) | Should -BeLike "* -v alcove-one-00000001:/rendezvous $script:DockerHubImage doctor mount /rendezvous" -Because $shape
         $run.Output | Should -Match ([regex]::Escape(
                 "--env JOB_IMAGE_REGISTRY=docker.io --env JOB_IMAGE_DIGEST=$script:TestImageDigest ")) -Because $run.Lines
         $run.Output | Should -Match ([regex]::Escape("$script:DockerHubImage serve")) -Because $run.Lines
@@ -644,6 +648,25 @@ Describe 'The Command Prompt setup script''s volume' {
         else { $run.Lines | Should -Match ([regex]::Escape('was made for the share //fs-02/exchange/clinic-b.')) }
     }
 
+    It 'keeps <Held> on a second run over a folder with accented letters, and the window its code page' -ForEach @(
+        @{ Held = 'alcove-sync'; Folder = "d$([char]0xE9)p$([char]0xF4)t" }
+        # Letters code page 437 does not have.
+        @{ Held = 'alcove-one-00000001'; Folder = "$([char]0x141)$([char]0xF3)d$([char]0x17A)" }
+    ) {
+        $ran = Invoke-InCodePage437 -Body {
+            Invoke-CmdSetup -Installed @('docker') -Answers @('hunter2', 'y', '') `
+                -Arguments "-Server fs-04.agency.gov -Share exchange -SubPath $Folder -Username alcoveci -Domain AGENCY" `
+                -Environment @{ ALCOVE_STANDIN_VOLUMES = $Held; ALCOVE_STANDIN_DEVICE = "local cifs //fs-04.agency.gov/exchange/$Folder" }
+        }
+        $run = $ran.Result
+
+        $run.Exit | Should -Be 0 -Because $run.Lines
+        $run.Lines | Should -Match ([regex]::Escape("Using the volume '$Held' as it is.")) -Because $run.Lines
+        $run.Lines | Should -Not -Match 'was made for the share' -Because $run.Lines
+        Get-VolumeChange -Run $run | Should -Be '' -Because $run.Lines
+        $ran.CodePages | Should -Be '437 437'
+    }
+
     It 'gives the options as one argument when the domain is typed with a backslash after it' {
         $run = Invoke-CmdSetup -Installed @('docker') -Answers @('AGENCY\', 'hunter2') `
             -Arguments '-Server fs-04.agency.gov -Share exchange -SubPath dropbox -Username alcoveci -Dialect SMB3'
@@ -726,8 +749,8 @@ Describe 'The Command Prompt setup script given a pair of folders' {
         $run.Given | Should -Contain 'names //127.0.0.1/exchange/studies/from-partner //127.0.0.1/exchange/studies/to-partner'
         @($run.Given | Where-Object { $_ -like 'probe *' }).Count | Should -Be 2
         @($run.Calls | Where-Object { $_ -like '*volume create*' }) | Should -BeLike '*--opt device=//127.0.0.1/exchange/studies --opt *alcove-both-00000003'
-        ($run.Calls -join "`n") | Should -Match 'doctor mount /rz/from-partner'
-        ($run.Calls -join "`n") | Should -Match 'doctor mount /rz/to-partner'
+        ($run.Calls -join "`n") | Should -Match 'alcove-both-00000003:/rendezvous .* doctor mount /rendezvous/from-partner'
+        ($run.Calls -join "`n") | Should -Match 'alcove-both-00000003:/rendezvous .* doctor mount /rendezvous/to-partner'
         (Get-PrintedCommand -Run $run -Start 'docker run --rm -p') -join "`n" | Should -BeExactly (@(
                 '  docker run --rm -p 127.0.0.1:3000:3000 --env JOB_DATA_ROOT=/work ^',
                 "    -v `"$env:USERPROFILE\alcove\alcove-both-00000003\work:/work`" ^",
@@ -758,8 +781,11 @@ Describe 'The Command Prompt setup script given a pair of folders' {
         $created.Count | Should -Be 2 -Because $run.Lines
         $created[0] | Should -BeLike '*device=//127.0.0.1/exchange/from-partner --opt o=username=first,password=pass-one,domain=ONE,uid=1000,gid=1000 alcove-one-00000001'
         $created[1] | Should -BeLike '*device=//127.0.0.1/other/to-partner --opt o=username=second,password=pass-two,domain=TWO,uid=1000,gid=1000 alcove-two-00000002'
+        ($run.Calls -join "`n") | Should -Match '-v alcove-one-00000001:/rendezvous \S+ doctor mount /rendezvous(\n|$)'
+        ($run.Calls -join "`n") | Should -Match '-v alcove-two-00000002:/rendezvous-out \S+ doctor mount /rendezvous-out(\n|$)'
         (Get-PrintedCommand -Run $run -Start 'docker run --rm --network none') -join "`n" | Should -BeExactly (@(
                 '  docker run --rm --network none ^',
+                '    --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges ^',
                 "    -v `"$env:USERPROFILE\alcove\alcove-both-00000003\work:/work`" ^",
                 "    -v `"$env:USERPROFILE\alcove\alcove-both-00000003\input:/input:ro`" ^",
                 '    -v "alcove-one-00000001:/rendezvous" ^',
@@ -796,7 +822,8 @@ Describe 'The commands the Command Prompt setup script prints' {
             "docker run --rm -p 127.0.0.1:3000:3000 --env JOB_DATA_ROOT=/work $mounts --env JOB_RENDEZVOUS_NAME=$Folder " +
             "--env JOB_IMAGE_REGISTRY=docker.io --env JOB_IMAGE_DIGEST=$script:TestImageDigest $script:DockerHubImage serve")
         Invoke-PastedCommand -Lines (Get-PrintedCommand -Run $run -Start 'docker run --rm --network none') | Should -BeExactly (
-            "docker run --rm --network none $mounts $script:DockerHubImage exchange --log-file=exchange.log /input/input.csv ./")
+            "docker run --rm --network none --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges " +
+            "$mounts $script:DockerHubImage exchange --log-file=exchange.log /input/input.csv ./")
         $run.Lines | Should -Match 'Do not skip the invitation'
         $run.Output | Should -Not -Match '/sync|matches\.csv|lockless-rendezvous'
     }
