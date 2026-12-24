@@ -22,9 +22,14 @@ vi.mock("../../../src/onlineBootstrap", async () => {
   const actual = await vi.importActual<
     typeof import("../../../src/onlineBootstrap")
   >("../../../src/onlineBootstrap");
+  return { ...actual, runOnlineBootstrap: vi.fn() };
+});
+vi.mock("../../../src/dataSpec", async () => {
+  const actual = await vi.importActual<typeof import("../../../src/dataSpec")>(
+    "../../../src/dataSpec",
+  );
   return {
     ...actual,
-    runOnlineBootstrap: vi.fn(),
     prepareForOnlineExchange: vi.fn(actual.prepareForOnlineExchange),
   };
 });
@@ -33,11 +38,8 @@ import {
   handler as inviteHandler,
   validateInvite,
 } from "../../../src/commands/invite";
-import {
-  buildDataSpec,
-  prepareForOnlineExchange,
-  runOnlineBootstrap,
-} from "../../../src/onlineBootstrap";
+import { buildDataSpec, prepareForOnlineExchange } from "../../../src/dataSpec";
+import { runOnlineBootstrap } from "../../../src/onlineBootstrap";
 import type { CommonBootstrapOptions } from "../../../src/optionDefinitions";
 import { streamOf, withStdin } from "../../stdinStream";
 import { pathAsDisplayed } from "../../platformPaths";

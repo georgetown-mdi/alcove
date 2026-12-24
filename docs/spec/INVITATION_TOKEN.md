@@ -337,7 +337,7 @@ The CLI applies it in `decodeAndValidateInvitation` (`apps/cli/src/invitationDec
 **Endpoint.**
 The web application refuses a token with no `connectionEndpoint`, and one whose channel this build cannot drive (`endpointDrivableHere`): `webrtc` on every build, `filedrop` and `sftp` on a console build only.
 The CLI drives all three channels and accepts a token with no endpoint.
-Neither the CLI nor the console reads an `sftp` endpoint's `relayUrl`: the CLI seeds its connection from the endpoint's host, port and directories alone (`connectionFromEndpoint` in `apps/cli/src/onlineBootstrap.ts`), and the console from its host, port and path.
+Neither the CLI nor the console reads an `sftp` endpoint's `relayUrl`: the CLI seeds its connection from the endpoint's host, port and directories alone (`connectionFromEndpoint` in `apps/cli/src/invitationEndpoint.ts`), and the console from its host, port and path.
 The full rule is in [EXCHANGE_FILE.md](EXCHANGE_FILE.md#channel-binding-semantics).
 
 **Terms.**

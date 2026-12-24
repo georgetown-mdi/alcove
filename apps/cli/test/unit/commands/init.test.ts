@@ -42,7 +42,8 @@ import {
   resolveInitPositionals,
   templateConnection,
 } from "../../../src/commands/init";
-import { buildDataSpec, loadInputRows } from "../../../src/onlineBootstrap";
+import { buildDataSpec } from "../../../src/dataSpec";
+import { loadInputRows } from "../../../src/inputRows";
 import {
   IDENTITY_PROMPT_PREAMBLE,
   INIT_IDENTITY_QUESTION,

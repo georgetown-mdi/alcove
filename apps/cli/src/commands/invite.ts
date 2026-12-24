@@ -1,5 +1,6 @@
 import type { Argv, Arguments } from "yargs";
 
+import { endpointFromConnection } from "@alcove/core/config/endpointProducer";
 import {
   MAX_RELAY_LOCATOR_URL_LENGTH,
   safeParseConnectionConfig,
@@ -7,6 +8,7 @@ import {
   MAX_RELAY_LOCATOR_URLS,
   readRelayUrlValue,
   safeParseConnectionConfigAwaitingAddress,
+  generateSharedSecret,
 } from "@alcove/connection-settings/connection";
 import { CONNECTION_BLOCK_NOTICE } from "@alcove/core/config/connectionGuidance";
 import {
@@ -137,6 +139,7 @@ import {
 } from "./provision";
 import {
   inviterConnectionFromURL,
+  looksLikeUrl,
   type InviterConnectionConfig,
   type InviterOwnRelay,
 } from "../connectionFromUrl";
@@ -167,19 +170,19 @@ import {
 import { preflightOutputFolder } from "../resultFile";
 import {
   buildDataSpec,
-  connectionFromEndpoint,
-  describeInputSource,
-  endpointFromConnection,
-  DEFAULT_ACCEPT_TIMEOUT_SECONDS,
-  generateSharedSecret,
-  loadInputRows,
-  logOnlineBootstrapOutcome,
-  looksLikeUrl,
-  OWN_SPLIT_FOLDER_ARGUMENTS_TEMPLATE,
   parseLinkageStrategyFlag,
   prepareForOnlineExchange,
-  runOnlineBootstrap,
   type ResolvedDataSpec,
+} from "../dataSpec";
+import { describeInputSource, loadInputRows } from "../inputRows";
+import {
+  connectionFromEndpoint,
+  OWN_SPLIT_FOLDER_ARGUMENTS_TEMPLATE,
+} from "../invitationEndpoint";
+import {
+  DEFAULT_ACCEPT_TIMEOUT_SECONDS,
+  logOnlineBootstrapOutcome,
+  runOnlineBootstrap,
 } from "../onlineBootstrap";
 import {
   assertBootstrapUrlPasswordStorable,

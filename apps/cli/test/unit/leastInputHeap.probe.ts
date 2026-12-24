@@ -15,7 +15,7 @@ import { assertFirstRoundWithinSetMaximum } from "@alcove/core/exchange/firstRou
 import { prepareForExchange } from "@alcove/core/exchange";
 import { summarizeDatasetConstraintViolations } from "@alcove/core/valueConstraints";
 
-import { loadInputRows } from "../../src/onlineBootstrap";
+import { loadInputRows } from "../../src/inputRows";
 
 export interface LeastInputHeapResult {
   readonly records: number;

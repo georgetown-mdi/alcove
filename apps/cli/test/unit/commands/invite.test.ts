@@ -55,9 +55,8 @@ vi.mock("@alcove/linkage-terms/metadata", async () => {
 
 // Mock only runOnlineBootstrap, so the online-handler wiring can be asserted
 // without opening a connection or running a real exchange; every other
-// onlineBootstrap export (connectionFromEndpoint, logOnlineBootstrapOutcome, and
-// the buildDataSpec/prepareForOnlineExchange chain validateInvite drives) is the
-// genuine implementation.
+// onlineBootstrap export (logOnlineBootstrapOutcome among them) is the genuine
+// implementation.
 vi.mock("../../../src/onlineBootstrap", async () => {
   const actual = await vi.importActual<
     typeof import("../../../src/onlineBootstrap")
@@ -100,10 +99,8 @@ import {
   DEFAULT_RENDEZVOUS_TIMEOUT_MS,
 } from "../../../src/connection/webrtc/weriftPeer";
 import { MAX_TIMEOUT_SECONDS } from "../../../src/util/flags";
-import {
-  connectionFromEndpoint,
-  runOnlineBootstrap,
-} from "../../../src/onlineBootstrap";
+import { connectionFromEndpoint } from "../../../src/invitationEndpoint";
+import { runOnlineBootstrap } from "../../../src/onlineBootstrap";
 import { captureProcessExit, runToExit } from "../../exitCapture";
 import { captureStdio } from "../../loggingTestSupport";
 import {

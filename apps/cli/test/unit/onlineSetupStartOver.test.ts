@@ -6,6 +6,7 @@ import { pathToFileURL } from "node:url";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { Arguments } from "yargs";
 import YAML from "yaml";
+import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import { PeerAbortError } from "@alcove/errors/errors";
 
@@ -23,7 +24,6 @@ vi.mock("../../src/protocol", async (importActual) => {
 import { handler as acceptHandler } from "../../src/commands/accept";
 import { handler as inviteHandler } from "../../src/commands/invite";
 import { saveKeyFile } from "../../src/keyFile";
-import { generateSharedSecret } from "../../src/onlineBootstrap";
 import { runProtocol, type RunProtocolOptions } from "../../src/protocol";
 import { captureProcessExit } from "../exitCapture";
 import { captureStdio } from "../loggingTestSupport";

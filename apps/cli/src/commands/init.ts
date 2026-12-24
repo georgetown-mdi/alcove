@@ -21,7 +21,11 @@ import {
   DEFAULT_CONFIG_PATH,
   writeConfigFile,
 } from "../config";
-import { channelForScheme, connectionFromURL } from "../connectionFromUrl";
+import {
+  channelForScheme,
+  connectionFromURL,
+  looksLikeUrl,
+} from "../connectionFromUrl";
 import { detectFileConflicts, FileExistsError } from "../fileUtils";
 import {
   DEFAULT_TEMPLATE_CONNECTION,
@@ -54,11 +58,8 @@ import {
   addLoggingOptions,
   configFileFlag,
 } from "../optionDefinitions";
-import {
-  buildDataSpec,
-  looksLikeUrl,
-  warnSanitizedColumns,
-} from "../onlineBootstrap";
+import { buildDataSpec } from "../dataSpec";
+import { warnSanitizedColumns } from "../inputRows";
 import {
   askIdentityAtPrompt,
   identityFromFlagOrPrompt,

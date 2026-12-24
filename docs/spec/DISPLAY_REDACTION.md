@@ -130,7 +130,7 @@ Each fragment somebody else chose then takes a labelled cause link of its own - 
 `FileSyncConnection.open` folds those links in ahead of the transport error the connect rejected with, so the cause-depth bound can never drop a detail in favour of ssh2's opaque `Host denied`.
 
 Splitting by chooser rather than into refusal-plus-detail is what keeps the fix from reproducing the defect one level down.
-The host and the key type are chosen by different parties: on the acceptor route the host is the partner's, copied verbatim out of the invitation endpoint into the written config (`connectionFromEndpoint` in `apps/cli/src/onlineBootstrap.ts`), and `SFTPServerSchema` bounds `connection.server.host` neither in length nor in format, while the key type is decoded from the server's blob under no bound at all.
+The host and the key type are chosen by different parties: on the acceptor route the host is the partner's, copied verbatim out of the invitation endpoint into the written config (`connectionFromEndpoint` in `apps/cli/src/invitationEndpoint.ts`), and `SFTPServerSchema` bounds `connection.server.host` neither in length nor in format, while the key type is decoded from the server's blob under no bound at all.
 So a shared trailing link would let either delete the other's disclosure.
 The pinned set is the operator's own rather than an adversary's, but `SFTPServerSchema` bounds each pin's format and not the array's length, so a many-pin config would eat the re-pin instruction from a shared link; its own link is the right place for it.
 The property this buys is that the cap can only ever consume a chooser's own bytes, and it is pinned by test at the rendered boundary.

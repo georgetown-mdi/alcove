@@ -3,10 +3,7 @@ import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, test, vi } from "vitest";
 
 import { BROKER_MESSAGE } from "../../../src/connection/webrtc/brokerClient";
-import {
-  connectionFromEndpoint,
-  endpointFromConnection,
-} from "../../../src/onlineBootstrap";
+import { connectionFromEndpoint } from "../../../src/invitationEndpoint";
 import { decodeAndValidateInvitation } from "../../../src/invitationDecode";
 import { inviterConnectionFromURL } from "../../../src/connectionFromUrl";
 import { openWebRtcPeerSession } from "../../../src/connection/webrtc/weriftPeer";
@@ -14,6 +11,7 @@ import { webRtcDialFrom } from "../../../src/run/prepare";
 import { withWebRTCPeerRole } from "../../../src/webrtcPeerRole";
 
 import type { RTCPeerConnection } from "werift";
+import { endpointFromConnection } from "@alcove/core/config/endpointProducer";
 import type { WebRTCConnectionConfig } from "@alcove/connection-settings/connection";
 import type {
   InvitationToken,

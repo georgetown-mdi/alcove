@@ -87,11 +87,11 @@ import {
   type ConnectionOverrideOptions,
 } from "../optionDefinitions";
 import {
-  loadInputRows,
   parseLinkageStrategyFlag,
   withDeduplicate,
   withLinkageStrategy,
-} from "../onlineBootstrap";
+} from "../dataSpec";
+import { loadInputRows } from "../inputRows";
 import { runProtocol, type ProtocolConnectionConfig } from "../protocol";
 import { emitPrepareRefusal, reportRunMemory } from "../run/prepare";
 import {

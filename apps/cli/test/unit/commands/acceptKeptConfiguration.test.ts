@@ -5,6 +5,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { Arguments } from "yargs";
 import YAML from "yaml";
+import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { encodeInvitation } from "@alcove/core/config/invitation";
 import { KeyFileSchema, serializeKeyFile } from "@alcove/core/config/keyFile";
 import {
@@ -47,9 +48,14 @@ vi.mock("../../../src/onlineBootstrap", async () => {
   const actual = await vi.importActual<
     typeof import("../../../src/onlineBootstrap")
   >("../../../src/onlineBootstrap");
+  return { ...actual, runOnlineBootstrap: vi.fn() };
+});
+vi.mock("../../../src/dataSpec", async () => {
+  const actual = await vi.importActual<typeof import("../../../src/dataSpec")>(
+    "../../../src/dataSpec",
+  );
   return {
     ...actual,
-    runOnlineBootstrap: vi.fn(),
     prepareForOnlineExchange: vi.fn(actual.prepareForOnlineExchange),
   };
 });
@@ -94,11 +100,8 @@ import {
   pathAsShellWord,
   platformAbsolutePath,
 } from "../../platformPaths";
-import {
-  generateSharedSecret,
-  prepareForOnlineExchange,
-  runOnlineBootstrap,
-} from "../../../src/onlineBootstrap";
+import { prepareForOnlineExchange } from "../../../src/dataSpec";
+import { runOnlineBootstrap } from "../../../src/onlineBootstrap";
 import { wakeProvisionedServer } from "../../../src/serverProvision";
 import { startInProcessSftpServer } from "../../sftpServer/inProcessServer";
 import type { InProcessSftpServer } from "../../sftpServer/types";

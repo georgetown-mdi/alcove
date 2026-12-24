@@ -1,68 +1,20 @@
-import path from "node:path";
-
-import type { Arguments } from "yargs";
-
-import { safeParseConnectionConfig } from "@alcove/connection-settings/connection";
 import {
-  PLACEHOLDER_SFTP_HOST,
-  PLACEHOLDER_SSH_USERNAME,
-} from "@alcove/core/config/endpointProducer";
-import { endpointRequiresRetainedFiles } from "@alcove/core/config/invitation";
-import { LinkageStrategySchema } from "@alcove/linkage-terms/linkageTermsSchema";
-import {
-  inferMetadata,
-  inferMetadataForEveryColumn,
-  linkageDateOfBirthColumn,
-} from "@alcove/linkage-terms/metadata";
-import { normalizeFiledropPath } from "@alcove/core/connection/fileSyncConnection";
-import {
-  DEFAULT_LINKAGE_RULE_SET,
-  linkageTermsFromRuleSet,
-} from "@alcove/core/defaults/builtInLinkageTerms";
-import { getDefaultStandardization } from "@alcove/core/defaults/builtInStandardization";
-import {
-  InternalConsistencyError,
   OperatorConfigError,
   PeerAbortError,
   UsageError,
 } from "@alcove/errors/errors";
-import { prepareForExchange } from "@alcove/core/exchange";
-import { failureCauseOf } from "@alcove/core/failureCause";
 import { firstLinkBehindTransportWraps } from "@alcove/core/failureClass";
-import { loadCSVFile } from "@alcove/csv/file";
 import { deriveHistoryVerifier } from "@alcove/core/rotationHistory";
-import { columnValues, inferDateFormat } from "@alcove/core/utils/date";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import {
   keepOperatorSuppliedText,
   messageWithOperatorText,
   operatorSuppliedText,
 } from "@alcove/untrusted-text/operatorSuppliedText";
-import { withTimeout } from "@alcove/connection-settings/promise";
 import { redactAndRenderOperatorSuppliedText } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
-import type {
-  ConnectionConfig,
-  FileDropConnectionConfig,
-  FileSyncOptions,
-  ServerProvision,
-  SFTPConnectionConfig,
-  WebRTCConnectionConfig,
-} from "@alcove/connection-settings/connection";
+import type { ServerProvision } from "@alcove/connection-settings/connection";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
-import type {
-  ConnectionEndpoint,
-  InvitationToken,
-} from "@alcove/core/config/invitation";
-import type {
-  LinkageStrategy,
-  LinkageTerms,
-} from "@alcove/linkage-terms/linkageTermsSchema";
-import type { Metadata } from "@alcove/linkage-terms/metadata";
-import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
-import type { BuiltInLinkageRuleSet } from "@alcove/core/defaults/builtInLinkageTerms";
-import type { ExchangeDataSpec, PreparedExchange } from "@alcove/core/exchange";
-import type { FolderMissingCode } from "@alcove/core/failureCause";
-import type { CSVRow } from "@alcove/csv/file";
+import type { PreparedExchange } from "@alcove/core/exchange";
 
 import {
   acceptedSigningBlock,
@@ -70,7 +22,6 @@ import {
   persistFilledPayloadReceive,
   saveConfig,
 } from "./config";
-import { checkFiledropDirectory } from "./connection/localFSClient";
 import { outcomeLineWriter } from "./exchangeOutcome";
 import {
   configAppearedLateStep,
@@ -78,6 +29,7 @@ import {
   isConfigAppearedLate,
   markConfigAppearedLate,
 } from "./failureRemedy";
+import type { ResolvedDataSpec } from "./dataSpec";
 import { detectFileConflicts, FileExistsError } from "./fileUtils";
 import { fileKeyStore, type KeyStore } from "./keyStore";
 import {
@@ -94,10 +46,6 @@ import {
   establishHostKeyTrust,
   type HostKeyPersistence,
 } from "./hostKeyTrust";
-import { checkInputFiles, checkInputRecords } from "./inputHeapCheck";
-import { openInputSource } from "./util/dataIo";
-import { InputNotFoundError } from "./util/exit";
-import { singleValue } from "./util/flags";
 import {
   isNoHealSaveFailure,
   runProtocol,
@@ -107,10 +55,6 @@ import {
   type SigningPersist,
 } from "./protocol";
 import { preflightRun } from "./run/prepare";
-import {
-  channelForScheme,
-  type RunnableConnectionConfig,
-} from "./connectionFromUrl";
 import type { EventStreamEmitter } from "./eventStream";
 import { startModeProvisionAsRead, wakeServerThrough } from "./serverProvision";
 import {
@@ -119,1005 +63,10 @@ import {
 } from "./termsChange";
 
 /**
- * The exchange-data portion of a spec: linkage terms (always present once
- * resolved) plus the optional metadata and standardization. Distinct from
- * core's ExchangeDataSpec, whose linkageTerms is Partial because it models the
- * not-yet-resolved input to prepareForExchange; here resolution has happened.
- */
-export type ResolvedDataSpec = Omit<ExchangeSpec, "connection">;
-
-// Options seeded onto an acceptor's file-sync connection where the invitation
-// puts the inviter in retain mode: retain mode is bilateral, and requires
-// lockless rendezvous and timestamped filenames (@alcove/connection-settings's ConnectionConfig
-// schema). Seeded exactly where invitationRequiresRetainedFiles holds.
-const RETAIN_MODE_OPTIONS: FileSyncOptions = {
-  retainFiles: true,
-  locklessRendezvous: true,
-  timestampInFilename: true,
-};
-
-/**
- * Whether an acceptance of `token` runs in retain mode: the inviter declared
- * it, or the endpoint's split pair requires it. The same two grounds the
- * consent display states the retention on (`disclosesRetainedFiles` in core's
- * invitation summary).
- */
-export function invitationRequiresRetainedFiles(
-  token: Pick<InvitationToken, "connectionEndpoint" | "inviterRetainsFiles">,
-): boolean {
-  return (
-    token.inviterRetainsFiles === true ||
-    endpointRequiresRetainedFiles(token.connectionEndpoint)
-  );
-}
-
-/**
- * `connection` with the retain-mode trio merged over its options, where it is
- * a file-sync connection and {@link invitationRequiresRetainedFiles} holds for
- * `token`. Unchanged otherwise.
- */
-export function withInvitationRetainMode<T extends ConnectionConfig>(
-  connection: T,
-  token: Pick<InvitationToken, "connectionEndpoint" | "inviterRetainsFiles">,
-): T {
-  if (!invitationRetainModeApplies(connection, token)) return connection;
-  return {
-    ...connection,
-    options: { ...connection.options, ...RETAIN_MODE_OPTIONS },
-  } as T;
-}
-
-function invitationRetainModeApplies(
-  connection: ConnectionConfig,
-  token: Pick<InvitationToken, "connectionEndpoint" | "inviterRetainsFiles">,
-): boolean {
-  return (
-    (connection.channel === "sftp" || connection.channel === "filedrop") &&
-    invitationRequiresRetainedFiles(token)
-  );
-}
-
-/**
- * The `--no-` forms of the retain-mode flags the operator passed that
- * {@link withInvitationRetainMode} turns back on for `connection` and
- * `token`, in the order the help lists them; empty where it changes nothing.
- */
-export function retainModeFlagsOverridden(
-  connection: ConnectionConfig,
-  token: Pick<InvitationToken, "connectionEndpoint" | "inviterRetainsFiles">,
-  flags: Pick<
-    FileSyncOptions,
-    "locklessRendezvous" | "retainFiles" | "timestampInFilename"
-  >,
-): string[] {
-  if (!invitationRetainModeApplies(connection, token)) return [];
-  return [
-    flags.locklessRendezvous === false ? "--no-lockless-rendezvous" : [],
-    flags.timestampInFilename === false ? "--no-timestamp-in-filename" : [],
-    flags.retainFiles === false ? "--no-retain-files" : [],
-  ].flat();
-}
-
-/**
  * Default time the inviter waits, from printing the invitation to receiving the
  * partner's acceptance, before giving up. 15 minutes, per docs/SECURITY_DESIGN.md.
  */
 export const DEFAULT_ACCEPT_TIMEOUT_SECONDS = 15 * 60;
-
-// --- URL / endpoint -> connection -------------------------------------------
-
-/**
- * True when `value` parses as a URL whose scheme is one the CLI understands as
- * a transport (`sftp`, `ssh`, `ws`, `wss`, `file`). Used to tell an online
- * invocation (first positional is a server URL) from an offline one (first
- * positional is an input file or invitation string). Restricting to the known
- * schemes means a Windows path (`C:\data.csv`), an `@path` reference, a
- * base64url invitation, or a bare filename is never mistaken for a URL.
- *
- * @internal exported for testing
- */
-export function looksLikeUrl(value: string): boolean {
-  let url: URL;
-  try {
-    url = new URL(value);
-  } catch {
-    return false;
-  }
-  return channelForScheme(url.protocol) !== undefined;
-}
-
-/**
- * Result of {@link connectionFromEndpoint}: the connection block to write into
- * the acceptor's config, and whether it was seeded from the invitation's
- * endpoint (so the caller can tailor the "you still need to ..." notice).
- */
-export interface SeededConnection {
-  connection: ConnectionConfig;
-  /** True when seeded from an invitation endpoint; false for a placeholder. */
-  seeded: boolean;
-}
-
-/**
- * Build the connection block for a config written without a server URL (the
- * offline accept path, and the offline invite path). When the invitation
- * has a credential-free `connectionEndpoint`, seed the locator from it and
- * mark the credential field with a `REPLACE_WITH_...` placeholder for the user
- * to fill in (the endpoint type declares no credential field, and core's strict
- * endpoint schema rejects a document holding one). When it does not, write a
- * clearly-marked `sftp` placeholder the user replaces wholesale.
- *
- * The endpoint's `path` is written verbatim for the user to review (for
- * `filedrop`, possibly a folder name the acceptor replaces with their own path).
- * An sftp endpoint's `relayUrl` is written as `sftp_relay`, which the CLI does
- * not dial and a browser importing the file pre-fills.
- *
- * Split-directory endpoints (sftp/filedrop holding an inbound/outbound pair) are
- * mirror-swapped here -- the inviter's outbound becomes this acceptor's inbound
- * and vice versa -- so the two parties start as mirror images and an operator can
- * keep a fixed mount layout while the invite conveys the role swap. This is the
- * single swap site (the offline invite path calls this with `undefined`, so it
- * never reaches a seeded branch and cannot double-swap). The swapped paths are
- * the inviter's own strings: the role assignment is exact, but the concrete
- * paths, host, and channel remain the operator's to reconcile, as for the single
- * `path` form. Split mode requires retain mode, so {@link RETAIN_MODE_OPTIONS} is
- * seeded alongside the pair. The pair is always whole here: the endpoint schema
- * rejects a half pair, and this runs only on a decoded (validated) endpoint.
- *
- * @internal exported for testing
- */
-export function connectionFromEndpoint(
-  endpoint: ConnectionEndpoint | undefined,
-): SeededConnection {
-  if (endpoint === undefined) {
-    const connection: SFTPConnectionConfig = {
-      channel: "sftp",
-      server: {
-        host: PLACEHOLDER_SFTP_HOST,
-        username: PLACEHOLDER_SSH_USERNAME,
-      },
-    };
-    return { connection, seeded: false };
-  }
-
-  switch (endpoint.channel) {
-    case "sftp": {
-      const sftpRelay =
-        endpoint.relayUrl !== undefined ? { sftpRelay: endpoint.relayUrl } : {};
-      if (endpointRequiresRetainedFiles(endpoint)) {
-        // Split-directory endpoint: mirror-swap the inviter's pair (inviter's
-        // outbound -> this acceptor's inbound, inviter's inbound -> outbound).
-        const connection: SFTPConnectionConfig = {
-          channel: "sftp",
-          server: {
-            host: endpoint.host,
-            port: endpoint.port,
-            inboundPath: endpoint.outboundPath,
-            outboundPath: endpoint.inboundPath,
-            // The endpoint never holds credentials; mark the field the user
-            // must supply (a password or private key is added via @path).
-            username: PLACEHOLDER_SSH_USERNAME,
-          },
-          options: RETAIN_MODE_OPTIONS,
-          ...sftpRelay,
-        };
-        return { connection, seeded: true };
-      }
-      const connection: SFTPConnectionConfig = {
-        channel: "sftp",
-        server: {
-          host: endpoint.host,
-          port: endpoint.port,
-          path: endpoint.path,
-          // The endpoint never holds credentials; mark the field the user
-          // must supply (a password or private key is added via @path).
-          username: PLACEHOLDER_SSH_USERNAME,
-        },
-        ...sftpRelay,
-      };
-      return { connection, seeded: true };
-    }
-    case "filedrop": {
-      if (endpointRequiresRetainedFiles(endpoint)) {
-        // Split-directory endpoint: mirror-swap the inviter's pair (see the sftp
-        // branch). filedrop holds no credentials, so no placeholder is needed.
-        const connection: FileDropConnectionConfig = {
-          channel: "filedrop",
-          inboundPath: endpoint.outboundPath,
-          outboundPath: endpoint.inboundPath,
-          options: RETAIN_MODE_OPTIONS,
-        };
-        return { connection, seeded: true };
-      }
-      if (endpoint.path === undefined)
-        // Unreachable for a decoded endpoint: the schema requires a filedrop
-        // endpoint to name a directory in one form (path, or the split pair
-        // handled above), but `path` is optional in the type, so guard a caller
-        // that bypasses decode with a clear error here rather than letting an
-        // undefined path reach connection.ts as an opaque schema failure
-        // (onlineBootstrap.test.ts, "connectionFromEndpoint: throws on a
-        // filedrop endpoint naming no directory").
-        throw new InternalConsistencyError(
-          "filedrop endpoint has neither a path nor a split " +
-            "inbound_path/outbound_path pair",
-        );
-      const connection: FileDropConnectionConfig = {
-        channel: "filedrop",
-        path: endpoint.path,
-      };
-      return { connection, seeded: true };
-    }
-    case "webrtc": {
-      // No `role` here: an invitation's locator says where the coordination
-      // server is, never which end of the rendezvous this party is. The caller
-      // stamps it (withWebRTCPeerRole), and `alcove exchange` refuses a
-      // connection that reaches it without one (see webRtcDialFrom). webrtc
-      // needs no credential placeholder either -- it authenticates from the
-      // shared secret, not a username/password. The inviter's relay is kept
-      // as `invitation_relay`, beside and never inside this party's own
-      // `turn`/`stun`, which stay the operator's to set.
-      const connection: WebRTCConnectionConfig = {
-        channel: "webrtc",
-        server: {
-          host: endpoint.host,
-          port: endpoint.port,
-          path: endpoint.path,
-        },
-        ...(endpoint.relay !== undefined
-          ? { invitationRelay: endpoint.relay }
-          : {}),
-      };
-      return { connection, seeded: true };
-    }
-  }
-}
-
-/**
- * Read the split inbound/outbound directory pair off a file-sync connection,
- * regardless of which channel holds it (sftp keeps the pair under `server`,
- * filedrop at the top level). Empty for a shared (single-path) or webrtc
- * connection. Used to lift the mirror-swapped pair out of a
- * {@link connectionFromEndpoint} result so {@link applyEndpointSplitDirectories}
- * can graft it onto the URL-built connection without re-implementing the swap.
- */
-function splitDirectoriesOf(connection: ConnectionConfig): {
-  inboundPath?: string;
-  outboundPath?: string;
-} {
-  if (connection.channel === "sftp")
-    return {
-      inboundPath: connection.server.inboundPath,
-      outboundPath: connection.server.outboundPath,
-    };
-  if (connection.channel === "filedrop")
-    return {
-      inboundPath: connection.inboundPath,
-      outboundPath: connection.outboundPath,
-    };
-  return {};
-}
-
-/**
- * Whether a filedrop endpoint's `path`, `inbound_path` or `outbound_path` is a
- * folder name rather than an absolute path, by the filedrop connection
- * schema's own absolute-path rule. An offline filedrop invitation names its
- * folders this way.
- */
-export function isFiledropFolderName(folder: string): boolean {
-  return !safeParseConnectionConfig({ channel: "filedrop", path: folder })
-    .success;
-}
-
-/**
- * The inbound and outbound directories an acceptance takes from the
- * invitation's split endpoint, mirror-swapped to this party's side: inbound is
- * where the partner's files are read from, outbound where this party's files
- * are written.
- */
-export interface EndpointDirectories {
-  inboundPath: string;
-  outboundPath: string;
-}
-
-/**
- * The split directory pair on a connection {@link connectionFromEndpoint}
- * built, or undefined when it holds none (a shared path, or webrtc). The
- * offline accept names it on the consent display for the configuration it
- * writes.
- */
-export function endpointDirectoriesOf(
-  connection: ConnectionConfig,
-): EndpointDirectories | undefined {
-  const { inboundPath, outboundPath } = splitDirectoriesOf(connection);
-  return inboundPath !== undefined && outboundPath !== undefined
-    ? { inboundPath, outboundPath }
-    : undefined;
-}
-
-/**
- * Result of {@link applyEndpointSplitDirectories}: the connection the online
- * accept will use, and the directory pair an invitation endpoint's split form
- * supplied to it, so the caller can name both directories before consent.
- */
-export interface EndpointSplitMerge {
-  connection: RunnableConnectionConfig;
-  /** The pair placed on `connection`; absent when the endpoint supplied none. */
-  endpointDirectories?: EndpointDirectories;
-  /**
-   * The mirrored pair the endpoint names, where the URL's directory governs
-   * instead ({@link urlAdoptsEndpointPair}): the invitation's own text, so
-   * escape it before display.
-   */
-  endpointPairNotAdopted?: EndpointDirectories;
-}
-
-/** The SFTP port a connection naming none uses. */
-const DEFAULT_SFTP_PORT = 22;
-
-/**
- * Whether an sftp URL connection names the server an sftp endpoint names: the
- * same host in any letter case, and the same port with 22 standing for none.
- */
-function urlNamesEndpointServer(
-  connection: ConnectionConfig,
-  endpoint: ConnectionEndpoint,
-): boolean {
-  return (
-    connection.channel === "sftp" &&
-    endpoint.channel === "sftp" &&
-    connection.server.host.toLowerCase() === endpoint.host.toLowerCase() &&
-    (connection.server.port ?? DEFAULT_SFTP_PORT) ===
-      (endpoint.port ?? DEFAULT_SFTP_PORT)
-  );
-}
-
-/**
- * Whether `candidate` is `folder` or lies under it, compared by path text in
- * the form a run opens (backslashes folded), so a `\\host\share` text is the
- * network path the run reaches and not a name under the working directory.
- * Off Windows a `candidate` holding a `..` is not within it: the system follows
- * a link before a `..`, so the text does not say where such a path leads.
- */
-function isWithinFolder(folder: string, candidate: string): boolean {
-  const onDisk = normalizeFiledropPath(candidate);
-  if (!path.isAbsolute(onDisk)) return false;
-  if (process.platform !== "win32" && onDisk.split("/").includes(".."))
-    return false;
-  const relative = path.relative(
-    path.resolve(normalizeFiledropPath(folder)),
-    path.resolve(onDisk),
-  );
-  return (
-    relative === "" ||
-    (relative !== ".." &&
-      !relative.startsWith(`..${path.sep}`) &&
-      !path.isAbsolute(relative))
-  );
-}
-
-/**
- * Whether an online acceptance takes the endpoint's split pair in place of the
- * URL's directory: on an sftp URL naming the endpoint's own server, or on a
- * file URL where both swapped folders of a filedrop endpoint are absolute paths
- * inside the URL's folder. A pair of folder names, as `alcove invite` writes a
- * filedrop pair, names no path, so the URL's folder governs.
- */
-function urlAdoptsEndpointPair(
-  urlConnection: RunnableConnectionConfig,
-  endpoint: ConnectionEndpoint,
-  directories: EndpointDirectories,
-): boolean {
-  if (urlConnection.channel === "sftp")
-    return urlNamesEndpointServer(urlConnection, endpoint);
-  if (urlConnection.channel !== "filedrop" || endpoint.channel !== "filedrop")
-    return false;
-  const urlFolder = urlConnection.path;
-  return (
-    urlFolder !== undefined &&
-    [directories.inboundPath, directories.outboundPath].every(
-      (folder) =>
-        !isFiledropFolderName(folder) && isWithinFolder(urlFolder, folder),
-    )
-  );
-}
-
-/**
- * Seed an ONLINE acceptor's split inbound/outbound directories from the
- * invitation's connection endpoint -- the online counterpart to what the offline
- * accept path gets directly from {@link connectionFromEndpoint}.
- *
- * Merges the typed URL (channel, host, port, credentials) with the
- * credential-free endpoint's split-directory role mapping: when the endpoint
- * names a split pair the URL adopts ({@link urlAdoptsEndpointPair}), grafts
- * the mirror-swapped pair (via {@link connectionFromEndpoint}, the single swap
- * site) and the {@link RETAIN_MODE_OPTIONS} retain trio onto the URL-built
- * connection, replacing its single directory; host, port, credentials, and
- * channel stay the URL's. URL-derived `options` are preserved, with the retain
- * trio merged on top. Skipped when `--outbound-path` was passed (that explicit
- * override wins).
- *
- * A no-op (no `endpointDirectories`) with no endpoint, a webrtc
- * endpoint, or a single shared `path` rather than a split pair, and, marked
- * `endpointPairNotAdopted`, with a split pair the URL does not adopt or that
- * `keepUrlFolder` (`--keep-url-folder`) declines.
- *
- * @internal exported for testing
- */
-export function applyEndpointSplitDirectories(
-  urlConnection: RunnableConnectionConfig,
-  endpoint: ConnectionEndpoint | undefined,
-  keepUrlFolder = false,
-): EndpointSplitMerge {
-  // The undefined half is spelled out rather than left to the predicate (which
-  // answers false for it too) so the endpoint stays narrowed for the delegation
-  // below; the shape test itself is the predicate's alone.
-  if (endpoint === undefined || !endpointRequiresRetainedFiles(endpoint))
-    return { connection: urlConnection };
-
-  // connectionFromEndpoint performs the one mirror swap; take only its swapped
-  // directory pair (the inviter's host/placeholder credentials it also seeds are
-  // not used online -- those come from the acceptor's own URL).
-  const directories = endpointDirectoriesOf(
-    connectionFromEndpoint(endpoint).connection,
-  );
-  if (directories === undefined)
-    // Unreachable for a decoded endpoint: the schema rejects a half pair, but
-    // both halves are optional in the type, so guard a caller that bypasses
-    // decode (onlineBootstrap.test.ts, "applyEndpointSplitDirectories: throws
-    // on an endpoint naming only one directory").
-    throw new InternalConsistencyError(
-      "split endpoint names only one of inbound_path and outbound_path",
-    );
-  if (
-    keepUrlFolder ||
-    !urlAdoptsEndpointPair(urlConnection, endpoint, directories)
-  )
-    return { connection: urlConnection, endpointPairNotAdopted: directories };
-  const { inboundPath, outboundPath } = directories;
-
-  const result = structuredClone(urlConnection);
-  // Retain mode (with the lockless rendezvous + timestamped names it implies) is
-  // mandatory for a split directory; merge it over any URL-derived options rather
-  // than replacing them, so a --connection-timeout etc. set on the URL survives.
-  const options: FileSyncOptions = {
-    ...result.options,
-    ...RETAIN_MODE_OPTIONS,
-  };
-  // Place the swapped pair per the URL's channel. Explicit per-channel branches
-  // (matching diffConnectionAgainstTarget) rather than a bare else, so a future
-  // RunnableConnectionConfig channel falls through to fail the schema validation
-  // below instead of silently writing filedrop-shaped fields onto it.
-  if (result.channel === "sftp") {
-    delete result.server.path;
-    result.server.inboundPath = inboundPath;
-    result.server.outboundPath = outboundPath;
-  } else if (result.channel === "filedrop") {
-    delete result.path;
-    result.inboundPath = inboundPath;
-    result.outboundPath = outboundPath;
-  }
-  result.options = options;
-
-  // The grafted split form has invariants the plain shared connection does
-  // not (a filedrop pair must be absolute; the pair is set together and differs).
-  // Validate once -- mirroring applyConnectionOverrides' --outbound-path assembly
-  // -- so a degenerate endpoint fails here, before any network activity, with the
-  // schema's own messages rather than as an opaque connect error later.
-  const validation = safeParseConnectionConfig(result);
-  if (!validation.success)
-    throw new UsageError(
-      validation.error.issues.map((i) => i.message).join("; "),
-    );
-
-  return { connection: result, endpointDirectories: directories };
-}
-
-/**
- * `connection` with the invitation endpoint's SFTP relay as `sftp_relay`,
- * where both are sftp and name the same server: the relay reaches only the
- * server the inviter named, so a URL naming another server keeps none. The
- * CLI does not dial it; a browser importing the kept file pre-fills it.
- *
- * @internal exported for testing
- */
-export function withEndpointSftpRelay<T extends ConnectionConfig>(
-  connection: T,
-  endpoint: ConnectionEndpoint | undefined,
-): T {
-  if (
-    endpoint?.channel !== "sftp" ||
-    endpoint.relayUrl === undefined ||
-    !urlNamesEndpointServer(connection, endpoint)
-  )
-    return connection;
-  return { ...connection, sftpRelay: endpoint.relayUrl };
-}
-
-/**
- * The arguments that name an online acceptor's own folders for a split
- * filedrop invitation, typed in place of the URL: the folder it reads from as
- * the URL, the folder it writes to as `--outbound-path`, and the retain mode a
- * split pair requires.
- */
-export function ownSplitFolderArguments(
-  readFrom: string,
-  writeTo: string,
-): string {
-  return `--outbound-path=${writeTo} --retain-files file://${readFrom}`;
-}
-
-/** {@link ownSplitFolderArguments} with a placeholder for each folder. */
-export const OWN_SPLIT_FOLDER_ARGUMENTS_TEMPLATE = ownSplitFolderArguments(
-  "<YOUR PATH TO THE FOLDER YOU READ FROM>",
-  "<YOUR PATH TO THE FOLDER YOU WRITE TO>",
-);
-
-/**
- * Whether `folderPath` is written as a network path: two leading separators
- * of either kind, which Windows opens as a UNC path on the host it names.
- * Decided by the text alone, the same on every platform.
- *
- * @internal exported for testing
- */
-export function isNetworkFolderPath(folderPath: string): boolean {
-  return /^[/\\]{2}/.test(folderPath);
-}
-
-/**
- * The refusal for a filedrop folder pair taken from the invitation when either
- * folder is not on this computer, checked before the terms are shown: the pair
- * is the inviter's own paths, which name this computer's folders only where
- * both parties mount the share at the same place. Undefined when neither
- * folder is refused. Each folder goes through the run's own check
- * ({@link checkFiledropDirectory}) under the run's deadline, `deadlineMs`, and
- * the refusal takes its exit code from what that check reports: 66
- * ({@link InputNotFoundError}) for nothing at the path, 64
- * ({@link UsageError}) for something other than a folder. A check that
- * outlasts the deadline, or fails otherwise, is left to the run.
- *
- * A folder written as a network path ({@link isNetworkFolderPath}) is not
- * opened: opening it would contact a host the partner chose before the
- * operator has agreed to anything. The run checks it after consent.
- *
- * `runs` is whether the acceptance goes on to run the exchange. An acceptance
- * that does not run is shown the refusal as a warning, so its steps name what
- * to do before `alcove exchange` rather than asking to run the accept again,
- * which the key file it writes would refuse.
- */
-export async function endpointFoldersRefusal(
-  directories: EndpointDirectories,
-  deadlineMs: number,
-  runs = true,
-): Promise<InputNotFoundError | UsageError | undefined> {
-  const { inboundPath, outboundPath } = directories;
-  // Both checks at once, so a stalled mount holds the acceptance for one
-  // deadline rather than one per folder.
-  const checked = await Promise.all(
-    [inboundPath, outboundPath].map(
-      async (
-        folderPath,
-      ): Promise<Array<{ folderPath: string; code: FolderMissingCode }>> => {
-        if (isNetworkFolderPath(folderPath)) return [];
-        try {
-          await withTimeout(
-            checkFiledropDirectory(folderPath),
-            deadlineMs,
-            `timed out checking ${folderPath} after ${deadlineMs} ms`,
-          );
-          return [];
-        } catch (err) {
-          const cause = failureCauseOf(err);
-          return cause?.kind === "folder-missing"
-            ? [{ folderPath, code: cause.code }]
-            : [];
-        }
-      },
-    ),
-  );
-  const problems = checked.flat();
-  if (problems.length === 0) return undefined;
-  // Both paths come from the partner's invitation, composed raw for the
-  // display sink to escape.
-  const stated = problems
-    .map(({ folderPath, code }) =>
-      code === "ENOENT"
-        ? `"${folderPath}" does not exist`
-        : `"${folderPath}" does not name a folder`,
-    )
-    .join(" and ");
-  const allAbsent = problems.every(({ code }) => code === "ENOENT");
-  const steps = runs
-    ? `Run again with your own folders: ${OWN_SPLIT_FOLDER_ARGUMENTS_TEMPLATE}` +
-      (allAbsent
-        ? `, or mount the shared ${problems.length === 1 ? "folder at that path" : "folders at those paths"} and run again.`
-        : ".")
-    : "Before running 'alcove exchange', " +
-      (allAbsent
-        ? `mount the shared ${problems.length === 1 ? "folder at that path" : "folders at those paths"}, or edit`
-        : "edit") +
-      " the configuration's connection block to name your own folders.";
-  const message =
-    `this invitation names "${inboundPath}" as the folder you read from and ` +
-    `"${outboundPath}" as the folder you write to, and on this computer ` +
-    `${stated}. ${steps}`;
-  return allAbsent ? new InputNotFoundError(message) : new UsageError(message);
-}
-
-// --- connection -> endpoint (producer) --------------------------------------
-
-/**
- * The credential-free connection-endpoint producer lives in @alcove/core, next
- * to the endpoint schemas; re-exported here so the CLI's invitation call sites
- * keep importing it from this module. Its EndpointSourceConnectionConfig
- * parameter is structurally the CLI's ProtocolConnectionConfig less filedrop,
- * whose invitation names its folders (filedropInvitationEndpoint in
- * commands/invite.ts), so the invite-side callers pass an sftp or webrtc
- * connection unchanged.
- */
-export { endpointFromConnection } from "@alcove/core/config/endpointProducer";
-
-// --- shared secret --------------------------------------------------------------
-
-/**
- * Secret generation lives in @alcove/core (one definition shared with the web
- * inviter, per the CONTRIBUTING rule against re-implementing crypto helpers);
- * re-exported here so the CLI's invitation call sites keep importing it from this
- * module.
- */
-export { generateSharedSecret } from "@alcove/connection-settings/connection";
-
-// --- Input data --------------------------------------------------------------
-
-/**
- * Load and parse a CSV input into raw rows and column names -- the one loader
- * every command that reads an exchange INPUT goes through (`invite`, `accept`,
- * `exchange`, `zero-setup`), so the data-level gate below cannot be forgotten at a
- * call site. `input` is a file path or `-` for stdin; the caller gates stdin via
- * `allowStdin` because the commands sharing this loader differ on it -- `invite`,
- * `exchange`, and `zero-setup` support `-`, and `accept` rejects it unless
- * `--consent-to-terms` skips the confirmation prompt that otherwise owns stdin.
- * Defaults to stdin disabled so the shared loader never enables it
- * unconditionally. `csvDelimiter` is the field-delimiter choice the party made
- * for this run, from its `--csv-delimiter` or its configuration; omitted, the
- * read takes a comma.
- * `runsExchange` says the command goes on to run an exchange over these rows,
- * which the memory check of the input weighs: an input that cannot fit this
- * process's heap is refused, and one that may not is read with a warning
- * (`checkInputRecords`), for a file before its rows are held and for stdin or
- * a pipe after the read.
- *
- * A row-level parse fault rejects inside `loadCSVFile` (a `CsvRowParseError`,
- * which is a `UsageError` -> exit 64). A dataset with no data rows is refused
- * here, before any exchange work, since it is not a parse failure and every
- * stage downstream would otherwise accept it as a real, if empty, run (see the
- * thrown message below); the refusal is unconditional rather than a warning.
- *
- * `receipt verify` does NOT come through here: its result CSV is legitimately
- * empty for a zero-match exchange.
- *
- * A header that lost a control character at the parse
- * (`CSVParseMeta.sanitizedColumnPositions`, `packages/csv/src/file.ts`) is reported
- * here as a warning rather than a refusal, so the CLI operator is told what the
- * web intake seats tell theirs. The line names the 1-based column positions and
- * never the header itself: printing the name would put the removed characters
- * back into the diagnostic.
- * Those positions are returned as `sanitizedColumnPositions` too: the empty-name
- * refusal downstream (`inferMetadata`) states the removal as the cause of a name
- * the removal emptied only when the caller hands it this list.
- */
-export async function loadInputRows(
-  input: string,
-  {
-    allowStdin = false,
-    csvDelimiter,
-    runsExchange = false,
-  }: {
-    allowStdin?: boolean;
-    csvDelimiter?: string;
-    runsExchange?: boolean;
-  } = {},
-): Promise<{
-  rawRows: Array<CSVRow>;
-  columns: string[];
-  sanitizedColumnPositions: Array<number>;
-}> {
-  const checked = await checkInputFiles([input], {
-    runsExchange,
-    csvDelimiter,
-  });
-  const csvResult = await loadCSVFile(
-    openInputSource(input, { allowStdin }),
-    undefined,
-    csvDelimiter,
-  );
-  if (csvResult.data.length === 0)
-    throw new UsageError(
-      `${describeInputSource(input)} has no data rows. An exchange over an ` +
-        "empty dataset writes an empty result indistinguishable from a real " +
-        "non-match, so it is refused here; check the export that produced the " +
-        "file.",
-    );
-  if (!checked) checkInputRecords(csvResult.data.length, { runsExchange });
-  warnSanitizedColumns(csvResult.meta.sanitizedColumnPositions);
-  return {
-    rawRows: csvResult.data,
-    columns: csvResult.meta.fields ?? [],
-    sanitizedColumnPositions: csvResult.meta.sanitizedColumnPositions,
-  };
-}
-
-/**
- * Tell the operator which column positions lost a control character at the
- * parse, or say nothing when none did. Shared by every CLI read of an operator
- * CSV -- the loader below and `init`'s bounded inference read -- so no seat
- * authors a config or runs an exchange on a changed name silently. The logger is
- * built at warn time rather than held at module scope so it binds the level and
- * sink the command handler installed.
- *
- * The line states the collision case rather than claiming the name kept is the
- * rest of the header: where the removal leaves two columns sharing one name, the
- * parser numbers the later one (`name`, `name_1`), which is neither position's
- * header and can be the untouched column's.
- *
- * What it says about disclosure is bounded by what this read reaches: the names
- * it derives from the header, which are the matching name and the sent name
- * where the exchange takes that from the header. A name declared outside the
- * header -- a linkage field, an explicit metadata block -- is not read from the
- * header at all, and the name shape is what refuses it: a document declaring
- * such a name fails to parse, naming the field. A standardization `input` or
- * `output` is outside that shape, so the line names it as the one declared name
- * no refusal reaches. It names no remedy: this read serves every CLI path,
- * including an accept whose declared names are the partner's invitation and a
- * zero-setup run with no configuration at all, so no one document is the
- * operator's to edit.
- */
-export function warnSanitizedColumns(positions: ReadonlyArray<number>): void {
-  if (positions.length === 0) return;
-  const plural = positions.length > 1;
-  getLogger("input").info(
-    `column${plural ? "s" : ""} ${positions.join(", ")} of your CSV input ` +
-      `had ${plural ? "names that held" : "a name that held"} invisible ` +
-      `control characters, a class that includes the text-direction ones. ` +
-      `The characters are ` +
-      `gone from every name ` +
-      `this read takes from the header: the ` +
-      `name${plural ? "s" : ""} matched on, and the ` +
-      `name${plural ? "s" : ""} sent to your partner where the exchange ` +
-      `takes ${plural ? "them" : "it"} from the header. This read does not ` +
-      `change a name declared outside the header: a linkage terms name or a ` +
-      `metadata column name that holds these characters is refused when the ` +
-      `document is read, and a standardization input or output name is not ` +
-      `held to that rule. ` +
-      `Where that left two columns with the same name, the later one was ` +
-      `numbered to keep the two apart. Check that ` +
-      `${plural ? "those columns" : "the column"} still ` +
-      `${plural ? "read" : "reads"} the way your file names ` +
-      `${plural ? "them" : "it"}; if not, edit the header row and run again.`,
-  );
-}
-
-/** Name an input in a refusal message: a path as given, or stdin as what it is. */
-export function describeInputSource(input: string): string {
-  return input === "-" ? "the CSV read from stdin" : `the CSV input ${input}`;
-}
-
-// --- Linkage strategy selection ----------------------------------------------
-
-/**
- * Apply the operator-selected linkage strategy onto CLI-authored default terms.
- * A no-op when `strategy` is undefined (the operator did not pass
- * `--linkage-strategy`, so the schema default the factory already set --
- * `cascade` -- stands) or when it already equals the terms' current value;
- * since CLI-authored default terms have `cascade`, in practice only an explicit
- * `single-pass` selection changes anything. Returns a fresh object so the
- * caller's input is not mutated. Shared by the two CLI commands that author fresh
- * terms (`invite` via {@link buildDataSpec}, `zero-setup` over its prepared
- * terms) so the selection is applied one way.
- */
-export function withLinkageStrategy(
-  terms: LinkageTerms,
-  strategy: LinkageStrategy | undefined,
-): LinkageTerms {
-  if (strategy === undefined || strategy === terms.linkageStrategy)
-    return terms;
-  return { ...terms, linkageStrategy: strategy };
-}
-
-/**
- * Apply this party's own `deduplicate` selection onto CLI-authored default
- * terms. A no-op when the value already equals the terms' current one; since
- * CLI-authored default terms declare `false`, in practice only an explicit
- * `--deduplicate` changes anything. Returns a fresh object so the caller's
- * input is not mutated.
- *
- * Kept beside {@link withLinkageStrategy} because the two are applied together
- * over the same terms: the pair decides whether the run has a deduplicating
- * cardinality to match at all (`assertDeduplicateImplemented`), and a caller
- * applying one without the other would assert over half a selection.
- */
-export function withDeduplicate(
-  terms: LinkageTerms,
-  deduplicate: boolean,
-): LinkageTerms {
-  if (deduplicate === terms.deduplicate) return terms;
-  return { ...terms, deduplicate };
-}
-
-/**
- * Parse the optional `--linkage-strategy` flag to a validated
- * {@link LinkageStrategy}, or `undefined` when the operator did not select one
- * (the caller then leaves the authored terms at their `cascade` default). A
- * repeated flag is rejected by {@link singleValue} before its array value could
- * reach the enum check, and an unrecognized value is a clean {@link UsageError}
- * (exit 64), the same shape the CLI rejects other bad enum flags with (e.g.
- * `--log-level`). The rejected value is echoed verbatim like that path -- it is
- * the operator's own argument, not partner-controlled.
- */
-export function parseLinkageStrategyFlag(
-  argv: Arguments,
-): LinkageStrategy | undefined {
-  const raw = singleValue(argv, "linkage-strategy") as string | undefined;
-  if (raw === undefined) return undefined;
-  const parsed = LinkageStrategySchema.safeParse(raw);
-  if (!parsed.success)
-    throw new UsageError(
-      `unrecognized linkage-strategy: ${raw}; expected cascade or single-pass`,
-    );
-  return parsed.data;
-}
-
-/** The input rows {@link buildDataSpec} infers a spec from. */
-interface BuildDataSpecRows {
-  rawRows: Array<CSVRow>;
-  columns: string[];
-  /** The 1-based positions this read removed control characters from
-   * ({@link loadInputRows}'s own field), so the empty-name refusal below names
-   * the removal. Required: an omitted list states the trailing-comma cause. */
-  sanitizedColumnPositions: Array<number>;
-}
-
-/** The arguments of {@link buildDataSpec}. */
-interface BuildDataSpecArgs {
-  terms?: LinkageTerms;
-  identity: string;
-  rows?: BuildDataSpecRows;
-  dateInputFormat?: string;
-  linkageStrategy?: LinkageStrategy;
-  ruleSet?: BuiltInLinkageRuleSet;
-  listColumns?: ReadonlyArray<string>;
-}
-
-/** A {@link ResolvedDataSpec} inferred from input rows. */
-export type InferredDataSpec = ResolvedDataSpec & {
-  metadata: Metadata;
-  standardization: Standardization;
-};
-
-/**
- * Resolve the exchange-data portion of a config.
- *
- * - With input rows: infer metadata, then either infer linkage terms (invite,
- *   `terms` undefined) or use the supplied terms (accept), and derive the default
- *   standardization over both; the spec includes all three. A linkage field the
- *   input columns cannot bind simply gets no transformation, and naming those
- *   fields to the operator belongs to the satisfiability pre-flight
- *   (`checkLinkageSatisfiability`), which runs before this.
- * - Without input rows (accept with no input file): `terms` is required and the
- *   spec is just those terms.
- *
- * `linkageStrategy`, when given, is applied ONLY to terms this function authors
- * from the defaults (the invite infer-from-input and online paths, where `terms`
- * is absent); it is the operator's `--linkage-strategy` selection. When `terms`
- * is supplied (accept derives them from the invitation, which already has the
- * agreed strategy), the selection is not applied -- the partner's choice stands.
- * Absent (or `cascade`) leaves the default strategy untouched.
- *
- * `ruleSet`, when given, is the built-in rule set the terms this function
- * authors are drawn from; it is the default set otherwise, and it is ignored
- * where `terms` are supplied, which were drawn from whatever their author drew
- * them from.
- *
- * `dateInputFormat`, when given, is the DOB date-input format the caller already
- * inferred (via `inferDateInputFormatFromSource`, from a bounded sample) and
- * short-circuits this function's own inference from `rawRows`. `init` uses it
- * because its bounded read has no full row set to scan; the invite/accept paths
- * omit it and this function infers the format from their full `rawRows`.
- *
- * `listColumns`, when given, names input columns the metadata lists, not sent,
- * where inference leaves them out ({@link metadataListingColumns}). Every name
- * must be a column of `rows`; the caller refuses one that is not.
- *
- * Given `rows`, the spec always states its metadata and standardization, and
- * the return type says so.
- */
-export function buildDataSpec(
-  args: BuildDataSpecArgs & { rows: BuildDataSpecRows },
-): InferredDataSpec;
-export function buildDataSpec(args: BuildDataSpecArgs): ResolvedDataSpec;
-export function buildDataSpec(args: BuildDataSpecArgs): ResolvedDataSpec {
-  const { terms, identity, rows, linkageStrategy } = args;
-  const ruleSet = args.ruleSet ?? DEFAULT_LINKAGE_RULE_SET;
-
-  if (rows === undefined) {
-    if (terms === undefined)
-      // Unreachable through the CLI (offline invite always has input, accept
-      // always has terms); guards a direct caller against an empty spec
-      // (onlineBootstrap.test.ts, "buildDataSpec: neither terms nor input rows
-      // is refused rather than yielding an empty spec").
-      throw new InternalConsistencyError(
-        "buildDataSpec requires either terms or input rows",
-      );
-    return { linkageTerms: terms };
-  }
-
-  const metadata =
-    args.listColumns === undefined
-      ? inferMetadata(rows.columns, rows.sanitizedColumnPositions)
-      : metadataListingColumns(
-          inferMetadataForEveryColumn(
-            rows.columns,
-            rows.sanitizedColumnPositions,
-          ),
-          args.listColumns,
-        );
-  const linkageTerms =
-    terms ??
-    withLinkageStrategy(
-      linkageTermsFromRuleSet(ruleSet, identity, metadata),
-      linkageStrategy,
-    );
-
-  const dobCol = linkageDateOfBirthColumn(metadata);
-  const dateInputFormat =
-    args.dateInputFormat ??
-    (dobCol !== undefined
-      ? inferDateFormat(columnValues(rows.rawRows, dobCol.name))
-      : undefined);
-
-  const standardization = getDefaultStandardization(metadata, linkageTerms, {
-    dateInputFormat,
-  });
-  return { linkageTerms, metadata, standardization } satisfies InferredDataSpec;
-}
-
-/**
- * The metadata {@link inferMetadata} gives, with an entry for each column
- * named in `listColumns` that inference leaves out: its inferred type,
- * `role: payload` and `is_payload: false`, so it is listed and not sent, and
- * setting `is_payload: true` sends it. `everyColumn` is
- * {@link inferMetadataForEveryColumn} over the same header. Every other column
- * is exactly as inference has it, so the columns sent are inference's. A name
- * `everyColumn` does not hold adds nothing.
- *
- * @internal exported for testing
- */
-export function metadataListingColumns(
-  everyColumn: Metadata,
-  listColumns: ReadonlyArray<string>,
-): Metadata {
-  const listed = new Set(listColumns);
-  return everyColumn.flatMap((column): Metadata => {
-    if (column.role !== "ignored") return [column];
-    return listed.has(column.name)
-      ? [{ ...column, role: "payload", isPayload: false }]
-      : [];
-  });
-}
-
-/** Build a {@link PreparedExchange} for an online run from a resolved spec. */
-export function prepareForOnlineExchange(
-  dataSpec: ResolvedDataSpec,
-  identity: string,
-  rows: { rawRows: Array<CSVRow>; columns: string[] },
-): PreparedExchange {
-  return prepareForExchange(
-    dataSpec as ExchangeDataSpec,
-    identity,
-    rows.rawRows,
-    rows.columns,
-  );
-}
-
-// --- Online exchange ---------------------------------------------------------
 
 /** What {@link runOnlineBootstrap} resolves with. */
 export interface OnlineBootstrapResult {
@@ -1151,7 +100,7 @@ function partnerEndedAfterConfigurationNote(params: {
   );
 }
 
-/** How the recovery notes name where the run saved its rotated key. */
+/** How a message names where the run saved its rotated key. */
 interface RotatedKeyWords {
   /** The store's location, rendered for display. */
   location: string;
@@ -1170,61 +119,8 @@ function rotatedKeyWords(keyStore: KeyStore): RotatedKeyWords {
     : { location, place: `in ${location}`, kept: "are saved" };
 }
 
-/**
- * Run the connect -> key exchange -> exchange path shared by online invite
- * and online accept, persisting the config once the terms exchange and the
- * checks after it have passed. `runProtocol` opens the connection, completes
- * the handshake with `sharedSecret`/`expires`, writes the rotated token, which
- * expires only under `tokenMaxAgeDays`, to `keyPath` inside the terms exchange,
- * then -- via the `onlineSetup.writeConfig` step passed below -- writes the
- * config, and finally runs the exchange.
- *
- * Persisting from that step (not after `runProtocol` returns) means a run whose
- * data exchange fails after it still leaves both the rotated key and the
- * config on disk, recoverable without re-inviting; a run that ends before it
- * -- a failed handshake, or terms either party refused at the terms exchange
- * or a check after it -- never reaches it, so it leaves no config.
- * A config-write failure is non-fatal -- the exchange still runs -- and is
- * returned as `configWriteError` rather than claiming the config was saved.
- *
- * Every persistence this path can lose without losing the exchange -- that
- * config write and the reuse path's consent-record refreshes -- reports through
- * {@link reportPersistenceLoss}: the human log states the cause, the
- * machine-interface stream sends a `warning`, and the process exits
- * `PERSISTENCE_LOSS_EXIT_CODE` rather than a clean 0 an unattended
- * supervisor would read as a fully provisioned setup.
- *
- * When the exchange itself fails after the config was already written, this
- * function logs that the config and key are on disk -- so the user retries with
- * `alcove exchange` rather than re-inviting -- and then rejects with the
- * exchange error (the handler's error path reports the error itself). A run
- * the partner's abort ended gets a note naming both steps, starting over and
- * retrying, since the partner may hold no configuration. The note is logged
- * only when the config write actually succeeded, so a write failure followed
- * by an exchange failure never claims a config that is not there.
- * A run that saved the rotated key and stopped before the configuration step
- * gets the step for what it left from `runProtocol`, which takes this run's
- * configuration as `onlineSetup`. A run a signal cut short resolves with
- * `outcome: "interrupted"` after the same note, and the caller writes no
- * completion summary for it.
- *
- * The persisted config holds the plain `connection` (no `authentication`);
- * `saveConfig` strips any shared-secret material regardless. A budget that
- * bounds this run alone (`runOnlyPeerTimeoutSeconds`) is applied to the live
- * connection below and to nothing else, so it reaches neither write.
- *
- * With `reuseExistingConfig`, the config write is skipped: the accept path has
- * already reconciled a pre-existing config against the invitation and the URL,
- * so its connection, linkage, and operator content stand (the rotated key is
- * still saved by `runProtocol`). The acceptance's own machine-managed consent
- * record -- the partner's declared deduplicate -- is the exception, refreshed
- * surgically in place. Otherwise
- * the hook re-gates the config path immediately before writing, matching the
- * offline path's `provisionConfigAndKey` re-gate, and reports a conflict as a
- * non-fatal `configWriteError` rather than aborting the already-completed
- * exchange.
- */
-export async function runOnlineBootstrap(params: {
+/** What {@link runOnlineBootstrap} takes. */
+interface OnlineBootstrapParams {
   connection: ProtocolConnectionConfig;
   dataSpec: ResolvedDataSpec;
   prepared: PreparedExchange;
@@ -1276,10 +172,7 @@ export async function runOnlineBootstrap(params: {
    * invite/accept paths, which never reach runProtocol.
    */
   eventStream?: boolean | EventStreamEmitter;
-  /**
-   * Keep a pre-existing, already-reconciled config: skip the config write, and
-   * refresh only the acceptance's machine-managed consent records in place.
-   */
+  /** Keep the config at `configPath`, which the caller has reconciled. */
   reuseExistingConfig?: boolean;
   /**
    * The online ACCEPTOR's terms-side commitment for THIS acceptance: the
@@ -1288,9 +181,7 @@ export async function runOnlineBootstrap(params: {
    * `expectedPartnerDeduplicate` so a later recurring `alcove exchange` refuses a
    * partner presenting any other value at the terms exchange
    * (assertPresentedDeduplicateMatchesInvitation) -- the online sibling of the
-   * offline-accept persistence. Known before the exchange, so it rides the
-   * acceptance hook's first write on a fresh config and a surgical in-place
-   * refresh of the kept config on the reuse path.
+   * offline-accept persistence.
    *
    * `undefined` is a caller with no declaration to bind -- the online INVITER,
    * which accepted nothing -- and persists no field, leaving whatever the config
@@ -1350,7 +241,180 @@ export async function runOnlineBootstrap(params: {
   writePlainLine: (line: string) => void;
   /** See {@link RunProtocolOptions.onSignalingRegistered}. */
   onSignalingRegistered?: () => void;
-}): Promise<OnlineBootstrapResult> {
+}
+
+/** What an online run has put on disk so far. */
+interface OnlineSetupState {
+  /** Set once {@link writeConfig} has written a fresh config. */
+  configWritten: boolean;
+  /**
+   * Set when {@link writeConfig} is reached, which `runProtocol` calls only
+   * after the terms exchange has saved the rotated key. A run keeping its
+   * config never sets `configWritten`, so this is what tells one that saved
+   * its key from one that ended earlier and cannot retry with it.
+   */
+  keyPersisted: boolean;
+}
+
+/**
+ * Tell the operator how to go on from a run that stopped with both a config
+ * and the rotated key on disk; log nothing for any other run.
+ */
+function logRecoveryNoteIfOnDisk(
+  params: OnlineBootstrapParams,
+  keyStore: KeyStore,
+  state: OnlineSetupState,
+  err?: unknown,
+): void {
+  if (!(
+    state.configWritten ||
+    (params.reuseExistingConfig && state.keyPersisted)
+  ))
+    return;
+  const config = redactAndRenderOperatorSuppliedText(
+    operatorSuppliedText(params.configPath),
+  );
+  const key = rotatedKeyWords(keyStore);
+  getLogger(params.loggerName).error(
+    firstLinkBehindTransportWraps(err) instanceof PeerAbortError
+      ? partnerEndedAfterConfigurationNote({
+          config,
+          key,
+          accepting: params.expectedPartnerDeduplicate !== undefined,
+        })
+      : `the configuration at ${config} and the rotated key ${key.place} ` +
+          `${key.kept}; retry with 'alcove exchange' to recover without ` +
+          `re-inviting.`,
+  );
+}
+
+/**
+ * The `onlineSetup.writeConfig` step `runProtocol` calls; what it writes and
+ * when is stated on {@link runOnlineBootstrap}.
+ */
+function writeConfig(
+  params: OnlineBootstrapParams,
+  eventStream: EventStreamEmitter | undefined,
+  state: OnlineSetupState,
+): void {
+  state.keyPersisted = true;
+  if (params.reuseExistingConfig) {
+    // A prior acceptance's value left here would falsely abort the next
+    // recurring exchange.
+    if (params.expectedPartnerDeduplicate !== undefined)
+      writeAcceptanceRecordReportingLoss(
+        params.configPath,
+        params.expectedPartnerDeduplicate,
+        {
+          log: {
+            warn: (message: string) =>
+              getLogger(params.loggerName).warn(message),
+          },
+          eventStream,
+        },
+      );
+    // The config is not checked again here: one deleted during the handshake
+    // cannot be prevented once the rotated key is saved. That window is
+    // immaterial with a single user on the machine.
+    return;
+  }
+  const configAppearedLate = (): UsageError => {
+    const message = messageWithOperatorText`refusing to overwrite ${operatorSuppliedText(
+      params.configPath,
+    )}: a file appeared there after the initial conflict check. The rotated key was saved. ${configAppearedLateStep(
+      params.configPath,
+    )}`;
+    return markConfigAppearedLate(
+      keepOperatorSuppliedText(new UsageError(message.text), message),
+    );
+  };
+  if (detectFileConflicts([params.configPath]).length > 0)
+    throw configAppearedLate();
+  const firstConfig: ExchangeSpec = {
+    connection: params.connection,
+    ...params.dataSpec,
+    ...(params.expectedPartnerDeduplicate !== undefined
+      ? {
+          expectedPartnerDeduplicate: params.expectedPartnerDeduplicate,
+        }
+      : {}),
+    ...(params.inviterSigningFingerprint !== undefined
+      ? {
+          signing: acceptedSigningBlock(
+            params.inviterSigningFingerprint,
+            params.acceptorSigning,
+          ),
+        }
+      : {}),
+  };
+  try {
+    // Synchronous, so `configWritten` below is set only after the write.
+    saveConfig(params.configPath, firstConfig, {
+      exclusive: true,
+      log: getLogger(params.loggerName),
+    }) satisfies void;
+  } catch (err) {
+    if (err instanceof FileExistsError) throw configAppearedLate();
+    throw err;
+  }
+  state.configWritten = true;
+  if (params.inviterSigningFingerprint !== undefined) {
+    const notice = acceptedPinNotice(
+      "set",
+      params.inviterSigningFingerprint,
+      params.configPath,
+    );
+    if (notice !== undefined) getLogger(params.loggerName).info(notice);
+  }
+}
+
+/**
+ * Run the connect -> key exchange -> exchange path shared by online invite
+ * and online accept. `runProtocol` opens the connection, completes the
+ * handshake with `sharedSecret`/`expires`, saves the rotated token, which
+ * expires only under `tokenMaxAgeDays`, in the key store inside the terms
+ * exchange, then calls {@link writeConfig}, and finally runs the exchange.
+ *
+ * What the run persists:
+ *
+ * - A new config is created once, after this side's terms exchange and the
+ *   checks after it have passed and before any linkage key or payload row
+ *   moves. A data exchange that fails later leaves both the rotated key and
+ *   the config, recoverable without re-inviting; a run that ends earlier -- a
+ *   failed handshake, or terms either party refused -- leaves no config.
+ * - It holds `connection` as given: an `@path` credential reference, never
+ *   the secret it names, and no `authentication`, which `saveConfig` strips
+ *   regardless.
+ * - A failed config write does not by itself stop the exchange and is
+ *   returned as `configWriteError`. A file that appeared at `configPath` since
+ *   the command's own conflict check is such a failure, and is not overwritten.
+ * - With `reuseExistingConfig`, the config is kept as the accept path
+ *   reconciled it with the invitation and the URL, and is not rewritten whole.
+ *   The acceptance's record of the partner's declared deduplicate is edited
+ *   into it, and a lost write of that record also leaves the exchange running.
+ * - Each of those two losses reports through {@link reportPersistenceLoss}:
+ *   the human log states the cause, the machine-interface stream sends a
+ *   `warning`, and the process exits `PERSISTENCE_LOSS_EXIT_CODE` rather than
+ *   a clean 0 an unattended supervisor would take for a complete setup.
+ * - Other in-place edits stop the run when they fail: a first-use host-key pin
+ *   in a kept config, and, in a kept or new one, a filled
+ *   `linkage_terms.payload.receive` list and a signing run's first-contact
+ *   partner certificate pin. The `payload.receive` fill also stops the run
+ *   where the config write failed.
+ *
+ * A run that fails with both a config, written or kept, and the rotated key on
+ * disk logs how to go on: retry with `alcove exchange`, or, where the
+ * partner's abort ended it, retry or start over, since the partner may hold no
+ * configuration. It then rejects with the exchange error, which the handler
+ * reports. A run a signal cut short logs the same note and resolves with
+ * `outcome: "interrupted"`; the caller writes no completion summary for it. A
+ * run that stopped between saving the key and the config step gets its next
+ * step from `runProtocol`, which takes this run's configuration as
+ * `onlineSetup`.
+ */
+export async function runOnlineBootstrap(
+  params: OnlineBootstrapParams,
+): Promise<OnlineBootstrapResult> {
   // `connection` is already narrowed to the channels runProtocol supports
   // (ProtocolConnectionConfig); authentication is passed to runProtocol on its
   // own parameter rather than embedded in the connection config.
@@ -1366,32 +430,25 @@ export async function runOnlineBootstrap(params: {
     invitationVerifier: await deriveHistoryVerifier(params.sharedSecret),
   };
 
-  // Read the files any `@path` credential ref names, holding the values aside
-  // rather than applying them: params.connection must keep the reference so the
-  // saveConfig in the hook below persists it and not the secret. A missing,
-  // unreadable, or empty referenced file is a UsageError (exit 64) decided from
-  // this party's own filesystem, so it is checked here rather than after the
-  // host-key step below, whose first-use probe opens a real transport to the
-  // server.
+  // Read ahead of the host-key step, whose first-use probe opens a real
+  // transport: a missing, unreadable, or empty `@path` file is a UsageError
+  // (exit 64) decided from this party's own filesystem. The values are held
+  // aside, not applied to params.connection, which is what is persisted.
   const credentials =
     params.credentials ?? readConnectionCredentials(params.connection);
   const provision = startModeProvisionAsRead(
     params.connection,
     params.provision,
   );
-  // Hold the machine-interface stream here rather than leaving it to
-  // runProtocol: this bootstrap's own persistence losses (both hooks below)
-  // must ride the same fd-3 channel as the run's terminal result event, and
-  // runProtocol drives the emitter but does not hand it to a hook. preflightRun
-  // opens it where the command has not, and makes runProtocol's own local
-  // checks -- the shared secret and its key-file path, the memory the round
-  // needs, the first round's size, and the webrtc rendezvous -- so each, like
-  // the non-interactive host-key refusal after it, comes before the wake call
-  // and the host-key probe, as in `alcove exchange`.
   const hostKeyPersistence: HostKeyPersistence = params.reuseExistingConfig
     ? { mode: "write-now", configPath: params.configPath }
     : { mode: "save-with-config", configPath: params.configPath };
   const signing = params.acceptorSigning?.persist ?? null;
+  // preflightRun opens the event stream where the command has not, so this
+  // bootstrap's own persistence losses go out on the stream that takes the
+  // run's terminal event. It also makes runProtocol's own local checks, so
+  // each, like the non-interactive host-key refusal after it, comes before the
+  // wake call and the host-key probe, as in `alcove exchange`.
   const {
     eventStream,
     signingWithoutRecordWarned,
@@ -1413,70 +470,28 @@ export async function runOnlineBootstrap(params: {
 
   await wakeServerThrough(provision, getLogger(params.loggerName));
 
-  // Establish first-use SSH host-key trust before connecting, on the ORIGINAL
-  // params.connection so the pin reaches both the live connect (via the clone
-  // below) and the persisted config. A pinned connection is a no-op; an unpinned
-  // one prompts on a TTY (online invite/accept are interactive) and fails closed
-  // otherwise. When reusing a pre-existing config the configuration step does
-  // not re-write it, so the pin is written in place now (write-now); a fresh
-  // config instead defers the mutation to its saveConfig (save-with-config), so a
-  // failure before that step runs leaves the pin unwritten and the next attempt
-  // re-prompts (still failing closed, never silently downgraded).
+  // On the original params.connection, before the clone below, so the pin
+  // reaches both the live connect and the persisted config. A kept config is
+  // not rewritten, so its pin is written now; a fresh one takes it from
+  // writeConfig, so a failure before that leaves no pin and the next attempt
+  // asks again (still failing closed, never silently downgraded).
   await establishHostKeyTrust(params.connection, {
     verbosity: params.verbosity,
     loggerName: params.loggerName,
     persistence: hostKeyPersistence,
   });
 
-  // The connection this run dials: params.connection with the credential values
-  // read above applied and this run's own peer budget on top; params.connection
-  // itself keeps neither, so the saveConfig in the step below persists the
-  // `@path` reference (not the secret) and no run-only wait. Cloned HERE rather
-  // than at the read, so the host-key step's just-written pin rides into the
-  // live connect. The budget goes through applyConnectionOverrides for its
-  // cloning: required because the credential application returns a non-sftp
-  // connection as-is, and mutating that would put the run-only budget straight
-  // into what is persisted. The cast is safe: it only restores the
-  // ProtocolConnectionConfig narrowing that both widen to ConnectionConfig, and
-  // neither changes the channel.
+  // Cloned after the host-key step, so the live connect has its pin.
+  // applyConnectionOverrides does the cloning: the credential application
+  // returns a non-sftp connection as-is, and mutating that would persist this
+  // run's own peer budget. The cast restores the ProtocolConnectionConfig
+  // narrowing that both widen; neither changes the channel.
   const liveConnection = applyConnectionOverrides(
     applyConnectionCredentials(params.connection, credentials),
     { options: { peerTimeout: params.runOnlyPeerTimeoutSeconds } },
   ) as ProtocolConnectionConfig;
 
-  // Set inside the configuration step once saveConfig returns, so the catch
-  // below can tell a "config is on disk, retry without re-inviting" recovery
-  // from a run where the config write never succeeded (the step threw, or the
-  // run never reached it).
-  let configWritten = false;
-  // Set at the very top of the configuration step, before the reuse
-  // early-return. runProtocol invokes it only once this side's terms exchange
-  // has completed, which saves the rotated key, so reaching it is proof the
-  // key is on disk. The reuse branch keeps a pre-existing config and writes no
-  // fresh one (configWritten stays false), so without this flag the catch
-  // below could not tell a reuse run that reached the step (key saved) from
-  // one that ended earlier -- and would falsely promise `alcove exchange`
-  // recovery in the latter.
-  let keyPersisted = false;
-  const logRecoveryNoteIfOnDisk = (err?: unknown): void => {
-    if (!(configWritten || (params.reuseExistingConfig && keyPersisted)))
-      return;
-    const config = redactAndRenderOperatorSuppliedText(
-      operatorSuppliedText(params.configPath),
-    );
-    const key = rotatedKeyWords(keyStore);
-    getLogger(params.loggerName).error(
-      firstLinkBehindTransportWraps(err) instanceof PeerAbortError
-        ? partnerEndedAfterConfigurationNote({
-            config,
-            key,
-            accepting: params.expectedPartnerDeduplicate !== undefined,
-          })
-        : `the configuration at ${config} and the rotated key ${key.place} ` +
-            `${key.kept}; retry with 'alcove exchange' to recover without ` +
-            `re-inviting.`,
-    );
-  };
+  const state: OnlineSetupState = { configWritten: false, keyPersisted: false };
   try {
     const runResult = await runProtocol({
       connection: liveConnection,
@@ -1504,119 +519,7 @@ export async function runOnlineBootstrap(params: {
       onlineSetup: {
         configPath: params.configPath,
         kept: params.reuseExistingConfig === true,
-        // Persist the configuration once the terms are agreed on: runProtocol
-        // invokes this once, after this side's terms exchange and the checks
-        // after it have passed, and before any linkage key or payload row
-        // moves. Writing here (rather than after runProtocol returns) means a
-        // data-exchange failure after that leaves both the rotated key and the
-        // config on disk -- no re-invite needed to recover.
-        //
-        // saveConfig is synchronous, so `configWritten` is set only after the
-        // write has completed, and a failed write throws before it -- what
-        // runProtocol's configWriteError and the catch below depend on. If
-        // saveConfig is ever made async, this step must become `async` and
-        // `await` the call: an unawaited async saveConfig would set
-        // `configWritten` before the write settles, so a rejected write would
-        // resolve cleanly and masquerade as a success.
-        writeConfig: () => {
-          // Reaching this step means runProtocol already saved the rotated key
-          // (the terms exchange did so before this call). Record that before
-          // the reuse early-return so the recovery message below is gated on
-          // the key actually being on disk.
-          keyPersisted = true;
-          if (params.reuseExistingConfig) {
-            // The reconcile check already confirmed the pre-existing config
-            // agrees with the invitation and URL; its connection and linkage
-            // blocks are kept untouched. The rotated key is saved by
-            // runProtocol above; no fresh config is written here, so
-            // `configWritten` stays false.
-            //
-            // The machine-managed consent record is the exception, refreshed
-            // surgically in place: leaving a prior acceptance's value stale
-            // would false-abort the next recurring exchange against an honest
-            // partner. A lost write is not fatal -- the kept config retains
-            // its prior state. Its presence marks an acceptance, whose
-            // declaration the operator has just consented to; the inviter
-            // never reaches it.
-            if (params.expectedPartnerDeduplicate !== undefined)
-              writeAcceptanceRecordReportingLoss(
-                params.configPath,
-                params.expectedPartnerDeduplicate,
-                {
-                  log: {
-                    warn: (message: string) =>
-                      getLogger(params.loggerName).warn(message),
-                  },
-                  eventStream,
-                },
-              );
-            // Unlike the offline path and the non-reuse branch below, there is
-            // no config re-gate here: runProtocol already rotated and saved the
-            // key before invoking this step, so a config deleted during the
-            // handshake window is unpreventable. That window is the documented
-            // immaterial single-user TOCTOU (see assertNoProvisionConflicts).
-            return;
-          }
-          // Re-gate immediately before writing: a config that appeared
-          // between the pre-network conflict check and now must not be
-          // silently overwritten, consistent with the offline path's
-          // provisionConfigAndKey re-gate. The terms exchange has already
-          // completed and the rotated key is saved, so this throw becomes a
-          // non-fatal configWriteError (caught by runProtocol's step
-          // handling) rather than aborting the exchange.
-          const configAppearedLate = (): UsageError => {
-            const message = messageWithOperatorText`refusing to overwrite ${operatorSuppliedText(
-              params.configPath,
-            )}: a file appeared there after the initial conflict check. The rotated key was saved. ${configAppearedLateStep(
-              params.configPath,
-            )}`;
-            return markConfigAppearedLate(
-              keepOperatorSuppliedText(new UsageError(message.text), message),
-            );
-          };
-          if (detectFileConflicts([params.configPath]).length > 0)
-            throw configAppearedLate();
-          const firstConfig: ExchangeSpec = {
-            connection: params.connection,
-            ...params.dataSpec,
-            // The acceptance's terms-side commitment, known before the
-            // exchange: the invitation declared the inviter's cardinality side
-            // and the consent surface stated it, so a later recurring run
-            // refuses a partner presenting anything else. Absent for the
-            // inviter, which accepted no declaration.
-            ...(params.expectedPartnerDeduplicate !== undefined
-              ? {
-                  expectedPartnerDeduplicate: params.expectedPartnerDeduplicate,
-                }
-              : {}),
-            ...(params.inviterSigningFingerprint !== undefined
-              ? {
-                  signing: acceptedSigningBlock(
-                    params.inviterSigningFingerprint,
-                    params.acceptorSigning,
-                  ),
-                }
-              : {}),
-          };
-          try {
-            saveConfig(params.configPath, firstConfig, {
-              exclusive: true,
-              log: getLogger(params.loggerName),
-            });
-          } catch (err) {
-            if (err instanceof FileExistsError) throw configAppearedLate();
-            throw err;
-          }
-          configWritten = true;
-          if (params.inviterSigningFingerprint !== undefined) {
-            const notice = acceptedPinNotice(
-              "set",
-              params.inviterSigningFingerprint,
-              params.configPath,
-            );
-            if (notice !== undefined) getLogger(params.loggerName).info(notice);
-          }
-        },
+        writeConfig: () => writeConfig(params, eventStream, state),
       },
       // The machine stream opened above is undefined when the flag is off,
       // which is runProtocol's own "no stream" state.
@@ -1630,7 +533,7 @@ export async function runOnlineBootstrap(params: {
       // to record into, so it stops before any data moves, as a failed record
       // does.
       recordPayloadReceiveFill: (columns) => {
-        if (configWritten || params.reuseExistingConfig === true) {
+        if (state.configWritten || params.reuseExistingConfig === true) {
           persistFilledPayloadReceive(params.configPath, columns);
           return;
         }
@@ -1660,7 +563,7 @@ export async function runOnlineBootstrap(params: {
     });
 
     if (runResult.outcome === "interrupted") {
-      logRecoveryNoteIfOnDisk();
+      logRecoveryNoteIfOnDisk(params, keyStore, state);
       return { outcome: "interrupted" };
     }
     return {
@@ -1668,35 +571,26 @@ export async function runOnlineBootstrap(params: {
       configWriteError: runResult.configWriteError,
     };
   } catch (err) {
-    // When the configuration step ran and BOTH the config and the rotated key
-    // are on disk, tell the user to retry with `alcove exchange` rather than
-    // re-invite, at error level beside the error the handler reports. A run
-    // that ended before that step gets its next step from runProtocol. A
-    // rotated secret one side could not save leaves the two on different
+    // A rotated secret one side could not save leaves the two on different
     // secrets, and the error states the new invitation instead.
-    if (!isNoHealSaveFailure(err)) logRecoveryNoteIfOnDisk(err);
+    if (!isNoHealSaveFailure(err))
+      logRecoveryNoteIfOnDisk(params, keyStore, state, err);
     throw err;
   }
 }
 
 /**
- * Log the post-exchange outcome of an online invite/accept run. On a clean run
- * both files were written. When a pre-existing config was reused
- * (`reuseExistingConfig`), the message reflects that: the rotated key was saved
- * and the config was kept, refreshed only in its machine-managed consent
- * records. When the config write failed at acceptance (`configWriteError` set),
- * the rotated key was still saved but the config was not; the underlying error
- * was already logged at error level by `runProtocol`, so this only corrects the
- * summary and points back to it. The failure summary is logged at `error`, not
- * `warn`, so it stays visible alongside the error it references.
+ * Log the post-exchange outcome of an online invite/accept run: what was
+ * saved, and whether the config was kept or could not be written. A failed
+ * config write is summarized at `error`, not `warn`, so it stays visible
+ * alongside the cause `runProtocol` already logged, which it points back to.
  *
  * An interrupted run gets no summary: the signal handler reports it, and
  * nothing here may say a file was saved that the run did not write.
  *
  * This is the human summary only: it moves no process state. The exit code a
- * wrapper gates on to catch a half-provisioned setup (a rotated key with no
- * configuration) is `PERSISTENCE_LOSS_EXIT_CODE`, set by `runProtocol` at the
- * failure itself, not by this function.
+ * wrapper gates on is set by `runProtocol` at the failure itself, not by this
+ * function.
  */
 export function logOnlineBootstrapOutcome(
   log: ReturnType<typeof getLogger>,
@@ -1711,16 +605,10 @@ export function logOnlineBootstrapOutcome(
   },
 ): void {
   if (params.outcome === "interrupted") return;
-  const inStore =
-    params.keyStore !== undefined && params.keyStore.kind !== "file";
+  const keyStore = params.keyStore ?? fileKeyStore(params.keyFile);
+  const inStore = keyStore.kind !== "file";
   // " to PATH" or " in LOCATION", after "saved".
-  const keyPlace = `${inStore ? " in" : " to"} ${redactAndRenderOperatorSuppliedText(
-    operatorSuppliedText(
-      inStore && params.keyStore !== undefined
-        ? params.keyStore.location
-        : params.keyFile,
-    ),
-  )}`;
+  const keyPlace = `${inStore ? " in" : " to"} ${rotatedKeyWords(keyStore).location}`;
   const keepPrivate = inStore ? "" : " Keep the key file private.";
   if (params.reuseExistingConfig && params.configWriteError === undefined) {
     // Reuse skips the config write, so there is normally no configWriteError; the

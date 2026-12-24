@@ -16,7 +16,10 @@ import {
 import type { Arguments } from "yargs";
 import logLibrary from "loglevel";
 import YAML from "yaml";
-import { UNALLOCATED_SERVER_HOST_MESSAGE } from "@alcove/connection-settings/connection";
+import {
+  UNALLOCATED_SERVER_HOST_MESSAGE,
+  generateSharedSecret,
+} from "@alcove/connection-settings/connection";
 import {
   CONNECTION_BLOCK_DOC_URL,
   CONNECTION_BLOCK_NOTICE,
@@ -81,9 +84,7 @@ vi.mock("../../../src/util/prompt", async () => {
 
 // Mock only runOnlineBootstrap, so the online-handler wiring can be asserted
 // without opening a connection or running a real exchange; every other
-// onlineBootstrap export (generateSharedSecret, and the buildDataSpec/
-// prepareForOnlineExchange chain validateAccept drives) is the genuine
-// implementation.
+// onlineBootstrap export is the genuine implementation.
 vi.mock("../../../src/onlineBootstrap", async () => {
   const actual = await vi.importActual<
     typeof import("../../../src/onlineBootstrap")
@@ -106,10 +107,7 @@ import {
   displayInvitation,
   renderDialedBroker,
 } from "../../../src/invitationDisplay";
-import {
-  generateSharedSecret,
-  runOnlineBootstrap,
-} from "../../../src/onlineBootstrap";
+import { runOnlineBootstrap } from "../../../src/onlineBootstrap";
 import type { CommonBootstrapOptions } from "../../../src/optionDefinitions";
 import {
   ACCEPT_IDENTITY_QUESTION,

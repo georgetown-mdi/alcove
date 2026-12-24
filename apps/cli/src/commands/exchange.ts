@@ -93,7 +93,7 @@ import { declarePositionals } from "../util/positionals";
 import { csvDelimiterFlag, parseOrExit, singleValue } from "../util/flags";
 import { configureLogging } from "../util/logging";
 import { stdinAnswersPrompts } from "../util/prompt";
-import { loadInputRows } from "../onlineBootstrap";
+import { loadInputRows } from "../inputRows";
 import {
   BOOTSTRAP_CREDENTIAL_FLAGS,
   commandLineLiteralCredentials,

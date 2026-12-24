@@ -99,6 +99,24 @@ export function channelForScheme(
 }
 
 /**
+ * True when `value` parses as a URL whose scheme is one the CLI understands as
+ * a transport (`sftp`, `ssh`, `ws`, `wss`, `file`). Used to tell an online
+ * invocation (first positional is a server URL) from an offline one (first
+ * positional is an input file or invitation string). Restricting to the known
+ * schemes means a Windows path (`C:\data.csv`), an `@path` reference, a
+ * base64url invitation, or a bare filename is never mistaken for a URL.
+ */
+export function looksLikeUrl(value: string): boolean {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return false;
+  }
+  return channelForScheme(url.protocol) !== undefined;
+}
+
+/**
  * Maps a server URL protocol to a connection channel identifier.
  * @internal exported for testing
  */

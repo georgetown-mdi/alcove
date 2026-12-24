@@ -20,7 +20,7 @@ import {
 } from "../../src/connection/localFSClient";
 import { runMountChecks } from "../../src/doctor/mount";
 import { preflightKeyFilePath } from "../../src/keyFilePreflight";
-import { applyEndpointSplitDirectories } from "../../src/onlineBootstrap";
+import { applyEndpointSplitDirectories } from "../../src/invitationEndpoint";
 import {
   preflightOutputFolder,
   resultFilePath,

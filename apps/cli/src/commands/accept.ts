@@ -187,6 +187,7 @@ import {
 } from "./provision";
 import {
   connectionFromURL,
+  looksLikeUrl,
   type RunnableConnectionConfig,
 } from "../connectionFromUrl";
 import type { DialedBrokerHostAndPort } from "../connection/webrtc/brokerClient";
@@ -207,24 +208,27 @@ import {
   type CommonBootstrapOptions,
 } from "../optionDefinitions";
 import {
-  applyEndpointSplitDirectories,
   buildDataSpec,
+  prepareForOnlineExchange,
+  type ResolvedDataSpec,
+} from "../dataSpec";
+import { loadInputRows } from "../inputRows";
+import {
+  applyEndpointSplitDirectories,
   connectionFromEndpoint,
   endpointDirectoriesOf,
   endpointFoldersRefusal,
   invitationRequiresRetainedFiles,
   isFiledropFolderName,
-  loadInputRows,
-  logOnlineBootstrapOutcome,
-  looksLikeUrl,
-  prepareForOnlineExchange,
   retainModeFlagsOverridden,
-  runOnlineBootstrap,
   withEndpointSftpRelay,
   withInvitationRetainMode,
   type EndpointDirectories,
   type EndpointSplitMerge,
-  type ResolvedDataSpec,
+} from "../invitationEndpoint";
+import {
+  logOnlineBootstrapOutcome,
+  runOnlineBootstrap,
 } from "../onlineBootstrap";
 import {
   assertBootstrapUrlPasswordStorable,

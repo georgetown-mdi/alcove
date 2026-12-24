@@ -7,11 +7,13 @@ import { pathToFileURL } from "node:url";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { Arguments } from "yargs";
 import YAML from "yaml";
+import { endpointFromConnection } from "@alcove/core/config/endpointProducer";
 import {
   LOW_POLLING_FREQUENCY_WARN_MS,
   MAX_RECONNECT_ATTEMPTS,
   safeParseConnectionConfig,
   SHARED_SECRET_REGEX,
+  generateSharedSecret,
 } from "@alcove/connection-settings/connection";
 import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import {
@@ -55,6 +57,7 @@ import { brokerLocationFromConnection } from "../../src/connection/webrtc/werift
 import {
   connectionFromURL,
   inviterConnectionFromURL,
+  looksLikeUrl,
   type RunnableConnectionConfig,
 } from "../../src/connectionFromUrl";
 import {
@@ -73,24 +76,24 @@ import {
   warnUnsupportedWebRTCServerFlags,
 } from "../../src/optionDefinitions";
 import {
+  buildDataSpec,
+  metadataListingColumns,
+  parseLinkageStrategyFlag,
+} from "../../src/dataSpec";
+import { loadInputRows, warnSanitizedColumns } from "../../src/inputRows";
+import {
   applyEndpointSplitDirectories,
   invitationRequiresRetainedFiles,
   isNetworkFolderPath,
-  buildDataSpec,
   connectionFromEndpoint,
   endpointFoldersRefusal,
-  endpointFromConnection,
-  generateSharedSecret,
-  loadInputRows,
-  logOnlineBootstrapOutcome,
-  metadataListingColumns,
-  looksLikeUrl,
-  parseLinkageStrategyFlag,
-  runOnlineBootstrap,
   retainModeFlagsOverridden,
-  warnSanitizedColumns,
   withEndpointSftpRelay,
   withInvitationRetainMode,
+} from "../../src/invitationEndpoint";
+import {
+  logOnlineBootstrapOutcome,
+  runOnlineBootstrap,
 } from "../../src/onlineBootstrap";
 import {
   linkageStrategyNote,

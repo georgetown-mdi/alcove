@@ -17,7 +17,7 @@ import {
   type DialedBrokerHostAndPort,
 } from "./connection/webrtc/brokerClient";
 import { brokerLocationFromConnection } from "./connection/webrtc/weriftPeer";
-import { connectionFromEndpoint } from "./onlineBootstrap";
+import { connectionFromEndpoint } from "./invitationEndpoint";
 
 /** What {@link checkDecodedInvitation} returns for an invitation it passes. */
 export interface CheckedInvitation {
