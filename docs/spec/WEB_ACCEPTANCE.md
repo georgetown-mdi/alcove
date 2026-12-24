@@ -11,6 +11,7 @@ Intended readers are developers and security auditors.
 
 The acceptor opens the invitation deep link, or pastes the link or the invitation text into the start page's "Review invitation" box; either way the token is in the URL fragment, which never reaches the server.
 Decoding the token enforces the invitation's expiry: an expired or invalid token fails closed, with no consent action offered.
+On the hosted build, where accepting runs the exchange in the browser, so does an invitation whose terms leave neither party expecting a result or whose legal agreement has expired.
 No rendezvous, key-exchange handshake, or PSI frame is set up before consent commits.
 
 ## The consent review

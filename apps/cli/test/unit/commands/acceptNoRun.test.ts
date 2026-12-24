@@ -375,6 +375,79 @@ describe("validateAccept: an input the heap can never hold", () => {
   });
 });
 
+describe("validateAccept: an invitation every run under its terms refuses", () => {
+  const TERMS = [
+    {
+      terms: { output: { expectsOutput: false, shareWithPartner: false } },
+      reason: "neither you nor your partner expects output",
+    },
+    {
+      terms: {
+        legalAgreement: { reference: "DSA-1", expirationDate: "2000-01-01" },
+      },
+      reason: "legal agreement expired on 2000-01-01",
+    },
+  ];
+  const tokenWith = (
+    terms: Partial<InvitationToken["linkageTerms"]>,
+    endpoint: ConnectionEndpoint,
+  ): InvitationToken => {
+    const base = sampleToken(FUTURE(), endpoint);
+    return { ...base, linkageTerms: { ...base.linkageTerms, ...terms } };
+  };
+  const online = (input: string): Form => ({
+    mode: "online",
+    url: fileUrl(),
+    input,
+  });
+
+  test.each(TERMS)(
+    "is refused on each form that goes on to run the exchange: $reason",
+    async ({ terms, reason }) => {
+      const input = writeInput();
+      for (const form of [
+        { token: tokenWith(terms, SFTP_ENDPOINT), form: online(input) },
+        { token: tokenWith(terms, WEBRTC_ENDPOINT), input },
+      ]) {
+        const refusal = await accept(form).catch((error: unknown) => error);
+        expect(refusal).toBeInstanceOf(UsageError);
+        expect((refusal as UsageError).message).toBe(
+          `every exchange under this invitation would be refused: ${reason}. ` +
+            "Nothing was written. Ask your partner to correct this and send " +
+            "a new invitation.",
+        );
+      }
+    },
+  );
+
+  test.each(TERMS)(
+    "is accepted where no exchange runs, since a terms update can still correct it: $reason",
+    async ({ terms }) => {
+      const input = writeInput();
+      for (const form of [
+        {
+          token: tokenWith(terms, SFTP_ENDPOINT),
+          form: online(input),
+          run: false,
+        },
+        { token: tokenWith(terms, WEBRTC_ENDPOINT), input, run: false },
+        { token: tokenWith(terms, WEBRTC_ENDPOINT) },
+        { token: tokenWith(terms, SFTP_ENDPOINT), input },
+      ])
+        await expect(accept(form)).resolves.toMatchObject({ mode: "offline" });
+    },
+  );
+
+  test("an agreement that has not expired runs", async () => {
+    const terms = {
+      legalAgreement: { reference: "DSA-1", expirationDate: "2999-01-01" },
+    };
+    await expect(
+      accept({ token: tokenWith(terms, WEBRTC_ENDPOINT), input: writeInput() }),
+    ).resolves.toMatchObject({ mode: "endpointRun" });
+  });
+});
+
 describe("validateAccept: a configuration written from an input file", () => {
   test("lists the requested column unsent on every channel and form, beside inference's blocks", async () => {
     const input = writeInput();
