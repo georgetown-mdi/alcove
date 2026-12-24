@@ -94,7 +94,7 @@ describe("the time left", () => {
         const text = textAt(stepAfter(240, reports), reports.at(-1)![0]);
         figures.push(Number(/about (\d+) min left/.exec(text)?.[1]));
       }
-    expect(figures).toEqual(figures.toSorted((a, b) => b - a));
+    expect(figures).toEqual([...figures].sort((a, b) => b - a));
     expect(figures[0]).toBe(50);
     expect(figures.at(-1)).toBe(10);
   });
