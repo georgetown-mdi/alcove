@@ -104,7 +104,7 @@ import type {
   ConnectionSettingsErrors,
   ConnectionSettingsText,
 } from "@recurring/managedConnectionSettingsModel";
-import type { SpineProblem, SpineTarget } from "@psi/inviterModel";
+import type { SpineProblem, SpineTarget, StatedTerms } from "@psi/inviterModel";
 import type { BrowserSigningChoice } from "@psi/browserSigning";
 import type { OwnRelay } from "@psi/transport/ownRelaySetting";
 import type { Transport } from "@psi/transportChooser";
@@ -213,6 +213,7 @@ export function ReviewCreateSection({
   allowedRelays,
   connectionSettings,
   keptConfiguration,
+  openedTerms,
 }: {
   editor: InviterEditor;
   csv: AcquiredCsv;
@@ -396,6 +397,9 @@ export function ReviewCreateSection({
    * in for the transport choice, the connection cards, and the run settings
    * cards. Undefined where the folder holds none. */
   keptConfiguration?: KeptConfigurationView;
+  /** The opened configuration's terms, which the proposal restates in place of
+   * the steps' while the steps leave them unchanged. */
+  openedTerms?: StatedTerms;
 }) {
   const consoleBuild = isConsoleBuild();
   const online = useOnlineStatus();
@@ -998,7 +1002,13 @@ export function ReviewCreateSection({
                   csv,
                   transport,
                   transportRunMode(available, transport),
-                  { makesInvitation, statesTransport: controls },
+                  {
+                    makesInvitation,
+                    statesTransport: controls,
+                    ...(openedTerms !== undefined
+                      ? { stated: openedTerms }
+                      : {}),
+                  },
                 ).map((row) => (
                   <tr key={row.label}>
                     <th scope="row">{row.label}</th>

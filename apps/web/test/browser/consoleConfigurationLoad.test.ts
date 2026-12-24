@@ -679,7 +679,6 @@ async function reviewKeylessWebrtcRun(): Promise<void> {
     },
   );
   app.render(createElement(InviterScreen));
-  await userEvent.fill(page.getByLabelText("Your name"), "Dana Okafor");
   await openConfiguration();
   await expect
     .element(
@@ -735,7 +734,6 @@ describe("the open configuration over the files it is derived across", () => {
       { files: [CLIENTS_FILE] },
     );
     app.render(createElement(InviterScreen));
-    await userEvent.fill(page.getByLabelText("Your name"), "Dana Okafor");
     await openConfiguration();
     await commitFile();
 
@@ -839,7 +837,6 @@ describe("the open configuration over the files it is derived across", () => {
       { files: [CLIENTS_FILE], saveRefusal: { error: refusal } },
     );
     app.render(createElement(InviterScreen));
-    await userEvent.fill(page.getByLabelText("Your name"), "Dana Okafor");
     await openConfiguration();
     await commitFile();
     await page
@@ -926,7 +923,6 @@ describe("the open configuration over the files it is derived across", () => {
       },
     );
     app.render(createElement(InviterScreen));
-    await userEvent.fill(page.getByLabelText("Your name"), "Dana Okafor");
     await openConfiguration();
     if (relay.relayRegistrarNamed === true)
       await expect
@@ -1322,7 +1318,6 @@ describe("the open configuration over the files it is derived across", () => {
       },
     );
     app.render(createElement(InviterScreen));
-    await userEvent.fill(page.getByLabelText("Your name"), "Dana Okafor");
     await openConfiguration();
     await commitFile();
     await page
@@ -1613,10 +1608,13 @@ describe("an opened configuration over an input no built-in key covers", () => {
     page.getByText("This file cannot be matched").query();
   const start = () =>
     page.getByRole("button", { name: START_OPENED_EXCHANGE_LABEL });
+  const CHANNELS = ["sftp", "filedrop", "webrtc"] as const;
+  const FILE_KEYS = CONFIG_DOCUMENT.linkageTerms.linkageKeys;
 
   async function openOverUncoveredInput(
     channel: keyof typeof DOCUMENTS,
     answered: Record<string, unknown> = {},
+    profile: unknown = UNCOVERED_PROFILE,
   ): Promise<void> {
     stubConfigRoute(
       {
@@ -1626,10 +1624,9 @@ describe("an opened configuration over an input no built-in key covers", () => {
           ...answered,
         },
       },
-      { files: [CLIENTS_FILE], profile: UNCOVERED_PROFILE },
+      { files: [CLIENTS_FILE], profile },
     );
     app.render(createElement(InviterScreen));
-    await userEvent.fill(page.getByLabelText("Your name"), "Dana Okafor");
     await openConfiguration();
     await commitFile();
   }
@@ -1643,7 +1640,7 @@ describe("an opened configuration over an input no built-in key covers", () => {
       .click();
   }
 
-  test.each(["sftp", "filedrop", "webrtc"] as const)(
+  test.each(CHANNELS)(
     "an unedited %s file is run as written, with nothing on the steps held",
     async (channel) => {
       await openOverUncoveredInput(channel);
@@ -1665,6 +1662,118 @@ describe("an opened configuration over an input no built-in key covers", () => {
         mountedConfigurationOpened: true,
         linkageTerms: CONFIG_DOCUMENT.linkageTerms,
       });
+    },
+  );
+
+  test.each(CHANNELS)(
+    "a name typed after the input is picked holds nothing on a %s file, and its start writes the file's terms under that name",
+    async (channel) => {
+      await openOverUncoveredInput(channel);
+      const name = page.getByLabelText("Your name");
+      await expect.element(name).toHaveValue("County Health");
+      await userEvent.fill(name, "Dana Okafor");
+      expect(unmatchable()).toBeNull();
+      await continueToReview();
+      await expect.element(start()).toBeEnabled();
+
+      await start().click();
+      await vi.waitFor(() => expect(createdBodies).toHaveLength(1));
+      const linkageTerms = {
+        ...CONFIG_DOCUMENT.linkageTerms,
+        identity: "Dana Okafor",
+      };
+      expect(savedBodies).toHaveLength(1);
+      expect(savedBodies[0]).toMatchObject({
+        linkageTerms,
+        metadata: STATED_COLUMNS,
+      });
+      expect(savedBodies[0]).not.toHaveProperty("standardization");
+      expect(createdBodies[0]).toMatchObject({ linkageTerms });
+    },
+  );
+
+  test("the summary, the answers and the Customize facts state the file's keys", async () => {
+    await openOverUncoveredInput("sftp");
+    await continueToReview();
+    await expect
+      .element(page.getByText(`${FILE_KEYS.length} keys, tried in order`))
+      .toBeInTheDocument();
+    await expect
+      .element(page.getByRole("button", { name: /Matching keys/ }))
+      .toHaveTextContent(`Matching keys${FILE_KEYS.length} keys`);
+    expect(app.container.textContent).toContain(`1. ${FILE_KEYS[0].name}`);
+    expect(app.container.textContent).not.toContain("No keys");
+  });
+
+  test("the Customize tabs show no check of the file's terms", async () => {
+    await openOverUncoveredInput("sftp");
+    await continueToReview();
+    for (const tab of [/Cleaning/, /Matching keys/, /Legal agreement/]) {
+      await page.getByRole("button", { name: tab }).click();
+      const back = page.getByRole("button", {
+        name: /Back to Review & create/,
+      });
+      await expect.element(back).toBeInTheDocument();
+      expect(app.container.querySelector('[role="alert"]')).toBeNull();
+      expect(app.container.querySelector('[aria-invalid="true"]')).toBeNull();
+      await back.click();
+    }
+  });
+
+  test.each(CHANNELS)(
+    "a start after a cleaning-only edit writes the cleaning into a %s file",
+    async (channel) => {
+      await openOverUncoveredInput(channel, {}, CLIENTS_PROFILE);
+      await continueToReview();
+      await page.getByRole("button", { name: /Cleaning/ }).click();
+      await page.getByTestId("field-card-toggle").first().click();
+      await page
+        .getByRole("button", { name: /^Remove / })
+        .first()
+        .click();
+      await page
+        .getByRole("button", { name: /Back to Review & create/ })
+        .click();
+      expect(app.container.textContent).not.toContain(EDITED_TERMS_TITLE);
+
+      await start().click();
+      await vi.waitFor(() => expect(createdBodies).toHaveLength(1));
+      const { standardization } = createdBodies[0] as {
+        standardization: Array<unknown>;
+      };
+      expect(standardization.length).toBeGreaterThan(0);
+      expect(savedBodies).toHaveLength(1);
+      expect(savedBodies[0]).toMatchObject({ standardization });
+    },
+  );
+
+  test.each(CHANNELS)(
+    "edited terms a transform check refuses are not written into a %s file",
+    async (channel) => {
+      const linkageTerms = {
+        ...CONFIG_DOCUMENT.linkageTerms,
+        linkageKeys: FILE_KEYS.map((key) => ({
+          ...key,
+          elements: key.elements.map((element) => ({
+            ...element,
+            transform: [{ function: "pad_left", params: {} }],
+          })),
+        })),
+      };
+      await openOverUncoveredInput(
+        channel,
+        { document: { ...DOCUMENTS[channel], linkageTerms } },
+        CLIENTS_PROFILE,
+      );
+      await continueToReview();
+      await changeTerms();
+      await start().click();
+      await expect
+        .element(page.getByText("A transform step cannot be built"))
+        .toBeInTheDocument();
+      expect(savedBodies).toEqual([]);
+      expect(createdBodies).toEqual([]);
+      await expect.element(start()).toBeEnabled();
     },
   );
 
@@ -1695,6 +1804,9 @@ describe("an opened configuration over an input no built-in key covers", () => {
   test("closing the configuration checks the input again", async () => {
     await openOverUncoveredInput("sftp");
     expect(unmatchable()).toBeNull();
+    await expect
+      .element(page.getByLabelText("Your name"))
+      .toHaveValue("County Health");
     await page.getByRole("button", { name: CLOSE_CONFIGURATION_LABEL }).click();
     await expect
       .element(page.getByText("This file cannot be matched"))
@@ -1744,7 +1856,6 @@ describe("the review step of an opened configuration's run", () => {
       },
     );
     app.render(createElement(InviterScreen));
-    await userEvent.fill(page.getByLabelText("Your name"), "Dana Okafor");
     await openConfiguration();
     await commitFile();
     await page
@@ -2763,7 +2874,11 @@ describe("the review step of an opened configuration's run", () => {
   test("an apply that applied after the configuration was opened again reads the file again and says so", async () => {
     await goToReview({}, openedBody(appliedTerms()));
     await expect
-      .element(page.getByText("3 keys, tried in order"))
+      .element(
+        page.getByText(
+          `${CONFIG_DOCUMENT.linkageTerms.linkageKeys.length} keys, tried in order`,
+        ),
+      )
       .toBeInTheDocument();
     const release = await applyHeldThenReopen("PASTED-UPDATE");
     const reads = configReads.length;
@@ -2776,7 +2891,7 @@ describe("the review step of an opened configuration's run", () => {
       .element(page.getByLabelText(TERMS_APPLY_INPUT_LABEL))
       .toHaveValue("");
     await expect
-      .element(page.getByText("0 keys", { exact: true }))
+      .element(page.getByText("1 key, tried in order", { exact: true }))
       .toBeInTheDocument();
   });
 

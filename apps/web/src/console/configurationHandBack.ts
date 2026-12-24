@@ -310,10 +310,11 @@ export function configurationHandBack({
 }
 
 /**
- * The run of an opened configuration in place, from `terms`, those its file
- * holds once the start has saved the steps, and the own-column and matched-key
- * choices narrowed to them. The console's server runs the file itself, so
- * nothing here is checked against the input's `columns`, and no row is read.
+ * The run in place of an opened configuration whose terms, column roles and
+ * cleaning the steps left as its file states them (`terms`), with the
+ * own-column and matched-key choices narrowed to them. `alcove exchange` judges
+ * that file, so nothing here is checked against the input's `columns`, and no
+ * row is read.
  */
 export function openedExchangeRun({
   editor,

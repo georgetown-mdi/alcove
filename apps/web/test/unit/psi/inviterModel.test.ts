@@ -8,10 +8,13 @@ import {
   missingFieldConditionStatement,
 } from "@alcove/core/consent/consentFacts";
 import {
+  authoredLinkageFields,
+  getDefaultLinkageTerms,
+} from "@alcove/standardization/builtInLinkageTerms";
+import {
   derivedFieldSteps,
   runPipeline,
 } from "@alcove/standardization/standardization";
-import { authoredLinkageFields } from "@alcove/standardization/builtInLinkageTerms";
 import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
 
 import { importLinkageTerms } from "@psi/linkageTermsIO";
@@ -73,6 +76,7 @@ import {
   inviterCreateStatus,
   inviterRailFacts,
   methodChangeAnnouncement,
+  openedTermsStated,
   problemsAboveAnnouncement,
   reviewValidation,
   spineProblems,
@@ -113,6 +117,7 @@ import type {
 import type { Transport, TransportRunMode } from "@psi/transportChooser";
 import type { FieldValueCoverage } from "@alcove/standardization/fieldCoverage";
 import type { InviterCreateGates } from "@psi/inviterModel";
+import type { Metadata } from "@alcove/linkage-terms/metadata";
 
 // A right-to-left override, written as an escape so the source holds no raw
 // control byte (which would reorder the line it sits on).
@@ -3106,5 +3111,59 @@ describe("per-key dead-key verdict on the authoring surface", () => {
     // The shortfall fragment is core's, so the editor and the refusal that follows
     // cannot describe one fault in two ways. Counts only, no key names.
     expect(validation.errors.keys).toContain("drops every record");
+  });
+});
+
+describe("the terms an opened configuration states in place of the draft's", () => {
+  const uncovered = {
+    fileName: "clients.csv",
+    sizeBytes: 4096,
+    rawRows: [],
+    columns: ["member_code", "enrollment_ref"],
+    rowCount: 1,
+  };
+  const editor = editorFromCsv("County Health", uncovered);
+  const linkageTerms = getDefaultLinkageTerms("County Health");
+  const metadata: Metadata = [
+    {
+      name: "first_name",
+      type: "first_name",
+      role: "linkage",
+      isPayload: false,
+    },
+    { name: "program_code", type: "other", role: "payload", isPayload: true },
+  ];
+  const keyCount = `${linkageTerms.linkageKeys.length} keys`;
+
+  test("the facts, the answers and the summary read the file's keys and columns", () => {
+    const stated = openedTermsStated({ linkageTerms, metadata }, editor);
+    const facts = inviterRailFacts(editor, undefined, stated);
+    expect(facts.map(({ fact }) => fact)).toContain(keyCount);
+
+    const rows = answersRows(editor, uncovered, "sftp", "server-job", {
+      stated,
+    });
+    expect(
+      rows.find(({ label }) => label === "Matching keys")?.value,
+    ).toContain(keyCount);
+
+    const ledger = inviterLedgerRows(
+      editor,
+      "sftp",
+      "server-job",
+      undefined,
+      undefined,
+      stated.linkageTerms,
+    );
+    const value = (label: string) =>
+      ledger.find((row) => row.label === label)?.value;
+    expect(value("Matched on")).toHaveLength(linkageTerms.linkageKeys.length);
+    expect(JSON.stringify(value("You will send"))).toContain("program_code");
+  });
+
+  test("a block the file leaves out is the draft's", () => {
+    const stated = openedTermsStated({ linkageTerms }, editor);
+    expect(stated.metadata).toBe(editor.draft.metadata);
+    expect(stated.standardization).toBe(editor.draft.standardization);
   });
 });

@@ -25,6 +25,7 @@ import {
 import {
   InvitationFileError,
   NoSignalingAddressError,
+  checkInviterSettings,
   generateInvitation,
   generateInvitationOverKeptConfiguration,
   invitationDeclaresRetainedFiles,
@@ -117,6 +118,7 @@ import {
   inviterCleaningAttention,
   inviterRailFacts,
   methodChangeAnnouncement,
+  openedTermsStated,
   reviewValidation,
   spineProblems,
 } from "@psi/inviterModel";
@@ -169,8 +171,6 @@ import {
 import { consoleAcquiredCsv } from "@console/consoleAcquiredCsv";
 
 import {
-  CONFIGURATION_SAVE_BUSY,
-  CONFIGURATION_SAVE_UNAVAILABLE,
   OPENED_SETTINGS_UNREADY,
   OPENED_SIGNALING_SERVER_UNREADABLE,
   REOPEN_CONFIGURATION_LABEL,
@@ -199,7 +199,6 @@ import {
 import {
   canonicalPartnerBoundTerms,
   editorWithLoadedTerms,
-  stepsTermsText,
   termsSettingsStatedBy,
 } from "@console/loadedConfig";
 import {
@@ -249,6 +248,7 @@ import {
   isInviterSpineStep,
   keysFromOpenedConfiguration,
   openedTermsSaved,
+  openedTermsStanding,
   readFileAnnouncement,
   sectionToRestore,
   unmatchableFileAlert,
@@ -356,6 +356,7 @@ import type {
   InviterRunBasis,
   InviterSettingsInput,
   KeptConfigurationMint,
+  OpenedExchangeRun,
 } from "@psi/invitation";
 import type { AlertContent } from "@components/csvIntake";
 import type { CliTransport } from "./saveExchangeModel";
@@ -372,6 +373,7 @@ import type {
   HeldTermsPreview,
   TermsSaveAndMakeState,
 } from "@console/termsUpdateModel";
+import type { CreateAlert, InviterSpineStep } from "./inviterScreenModel";
 import type {
   ManageOfferChoices,
   ManagedDepositInputs,
@@ -382,7 +384,6 @@ import type { ConfigurationHandBackAnswer } from "@psi/jobClient/mountedConfigCl
 import type { ConfigurationSaveState } from "@console/mountedConfiguration";
 import type { ConfigurationTerms } from "@console/configurationHandBack";
 import type { DisclosureChoice } from "@psi/metadataEditing";
-import type { InviterSpineStep } from "./inviterScreenModel";
 import type { MintedConsoleInvitation } from "@alcove/console-job-api/consoleInvitation";
 import type { PageMint } from "./keptConfigurationSettingsModel";
 import type { PendingInvitation } from "./pendingInvitation";
@@ -759,26 +760,30 @@ export function InviterScreen() {
   // shown with the run, or on the review step where the start then failed.
   const [startSaveWarnings, setStartSaveWarnings] = useState<Array<string>>([]);
 
-  // The opened configuration's own terms, while the steps still hold them as it
-  // was opened. The run then runs the file as written: a save sends none of
-  // them, the page checks none of them, and the CLI judges them against the
-  // input.
-  const openedTermsUnedited = useMemo<ConfigurationTerms | undefined>(() => {
-    if (
-      editor === undefined ||
-      loadedConfiguration === undefined ||
-      loadedStepsText === undefined ||
-      loadedTermsFile !== acquired ||
-      stepsTermsText(editor) !== loadedStepsText
-    )
-      return undefined;
-    const { linkageTerms, metadata, standardization } = loadedConfiguration;
-    return {
-      linkageTerms,
-      ...(metadata !== undefined ? { metadata } : {}),
-      ...(standardization !== undefined ? { standardization } : {}),
-    };
-  }, [acquired, editor, loadedConfiguration, loadedStepsText, loadedTermsFile]);
+  // The opened configuration's own terms, while the steps hold no edit of
+  // them. The run then runs the file as written: a save sends none of them
+  // unless the operator gave another name, the page checks none of them and
+  // shows them in place of the steps' draft, and the CLI judges them against
+  // the input.
+  const openedStanding = useMemo(
+    () =>
+      openedTermsStanding({
+        acquired,
+        editor,
+        loadedConfiguration,
+        loadedStepsText,
+        loadedTermsFile,
+      }),
+    [acquired, editor, loadedConfiguration, loadedStepsText, loadedTermsFile],
+  );
+  const openedTermsUnedited = openedStanding?.terms;
+  const openedTermsShown = useMemo(
+    () =>
+      openedTermsUnedited === undefined || editor === undefined
+        ? undefined
+        : openedTermsStated(openedTermsUnedited, editor),
+    [openedTermsUnedited, editor],
+  );
 
   // The hand-back the steps hold now, where the opened configuration is a
   // webrtc one, which the console saves before it runs it in place, or saves
@@ -814,8 +819,26 @@ export function InviterScreen() {
     const written = await writeHandBack({ savesTerms: false });
     setConfigurationSave(written?.save ?? { status: "idle" });
   }
-  // The steps' own settings, with their terms only where the save is made to
-  // send them to the partner (`savesTerms`) and they changed them.
+  // The terms a save writes into the opened configuration, where it is made to
+  // write them (`savesTerms`): the steps' where the operator changed a term, a
+  // column role or a cleaning step, and the file's own under the name typed
+  // where only that differs. `saved` is what the first leaves the steps
+  // compared against.
+  function termsToSave(
+    session: InviterEditor,
+    savesTerms: boolean,
+  ): {
+    terms?: ConfigurationTerms;
+    saved?: ReturnType<typeof openedTermsSaved>;
+  } {
+    if (!savesTerms) return {};
+    if (openedStanding !== undefined)
+      return openedStanding.renamed ? { terms: openedStanding.terms } : {};
+    if (!openedTermsFileHeld) return {};
+    const terms = buildAdvancedInvite(session.draft);
+    return { terms, saved: openedTermsSaved(session, terms) };
+  }
+  // The steps' own settings, with the terms {@link termsToSave} gives.
   async function writeHandBack({
     savesTerms,
   }: {
@@ -823,28 +846,24 @@ export function InviterScreen() {
   }): Promise<WrittenSave | undefined> {
     if (currentHandBack === undefined || editor === undefined) return undefined;
     const sent = currentHandBack;
-    const { linkageTerms, metadata, standardization } = sent;
-    const sendsTerms = savesTerms && openedTermsEdited;
-    const savedTerms = sendsTerms
-      ? openedTermsSaved(editor, { linkageTerms, metadata, standardization })
-      : undefined;
+    const { terms, saved } = termsToSave(editor, savesTerms);
     const generation = configurationGeneration.current;
     const answer = await saveOpenedConfiguration(
-      sendsTerms
-        ? sent
+      terms !== undefined
+        ? { ...sent, ...terms }
         : handBackWithoutTerms(
             sent,
             ownChoiceFields({
               draft: editor.draft,
-              sendsTerms,
-              stepsTerms: linkageTerms,
+              sendsTerms: false,
+              stepsTerms: sent.linkageTerms,
               fileTerms: loadedConfiguration?.linkageTerms,
             }),
           ),
     );
     return {
       save: configurationSaveState(answer, sent),
-      termsTaken: afterTermsSave(answer, savedTerms, generation),
+      termsTaken: afterTermsSave(answer, saved, generation),
     };
   }
   // A written save that sent the terms, of a configuration still the one
@@ -1282,8 +1301,7 @@ export function InviterScreen() {
     const written = await writeOwnSettings({ savesTerms: false });
     setConfigurationSave(written?.save ?? { status: "idle" });
   }
-  // The steps' own settings, with their terms only where the save is made to
-  // send them to the partner (`savesTerms`) and they changed them.
+  // The steps' own settings, with the terms {@link termsToSave} gives.
   async function writeOwnSettings({
     savesTerms,
   }: {
@@ -1296,11 +1314,10 @@ export function InviterScreen() {
       settingsTerms === undefined
     )
       return undefined;
-    const sendsTerms = savesTerms && openedTermsEdited;
-    const terms = sendsTerms ? buildAdvancedInvite(editor.draft) : undefined;
+    const { terms, saved } = termsToSave(editor, savesTerms);
     const choices = ownChoiceFields({
       draft: editor.draft,
-      sendsTerms,
+      sendsTerms: terms !== undefined,
       stepsTerms: settingsTerms,
       fileTerms: loadedConfiguration?.linkageTerms,
     });
@@ -1310,8 +1327,6 @@ export function InviterScreen() {
       includeOwnColumns: choices.includeOwnColumns,
       includeMatchingKey: choices.includeMatchingKey,
     });
-    const savedTerms =
-      terms === undefined ? undefined : openedTermsSaved(editor, terms);
     const generation = configurationGeneration.current;
     const answer = await saveOpenedConfigurationSettings(
       ownSettingsSave(openedOwnSettings, sent, terms, receipts),
@@ -1320,7 +1335,7 @@ export function InviterScreen() {
       dispatch({ type: "opened-settings-saved", settings: sent });
     return {
       save: configurationSaveState(answer, ownSettings(ownSettingsDrafts)),
-      termsTaken: afterTermsSave(answer, savedTerms, generation),
+      termsTaken: afterTermsSave(answer, saved, generation),
     };
   }
   const openedConfigurationKeysShown = keysFromOpenedConfiguration(screenState);
@@ -2130,6 +2145,48 @@ export function InviterScreen() {
     };
   }
 
+  // What the review step says of an invitation, or of a start's checks of
+  // edited terms, that failed.
+  function createFailureAlert(error: unknown): CreateAlert {
+    // The mint re-parses the retained file, so it can fail in the same
+    // user-actionable ways step 1 gates on (the file changed on disk, or its
+    // satisfiability shifted with the edited terms); show the same shared
+    // alerts rather than a generic failure.
+    if (error instanceof InvitationFileError)
+      return invitationFileAlert(error.failure);
+    if (error instanceof ConsoleInvitationMintError)
+      return consoleInvitationMintAlert(error.refusal);
+    if (error instanceof NoSignalingAddressError)
+      return {
+        title: "Could not create the invitation",
+        message: error.message,
+      };
+    // The tag is read after the class tests rather than before them: the read
+    // walks `.cause` links, and an accessor that throws there propagates out
+    // of this function, which must not cost a file error its alert.
+    const transformRefusal = transformRefusalIn(error);
+    // A document the transform check refused: the operator holds the terms and
+    // the remedy is an edit, so retrying the same click cannot clear it.
+    if (transformRefusal !== undefined)
+      return transformRefusalAlert(transformRefusal);
+    // Internal and non-user-actionable: a fixed message avoids echoing
+    // internals into a secret-bearing flow, the default log states only the
+    // error type, and the detail reaches the console only under diagnostic
+    // mode.
+    console.error(
+      "invitation creation failed:",
+      error instanceof Error ? error.name : typeof error,
+    );
+    whenDiagnostic(() =>
+      console.error("invitation creation failed (detail):", error),
+    );
+    return {
+      title: "Could not create the invitation",
+      message:
+        "Something went wrong while creating the invitation. Your terms are unchanged - try again.",
+    };
+  }
+
   // Minting binds the invitation to the file's columns through generateInvitation --
   // re-parsing the retained File on the hosted build (the fail-closed parse
   // boundary), or the profiled columns on the console -- so the embedded terms and
@@ -2172,6 +2229,49 @@ export function InviterScreen() {
       goTo("save");
       return;
     }
+    const allowedRelaysCommitted =
+      allowedRelaysOffered && allowedRelayLines.ok
+        ? allowedRelayLines.entries
+        : undefined;
+    const settings: InviterSettingsInput = {
+      inviterName: editor.draft.identity,
+      ...source,
+      ...(validation.canGenerate ? buildAdvancedInvite(editor.draft) : {}),
+      includeOwnColumns: editor.draft.includeOwnColumns ?? "none",
+      includeMatchingKey: editor.draft.includeMatchingKey === true,
+      ...(csvDelimiter !== undefined ? { csvDelimiter } : {}),
+      allowedRelays: allowedRelaysCommitted,
+      ...(connection?.ownRelay !== undefined
+        ? { ownRelay: connection.ownRelay }
+        : {}),
+      defaultRelayOn: connection?.defaultRelayOn === true,
+    };
+    // A run of the opened configuration runs under the key file beside it, as
+    // alcove exchange runs that file, so nothing mints an invitation for it:
+    // alcove invite refuses a folder whose key file is already there. Terms the
+    // steps changed get an invitation's checks before the save below writes
+    // them; the file's own are left to alcove exchange.
+    let openedRun: OpenedExchangeRun | undefined;
+    if (continuesOpenedExchange && openedTermsUnedited !== undefined)
+      openedRun = openedExchangeRun({
+        editor,
+        terms: openedTermsUnedited,
+        columns: acquired?.columns ?? [],
+      });
+    else if (continuesOpenedExchange) {
+      dispatch({ type: "mint-started" });
+      try {
+        openedRun = {
+          ...(await checkInviterSettings(settings)),
+          continuesOpenedExchange: true,
+        };
+      } catch (error) {
+        dispatch({ type: "mint-failed", alert: createFailureAlert(error) });
+        return;
+      } finally {
+        dispatch({ type: "mint-finished" });
+      }
+    }
     // An invitation made over a kept alcove.yaml takes the file's transport
     // and connection, so none of this page's is read or checked for it.
     const overKeptConfiguration =
@@ -2199,17 +2299,19 @@ export function InviterScreen() {
     if (overKeptConfiguration && transport !== "browser") {
       keptMint = keptConfigurationMint(transport, recordMint);
     } else if (
-      transport === "webrtc" &&
+      transport !== "browser" &&
       continuesOpenedExchange &&
       openedRunsInPlace
     ) {
-      // A run of the opened configuration runs its file in place, so the
-      // settings on these steps are saved into it first, as an operator edits
-      // alcove.yaml before running alcove exchange. The run dials the server
-      // the file names.
+      // A run of the opened configuration runs its file in place, over the
+      // server or shared folders the file names, so the settings on these
+      // steps are saved into it first, as an operator edits alcove.yaml before
+      // running alcove exchange.
+      dispatch({ type: "mint-started" });
       if (
+        transport === "webrtc" &&
         openedWebrtcEndpoint(openedSignalingServer(mountedConfiguration)) ===
-        undefined
+          undefined
       ) {
         dispatch({
           type: "mint-failed",
@@ -2218,51 +2320,13 @@ export function InviterScreen() {
             reopensConfiguration: true,
           },
         });
-        return;
-      }
-      if (currentHandBack === undefined) return;
-      dispatch({ type: "mint-started" });
-      const saved = await saveOpenedConfiguration(
-        openedTermsUnedited === undefined
-          ? currentHandBack
-          : handBackWithoutTerms(currentHandBack),
-      );
-      if (saved.kind !== "written") {
-        dispatch({
-          type: "mint-failed",
-          alert: {
-            title: "Your changes were not saved to alcove.yaml",
-            message:
-              saved.kind === "refused"
-                ? configurationNotSavedLine({
-                    message: saved.error,
-                    ...(saved.detail !== undefined
-                      ? { detail: saved.detail }
-                      : {}),
-                  })
-                : saved.kind === "busy"
-                  ? CONFIGURATION_SAVE_BUSY
-                  : CONFIGURATION_SAVE_UNAVAILABLE,
-            ...(saved.kind === "refused" && saved.changedSinceOpened === true
-              ? { reopensConfiguration: true as const }
-              : {}),
-          },
-        });
         dispatch({ type: "mint-finished" });
         return;
       }
-      setStartSaveWarnings(saved.warnings ?? []);
-      if (saved.unchanged !== true) await rereadMountedConfiguration();
-    } else if (
-      (transport === "sftp" || transport === "filedrop") &&
-      continuesOpenedExchange &&
-      openedRunsInPlace
-    ) {
-      // An sftp or filedrop one runs its file in place too, over the server
-      // or shared folders the file names, so its own settings are saved into
-      // it first the same way.
-      dispatch({ type: "mint-started" });
-      const written = await writeOwnSettings({ savesTerms: true });
+      const written =
+        transport === "webrtc"
+          ? await writeHandBack({ savesTerms: true })
+          : await writeOwnSettings({ savesTerms: true });
       if (written === undefined || written.save.status !== "saved") {
         if (written === undefined)
           dispatch({
@@ -2373,10 +2437,6 @@ export function InviterScreen() {
       retainsFiles:
         connectionEndpoint !== undefined && runOptions?.retainFiles === true,
     });
-    const allowedRelaysCommitted =
-      allowedRelaysOffered && allowedRelayLines.ok
-        ? allowedRelayLines.entries
-        : undefined;
     setCommittedConnection(
       connection === undefined
         ? undefined
@@ -2388,48 +2448,29 @@ export function InviterScreen() {
     );
     dispatch({ type: "mint-started" });
     try {
-      const settings: InviterSettingsInput = {
-        inviterName: editor.draft.identity,
-        ...source,
-        ...(validation.canGenerate ? buildAdvancedInvite(editor.draft) : {}),
-        includeOwnColumns: editor.draft.includeOwnColumns ?? "none",
-        includeMatchingKey: editor.draft.includeMatchingKey === true,
-        ...(csvDelimiter !== undefined ? { csvDelimiter } : {}),
-        allowedRelays: allowedRelaysCommitted,
-        ...(connection?.ownRelay !== undefined
-          ? { ownRelay: connection.ownRelay }
-          : {}),
-        defaultRelayOn: connection?.defaultRelayOn === true,
-      };
-      // A run of the opened configuration runs under the key file beside it,
-      // as alcove exchange runs that file, so nothing mints an invitation for
-      // it: alcove invite refuses a folder whose key file is already there.
-      const minted: InviterRunBasis = continuesOpenedExchange
-        ? openedExchangeRun({
-            editor,
-            terms: openedTermsUnedited ?? buildAdvancedInvite(editor.draft),
-            columns: acquired?.columns ?? [],
-          })
-        : keptMint !== undefined
-          ? await generateInvitationOverKeptConfiguration({
-              mint: keptMint,
-              location,
-              lifetimeSeconds: editor.draft.lifetimeSeconds,
-              columns: consoleSource?.columns ?? [],
-            })
-          : await generateInvitation({
-              ...settings,
-              location,
-              lifetimeSeconds: editor.draft.lifetimeSeconds,
-              ...(connectionEndpoint !== undefined
-                ? { connectionEndpoint }
-                : {}),
-              retainsFiles: declaresRetainedFiles,
-              ...(signingFingerprint !== undefined
-                ? { inviterSigningFingerprint: signingFingerprint }
-                : {}),
-              ...(consoleMint !== undefined ? { mint: consoleMint } : {}),
-            });
+      const minted: InviterRunBasis =
+        openedRun !== undefined
+          ? openedRun
+          : keptMint !== undefined
+            ? await generateInvitationOverKeptConfiguration({
+                mint: keptMint,
+                location,
+                lifetimeSeconds: editor.draft.lifetimeSeconds,
+                columns: consoleSource?.columns ?? [],
+              })
+            : await generateInvitation({
+                ...settings,
+                location,
+                lifetimeSeconds: editor.draft.lifetimeSeconds,
+                ...(connectionEndpoint !== undefined
+                  ? { connectionEndpoint }
+                  : {}),
+                retainsFiles: declaresRetainedFiles,
+                ...(signingFingerprint !== undefined
+                  ? { inviterSigningFingerprint: signingFingerprint }
+                  : {}),
+                ...(consoleMint !== undefined ? { mint: consoleMint } : {}),
+              });
       // The bilateral file-handling choices are captured beside the locator:
       // the lockless rendezvous from the options block the run itself holds
       // rather than from the raw toggles -- retain mode's implication of it
@@ -2466,63 +2507,7 @@ export function InviterScreen() {
       });
       goTo("share");
     } catch (error) {
-      if (error instanceof InvitationFileError) {
-        // The mint re-parses the retained file, so it can fail in the same
-        // user-actionable ways step 1 gates on (the file changed on disk, or
-        // its satisfiability shifted with the edited terms); show the same
-        // shared alerts rather than a generic failure.
-        dispatch({
-          type: "mint-failed",
-          alert: invitationFileAlert(error.failure),
-        });
-      } else if (error instanceof ConsoleInvitationMintError) {
-        dispatch({
-          type: "mint-failed",
-          alert: consoleInvitationMintAlert(error.refusal),
-        });
-      } else if (error instanceof NoSignalingAddressError) {
-        dispatch({
-          type: "mint-failed",
-          alert: {
-            title: "Could not create the invitation",
-            message: error.message,
-          },
-        });
-      } else {
-        // The tag is read after the class test rather than before it: the read
-        // walks `.cause` links, and an accessor that throws there propagates
-        // out of this handler, which must not cost a file error its alert.
-        const transformRefusal = transformRefusalIn(error);
-        if (transformRefusal !== undefined) {
-          // A document the transform check refused: the operator holds the
-          // terms and the remedy is an edit, so retrying the same click cannot
-          // clear it.
-          dispatch({
-            type: "mint-failed",
-            alert: transformRefusalAlert(transformRefusal),
-          });
-        } else {
-          // Internal and non-user-actionable: a fixed message avoids echoing
-          // internals into a secret-bearing flow, the default log states only
-          // the error type, and the detail reaches the console only under
-          // diagnostic mode.
-          console.error(
-            "invitation creation failed:",
-            error instanceof Error ? error.name : typeof error,
-          );
-          whenDiagnostic(() =>
-            console.error("invitation creation failed (detail):", error),
-          );
-          dispatch({
-            type: "mint-failed",
-            alert: {
-              title: "Could not create the invitation",
-              message:
-                "Something went wrong while creating the invitation. Your terms are unchanged - try again.",
-            },
-          });
-        }
-      }
+      dispatch({ type: "mint-failed", alert: createFailureAlert(error) });
     } finally {
       dispatch({ type: "mint-finished" });
     }
@@ -2691,7 +2676,11 @@ export function InviterScreen() {
     { label: "Results", state: "pending" },
   ];
 
-  const facts = inviterRailFacts(editor, cleaningAttention).map((fact) => ({
+  const facts = inviterRailFacts(
+    editor,
+    openedTermsShown === undefined ? cleaningAttention : undefined,
+    openedTermsShown,
+  ).map((fact) => ({
     ...fact,
     onSelect: editor !== undefined ? () => goTo(fact.target) : undefined,
     current: section === fact.target,
@@ -2773,7 +2762,7 @@ export function InviterScreen() {
             chosenRunMode,
             savedExchange?.invitation.expires ?? invitationMinted?.expires,
             outputs === undefined ? undefined : ledgerOutcomeOf(outputs),
-            shareStatements.ledgerTerms,
+            openedTermsShown?.linkageTerms ?? shareStatements.ledgerTerms,
           ).map((row) => ({
             label: row.label,
             reference: row.reference,
@@ -2965,6 +2954,9 @@ export function InviterScreen() {
             <>
               <ReviewCreateSection
                 editor={editor}
+                {...(openedTermsShown !== undefined
+                  ? { openedTerms: openedTermsShown }
+                  : {})}
                 csv={acquired}
                 problems={openProblems}
                 minting={minting}
@@ -3266,7 +3258,11 @@ export function InviterScreen() {
                   announcement: "Cleaning reset to the default steps.",
                 })
               }
-              cleaningError={reviewValidation(editor).errors.standardization}
+              cleaningError={
+                openedTermsUnedited === undefined
+                  ? reviewValidation(editor).errors.standardization
+                  : undefined
+              }
               coveragePendingLabel={
                 consoleSource !== undefined
                   ? CONSOLE_COVERAGE_PENDING_LABEL
@@ -3338,7 +3334,11 @@ export function InviterScreen() {
                   announcement: "",
                 })
               }
-              keysError={reviewValidation(editor).errors.keys}
+              keysError={
+                openedTermsUnedited === undefined
+                  ? reviewValidation(editor).errors.keys
+                  : undefined
+              }
               announce={(message) =>
                 dispatch({ type: "editor-announced", announcement: message })
               }
@@ -3350,7 +3350,11 @@ export function InviterScreen() {
           keptTerms === undefined && (
             <AgreementTab
               editor={editor}
-              validation={reviewValidation(editor)}
+              validation={
+                openedTermsUnedited === undefined
+                  ? reviewValidation(editor)
+                  : { ...reviewValidation(editor), errors: {} }
+              }
               onAgreement={(agreement) =>
                 applyEditor(editorWithLegalAgreement(editor, agreement))
               }
