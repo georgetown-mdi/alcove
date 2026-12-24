@@ -308,8 +308,8 @@ const STOPPED_FAILURE: ManagedRunFailure = {
 
 /** The benign no-show state: the run spent its whole wait on the partner's runner
  * and never connected, so no handshake ran and none of this party's records
- * left this device; the wait itself reached the coordination server. Not the
- * transport copy, which would send the operator to check their own connection.
+ * left this device; the wait itself reached the coordination server or the
+ * SFTP server. Not the transport copy, which would send the operator to check their own connection.
  * Recovery is `"none"`: nothing here is decided again, and the run control is
  * not gated by a classified state, so the operator runs it again once their
  * partner is ready.
@@ -1490,8 +1490,8 @@ export function withShownCause(
  * ({@link partnerStoppedRespondingCopy}), with the wait it reached, and a
  * stalled split whose record did not take its stamp takes its own
  * ({@link SHARD_STALLED_FAILURE}). A partner who did not arrive, beside a file
- * of theirs too old for the run, takes {@link partnerFileTooOldCopy}, and a
- * run refused over its own earlier file {@link earlierAttemptFileCopy}.
+ * of theirs too old for the run, takes {@link partnerFileTooOldCopy} where the
+ * plain no-show copy would show, and a run refused over its own earlier file {@link earlierAttemptFileCopy}.
  *
  * A derived tier reads the record reloaded after the run (`records.afterRun`),
  * since it rests on what THIS run stamped. The no-show rests on what stood
@@ -1572,8 +1572,14 @@ function classifyLaunchState(
       return inputFailure(error);
     case "terms-shortfall":
       return shortfallFailure(error);
-    case "missed":
-      return missedFailure(records.atLaunch, local, now);
+    case "missed": {
+      const missed = missedFailure(records.atLaunch, local, now);
+      const fileTooOld =
+        missed.kind === "missed" ? partnerFileTooOldCopy(error) : undefined;
+      return fileTooOld === undefined
+        ? missed
+        : { kind: "partner-file-too-old", ...fileTooOld, recovery: "retry" };
+    }
     case "too-large":
       return tooLargeFailure(error);
     case "partner-set-too-large":
@@ -1652,9 +1658,6 @@ function classifyLaunchState(
       ...stoppedResponding,
       recovery: "retry",
     };
-  const fileTooOld = liveTransport ? partnerFileTooOldCopy(error) : undefined;
-  if (fileTooOld !== undefined)
-    return { kind: "partner-file-too-old", ...fileTooOld, recovery: "retry" };
   const earlierAttemptFile = liveTransport
     ? earlierAttemptFileCopy(error)
     : undefined;

@@ -60,6 +60,8 @@ import { applyManagedExchangeScheduleAdvance } from "@psi/managed/managedRecordS
 import { managedScheduleWindow } from "@psi/managed/managedSchedule";
 import { repeatedMissCoordination } from "@psi/managed/managedFailureCopy";
 
+import { SFTP_RECORD_FIELDS, sftpNoShowError } from "../../utils/sftpNoShow";
+
 import type {
   ManagedExchangeRecord,
   ManagedExchangeSchedule,
@@ -1000,6 +1002,39 @@ describe("a window nobody arrived in", () => {
       nextWindow: "2026-01-13T14:00:00.000Z",
       consecutiveMisses: 1,
     });
+  });
+
+  test("counts and retries a window over SFTP as one over WebRTC", async () => {
+    const windowOver = async (
+      fields: Partial<ManagedExchangeRecord>,
+      error: unknown,
+    ) => {
+      const runner = harness({
+        records: [recordWith(fields)],
+        startAt: "2026-01-06T14:00:00.000Z",
+        script: [{ kind: "fail", error, spendsMs: ATTEMPT_PEER_WAIT_MS }],
+      });
+      const [entry] = await tickManagedSchedules(runner.seams);
+      return {
+        disposition: entry.disposition,
+        attempts: entry.attempts,
+        schedule: runner.advances[0].advance.schedule,
+      };
+    };
+
+    const overSftp = await windowOver(
+      SFTP_RECORD_FIELDS,
+      await sftpNoShowError(),
+    );
+
+    expect(overSftp).toMatchObject({
+      disposition: "missed",
+      schedule: { consecutiveMisses: 1 },
+    });
+    expect(overSftp.attempts).toBeGreaterThan(1);
+    expect(overSftp).toEqual(
+      await windowOver({}, new PartnerNoShowError("nobody arrived")),
+    );
   });
 
   test("leaves the run's own no-show bookkeeping to the run", async () => {

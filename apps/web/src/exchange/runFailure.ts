@@ -112,10 +112,13 @@ import {
   webRemedyForCause,
 } from "@exchange/webFailureRemedy";
 import { CoordinationServerUnreachableError } from "@psi/transport/signalingAddress";
-import { PartnerNoShowError } from "@psi/transport/waitForConnection";
 
 import { isConsoleBuild } from "@utils/clientConfig";
 
+import {
+  PartnerNoShowError,
+  isPartnerNoShow,
+} from "@psi/transport/waitForConnection";
 import { PartnerSecretNotSavedError } from "@psi/partnerSecretNotSaved";
 import { tooLargeReadingOf } from "@psi/managed/managedRun";
 
@@ -1327,18 +1330,15 @@ function connectionContent(
   if (earlierAttemptFile !== undefined)
     return { category, ...earlierAttemptFile };
   // The partner never arrived in the time this page waited: nothing connected,
-  // so nothing was sent, and the same invitation can be waited on again. The
-  // inviter's SFTP run states it as core's file-sync cause.
-  const fileSyncNoShow =
-    seat === "inviter" &&
-    !(error instanceof RelayedTerminalError) &&
-    failureCauseOf(error)?.kind === "partner-never-arrived";
-  if (error instanceof PartnerNoShowError || fileSyncNoShow) {
+  // so nothing was sent, and the same invitation can be waited on again.
+  if (!(error instanceof RelayedTerminalError) && isPartnerNoShow(error)) {
+    const dialed = error instanceof PartnerNoShowError;
     const until = timeOfDayLabel(
-      (error instanceof PartnerNoShowError ? error.waitedUntil : undefined) ??
-        new Date(),
+      (dialed ? error.waitedUntil : undefined) ?? new Date(),
     );
-    return seat === "inviter"
+    // Only a WebRTC acceptor calls a page of the partner's: over SFTP both
+    // sides wait in the exchange folder, and the partner may have no page.
+    return seat === "inviter" || !dialed
       ? {
           category: "exchange",
           title: "Your partner did not connect",

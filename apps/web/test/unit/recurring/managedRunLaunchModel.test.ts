@@ -65,6 +65,7 @@ import {
   acquireManagedInput,
 } from "@psi/managed/managedInputHandle";
 
+import { SFTP_RECORD_FIELDS, sftpNoShowError } from "../../utils/sftpNoShow";
 import { managedRecordFixture as record } from "../../utils/managedRecordFixture";
 
 import type {
@@ -827,6 +828,18 @@ describe("classifyManagedRunFailure: pre-connection benign states from the error
   });
 });
 
+describe("classifyManagedRunFailure: a partner who never arrived over SFTP", () => {
+  test("takes the state a WebRTC no-show takes", async () => {
+    const shown = (error: unknown, fields: Partial<ManagedExchangeRecord>) =>
+      classifyAgainstOneRecord(error, record(fields), undefined, NOW, false);
+    const overSftp = shown(await sftpNoShowError(), SFTP_RECORD_FIELDS);
+    expect(overSftp.kind).toBe("missed");
+    expect(overSftp).toEqual(
+      shown(new PartnerNoShowError("nobody arrived"), {}),
+    );
+  });
+});
+
 describe("classifyManagedRunFailure: a partner's file too old for the run", () => {
   const noShow = (ignoredHello?: { ageMs: number; windowMs: number }): Error =>
     markFailureCause(new Error("the partner did not arrive"), {
@@ -838,7 +851,7 @@ describe("classifyManagedRunFailure: a partner's file too old for the run", () =
   test("says so, with a retry and no report block", () => {
     const failure = classifyAgainstOneRecord(
       noShow({ ageMs: 7_200_000, windowMs: 3_600_000 }),
-      record({ lastRun: failed("transport") }),
+      record({ lastRun: missedRun(NOW) }),
       undefined,
       NOW,
       false,
@@ -854,16 +867,32 @@ describe("classifyManagedRunFailure: a partner's file too old for the run", () =
     });
   });
 
-  test("leaves a run that ignored no file the transport state", () => {
+  test("leaves a run that ignored no file the no-show state", () => {
     expect(
       classifyAgainstOneRecord(
         noShow(),
-        record({ lastRun: failed("transport") }),
+        record({ lastRun: missedRun(NOW) }),
         undefined,
         NOW,
         false,
       ).kind,
-    ).toBe("transport");
+    ).toBe("missed");
+  });
+
+  test("gives way to a standing condition, as a plain no-show does", () => {
+    const standing = record({
+      lastRun: missedRun(NOW),
+      standingCondition: {
+        kind: "storage",
+        since: new Date(NOW - 60_000).toISOString(),
+      },
+    });
+    const shown = (error: Error) =>
+      classifyAgainstOneRecord(error, standing, undefined, NOW, false).kind;
+    expect(shown(noShow({ ageMs: 7_200_000, windowMs: 3_600_000 }))).toBe(
+      "storage",
+    );
+    expect(shown(noShow())).toBe("storage");
   });
 });
 

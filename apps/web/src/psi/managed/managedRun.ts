@@ -51,9 +51,9 @@ import {
   PartnerSecretNotSavedError,
   withPartnerSecretNotSaved,
 } from "../partnerSecretNotSaved";
-import { PartnerNoShowError } from "../transport/waitForConnection";
 import { ProviderTurnMintError } from "../transport/providerTurn";
 import { hasRecoveryHint } from "../authenticateExchange";
+import { isPartnerNoShow } from "../transport/waitForConnection";
 
 import {
   ManagedExchangeExpiredError,
@@ -541,8 +541,9 @@ function ownPartnerCertificateRefusal(error: unknown): string | undefined {
  *
  * Everything else is this run's to stamp. Read before the `aborted` check,
  * since it is a deterministic local state an abort cannot produce:
- * {@link PartnerNoShowError} before the data exchange began records the benign
- * `missed` outcome ({@link missedRun}). A set too large to send
+ * a partner who never arrived, over either channel ({@link isPartnerNoShow}),
+ * before the data exchange began records the benign `missed` outcome
+ * ({@link missedRun}). A set too large to send
  * ({@link isSetTooLargeError}) records `too-large`, with what it found
  * ({@link tooLargeReadingOf}), on either side of the data exchange boundary: the
  * same files refuse identically at every window. A
@@ -617,8 +618,7 @@ export function rerunFailureLastRun(
     return failedRun(at, "failed", "turn-provider-credential");
   if (error instanceof LinkageTermsUnsatisfiableError && !dataExchangeStarted)
     return failedRun(at, "failed", "terms-shortfall");
-  if (error instanceof PartnerNoShowError && !dataExchangeStarted)
-    return missedRun(at);
+  if (isPartnerNoShow(error) && !dataExchangeStarted) return missedRun(at);
   if (isSetTooLargeError(error))
     return {
       ...failedRun(at, "failed", "too-large"),
@@ -764,8 +764,7 @@ export function benignRerunOutcome(
     return "terms-shortfall";
   if (error instanceof ManagedExchangeLockUnavailableError)
     return "already-running";
-  if (error instanceof PartnerNoShowError && !dataExchangeStarted)
-    return "missed";
+  if (isPartnerNoShow(error) && !dataExchangeStarted) return "missed";
   if (isSetTooLargeError(error)) return "too-large";
   if (error instanceof RoundCapacityError || isPartnerOverCeilingAbort(error))
     return "partner-set-too-large";

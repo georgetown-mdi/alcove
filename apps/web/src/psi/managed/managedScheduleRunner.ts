@@ -62,7 +62,7 @@ import { ProviderTurnMintError } from "../transport/providerTurn";
 
 import {
   DEFAULT_PEER_WAIT_TIMEOUT_MS,
-  PartnerNoShowError,
+  isPartnerNoShow,
 } from "../transport/waitForConnection";
 import {
   NO_DEFAULT_RELAY_REFUSAL,
@@ -754,8 +754,8 @@ interface ManagedScheduleWindowVerdict {
  * A trust-boundary failure ({@link isTrustBoundaryFailure} of
  * {@link classifyFailure}) comes from the authenticated key exchange,
  * reachable only once the rendezvous has resolved
- * ({@link ./managedRunDriver.ts}); a partner who never arrives raises
- * {@link PartnerNoShowError} instead. A {@link RotationPersistError} is raised
+ * ({@link ./managedRunDriver.ts}); a partner who never arrives ends the
+ * attempt before it ({@link isPartnerNoShow}). A {@link RotationPersistError} is raised
  * only after that handshake succeeded and the terms exchange derived the next
  * secret ({@link ./managedRunRotate.ts}, `storeRotatedSecret`), and so is a
  * {@link ManagedExchangeSecretChangedError}, the rotation write's safety
@@ -826,7 +826,7 @@ function managedScheduleWindowVerdict(
 ): ManagedScheduleWindowVerdict {
   const retryable = !dataExchangeStarted;
   const provesContact = attemptProvesContact(error, dataExchangeStarted);
-  if (error instanceof PartnerNoShowError)
+  if (isPartnerNoShow(error))
     return { disposition: "missed", retryable, provesContact };
   if (error instanceof RotationPersistError)
     return {

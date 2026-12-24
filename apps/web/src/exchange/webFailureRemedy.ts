@@ -131,9 +131,9 @@ const WEB_FAILURE_REMEDIES: {
   readonly [K in FailureCauseKind]:
     ((cause: FailureCauseOfKind<K>) => string) | undefined;
 } = {
-  // A no-show is stated by this app's own copy, on a WebRTC run and on the
-  // SFTP inviter's run alike (failureContentFor in runFailure.ts), and one
-  // that found the partner's file too old by partnerFileTooOldCopy.
+  // A no-show is stated by this app's own copy, on a WebRTC run and on an
+  // SFTP run alike (failureContentFor in runFailure.ts), and one that found
+  // the partner's file too old by partnerFileTooOldCopy.
   "partner-never-arrived": undefined,
   // An SFTP folder's failure states its own remedy (BrowserSftpFolderError).
   "folder-missing": undefined,
