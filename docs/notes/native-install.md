@@ -8,7 +8,7 @@ _Status: open. This note designs a native installable Alcove, the full CLI and t
 It chooses a packaging route, names the platforms, lists what the container does that a native install must do itself, and splits the build into items.
 The owner asked for the install and ruled its open decisions on 2026-12-21, the code-signing route excepted, which stays open under [The code-signing route](#the-code-signing-route).
 The resolutions those rulings do not cover, and the build split, are agent-written and are proposals until the owner ratifies them.
-Items 1 to 3 and 5 of [The build split](#the-build-split) are built: the launcher's dispatch and heap ceiling, built and smoke-tested on the Windows runner; the Windows tree, staged by the script that stages the image's `/app` and assembled with a `node.exe` from a release zip pinned by SHA-256 ([How the Windows tree is assembled](#how-the-windows-tree-is-assembled)); the MSI built from that tree and installed on the runner in both scopes ([How the MSI is built](#how-the-msi-is-built)); and the job that runs three two-party exchanges from the installed copy ([The CI job on the packaged artifact](#the-ci-job-on-the-packaged-artifact)), whose exchanges have been run on Linux and on the Windows runner. Of item 6, how the console starts and stops the CLI is built ([How the console starts the CLI child](#how-the-console-starts-the-cli-child)), and not yet run on the runner. Nothing else is.
+Items 1 to 3 and 5 of [The build split](#the-build-split) are built: the launcher's dispatch and heap ceiling, built and smoke-tested on the Windows runner; the Windows tree, staged by the script that stages the image's `/app` and assembled with a `node.exe` from a release zip pinned by SHA-256 ([How the Windows tree is assembled](#how-the-windows-tree-is-assembled)); the MSI built from that tree and installed on the runner in both scopes ([How the MSI is built](#how-the-msi-is-built)); and the job that runs three two-party exchanges from the installed copy ([The CI job on the packaged artifact](#the-ci-job-on-the-packaged-artifact)), whose exchanges have been run on Linux and on the Windows runner. Of item 6, how the console starts and stops the CLI is built and has been run on the runner, the closed window excepted ([How the console starts the CLI child](#how-the-console-starts-the-cli-child)). Nothing else is.
 See [docs/notes/README.md](README.md)._
 
 ## The request
@@ -79,7 +79,7 @@ Never run on Windows:
 - the CLI's integration, WebRTC and SFTP suites;
 - a two-party exchange between native Windows processes;
 - a shared-folder exchange over an SMB share through the Windows redirector;
-- the console server. Its Windows code is how it starts and stops the CLI child ([How the console starts the CLI child](#how-the-console-starts-the-cli-child)), unit-tested on Linux with the platform stubbed.
+- a completed exchange started from the console. A run it started and stopped has been ([How the console starts the CLI child](#how-the-console-starts-the-cli-child)).
 
 ## The packaging route
 
@@ -113,7 +113,7 @@ How the built launcher (item 1, `native/windows/launcher/alcove.c`) runs Node.js
 
 - It passes every argument on unchanged, quoting each by the rules the Microsoft C runtime splits a command line by, through the wide-character interfaces so a non-ASCII path or argument survives.
 - It prepends the heap ceiling to any `NODE_OPTIONS` the caller set, as `docker-entrypoint.sh` does. A CLI unit test holds the two ceilings equal.
-- It ignores Ctrl+C and Ctrl+Break, which reach Node.js through the shared console, and waits for Node.js to exit. It also waits when the console window closes, until Node.js exits or Windows ends the launcher (not yet run on the runner).
+- It ignores Ctrl+C and Ctrl+Break, which reach Node.js through the shared console, and waits for Node.js to exit. It also waits when the console window closes, until Node.js exits or Windows ends the launcher (not yet measured).
 - It puts Node.js in a job that ends it when the launcher ends, so a launcher ended from outside, by Task Scheduler for one, leaves no Node.js running.
 - When it cannot start Node.js it names the path it tried and exits 70, as for any failure to find the install folder. The remedy follows the system error: reinstall Alcove when `node.exe` is missing or not an executable, ask the computer's administrator to allow that `node.exe` when access, an application-control policy or security software refused it, and run the command again, then reinstall, for any other error. It exits 64 for arguments too long for a Windows command line and 69, with a message to run the command again, when it is out of memory or cannot set `NODE_OPTIONS`, the codes `docs/CLI.md`, Exit codes, gives to invalid input and to availability failures.
 
@@ -226,7 +226,12 @@ Each place the container does work for the console or CLI, with its resolution.
 - **The child environment (built).** On Windows the console also forwards `LOCALAPPDATA`, `SYSTEMROOT`, `TEMP`, `TMP`, and `USERPROFILE`. The spec says what each is for ([SERVER_JOB_SUBPROCESS.md](../spec/SERVER_JOB_SUBPROCESS.md#shared-spawn-discipline)).
 - **Stopping a run (built).** On Windows the console stops a CLI child by closing its standard input, which the CLI acts on as on Ctrl+C, only where the console set `ALCOVE_STOP_ON_STDIN_END` for it ([SERVER_JOB_SUBPROCESS.md](../spec/SERVER_JOB_SUBPROCESS.md#cancellation-escalation)). The abrupt kill follows after the same time limits. Three alternatives were set aside: a flag, which every subcommand would have to take and list in its help; Node's own message channel, whose close would stop the CLI under any Node program that starts it with one; and acting on every ended standard input, which is normal for a pipe or a scheduled task.
 - **Stopping the server (built).** Node raises `SIGHUP` when the console window closes, so on Windows the server shuts down on that too. Each child is started with `windowsHide`, meant to give it a console of its own, so that Ctrl+C and the close reach the server alone. Windows ends the server within seconds of the close, so a run whose clean-up takes longer is cut off. Ctrl+Break still ends the server at once.
-- **What the runner measures (not yet run there).** `scripts/packaged-console-smoke.mjs`, run in the job below: the event stream on descriptor 3 through a Windows pipe, a cancel, Ctrl+C, and the closed window, each with the run's file gone from the shared folder after it, and which variables Node adds to a Windows child of its own accord. It passes on Linux, against a staged runtime, where the console sends signals.
+- **Measured on the runner, on 2026-12-24.** `scripts/packaged-console-smoke.mjs`, run in the job below on the installed copy, and on Linux against a staged runtime, where the console sends signals:
+  - The event stream arrives on descriptor 3 through a Windows pipe.
+  - A cancelled run removes its file from the shared folder, exits 130, and is reported as cancelled.
+  - Ctrl+C stops the server with exit code 0, once its run has removed its file.
+  - Node adds to a Windows child no variable beyond those the spec lists.
+  - Not measured: the closed window. The server was still running 20 seconds after the script asked its window to close, and its run had not been stopped, so the close did not reach the server. The script did not record which window it had asked. It now asks the window that owns the console's, and names it.
 
 ### The working folder
 
@@ -366,7 +371,7 @@ It:
 - runs a two-party WebRTC exchange between two installed `alcove` processes through a coordination server it starts from `packages/peerjs-broker`, with no relay;
 - uninstalls the MSI, and fails when the install folder, the PATH entry, the product registration or the uninstall entry is left;
 - installs it per machine, runs `alcove --help` and uninstalls it, with the same checks;
-- starts `alcove serve` with its folders set through the `JOB_` variables, runs one party of a shared-folder exchange through the job API, cancels it, and stops the server with a run waiting, by Ctrl+C and by closing its window (not yet run on the runner);
+- starts `alcove serve` with its folders set through the `JOB_` variables, runs one party of a shared-folder exchange through the job API, cancels it, and stops the server with a run waiting, by Ctrl+C and by closing its window ([How the console starts the CLI child](#how-the-console-starts-the-cli-child) says what that measured);
 - once the console is native, starts `alcove serve`, drives the job API, runs one exchange between a console-started CLI and a terminal `alcove`, starts a second console on another folder, and changes folder through the paste box.
 
 All but the last is built.

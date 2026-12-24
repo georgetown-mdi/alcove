@@ -247,12 +247,19 @@ async function cancelRun(server, folders) {
 
 async function stopServerDuringRun(server, folders, how) {
   await startWaitingRun(server, folders);
+  const start = Date.now();
   const exitCode = await server.stop(how);
-  expectEqual(runFilesIn(folders), [], "the run's files in the shared folder");
-  if (exitCode === ENDED_BY_HELPER)
-    throw new Error(`the server was still running after ${how}`);
+  const seconds = ((Date.now() - start) / 1000).toFixed(1);
+  const left = runFilesIn(folders);
   // Windows may end a process whose window closed before it returns its code.
-  if (how !== "close-window") expectEqual(exitCode, 0, "the server's exit");
+  const stopped =
+    how === "close-window" ? exitCode !== ENDED_BY_HELPER : exitCode === 0;
+  if (!stopped || left.length > 0)
+    throw new Error(
+      `the server's exit code was ${exitCode}, ${seconds} s after ${how}` +
+        `${exitCode === ENDED_BY_HELPER ? " (still running, so ended by the helper)" : ""}` +
+        `, and the run left in the shared folder: ${left.join() || "nothing"}`,
+    );
 }
 
 function checkVariablesAddedByNode() {
