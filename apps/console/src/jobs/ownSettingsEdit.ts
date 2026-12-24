@@ -10,6 +10,10 @@
  */
 
 import {
+  IdentityFormatVersionError,
+  signingIdentityRefusalReason,
+} from "@alcove/party-files/signingIdentityFile";
+import {
   changeOwnSettings,
   ownSetting,
   warnOfIdentityChange,
@@ -28,10 +32,13 @@ import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
 import { rawChainLinks } from "./consoleRelayRewrite";
 
 import type {
+  EditWords,
+  UnloadedIdentity,
+} from "@alcove/party-files/editWords";
+import type {
   OwnSettingName,
   OwnSettingRequest,
 } from "@alcove/party-files/ownSettings";
-import type { EditWords } from "@alcove/party-files/editWords";
 import type { JobConfigurationSettings } from "@alcove/console-job-api/intentSchemas";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
@@ -130,16 +137,58 @@ export function changesAnything({
   );
 }
 
+const REPLACE_IDENTITY_STEP =
+  "Under Receipts and record keeping, choose another file, or replace this " +
+  "one as About your signing identity shows. Then try again.";
+
+/** Why no identity loaded from a signing identity file, as what follows "the
+ * signing identity", and the operator's next step on the console's screens. */
+function unloadedIdentityWords(read: UnloadedIdentity): {
+  reason: string;
+  step: string;
+} {
+  if (read.kind === "missing")
+    return {
+      reason: "is not there",
+      step: "Create or show your fingerprint under Receipts and record keeping, then try again.",
+    };
+  const { error } = read;
+  if (error instanceof IdentityFormatVersionError && error.age === "newer")
+    return {
+      reason: "was made by a newer version of Alcove",
+      step: "Update Alcove, then try again.",
+    };
+  const reason =
+    error instanceof IdentityFormatVersionError
+      ? "unmovable"
+      : signingIdentityRefusalReason(error);
+  switch (reason) {
+    case "unmovable":
+      return { reason: "is in an older format", step: REPLACE_IDENTITY_STEP };
+    case "malformed":
+    case "unsignable":
+      return {
+        reason: "is damaged or cannot be used here",
+        step: REPLACE_IDENTITY_STEP,
+      };
+    case "unreadable":
+    case undefined:
+      return { reason: "cannot be read", step: REPLACE_IDENTITY_STEP };
+  }
+}
+
 /** How a refusal or warning of a console edit names the editor and the
  * operator's next step on its screens. */
 const CONSOLE_EDIT_WORDS: EditWords = {
   editor: "Alcove",
-  again: "save again",
-  noIdentityFile: ({ named }) => {
-    const message = messageWithOperatorText`no signing identity file is at ${named}, so nothing was written. Create or show your fingerprint under Receipts and record keeping, then save again.`;
+  again: "try again",
+  unloadedIdentity: ({ named, read }) => {
+    const { reason, step } = unloadedIdentityWords(read);
+    const message = messageWithOperatorText`the signing identity file at ${named} ${reason}. Nothing was written. ${step}`;
     // eslint-disable-next-line no-restricted-syntax -- the text of a message composed here, not a response body
     return keepOperatorSuppliedText(new UsageError(message.text), message);
   },
+  unloadedReason: (read) => unloadedIdentityWords(read).reason,
   partnerTrusts:
     "trust it on their side, or accept a new invitation you create",
 };

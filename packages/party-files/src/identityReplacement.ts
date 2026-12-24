@@ -1,5 +1,4 @@
 import { computeCertificateFingerprint } from "@alcove/core/records/signingIdentity";
-import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import type {
   CertificateBody,
   OwnCertificateFingerprints,
@@ -7,7 +6,11 @@ import type {
 
 import { configFileArgument, shownPath } from "./commandLine.ts";
 import { pathsNameOneFile, resolveConfigFilePath } from "./configFilePaths.ts";
-import { CONFIG_SET_WORDS, type EditWords } from "./editWords.ts";
+import {
+  CONFIG_SET_WORDS,
+  type EditWords,
+  type UnloadedIdentity,
+} from "./editWords.ts";
 import { expandTilde } from "./fileUtils.ts";
 import {
   loadOwnCertificateFingerprints,
@@ -29,8 +32,7 @@ const IDENTITY_FILE_SETTING = "signing.identity_file";
 /** What reading a signing identity file found. */
 export type IdentityRead =
   | { kind: "found"; fingerprints: OwnCertificateFingerprints }
-  | { kind: "missing" }
-  | { kind: "refused"; error: unknown };
+  | UnloadedIdentity;
 
 async function settle(
   load: () => Promise<OwnCertificateFingerprints | undefined>,
@@ -47,7 +49,7 @@ async function settle(
 
 /** What reading the signing identity file `--identity-file` names found. */
 export type GivenIdentityRead =
-  | Exclude<IdentityRead, { kind: "found" }>
+  | UnloadedIdentity
   | {
       kind: "found";
       fingerprints: OwnCertificateFingerprints;
@@ -87,8 +89,7 @@ export async function readGivenIdentity(
 /**
  * Refuse the identity file `given` in place of `stated`, the signing identity
  * file the configuration file `configPath` states, where no identity loaded
- * from `given` (`read`): with the load's own refusal, or for a missing file,
- * that of `words`.
+ * from `given` (`read`), with the refusal of `words`.
  */
 export function refuseUnloadedReplacement(params: {
   configPath: string;
@@ -104,11 +105,11 @@ export function refuseUnloadedReplacement(params: {
     pathsNameOneFile(stated, configPath, given)
   )
     return;
-  if (read.kind === "refused") throw read.error;
-  throw words.noIdentityFile({
+  throw words.unloadedIdentity({
     named: namedIdentityFile(given, resolveNamedFile(expandTilde(given))),
     given,
     configPath,
+    read,
   });
 }
 
@@ -125,12 +126,6 @@ function sameIdentity(
     after.certificate === before.certificate ||
     after.predecessor === before.certificate
   );
-}
-
-function unreadReason(read: IdentityRead): string {
-  return read.kind === "refused"
-    ? `could not be read (${sanitizeErrorForDisplay(read.error)})`
-    : "is not there";
 }
 
 /**
@@ -206,12 +201,12 @@ export async function identityFileChangeNotice(params: {
       ? `${now}, fingerprint ${afterRead.fingerprints.certificate}.`
       : afterRead.kind === "missing"
         ? `${now}, where there is no signing identity yet.`
-        : `${now}, where the signing identity ${unreadReason(afterRead)}.`);
+        : `${now}, where the signing identity ${words.unloadedReason(afterRead)}.`);
   const beforeLost =
     beforeRead.kind === "found"
       ? ""
       : ` The identity it named before, at ${shownPath(before)}, ` +
-        `${unreadReason(beforeRead)}, so the two cannot be shown to be the ` +
+        `${words.unloadedReason(beforeRead)}, so the two cannot be shown to be the ` +
         "same identity.";
   return `${nowFound}${beforeLost} ${consequence}`;
 }

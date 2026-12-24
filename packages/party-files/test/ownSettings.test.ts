@@ -47,7 +47,8 @@ linkage_terms:
 const WORDS: EditWords = {
   editor: "The test",
   again: "try again",
-  noIdentityFile: () => new UsageError("no identity file"),
+  unloadedIdentity: () => new UsageError("no identity file"),
+  unloadedReason: () => "did not load",
   partnerTrusts: "trust it",
 };
 

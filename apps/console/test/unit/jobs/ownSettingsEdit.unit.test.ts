@@ -1,0 +1,204 @@
+import fs from "node:fs";
+import path from "node:path";
+
+import {
+  SIGNING_IDENTITY_V2_VERSION,
+  SIGNING_IDENTITY_VERSION,
+  generateSigningIdentity,
+} from "@alcove/core/records/signingIdentity";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { saveSigningIdentity } from "@alcove/party-files/signingIdentityFile";
+import { stringify as stringifyYaml } from "yaml";
+import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
+
+import { editOwnSettings } from "@jobs/ownSettingsEdit";
+
+import { acceptedConfigDocument } from "../../utils/jobFixtures";
+
+import type * as SigningIdentityModule from "@alcove/core/records/signingIdentity";
+import type { MlDsa87Support } from "@alcove/core/records/mlDsa87";
+
+// This runtime signs with ML-DSA-87; a test puts the loader on one that
+// verifies it and cannot sign with it.
+const runtime = vi.hoisted((): { mlDsa87?: MlDsa87Support } => ({}));
+vi.mock("@alcove/core/records/signingIdentity", async (importActual) => {
+  const actual = await importActual<typeof SigningIdentityModule>();
+  return {
+    ...actual,
+    parseSigningIdentity: (raw: unknown) =>
+      actual.parseSigningIdentity(raw, runtime),
+  };
+});
+
+const { scratchDir, cleanup } = trackScratchDirs();
+
+let dir: string;
+let configPath: string;
+let stated: string;
+let given: string;
+
+beforeEach(async () => {
+  dir = scratchDir("own-settings-edit");
+  configPath = path.join(dir, "alcove.yaml");
+  stated = path.join(dir, "stated.json");
+  given = path.join(dir, "given.json");
+  saveSigningIdentity(stated, await generateSigningIdentity("County Health"));
+  writeConfiguration();
+});
+
+afterEach(() => {
+  delete runtime.mlDsa87;
+  cleanup();
+});
+
+function writeConfiguration(): void {
+  fs.writeFileSync(
+    configPath,
+    acceptedConfigDocument({
+      connection: { channel: "filedrop", path: "/rendezvous" },
+    }) +
+      stringifyYaml({
+        signing: { mode: "certificate", identity_file: stated },
+      }),
+  );
+}
+
+async function writeIdentity(
+  file: string,
+  change: Record<string, unknown> = {},
+): Promise<void> {
+  const identity = await generateSigningIdentity("County Health", {
+    format: "v2",
+  });
+  fs.writeFileSync(file, JSON.stringify({ ...identity, ...change }), {
+    mode: 0o600,
+  });
+}
+
+const formatVersion = (number: number): string =>
+  SIGNING_IDENTITY_V2_VERSION.replace(/[0-9]+$/, String(number));
+
+const REPLACE_STEP =
+  "Under Receipts and record keeping, choose another file, or replace this " +
+  "one as About your signing identity shows. Then try again.";
+
+/** Each way no identity loads from a file: how to make one, why it did not
+ * load, and the operator's next step. */
+const UNLOADED: ReadonlyArray<{
+  kind: string;
+  make: (file: string) => Promise<void> | void;
+  reason: string;
+  step: string;
+}> = [
+  {
+    kind: "a missing file",
+    make: () => undefined,
+    reason: "is not there",
+    step: "Create or show your fingerprint under Receipts and record keeping, then try again.",
+  },
+  {
+    kind: "a newer format",
+    make: (file) => writeIdentity(file, { version: formatVersion(99) }),
+    reason: "was made by a newer version of Alcove",
+    step: "Update Alcove, then try again.",
+  },
+  {
+    kind: "an older format",
+    make: (file) => writeIdentity(file, { version: formatVersion(0) }),
+    reason: "is in an older format",
+    step: REPLACE_STEP,
+  },
+  {
+    kind: "an older format that does not move to this one",
+    make: (file) => writeIdentity(file, { version: SIGNING_IDENTITY_VERSION }),
+    reason: "is in an older format",
+    step: REPLACE_STEP,
+  },
+  {
+    kind: "a file that cannot be read",
+    make: (file) => fs.mkdirSync(file),
+    reason: "cannot be read",
+    step: REPLACE_STEP,
+  },
+  {
+    kind: "a file that is not JSON",
+    make: (file) => fs.writeFileSync(file, "not json", { mode: 0o600 }),
+    reason: "is damaged or cannot be used here",
+    step: REPLACE_STEP,
+  },
+  {
+    kind: "a file that is no identity",
+    make: (file) => writeIdentity(file, { certificate: {} }),
+    reason: "is damaged or cannot be used here",
+    step: REPLACE_STEP,
+  },
+];
+
+const NO_COMMAND = /command|below|config set|--[a-z]/;
+
+describe("an identity file no identity loads from", () => {
+  test.each(UNLOADED)(
+    "$kind does not replace a stated one, and the reason names a console step",
+    async ({ make, reason, step }) => {
+      await make(given);
+      const before = fs.readFileSync(configPath, "utf8");
+      const result = await editOwnSettings(configPath, {
+        settings: {},
+        identityFile: given,
+      });
+      expect(result).toEqual({
+        kind: "refused",
+        reason: `the signing identity file at ${given} ${reason}. Nothing was written. ${step}`,
+      });
+      expect(JSON.stringify(result)).not.toMatch(NO_COMMAND);
+      expect(fs.readFileSync(configPath, "utf8")).toBe(before);
+    },
+  );
+
+  test("one this runtime cannot sign with does not replace a stated one", async () => {
+    await writeIdentity(given);
+    runtime.mlDsa87 = {
+      verifies: () => Promise.resolve(true),
+      signs: () => Promise.resolve(false),
+    };
+    expect(
+      await editOwnSettings(configPath, { settings: {}, identityFile: given }),
+    ).toEqual({
+      kind: "refused",
+      reason: `the signing identity file at ${given} is damaged or cannot be used here. Nothing was written. ${REPLACE_STEP}`,
+    });
+  });
+
+  test.each(UNLOADED)(
+    "$kind that is replaced is named in the notice by its short reason",
+    async ({ make, reason }) => {
+      fs.rmSync(stated);
+      await make(stated);
+      await writeIdentity(given);
+      const result = await editOwnSettings(configPath, {
+        settings: {},
+        identityFile: given,
+      });
+      expect(result).toEqual({
+        kind: "set",
+        warnings: expect.arrayContaining([
+          expect.stringContaining(
+            `The identity it named before, at ${stated}, ${reason}, so the ` +
+              "two cannot be shown to be the same identity.",
+          ),
+        ]),
+      });
+      expect(JSON.stringify(result)).not.toContain("command below");
+    },
+  );
+});
+
+test("a file that does not load asks to try again, the step every caller offers", async () => {
+  fs.appendFileSync(configPath, "no_such_setting: 1\n");
+  expect(
+    await editOwnSettings(configPath, { settings: { csvDelimiter: ";" } }),
+  ).toEqual({
+    kind: "refused",
+    reason: expect.stringMatching(/Fix it in the file, then try again\.$/),
+  });
+});

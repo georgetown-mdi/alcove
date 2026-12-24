@@ -72,7 +72,7 @@
 - - -> The edit reads the file, checks each value and the whole result as the CLI's own load does, and replaces the file ([Rewriting the configuration in place](CREDENTIAL_STORAGE.md#rewriting-the-configuration-in-place)) without yielding between them, so no other edit of this server falls in between.
 - - -> A file that is a link is written through the link, which stays.
 - - -> `{ "written": true }`, with `"unchanged": true` added where the file's bytes did not change, and `"warnings"`, a list of texts, where the edit warns: a signing identity made for another name than `linkage_terms.identity`, an identity file replaced by one holding another identity, or a path outside the configuration's folder.
-- - -> A refused edit answers `400 { "error", "detail" }`, `detail` the reason in the CLI's words, except that a next step names the console's own screen and never an `alcove config set` flag.
+- - -> A refused edit answers `400 { "error", "detail" }`, `detail` the reason in the CLI's words, except that an identity file no identity loads from is refused in the console's own words, and a next step names the console's own screen and never an `alcove config set` flag.
 - - -> Each warning and `detail` crosses unescaped, with key material redacted, and the browser escapes it where it is shown.
 - - -> What the edit warns of joins the run's stream as `relaySettingsEdit` warnings ([Warning sources on the job stream](#warning-sources-on-the-job-stream)).
 - - -> `detail` is the edit's reason, as [a settings save](SERVER_JOB_CONFIGURATION.md#saving-settings-to-an-opened-configuration) answers it.

@@ -1495,7 +1495,7 @@ describe("a run of the webrtc configuration the operator opened", () => {
       expect(refused).toEqual({
         kind: "edit-refused",
         detail: expect.stringContaining(
-          "Create or show your fingerprint under Receipts and record keeping, then save again.",
+          "Create or show your fingerprint under Receipts and record keeping, then try again.",
         ),
       });
       expect(JSON.stringify(refused)).not.toMatch(/config set|--identity-file/);

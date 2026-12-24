@@ -4,9 +4,15 @@ import {
   keepOperatorSuppliedText,
   messageWithOperatorText,
 } from "@alcove/untrusted-text/operatorSuppliedText";
+import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import type { MessageWithOperatorText } from "@alcove/untrusted-text/operatorSuppliedText";
 
 import { configFileArgument, shownCommandArgument } from "./commandLine.ts";
+
+/** Why no identity loaded from a signing identity file: there is none, or the
+ * load refused it with `error`. */
+export type UnloadedIdentity =
+  { kind: "missing" } | { kind: "refused"; error: unknown };
 
 /**
  * How a refusal or warning of an edit names the program making it and the
@@ -17,13 +23,16 @@ export interface EditWords {
   editor: string;
   /** The step that makes the edit again, as the end of a sentence. */
   again: string;
-  /** The refusal of an identity file `given`, shown as `named`, where there is
-   * none. */
-  noIdentityFile: (file: {
+  /** What to throw for an identity file `given`, shown as `named`, from which
+   * no identity loaded (`read`). */
+  unloadedIdentity: (file: {
     named: MessageWithOperatorText;
     given: string;
     configPath: string;
-  }) => UsageError;
+    read: UnloadedIdentity;
+  }) => unknown;
+  /** Why no identity loaded, as what follows "the signing identity". */
+  unloadedReason: (read: UnloadedIdentity) => string;
   /** What a partner who pinned a replaced identity does once they have
    * checked the new fingerprint. */
   partnerTrusts: string;
@@ -33,7 +42,8 @@ export interface EditWords {
 export const CONFIG_SET_WORDS: EditWords = {
   editor: "alcove config set",
   again: "run the command again",
-  noIdentityFile: ({ named, given, configPath }) => {
+  unloadedIdentity: ({ named, given, configPath, read }) => {
+    if (read.kind === "refused") return read.error;
     const message = messageWithOperatorText`no signing identity file is at ${named}, the path --identity-file names, so nothing was written. Create one there with the command below, then run this command again.`;
     return withCommandsToCopy(
       keepOperatorSuppliedText(new UsageError(message.text), message),
@@ -44,6 +54,10 @@ export const CONFIG_SET_WORDS: EditWords = {
       ],
     );
   },
+  unloadedReason: (read) =>
+    read.kind === "refused"
+      ? `could not be read (${sanitizeErrorForDisplay(read.error)})`
+      : "is not there",
   partnerTrusts:
     "trust it on their side with alcove config set --partner-fingerprint, " +
     "or accept a new invitation you create with alcove invite",
