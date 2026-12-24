@@ -5,8 +5,8 @@ import path from "node:path";
 
 import { afterEach, describe, expect, test, vi } from "vitest";
 
-import { SIGNING_IDENTITY_FILE_NAME } from "@alcove/console-job-api/intentSchemas";
 import { MAX_TRANSFORM_PATTERN_LENGTH } from "@alcove/linkage-terms/linkageTermsSchema";
+import { SIGNING_IDENTITY_FILE_NAME } from "@alcove/console-job-api/intentSchemas";
 
 import { MAX_COVERAGE_BODY_BYTES } from "@jobs/workInputs";
 import { readJobApiConfig } from "@jobs/gate";
