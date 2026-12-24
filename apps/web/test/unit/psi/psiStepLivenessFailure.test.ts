@@ -361,7 +361,7 @@ describe("a partner whose run stopped as matching started", () => {
 
 describe("a split operation whose PSI worker reported no progress", () => {
   test.each(["inviter", "acceptor"] as const)(
-    "the %s seat's alert names the stall with the catalog's sentence, and offers a retry",
+    "the %s seat's alert names the stall with the error's own sentence, and offers a retry",
     (seat) => {
       for (const error of stalledErrors()) {
         const failure = failureFor("exchange", error, {
