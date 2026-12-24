@@ -324,6 +324,7 @@ The accept page reads this browser's own relay setting when it opens and when th
 The hosted acceptor takes its file handling from the invitation ([FILE_SYNC_MODES.md](FILE_SYNC_MODES.md#split-inboundoutbound-directories)): separate inbound and outbound directories where the endpoint names a pair, swapped into its own, with retain mode where the endpoint names a pair or the token declares `inviterRetainsFiles: true`, and otherwise one shared directory in delete mode with the lock rendezvous (`acceptedHostedSftpConnection`, `apps/web/src/exchange/hostedSftpConnection.ts`).
 The hosted inviter's new invitation runs one shared directory in delete mode, and a recurring exchange runs the file handling its document holds, on either side.
 The hosted acceptor refuses at decode, before the consent screen and before anything is dialed, an `sftp` invitation whose server is not named by a plain host, naming the command-line tool (`browserSftpEndpointRefusal`, `apps/web/src/psi/acceptInvitation.ts`).
+A limit: a file name the server lists is used as the server gives it, joined to the folder, so a server that lists a name holding `/` can direct a read, rename, or delete outside the folder on that same server, whose files it already controls.
 
 - **The check.**
   The browser SSH client (`apps/web/src/psi/transport/browserSsh/browserSshClient.ts`) passes the server's host key to its `onHostKey` hook after the key exchange has verified that the server has the key, and before it signs anything; a `false` answer ends the session there, so no credential is presented.

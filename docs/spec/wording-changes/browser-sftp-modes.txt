@@ -53,3 +53,4 @@
 - - -> **The web app's alert** for that refusal, on either side and for a saved exchange, names the directory, the file and the age, and says to try again once the file is older or to delete it on the server (`earlierAttemptFileCopy`, `apps/web/src/psi/managed/managedFailureCopy.ts`).
 - - -> **Limit -- a partner with a longer age.**
 - - -> A partner whose `ignore_files_older_than_ms` is longer, or `infinite`, still counts the old hello beside this run's new one and refuses the two as several partner hellos until the old one is past its own age.
+- - -> A limit: a file name the server lists is used as the server gives it, joined to the folder, so a server that lists a name holding `/` can direct a read, rename, or delete outside the folder on that same server, whose files it already controls.
