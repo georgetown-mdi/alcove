@@ -347,6 +347,27 @@ export function recordedPartnerCertificateRefusal(
   };
 }
 
+/**
+ * The failure `record`'s last run left for this visit to answer, shown where no
+ * live failure is: a refused partner certificate
+ * ({@link recordedPartnerCertificateRefusal}), or an SFTP folder's shared name
+ * or unconfirmed message write, whose step the run history does not state.
+ * `undefined` for any other last run, or once the secret expired, which has a
+ * state of its own.
+ */
+export function recordedRunFailure(
+  record: ManagedExchangeRecord,
+  local: ManagedLocalState | undefined,
+  now: number,
+): ManagedRunFailure | undefined {
+  const refusal = recordedPartnerCertificateRefusal(record);
+  if (refusal !== undefined) return refusal.failure;
+  const tier = deriveManagedFailureTier(record, local, now);
+  return tier === "shared-name" || tier === "message-write-unconfirmed"
+    ? managedRunTierFailure(tier, record, local, now)
+    : undefined;
+}
+
 /** The state of a run that stopped before connecting because its relay's
  * registrar did not confirm the registration the record held as pending. The
  * error's own message names the registrar, its answer, and the next step: a

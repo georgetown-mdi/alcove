@@ -48,7 +48,7 @@ import {
 import {
   RUN_OUTCOME_UNSAVED_NOTE,
   managedRunRetryable,
-  recordedPartnerCertificateRefusal,
+  recordedRunFailure,
 } from "./managedRunLaunchModel";
 import { TermsChangeQuestion, TermsProposalPanel } from "./ManagedTermsChange";
 import { RUN_IN_FLIGHT_EXPORT_NOTE } from "./managedCronExportModel";
@@ -238,12 +238,11 @@ export function ManagedRunSurface({ id }: { id: string }) {
   // offer, whose failed mint would alert twice, nor a way around the gate.
   const failureHoldsReinvite = managedFailureHoldsReinvite(failure);
 
-  // A scheduled run's refusal of a changed partner certificate is trusted here,
-  // at the next visit, and never by the run, so the page shows it from the
-  // record where no live failure speaks for a run.
-  const recordedCertificateRefusal =
+  // What a scheduled run left for its operator to do is shown from the record,
+  // where no live failure speaks for a run.
+  const recordedFailure =
     failure === undefined && record !== undefined
-      ? recordedPartnerCertificateRefusal(record)
+      ? recordedRunFailure(record, localState, Date.now())
       : undefined;
 
   const relayUrlHold =
@@ -420,26 +419,20 @@ export function ManagedRunSurface({ id }: { id: string }) {
                 />
               </>
             )}
-            {reinvite === undefined &&
-              recordedCertificateRefusal !== undefined && (
-                <>
-                  <Alert
-                    color="warn"
-                    title={recordedCertificateRefusal.failure.title}
-                    mb="md"
-                  >
-                    {recordedCertificateRefusal.failure.message}
-                  </Alert>
-                  {recordedCertificateRefusal.failure.partnerCertificate !==
-                    undefined && (
-                    <PartnerCertificateTrustPanel
-                      record={load.record}
-                      runInFlight={runInFlight || running}
-                      onTrust={trustPartnerCertificate}
-                    />
-                  )}
-                </>
-              )}
+            {reinvite === undefined && recordedFailure !== undefined && (
+              <>
+                <Alert color="warn" title={recordedFailure.title} mb="md">
+                  {recordedFailure.message}
+                </Alert>
+                {recordedFailure.partnerCertificate !== undefined && (
+                  <PartnerCertificateTrustPanel
+                    record={load.record}
+                    runInFlight={runInFlight || running}
+                    onTrust={trustPartnerCertificate}
+                  />
+                )}
+              </>
+            )}
             {compromiseAnswer !== "none" && (
               <CompromiseAdvice
                 answer={compromiseAnswer}

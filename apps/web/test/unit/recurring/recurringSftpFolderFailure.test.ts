@@ -11,10 +11,14 @@ import {
   rerunFailureLastRun,
 } from "@psi/managed/managedRun";
 import {
+  classifyManagedRunFailure,
+  managedRunRetryable,
+  recordedRunFailure,
+} from "@recurring/managedRunLaunchModel";
+import {
   lastRunSchema,
   parseManagedExchangeRecord,
 } from "@psi/managed/managedExchangeRecord";
-import { classifyManagedRunFailure } from "@recurring/managedRunLaunchModel";
 import { runHistoryEntries } from "@recurring/managedDetailModel";
 import { savedExchangeRow } from "@recurring/savedExchangesModel";
 
@@ -94,6 +98,62 @@ describe.each(CASES)(
     });
   },
 );
+
+const SHARED_NAME_MESSAGE =
+  "The exchange folder holds a file with this side's name, so the run stopped " +
+  "without meeting your partner. The likely cause is that both sides set the " +
+  "same name: ask your partner to change peer_id in their alcove.yaml so the " +
+  "two names differ, then run again.";
+
+describe("the next visit to an exchange a scheduled run left in one of the kinds", () => {
+  const visited = (lastRun: ManagedExchangeLastRun, fields = {}) =>
+    recordedRunFailure(record({ lastRun, ...fields }), undefined, NOW);
+
+  test("shows the live shared-name message, with the step for a leftover file under a condition", async () => {
+    const live = classifyManagedRunFailure(
+      await sftpSharedNameError(),
+      { atLaunch: record(), afterRun: record() },
+      undefined,
+      NOW,
+      false,
+    );
+    expect(live.message).toBe(SHARED_NAME_MESSAGE);
+    expect(visited(stamped("shared-name"))).toEqual({
+      kind: "shared-name",
+      title: live.title,
+      message:
+        `${live.message} If instead the file is left over from an earlier run ` +
+        "of this side, remove it after confirming no other session is using " +
+        "this folder, then run again.",
+      recovery: "none",
+    });
+  });
+
+  test("shows the live state of an unconfirmed message write, with no retry", async () => {
+    const live = classifyManagedRunFailure(
+      await unconfirmedWrite(),
+      { atLaunch: record(), afterRun: record() },
+      undefined,
+      NOW,
+      true,
+    );
+    const later = visited(stamped("message-write-unconfirmed"));
+    expect(later).toEqual(live);
+    expect(later && managedRunRetryable(later)).toBe(false);
+  });
+
+  test("shows neither once the secret expired, nor for a run that failed another way or succeeded", () => {
+    const expires = "2026-07-14T10:00:00.000Z";
+    expect(visited(stamped("shared-name"), { expires })).toBeUndefined();
+    expect(
+      visited(stamped("message-write-unconfirmed"), { expires }),
+    ).toBeUndefined();
+    expect(visited(stamped("transport"))).toBeUndefined();
+    expect(
+      visited({ at: new Date(RUN_AT).toISOString(), outcome: "succeeded" }),
+    ).toBeUndefined();
+  });
+});
 
 describe("the shared-name kind", () => {
   test("is not stamped once the data exchange began", async () => {
