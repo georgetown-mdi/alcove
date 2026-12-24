@@ -1284,6 +1284,7 @@ export async function receiveParsed<T>(
  * tests and local protocol exercises. No inactivity budget applies unless
  * `inactivityTimeoutMs` is given, and the two ends exchange still-working
  * frames only where `stillWorkingFrames` is set.
+ * @internal
  */
 export function createMessagePipe(options?: {
   capacity?: number;
