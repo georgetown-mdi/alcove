@@ -196,8 +196,11 @@ export function consoleInvitationMintAlert(refusal: ConsoleInvitationRefusal): {
             `The CLI refused to create the invitation. ${cli} ` +
             couldNotRemoveSentence(refusal.filesLeft) +
             `The CLI used the ${JOB_FILE_NAMES.config} in your working ` +
-            "folder, and the console left that file as it is. Follow the " +
-            `CLI's message, ${RUN_AGAIN}`,
+            "folder, and the console left that file as it is. " +
+            (refusal.cliMessage === null
+              ? "Check that file and your input file, "
+              : "Follow the CLI's message, ") +
+            RUN_AGAIN,
         };
       if (refusal.filesKept.length > 0)
         return {

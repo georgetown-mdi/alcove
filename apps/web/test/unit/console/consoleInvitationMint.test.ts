@@ -466,6 +466,22 @@ describe("consoleInvitationMintAlert", () => {
     );
   });
 
+  test("a refusal over a kept alcove.yaml with no CLI message says what to check", () => {
+    expect(
+      consoleInvitationMintAlert({
+        kind: "cli-refused",
+        cliMessage: null,
+        filesLeft: [],
+        filesKept: ["alcove.yaml"],
+      }).message,
+    ).toBe(
+      "The CLI refused to create the invitation. It gave no reason. The CLI " +
+        "used the alcove.yaml in your working folder, and the console left " +
+        "that file as it is. Check that file and your input file, then " +
+        "choose Run it again.",
+    );
+  });
+
   test("a refusal over both kept files points to opening the configuration, and names what it wrote and could not remove", () => {
     const { message } = consoleInvitationMintAlert({
       kind: "cli-refused",

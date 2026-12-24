@@ -33,7 +33,7 @@ export interface StubConsoleConnections {
   rendezvous?: unknown;
 }
 
-/** The `201 { token }` a console mint answers for the request `body`. */
+/** The `201 { token, filesKept }` a console mint answers for the request `body`. */
 export async function mintedInvitationResponse(
   body: string | undefined,
   connections: StubConsoleConnections = {},
