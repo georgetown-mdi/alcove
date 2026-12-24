@@ -35,7 +35,10 @@ import {
   canonicalString,
 } from "@alcove/document-schema/canonical";
 import { DEFAULT_LINKAGE_RULE_SET } from "@alcove/standardization/builtInLinkageTerms";
-import { isDisclosedToPartner } from "@alcove/linkage-terms/metadata";
+import {
+  isDisclosedToPartner,
+  termsStatingDeclaredPayloadSend,
+} from "@alcove/linkage-terms/metadata";
 import { partnerBoundTerms } from "@alcove/core/linkageTermsNegotiation";
 
 import {
@@ -330,14 +333,23 @@ export function termsSettingsStatedBy(editor: InviterEditor): Array<string> {
 
 /** The part of the terms `editor`'s draft builds that the partner refuses an
  * exchange over when its copy differs (`partnerBoundTerms`), in the canonical
- * form two builds are compared in ({@link termsEditedSinceOpened}). Undefined
- * for a draft whose terms the encoding refuses, which the editor reports as a
- * problem of its own. */
+ * form two builds are compared in ({@link termsEditedSinceOpened}). The sent
+ * columns are those `metadata` sends, by name in name order, as the partner
+ * compares them. Undefined for a draft whose terms the encoding refuses, which
+ * the editor reports as a problem of its own. */
 export function canonicalPartnerBoundTerms(
   editor: InviterEditor,
+  metadata: Metadata = editor.draft.metadata,
 ): string | undefined {
   try {
-    return canonicalString(partnerBoundTerms(buildAdvancedTerms(editor.draft)));
+    const { payload, ...bound } = partnerBoundTerms(
+      termsStatingDeclaredPayloadSend(
+        buildAdvancedTerms(editor.draft),
+        metadata,
+      ),
+    );
+    const send = (payload?.send ?? []).map(({ name }) => name).sort();
+    return canonicalString({ ...bound, payload: { ...payload, send } });
   } catch (err) {
     if (err instanceof CanonicalEncodingError) return undefined;
     throw err;
@@ -362,12 +374,12 @@ export function canonicalLinkageKeysAndFields(
   }
 }
 
-/** Whether the terms `editor`'s draft builds differ from `baseline`, the terms
- * the opened configuration built the moment they reached the input file, in a
- * field the partner refuses an exchange over, which the party's own name is
- * not. A change undone is no change, since the terms are compared rather than
- * the edits. A baseline the encoding refused compares as unchanged: there is no
- * opened state to hold the draft against. */
+/** Whether the terms `editor`'s draft builds differ from `baseline`, those the
+ * opened configuration gave when it reached the input file
+ * (`loadedTermsBaseline`), in a field the partner refuses an exchange over,
+ * which the party's own name is not. The terms are compared, not the edits. A
+ * baseline the encoding refused compares as unchanged: there is no opened state
+ * to hold the draft against. */
 export function termsEditedSinceOpened(
   baseline: string | undefined,
   editor: InviterEditor,

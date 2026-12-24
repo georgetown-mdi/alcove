@@ -1078,12 +1078,13 @@ export function InviterScreen() {
   }, [stepsTerms]);
   const openedTermsFileHeld =
     loadedTermsFile !== undefined && loadedTermsFile === acquired;
-  // Whether the terms this draft builds are still the ones the opened
-  // configuration built when they reached the file the step holds, compared
-  // rather than tracked through edits, so an undone change clears it.
+  // Whether a start would save terms the partner does not hold. While the
+  // steps are as the file filled them, none are saved, though they can differ
+  // from a file the open could place only in part.
   const openedTermsEdited =
     editor !== undefined &&
     openedTermsFileHeld &&
+    openedStanding === undefined &&
     loadedTermsBaseline !== undefined &&
     stepsTerms !== loadedTermsBaseline;
   // A terms update made from the opened configuration as the file states it,

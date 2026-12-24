@@ -143,6 +143,7 @@ export function MatchingSharingSection({
   )
     ? setToSend
     : [];
+  const setToSendHere = disclosedColumnNames(metadata);
   const rowLabelColumn = ownColumnsMetadata.find(
     (column) => column.role === "identifier",
   )?.name;
@@ -307,9 +308,9 @@ export function MatchingSharingSection({
             ))}
           </ul>
           <p className={`${styles.small} ${styles.sub}`}>
-            You can change these with the &quot;How it is used&quot; selects
-            above. Your partner never receives the values in your non-matching
-            rows.
+            {sent.every((column) => setToSendHere.includes(column)) &&
+              'You can change these with the "How it is used" selects above. '}
+            Your partner never receives the values in your non-matching rows.
           </p>
         </>
       ) : (

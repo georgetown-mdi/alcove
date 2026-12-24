@@ -878,6 +878,17 @@ describe("a webrtc configuration stating no relay settings", () => {
     expect(warning?.message).not.toMatch(/close the configuration/);
     expect(warning?.message).not.toMatch(/alcove terms update/);
   });
+
+  test("an edit over a file the steps hold in part says to open it again, not to undo the change", () => {
+    const warning = editedTermsWarning(
+      withTermsNotApplied(state, ["metadata"]),
+      { termsEdited: true, continuesOpenedExchange: true },
+    );
+    expect(warning?.message).toContain(
+      "To keep the terms your partner holds, close the configuration and open it again before you start.",
+    );
+    expect(warning?.message).not.toMatch(/undo the change/);
+  });
 });
 
 describe("the identity a signed run in place signs with", () => {

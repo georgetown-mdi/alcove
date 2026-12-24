@@ -1829,6 +1829,9 @@ describe("an opened configuration over an input no built-in key covers", () => {
     },
   );
 
+  const CHANGE_WITH_SELECTS =
+    'You can change these with the "How it is used" selects above.';
+
   /** A file with two record identifiers, the first sent: the steps hold one,
    * so the open leaves `client_id` unused there. */
   const TWO_IDENTIFIERS = STATED_COLUMNS.map((column) =>
@@ -1857,6 +1860,7 @@ describe("an opened configuration over an input no built-in key covers", () => {
       await expect.element(use).toHaveValue("ignored");
       expect(chips()).toContain("client_id");
       expect(noneSent.query()).toBeNull();
+      expect(app.container.textContent).not.toContain(CHANGE_WITH_SELECTS);
 
       await userEvent.selectOptions(use, "payload");
       await userEvent.selectOptions(use, "ignored");
@@ -1879,6 +1883,55 @@ describe("an opened configuration over an input no built-in key covers", () => {
         role: "ignored",
         isPayload: false,
       });
+    },
+  );
+
+  test.each(CHANNELS)(
+    "a %s file sending a column the input lacks warns of the partner's terms only after an edit, whose start saves none of that column",
+    async (channel) => {
+      const office = {
+        name: "office",
+        type: "other",
+        role: "payload",
+        isPayload: true,
+      };
+      await openOverUncoveredInput(
+        channel,
+        {
+          document: {
+            ...DOCUMENTS[channel],
+            metadata: [...STATED_COLUMNS, office],
+          },
+        },
+        CLIENTS_PROFILE,
+      );
+      await continueToReview();
+      await expect.poll(columnsShared).toContain("office");
+      expect(app.container.textContent).not.toContain(EDITED_TERMS_TITLE);
+
+      window.history.back();
+      const use = page.getByLabelText(/How .*program_code.* is used/);
+      await expect.element(use).toBeInTheDocument();
+      expect(app.container.textContent).not.toContain(CHANGE_WITH_SELECTS);
+      await userEvent.selectOptions(use, "payload");
+      expect(app.container.textContent).toContain(CHANGE_WITH_SELECTS);
+      await userEvent.selectOptions(use, "ignored");
+      await page
+        .getByRole("button", { name: "Continue to review & create" })
+        .click();
+      expect(columnsShared()).toContain("None");
+      await expect
+        .element(page.getByText(EDITED_TERMS_TITLE).first())
+        .toBeInTheDocument();
+      expect(app.container.textContent).toContain(
+        "close the configuration and open it again before you start",
+      );
+
+      await start().click();
+      await vi.waitFor(() => expect(createdBodies).toHaveLength(1));
+      expect(savedBodies).toHaveLength(1);
+      expect(savedBodies[0]).toHaveProperty("linkageTerms");
+      expect(JSON.stringify(savedBodies[0])).not.toContain("office");
     },
   );
 

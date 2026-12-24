@@ -1411,9 +1411,13 @@ describe("an edit of an opened configuration's steps", () => {
     );
   }
 
+  /** Whether a start would save terms the partner does not hold. */
   function warned(state: InviterScreenState): boolean {
     if (state.editor === undefined) throw new Error("expected an editor");
-    return termsEditedSinceOpened(state.loadedTermsBaseline, state.editor);
+    return (
+      openedTermsStanding(state) === undefined &&
+      termsEditedSinceOpened(state.loadedTermsBaseline, state.editor)
+    );
   }
 
   test("set back over steps that hold the file whole is no edit", () => {
@@ -1450,6 +1454,58 @@ describe("an edit of an opened configuration's steps", () => {
         ),
       ),
     ).toBe(false);
+  });
+
+  test("a sent column the input lacks is missing from what a start saves after an edit, and the partner's terms differ", () => {
+    const opened = openedOver({
+      metadata: [
+        ...statedColumns(),
+        { name: "office", type: "other", role: "payload", isPayload: true },
+      ],
+    });
+    expect(openedTermsStanding(opened)?.terms.metadata).toContainEqual(
+      expect.objectContaining({ name: "office", isPayload: true }),
+    );
+    expect(warned(opened)).toBe(false);
+
+    const back = sentAndSetBack(opened);
+    expect(openedTermsStanding(back)).toBeUndefined();
+    if (back.editor === undefined) throw new Error("expected an editor");
+    const saved = buildAdvancedInvite(back.editor.draft);
+    expect(saved.linkageTerms.payload?.send).toBeUndefined();
+    expect(saved.metadata.map(({ name }) => name)).not.toContain("office");
+    expect(warned(back)).toBe(true);
+  });
+
+  test("steps sending the file's columns in the input's own order send what the partner holds", () => {
+    const [clientId, firstName, , dob] = statedColumns();
+    const opened = openedOver({
+      metadata: [
+        {
+          name: "program_code",
+          type: "other",
+          role: "payload",
+          isPayload: true,
+        },
+        { ...clientId, isPayload: true, description: "The client's number" },
+        firstName,
+        dob,
+        {
+          name: "last_name",
+          type: "identifier",
+          role: "identifier",
+          isPayload: false,
+        },
+      ],
+    });
+    expect(columnRole(opened, "client_id")?.role).toBe("ignored");
+    const resent = edited(
+      opened,
+      (editor, csv) =>
+        editorWithColumnDisclosure(editor, csv, "client_id", "payload").editor,
+    );
+    expect(openedTermsStanding(resent)).toBeUndefined();
+    expect(warned(resent)).toBe(false);
   });
 
   test("set back over steps that could not hold the cleaning stays an edit, with the partner's terms unchanged", () => {

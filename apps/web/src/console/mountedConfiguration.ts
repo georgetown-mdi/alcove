@@ -559,7 +559,9 @@ export interface EditedTermsWarning {
  * the file's terms and refuses an exchange wherever the two differ, and a
  * terms update made from the saved terms is how both sides change them. The
  * operator can still start the run. The update is offered where the key file
- * is usable, as the review step's own update is.
+ * is usable, as the review step's own update is. Undoing the change does not
+ * restore a file placed in part ({@link termsPlacedInPart}), so its way back
+ * is to close and open it again.
  *
  * Undefined where no edit reaches the partner that way: nothing is open, the
  * terms are unchanged, or the run does not continue the opened exchange.
@@ -581,7 +583,11 @@ export function editedTermsWarning(
   lines.push(
     "Starting the exchange saves these terms to alcove.yaml, and your " +
       "partner refuses the run until they apply them. To keep the terms " +
-      "your partner holds, undo the change before you start.",
+      `your partner holds, ${
+        termsPlacedInPart(state)
+          ? "close the configuration and open it again"
+          : "undo the change"
+      } before you start.`,
   );
   if (savesAndMakesUpdate)
     lines.push(`To change them, ${SAVE_AND_MAKE_TERMS_UPDATE_STEP}`);
@@ -1131,6 +1137,12 @@ export function mountedConfigurationNotices(
       columnsNotCoveredNotice(state.notCovered ?? []),
     ]),
   };
+}
+
+/** Whether a configuration is open whose terms, column roles or cleaning the
+ * steps could not hold whole, its notice naming which. */
+export function termsPlacedInPart(state: MountedConfigurationState): boolean {
+  return state.status === "opened" && (state.notApplied?.length ?? 0) > 0;
 }
 
 /** The opened state with the settings the operator's input file could not

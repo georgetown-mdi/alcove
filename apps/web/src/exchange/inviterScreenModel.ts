@@ -16,6 +16,7 @@ import {
   MOUNTED_CONFIGURATION_UNREAD,
   mountedConfigurationRead,
   opensInPlace,
+  termsPlacedInPart,
   withSuppliedCredentials,
   withTermsNotApplied,
 } from "@console/mountedConfiguration";
@@ -275,10 +276,10 @@ export interface InviterScreenState {
   loadedTermsFile: AcquiredCsv | undefined;
   /** The terms the open configuration built when they reached
    * {@link loadedTermsFile}, the part the partner binds, in canonical form
-   * (`canonicalPartnerBoundTerms`): the draft's own terms are compared against
-   * it to warn of an edit the partner does not hold. Set with that file,
-   * corrected to the file's column roles by {@link afterOperatorEdit}, and
-   * dropped with the configuration. */
+   * (`canonicalPartnerBoundTerms`), with the sent columns the configuration's
+   * own `metadata` states, one the input lacks included: the draft's own terms
+   * are compared against it to warn of an edit the partner does not hold. Set
+   * with that file and dropped with the configuration. */
   loadedTermsBaseline: string | undefined;
   /** What the steps built when the open configuration filled them over
    * {@link loadedTermsFile} (`stepsTermsText`), or what they built when a save
@@ -740,38 +741,16 @@ export function sectionToRestore(
 /**
  * The draft an operator's edit leaves. Where the open could not place all of
  * the file's terms on the steps, setting an edit back gives what the steps
- * held and not what the file states, so the first edit ends the file's terms
- * standing. The partner-bound terms are then compared against the draft as it
- * was opened, under the role and disclosure the file states for each column.
+ * held and not what the file states, so the first edit counts from then on.
  */
 function afterOperatorEdit(
-  state: InviterScreenState,
+  { mountedConfiguration, loadedStepsText }: InviterScreenState,
   editor: InviterEditor,
-): Partial<InviterScreenState> {
-  const { mountedConfiguration, loadedStepsText } = state;
-  if (
-    state.editor === undefined ||
-    loadedStepsText === undefined ||
-    mountedConfiguration.status !== "opened" ||
-    (mountedConfiguration.notApplied ?? []).length === 0 ||
-    stepsTermsText(editor) === loadedStepsText
-  )
-    return { editor };
-  const stated = state.loadedConfiguration?.metadata ?? [];
-  const metadata = state.editor.draft.metadata.map((column) => {
-    const own = stated.find(({ name }) => name === column.name);
-    return own === undefined
-      ? column
-      : { ...column, role: own.role, isPayload: own.isPayload };
-  });
-  return {
-    editor,
-    loadedStepsText: undefined,
-    loadedTermsBaseline: canonicalPartnerBoundTerms({
-      ...state.editor,
-      draft: { ...state.editor.draft, metadata },
-    }),
-  };
+): Pick<InviterScreenState, "editor" | "loadedStepsText"> {
+  const counts =
+    termsPlacedInPart(mountedConfiguration) &&
+    stepsTermsText(editor) !== loadedStepsText;
+  return { editor, loadedStepsText: counts ? undefined : loadedStepsText };
 }
 
 /** Apply one action to the inviter console's state. */
@@ -1200,7 +1179,10 @@ function applyAction(
           action.notCovered ?? [],
         ),
         loadedTermsFile: action.file,
-        loadedTermsBaseline: canonicalPartnerBoundTerms(seated),
+        loadedTermsBaseline: canonicalPartnerBoundTerms(
+          seated,
+          state.loadedConfiguration?.metadata,
+        ),
         loadedStepsText: stepsTermsText(seated),
         openedConfigurationKeys: canonicalLinkageKeysAndFields(seated),
         editorAnnouncement:

@@ -11,5 +11,6 @@
 - - -> The matching and sharing step still names a `common_id` column that no key reads ([`common_id`](DEFAULT_STANDARDIZATION.md#common_id)), which holds nothing.
 - - -> The matching and sharing step names the columns the file sends, including one whose role the steps could not hold.
 - - -> A change set back is no change, except where the steps could not hold all of the file's `metadata` or `standardization`: the start then saves the steps as the operator left them.
+- - -> Where that save would change a term the partner compares, the review step warns that the partner holds the file's terms; the file's sent columns are those its `metadata` states, one the input lacks included.
 - - -> The file's blocks replace the steps' only while the configuration is open.
 - - -> After an attempt to open it again that finds no file, fails, or is refused, the browser shows the steps' own terms and checks them before it makes an invitation.
