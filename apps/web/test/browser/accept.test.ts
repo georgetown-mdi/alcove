@@ -857,6 +857,33 @@ describe("acceptor screen: consent gate and parse-behind-consent", () => {
     expect(fileCard?.textContent).not.toMatch(/rows/);
   });
 
+  test("the chosen file's first rows show on request, before consent", async () => {
+    await reachConsent();
+    const fileInput = page.elementLocator(
+      document.querySelector('input[type="file"]') as HTMLElement,
+    );
+    const rows = Array.from({ length: 8 }, (_unused, i) => `Row${i},Smith\n`);
+    await userEvent.upload(
+      fileInput,
+      csvFile(`first_name,last_name\n${rows.join("")}`),
+    );
+    const firstRows = page.getByRole("button", { name: "Show the first rows" });
+    await expect.element(firstRows).toHaveAttribute("aria-expanded", "false");
+    await firstRows.click();
+    await expect
+      .element(page.getByRole("cell", { name: "Row4" }))
+      .toBeInTheDocument();
+    expect(page.getByRole("cell", { name: /^Row/ }).elements()).toHaveLength(5);
+
+    // Choosing another file shuts it, so the new file's rows are not shown unasked.
+    await userEvent.upload(
+      fileInput,
+      csvFile("first_name,last_name\nCara,Cole\n"),
+    );
+    await expect.element(firstRows).toHaveAttribute("aria-expanded", "false");
+    expect(document.body.textContent).not.toContain("Cara");
+  });
+
   test("an unreadable CSV shows the could-not-read alert and preserves every input", async () => {
     await reachConsent();
     await consentAndName();

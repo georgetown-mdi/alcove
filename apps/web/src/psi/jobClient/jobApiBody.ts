@@ -52,8 +52,8 @@ export const MAX_JOB_HANDOFF_RESPONSE_BYTES = 32 * 1024 ** 2;
 /**
  * The cap on the variable-length bodies: `GET /api/jobs/inputs`,
  * `GET /api/jobs/mounts/secrets/entries`, `GET /api/jobs/inputs/profile`,
- * `POST /api/jobs/inputs/coverage`, `GET /api/jobs/config`, and
- * `GET /api/jobs/config/show`. No code bound
+ * `GET /api/jobs/inputs/first-rows`, `POST /api/jobs/inputs/coverage`,
+ * `GET /api/jobs/config`, and `GET /api/jobs/config/show`. No code bound
  * fixes their length, so this is headroom rather than a derived bound.
  */
 export const MAX_JOB_LISTING_RESPONSE_BYTES = 8 * 1024 ** 2;

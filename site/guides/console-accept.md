@@ -61,7 +61,7 @@ Screen: Step 2 of 3 - Consent & your file
 Tick **I have reviewed the terms my partner proposed and I consent to this exchange**.
 Enter **Your name or agency**. Your partner sees it.
 Leave **How your file separates fields** at **Comma** unless your file uses tabs, pipes or semicolons.
-Under **Choose a file from your folder**, choose **Select** beside your CSV file, check its columns and sample values, and choose **Use this file**.
+Under **Choose a file from your folder**, choose **Select** beside your CSV file, check its columns, and choose **Use this file**. **Show the first rows** shows how the file was read.
 For a shared folder, the screen names the folder under **Confirm the shared folder**: check with your partner that you both use it.
 Choose **Accept and continue**.
 

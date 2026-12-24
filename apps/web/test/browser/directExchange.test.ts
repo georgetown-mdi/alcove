@@ -94,6 +94,14 @@ const CLIENTS_PROFILE = {
   ],
 };
 
+const CLIENTS_FIRST_ROWS = {
+  columns: CLIENTS_PROFILE.columns,
+  rows: [
+    ["1", "Ann", "Lee", "01/02/1990", "A"],
+    ["2", "Bo", "Ray", "03/04/1985", "B"],
+  ],
+};
+
 /** The same file read by a delimiter that is not its own: the whole header comes
  * back as one column, the reading a file separated another way produces. */
 const ONE_COLUMN_PROFILE = {
@@ -225,6 +233,8 @@ function stubJobApi(options: StubOptions = {}): {
           ),
         );
       }
+      if (url.startsWith("/api/jobs/inputs/first-rows"))
+        return Promise.resolve(jsonResponse(CLIENTS_FIRST_ROWS));
       if (url === "/api/jobs/sftp/probe") {
         const probe = options.probe ?? {
           status: 200,
@@ -419,6 +429,19 @@ function inferredTermsText(): string {
 }
 
 describe("direct exchange confirm and run", () => {
+  test("the confirm step shows the file's first rows on request", async () => {
+    stubJobApi({ sftp: CONFIGURED_SFTP });
+    app.render(createElement(DirectExchangeScreen));
+    await reachConfirm();
+    const firstRows = page.getByRole("button", { name: "Show the first rows" });
+    await expect.element(firstRows).toHaveAttribute("aria-expanded", "false");
+    expect(app.container.textContent).not.toContain("01/02/1990");
+    await firstRows.click();
+    await expect
+      .element(page.getByRole("cell", { name: "01/02/1990" }))
+      .toBeInTheDocument();
+  });
+
   test("previews the inferred terms, gates Run on the affirmation, and runs a zero-setup job", async () => {
     const api = stubJobApi({ sftp: CONFIGURED_SFTP });
     app.render(createElement(DirectExchangeScreen));

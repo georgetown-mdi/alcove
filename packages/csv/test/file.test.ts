@@ -7,8 +7,10 @@ import {
   CSV_LINE_BYTE_CEILING,
   CsvRowParseError,
   guardStreamLineByteCeiling,
+  firstRowsOf,
   loadCSVColumnSample,
   loadCSVFile,
+  loadCSVFirstRows,
   streamCSVRows,
 } from "../src/file.ts";
 import { UsageError } from "@alcove/errors/errors";
@@ -796,4 +798,66 @@ test("loadCSVColumnSample reads the stripped header the exchange keys on", async
   expect(sampled.columns).toEqual(["id", "dob"]);
   expect(sampled.sampledColumn).toBe("dob");
   expect(sampled.sample).toEqual(["1990-01-02", "1985-12-31"]);
+});
+
+/** A header and `count` numbered rows. */
+function numberedRows(count: number): string {
+  const rows = Array.from({ length: count }, (_unused, i) => `${i},row ${i}\n`);
+  return `id,name\n${rows.join("")}`;
+}
+
+test("loadCSVFirstRows: the header and the first rows, equal to a whole read's", async () => {
+  const read = await loadCSVFirstRows(streamOf(numberedRows(20)), 5);
+  const whole = await loadCSVFile(streamOf(numberedRows(20)));
+  expect(read.columns).toEqual(["id", "name"]);
+  expect(read.rows).toHaveLength(5);
+  expect(read).toEqual(firstRowsOf(whole.meta.fields ?? [], whole.data, 5));
+});
+
+test("loadCSVFirstRows: the limit holds where the rows arrive in small chunks", async () => {
+  const read = await loadCSVFirstRows(chunkedStreamOf(numberedRows(20), 7), 5);
+  expect(read.rows).toEqual(
+    [0, 1, 2, 3, 4].map((i) => [String(i), `row ${i}`]),
+  );
+});
+
+test("loadCSVFirstRows: stops and closes the source rather than reading to its end", async () => {
+  const endless = new Readable({
+    read() {
+      this.push(Buffer.from("1,again\n".repeat(1000)));
+    },
+  });
+  endless.unshift(Buffer.from("id,name\n"));
+  const read = await loadCSVFirstRows(endless, 5);
+  expect(read.rows).toHaveLength(5);
+  expect(endless.destroyed).toBe(true);
+});
+
+test("loadCSVFirstRows: a browser File is read the same way", async () => {
+  const file = new File([numberedRows(20)], "people.csv");
+  const read = await loadCSVFirstRows(
+    file as unknown as Parameters<typeof loadCSVFirstRows>[0],
+    5,
+  );
+  expect(read.rows).toHaveLength(5);
+});
+
+test("loadCSVFirstRows: fewer rows than the limit, none, and an empty file", async () => {
+  expect((await loadCSVFirstRows(streamOf("a,b\n1,2\n"), 5)).rows).toEqual([
+    ["1", "2"],
+  ]);
+  expect(await loadCSVFirstRows(streamOf("a,b\n"), 5)).toEqual({
+    columns: ["a", "b"],
+    rows: [],
+  });
+  expect((await loadCSVFirstRows(streamOf(""), 5)).columns).toEqual([]);
+});
+
+test("loadCSVFirstRows: takes the delimiter named, and refuses a faulted row", async () => {
+  expect(
+    (await loadCSVFirstRows(streamOf("a\tb\n1\t2\n"), 5, "\t")).rows,
+  ).toEqual([["1", "2"]]);
+  await expect(
+    loadCSVFirstRows(streamOf("a,b\n1,2,3\n"), 5),
+  ).rejects.toBeInstanceOf(CsvRowParseError);
 });

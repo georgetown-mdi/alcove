@@ -304,14 +304,15 @@ function sanitizingHeaderTransform(
 /**
  * Drive a PapaParse read of `file` under {@link SHARED_CSV_PARSE_CONFIG} and the
  * single-line byte ceiling, handing each chunk's normalized rows to
- * `consumeChunk`. The one runner behind {@link loadCSVFile} and
- * {@link streamCSVRows}. The ceiling is enforced by
+ * `consumeChunk`. The one runner behind {@link loadCSVFile},
+ * {@link streamCSVRows} and {@link loadCSVFirstRows}. The ceiling is enforced by
  * {@link guardStreamLineByteCeiling} on a Node stream and by
  * {@link assertLeadingLineWithinByteCeiling} on a browser `File`.
  *
  * Rows are read in the `chunk` callback: `complete` sees only the final chunk
  * or nothing. Of `meta`, only `fields` and `sanitizedColumnPositions` are
- * whole-file; the rest is the final chunk's.
+ * whole-file; the rest is the final chunk's. `rowLimit` ends the read once
+ * that many rows are parsed; the last chunk can hold more.
  */
 async function runSharedCSVParse(
   file: LocalFile,
@@ -322,6 +323,7 @@ async function runSharedCSVParse(
     errors: Array<Papa.ParseError>,
     meta: Papa.ParseMeta,
   ) => void,
+  rowLimit?: number,
 ): Promise<CSVParseMeta> {
   await assertLeadingLineWithinByteCeiling(file, byteCeiling);
   return new Promise((resolve, reject) => {
@@ -334,6 +336,7 @@ async function runSharedCSVParse(
     Papa.parse(input, {
       ...SHARED_CSV_PARSE_CONFIG,
       delimiter: papaParseDelimiter(delimiter),
+      ...(rowLimit !== undefined ? { preview: rowLimit } : {}),
       transformHeader: sanitizingHeaderTransform(sanitizedColumnPositions),
       chunk: (results, parser) => {
         // Refuse the whole read on the first row-level fault, before the chunk
@@ -469,6 +472,51 @@ export async function streamCSVRows(
     columns: meta.fields ?? [],
     sanitizedColumnPositions: meta.sanitizedColumnPositions,
   };
+}
+
+/** The first rows of a CSV: the header's columns, and each row's cells in
+ * column order, `""` where the row holds none. */
+export interface CSVFirstRows {
+  columns: Array<string>;
+  rows: Array<Array<string>>;
+}
+
+/** The first `rowLimit` of `rows` as {@link CSVFirstRows}. */
+export function firstRowsOf(
+  columns: ReadonlyArray<string>,
+  rows: ReadonlyArray<CSVRow>,
+  rowLimit: number,
+): CSVFirstRows {
+  return {
+    columns: [...columns],
+    rows: rows
+      .slice(0, rowLimit)
+      .map((row) => columns.map((column) => readRowColumn(row, column) ?? "")),
+  };
+}
+
+/**
+ * Read a CSV's header and its first `rowLimit` rows, stopping there rather than
+ * reading the rest of the file. Parses and rejects as {@link loadCSVFile} does
+ * over what it reads.
+ */
+export async function loadCSVFirstRows(
+  file: LocalFile,
+  rowLimit: number,
+  delimiter?: string,
+  byteCeiling: number = CSV_LINE_BYTE_CEILING,
+): Promise<CSVFirstRows> {
+  const data: Array<CSVRow> = [];
+  const meta = await runSharedCSVParse(
+    file,
+    byteCeiling,
+    delimiter,
+    (rows) => {
+      for (const row of rows.slice(0, rowLimit - data.length)) data.push(row);
+    },
+    rowLimit,
+  );
+  return firstRowsOf(meta.fields ?? [], data, rowLimit);
 }
 
 /**

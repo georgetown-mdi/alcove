@@ -10,6 +10,7 @@ import {
   CSV_DELIMITER_LOCAL_NOTICE,
   CsvDelimiterField,
 } from "@components/CsvDelimiterField";
+import { FirstRows } from "@components/FirstRows";
 import { fileRejectionMessage } from "@components/csvIntake";
 import { resolveCsvDelimiter } from "@components/csvDelimiterChoice";
 
@@ -30,6 +31,7 @@ import type {
 } from "@psi/jobClient/workInputClient";
 import type { AcquiredCsv } from "@psi/inviterEditor";
 import type { AlertContent } from "@components/csvIntake";
+import type { CSVFirstRows } from "@alcove/csv/file";
 import type { CsvDelimiterChoice } from "@components/csvDelimiterChoice";
 import type { FileRejection } from "@mantine/dropzone";
 
@@ -60,6 +62,7 @@ export function YourFileSection({
   onDelimiterChange,
   reading,
   acquired,
+  readFirstRows,
   linkable,
   keptConfiguration,
   alert,
@@ -81,6 +84,9 @@ export function YourFileSection({
   onDelimiterChange: (choice: CsvDelimiterChoice) => void;
   reading: boolean;
   acquired: AcquiredCsv | undefined;
+  /** The first rows of {@link acquired}. Hosted build only -- the console's
+   * picker asks its server for them. */
+  readFirstRows: () => Promise<CSVFirstRows>;
   /** Whether the step can be left: the read file can back at least one matching
    * key, or a kept alcove.yaml states the keys. */
   linkable: boolean;
@@ -216,26 +222,29 @@ export function YourFileSection({
             </p>
           )}
           {acquired !== undefined && (
-            <div className={styles.fileCard}>
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.8"
-                aria-hidden="true"
-              >
-                <path d="M13 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9z" />
-                <path d="M13 3v6h6" />
-              </svg>
-              <div>
-                <div className={`${styles.fileName} ${styles.mono}`}>
-                  {acquired.fileName}
-                </div>
-                <div className={`${styles.fileMeta} ${styles.mono}`}>
-                  {fileCardMeta(acquired.rowCount, acquired.sizeBytes)}
+            <>
+              <div className={styles.fileCard}>
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  aria-hidden="true"
+                >
+                  <path d="M13 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9z" />
+                  <path d="M13 3v6h6" />
+                </svg>
+                <div>
+                  <div className={`${styles.fileName} ${styles.mono}`}>
+                    {acquired.fileName}
+                  </div>
+                  <div className={`${styles.fileMeta} ${styles.mono}`}>
+                    {fileCardMeta(acquired.rowCount, acquired.sizeBytes)}
+                  </div>
                 </div>
               </div>
-            </div>
+              <FirstRows file={acquired} readRows={readFirstRows} />
+            </>
           )}
         </>
       )}

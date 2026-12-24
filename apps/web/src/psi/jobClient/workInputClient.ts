@@ -1,3 +1,5 @@
+import { FIRST_ROWS_LIMIT } from "@alcove/console-job-api/workInputResponses";
+
 import {
   MAX_JOB_LISTING_RESPONSE_BYTES,
   MAX_JOB_STATUS_RESPONSE_BYTES,
@@ -11,6 +13,7 @@ import type {
   JobInputProfile,
   JobInputProfileErrorCode,
 } from "@alcove/console-job-api/workInputResponses";
+import type { CSVFirstRows } from "@alcove/csv/file";
 import type { FieldValueCoverage } from "@alcove/standardization/fieldCoverage";
 import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 
@@ -304,6 +307,56 @@ export async function addSampleInputs(
   }
 }
 
+/** The query naming a mounted input and the operator's own field delimiter,
+ * which is omitted where the read takes commas. */
+function inputReadQuery(name: string, csvDelimiter: string | undefined) {
+  // encodeURIComponent rather than URLSearchParams: the latter writes a space
+  // as `+`, which would change the name encoding this endpoint has always used.
+  return (
+    `name=${encodeURIComponent(name)}` +
+    (csvDelimiter === undefined
+      ? ""
+      : `&delimiter=${encodeURIComponent(csvDelimiter)}`)
+  );
+}
+
+/** Validate a first-rows response body, returning null when it is malformed,
+ * holds more than {@link FIRST_ROWS_LIMIT} rows, or a row's cells do not line up
+ * with the columns. */
+function firstRowsOfBody(body: unknown): CSVFirstRows | null {
+  if (!isRecord(body)) return null;
+  const { columns, rows } = body;
+  if (!isStringArray(columns)) return null;
+  if (!Array.isArray(rows) || rows.length > FIRST_ROWS_LIMIT) return null;
+  const parsed: Array<Array<string>> = [];
+  for (const row of rows) {
+    if (!isStringArray(row) || row.length !== columns.length) return null;
+    parsed.push(row);
+  }
+  return { columns, rows: parsed };
+}
+
+/** Read the first rows of one mounted input file, by the operator's own field
+ * delimiter (omitted reads commas). Rejects on any answer that is not the
+ * rows. */
+export async function fetchJobInputFirstRows(
+  name: string,
+  csvDelimiter?: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<CSVFirstRows> {
+  const response = await fetchImpl(
+    `/api/jobs/inputs/first-rows?${inputReadQuery(name, csvDelimiter)}`,
+    { method: "GET" },
+  );
+  const read = response.ok
+    ? firstRowsOfBody(
+        await readBoundedJson(response, MAX_JOB_LISTING_RESPONSE_BYTES),
+      )
+    : null;
+  if (read === null) throw new Error("the first rows could not be read");
+  return read;
+}
+
 /** Profile one mounted input file by its admissible name, read by the operator's own
  * field delimiter (omitted reads commas). A 404 is `not_found` (the file is gone
  * since the listing); a 400 holds a closed profile-fault code the picker names;
@@ -314,16 +367,10 @@ export async function fetchJobInputProfile(
   fetchImpl: typeof fetch = fetch,
 ): Promise<JobInputProfileResult> {
   try {
-    // encodeURIComponent rather than URLSearchParams: the latter writes a space
-    // as `+`, which would change the name encoding this endpoint has always used.
-    const query =
-      `name=${encodeURIComponent(name)}` +
-      (csvDelimiter === undefined
-        ? ""
-        : `&delimiter=${encodeURIComponent(csvDelimiter)}`);
-    const response = await fetchImpl(`/api/jobs/inputs/profile?${query}`, {
-      method: "GET",
-    });
+    const response = await fetchImpl(
+      `/api/jobs/inputs/profile?${inputReadQuery(name, csvDelimiter)}`,
+      { method: "GET" },
+    );
     if (!response.ok) {
       if (response.status === 404)
         return { kind: "unavailable", reason: "not_found" };

@@ -135,6 +135,7 @@ function mountDirectConfirmSection() {
   app.render(
     createElement(DirectConfirmSection, {
       profile: directProfile,
+      csvDelimiter: undefined,
       identity: "",
       onIdentity: noop,
       linkageStrategy: DIRECT_LINKAGE_STRATEGY_DEFAULT,

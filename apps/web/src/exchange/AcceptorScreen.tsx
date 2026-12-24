@@ -20,8 +20,9 @@ import { Dropzone } from "@mantine/dropzone";
 
 import { alertRoleFor } from "@theme";
 
+import { MAX_CSV_FILE_BYTES, loadCSVFirstRows } from "@alcove/csv/file";
+import { FIRST_ROWS_LIMIT } from "@alcove/console-job-api/workInputResponses";
 import { LEGAL_AGREEMENT_FIELD_NOT_STATED } from "@alcove/core/consent/invitationSummary";
-import { MAX_CSV_FILE_BYTES } from "@alcove/csv/file";
 import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLinkageTerms";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
@@ -64,6 +65,7 @@ import {
 } from "@components/useNonEmptyRates";
 import { AllowedRelaysField } from "@components/AllowedRelaysField";
 import { CONSOLE_COVERAGE_PENDING_LABEL } from "@components/FieldCoverage";
+import { FirstRows } from "@components/FirstRows";
 import { InvitationTerms } from "@components/InvitationTerms";
 import { fileRejectionMessage } from "@components/csvIntake";
 
@@ -1987,6 +1989,15 @@ function AcceptorInvitationScreen({
                       Choose a different file
                     </Button>
                   </div>
+                )}
+                {file !== undefined && delimiterResolution.ok && (
+                  <FirstRows
+                    file={file}
+                    csvDelimiter={csvDelimiter}
+                    readRows={() =>
+                      loadCSVFirstRows(file, FIRST_ROWS_LIMIT, csvDelimiter)
+                    }
+                  />
                 )}
               </>
             )}

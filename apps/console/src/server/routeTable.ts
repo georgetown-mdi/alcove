@@ -6,6 +6,7 @@ import { route as ConfigRoute } from "./routes/config";
 import { route as ConfigShowRoute } from "./routes/config/show";
 import { route as CoverageRoute } from "./routes/inputs/coverage";
 import { route as EventsRoute } from "./routes/$jobId/events";
+import { route as FirstRowsRoute } from "./routes/inputs/first-rows";
 import { route as FolderEntriesRoute } from "./routes/mounts/folder/entries";
 import { route as FolderRoute } from "./routes/$jobId/folder";
 import { route as HandoffRoute } from "./routes/$jobId/handoff";
@@ -59,6 +60,7 @@ export const jobRoutes: ReadonlyArray<JobRouteDefinition> = [
   InputsRoute,
   CoverageRoute,
   ProfileRoute,
+  FirstRowsRoute,
   SamplesRoute,
   FolderEntriesRoute,
   SecretsEntriesRoute,

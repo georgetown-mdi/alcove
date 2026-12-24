@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import {
   Alert,
@@ -17,9 +17,12 @@ import { formatCount } from "@alcove/failure-causes/formatCount";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import {
+  fetchJobInputFirstRows,
   fetchJobInputProfile,
   fetchJobInputs,
 } from "@psi/jobClient/workInputClient";
+
+import { FirstRows } from "@components/FirstRows";
 
 import { byteSizeLabel, dateTimeLabel } from "@psi/formatting";
 
@@ -112,7 +115,7 @@ function profileLiveMessage(
  * work-input directory ({@link fetchJobInputs}). The first stage lists
  * name/size/modified rows with a refresh control; selecting a row fetches the
  * streaming profile ({@link fetchJobInputProfile}) and shows a confirm panel --
- * columns, row count, size, modified time, and a per-column sample peek -- with an
+ * columns, row count, size, modified time, and the first rows on request -- with an
  * explicit loading state, since a pass over a CLI-scale file takes seconds. "Use this
  * file" commits the profile to the console.
  *
@@ -282,6 +285,7 @@ export function ServerFilePicker({
           <ConfirmPanel
             name={selectedName}
             profile={profile}
+            csvDelimiter={csvDelimiter}
             commitWithheld={commitWithheld === true}
             onUse={useProfiled}
             onCancel={cancelSelection}
@@ -457,19 +461,18 @@ function ListingView({
 
 /**
  * A committed file's identity and shape: the name/rows/size/modified/columns
- * table and the per-column sample peek. Extracted so the direct-exchange confirm
+ * table and the file's first rows on request. Extracted so the direct-exchange confirm
  * screen renders the same file-shape material the picker's confirm panel does,
- * rather than duplicating it. Purely presentational over an already-profiled file.
+ * rather than duplicating it.
  */
-export function FileProfileSummary({ profile }: { profile: ProfiledJobInput }) {
-  const sampleRows = useMemo(
-    () =>
-      profile.columns.map((column) => ({
-        column,
-        values: profile.columnSamples.get(column) ?? [],
-      })),
-    [profile],
-  );
+export function FileProfileSummary({
+  profile,
+  csvDelimiter,
+}: {
+  profile: ProfiledJobInput;
+  /** The field delimiter the file was profiled by. */
+  csvDelimiter: string | undefined;
+}) {
   return (
     <>
       <Table withRowBorders={false} aria-label="File profile">
@@ -504,34 +507,21 @@ export function FileProfileSummary({ profile }: { profile: ProfiledJobInput }) {
           </Table.Tr>
         </Table.Tbody>
       </Table>
-      <Text fw={600} size="sm">
-        Sample values
-      </Text>
-      <Table withRowBorders={false} aria-label="Column samples">
-        <Table.Tbody>
-          {sampleRows.map(({ column, values }) => (
-            <Table.Tr key={column}>
-              <Table.Th scope="row" className={styles.mono}>
-                {sanitizeForDisplay(column)}
-              </Table.Th>
-              <Table.Td className={styles.mono}>
-                {values.length === 0
-                  ? "(no sample values)"
-                  : values.map((value) => sanitizeForDisplay(value)).join(", ")}
-              </Table.Td>
-            </Table.Tr>
-          ))}
-        </Table.Tbody>
-      </Table>
+      <FirstRows
+        file={profile}
+        csvDelimiter={csvDelimiter}
+        readRows={() => fetchJobInputFirstRows(profile.name, csvDelimiter)}
+      />
     </>
   );
 }
 
 /** The second-stage confirm panel: the profile with its explicit loading state, the
- * per-column sample peek, and the "Use this file" commit. */
+ * first rows on request, and the "Use this file" commit. */
 function ConfirmPanel({
   name,
   profile,
+  csvDelimiter,
   commitWithheld,
   onUse,
   onCancel,
@@ -539,6 +529,7 @@ function ConfirmPanel({
 }: {
   name: string;
   profile: JobInputProfileResult | "loading" | undefined;
+  csvDelimiter: string | undefined;
   /** Set while the parent will not take a commit: the control is disabled with
    * no second message, the parent stating the reason beside its own gate. */
   commitWithheld: boolean;
@@ -596,7 +587,7 @@ function ConfirmPanel({
   return (
     <Stack gap="sm">
       <h2 style={{ margin: 0 }}>Confirm this file</h2>
-      <FileProfileSummary profile={profiled} />
+      <FileProfileSummary profile={profiled} csvDelimiter={csvDelimiter} />
       <Group>
         <Button disabled={commitWithheld} onClick={() => onUse(profiled)}>
           Use this file

@@ -49,6 +49,7 @@ Screen: Step 1 of 3 - Your file
 Enter **Your name or agency**. Your partner sees it in the invitation.
 Drag your CSV onto the page, or select it to browse.
 Leave **How your file separates fields** at **Comma** unless your file uses tabs, pipes or semicolons.
+To see how it was read, choose **Show the first rows**.
 If the screen lists **Problems** such as "produces no value in any row", Alcove found no usable value in that column, so it cannot match on it. Check the column; made-up test values such as `123-45-6789` are rejected.
 Choose **Continue to matching & sharing**.
 

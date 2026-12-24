@@ -53,6 +53,7 @@ test("the quick exchange confirm explains a key marked less certain with its own
   app.render(
     createElement(DirectConfirmSection, {
       profile,
+      csvDelimiter: undefined,
       identity: "",
       onIdentity: noop,
       linkageStrategy: DIRECT_LINKAGE_STRATEGY_DEFAULT,

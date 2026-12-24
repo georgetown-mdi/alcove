@@ -53,6 +53,7 @@ The keyboard-only journeys reach the states that need a run or a loaded file, an
 | A recurring exchange (`/saved/$id`) | ready to run; recorded runs and a relay; on a schedule; not stored; after saving from an accepted exchange | route states, accept journey |
 | Page not found | an address no route matches | route states |
 | Confirm dialogs | open, then closed with Escape | `browser/dialogKeyboard.test.ts` |
+| The chosen file's first rows (`FirstRows`), in both apps | open over a wide table; could not be read | `browser/firstRows.test.ts` |
 
 ### Console screens and states
 

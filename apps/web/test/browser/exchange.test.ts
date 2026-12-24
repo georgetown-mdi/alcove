@@ -1097,6 +1097,35 @@ describe("inviter screen", () => {
       .toHaveValue("payload");
   });
 
+  test("the read file's first rows show on request, and shut on another file", async () => {
+    app.render(createElement(InviterScreen));
+    await expect
+      .element(page.getByText("Drag your CSV here", { exact: false }))
+      .toBeInTheDocument();
+    const fileInput = page.elementLocator(
+      document.querySelector('input[type="file"]') as HTMLElement,
+    );
+    const upload = (content: string, name: string) =>
+      userEvent.upload(
+        fileInput,
+        new File([content], name, { type: "text/csv" }),
+      );
+    const rows = Array.from({ length: 8 }, (_unused, i) => `Row${i},Smith\n`);
+    await upload(`first_name,last_name\n${rows.join("")}`, "first.csv");
+    const firstRows = page.getByRole("button", { name: "Show the first rows" });
+    await expect.element(firstRows).toHaveAttribute("aria-expanded", "false");
+    await firstRows.click();
+    await expect
+      .element(page.getByRole("cell", { name: "Row4" }))
+      .toBeInTheDocument();
+    expect(page.getByRole("cell", { name: /^Row/ }).elements()).toHaveLength(5);
+
+    await upload("first_name,last_name\nCara,Cole\n", "second.csv");
+    await expect.element(page.getByText("second.csv")).toBeInTheDocument();
+    await expect.element(firstRows).toHaveAttribute("aria-expanded", "false");
+    expect(document.body.textContent).not.toContain("Cara");
+  });
+
   test("navigation never writes the file to storage or disk", async () => {
     // The participant CSV is memory-only by design; walking the exchange steps
     // (including the History-integrated Back) must not spill it to IndexedDB,

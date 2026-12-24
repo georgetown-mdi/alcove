@@ -5,6 +5,7 @@ import { z } from "zod";
 
 import {
   CsvLineByteCeilingError,
+  loadCSVFirstRows,
   readRowColumn,
   streamCSVRows,
 } from "@alcove/csv/file";
@@ -15,7 +16,10 @@ import { createFieldCoverageAccumulator } from "@alcove/standardization/fieldCov
 import { isProtocolGrammarName } from "@alcove/core/connection/fileSyncNames";
 import { maxCodeUnits } from "@alcove/document-schema/maxCodeUnits";
 
-import { PREVIEW_SAMPLE_SIZE } from "@alcove/console-job-api/workInputResponses";
+import {
+  FIRST_ROWS_LIMIT,
+  PREVIEW_SAMPLE_SIZE,
+} from "@alcove/console-job-api/workInputResponses";
 
 import {
   MAX_INPUT_NAME_LENGTH,
@@ -40,6 +44,7 @@ import type {
   JobInputProfile,
   JobInputProfileErrorCode,
 } from "@alcove/console-job-api/workInputResponses";
+import type { CSVFirstRows } from "@alcove/csv/file";
 import type { DateFormatInferrer } from "@alcove/standardization/date";
 import type { FieldValueCoverage } from "@alcove/standardization/fieldCoverage";
 import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
@@ -231,6 +236,40 @@ export function isSeparateInputDir(
   return inputDir !== workingFolder;
 }
 
+/** Classify a CSV read's fault into a closed code; the underlying error (a read
+ * fault embedding the mounted path, or a parser error holding cell bytes) is
+ * never exposed. A ceiling trip is the one distinguishable non-generic case. */
+function csvReadFault(error: unknown): JobInputProfileError {
+  return new JobInputProfileError(
+    error instanceof CsvLineByteCeilingError ? "too_large" : "parse_failed",
+  );
+}
+
+/**
+ * Read a mounted input's header and its first {@link FIRST_ROWS_LIMIT} rows,
+ * stopping there. The file is resolved, read by `csvDelimiter`, and refused as
+ * {@link profileJobInput} does.
+ */
+export async function firstRowsOfJobInput(
+  resolvedDir: string,
+  name: string,
+  csvDelimiter?: string,
+): Promise<CSVFirstRows> {
+  const { filePath } = resolveJobInputFile(resolvedDir, name);
+  let read: CSVFirstRows;
+  try {
+    read = await loadCSVFirstRows(
+      fs.createReadStream(filePath),
+      FIRST_ROWS_LIMIT,
+      csvDelimiter,
+    );
+  } catch (error) {
+    throw csvReadFault(error);
+  }
+  if (read.columns.length === 0) throw new JobInputProfileError("not_a_csv");
+  return read;
+}
+
 /**
  * Profile a mounted input in ONE streaming pass that retains no rows: columns from
  * the header, `rowCount` by counting, `columnSamples` as the first
@@ -290,12 +329,7 @@ export async function profileJobInput(
       csvDelimiter,
     ));
   } catch (error) {
-    // Classify the fault into a closed code; the underlying error (a read fault
-    // embedding the mounted path, or a parser error holding cell bytes) is never
-    // exposed. A ceiling trip is the one distinguishable non-generic case.
-    throw new JobInputProfileError(
-      error instanceof CsvLineByteCeilingError ? "too_large" : "parse_failed",
-    );
+    throw csvReadFault(error);
   }
   // A parse that yields no columns is not a usable CSV (an empty file, or one with
   // no header row), a distinct operator-meaningful reason from a parse fault.

@@ -89,6 +89,7 @@ import type { ProfiledJobInput } from "@psi/jobClient/workInputClient";
  */
 export function DirectConfirmSection({
   profile,
+  csvDelimiter,
   identity,
   onIdentity,
   linkageStrategy,
@@ -102,6 +103,8 @@ export function DirectConfirmSection({
   running,
 }: {
   profile: ProfiledJobInput;
+  /** The field delimiter the file was profiled, and is run, by. */
+  csvDelimiter: string | undefined;
   /** The optional operator identity, threaded to the run's `--identity`. */
   identity: string;
   onIdentity: (value: string) => void;
@@ -224,7 +227,7 @@ export function DirectConfirmSection({
 
       <section aria-label="Your file">
         <h2>Your file</h2>
-        <FileProfileSummary profile={profile} />
+        <FileProfileSummary profile={profile} csvDelimiter={csvDelimiter} />
       </section>
 
       <TextInput

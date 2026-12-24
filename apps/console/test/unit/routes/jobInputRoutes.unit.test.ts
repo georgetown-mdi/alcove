@@ -12,6 +12,7 @@ import { MAX_COVERAGE_BODY_BYTES } from "@jobs/workInputs";
 import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
 
 import { route as CoverageRoute } from "../../../src/server/routes/inputs/coverage";
+import { route as FirstRowsRoute } from "../../../src/server/routes/inputs/first-rows";
 import { route as InputsRoute } from "../../../src/server/routes/inputs/index";
 import { route as ProfileRoute } from "../../../src/server/routes/inputs/profile";
 import { route as SamplesRoute } from "../../../src/server/routes/inputs/samples";
@@ -87,14 +88,18 @@ function enable(options: { inputDir?: string } = {}): string {
   return dataRoot;
 }
 
-function profileRequest(name: string, delimiter?: string): Request {
+function inputReadRequest(
+  read: "profile" | "first-rows",
+  name: string,
+  delimiter?: string,
+): Request {
   const query =
     `name=${encodeURIComponent(name)}` +
     (delimiter === undefined
       ? ""
       : `&delimiter=${encodeURIComponent(delimiter)}`);
   return new Request(
-    `http://localhost/api/jobs/inputs/profile?${query}`,
+    `http://localhost/api/jobs/inputs/${read}?${query}`,
     // A synthetic Request sets no Host; the gate's loopback allowlist needs one.
     { headers: { host: "localhost" } },
   );
@@ -135,7 +140,14 @@ async function listing(): Promise<Response> {
 
 async function profile(name: string, delimiter?: string): Promise<Response> {
   return (await handlersOf(ProfileRoute).GET({
-    request: profileRequest(name, delimiter),
+    request: inputReadRequest("profile", name, delimiter),
+    params: {},
+  })) as Response;
+}
+
+async function firstRows(name: string, delimiter?: string): Promise<Response> {
+  return (await handlersOf(FirstRowsRoute).GET({
+    request: inputReadRequest("first-rows", name, delimiter),
     params: {},
   })) as Response;
 }
@@ -148,10 +160,11 @@ async function coverage(body: unknown): Promise<Response> {
 }
 
 describe("gating parity: every route is dark when disabled", () => {
-  test("all three routes are 404 when JOB_DATA_ROOT is unset", async () => {
+  test("every route is 404 when JOB_DATA_ROOT is unset", async () => {
     vi.stubEnv("JOB_DATA_ROOT", "");
     expect((await listing()).status).toBe(404);
     expect((await profile("input.csv")).status).toBe(404);
+    expect((await firstRows("input.csv")).status).toBe(404);
     expect((await coverage(coverageBody("input.csv"))).status).toBe(404);
   });
 });
@@ -307,6 +320,54 @@ describe("GET /api/jobs/inputs/profile", () => {
     // the underlying read error embeds.
     expect(raw).not.toContain(dir);
     expect(raw).not.toContain("111223333");
+  });
+});
+
+describe("GET /api/jobs/inputs/first-rows", () => {
+  test("sends five rows of the chosen file and no more, uncached and unlogged", async () => {
+    const dir = scratchDir("inputs");
+    const cells = Array.from({ length: 9 }, (_unused, i) => `cell-${i}`);
+    fs.writeFileSync(
+      path.join(dir, "input.csv"),
+      ["name", ...cells].join("\n"),
+    );
+    enable({ inputDir: dir });
+    const written = [
+      vi.spyOn(process.stdout, "write"),
+      vi.spyOn(process.stderr, "write"),
+    ];
+    const response = await firstRows("input.csv");
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toContain("no-store");
+    expect(await response.json()).toEqual({
+      columns: ["name"],
+      rows: cells.slice(0, 5).map((cell) => [cell]),
+    });
+    expect(JSON.stringify(written.map((spy) => spy.mock.calls))).not.toContain(
+      "cell-",
+    );
+    expect(fs.readdirSync(dir)).toEqual(["input.csv"]);
+  });
+
+  test("reads by the delimiter named, and refuses one outside the accepted set", async () => {
+    const { dir, name } = inputDirWithTabFixture();
+    enable({ inputDir: dir });
+    const body = (await (await firstRows(name, "tab")).json()) as {
+      columns: Array<string>;
+    };
+    expect(body.columns).toEqual(["ssn", "last_name", "date_of_birth"]);
+    expect((await firstRows(name, "||")).status).toBe(400);
+  });
+
+  test("404 for an unknown or inadmissible name, 400 with the code for a bad file", async () => {
+    const dir = scratchDir("inputs");
+    fs.writeFileSync(path.join(dir, "empty.csv"), "");
+    enable({ inputDir: dir });
+    expect((await firstRows("missing.csv")).status).toBe(404);
+    expect((await firstRows("../escape")).status).toBe(404);
+    const refused = await firstRows("empty.csv");
+    expect(refused.status).toBe(400);
+    expect(await refused.json()).toEqual({ error: "not_a_csv" });
   });
 });
 

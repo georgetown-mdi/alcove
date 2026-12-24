@@ -113,6 +113,14 @@ const CLIENTS_PROFILE = {
   ],
 };
 
+const CLIENTS_FIRST_ROWS = {
+  columns: CLIENTS_PROFILE.columns,
+  rows: [
+    ["1", "Ann", "Lee", "01/02/1990", "A"],
+    ["2", "Bo", "Ray", "03/04/1985", "B"],
+  ],
+};
+
 interface CapturedRequest {
   url: string;
   method: string;
@@ -298,6 +306,8 @@ function stubJobApi(options: StubOptions = {}): {
               ? new Response(null, { status: options.profileStatus })
               : jsonResponse(profile),
         );
+      if (url.startsWith("/api/jobs/inputs/first-rows"))
+        return Promise.resolve(jsonResponse(CLIENTS_FIRST_ROWS));
       if (url === "/api/jobs/inputs/coverage")
         return Promise.resolve(
           options.coverageStatus !== undefined
@@ -698,8 +708,8 @@ describe("console inviter file picker states", () => {
 });
 
 describe("console inviter two-stage pick", () => {
-  test("selecting a file shows a pre-commit confirm panel with columns, rows, and samples", async () => {
-    stubJobApi();
+  test("selecting a file shows a pre-commit confirm panel with columns, rows, and the first rows on request", async () => {
+    const { captured } = stubJobApi();
     app.render(createElement(InviterScreen));
     await userEvent.fill(page.getByLabelText("Your name"), "Dana Okafor");
     await page.getByRole("button", { name: "Select clients.csv" }).click();
@@ -708,12 +718,22 @@ describe("console inviter two-stage pick", () => {
     await expect
       .element(page.getByText("Confirm this file"))
       .toBeInTheDocument();
-    // The per-column sample peek shows the profiled sample values (the dob sample
-    // appears only here).
-    await expect.element(page.getByText("Sample values")).toBeInTheDocument();
+    // No value from the file shows, or is asked for, until the operator opens it.
+    const firstRows = page.getByRole("button", { name: "Show the first rows" });
+    await expect.element(firstRows).toHaveAttribute("aria-expanded", "false");
+    expect(app.container.textContent).not.toContain("01/02/1990");
+    const asked = () =>
+      captured
+        .map(({ url }) => url)
+        .filter((url) => url.startsWith("/api/jobs/inputs/first-rows"));
+    expect(asked()).toEqual([]);
+    await firstRows.click();
     await expect
-      .element(page.getByText("01/02/1990", { exact: false }))
+      .element(page.getByRole("cell", { name: "01/02/1990" }))
       .toBeInTheDocument();
+    expect(asked()).toEqual([
+      "/api/jobs/inputs/first-rows?name=clients.csv&delimiter=%2C",
+    ]);
 
     // Committing seeds the screen: the row is marked Selected and Continue enables.
     await page.getByRole("button", { name: "Use this file" }).click();

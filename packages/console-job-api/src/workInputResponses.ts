@@ -44,6 +44,11 @@ export interface JobInputListing {
  */
 export const PREVIEW_SAMPLE_SIZE = 5;
 
+/** How many rows "Show the first rows" shows, and the most
+ * `GET /api/jobs/inputs/first-rows` sends. Its response shape is
+ * `CSVFirstRows` (`@alcove/csv/file`), the cells the file's own text. */
+export const FIRST_ROWS_LIMIT = 5;
+
 /** One column's preview samples on the wire: the column name paired with its first
  * {@link PREVIEW_SAMPLE_SIZE} non-empty values.
  * Held as an array element -- never an object key -- so a column named an
