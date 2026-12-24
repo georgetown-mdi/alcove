@@ -193,7 +193,7 @@ const RECORDED_SITES: readonly ConfigErrorSite[] = [
       "assertSignedReceiptNamesBothParties's `local`, which is " +
       "localTerms.identity -- and an acceptor's prepared terms replace that " +
       "field with the accepting operator's own name rather than adopting the " +
-      "inviter's (deriveAcceptedLinkageTerms in config/acceptedLinkageTerms.ts), " +
+      "inviter's (deriveAcceptedLinkageTerms in @alcove/standardization), " +
       "so the value is local on the accept path too.",
   },
   {
@@ -235,7 +235,7 @@ const RECORDED_SITES: readonly ConfigErrorSite[] = [
       "on REACHABILITY: the refusal fires only on terms the linkage terms " +
       "schema rejects, and terms adopted from a partner have already passed " +
       "that schema -- an acceptor's derived terms at " +
-      "deriveAcceptedLinkageTerms (config/acceptedLinkageTerms.ts), a stored or " +
+      "deriveAcceptedLinkageTerms (@alcove/standardization), a stored or " +
       "loaded exchange file at ExchangeSpecSchema -- so what can fail here is " +
       "a document this party built in code. A caller that passed " +
       "partner-supplied terms here without that parse would defeat it.",

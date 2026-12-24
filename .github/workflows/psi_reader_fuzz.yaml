@@ -1,13 +1,13 @@
 name: PSI Reader Fuzzing
 
 # Feeds seeded, malformed messages to the readers of a PSI partner's bytes: the
-# engine as vendored in lib/, on WebAssembly and the native addon, and core's
+# engine as vendored in lib/, on WebAssembly and the native addon, and our
 # own readers (docs/TESTING.md, Fuzzing the PSI readers). About a minute, over
 # the same seed on every run. It runs only on a pull request that changes the
 # engine, one of those readers, the fuzz test or this file, and on no schedule.
 #
 # The path filter names the engine, this file, the fuzz test with the test
-# helpers it imports, and the core files the fuzz targets drive;
+# helpers it imports, and the package files the fuzz targets drive;
 # scripts/psi-reader-fuzz-paths.test.mjs holds the list to them. A change to
 # engine/ reaches the bytes fuzzed here when a build of it is vendored in lib/.
 #

@@ -30,7 +30,7 @@ export const OWN_LIMIT: Ending = { kind: "own-limit" };
 /** One reader class under fuzz. */
 export interface FuzzTarget {
   readonly name: string;
-  /** The core files, under packages/core/src, whose readers it drives. */
+  /** The files whose readers it drives, from the repository root. */
   readonly sources: ReadonlyArray<string>;
   /** The cases one seed runs in a pull request. */
   readonly pullRequestCases: number;

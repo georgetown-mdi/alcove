@@ -795,7 +795,7 @@ afterEach(async () => {
 // inactivity timeout, so it shows guidance about likely receiver-side causes.
 // runProtocol threads this text to fromEventConnection's inactivityHint, which
 // the connection layer appends to the peer-silence error (the append mechanism
-// is pinned in packages/core/test/connection/messageConnection.test.ts). This
+// is pinned in packages/connection/test/messageConnection.test.ts). This
 // pins the wording itself.
 test("peerSilenceGuidance names likely receiver-side causes without overclaiming", () => {
   const guidance = peerSilenceGuidance("unnamed");

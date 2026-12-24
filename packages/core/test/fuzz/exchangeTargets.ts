@@ -300,9 +300,9 @@ function exchangeTarget(
   return {
     name,
     sources: [
-      "psi/link.ts",
-      "psi/participant.ts",
-      "internal/psi/roundTableParts.ts",
+      "packages/core/src/psi/link.ts",
+      "packages/core/src/psi/participant.ts",
+      "packages/core/src/internal/psi/roundTableParts.ts",
     ],
     pullRequestCases,
     async prepare(seed) {
