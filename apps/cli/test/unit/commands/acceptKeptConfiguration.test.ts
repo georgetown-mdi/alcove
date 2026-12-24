@@ -22,6 +22,7 @@ import type {
   InvitationToken,
 } from "@alcove/core/config/invitation";
 import type { KeyFile } from "@alcove/core/config/keyFile";
+import type { SFTPConnectionConfig } from "@alcove/connection-settings/connection";
 
 vi.mock("../../../src/util/prompt", async () => {
   const actual = await vi.importActual<
@@ -1045,22 +1046,35 @@ describe("alcove accept over a kept configuration and its key file", () => {
       await srv.stop();
     });
 
-    /** A kept configuration for the server, pinning `pin`. */
-    function keptForServer(pin: string): KeptFiles {
+    /**
+     * A kept configuration for the server, pinning `pin` where given, with
+     * `connection` and `server` merged into its connection block.
+     */
+    function keptForServer(
+      pin: string | string[] | undefined,
+      params: {
+        keyFile?: boolean;
+        connection?: Partial<SFTPConnectionConfig>;
+        server?: Partial<SFTPConnectionConfig["server"]>;
+      } = {},
+    ): KeptFiles {
       const { host, port, usera, remoteRoot } = srv.handle;
       const passwordFile = path.join(dir, "sftp-password");
       fs.writeFileSync(passwordFile, usera.password ?? "");
       return keptFiles({
+        ...(params.keyFile !== undefined && { keyFile: params.keyFile }),
         extra: {
           connection: {
             channel: "sftp",
+            ...params.connection,
             server: {
               host,
               port,
               username: usera.username,
               password: `@${passwordFile}`,
               path: `${remoteRoot}/${NS}`,
-              hostKeyFingerprint: pin,
+              ...(pin !== undefined && { hostKeyFingerprint: pin }),
+              ...params.server,
             },
           },
         },
@@ -1160,6 +1174,267 @@ describe("alcove accept over a kept configuration and its key file", () => {
       },
       30_000,
     );
+
+    describe("a first acceptance, with no key stored yet", () => {
+      const FORMS = [
+        { form: "at a terminal", unattended: false },
+        { form: "with no terminal", unattended: true },
+      ];
+
+      /** Accept `serverToken` over `files` with the run left to connect. */
+      async function acceptFirst(
+        files: KeptFiles,
+        unattended: boolean,
+        flags: Record<string, unknown> = {},
+      ): ReturnType<typeof accept> {
+        if (unattended)
+          Object.defineProperty(process.stdin, "isTTY", {
+            value: false,
+            configurable: true,
+          });
+        const actual = await vi.importActual<
+          typeof import("../../../src/onlineBootstrap")
+        >("../../../src/onlineBootstrap");
+        runOnlineBootstrapMock.mockImplementation(actual.runOnlineBootstrap);
+        const result = await accept(
+          files,
+          serverToken(),
+          "yes",
+          { url: serverUrl(), input: inputFile() },
+          {
+            "server-password": `@${path.join(dir, "sftp-password")}`,
+            "peer-timeout": "1s",
+            "polling-frequency": "250ms",
+            ...(unattended ? { "consent-to-terms": true } : {}),
+            ...flags,
+          },
+        );
+        await srv.acceptedConnectionsClosed();
+        return result;
+      }
+
+      function expectNothingWritten(files: KeptFiles): void {
+        expect(fs.readFileSync(files.configFile, "utf8")).toBe(files.config);
+        expect(fs.existsSync(files.keyFile)).toBe(false);
+      }
+
+      test.each(FORMS)(
+        "$form, a server presenting the pinned key is connected to with no question",
+        async ({ unattended }) => {
+          const files = keptForServer(srv.handle.hostKeyFingerprint, {
+            keyFile: false,
+          });
+          const { stderr } = await acceptFirst(files, unattended);
+          expect(hostKeyConfirmMock).not.toHaveBeenCalled();
+          expect(stderr).not.toContain("No host key is pinned");
+          expect(srv.authenticationEvents()).toBeGreaterThan(0);
+          expectNothingWritten(files);
+        },
+        30_000,
+      );
+
+      test.each(FORMS)(
+        "$form, a server presenting another key is refused as alcove exchange refuses it",
+        async ({ unattended }) => {
+          hostKeyConfirmMock.mockResolvedValue(true);
+          const files = keptForServer(OTHER_PIN, { keyFile: false });
+          const { exitCalls, stderr } = await acceptFirst(files, unattended);
+          expect(exitCalls).toEqual([[77]]);
+          expect(stderr).toContain(
+            `the server presented a host key with fingerprint ` +
+              `${srv.handle.hostKeyFingerprint}, which does not match the ` +
+              "pinned fingerprint.",
+          );
+          expect(hostKeyConfirmMock).not.toHaveBeenCalled();
+          expect(srv.authenticationEvents()).toBe(0);
+          expectNothingWritten(files);
+        },
+        30_000,
+      );
+
+      test.each([
+        { place: "port", kept: "sftp" },
+        { place: "channel", kept: "filedrop" },
+      ])(
+        "a kept configuration on another $place has its pin left alone, and a confirmed key is trusted for the run",
+        async ({ kept }) => {
+          hostKeyConfirmMock.mockResolvedValue(true);
+          const files =
+            kept === "sftp"
+              ? keptForServer(OTHER_PIN, {
+                  keyFile: false,
+                  server: { port: srv.handle.port === 2222 ? 2223 : 2222 },
+                })
+              : keptFiles({
+                  keyFile: false,
+                  extra: {
+                    connection: {
+                      channel: "filedrop",
+                      path: platformAbsolutePath("/mnt/share"),
+                    },
+                  },
+                });
+          fs.writeFileSync(
+            path.join(dir, "sftp-password"),
+            srv.handle.usera.password ?? "",
+          );
+          const { stderr } = await acceptFirst(files, false);
+          expect(hostKeyConfirmMock).toHaveBeenCalledTimes(1);
+          expect(stderr).toContain(
+            `the configuration at ${files.configFile} pins no key for this ` +
+              "host and port",
+          );
+          expect(stderr).toContain(
+            `for this exchange only; the configuration at ` +
+              `${files.configFile} is unchanged.`,
+          );
+          expect(srv.authenticationEvents()).toBeGreaterThan(0);
+          expectNothingWritten(files);
+        },
+        30_000,
+      );
+
+      test("with no terminal, a kept configuration on another port is refused before contact with the steps for this run", async () => {
+        const files = keptForServer(OTHER_PIN, {
+          keyFile: false,
+          server: { port: srv.handle.port === 2222 ? 2223 : 2222 },
+        });
+        const { exitCalls, stderr } = await acceptFirst(files, true);
+        expect(exitCalls).toEqual([[64]]);
+        expect(stderr).toContain("No host key is pinned");
+        expect(stderr).toContain("--server-host-key-fingerprint");
+        expect(hostKeyConfirmMock).not.toHaveBeenCalled();
+        expect(srv.authenticationEvents()).toBe(0);
+        expectNothingWritten(files);
+      }, 30_000);
+
+      test.each(FORMS)(
+        "$form, --server-host-key-fingerprint sets the pin for the run and the file keeps its own",
+        async ({ unattended }) => {
+          const files = keptForServer(OTHER_PIN, { keyFile: false });
+          await acceptFirst(files, unattended, {
+            "server-host-key-fingerprint": srv.handle.hostKeyFingerprint,
+          });
+          expect(hostKeyConfirmMock).not.toHaveBeenCalled();
+          expect(srv.authenticationEvents()).toBeGreaterThan(0);
+          expectNothingWritten(files);
+        },
+        30_000,
+      );
+
+      test.each(FORMS)(
+        "$form, a server presenting a key other than the flag's is refused",
+        async ({ unattended }) => {
+          const files = keptForServer(srv.handle.hostKeyFingerprint, {
+            keyFile: false,
+          });
+          const { exitCalls } = await acceptFirst(files, unattended, {
+            "server-host-key-fingerprint": OTHER_PIN,
+          });
+          expect(exitCalls).toEqual([[77]]);
+          expect(hostKeyConfirmMock).not.toHaveBeenCalled();
+          expect(srv.authenticationEvents()).toBe(0);
+          expectNothingWritten(files);
+        },
+        30_000,
+      );
+
+      test("a configuration naming the server and pinning no key takes the confirmed one", async () => {
+        hostKeyConfirmMock.mockResolvedValue(true);
+        const files = keptForServer(undefined, { keyFile: false });
+        await acceptFirst(files, false);
+        expect(hostKeyConfirmMock).toHaveBeenCalledTimes(1);
+        const before = YAML.parse(files.config) as {
+          connection: { server: object };
+        };
+        expect(keptConfig(files)).toEqual({
+          ...before,
+          connection: {
+            ...before.connection,
+            server: {
+              ...before.connection.server,
+              host_key_fingerprint: srv.handle.hostKeyFingerprint,
+            },
+          },
+        });
+      }, 30_000);
+
+      test("the run takes the kept options, provider options and pin list, with a flag over an option, and states retain mode before the question", async () => {
+        const pinFile = path.join(dir, "server-pin");
+        fs.writeFileSync(pinFile, `${srv.handle.hostKeyFingerprint}\n`);
+        const optionFile = path.join(dir, "vendor-option");
+        fs.writeFileSync(optionFile, "from-file\n");
+        const files = keptForServer([OTHER_PIN, `@${pinFile}`], {
+          keyFile: false,
+          connection: {
+            options: {
+              peerTimeoutMs: 7000,
+              serverConnectTimeoutMs: 9000,
+              retainFiles: true,
+              locklessRendezvous: true,
+              timestampInFilename: true,
+            },
+            providerOptions: { label: `@${optionFile}` },
+          },
+        });
+        // Saved relative to the configuration's folder, where the run reads
+        // them.
+        expect(files.config).toContain("@server-pin");
+        expect(files.config).toContain("@vendor-option");
+        runOnlineBootstrapMock.mockResolvedValue({ outcome: "completed" });
+        const { exitCalls, stderr } = await accept(
+          files,
+          serverToken(),
+          "yes",
+          { url: serverUrl(), input: inputFile() },
+          {
+            "server-password": `@${path.join(dir, "sftp-password")}`,
+            "peer-timeout": "1s",
+          },
+        );
+        expect(exitCalls).toEqual([]);
+        expect(runOnlineBootstrapMock.mock.calls[0]?.[0]).toMatchObject({
+          namesKeptServer: true,
+          connection: {
+            options: {
+              peerTimeoutMs: 1000,
+              serverConnectTimeoutMs: 9000,
+              retainFiles: true,
+            },
+            providerOptions: { label: "from-file" },
+            server: {
+              hostKeyFingerprint: [OTHER_PIN, srv.handle.hostKeyFingerprint],
+            },
+          },
+        });
+        const retain = stderr.indexOf("retain mode is enabled");
+        expect(retain).toBeGreaterThan(-1);
+        expect(retain).toBeLessThan(stderr.indexOf(REPEAT_HEADING));
+      });
+
+      test("on another port, the kept options apply and the provider options are neither read nor used", async () => {
+        const files = keptForServer("@no-such-pin", {
+          keyFile: false,
+          server: { port: srv.handle.port === 2222 ? 2223 : 2222 },
+          connection: {
+            options: { serverConnectTimeoutMs: 9000 },
+            providerOptions: { label: "@no-such-option" },
+          },
+        });
+        runOnlineBootstrapMock.mockResolvedValue({ outcome: "completed" });
+        const { exitCalls } = await accept(files, serverToken(), "yes", {
+          url: serverUrl(),
+          input: inputFile(),
+        });
+        expect(exitCalls).toEqual([]);
+        const params = runOnlineBootstrapMock.mock.calls[0]?.[0];
+        expect(params?.namesKeptServer).toBe(false);
+        const connection = params?.connection as SFTPConnectionConfig;
+        expect(connection.options?.serverConnectTimeoutMs).toBe(9000);
+        expect(connection.providerOptions).toBeUndefined();
+        expect(connection.server.hostKeyFingerprint).toBeUndefined();
+      });
+    });
   });
 
   test.each([

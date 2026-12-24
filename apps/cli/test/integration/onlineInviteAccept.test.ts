@@ -36,6 +36,7 @@ import {
   resolveAcceptPositionals,
   validateAccept,
 } from "../../src/commands/accept";
+import { saveConfig } from "../../src/config";
 import { runOnlineBootstrap } from "../../src/onlineBootstrap";
 import type { CommonBootstrapOptions } from "../../src/optionDefinitions";
 import { loadKeyFile } from "../../src/keyFile";
@@ -1243,6 +1244,103 @@ describe("sftp", () => {
       // Failing closed before the handshake persists nothing on the acceptor.
       expect(fs.existsSync(acceptOptions.configFile)).toBe(false);
       expect(fs.existsSync(acceptOptions.keyFile)).toBe(false);
+    },
+    30_000,
+  );
+
+  inProcessOnly(
+    "sftp: an online accept over a kept configuration pinning another key is refused and leaves the file unchanged",
+    async () => {
+      const tag = "keptpin";
+      await fsp.mkdir(path.join(SFTP_LOCAL_ROOT, tag), { recursive: true });
+      const serverPath = `${SFTP_PATH_ROOT}/${tag}`;
+      const url = `sftp://${srv.usera.username}:${srv.usera.password}@${srv.host}:${srv.port}${serverPath}`;
+      const inviteInput = path.join(work, "kp-invite.csv");
+      fs.writeFileSync(inviteInput, INVITE_CSV);
+      const acceptInput = path.join(work, "kp-accept.csv");
+      fs.writeFileSync(acceptInput, ACCEPT_CSV);
+      const acceptOptions = testOptions("kp-accept");
+
+      const inviteReady = await validateInvite({
+        resolved: resolveInvitePositionals([
+          url,
+          inviteInput,
+          outputFolder("kp-invite"),
+        ]),
+        options: testOptions("kp-invite"),
+        acceptTimeout: PEER_TIMEOUT_SECONDS,
+        log,
+      });
+      expect(inviteReady.mode).toBe("online");
+      if (inviteReady.mode !== "online") return;
+      const accept = () =>
+        validateAccept({
+          resolved: resolveAcceptPositionals([
+            url,
+            inviteReady.invitation,
+            acceptInput,
+            outputFolder("kp-accept"),
+          ]),
+          options: acceptOptions,
+          log,
+        });
+      // The configuration a first acceptance would save, with another pin and
+      // no password as typed, which the save would warn of.
+      const fresh = await accept();
+      expect(fresh.mode).toBe("online");
+      if (fresh.mode !== "online") return;
+      const { password: _password, ...server } = (
+        fresh.connection as SFTPConnectionConfig
+      ).server;
+      saveConfig(acceptOptions.configFile, {
+        ...fresh.dataSpec,
+        connection: {
+          channel: "sftp",
+          server: { ...server, hostKeyFingerprint: `SHA256:${"A".repeat(43)}` },
+        },
+      });
+      const before = fs.readFileSync(acceptOptions.configFile, "utf8");
+
+      const originalIsTTY = process.stdin.isTTY;
+      try {
+        for (const isTTY of [true, false]) {
+          process.stdin.isTTY = isTTY;
+          vi.mocked(promptConfirm).mockClear();
+          vi.mocked(promptConfirm).mockResolvedValue(true);
+          const ready = await accept();
+          expect(ready.mode).toBe("online");
+          if (ready.mode !== "online") return;
+          const failure: unknown = await runOnlineBootstrap({
+            connection: ready.connection,
+            dataSpec: ready.dataSpec,
+            prepared: ready.prepared,
+            sharedSecret: ready.token.sharedSecret,
+            expires: ready.token.expires,
+            keyPath: acceptOptions.keyFile,
+            configPath: acceptOptions.configFile,
+            output: ready.output,
+            verbosity: 0,
+            loggerName: "accept",
+            writePlainLine: () => {},
+            reuseExistingConfig: ready.reuseExistingConfig,
+            namesKeptServer: ready.namesKeptServer,
+          }).then(
+            () => undefined,
+            (err: unknown) => err,
+          );
+          expect(exitCodeForError(failure)).toBe(
+            AUTHENTICATION_FAILED_EXIT_CODE,
+          );
+          expect(vi.mocked(promptConfirm)).not.toHaveBeenCalled();
+          expect(fs.readFileSync(acceptOptions.configFile, "utf8")).toBe(
+            before,
+          );
+          expect(fs.existsSync(acceptOptions.keyFile)).toBe(false);
+        }
+      } finally {
+        process.stdin.isTTY = originalIsTTY;
+        vi.mocked(promptConfirm).mockResolvedValue(false);
+      }
     },
     30_000,
   );

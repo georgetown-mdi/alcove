@@ -51,6 +51,7 @@ import type { ExchangeDataSpec, PreparedExchange } from "@alcove/core/exchange";
 
 import {
   acceptedSigningBlock,
+  announceRetainMode,
   applyConnectionOverrides,
   assertPartnerFingerprintRecordable,
   assertRetainSweepGuard,
@@ -131,6 +132,7 @@ import {
   type ExchangeOnlyFlags,
   type KeptRun,
 } from "./acceptKeptRun";
+import { connectionOverKeptServer } from "./acceptKeptServer";
 import {
   acceptSigningIdentity,
   foundAcceptSigningIdentity,
@@ -193,7 +195,7 @@ import {
 } from "../connectionFromUrl";
 import type { DialedBrokerHostAndPort } from "../connection/webrtc/brokerClient";
 import { withWebRTCPeerRole } from "../webrtcPeerRole";
-import { diffConnectionAgainstTarget } from "../reconcile";
+import { diffConnectionAgainstTarget, namesKeptSftpServer } from "../reconcile";
 import {
   addCommonBootstrapOptions,
   addCsvDelimiterOption,
@@ -764,6 +766,9 @@ interface OnlineAcceptReady extends AcceptReadyShared {
   /** The kept configuration's `authentication.token_max_age_days`, which
    * sets when the key this run saves expires. */
   tokenMaxAgeDays?: number;
+  /** Whether `connection` names the kept configuration's own SFTP server, so
+   * a host key confirmed on first use is pinned there. */
+  namesKeptServer: boolean;
 }
 
 /**
@@ -1267,7 +1272,9 @@ function withOwnFolders(
  * With `keptTake`, the exchange runs on the kept configuration's connection
  * with the flags applied there, so the connection built here is only what
  * that configuration is compared against: the URL's alone, with the
- * invitation's pair.
+ * invitation's pair. With `keptConfig` and no `keptTake`, the exchange runs on
+ * the connection built here with that configuration's settings for the server
+ * ({@link connectionOverKeptServer}).
  */
 async function onlineAcceptConnection(params: {
   url: URL;
@@ -1277,6 +1284,7 @@ async function onlineAcceptConnection(params: {
   consentToTerms: boolean;
   keepUrlFolder: boolean;
   keptTake: boolean;
+  keptConfig: ExchangeSpec | undefined;
   log: ReturnType<typeof getLogger>;
 }): Promise<EndpointSplitMerge> {
   const {
@@ -1287,12 +1295,18 @@ async function onlineAcceptConnection(params: {
     consentToTerms,
     keepUrlFolder,
     keptTake,
+    keptConfig,
     log,
   } = params;
-  const urlConnection = connectionFromURL(
-    url,
-    keptTake ? {} : connectionOverridesFrom(options),
-  );
+  const urlConnection = keptTake
+    ? connectionFromURL(url, {})
+    : keptConfig !== undefined
+      ? connectionOverKeptServer(
+          connectionFromURL(url, {}),
+          keptConfig,
+          options,
+        )
+      : connectionFromURL(url, connectionOverridesFrom(options));
   const endpoint = token.connectionEndpoint;
   if (
     !keptTake &&
@@ -1498,6 +1512,7 @@ export async function validateAccept(params: {
             consentToTerms,
             keepUrlFolder,
             keptTake: kept?.key !== undefined,
+            keptConfig,
             log,
           })),
         }
@@ -2071,6 +2086,9 @@ async function validateOnlineAccept(
     ...(keptConfig?.authentication?.tokenMaxAgeDays !== undefined && {
       tokenMaxAgeDays: keptConfig.authentication.tokenMaxAgeDays,
     }),
+    namesKeptServer:
+      keptConfig !== undefined &&
+      namesKeptSftpServer(keptConfig.connection, connection),
   };
 }
 
@@ -3161,10 +3179,14 @@ export async function handler(argv: Arguments): Promise<void> {
               }
             : {}),
         beforeRepeatedFacts: () => {
-          if (keptRun !== undefined)
+          if (keptRun !== undefined) {
             displayKeptRunNotices(keptRun, consentSurface, log);
-          else if (ownTerms.deduplicate)
+            return;
+          }
+          if (ownTerms.deduplicate)
             displayOwnGrouping(consentSurface, ownTerms);
+          if (ready.mode === "online" && ready.reuseExistingConfig)
+            announceRetainMode(ready.connection, { info: consentSurface });
         },
       });
       // With --consent-to-terms, skip the prompt and proceed on the recorded
@@ -3312,6 +3334,7 @@ async function runAcceptedExchange(
   // event.
   const eventStream = openEventStream(options.eventStream);
   const keptSigning = ready.mode === "online" ? ready.keptSigning : undefined;
+  const namesKeptServer = ready.mode === "online" && ready.namesKeptServer;
   // Where the invitation states no fingerprint, a run signing from the
   // kept configuration records the pin its first contact adopts unless
   // the file has one, so it takes the checks `alcove exchange` makes
@@ -3333,6 +3356,7 @@ async function runAcceptedExchange(
         signing: adoptsPinInto,
         linkageTerms: ready.dataSpec.linkageTerms,
         acceptanceRecordWritten: true,
+        hostKeyPinWritten: namesKeptServer,
       }),
     ]);
   }
@@ -3386,6 +3410,7 @@ async function runAcceptedExchange(
     writeRecord: options.record,
     eventStream,
     reuseExistingConfig: ready.reuseExistingConfig,
+    namesKeptServer,
     provision: options.serverProvisionRead,
     ...(ready.mode === "online" ? { credentials: ready.credentials } : {}),
     ...(keptKeyStore !== undefined ? { keyStore: keptKeyStore } : {}),

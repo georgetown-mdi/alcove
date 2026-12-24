@@ -54,6 +54,23 @@ function filedropPathsEqual(
 }
 
 /**
+ * Whether `target` names the SFTP server `existing` names: one host, compared
+ * case-insensitively, and one port, 22 where none is stated.
+ */
+export function namesKeptSftpServer(
+  existing: ConnectionConfig,
+  target: ConnectionConfig,
+): boolean {
+  return (
+    existing.channel === "sftp" &&
+    target.channel === "sftp" &&
+    hostsEqual(existing.server.host, target.server.host) &&
+    (existing.server.port ?? DEFAULT_SFTP_PORT) ===
+      (target.server.port ?? DEFAULT_SFTP_PORT)
+  );
+}
+
+/**
  * Append the directory-locator conflicts for a file-sync channel. A directory
  * is a single shared path or a split inbound/outbound pair; this compares
  * whichever form `target` uses -- pair-wise for a split target, by the

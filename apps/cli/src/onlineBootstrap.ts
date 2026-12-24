@@ -175,6 +175,13 @@ interface OnlineBootstrapParams {
   /** Keep the config at `configPath`, which the caller has reconciled. */
   reuseExistingConfig?: boolean;
   /**
+   * Under `reuseExistingConfig`, whether `connection` names the kept config's
+   * own SFTP server. Set, a host key confirmed on first use is pinned in that
+   * config; absent or false, the key is trusted for this run only and the
+   * config, which names another server, is unchanged.
+   */
+  namesKeptServer?: boolean;
+  /**
    * The online ACCEPTOR's terms-side commitment for THIS acceptance: the
    * `deduplicate` the invitation declared for the INVITING party's own side
    * (`token.linkageTerms.deduplicate`), recorded as the config's
@@ -397,10 +404,10 @@ function writeConfig(
  *   `warning`, and the process exits `PERSISTENCE_LOSS_EXIT_CODE` rather than
  *   a clean 0 an unattended supervisor would take for a complete setup.
  * - Other in-place edits stop the run when they fail: a first-use host-key pin
- *   in a kept config, and, in a kept or new one, a filled
- *   `linkage_terms.payload.receive` list and a signing run's first-contact
- *   partner certificate pin. The `payload.receive` fill also stops the run
- *   where the config write failed.
+ *   in a kept config that names the run's server, and, in a kept or new one,
+ *   a filled `linkage_terms.payload.receive` list and a signing run's
+ *   first-contact partner certificate pin. The `payload.receive` fill also
+ *   stops the run where the config write failed.
  *
  * A run that fails with both a config, written or kept, and the rotated key on
  * disk logs how to go on: retry with `alcove exchange`, or, where the
@@ -440,9 +447,12 @@ export async function runOnlineBootstrap(
     params.connection,
     params.provision,
   );
-  const hostKeyPersistence: HostKeyPersistence = params.reuseExistingConfig
-    ? { mode: "write-now", configPath: params.configPath }
-    : { mode: "save-with-config", configPath: params.configPath };
+  const hostKeyPersistence: HostKeyPersistence =
+    params.reuseExistingConfig !== true
+      ? { mode: "save-with-config", configPath: params.configPath }
+      : params.namesKeptServer === true
+        ? { mode: "write-now", configPath: params.configPath }
+        : { mode: "ephemeral", keptConfigPath: params.configPath };
   const signing = params.acceptorSigning?.persist ?? null;
   // preflightRun opens the event stream where the command has not, so this
   // bootstrap's own persistence losses go out on the stream that takes the
@@ -472,9 +482,9 @@ export async function runOnlineBootstrap(
 
   // On the original params.connection, before the clone below, so the pin
   // reaches both the live connect and the persisted config. A kept config is
-  // not rewritten, so its pin is written now; a fresh one takes it from
-  // writeConfig, so a failure before that leaves no pin and the next attempt
-  // asks again (still failing closed, never silently downgraded).
+  // not rewritten, so a pin for its own server is written now; a fresh one
+  // takes it from writeConfig, so a failure before that leaves no pin and the
+  // next attempt asks again (still failing closed, never silently downgraded).
   await establishHostKeyTrust(params.connection, {
     verbosity: params.verbosity,
     loggerName: params.loggerName,

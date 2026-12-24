@@ -400,20 +400,23 @@ export function assertRunConfigWritesUnanchored(
  * certificate pin adopted at first authenticated contact, a receive list
  * filled from the partner's terms where the terms fill one
  * ({@link payloadReceiveFillsOnFirstRun}, whatever the partner sends), and an
- * acceptance's `expected_partner_deduplicate` record. A partner's changed
- * terms taken on at a terminal are left out: they are checked when the change
- * arrives, inside the terms exchange and before any linkage key or data
- * moves, while checking here would stop every run the partner changes nothing
- * in.
+ * acceptance's `expected_partner_deduplicate` record. `hostKeyPinWritten`
+ * false leaves the host-key pin out, for a run that trusts a first-use key
+ * without writing it. A partner's changed terms taken on at a terminal are
+ * left out: they are checked when the change arrives, inside the terms
+ * exchange and before any linkage key or data moves, while checking here would
+ * stop every run the partner changes nothing in.
  */
 export function exchangeRunConfigWrites(run: {
   connection: ConnectionConfig;
   signing?: SigningConfig | undefined;
   linkageTerms: LinkageTerms | undefined;
   acceptanceRecordWritten: boolean;
+  hostKeyPinWritten?: boolean;
 }): string[][] {
   const writes: string[][] = [];
   if (
+    run.hostKeyPinWritten !== false &&
     run.connection.channel === "sftp" &&
     run.connection.server.hostKeyFingerprint === undefined
   )

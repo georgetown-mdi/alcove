@@ -1220,6 +1220,35 @@ test("a marker in the configured host cannot delete the verify step or the promp
   expect(pinned).toContain("it is not saved");
 });
 
+test("trust beside a kept configuration names that file in the prompt and the log, for this exchange only", async () => {
+  const keptConfigPath = path.join(os.tmpdir(), "kept", "alcove.yaml");
+  const conn = sftpConn();
+  process.stdin.isTTY = true;
+  logLibrary.setDefaultLevel(logLibrary.levels.INFO);
+  const lines = await withCapturedOperatorLines(() =>
+    establishHostKeyTrust(
+      conn,
+      {
+        verbosity: -1,
+        loggerName: "host-key-kept-config",
+        persistence: { mode: "ephemeral", keptConfigPath },
+      },
+      makeDeps({ confirm: true }),
+    ),
+  );
+  if (conn.channel === "sftp") expect(conn.server.hostKeyFingerprint).toBe(FP);
+  const prompt = lines.find((line) => line.includes("The authenticity of"));
+  expect(prompt).toContain(
+    `the configuration at ${keptConfigPath} pins no key for this host and port`,
+  );
+  expect(prompt).toContain("confirming trusts it for this exchange only.");
+  const trusted = lines.find((line) => line.includes("[INFO]"));
+  expect(trusted).toContain(
+    `for this exchange only; the configuration at ${keptConfigPath} is ` +
+      "unchanged.",
+  );
+});
+
 test("a marker in the config path cannot delete the pin line's assurance", async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-hkt-redact-"));
   try {
