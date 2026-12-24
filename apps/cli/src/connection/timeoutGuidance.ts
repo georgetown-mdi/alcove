@@ -1,9 +1,8 @@
-// The sentence a timed-out wait appends to say how to lengthen it: the
-// --inactivity-timeout flag for the next run, or the configuration key it
-// overrides.
+// The step that lengthens a wait that ran out: the --inactivity-timeout flag
+// for the next run, or the configuration key it overrides.
 
 import { INACTIVITY_TIMEOUT_KEY } from "@alcove/connection-settings/connection";
-import type { InactivityLimitSource } from "@alcove/connection/messageConnection";
+import type { InactivityLimit } from "@alcove/failure-causes/failureCause";
 
 /** The flag that sets {@link INACTIVITY_TIMEOUT_KEY} for one run. */
 export const INACTIVITY_TIMEOUT_FLAG = "--inactivity-timeout";
@@ -14,51 +13,43 @@ const REPLACES_LONGER_WAIT =
   "; a value set either way also replaces the longer wait during matching, " +
   "so set it at least that long";
 
+/** What a step that lengthens an inactivity wait needs to know of the run. */
+export interface InactivityLimitRun {
+  /** The run is over sftp or filedrop. */
+  readonly fileSync: boolean;
+  /** The run sets no inactivity limit. */
+  readonly atDefault: boolean;
+  /** The run's limit is its configuration's own, not the flag's. */
+  readonly setInConfiguration: boolean;
+}
+
 /**
- * What to raise for a slow partner. A message whose limit clause already names
- * the setting gets "that limit", so the setting is named once per message.
- * `fileSyncAtDefault` says the run is over sftp or filedrop and sets no limit.
+ * What to raise for a slow partner. `fileSyncAtDefault` says the run is over
+ * sftp or filedrop and sets no limit.
  */
-export const raiseInactivityLimit = (
-  limitNamed: boolean,
-  fileSyncAtDefault = false,
-): string =>
+export const raiseInactivityLimit = (fileSyncAtDefault = false): string =>
   `run again with a longer ${INACTIVITY_TIMEOUT_FLAG}, or raise ` +
-  `${limitNamed ? "that limit" : INACTIVITY_TIMEOUT_KEY} under ` +
+  `${INACTIVITY_TIMEOUT_KEY} under ` +
   "connection.options in the configuration" +
   (fileSyncAtDefault ? REPLACES_LONGER_WAIT : "");
 
 /**
- * What to do for a slow partner, by where the message says its limit came
- * from. A set value replaces a wait set from the record counts, so a shorter
- * one would shorten it. `setInConfiguration` says the run is over sftp or
- * filedrop and its limit is the configuration's own, not the flag's: where
- * that limit ended a longer wait, removing the line gives the longer one.
+ * What to do for a slow partner, by where the limit came from. A set value
+ * replaces a wait set from the record counts, so a shorter one would shorten
+ * it. Where a file-sync configuration's own limit ended a longer wait,
+ * removing the line gives the longer one.
  */
 export const lengthenInactivityWait = (
-  limit: InactivityLimitSource,
-  fileSyncAtDefault = false,
-  setInConfiguration = false,
+  limit: InactivityLimit,
+  { fileSync, atDefault, setInConfiguration }: InactivityLimitRun,
 ): string => {
-  if (limit === "record counts")
+  if (limit === "record-counts")
     return (
       `run again with an ${INACTIVITY_TIMEOUT_FLAG} longer than that wait, ` +
       `or set ${INACTIVITY_TIMEOUT_KEY} to a longer wait under ` +
       "connection.options in the configuration"
     );
-  if (limit === "setting under record counts" && setInConfiguration)
+  if (limit === "setting-under-record-counts" && fileSync && setInConfiguration)
     return `remove ${INACTIVITY_TIMEOUT_KEY} under connection.options in the configuration, or raise it`;
-  return raiseInactivityLimit(limit !== "unnamed", fileSyncAtDefault);
+  return raiseInactivityLimit(fileSync && atDefault);
 };
-
-/**
- * Appended to a failure where a present partner, or the server between the
- * parties, stopped answering within the time the connection allows.
- */
-export const inactivityTimeoutGuidance = (
-  limit: InactivityLimitSource,
-  fileSyncAtDefault = false,
-  setInConfiguration = false,
-): string =>
-  "If the partner or server is only slow, " +
-  lengthenInactivityWait(limit, fileSyncAtDefault, setInConfiguration);

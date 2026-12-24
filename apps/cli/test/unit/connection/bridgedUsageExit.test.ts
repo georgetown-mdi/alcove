@@ -173,10 +173,7 @@ test("a message the partner never consumes exits 64 through the bridge", async (
   const { bridge } = await rendezvous(1_500);
   await bridge.send({ n: 1 });
   const err = await rejection(bridge.send({ n: 2 }));
-  expectBridgedUsageExit(
-    err,
-    /timed out waiting for message from party-a to be consumed/,
-  );
+  expectBridgedUsageExit(err, /did not take this side's last message/);
 }, 20_000);
 
 test("a send on a spent sequence number exits 64 through the bridge", async () => {

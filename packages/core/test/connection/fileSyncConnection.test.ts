@@ -1702,7 +1702,9 @@ test("send times out when the previous message is never consumed", async () => {
   files.set(`/test/${outName}`, Buffer.from(JSON.stringify({ stale: true })));
   messageLoopInternals(conn).lastSentFile = outName;
 
-  await expect(conn.send({ next: true })).rejects.toThrow("timed out");
+  await expect(conn.send({ next: true })).rejects.toThrow(
+    "did not take this side's last message",
+  );
 });
 
 // --- TOCTOU race: ENOENT from get() ------------------------------------------
@@ -2312,7 +2314,7 @@ test("a private-key-shaped rename source does not take the destination with it",
   // The destination and the first-party label introducing it, both composed on
   // the link behind the marker.
   expect(rendered).toContain("rename destination: /rv/dest.json");
-  expect(rendered).toContain("(the limit inactivity_timeout_ms sets)");
+  expect(rendered).toContain("got no answer within 0.1 seconds");
 });
 
 test("poll() fails within the peer budget when the server withholds (slow-drips) the get callback", async () => {

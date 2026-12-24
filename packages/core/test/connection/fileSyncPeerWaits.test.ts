@@ -10,7 +10,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 
 import { FileSyncConnection } from "../../src/connection/fileSyncConnection.ts";
 import { fromEventConnection } from "@alcove/connection/messageConnection";
-import { ConnectionError } from "@alcove/errors/errors";
+import { ConnectionError, UsageError } from "@alcove/errors/errors";
 import {
   MESSAGE_TYPE_OBJECT,
   serializeFileSyncMessage,
@@ -28,7 +28,6 @@ import { messageLoopInternals } from "../utils/fileSyncConnectionFixture.ts";
 import { makeMockClient } from "../utils/support.ts";
 
 import type { FileTransportClient } from "../../src/connection/fileSyncConnection.ts";
-import type { InactivityLimitSource } from "@alcove/connection/messageConnection";
 import type {
   FileDropConnectionConfig,
   SFTPConnectionConfig,
@@ -124,7 +123,11 @@ describe.each(CHANNELS)("on $channel", ({ config }) => {
     await vi.advanceTimersByTimeAsync(BOUND_MS - 2_000);
     expect(failure()).toBeUndefined();
     await vi.advanceTimersByTimeAsync(4_000);
-    expect(String(failure())).toMatch(/timed out/);
+    expect(failureCauseOf(failure())).toEqual({
+      kind: "inactivity-limit-reached",
+      wait: "delivery",
+      waitedMs: BOUND_MS,
+    });
     files.delete(`${DIRECTORY}/${sentName}`);
     await conn.close();
   });
@@ -143,16 +146,16 @@ describe.each(CHANNELS)("on $channel", ({ config }) => {
     await vi.advanceTimersByTimeAsync(BOUND_MS - 1);
     expect(failure()).toBeUndefined();
     await vi.advanceTimersByTimeAsync(1);
-    expect(String(failure())).toContain(
-      `${BOUND_MS} ms (the limit inactivity_timeout_ms sets)`,
-    );
+    expect(failureCauseOf(failure())).toEqual({
+      kind: "inactivity-limit-reached",
+      wait: "file-operation",
+      waitedMs: BOUND_MS,
+    });
   });
 });
 
-describe("each timeout failure ends with the guidance the caller supplied", () => {
-  const INACTIVITY_TIMEOUT_GUIDANCE = "Raise that limit if the partner is slow";
-
-  async function openGuided(
+describe("each timeout failure where the operator can set the limit", () => {
+  async function openSettable(
     client: FileTransportClient,
     options: PeerWaitOptions & {
       locklessRendezvous?: boolean;
@@ -162,7 +165,7 @@ describe("each timeout failure ends with the guidance the caller supplied", () =
   ): Promise<FileSyncConnection> {
     const conn = new FileSyncConnection(client, {
       verbose: -1,
-      inactivityTimeoutGuidance: () => INACTIVITY_TIMEOUT_GUIDANCE,
+      inactivityTimeoutSettable: true,
     });
     await conn.open({
       channel: "filedrop",
@@ -172,10 +175,20 @@ describe("each timeout failure ends with the guidance the caller supplied", () =
     return conn;
   }
 
+  function expectDeliveryTimeout(failure: unknown, waitedFor: unknown): void {
+    const err = failure as Error;
+    expect(err).toBeInstanceOf(UsageError);
+    expect(err.message).toBe(
+      "Your partner did not take this side's last message within 1 minute.",
+    );
+    expect((err.cause as Error).message).toEqual(waitedFor);
+    expect(failureCauseOf(err)).toMatchObject({ limit: "setting" });
+  }
+
   async function arrivalFailure(locklessRendezvous: boolean): Promise<unknown> {
     vi.useFakeTimers();
     const { client } = makeMockClient();
-    const conn = await openGuided(client, {
+    const conn = await openSettable(client, {
       peerTimeoutMs: BOUND_MS,
       inactivityTimeoutMs: CEILING_MS,
       locklessRendezvous,
@@ -204,10 +217,10 @@ describe("each timeout failure ends with the guidance the caller supplied", () =
     },
   );
 
-  test("a transport operation timeout names inactivity_timeout_ms", async () => {
+  test("a transport operation timeout states the setting's limit", async () => {
     vi.useFakeTimers();
     const { client } = makeMockClient();
-    const conn = await openGuided(client, {
+    const conn = await openSettable(client, {
       peerTimeoutMs: CEILING_MS,
       inactivityTimeoutMs: BOUND_MS,
     });
@@ -215,15 +228,17 @@ describe("each timeout failure ends with the guidance the caller supplied", () =
     client.put = () => new Promise<void>(() => {});
     const failure = track(conn.send({ first: true }));
     await vi.advanceTimersByTimeAsync(BOUND_MS);
-    expect(String(failure())).toContain(
-      `stopped waiting for it. ${INACTIVITY_TIMEOUT_GUIDANCE}`,
+    expect((failure() as Error).message).toBe(
+      "A file operation got no answer within 1 minute, so the exchange " +
+        "stopped waiting for it.",
     );
+    expect(failureCauseOf(failure())).toMatchObject({ limit: "setting" });
   });
 
-  test("a wait for the partner to consume a message names inactivity_timeout_ms", async () => {
+  test("a wait for the partner to consume a message names the message in a cause link", async () => {
     vi.useFakeTimers();
     const { client, files } = makeMockClient();
-    const conn = await openGuided(client, {
+    const conn = await openSettable(client, {
       peerTimeoutMs: CEILING_MS,
       inactivityTimeoutMs: BOUND_MS,
     });
@@ -233,17 +248,18 @@ describe("each timeout failure ends with the guidance the caller supplied", () =
     messageLoopInternals(conn).lastSentFile = sentName;
     const failure = track(conn.send({ next: true }));
     await vi.advanceTimersByTimeAsync(BOUND_MS + 2_000);
-    expect(String(failure())).toContain(
-      `to be consumed (the limit inactivity_timeout_ms sets). ${INACTIVITY_TIMEOUT_GUIDANCE}`,
+    expectDeliveryTimeout(
+      failure(),
+      `timed out waiting for message from ${conn.id} to be consumed`,
     );
     files.delete(`${DIRECTORY}/${sentName}`);
     await conn.close();
   });
 
-  test("a wait for the partner's acknowledgement names inactivity_timeout_ms", async () => {
+  test("a wait for the partner's acknowledgement names the marker in a cause link", async () => {
     vi.useFakeTimers();
     const { client } = makeMockClient();
-    const conn = await openGuided(client, {
+    const conn = await openSettable(client, {
       peerTimeoutMs: CEILING_MS,
       inactivityTimeoutMs: BOUND_MS,
       retainFiles: true,
@@ -256,10 +272,9 @@ describe("each timeout failure ends with the guidance the caller supplied", () =
     messageLoopInternals(conn).lastSentFile = `${conn.id}-000.json`;
     const failure = track(conn.send({ next: true }));
     await vi.advanceTimersByTimeAsync(BOUND_MS + 2_000);
-    expect(String(failure())).toMatch(
-      new RegExp(
-        `timed out waiting for ack .*\\. ${INACTIVITY_TIMEOUT_GUIDANCE}$`,
-      ),
+    expectDeliveryTimeout(
+      failure(),
+      expect.stringMatching(/^timed out waiting for ack .* from stub-peer$/),
     );
     await conn.close();
   });
@@ -285,7 +300,7 @@ describe("a send's wait on a partner that may be in a PSI step", () => {
     mode: keyof typeof MODES,
     options: {
       inactivityTimeoutMs?: number;
-      guidance?: (limit: InactivityLimitSource) => string;
+      settable?: boolean;
       stepWaitMs?: number | undefined;
       send?: (conn: FileSyncConnection) => Promise<unknown>;
     },
@@ -294,7 +309,7 @@ describe("a send's wait on a partner that may be in a PSI step", () => {
     const { client, files } = makeMockClient();
     const conn = new FileSyncConnection(client, {
       verbose: -1,
-      inactivityTimeoutGuidance: options.guidance,
+      inactivityTimeoutSettable: options.settable,
     });
     await conn.open({
       channel: "filedrop",
@@ -337,32 +352,32 @@ describe("a send's wait on a partner that may be in a PSI step", () => {
       });
     });
 
-    test("the caller's guidance is told the record counts set the wait", async () => {
-      const { failure } = await waitingSend(mode, {
-        guidance: (limit) => `guidance for ${limit}`,
-      });
+    test("a settable limit's failure states the record counts set the wait", async () => {
+      const { failure } = await waitingSend(mode, { settable: true });
       await expectEndsAt(failure, STEP_WAIT_MS);
-      expect(String(failure())).toMatch(
-        /timed out waiting for .* \(8 hours, the wait set from the two parties' record counts\)\. guidance for record counts$/,
+      expect((failure() as Error).message).toBe(
+        "Your partner did not take this side's last message within 8 hours, " +
+          "the wait set from the two parties' record counts.",
       );
     });
 
     test.each([
-      [BOUND_MS * 10, "setting under record counts"],
+      [BOUND_MS * 10, "setting-under-record-counts"],
       [12 * HOUR_MS, "setting"],
     ] as const)(
-      "an inactivity_timeout_ms of %i is used as given, and the guidance is told the limit is the %s",
-      async (inactivityTimeoutMs, source) => {
+      "an inactivity_timeout_ms of %i is used as given, and the limit is stated as %s",
+      async (inactivityTimeoutMs, limit) => {
         const { failure } = await waitingSend(mode, {
           inactivityTimeoutMs,
-          guidance: (limit) => `guidance for ${limit}`,
+          settable: true,
         });
         await expectEndsAt(failure, inactivityTimeoutMs);
-        expect(
-          String(failure()).endsWith(
-            `(the limit inactivity_timeout_ms sets). guidance for ${source}`,
-          ),
-        ).toBe(true);
+        expect(failureCauseOf(failure())).toEqual({
+          kind: "inactivity-limit-reached",
+          wait: "delivery",
+          waitedMs: inactivityTimeoutMs,
+          limit,
+        });
       },
     );
 
@@ -406,9 +421,7 @@ describe("a send's wait on a partner that may be in a PSI step", () => {
     await vi.advanceTimersByTimeAsync(HOUR_MS - 1);
     expect(failure()).toBeUndefined();
     await vi.advanceTimersByTimeAsync(1);
-    expect(String(failure())).toContain(
-      `${HOUR_MS} ms (the limit inactivity_timeout_ms sets)`,
-    );
+    expect(failureCauseOf(failure())).toMatchObject({ waitedMs: HOUR_MS });
   });
 });
 

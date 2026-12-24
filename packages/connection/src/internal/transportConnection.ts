@@ -83,4 +83,8 @@ export type Connection = {
   // `waitMs` where the operator set no budget. Omitted by a transport whose
   // send does not wait on the peer (WebRTC).
   setPartnerStepWait?: (waitMs: number | undefined) => void;
+  // The name of a peer hello found in the folder at start while no live
+  // partner has been confirmed since, so it may be a leftover. Omitted by a
+  // transport with no hello files (WebRTC).
+  readonly unconfirmedEntryPeerHello?: string;
 };

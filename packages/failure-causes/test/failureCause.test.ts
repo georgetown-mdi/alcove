@@ -261,7 +261,40 @@ const SAMPLES: {
     { kind: "message-write-unconfirmed", failure: "sequence-spent", seq: 4 },
   ],
   "shared-name-at-entry": [{ kind: "shared-name-at-entry" }],
-  "key-exchange-timed-out": [{ kind: "key-exchange-timed-out" }],
+  "key-exchange-timed-out": [
+    { kind: "key-exchange-timed-out" },
+    { kind: "key-exchange-timed-out", atInactivityLimit: true },
+    { kind: "key-exchange-timed-out", unconfirmedHello: true },
+  ],
+  "inactivity-limit-reached": [
+    {
+      kind: "inactivity-limit-reached",
+      wait: "message",
+      waitedMs: 120_000,
+      limit: "setting",
+    },
+    { kind: "inactivity-limit-reached", wait: "message", waitedMs: 30_000 },
+    {
+      kind: "inactivity-limit-reached",
+      wait: "message",
+      waitedMs: 120_000,
+      limit: "setting",
+      unconfirmedHello: true,
+    },
+    {
+      kind: "inactivity-limit-reached",
+      wait: "delivery",
+      waitedMs: 28_800_000,
+      limit: "record-counts",
+    },
+    {
+      kind: "inactivity-limit-reached",
+      wait: "file-operation",
+      waitedMs: 3_600_000,
+      limit: "setting",
+    },
+  ],
+  "rename-refused": [{ kind: "rename-refused" }],
   "unread-messages-over-limit": [
     {
       kind: "unread-messages-over-limit",
@@ -767,6 +800,23 @@ describe("the failure-cause catalog", () => {
       "You did not accept the payload columns your partner declares it sends you, so the exchange stopped before sending any of your linkage keys or data, and no configuration was written.",
       "You did not accept the payload columns your partner declares it sends you, so the exchange stopped before sending any of your linkage keys or data, and no columns you receive were recorded in the configuration.",
     ]);
+  });
+
+  test("a wait that reached its limit and a refused rename read as expected", () => {
+    expect(
+      SAMPLES["inactivity-limit-reached"].map((cause) =>
+        failureCauseSentence(cause),
+      ),
+    ).toEqual([
+      "No message arrived from your partner within 2 minutes, so they appear to have gone silent.",
+      "No message arrived from your partner within 30 seconds, so they appear to have gone silent.",
+      "No message arrived from your partner within 2 minutes, and no partner was confirmed: the hello file found at start may be left over.",
+      "Your partner did not take this side's last message within 8 hours, the wait set from the two parties' record counts.",
+      "A file operation got no answer within 1 hour, so the exchange stopped waiting for it.",
+    ]);
+    expect(failureCauseSentence({ kind: "rename-refused" })).toBe(
+      "A file this side wrote under a temporary name could not be renamed into place, so the server may not allow renames.",
+    );
   });
 
   test("payload columns not recorded read as expected", () => {
@@ -1774,6 +1824,36 @@ describe("failureCauseFromUntrusted", () => {
         needBytes: 390_000_000,
         heapLimitBytes: 268_435_456,
       },
+    ],
+    [
+      "a wait for something the catalog does not list",
+      { kind: "inactivity-limit-reached", wait: "lunch", waitedMs: 1 },
+    ],
+    [
+      "a wait whose length is not a whole number",
+      { kind: "inactivity-limit-reached", wait: "message", waitedMs: 1.5 },
+    ],
+    [
+      "a wait whose limit is not listed",
+      {
+        kind: "inactivity-limit-reached",
+        wait: "message",
+        waitedMs: 1,
+        limit: "none",
+      },
+    ],
+    [
+      "a wait whose unconfirmed hello is text",
+      {
+        kind: "inactivity-limit-reached",
+        wait: "message",
+        waitedMs: 1,
+        unconfirmedHello: "a-hello-48.json",
+      },
+    ],
+    [
+      "a key-exchange timeout whose inactivity limit is false",
+      { kind: "key-exchange-timed-out", atInactivityLimit: false },
     ],
     [
       "a heap shortfall whose suggested heap is zero",

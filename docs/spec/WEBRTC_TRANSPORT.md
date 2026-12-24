@@ -1269,11 +1269,12 @@ What ends the wait on a partner that has gone is whichever comes first:
     answer ([WEBSOCKET_RELAY.md](WEBSOCKET_RELAY.md#keepalive)).
 - **The partner-silence bound**, once armed, on a partner still connected whose
   frames stop.
-- **The parked-receive budget**, with the peer-inactivity refusal (`no message
-  arrived within N ms; the partner appears to have gone silent`), on a partner
-  that sent no still-working frame or once this party's phase has ended. On the
-  CLI the refusal, and a send's hand-off refusal under the same budget, add
-  `(the limit inactivity_timeout_ms sets)`.
+- **The parked-receive budget**, with the catalog's `inactivity-limit-reached`
+  cause (`No message arrived from your partner within 1 hour, so they appear to
+  have gone silent.`), on a partner that sent no still-working frame or once
+  this party's phase has ended. On the CLI the remedy names
+  `inactivity_timeout_ms`, and a send's hand-off refusal under the same budget
+  adds `(the limit inactivity_timeout_ms sets)`.
 
 ## See also
 

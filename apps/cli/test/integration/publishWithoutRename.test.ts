@@ -5,10 +5,10 @@ import path from "node:path";
 
 import { afterAll, beforeAll, describe, expect } from "vitest";
 import { type FileSyncOptions } from "@alcove/connection-settings/connection";
-import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { withCapturedLogs } from "@alcove/untrusted-text/testing/capturedLogs";
 
 import { runProtocol, type ProtocolConnectionConfig } from "../../src/protocol";
+import { renderFailureForOperator } from "../../src/util/exit";
 import { startInProcessSftpServer } from "../sftpServer";
 import { serverAuth } from "../sftpServer/testContext";
 import type { InProcessSftpServer } from "../sftpServer/types";
@@ -84,7 +84,7 @@ async function runPair(
       () => ({ ok: true }),
       (error: unknown) => ({
         ok: false,
-        rendered: sanitizeErrorForDisplay(error),
+        rendered: renderFailureForOperator(error),
       }),
     );
   const [[a, b]] = await withCapturedLogs(async () => {
@@ -186,7 +186,9 @@ describe("against a server that refuses every rename", () => {
         for (const party of [run.a, run.b]) {
           expect(party.ok).toBe(false);
           expect(party.rendered).toContain("could not be renamed into place");
-          expect(party.rendered).toContain("The server may not allow renames.");
+          expect(party.rendered).toContain(
+            "so the server may not allow renames",
+          );
           expect(party.rendered).toContain("--write-without-renaming");
         }
       } finally {

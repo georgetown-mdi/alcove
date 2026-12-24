@@ -181,6 +181,13 @@ const WEB_FAILURE_REMEDIES: {
   "shared-name-at-entry": undefined,
   // A handshake timeout is stated by this app's connection copy.
   "key-exchange-timed-out": undefined,
+  // So is a wait on the partner or the server that ran out: this app offers no
+  // setting for its length.
+  "inactivity-limit-reached": undefined,
+  // A browser run always renames, so the remedy is the server's.
+  "rename-refused": () =>
+    "If the server does not allow renames, ask its administrator to let this " +
+    "account rename files in the exchange directory, then try again.",
   "unread-messages-over-limit": () => UNREAD_MESSAGES_OVER_LIMIT_REMEDY,
   "coordination-server-connection-failed": () =>
     COORDINATION_SERVER_CONNECTION_FAILED_REMEDY,
@@ -266,6 +273,10 @@ const SFTP_CONNECT_TIMED_OUT_TITLE = "The SFTP server did not answer in time";
 export const SFTP_LOCK_FILE_NOT_CREATED_TITLE =
   "The SFTP server could not create the lock file";
 
+/** The title over a run whose file could not be renamed into place; shared by
+ * the one-shot exchange and the console. */
+export const RENAME_REFUSED_TITLE = "An exchange file could not be renamed";
+
 /** The title over a run this browser's SFTP connect stopped, for a `cause` of
  * a kind the one-shot exchange titles on its own, else `undefined`. */
 export function sftpFailureTitle(cause: FailureCause): string | undefined {
@@ -274,6 +285,8 @@ export function sftpFailureTitle(cause: FailureCause): string | undefined {
       return SFTP_CONNECT_TIMED_OUT_TITLE;
     case "sftp-lock-file-not-created":
       return SFTP_LOCK_FILE_NOT_CREATED_TITLE;
+    case "rename-refused":
+      return RENAME_REFUSED_TITLE;
     default:
       return undefined;
   }

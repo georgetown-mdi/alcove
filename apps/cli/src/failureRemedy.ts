@@ -8,7 +8,10 @@
 // (keyFileWriteFailure), and the lines the failure site logs beside a failure
 // (bothSweptStep, missingReceiptWarning).
 
-import { IGNORE_FILES_OLDER_THAN_KEY } from "@alcove/connection-settings/connection";
+import {
+  IGNORE_FILES_OLDER_THAN_KEY,
+  WRITE_WITHOUT_RENAMING_KEY,
+} from "@alcove/connection-settings/connection";
 import { TURN_PROVIDER_NAMES } from "@alcove/connection-settings/turnProviders";
 import { markStatesItsOwnNextStep } from "@alcove/errors/errors";
 import {
@@ -50,7 +53,11 @@ import { redactAndRenderOperatorSuppliedText } from "@alcove/untrusted-text/sani
 
 import { folderSourceOf } from "./connection/folderSources";
 import { PEER_ANSWER_READ_MAX_BYTES } from "./connection/sftpPeerIdentification";
-import { raiseInactivityLimit } from "./connection/timeoutGuidance";
+import {
+  lengthenInactivityWait,
+  raiseInactivityLimit,
+  type InactivityLimitRun,
+} from "./connection/timeoutGuidance";
 import { OUT_OF_SYNC_TOKENS_DOC_URL } from "./docLinks";
 import type { KeyStore } from "./keyStore";
 import {
@@ -99,6 +106,11 @@ export interface RemedyContext {
    * or the URL ({@link folderSourceOf}).
    */
   readonly folderSource?: string;
+  /**
+   * The run's channel and where its inactivity limit came from, which a step
+   * for a wait that ran out depends on.
+   */
+  readonly inactivityRun?: InactivityLimitRun;
 }
 
 const DEFAULT_CONTEXT: RemedyContext = { arrivalWait: "exchange" };
@@ -265,6 +277,55 @@ const memoryShortfall = (
   }
 };
 
+// Hedged, since this side cannot know why its partner went silent:
+// docs/spec/FILE_SYNC.md#sender-side-peer-silence-attribution.
+const PEER_SILENCE_STEP =
+  "The peer completed the rendezvous but has sent nothing since. The likely " +
+  "cause is on the peer's side: its process may have exited, or its exchange " +
+  "directory may have become unwritable (for example a read-only or full " +
+  "filesystem, or revoked permissions). A peer that cannot write its " +
+  "next message also cannot record why, so this side cannot name the cause. " +
+  "Check the peer's own logs for the underlying error";
+
+// A wait no setting bounds, with no `limit`, is not lengthened by one, so its
+// step names none. The step for an unconfirmed hello runs again before it
+// removes the file: the partner may only have been slow.
+const inactivityLimitReached = (
+  {
+    wait,
+    limit,
+    unconfirmedHello,
+  }: Pick<
+    FailureCauseOfKind<"inactivity-limit-reached">,
+    "wait" | "limit" | "unconfirmedHello"
+  >,
+  {
+    inactivityRun = {
+      fileSync: false,
+      atDefault: false,
+      setInConfiguration: false,
+    },
+  }: RemedyContext,
+): string => {
+  if (unconfirmedHello === true)
+    return (
+      "Run again, and remove the hello file found at start only if this " +
+      "happens again."
+    );
+  const lengthen =
+    limit === undefined
+      ? undefined
+      : lengthenInactivityWait(limit, inactivityRun);
+  if (wait === "message" && inactivityRun.fileSync)
+    return lengthen === undefined
+      ? `${PEER_SILENCE_STEP}, then run again.`
+      : `${PEER_SILENCE_STEP}. If the peer is instead still working on a ` +
+          `large dataset, ${lengthen}.`;
+  return lengthen === undefined
+    ? "Ask your partner whether their run stopped, then run again."
+    : `If the partner or server is only slow, ${lengthen}.`;
+};
+
 const FILE_HANDLING_SETTING_KEYS = {
   "retain-files": "retain_files",
   "lockless-rendezvous": "lockless_rendezvous",
@@ -344,9 +405,23 @@ export const CLI_FAILURE_REMEDIES: {
     PARTNER_REFUSED_CERTIFICATE_REMEDIES[certificate],
   "message-write-unconfirmed": () => CLEAN_DIRECTORY_RESTART_REMEDY,
   "shared-name-at-entry": () => SHARED_NAME_AT_ENTRY_REMEDY,
-  // The receive-deadline failure the timeout wraps names the inactivity limit
-  // to raise, which the transport supplies.
-  "key-exchange-timed-out": undefined,
+  "key-exchange-timed-out": (
+    { atInactivityLimit, unconfirmedHello },
+    context,
+  ) =>
+    inactivityLimitReached(
+      {
+        wait: "message",
+        ...(atInactivityLimit === true ? { limit: "setting" } : {}),
+        ...(unconfirmedHello === true ? { unconfirmedHello } : {}),
+      },
+      context,
+    ),
+  "inactivity-limit-reached": inactivityLimitReached,
+  "rename-refused": () =>
+    "If the server does not allow renames, run again with " +
+    `--write-without-renaming (or set ${WRITE_WITHOUT_RENAMING_KEY}: true in ` +
+    "the connection options).",
   "unread-messages-over-limit": () => UNREAD_MESSAGES_OVER_LIMIT_REMEDY,
   "coordination-server-connection-failed": () =>
     COORDINATION_SERVER_CONNECTION_FAILED_REMEDY,
@@ -506,6 +581,21 @@ export function markKeyStoreKind<E>(
   return err;
 }
 
+const INACTIVITY_LIMIT_RUN = annotationKey<InactivityLimitRun>(
+  "where the run's inactivity limit came from",
+);
+
+/**
+ * Record on `err` the run's channel and where its inactivity limit came from
+ * ({@link RemedyContext.inactivityRun}). An error that is not an object is
+ * returned unchanged.
+ */
+export function markInactivityLimitRun<E>(err: E, run: InactivityLimitRun): E {
+  if (typeof err === "object" && err !== null)
+    annotate(err, INACTIVITY_LIMIT_RUN, run);
+  return err;
+}
+
 /**
  * The CLI's remedy for the catalog cause `err` holds anywhere in its cause
  * chain, else `undefined`: also for a tagged kind with no row here, since a
@@ -524,16 +614,20 @@ export function failureRemedy(err: unknown): string | undefined {
           annotationOf(err, HOST_KEY_TRUST_FOR_RUN_ONLY) === true,
         termsApplyCommand: annotationOf(err, TERMS_APPLY_COMMAND),
         folderSource: folderSourceOf(err),
+        inactivityRun: annotationOf(err, INACTIVITY_LIMIT_RUN),
       });
 }
 
-// Kinds whose remedy answers terms this run did not take, or the memory it
-// lacked, which an online setup's step for what it saved does not address, so
-// that step follows the remedy rather than taking its place.
+// Kinds whose remedy answers terms this run did not take, the memory it
+// lacked, or a wait or rename a setting changes, which an online setup's step
+// for what it saved does not address, so that step follows the remedy rather
+// than taking its place.
 const KINDS_REMEDIED_ABOVE_SETUP_STEP: ReadonlySet<FailureCauseKind> = new Set([
   "terms-change-not-taken",
   "payload-columns-declined",
   "memory-shortfall",
+  "inactivity-limit-reached",
+  "rename-refused",
 ]);
 
 /**
@@ -1119,7 +1213,7 @@ export function missingReceiptWarning(run: SignedRunFacts): string | undefined {
     "is refused earlier, at the authenticated setup step, so check the " +
     "transport and the peer's own logs rather than the partner's " +
     "signing configuration. If the peer was still working when the " +
-    `exchange ended, ${raiseInactivityLimit(false, run.fileSyncAtDefault)}.`
+    `exchange ended, ${raiseInactivityLimit(run.fileSyncAtDefault)}.`
   );
 }
 

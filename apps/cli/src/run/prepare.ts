@@ -29,7 +29,6 @@ import type { RelayCredential } from "@alcove/core/relayCredential";
 import { allowedRelaysRunNotice } from "../allowedRelays";
 import { LocalFSClient } from "../connection/localFSClient";
 import { SSH2SFTPClientAdapter } from "../connection/ssh2SftpAdapter";
-import { inactivityTimeoutGuidance } from "../connection/timeoutGuidance";
 import {
   brokerLocationFromConnection,
   iceServersFromConnection,
@@ -74,11 +73,8 @@ import {
   type EventStreamEmitter,
 } from "../eventStream";
 import {
-  entryHelloResidueGuidance,
   payloadSendBeyondConfigurationNotice,
-  peerSilenceGuidance,
   WRITE_WITHOUT_RENAMING_NOTICE,
-  RENAME_REFUSED_GUIDANCE,
   SIGNING_IDENTITY_WITHOUT_ML_DSA_87_NOTICE,
   SIGNING_WITHOUT_RECORD_WARNING,
   undeclaredColumnsNotice,
@@ -878,8 +874,6 @@ export async function prepareTransport(
     build.client = client;
     const inactivityAtDefault =
       connection.options?.inactivityTimeoutMs === undefined;
-    const inactivitySetInConfiguration =
-      fileSyncRuntime.inactivityTimeoutSetInConfiguration === true;
     // CLI-only sweep controls are passed straight to the constructor (the
     // verbose/joinerRecoveryMs precedent), never through config.options, so they
     // cannot be persisted to alcove.yaml. Spread conditionally so an unset value
@@ -892,13 +886,7 @@ export async function prepareTransport(
       ...(fileSyncRuntime.forceRetainSweep !== undefined && {
         forceRetainSweep: fileSyncRuntime.forceRetainSweep,
       }),
-      inactivityTimeoutGuidance: (limit) =>
-        inactivityTimeoutGuidance(
-          limit,
-          inactivityAtDefault,
-          inactivitySetInConfiguration,
-        ),
-      renameRefusedGuidance: RENAME_REFUSED_GUIDANCE,
+      inactivityTimeoutSettable: true,
       ...(auth && { maxJsonMessageBytes: KEX_MESSAGE_MAX_BYTES }),
       inboundFrameMemoryCheck: inboundFrameMemoryCheck(),
     });
@@ -911,27 +899,10 @@ export async function prepareTransport(
     // listener gap. The bridge bounds a parked receive() by the
     // peer-inactivity budget, so a silent peer fails as a transport error
     // rather than hanging.
-    // inactivityHint enriches the generic peer-silence error with
-    // file-sync operator guidance: the receiver names its own cause
-    // locally, but the sender only sees the inactivity timeout, so this
-    // points at the likely receiver-side causes (peerSilenceGuidance).
-    // Supplied as a function because which guidance applies depends on the
-    // rendezvous outcome, known only after this bridge is built and read
-    // from the connection when the deadline fires.
     build.transport = fromEventConnection(fileSyncConn, {
       inactivityTimeoutMs: fileSyncInactivityTimeoutMs(connection),
       inactivityTimeoutIsDefault: inactivityAtDefault,
       inactivityTimeoutSetting: INACTIVITY_TIMEOUT_KEY,
-      inactivityHint: (limit) => {
-        const leftover = fileSyncConn.unconfirmedEntryPeerHello;
-        return leftover === undefined
-          ? peerSilenceGuidance(
-              limit,
-              inactivityAtDefault,
-              inactivitySetInConfiguration,
-            )
-          : entryHelloResidueGuidance(leftover);
-      },
     });
   }
 }

@@ -40,8 +40,10 @@ import {
   partnerStoppedRespondingError,
 } from "@alcove/failure-causes/failureCause";
 import { inactivityLimitClause } from "@alcove/connection/messageConnection";
-import type { InactivityLimitSource } from "@alcove/connection/messageConnection";
-import type { FailureCauseOfKind } from "@alcove/failure-causes/failureCause";
+import type {
+  FailureCauseOfKind,
+  InactivityLimit,
+} from "@alcove/failure-causes/failureCause";
 import {
   MAX_DERIVED_FRAME_BYTES,
   MAX_FRAME_SIZE_BYTES,
@@ -333,9 +335,8 @@ export interface MessageLoopOptions {
   retainFiles: boolean;
   timestampInFilename: boolean;
   pollingFrequency: number;
-  inactivityTimeoutGuidance?: (limit: InactivityLimitSource) => string;
+  inactivityTimeoutSettable?: boolean;
   writeWithoutRenaming?: boolean;
-  renameRefusedGuidance?: string;
   maxJsonMessageBytes?: number;
   inboundFrameMemoryCheck?: InboundFrameMemoryCheck;
 }
@@ -354,7 +355,7 @@ export type InboundFrameMemoryCheck = (
 /** @internal */
 export interface PartnerWait {
   readonly ms: number;
-  readonly limit: InactivityLimitSource;
+  readonly limit: InactivityLimit;
   /** Whether the partner may be running a PSI step. */
   readonly throughStep: boolean;
 }
@@ -362,14 +363,20 @@ export interface PartnerWait {
 function partnerWaitExpiredError(
   what: string,
   { ms, limit, throughStep }: PartnerWait,
-  guidance: MessageLoopOptions["inactivityTimeoutGuidance"],
+  settable: boolean,
 ): Error {
-  if (guidance === undefined && throughStep)
-    return partnerStoppedRespondingError(ms);
-  return new UsageError(
-    `timed out waiting for ${what}` +
-      inactivityLimitClause(limit, ms, INACTIVITY_TIMEOUT_KEY) +
-      (guidance === undefined ? "" : `. ${guidance(limit)}`),
+  if (!settable && throughStep) return partnerStoppedRespondingError(ms);
+  const cause: FailureCauseOfKind<"inactivity-limit-reached"> = {
+    kind: "inactivity-limit-reached",
+    wait: "delivery",
+    waitedMs: ms,
+    ...(settable ? { limit } : {}),
+  };
+  return markFailureCause(
+    new UsageError(failureCauseSentence(cause), {
+      cause: new Error(`timed out waiting for ${what}`),
+    }),
+    cause,
   );
 }
 
@@ -679,7 +686,7 @@ export class FileSyncMessageLoop {
               throw partnerWaitExpiredError(
                 `ack ${expectedAck} from ${deps.peerId()!}`,
                 partnerWait,
-                deps.options().inactivityTimeoutGuidance,
+                deps.options().inactivityTimeoutSettable === true,
               );
             }
             await deps.wait(deps.options().pollingFrequency);
@@ -697,7 +704,7 @@ export class FileSyncMessageLoop {
               throw partnerWaitExpiredError(
                 `message from ${deps.id()} to be consumed`,
                 partnerWait,
-                deps.options().inactivityTimeoutGuidance,
+                deps.options().inactivityTimeoutSettable === true,
               );
             }
             await deps.wait(deps.options().pollingFrequency);
@@ -766,13 +773,7 @@ export class FileSyncMessageLoop {
 
       deps.log().debug(`[${deps.role()}] renaming ${tempFile} to ${outName}`);
       try {
-        await renameOwnTemp(
-          deps.client(),
-          tempPath,
-          outPath,
-          outName,
-          deps.options().renameRefusedGuidance,
-        );
+        await renameOwnTemp(deps.client(), tempPath, outPath, outName);
       } catch (renameErr: unknown) {
         if (!(renameErr instanceof TransportWriteIndeterminateError))
           throw renameErr;

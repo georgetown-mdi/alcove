@@ -9,8 +9,8 @@ import {
   FileSyncConnection,
   type FileTransportClient,
 } from "../../src/connection/fileSyncConnection.ts";
-import { DEFAULT_RENAME_REFUSED_GUIDANCE } from "../../src/internal/connection/fileSyncWrite.ts";
 import { fromEventConnection } from "@alcove/connection/messageConnection";
+import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import {
   TransportOperationStalledError,
   TransportWriteIndeterminateError,
@@ -484,41 +484,55 @@ describe("a payload send whose put throws, through the message bridge", () => {
   });
 });
 
-describe("with the mode off, a refused rename names the option", () => {
+describe("with the mode off, a refused rename is the rename-refused cause", () => {
   const noSuchFile = (): Error =>
     Object.assign(new Error("_rename: No such file"), { code: 2 });
 
-  test("at the hello write, with the default remedy", async () => {
+  function expectRenameRefused(
+    err: unknown,
+    link: unknown,
+    refusal: unknown,
+  ): void {
+    const error = err as Error;
+    expect(failureCauseOf(error)).toEqual({ kind: "rename-refused" });
+    expect(error.message).toBe(
+      "A file this side wrote under a temporary name could not be renamed " +
+        "into place, so the server may not allow renames.",
+    );
+    const cause = error.cause as Error;
+    expect(cause.message).toEqual(link);
+    expect(cause.cause).toBe(refusal);
+  }
+
+  test("at the hello write", async () => {
     const files = new Map<string, Buffer>();
-    const a = recordingClient(files, { renameError: noSuchFile() });
+    const refusal = noSuchFile();
+    const a = recordingClient(files, { renameError: refusal });
     const conn = party(ID_A, a.client, {});
 
     const err = await conn.synchronize().then(
       () => undefined,
       (e: unknown) => e as Error,
     );
-    expect(err?.message).toContain(
-      `${helloName(ID_A)} was written under a temporary name but could not ` +
-        "be renamed into place",
+    expectRenameRefused(
+      err,
+      `the rename to ${helloName(ID_A)} failed with "no such file"`,
+      refusal,
     );
-    expect(err?.message).toContain("The server may not allow renames.");
-    expect(err?.message).toContain(DEFAULT_RENAME_REFUSED_GUIDANCE);
-    expect((err?.cause as { code?: unknown }).code).toBe(2);
     expect(a.ops[0]).toMatch(/^put:temp-hello-/);
   });
 
-  test("at a message write, with the caller's remedy", async () => {
+  test("at a message write", async () => {
     const files = new Map<string, Buffer>();
-    const a = recordingClient(files, {
-      renameError: Object.assign(new Error("ENOENT"), { code: "ENOENT" }),
-    });
-    const conn = party(ID_A, a.client, {
-      renameRefusedGuidance: "Pass --example-flag.",
-    });
+    const refusal = Object.assign(new Error("ENOENT"), { code: "ENOENT" });
+    const a = recordingClient(files, { renameError: refusal });
+    const conn = party(ID_A, a.client, {});
     conn.peerId = ID_B;
 
-    await expect(conn.send({ m: 1 })).rejects.toThrow(
-      /could not be renamed into place: .*The server may not allow renames\. Pass --example-flag\.$/,
+    expectRenameRefused(
+      await conn.send({ m: 1 }).catch((e: unknown) => e),
+      expect.stringMatching(/^the rename to .* failed with "no such file"$/),
+      refusal,
     );
   });
 
@@ -544,7 +558,7 @@ describe("with the mode off, a refused rename names the option", () => {
       quoted: "with SFTP status 4 (_rename: Failure)",
     },
   ])(
-    "a rename refused with $refusal is quoted and names the option",
+    "a rename refused with $refusal is quoted in a cause link",
     async ({ error, quoted }) => {
       const files = new Map<string, Buffer>();
       const refusal = error();
@@ -555,12 +569,11 @@ describe("with the mode off, a refused rename names the option", () => {
         () => undefined,
         (e: unknown) => e as Error,
       );
-      expect(err?.message).toContain(
-        `could not be renamed into place: the rename failed ${quoted}. ` +
-          "The server may not allow renames.",
+      expectRenameRefused(
+        err,
+        `the rename to ${helloName(ID_A)} failed ${quoted}`,
+        refusal,
       );
-      expect(err?.message).toContain(DEFAULT_RENAME_REFUSED_GUIDANCE);
-      expect(err?.cause).toBe(refusal);
     },
   );
 

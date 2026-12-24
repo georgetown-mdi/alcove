@@ -8,6 +8,7 @@ import {
 } from "@alcove/errors/errors";
 import {
   COORDINATION_SERVER_CONNECTION_FAILED_REMEDY,
+  failureCauseError,
   failureCauseSentence,
   markFailureCause,
   setOverLimitError,
@@ -48,6 +49,7 @@ import {
   keyFileSavedConfigNotWrittenRemedy,
   markArrivalWait,
   markHostKeyTrustForRunOnly,
+  markInactivityLimitRun,
   markKeyFileSavedConfigNotWritten,
   markKeyStoreKind,
   markTermsApplyCommand,
@@ -194,7 +196,40 @@ const SAMPLES: {
     { kind: "message-write-unconfirmed", failure: "sequence-spent", seq: 4 },
   ],
   "shared-name-at-entry": [{ kind: "shared-name-at-entry" }],
-  "key-exchange-timed-out": [{ kind: "key-exchange-timed-out" }],
+  "key-exchange-timed-out": [
+    { kind: "key-exchange-timed-out" },
+    { kind: "key-exchange-timed-out", atInactivityLimit: true },
+    { kind: "key-exchange-timed-out", unconfirmedHello: true },
+  ],
+  "inactivity-limit-reached": [
+    {
+      kind: "inactivity-limit-reached",
+      wait: "message",
+      waitedMs: 120_000,
+      limit: "setting",
+    },
+    { kind: "inactivity-limit-reached", wait: "message", waitedMs: 30_000 },
+    {
+      kind: "inactivity-limit-reached",
+      wait: "message",
+      waitedMs: 120_000,
+      limit: "setting",
+      unconfirmedHello: true,
+    },
+    {
+      kind: "inactivity-limit-reached",
+      wait: "delivery",
+      waitedMs: 28_800_000,
+      limit: "record-counts",
+    },
+    {
+      kind: "inactivity-limit-reached",
+      wait: "file-operation",
+      waitedMs: 3_600_000,
+      limit: "setting",
+    },
+  ],
+  "rename-refused": [{ kind: "rename-refused" }],
   "unread-messages-over-limit": [
     {
       kind: "unread-messages-over-limit",
@@ -339,10 +374,8 @@ const SAMPLES: {
   ],
 };
 
-// The kinds whose cause chain already ends in its step, or that this CLI
-// never raises.
+// The kinds this CLI never raises.
 const KINDS_WITHOUT_REMEDY: ReadonlyArray<FailureCauseKind> = [
-  "key-exchange-timed-out",
   "sftp-connect-timed-out",
 ];
 
@@ -379,18 +412,72 @@ test.each(cases)(
   },
 );
 
-test("a key-exchange timeout states its report alone, with no remedy or next step", () => {
-  const cause: FailureCause = { kind: "key-exchange-timed-out" };
-  const err = markFailureCause(
-    new Error("key exchange handshake timed out", {
-      cause: new Error("no message arrived within 30000 ms"),
-    }),
-    cause,
+const FILE_SYNC_RUN = {
+  fileSync: true,
+  atDefault: false,
+  setInConfiguration: false,
+} as const;
+const PEER_SILENCE =
+  "The peer completed the rendezvous but has sent nothing since. The likely " +
+  "cause is on the peer's side: its process may have exited, or its exchange " +
+  "directory may have become unwritable (for example a read-only or full " +
+  "filesystem, or revoked permissions). A peer that cannot write its next " +
+  "message also cannot record why, so this side cannot name the cause. Check " +
+  "the peer's own logs for the underlying error";
+const RAISE_LIMIT =
+  "run again with a longer --inactivity-timeout, or raise " +
+  "inactivity_timeout_ms under connection.options in the configuration.";
+
+test("a key-exchange timeout names the inactivity limit only where that limit ended the wait", () => {
+  const remedy = (facts: object, inactivityRun?: typeof FILE_SYNC_RUN) =>
+    remedyForCause(
+      { kind: "key-exchange-timed-out", ...facts },
+      { arrivalWait: "exchange", inactivityRun },
+    );
+  expect(remedy({}, FILE_SYNC_RUN)).toBe(`${PEER_SILENCE}, then run again.`);
+  expect(remedy({})).toBe(
+    "Ask your partner whether their run stopped, then run again.",
   );
-  expect(failureRemedy(err)).toBeUndefined();
-  expect(renderFailureForOperator(err)).toBe(
-    "key exchange handshake timed out\n" +
-      "caused by: no message arrived within 30000 ms",
+  expect(remedy({ atInactivityLimit: true }, FILE_SYNC_RUN)).toBe(
+    `${PEER_SILENCE}. If the peer is instead still working on a large ` +
+      `dataset, ${RAISE_LIMIT}`,
+  );
+  expect(remedy({ unconfirmedHello: true }, FILE_SYNC_RUN)).toBe(
+    "Run again, and remove the hello file found at start only if this " +
+      "happens again.",
+  );
+});
+
+test.each([
+  ["message", FILE_SYNC_RUN, `${PEER_SILENCE}. If the peer is instead `],
+  ["message", undefined, "If the partner or server is only slow, "],
+  ["delivery", FILE_SYNC_RUN, "If the partner or server is only slow, "],
+  ["file-operation", FILE_SYNC_RUN, "If the partner or server is only slow, "],
+] as const)(
+  "a %s wait that reached its limit states the failure, then the step beneath it",
+  (wait, run, start) => {
+    const cause = {
+      kind: "inactivity-limit-reached",
+      wait,
+      waitedMs: 120_000,
+      limit: "setting",
+    } as const;
+    const failure = failureCauseError(cause);
+    if (run !== undefined) markInactivityLimitRun(failure, run);
+    const remedy = failureRemedy(failure);
+    expect(remedy?.startsWith(start)).toBe(true);
+    expect(remedy?.endsWith(RAISE_LIMIT)).toBe(true);
+    expect(renderFailureForOperator(failure)).toBe(
+      `${failureCauseSentence(cause)}\n${remedy}`,
+    );
+  },
+);
+
+test("a refused rename names the flag and the setting that write without renaming", () => {
+  expect(remedyForCause({ kind: "rename-refused" })).toBe(
+    "If the server does not allow renames, run again with " +
+      "--write-without-renaming (or set write_without_renaming: true in the " +
+      "connection options).",
   );
 });
 

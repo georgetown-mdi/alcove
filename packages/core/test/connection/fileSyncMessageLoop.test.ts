@@ -668,9 +668,11 @@ describe("FileSyncMessageLoop counter commit points", () => {
     const clock = virtualClock(f, 400);
     try {
       await expect(f.loop.send({ a: 1 })).resolves.toBeUndefined();
-      await expect(f.loop.send({ a: 2 })).rejects.toThrow(
-        `timed out waiting for message from ${SELF} to be consumed`,
-      );
+      await expect(f.loop.send({ a: 2 })).rejects.toMatchObject({
+        cause: {
+          message: `timed out waiting for message from ${SELF} to be consumed`,
+        },
+      });
       expect(clock.elapsedMs()).toBeLessThanOrEqual(f.budget.ms + 400 * 2);
     } finally {
       clock.restore();
@@ -755,9 +757,11 @@ describe("FileSyncMessageLoop counter commit points", () => {
         PEER,
         f.loop.lastSentFile!.slice(0, -".json".length),
       );
-      await expect(f.loop.send({ a: 2 })).rejects.toThrow(
-        `timed out waiting for ack ${expectedAck} from ${PEER}`,
-      );
+      await expect(f.loop.send({ a: 2 })).rejects.toMatchObject({
+        cause: {
+          message: `timed out waiting for ack ${expectedAck} from ${PEER}`,
+        },
+      });
       expect(clock.elapsedMs()).toBeLessThanOrEqual(f.budget.ms + 400 * 2);
     } finally {
       clock.restore();

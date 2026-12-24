@@ -37,7 +37,6 @@ import {
 } from "@alcove/connection/messageConnection";
 
 import type {
-  InactivityLimitSource,
   MessageConnection,
   TransportControls,
 } from "@alcove/connection/messageConnection";
@@ -447,62 +446,40 @@ test("fromEventConnection: a transport that names no timeout still gets the defa
   }
 });
 
-test("fromEventConnection: a supplied inactivityHint is appended to the silence error", async () => {
+test("fromEventConnection: the silence error is the catalog's sentence, naming no setting", async () => {
   const [, eventB] = makeEventConnections();
-  // A caller that knows the transport (the file-sync CLI) supplies guidance
-  // about likely causes; it is appended as a trailing sentence to the generic
-  // peer-silence diagnostic.
-  const connB = fromEventConnection(eventB, {
-    inactivityTimeoutMs: 20,
-    inactivityHint: "check the peer's own logs",
-  });
-  const err = await expectRejectionKind(connB.receive(), "transport");
-  expect(err.message).toContain("gone silent");
-  expect(err.message).toContain("check the peer's own logs");
-});
-
-test("fromEventConnection: a function inactivityHint is resolved when the deadline fires", async () => {
-  const [, eventB] = makeEventConnections();
-  // A caller whose guidance depends on a fact the transport only establishes
-  // after this bridge is built (the file-sync CLI, which chooses between two
-  // attributions on what the rendezvous observed) supplies a function. It must
-  // be read at failure time, not at construction: the value below changes after
-  // the connection exists.
-  let guidance = "construction-time guidance";
-  const connB = fromEventConnection(eventB, {
-    inactivityTimeoutMs: 20,
-    inactivityHint: () => guidance,
-  });
-  guidance = "failure-time guidance";
-  const err = await expectRejectionKind(connB.receive(), "transport");
-  expect(err.message).toContain("failure-time guidance");
-  expect(err.message).not.toContain("construction-time guidance");
-});
-
-test("fromEventConnection: a throwing inactivityHint still fails the connection", async () => {
-  const [, eventB] = makeEventConnections();
-  // The hint is resolved inside the timer callback, where nothing is left to
-  // catch it: an escaping exception would abandon the parked receive() for the
-  // life of the process. A hint that throws must cost only its own sentence.
-  const connB = fromEventConnection(eventB, {
-    inactivityTimeoutMs: 20,
-    inactivityHint: () => {
-      throw new Error("hint blew up");
-    },
-  });
-  const err = await expectRejectionKind(connB.receive(), "transport");
-  expect(err.message).toContain("gone silent");
-  expect(err.message).not.toContain("hint blew up");
-});
-
-test("fromEventConnection: the silence error holds no clause when no hint is supplied", async () => {
-  const [, eventB] = makeEventConnections();
-  // No hint: the bare diagnostic, unchanged. This pins that a transport which
-  // supplies none (e.g. WebRTC) is not given file-sync guidance.
   const connB = fromEventConnection(eventB, { inactivityTimeoutMs: 20 });
-  const err = await connB.receive().catch((e: unknown) => e);
-  expect(err).toBeInstanceOf(ConnectionError);
-  expect((err as ConnectionError).message).toMatch(/gone silent$/);
+  const err = await expectRejectionKind(connB.receive(), "transport");
+  expect(err.message).toBe(
+    "No message arrived from your partner within 0.02 seconds, so they " +
+      "appear to have gone silent.",
+  );
+  expect(err.cause).toBeUndefined();
+  expect(failureCauseOf(err)).toEqual({
+    kind: "inactivity-limit-reached",
+    wait: "message",
+    waitedMs: 20,
+  });
+});
+
+test("fromEventConnection: a hello still unconfirmed when the deadline fires is named in a cause link", async () => {
+  const [, eventB] = makeEventConnections();
+  // Read when the wait runs out, not when the bridge is built: only the
+  // rendezvous settles it.
+  const transport: PassthroughConnection & {
+    unconfirmedEntryPeerHello?: string;
+  } = eventB;
+  const connB = fromEventConnection(eventB, { inactivityTimeoutMs: 20 });
+  transport.unconfirmedEntryPeerHello = "party-b-hello-48.json";
+  const err = await expectRejectionKind(connB.receive(), "transport");
+  expect(err.message).toBe(
+    "No message arrived from your partner within 0.02 seconds, and no " +
+      "partner was confirmed: the hello file found at start may be left over.",
+  );
+  expect((err.cause as Error).message).toBe(
+    "hello file found at start: party-b-hello-48.json",
+  );
+  expect(failureCauseOf(err)).toMatchObject({ unconfirmedHello: true });
 });
 
 test("fromEventConnection: a message before the deadline clears the timer", async () => {
@@ -604,7 +581,7 @@ test("receive(timeoutMs) shorter than the connection default fires and latches",
   const connB = fromEventConnection(eventB, { inactivityTimeoutMs: 10_000 });
   const err = await expectRejectionKind(connB.receive(20), "transport");
   // min(10000, 20) = 20: the override won.
-  expect(err.message).toContain("20 ms");
+  expect(err.message).toContain("0.02 seconds");
   // Latched terminal: later calls fail fast on the same error.
   await expect(connB.receive()).rejects.toBeInstanceOf(ConnectionError);
   await expect(connB.send("x")).rejects.toBeInstanceOf(ConnectionError);
@@ -615,19 +592,17 @@ test("receive(timeoutMs) longer than the connection default is capped by the def
   const connB = fromEventConnection(eventB, { inactivityTimeoutMs: 20 });
   // Override is 10 s, but the 20 ms connection default is the ceiling.
   const err = await expectRejectionKind(connB.receive(10_000), "transport");
-  expect(err.message).toContain("20 ms");
+  expect(err.message).toContain("0.02 seconds");
 });
 
-test("the inactivity timeout messages name the setting when one is supplied", async () => {
+test("the setting's limit is stated when the operator can set one", async () => {
   const [, eventB] = makeEventConnections();
   const connB = fromEventConnection(eventB, {
     inactivityTimeoutMs: 20,
     inactivityTimeoutSetting: "inactivity_timeout_ms",
   });
   const err = await expectRejectionKind(connB.receive(), "transport");
-  expect(err.message).toContain(
-    "within 20 ms (the limit inactivity_timeout_ms sets)",
-  );
+  expect(failureCauseOf(err)).toMatchObject({ limit: "setting" });
 
   const { conn, send } = makeQueued({
     inactivityTimeoutMs: 20,
@@ -647,34 +622,11 @@ test("a shorter per-receive override does not attribute its wait to the setting"
     inactivityTimeoutSetting: "inactivity_timeout_ms",
   });
   const err = await expectRejectionKind(connB.receive(20), "transport");
-  expect(err.message).toContain("20 ms");
-  expect(err.message).not.toContain("inactivity_timeout_ms");
-});
-
-test("a function hint is told whether the message names the setting", async () => {
-  const limitNamed: InactivityLimitSource[] = [];
-  const options = {
-    inactivityTimeoutMs: 20,
-    inactivityTimeoutSetting: "inactivity_timeout_ms",
-    inactivityHint: (limit: InactivityLimitSource) => {
-      limitNamed.push(limit);
-      return "hint";
-    },
-  };
-  const [, eventB] = makeEventConnections();
-  await expectRejectionKind(
-    fromEventConnection(eventB, options).receive(),
-    "transport",
-  );
-  const [, eventD] = makeEventConnections();
-  await expectRejectionKind(
-    fromEventConnection(eventD, {
-      ...options,
-      inactivityTimeoutMs: 10_000,
-    }).receive(20),
-    "transport",
-  );
-  expect(limitNamed).toEqual(["setting", "unnamed"]);
+  expect(failureCauseOf(err)).toEqual({
+    kind: "inactivity-limit-reached",
+    wait: "message",
+    waitedMs: 20,
+  });
 });
 
 test("receive(timeoutMs) bounds a connection that has no inactivity default", async () => {
@@ -682,7 +634,7 @@ test("receive(timeoutMs) bounds a connection that has no inactivity default", as
   // exercising armIdle's undefined-connection-default branch.
   const [, b] = createMessagePipe();
   const err = await expectRejectionKind(b.receive(20), "transport");
-  expect(err.message).toContain("20 ms");
+  expect(err.message).toContain("0.02 seconds");
 });
 
 test("receiveParsed: a malformed message throws a protocol ConnectionError", async () => {

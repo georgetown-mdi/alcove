@@ -23,6 +23,7 @@ import {
 import {
   joinErrorCauseChain,
   sanitizeErrorChainLinks,
+  sanitizeErrorForDisplay,
   sanitizeKeepingLineBreaks,
 } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { PARTNER_REFUSED_EXIT_CODE } from "@alcove/cli-contract";
@@ -1030,6 +1031,17 @@ function relayedTerminalContent(
       message: sanitizedFailureMessage(error),
       termsChange: error.termsChange,
     };
+  // A swept run's handshake timeout has a likelier reason than the wait, which
+  // the cause's own copy below does not state.
+  const sweptHandshakeTimeout =
+    error instanceof RelayedTerminalError && category === "exchange"
+      ? consoleSweptHandshakeTimeout(error.failureCause, {
+          channel,
+          deleteModeSweep: sweepExchangeFiles && !retainFiles,
+        })
+      : undefined;
+  if (sweptHandshakeTimeout !== undefined)
+    return { category, ...sweptHandshakeTimeout };
   // A console run that failed on a cause the failure-cause catalog names: the
   // catalog's sentence with the console's own remedy. The CLI's report is left
   // out, since its remedy names a command-line flag this operator does not set.
@@ -1085,27 +1097,20 @@ function relayedTerminalContent(
         ? { sharedName: true }
         : {}),
       // What only the CLI's report states: why the count failed, the
-      // transport's own error, the files the entry check found, or why
-      // the configuration could not be written.
+      // transport's own error, the files the entry check or a wait found, why
+      // the configuration could not be written, or what a rename met.
       ...((cause.kind === "set-over-limit" && cause.limit === "uncounted") ||
       cause.kind === "message-write-unconfirmed" ||
       cause.kind === "shared-name-at-entry" ||
-      cause.kind === "payload-columns-not-recorded"
+      cause.kind === "payload-columns-not-recorded" ||
+      cause.kind === "rename-refused" ||
+      ((cause.kind === "inactivity-limit-reached" ||
+        cause.kind === "key-exchange-timed-out") &&
+        cause.unconfirmedHello === true)
         ? reportedCauseFields(causeChainReport(error))
         : {}),
     };
   }
-  // The CLI's report is left out: its cause chain names the command-line flag
-  // and the setting for the inactivity limit.
-  const sweptHandshakeTimeout =
-    error instanceof RelayedTerminalError && category === "exchange"
-      ? consoleSweptHandshakeTimeout(error.failureCause, {
-          channel,
-          deleteModeSweep: sweepExchangeFiles && !retainFiles,
-        })
-      : undefined;
-  if (sweptHandshakeTimeout !== undefined)
-    return { category, ...sweptHandshakeTimeout };
   // A console run refused over a version mismatch, where the CLI states which
   // party runs the older version: the copy names that party and its update in
   // place of the partner refusal's below. The CLI's next step is left out,
@@ -1421,9 +1426,9 @@ function connectionContent(
       message: webFailureMessage(error),
     };
   // This browser's connection to a WebSocket relay failed or was refused, or
-  // its SFTP connect timed out or the server could not create the lock file:
-  // the catalog's sentence and this app's remedy, as for the coordination
-  // server.
+  // its SFTP connect timed out or the server could not create the lock file or
+  // rename one: the catalog's sentence and this app's remedy, as for the
+  // coordination server, and for a rename the file and the server's answer.
   const causeTitle =
     ownCause === undefined
       ? undefined
@@ -1435,6 +1440,11 @@ function connectionContent(
       message: [failureCauseSentence(ownCause), webRemedyForCause(ownCause)]
         .filter((part) => part !== undefined)
         .join(" "),
+      ...(ownCause.kind === "rename-refused" &&
+      error instanceof Error &&
+      error.cause !== undefined
+        ? reportedCauseFields(sanitizeErrorForDisplay(error.cause))
+        : {}),
     };
   // A PSI worker of a split operation reported no progress: a fault on this
   // device, which the connection copy below would misname.

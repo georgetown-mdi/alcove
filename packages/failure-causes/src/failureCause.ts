@@ -29,6 +29,32 @@ export const PARTNER_MEETING_CHANNELS = ["filedrop", "sftp", "webrtc"] as const;
 /** Where the two parties were to meet when a partner did not arrive. */
 export type PartnerMeetingChannel = (typeof PARTNER_MEETING_CHANNELS)[number];
 
+/** What a wait an {@link InactivityLimit} bounds was for. */
+export const INACTIVITY_WAITS = [
+  "message",
+  "delivery",
+  "file-operation",
+] as const;
+
+/** One of {@link INACTIVITY_WAITS}. */
+export type InactivityWait = (typeof INACTIVITY_WAITS)[number];
+
+/** Every {@link InactivityLimit}. */
+export const INACTIVITY_LIMITS = [
+  "setting",
+  "setting-under-record-counts",
+  "record-counts",
+] as const;
+
+/**
+ * Where the limit a wait reached came from: the operator's inactivity setting,
+ * whether set or at its default (`setting`), that setting where it is set and
+ * ended a wait the record counts would have made longer
+ * (`setting-under-record-counts`), or the wait an exchange set from the two
+ * parties' record counts (`record-counts`).
+ */
+export type InactivityLimit = (typeof INACTIVITY_LIMITS)[number];
+
 /**
  * The display cap on a path a failure cause states: Linux's `PATH_MAX`, so a
  * deep path is not cut at the per-value default.
@@ -582,9 +608,32 @@ export type FailureCause =
   | {
       /**
        * The partner arrived and then sent nothing within the bound on one
-       * key-exchange handshake receive.
+       * key-exchange handshake receive. `atInactivityLimit` where the
+       * operator's inactivity limit, not the handshake's own bound, ended it.
        */
       readonly kind: "key-exchange-timed-out";
+      readonly atInactivityLimit?: true;
+      readonly unconfirmedHello?: true;
+    }
+  | {
+      /**
+       * A wait on a partner that had arrived, or on the server between the
+       * parties, ran out. `limit` is absent where no setting set the wait, and
+       * `unconfirmedHello` is present where the partner's hello file was in the
+       * folder at start and nothing since showed a live partner.
+       */
+      readonly kind: "inactivity-limit-reached";
+      readonly wait: InactivityWait;
+      readonly waitedMs: number;
+      readonly limit?: InactivityLimit;
+      readonly unconfirmedHello?: true;
+    }
+  | {
+      /**
+       * The server or folder refused the rename of a file this party had
+       * written under a temporary name.
+       */
+      readonly kind: "rename-refused";
     }
   | ({
       /**
@@ -788,6 +837,8 @@ export const FAILURE_CAUSE_KINDS = [
   "message-write-unconfirmed",
   "shared-name-at-entry",
   "key-exchange-timed-out",
+  "inactivity-limit-reached",
+  "rename-refused",
   "unread-messages-over-limit",
   "coordination-server-connection-failed",
   "role-taken",
@@ -842,6 +893,9 @@ const oneOf = <T extends string>(
   allowed: ReadonlyArray<T>,
   value: unknown,
 ): value is T => typeof value === "string" && allowed.includes(value as T);
+
+const isAbsentOrTrue = (value: unknown): value is true | undefined =>
+  value === undefined || value === true;
 
 const isWholeNumber = (value: unknown): value is number =>
   typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
@@ -1124,7 +1178,28 @@ const FROM_UNTRUSTED: {
       : undefined;
   },
   "shared-name-at-entry": () => ({ kind: "shared-name-at-entry" }),
-  "key-exchange-timed-out": () => ({ kind: "key-exchange-timed-out" }),
+  "key-exchange-timed-out": ({ atInactivityLimit, unconfirmedHello }) =>
+    isAbsentOrTrue(atInactivityLimit) && isAbsentOrTrue(unconfirmedHello)
+      ? {
+          kind: "key-exchange-timed-out",
+          ...(atInactivityLimit === true ? { atInactivityLimit } : {}),
+          ...(unconfirmedHello === true ? { unconfirmedHello } : {}),
+        }
+      : undefined,
+  "inactivity-limit-reached": ({ wait, waitedMs, limit, unconfirmedHello }) =>
+    oneOf(INACTIVITY_WAITS, wait) &&
+    isWholeNumber(waitedMs) &&
+    (limit === undefined || oneOf(INACTIVITY_LIMITS, limit)) &&
+    isAbsentOrTrue(unconfirmedHello)
+      ? {
+          kind: "inactivity-limit-reached",
+          wait,
+          waitedMs,
+          ...(limit !== undefined ? { limit } : {}),
+          ...(unconfirmedHello === true ? { unconfirmedHello } : {}),
+        }
+      : undefined,
+  "rename-refused": () => ({ kind: "rename-refused" }),
   "unread-messages-over-limit": ({ limit, limitBytes, limitMessages }) => {
     if (limit === "bytes")
       return isWholeNumber(limitBytes)
@@ -1725,6 +1800,36 @@ function memoryShortfallSentence(
   }
 }
 
+function inactivityLimitReachedSentence({
+  wait,
+  waitedMs,
+  limit,
+  unconfirmedHello,
+}: FailureCauseOfKind<"inactivity-limit-reached">): string {
+  const within =
+    `within ${formatWaitDuration(waitedMs)}` +
+    (limit === "record-counts"
+      ? ", the wait set from the two parties' record counts"
+      : "");
+  switch (wait) {
+    case "message":
+      return (
+        `No message arrived from your partner ${within}` +
+        (unconfirmedHello === true
+          ? ", and no partner was confirmed: the hello file found at start " +
+            "may be left over."
+          : ", so they appear to have gone silent.")
+      );
+    case "delivery":
+      return `Your partner did not take this side's last message ${within}.`;
+    case "file-operation":
+      return (
+        `A file operation got no answer ${within}, so the exchange stopped ` +
+        "waiting for it."
+      );
+  }
+}
+
 const SENTENCES: {
   readonly [K in FailureCauseKind]: (cause: FailureCauseOfKind<K>) => string;
 } = {
@@ -1792,6 +1897,10 @@ const SENTENCES: {
     "this run takes it for its own leftover.",
   "key-exchange-timed-out": () =>
     "Your partner did not answer in time during the key exchange.",
+  "inactivity-limit-reached": inactivityLimitReachedSentence,
+  "rename-refused": () =>
+    "A file this side wrote under a temporary name could not be renamed into " +
+    "place, so the server may not allow renames.",
   "unread-messages-over-limit": (cause) =>
     "Messages from your partner arrived faster than this device read them, " +
     `and the unread messages went over the limit of ${unreadLimit(cause)}.`,

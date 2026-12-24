@@ -2,7 +2,6 @@
 // name and renamed into place, or, with `writeWithoutRenaming` on, written to
 // the final name directly. docs/spec/FILE_SYNC.md, Writing without renaming.
 
-import { WRITE_WITHOUT_RENAMING_KEY } from "@alcove/connection-settings/connection";
 import {
   TransportWriteIndeterminateError,
   UsageError,
@@ -10,16 +9,11 @@ import {
   statesItsOwnNextStep,
 } from "@alcove/errors/errors";
 import { redactPrivateKeyMaterial } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import {
+  failureCauseSentence,
+  markFailureCause,
+} from "@alcove/failure-causes/failureCause";
 import type { FileTransportClient } from "../../connection/fileSyncConnection.ts";
-
-/**
- * The sentence a refused rename ends on when the caller supplies none: the
- * remedy, naming the configuration key. It follows "The server may not allow
- * renames."
- */
-export const DEFAULT_RENAME_REFUSED_GUIDANCE =
-  `If it does not, set ${WRITE_WITHOUT_RENAMING_KEY}: true in the ` +
-  "connection options and run again.";
 
 // How a failed rename is quoted in the refusal, following "failed". "No such
 // file" is SFTP status 2 (SSH_FX_NO_SUCH_FILE) or ENOENT from a local folder;
@@ -37,8 +31,8 @@ function describeRenameFailure(err: unknown): string {
 /**
  * Renames `tempPath`, which this party has just written, to `finalPath`. A
  * terminal failure the server or folder answered with a status or error code
- * is rethrown as an error quoting it, naming the possible cause, a server that
- * does not allow renames, and ending on `guidance`. Every other failure (an
+ * is rethrown under the `rename-refused` cause, over a link naming the file
+ * and quoting that answer. Every other failure (an
  * undetermined write, one that already states its own next step, a dropped
  * session, a refused host key on re-dial) is rethrown as itself.
  *
@@ -49,7 +43,6 @@ export async function renameOwnTemp(
   tempPath: string,
   finalPath: string,
   finalName: string,
-  guidance: string | undefined,
 ): Promise<void> {
   try {
     await client.rename(tempPath, finalPath);
@@ -62,12 +55,16 @@ export async function renameOwnTemp(
       (typeof code !== "number" && typeof code !== "string")
     )
       throw err;
-    throw new Error(
-      `${redactPrivateKeyMaterial(finalName)} was written under a temporary ` +
-        "name but could not be renamed into place: the rename failed " +
-        `${describeRenameFailure(err)}. The server may not allow renames. ` +
-        (guidance ?? DEFAULT_RENAME_REFUSED_GUIDANCE),
-      { cause: err },
+    const cause = { kind: "rename-refused" } as const;
+    throw markFailureCause(
+      new Error(failureCauseSentence(cause), {
+        cause: new Error(
+          `the rename to ${redactPrivateKeyMaterial(finalName)} failed ` +
+            describeRenameFailure(err),
+          { cause: err },
+        ),
+      }),
+      cause,
     );
   }
 }

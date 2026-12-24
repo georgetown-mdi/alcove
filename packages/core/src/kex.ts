@@ -21,7 +21,10 @@ import {
   PartnerCopyBehindError,
   markPeerWaitTimeout,
 } from "@alcove/errors/errors";
-import { markFailureCause } from "@alcove/failure-causes/failureCause";
+import {
+  failureCauseOf,
+  markFailureCause,
+} from "@alcove/failure-causes/failureCause";
 import {
   drawRotationValue,
   unwrapRotationValue,
@@ -1060,14 +1063,20 @@ async function receiveHandshake(conn: MessageConnection): Promise<unknown> {
   try {
     return await conn.receive(handshakeReceiveTimeoutMs(conn));
   } catch (e) {
-    if (isReceiveDeadlineFailure(e))
-      throw markFailureCause(
-        markPeerWaitTimeout(
-          new Error(KEX_HANDSHAKE_TIMEOUT_MESSAGE, { cause: e }),
-        ),
-        { kind: "key-exchange-timed-out" },
-      );
-    throw e;
+    if (!isReceiveDeadlineFailure(e)) throw e;
+    const wait = failureCauseOf(e);
+    const reached =
+      wait?.kind === "inactivity-limit-reached" ? wait : undefined;
+    throw markFailureCause(
+      markPeerWaitTimeout(
+        new Error(KEX_HANDSHAKE_TIMEOUT_MESSAGE, { cause: e }),
+      ),
+      {
+        kind: "key-exchange-timed-out",
+        ...(reached?.limit !== undefined ? { atInactivityLimit: true } : {}),
+        ...(reached?.unconfirmedHello ? { unconfirmedHello: true } : {}),
+      },
+    );
   }
 }
 

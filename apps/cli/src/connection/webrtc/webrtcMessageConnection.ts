@@ -11,7 +11,6 @@ import {
   markFailureCause,
 } from "@alcove/failure-causes/failureCause";
 
-import { inactivityTimeoutGuidance } from "../timeoutGuidance";
 import { framedTransport, sendCutError } from "./framedTransport";
 import { openWebRtcPeerSession } from "./weriftPeer";
 
@@ -394,7 +393,6 @@ export function webRtcMessageConnection(
       byteCapacity: options?.inboundQueueByteCapacity,
       inactivityTimeoutMs:
         options?.inactivityTimeoutMs ?? DEFAULT_WEBRTC_INACTIVITY_TIMEOUT_MS,
-      inactivityHint: inactivityTimeoutGuidance,
       inactivityTimeoutSetting: INACTIVITY_TIMEOUT_KEY,
     },
   );

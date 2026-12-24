@@ -112,6 +112,10 @@ export const CONNECTION_TUNING_HEADING = "Connection tuning";
  * partner to start (the CLI's `--peer-timeout`). */
 export const PEER_TIMEOUT_LABEL = "How long to wait for your partner";
 
+/** The label of the control that sets how long a run waits on a partner that
+ * has started (the CLI's `--inactivity-timeout`). */
+export const INACTIVITY_TIMEOUT_LABEL = "How long your partner may go quiet";
+
 /** The label of the control that sets the age past which a retain-mode run
  * ignores an earlier exchange's files (the CLI's `--ignore-files-older-than`). */
 export const IGNORE_FILES_OLDER_THAN_LABEL = "Ignore files older than";
@@ -188,7 +192,7 @@ const TIMEOUT_FIELDS: {
   inactivityTimeout: {
     field: "inactivityTimeout",
     optionKey: "inactivityTimeoutMs",
-    label: "How long your partner may go quiet",
+    label: INACTIVITY_TIMEOUT_LABEL,
     problemSubject: "The wait while your partner is quiet",
     units: TIMEOUT_UNITS,
     defaultDraft: { magnitude: "", unit: "m" },

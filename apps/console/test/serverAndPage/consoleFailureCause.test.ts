@@ -1,3 +1,7 @@
+import { readFileSync } from "node:fs";
+
+import path from "node:path";
+
 import { describe, expect, test } from "vitest";
 
 import {
@@ -46,7 +50,10 @@ import {
   RelayedTerminalError,
   relayedTerminalErrorOf,
 } from "@psi/jobClient/serverJobExchangeDriver";
-import { consoleFailureForCause } from "@console/consoleFailureCause";
+import {
+  WRITE_WITHOUT_RENAMING_LABEL,
+  consoleFailureForCause,
+} from "@console/consoleFailureCause";
 import { failureFor } from "@exchange/runFailure";
 import { validateAndSanitizeEvent } from "@jobs/cliDriver";
 
@@ -177,7 +184,40 @@ const SAMPLES: {
     { kind: "message-write-unconfirmed", failure: "sequence-spent", seq: 4 },
   ],
   "shared-name-at-entry": [{ kind: "shared-name-at-entry" }],
-  "key-exchange-timed-out": [{ kind: "key-exchange-timed-out" }],
+  "key-exchange-timed-out": [
+    { kind: "key-exchange-timed-out" },
+    { kind: "key-exchange-timed-out", atInactivityLimit: true },
+    { kind: "key-exchange-timed-out", unconfirmedHello: true },
+  ],
+  "inactivity-limit-reached": [
+    {
+      kind: "inactivity-limit-reached",
+      wait: "message",
+      waitedMs: 120_000,
+      limit: "setting",
+    },
+    { kind: "inactivity-limit-reached", wait: "message", waitedMs: 30_000 },
+    {
+      kind: "inactivity-limit-reached",
+      wait: "message",
+      waitedMs: 120_000,
+      limit: "setting",
+      unconfirmedHello: true,
+    },
+    {
+      kind: "inactivity-limit-reached",
+      wait: "delivery",
+      waitedMs: 28_800_000,
+      limit: "record-counts",
+    },
+    {
+      kind: "inactivity-limit-reached",
+      wait: "file-operation",
+      waitedMs: 3_600_000,
+      limit: "setting",
+    },
+  ],
+  "rename-refused": [{ kind: "rename-refused" }],
   "unread-messages-over-limit": [
     {
       kind: "unread-messages-over-limit",
@@ -317,7 +357,6 @@ const SAMPLES: {
 // The kinds the console states in copy outside its remedy map, and the kinds
 // only a run the console never starts raises.
 const KINDS_WITHOUT_CONSOLE_REMEDY: ReadonlyArray<FailureCauseKind> = [
-  "key-exchange-timed-out",
   "sftp-host-key-not-trusted",
   "sftp-host-key-not-read",
   "sftp-connect-timed-out",
@@ -484,6 +523,49 @@ describe("a console run that failed on a catalog cause", () => {
         "columns you expect under linkage_terms.payload.receive in that " +
         "file yourself, then run the exchange again.",
     });
+  });
+
+  test("a wait that reached its limit names the tuning control only where it set the wait", () => {
+    const control = `"How long your partner may go quiet" under Connection tuning`;
+    const remedyOf = (cause: FailureCause) =>
+      consoleFailureForCause(cause)?.message.slice(
+        failureCauseSentence(cause).length + 1,
+      );
+    expect(SAMPLES["inactivity-limit-reached"].map(remedyOf)).toEqual([
+      "Ask your partner to check their run for an error. If they are still " +
+        `working on a large dataset, set ${control} to a longer wait, then ` +
+        "try again.",
+      "Ask your partner whether their run stopped, then try again.",
+      "Try again, and remove the hello file found at start from the shared " +
+        "folder only if this happens again.",
+      `If your partner or the server is only slow, set ${control} to a ` +
+        "longer wait, then try again.",
+      `If your partner or the server is only slow, set ${control} to a ` +
+        "longer wait, then try again.",
+    ]);
+    expect(
+      remedyOf({
+        kind: "inactivity-limit-reached",
+        wait: "delivery",
+        waitedMs: 60_000,
+        limit: "setting-under-record-counts",
+      }),
+    ).toContain(`clear ${control}, or set it to a longer wait`);
+  });
+
+  test("a refused rename names the exchange-files control by its label", () => {
+    expect(consoleFailureForCause({ kind: "rename-refused" })?.message).toMatch(
+      /turn on "Write files without renaming them" under How files are handled, then try again\.$/,
+    );
+    expect(
+      readFileSync(
+        path.resolve(
+          import.meta.dirname,
+          "../../../web/src/console/ExchangeFilesCard.tsx",
+        ),
+        "utf8",
+      ),
+    ).toContain(`label="${WRITE_WITHOUT_RENAMING_LABEL}"`);
   });
 
   test("a memory shortfall names the console's heap limit or host", () => {
@@ -717,6 +799,21 @@ describe("a console run that failed on a catalog cause", () => {
       "/work/alcove.yaml (EACCES)",
       "Make the configuration file writable and run again, or list the " +
         "columns you expect under linkage_terms.payload.receive yourself.",
+    ],
+    [
+      "a refused rename",
+      { kind: "rename-refused" },
+      'the rename to a-1.json failed with "no such file"',
+      "If the server does not allow renames, run again with " +
+        "--write-without-renaming (or set write_without_renaming: true in " +
+        "the connection options).",
+    ],
+    [
+      "an unconfirmed hello",
+      { kind: "key-exchange-timed-out", unconfirmedHello: true },
+      "hello file found at start: b-hello-48.json",
+      "Run again, and remove the hello file found at start only if this " +
+        "happens again.",
     ],
     [
       "a file of this side's name at entry",
@@ -1389,13 +1486,15 @@ describe("a console run that failed on a catalog cause", () => {
 
   test("the first entrant's handshake timeout after a delete-mode sweep shows the both-swept line, then the channel's step", () => {
     // The CLI's report for this failure, as apps/cli's protocol.test.ts pins
-    // it: the key-exchange cause, no next step, no recoveryHint, exit 69.
+    // it: the key-exchange cause, the step apart from the report, exit 69.
     const handshakeReport =
-      `${KEX_HANDSHAKE_TIMEOUT_MESSAGE}\ncaused by: no message arrived ` +
-      "within 30000 ms; run again with a longer --inactivity-timeout.";
+      `${KEX_HANDSHAKE_TIMEOUT_MESSAGE}\ncaused by: No message arrived ` +
+      "from your partner within 30 seconds, so they appear to have gone " +
+      "silent.";
     const handshakeTimeout = () =>
       relayedFromCli({
         report: handshakeReport,
+        nextStep: "Run again with a longer --inactivity-timeout.",
         cause: { kind: "key-exchange-timed-out" },
         exitCode: 69,
       });
@@ -1416,10 +1515,6 @@ describe("a console run that failed on a catalog cause", () => {
         "than an issue with your data, so try again.",
     );
     expect(sweptSftp.reportedCause).toBeUndefined();
-    // The CLI's report is left out: without a next step it still names the
-    // flag that sets the inactivity limit.
-    expect(handshakeTimeout().nextStep).toBeUndefined();
-    expect(handshakeTimeout().message).toContain("--inactivity-timeout");
     // The partner had reached the shared location, and the wait setting does
     // not bound the key exchange.
     for (const { message } of [swept, sweptSftp]) {
@@ -1432,10 +1527,14 @@ describe("a console run that failed on a catalog cause", () => {
       sftp: timedOut({ channel: "sftp" }),
       webrtc: timedOut({ channel: "webrtc" }),
     };
-    expect(plain.filedrop.title).toBe("Exchange failed");
+    expect(plain.filedrop.title).toBe("Your partner did not answer");
+    expect(plain.filedrop.message).toBe(
+      "Your partner did not answer in time during the key exchange. Ask your " +
+        "partner whether their run stopped, then try again.",
+    );
     expect(plain.filedrop.message).not.toContain(BOTH_SWEPT);
     expect(plain.sftp.message).not.toContain(BOTH_SWEPT);
-    expect(plain.filedrop.reportedCause).toBe(handshakeReport);
+    expect(plain.filedrop.reportedCause).toBeUndefined();
     for (const context of [
       { channel: "filedrop", sweepExchangeFiles: false },
       { channel: "filedrop", sweepExchangeFiles: true, retainFiles: true },
