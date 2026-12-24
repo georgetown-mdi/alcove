@@ -124,7 +124,7 @@ export function applyManagedExchangeReinviteRotation(
  * accepted re-invite states as its pin: it signs in certificate mode, or
  * already holds a pin. Any other document signs nothing and stores none.
  */
-export function storesPartnerPin(signing: ExchangeSpec["signing"]): boolean {
+function storesPartnerPin(signing: ExchangeSpec["signing"]): boolean {
   return (
     signing !== undefined &&
     (signing.mode === "certificate" || signing.partnerFingerprint !== undefined)
@@ -160,22 +160,6 @@ export function takesPartnerReinvite(
     takesPartnerInvitationInPlace(record) &&
     managedSftpRunTarget(record) !== undefined
   );
-}
-
-/**
- * How `record` takes its partner's fresh invitation: `"pasted"` on its own
- * page ({@link takesPartnerReinvite}), `"opened"` from the accept page where
- * the operator opens the invitation link, or `"none"` where it does not take
- * one in place.
- */
-export type PartnerReinviteIntake = "pasted" | "opened" | "none";
-
-/** {@link PartnerReinviteIntake} of `record`. */
-export function partnerReinviteIntake(
-  record: ManagedExchangeRecord,
-): PartnerReinviteIntake {
-  if (takesPartnerReinvite(record)) return "pasted";
-  return takesPartnerInvitationInPlace(record) ? "opened" : "none";
 }
 
 /**

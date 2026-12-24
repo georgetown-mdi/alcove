@@ -19,6 +19,7 @@ import {
   NO_SIGNING_IDENTITY,
   NO_STANDING_CONDITION,
   parseManagedExchangeRecord,
+  withoutUndefinedValues,
 } from "./managedExchangeRecord";
 
 import type {
@@ -227,39 +228,26 @@ export function buildManagedExchangeRecord(
     id: crypto.randomUUID(),
     label: fields.label,
     exchangeFile: ExchangeSpecSchema.parse(fields.exchangeFile),
-    ...(fields.side !== undefined ? { side: fields.side } : {}),
-    ...(fields.sftpRelayUrl !== undefined
-      ? { sftpRelayUrl: fields.sftpRelayUrl }
-      : {}),
-    ...(fields.sharedSecret !== undefined
-      ? { sharedSecret: fields.sharedSecret }
-      : {}),
-    ...(fields.workingDirectoryHandle !== undefined
-      ? { workingDirectoryHandle: fields.workingDirectoryHandle }
-      : {}),
-    ...(fields.tokenMaxAgeDays !== undefined
-      ? { tokenMaxAgeDays: fields.tokenMaxAgeDays }
-      : {}),
-    ...(fields.expires !== undefined ? { expires: fields.expires } : {}),
-    ...(fields.schedule !== undefined ? { schedule: fields.schedule } : {}),
-    ...(fields.lastRun !== undefined ? { lastRun: fields.lastRun } : {}),
-    ...(fields.relayRegistrar !== undefined
-      ? { relayRegistrar: fields.relayRegistrar }
-      : {}),
-    ...(fields.relayRegistrationPendingSince !== undefined
-      ? { relayRegistrationPendingSince: fields.relayRegistrationPendingSince }
-      : {}),
-    ...(fields.relayRegistrationPendingReason !== undefined
-      ? {
-          relayRegistrationPendingReason: fields.relayRegistrationPendingReason,
-        }
-      : {}),
+    ...withoutUndefinedValues({
+      side: fields.side,
+      sftpRelayUrl: fields.sftpRelayUrl,
+      sharedSecret: fields.sharedSecret,
+      workingDirectoryHandle: fields.workingDirectoryHandle,
+      tokenMaxAgeDays: fields.tokenMaxAgeDays,
+      expires: fields.expires,
+      schedule: fields.schedule,
+      lastRun: fields.lastRun,
+      relayRegistrar: fields.relayRegistrar,
+      relayRegistrationPendingSince: fields.relayRegistrationPendingSince,
+      relayRegistrationPendingReason: fields.relayRegistrationPendingReason,
+      ownRelay:
+        fields.ownRelay === undefined
+          ? undefined
+          : OwnRelaySchema.parse(fields.ownRelay),
+    }),
     ...(fields.rotationHistory !== undefined &&
     fields.rotationHistory.length > 0
       ? { rotationHistory: fields.rotationHistory }
-      : {}),
-    ...(fields.ownRelay !== undefined
-      ? { ownRelay: OwnRelaySchema.parse(fields.ownRelay) }
       : {}),
     ...(fields.defaultRelayOn === true ? { defaultRelayOn: true } : {}),
     standingCondition: fields.standingCondition ?? NO_STANDING_CONDITION,
