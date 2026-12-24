@@ -97,6 +97,12 @@ export const MAX_AEAD_PLAINTEXT_BYTES = 2_147_483_630;
  */
 export const MAX_AEAD_FRAME_BYTES = MAX_AEAD_PLAINTEXT_BYTES - 1;
 
+// A frame this layer or the transport refused, as opposed to a connection
+// closed or lost.
+function isRefusal(error: ConnectionError): boolean {
+  return error.kind === "security" || error.kind === "protocol";
+}
+
 /**
  * Wraps any {@link MessageConnection} and transparently encrypts all outbound
  * messages and decrypts all inbound messages using AES-256-GCM. This is a
@@ -184,7 +190,8 @@ export class EncryptedMessageConnection implements Required<
   private sendSeq = 0;
   private recvSeq = -1;
   // Sticky terminal error: undefined while live, set to the first failure's
-  // ConnectionError once dead. Every subsequent send rejects with this same
+  // ConnectionError once dead, which only a refusal met while reading queued
+  // frames replaces (fail()). Every subsequent send rejects with this same
   // latched error, and so does every receive once no frame is left for it to
   // read (failedOnSend), mirroring QueuedMessageConnection's terminal state.
   private failed: ConnectionError | undefined = undefined;
@@ -306,21 +313,25 @@ export class EncryptedMessageConnection implements Required<
     );
   }
 
-  // Latch the first terminal error and return it for the caller to throw. The
-  // latch is sticky: a later failure keeps the original error, so every
-  // subsequent send rejects with the same value, and so does a receive, after
-  // any queued frames failedOnSend lets it read. On the first latch the
+  // Latch a terminal error and return the latched one for the caller to throw.
+  // The latch keeps the first error, with one exception: while failedOnSend, a
+  // refusal (`security` or `protocol`) replaces the send's error, so a run that
+  // found a bad frame among the queued ones does not report a lost connection.
+  // Either way the reading of queued frames ends here. On the first latch the
   // inner transport is torn down (fire-and-forget), mirroring
   // QueuedMessageConnection.fail(): a terminal failure - a detected forgery or
   // replay above all - must not leave the underlying SFTP/filedrop connection
   // live waiting on the caller to remember to close().
   private fail(error: ConnectionError): ConnectionError {
+    const first = this.failed;
+    const latched =
+      first === undefined || (this.failedOnSend && isRefusal(error))
+        ? error
+        : first;
+    this.failed = latched;
     this.failedOnSend = false;
-    if (this.failed === undefined) {
-      this.failed = error;
-      void this.closeInner();
-    }
-    return this.failed;
+    if (first === undefined) void this.closeInner();
+    return latched;
   }
 
   // Tear the inner transport down exactly once. Memoizing the promise makes
@@ -504,10 +515,12 @@ export class EncryptedMessageConnection implements Required<
       // unchanged. asConnectionError passes an existing ConnectionError through
       // untouched (preserving that "closed" kind) and wraps anything else, so
       // receive() always rejects with a ConnectionError per the
-      // MessageConnection contract.
-      if (this.failed === undefined)
-        throw this.fail(asConnectionError(err, "transport"));
-      throw asConnectionError(err, "transport");
+      // MessageConnection contract. A refusal met while reading queued frames
+      // goes to fail(), which latches it.
+      const error = asConnectionError(err, "transport");
+      if (this.failed === undefined || (this.failedOnSend && isRefusal(error)))
+        throw this.fail(error);
+      throw error;
     }
     return this.handleInbound(data);
   }

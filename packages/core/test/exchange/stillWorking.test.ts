@@ -962,6 +962,42 @@ describe("a connection that ended with the partner's abort queued", () => {
     expect((raised as ConnectionError).kind).toBe("security");
   });
 
+  async function failedSend(local: MessageConnection): Promise<Error> {
+    const sent: unknown = await local
+      .send({ round: 2 })
+      .catch((error: unknown) => error);
+    expect(sent).toBeInstanceOf(ConnectionError);
+    expect((sent as ConnectionError).kind).toBe("transport");
+    return sent as Error;
+  }
+
+  test("after a failed send, a queued frame that fails a check is reported, not the close", async () => {
+    const { local, transport, next } = await queuedAbort();
+    await local.receive();
+    const tampered = next.slice();
+    tampered[tampered.length - 1] ^= 1;
+    transport.deliver(tampered, tampered.byteLength);
+    transport.finish(closed());
+    const sent = await failedSend(local);
+    const ended = await local.terminated();
+    expect(ended).toBe(sent);
+    const raised = await partnerAbortOrConnectionEnd(local, ended, sent);
+    expect(raised).toBeInstanceOf(ConnectionError);
+    expect((raised as ConnectionError).kind).toBe("security");
+    await expect(local.send({ round: 3 })).rejects.toBe(raised);
+    await expect(local.receive()).rejects.toBe(raised);
+  });
+
+  test("after a failed send, a sound queued abort is still reported", async () => {
+    const { local, transport } = await queuedAbort();
+    transport.finish(closed());
+    const sent = await failedSend(local);
+    const ended = await local.terminated();
+    expect(
+      await partnerAbortOrConnectionEnd(local, ended, sent),
+    ).toBeInstanceOf(PeerAbortError);
+  });
+
   test("a plain close still reports the abort", async () => {
     const { local, transport } = await queuedAbort();
     transport.finish(closed());

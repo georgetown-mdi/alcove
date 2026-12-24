@@ -18,3 +18,13 @@
 - - -> Each queued frame is decrypted to be read, in place under envelope version 2 and into a copy, one frame at a time, under version 1, in a process that may be short of memory.
 - On an encrypted connection, which every WebRTC run has, a partner whose send fails on the closed channel reads the next frame that had arrived before the close, and ends on the abort where that frame is one (`sendPsiSetPart`, `packages/core/src/psi/psiSetParts.ts`). -> On an encrypted connection, which every WebRTC run has, a partner whose send fails on the closed channel reads the frames that had arrived before the close, and ends on an abort among them (`runPsiPhase`, `packages/core/src/internal/exchange/psiPhase.ts`; [TRANSPORT_BOUNDS.md, A message too large to join](TRANSPORT_BOUNDS.md#a-message-too-large-to-join)).
 - - -> In the PSI phase, where the partner's abort had arrived before the end, the run ends on that abort in place of the connection's error ([TRANSPORT_BOUNDS.md, A message too large to join](TRANSPORT_BOUNDS.md#a-message-too-large-to-join)).
+- When the inner connection fails a send, every later send rejects with that error. -> When the inner connection fails a send, every later send rejects with that error, unless that reading ends in a refusal, as below.
+- A queued frame that fails a check is not returned and ends that reading, as this side's own close does, and the error reported stays the send's. -> A queued frame that fails a check is not returned and ends that reading.
+- - -> A `security` or `protocol` failure met in that reading replaces the send's error for every later send and receive, so the run reports the refusal rather than a lost connection.
+- - -> This side's own close also ends that reading, and the error reported stays the send's.
+- - -> **An abort read by a wait already under way.**
+- - -> In a cascade's last round the joiner is already waiting for the partner's list of matches while it works out the round.
+- - -> An abort that arrives then, followed by the partner's close, goes to that wait, and the run can end with the connection's error.
+- - -> **A refusal the joiner holds back.**
+- - -> The joiner refuses a malformed list of matches only after it has sent its status, or its own list.
+- - -> Where that send meets a closed connection, the run reports the partner's abort if one had arrived, and otherwise the connection's error, not the refusal.
