@@ -38,7 +38,7 @@ describe("a failure two families can state", () => {
     [
       "a lost write before a refusal this browser raised",
       "output",
-      new RoundCapacityError("too many values", "terms-exchange"),
+      new RoundCapacityError("too many values"),
       "Results unavailable",
     ],
     [
