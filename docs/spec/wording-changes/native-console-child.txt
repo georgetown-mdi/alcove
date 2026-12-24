@@ -8,9 +8,10 @@
 - - -> On Windows, where Node ends a child abruptly for any signal, the console stops every CLI child by closing its standard input instead (`apps/console/src/jobs/cliChildStop.ts`).
 - - -> It starts each one with a pipe there and `ALCOVE_STOP_ON_STDIN_END=1` in its environment.
 - - -> The CLI acts on the end of that input as on Ctrl+C and exits `130`.
-- - -> Closing the pipe takes the place of `SIGINT` and of `SIGTERM`, so step 2 changes nothing for a child already asked to stop; step 3 still ends it abruptly, after the same two graces.
+- - -> Closing the pipe takes the place of `SIGINT` and of `SIGTERM`, so step 2 sends nothing to a child already asked to stop; step 3 still ends it abruptly, after the same two graces.
+- - -> The CLI instead acts as on `SIGTERM` by itself when it is still running 9 s after its input ended (`apps/cli/src/util/stdinStopRequest.ts`), and exits `143`.
+- - -> An exit at that point inside a call of the native PSI library can end with another code, and the job is then `failed`, as it is after step 3 ([Terminating a worker during a masking call](THIRD_PARTY_CODE.md#the-vendored-openminedpsijs-addon)).
 - - -> The CLI acts on the end of its standard input only where the variable is `1`, and removes the variable at start so that no process it starts inherits it.
 - - -> No other Alcove program sets it, so a run started from a terminal, a pipe, or a scheduled task does not stop when its standard input ends.
 - - -> Only the console holds the other end of the pipe, so only the console can stop a run this way.
-- - -> The pipe also closes when the server ends, so a child outliving it stops.
 - - -> On Windows each `SIGTERM` is the [closed standard input](#cancellation-escalation), and Windows ends a server whose window closed within seconds, whether or not it has finished.

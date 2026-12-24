@@ -1,4 +1,7 @@
+import { spawnSync } from "node:child_process";
+import { createRequire } from "node:module";
 import { PassThrough } from "node:stream";
+import { fileURLToPath } from "node:url";
 
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
@@ -7,16 +10,23 @@ import { STOP_ON_STDIN_END_VARIABLE } from "@alcove/cli-contract";
 import { armStdinStopRequest } from "../../../src/util/stdinStopRequest";
 import { recordProcessExit } from "../../exitCapture";
 
-let runnerListeners: NodeJS.SignalsListener[];
+const SIGNALS = ["SIGINT", "SIGTERM"] as const;
+let runnerListeners: NodeJS.SignalsListener[][];
 
 beforeEach(() => {
-  runnerListeners = process.listeners("SIGINT") as NodeJS.SignalsListener[];
-  process.removeAllListeners("SIGINT");
+  vi.useFakeTimers();
+  runnerListeners = SIGNALS.map(
+    (signal) => process.listeners(signal) as NodeJS.SignalsListener[],
+  );
+  for (const signal of SIGNALS) process.removeAllListeners(signal);
 });
 
 afterEach(() => {
-  process.removeAllListeners("SIGINT");
-  for (const listener of runnerListeners) process.on("SIGINT", listener);
+  SIGNALS.forEach((signal, index) => {
+    process.removeAllListeners(signal);
+    for (const listener of runnerListeners[index]) process.on(signal, listener);
+  });
+  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 
@@ -70,4 +80,67 @@ test("with no interrupt handler installed the process exits 130", async () => {
   stdin.end();
   await end;
   expect(exit).toHaveBeenCalledExactlyOnceWith(130);
+});
+
+test("a run still going 9 s after the request is terminated, once", () => {
+  const interrupted = vi.fn();
+  const terminated = vi.fn();
+  process.on("SIGINT", interrupted);
+  process.on("SIGTERM", terminated);
+  const stdin = new PassThrough();
+  armStdinStopRequest({ [STOP_ON_STDIN_END_VARIABLE]: "1" }, () => stdin);
+  vi.advanceTimersByTime(60_000);
+  expect(terminated).not.toHaveBeenCalled();
+
+  stdin.emit("error", new Error("closed"));
+  vi.advanceTimersByTime(8_999);
+  expect(interrupted).toHaveBeenCalledTimes(1);
+  expect(terminated).not.toHaveBeenCalled();
+  vi.advanceTimersByTime(1);
+  expect(terminated).toHaveBeenCalledExactlyOnceWith("SIGTERM");
+  vi.advanceTimersByTime(60_000);
+  expect(interrupted).toHaveBeenCalledTimes(1);
+  expect(terminated).toHaveBeenCalledTimes(1);
+});
+
+test("with no terminate handler installed that run exits 143", () => {
+  const exit = recordProcessExit();
+  process.on("SIGINT", () => undefined);
+  const stdin = new PassThrough();
+  armStdinStopRequest({ [STOP_ON_STDIN_END_VARIABLE]: "1" }, () => stdin);
+  stdin.emit("error", new Error("closed"));
+  vi.advanceTimersByTime(9_000);
+  expect(exit).toHaveBeenCalledExactlyOnceWith(143);
+});
+
+test("a process that stops at the request is not held for the second signal", () => {
+  const source = fileURLToPath(
+    new URL("../../../src/util/stdinStopRequest.ts", import.meta.url),
+  );
+  // It stops by running out of work, so a timer that held it would show.
+  const script = `
+    import { armStdinStopRequest } from ${JSON.stringify(source)};
+    const work = setInterval(() => {}, 1000);
+    process.on("SIGINT", () => { console.log("SIGINT"); clearInterval(work); });
+    process.on("SIGTERM", () => console.log("SIGTERM"));
+    armStdinStopRequest();
+  `;
+  const child = spawnSync(
+    process.execPath,
+    [
+      "--import",
+      createRequire(import.meta.url).resolve("tsx"),
+      "--input-type=module",
+      "--eval",
+      script,
+    ],
+    {
+      encoding: "utf8",
+      env: { ...process.env, [STOP_ON_STDIN_END_VARIABLE]: "1" },
+      input: "",
+    },
+  );
+  expect(child.stderr).toBe("");
+  expect(child.stdout).toBe("SIGINT\n");
+  expect(child.status).toBe(0);
 });
