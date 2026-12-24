@@ -691,7 +691,7 @@ describe("a registration a PeerJS error ends", () => {
         expect(failure.category).toBe(
           freshInvitationOnly ? "config" : "exchange",
         );
-        expect(failure.coordinationServerUnreachable).toBeUndefined();
+        expect(failure.freshInvitationBesideRetry).toBeUndefined();
       },
     );
 

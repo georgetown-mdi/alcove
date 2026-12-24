@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { BROWSER_PSI_SET_MAX_ELEMENTS } from "@alcove/core/connection/frameSize";
 import { InternalConsistencyError } from "@alcove/errors/errors";
@@ -103,6 +103,12 @@ function browserRunInvitation(basis: InviterRunBasis): GeneratedInvitation {
   return minted;
 }
 
+/** Which driver conducts a run over `channel` in this build. */
+function runModeFor(channel: Transport) {
+  return selectExchangeDriver(channel, isConsoleBuild() ? "console" : "hosted")
+    .kind;
+}
+
 /**
  * Register the inviter at the coordination server `minted` names. A
  * registration that server did not answer, where it is the one the
@@ -141,15 +147,14 @@ export async function listenAtInvitationServer(
  * The run half of the inviter console, started the moment the invitation is
  * minted: listen on the invitation's derived id, run the exchange when the
  * partner connects, and show the downloads. The connection lifecycle
- * (acquire/open/run/teardown, abort in any phase) is {@link runExchangeLifecycle},
- * exactly as the current exchange screen drives it; this hook owns the single
- * AbortController per invitation and folds the lifecycle's events into the
- * console's pure {@link ExchangeRun} model for the timeline and status panel.
+ * (acquire/open/run/teardown, abort in any phase) is
+ * {@link runExchangeLifecycle}; this hook owns the single AbortController per
+ * invitation and folds the lifecycle's events into the console's pure
+ * {@link ExchangeRun} model for the timeline and status panel.
  *
  * A regenerated invitation (a new object after start-over) restarts the whole
  * run: the effect keyed on `invitation` aborts the old lifecycle and starts a
- * fresh one, the console-side equivalent of the current app keying its
- * exchange subtree by the shared secret.
+ * fresh one.
  */
 export function useInviterExchange({
   invitation,
@@ -271,16 +276,34 @@ export function useInviterExchange({
   // invitation is discarded, so the recurring hand-off panel reads only the live run.
   const [currentJobId, setCurrentJobId] = useState<string>();
 
-  // The job API client used by the deliberate-discard paths (try again, start
-  // over, run another): one instance per hook so the strand-recovery DELETEs use
-  // the same fetch client the driver does. The server-job driver keeps its own
-  // default client; this hook only needs one for `discardServerJob`.
+  // Back to the state before a run. Stable, since the start effect depends on
+  // it: a new one each render would abort and restart the run.
+  const resetRun = useCallback(() => {
+    setRun(initialRun());
+    setOutputs(undefined);
+    setRotatedSecret(undefined);
+    setFailure(undefined);
+    clearRunRecord();
+    setWarnings([]);
+    setNotices([]);
+    setCurrentJobId(undefined);
+    setReattached(undefined);
+    setReattaching(false);
+    setListeningUntil(undefined);
+    setRelayWatch(undefined);
+  }, [clearRunRecord]);
+
+  // The job API client, one instance per hook: `tryAgain` and `abandonRun`
+  // discard a job through it, and a run refused because the console is busy
+  // re-attaches to the job in its slot through it. The server-job driver
+  // keeps its own default client.
   const jobApiClient = useMemo(() => createFetchJobApiClient(), []);
 
-  // The console job id of the current run, stamped by the driver's `onJobCreated`
-  // once `POST /api/jobs` resolves. Read by `tryAgain` (to DELETE the failed job
-  // before recreating, which reject-until-DELETE would otherwise 409) and by
-  // `abandonRun` (to discard the current job when the operator leaves).
+  // The console job id of the current run, set by the driver's `onJobCreated`
+  // once `POST /api/jobs` resolves, or on a re-attachment to the job in the
+  // console's slot. `tryAgain` reads it to DELETE the failed job before
+  // recreating, which the console would otherwise refuse with a 409, and
+  // `abandonRun` to discard the job when the operator leaves; each clears it.
   // Undefined on a browser run, and until the first job is created.
   const currentJobIdRef = useRef<string | undefined>(undefined);
 
@@ -323,18 +346,7 @@ export function useInviterExchange({
     const controller = new AbortController();
     abortRef.current = controller;
 
-    setRun(initialRun());
-    setOutputs(undefined);
-    setRotatedSecret(undefined);
-    setFailure(undefined);
-    clearRunRecord();
-    setWarnings([]);
-    setNotices([]);
-    setCurrentJobId(undefined);
-    setReattached(undefined);
-    setReattaching(false);
-    setListeningUntil(undefined);
-    setRelayWatch(undefined);
+    resetRun();
 
     // Output-generation half. The URLs the build creates are revoked when the
     // outputs are replaced or the console unmounts (effect above); a throw
@@ -375,8 +387,7 @@ export function useInviterExchange({
 
       // The exchange runs on the very terms embedded in the token (the
       // acceptor adopts them from the invitation), with this party's authored
-      // metadata and standardization threaded in locally -- the same spec
-      // assembly the current exchange screen performs, through the same
+      // metadata and standardization threaded in locally, through the
       // builder that reconciles authored standardization to the terms.
       const prepared = prepareForExchange(
         inviterExchangeDataSpec(minted.linkageTerms, {
@@ -570,10 +581,7 @@ export function useInviterExchange({
       });
     };
 
-    const runMode = selectExchangeDriver(
-      channel,
-      isConsoleBuild() ? "console" : "hosted",
-    ).kind;
+    const runMode = runModeFor(channel);
 
     // Raise a failure's alert and freeze the run: the terminal path for every
     // error except a busy (409) create, which re-attaches instead. Whether a
@@ -638,10 +646,9 @@ export function useInviterExchange({
   }
 
   // Start the run the moment an invitation exists -- the console's partner may
-  // open the link right away, so the inviter listens without a Start press,
-  // exactly as the current app's post-generate screen does. Keyed on the
-  // invitation: a superseded or discarded invitation aborts its run, and a
-  // fresh mint after start-over begins a fresh one.
+  // open the link right away, so the inviter listens without a Start press.
+  // Keyed on the invitation: a superseded or discarded invitation aborts its
+  // run, and a fresh mint after start-over begins a fresh one.
   const startRef = useRef(start);
   startRef.current = start;
   useEffect(() => {
@@ -649,18 +656,7 @@ export function useInviterExchange({
       // Start-over discarded the invitation: drop the finished run's state so
       // the output URLs are revoked now (the revocation effect's cleanup)
       // rather than lingering until the console unmounts.
-      setRun(initialRun());
-      setOutputs(undefined);
-      setRotatedSecret(undefined);
-      setFailure(undefined);
-      clearRunRecord();
-      setWarnings([]);
-      setNotices([]);
-      setCurrentJobId(undefined);
-      setReattached(undefined);
-      setReattaching(false);
-      setListeningUntil(undefined);
-      setRelayWatch(undefined);
+      resetRun();
       return;
     }
     startRef.current(invitation);
@@ -669,7 +665,7 @@ export function useInviterExchange({
       abortRef.current?.abort();
       abortRef.current = undefined;
     };
-  }, [invitation, retryGeneration]);
+  }, [invitation, retryGeneration, resetRun]);
 
   // Offered by the retryable-failure alert alone: the run is over (the
   // lifecycle tore down), so a fresh listen on the same invitation cannot race
@@ -690,10 +686,7 @@ export function useInviterExchange({
     const retryInvitation = invitation;
     abortRef.current?.abort();
     abortRef.current = undefined;
-    const runMode = selectExchangeDriver(
-      channel,
-      isConsoleBuild() ? "console" : "hosted",
-    ).kind;
+    const runMode = runModeFor(channel);
     const failedJobId = currentJobIdRef.current;
     // A server-job retry must DELETE the failed (already-terminal) job before
     // recreating: reject-until-DELETE 409s the create while the prior exchange

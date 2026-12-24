@@ -289,7 +289,7 @@ describe("failureFor", () => {
         expect(failure.message.split(remedy)).toHaveLength(2);
         expect(failure.reportedCause).toBe("Negotiation of connection failed.");
         expect(failure.retry).toBe("offered");
-        expect(failure.defaultRelayOff).toBe(true);
+        expect(failure.freshInvitationBesideRetry).toBe(true);
       },
     );
 

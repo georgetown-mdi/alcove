@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import { getLogger } from "@alcove/untrusted-text/logger";
 
@@ -17,6 +17,7 @@ const log = getLogger("useFailedRunRecord");
  * offer is replaced or cleared and when the seat unmounts, since the keys are
  * private material. A failure building them is logged and offers nothing: the
  * run's own failure is already on screen and must not be replaced.
+ * `clearRunRecord` is stable across renders, so an effect may depend on it.
  */
 export function useFailedRunRecord(): {
   runRecord: AvailableRecordOffer | undefined;
@@ -49,7 +50,7 @@ export function useFailedRunRecord(): {
     }
   };
 
-  const clearRunRecord = (): void => setRunRecord(undefined);
+  const clearRunRecord = useCallback((): void => setRunRecord(undefined), []);
 
   return { runRecord, offerRunRecord, clearRunRecord };
 }

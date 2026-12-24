@@ -87,7 +87,7 @@ const sideVector = (side: RendezvousRole) => {
  * slots below, and `reread` reads it back; the rendered surface is the browser
  * project's subject.
  *
- * Only the four hooks these two flows use are substituted; anything else falls
+ * Only the five hooks these two flows use are substituted; anything else falls
  * through to React's own, which has no dispatcher outside a renderer.
  *
  * Hoisted because the `react` mock factory below is lifted above the file's
@@ -119,6 +119,7 @@ const reactHarness = vi.hoisted(() => {
       },
       useRef: (initial: unknown) => slotFor(() => initial),
       useMemo: (factory: () => unknown) => slotFor(factory).current,
+      useCallback: (callback: unknown) => slotFor(() => callback).current,
       useEffect: (effect: () => unknown) => {
         effects.push(effect);
       },

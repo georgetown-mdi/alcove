@@ -215,13 +215,11 @@ export interface RunFailure {
   /** Set when the partner never connected in the time this page waited. The
    * seat offers its retry as "Keep waiting", on the same invitation. */
   partnerNoShow?: true;
-  /** Set when the coordination server the invitation's Connection settings
-   * named did not answer the inviter's registration. The seat offers a fresh
-   * invitation beside its retry. */
-  coordinationServerUnreachable?: true;
-  /** Set when the connection did not open with this site's relay server
-   * off. The inviter's seat offers a fresh invitation beside its retry. */
-  defaultRelayOff?: true;
+  /** Set when a setting a fresh invitation changes may be the cause: the
+   * coordination server the invitation names did not answer, or the connection
+   * did not open with this site's relay server off. The inviter's seat offers
+   * the fresh invitation beside its retry. */
+  freshInvitationBesideRetry?: true;
   /** Set when the fix for a browser SFTP run's failure is in this party's
    * SFTP connection: a server key matching none of the exchange's pins, or, on
    * the acceptor's seat, a password missing or refused. Each seat offers one way back to where it is
@@ -251,7 +249,7 @@ export interface RunFailure {
 }
 
 /** Whether a failed run may be retried as it stands. */
-export type RetryDisposition = "offered" | "withheld";
+type RetryDisposition = "offered" | "withheld";
 
 /**
  * Offered on the retryable `exchange` category only, and withheld there on an
@@ -390,37 +388,23 @@ export function failureFor(
   };
 }
 
-/** `failure` once the console's working folder pins the presented fingerprint
- * of its {@link RunFailure.partnerCertificate}: the next run holds that pin,
- * so the retry is offered. Any other failure is returned as it is. */
-export function withPartnerCertificateTrusted(
-  failure: RunFailure | undefined,
-): RunFailure | undefined {
-  return failure?.partnerCertificate === undefined
-    ? failure
-    : { ...failure, partnerCertificateTrusted: true, retry: "offered" };
-}
-
-/** `failure` once the console found a pin other than either fingerprint of its
- * {@link RunFailure.partnerCertificate}: a run checks the partner against that
- * pin, so the retry is offered. Any other failure is returned as it is. */
-export function withPartnerCertificatePinChanged(
-  failure: RunFailure | undefined,
-): RunFailure | undefined {
-  return failure?.partnerCertificate === undefined
-    ? failure
-    : { ...failure, partnerCertificatePinChanged: true, retry: "offered" };
-}
-
-/** `failure` after the console answered a trust of its presented fingerprint
- * with `outcome`, one that offers the retry. */
+/** `failure` after the console answered a trust of the presented fingerprint
+ * of its {@link RunFailure.partnerCertificate}: the working folder pins it
+ * (`trusted`), or holds a pin other than either fingerprint (`pin-changed`).
+ * The next run checks the partner against that pin, so the retry is offered.
+ * Any other failure is returned as it is. */
 export function withPartnerCertificateAnswered(
   failure: RunFailure | undefined,
   outcome: "trusted" | "pin-changed",
 ): RunFailure | undefined {
-  return outcome === "trusted"
-    ? withPartnerCertificateTrusted(failure)
-    : withPartnerCertificatePinChanged(failure);
+  if (failure?.partnerCertificate === undefined) return failure;
+  return {
+    ...failure,
+    ...(outcome === "trusted"
+      ? { partnerCertificateTrusted: true }
+      : { partnerCertificatePinChanged: true }),
+    retry: "offered",
+  };
 }
 
 /** The alert a job create refused with `reason` shows: fixed copy the token
@@ -513,7 +497,7 @@ type JobCreateRefusalFailure = Omit<RunFailure, "retry" | "category"> & {
 };
 
 /** What a refusal's copy reads beyond its token. */
-export interface JobCreateRefusalContext {
+interface JobCreateRefusalContext {
   seat: ExchangeSeat;
   identityLocationPicked: boolean;
   /** The server a changed-server refusal names. */
@@ -1373,7 +1357,7 @@ function connectionContent(
       category: "exchange",
       title: "Your coordination server did not answer",
       message: coordinationServerUnreachableMessage(error.server),
-      coordinationServerUnreachable: true,
+      freshInvitationBesideRetry: true,
     };
   // The partner sent nothing during matching for as long as the run waits.
   // Core's sentence states the wait, so no report block repeats it.
@@ -1493,7 +1477,9 @@ function unattributedFailureContent(
           (failedWithDefaultRelayOff(error)
             ? ` ${seat === "acceptor" ? ACCEPTOR_DEFAULT_RELAY_OFF_REMEDY : INVITER_DEFAULT_RELAY_OFF_REMEDY}`
             : ""),
-    ...(failedWithDefaultRelayOff(error) && { defaultRelayOff: true as const }),
+    ...(failedWithDefaultRelayOff(error) && {
+      freshInvitationBesideRetry: true as const,
+    }),
     // A rejection that is not an `Error` has no chain to attribute, and its
     // `String()` form displays as `undefined` or `[object Object]` under a label
     // promising the exchange's own account of the failure. The fixed copy above

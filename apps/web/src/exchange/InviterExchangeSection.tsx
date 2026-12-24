@@ -318,8 +318,7 @@ export function InviterExchangeSection({
     !connectionCanResolve &&
     failure.stepOutsideApp !== true &&
     (!retryable ||
-      failure.coordinationServerUnreachable === true ||
-      failure.defaultRelayOff === true ||
+      failure.freshInvitationBesideRetry === true ||
       failure.sharedName === true) &&
     !termsApplied &&
     failure.reopensConfiguration !== true &&
