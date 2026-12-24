@@ -87,7 +87,7 @@ describe("consoleAcceptReview", () => {
       kind: "refused",
       refusal: {
         kind: "console",
-        message: invitationRefusedByCliText(cliMessage),
+        message: invitationRefusedByCliText({ reason: "expired", cliMessage }),
       },
     });
     expect(JSON.stringify(outcome)).toContain("this invitation has expired.");
@@ -99,7 +99,13 @@ describe("consoleAcceptReview", () => {
       }),
     ).toEqual({
       kind: "refused",
-      refusal: { kind: "console", message: invitationRefusedByCliText(null) },
+      refusal: {
+        kind: "console",
+        message: invitationRefusedByCliText({
+          reason: "schema",
+          cliMessage: null,
+        }),
+      },
     });
   });
 

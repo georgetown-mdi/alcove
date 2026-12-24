@@ -88,7 +88,7 @@ export function consoleAcceptReview(
       };
     }
     case "refused":
-      return refused(invitationRefusedByCliText(read.cliMessage));
+      return refused(invitationRefusedByCliText(read));
     case "not-held":
       return refused(INVITATION_NOT_HELD_TEXT);
     case "not-invitation":
