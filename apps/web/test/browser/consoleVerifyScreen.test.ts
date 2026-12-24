@@ -238,7 +238,7 @@ describe("the console verify page's announcements and focus", () => {
     stubJobApi();
     app.render(createElement(ConsoleVerifyScreen));
 
-    const identitySlot = "Your signing identity (--identity-file)";
+    const identitySlot = "Your signing key (--identity-file)";
     await pick(identitySlot, "alcove-signing-identity.json");
     await expect.element(chooseButton(identitySlot)).toHaveFocus();
 
@@ -297,7 +297,7 @@ describe("the console verify page's announcements and focus", () => {
 
     await pick(RECORD_SLOT, "alcove-record-1.json");
     await pick(
-      "Your signing identity (--identity-file)",
+      "Your signing key (--identity-file)",
       "alcove-signing-identity.json",
     );
     await verifyButton().click();
@@ -305,7 +305,7 @@ describe("the console verify page's announcements and focus", () => {
     await expect
       .element(
         page.getByText(
-          'The file chosen for "Your signing identity" is not in your working folder. Choose it again, then verify again.',
+          'The file chosen for "Your signing key" is not in your working folder. Choose it again, then verify again.',
           { exact: true },
         ),
       )

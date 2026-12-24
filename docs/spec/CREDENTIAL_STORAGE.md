@@ -863,7 +863,11 @@ certificate, the ML-DSA-87 key. The code is
   dual identity where the browser signs with ML-DSA-87 (the signing probe under
   [SIGNED_RECEIPT.md](SIGNED_RECEIPT.md#where-a-runtime-offers-ml-dsa-87)), and
   an ECDSA-only one where it cannot. It stores the private keys imported from
-  that file not extractable. The page
+  that file not extractable. The signed-receipt setting calls it when the
+  operator turns the setting on and the store lists no entries, usable or not,
+  and when they press its button for a new one. A listing that fails makes
+  none. An identity still being made when the operator turns the setting off is
+  stored, not chosen, and its file is not offered. The page
   holds the file's text, the one readable copy of the private keys, only to
   offer it as a download named `alcove-signing-identity-<name>.json`, the name
   reduced by `exchangeLabelFileFragment`, or `alcove-signing-identity.json`

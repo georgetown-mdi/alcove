@@ -93,7 +93,7 @@ describe("a saved exchange's live run meeting a changed partner certificate", ()
         "under its own key. No linkage key or payload was sent. Your " +
         "partner may have your terms and record count. Later runs stop the " +
         "same way until this is settled. " +
-        "Their signing identity is damaged. Ask them to make a new one, then " +
+        "Their signing key is damaged. Ask them to make a new one, then " +
         "run this exchange again.",
     },
     {

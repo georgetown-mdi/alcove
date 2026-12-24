@@ -138,20 +138,20 @@ function divergentRefusalCopy(
       "Your partner presented the signing certificate they replaced, not the " +
       "one pinned for this exchange, so the exchange stopped and sent none of " +
       "your data. The pin on file is unchanged. Ask your partner to sign with " +
-      "their current signing identity, whose fingerprint is pinned, then run " +
-      "the exchange again. The replaced identity's signatures are only as strong as P-256. If " +
+      "their current signing key, whose fingerprint is pinned, then run " +
+      "the exchange again. The replaced key's signatures are only as strong as P-256. If " +
       "they tell you they went back to the replaced " +
-      `identity on purpose, choose '${TRUST_PRESENTED_FINGERPRINT_LABEL}'.`
+      `key on purpose, choose '${TRUST_PRESENTED_FINGERPRINT_LABEL}'.`
     );
   return (
     "Your partner presented a signing certificate other than the one pinned " +
     "for this exchange, so the exchange stopped and sent none of your data. " +
     "The pin on file is unchanged. Before you change it, ask your partner " +
     "for their fingerprint and check it against the presented one. If they " +
-    "changed signing identity and the presented fingerprint is " +
+    "changed signing keys and the presented fingerprint is " +
     `theirs, choose '${TRUST_PRESENTED_FINGERPRINT_LABEL}' and run the ` +
     "exchange again. If they did not change it, keep the pin and ask them to " +
-    "sign with the identity whose fingerprint is pinned, then run the " +
+    "sign with the key whose fingerprint is pinned, then run the " +
     "exchange again."
   );
 }
@@ -175,7 +175,7 @@ const CONSOLE_REFUSAL_COPY: Record<
     "Your partner presented a signing certificate Alcove cannot read, so the " +
     "exchange stopped and sent none of your data. Ask your partner to check " +
     "that you both run the same Alcove version. If the versions match, their " +
-    "signing identity is damaged: ask them to make a new one, then " +
+    "signing key is damaged: ask them to make a new one, then " +
     `${consoleNewInvitationStep(seat)}. To exchange without a receipt ` +
     `instead, ${consoleStartOverStep(seat, RUN_UNSIGNED)}.`,
   absent: (seat) =>
@@ -189,11 +189,11 @@ const CONSOLE_REFUSAL_COPY: Record<
     )
       ? "Your partner's signing certificate does not verify under its own " +
         "key, so the exchange stopped and sent none of your data. The pin on " +
-        "file is unchanged. Their signing identity is damaged: ask your " +
-        "partner to make a new signing identity, then run the exchange again."
+        "file is unchanged. Their signing key is damaged: ask your " +
+        "partner to make a new signing key, then run the exchange again."
       : "Your partner's signing certificate does not verify under its own " +
         "key, so the exchange stopped and sent none of your data. " +
-        "Their signing identity is damaged. Ask your partner to make a new " +
+        "Their signing key is damaged. Ask your partner to make a new " +
         `one, then ${consoleNewInvitationStep(seat)}.`,
   unauthorizedIdentity: (seat, _divergence, failureText) =>
     failureText.includes(
@@ -202,7 +202,7 @@ const CONSOLE_REFUSAL_COPY: Record<
       ? "Your partner's signing certificate does not cover the name under " +
         "which they agreed on the terms, so the exchange stopped and sent " +
         "none of your data. The pin on file is unchanged. Ask your partner " +
-        "to sign with the identity bound to the name in their terms, then " +
+        "to sign with the key bound to the name in their terms, then " +
         "run the exchange again."
       : "Your partner's signing certificate does not cover the name under " +
         "which they agreed on the terms, so the exchange stopped and sent " +

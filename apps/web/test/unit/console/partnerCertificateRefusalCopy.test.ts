@@ -138,11 +138,11 @@ describe("the console's copy states the cause and a step the operator holds", ()
         "pinned for this exchange, so the exchange stopped and sent none of " +
         "your data. The pin on file is unchanged. Before you change it, ask your " +
         "partner for their fingerprint and check it against the presented one. If " +
-        "they changed signing identity and the presented fingerprint is theirs, " +
+        "they changed signing keys and the presented fingerprint is theirs, " +
         "choose " +
         `'${TRUST_PRESENTED_FINGERPRINT_LABEL}' and run the exchange again. ` +
         "If they did not change it, keep the pin and ask them to sign with " +
-        "the identity whose fingerprint is pinned, then run the exchange again.",
+        "the key whose fingerprint is pinned, then run the exchange again.",
     );
   });
 
@@ -258,13 +258,13 @@ describe("a check failure where a pin is on file", () => {
     unverified:
       "Your partner's signing certificate does not verify under its own key, " +
       "so the exchange stopped and sent none of your data. The pin on file " +
-      "is unchanged. Their signing identity is damaged: ask your partner to " +
-      "make a new signing identity, then run the exchange again.",
+      "is unchanged. Their signing key is damaged: ask your partner to " +
+      "make a new signing key, then run the exchange again.",
     unauthorizedIdentity:
       "Your partner's signing certificate does not cover the name under " +
       "which they agreed on the terms, so the exchange stopped and sent none " +
       "of your data. The pin on file is unchanged. Ask your partner to sign " +
-      "with the identity bound to the name in their terms, then run the " +
+      "with the key bound to the name in their terms, then run the " +
       "exchange again.",
   } as const;
 
@@ -343,11 +343,11 @@ describe("the certificate the partner replaced", () => {
         "Your partner presented the signing certificate they replaced, not " +
           "the one pinned for this exchange, so the exchange stopped and sent " +
           "none of your data. The pin on file is unchanged. Ask your partner " +
-          "to sign with their current signing identity, whose fingerprint is " +
-          "pinned, then run the exchange again. The replaced identity's signatures " +
+          "to sign with their current signing key, whose fingerprint is " +
+          "pinned, then run the exchange again. The replaced key's signatures " +
           "are only as " +
           "strong as P-256. If they tell you they went back to the replaced " +
-          "identity on purpose, choose " +
+          "key on purpose, choose " +
           `'${TRUST_PRESENTED_FINGERPRINT_LABEL}'.`,
       );
       for (const key of [...CONFIGURATION_KEYS, "signing.partner_predecessor"])

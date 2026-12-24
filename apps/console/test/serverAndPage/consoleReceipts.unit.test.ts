@@ -270,7 +270,7 @@ function withArgs(
 
 /** Where a divergence statement sends the operator for the re-key command. */
 const REKEY_POINTER =
-  "with the command under 'About your signing identity' in Receipts and " +
+  "with the command under 'About your signing key' in Receipts and " +
   "record keeping, NAME being that name";
 
 describe("the intent boundary admits only a mode an exchange honors", () => {
@@ -1499,16 +1499,14 @@ describe("the receipts card's model", () => {
       ownFingerprint: OWN_FINGERPRINT,
     });
     expect(partnerFingerprintStatement(signed, undefined)).toBe(
-      "None yet. The first exchange accepts the signing certificate your " +
-        "partner presents and shows you its fingerprint.",
+      "None yet. The first exchange accepts the signing key your partner signs with and shows you its fingerprint.",
     );
     expect(partnerFingerprintStatement(signed, FROM_INVITATION)).toBe(
-      `From the invitation: ${PARTNER_FINGERPRINT}. The exchange accepts ` +
-        "only this signing certificate from your partner.",
+      `From the invitation: ${PARTNER_FINGERPRINT}. The exchange accepts only this signing key from your partner.`,
     );
     expect(partnerFingerprintStatement(signed, FROM_CONFIGURATION)).toBe(
       `From alcove.yaml (signing.partner_fingerprint): ${PARTNER_FINGERPRINT}. ` +
-        "The exchange accepts only this signing certificate from your partner.",
+        "The exchange accepts only this signing key from your partner.",
     );
     expect(
       partnerFingerprintStatement(draft({ mode: "none" }), undefined),
@@ -1990,7 +1988,7 @@ describe("the receipts card's model", () => {
   test("the upgrade is offered at the default location and named as a command at a picked one", () => {
     const folder = identityUpgradeNotice(undefined);
     expect(folder.message).toContain(
-      "Your signing identity has no ML-DSA-87 key.",
+      "Your signing key does not sign with ML-DSA-87.",
     );
     expect(folder.command).toBeUndefined();
     const picked = identityUpgradeNotice(["keys", "alcove identity.json"]);
@@ -2049,7 +2047,7 @@ describe("the receipts card's model", () => {
       "A partner who pinned the replaced fingerprint accepts the new one",
     );
     expect(statement).toContain(
-      "Delete every other copy of the replaced identity file",
+      "Delete every other copy of the replaced signing key file",
     );
   });
 
@@ -2242,7 +2240,7 @@ describe("the signing identity's bound name against the agreed terms", () => {
     );
     expect(statement).toBeDefined();
     expect(statement).toContain("control or text-direction character");
-    expect(statement).toMatch(/Create a new signing identity/);
+    expect(statement).toMatch(/Create a new signing key/);
     expect(statement).not.toMatch(
       /set 'Your name or agency' for this exchange to/,
     );
@@ -2392,7 +2390,7 @@ describe("the signing identity's bound name against the agreed terms", () => {
       expect(statement).not.toMatch(
         /set 'Your name or agency' for this exchange to/,
       );
-      expect(statement).toMatch(/Create a new signing identity under the name/);
+      expect(statement).toMatch(/Create a new signing key under the name/);
       expect(statement).toMatch(/this run is refused before it connects/);
       // The two names differ invisibly, so only the one the run states is
       // quoted: a statement holding both would read as one name against itself.

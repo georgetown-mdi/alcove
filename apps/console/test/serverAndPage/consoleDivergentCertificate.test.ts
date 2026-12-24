@@ -87,7 +87,7 @@ describe("a console run that refused a certificate other than the pin", () => {
         /^Your partner presented the signing certificate they replaced/,
       );
       expect(failure.message).toContain(
-        "Ask your partner to sign with their current signing identity",
+        "Ask your partner to sign with their current signing key",
       );
       expect(failure.message).toContain(TRUST_PRESENTED_FINGERPRINT_LABEL);
       expect(failure.message).not.toMatch(/invitation|signing\.partner_/);

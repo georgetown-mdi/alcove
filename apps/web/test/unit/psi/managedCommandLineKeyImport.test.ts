@@ -701,9 +701,9 @@ describe("a configuration that signs, imported with its key file", () => {
     );
     expect(error).toBeInstanceOf(ManagedPairSigningRefusedError);
     expect((error as Error).message).toBe(
-      'The identity you chose signs as "Riverbend Clinic", and this ' +
+      'The key you chose signs as "Riverbend Clinic", and this ' +
         'configuration\'s linkage_terms.identity is "County Health Dept". ' +
-        'Choose the identity for "County Health Dept", or load its identity ' +
+        'Choose the key for "County Health Dept", or load its signing key ' +
         "file.",
     );
   });

@@ -198,7 +198,7 @@ export function changesAnything({
 
 const REPLACE_IDENTITY_STEP =
   "Under Receipts and record keeping, choose another file, or replace this " +
-  "one as 'About your signing identity' shows. Then try again.";
+  "one as 'About your signing key' shows. Then try again.";
 
 /** The operator's next step on the console's screens, by why no identity loaded
  * from a signing identity file. */
@@ -226,16 +226,16 @@ const CONSOLE_EDIT_WORDS: EditWords = {
   again: "try again",
   unloadedIdentity: ({ named, read }) => {
     const { kind, reason } = unloadedIdentityReason(read);
-    const message = messageWithOperatorText`the signing identity file at ${named} ${reason}. Nothing was written. ${UNLOADED_IDENTITY_STEPS[kind]}`;
+    const message = messageWithOperatorText`the signing key file at ${named} ${reason}. Nothing was written. ${UNLOADED_IDENTITY_STEPS[kind]}`;
     // eslint-disable-next-line no-restricted-syntax -- the text of a message composed here, not a response body
     return keepOperatorSuppliedText(new UsageError(message.text), message);
   },
   reconcileIdentity:
-    "Set 'Your name or agency' to the name the identity is bound to, or " +
-    "replace the identity as 'About your signing identity' shows. A new " +
-    "identity changes your fingerprint, so your partner must pin the new one.",
+    "Set 'Your name or agency' to the name the key is bound to, or " +
+    "replace the key as 'About your signing key' shows. A new " +
+    "key changes your fingerprint, so your partner must pin the new one.",
   rekeyIdentity:
-    "Replace the identity as 'About your signing identity' shows, then have " +
+    "Replace the key as 'About your signing key' shows, then have " +
     "every partner pin the new fingerprint.",
   partnerTrusts:
     "trust it on their side, or accept a new invitation you create",

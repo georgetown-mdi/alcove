@@ -357,7 +357,7 @@ describe("PUT /api/jobs/config", () => {
     });
     expect(response.status).toBe(400);
     expect(((await response.json()) as { error: string }).error).toContain(
-      "could not find the signing identity file",
+      "could not find the signing key file",
     );
   });
 

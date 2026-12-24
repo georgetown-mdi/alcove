@@ -465,7 +465,7 @@ const FAILURE_KIND_LABELS: Record<
   "partner-stopped-signing":
     "your partner's run did not sign, and this exchange signs receipts",
   "signing-identity-missing":
-    "this browser could not sign with the exchange's signing identity",
+    "this browser could not sign with the exchange's signing key",
   "turn-provider-credential":
     "the TURN key's API token was not saved in this browser or was refused",
   "partner-protocol-refusal":

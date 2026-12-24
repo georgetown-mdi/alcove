@@ -920,17 +920,17 @@ describe("console inviter browser signing identity", () => {
     const controls = {
       "Signed receipt": page.getByRole("button", { name: /^Signed receipt/ }),
       "Sign a receipt": page.getByRole("checkbox", { name: "Sign a receipt" }),
-      "Load an identity from a file": page.getByRole("button", {
-        name: "Load an identity from a file",
+      "Load a signing key from a file": page.getByRole("button", {
+        name: "Load a signing key from a file",
       }),
-      "Load identity file": page.getByRole("button", {
-        name: "Load identity file",
+      "Load signing key file": page.getByRole("button", {
+        name: "Load signing key file",
       }),
       "Save certificate": page.getByRole("button", {
         name: "Save certificate",
       }),
-      "Signing identities": page.getByRole("heading", {
-        name: "Signing identities",
+      "Signing keys": page.getByRole("heading", {
+        name: "Signing keys",
       }),
     };
     return Object.entries(controls).flatMap(([name, control]) =>

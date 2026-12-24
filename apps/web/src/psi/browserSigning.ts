@@ -20,18 +20,18 @@ export const BROWSER_SIGNING_OFF: BrowserSigningChoice = { kind: "off" };
 
 /** Why a signing exchange cannot start: no identity chosen. */
 export const NO_SIGNING_IDENTITY_PROBLEM =
-  "Choose the identity that signs your receipt, or turn the signed receipt off.";
+  "Choose the key that signs your receipt, or turn the signed receipt off.";
 
 /** What the signed-receipt setting says when the identities stored in this
  * browser cannot be listed. */
 export const IDENTITY_LIST_FAILED_MESSAGE =
-  "The signing identities stored in this browser could not be read, so " +
+  "The signing keys stored in this browser could not be read, so " +
   "reload the page to try again.";
 
 /** Why a signing exchange cannot start: its party name is not the one the
  * chosen identity's certificate states. */
 export function signingNameProblem(identityName: string): string {
-  return `A different name needs a new identity: this one signs as "${identityName}".`;
+  return `A different name needs a new key: this one signs as "${identityName}".`;
 }
 
 /**
@@ -62,14 +62,14 @@ export type ResumeSigning =
 /** What the resume offer says in place of the file choice when the signing
  * identity is missing. */
 export const RESUME_SIGNING_IDENTITY_MISSING_MESSAGE =
-  "This invitation signs with an identity that is no longer in this " +
-  "browser. Load its identity file to keep waiting, or discard the invitation.";
+  "This invitation signs with a signing key that is no longer in this " +
+  "browser. Load its signing key file to keep waiting, or discard the invitation.";
 
 /** What the resume offer says of an identity file that holds an identity
  * other than the one the invitation signs with. */
 export const RESUME_OTHER_IDENTITY_MESSAGE =
-  "This file holds a different identity from the one this invitation signs " +
-  "with, so load that identity's file or discard the invitation.";
+  "This file holds a different key from the one this invitation signs " +
+  "with, so load that key's file or discard the invitation.";
 
 /**
  * How a kept invitation created to sign with the identity whose fingerprint

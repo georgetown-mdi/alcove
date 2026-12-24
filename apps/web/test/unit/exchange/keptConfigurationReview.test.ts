@@ -115,7 +115,7 @@ describe("the accept page over a kept alcove.yaml", () => {
       "This invitation's relay [turn:relay.own.test:3478] is kept by these allowed relays.",
       "Columns sent to your partner for each matched row: [email], [phone].",
       "Receipts: a signed receipt both parties and an auditor can check, " +
-        "signed with the identity file [/run/signing/id.json].",
+        "signed with the signing key file [/run/signing/id.json].",
       "Coordination server: the file keeps [peers.own.test:443/peerjs] " +
         "over this invitation's [peers.partner.test:443/peerjs].",
     ]);

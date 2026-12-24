@@ -175,15 +175,11 @@ describe("a saved exchange's receipt setting", () => {
     await expect.element(saveButton()).toBeDisabled();
     await clickSettled(cardHeader());
     await clickSettled(signCheckbox());
-    await clickSettled(
-      page.getByRole("button", { name: `Make a new identity for "${PARTY}"` }),
-    );
     await expect
       .element(
         page.getByText(
           "Your partner has to sign receipts for this exchange too: each run " +
-            "stops if they do not. The first run accepts the certificate " +
-            "your partner signs with, and later runs refuse any other.",
+            "stops if they do not. The first run accepts the key your partner signs with, and later runs refuse any other.",
         ),
       )
       .toBeInTheDocument();
@@ -246,17 +242,15 @@ describe("a saved exchange's receipt setting", () => {
     expect(current().signingIdentity).toEqual({ kind: "none" });
 
     await clickSettled(signCheckbox());
-    await userEvent.selectOptions(
-      page.getByRole("combobox", { name: "Sign as" }),
-      identity.fingerprint,
-    );
+    await expect
+      .element(page.getByRole("combobox", { name: "Sign as" }))
+      .toHaveValue(identity.fingerprint);
     await expect
       .element(
         page.getByText(
           "Your partner has to sign receipts for this exchange too: each run " +
-            "stops if they do not. Runs check your partner's certificate " +
-            "against the one recorded earlier and refuse any other. If your " +
-            "partner has changed browsers or signing identity since, the next " +
+            "stops if they do not. Runs check your partner's signing key against the one recorded earlier and refuse any other. If your " +
+            "partner has changed browsers or signing keys since, the next " +
             "run stops and shows both fingerprints: check the new one with " +
             "your partner, then trust it there.",
         ),
@@ -289,11 +283,31 @@ describe("a saved exchange's receipt setting", () => {
     await expect
       .element(
         page.getByText(
-          'A different name needs a new identity: this one signs as "State Education Agency".',
+          'A different name needs a new key: this one signs as "State Education Agency".',
         ),
       )
       .toBeInTheDocument();
     await expect.element(saveButton()).toBeDisabled();
+    expect(saved).toEqual([]);
+  });
+
+  test("turned on for an exchange whose one key here is for another name, says so and makes none", async () => {
+    const other = await createSigningIdentity("State Education Agency");
+    other.file.discard();
+    const { saved } = renderSaving(record());
+
+    await clickSettled(cardHeader());
+    await clickSettled(signCheckbox());
+
+    await expect
+      .element(
+        page.getByText(
+          'A different name needs a new key: this one signs as "State Education Agency".',
+        ),
+      )
+      .toBeInTheDocument();
+    await expect.element(saveButton()).toBeDisabled();
+    expect(await listSigningIdentities()).toHaveLength(1);
     expect(saved).toEqual([]);
   });
 
@@ -330,7 +344,7 @@ describe("a saved exchange's receipt setting", () => {
     renderSaving(record(missing));
 
     await expect
-      .element(page.getByText("The signing identity is missing"))
+      .element(page.getByText("The signing key is missing"))
       .toBeInTheDocument();
     await expect
       .element(page.getByText(new RegExp(`fingerprint is ${missing}`)))
@@ -344,12 +358,11 @@ describe("a saved exchange's receipt setting", () => {
     await deleteSigningIdentity(made.identity.fingerprint);
     renderSaving(record(made.identity.fingerprint));
 
-    const missingAlert = () =>
-      page.getByText("The signing identity is missing");
+    const missingAlert = () => page.getByText("The signing key is missing");
     await expect.element(missingAlert()).toBeInTheDocument();
     await clickSettled(cardHeader());
     const loadButton = page.getByRole("button", {
-      name: "Load an identity from a file",
+      name: "Load a signing key from a file",
     });
     await expect.element(loadButton).toBeInTheDocument();
     // The page holds other file inputs, so take the one beside this button.
@@ -364,7 +377,7 @@ describe("a saved exchange's receipt setting", () => {
     await expect
       .element(
         page.getByRole("button", {
-          name: `Make a new identity for "${PARTY}"`,
+          name: `Make a new signing key for "${PARTY}"`,
         }),
       )
       .toBeEnabled();

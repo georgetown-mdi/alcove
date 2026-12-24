@@ -253,7 +253,7 @@ describe("betweenVisitNotice: the failures that need the operator", () => {
     "the %s's scheduled run that met the certificate its partner replaced asks for the current one",
     (side) => {
       expect(refusedCertificate(PINNED, "2026-06-30", side)?.body).toBe(
-        "Riverbend quarterly: Your partner signed with the identity they " +
+        "Riverbend quarterly: Your partner signed with the key they " +
           "replaced on 2026-06-30. Ask them to sign with their current one. " +
           "Later runs stop the same way until this is settled.",
       );
@@ -276,8 +276,8 @@ describe("betweenVisitNotice: the failures that need the operator", () => {
   test.each([
     [
       "signing-identity-missing",
-      "This browser does not hold its signing identity. Open this app and " +
-        "load it from its file under 'Signing identities'. Later runs stop " +
+      "This browser does not hold its signing key. Open this app and " +
+        "load it from its file under 'Signing keys'. Later runs stop " +
         "the same way until this is fixed.",
     ],
     [

@@ -86,7 +86,7 @@ const formatVersion = (number: number): string =>
 
 const REPLACE_STEP =
   "Under Receipts and record keeping, choose another file, or replace this " +
-  "one as 'About your signing identity' shows. Then try again.";
+  "one as 'About your signing key' shows. Then try again.";
 
 /** Each way no identity loads from a file: how to make one, why it did not
  * load, and the operator's next step. */
@@ -154,7 +154,7 @@ describe("an identity file no identity loads from", () => {
       });
       expect(result).toEqual({
         kind: "refused",
-        reason: `the signing identity file at ${given} ${reason}. Nothing was written. ${step}`,
+        reason: `the signing key file at ${given} ${reason}. Nothing was written. ${step}`,
       });
       expect(JSON.stringify(result)).not.toMatch(NO_COMMAND);
       expect(fs.readFileSync(configPath, "utf8")).toBe(before);
@@ -171,7 +171,7 @@ describe("an identity file no identity loads from", () => {
       await editOwnSettings(configPath, { settings: {}, identityFile: given }),
     ).toEqual({
       kind: "refused",
-      reason: `the signing identity file at ${given} holds a key Alcove cannot sign with on this computer. Nothing was written. ${REPLACE_STEP}`,
+      reason: `the signing key file at ${given} holds a key Alcove cannot sign with on this computer. Nothing was written. ${REPLACE_STEP}`,
     });
   });
 
@@ -209,7 +209,7 @@ test("an identity bound to another name is warned about with steps on the page",
     kind: "set",
     warnings: expect.arrayContaining([
       expect.stringMatching(
-        /bound to "Another Agency".*Set 'Your name or agency' to the name the identity is bound to, or replace the identity as 'About your signing identity' shows\./,
+        /bound to "Another Agency".*Set 'Your name or agency' to the name the key is bound to, or replace the key as 'About your signing key' shows\./,
       ),
     ]),
   });

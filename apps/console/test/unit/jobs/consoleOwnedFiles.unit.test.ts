@@ -279,7 +279,7 @@ describe("validateAuthoredSftpServer refuses the console's own files as credenti
           secretsDir,
         ),
       );
-      expect(error.message).toContain("your signing identity");
+      expect(error.message).toContain("your signing key");
       expect(error.message).toContain(
         `Choose the file that holds your SFTP ${label} instead.`,
       );
@@ -301,7 +301,7 @@ describe("validateAuthoredSftpServer refuses the console's own files as credenti
         secretsDir,
       ),
     );
-    expect(error.message).toContain("your signing identity");
+    expect(error.message).toContain("your signing key");
   });
 
   test("a typed @path through a link outside the mounts to the signing identity is refused", () => {
@@ -315,7 +315,7 @@ describe("validateAuthoredSftpServer refuses the console's own files as credenti
         [],
       ),
     );
-    expect(error.message).toContain("your signing identity");
+    expect(error.message).toContain("your signing key");
   });
 
   test("a passphrase @path to the exchange's key file is refused", () => {
@@ -352,7 +352,7 @@ describe("validateAuthoredSftpServer refuses the console's own files as credenti
           secretsDir,
         ),
       );
-      expect(error.message).toContain("your signing identity");
+      expect(error.message).toContain("your signing key");
       expect(error.message).not.toContain(dir);
     },
   );
@@ -437,7 +437,7 @@ describe("validateAuthoredSftpServer refuses a file holding a signing identity b
             secretsDir,
           ),
         );
-        expect(error.message).toContain("your signing identity");
+        expect(error.message).toContain("your signing key");
         expect(error.message).not.toContain(dir);
         expect(error.message).not.toContain("Agency A");
       }
@@ -457,7 +457,7 @@ describe("validateAuthoredSftpServer refuses a file holding a signing identity b
         [],
       ),
     );
-    expect(error.message).toContain("your signing identity");
+    expect(error.message).toContain("your signing key");
   });
 
   test.each([

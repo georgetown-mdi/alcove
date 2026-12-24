@@ -725,13 +725,13 @@ describe("the signing identity file an export names", () => {
 
   test("a file name the export chose says where the file comes from, the fingerprint it must hold, and what neither means", () => {
     expect(noteForSigningRecord()).toBe(
-      "alcove.yaml signs receipts with the identity file " +
+      "alcove.yaml signs receipts with the signing key file " +
         "alcove-signing-identity-County-Health-Dept.json, which this browser " +
         "cannot write. Save it into the same folder under that name, where " +
-        "only you can read it. It must hold the identity whose fingerprint " +
+        "only you can read it. It must hold the key whose fingerprint " +
         `is ${OWN}, the one this browser signs with: it is the file this ` +
-        "browser offered when it made the identity, or the file you loaded " +
-        "the identity from. If you have neither, this exchange cannot sign " +
+        "browser offered when it made the key, or the file you loaded " +
+        "the key from. If you have neither, this exchange cannot sign " +
         "on the command line, so keep running it here.",
     );
   });
@@ -740,10 +740,10 @@ describe("the signing identity file an export names", () => {
     const note = noteForSigningRecord("/srv/alcove/county.identity.json");
 
     expect(note).toBe(
-      "alcove.yaml signs receipts with the identity file at " +
+      "alcove.yaml signs receipts with the signing key file at " +
         "/srv/alcove/county.identity.json, as the configuration you imported " +
         "named it. On the machine that runs the schedule, check that the " +
-        "file is there and holds the identity whose fingerprint is " +
+        "file is there and holds the key whose fingerprint is " +
         `${OWN}, the one this browser signs with: your partner refuses a ` +
         "run signed with any other.",
     );
@@ -757,7 +757,7 @@ describe("the signing identity file an export names", () => {
     });
 
     expect(note).toContain(
-      `the identity file at ${sanitizeForDisplay("/srv/alcove/county‮.json")}`,
+      `the signing key file at ${sanitizeForDisplay("/srv/alcove/county‮.json")}`,
     );
     expect(note).not.toContain("‮");
   });

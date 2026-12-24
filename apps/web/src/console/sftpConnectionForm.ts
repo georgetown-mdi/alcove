@@ -458,7 +458,7 @@ export const SFTP_CREDENTIAL_CONSOLE_FILE_TITLE =
  * sentence saying what the console did not do. */
 export const SFTP_CREDENTIAL_CONSOLE_FILE_FAULT =
   "The saved SFTP connection names a credential file that is one of the " +
-  "console's own - your signing identity, the exchange's key file, or its " +
+  "console's own - your signing key, the exchange's key file, or its " +
   "configuration - and none of them is a server credential.";
 
 /** The step that fixes that fault in place, without its leading verb. */

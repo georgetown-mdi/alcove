@@ -162,7 +162,7 @@ async function makeIdentity(name: string): Promise<void> {
     name,
   );
   await userEvent.click(
-    page.getByRole("button", { name: "Make a new identity" }),
+    page.getByRole("button", { name: "Make a new signing key" }),
   );
   await expect.element(page.getByText(`Made "${name}"`)).toBeInTheDocument();
 }
@@ -316,7 +316,7 @@ describe("the list", () => {
   test("makes an identity, offers its file once, shows its name and fingerprint, and deletes it", async () => {
     app.render(createElement(SigningIdentities));
     await expect
-      .element(page.getByText("This browser holds no signing identities."))
+      .element(page.getByText("This browser holds no signing keys."))
       .toBeInTheDocument();
 
     await makeIdentity("County Health Dept");
@@ -362,7 +362,7 @@ describe("the list", () => {
     await userEvent.click(page.getByRole("button", { name: "Done" }));
     expect(page.getByRole("button", { name: "Save again" }).query()).toBeNull();
     expect(document.activeElement).toBe(
-      page.getByRole("heading", { name: "Signing identities" }).element(),
+      page.getByRole("heading", { name: "Signing keys" }).element(),
     );
 
     await userEvent.click(page.getByRole("button", { name: "Delete" }));
@@ -370,7 +370,7 @@ describe("the list", () => {
       page.getByRole("dialog").getByRole("button", { name: "Delete" }),
     );
     await expect
-      .element(page.getByText("This browser holds no signing identities."))
+      .element(page.getByText("This browser holds no signing keys."))
       .toBeInTheDocument();
     expect(await rawStored(fingerprint)).toBeUndefined();
   });
@@ -453,7 +453,7 @@ describe("the list", () => {
     app.render(createElement(SigningIdentities));
     await expect
       .element(
-        page.getByRole("button", { name: "Load an identity from a file" }),
+        page.getByRole("button", { name: "Load a signing key from a file" }),
       )
       .toBeEnabled();
     await upload();
@@ -478,7 +478,7 @@ describe("the list", () => {
     await clickSettled(page.getByRole("button", { name: /^Signed receipt/ }));
     await expect
       .element(
-        page.getByRole("button", { name: "Load an identity from a file" }),
+        page.getByRole("button", { name: "Load a signing key from a file" }),
       )
       .toBeEnabled();
     await upload();
@@ -492,7 +492,7 @@ describe("the list", () => {
     app.render(createElement(SigningIdentities));
     await expect
       .element(
-        page.getByRole("button", { name: "Load an identity from a file" }),
+        page.getByRole("button", { name: "Load a signing key from a file" }),
       )
       .toBeEnabled();
     const input = fileInput;
@@ -516,8 +516,8 @@ describe("the list", () => {
           .getByRole("alert")
           .getByText(
             "This file's private key is damaged or does not match its " +
-              "certificate. Choose the identity file the key was made with, " +
-              "or make a new identity.",
+              "certificate. Choose the signing key file the key was made with, " +
+              "or make a new key.",
           ),
       )
       .toBeInTheDocument();
@@ -566,14 +566,14 @@ describe("the list", () => {
       .toBeInTheDocument();
 
     await userEvent.click(
-      page.getByRole("button", { name: "Make a new identity" }),
+      page.getByRole("button", { name: "Make a new signing key" }),
     );
     await expect.element(nameField).toHaveAttribute("aria-invalid", "true");
     await expect
-      .element(page.getByText("Enter a name for the identity."))
+      .element(page.getByText("Enter a name for the signing key."))
       .toBeInTheDocument();
     expect(document.activeElement).toBe(nameField.element());
-    expect(page.getByText("The identity was not added").query()).toBeNull();
+    expect(page.getByText("The signing key was not added").query()).toBeNull();
     await expect.element(saveControl).toBeInTheDocument();
 
     await userEvent.upload(
@@ -595,7 +595,7 @@ describe("the list", () => {
       .element(
         page
           .getByRole("alert")
-          .getByText("This file is not a signing identity file.", {
+          .getByText("This file is not a signing key file.", {
             exact: false,
           }),
       )
@@ -607,7 +607,7 @@ describe("the list", () => {
 
     await makeIdentity("Lakeside Clinic");
     expect(page.getByText('Made "County Health Dept"').query()).toBeNull();
-    expect(page.getByText("The identity was not added").query()).toBeNull();
+    expect(page.getByText("The signing key was not added").query()).toBeNull();
     expect((await saveOffered()).fingerprint).toBe(
       await fingerprintNamed("Lakeside Clinic"),
     );
@@ -619,7 +619,7 @@ describe("the list", () => {
     expect(page.getByText('Made "Riverbend Hospital"').query()).toBeNull();
     expect(saveControl.query()).toBeNull();
     expect(document.activeElement).toBe(
-      page.getByRole("heading", { name: "Signing identities" }).element(),
+      page.getByRole("heading", { name: "Signing keys" }).element(),
     );
   });
 
@@ -627,12 +627,14 @@ describe("the list", () => {
     app.render(createElement(SigningIdentities));
     const nameField = page.getByRole("textbox", { name: "Name or agency" });
     await userEvent.click(
-      page.getByRole("button", { name: "Make a new identity" }),
+      page.getByRole("button", { name: "Make a new signing key" }),
     );
     await expect.element(nameField).toHaveAttribute("aria-invalid", "true");
     await userEvent.fill(nameField, "County Health Dept");
     await expect.element(nameField).not.toHaveAttribute("aria-invalid", "true");
-    expect(page.getByText("Enter a name for the identity.").query()).toBeNull();
+    expect(
+      page.getByText("Enter a name for the signing key.").query(),
+    ).toBeNull();
   });
 
   test("copying a fingerprint is announced", async () => {
@@ -645,9 +647,7 @@ describe("the list", () => {
       await userEvent.click(await copyControlOf("County Health Dept"));
       await expect
         .element(
-          page
-            .getByRole("list", { name: "Signing identities" })
-            .getByRole("status"),
+          page.getByRole("list", { name: "Signing keys" }).getByRole("status"),
         )
         .toHaveTextContent("Copied");
     } finally {
@@ -667,9 +667,7 @@ describe("the list", () => {
       await flushPendingUpdates();
       await expect
         .element(
-          page
-            .getByRole("list", { name: "Signing identities" })
-            .getByRole("status"),
+          page.getByRole("list", { name: "Signing keys" }).getByRole("status"),
         )
         .toBeEmptyDOMElement();
     } finally {
@@ -697,7 +695,7 @@ describe("the list", () => {
       .element(
         page
           .getByRole("dialog")
-          .getByText("Delete this identity? It cannot be undone here."),
+          .getByText("Delete this key? It cannot be undone here."),
       )
       .toBeInTheDocument();
     await userEvent.click(
@@ -803,12 +801,12 @@ describe("the list", () => {
     await expect
       .element(
         page.getByText(
-          `Replaced by the upgraded identity whose fingerprint starts with ${fingerprintStart(successor.fingerprint)}`,
+          `Replaced by the upgraded key whose fingerprint starts with ${fingerprintStart(successor.fingerprint)}`,
         ),
       )
       .toBeInTheDocument();
     expect(
-      page.getByText("Replaced by the upgraded identity").elements(),
+      page.getByText("Replaced by the upgraded key").elements(),
     ).toHaveLength(1);
 
     for (const identity of [old, successor]) {
@@ -856,7 +854,7 @@ describe("the list", () => {
     await expect
       .element(
         dialog.getByText(
-          `The upgraded identity whose fingerprint starts with ${fingerprintStart(successor.fingerprint)} stays in this browser. An exchange that still signs with this identity, saved or from an invitation you already sent, cannot sign once it is deleted. If you saved its file, you can load it again.`,
+          `The upgraded key whose fingerprint starts with ${fingerprintStart(successor.fingerprint)} stays in this browser. An exchange that still signs with this key, saved or from an invitation you already sent, cannot sign once it is deleted. If you saved its file, you can load it again.`,
           { exact: true },
         ),
       )
@@ -885,9 +883,7 @@ describe("the list", () => {
     );
     app.render(createElement(SigningIdentities));
     await expect
-      .element(
-        page.getByText("Replaced by the upgraded identity", { exact: false }),
-      )
+      .element(page.getByText("Replaced by the upgraded key", { exact: false }))
       .toBeInTheDocument();
 
     await userEvent.click(
@@ -903,9 +899,7 @@ describe("the list", () => {
       .element(page.getByRole("button", { name: "Upgrade County Health Dept" }))
       .toBeInTheDocument();
     expect(
-      page
-        .getByText("Replaced by the upgraded identity", { exact: false })
-        .query(),
+      page.getByText("Replaced by the upgraded key", { exact: false }).query(),
     ).toBeNull();
   });
 
@@ -966,14 +960,14 @@ describe("the list", () => {
     await expect
       .element(
         page.getByRole("button", {
-          name: `Use identity ${oldStart} (replaced)`,
+          name: `Use key ${oldStart} (replaced)`,
         }),
       )
       .toBeInTheDocument();
     await expect
       .element(
         page.getByRole("button", {
-          name: `Use identity ${successorStart}`,
+          name: `Use key ${successorStart}`,
           exact: true,
         }),
       )
@@ -992,7 +986,7 @@ describe("the list", () => {
     await expect
       .element(
         page.getByRole("button", {
-          name: `Use identity ${oldStart}`,
+          name: `Use key ${oldStart}`,
           exact: true,
         }),
       )
@@ -1022,11 +1016,11 @@ describe("the list", () => {
       .element(dialog.getByRole("button", { name: "Cancel" }))
       .toBeDisabled();
     await expect
-      .element(page.getByRole("button", { name: "Make a new identity" }))
+      .element(page.getByRole("button", { name: "Make a new signing key" }))
       .toBeDisabled();
     await expect
       .element(
-        page.getByRole("button", { name: "Load an identity from a file" }),
+        page.getByRole("button", { name: "Load a signing key from a file" }),
       )
       .toBeDisabled();
     await userEvent.keyboard("{Escape}");
@@ -1040,11 +1034,11 @@ describe("the list", () => {
       .element(dialog.getByRole("button", { name: "Cancel" }))
       .toBeEnabled();
     await expect
-      .element(page.getByRole("button", { name: "Make a new identity" }))
+      .element(page.getByRole("button", { name: "Make a new signing key" }))
       .toBeEnabled();
     await expect
       .element(
-        page.getByRole("button", { name: "Load an identity from a file" }),
+        page.getByRole("button", { name: "Load a signing key from a file" }),
       )
       .toBeEnabled();
   });

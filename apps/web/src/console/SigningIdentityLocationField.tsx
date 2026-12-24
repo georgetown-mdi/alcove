@@ -105,14 +105,14 @@ export function SigningIdentityLocationField({
               unconfiguredNotice={
                 <>
                   This console has no separate secrets folder to browse, so your
-                  signing identity stays in your folder. To keep it somewhere
-                  else, mount a separate folder as JOB_SECRETS_DIR, create your
-                  identity file there with the command below for your system,
+                  signing key stays in your folder. To keep it somewhere else,
+                  mount a separate folder as JOB_SECRETS_DIR, create your
+                  signing key file there with the command below for your system,
                   with NAME your name and FILE the file&apos;s name, and start
                   the console again.
                   <WorkingFolderCommandLines
                     command={PICKED_IDENTITY_CREATE_COMMAND}
-                    ariaLabel="command creating your signing identity"
+                    ariaLabel="command creating your signing key"
                   />
                 </>
               }

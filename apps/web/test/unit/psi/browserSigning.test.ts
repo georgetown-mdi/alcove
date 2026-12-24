@@ -51,7 +51,7 @@ describe("browserSigningProblem", () => {
     const problem = browserSigningProblem(choice, "County Health Department");
     expect(problem).toBe(signingNameProblem("County Health Dept"));
     expect(problem).toBe(
-      'A different name needs a new identity: this one signs as "County Health Dept".',
+      'A different name needs a new key: this one signs as "County Health Dept".',
     );
   });
 

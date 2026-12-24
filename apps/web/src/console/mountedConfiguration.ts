@@ -603,14 +603,14 @@ export type InPlaceSigningIdentityShown =
 /** What the receipts card says where the file run in place names no identity
  * file. */
 export const IN_PLACE_IDENTITY_WRITTEN_NOTICE =
-  "Your alcove.yaml names no signing identity file. Starting the run writes " +
-  "the identity in use here into it as signing.identity_file.";
+  "Your alcove.yaml names no signing key file. Starting the run writes " +
+  "the key in use here into it as signing.identity_file.";
 
 /** What the receipts card says beside the identity file the file run in place
  * names, where that is not the identity the card holds. */
 export const IN_PLACE_IDENTITY_FILE_NOTICE =
   "Your alcove.yaml signs with this file, and the console signs only with " +
-  "its own signing identity, so this run does not start.";
+  "its own signing key, so this run does not start.";
 
 /** {@link InPlaceSigningIdentityShown} for the open configuration and the
  * receipts card's mode and identity location. */
@@ -656,18 +656,18 @@ export function inPlaceSigningIdentityWithheldReason(
   const shown = inPlaceSigningIdentityShown(state, receipts);
   if (shown?.kind !== "file") return undefined;
   return [
-    "This configuration signs with a signing identity file of its own, and " +
-      "the console signs only with its own signing identity.",
+    "This configuration signs with a signing key file of its own, and " +
+      "the console signs only with its own signing key.",
     ...(shown.consoleLocation
       ? [
-          "Choose the file it names under Where your signing identity is " +
-            "kept to sign with that identity here.",
+          "Choose the file it names under Where your signing key is " +
+            "kept to sign with that key here.",
           "Or turn the signed receipt off to run this exchange unsigned.",
         ]
       : ["Turn the signed receipt off to run this exchange unsigned."]),
     "Starting the run saves that change to alcove.yaml.",
     "Or run the file with Alcove on the command line, which signs with the " +
-      "identity it names.",
+      "key it names.",
   ].join(" ");
 }
 
@@ -1019,7 +1019,7 @@ export function consoleOwnedCredentialNotice(
   if (fields.length === 0) return undefined;
   return (
     `In ${nameList(fields)}, this configuration names a file the console ` +
-    "wrote, such as your signing identity or the exchange's key file. The " +
+    "wrote, such as your signing key or the exchange's key file. The " +
     "run sends that file's contents to the SFTP server as your credential. " +
     OPENED_SFTP_CREDENTIAL_CONSOLE_FILE_STEP
   );

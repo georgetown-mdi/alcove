@@ -148,15 +148,15 @@ const REFUSED_MESSAGE =
   "The signing certificate your partner presented is damaged, for another " +
   `name, or not the one this exchange holds for them. ${STOPPED_BEFORE_DATA} ` +
   "Ask your partner to check how they sign. If they now sign with another " +
-  "identity, the next run that meets it shows both fingerprints and offers " +
+  "key, the next run that meets it shows both fingerprints and offers " +
   "to trust theirs.";
 
 const DIVERGENT_MESSAGE =
   `${DIVERGENT} ${STOPPED_BEFORE_DATA} Ask your partner for their ` +
   "fingerprint and check it against the presented one on this exchange's " +
-  "page. If they changed signing identity and the presented fingerprint is " +
+  "page. If they changed signing keys and the presented fingerprint is " +
   "theirs, choose 'Trust presented fingerprint' there. If they did not " +
-  "change it, ask them to sign with the identity whose fingerprint is on " +
+  "change it, ask them to sign with the key whose fingerprint is on " +
   "file. Then run this exchange again. Where your partner finds their " +
   "fingerprint: the web app shows it under 'Signed receipt', and the " +
   "command line prints it with 'alcove identity fingerprint', or 'alcove " +
@@ -167,10 +167,10 @@ const REPLACED_ON = "2026-06-30";
 const REPLACED_MESSAGE =
   `${DIVERGENT} ${STOPPED_BEFORE_DATA} The presented fingerprint is your ` +
   "partner's replaced one, which this exchange records as replaced on " +
-  `${REPLACED_ON}. Ask them to sign with their current signing identity, ` +
+  `${REPLACED_ON}. Ask them to sign with their current signing key, ` +
   "whose fingerprint is on file, then run this exchange again. The replaced " +
-  "identity's signatures are only as strong as P-256. If they tell you they " +
-  "went back to the replaced identity on purpose, choose 'Trust presented " +
+  "key's signatures are only as strong as P-256. If they tell you they " +
+  "went back to the replaced key on purpose, choose 'Trust presented " +
   "fingerprint' on this exchange's page.";
 
 /** {@link signingRecord} whose replaced fingerprint is `replaced`, as a
@@ -446,17 +446,17 @@ describe("this browser's refusal of the partner's certificate on a recurring run
  * re-invite keeps their pin, so the step is their trust at the next run. */
 const ACCEPTOR_ANOTHER_IDENTITY_STEP =
   "run this exchange with your partner. Their run stops and shows them the " +
-  "fingerprint of the identity this exchange signs with now: ask them to " +
+  "fingerprint of the key this exchange signs with now: ask them to " +
   "check it with you and trust it, then run the exchange again. Copy yours " +
-  "with 'Copy fingerprint' under 'Signing identities' on the home page.";
+  "with 'Copy fingerprint' under 'Signing keys' on the home page.";
 
 const PINNED_OTHER_MESSAGE =
   "Your partner stopped the exchange because they have a different signing " +
   "fingerprint on file for you. Later runs stop the same way until this is " +
   "settled. Their run stopped too. Ask your partner to check with you that the " +
   "fingerprint this exchange signs with ('Copy fingerprint' under 'Signing " +
-  "identities' on the home page) is yours and to trust it on their side, " +
-  "then run this exchange again. If this browser still holds the identity " +
+  "keys' on the home page) is yours and to trust it on their side, " +
+  "then run this exchange again. If this browser still holds the key " +
   "they have on file for you, choose it under 'Signed receipt' on this " +
   "exchange's page instead.";
 
@@ -590,8 +590,8 @@ describe("a signing identity this browser does not hold", () => {
     "The run stopped before connecting, and nothing left this device. Later " +
     "runs stop the same way until this is fixed.";
   const LOAD_IDENTITY =
-    "Load the identity this exchange signs with from its file, with 'Load an " +
-    "identity from a file' under 'Signing identities' on the home page, then " +
+    "Load the key this exchange signs with from its file, with 'Load a " +
+    "signing key from a file' under 'Signing keys' on the home page, then " +
     "run this exchange again.";
   const error = new ManagedSigningIdentityMissingError(OWN);
   const missing: ManagedExchangeLastRun = {
@@ -618,10 +618,10 @@ describe("a signing identity this browser does not hold", () => {
       );
       expect(failure.kind).toBe("signing-identity-missing");
       expect(failure.message).toBe(
-        "This exchange signs its receipts with the signing identity whose " +
+        "This exchange signs its receipts with the signing key whose " +
           `fingerprint is ${OWN}, and this browser cannot sign with it. ` +
           `${STOPPED_BEFORE_CONNECTING} ${LOAD_IDENTITY} Without the file, ` +
-          "choose another identity under 'Signed receipt' on this " +
+          "choose another key under 'Signed receipt' on this " +
           `exchange's page, then ${step}`,
       );
       expect(failure.recovery).toBe("none");
@@ -637,14 +637,14 @@ describe("a signing identity this browser does not hold", () => {
     );
     const failure = managedRunFailureFromRecord(stored, undefined, NOW);
     expect(failure?.message).toBe(
-      "This browser did not hold the signing identity this exchange used for " +
+      "This browser did not hold the signing key this exchange used for " +
         `that run. ${STOPPED_BEFORE_CONNECTING} ${LOAD_IDENTITY} If this ` +
         "browser holds it by now, run the exchange again. Without the file, " +
-        "choose another identity under 'Signed receipt' on this exchange's " +
+        "choose another key under 'Signed receipt' on this exchange's " +
         "page, then re-invite your partner.",
     );
     expect(savedExchangeRow(stored, undefined, NOW).status).toMatch(
-      /^Last run stopped: this browser could not sign with the exchange's signing identity \(.*\); load its file under Signing identities$/,
+      /^Last run stopped: this browser could not sign with the exchange's signing key \(.*\); load its file under Signing keys$/,
     );
     expect(lastRunMayHaveSentPayload({ lastRun: missing })).toBe(false);
   });
@@ -666,7 +666,7 @@ describe("a signing identity this browser does not hold", () => {
       expect(copy).not.toContain(fingerprint);
       expect(copy).not.toMatch(/does not hold|cannot sign|signs its receipts/);
       expect(failure?.message).toContain(
-        "This browser did not hold the signing identity this exchange " +
+        "This browser did not hold the signing key this exchange " +
           "used for that run.",
       );
       expect(

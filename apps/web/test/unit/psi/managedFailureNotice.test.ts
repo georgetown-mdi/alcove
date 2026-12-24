@@ -153,7 +153,7 @@ const TIERS: Record<
   "signing-identity-missing": [
     RUN_AGAIN,
     ["failed"],
-    "This browser did not hold the signing identity this exchange used " +
+    "This browser did not hold the signing key this exchange used " +
       "for that run. This exchange signs nothing now, so open this app " +
       "and run it again.",
   ],

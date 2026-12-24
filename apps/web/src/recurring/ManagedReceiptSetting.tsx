@@ -117,7 +117,7 @@ export function ManagedReceiptSetting({
         stored !== undefined &&
         choice.kind === "on" &&
         choice.identity === undefined && (
-          <Alert color="warn" title="The signing identity is missing" mb="sm">
+          <Alert color="warn" title="The signing key is missing" mb="sm">
             {signingIdentityNotHeldNote(stored)}
           </Alert>
         )}

@@ -83,14 +83,12 @@ export function receiptSettingPartnerNote(
     case "turn-on":
       return partnerPinned
         ? "Your partner has to sign receipts for this exchange too: each run " +
-            "stops if they do not. Runs check your partner's certificate " +
-            "against the one recorded earlier and refuse any other. If your " +
-            "partner has changed browsers or signing identity since, the " +
+            "stops if they do not. Runs check your partner's signing key against the one recorded earlier and refuse any other. If your " +
+            "partner has changed browsers or signing keys since, the " +
             "next run stops and shows both fingerprints: check the new one " +
             "with your partner, then trust it there."
         : "Your partner has to sign receipts for this exchange too: each run " +
-            "stops if they do not. The first run accepts the certificate " +
-            "your partner signs with, and later runs refuse any other.";
+            "stops if they do not. The first run accepts the key your partner signs with, and later runs refuse any other.";
     case "turn-off":
       return (
         "Each run stops until your partner turns off receipts for this " +
@@ -98,13 +96,13 @@ export function receiptSettingPartnerNote(
       );
     case "switch":
       return (
-        "Your partner's runs check the identity this exchange signed with " +
+        "Your partner's runs check the key this exchange signed with " +
         "before, and refuse another. After saving, " +
         (side === "inviter"
           ? "re-invite your partner so their runs take the new one."
           : "your partner's next run stops and shows them the new " +
             "fingerprint: ask them to check it with you and trust it. Copy " +
-            "yours with 'Copy fingerprint' under 'Signing identities' on " +
+            "yours with 'Copy fingerprint' under 'Signing keys' on " +
             "the home page.")
       );
   }
@@ -114,8 +112,8 @@ export function receiptSettingPartnerNote(
  * this browser, so no run can sign until it is loaded or another is chosen. */
 export function signingIdentityNotHeldNote(fingerprint: string): string {
   return (
-    "This exchange signs with the identity whose fingerprint is " +
+    "This exchange signs with the key whose fingerprint is " +
     `${fingerprint}, and it is not in this browser, so its runs stop before ` +
-    "connecting. Load that identity from its file, or choose another."
+    "connecting. Load that key from its file, or choose another."
   );
 }

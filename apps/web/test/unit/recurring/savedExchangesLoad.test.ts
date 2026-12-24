@@ -77,7 +77,7 @@ describe("loadSavedExchanges", () => {
       return result.rows[0]?.signingIdentityLine;
     };
     expect(await line(() => Promise.resolve(new Set()))).toContain(
-      "Its signing identity is not in this browser",
+      "Its signing key is not in this browser",
     );
     expect(await line(() => Promise.resolve(new Set([OWN])))).toBeUndefined();
     expect(

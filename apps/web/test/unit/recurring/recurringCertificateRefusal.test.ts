@@ -110,8 +110,8 @@ const ABSENT_MESSAGE =
 const DIVERGENT_REMEDY =
   "Their run stopped too. Ask your partner to check with you that the " +
   "fingerprint this exchange signs with ('Copy fingerprint' under 'Signing " +
-  "identities' on the home page) is yours and to trust it on their side, " +
-  "then run this exchange again. If this browser still holds the identity " +
+  "keys' on the home page) is yours and to trust it on their side, " +
+  "then run this exchange again. If this browser still holds the key " +
   "they have on file for you, choose it under 'Signed receipt' on this " +
   "exchange's page instead.";
 

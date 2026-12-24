@@ -221,7 +221,7 @@ const MALFORMED_CERTIFICATE_MESSAGE =
 // does needs it. The message names the export that replaces it, so the refusal
 // leaves the operator somewhere to go.
 const SIGNING_IDENTITY_MESSAGE =
-  "This is a signing identity file, which holds your private signing key. " +
+  "This is a signing key file, which holds your private signing key. " +
   "Nothing here needs it and this page never uses one: load your public " +
   "certificate instead, saved with Save certificate in the web app or " +
   `exported with ${partnerCommandsInline(EXPORT_CERTIFICATE_COMMANDS)}.`;
@@ -229,12 +229,12 @@ const SIGNING_IDENTITY_MESSAGE =
 /** The hint beneath the page's control for this side's own certificate. */
 export const OWN_CERTIFICATE_HINT =
   "The public certificate for your side of the exchange. If your side " +
-  "signed in the web app, choose Save certificate beside its identity under " +
-  "Signing identities on the recurring exchanges page of the browser that " +
+  "signed in the web app, choose Save certificate beside its key under " +
+  "Signing keys on the recurring exchanges page of the browser that " +
   "signed. Whoever ran your side with the command-line tool or the console " +
   "exports it and gives it to you. " +
   `${partnerCommandsSentence(EXPORT_CERTIFICATE_COMMANDS)} Not a signing ` +
-  "identity file: nothing here signs, so this page never imports or uses a " +
+  "key file: nothing here signs, so this page never imports or uses a " +
   "private key.";
 
 /**

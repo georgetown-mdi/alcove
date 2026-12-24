@@ -553,7 +553,7 @@ describe("consoleInvitationMintAlert", () => {
       message:
         "No invitation was created. The saved SFTP connection names a " +
         "credential file that is one of the console's own - your signing " +
-        "identity, the exchange's key file, or its configuration - and none " +
+        "key, the exchange's key file, or its configuration - and none " +
         "of them is a server credential. Choose Edit connection " +
         "on the SFTP connection, and choose the file that holds your SFTP " +
         "password or private key.",

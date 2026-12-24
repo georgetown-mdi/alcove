@@ -571,7 +571,7 @@ describe("the notices name the settings and say what happens to them", () => {
     const notice = consoleOwnedCredentialNotice(["connection.server.password"]);
     expect(notice).toBe(
       "In connection.server.password, this configuration names a file the " +
-        "console wrote, such as your signing identity or the exchange's key " +
+        "console wrote, such as your signing key or the exchange's key " +
         "file. The run sends that file's contents to the SFTP server as your " +
         "credential. In alcove.yaml, name the file that holds your own SFTP " +
         "credential instead.",
@@ -904,7 +904,7 @@ describe("the identity a signed run in place signs with", () => {
     });
     expect(inPlaceSigningIdentityWithheldReason(state, signed)).toBeUndefined();
     expect(IN_PLACE_IDENTITY_WRITTEN_NOTICE).toContain(
-      "writes the identity in use here into it as signing.identity_file",
+      "writes the key in use here into it as signing.identity_file",
     );
   });
 

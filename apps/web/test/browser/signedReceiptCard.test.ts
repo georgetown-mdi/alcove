@@ -34,6 +34,7 @@ import { EXCHANGE_FILES_DEFAULT } from "@console/exchangeFilesModel";
 import { RECEIPTS_DEFAULT } from "@psi/receiptsModel";
 import { RUN_DIAGNOSTICS_DEFAULT } from "@psi/runDiagnosticsModel";
 import { ReviewCreateSection } from "@exchange/ReviewCreateSection";
+import { SignedReceiptCard } from "@exchange/SignedReceiptCard";
 import { editorFromCsv } from "@psi/inviterEditor";
 
 import certVectorsRaw from "../../../../packages/testkit/vectors/signing-cert-vectors.json?raw";
@@ -44,6 +45,7 @@ import { clickSettled } from "./collapsePanels";
 
 import type * as SigningIdentityStore from "@psi/signingIdentityStore";
 import type { AcquiredCsv } from "@psi/inviterEditor";
+import type { BrowserSigningChoice } from "@psi/browserSigning";
 import type { RunOutputs } from "@psi/runOutputs";
 import type { SigningIdentity } from "@alcove/core/records/signingIdentity";
 
@@ -56,9 +58,19 @@ import type { SigningIdentity } from "@alcove/core/records/signingIdentity";
  * reducer holds the state, as on the invite screen.
  */
 
-/** While set, the card's listing of stored identities rejects, as a store
- * that cannot be read does. */
-const listing = vi.hoisted(() => ({ fails: false }));
+/** While `fails` is set, the card's listing of stored identities rejects, as
+ * a store that cannot be read does; while `gate` is, it waits. */
+const listing = vi.hoisted(() => ({
+  fails: false,
+  gate: undefined as Promise<void> | undefined,
+}));
+
+/** While set, making an identity waits for it. `started` counts the makes
+ * asked for. */
+const making = vi.hoisted(() => ({
+  gate: undefined as Promise<void> | undefined,
+  started: 0,
+}));
 
 /** While set, reading a loaded identity file waits for it, as a slow file
  * does. */
@@ -71,10 +83,17 @@ vi.mock("@psi/signingIdentityStore", async (importOriginal) => {
   const actual = await importOriginal<typeof SigningIdentityStore>();
   return {
     ...actual,
-    listSigningIdentities: () =>
-      listing.fails
-        ? Promise.reject(new Error("the identity store could not be opened"))
-        : actual.listSigningIdentities(),
+    listSigningIdentities: async () => {
+      await listing.gate;
+      if (listing.fails)
+        throw new Error("the identity store could not be opened");
+      return await actual.listSigningIdentities();
+    },
+    createSigningIdentity: async (name: string) => {
+      making.started += 1;
+      await making.gate;
+      return await actual.createSigningIdentity(name);
+    },
     loadSigningIdentityFile: async (text: string) => {
       await loading.gate;
       const loaded = await actual.loadSigningIdentityFile(text);
@@ -196,15 +215,27 @@ const createButton = () =>
   page.getByRole("button", { name: "Create invitation" });
 
 const makeButton = (name: string) =>
-  page.getByRole("button", { name: `Make a new identity for "${name}"` });
+  page.getByRole("button", { name: `Make a new signing key for "${name}"` });
 
 /** The card's header, which states the setting while the card is closed. */
 const cardHeader = () => page.getByRole("button", { name: /^Signed receipt/ });
 
+const signCheckbox = () =>
+  page.getByRole("checkbox", { name: "Sign a receipt" });
+
 /** Open the card and turn the signed receipt on. */
 async function turnSigningOn(): Promise<void> {
   await clickSettled(cardHeader());
-  await clickSettled(page.getByRole("checkbox", { name: "Sign a receipt" }));
+  await clickSettled(signCheckbox());
+}
+
+/** A promise a test settles, standing in for a slow store. */
+function createGate(): { promise: Promise<void>; open: () => void } {
+  let open = (): void => {};
+  const promise = new Promise<void>((resolve) => {
+    open = resolve;
+  });
+  return { promise, open };
 }
 
 async function clearIdentities(): Promise<void> {
@@ -218,10 +249,13 @@ const app = createAppMount();
 
 beforeEach(async () => {
   await clearIdentities();
+  making.started = 0;
 });
 
 afterEach(async () => {
   listing.fails = false;
+  listing.gate = undefined;
+  making.gate = undefined;
   loading.gate = undefined;
   loading.read = 0;
   await flushPendingUpdates();
@@ -230,7 +264,9 @@ afterEach(async () => {
 });
 
 describe("the signed-receipt setting on the invite's review step", () => {
-  test("a signed receipt with no identity holds the create, and a new identity made for the party name releases it", async () => {
+  test("turning it on with no identity here holds the create until one is made for the party name", async () => {
+    const gate = createGate();
+    making.gate = gate.promise;
     app.render(createElement(Harness));
     await expect.element(createButton()).toBeEnabled();
     await turnSigningOn();
@@ -238,13 +274,14 @@ describe("the signed-receipt setting on the invite's review step", () => {
     await expect.element(createButton()).toBeDisabled();
     expect(app.container.textContent).toContain(NO_SIGNING_IDENTITY_PROBLEM);
 
-    await clickSettled(makeButton("Dana Okafor"));
+    gate.open();
     await expect
       .element(page.getByText('Made "Dana Okafor"'))
       .toBeInTheDocument();
     await expect.element(createButton()).toBeEnabled();
-    const [made] = await listSigningIdentities();
+    const [made, ...others] = await listSigningIdentities();
     if (made.kind !== "usable") throw new Error("no identity was made");
+    expect(others).toEqual([]);
     await expect
       .element(page.getByLabelText("Your fingerprint", { exact: true }))
       .toHaveTextContent(made.identity.fingerprint);
@@ -288,11 +325,11 @@ describe("the signed-receipt setting on the invite's review step", () => {
     app.render(createElement(Harness));
     await turnSigningOn();
 
-    await userEvent.selectOptions(
-      page.getByRole("combobox", { name: "Sign as" }),
-      identity.fingerprint,
-    );
+    await expect
+      .element(page.getByRole("combobox", { name: "Sign as" }))
+      .toHaveValue(identity.fingerprint);
     await expect.element(makeButton("County Health Dept")).toBeInTheDocument();
+    expect(await listSigningIdentities()).toHaveLength(1);
     await expect.element(createButton()).toBeEnabled();
 
     await clickSettled(page.getByRole("button", { name: RENAME }));
@@ -300,7 +337,7 @@ describe("the signed-receipt setting on the invite's review step", () => {
       .element(
         page
           .getByText(
-            'A different name needs a new identity: this one signs as "County Health Dept".',
+            'A different name needs a new key: this one signs as "County Health Dept".',
           )
           .first(),
       )
@@ -341,7 +378,7 @@ describe("the signed-receipt setting on the invite's review step", () => {
       .not.toBeInTheDocument();
     await expect
       .element(
-        page.getByRole("button", { name: "Load an identity from a file" }),
+        page.getByRole("button", { name: "Load a signing key from a file" }),
       )
       .not.toBeInTheDocument();
     await expect
@@ -364,7 +401,6 @@ describe("the signed-receipt setting on the invite's review step", () => {
   test("a file load that finishes after an invitation is minted leaves the backup file offer and the chosen identity in place", async () => {
     app.render(createElement(Harness));
     await turnSigningOn();
-    await clickSettled(makeButton("Dana Okafor"));
     await expect
       .element(page.getByText('Made "Dana Okafor"'))
       .toBeInTheDocument();
@@ -405,9 +441,11 @@ describe("the signed-receipt setting on the invite's review step", () => {
     await expect
       .element(page.getByText(IDENTITY_LIST_FAILED_MESSAGE))
       .toBeInTheDocument();
+    await flushPendingUpdates();
+    expect(making.started).toBe(0);
     await expect
       .element(
-        page.getByRole("button", { name: "Load an identity from a file" }),
+        page.getByRole("button", { name: "Load a signing key from a file" }),
       )
       .toBeEnabled();
 
@@ -422,12 +460,104 @@ describe("the signed-receipt setting on the invite's review step", () => {
       .not.toBeInTheDocument();
   });
 
+  test("with several identities here, chooses none and makes none", async () => {
+    for (const name of ["County Health Dept", "Dana Okafor"])
+      (await createSigningIdentity(name)).file.discard();
+    making.started = 0;
+    const gate = createGate();
+    listing.gate = gate.promise;
+    app.render(createElement(Harness));
+    await turnSigningOn();
+    gate.open();
+
+    await expect
+      .element(page.getByRole("option", { name: /^County Health Dept/ }))
+      .toBeInTheDocument();
+    await expect.element(makeButton("Dana Okafor")).toBeEnabled();
+    await expect
+      .element(page.getByRole("combobox", { name: "Sign as" }))
+      .toHaveValue("");
+    expect(making.started).toBe(0);
+  });
+
+  test.for(["", "   "])(
+    "with no usable party name (%j), says so and makes none",
+    async (partyName) => {
+      function Card() {
+        const [choice, setChoice] = useState<BrowserSigningChoice>({
+          kind: "off",
+        });
+        return createElement(SignedReceiptCard, {
+          choice,
+          partyName,
+          onChoice: setChoice,
+        });
+      }
+      app.render(createElement(Card));
+      await turnSigningOn();
+
+      await expect
+        .element(
+          page
+            .getByRole("alert")
+            .getByText("Enter a name for the signing key."),
+        )
+        .toBeInTheDocument();
+      await expect.element(signCheckbox()).toBeChecked();
+      expect(await listSigningIdentities()).toEqual([]);
+    },
+  );
+
+  test("turned off while the identities are still being listed, makes none", async () => {
+    const gate = createGate();
+    listing.gate = gate.promise;
+    app.render(createElement(Harness));
+    await turnSigningOn();
+    await clickSettled(signCheckbox());
+    gate.open();
+    await vi.waitFor(async () =>
+      expect(await listSigningIdentities()).toEqual([]),
+    );
+    await flushPendingUpdates();
+
+    expect(making.started).toBe(0);
+    await expect.element(signCheckbox()).not.toBeChecked();
+  });
+
+  test("turned off while an identity is being made stays off, and turned on again uses that one", async () => {
+    const gate = createGate();
+    making.gate = gate.promise;
+    app.render(createElement(Harness));
+    await turnSigningOn();
+    await vi.waitFor(() => expect(making.started).toBe(1));
+    await clickSettled(signCheckbox());
+    await clickSettled(signCheckbox());
+    await clickSettled(signCheckbox());
+    gate.open();
+    await vi.waitFor(async () =>
+      expect(await listSigningIdentities()).toHaveLength(1),
+    );
+    await flushPendingUpdates();
+    await expect.element(signCheckbox()).not.toBeChecked();
+    await expect
+      .element(page.getByLabelText("Signer in the run"))
+      .toHaveTextContent("none");
+
+    await clickSettled(signCheckbox());
+    const [made] = await listSigningIdentities();
+    if (made.kind !== "usable") throw new Error("no identity was made");
+    await expect
+      .element(page.getByLabelText("Signer in the run"))
+      .toHaveTextContent(made.identity.fingerprint);
+    expect(making.started).toBe(1);
+  });
+
   test("an identity loaded from a file signs, under the name its certificate states", async () => {
     app.render(createElement(Harness));
     await turnSigningOn();
     await expect
       .element(
-        page.getByRole("button", { name: "Load an identity from a file" }),
+        page.getByRole("button", { name: "Load a signing key from a file" }),
       )
       .toBeEnabled();
 

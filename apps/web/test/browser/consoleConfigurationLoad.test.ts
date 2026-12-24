@@ -975,7 +975,7 @@ describe("the open configuration over the files it is derived across", () => {
       .getByRole("button", { name: "Create or show my fingerprint" })
       .click();
     await expect
-      .element(page.getByLabelText("Your certificate fingerprint"))
+      .element(page.getByLabelText("Your signing key fingerprint"))
       .toBeInTheDocument();
     await page
       .getByRole("button", { name: START_OPENED_EXCHANGE_LABEL })
@@ -994,7 +994,7 @@ describe("the open configuration over the files it is derived across", () => {
       .toBeDisabled();
     await expect
       .element(
-        page.getByText(/signs with a signing identity file of its own/).first(),
+        page.getByText(/signs with a signing key file of its own/).first(),
       )
       .toBeInTheDocument();
     await openDisclosure(/Receipts and record keeping/);
@@ -1005,7 +1005,7 @@ describe("the open configuration over the files it is derived across", () => {
       .getByRole("button", { name: "Create or show my fingerprint" })
       .click();
     await expect
-      .element(page.getByLabelText("Your certificate fingerprint"))
+      .element(page.getByLabelText("Your signing key fingerprint"))
       .toBeInTheDocument();
     await expect
       .element(page.getByRole("button", { name: START_OPENED_EXCHANGE_LABEL }))
@@ -1046,15 +1046,13 @@ describe("the open configuration over the files it is derived across", () => {
       .getByRole("button", { name: "Create or show my fingerprint" })
       .click();
     await expect
-      .element(page.getByLabelText("Your certificate fingerprint"))
+      .element(page.getByLabelText("Your signing key fingerprint"))
       .toBeInTheDocument();
     await page
       .getByRole("button", { name: START_OPENED_EXCHANGE_LABEL })
       .click();
     await expect
-      .element(
-        page.getByText("This configuration names its own signing identity"),
-      )
+      .element(page.getByText("This configuration names its own signing key"))
       .toBeInTheDocument();
     expect(configReads).toHaveLength(2);
     await page.getByRole("button", { name: START_OVER_LABEL }).click();

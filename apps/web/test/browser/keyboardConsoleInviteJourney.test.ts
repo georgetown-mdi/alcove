@@ -808,7 +808,7 @@ for (const scheme of ["light", "dark"] as const) {
       "Signed",
     );
     await expect
-      .element(page.getByText("About your signing identity"))
+      .element(page.getByText("About your signing key"))
       .toBeInTheDocument();
     await expectReceiptNotices();
     await expectStepClean(scheme, "a signed receipt's setup");
@@ -843,7 +843,7 @@ for (const scheme of ["light", "dark"] as const) {
       .element(
         page
           .getByRole("button", {
-            name: "Copy command creating your signing identity",
+            name: "Copy command creating your signing key",
             exact: true,
           })
           .first(),

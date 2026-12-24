@@ -85,7 +85,7 @@ export function pairSigningIdentitySentence(
   );
   return (
     `This browser signs this exchange's receipts as "${name}", with the ` +
-    `identity whose fingerprint is ${fingerprint}.`
+    `key whose fingerprint is ${fingerprint}.`
   );
 }
 

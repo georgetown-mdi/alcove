@@ -184,7 +184,7 @@ export function receiptsWithResolvedIdentity(
 /** The heading of the receipts card's control for where the signing identity
  * is kept, as labelled. */
 export const SIGNING_IDENTITY_LOCATION_HEADING =
-  "Where your signing identity is kept";
+  "Where your signing key is kept";
 
 /**
  * The signing identity's location as the console names it to the operator: the
@@ -276,8 +276,8 @@ export function partnerFingerprintStatement(
   if (draft.mode !== "certificate") return undefined;
   if (partner === undefined)
     return (
-      "None yet. The first exchange accepts the signing certificate your " +
-      "partner presents and shows you its fingerprint."
+      "None yet. The first exchange accepts the signing key your " +
+      "partner signs with and shows you its fingerprint."
     );
   const where =
     partner.source === "invitation"
@@ -285,7 +285,7 @@ export function partnerFingerprintStatement(
       : "From alcove.yaml (signing.partner_fingerprint)";
   return (
     `${where}: ${sanitizeForDisplay(partner.fingerprint)}. The exchange ` +
-    "accepts only this signing certificate from your partner."
+    "accepts only this signing key from your partner."
   );
 }
 
@@ -379,7 +379,7 @@ const NEW_IDENTITY_ARGS = ["--identity", IDENTITY_NAME_PLACEHOLDER];
  * commands has no room.
  */
 const REKEY_COMMAND_POINTER =
-  "with the command under 'About your signing identity' in Receipts and " +
+  "with the command under 'About your signing key' in Receipts and " +
   "record keeping, NAME being that name";
 
 /** What a new identity costs: each partner who pinned the old one trusts the
@@ -397,7 +397,7 @@ const PARTNERS_REFUSE_UNTIL_REPINNED =
  */
 const DIVERGENCE_RECONCILE_GUIDANCE =
   "Make the two match: set 'Your name or agency' for this exchange to the " +
-  "name the identity is bound to, or create a new signing identity under " +
+  "name the key is bound to, or create a new signing key under " +
   `the name these terms state at the command line, ${REKEY_COMMAND_POINTER}. ` +
   `That gives you a new fingerprint, and ${PARTNERS_REFUSE_UNTIL_REPINNED}.`;
 
@@ -408,7 +408,7 @@ const DIVERGENCE_RECONCILE_GUIDANCE =
  */
 function rekeyGuidance(boundTo: string): string {
   return (
-    `Create a new signing identity ${boundTo} at the command line, ` +
+    `Create a new signing key ${boundTo} at the command line, ` +
     `${REKEY_COMMAND_POINTER}. Then send every partner who pinned the old ` +
     "fingerprint the new one before their verification works again."
   );
@@ -456,7 +456,7 @@ function reasonNameFieldCannotStateIdentity(bound: string): string | undefined {
  * refusal applies to them ({@link signingIdentityDivergence}).
  */
 export const SIGNING_IDENTITY_DIVERGENCE_POINTER =
-  "This signing identity is bound to a different name than the one this " +
+  "This signing key is bound to a different name than the one this " +
   "exchange names you by, so the run is refused: both names and the two ways " +
   "to fix it are stated with the control that starts this exchange.";
 
@@ -512,7 +512,7 @@ export function signingIdentityDivergence(
   const unstatable = reasonTermsCannotStateIdentity(bound);
   if (unstatable !== undefined)
     return (
-      "Your signing identity is bound to a name the agreed terms cannot " +
+      "Your signing key is bound to a name the agreed terms cannot " +
       `state - ${unstatable} - so it differs from the "${termsName}" this ` +
       "exchange names you by, and no change to 'Your name or agency' can bring the two " +
       `into agreement. ${DIVERGENCE_CONSEQUENCE} ` +
@@ -521,13 +521,13 @@ export function signingIdentityDivergence(
   const fieldCannotState = reasonNameFieldCannotStateIdentity(bound);
   if (fieldCannotState !== undefined)
     return (
-      "Your signing identity is bound to a name 'Your name or agency' cannot be set " +
+      "Your signing key is bound to a name 'Your name or agency' cannot be set " +
       `to - ${fieldCannotState} - so it differs from the "${termsName}" ` +
       `this exchange names you by. ${DIVERGENCE_CONSEQUENCE} ` +
       rekeyGuidance(DIVERGENCE_REKEY_UNDER_TERMS_NAME)
     );
   return (
-    `Your signing identity is bound to "${redactAndDisplayPartyIdentity(
+    `Your signing key is bound to "${redactAndDisplayPartyIdentity(
       bound,
     )}", and this exchange names you "${termsName}". ` +
     `${DIVERGENCE_CONSEQUENCE} ${DIVERGENCE_RECONCILE_GUIDANCE}`
@@ -541,9 +541,9 @@ export function signingIdentityDivergence(
  * hard precondition on the card; everything else here only warns.
  */
 export const IDENTITY_LABEL_REQUIRED_REASON =
-  "Your signing identity is bound to who you are, and this exchange states no " +
-  "name yet. Fill in 'Your name or agency' for this exchange first: it is written into " +
-  "the certificate your partner checks, and a later change does not rebind the " +
+  "Your signing key is bound to who you are, and this exchange states no " +
+  "name yet. Fill in 'Your name or agency' for this exchange first: your " +
+  "partner checks the key against it, and a later change does not rebind the " +
   "key.";
 
 /**
@@ -572,7 +572,7 @@ export function fingerprintRequestProblem(
  */
 export const UNNAMED_PARTY_PROBLEM =
   "Fill in 'Your name or agency' for this exchange before signing receipts. A receipt " +
-  "names both parties, and the certificate you present is trusted by the name " +
+  "names both parties, and your partner trusts your signing key by the name " +
   "you used in the agreed terms - with none there, your partner has nothing " +
   "to check it against, and the exchange refuses to start. Name this party in " +
   "the terms above, or choose 'No receipt' to run unsigned, which asks for no " +
@@ -581,7 +581,7 @@ export const UNNAMED_PARTY_PROBLEM =
 /** The problem certificate mode reports before this party's identity exists. */
 export const IDENTITY_MISSING_PROBLEM =
   "Create or show your own fingerprint above before signing receipts. The " +
-  "exchange refuses to start without a signing identity to sign with.";
+  "exchange refuses to start without a signing key to sign with.";
 
 /** The problem an over-long retention note reports, stated in the ceiling core
  * puts on the record field the note is written into. */
@@ -658,7 +658,7 @@ export const IDENTITY_AT_REST_NOTICE =
   "exchange's other files, because it has to outlive the run and be a file you " +
   "still have afterwards. Treat that folder like the results themselves: keep " +
   "it readable only by you, and do not put it on shared storage. To keep it " +
-  "somewhere else, change where your signing identity is kept above and pick " +
+  "somewhere else, change where your signing key is kept above and pick " +
   "a file in your secrets folder.";
 
 /**
@@ -743,13 +743,12 @@ export const IDENTITY_SHARED_MOUNT_LIMIT_ADVISORY =
   "Before a shared-folder exchange runs, Alcove checks whether the folder " +
   "your partner writes into holds your signing key, and refuses the run if it " +
   "does: your long-lived private key there lets whoever reads it sign receipts " +
-  "in your name - for every exchange, with every partner. That check compares " +
-  "folder locations and identity, so one folder mounted twice under two names " +
+  "in your name - for every exchange, with every partner. That check compares folder locations and identity, so one folder mounted twice under two names " +
   "passes it. Keep the shared folder " +
   `(${CONSOLE_MOUNT_POINTS.sharedFolder}) separate from the ` +
   "folder holding your key, input, and results, and check that the two are not " +
   "one folder under two names. You can also move the key out of the way here: " +
-  "change where your signing identity is kept above and pick a file in your " +
+  "change where your signing key is kept above and pick a file in your " +
   "secrets folder, outside every folder your partner syncs.";
 
 /**
@@ -768,7 +767,7 @@ export const IDENTITY_SHARED_MOUNT_LIMIT_ADVISORY =
  */
 export const IDENTITY_SHARED_MOUNT_REFUSAL_ADVISORY =
   "This console shares the folder your signing key is written into with your " +
-  "partner. While a file sits at your signing identity's path there it refuses " +
+  "partner. While a file sits at your signing key's path there it refuses " +
   "a shared-folder exchange. It checks that one path and nothing else, so a " +
   "copy of your key under another name, and this folder mounted a second time " +
   "under another path, are not seen - and whoever reads your signing key can " +
@@ -776,7 +775,7 @@ export const IDENTITY_SHARED_MOUNT_REFUSAL_ADVISORY =
   "the shared folder a mount of its own at " +
   `${CONSOLE_MOUNT_POINTS.sharedFolder}, separate from ` +
   "the folder holding your key, input, and results, or change where your " +
-  "signing identity is kept above and pick a file in your secrets folder, " +
+  "signing key is kept above and pick a file in your secrets folder, " +
   "outside every folder your partner syncs.";
 
 /**
@@ -792,7 +791,7 @@ export function identityRegenerationNotice(
 ): IdentityCommandNotice {
   return {
     message:
-      "Your signing identity is long-lived: the same key signs every " +
+      "Your signing key is long-lived: the same key signs every " +
       "exchange with every partner. Replacing it is a command-line action, " +
       "with the command below " +
       "for your system and NAME your name" +
@@ -822,8 +821,8 @@ export function identityUpgradeNotice(
   command?: WorkingFolderCommandLines;
 } {
   const condition =
-    "Your signing identity has no ML-DSA-87 key. Upgrading it adds one and " +
-    "gives it a new fingerprint, which a partner who pinned the current one " +
+    "Your signing key does not sign with ML-DSA-87. Upgrading it " +
+    "adds that and gives it a new fingerprint, which a partner who pinned the current one " +
     "accepts on its next exchange with you.";
   if (pickedSubPath === undefined) return { message: condition };
   const named = pickedSubPath.every(
@@ -850,11 +849,11 @@ export function identityUpgradedStatement(
   newFingerprint: string,
 ): string {
   return (
-    "Your signing identity was upgraded and signs with ECDSA P-256 and " +
+    "Your signing key was upgraded and signs with ECDSA P-256 and " +
     `ML-DSA-87. Replaced fingerprint: ${replacedFingerprint}. New ` +
     `fingerprint: ${newFingerprint}. A partner who pinned the replaced ` +
     "fingerprint accepts the new one on its next exchange with you. Delete " +
-    "every other copy of the replaced identity file: its " +
+    "every other copy of the replaced signing key file: its " +
     "key can still move your partners' pins."
   );
 }
@@ -914,7 +913,7 @@ export const RECEIPT_LOCATION_NOTICE =
  * console writes to. */
 export const CERTIFICATE_EXPORT_NOTICE =
   "The export is the public certificate only - never your private key - and " +
-  "it lands in your working folder, there even when your signing identity " +
+  "it lands in your working folder, there even when your signing key " +
   "is kept elsewhere. Your partner needs only your fingerprint; the " +
   "certificate file is for an auditor who wants to check a " +
   "receipt without either party's help.";

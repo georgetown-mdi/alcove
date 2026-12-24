@@ -317,9 +317,9 @@ const CONSOLE_FAILURE_REMEDIES: {
       : {
           title: "Your partner has a different fingerprint for you",
           remedy:
-            "If you still have the identity they pinned, " +
+            "If you still have the key they pinned, " +
             `${consoleStartOverStep(seat, PICK_PINNED_IDENTITY)}. If you ` +
-            "changed signing identity, their run stopped too and shows them " +
+            "changed signing keys, their run stopped too and shows them " +
             "the fingerprint you presented: check it with them (it is under " +
             "'Your fingerprint'), and once they trust it on their side, " +
             "choose Try again.",

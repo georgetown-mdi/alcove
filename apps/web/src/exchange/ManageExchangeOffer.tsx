@@ -218,9 +218,9 @@ export function ManageExchangeOffer({
       )}
       {signs && (
         <p className={`${styles.small} ${styles.sub}`}>
-          Each run signs a receipt with the identity this run signed with, and
-          checks your partner's certificate against the one they presented here.
-          You can turn receipts off on its page.
+          Each run signs a receipt with the key this run signed with, and checks
+          your partner's certificate against the one they presented here. You
+          can turn receipts off on its page.
         </p>
       )}
       <TextInput

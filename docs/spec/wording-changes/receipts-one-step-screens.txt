@@ -1,0 +1,7 @@
+- It is anchored here, at an explicit operator action, rather than at run time for the reason the CLI anchors it at `alcove identity fingerprint`: the partner must pin the fingerprint before the exchange, so the identity has to exist before the run rather than during it. -> It is anchored here, at the operator's own action, rather than at run time for the reason the CLI anchors it at `alcove identity fingerprint`: the partner must pin the fingerprint before the exchange, so the identity has to exist before the run rather than during it.
+- - -> The signed-receipt setting calls it when the operator turns the setting on and the store lists no entries, usable or not, and when they press its button for a new one.
+- - -> A listing that fails makes none.
+- - -> An identity still being made when the operator turns the setting off is stored, not chosen, and its file is not offered.
+- - -> The console's page sends the request when the operator chooses the signed receipt, and again when they press its fingerprint button.
+- - -> That choice sends nothing where the exchange states no party name, or where the configuration run in place names an identity file other than the one the card shows.
+- - -> A configuration that opens with `mode: "certificate"` sends nothing until the button is pressed.

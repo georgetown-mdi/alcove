@@ -82,7 +82,7 @@ describe("consoleVerifyView", () => {
       consoleVerifyView({ status: "file-not-in-folder", field: "identityFile" })
         .message,
     ).toBe(
-      'The file chosen for "Your signing identity" is not in your working folder. Choose it again, then verify again.',
+      'The file chosen for "Your signing key" is not in your working folder. Choose it again, then verify again.',
     );
   });
 
@@ -164,7 +164,7 @@ describe("the verify page's file slots", () => {
       else expect(label).toMatch(new RegExp(`\\(${flagged.split("=")[0]}\\)$`));
     }
     expect(verifySlotLabel("identityFile")).toBe(
-      "Your signing identity (--identity-file)",
+      "Your signing key (--identity-file)",
     );
   });
 });

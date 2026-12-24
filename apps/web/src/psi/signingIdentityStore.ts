@@ -210,7 +210,7 @@ export function signingIdentityFileName(name: string): string {
 export const MAX_SIGNING_IDENTITY_FILE_BYTES =
   MAX_SIGNING_IDENTITY_DOCUMENT_BYTES;
 
-const IDENTITY_FILE_LABEL = "signing identity file";
+const IDENTITY_FILE_LABEL = "signing key file";
 
 const IDENTITY_VERSION_FAMILY = SIGNING_IDENTITY_VERSION.slice(
   0,
@@ -219,76 +219,76 @@ const IDENTITY_VERSION_FAMILY = SIGNING_IDENTITY_VERSION.slice(
 
 /** The refusal of a stored entry: shown beside it in the list. */
 export const UNUSABLE_STORED_IDENTITY_MESSAGE =
-  "This identity's saved key cannot be used. Delete it, then load it again " +
-  "from its file or make a new identity.";
+  "This signing key cannot be used. Delete it, then load it again from " +
+  "its file or make a new one.";
 
 /** The refusal of an identity file over {@link MAX_SIGNING_IDENTITY_FILE_BYTES}. */
 export const OVERSIZE_IDENTITY_FILE_MESSAGE =
-  "This file is too large to be a signing identity file.";
+  "This file is too large to be a signing key file.";
 
 const REFUSALS = {
-  emptyName: "Enter a name for the identity.",
+  emptyName: "Enter a name for the signing key.",
   oversize: OVERSIZE_IDENTITY_FILE_MESSAGE,
   notJson:
-    "This file is not a signing identity file. Choose the signing identity " +
+    "This file is not a signing key file. Choose the signing key " +
     "file Alcove wrote.",
   otherVersion:
-    "This signing identity file was written by a different version of " +
-    "Alcove, which this page cannot read. Make a new identity, or load a " +
+    "This signing key file was written by a different version of " +
+    "Alcove, which this page cannot read. Make a new key, or load a " +
     "file this version wrote.",
   malformed:
-    "This signing identity file is damaged or was edited, so it cannot be " +
-    "used. Choose the file as Alcove wrote it, or make a new identity.",
+    "This signing key file is damaged or was edited, so it cannot be " +
+    "used. Choose the file as Alcove wrote it, or make a new key.",
   dual:
-    "This signing identity file has an ML-DSA-87 key, and this browser " +
+    "This signing key file has an ML-DSA-87 key, and this browser " +
     "cannot sign with ML-DSA-87. Load the file in a browser that can, such " +
     "as Chromium, or sign with it from the command line app.",
   unusableKey:
     "This file's private key is damaged or does not match its " +
-    "certificate. Choose the identity file the key was made with, or make " +
-    "a new identity.",
+    "certificate. Choose the signing key file the key was made with, or make " +
+    "a new key.",
 } as const;
 
 /** What the list says of an identity without an ML-DSA-87 key where this
  * browser signs with ML-DSA-87. */
 export const UPGRADE_NOTE =
-  "This identity has no ML-DSA-87 key. Upgrade it to sign with ML-DSA-87 as " +
+  "This key does not sign with ML-DSA-87. Upgrade it to sign with ML-DSA-87 as " +
   "well as P-256.";
 
 /** The refusal of an upgrade in a browser that cannot sign with ML-DSA-87. */
 export const UPGRADE_UNAVAILABLE_MESSAGE =
   "This browser cannot make an ML-DSA-87 key, so it cannot upgrade this " +
-  "identity. The identity keeps signing with P-256 here. If you kept its " +
+  "key. The key keeps signing with P-256 here. If you kept its " +
   "file, you can upgrade it in a browser that can, such as Chromium.";
 
 /** The refusal of an upgrade of an identity that no longer is saved. */
 export const UPGRADE_MISSING_MESSAGE =
-  "This identity is no longer saved in this browser, so there is nothing to " +
+  "This key is no longer saved in this browser, so there is nothing to " +
   "upgrade.";
 
 /** The refusal of an upgrade of an identity a stored identity already
  * succeeds. */
 export const ALREADY_SUCCEEDED_MESSAGE =
-  "This identity has already been upgraded. The upgraded identity has the " +
+  "This key has already been upgraded. The upgraded key has the " +
   "same name and is in the list.";
 
 /** The refusal of an upgrade of an identity that already has an ML-DSA-87
  * key. */
 export const ALREADY_UPGRADED_MESSAGE =
-  "This identity already has an ML-DSA-87 key, so there is nothing to upgrade.";
+  "This key already signs with ML-DSA-87, so there is nothing to upgrade.";
 
 /** What a make or load that failed says: its refusal, or that nothing was
  * saved where the browser could not store it. */
 export function signingIdentityFailureMessage(error: unknown): string {
   return error instanceof SigningIdentityRefusedError
     ? error.message
-    : "This browser could not save the identity. Nothing was saved; try again.";
+    : "This browser could not save the key. Nothing was saved; try again.";
 }
 
 /** What a resumed invitation's identity file refused says to do next: a new
  * identity cannot sign that invitation. */
 export const RESUME_IDENTITY_FILE_STEP =
-  "Load this invitation's identity file, or discard the invitation.";
+  "Load this invitation's signing key file, or discard the invitation.";
 
 /** {@link signingIdentityFailureMessage} for the identity file a resumed
  * invitation needs: a refusal's first sentence, then
@@ -378,7 +378,7 @@ function identityFileOffer(
     fileName: signingIdentityFileName(name),
     contents: () => {
       if (document === undefined)
-        throw new Error("the identity file was discarded");
+        throw new Error("the signing key file was discarded");
       return serializeSigningIdentity(document);
     },
     discard: () => {
@@ -447,7 +447,7 @@ export async function upgradeSigningIdentity(
     format: "v2",
   });
   if (!isDualCertificate(successor.certificate))
-    throw new Error("the upgrade made an identity without an ML-DSA-87 key");
+    throw new Error("the upgrade made a signing key without an ML-DSA-87 key");
   const document: SigningIdentity = {
     ...successor,
     succession: await createSuccessionStatement(
@@ -537,8 +537,8 @@ async function readIdentityFile(
 function refuseUnusableName(document: SigningIdentity): void {
   if (nameRefusal(document.certificate.identity) !== undefined)
     throw new SigningIdentityRefusedError(
-      "This identity's name cannot be used in an exchange. Make a new " +
-        "identity instead.",
+      "This key's name cannot be used in an exchange. Make a new " +
+        "key instead.",
     );
 }
 

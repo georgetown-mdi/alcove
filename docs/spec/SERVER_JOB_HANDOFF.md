@@ -117,7 +117,9 @@ Both are public facts of a release. The browser reads the body under the status-
 
 ## The signing identity
 
-`POST /api/jobs/signing/fingerprint` returns this party's long-lived signing identity's fingerprint, so the operator can send it to the partner before a signed exchange. It is anchored here, at an explicit operator action, rather than at run time for the reason the CLI anchors it at `alcove identity fingerprint`: the partner must pin the fingerprint before the exchange, so the identity has to exist before the run rather than during it.
+`POST /api/jobs/signing/fingerprint` returns this party's long-lived signing identity's fingerprint, so the operator can send it to the partner before a signed exchange. It is anchored here, at the operator's own action, rather than at run time for the reason the CLI anchors it at `alcove identity fingerprint`: the partner must pin the fingerprint before the exchange, so the identity has to exist before the run rather than during it.
+
+The console's page sends the request when the operator chooses the signed receipt, and again when they press its fingerprint button. That choice sends nothing where the exchange states no party name, or where the configuration run in place names an identity file other than the one the card shows. A configuration that opens with `mode: "certificate"` sends nothing until the button is pressed.
 
 ### Where the identity is: the console's option
 

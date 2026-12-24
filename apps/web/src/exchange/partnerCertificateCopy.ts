@@ -69,19 +69,19 @@ export interface PartnerCertificateStop {
 const DIVERGENT_STOP_MESSAGE: Record<ExchangeSeat, string> = {
   inviter:
     "The exchange stopped because your partner expects a different signing " +
-    "fingerprint for you. If this browser holds the identity they expect, " +
+    "fingerprint for you. If this browser holds the key they expect, " +
     `${startOverStep("inviter", "choose it under 'Sign as'")}. If it does ` +
     "not, choose Start over with a fresh invitation and send your partner " +
     "the new invitation, which states the fingerprint you sign with. Ask " +
     "your partner to check that fingerprint with you ('Copy fingerprint' " +
-    "under 'Signing identities' on the home page) before they accept it.",
+    "under 'Signing keys' on the home page) before they accept it.",
   acceptor:
     "The exchange stopped because your partner has a different signing " +
-    "fingerprint on file for you. If this browser holds the identity " +
+    "fingerprint on file for you. If this browser holds the key " +
     "they have on file, " +
     `${startOverStep("acceptor", "choose it under 'Sign as'")}. If it does ` +
     "not, ask your partner to check your fingerprint with you ('Copy " +
-    "fingerprint' under 'Signing identities' on the home page) and to " +
+    "fingerprint' under 'Signing keys' on the home page) and to " +
     `trust it on their side, then ${FRESH_INVITATION_STEP.acceptor}.`,
 };
 
@@ -123,7 +123,7 @@ const OWN_REFUSAL_COPY: Record<
     "Your partner presented a signing certificate this version of Alcove " +
     "cannot read, so the exchange stopped before any of your data was " +
     "sent. Ask your partner to check that you both run the same version. " +
-    "If you do, their signing identity is damaged: ask them to make a new " +
+    "If you do, their signing key is damaged: ask them to make a new " +
     `one, then ${FRESH_INVITATION_STEP[seat]}. To exchange without a ` +
     `receipt instead, ${startOverSigningStep(seat, "off")}.`,
   absent: (seat) =>
@@ -134,7 +134,7 @@ const OWN_REFUSAL_COPY: Record<
   unverified: (seat) =>
     "Your partner's signing certificate does not verify under its own key, " +
     "so the exchange stopped before any of your data was sent. Their " +
-    "signing identity is damaged: ask them to make a new one, then " +
+    "signing key is damaged: ask them to make a new one, then " +
     `${FRESH_INVITATION_STEP[seat]}.`,
   unauthorizedIdentity: (seat) =>
     "Your partner's signing certificate is for a name other than the one in " +
@@ -162,7 +162,7 @@ function oneOffDivergentRefusalCopy(
       ? ""
       : `Expected fingerprint: ${divergence.pinned}. Presented ` +
         `fingerprint: ${divergence.presented}. `) +
-    "Your partner may have changed signing identity, or someone other than " +
+    "Your partner may have changed signing keys, or someone other than " +
     "your partner may hold this invitation. Check with your partner whether " +
     "the presented fingerprint is theirs. Either way, " +
     `${FRESH_INVITATION_STEP[seat]}.`

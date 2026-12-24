@@ -174,7 +174,7 @@ describe("InviterScreen: the signing identity of an invitation", () => {
       .toBeDisabled();
     await expect
       .element(
-        page.getByRole("button", { name: "Load an identity from a file" }),
+        page.getByRole("button", { name: "Load a signing key from a file" }),
       )
       .not.toBeInTheDocument();
     await expect

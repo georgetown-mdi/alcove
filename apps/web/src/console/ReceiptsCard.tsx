@@ -102,21 +102,21 @@ function fingerprintFailureMessage(
     case "absent":
       return {
         message:
-          "There is no signing identity at the file you picked. The console " +
+          "There is no signing key at the file you picked. The console " +
           "reads that location and creates no key there, except a file " +
           "removed between this check and the read that follows it. So " +
-          "create the identity yourself at the command line with the command " +
+          "create the key yourself at the command line with the command " +
           "below for your system, with NAME your name and FILE the file you " +
           "picked, then show the fingerprint again. Or pick the file that " +
-          "already holds your identity.",
+          "already holds your key.",
         command: PICKED_IDENTITY_CREATE_COMMAND,
       };
     case "refused":
       return identityLocationPicked
         ? {
             message:
-              "Your signing identity could not be read from the file you " +
-              "picked. It may be unreadable, or not a signing identity. Check " +
+              "Your signing key could not be read from the file you " +
+              "picked. It may be unreadable, or not a signing key file. Check " +
               "that file at the location you picked, or pick another one. " +
               "Check too that any alcove.yaml in your working folder is valid " +
               "YAML. If that folder is also the one your partner syncs into, " +
@@ -130,9 +130,9 @@ function fingerprintFailureMessage(
           }
         : {
             message:
-              "Your signing identity could not be created or read in your " +
+              "Your signing key could not be created or read in your " +
               "working folder. Check that the folder is writable, that any " +
-              "signing identity already in it is intact, and that any " +
+              "signing key already in it is intact, and that any " +
               "alcove.yaml there is valid YAML. If that folder is also the " +
               "one your partner syncs into, the alcove.yaml may be theirs, so " +
               "read it before changing your own setup. An alcove.yaml your " +
@@ -146,9 +146,9 @@ function fingerprintFailureMessage(
       return {
         message:
           "A shared-folder exchange is still open on this console, and it " +
-          "syncs the folder your signing identity would be written into. " +
+          "syncs the folder your signing key would be written into. " +
           "Wait for that exchange to finish, discard it, then create your " +
-          "identity. Or start the console again with the shared folder " +
+          "key. Or start the console again with the shared folder " +
           `mounted on its own at ${CONSOLE_MOUNT_POINTS.sharedFolder}, so ` +
           "your key is never in it.",
       };
@@ -162,19 +162,19 @@ function fingerprintFailureMessage(
     case "timeout":
       return {
         message: identityLocationPicked
-          ? "Reading the signing identity took too long and was stopped. Try again."
-          : "Creating the signing identity took too long and was stopped. Try again.",
+          ? "Reading the signing key took too long and was stopped. Try again."
+          : "Creating the signing key took too long and was stopped. Try again.",
       };
     case "disabled":
       return {
         message:
-          "This build does not run exchanges here, so it has no signing identity to create.",
+          "This build does not run exchanges here, so it has no signing key to create.",
       };
     case "error":
       return {
         message: identityLocationPicked
-          ? "The signing identity could not be read. Try again."
-          : "The signing identity could not be created or read. Try again.",
+          ? "The signing key could not be read. Try again."
+          : "The signing key could not be created or read. Try again.",
       };
   }
 }
@@ -193,9 +193,9 @@ function upgradeFailureMessage(
     case "refused":
       return {
         message:
-          "Your signing identity was not upgraded and is unchanged. The " +
+          "Your signing key was not upgraded and is unchanged. The " +
           "command below for your system upgrades it, or prints the reason " +
-          "it cannot, such as an identity file that changed while the " +
+          "it cannot, such as a signing key file that changed while the " +
           "upgrade ran.",
         command: upgradeIdentityCommand(exportCertificate),
       };
@@ -204,7 +204,7 @@ function upgradeFailureMessage(
       return {
         message:
           "The upgrade did not finish. Run the command below for your system: " +
-          "it says what your signing identity file holds, and upgrades it if " +
+          "it says what your signing key file holds, and upgrades it if " +
           "it was not.",
         command: upgradeIdentityCommand(exportCertificate),
       };
@@ -456,7 +456,11 @@ export function ReceiptsCard({
 
         <NativeSelect
           label="What this exchange produces"
-          description="A signed receipt needs a one-time setup on both sides: each party creates a signing identity."
+          description={
+            draft.identityLocation === undefined
+              ? "Each party signs a signed receipt with a key of its own. Choosing it makes your signing key if you have none."
+              : "Each party signs a signed receipt with a key of its own. Choosing it reads your signing key from the file you picked."
+          }
           value={draft.mode}
           data={MODE_CHOICES}
           onChange={(event) => {
@@ -490,8 +494,8 @@ export function ReceiptsCard({
               </Text>
               <Text size="xs" c="dimmed">
                 {draft.identityLocation === undefined
-                  ? "This creates your signing identity if you do not have one yet, and shows the same fingerprint every time after that."
-                  : "This reads the identity at the file you picked and shows its fingerprint. A file that is not yet in place is reported rather than created, with one exception: a file removed between that check and the read is created again at that path."}
+                  ? "This creates your signing key if you do not have one yet, and shows the same fingerprint every time after that."
+                  : "This reads the key at the file you picked and shows its fingerprint. A file that is not yet in place is reported rather than created, with one exception: a file removed between that check and the read is created again at that path."}
               </Text>
               <Checkbox
                 checked={exportCertificate}
@@ -529,7 +533,7 @@ export function ReceiptsCard({
                     <Text
                       size="sm"
                       className={styles.mono}
-                      aria-label="Your certificate fingerprint"
+                      aria-label="Your signing key fingerprint"
                     >
                       {draft.ownFingerprint}
                     </Text>
@@ -554,8 +558,8 @@ export function ReceiptsCard({
                   </Group>
                   <Text size="xs" c="dimmed" role="status">
                     {justCreated
-                      ? "Your signing identity was created"
-                      : "Your signing identity was already set up"}
+                      ? "Your signing key was made"
+                      : "Your signing key was already set up"}
                     {identityFileName !== undefined
                       ? ` (${sanitizeForDisplay(identityFileName)} in ${
                           draft.identityLocation === undefined
@@ -566,7 +570,10 @@ export function ReceiptsCard({
                     .
                     {exportedName !== undefined
                       ? ` Your public certificate is in ${exportedName}.`
-                      : ""}
+                      : ""}{" "}
+                    {justCreated
+                      ? "Your partner will be asked to trust this key: send them the fingerprint to check."
+                      : "A partner who does not trust this key yet will be asked to: send them the fingerprint to check."}
                   </Text>
                   {divergent && (
                     <Text size="sm" c="error">
@@ -601,14 +608,14 @@ export function ReceiptsCard({
                     <Alert
                       color="info"
                       icon={<IconInfoCircle aria-hidden />}
-                      title="Upgrade your signing identity"
+                      title="Upgrade your signing key"
                       classNames={{ body: styles.wrapLongText }}
                     >
                       <Text size="sm">{upgradeNotice.message}</Text>
                       {upgradeNotice.command !== undefined ? (
                         <WorkingFolderCommandLines
                           command={upgradeNotice.command}
-                          ariaLabel="command upgrading your signing identity"
+                          ariaLabel="command upgrading your signing key"
                         />
                       ) : (
                         <Button
@@ -618,7 +625,7 @@ export function ReceiptsCard({
                           disabled={resolving}
                           onClick={() => void upgradeIdentity()}
                         >
-                          Upgrade my signing identity
+                          Upgrade my signing key
                         </Button>
                       )}
                     </Alert>
@@ -654,13 +661,13 @@ export function ReceiptsCard({
             <Alert
               color="secondary"
               icon={<IconInfoCircle aria-hidden />}
-              title="About your signing identity"
+              title="About your signing key"
               classNames={{ body: styles.wrapLongText }}
             >
               <Text size="sm">{regenerationNotice.message}</Text>
               <WorkingFolderCommandLines
                 command={regenerationNotice.command}
-                ariaLabel="command replacing your signing identity"
+                ariaLabel="command replacing your signing key"
               />
             </Alert>
           </>
@@ -722,7 +729,7 @@ export function ReceiptsCard({
                   {advisory.command !== undefined && (
                     <WorkingFolderCommandLines
                       command={advisory.command}
-                      ariaLabel="command creating your signing identity"
+                      ariaLabel="command creating your signing key"
                     />
                   )}
                 </li>
@@ -745,7 +752,7 @@ export function ReceiptsCard({
                   {advisory.command !== undefined && (
                     <WorkingFolderCommandLines
                       command={advisory.command}
-                      ariaLabel="command creating your signing identity"
+                      ariaLabel="command creating your signing key"
                     />
                   )}
                 </li>

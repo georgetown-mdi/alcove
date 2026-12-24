@@ -142,9 +142,9 @@ export interface SavedExchangeRow {
 /** What a row says where the exchange signs with an identity this browser
  * does not hold: its runs stop before connecting, and the two ways forward. */
 export const SIGNING_IDENTITY_MISSING_LINE =
-  "Its signing identity is not in this browser, so its runs stop before " +
-  "connecting. Load the identity's file under 'Signing identities' below, " +
-  "or choose another identity on the exchange's page.";
+  "Its signing key is not in this browser, so its runs stop before " +
+  "connecting. Load the key's file under 'Signing keys' below, " +
+  "or choose another key on the exchange's page.";
 
 /**
  * The line a record shows while no registrar has confirmed the relay key of
@@ -241,7 +241,7 @@ function tierStatus(
     case "partner-stopped-signing":
       return `Last run stopped: your partner's run did not sign (${at}); ask your partner to sign again, or turn off this exchange's receipt`;
     case "signing-identity-missing":
-      return `Last run stopped: this browser could not sign with the exchange's signing identity (${at}); load its file under Signing identities`;
+      return `Last run stopped: this browser could not sign with the exchange's signing key (${at}); load its file under Signing keys`;
     case "turn-provider-credential":
       return `Last run stopped: the exchange's TURN key could not be used (${at}); check its key id and API token under Connection settings`;
     case "partner-protocol-refusal":

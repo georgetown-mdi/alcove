@@ -595,7 +595,7 @@ describe("failureFor", () => {
     expect(failure.title).toBe(
       "The saved SFTP connection uses one of the console's own files",
     );
-    expect(failure.message).toContain("signing identity");
+    expect(failure.message).toContain("signing key");
     expect(failure.message).toContain("Edit connection");
     expect(failure.message).toContain("SFTP password or private key");
   });
@@ -835,14 +835,12 @@ describe("failureFor", () => {
       { inputSource: WORK_FILE, channel: "webrtc" },
     );
     expect(failure.category).toBe("config");
-    expect(failure.title).toBe(
-      "This configuration names its own signing identity",
-    );
+    expect(failure.title).toBe("This configuration names its own signing key");
     expect(failure.message).not.toContain("Convert");
     expect(failure.message).toContain("turn the signed receipt off");
     expect(failure.message).toContain("command line");
     expect(failure.message).toContain(
-      "choose that file under Where your signing identity is kept",
+      "choose that file under Where your signing key is kept",
     );
   });
 
