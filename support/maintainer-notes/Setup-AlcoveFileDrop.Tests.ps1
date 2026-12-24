@@ -1,8 +1,8 @@
 <#
 .SYNOPSIS
-    Pester suite over the path-resolution functions in
-    Setup-AlcoveFileDrop.ps1, the console command it closes on, and the
-    screens it prints under each exit code of the image's checks.
+    Pester suite over Setup-AlcoveFileDrop.ps1: the functions that resolve a
+    path, name and make a volume, and compose the printed docker lines, and
+    the screens and questions of a whole run.
     Maintainer-facing: it lives outside the guide folder, and an operator
     following the setup page never receives it.
 
@@ -20,10 +20,11 @@
     Four kinds of test:
 
       - Pure: UNC and device-prefix parsing, drive-kind classification, the
-        dialect map, password masking, the rule that names the shared folder
-        and the console command the closing screen prints from it, and that the
-        switch defines the sequences the launcher reaches through it. These
-        need no rig and no rights.
+        dialect map, password masking, the volume names, the mounts for one
+        folder and for a pair, and the console and exchange commands the
+        closing screen prints, and that the switch defines the sequences the
+        launcher reaches through it. These need no rig and no rights. That
+        docker receives the printed commands as meant is DockerLines.Tests.ps1.
       - Stub-engine: a docker.cmd standing in for the container engine, put
         ahead of the PATH for one function call or for a whole run of the flow.
         The engine records each call, which lets a test read back which calls
@@ -432,66 +433,263 @@ Describe 'The shared folder name the console is told' {
     }
 }
 
-Describe 'The console command the closing screen prints' {
-    It 'mounts the volume the run created, and the work folder beside it' {
-        $lines = @(Get-ConsoleCommandLines -VolumeName 'alcove-sync' -Image $testImage -RendezvousName 'agency-b')
-
-        ($lines -join "`n") | Should -Match "-v 'alcove-sync:/sync'"
-        ($lines -join "`n") | Should -Match "-v 'C:\\path\\to\\your\\work:/data'"
-        ($lines -join "`n") | Should -Match 'JOB_RENDEZVOUS_DIR=/sync'
+Describe 'The default volume name' {
+    It 'gives one share the same name on every run, whatever the case it is typed in' {
+        Get-ShareVolumeName -Location '//fs-04.agency.gov/exchange/dropbox' |
+            Should -BeExactly 'alcove-fs-04.agency.gov-exchange-dropbox-43607301'
+        Get-ShareVolumeName -Location '//FS-04.agency.gov/Exchange/Dropbox' |
+            Should -BeExactly 'alcove-fs-04.agency.gov-exchange-dropbox-43607301'
     }
 
-    It 'carries the folder name the naming rule reads off the share' {
-        # The whole path the closing screen takes, driven end to end: the share
-        # and subfolder the run resolved reduce to one name, and that is what the
-        # operator is told to pass.
-        $lines = @(Get-ConsoleCommandLines -VolumeName 'alcove-sync' -Image $testImage `
-            -RendezvousName (Get-RendezvousFolderName -Share 'exchange' -SubPath 'agency-a/agency-b'))
+    It 'gives two shares different names, also where the readable part is the same' {
+        $plain = Get-ShareVolumeName -Location '//fs-04.agency.gov/exchange/dropbox'
+        $hidden = Get-ShareVolumeName -Location '//fs-04.agency.gov/exchange$/dropbox'
 
-        ($lines -join "`n") | Should -Match "JOB_RENDEZVOUS_NAME=agency-b'"
+        $hidden | Should -BeExactly 'alcove-fs-04.agency.gov-exchange-dropbox-7e30da50'
+        $hidden | Should -Not -Be $plain
     }
 
-    It 'carries the share itself when the drop folder is the share root' {
-        $lines = @(Get-ConsoleCommandLines -VolumeName 'alcove-sync' -Image $testImage `
-            -RendezvousName (Get-RendezvousFolderName -Share 'exchange' -SubPath ''))
+    It 'gives a name docker takes for <Location>' -ForEach @(
+        @{ Location = '//fs-01/my share/drop' },
+        @{ Location = '//fs-01/$$$' },
+        @{ Location = "//fs-01/d$([char]0x00E9)p$([char]0x00F4)t" },
+        @{ Location = '//fs-04.agency.gov/studies/agencies/county-health/exchange-2027/from-partner' }
+    ) {
+        $name = Get-ShareVolumeName -Location $Location
 
-        ($lines -join "`n") | Should -Match "JOB_RENDEZVOUS_NAME=exchange'"
+        $name | Should -MatchExactly '^[a-z0-9][a-z0-9_.-]*$'
+        $name.Length | Should -BeLessOrEqual 56
+    }
+
+    Context 'with alcove-sync on this PC' {
+        BeforeEach {
+            function Invoke-Docker {
+                param([string[]] $DockerArgs, [string] $Engine)
+                if ($DockerArgs[1] -eq 'ls') { return @{ Ran = $true; Output = 'alcove-sync'; ExitCode = 0 } }
+                return @{ Ran = $true; Output = 'local cifs //fs-02/exchange/clinic-b'; ExitCode = 0 }
+            }
+        }
+
+        It 'uses alcove-sync for the share it was made for' {
+            Select-ShareVolumeName -Location '//FS-02/exchange/clinic-b' | Should -BeExactly 'alcove-sync'
+        }
+
+        It 'names another share''s volume for that share' {
+            Select-ShareVolumeName -Location '//fs-02/exchange/clinic-a' |
+                Should -BeLike 'alcove-fs-02-exchange-clinic-a-????????'
+        }
+    }
+}
+
+Describe 'The mounts for one folder and for a pair' {
+    BeforeAll {
+        function Get-TestPair {
+            param([string] $First, [string] $Second)
+            return @((Read-SharedFolder -Path $First), (Read-SharedFolder -Path $Second))
+        }
+    }
+
+    It 'mounts one folder at /rendezvous' {
+        $folders = @(Read-SharedFolder -Path '\\fs-04\exchange\dropbox')
+        $mounts = @(Get-FolderMounts -Folders $folders)
+
+        $mounts.Count | Should -Be 1
+        $mounts[0].Target | Should -BeExactly '/rendezvous'
+        Get-FolderLocation -Folder $mounts[0] | Should -BeExactly '//fs-04/exchange/dropbox'
+        $folders[0].Within | Should -BeNullOrEmpty
+    }
+
+    It 'mounts two folders on one share once, at the nearest folder that holds both' {
+        $folders = Get-TestPair '\\fs-04\exchange\pair\in\a' '\\FS-04\Exchange\pair\out'
+        $mounts = @(Get-FolderMounts -Folders $folders)
+
+        $mounts.Count | Should -Be 1
+        Get-FolderLocation -Folder $mounts[0] | Should -BeExactly '//fs-04/exchange/pair'
+        $folders[0].Within | Should -BeExactly '/in/a'
+        $folders[1].Within | Should -BeExactly '/out'
+        Get-PairProblem -Folders $folders | Should -BeNullOrEmpty
+    }
+
+    It 'gives two folders a mount each when they are not on one share: <Second>' -ForEach @(
+        @{ Second = '\\fs-05\exchange\out' }, @{ Second = '\\fs-04\other\out' }, @{ Second = 'C:\drops\out' }
+    ) {
+        $folders = Get-TestPair '\\fs-04\exchange\in' $Second
+        $mounts = @(Get-FolderMounts -Folders $folders)
+
+        ($mounts | ForEach-Object { $_.Target }) -join ' ' | Should -BeExactly '/rendezvous /rendezvous-out'
+        $folders[1].Within | Should -BeNullOrEmpty
+        Get-PairProblem -Folders $folders | Should -BeNullOrEmpty
+    }
+
+    It 'refuses a pair that is one folder, or one inside the other: <Second>' -ForEach @(
+        @{ Second = '\\FS-04\exchange\in' }, @{ Second = '\\fs-04\exchange\in\sub' }, @{ Second = '\\fs-04\exchange' }
+    ) {
+        Get-PairProblem -Folders (Get-TestPair '\\fs-04\exchange\in' $Second) | Should -BeLike '*inside the other*'
+    }
+
+    It 'takes two folders whose names only begin alike' {
+        Get-PairProblem -Folders (Get-TestPair '\\fs-04\exchange\in' '\\fs-04\exchange\in-2') | Should -BeNullOrEmpty
+    }
+
+    It 'refuses a pair whose folders have the same name' {
+        Get-PairProblem -Folders (Get-TestPair '\\fs-04\exchange\a\drop' '\\fs-05\exchange\b\Drop') |
+            Should -BeLike '*names of their own that differ*'
+    }
+}
+
+Describe 'The docker commands the closing screen prints' {
+    BeforeAll {
+        function Get-TestLines {
+            <#  Both printed commands for the folders given, each joined into
+                one text. #>
+            param([string[]] $Paths, [string] $Image = $testImage, [string] $CaFile = '')
+
+            $folders = @($Paths | ForEach-Object { Read-SharedFolder -Path $_ })
+            $mounts = @(Get-FolderMounts -Folders $folders)
+            foreach ($mount in $mounts) {
+                if ($mount.Kind -eq 'Network') { $mount.Source = 'alcove-test' + $mount.Target.Substring(11) }
+            }
+            return @{
+                Console  = @(Get-ConsoleCommandLines -Folders $folders -Mounts $mounts -WorkFolder 'C:\a\work' `
+                        -InputFolder 'C:\a\input' -Image $Image -CaFile $CaFile)
+                Exchange = @(Get-ExchangeCommandLines -Mounts $mounts -WorkFolder 'C:\a\work' `
+                        -InputFolder 'C:\a\input' -Image $Image)
+            }
+        }
+    }
+
+    It 'prints the console on 127.0.0.1 alone, with the input mounted read-only' {
+        $printed = Get-TestLines -Paths '\\fs-04\exchange\agency-b'
+
+        ($printed.Console -join "`n") | Should -BeExactly (@(
+                '  docker run --rm -p 127.0.0.1:3000:3000 --env JOB_DATA_ROOT=/work `',
+                "    -v 'C:\a\work:/work' ``",
+                "    -v 'C:\a\input:/input:ro' ``",
+                "    -v 'alcove-test:/rendezvous' ``",
+                "    --env 'JOB_RENDEZVOUS_NAME=agency-b' ``",
+                "    --env JOB_IMAGE_REGISTRY=docker.io --env JOB_IMAGE_DIGEST=$testImageDigest ``",
+                "    $testImage serve") -join "`n")
+    }
+
+    It 'prints the exchange over the same folders with no network' {
+        $printed = Get-TestLines -Paths '\\fs-04\exchange\agency-b'
+
+        ($printed.Exchange -join "`n") | Should -BeExactly (@(
+                '  docker run --rm --network none `',
+                "    -v 'C:\a\work:/work' ``",
+                "    -v 'C:\a\input:/input:ro' ``",
+                "    -v 'alcove-test:/rendezvous' ``",
+                "    $testImage ``",
+                "    exchange '--log-file=exchange.log' /input/input.csv ./") -join "`n")
+    }
+
+    It 'names each folder of a pair on one share inside the one mount' {
+        $printed = Get-TestLines -Paths '\\fs-04\exchange\pair\in', '\\fs-04\exchange\pair\out'
+        $console = $printed.Console -join "`n"
+
+        @([regex]::Matches($console, 'alcove-test')).Count | Should -Be 1 -Because $console
+        foreach ($variable in "'JOB_RENDEZVOUS_NAME=in'", "'JOB_RENDEZVOUS_DIR=/rendezvous/in'",
+            "'JOB_RENDEZVOUS_OUTBOUND_NAME=out'", "'JOB_RENDEZVOUS_OUTBOUND_DIR=/rendezvous/out'") {
+            $console | Should -MatchExactly ([regex]::Escape("--env $variable ``"))
+        }
+        ($printed.Exchange -join "`n") | Should -MatchExactly "-v 'alcove-test:/rendezvous' ``"
+    }
+
+    It 'mounts a pair that is not on one share at the two fixed places' {
+        $printed = Get-TestLines -Paths '\\fs-04\exchange\in', 'C:\drops\out'
+
+        foreach ($text in ($printed.Console -join "`n"), ($printed.Exchange -join "`n")) {
+            $text | Should -MatchExactly "-v 'alcove-test:/rendezvous' ``"
+            $text | Should -MatchExactly "-v 'C:\\drops\\out:/rendezvous-out' ``"
+            $text | Should -Not -MatchExactly '_DIR='
+        }
+    }
+
+    It 'mounts a certificate authority file only when one is given, and only for the console' {
+        $given = Get-TestLines -Paths '\\fs-04\exchange\in' -CaFile 'C:\a\root ca.pem'
+        $without = Get-TestLines -Paths '\\fs-04\exchange\in'
+
+        ($given.Console -join "`n") | Should -MatchExactly "-v 'C:\\a\\root ca.pem:/etc/alcove/ca.pem:ro' ``\n    --env NODE_EXTRA_CA_CERTS=/etc/alcove/ca.pem ``"
+        foreach ($lines in $given.Exchange, $without.Console, $without.Exchange) {
+            ($lines -join "`n") | Should -Not -MatchExactly 'NODE_EXTRA_CA_CERTS|ca\.pem'
+        }
     }
 
     It 'passes an empty name rather than leaving the variable out' {
-        # An omitted variable has the console name the folder after the mount
-        # point THIS script picked -- sync -- and mint that as the name the
-        # partner is told to look for.
-        $lines = @(Get-ConsoleCommandLines -VolumeName 'alcove-sync' -Image $testImage)
+        # Without the variable the console names the folder after its mount
+        # point, rendezvous, a name no partner could match.
+        ((Get-TestLines -Paths "$env:SystemDrive\").Console -join "`n") | Should -MatchExactly "--env 'JOB_RENDEZVOUS_NAME=' ``"
+    }
 
-        ($lines -join "`n") | Should -Match "JOB_RENDEZVOUS_NAME='"
-        # The quote closes immediately: anything else between the = and it is a
-        # name, and the mount point is what an omitted variable would leave.
-        ($lines -join "`n") | Should -Not -Match "JOB_RENDEZVOUS_NAME=[^']"
+    It 'mounts a drive root with its backslash, in both commands' {
+        $printed = Get-TestLines -Paths "$env:SystemDrive\"
+
+        foreach ($lines in $printed.Console, $printed.Exchange) {
+            ($lines -join "`n") | Should -MatchExactly ([regex]::Escape("-v '$env:SystemDrive\:/rendezvous' ``"))
+        }
     }
 
     It 'ends every line but the last with the continuation that joins them' {
-        # The command is pasted as printed: a line that lost its continuation
-        # runs as a command of its own, and the rest as arguments to nothing.
-        $lines = @(Get-ConsoleCommandLines -VolumeName 'alcove-sync' -Image $testImage -RendezvousName 'agency-b')
+        $printed = Get-TestLines -Paths '\\fs-04\exchange\in', '\\fs-05\exchange\out' -CaFile 'C:\a\ca.pem'
 
-        $lines.Count | Should -BeGreaterThan 1
-        foreach ($line in $lines[0..($lines.Count - 2)]) {
-            $line | Should -Match '`$'
+        foreach ($lines in $printed.Console, $printed.Exchange) {
+            foreach ($line in $lines[0..($lines.Count - 2)]) { $line | Should -Match ' `$' }
+            $lines[-1] | Should -Not -Match '`'
         }
-        $lines[-1] | Should -Not -Match '`$'
     }
 
     It 'runs the image the checks ran in, and tells the console its registry and digest' {
-        # The console names the image in the commands it shows, so it is told
-        # the one this PC downloaded rather than left to its own default.
         $ghcrImage = "ghcr.io/georgetown-mdi/alcove@$testImageDigest"
-        $lines = @(Get-ConsoleCommandLines -VolumeName 'alcove-sync' -Image $ghcrImage -RendezvousName 'agency-b')
+        $lines = (Get-TestLines -Paths '\\fs-04\exchange\in' -Image $ghcrImage).Console
 
         $lines[-1] | Should -BeExactly "    $ghcrImage serve"
         ($lines -join "`n") | Should -Match ([regex]::Escape(
                 "--env JOB_IMAGE_REGISTRY=ghcr.io --env JOB_IMAGE_DIGEST=$testImageDigest "))
         ($lines -join "`n") | Should -Not -MatchExactly '(gumdi|georgetown-mdi)/alcove:'
+    }
+}
+
+Describe 'A value written for pasting' {
+    It 'comes back as it was when PowerShell reads it: <Value>' -ForEach @(
+        @{ Value = 'C:\Dana O''Neil\$work;x' }, @{ Value = "C:\Dana O$([char]0x2019)Neil" }, @{ Value = '' }
+    ) {
+        Invoke-Expression (ConvertTo-PastedArgument -Value $Value) | Should -BeExactly $Value
+    }
+}
+
+Describe 'Showing a command before it runs' {
+    BeforeEach { $script:ShowSetupCommands = $true }
+    AfterEach { $script:ShowSetupCommands = $false }
+
+    It 'shows the command with the password hidden, also one that holds a quote' {
+        foreach ($password in 'hunter2', "hun'ter 2") {
+            $shown = [string] (Show-SetupCommand -Words @(
+                    'docker', 'volume', 'create', '--opt', "o=username=bob,password=$password,uid=1000") 6>&1)
+
+            $shown | Should -BeExactly "  > docker volume create --opt 'o=username=bob,password=<password removed>,uid=1000'"
+        }
+    }
+
+    It 'marks only the password where a name on the line is the same word: <Password>' -ForEach @(
+        @{ Password = 'exchange' }, @{ Password = 'alcoveci' }
+    ) {
+        function Invoke-Docker {
+            param([string[]] $DockerArgs, [string] $Engine)
+            Show-SetupCommand -Words (@('docker') + $DockerArgs)
+            return @{ Ran = $true; Output = ''; ExitCode = 0 }
+        }
+
+        $said = @(New-ShareVolume -VolumeName 'exchange' -Server 'fs-02' -Share 'exchange' `
+                -Username 'alcoveci' -Password $Password 6>&1 | ForEach-Object { [string] $_ })
+
+        @($said -like '*docker volume create*') | Should -BeExactly ('  > docker volume create --driver local --opt type=cifs ' +
+            "--opt device=//fs-02/exchange --opt 'o=username=alcoveci,password=<password removed>,uid=1000,gid=1000' exchange")
+    }
+
+    It 'prints nothing for a script that only loaded the functions' {
+        $script:ShowSetupCommands = $false
+
+        Show-SetupCommand -Words @('docker', 'version') 6>&1 | Should -BeNullOrEmpty
     }
 }
 
@@ -703,6 +901,9 @@ Describe 'Replacing a volume already on this PC' {
             if ($DockerArgs[0] -eq 'volume' -and $DockerArgs[1] -eq 'ls') {
                 return @{ Ran = $true; Output = 'alcove-sync'; ExitCode = 0 }
             }
+            if ($DockerArgs -contains '{{.Options.o}}') {
+                return @{ Ran = $true; Output = $script:HeldOptions; ExitCode = 0 }
+            }
             if ($DockerArgs[0] -eq 'volume' -and $DockerArgs[1] -eq 'inspect') {
                 return @{ Ran = $true; Output = $script:HeldVolume; ExitCode = 0 }
             }
@@ -711,9 +912,16 @@ Describe 'Replacing a volume already on this PC' {
 
         function Invoke-StubVolume {
             <#  New-ShareVolume for //fs-02/exchange/clinic-b over the stub:
-                what it returned, and what it printed as one line. #>
+                what it returned, and what it printed as one line. -Answer is
+                given to the question the setup flow has it ask; without one it
+                is called as Start-Alcove.ps1 calls it. #>
+            param([string] $Answer, [string] $MountVersion = '')
+
+            function Read-Host { param([string] $Prompt) Write-Host $Prompt; return $Answer }
+            $script:SetupVolumesMade = @()
             $records = @(New-ShareVolume -VolumeName 'alcove-sync' -Server 'fs-02' -Share 'exchange' `
-                    -SubPath 'clinic-b' -Username 'alcoveci' -Password 'hunter2' 6>&1)
+                    -SubPath 'clinic-b' -Username 'alcoveci' -Password 'hunter2' -MountVersion $MountVersion `
+                    -AskBeforeReplacing:($PSBoundParameters.ContainsKey('Answer')) 6>&1)
             return @{
                 Made = @($records | Where-Object { $_ -is [bool] })
                 Said = ((@($records | Where-Object { $_ -isnot [bool] } |
@@ -753,6 +961,21 @@ Describe 'Replacing a volume already on this PC' {
         ($script:DockerCalls -join ' :: ') | Should -BeLike '*volume create*' -Because $result.Said
     }
 
+    It 'makes and removes nothing when the volumes cannot be listed' {
+        function Invoke-Docker {
+            param([string[]] $DockerArgs, [string] $Engine)
+            $script:DockerCalls += ($DockerArgs -join ' ')
+            return @{ Ran = $true; Output = 'error during connect'; ExitCode = 1 }
+        }
+
+        $result = Invoke-StubVolume
+
+        $result.Made[0] | Should -BeFalse -Because $result.Said
+        $result.Said | Should -BeLike '*volumes on this PC could not be listed.*error during connect*If the message above says Docker is not running:*Start Docker Desktop*'
+        $script:DockerCalls -join ' :: ' | Should -BeExactly 'volume ls --quiet'
+        $script:SetupVolumesMade.Count | Should -Be 0
+    }
+
     It 'leaves a volume that is not a network-share volume alone' {
         function Invoke-Docker { param([string[]] $DockerArgs, [string] $Engine) & $script:StubDocker $DockerArgs }
         $script:HeldVolume = 'local '
@@ -764,6 +987,88 @@ Describe 'Replacing a volume already on this PC' {
         $result.Said | Should -BeLike '*not a network-share volume*'
         $calls | Should -Not -BeLike '*volume rm*' -Because $result.Said
         $calls | Should -Not -BeLike '*volume create*' -Because $result.Said
+    }
+
+    It 'asks before replacing, and replaces on a yes: <Held>' -ForEach @(
+        @{ Held = '//fs-02/exchange/clinic-b' }, @{ Held = '//fs-01/exchange/clinic-a' }
+    ) {
+        function Invoke-Docker { param([string[]] $DockerArgs, [string] $Engine) & $script:StubDocker $DockerArgs }
+        $script:HeldVolume = "local cifs $Held"
+
+        $result = Invoke-StubVolume -Answer 'y'
+
+        $result.Said | Should -BeLike '*Replace the volume ''alcove-sync''?*' -Because $result.Said
+        $result.Made[0] | Should -BeTrue -Because $result.Said
+        ($script:DockerCalls -join ' :: ') | Should -BeLike '*volume rm alcove-sync*volume create*' -Because $result.Said
+        $script:SetupVolumesMade -join ' ' | Should -BeExactly 'alcove-sync'
+    }
+
+    It 'keeps and uses a volume of the same share on a no, which an empty answer is' {
+        function Invoke-Docker { param([string[]] $DockerArgs, [string] $Engine) & $script:StubDocker $DockerArgs }
+        $script:HeldVolume = 'local cifs //fs-02/exchange/clinic-b'
+
+        $result = Invoke-StubVolume -Answer ''
+
+        $result.Made[0] | Should -BeTrue -Because $result.Said
+        $result.Said | Should -BeLike '*Using the volume ''alcove-sync'' as it is.*'
+        ($script:DockerCalls -join ' :: ') | Should -Not -Match 'volume (rm|create)' -Because $result.Said
+        # A volume the run did not make is not one a failed check removes.
+        $script:SetupVolumesMade.Count | Should -Be 0
+    }
+
+    It 'says the SMB version differs and replaces on an empty answer: it <Has>' -ForEach @(
+        @{ Options = 'username=old,password=oldsecret,uid=1000,gid=1000'; Has = 'sets none' },
+        @{ Options = 'username=old,password=oldsecret,uid=1000,gid=1000,vers=2.1'; Has = 'has 2.1' }
+    ) {
+        function Invoke-Docker { param([string[]] $DockerArgs, [string] $Engine) & $script:StubDocker $DockerArgs }
+        $script:HeldVolume = 'local cifs //fs-02/exchange/clinic-b'
+        $script:HeldOptions = $Options
+
+        $result = Invoke-StubVolume -Answer '' -MountVersion '3.1.1'
+
+        $result.Said | Should -BeLike "*its SMB version differs: it $Has, and this run asks for 3.1.1.*"
+        $result.Said | Should -Match ([regex]::Escape("Replace the volume 'alcove-sync'? [Y/n]"))
+        $result.Said | Should -Not -Match 'oldsecret'
+        ($script:DockerCalls -join ' :: ') |
+            Should -BeLike '*volume rm alcove-sync*volume create *vers=3.1.1*' -Because $result.Said
+    }
+
+    It 'keeps a volume of another SMB version on a no' {
+        function Invoke-Docker { param([string[]] $DockerArgs, [string] $Engine) & $script:StubDocker $DockerArgs }
+        $script:HeldVolume = 'local cifs //fs-02/exchange/clinic-b'
+        $script:HeldOptions = 'username=old,password=oldsecret,vers=2.1'
+
+        $result = Invoke-StubVolume -Answer 'n' -MountVersion '3.1.1'
+
+        $result.Made[0] | Should -BeTrue -Because $result.Said
+        ($script:DockerCalls -join ' :: ') | Should -Not -Match 'volume (rm|create)' -Because $result.Said
+    }
+
+    It 'asks as before where the versions agree or none is asked for: <MountVersion>' -ForEach @(
+        @{ MountVersion = '3.1.1'; Options = 'username=old,password=oldsecret,vers=3.1.1' },
+        @{ MountVersion = ''; Options = 'username=old,password=oldsecret,vers=2.1' }
+    ) {
+        function Invoke-Docker { param([string[]] $DockerArgs, [string] $Engine) & $script:StubDocker $DockerArgs }
+        $script:HeldVolume = 'local cifs //fs-02/exchange/clinic-b'
+        $script:HeldOptions = $Options
+
+        $result = Invoke-StubVolume -Answer '' -MountVersion $MountVersion
+
+        $result.Said | Should -Match ([regex]::Escape("Replace the volume 'alcove-sync'? [y/N]"))
+        $result.Said | Should -Not -Match 'differs'
+        ($script:DockerCalls -join ' :: ') | Should -Not -Match 'volume (rm|create)' -Because $result.Said
+    }
+
+    It 'stops at a volume made for another share on a no, naming both shares' {
+        function Invoke-Docker { param([string[]] $DockerArgs, [string] $Engine) & $script:StubDocker $DockerArgs }
+        $script:HeldVolume = 'local cifs //fs-01/exchange/clinic-a'
+
+        $result = Invoke-StubVolume -Answer 'n'
+
+        $result.Made[0] | Should -BeFalse -Because $result.Said
+        $result.Said | Should -BeLike '*//fs-01/exchange/clinic-a*//fs-02/exchange/clinic-b*'
+        $result.Said | Should -BeLike '*without -VolumeName*'
+        ($script:DockerCalls -join ' :: ') | Should -Not -Match 'volume (rm|create)' -Because $result.Said
     }
 }
 
@@ -1047,16 +1352,14 @@ Describe 'The setup flow, driven against a stub engine' {
     }
 
     It 'runs no container at all for a folder that turns out to be local' {
-        # The local answer prints a direct -v mount and leaves, so it must not
-        # be made to survive a container first.
         $run = Invoke-SetupWithEngine -EngineRoot $script:PresentImageEngineRoot -SetupScript $stampedSetupScript -ScriptArguments @(
             '-DropPath', 'C:\alcove-local-drop')
         $shape = Get-RunShape -Run $run
 
         $run.TimedOut | Should -BeFalse -Because $shape
         $run.Exit | Should -Be 0 -Because $shape
-        $run.Output | Should -Match 'already local' -Because $shape
-        $run.Output | Should -Match 'do not need a volume at all' -Because $shape
+        $run.Output | Should -Match 'is on this PC, so it needs no volume' -Because $shape
+        @((Get-RunLines -Run $run) -split "`n") | Should -Contain "    -v 'C:\alcove-local-drop:/rendezvous' ``" -Because $shape
         $run.Output | Should -Not -Match 'unexpected engine call' -Because $shape
         $run.Calls | Should -Match 'image inspect' -Because $run.Calls
         # The image is present, so nothing has any reason to fetch one.
@@ -1073,7 +1376,7 @@ Describe 'The setup flow, driven against a stub engine' {
         $lines | Should -Contain "  OK    From the Alcove $testAlcoveVersion release, which pins the image to" -Because $shape
         $lines | Should -Contain "        $testImageDigest" -Because $shape
         $lines | Should -Contain "    $testImage ``" -Because $shape
-        $run.Output | Should -Match ([regex]::Escape("Run your exchange with Alcove $testAlcoveVersion like this:")) -Because $shape
+        $run.Output | Should -Match ([regex]::Escape("2. Start the Alcove $testAlcoveVersion console:")) -Because $shape
         $run.Output | Should -Not -MatchExactly '(gumdi|georgetown-mdi)/alcove:' -Because $shape
         # Docker Hub's copy is the one asked for first, and found.
         (@(([string] $run.Calls) -split '\r?\n' | Where-Object { $_ -like 'image inspect *' } |
@@ -1110,9 +1413,55 @@ Describe 'The setup flow, driven against a stub engine' {
         $run.Calls | Should -BeNullOrEmpty -Because $run.Calls
     }
 
+    It 'asks before it downloads the image, and stops on a no with nothing downloaded' {
+        $run = Invoke-SetupWithEngine -EngineRoot $script:NoImageEngineRoot -SetupScript $stampedSetupScript `
+            -ScriptArguments @('-Server', 'fs-04.agency.gov', '-Share', 'exchange') -InputLines @('n')
+
+        $shape = Get-RunShape -Run $run
+
+        $run.TimedOut | Should -BeFalse -Because $shape
+        $run.Exit | Should -Be 1 -Because $shape
+        $run.Output | Should -Match 'Nothing was downloaded' -Because $shape
+        $run.Calls | Should -Not -Match 'pull' -Because $run.Calls
+    }
+
+    It 'stops at a -CaFile that is not there, before it asks the engine anything' {
+        $run = Invoke-SetupWithEngine -EngineRoot $script:PresentImageEngineRoot -SetupScript $stampedSetupScript `
+            -ScriptArguments @('-DropPath', 'C:\alcove-local-drop', '-CaFile', 'C:\no-such-folder\ca.pem') -TimeoutSeconds 60
+        $shape = Get-RunShape -Run $run
+
+        $run.Exit | Should -Be 1 -Because $shape
+        $run.Output | Should -Match 'There is no file at C:\\no-such-folder\\ca\.pem\.' -Because $shape
+        $run.Calls | Should -BeNullOrEmpty -Because $run.Calls
+    }
+
+    It 'asks for the second folder after the first, in the one run' {
+        $run = Invoke-SetupWithEngine -EngineRoot $script:PresentImageEngineRoot -SetupScript $stampedSetupScript `
+            -InputLines @('C:\alcove-pair\in', 'C:\alcove-pair\out')
+        $shape = Get-RunShape -Run $run
+        $lines = @((Get-RunLines -Run $run) -split "`n")
+
+        $run.TimedOut | Should -BeFalse -Because $shape
+        $run.Exit | Should -Be 0 -Because $shape
+        $lines | Should -Contain "    -v 'C:\alcove-pair\in:/rendezvous' ``" -Because $shape
+        $lines | Should -Contain "    -v 'C:\alcove-pair\out:/rendezvous-out' ``" -Because $shape
+        $lines | Should -Contain "    --env 'JOB_RENDEZVOUS_OUTBOUND_NAME=out' ``" -Because $shape
+        $run.Output | Should -Match 'Keep every exchange file' -Because $shape
+    }
+
+    It 'stops at two folders that cannot be a pair' {
+        $run = Invoke-SetupWithEngine -EngineRoot $script:PresentImageEngineRoot -SetupScript $stampedSetupScript `
+            -ScriptArguments @('-DropPath', 'C:\alcove-pair', '-OutboundPath', 'C:\alcove-pair\out') -TimeoutSeconds 60
+
+        Assert-SetupEndsWith -Run $run -Exit 1 -Screen @(
+            '  FAIL  These two folders cannot be used together.',
+            '        The two folders are the same, or one is inside the other. Give two',
+            '        separate folders, side by side.')
+    }
+
     It 'fetches an image the PC does not have from each registry in turn, and stops on what Docker said' {
         $run = Invoke-SetupWithEngine -EngineRoot $script:NoImageEngineRoot -SetupScript $stampedSetupScript -ScriptArguments @(
-            '-Server', 'fs-04.agency.gov', '-Share', 'exchange', '-SkipConfirm')
+            '-Server', 'fs-04.agency.gov', '-Share', 'exchange', '-SkipConfirm') -InputLines @('y')
         $shape = Get-RunShape -Run $run
 
         $run.TimedOut | Should -BeFalse -Because $shape
@@ -1133,7 +1482,7 @@ Describe 'The setup flow, driven against a stub engine' {
 
     It 'tries only the registry ALCOVE_IMAGE_REGISTRY names' {
         $run = Invoke-SetupWithEngine -EngineRoot $script:NoImageEngineRoot -SetupScript $stampedSetupScript `
-            -ScriptArguments @('-Server', 'fs-04.agency.gov', '-Share', 'exchange', '-SkipConfirm') -ImageRegistry 'ghcr.io'
+            -ScriptArguments @('-Server', 'fs-04.agency.gov', '-Share', 'exchange', '-SkipConfirm') -ImageRegistry 'ghcr.io' -InputLines @('y')
         $shape = Get-RunShape -Run $run
 
         $run.Exit | Should -Be 1 -Because $shape
@@ -1144,7 +1493,7 @@ Describe 'The setup flow, driven against a stub engine' {
 
     It 'runs the image from ghcr.io when Docker Hub cannot send it' {
         $run = Invoke-SetupWithEngine -EngineRoot $script:FallbackEngineRoot -SetupScript $stampedSetupScript -ScriptArguments @(
-            '-DropPath', 'C:\alcove-local-drop')
+            '-DropPath', 'C:\alcove-local-drop') -InputLines @('y')
         $shape = Get-RunShape -Run $run
         $lines = @((Get-RunLines -Run $run) -split "`n")
 
@@ -1156,14 +1505,14 @@ Describe 'The setup flow, driven against a stub engine' {
 
     It 'stops on an image that does not match the digest, without trying the other registry' {
         $run = Invoke-SetupWithEngine -EngineRoot $script:MismatchEngineRoot -SetupScript $stampedSetupScript -ScriptArguments @(
-            '-DropPath', 'C:\alcove-local-drop')
+            '-DropPath', 'C:\alcove-local-drop') -InputLines @('y')
         $shape = Get-RunShape -Run $run
 
         $run.Exit | Should -Be 1 -Because $shape
         $run.Output | Should -Match 'manifest digest did not match' -Because $shape
         $run.Output | Should -Match 'Docker Hub sent an image that does not match the pinned digest\.' -Because $shape
         $run.Output | Should -Not -Match 'downloading the same image from' -Because $shape
-        $run.Output | Should -Not -Match 'already local' -Because $shape
+        $run.Output | Should -Not -Match 'Part 1' -Because $shape
         @([regex]::Matches($run.Calls, 'pull --quiet')).Count | Should -Be 1 -Because $run.Calls
     }
 
@@ -1201,6 +1550,7 @@ Describe 'The setup flow, driven against a stub engine' {
             ('=' * 72),
             'Part 1: locating the file drop',
             ('=' * 72),
+            "  > net use ${letter}:",
             '  FAIL  Could not use that path.',
             '',
             '        This window is running as Administrator, and an elevated session',
@@ -1321,7 +1671,11 @@ Describe 'The setup flow, driven against a stub engine' {
             $answeredCredential = @(
                 'function Read-ShareCredential {',
                 '    param([string] $Username, [string] $Domain, [switch] $DomainSupplied)',
-                "    return @{ Username = 'alcoveci'; Domain = ''; Password = 'hunter2' }",
+                # A sign-in after the first is another account.
+                '    $script:SignIns++',
+                '    $suffix = ''''',
+                '    if ($script:SignIns -gt 1) { $suffix = "$script:SignIns" }',
+                '    return @{ Username = "alcoveci$suffix"; Domain = ''''; Password = "hunter2$suffix" }',
                 '}',
                 'function Read-Host {',
                 '    param([string] $Prompt)',
@@ -1349,7 +1703,15 @@ Describe 'The setup flow, driven against a stub engine' {
 
                     -EngineName is the command the engine answers as. Any
                     version query is answered, since podman is asked a bare
-                    one. #>
+                    one.
+
+                    -HeldVolume is the name of a network-share volume the engine
+                    has already, made for -HeldLocation.
+
+                    -PassingSignIns, each "share username", are the only
+                    sign-ins the probe passes; any other ends it with 78.
+
+                    -VolumeListFails makes `volume ls` exit 1. #>
                 param(
                     [Parameter(Mandatory = $true)][string] $Name,
                     [string[]] $ProbeLines = @(),
@@ -1358,7 +1720,11 @@ Describe 'The setup flow, driven against a stub engine' {
                     [string[]] $MountLines = @(),
                     [int] $MountExit = 0,
                     [switch] $EngineStopsAfterStart,
-                    [string] $EngineName = 'docker'
+                    [string] $EngineName = 'docker',
+                    [string] $HeldVolume = '',
+                    [string] $HeldLocation = '',
+                    [string[]] $PassingSignIns = @(),
+                    [switch] $VolumeListFails
                 )
 
                 $root = Join-Path $script:ReplayRoot $Name
@@ -1375,13 +1741,32 @@ Describe 'The setup flow, driven against a stub engine' {
                 }
                 [IO.File]::WriteAllText($probeFile, (@($ProbeLines | ForEach-Object { "$_`r`n" }) -join ''))
                 [IO.File]::WriteAllText($mountFile, (@($MountLines | ForEach-Object { "$_`r`n" }) -join ''))
+                $listFailsArm = @()
+                if ($VolumeListFails) {
+                    $listFailsArm = @(
+                        'echo %*| findstr /C:"volume ls" >nul',
+                        'if not errorlevel 1 goto listfails')
+                }
+                $heldArm = @()
+                if ($HeldVolume) {
+                    $heldArm = @(
+                        'echo %*| findstr /C:"volume ls" >nul',
+                        'if not errorlevel 1 goto volumelist',
+                        'echo %*| findstr /C:"volume inspect" >nul',
+                        'if not errorlevel 1 goto volumeheld')
+                }
                 $retryArm = @()
                 if ($RetriedProbeExit -ge 0) {
                     $retryArm = @(
                         "if exist `"$probedFile`" exit /b $RetriedProbeExit",
                         "type nul >`"$probedFile`"")
                 }
-                Set-Content -LiteralPath (Join-Path $root "$EngineName.cmd") -Encoding Ascii -Value (@(
+                $signInArm = @()
+                if ($PassingSignIns.Count -gt 0) {
+                    $signInArm = @($PassingSignIns | ForEach-Object {
+                            "if `"%SMB_SHARE% %SMB_USER%`"==`"$_`" exit /b 0" }) + @('exit /b 78')
+                }
+                Set-Content -LiteralPath (Join-Path $root "$EngineName.cmd") -Encoding Ascii -Value ((@(
                     '@echo off',
                     '>>"%ALCOVE_STUB_LOG%" echo %*',
                     'echo %*| findstr /B /C:"version" >nul',
@@ -1391,7 +1776,7 @@ Describe 'The setup flow, driven against a stub engine' {
                     'echo %*| findstr /C:"doctor probe" >nul',
                     'if not errorlevel 1 goto doctorprobe',
                     'echo %*| findstr /C:"doctor mount" >nul',
-                    'if not errorlevel 1 goto doctormount',
+                    'if not errorlevel 1 goto doctormount') + $listFailsArm + $heldArm + @(
                     'echo %*| findstr /C:"volume " >nul',
                     'if not errorlevel 1 goto succeed',
                     'echo unexpected engine call: %*',
@@ -1401,12 +1786,21 @@ Describe 'The setup flow, driven against a stub engine' {
                     'exit /b 0',
                     ':succeed',
                     'exit /b 0',
-                    ':doctorprobe') + $retryArm + @(
+                    ':listfails',
+                    'echo error during connect: the engine is not running 1>&2',
+                    'exit /b 1',
+                    ':volumelist',
+                    "echo $HeldVolume",
+                    'exit /b 0',
+                    ':volumeheld',
+                    "echo local cifs $HeldLocation",
+                    'exit /b 0',
+                    ':doctorprobe') + $signInArm + $retryArm + @(
                     "type `"$probeFile`" 1>&2",
                     "exit /b $ProbeExit",
                     ':doctormount',
                     "type `"$mountFile`" 1>&2",
-                    "exit /b $MountExit"))
+                    "exit /b $MountExit")))
                 return $root
             }
 
@@ -1414,12 +1808,14 @@ Describe 'The setup flow, driven against a stub engine' {
                 param(
                     [Parameter(Mandatory = $true)][string] $EngineRoot,
                     [string] $Server = 'fs-04.agency.gov',
-                    [string[]] $InputLines = @()
+                    [string[]] $MoreArguments = @(),
+                    [string[]] $InputLines = @(),
+                    [string] $WriteAnswer = 'y'
                 )
 
                 return (Invoke-SetupWithEngine -EngineRoot $EngineRoot -SetupScript $script:AnsweredSetupScript `
-                        -ScriptArguments @('-Server', $Server, '-Share', 'exchange', '-SubPath', 'dropbox') `
-                        -InputLines $InputLines)
+                        -ScriptArguments (@('-Server', $Server, '-Share', 'exchange', '-SubPath', 'dropbox') + $MoreArguments) `
+                        -InputLines (@($WriteAnswer) + $InputLines))
             }
 
             function Add-StoppedDocker {
@@ -1435,13 +1831,28 @@ Describe 'The setup flow, driven against a stub engine' {
                 return $EngineRoot
             }
 
+            # The volume name the share of these runs gets.
+            $script:OwnVolume = 'alcove-fs-04.agency.gov-exchange-dropbox-43607301'
+
             # Where part 3 leaves off and the checks' own lines begin, and where
             # part 4 does.
             $script:ProbeLead = @(
-                'Running the checks against the server. They take a moment, and',
-                'everything they found is printed together when they finish.',
+                'everything the checks found is printed together when they finish.',
+                ('  > docker run --rm --env SMB_SERVER --env SMB_SHARE --env SMB_PATH ' +
+                    '--env SMB_USER --env SMB_DOMAIN --env SMB_PASS --env SMB_DIALECT ' +
+                    "--env SMB_MARKER --env SMB_TOKEN $testImage doctor probe"),
                 '')
-            $script:MountLead = @('Mounting it and running the checks over it...', '')
+            $script:MountLead = @(
+                "Mounting '$script:OwnVolume' and running the checks over it...",
+                "  > docker run --rm --env SMB_MARKER --env SMB_TOKEN -v $($script:OwnVolume):/rz $testImage doctor mount /rz",
+                '')
+            # What follows a failed check of the volume: it is removed, and the
+            # file the first checks left may still be on the share.
+            $script:MountFailedTail = @(
+                "  > docker volume rm $script:OwnVolume",
+                '',
+                '        The test file alcove-setup-check.tmp may still be in',
+                '        //fs-04.agency.gov/exchange/dropbox. Delete it if you do not run this script again.')
             $script:NotReadyTail = @(
                 '',
                 '        The troubleshooting page explains each of these in more detail:',
@@ -1468,11 +1879,196 @@ Describe 'The setup flow, driven against a stub engine' {
             $run.Calls | Should -Match ([regex]::Escape("$testImage doctor probe")) -Because $run.Calls
             $run.Calls | Should -Match ([regex]::Escape("$testImage doctor mount /rz")) -Because $run.Calls
             $lines = @((Get-RunLines -Run $run) -split "`n")
-            $lines | Should -Contain "Run your exchange with Alcove $testAlcoveVersion like this:" -Because $shape
+            $lines | Should -Contain "2. Start the Alcove $testAlcoveVersion console:" -Because $shape
             $lines | Should -Contain "    $testImage ``" -Because $shape
+            $lines | Should -Contain "    exchange '--log-file=exchange.log' /input/input.csv ./" -Because $shape
             $lines | Should -Contain "    $testImage serve" -Because $shape
             $run.Output | Should -Match ([regex]::Escape("JOB_IMAGE_REGISTRY=docker.io --env JOB_IMAGE_DIGEST=$testImageDigest")) -Because $shape
             $run.Output | Should -Not -MatchExactly '(gumdi|georgetown-mdi)/alcove:' -Because $shape
+        }
+
+        It 'shows every engine command it ran, with the password in none of its lines' {
+            $run = Invoke-ReplayRun -EngineRoot (New-ReplayEngine -Name 'all-0-shown')
+            $shape = Get-RunShape -Run $run
+            $lines = @((Get-RunLines -Run $run) -split "`n")
+            $calls = @(([string] $run.Calls) -split '\r?\n' | Where-Object { $_.Trim() })
+
+            $run.Exit | Should -Be 0 -Because $shape
+            @($lines | Where-Object { $_ -like '  > docker *' }).Count | Should -Be $calls.Count -Because $run.Calls
+            # The engine was given the password, so the hiding is what keeps it
+            # off the screen.
+            $run.Calls | Should -Match 'password=hunter2' -Because $run.Calls
+            $run.Output | Should -Not -Match 'hunter2' -Because $shape
+            $lines | Should -Contain ("  > docker volume create --driver local --opt type=cifs " +
+                "--opt device=//fs-04.agency.gov/exchange/dropbox " +
+                "--opt 'o=username=alcoveci,password=<password removed>,uid=1000,gid=1000' $script:OwnVolume") -Because $shape
+        }
+
+        It 'closes on commands it does not run, the shared-secret warning, and no quick exchange' {
+            $run = Invoke-ReplayRun -EngineRoot (New-ReplayEngine -Name 'all-0-closing')
+            $shape = Get-RunShape -Run $run
+
+            $run.Exit | Should -Be 0 -Because $shape
+            $run.Calls | Should -Not -Match ' serve| exchange ' -Because $run.Calls
+            $run.Output | Should -Match 'Do not skip the invitation\.' -Because $shape
+            $run.Output | Should -Not -Match 'matches\.csv|file:///|/sync' -Because $shape
+        }
+
+        It 'asks before the first write to the share, and writes nothing on a no' {
+            $run = Invoke-ReplayRun -WriteAnswer 'n' -EngineRoot (New-ReplayEngine -Name 'write-no')
+
+            $shape = Get-RunShape -Run $run
+
+            $run.TimedOut | Should -BeFalse -Because $shape
+            $run.Exit | Should -Be 0 -Because $shape
+            $run.Output | Should -Match 'Write test files to the shared folder\?' -Because $shape
+            $run.Output | Should -Match 'Nothing was written to the shared folder, and no volume was made\.' -Because $shape
+            $run.Calls | Should -Not -Match 'doctor|volume' -Because $run.Calls
+        }
+
+        It 'keeps alcove-sync for the share it was made for when told not to replace it' {
+            $run = Invoke-ReplayRun -InputLines @('n') -EngineRoot (New-ReplayEngine -Name 'held-kept' `
+                    -HeldVolume 'alcove-sync' -HeldLocation '//fs-04.agency.gov/exchange/dropbox')
+            $shape = Get-RunShape -Run $run
+
+            $run.TimedOut | Should -BeFalse -Because $shape
+            $run.Exit | Should -Be 0 -Because $shape
+            $run.Calls | Should -Not -Match 'volume (rm|create)' -Because $run.Calls
+            @((Get-RunLines -Run $run) -split "`n") | Should -Contain "    -v 'alcove-sync:/rendezvous' ``" -Because $shape
+        }
+
+        It 'leaves alcove-sync alone when it was made for another share' {
+            $run = Invoke-ReplayRun -EngineRoot (New-ReplayEngine -Name 'held-other' `
+                    -HeldVolume 'alcove-sync' -HeldLocation '//fs-04.agency.gov/exchange/other')
+            $shape = Get-RunShape -Run $run
+
+            $run.TimedOut | Should -BeFalse -Because $shape
+            $run.Exit | Should -Be 0 -Because $shape
+            $run.Calls | Should -Not -Match 'volume rm' -Because $run.Calls
+            $run.Calls | Should -Match "volume create .* $([regex]::Escape($script:OwnVolume))" -Because $run.Calls
+        }
+
+        It 'stops when the volumes cannot be listed, naming the volume <How>' -ForEach @(
+            @{ How = 'itself'; Name = 'list-fails'; More = @() },
+            @{ How = 'from -VolumeName'; Name = 'list-fails-named'; More = @('-VolumeName', 'clinic') }
+        ) {
+            $run = Invoke-ReplayRun -MoreArguments $More -EngineRoot (
+                New-ReplayEngine -Name $Name -VolumeListFails)
+
+            Assert-SetupEndsWith -Run $run -Exit 8 -Screen @(
+                '  > docker volume ls --quiet',
+                '  FAIL  The volumes on this PC could not be listed.',
+                '',
+                'error during connect: the engine is not running',
+                '',
+                '        If the message above says Docker is not running:',
+                '        Start Docker Desktop, wait for the whale icon to stop animating,',
+                '        and run this script again.',
+                '',
+                '        The test file alcove-setup-check.tmp may still be in',
+                '        //fs-04.agency.gov/exchange/dropbox. Delete it if you do not run this script again.')
+            $run.Calls | Should -Not -Match 'volume (create|rm)' -Because $run.Calls
+        }
+
+        It 'does not remove a kept volume when the checks over it fail' {
+            $run = Invoke-ReplayRun -InputLines @('n') -EngineRoot (New-ReplayEngine -Name 'held-kept-fails' -MountExit 125 `
+                    -HeldVolume 'alcove-sync' -HeldLocation '//fs-04.agency.gov/exchange/dropbox')
+            $shape = Get-RunShape -Run $run
+
+            $run.Exit | Should -Be 9 -Because $shape
+            $run.Calls | Should -Not -Match 'volume rm' -Because $run.Calls
+            $run.Output | Should -Match 'You kept the volume ''alcove-sync'' as it was\.' -Because $shape
+            $run.Output | Should -Match 'or you are trying a -Dialect it was not made' -Because $shape
+        }
+
+        It 'says a volume it keeps has another SMB version than -Dialect asks for' {
+            $run = Invoke-ReplayRun -MoreArguments @('-Dialect', 'SMB3') -InputLines @('n') -EngineRoot (
+                New-ReplayEngine -Name 'held-kept-dialect' -HeldVolume 'alcove-sync' `
+                    -HeldLocation '//fs-04.agency.gov/exchange/dropbox')
+            $shape = Get-RunShape -Run $run
+
+            $run.TimedOut | Should -BeFalse -Because $shape
+            $run.Exit | Should -Be 0 -Because $shape
+            $run.Output | Should -Match 'its SMB version differs: it sets none, and this run asks for 3\.1\.1\.' -Because $shape
+            $run.Calls | Should -Not -Match 'volume (rm|create)' -Because $run.Calls
+        }
+
+        It 'builds each volume with the account that passed for its share' {
+            $run = Invoke-ReplayRun -Server 'fs-04.invalid' -InputLines @('y') -EngineRoot (
+                New-ReplayEngine -Name 'two-accounts' -PassingSignIns 'exchange alcoveci', 'exchange-b alcoveci2') `
+                -MoreArguments @('-OutboundPath', '\\fs-04.invalid\exchange-b\to-partner', '-SkipConfirm')
+            $shape = Get-RunShape -Run $run
+
+            $run.TimedOut | Should -BeFalse -Because $shape
+            $run.Exit | Should -Be 0 -Because $shape
+            $run.Calls | Should -Match 'device=//fs-04\.invalid/exchange/dropbox --opt "?o=username=alcoveci,password=hunter2,uid' -Because $run.Calls
+            $run.Calls | Should -Match 'device=//fs-04\.invalid/exchange-b/to-partner --opt "?o=username=alcoveci2,password=hunter22,uid' -Because $run.Calls
+            $run.Output | Should -Not -Match 'hunter2' -Because $shape
+        }
+
+        It 'names the volume and folders of two pairs under one parent apart, alike on every run' {
+            function Get-PairLines {
+                <#  The first printed -v line of the volume, the work folder
+                    and the input folder. #>
+                param([string] $Name, [string] $First, [string] $Second,
+                    [string[]] $InputLines = @('y'), [string] $HeldVolume = '')
+
+                $engine = New-ReplayEngine -Name $Name -HeldVolume $HeldVolume `
+                    -HeldLocation '//fs-04.invalid/exchange/study'
+                $run = Invoke-SetupWithEngine -EngineRoot $engine -SetupScript $script:AnsweredSetupScript `
+                    -ScriptArguments @('-DropPath', $First, '-OutboundPath', $Second, '-SkipConfirm') `
+                    -InputLines $InputLines
+                $run.Exit | Should -Be 0 -Because (Get-RunShape -Run $run)
+                $lines = @((Get-RunLines -Run $run) -split "`n")
+                foreach ($target in 'rendezvous', 'work', 'input:ro') {
+                    @($lines | Where-Object { $_ -match "^    -v '.*:/$target' " })[0]
+                }
+            }
+
+            $study = '\\fs-04.invalid\exchange\study'
+            $pairA = @(Get-PairLines -Name 'pair-a' -First "$study\from-a" -Second "$study\to-a")
+            $pairB = @(Get-PairLines -Name 'pair-b' -First "$study\from-b" -Second "$study\to-b")
+            $again = @(Get-PairLines -Name 'pair-a-again' -First '\\FS-04.invalid\Exchange\Study\From-A' `
+                    -Second '\\FS-04.invalid\Exchange\Study\To-A')
+            $kept = @(Get-PairLines -Name 'pair-a-kept' -First "$study\from-a" -Second "$study\to-a" `
+                    -InputLines @('y', 'n') -HeldVolume 'alcove-sync')
+
+            foreach ($i in 0..2) {
+                $pairA[$i] | Should -Not -BeNullOrEmpty
+                $pairB[$i] | Should -Not -BeExactly $pairA[$i]
+            }
+            ($again -join "`n") | Should -BeExactly ($pairA -join "`n")
+            $kept[0] | Should -BeExactly "    -v 'alcove-sync:/rendezvous' ``"
+            ($kept[1..2] -join "`n") | Should -BeExactly ($pairA[1..2] -join "`n")
+        }
+
+        It 'sets up a pair on one share with one volume, and checks each folder through it' {
+            $run = Invoke-ReplayRun -Server 'fs-04.invalid' -EngineRoot (New-ReplayEngine -Name 'pair-one-share') `
+                -MoreArguments @('-OutboundPath', '\\fs-04.invalid\exchange\to-partner', '-SkipConfirm')
+            $shape = Get-RunShape -Run $run
+
+            $run.TimedOut | Should -BeFalse -Because $shape
+            $run.Exit | Should -Be 0 -Because $shape
+            @([regex]::Matches($run.Calls, 'doctor probe')).Count | Should -Be 2 -Because $run.Calls
+            @([regex]::Matches($run.Calls, 'volume create')).Count | Should -Be 1 -Because $run.Calls
+            $run.Calls | Should -Match 'device=//fs-04\.invalid/exchange ' -Because $run.Calls
+            $run.Calls | Should -Match 'doctor mount /rz/dropbox' -Because $run.Calls
+            $run.Calls | Should -Match 'doctor mount /rz/to-partner' -Because $run.Calls
+            @([regex]::Matches($run.Output, 'The checks write small test files')).Count | Should -Be 1 -Because $shape
+        }
+
+        It 'sets up a pair on two servers with a volume and a sign-in each' {
+            $run = Invoke-ReplayRun -EngineRoot (New-ReplayEngine -Name 'pair-two-servers') `
+                -MoreArguments @('-OutboundPath', '\\fs-05.invalid\exchange\to-partner', '-SkipConfirm', '-VolumeName', 'study')
+            $shape = Get-RunShape -Run $run
+
+            $run.TimedOut | Should -BeFalse -Because $shape
+            $run.Exit | Should -Be 0 -Because $shape
+            @([regex]::Matches($run.Output, 'Part 2: credentials for the file server')).Count | Should -Be 2 -Because $shape
+            $lines = @((Get-RunLines -Run $run) -split "`n")
+            $lines | Should -Contain "    -v 'study:/rendezvous' ``" -Because $shape
+            $lines | Should -Contain "    -v 'study-outbound:/rendezvous-out' ``" -Because $shape
+            $lines | Should -Contain '            docker volume rm study study-outbound' -Because $shape
         }
 
         It 'runs every engine call through podman when docker does not answer' {
@@ -1485,7 +2081,7 @@ Describe 'The setup flow, driven against a stub engine' {
             $run.Exit | Should -Be 0 -Because $shape
             $run.Output | Should -Match 'Podman is running\.' -Because $shape
             $run.Output | Should -Match 'Ready to run an exchange' -Because $shape
-            $run.Output | Should -Match 'podman volume rm alcove-sync' -Because $shape
+            $run.Output | Should -Match ([regex]::Escape("podman volume rm $script:OwnVolume")) -Because $shape
             # The one question docker was asked is whether it answers.
             $dockerCalls.Count | Should -Be 1 -Because $run.Calls
             $dockerCalls[0] | Should -BeLike 'docker-stub version*' -Because $run.Calls
@@ -1499,6 +2095,7 @@ Describe 'The setup flow, driven against a stub engine' {
 
             Assert-SetupEndsWith -Run $run -Exit 1 -Screen @(
                 '',
+                '  > podman version',
                 '  FAIL  Podman stopped during the checks.',
                 '        Start the Podman machine with "podman machine start", and run',
                 '        this script again.')
@@ -1582,7 +2179,7 @@ Describe 'The setup flow, driven against a stub engine' {
             $run = Invoke-ReplayRun -EngineRoot (Add-StoppedDocker -EngineRoot (
                     New-ReplayEngine -Name 'podman-probe-125' -EngineName 'podman' -ProbeExit 125))
 
-            Assert-SetupEndsWith -Run $run -Exit 125 -Screen ($script:ProbeLead + @(
+            Assert-SetupEndsWith -Run $run -Exit 125 -Screen (($script:ProbeLead -replace '> docker ', '> podman ') + @(
                     '',
                     '',
                     '  FAIL  Podman could not start the container (exit 125).',
@@ -1598,6 +2195,7 @@ Describe 'The setup flow, driven against a stub engine' {
 
             Assert-SetupEndsWith -Run $run -Exit 3 -Screen @(
                 '',
+                "  > docker version --format '{{.Server.Os}} {{.Server.Version}}'",
                 '  FAIL  The checks ended with exit 3, which this script does not know.',
                 '        Nothing was established about your file drop. Look for a newer',
                 '        copy of this script wherever you downloaded it.')
@@ -1608,6 +2206,7 @@ Describe 'The setup flow, driven against a stub engine' {
 
             Assert-SetupEndsWith -Run $run -Exit 1 -Screen @(
                 '',
+                "  > docker version --format '{{.Server.Os}} {{.Server.Version}}'",
                 '  FAIL  Docker stopped during the checks.',
                 '        Start Docker Desktop, wait for the whale icon to stop animating,',
                 '        and run this script again.')
@@ -1618,6 +2217,7 @@ Describe 'The setup flow, driven against a stub engine' {
 
             Assert-SetupEndsWith -Run $run -Exit 1 -Screen @(
                 '',
+                "  > docker version --format '{{.Server.Os}} {{.Server.Version}}'",
                 '  FAIL  The checks ended with exit 1, which this script does not know.',
                 '        Nothing was established about your file drop. Look for a newer',
                 '        copy of this script wherever you downloaded it.')
@@ -1627,7 +2227,8 @@ Describe 'The setup flow, driven against a stub engine' {
             $run = Invoke-ReplayRun -EngineRoot (New-ReplayEngine -Name 'mount-78' `
                     -MountLines $script:MountWriteDenied -MountExit 78)
 
-            Assert-SetupEndsWith -Run $run -Exit 9 -Screen ($script:MountLead + $script:MountWriteDenied + $script:NotReadyTail)
+            Assert-SetupEndsWith -Run $run -Exit 9 -Screen ($script:MountLead + $script:MountWriteDenied + $script:NotReadyTail +
+                    $script:MountFailedTail)
             $run.Calls | Should -Match 'volume rm' -Because $run.Calls
         }
 
@@ -1637,7 +2238,7 @@ Describe 'The setup flow, driven against a stub engine' {
 
             Assert-SetupEndsWith -Run $run -Exit 9 -Screen ($script:MountLead + $script:MountUnreadable + @(
                     '',
-                    '        Follow the ACTION line above, then run this again.'))
+                    '        Follow the ACTION line above, then run this again.') + $script:MountFailedTail)
         }
 
         It 'names a value the checks over the volume refused without blaming the script' {
@@ -1651,7 +2252,7 @@ Describe 'The setup flow, driven against a stub engine' {
                     '        SMB_SHARE the share, SMB_PATH the folder within it, and SMB_USER',
                     '        the username; correct the one it names and run this again.',
                     '        Any other name is a value this script set, not one you typed:',
-                    '        report it as a problem with this script.'))
+                    '        report it as a problem with this script.') + $script:MountFailedTail)
         }
 
         It 'reads a volume Docker could not mount as Docker''s failure, not the checks''' {
@@ -1661,7 +2262,7 @@ Describe 'The setup flow, driven against a stub engine' {
                     '',
                     '',
                     '  FAIL  The volume could not be mounted.',
-                    '        The message above says why.'))
+                    '        The message above says why.') + $script:MountFailedTail)
             $run.Calls | Should -Match 'volume rm' -Because $run.Calls
         }
     }

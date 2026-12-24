@@ -379,12 +379,14 @@ function Get-WorkFolder {
 function Get-CredentialAnswers { return @($script:Pass.ShareAccount, '', '@password') }
 
 function Invoke-SetupLap {
-    <#  V1.1 and V1.3: the setup script on one folder, answered in full. #>
+    <#  V1.1 and V1.3: the setup script on one folder, answered in full. The
+        last two answers let it write its test files and, where an earlier try
+        left the volume, replace it. #>
     param([string] $Name, [string] $Volume)
 
     $drop = Get-DropFolder 'alcove-vm-1'
     $run = Invoke-StandInRun -Name $Name -Target (Get-SetupScript) `
-        -Arguments @{ DropPath = $drop; VolumeName = $Volume } -Answers (@('Y') + (Get-CredentialAnswers))
+        -Arguments @{ DropPath = $drop; VolumeName = $Volume } -Answers (@('Y') + (Get-CredentialAnswers) + @('y', 'y'))
     $reasons = @(Get-ScreenReasons -Screen $run.Screen -Has @('Ready to run an exchange'))
     if ($run.Exit -ne 0) { $reasons += "exit $($run.Exit)" }
     $kind = Get-VolumeKind $Volume
@@ -396,7 +398,7 @@ function Invoke-SetupLap {
 function Invoke-LapWrongPassword {
     $run = Invoke-StandInRun -Name 'V1.2' -Target (Get-SetupScript) `
         -Arguments @{ DropPath = (Get-DropFolder 'alcove-vm-1'); VolumeName = 'alcove-vm-wrong' } `
-        -Answers @('Y', $script:Pass.ShareAccount, '', '@made-up-password', 'n')
+        -Answers @('Y', $script:Pass.ShareAccount, '', '@made-up-password', 'y', 'n')
     $reasons = @()
     if ($run.Exit -eq 0) { $reasons += 'exit 0' }
     if ($run.Screen -notmatch '(?m)^FAIL: NT_STATUS_LOGON_FAILURE') { $reasons += 'no line FAIL: NT_STATUS_LOGON_FAILURE' }
@@ -404,43 +406,99 @@ function Invoke-LapWrongPassword {
     Write-LapResult -Name 'V1.2' -Exit $run.Exit -Reasons $reasons
 }
 
-function Invoke-LapExchange {
-    <#  V1.4: a quick exchange per party over the two volumes V1.1 and V1.3
-        made, both on one folder of the share. #>
-    $parties = @(
-        @{ Name = 'alcove-vm-party-a'; Volume = 'alcove-vm-1a'; Input = 'fake_data_1.csv' },
-        @{ Name = 'alcove-vm-party-b'; Volume = 'alcove-vm-1b'; Input = 'fake_data_2.csv' })
-    foreach ($party in $parties) {
-        $party.Work = Get-WorkFolder $party.Name
-        Copy-Item -LiteralPath (Join-Path $script:SourceRoot "test_data\$($party.Input)") -Destination $party.Work -Force
-        Invoke-Engine @('run', '-d', '--name', $party.Name, '-v', "$($party.Work):/work", '-v', "$($party.Volume):/sync",
-            $script:Image, 'file:///sync', $party.Input, 'matches.csv') | Out-Null
+function Start-Party {
+    <#  One party's container over the mounts the setup script prints, with no
+        network. #>
+    param([hashtable] $Party, [string[]] $Command)
+
+    Invoke-Engine (@('run', '-d', '--name', $Party.Name, '--network', 'none', '-v', "$($Party.Work):/work",
+            '-v', "$($Party.Input):/input:ro", '-v', "$($Party.Volume):/rendezvous", $script:Image) + $Command) | Out-Null
+}
+
+function Wait-Invitation {
+    <#  The invitation a party's container printed: the one long line of
+        base64url text in its log. Empty when none came in two minutes. #>
+    param([string] $Name)
+
+    $deadline = (Get-Date).AddSeconds(120)
+    while ((Get-Date) -lt $deadline) {
+        if ((Invoke-Engine @('logs', $Name)).Output -match '(?m)^([A-Za-z0-9_-]{500,})\s*$') { return $Matches[1] }
+        Start-Sleep -Seconds 2
     }
+    return ''
+}
+
+function Complete-Exchange {
+    <#  Waits for both parties' containers, removes them, and returns why the
+        exchange did not pass, what was counted, and both logs. #>
+    param([hashtable[]] $Parties)
+
     $deadline = (Get-Date).AddSeconds(1500)
     $finished = $false
     while ((Get-Date) -lt $deadline) {
-        $running = @($parties | Where-Object { (Invoke-Engine @('inspect', '-f', '{{.State.Running}}', $_.Name)).Output.Trim() -eq 'true' })
+        $running = @($Parties | Where-Object { (Invoke-Engine @('inspect', '-f', '{{.State.Running}}', $_.Name)).Output.Trim() -eq 'true' })
         if ($running.Count -eq 0) { $finished = $true; break }
         Start-Sleep -Seconds 10
     }
 
-    $reasons = @(); $notes = @(); $log = ''; $matched = @(); $rows = @()
+    $reasons = @(); $log = ''; $matched = @(); $rows = @()
     if (-not $finished) { $reasons += 'the exchange did not finish within 1500 seconds' }
-    foreach ($party in $parties) {
+    foreach ($party in $Parties) {
         $exit = (Invoke-Engine @('inspect', '-f', '{{.State.ExitCode}}', $party.Name)).Output.Trim()
         $output = (Invoke-Engine @('logs', $party.Name)).Output
         $log += "== $($party.Name) exit $exit`n$output`n"
         Invoke-Engine @('rm', '-f', $party.Name) | Out-Null
         if ($exit -ne '0') { $reasons += "$($party.Name) exit $exit" }
         if ($output -match 'exchange complete: (\d+) record') { $matched += [int] $Matches[1] } else { $matched += -1 }
-        $result = Get-ChildItem -LiteralPath $party.Work -Recurse -File -Filter '*.csv' | Where-Object { $_.Name -ne $party.Input } |
+        $result = Get-ChildItem -LiteralPath $party.Work -File -Filter 'alcove-results-*.csv' |
             Sort-Object LastWriteTime | Select-Object -Last 1
         if ($result) { $rows += @(Import-Csv -LiteralPath $result.FullName).Count } else { $rows += 0 }
     }
-    $null = Save-Artifact -Name 'V1.4' -Text $log
-    $notes += "matched $($matched -join ' / '), result rows $($rows -join ' / ')"
     if ($matched[0] -lt 1 -or $matched[0] -ne $matched[1]) { $reasons += 'the parties did not report the same non-zero match count' }
     if ($rows[0] -lt 1 -or $rows[0] -ne $rows[1]) { $reasons += 'the result files do not hold equal, non-zero row counts' }
+    return @{ Reasons = $reasons; Log = $log; Counted = "matched $($matched -join ' / '), result rows $($rows -join ' / ')" }
+}
+
+function Invoke-LapExchange {
+    <#  V1.4: an invited exchange, then a later one by the exchange command the
+        setup script prints, over the two volumes V1.1 and V1.3 made, both on
+        one folder of the share. #>
+    $parties = @(
+        @{ Name = 'alcove-vm-party-a'; Volume = 'alcove-vm-1a'; Data = 'fake_data_1.csv' },
+        @{ Name = 'alcove-vm-party-b'; Volume = 'alcove-vm-1b'; Data = 'fake_data_2.csv' })
+    foreach ($party in $parties) {
+        $party.Work = Get-WorkFolder $party.Name
+        $party.Input = Get-WorkFolder "$($party.Name)-input"
+        # An invitation is refused where an earlier try left its files.
+        Get-ChildItem -LiteralPath $party.Work -Force -File | Remove-Item -Force
+        Copy-Item -LiteralPath (Join-Path $script:SourceRoot "test_data\$($party.Data)") `
+            -Destination (Join-Path $party.Input 'input.csv') -Force
+    }
+
+    Start-Party -Party $parties[0] -Command @('invite', '--identity', 'Party A', 'file:///rendezvous', '/input/input.csv', './')
+    $invitation = Wait-Invitation -Name $parties[0].Name
+    if (-not $invitation) {
+        $null = Save-Artifact -Name 'V1.4' -Text (Invoke-Engine @('logs', $parties[0].Name)).Output
+        Invoke-Engine @('rm', '-f', $parties[0].Name) | Out-Null
+        Write-LapResult -Name 'V1.4' -Exit $null -Reasons @('no invitation was printed within 120 seconds')
+        return
+    }
+    [IO.File]::WriteAllText((Join-Path $parties[1].Work 'invitation.txt'), $invitation)
+    Start-Party -Party $parties[1] -Command @('accept', '--identity', 'Party B', '--consent-to-terms',
+        'file:///rendezvous', '@/work/invitation.txt', '/input/input.csv', './')
+    $invited = Complete-Exchange -Parties $parties
+    $reasons = @($invited.Reasons); $notes = @("invited: $($invited.Counted)"); $log = $invited.Log
+
+    if ($reasons.Count -eq 0) {
+        foreach ($party in $parties) {
+            Start-Party -Party $party -Command @('exchange', '--log-file=exchange.log', '/input/input.csv', './')
+        }
+        $later = Complete-Exchange -Parties $parties
+        $reasons += @($later.Reasons | ForEach-Object { "later exchange: $_" })
+        $notes += "later: $($later.Counted)"
+        $log += $later.Log
+    }
+    $null = Save-Artifact -Name 'V1.4' -Text $log
     Write-LapResult -Name 'V1.4' -Exit $null -Reasons $reasons -Notes $notes
 }
 
@@ -570,7 +628,7 @@ function Invoke-LapEngineStopsMidRun {
         that follow meet a stopped engine. #>
     Set-PodmanMachine stop
     $drop = Get-DropFolder 'alcove-vm-1'
-    $answers = @('Y', "@stop-docker:$($script:Pass.ShareAccount)", '', '@password')
+    $answers = @('Y', "@stop-docker:$($script:Pass.ShareAccount)", '', '@password', 'y')
     $laps = @(
         @{ Name = 'V2.2-SA'; Target = (Get-Launcher); Wrong = 'published with the image it runs'
             Arguments = @{ DataRoot = (Get-WorkFolder 'op'); RendezvousDir = $drop; VolumeName = 'alcove-vm-stopped'; NoBrowser = $true } },
@@ -631,7 +689,7 @@ function Invoke-LapInterrupt {
         if ($case.PowerShell) {
             # A console of its own, so its screen is not captured.
             $requestFile = Join-Path $script:Pass.Runs 'interrupt.json'
-            [IO.File]::WriteAllText($requestFile, ([ordered]@{ target = (Get-SetupScript); answers = @('@made-up-password')
+            [IO.File]::WriteAllText($requestFile, ([ordered]@{ target = (Get-SetupScript); answers = @('@made-up-password', 'y')
                         arguments = @{ Server = $stallAddress; Share = 'stall'; VolumeName = 'alcove-vm-stall'; Username = 'stalltest'; Domain = '' }
                         secretFile = ''; stopFile = $script:Pass.StopFile } | ConvertTo-Json -Depth 4))
             $process = Start-Process -FilePath $script:PowerShellExe -PassThru -ArgumentList (
@@ -701,9 +759,9 @@ function Invoke-LapPodman {
 function Invoke-LapDfsSetup {
     <#  V3.2: the setup script given the namespace path. Passes on the
         doctor's DFS-link finding, or on a volume that writes to the target.
-        The last answer declines the offer to run the checks again. #>
+        The last answers let the checks write, and decline to run them again. #>
     $run = Invoke-StandInRun -Name 'V3.2' -Target (Get-SetupScript) `
-        -Arguments @{ DropPath = $script:Pass.DfsPath; VolumeName = 'alcove-vm-dfs' } -Answers (@('Y') + (Get-CredentialAnswers) + @('n'))
+        -Arguments @{ DropPath = $script:Pass.DfsPath; VolumeName = 'alcove-vm-dfs' } -Answers (@('Y') + (Get-CredentialAnswers) + @('y', 'n'))
     $reasons = @()
     if ($run.Exit -eq 78) {
         if ($run.Screen -notmatch 'DFS link') { $reasons += 'exit 78 without the DFS-link finding' }

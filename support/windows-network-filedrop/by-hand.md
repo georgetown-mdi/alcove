@@ -2,9 +2,10 @@
 
 This is the setup script's job done one command at a time, by you. Use it if
 you would rather not run a script you downloaded, or if your PC will not let
-you run one. It ends in the same place: a Docker volume called `alcove-sync`
-that points at your file-drop folder, tested against the things Alcove
-actually needs. Allow half an hour rather than ten minutes.
+you run one. It ends in the same place: a Docker volume that points at your
+file-drop folder, tested against the things Alcove actually needs, and the
+commands that run Alcove over it. This page calls the volume `alcove-sync`.
+Allow half an hour rather than ten minutes.
 
 Nothing here installs anything on Windows. Every check runs inside a throwaway
 Linux container that Docker deletes when you close it.
@@ -450,9 +451,9 @@ Alcove expects and there is nothing more to do.
 
 If either comes out the other way -- no `RENAME OK`, or the second `mkdir`
 quietly succeeding -- the share cannot arbitrate between two sides starting at
-once. It is still usable, but **both** parties must add
-`--lockless-rendezvous` to the end of their command when they run the exchange.
-This is what a folder kept in step by a sync service usually looks like.
+once. It is still usable, but **both** parties must choose lockless
+rendezvous in the console. This is what a folder kept in step by a sync service
+usually looks like.
 
 Finally, clear up after yourself and leave:
 
@@ -468,28 +469,63 @@ The marker has done its job, and the folder is your partner's too.
 You are now where the script would have left you. The volume survives reboots
 and you do not need to do any of this again unless the password changes.
 
+Make two folders **on this PC**: one for your input file, saved in it as
+`input.csv`, and one for the results. Neither may be the file drop or another
+network path. The commands below use `C:\alcove\partner-b\input` and
+`C:\alcove\partner-b\work`. Keep the quotes -- a folder under OneDrive has a
+space in its path. Replace `dropbox` with the name of your shared folder.
+
+### Start the console
+
 **PowerShell:**
 
 ```powershell
-docker run --rm `
-  -v 'C:\path\to\your\work:/work' `
-  -v 'alcove-sync:/sync' `
-  ghcr.io/georgetown-mdi/alcove:latest `
-  file:///sync input.csv matches.csv
+docker run --rm -p 127.0.0.1:3000:3000 --env JOB_DATA_ROOT=/work `
+  -v 'C:\alcove\partner-b\work:/work' `
+  -v 'C:\alcove\partner-b\input:/input:ro' `
+  -v 'alcove-sync:/rendezvous' `
+  --env 'JOB_RENDEZVOUS_NAME=dropbox' `
+  ghcr.io/georgetown-mdi/alcove:latest serve
 ```
 
 **Command Prompt:**
 
 ```text
-docker run --rm -v "C:\path\to\your\work:/work" -v "alcove-sync:/sync" ghcr.io/georgetown-mdi/alcove:latest file:///sync input.csv matches.csv
+docker run --rm -p 127.0.0.1:3000:3000 --env JOB_DATA_ROOT=/work -v "C:\alcove\partner-b\work:/work" -v "C:\alcove\partner-b\input:/input:ro" -v "alcove-sync:/rendezvous" --env "JOB_RENDEZVOUS_NAME=dropbox" ghcr.io/georgetown-mdi/alcove:latest serve
 ```
 
-`C:\path\to\your\work` is a folder **on this PC** holding your input CSV;
-results are written back into it. It must not be the file drop and must not be
-a network path. `input.csv` and `matches.csv` are named relative to it. Keep
-the quotes -- a work folder under OneDrive has a space in its path.
+Open `http://127.0.0.1:3000`, which only this PC can open, and create an
+invitation or accept your partner's.
 
-Three things to know before the first run:
+**Do not skip the invitation.** It gives you and your partner a shared secret. A
+quick exchange has none, so anyone who can write to the shared folder, such as
+whoever runs the file server, could take your partner's place and learn which of
+your records match. Send the invitation by encrypted email or read it out by
+phone, never through the shared folder.
+
+### Run a later exchange without the console
+
+This runs the exchange saved in the work folder. It asks nothing, so a scheduled
+task can run it, and it has no network: it reaches only the folders it names.
+
+**PowerShell:**
+
+```powershell
+docker run --rm --network none `
+  -v 'C:\alcove\partner-b\work:/work' `
+  -v 'C:\alcove\partner-b\input:/input:ro' `
+  -v 'alcove-sync:/rendezvous' `
+  ghcr.io/georgetown-mdi/alcove:latest `
+  exchange '--log-file=exchange.log' /input/input.csv ./
+```
+
+**Command Prompt:**
+
+```text
+docker run --rm --network none -v "C:\alcove\partner-b\work:/work" -v "C:\alcove\partner-b\input:/input:ro" -v "alcove-sync:/rendezvous" ghcr.io/georgetown-mdi/alcove:latest exchange --log-file=exchange.log /input/input.csv ./
+```
+
+Before the first run:
 
 - **The `.keys.json` file is not a result.** Each run writes one next to the
   matches. It holds the keys to the exchange, so treat it like the input data
@@ -498,7 +534,13 @@ Three things to know before the first run:
   with your partner who goes first. If a run fails and leaves files behind, see
   [running the exchange](troubleshooting.md#running-the-exchange).
 - **A second partner needs a second volume.** Give it another name in part 4 --
-  `alcove-partner-b` -- and use that name here.
+  `alcove-partner-b` -- and use that name here, with a work folder and an input
+  folder of its own.
+- **Two folders instead of one** take a volume each: the one your partner writes
+  into at `/rendezvous`, and the one you write into at `/rendezvous-out`, with
+  `--env JOB_RENDEZVOUS_OUTBOUND_NAME=` and its name. Mount both in each command,
+  and choose to keep every exchange file when you create the invitation. We have
+  not yet run two volumes over one share.
 
 ## When you are done with this partner
 

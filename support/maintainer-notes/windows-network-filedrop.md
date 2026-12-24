@@ -25,7 +25,10 @@ folder and reading the DFS tab.
   Explorer plus network credentials, resolves the server, share and subfolder,
   asks the operator to confirm them, runs `alcove doctor probe` against the
   share from inside a container, creates the volume, runs `alcove doctor mount`
-  over it, and prints the `docker run` command.
+  over it, and prints the `docker run` commands for the console and for an
+  unattended exchange. It never runs them. It shows each command it runs, and
+  asks before the image download, the first write to the share, and the
+  replacement of a volume. `ConvertTo-PastedArgument` quotes what it prints.
 - `Start-Alcove.ps1` -- the launcher: the same ground plus starting the console
   and opening it. It dot-sources the setup script with `-LoadFunctionsOnly` for
   the path resolution, the credential prompts and the CIFS volume sequence
@@ -1347,11 +1350,30 @@ repeated by whoever tries next.
 
 ## Before running it
 
-The script creates a Docker volume named `alcove-sync`; `-VolumeName`
-overrides it. An existing volume of that name is replaced, but only after
-inspecting it -- one that is not a CIFS volume is left alone and the run
-refuses, because the name is unvalidated and a typo would otherwise destroy
-something unrelated. A CIFS volume made for another share is replaced after a
-warning naming both shares. Docker stores the share password in cleartext in the
+The PowerShell script names its volume after the share: `alcove-`, the end of
+`//server/share/folder` in lower case, and eight hex digits of that text's
+SHA-256. An `alcove-sync` already made for the same share is used under that
+name, and `-VolumeName` overrides both. An existing volume is inspected first:
+one that is not a CIFS volume is left alone and the run refuses, because the
+name is unvalidated and a typo would otherwise destroy something unrelated. A
+CIFS volume is replaced only on a yes, and one made for another share is named
+with both shares in the question. An empty answer is a no, except where
+`-Dialect` asks for a version the `vers=` option of a volume of the same share
+does not state. Reading that option takes the volume's options, which hold the
+password; nothing else of them is kept. The Command Prompt script still uses
+`alcove-sync` and replaces a CIFS volume without asking.
+
+For a pair without `-VolumeName`, the hashed text is both folders' locations
+with a line feed between them, not the folder that holds both, so two pairs
+under one parent differ. It names the folders on this PC, and the volume of a
+pair on one share.
+
+Two folders on one share take one volume of the folder that holds both, mounted
+at `/rendezvous`, with each folder named by `JOB_RENDEZVOUS_DIR` and
+`JOB_RENDEZVOUS_OUTBOUND_DIR`: the form the launcher's pair was measured in.
+[DEPLOYMENT.md](../../docs/DEPLOYMENT.md) describes a volume for each folder at
+the console's two fixed paths, which no run has measured on one share.
+
+Docker stores the share password in cleartext in the
 volume metadata; the passwords page, "Where the password ends up", is the full
 account, including the residue that survives `docker volume rm`.

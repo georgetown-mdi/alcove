@@ -1,56 +1,51 @@
 <#
 .SYNOPSIS
     Makes a network file-drop folder usable by Alcove running in Docker or
-    Podman.
-    Run this once before your first exchange.
+    Podman, and prints the docker lines that run Alcove over it.
 
 .DESCRIPTION
-    You have a file-drop folder that lives on a network location -- something
-    you open in File Explorer as a mapped drive (Z:\Exchange) or a network path
-    (\\fileserver\exchange). Docker cannot use that path directly: the Docker
-    engine runs inside a Linux virtual machine that cannot see mapped drives or
-    network paths at all, which is why passing one to --mount produces
-    "bind source path does not exist".
+    Docker cannot open a mapped drive (Z:\Exchange) or a network path
+    (\\fileserver\exchange). It can mount the share itself, as a named volume.
+    This script makes that volume and never starts Alcove. It:
 
-    The fix is to have Docker mount the network folder itself, as a named
-    volume. This script does that for you:
+      1. Works out the server and share behind the folder you see in File
+         Explorer, and asks you to confirm them. If your partner named two
+         folders, it takes both in the one run.
+      2. Asks for the username and password the share accepts, and checks the
+         share from inside a throwaway container.
+      3. Makes a volume for the share and checks Alcove can work over it.
+      4. Prints the lines for you to run: the console, and the exchange on
+         its own for a scheduled task.
 
-      1. Works out the real server behind the path you see in Explorer, and
-         asks you to confirm it before going any further.
-      2. Tests that the server is reachable and that your credentials work,
-         reporting exactly what is wrong when they do not.
-      3. Creates the Docker volume and verifies that the filesystem behaviour
-         Alcove depends on actually works over it.
-      4. Prints the docker command to run your exchange.
+    It shows each command it runs, with the password hidden. It asks before it
+    downloads the Alcove image, before it writes test files to the shared
+    folder, and before it replaces a volume. It installs nothing on Windows.
 
-    Nothing is installed on Windows; the checks run in throwaway containers.
-    It runs docker when docker answers, and podman otherwise.
+    A copy from an Alcove release runs that release's image, named by its
+    digest. A copy from anywhere else stops before it runs anything.
 
-    A copy of this script comes from an Alcove release, and runs that
-    release's image, named by its digest, for the checks and in every command
-    it prints. A copy from anywhere else stops before it runs anything. For a
-    newer Alcove, download the script from the newer release.
+    Docker takes the share password as a mount option, so it is on a command
+    line while the volume is made, where monitoring on a managed PC can record
+    it, and stays in cleartext in the volume's settings. Use an account scoped
+    to this share, and retire it afterwards. See the passwords page.
 
-    About the password. The diagnostic phase passes it through an inherited
-    environment variable, so it never reaches a command line. Creating the
-    volume is different -- Docker requires the credentials as a mount option,
-    so:
+.PARAMETER DropPath
+    The shared folder, as File Explorer shows it. With two folders, the one
+    your partner writes into. Asked for when it is not given.
 
-      - The password appears in this process's command line while the volume
-        is created. On a managed endpoint, command-line auditing (event 4688,
-        Sysmon, or EDR) records that durably and may forward it off the
-        machine. That is a wider boundary than "Docker on this PC".
-      - It is then stored in cleartext in the volume metadata, where
-        "docker volume inspect" shows it to anyone who can run Docker here.
-      - "docker volume rm" removes the volume directory and its options file,
-        but the metadata database keeps the record as a freed page, inside the
-        Docker Desktop virtual disk that endpoint backup and imaging tooling
-        copies wholesale.
+.PARAMETER OutboundPath
+    With two folders, the one you write into.
 
-    All of that is inherent to Docker CIFS volumes. The mitigation you control
-    is the account: use one scoped to the exchange share, or one you are
-    prepared to retire, and rotate it when you are finished. See the passwords
-    page.
+.PARAMETER VolumeName
+    A volume name of your own, in place of the one made from the share, or from
+    the two folders of a pair on one share.
+
+.PARAMETER CaFile
+    A certificate authority file for a network that inspects HTTPS. The console
+    line then mounts it read-only and names it in NODE_EXTRA_CA_CERTS.
+
+.PARAMETER Dialect
+    The SMB version to use, when the volume will not mount without one.
 
 .LINK
     https://github.com/georgetown-mdi/alcove/blob/main/support/windows-network-filedrop/troubleshooting.md
@@ -62,7 +57,7 @@
     powershell -ExecutionPolicy Bypass -File .\Setup-AlcoveFileDrop.ps1
 
 .EXAMPLE
-    powershell -ExecutionPolicy Bypass -File .\Setup-AlcoveFileDrop.ps1 -DropPath 'Z:\Exchange\alcove'
+    powershell -ExecutionPolicy Bypass -File .\Setup-AlcoveFileDrop.ps1 -DropPath 'Z:\Exchange\from-partner' -OutboundPath 'Z:\Exchange\to-partner'
 
 .EXAMPLE
     powershell -ExecutionPolicy Bypass -File .\Setup-AlcoveFileDrop.ps1 -Server fs-04.agency.gov -Share 'exchange$' -SubPath dropbox
@@ -71,6 +66,7 @@
 [CmdletBinding()]
 param(
     [string] $DropPath,
+    [string] $OutboundPath,
     [string] $Username,
     [string] $Domain,
     [string] $Server,
@@ -78,28 +74,29 @@ param(
     [string] $SubPath,
     [ValidateSet('', 'SMB3', 'SMB2', 'NT1')]
     [string] $Dialect = '',
-    [string] $VolumeName = 'alcove-sync',
+    [string] $VolumeName = '',
+    [string] $CaFile = '',
     [switch] $SkipVolumeTest,
     [switch] $SkipConfirm,
-    # Dot-source the script with this switch to define its functions and stop
-    # before the setup runs; it is how the Pester suite in
-    # support/maintainer-notes drives the path-resolution functions. Not for
-    # operators, and the flow runs whenever it is absent, so nothing they type
-    # can skip it.
+    # For Start-Alcove.ps1 and the Pester suite: defines the functions and
+    # stops before the setup runs.
     [switch] $LoadFunctionsOnly
 )
 
 $ErrorActionPreference = 'Stop'
 
-# The name is fixed rather than unique so that a run always clears any copy an
-# earlier run left behind. Two people setting up the same share at the same
-# time would collide on it, which is why the content is a per-run token and the
-# volume test compares it rather than merely finding the file.
+# One fixed name, so that a run clears any copy an earlier run left. Its
+# content is a token made for the run, which the volume check compares.
 $MarkerName = 'alcove-setup-check.tmp'
 
-# The drive letters whose mapping has been announced, so that resolving several
-# folders on one letter says where it goes once.
 $script:AnnouncedDriveLetters = @()
+
+# Turned on below the -LoadFunctionsOnly guard, since Start-Alcove.ps1 loads
+# these functions and does not show engine commands.
+$script:ShowSetupCommands = $false
+
+# The volumes this run made, which a check that fails afterwards removes.
+$script:SetupVolumesMade = @()
 
 function Write-Head {
     param([string] $Text)
@@ -115,17 +112,8 @@ function Write-Note { param([string] $T) Write-Host "        $T" -ForegroundColo
 function Write-Info { param([string] $T) Write-Host "        $T" }
 
 function Read-YesNoAnswer {
-    <#  A yes-or-no question. An answer the question does not recognise is put
-        again rather than taken as the default: a typed word meaning no would
-        otherwise be read as a yes and carry the run on.
-
-        -DefaultYes is where an empty answer goes, which is the letter the
-        prompt capitalises.
-
-        Named apart from Start-Alcove.ps1's Read-YesNo, which that script keeps
-        a copy of for the runs where this one cannot be loaded at all -- a
-        constrained language mode, or no copy of it beside the launcher. The
-        suite pins the two to the same answers. #>
+    <#  A yes-or-no question, put again for any other answer. -DefaultYes is
+        what an empty answer means. #>
     param(
         [Parameter(Mandatory = $true)][string] $Prompt,
         [switch] $DefaultYes
@@ -141,10 +129,7 @@ function Read-YesNoAnswer {
 }
 
 function Split-TextToWidth {
-    <#  Text as lines that fit the block Write-Note and Write-Info indent to.
-        The script's own messages are written to that width by hand; a reason
-        worked out while the script runs can be any length, and without this it
-        reaches the window as one line that wraps wherever the window ends. #>
+    <#  Text as lines that fit the block Write-Note and Write-Info indent to. #>
     param([string] $Text, [int] $Width = 66)
 
     $lines = @()
@@ -161,51 +146,48 @@ function Split-TextToWidth {
 }
 
 function Hide-Secret {
-    <#  Removes the password from text about to be shown or pasted into a
-        ticket. Docker masks "password=" only as far as the next comma, so its
-        own masking cannot be relied on. #>
+    <#  The text with the password removed. Docker masks "password=" only as
+        far as the next comma, so its own masking is not enough. #>
     param([string] $Text, [string] $Secret)
     if ([string]::IsNullOrEmpty($Text) -or [string]::IsNullOrEmpty($Secret)) { return $Text }
     return $Text.Replace($Secret, '<password removed>')
 }
 
+function ConvertTo-PastedArgument {
+    <#  A value in the single quotes that make PowerShell take it as it is.
+        EscapeSingleQuotedStringContent also doubles the curly quotes, which
+        PowerShell reads as quotes and a Windows folder name can hold. #>
+    param([string] $Value)
+
+    return "'" + [Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent($Value) + "'"
+}
+
+function Show-SetupCommand {
+    <#  Prints a command about to run, with the password removed from a
+        volume's options word. The password is not searched for elsewhere:
+        marking a name equal to it would show what it is. #>
+    param([Parameter(Mandatory = $true)][string[]] $Words)
+
+    if (-not $script:ShowSetupCommands) { return }
+    $shown = foreach ($word in $Words) {
+        if ($word.StartsWith('o=')) {
+            $word = $word -replace '(?<=,password=).*?(?=,uid=|$)', '<password removed>'
+        }
+        if ($word -match '^[A-Za-z0-9_./:=@\\-]+$') { $word } else { ConvertTo-PastedArgument -Value $word }
+    }
+    Write-Host "  > $($shown -join ' ')" -ForegroundColor DarkGray
+}
+
 function Invoke-Docker {
-    <#  Runs docker and returns a hashtable of whether it ran at all, its
-        combined output, and its exit code.
+    <#  Shows and runs one engine command. Returns whether it ran at all, its
+        combined output, and its exit code: 127 with Ran = $false where the
+        engine is not on this PC.
 
-        Docker is never called with a bare "2>&1" in this script, because
-        Windows PowerShell 5.1 turns every stderr line of a native program
-        into an ErrorRecord when its stderr is redirected -- and this script
-        runs with $ErrorActionPreference = 'Stop', which makes that record
-        throw. Docker writes routine, expected messages to stderr ("no such
-        volume" when removing one that was never created, which is what every
-        first run hits), so the redirect must happen with the preference
-        relaxed or the script dies partway through with a raw .NET error
-        instead of the message it meant to print.
-
-        The arguments are passed as one explicit array rather than as loose
-        trailing words: a function that collects remaining arguments is an
-        advanced function, so PowerShell binds docker's own short flags to the
-        common parameters first -- "-v" becomes -Verbose and never reaches
-        docker, which then reads the volume spec as the image name and fails
-        with "invalid reference format".
-
-        Each redirected stderr line arrives as an ErrorRecord, whose ToString()
-        answers with the exception's type name when the line is empty -- so a
-        blank line in a container's output would reach the window as
-        "System.Management.Automation.RemoteException". The message is read off
-        the record instead, which keeps a blank line blank.
-
-        An engine missing from this PC is answered here rather than called:
-        calling it raises CommandNotFoundException, which the relaxed
-        preference does not soften and nothing here catches, so a run would end
-        on a raw .NET error instead of the message the flow means to print. Ran
-        is what tells that apart from an engine that ran and exited: 127 is the
-        shell convention for a command that is not there, and a container that
-        exits 127 reports the same code.
-
-        -Engine names the command to run: docker, or podman where the flow
-        below or the launcher chose it. #>
+        Under 'Stop', Windows PowerShell 5.1 turns a native program's
+        redirected stderr into a terminating error, so the preference is
+        relaxed around the call. Each stderr line's message is read off its
+        record, because ToString() on an empty one gives a type name. The
+        arguments come as one array, so that "-v" is not read as -Verbose. #>
     param(
         [Parameter(Mandatory = $true)][string[]] $DockerArgs,
         [string] $Engine = 'docker'
@@ -217,6 +199,7 @@ function Invoke-Docker {
         return @{ Ran = $false; Output = "$named is not a command on this PC."; ExitCode = 127 }
     }
 
+    Show-SetupCommand -Words (@($Engine) + $DockerArgs)
     $previous = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'
     try {
@@ -230,10 +213,9 @@ function Invoke-Docker {
 }
 
 function Get-EngineVersionQuery {
-    <#  The question that tells whether an engine answers. Docker is asked its
-        server's OS and version, which the start-up check reads; podman a bare
-        "version", since the template fields differ between the two and
-        podman's have not been tried here. #>
+    <#  The question that tells whether an engine answers. Docker's answer also
+        names its server's OS and version; podman's template fields differ, so
+        it is asked for its bare version. #>
     param([string] $Engine = 'docker')
 
     if ($Engine -eq 'docker') { return @('version', '--format', '{{.Server.Os}} {{.Server.Version}}') }
@@ -241,23 +223,17 @@ function Get-EngineVersionQuery {
 }
 
 function Test-DockerAnswers {
-    <#  Whether the engine answers the version query the start-up check
-        makes. A run against a stopped engine exits 1, which says nothing by
-        itself about whether the engine is up. #>
+    <#  Whether the engine answers the version query. #>
     param([string] $Engine = 'docker')
 
     return ((Invoke-Docker -Engine $Engine -DockerArgs (Get-EngineVersionQuery -Engine $Engine)).ExitCode -eq 0)
 }
 
 function Find-SetupEngine {
-    <#  docker first, podman second, each counting only when it answers: a
-        docker that cannot reach its engine is the ordinary "Docker Desktop is
-        not started yet" case, and must not be chosen over a podman that works.
-        Named apart from Start-Alcove.ps1's Find-ContainerEngine, which that
-        script runs before it can load this one.
-
-        Returns @{ Engine; Output }: the engine and what its version query
-        printed, or an empty Engine and what the first one installed said. #>
+    <#  docker first, podman second, each counting only when it answers, so
+        that a Docker Desktop not started yet is not chosen over a podman that
+        works. Returns @{ Engine; Output }: the engine and what its version
+        query printed, or an empty Engine and what the first one said. #>
 
     $said = ''
     foreach ($candidate in @('docker', 'podman')) {
@@ -277,11 +253,8 @@ function Test-Elevated {
 }
 
 function Get-DialectMountVersion {
-    <#  The "vers=" mount option for a -Dialect name.
-
-        smbclient's SMB3 is 3.1.1, not 3.0, and pinning the mount to 3.0 while
-        the checks ran at 3.1.1 produces exactly the "step 3 passed, step 4
-        failed" confusion the flag exists to remove. #>
+    <#  The "vers=" mount option for a -Dialect name. smbclient's SMB3 is
+        3.1.1, so the mount asks for the version the checks used. #>
     param([string] $Dialect)
 
     $versMap = @{ 'SMB3' = '3.1.1'; 'SMB2' = '2.1'; 'NT1' = '1.0' }
@@ -289,9 +262,7 @@ function Get-DialectMountVersion {
 }
 
 function Get-SetupEngineLabel {
-    <#  The engine's name as the operator knows it. Named apart from
-        Start-Alcove.ps1's Get-EngineLabel, which dot-sourcing this script
-        would otherwise replace. #>
+    <#  The engine's name as the operator knows it. #>
     param([string] $Engine = 'docker')
 
     if ($Engine -eq 'podman') { return 'Podman' }
@@ -312,12 +283,8 @@ function Write-StartEngine {
 }
 
 function Write-DoctorOutcome {
-    <#  What to read after the doctor's own lines, by the exit code it ended
-        with. The doctor's lines say what was found and what to do, and its
-        last line says whether the checks passed, so 0, 78 and 69 add only a
-        pointer; the other codes are ones the doctor's lines do not explain.
-        Named apart from Start-Alcove.ps1's Show-DoctorOutcome, which that
-        script keeps for the folders it checks without this one loaded. #>
+    <#  What to read after the doctor's own lines, by its exit code. Those lines
+        explain 0, 78 and 69, which add only a pointer here. #>
     param(
         [Parameter(Mandatory = $true)][int] $ExitCode,
         [string] $Engine = 'docker'
@@ -365,15 +332,12 @@ function Write-DoctorOutcome {
 # ==========================================================================
 # The image
 #
-# Each of these is named apart from its counterpart in Start-Alcove.ps1, which
-# dot-sources this script and would otherwise have its own replaced.
+# Start-Alcove.ps1 loads this script, so no function here may take the name of
+# one of its own.
 # ==========================================================================
 
 function Test-SetupImageStamp {
-    <#  Whether a digest is one a release stamped: sha256: and 64 lowercase
-        hex digits. Established positively rather than by looking for the
-        placeholder, so a half-applied stamp is refused on the same branch as
-        none. #>
+    <#  Whether a digest is one a release stamped, and not the placeholder. #>
     param([string] $Digest)
 
     return [bool]($Digest -cmatch '^sha256:[0-9a-f]{64}$')
@@ -426,10 +390,9 @@ function Test-SetupPullMismatch {
 
 function Find-SetupImage {
     <#  The pinned image's reference in the first of -Repositories that has
-        it, or nothing, having said why. One already on this PC is used
-        without a download. Otherwise each is downloaded in turn, and the next
-        is tried only on a failed download -- never on a mismatch, which is
-        reported instead. #>
+        it, or nothing, having said why. One on this PC is used as it is.
+        Otherwise it asks, and then downloads: the next registry is tried only
+        on a failed download, never on a mismatch, which is reported. #>
     param(
         [Parameter(Mandatory = $true)][string[]] $Repositories,
         [Parameter(Mandatory = $true)][string] $Digest,
@@ -443,11 +406,14 @@ function Find-SetupImage {
         }
     }
 
-    # `pull --quiet` prints nothing until it finishes, so say first how long it
-    # takes: an unannounced wait of minutes looks like a hang.
-    Write-Host 'Fetching the Alcove image (first run only).'
-    Write-Host 'It is a few hundred megabytes -- the same image the exchange itself'
-    Write-Host 'runs -- so this can take several minutes with nothing on screen.'
+    Write-Host 'The Alcove image is not on this PC. The checks and the exchange both'
+    Write-Host 'run in it. It is a few hundred megabytes, so the download can take'
+    Write-Host 'several minutes with nothing on screen.'
+    if (-not (Read-YesNoAnswer -Prompt 'Download it now? [Y/n]' -DefaultYes)) {
+        Write-Note 'Nothing was downloaded, and nothing about your file drop was tested.'
+        Write-Note 'Run this script again when you want to download the image.'
+        return
+    }
     $label = Get-SetupEngineLabel -Engine $Engine
     for ($index = 0; $index -lt $Repositories.Count; $index++) {
         $reference = "$($Repositories[$index])@$Digest"
@@ -495,23 +461,14 @@ function Find-SetupImage {
 # ==========================================================================
 # The credentials and the volume
 #
-# Both are shared with Start-Alcove.ps1, which dot-sources this script and
-# needs the same two sequences: one copy, run against a real file server,
-# rather than two that drift apart.
+# Start-Alcove.ps1 runs these two as well.
 # ==========================================================================
 
 function Read-ShareCredential {
-    <#  The account the CONTAINER signs in to the share with, asked of the
-        operator, together with the two refusals and the warning that have to
-        happen before Docker is asked to carry the password.
-
-        -Username and -Domain are answers already in hand; an empty one is
-        asked for. -DomainSupplied distinguishes "there is no domain, do not
-        ask" from "not answered yet", which an empty string cannot.
-
-        Returns a hashtable with Username, Domain and Password, or nothing when
-        the password is one Docker cannot carry -- the caller stops rather than
-        this ending the script, so each caller keeps its own exit code. #>
+    <#  The account the container signs in to the share with. -Username and
+        -Domain are answers already in hand; -DomainSupplied says an empty
+        domain is one of them. Returns @{ Username; Domain; Password }, or
+        nothing for an answer that cannot be used, having said why. #>
     param(
         [string] $Username = '',
         [string] $Domain = '',
@@ -549,10 +506,7 @@ function Read-ShareCredential {
 
     $securePass = Read-Host 'Password' -AsSecureString
     $bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($securePass)
-    # PtrToStringBSTR and not PtrToStringAuto: the buffer is UTF-16 and BSTR is the
-    # only one of the two that says so. Auto happens to pick the right reader on
-    # Windows and picks UTF-8 elsewhere, where it truncates the password at the
-    # first character without complaining.
+    # PtrToStringAuto reads UTF-8 off Windows and cuts the password short there.
     try   { $plainPass = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr) }
     finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr) }
 
@@ -565,11 +519,9 @@ function Read-ShareCredential {
         return
     }
 
-    # Docker separates mount options with commas, so a comma in the password ends
-    # the option and the rest becomes a malformed option of its own. There is no
-    # escaping available: the local driver takes the credentials only as one
-    # comma-separated string. Said now rather than after the volume fails, because
-    # the failure text carries the tail of the password in the clear.
+    # Docker takes the mount options as one comma-separated string with no way to
+    # escape a comma. Said now, because the failure text would show the rest of
+    # the password.
     if ($plainPass.Contains(',')) {
         Write-Bad 'That password contains a comma, which a volume cannot take.'
         Write-Note 'Mount options are separated by commas, so the password is cut off at'
@@ -592,16 +544,111 @@ function Read-ShareCredential {
     return @{ Username = $Username; Domain = $Domain; Password = $plainPass }
 }
 
-function New-ShareVolume {
-    <#  Create the Docker volume that mounts //Server/Share[/SubPath] over
-        CIFS, replacing one an earlier run of this script made and refusing one
-        it did not. Replacing one made for another share warns first, naming
-        both shares, and goes on.
+function Get-ShareLocation {
+    <#  A share and the folder within it, as a volume's device option names
+        them: //server/share[/folder]. #>
+    param(
+        [Parameter(Mandatory = $true)][string] $Server,
+        [Parameter(Mandatory = $true)][string] $Share,
+        [string] $SubPath = ''
+    )
 
-        -MountVersion is the "vers=" option for a pinned dialect, empty to let
-        the mount negotiate. -Engine is the engine the caller chose. Returns
-        $true when the volume is there to be mounted, and $false when the
-        reason it is not has been printed. #>
+    if ($SubPath) { return "//$Server/$Share/$SubPath" }
+    return "//$Server/$Share"
+}
+
+function Get-VolumeOnPc {
+    <#  What this PC has under a volume name: @{ Exists; IsShare; Location }.
+
+        Existence comes from the volume list, not from the inspection's exit
+        code: an inspection that fails for any other reason would otherwise
+        read as "no such volume". The template holds no quotes, because Windows
+        PowerShell strips them from a native command line.
+
+        Nothing, having said why, when the volumes cannot be listed. #>
+    param([Parameter(Mandatory = $true)][string] $VolumeName, [string] $Engine = 'docker')
+
+    $listed = Invoke-Docker -Engine $Engine -DockerArgs @('volume', 'ls', '--quiet')
+    if ($listed.ExitCode -ne 0) {
+        Write-Bad 'The volumes on this PC could not be listed.'
+        Write-Host ''
+        Write-Host $listed.Output
+        Write-Host ''
+        Write-Note "If the message above says $(Get-SetupEngineLabel -Engine $Engine) is not running:"
+        Write-StartEngine -Engine $Engine
+        return
+    }
+    if (@($listed.Output -split '\r?\n' | Where-Object { $_.Trim() -eq $VolumeName }).Count -eq 0) {
+        return @{ Exists = $false; IsShare = $false; Location = '' }
+    }
+    $existing = Invoke-Docker -Engine $Engine -DockerArgs @('volume', 'inspect', '--format',
+        '{{.Driver}} {{.Options.type}} {{.Options.device}}', $VolumeName)
+    if ($existing.ExitCode -eq 0 -and $existing.Output.Trim() -match '^local cifs(?: (.*))?$') {
+        return @{ Exists = $true; IsShare = $true; Location = ([string] $Matches[1]).Trim() }
+    }
+    return @{ Exists = $true; IsShare = $false; Location = '' }
+}
+
+function Get-ShareVolumeName {
+    <#  The name made from a location: alcove-, up to 40 characters of the
+        location, and the first 8 hex digits of its SHA-256. The digits keep
+        two locations apart whose readable parts match. Case is dropped first,
+        as a file server drops it, so one share gives one name on every run. #>
+    param([Parameter(Mandatory = $true)][string] $Location)
+
+    $key = $Location.ToLowerInvariant()
+    $readable = ($key -creplace '[^a-z0-9_.-]+', '-') -creplace '^[-_.]+|[-_.]+$', ''
+    if ($readable.Length -gt 40) {
+        $readable = $readable.Substring($readable.Length - 40) -creplace '^[-_.]+', ''
+    }
+    # This class also works where Windows is set to allow only FIPS algorithms.
+    $sha256 = New-Object System.Security.Cryptography.SHA256CryptoServiceProvider
+    $hash = $sha256.ComputeHash([Text.Encoding]::UTF8.GetBytes($key))
+    $digits = -join ($hash[0..3] | ForEach-Object { $_.ToString('x2') })
+    if (-not $readable) { return "alcove-$digits" }
+    return "alcove-$readable-$digits"
+}
+
+function Select-ShareVolumeName {
+    <#  The volume name for a share when -VolumeName gives none: alcove-sync
+        where that volume is on this PC for the same share, and otherwise the
+        name made from -NamedFrom, or from the share without it. Nothing when
+        the volumes cannot be listed. #>
+    param(
+        [Parameter(Mandatory = $true)][string] $Location,
+        [string] $NamedFrom = '',
+        [string] $Engine = 'docker'
+    )
+
+    $held = Get-VolumeOnPc -VolumeName 'alcove-sync' -Engine $Engine
+    if (-not $held) { return }
+    if ($held.IsShare -and $held.Location -eq $Location) { return 'alcove-sync' }
+    if (-not $NamedFrom) { $NamedFrom = $Location }
+    return (Get-ShareVolumeName -Location $NamedFrom)
+}
+
+function Get-VolumeMountVersion {
+    <#  The vers= a network-share volume's options state, or an empty string.
+        The options hold the share password, so nothing else of them leaves
+        this function. #>
+    param([Parameter(Mandatory = $true)][string] $VolumeName, [string] $Engine = 'docker')
+
+    $options = Invoke-Docker -Engine $Engine -DockerArgs @('volume', 'inspect', '--format',
+        '{{.Options.o}}', $VolumeName)
+    if ($options.ExitCode -eq 0 -and $options.Output -match '(?:^|,)vers=([^,\s]+)') { return $Matches[1] }
+    return ''
+}
+
+function New-ShareVolume {
+    <#  Makes the volume that mounts //Server/Share[/SubPath]. A volume of that
+        name that is not a network share is refused. One that is, is replaced;
+        with -AskBeforeReplacing only on a yes, and a no keeps a volume of the
+        same share and stops at one made for another. An empty answer is a no,
+        except for a volume of the same share that does not state the
+        -MountVersion asked for.
+
+        Returns $true when the volume is there to be mounted, and $false when
+        the reason it is not has been printed. #>
     param(
         [Parameter(Mandatory = $true)][string] $VolumeName,
         [Parameter(Mandatory = $true)][string] $Server,
@@ -611,43 +658,22 @@ function New-ShareVolume {
         [string] $Password = '',
         [string] $Domain = '',
         [string] $MountVersion = '',
-        [string] $Engine = 'docker'
+        [string] $Engine = 'docker',
+        [switch] $AskBeforeReplacing
     )
 
-    $device = "//$Server/$Share"
-    if ($SubPath) { $device = "$device/$SubPath" }
+    $device = Get-ShareLocation -Server $Server -Share $Share -SubPath $SubPath
 
-    # uid/gid are what make the mount writable from the Alcove image, which runs
-    # as an unprivileged account (uid 1000). A Windows SMB server serves no Unix
-    # ownership for the client to read, so without them the whole tree presents
-    # as owned by root and every write is refused inside the container. They map
-    # ownership rather than switching enforcement off, which is what the blunter
-    # "noperm" would do.
+    # Alcove runs in the container as uid 1000, and a Windows file server gives
+    # the mount no owner to read. Without uid and gid, every write is refused.
     $opts = "username=$Username,password=$Password,uid=1000,gid=1000"
     if ($Domain)       { $opts = "$opts,domain=$Domain" }
     if ($MountVersion) { $opts = "$opts,vers=$MountVersion" }
 
-    # Existence is established from the volume list rather than from the exit
-    # code of the inspection below. Anything that stops the inspection running
-    # -- a template Docker will not parse, a daemon that answers oddly -- also
-    # exits non-zero, and reading that as "no such volume" walks straight past
-    # the guard and into the removal further down.
-    $listed = Invoke-Docker -Engine $Engine -DockerArgs @('volume', 'ls', '--quiet')
-    $volumeExists = ($listed.ExitCode -eq 0 -and
-        (@($listed.Output -split '\r?\n' | Where-Object { $_.Trim() -eq $VolumeName }).Count -gt 0))
-
-    if ($volumeExists) {
-        # No quotes inside the template. Windows PowerShell strips them while
-        # building a native command line, so "{{index .Options """type"""}}"
-        # reaches Docker as {{index .Options type}} and fails to parse -- for
-        # every volume, which disables the check entirely.
-        $existing = Invoke-Docker -Engine $Engine -DockerArgs @('volume', 'inspect', '--format',
-                                                                '{{.Driver}} {{.Options.type}} {{.Options.device}}', $VolumeName)
-        $heldDevice = $null
-        if ($existing.ExitCode -eq 0 -and $existing.Output.Trim() -match '^local cifs(?: (.*))?$') {
-            $heldDevice = ([string] $Matches[1]).Trim()
-        }
-        if ($null -eq $heldDevice) {
+    $held = Get-VolumeOnPc -VolumeName $VolumeName -Engine $Engine
+    if (-not $held) { return $false }
+    if ($held.Exists) {
+        if (-not $held.IsShare) {
             Write-Bad "A volume called '$VolumeName' already exists and was not"
             Write-Note 'made by this script -- it is not a network-share volume. It has'
             Write-Note 'been left alone; removing it could destroy data belonging to'
@@ -657,18 +683,48 @@ function New-ShareVolume {
             Write-Info "that volume yourself if you are certain: $Engine volume rm $VolumeName"
             return $false
         }
-        # A warning, not a refusal: the operator may mean to move the volume
-        # to the new share.
-        if ($heldDevice -and $heldDevice -ne $device) {
-            Write-Warn "The volume '$VolumeName' was made for the share $heldDevice."
-            Write-Note "It will be replaced with one for $device, so anything that"
-            Write-Note "uses '$VolumeName' for the other share stops working. To keep"
-            Write-Note 'both, give each share its own volume name with -VolumeName.'
+        $sameShare = (-not $held.Location -or $held.Location -eq $device)
+        if (-not $sameShare) {
+            Write-Warn "The volume '$VolumeName' was made for the share $($held.Location)."
+            if ($AskBeforeReplacing) {
+                Write-Note "Replacing it with one for $device stops anything"
+                Write-Note 'that uses it for the other share.'
+            } else {
+                Write-Note "It will be replaced with one for $device, so anything that"
+                Write-Note "uses '$VolumeName' for the other share stops working. To keep"
+                Write-Note 'both, give each share its own volume name with -VolumeName.'
+            }
         }
-        # docker volume create on an existing name exits 0 and silently keeps
-        # the options the volume already has, so a run after a password change
-        # would quietly go on using the old one. Removing it first is what
-        # makes a re-run mean anything.
+        if ($AskBeforeReplacing) {
+            $question = "Replace the volume '$VolumeName'? [y/N]"
+            $versionDiffers = $false
+            if ($sameShare -and $MountVersion) {
+                $heldVersion = Get-VolumeMountVersion -VolumeName $VolumeName -Engine $Engine
+                $versionDiffers = $heldVersion -ne $MountVersion
+            }
+            if ($versionDiffers) {
+                $has = 'sets none'
+                if ($heldVersion) { $has = "has $heldVersion" }
+                $question = "Replace the volume '$VolumeName'? [Y/n]"
+                Write-Host "The volume '$VolumeName' for this share is already on this PC, and"
+                Write-Host "its SMB version differs: it $has, and this run asks for $MountVersion."
+                Write-Host 'Replace it to use the version you asked for.'
+            } elseif ($sameShare) {
+                Write-Host "The volume '$VolumeName' for this share is already on this PC."
+                Write-Host 'Replace it if the username or password has changed.'
+            }
+            if (-not (Read-YesNoAnswer -Prompt $question -DefaultYes:$versionDiffers)) {
+                if ($sameShare) {
+                    Write-Good "Using the volume '$VolumeName' as it is."
+                    return $true
+                }
+                Write-Note 'The volume was left as it is. To make another for this share, run'
+                Write-Note 'this script again without -VolumeName, or with a different name.'
+                return $false
+            }
+        }
+        # docker volume create on a name in use exits 0 and keeps the old
+        # options, so the volume is removed first.
         $removed = Invoke-Docker -Engine $Engine -DockerArgs @('volume', 'rm', $VolumeName)
         if ($removed.ExitCode -ne 0) {
             Write-Bad "Could not replace the existing '$VolumeName' volume."
@@ -693,8 +749,20 @@ function New-ShareVolume {
         Write-Host (Hide-Secret -Text $create.Output -Secret $Password)
         return $false
     }
+    $script:SetupVolumesMade = @($script:SetupVolumesMade) + $VolumeName
     Write-Good 'Volume created. It is mounted the first time it is used.'
     return $true
+}
+
+function Remove-SetupVolumes {
+    <#  Removes the volumes this run made, after a check that failed. One it
+        was told to keep is left alone. #>
+    param([string] $Engine = 'docker')
+
+    foreach ($name in @($script:SetupVolumesMade)) {
+        Invoke-Docker -Engine $Engine -DockerArgs @('volume', 'rm', $name) | Out-Null
+    }
+    $script:SetupVolumesMade = @()
 }
 
 # ==========================================================================
@@ -702,23 +770,12 @@ function New-ShareVolume {
 # ==========================================================================
 
 function Get-NetUseRemoteName {
-    <#  The UNC root `net use` reports for a drive letter, or $null when it
-        reports none.
-
-        Resolve-MappedDrive's third method, in a function of its own so that it
-        can be driven on its own: the two methods before it answer whenever they
-        can, so on a machine where either works nothing reaches this one through
-        them, and a suite that only drove Resolve-MappedDrive would leave it
-        unexecuted.
-
-        The catch is load-bearing rather than defensive. `net use` writes to
-        standard error for a letter it does not hold, and the redirect turns
-        that into a terminating record while this script runs at
-        $ErrorActionPreference = 'Stop' -- so "nothing is mapped there" arrives
-        as a throw rather than as the non-zero exit code the line above reads.
-        A letter that is mapped writes nothing there and answers normally. #>
+    <#  The UNC root `net use` reports for a drive letter, or $null. For a
+        letter it does not hold, `net use` writes to standard error, which
+        'Stop' turns into the throw caught here. #>
     param([string] $Letter)
 
+    Show-SetupCommand -Words @('net', 'use', "${Letter}:")
     try {
         $netUse = & net use "${Letter}:" 2>$null
         if ($LASTEXITCODE -eq 0) {
@@ -732,14 +789,10 @@ function Get-NetUseRemoteName {
 }
 
 function Resolve-MappedDrive {
-    <#  Given 'Z', return the UNC root it maps to, or $null if it is not a
-        mapped network drive. Three independent methods, because which ones are
-        available varies with Windows version and how the drive was mapped.
-
-        All three read the drive table of the logon session they are called
-        from, so none of them sees a drive mapped by a different session --
-        which is what makes an elevated window blind to the user's own
-        mappings. The caller has to account for that; this function cannot. #>
+    <#  The UNC root a drive letter maps to, or $null. Which of the three ways
+        works varies with the Windows version and how the drive was mapped. All
+        three see only this sign-in's drives, so an elevated window does not
+        see the ones you mapped as yourself. #>
     param([string] $Letter)
 
     try {
@@ -759,9 +812,8 @@ function Resolve-MappedDrive {
 }
 
 function Get-DriveKind {
-    <#  'Fixed', 'Removable', 'Network', 'Absent', or 'Unknown' for a drive
-        letter, established positively rather than inferred from the absence
-        of a mapping. #>
+    <#  'Fixed', 'Removable', 'Network', 'Absent' or 'Unknown' for a drive
+        letter. #>
     param([string] $Letter)
 
     try {
@@ -782,31 +834,15 @@ function Get-DriveKind {
 }
 
 function Resolve-DropPath {
-    <#  Classify the path the user sees in Explorer. Returns a hashtable with
-        Kind = Local | Network | Unknown, plus Server/Share/SubPath when
-        Kind is Network.
+    <#  Classify the path the user sees in Explorer: Kind = Local, Network with
+        Server, Share and SubPath, or Unknown with a Reason. RetypingWillNotHelp
+        marks a reason that another path does not answer.
 
-        An Unknown carries a Reason, and RetypingWillNotHelp where entering a
-        different path is not the answer to it -- the elevated window, whose
-        remedy is to close the window. A caller printing the reason leaves its
-        own "enter it as a drive letter or network path" advice off that one.
-
-        There is deliberately no attempt to work out the file server behind a
-        DFS namespace. Reading the SMB connection list needs Administrator
-        rights, an elevated window cannot see the mapped drives this function
-        depends on, and a namespace path holds a connection to the namespace
-        root as well as to the target -- so the answer the connection list
-        gives is at best the name already in hand. The confirmation step below
-        is what covers this instead: it shows the operator what was worked out
-        and lets them correct it from the DFS tab, which is the method that
-        actually works. #>
+        A DFS path is not resolved, because Windows gives no reliable way to
+        read its target here. The confirmation step covers it. #>
     param([string] $Raw)
 
-    # Windows accepts either slash, and a path copied out of a browser, a
-    # ticket, or a shell script often arrives with forward ones. Fold them to
-    # backslashes up front so the patterns below only ever see one separator;
-    # matching a share name as "anything but a backslash" otherwise swallows
-    # //server/share/sub whole and reports the entire tail as the share.
+    # Windows accepts either slash; the patterns below see one.
     $p = $Raw.Trim().Trim('"').Replace('/', '\').TrimEnd('\')
     if (-not $p) { return @{ Kind = 'Unknown'; Reason = 'Empty path' } }
 
@@ -841,9 +877,7 @@ function Resolve-DropPath {
             return @{ Kind = 'Unknown'
                       Reason = "There is no ${letter}: drive on this PC. If it is a network drive that is not connected right now, open it in File Explorer first, then run the script again" }
         }
-        # Once per letter: the launcher resolves a path per folder, and a pair
-        # of folders on one drive would otherwise announce the same mapping
-        # twice.
+        # Once per letter, since a pair of folders is often on one drive.
         if ($script:AnnouncedDriveLetters -notcontains $letter.ToUpperInvariant()) {
             $script:AnnouncedDriveLetters += $letter.ToUpperInvariant()
             Write-Good "${letter}: is mapped to $unc"
@@ -874,31 +908,10 @@ function Resolve-DropPath {
 }
 
 function Get-RendezvousFolderName {
-    <#  The name of the folder shared with the partner, as the operator knows
-        it, for the console to mint into the invitation. Shared with
-        Start-Alcove.ps1, which dot-sources this script rather than carrying a
-        share rule of its own. It does carry the -Path arm below, for the runs
-        that cannot load this script and are left with a local folder; the suite
-        pins the two to the same answers.
-
-        The console cannot work this name out for itself. It sees only the
-        container's side of the mount, and the scripts pick that side: the
-        command below binds the share at /sync, and the launcher binds every
-        folder an operator chooses at /rendezvous, or rendezvouses out of /data
-        for a single-folder run. So the last segment of what the container sees
-        names a script's layout, not the operator's folder, and the name has to
-        be passed in beside the mount.
-
-        A network share is not mounted by path at all -- the volume stands for a
-        server and share -- so the name comes from the resolved share: the last
-        segment of the subfolder within it, or the share itself when the folder
-        IS the share root.
-
-        Returns an empty string when there is no folder name to give: a drive
-        root has none, and neither has a path no last segment could be read out
-        of. That empty string is passed to the console as it stands, which is
-        what leaves the console with no name for the folder at all; naming the
-        drive letter instead would be a name no partner could match. #>
+    <#  The shared folder's name as you and your partner know it, which the
+        console puts in the invitation: the last segment of the path, or the
+        share's own name at its root. Empty for a drive root, which has no
+        name a partner could match. #>
     param(
         [string] $Path = '',
         [string] $Share = '',
@@ -909,60 +922,213 @@ function Get-RendezvousFolderName {
     $segments = @($source -split '[\\/]+' | Where-Object { $_ })
     if ($segments.Count -eq 0) { return '' }
     $name = $segments[-1].Trim()
-    # A bare drive designator (C:) is what a drive root reduces to, and it names
-    # a drive rather than a folder.
+    # What a drive root comes down to.
     if ($name -match '^[A-Za-z]:$') { return '' }
     return $name
 }
 
-function Get-ConsoleCommandLines {
-    <#  The browser console's docker command as the closing screen prints it,
-        returned rather than written so that what an operator is told to run can
-        be read back by a test.
+# ==========================================================================
+# The folders, their mounts, and the lines to run
+# ==========================================================================
 
-        The rendezvous folder's name travels beside the mount whether or not
-        this script could work one out: an empty value is what tells the console
-        it has no name for the folder, while omitting the variable would instead
-        have the console name the folder /sync -- the mount point THIS script
-        picked, and a name no partner could match.
+function Read-SharedFolder {
+    <#  A folder as the operator gave it, resolved: @{ Kind; Name } with
+        Server, Share, SubPath and WindowsPath for a network one, or LocalPath
+        for one on this PC. Nothing, having said why, for a path it could not
+        use. #>
+    param([string] $Path)
 
-        -Image is the repository@digest reference the checks ran in. Its
-        registry and digest are passed to the console as well, so the commands
-        the console shows name the image this PC downloaded. #>
+    $resolved = Resolve-DropPath -Raw $Path
+    if ($resolved.Kind -eq 'Local') {
+        return @{ Kind = 'Local'; LocalPath = $resolved.LocalPath
+                  Name = (Get-RendezvousFolderName -Path $resolved.LocalPath) }
+    }
+    if ($resolved.Kind -eq 'Network') {
+        return @{ Kind = 'Network'; Server = $resolved.Server; Share = $resolved.Share
+                  SubPath = $resolved.SubPath; WindowsPath = $resolved.Full
+                  Name = (Get-RendezvousFolderName -Share $resolved.Share -SubPath $resolved.SubPath) }
+    }
+    Write-Bad 'Could not use that path.'
+    Write-Host ''
+    foreach ($line in (Split-TextToWidth -Text "$($resolved.Reason).")) { Write-Note $line }
+    if (-not $resolved.RetypingWillNotHelp) {
+        Write-Info ''
+        Write-Info 'Enter it as a drive letter path (Z:\Exchange) or a network path'
+        Write-Info '(\\server\share\folder). Copy it from the Explorer address bar.'
+    }
+}
+
+function Get-FolderLocation {
+    <#  Where a folder is, in the one form the script compares and names by. #>
+    param([Parameter(Mandatory = $true)][hashtable] $Folder)
+
+    if ($Folder.Kind -eq 'Local') { return $Folder.LocalPath.Replace('\', '/') }
+    return (Get-ShareLocation -Server $Folder.Server -Share $Folder.Share -SubPath $Folder.SubPath)
+}
+
+function Get-NamingLocation {
+    <#  What the names of a run are made from: the folder's location, or both
+        locations of a pair, since another pair may sit under the same parent.
+        The line feed between them is in no path. #>
+    param([Parameter(Mandatory = $true)][hashtable[]] $Folders)
+
+    return (@($Folders | ForEach-Object { Get-FolderLocation -Folder $_ }) -join "`n")
+}
+
+function Get-PairProblem {
+    <#  Why two folders cannot be the pair of one exchange, by the console's
+        rules for a pair, or an empty string. #>
+    param([Parameter(Mandatory = $true)][hashtable[]] $Folders)
+
+    $first = (Get-FolderLocation -Folder $Folders[0]).TrimEnd('/') + '/'
+    $second = (Get-FolderLocation -Folder $Folders[1]).TrimEnd('/') + '/'
+    $anyCase = [StringComparison]::OrdinalIgnoreCase
+    if ($first.StartsWith($second, $anyCase) -or $second.StartsWith($first, $anyCase)) {
+        return 'The two folders are the same, or one is inside the other. Give two separate folders, side by side.'
+    }
+    if (-not $Folders[0].Name -or -not $Folders[1].Name -or $Folders[0].Name -eq $Folders[1].Name) {
+        return 'The two folders need names of their own that differ, because the invitation tells your partner each name. Rename one, or give a named folder in place of a drive.'
+    }
+    return ''
+}
+
+function Get-FolderMounts {
+    <#  The mounts that reach one folder or a pair, each @{ Kind; Target } with
+        where it comes from. Sets each folder's Mount, and its Within: the
+        folder's path inside that mount, or nothing.
+
+        Two folders on one share take one mount of the folder that holds both,
+        so the container reaches everything in that folder. Otherwise the
+        second has a mount of its own at /rendezvous-out. #>
+    param([Parameter(Mandatory = $true)][hashtable[]] $Folders)
+
+    $first = $Folders[0]
+    if ($Folders.Count -eq 2 -and $first.Kind -eq 'Network' -and $Folders[1].Kind -eq 'Network' -and
+        $first.Server -eq $Folders[1].Server -and $first.Share -eq $Folders[1].Share) {
+        $firstParts = @($first.SubPath -split '/' | Where-Object { $_ })
+        $secondParts = @($Folders[1].SubPath -split '/' | Where-Object { $_ })
+        $common = 0
+        while ($common -lt $firstParts.Count -and $common -lt $secondParts.Count -and
+            $firstParts[$common] -eq $secondParts[$common]) { $common++ }
+        $mount = @{ Kind = 'Network'; Target = '/rendezvous'; Server = $first.Server; Share = $first.Share
+                    SubPath = (@($firstParts | Select-Object -First $common) -join '/') }
+        $first.Within = '/' + (@($firstParts | Select-Object -Skip $common) -join '/')
+        $Folders[1].Within = '/' + (@($secondParts | Select-Object -Skip $common) -join '/')
+        $first.Mount = $mount
+        $Folders[1].Mount = $mount
+        return $mount
+    }
+
+    $target = '/rendezvous'
+    foreach ($folder in $Folders) {
+        $mount = @{ Kind = $folder.Kind; Target = $target; Source = $folder.LocalPath
+                    Server = $folder.Server; Share = $folder.Share; SubPath = $folder.SubPath }
+        $folder.Within = ''
+        $folder.Mount = $mount
+        $target = '/rendezvous-out'
+        $mount
+    }
+}
+
+function Join-CommandLine {
+    <#  The parts of one command as the lines to copy, each but the last ending
+        in the backtick that continues it. #>
+    param([Parameter(Mandatory = $true)][string[]] $Parts)
+
+    for ($i = 0; $i -lt $Parts.Count; $i++) {
+        $line = '    ' + $Parts[$i]
+        if ($i -eq 0) { $line = '  ' + $Parts[$i] }
+        if ($i -lt $Parts.Count - 1) { $line += ' `' }
+        $line
+    }
+}
+
+function Get-MountParts {
+    <#  The -v parts both printed commands share: the work folder, the input
+        folder read-only, and the shared folder or folders. #>
     param(
-        [Parameter(Mandatory = $true)][string] $VolumeName,
+        [Parameter(Mandatory = $true)][hashtable[]] $Mounts,
+        [Parameter(Mandatory = $true)][string] $WorkFolder,
+        [Parameter(Mandatory = $true)][string] $InputFolder
+    )
+
+    '-v ' + (ConvertTo-PastedArgument -Value "${WorkFolder}:/work")
+    '-v ' + (ConvertTo-PastedArgument -Value "${InputFolder}:/input:ro")
+    foreach ($mount in $Mounts) {
+        # A drive root is resolved to "E:", which leaves -v an empty field.
+        $source = $mount.Source -replace '^([A-Za-z]):$', '$1:\'
+        '-v ' + (ConvertTo-PastedArgument -Value "${source}:$($mount.Target)")
+    }
+}
+
+function Get-ConsoleCommandLines {
+    <#  The command that starts the console, as lines to copy.
+
+        A folder's name is passed even when it is empty: without the variable
+        the console names the folder after its mount point, a name no partner
+        could match. The registry and digest make the commands the console
+        shows name the image this PC has. #>
+    param(
+        [Parameter(Mandatory = $true)][hashtable[]] $Folders,
+        [Parameter(Mandatory = $true)][hashtable[]] $Mounts,
+        [Parameter(Mandatory = $true)][string] $WorkFolder,
+        [Parameter(Mandatory = $true)][string] $InputFolder,
         [Parameter(Mandatory = $true)][string] $Image,
-        [string] $RendezvousName = '',
+        [string] $CaFile = '',
         [string] $Engine = 'docker'
     )
 
-    $imageRegistry = ($Image -split '/', 2)[0]
-    $imageDigest = ($Image -split '@', 2)[-1]
-    return @(
-        "  $Engine run --rm -p 127.0.0.1:3000:3000 ``",
-        "    --env JOB_DATA_ROOT=/data --env JOB_RENDEZVOUS_DIR=/sync ``",
-        "    --env 'JOB_RENDEZVOUS_NAME=$RendezvousName' ``",
-        "    --env JOB_IMAGE_REGISTRY=$imageRegistry --env JOB_IMAGE_DIGEST=$imageDigest ``",
-        "    -v 'C:\path\to\your\work:/data' ``",
-        "    -v '${VolumeName}:/sync' ``",
-        "    $Image serve")
+    $parts = @("$Engine run --rm -p 127.0.0.1:3000:3000 --env JOB_DATA_ROOT=/work")
+    $parts += @(Get-MountParts -Mounts $Mounts -WorkFolder $WorkFolder -InputFolder $InputFolder)
+    $variables = @('JOB_RENDEZVOUS', 'JOB_RENDEZVOUS_OUTBOUND')
+    for ($i = 0; $i -lt $Folders.Count; $i++) {
+        $parts += '--env ' + (ConvertTo-PastedArgument -Value "$($variables[$i])_NAME=$($Folders[$i].Name)")
+        if ($Folders[$i].Within) {
+            $parts += '--env ' + (ConvertTo-PastedArgument -Value "$($variables[$i])_DIR=/rendezvous$($Folders[$i].Within)")
+        }
+    }
+    if ($CaFile) {
+        $parts += '-v ' + (ConvertTo-PastedArgument -Value "${CaFile}:/etc/alcove/ca.pem:ro")
+        $parts += '--env NODE_EXTRA_CA_CERTS=/etc/alcove/ca.pem'
+    }
+    $parts += "--env JOB_IMAGE_REGISTRY=$(($Image -split '/', 2)[0]) --env JOB_IMAGE_DIGEST=$(($Image -split '@', 2)[-1])"
+    $parts += "$Image serve"
+    return (Join-CommandLine -Parts $parts)
 }
 
-# Everything above defines something; everything below runs the setup. A
-# dot-source that asked for the definitions alone stops here.
+function Get-ExchangeCommandLines {
+    <#  The command that runs the exchange once, with nobody at the keyboard,
+        as lines to copy. --log-file is quoted because Windows PowerShell
+        splits an unquoted word that starts with - at its first dot. #>
+    param(
+        [Parameter(Mandatory = $true)][hashtable[]] $Mounts,
+        [Parameter(Mandatory = $true)][string] $WorkFolder,
+        [Parameter(Mandatory = $true)][string] $InputFolder,
+        [Parameter(Mandatory = $true)][string] $Image,
+        [string] $Engine = 'docker'
+    )
+
+    $parts = @("$Engine run --rm --network none")
+    $parts += @(Get-MountParts -Mounts $Mounts -WorkFolder $WorkFolder -InputFolder $InputFolder)
+    $parts += $Image
+    $parts += "exchange '--log-file=exchange.log' /input/input.csv ./"
+    return (Join-CommandLine -Parts $parts)
+}
+
+# Everything above defines something; everything below runs the setup.
 if ($LoadFunctionsOnly) { return }
 
 # --- Release stamp ---------------------------------------------------------
-# The release workflow rewrites the version and digest lines below, whole, to
-# the release's version and the digest it signed with cosign. A copy that still
-# carries a placeholder did not come from a release and refuses to run. Below
-# the guard, so that Start-Alcove.ps1's dot-source leaves its own digest alone.
-# Both registries hold that digest, signed.
+# The release workflow rewrites the version and digest lines below, whole. A
+# copy that still carries a placeholder did not come from a release and refuses
+# to run. Below the guard, so that Start-Alcove.ps1 keeps its own digest.
 $SetupAlcoveVersion = '@@ALCOVE_VERSION@@'
 $SetupImageDigest = '@@ALCOVE_IMAGE_DIGEST@@'
 $SetupDockerHubRepository = 'docker.io/gumdi/alcove'
 $SetupGhcrRepository = 'ghcr.io/georgetown-mdi/alcove'
 $SetupReleasesUrl = 'https://github.com/georgetown-mdi/alcove/releases'
+
+$script:ShowSetupCommands = $true
 
 # ==========================================================================
 # Preflight
@@ -997,6 +1163,17 @@ if (-not (Test-SetupImageStamp -Digest $SetupImageDigest)) {
 }
 Write-Good "From the Alcove $SetupAlcoveVersion release, which pins the image to"
 Write-Info $SetupImageDigest
+Write-Info 'Each line below that starts with > is a command this script runs.'
+
+if ($CaFile) {
+    if (-not (Test-Path -LiteralPath $CaFile -PathType Leaf)) {
+        Write-Bad "There is no file at $CaFile."
+        Write-Note 'Give -CaFile the path of the certificate authority file from your'
+        Write-Note 'IT department, in PEM form.'
+        exit 1
+    }
+    $CaFile = (Resolve-Path -LiteralPath $CaFile).ProviderPath
+}
 
 $repositoryCandidates = Get-SetupRepositoryCandidates `
     -DockerHubRepository $SetupDockerHubRepository -GhcrRepository $SetupGhcrRepository
@@ -1044,110 +1221,92 @@ if ($containerEngine -eq 'docker') {
     Write-Good 'Podman is running.'
 }
 
-# The checks are the image's own -- `alcove doctor` -- run in the image this
-# release built, by the digest stamped above, and every command line printed
-# below names the same reference: the checks and the exchange run one image.
-#
-# Found here rather than left to the first docker run: an image that cannot be
-# fetched exits 125, which is indistinguishable from the checks deciding
-# something about the share, and would be reported as a share problem with no
-# diagnosis printed above it.
+# Found before the first container, because an image that cannot be fetched
+# exits 125 there, and would read as a fault in the share.
 $SetupImage = Find-SetupImage -Repositories $repositoryCandidates.Repositories `
     -Digest $SetupImageDigest -Engine $containerEngine
 if (-not $SetupImage) { exit 1 }
 
 # ==========================================================================
-# Part 1: work out where the file drop really lives
+# Part 1: work out where the shared folder, or the pair, really lives
 # ==========================================================================
 Write-Head 'Part 1: locating the file drop'
 
-$explicitTarget = [bool]($Server -and $Share)
+if ($SubPath) { $SubPath = $SubPath.Trim().Replace('\', '/').Trim('/') }
 
-if (-not $explicitTarget) {
-    if (-not $DropPath) {
+if ($Server -and $Share) {
+    $folder = @{ Kind = 'Network'; Server = $Server; Share = $Share; SubPath = $SubPath
+                 Name = (Get-RendezvousFolderName -Share $Share -SubPath $SubPath) }
+} else {
+    $folderAsked = -not $DropPath
+    if ($folderAsked) {
         Write-Host 'Enter the file-drop folder exactly as you see it in File Explorer.'
         Write-Host 'Examples:  Z:\Exchange\alcove'
         Write-Host '           \\fileserver.agency.gov\exchange\alcove'
+        Write-Host 'If you and your partner agreed on two folders, enter the one your'
+        Write-Host 'partner writes into.'
         Write-Host ''
         $DropPath = Read-Host 'File-drop folder'
     }
-
-    $resolved = Resolve-DropPath -Raw $DropPath
-
-    switch ($resolved.Kind) {
-        'Local' {
-            Write-Head 'This folder is already local'
-            Write-Good "$($resolved.LocalPath) is on this PC, not a network server."
-            if (-not (Test-Path -LiteralPath $resolved.LocalPath)) {
-                Write-Warn 'It does not exist yet -- create it before running the exchange.'
-            }
-            Write-Host ''
-            Write-Host 'That means you do not need a volume at all -- you can mount'
-            Write-Host "the folder directly. Run your exchange with Alcove $SetupAlcoveVersion like this:"
-            Write-Host ''
-            Write-Host "  $containerEngine run --rm ``"
-            Write-Host "    -v 'C:\path\to\your\work:/work' ``"
-            Write-Host "    -v '$($resolved.LocalPath):/sync' ``"
-            Write-Host "    $SetupImage ``"
-            Write-Host "    file:///sync input.csv matches.csv"
-            Write-Host ''
-            Write-Warn 'If this folder is kept in step with your partner by a sync client'
-            Write-Note '(OneDrive, Dropbox, Egnyte, ShareFile), both sides must also pass'
-            Write-Note '--lockless-rendezvous, after the command line above:'
-            Write-Info ''
-            Write-Info '    file:///sync input.csv matches.csv --lockless-rendezvous'
-            Write-Info ''
-            Write-Info 'See the troubleshooting page, "Synced folders".'
-            exit 0
-        }
-        'Unknown' {
-            Write-Bad 'Could not use that path.'
-            Write-Host ''
-            foreach ($line in (Split-TextToWidth -Text "$($resolved.Reason).")) { Write-Note $line }
-            if (-not $resolved.RetypingWillNotHelp) {
-                Write-Info ''
-                Write-Info 'Enter it as a drive letter path (Z:\Exchange) or a network path'
-                Write-Info '(\\server\share\folder). Copy it from the Explorer address bar.'
-            }
-            exit 1
-        }
+    $folder = Read-SharedFolder -Path $DropPath
+    if (-not $folder) { exit 1 }
+    if ($folder.Kind -eq 'Network' -and $PSBoundParameters.ContainsKey('SubPath')) {
+        $folder.SubPath = $SubPath
+        $folder.Name = Get-RendezvousFolderName -Share $folder.Share -SubPath $SubPath
     }
-
-    $Server = $resolved.Server
-    $Share  = $resolved.Share
-    if (-not $PSBoundParameters.ContainsKey('SubPath')) { $SubPath = $resolved.SubPath }
-
-    # Worth knowing before the container is blamed for not reaching a path
-    # Windows itself cannot reach. -LiteralPath and not Get-ChildItem: this is
-    # one round trip rather than an enumeration of a drop folder that may hold
-    # thousands of files.
-    if ($resolved.Full) {
-        Write-Host 'Checking that Windows itself can reach it...'
-        if (-not (Test-Path -LiteralPath $resolved.Full)) {
-            Write-Warn "Windows cannot open $($resolved.Full) either."
-            Write-Note 'The checks below will probably fail. Confirm the path opens in'
-            Write-Note 'File Explorer before reading too much into what they say.'
-        }
+    if ($folderAsked -and -not $OutboundPath) {
+        Write-Host ''
+        Write-Host 'If you agreed on two folders, enter the one you write into.'
+        Write-Host 'If there is one folder for both of you, press Enter.'
+        $OutboundPath = Read-Host 'Folder you write into'
     }
 }
+$folders = @($folder)
+if ($OutboundPath -and $OutboundPath.Trim()) {
+    $folder = Read-SharedFolder -Path $OutboundPath
+    if (-not $folder) { exit 1 }
+    $folders += $folder
+    $problem = Get-PairProblem -Folders $folders
+    if ($problem) {
+        Write-Bad 'These two folders cannot be used together.'
+        foreach ($line in (Split-TextToWidth -Text $problem)) { Write-Note $line }
+        exit 1
+    }
+}
+$networkFolders = @($folders | Where-Object { $_.Kind -eq 'Network' })
+$foldersToConfirm = @($networkFolders | Where-Object { $_.WindowsPath })
 
-# -SubPath may arrive from the command line with backslashes; everything
-# downstream of here -- the SMB path and the Docker device string -- wants
-# forward slashes.
-if ($SubPath) { $SubPath = $SubPath.Trim().Replace('\', '/').Trim('/') }
-
-Write-Host ''
-Write-Good "Server:       $Server"
-Write-Good "Share:        $Share"
-Write-Good "Subdirectory: $(if ($SubPath) { $SubPath } else { '(share root)' })"
-
-if (-not $explicitTarget -and -not $SkipConfirm) {
+foreach ($folder in $folders) {
     Write-Host ''
-    Write-Host 'Everything below depends on those three being right, and one case'
-    Write-Host 'where they will not be is a DFS path: it names a namespace rather'
-    Write-Host 'than a machine, and the real server, share and folder can all be'
-    Write-Host 'different. Windows will tell you -- open the folder in Explorer,'
-    Write-Host 'right-click, Properties, and read the DFS tab if there is one.'
+    if ($folders.Count -eq 2) {
+        $whose = 'your partner writes into'
+        if ($folder -eq $folders[1]) { $whose = 'you write into' }
+        Write-Host "The folder ${whose}:"
+    }
+    if ($folder.Kind -eq 'Local') {
+        Write-Good "$($folder.LocalPath) is on this PC, so it needs no volume."
+        if (-not (Test-Path -LiteralPath $folder.LocalPath)) {
+            Write-Warn 'It does not exist yet. Create it before you run Alcove.'
+        }
+        continue
+    }
+    if ($folder.WindowsPath -and -not (Test-Path -LiteralPath $folder.WindowsPath)) {
+        Write-Warn "Windows cannot open $($folder.WindowsPath) either."
+        Write-Note 'The checks below will probably fail. Confirm the path opens in'
+        Write-Note 'File Explorer before reading too much into what they say.'
+    }
+    Write-Good "Server:       $($folder.Server)"
+    Write-Good "Share:        $($folder.Share)"
+    Write-Good "Subdirectory: $(if ($folder.SubPath) { $folder.SubPath } else { '(share root)' })"
+}
+
+if ($foldersToConfirm.Count -gt 0 -and -not $SkipConfirm) {
+    Write-Host ''
+    Write-Host 'Everything below depends on those being right, and one case where'
+    Write-Host 'they will not be is a DFS path: it names a namespace rather than a'
+    Write-Host 'machine, and the real server, share and folder can all be different.'
+    Write-Host 'Windows will tell you -- open the folder in Explorer, right-click,'
+    Write-Host 'Properties, and read the DFS tab if there is one.'
     Write-Host ''
     if (-not (Read-YesNoAnswer -Prompt 'Are those correct? [Y/n]' -DefaultYes)) {
         Write-Host ''
@@ -1155,74 +1314,97 @@ if (-not $explicitTarget -and -not $SkipConfirm) {
         Write-Info ''
         Write-Info '    .\Setup-AlcoveFileDrop.ps1 -Server fs-04.agency.gov -Share ''exchange$'' -SubPath dropbox'
         Write-Info ''
+        Write-Info 'With two folders, give the real path of the one you write into as'
+        Write-Info 'well: -OutboundPath ''\\fs-04.agency.gov\exchange$\to-partner'''
+        Write-Info ''
         Write-Info 'See the troubleshooting page, "Reading the real path from'
         Write-Info 'Windows".'
         exit 0
     }
 }
 
-# ==========================================================================
-# Part 2: credentials
-# ==========================================================================
-Write-Head 'Part 2: credentials for the file server'
-
-$credential = Read-ShareCredential -Username $Username -Domain $Domain `
-    -DomainSupplied:($PSBoundParameters.ContainsKey('Domain'))
-if (-not $credential) { exit 1 }
-
-# ==========================================================================
-# Part 3: test the share from inside a container
-# ==========================================================================
-Write-Head 'Part 3: testing the share from inside a container'
-
+$mounts = @(Get-FolderMounts -Folders $folders)
+$networkMounts = @($mounts | Where-Object { $_.Kind -eq 'Network' })
 $token = [Guid]::NewGuid().ToString('N')
+$credentials = @{}
+$writeAgreed = $false
+# The folders a check left its marker in, which the check of the volume removes.
+$foldersMarked = @()
 
 try {
-    $env:SMB_SERVER  = $Server
-    $env:SMB_SHARE   = $Share
-    $env:SMB_PATH    = $SubPath
     $env:SMB_DIALECT = $Dialect
     $env:SMB_MARKER  = if ($SkipVolumeTest) { '' } else { $MarkerName }
     $env:SMB_TOKEN   = $token
 
-    # The image's own checks, `alcove doctor probe`. The environment is the
-    # whole of their input -- the password is passed by NAME, so it never
-    # becomes a command-line argument any process listing on this PC could
-    # read -- and their exit code is the verdict.
-    #
-    # Collected rather than streamed: the checks write their lines to standard
-    # error, and re-emitting them with Write-Host is what puts them in the file
-    # the troubleshooting page's logging recipe writes.
-    while ($true) {
-        $env:SMB_USER   = $credential.Username
-        $env:SMB_DOMAIN = $credential.Domain
-        $env:SMB_PASS   = $credential.Password
-
-        Write-Host 'Running the checks against the server. They take a moment, and'
-        Write-Host 'everything they found is printed together when they finish.'
-        $probe = Invoke-Docker -Engine $containerEngine -DockerArgs @(
-            'run', '--rm',
-            '--env', 'SMB_SERVER', '--env', 'SMB_SHARE', '--env', 'SMB_PATH',
-            '--env', 'SMB_USER', '--env', 'SMB_DOMAIN', '--env', 'SMB_PASS',
-            '--env', 'SMB_DIALECT', '--env', 'SMB_MARKER', '--env', 'SMB_TOKEN',
-            $SetupImage, 'doctor', 'probe')
-        Write-Host ''
-        Write-Host (Hide-Secret -Text $probe.Output -Secret $credential.Password)
-        Write-DoctorOutcome -ExitCode $probe.ExitCode -Engine $containerEngine
-        if ($probe.ExitCode -eq 0) { break }
-        if ($probe.ExitCode -ne 78) { exit $probe.ExitCode }
-
-        # A wrong password tried again is one more failed sign-in against an
-        # account a handful of those lock out, and most findings are not about
-        # the sign-in at all, so no is the default.
-        Write-Host ''
-        if (-not (Read-YesNoAnswer -Prompt 'Enter the username and password again and run the checks again? [y/N]')) {
-            exit 78
+    foreach ($folder in $networkFolders) {
+        # ==================================================================
+        # Part 2: credentials, once for each server
+        # ==================================================================
+        if (-not $credentials.ContainsKey($folder.Server)) {
+            Write-Head "Part 2: credentials for the file server $($folder.Server)"
+            $credential = Read-ShareCredential -Username $Username -Domain $Domain `
+                -DomainSupplied:($PSBoundParameters.ContainsKey('Domain'))
+            if (-not $credential) { exit 1 }
+            $credentials[$folder.Server] = $credential
         }
-        Write-Head 'Part 2: credentials for the file server'
-        $credential = Read-ShareCredential
-        if (-not $credential) { exit 1 }
+
+        # ==================================================================
+        # Part 3: test the share from inside a container
+        # ==================================================================
         Write-Head 'Part 3: testing the share from inside a container'
+        if (-not $writeAgreed) {
+            Write-Host 'The checks write small test files to the shared folder and remove'
+            Write-Host 'them. Your partner may see them for a moment.'
+            if (-not (Read-YesNoAnswer -Prompt 'Write test files to the shared folder? [Y/n]' -DefaultYes)) {
+                Write-Note 'Nothing was written to the shared folder, and no volume was made.'
+                exit 0
+            }
+            $writeAgreed = $true
+        }
+
+        $env:SMB_SERVER = $folder.Server
+        $env:SMB_SHARE  = $folder.Share
+        $env:SMB_PATH   = $folder.SubPath
+        while ($true) {
+            # The password goes by the variable's name, so this command line
+            # does not hold it.
+            $credential = $credentials[$folder.Server]
+            $env:SMB_USER   = $credential.Username
+            $env:SMB_DOMAIN = $credential.Domain
+            $env:SMB_PASS   = $credential.Password
+
+            Write-Host "Checking $(Get-FolderLocation -Folder $folder). This takes a moment, and"
+            Write-Host 'everything the checks found is printed together when they finish.'
+            $probe = Invoke-Docker -Engine $containerEngine -DockerArgs @(
+                'run', '--rm',
+                '--env', 'SMB_SERVER', '--env', 'SMB_SHARE', '--env', 'SMB_PATH',
+                '--env', 'SMB_USER', '--env', 'SMB_DOMAIN', '--env', 'SMB_PASS',
+                '--env', 'SMB_DIALECT', '--env', 'SMB_MARKER', '--env', 'SMB_TOKEN',
+                $SetupImage, 'doctor', 'probe')
+            Write-Host ''
+            Write-Host (Hide-Secret -Text $probe.Output -Secret $credential.Password)
+            Write-DoctorOutcome -ExitCode $probe.ExitCode -Engine $containerEngine
+            if ($probe.ExitCode -eq 0) {
+                # The volume takes the account that passed for this share; a
+                # later share on the server may need another.
+                $folder.Mount.Credential = $credential
+                if (-not $SkipVolumeTest) { $foldersMarked += Get-FolderLocation -Folder $folder }
+                break
+            }
+            if ($probe.ExitCode -ne 78) { exit $probe.ExitCode }
+
+            # A wrong password tried again is one more failed sign-in, and a
+            # handful of those lock an account out, so no is the default.
+            Write-Host ''
+            if (-not (Read-YesNoAnswer -Prompt 'Enter the username and password again and run the checks again? [y/N]')) {
+                exit 78
+            }
+            Write-Head "Part 2: credentials for the file server $($folder.Server)"
+            $credential = Read-ShareCredential
+            if (-not $credential) { exit 1 }
+            $credentials[$folder.Server] = $credential
+            Write-Head 'Part 3: testing the share from inside a container'
+        }
     }
 
     if ($SkipVolumeTest) {
@@ -1231,78 +1413,108 @@ try {
     }
 
     # ======================================================================
-    # Part 4: create and test the volume
+    # Part 4: make the volume and check Alcove can work over it
     # ======================================================================
-    Write-Head 'Part 4: creating the volume'
-
-    if ($Dialect -eq 'NT1') {
-        Write-Warn "The $engineLabel VM kernel is built without SMB1, so the mount below"
-        Write-Note 'will be refused however well the checks went. -Dialect NT1 is'
-        Write-Note 'useful for diagnosis only. If the server speaks nothing newer,'
-        Write-Note 'ask IT for a scheduled mirror to a local folder instead -- the'
-        Write-Note 'troubleshooting page has the request, under "What to ask'
-        Write-Note 'your IT department for".'
+    if ($networkMounts.Count -gt 0) {
+        Write-Head 'Part 4: creating the volume'
+        if ($Dialect -eq 'NT1') {
+            Write-Warn "The $engineLabel VM kernel is built without SMB1, so the mount below"
+            Write-Note 'will be refused however well the checks went. -Dialect NT1 is'
+            Write-Note 'useful for diagnosis only. If the server speaks nothing newer,'
+            Write-Note 'ask IT for a scheduled mirror to a local folder instead -- the'
+            Write-Note 'troubleshooting page has the request, under "What to ask'
+            Write-Note 'your IT department for".'
+        }
     }
 
-    $volumeMade = New-ShareVolume -VolumeName $VolumeName `
-        -Server $Server -Share $Share -SubPath $SubPath `
-        -Username $credential.Username -Password $credential.Password -Domain $credential.Domain `
-        -MountVersion (Get-DialectMountVersion -Dialect $Dialect) -Engine $containerEngine
-    if (-not $volumeMade) { exit 8 }
+    foreach ($mount in $networkMounts) {
+        if (-not $VolumeName) {
+            $namedFrom = ''
+            if ($folders.Count -eq 2 -and $mounts.Count -eq 1) {
+                $namedFrom = Get-NamingLocation -Folders $folders
+            }
+            $mount.Source = Select-ShareVolumeName -Location (Get-FolderLocation -Folder $mount) `
+                -NamedFrom $namedFrom -Engine $containerEngine
+        } elseif ($mount -eq $networkMounts[0]) {
+            $mount.Source = $VolumeName
+        } else {
+            $mount.Source = "$VolumeName-outbound"
+        }
+        $credential = $mount.Credential
+        $volumeReady = $false
+        # No name where the volumes could not be listed to choose one.
+        if ($mount.Source) {
+            $volumeReady = New-ShareVolume -VolumeName $mount.Source `
+                -Server $mount.Server -Share $mount.Share -SubPath $mount.SubPath `
+                -Username $credential.Username -Password $credential.Password -Domain $credential.Domain `
+                -MountVersion (Get-DialectMountVersion -Dialect $Dialect) -Engine $containerEngine `
+                -AskBeforeReplacing
+        }
+        if (-not $volumeReady) {
+            Remove-SetupVolumes -Engine $containerEngine
+            exit 8
+        }
+    }
 
-    # The kernel-side half of the checks, run over the real mount rather than
-    # over smbclient, which refuses a rename onto an existing file whatever the
-    # server would have allowed. SMB_MARKER and SMB_TOKEN are still set from
-    # part 3, which is what lets this confirm that the volume and those checks
-    # reached the same directory.
-    Write-Host 'Mounting it and running the checks over it...'
-    $test = Invoke-Docker -Engine $containerEngine -DockerArgs @(
-        'run', '--rm', '--env', 'SMB_MARKER', '--env', 'SMB_TOKEN',
-        '-v', "${VolumeName}:/rz",
-        $SetupImage, 'doctor', 'mount', '/rz')
-    $testOut = Hide-Secret -Text $test.Output -Secret $credential.Password
-    Write-Host ''
-    Write-Host $testOut
-
-    # Docker reserves 125 and above for its own failure to start a container,
-    # which is where a refused mount lands; the message classified is the
-    # daemon's, lowercase as Go renders the mount(2) errno, so that the batch
-    # script's findstr can match the same literals.
-    if ($test.ExitCode -ge 125) {
+    # SMB_MARKER and SMB_TOKEN are still set from part 3, which is what shows
+    # that the volume and those checks reached the same folder.
+    foreach ($folder in $networkFolders) {
+        $volume = $folder.Mount.Source
+        Write-Host "Mounting '$volume' and running the checks over it..."
+        $test = Invoke-Docker -Engine $containerEngine -DockerArgs @(
+            'run', '--rm', '--env', 'SMB_MARKER', '--env', 'SMB_TOKEN',
+            '-v', "${volume}:/rz",
+            $SetupImage, 'doctor', 'mount', "/rz$($folder.Within)")
+        $testOut = Hide-Secret -Text $test.Output -Secret $folder.Mount.Credential.Password
         Write-Host ''
-        Write-Bad 'The volume could not be mounted.'
-        if ($testOut -match 'invalid argument') {
-            Write-Note 'The mount options were malformed. An equals sign or a special'
-            Write-Note 'character in the password or the domain is the usual cause.'
+        Write-Host $testOut
+        if ($test.ExitCode -eq 0) {
+            $foldersMarked = @($foldersMarked | Where-Object { $_ -ne (Get-FolderLocation -Folder $folder) })
+            continue
         }
-        elseif ($testOut -match 'permission denied') {
-            Write-Note 'The kernel refused the mount even though the checks in part 3'
-            Write-Note 'authenticated. The SMB dialect is the most likely difference:'
-            Write-Note 'run again with -Dialect SMB3, and if that fails, -Dialect SMB2.'
+
+        # Docker keeps 125 and above for a container it could not start, which
+        # is where a refused mount lands, with the kernel's message in it.
+        if ($test.ExitCode -ge 125) {
+            Write-Host ''
+            Write-Bad 'The volume could not be mounted.'
+            if ($testOut -match 'invalid argument') {
+                Write-Note 'The mount options were malformed. An equals sign or a special'
+                Write-Note 'character in the password or the domain is the usual cause.'
+            }
+            elseif ($testOut -match 'permission denied') {
+                Write-Note 'The kernel refused the mount even though the checks in part 3'
+                Write-Note 'authenticated. The SMB dialect is the most likely difference:'
+                Write-Note 'run again with -Dialect SMB3, and if that fails, -Dialect SMB2.'
+            }
+            elseif ($testOut -match 'host is down') {
+                Write-Note 'The server accepted the connection and then dropped it, which'
+                Write-Note 'almost always means it requires a newer SMB dialect than the'
+                Write-Note 'mount asked for. Run again with -Dialect SMB3.'
+            }
+            elseif ($testOut -match 'operation not supported') {
+                Write-Note 'The server refused an option the mount asked for -- usually SMB'
+                Write-Note 'encryption or signing. Run again with -Dialect SMB3.'
+            }
+            elseif ($testOut -match 'required key not available') {
+                Write-Note "The mount wanted a Kerberos ticket and the $engineLabel VM has none."
+                Write-Note 'The server is refusing password authentication. See the'
+                Write-Note 'troubleshooting page, "The share never asks for a password".'
+            }
+            else {
+                Write-Note 'The message above says why.'
+            }
+        } else {
+            Write-DoctorOutcome -ExitCode $test.ExitCode -Engine $containerEngine
         }
-        elseif ($testOut -match 'host is down') {
-            Write-Note 'The server accepted the connection and then dropped it, which'
-            Write-Note 'almost always means it requires a newer SMB dialect than the'
-            Write-Note 'mount asked for. Run again with -Dialect SMB3.'
+        if ($script:SetupVolumesMade -notcontains $volume) {
+            Write-Info ''
+            Write-Info "You kept the volume '$volume' as it was. If its username or"
+            Write-Info 'password is out of date, or you are trying a -Dialect it was not made'
+            Write-Info 'with, run this script again and answer y when it asks to replace the'
+            Write-Info 'volume.'
         }
-        elseif ($testOut -match 'operation not supported') {
-            Write-Note 'The server refused an option the mount asked for -- usually SMB'
-            Write-Note 'encryption or signing. Run again with -Dialect SMB3.'
-        }
-        elseif ($testOut -match 'required key not available') {
-            Write-Note "The mount wanted a Kerberos ticket and the $engineLabel VM has none."
-            Write-Note 'The server is refusing password authentication. See the'
-            Write-Note 'troubleshooting page, "The share never asks for a password".'
-        }
-        else {
-            Write-Note 'The message above says why.'
-        }
-        Invoke-Docker -Engine $containerEngine -DockerArgs @('volume', 'rm', $VolumeName) | Out-Null
-        exit 9
-    }
-    Write-DoctorOutcome -ExitCode $test.ExitCode -Engine $containerEngine
-    if ($test.ExitCode -ne 0) {
-        Invoke-Docker -Engine $containerEngine -DockerArgs @('volume', 'rm', $VolumeName) | Out-Null
+        Remove-SetupVolumes -Engine $containerEngine
         exit 9
     }
 }
@@ -1312,70 +1524,103 @@ finally {
         Remove-Item "env:$v" -ErrorAction SilentlyContinue
     }
     $credential = $null
+    $credentials = $null
+    foreach ($mount in $networkMounts) { $mount.Credential = $null }
+    foreach ($location in $foldersMarked) {
+        Write-Info ''
+        Write-Info "The test file $MarkerName may still be in"
+        Write-Info "$location. Delete it if you do not run this script again."
+    }
 }
 
 # ==========================================================================
-# Done
+# Done: the lines for the operator to run
 # ==========================================================================
+$volumeNames = @($networkMounts | ForEach-Object { $_.Source })
+# A pair's folders on this PC are named after the pair, also where the volume
+# is alcove-sync.
+$setupName = if ($mounts[0].Kind -eq 'Network' -and ($folders.Count -eq 1 -or $VolumeName)) {
+    $mounts[0].Source
+} else {
+    Get-ShareVolumeName -Location (Get-NamingLocation -Folders $folders)
+}
+$workFolder = "$env:USERPROFILE\alcove\$setupName\work"
+$inputFolder = "$env:USERPROFILE\alcove\$setupName\input"
+
 Write-Head 'Ready to run an exchange'
-Write-Host "The volume '$VolumeName' is set up and survives reboots. You do not"
-Write-Host 'need to run this script again unless the password changes.'
+foreach ($name in $volumeNames) {
+    Write-Host "The volume '$name' is set up and survives reboots."
+}
+if ($volumeNames.Count -gt 0) {
+    Write-Host 'You do not need to run this script again unless the password changes.'
+}
+Write-Host 'This script does not start Alcove. Copy the commands below and run them.'
 Write-Host ''
-Write-Host "Run your exchange with Alcove $SetupAlcoveVersion like this:" -ForegroundColor Cyan
+Write-Host '1. Make two folders on this PC, one for your input and one for results:' -ForegroundColor Cyan
 Write-Host ''
-Write-Host "  $containerEngine run --rm ``"
-Write-Host "    -v 'C:\path\to\your\work:/work' ``"
-Write-Host "    -v '${VolumeName}:/sync' ``"
-Write-Host "    $SetupImage ``"
-Write-Host "    file:///sync input.csv matches.csv"
+Write-Host "  New-Item -ItemType Directory -Force $(ConvertTo-PastedArgument -Value $workFolder), $(ConvertTo-PastedArgument -Value $inputFolder)"
 Write-Host ''
-Write-Info 'C:\path\to\your\work is a LOCAL folder on this PC holding your input'
-Write-Info 'CSV; results are written back there. It must not be a network path.'
-Write-Info 'input.csv and matches.csv are named relative to that folder. Keep the'
-Write-Info 'quotes -- a work folder under OneDrive has a space in its path.'
+Write-Info 'Save your input file in the input folder as input.csv. To use other'
+Write-Info 'folders, change both paths in every command. They must be on this PC.'
 Write-Host ''
-Write-Warn 'The exchange also writes an alcove-record-....keys.json file into that'
-Write-Note 'folder. It is not a result: it holds the keys to the exchange and'
-Write-Note 'should be treated like the input data, not sent on with the matches.'
+Write-Host "2. Start the Alcove $SetupAlcoveVersion console:" -ForegroundColor Cyan
 Write-Host ''
-Write-Warn 'One exchange per folder. Running a second one against this file drop'
-Write-Note 'before the first has finished and been cleared will fail on both'
-Write-Note 'sides. Agree with your partner who goes when.'
+Get-ConsoleCommandLines -Folders $folders -Mounts $mounts -WorkFolder $workFolder `
+    -InputFolder $inputFolder -Image $SetupImage -CaFile $CaFile -Engine $containerEngine |
+    ForEach-Object { Write-Host $_ }
 Write-Host ''
-Write-Warn 'Check with your exchange partner: if this folder is kept in step by a'
-Write-Note 'sync service rather than being a live file server, both sides must'
-Write-Note 'pass --lockless-rendezvous, at the end of the command line:'
-Write-Info ''
-Write-Info '    file:///sync input.csv matches.csv --lockless-rendezvous'
-Write-Info ''
-Write-Info 'See the troubleshooting page, "Synced folders".'
+Write-Info 'Then open http://127.0.0.1:3000 and create an invitation, or accept'
+Write-Info 'the one your partner sent. Only this PC can open that address.'
 Write-Host ''
-Write-Host "There is also a browser console for Alcove ${SetupAlcoveVersion}:" -ForegroundColor Cyan
+Write-Warn 'Do not skip the invitation. It gives you and your partner a shared'
+Write-Note 'secret. A quick exchange has none, so anyone who can write to the'
+Write-Note 'shared folder could take your partner''s place and learn which of'
+Write-Note 'your records match. Send the invitation by encrypted email or read'
+Write-Note 'it out by phone, never through the shared folder.'
 Write-Host ''
-# The share's own folder name, worked out under the same rule the launcher
-# names a folder by, and passed to the console because what the container is
-# shown is this script's mount point rather than anything the partner knows.
-$shareFolderName = Get-RendezvousFolderName -Share $Share -SubPath $SubPath
-foreach ($line in (Get-ConsoleCommandLines -VolumeName $VolumeName -Image $SetupImage `
-        -RendezvousName $shareFolderName -Engine $containerEngine)) {
-    Write-Host $line
+Write-Host '3. After the first exchange, run a later one without the console:' -ForegroundColor Cyan
+Write-Host ''
+Get-ExchangeCommandLines -Mounts $mounts -WorkFolder $workFolder -InputFolder $inputFolder `
+    -Image $SetupImage -Engine $containerEngine |
+    ForEach-Object { Write-Host $_ }
+Write-Host ''
+Write-Info 'It runs the exchange saved in the work folder over input.csv, asks'
+Write-Info 'nothing, and has no network: it reaches only the folders above. To'
+Write-Info 'run it on a schedule, see "Windows Task Scheduler" on this page:'
+Write-Info 'https://alcoveproject.org/docs/CLI'
+Write-Info 'The console needs a network for its web page. To limit what it can'
+Write-Info 'reach, see "Restricting the container''s outbound network access":'
+Write-Info 'https://alcoveproject.org/docs/DEPLOYMENT'
+Write-Host ''
+Write-Warn 'Alcove writes an alcove-record-....keys.json file in the work folder.'
+Write-Note 'It is not a result: it holds the keys to the exchange. Protect it as'
+Write-Note 'you do the input data, and do not send it on with the matches.'
+Write-Host ''
+Write-Warn 'Run one exchange at a time over a shared folder. A second one started'
+Write-Note 'before the first has finished fails on both sides. Agree with your'
+Write-Note 'partner who goes when.'
+if ($folders.Count -eq 2) {
+    Write-Host ''
+    Write-Warn 'An exchange over two folders keeps its files. In the console, choose'
+    Write-Note 'to keep every exchange file when you create the invitation.'
 }
 Write-Host ''
-Write-Info 'then open http://127.0.0.1:3000'
-Write-Info ''
-Write-Info 'The console cannot set --lockless-rendezvous. If you were told above'
-Write-Info 'that you need it, or this is a synced folder, use the command-line'
-Write-Info 'form instead.'
-Write-Host ''
-Write-Warn "$engineLabel stored the share password in cleartext in this volume's"
-Write-Note "metadata: '$containerEngine volume inspect $VolumeName' shows it to anyone who"
-Write-Note "can run $engineLabel on this PC. When you are finished:"
-Write-Info ''
-Write-Info "    $containerEngine volume rm $VolumeName"
-Write-Info ''
-Write-Info 'That removes the volume but not every trace of the password, so'
-Write-Info 'retire or rotate the account when the exchanges are done. The'
-Write-Info 'passwords page, "Ending the exposure", says why.'
+Write-Warn 'If a sync service (OneDrive, Dropbox, Egnyte, ShareFile) keeps the'
+Write-Note 'folder in step with your partner, both sides must choose lockless'
+Write-Note 'rendezvous in the console. See the troubleshooting page, "Synced'
+Write-Note 'folders".'
+if ($volumeNames.Count -gt 0) {
+    Write-Host ''
+    Write-Warn "$engineLabel keeps the share password in cleartext with the volume, where"
+    Write-Note "'$containerEngine volume inspect' shows it to anyone who can run $engineLabel on"
+    Write-Note 'this PC. When you are finished:'
+    Write-Info ''
+    Write-Info "    $containerEngine volume rm $($volumeNames -join ' ')"
+    Write-Info ''
+    Write-Info 'That does not remove every trace of the password, so retire or'
+    Write-Info 'rotate the account when the exchanges are done. The passwords page,'
+    Write-Info '"Ending the exposure", says why.'
+}
 Write-Host ''
 Write-Info 'To send this output to whoever is helping you, copy it out of this'
 Write-Info 'window: right-click the title bar, then Edit > Select All, Edit >'
