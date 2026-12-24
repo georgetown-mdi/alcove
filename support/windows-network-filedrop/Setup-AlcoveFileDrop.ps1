@@ -1474,12 +1474,12 @@ try {
     # that the volume and those checks reached the same folder.
     foreach ($folder in $networkFolders) {
         $volume = $folder.Mount.Source
-        $target = $folder.Mount.Target
+        $suffix = $folder.Mount.Target.Substring('/rendezvous'.Length)
         Write-Host "Mounting '$volume' and running the checks over it..."
         $test = Invoke-Docker -Engine $containerEngine -DockerArgs @(
             'run', '--rm', '--env', 'SMB_MARKER', '--env', 'SMB_TOKEN',
-            '-v', "${volume}:$target",
-            $SetupImage, 'doctor', 'mount', "$target$($folder.Within)")
+            '-v', "${volume}:/rendezvous$suffix",
+            $SetupImage, 'doctor', 'mount', "/rendezvous$suffix$($folder.Within)")
         $testOut = Hide-Secret -Text $test.Output -Secret $folder.Mount.Credential.Password
         Write-Host ''
         Write-Host $testOut

@@ -1448,10 +1448,10 @@ rem SMB_TOKEN are still set from part 3, which is what shows that the volume and
 rem those checks reached the same folder. Exits 1 having said why.
 call :use_folder %1
 call set "VOLUME=%%VOLUME%~1%%"
-set "TARGET=/rendezvous"
-if "%~1"=="2" if not defined ONE_MOUNT set "TARGET=/rendezvous-out"
+set "SUFFIX="
+if "%~1"=="2" if not defined ONE_MOUNT set "SUFFIX=-out"
 echo Mounting '%VOLUME%' and running the checks over it...
-set WORDS=run --rm --env SMB_MARKER --env SMB_TOKEN -v "%VOLUME%:%TARGET%" %ALCOVE_IMAGE% doctor mount "%TARGET%%WITHIN%"
+set WORDS=run --rm --env SMB_MARKER --env SMB_TOKEN -v "%VOLUME%:/rendezvous%SUFFIX%" %ALCOVE_IMAGE% doctor mount "/rendezvous%SUFFIX%%WITHIN%"
 call :engine
 set "VOL_RC=%errorlevel%"
 echo(

@@ -27,6 +27,10 @@ describe("what the shipped scripts are read to ask of the image", () => {
   it("derives both doctor batteries the setup and launcher scripts run", () => {
     expect(vectors).toContain("doctor probe");
     expect(vectors).toContain("doctor mount /rz");
+    // Read off the setup scripts, which keep the path a literal at the call site:
+    // one held in a variable derives as a vector with no path.
+    expect(vectors).toContain("doctor mount /rendezvous");
+    expect(vectors).not.toContain("doctor mount");
   });
 
   it("derives the console role, which the entrypoint routes before the CLI", () => {
