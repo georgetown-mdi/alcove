@@ -430,6 +430,22 @@ describe("consoleInvitationMintAlert", () => {
     });
   });
 
+  test("a refusal over a kept alcove.yaml alone says to correct it or the input, and run again", () => {
+    expect(
+      consoleInvitationMintAlert({
+        kind: "cli-refused",
+        cliMessage: "this CSV has no column member_id",
+        filesLeft: [],
+        filesKept: ["alcove.yaml"],
+      }).message,
+    ).toBe(
+      "The CLI refused to create the invitation. This CSV has no column " +
+        "member_id. It used the alcove.yaml in your working folder, which " +
+        "the console left as it is. Correct that file or your input file, " +
+        "then choose Run it again.",
+    );
+  });
+
   test("a refusal over both kept files points to opening the configuration, and names what it wrote and could not remove", () => {
     const { message } = consoleInvitationMintAlert({
       kind: "cli-refused",

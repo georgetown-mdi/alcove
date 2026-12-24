@@ -25,6 +25,7 @@ import {
   NoSignalingAddressError,
   checkInviterSettings,
   generateInvitation,
+  generateInvitationOverKeptConfiguration,
   invitationDeclaresRetainedFiles,
   mintedInvitation,
 } from "@psi/invitation";
@@ -339,6 +340,7 @@ import type { RailStep } from "@psi/rail";
 import type {
   ConnectionEndpointRequest,
   ConsoleInvitationMint,
+  KeptConfigurationMint,
   GeneratedInvitation,
   InvitationFileFailure,
   InviterRunBasis,
@@ -2039,6 +2041,26 @@ export function InviterScreen() {
     };
   }
 
+  // Over a kept alcove.yaml the request states the input and the lifetime
+  // alone: the file decides everything else.
+  function keptConfigurationMint(
+    channel: Exclude<Transport, "browser">,
+    onMinted: (minted: MintedConsoleInvitation) => void,
+  ): KeptConfigurationMint {
+    return async (lifetimeSeconds) => {
+      if (consoleSource === undefined)
+        throw new Error("no input source for the console invitation");
+      const minted = await mintConsoleInvitation({
+        channel,
+        side: "inviter",
+        inputFile: { name: consoleSource.name },
+        lifetimeSeconds,
+      });
+      onMinted(minted);
+      return minted;
+    };
+  }
+
   // Minting binds the invitation to the file's columns through generateInvitation --
   // re-parsing the retained File on the hosted build (the fail-closed parse
   // boundary), or the profiled columns on the console -- so the embedded terms and
@@ -2050,8 +2072,7 @@ export function InviterScreen() {
     // because spineProblems covers the identifier conflict and coverageProblems
     // the silent-empty coverage, neither of which canGenerate alone captures.
     // Over a kept alcove.yaml, alcove invite takes that file's terms, so the
-    // steps' hold nothing, and where they do not build the request carries
-    // the terms the columns give.
+    // steps' hold nothing and none of theirs is sent.
     if (
       keptTerms === undefined &&
       (spineProblems(editor).length > 0 || coverageProblems.length > 0)
@@ -2098,12 +2119,13 @@ export function InviterScreen() {
     let kitEndpoint: AcceptKitEndpoint | undefined;
     let location = invitationLocation(connection?.signaling);
     let consoleMint: ConsoleInvitationMint | undefined;
+    let keptMint: KeptConfigurationMint | undefined;
     const mintReport: { minted?: MintedConsoleInvitation } = {};
     const recordMint = (minted: MintedConsoleInvitation) => {
       mintReport.minted = minted;
     };
     if (overKeptConfiguration && transport !== "browser") {
-      consoleMint = consoleInvitationMint(transport, recordMint);
+      keptMint = keptConfigurationMint(transport, recordMint);
     } else if (
       transport === "webrtc" &&
       continuesOpenedExchange &&
@@ -2331,17 +2353,26 @@ export function InviterScreen() {
             ...(await checkInviterSettings(settings)),
             continuesOpenedExchange: true,
           }
-        : await generateInvitation({
-            ...settings,
-            location,
-            lifetimeSeconds: editor.draft.lifetimeSeconds,
-            ...(connectionEndpoint !== undefined ? { connectionEndpoint } : {}),
-            retainsFiles: declaresRetainedFiles,
-            ...(signingFingerprint !== undefined
-              ? { inviterSigningFingerprint: signingFingerprint }
-              : {}),
-            ...(consoleMint !== undefined ? { mint: consoleMint } : {}),
-          });
+        : keptMint !== undefined
+          ? await generateInvitationOverKeptConfiguration({
+              mint: keptMint,
+              location,
+              lifetimeSeconds: editor.draft.lifetimeSeconds,
+              columns: consoleSource?.columns ?? [],
+            })
+          : await generateInvitation({
+              ...settings,
+              location,
+              lifetimeSeconds: editor.draft.lifetimeSeconds,
+              ...(connectionEndpoint !== undefined
+                ? { connectionEndpoint }
+                : {}),
+              retainsFiles: declaresRetainedFiles,
+              ...(signingFingerprint !== undefined
+                ? { inviterSigningFingerprint: signingFingerprint }
+                : {}),
+              ...(consoleMint !== undefined ? { mint: consoleMint } : {}),
+            });
       // The bilateral file-handling choices are captured beside the locator:
       // the lockless rendezvous from the options block the run itself holds
       // rather than from the raw toggles -- retain mode's implication of it
@@ -2543,7 +2574,11 @@ export function InviterScreen() {
     );
   }
 
-  const linkable = editor !== undefined && editor.draft.keys.length > 0;
+  // Over a kept alcove.yaml the CLI decides whether the file's terms can be
+  // matched against the input, so the columns hold nothing here.
+  const linkable =
+    editor !== undefined &&
+    (keptTerms !== undefined || editor.draft.keys.length > 0);
   const fileReady = name.trim().length > 0 && linkable;
   const sealed = editor?.sealed === true;
 
@@ -2763,7 +2798,14 @@ export function InviterScreen() {
             reading={reading}
             acquired={acquired}
             linkable={linkable}
-            alert={intakeAlert}
+            keptConfiguration={keptTerms !== undefined}
+            // Beside an acquired file the one alert is that the columns build
+            // no matching key.
+            alert={
+              keptTerms !== undefined && acquired !== undefined
+                ? undefined
+                : intakeAlert
+            }
             notice={sanitizedNotice}
             committed={
               consoleSource !== undefined

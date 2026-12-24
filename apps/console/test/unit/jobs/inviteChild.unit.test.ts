@@ -17,13 +17,17 @@ import {
 } from "@jobs/handoff";
 import {
   InvitationRefusedError,
+  JobIntentUncomposableError,
   JobRendezvousRetainRequiredError,
   JobRendezvousUnavailableError,
   JobSftpCredentialConsoleOwnedError,
   SftpUnavailableError,
 } from "@jobs/jobErrors";
 import { invitationTokenOf, inviteArgv } from "@jobs/inviteChild";
-import { JOB_FILE_NAMES } from "@alcove/console-job-api/intentSchemas";
+import {
+  JOB_FILE_NAMES,
+  jobInvitationRequestSchema,
+} from "@alcove/console-job-api/intentSchemas";
 import { JobManager } from "@jobs/jobManager";
 import { WorkingFolderFilesRefusedError } from "@jobs/workingFolderExchangeFiles";
 
@@ -368,6 +372,29 @@ describe("an sftp invitation", () => {
     expect(
       fs.readFileSync(path.join(dataRoot, JOB_FILE_NAMES.config), "utf8"),
     ).toBe(kept);
+  });
+
+  test("over a kept alcove.yaml mints a request stating no terms", async () => {
+    const { manager, dataRoot } = await mintingManager(await inviteStubEnv());
+    fs.writeFileSync(
+      path.join(dataRoot, JOB_FILE_NAMES.config),
+      "connection:\n  channel: sftp\n  server:\n    host: kept.sftp.test\n",
+    );
+    const { linkageTerms: _terms, ...request } = sftpInvitationRequest();
+    const minted = await manager.mintInvitation(
+      jobInvitationRequestSchema.parse(request),
+    );
+    expect(minted.filesKept).toEqual([JOB_FILE_NAMES.config]);
+  });
+
+  test("with no alcove.yaml refuses a request stating no terms, and nothing is written", async () => {
+    const { manager, dataRoot } = await mintingManager(await inviteStubEnv());
+    authorSftp(manager);
+    const { linkageTerms: _terms, ...request } = sftpInvitationRequest();
+    await expect(manager.mintInvitation(request)).rejects.toBeInstanceOf(
+      JobIntentUncomposableError,
+    );
+    expect(fs.readdirSync(dataRoot)).toEqual([]);
   });
 
   test("is refused over a credential file holding a signing identity, and nothing is written", async () => {

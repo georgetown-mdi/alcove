@@ -2069,6 +2069,11 @@ export class JobManager {
     request: JobInvitationRequest,
     identityPath: string,
   ): string {
+    const { linkageTerms } = request;
+    if (linkageTerms === undefined)
+      throw new JobIntentUncomposableError(
+        "linkageTerms is required: the working folder holds no alcove.yaml",
+      );
     if (request.channel === "webrtc") {
       const authored = this.authoredResources.authoredSignalingServer;
       if (authored === undefined) throw new SignalingServerUnavailableError();
@@ -2080,13 +2085,14 @@ export class JobManager {
       const intent: JobWebrtcExchangeIntent & { side: "inviter" } = {
         mode: "exchange",
         ...request,
+        linkageTerms,
       };
       return composedFromIntent(() =>
         composeWebrtcConfigDocument(intent, authored, identityPath),
       );
     }
     if (request.channel === "sftp") {
-      const intent = { mode: "exchange" as const, ...request };
+      const intent = { mode: "exchange" as const, ...request, linkageTerms };
       const serverEntry = this.authoredResources.authoredSftpServer;
       if (serverEntry === undefined) throw new SftpUnavailableError();
       // Every run of the invitation uses the credential this alcove.yaml
@@ -2105,7 +2111,7 @@ export class JobManager {
     const rendezvousDir = this.sharedFolderForRun(
       request.options?.retainFiles === true,
     );
-    const intent = { mode: "exchange" as const, ...request };
+    const intent = { mode: "exchange" as const, ...request, linkageTerms };
     return composedFromIntent(() =>
       serializeExchangeDocument(
         composeFiledropConfigSpec(

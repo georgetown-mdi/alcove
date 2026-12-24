@@ -629,6 +629,7 @@ export type JobWebrtcInvitationRequest =
 type InvitationRequestOf<TIntent extends JobExchangeIntentBase> = Omit<
   TIntent,
   | "mode"
+  | "linkageTerms"
   | "sharedSecret"
   | "inputCsv"
   | "inputFile"
@@ -638,6 +639,10 @@ type InvitationRequestOf<TIntent extends JobExchangeIntentBase> = Omit<
 > & {
   side: "inviter";
   inputFile: JobInputFileReference;
+  /** Absent where the page holds an `alcove.yaml` in the working folder to
+   * state the terms; the console refuses a mint that has to compose one
+   * without them. */
+  linkageTerms?: LinkageTerms;
   /** Seconds until the invitation expires, passed as `--expires-in`. */
   lifetimeSeconds: number;
 };
@@ -1253,6 +1258,7 @@ export const jobExchangeIntentSchema: z.ZodType<JobExchangeIntent> = z
  * ({@link JobInvitationRequest}). */
 const INVITATION_REQUEST_OMITTED = {
   mode: true,
+  linkageTerms: true,
   sharedSecret: true,
   inputCsv: true,
   expectedPartnerDeduplicate: true,
@@ -1263,6 +1269,7 @@ const INVITATION_REQUEST_OMITTED = {
 const invitationRequestFields = {
   side: z.literal("inviter"),
   inputFile: jobInputFileReferenceSchema,
+  linkageTerms: jobExchangeIntentCommonFields.linkageTerms.optional(),
   lifetimeSeconds: z.number().int().min(1).max(MAX_INVITATION_LIFETIME_SECONDS),
 };
 
