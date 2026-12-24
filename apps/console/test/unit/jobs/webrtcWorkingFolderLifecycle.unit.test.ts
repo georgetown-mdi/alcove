@@ -1568,7 +1568,7 @@ describe("a run of the webrtc configuration the operator opened", () => {
         kind: "saved",
         warnings: [
           expect.stringMatching(
-            /signing\.identity_file now names .* cannot be shown to be the same identity/s,
+            /signing\.identity_file now names .* cannot be shown to be the same key/s,
           ),
         ],
       });

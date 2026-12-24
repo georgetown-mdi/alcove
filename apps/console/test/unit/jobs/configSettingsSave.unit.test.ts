@@ -256,9 +256,7 @@ describe("saving an opened configuration's settings", () => {
     ).toEqual({
       kind: "saved",
       warnings: [
-        expect.stringContaining(
-          'the signing identity is bound to "Another Agency"',
-        ),
+        expect.stringContaining('the signing key is bound to "Another Agency"'),
       ],
     });
   });
