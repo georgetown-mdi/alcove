@@ -67,6 +67,22 @@ export interface KeptRun {
 }
 
 /**
+ * What a run from the kept configuration prepares its input by: every setting
+ * but the connection and the key, as `alcove exchange` passes them on.
+ */
+export function keptDataSpec(
+  kept: ExchangeSpec,
+): Omit<ExchangeSpec, "connection" | "authentication" | "keyStore"> {
+  const {
+    connection: _connection,
+    authentication: _authentication,
+    keyStore: _keyStore,
+    ...dataSpec
+  } = kept;
+  return dataSpec;
+}
+
+/**
  * The run a kept take makes, with each flag report and the host-key check
  * `alcove exchange` makes on that run's connection before any network
  * contact, so a refusal leaves the configuration and its key unwritten. The
@@ -115,12 +131,7 @@ export function keptRunFor(params: {
     ...(csvDelimiter !== undefined && { csvDelimiter }),
     ...exchangeOnly,
   };
-  const {
-    connection: _connection,
-    authentication: _authentication,
-    keyStore: _keyStore,
-    ...dataSpec
-  } = kept;
+  const dataSpec = keptDataSpec(kept);
   const connection = applyConnectionOverrides(
     withInvitationRetainMode(kept.connection, token),
     connectionOverridesFrom(args),

@@ -148,6 +148,7 @@ import {
   connectionFlagsSet,
   displayKeptRunNotices,
   exchangeOnlyFlagsSet,
+  keptDataSpec,
   keptRunFor,
   noExchangeFlagsLine,
   type ExchangeOnlyFlags,
@@ -1914,7 +1915,20 @@ export async function validateAccept(params: {
         ...keptConfigurationTake,
       };
     }
-    const prepared = await prepareForOnlineExchange(dataSpec, myIdentity, rows);
+    // Over a kept configuration the run prepares from that file's settings, as
+    // `alcove exchange` does, on the terms this acceptance consents to. Its
+    // `signing` block is left out: `keptSigning` below reads it.
+    const prepared = await prepareForOnlineExchange(
+      keptConfig === undefined
+        ? dataSpec
+        : {
+            ...keptDataSpec(keptConfig),
+            linkageTerms: myTerms,
+            signing: undefined,
+          },
+      myIdentity,
+      rows,
+    );
     // A key already stored beside the kept configuration is taken in place,
     // and the exchange then runs from the two as `alcove exchange` runs it,
     // on the configuration's own connection, and whose key save replaces a

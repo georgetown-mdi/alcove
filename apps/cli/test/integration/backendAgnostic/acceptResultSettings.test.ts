@@ -1,0 +1,301 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+
+import { afterEach, beforeEach, expect, test } from "vitest";
+import type { MockInstance } from "vitest";
+import { encodeInvitation } from "@alcove/core/config/invitation";
+import { getDefaultStandardization } from "@alcove/core/defaults/builtInStandardization";
+import { prepareForExchange } from "@alcove/core/exchange";
+import { MATCHED_KEY_COLUMN } from "@alcove/core/payloadExchange";
+import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+
+import { buildCli } from "../../../src/cliParser";
+import { saveConfig } from "../../../src/config";
+import { saveKeyFile } from "../../../src/keyFile";
+import { DEFAULT_RECORD_BASENAME } from "../../../src/recordFile";
+import { captureProcessExit } from "../../exitCapture";
+import { captureStdio } from "../../loggingTestSupport";
+
+// `alcove accept URL INVITATION INPUT_FILE` over a kept configuration with no
+// stored key, driven through the real yargs builder and handler against a
+// partner running `alcove exchange`: the run applies the settings that file
+// holds for this party's own result and record, as `alcove exchange` does.
+// Filedrop only, since nothing here depends on the channel.
+
+const INVITED_SECRET = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+const RETENTION_NOTE = "Filed in the test share; purged after 90 days.";
+
+// Inference leaves `site_note` undeclared, so it reaches the result only under
+// `include_own_columns: all` with no `metadata` block.
+const CSV_FIELDS = [
+  "ssn",
+  "last_name",
+  "first_name",
+  "date_of_birth",
+  "site_note",
+];
+const ACCEPTOR_CSV =
+  `${CSV_FIELDS.join(",")}\n` +
+  "531247869,SMITH,JOHN,19900115,north\n" +
+  "234567891,JONES,MARY,19850623,south\n" +
+  "345678901,BROWN,ROBERT,19920815,east\n";
+const INVITER_CSV =
+  "ssn,last_name,first_name,date_of_birth\n" +
+  "531247869,SMITH,JOHN,19900115\n" +
+  "234567891,JONES,MARY,19850624\n" +
+  "456789012,WHITE,JAMES,19880520\n";
+const PROVISION_ROWS = [
+  {
+    ssn: "123456789",
+    last_name: "SMITH",
+    first_name: "JOHN",
+    date_of_birth: "19900115",
+    site_note: "west",
+  },
+];
+
+let work: string;
+let exitSpy: MockInstance<typeof process.exit> | undefined;
+
+beforeEach(() => {
+  work = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-accept-settings-"));
+  exitSpy = captureProcessExit();
+});
+
+afterEach(() => {
+  exitSpy?.mockRestore();
+  exitSpy = undefined;
+  if (work) fs.rmSync(work, { recursive: true, force: true });
+});
+
+async function runCli(argv: string[]): Promise<void> {
+  await buildCli(argv).exitProcess(false).fail(false).parseAsync();
+}
+
+async function runBoth(argvA: string[], argvB: string[]): Promise<void> {
+  const results = await Promise.allSettled([runCli(argvA), runCli(argvB)]);
+  const reasons = results
+    .filter((r) => r.status === "rejected")
+    .map((r) => (r as PromiseRejectedResult).reason);
+  if (reasons.length === 1) throw reasons[0];
+  if (reasons.length > 1)
+    throw new AggregateError(reasons, "both parties failed");
+}
+
+type KeptSettings = Pick<
+  ExchangeSpec,
+  "includeOwnColumns" | "includeMatchingKey" | "retentionDisposition"
+>;
+type DataBlock = "metadata" | "standardization";
+
+async function provision(params: {
+  settings: KeptSettings;
+  blocks?: ReadonlyArray<DataBlock>;
+  linkageStrategy?: "cascade" | "single-pass";
+}) {
+  const {
+    settings,
+    blocks = ["metadata"],
+    linkageStrategy = "cascade",
+  } = params;
+  const drop = path.join(work, "drop");
+  fs.mkdirSync(drop);
+  const input = path.join(work, "acceptor.csv");
+  const partnerInput = path.join(work, "inviter.csv");
+  fs.writeFileSync(input, ACCEPTOR_CSV);
+  fs.writeFileSync(partnerInput, INVITER_CSV);
+
+  const prepared = prepareForExchange(
+    {},
+    "acceptor",
+    PROVISION_ROWS,
+    CSV_FIELDS,
+  );
+  const linkageTerms = { ...prepared.linkageTerms, linkageStrategy };
+  const connection = {
+    channel: "filedrop" as const,
+    path: drop,
+    options: { pollIntervalMs: 1 },
+  };
+  const config = path.join(work, "acceptor.yaml");
+  const partnerConfig = path.join(work, "inviter.yaml");
+  saveConfig(config, {
+    connection,
+    linkageTerms,
+    ...(blocks.includes("metadata") && { metadata: prepared.metadata }),
+    ...(blocks.includes("standardization") && {
+      standardization: getDefaultStandardization(
+        prepared.metadata,
+        linkageTerms,
+      ),
+    }),
+    ...settings,
+  });
+  const partnerTerms = { ...linkageTerms, identity: "inviter" };
+  saveConfig(partnerConfig, { connection, linkageTerms: partnerTerms });
+  const partnerKey = path.join(work, "inviter.key");
+  saveKeyFile(partnerKey, { sharedSecret: INVITED_SECRET });
+  const invitation = await encodeInvitation({
+    version: "1",
+    linkageTerms: partnerTerms,
+    sharedSecret: INVITED_SECRET,
+    expires: new Date(Date.now() + 3_600_000).toISOString(),
+  });
+
+  const files = ["--config-file", config, "--key-file"].concat(
+    path.join(work, "acceptor.key"),
+  );
+  const pace = ["--peer-timeout", "30s", "--polling-frequency", "10ms"];
+  return {
+    drop,
+    accept: (out: string, extra: string[] = [], logLevel = "silent") => [
+      "accept",
+      pathToFileURL(drop).href,
+      invitation,
+      input,
+      out,
+      "--consent-to-terms",
+      ...files,
+      ...pace,
+      "--log-level",
+      logLevel,
+      ...extra,
+    ],
+    exchange: (out: string) => [
+      "exchange",
+      input,
+      out,
+      ...files,
+      ...pace,
+      "--log-level",
+      "silent",
+    ],
+    partner: (out: string) => [
+      "exchange",
+      partnerInput,
+      out,
+      "--config-file",
+      partnerConfig,
+      "--key-file",
+      partnerKey,
+      "--no-record",
+      ...pace,
+      "--log-level",
+      "silent",
+    ],
+  };
+}
+
+function resultText(dir: string): string {
+  const files = fs
+    .readdirSync(dir)
+    .filter((name) => name.startsWith("alcove-results-"));
+  expect(files).toHaveLength(1);
+  return fs.readFileSync(path.join(dir, files[0]), "utf8");
+}
+
+const headerOf = (dir: string): string[] =>
+  resultText(dir).split("\n")[0].split(",");
+
+function recordOf(dir: string): Record<string, unknown> {
+  const files = fs
+    .readdirSync(dir)
+    .filter(
+      (name) =>
+        name.startsWith(`${DEFAULT_RECORD_BASENAME}-`) &&
+        !name.endsWith(".keys.json") &&
+        !name.endsWith(".terms.json"),
+    );
+  expect(files).toHaveLength(1);
+  return JSON.parse(
+    fs.readFileSync(path.join(dir, files[0]), "utf8"),
+  ) as Record<string, unknown>;
+}
+
+const cases: Array<{
+  declares: string;
+  blocks: ReadonlyArray<DataBlock>;
+  writesUndeclared: boolean;
+}> = [
+  { declares: "metadata", blocks: ["metadata"], writesUndeclared: false },
+  {
+    declares: "standardization alone",
+    blocks: ["standardization"],
+    writesUndeclared: true,
+  },
+  {
+    declares: "neither data block",
+    blocks: [],
+    writesUndeclared: true,
+  },
+];
+
+test.each(cases)(
+  "an online acceptance over a kept file declaring $declares writes the result alcove exchange writes from it",
+  async ({ blocks, writesUndeclared }) => {
+    const { accept, exchange, partner } = await provision({
+      settings: {
+        includeOwnColumns: "all",
+        includeMatchingKey: true,
+        retentionDisposition: RETENTION_NOTE,
+      },
+      blocks,
+    });
+    const accepted = path.join(work, "accepted");
+    const exchanged = path.join(work, "exchanged");
+
+    await runBoth(accept(accepted), partner(path.join(work, "partner-1")));
+    await runBoth(exchange(exchanged), partner(path.join(work, "partner-2")));
+
+    const header = headerOf(exchanged);
+    expect(header).toContain("last_name");
+    expect(header.includes("site_note")).toBe(writesUndeclared);
+    expect(header.at(-1)).toBe(MATCHED_KEY_COLUMN);
+    expect(resultText(accepted)).toBe(resultText(exchanged));
+    expect(recordOf(exchanged).retentionDisposition).toBe(RETENTION_NOTE);
+    expect(recordOf(accepted).retentionDisposition).toBe(RETENTION_NOTE);
+  },
+  90_000,
+);
+
+test.each([
+  { flag: "--include-matching-key", configured: false, written: true },
+  { flag: "--no-include-matching-key", configured: true, written: false },
+])(
+  "$flag overrides include_matching_key: $configured on an online acceptance over a kept file",
+  async ({ flag, configured, written }) => {
+    const { accept, partner } = await provision({
+      settings: { includeMatchingKey: configured },
+    });
+    const accepted = path.join(work, "accepted");
+
+    await runBoth(
+      accept(accepted, [flag, "--no-record"]),
+      partner(path.join(work, "partner")),
+    );
+
+    expect(headerOf(accepted).includes(MATCHED_KEY_COLUMN)).toBe(written);
+  },
+  90_000,
+);
+
+test("include_matching_key on a kept single-pass file is refused on an online acceptance before the partner is contacted", async () => {
+  const { accept, drop } = await provision({
+    settings: { includeMatchingKey: true },
+    linkageStrategy: "single-pass",
+  });
+  const stdio = captureStdio();
+  try {
+    await expect(
+      runCli(accept(path.join(work, "accepted"), [], "error")),
+    ).rejects.toThrow("exit:64");
+  } finally {
+    stdio.restore();
+  }
+  expect(stdio.stderrWrites.join("")).toContain(
+    "include_matching_key is set on a single-pass exchange",
+  );
+  expect(fs.readdirSync(drop)).toEqual([]);
+}, 30_000);
