@@ -136,7 +136,7 @@ Leave `D` in place: the items cite it, and the next day reads `FINAL/`.
 
 ## Step 7 -- The audit
 
-In this session, run `.claude/review-day/audit.md` from its First, step 2, the scenario choice, with its own directory and summary.
+In this session, run `.claude/review-day/audit.md` from its First, step 2, the planning step, with its own directory and summary.
 Then add the audit summary's path to `D/summary.md`.
 
 The day's record counts the audit.
