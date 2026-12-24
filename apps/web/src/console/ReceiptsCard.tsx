@@ -29,6 +29,7 @@ import {
   CERTIFICATE_EXPORT_NOTICE,
   CERTIFICATE_NOT_EXPORTED_NOTICE,
   EXPORT_CERTIFICATE_COMMAND,
+  IDENTITY_MISSING_PROBLEM,
   MAX_AGE_DAYS_LABEL,
   MAX_AGE_LABEL,
   PICKED_IDENTITY_CREATE_COMMAND,
@@ -231,11 +232,13 @@ interface FingerprintFailure {
  * component owns only the in-flight fingerprint request and its failure
  * message, since those belong to this visit to the card, not to the exchange.
  *
- * Creating the signing identity is an explicit action, not a side effect of the
- * run, since the invitation states its fingerprint, which needs the identity
- * before the invitation is created.
- * The button drives the CLI's own `identity fingerprint` command on the
- * console, which is create-or-reuse, so pressing it twice shows the same value.
+ * The operator's choice of the signed receipt asks the console for the signing
+ * key, before any run, since the invitation states its fingerprint. The request
+ * drives the CLI's own `identity fingerprint` command, which is
+ * create-or-reuse, so the button that sends it again shows the same value. A
+ * draft that arrives with the mode on sends nothing until that button is
+ * pressed, and neither does a choice where the exchange has no party name or
+ * the file run in place names a signing key of its own.
  */
 export function ReceiptsCard({
   draft,
@@ -304,6 +307,9 @@ export function ReceiptsCard({
   // which holds the same value without depending on when it ran.
   const draftRef = useRef(draft);
   draftRef.current = draft;
+  // Set by the operator's own choice of the signed receipt and read once the
+  // draft states that mode, so a draft that arrives with it on asks nothing.
+  const signedReceiptJustChosen = useRef(false);
   // Superseded by every new request and by every change of mode or identity
   // location, so a fingerprint that resolves after the operator left
   // certificate mode or moved the identity is discarded: either change drops the
@@ -316,7 +322,9 @@ export function ReceiptsCard({
   // there, which is why this check exists by design rather than as redundancy.
   const clipboardAvailable =
     typeof navigator !== "undefined" && Boolean(navigator.clipboard);
-  const problems = receiptsProblems(draft, identity);
+  const problems = receiptsProblems(draft, identity).filter(
+    (problem) => !resolving || problem !== IDENTITY_MISSING_PROBLEM,
+  );
   const advisories = receiptsAdvisories(
     draft,
     rendezvous,
@@ -332,6 +340,7 @@ export function ReceiptsCard({
     partnerFingerprint,
   );
   const cadenceNote = maxAgeCadenceNote(draft);
+  const fileNamesAnotherKey = inPlaceSigningIdentity?.kind === "file";
   const divergent = signingIdentityDivergence(draft, identity) !== undefined;
   const regenerationNotice = identityRegenerationNotice(
     draft.identityLocation !== undefined,
@@ -356,6 +365,16 @@ export function ReceiptsCard({
     setUpgradedStatement(undefined);
     setCertificateNotExported(false);
   }, [draft.mode, identityLocationKey, fingerprintRequests]);
+
+  // Declared after the effect that ends the previous visit's request, which
+  // would otherwise disown this one.
+  useEffect(() => {
+    if (!signedReceiptJustChosen.current || draft.mode !== "certificate")
+      return;
+    signedReceiptJustChosen.current = false;
+    if (requestProblem !== undefined || fileNamesAnotherKey) return;
+    void resolveFingerprint();
+  });
 
   /** Show what a request that produced a value read off the identity. */
   function showIdentity(
@@ -440,9 +459,11 @@ export function ReceiptsCard({
           description="A signed receipt needs a one-time setup on both sides: each party creates a signing identity."
           value={draft.mode}
           data={MODE_CHOICES}
-          onChange={(event) =>
-            set("mode", event.currentTarget.value as SigningMode)
-          }
+          onChange={(event) => {
+            const mode = event.currentTarget.value as SigningMode;
+            signedReceiptJustChosen.current = mode === "certificate";
+            set("mode", mode);
+          }}
         />
 
         {draft.mode === "certificate" && (
