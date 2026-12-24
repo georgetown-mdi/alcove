@@ -4,7 +4,7 @@ title: "The Console's Signing-Identity Custody"
 
 # The console's signing-identity custody: keep the default, refuse the one harmful run
 
-_Status: decided on the maintainer's ruling; the refusal and the identity-location option are both built. The behaviour is specified in [SERVER_JOB_API.md](../spec/SERVER_JOB_API.md#refusing-a-run-that-would-publish-the-signing-identity), the option in [Where the identity is: the console's option](../spec/SERVER_JOB_API.md#where-the-identity-is-the-consoles-option), with the operator-facing account in [CONSOLE.md](../CONSOLE.md#signing-a-receipt-and-noting-where-the-result-is-filed); this note records the posture and why it was taken rather than restating those rows. The CLI's own posture is [signing-identity-custody.md](signing-identity-custody.md), the decision this one was left out of. See [docs/notes/README.md](README.md)._
+_Status: decided on the maintainer's ruling; the refusal and the identity-location option are both built. The behaviour is specified in [SERVER_JOB_HANDOFF.md](../spec/SERVER_JOB_HANDOFF.md#refusing-a-run-that-would-publish-the-signing-identity), the option in [Where the identity is: the console's option](../spec/SERVER_JOB_HANDOFF.md#where-the-identity-is-the-consoles-option), with the operator-facing account in [CONSOLE.md](../CONSOLE.md#signing-a-receipt-and-noting-where-the-result-is-filed); this note records the posture and why it was taken rather than restating those rows. The CLI's own posture is [signing-identity-custody.md](signing-identity-custody.md), the decision this one was left out of. See [docs/notes/README.md](README.md)._
 
 The console creates and reads this party's signing identity in the one working directory the operator mounts, unless they point it somewhere else. On a single-mount console that directory is also the folder a shared-directory exchange rendezvouses out of, because `JOB_RENDEZVOUS_DIR` falls back to `JOB_DATA_ROOT` -- so the long-lived private key sits in the folder the partner writes into, and the operator's sync tool hands it over. Advisory copy on the receipts card is the console's whole answer to that layout without this decision; the decision adds a refusal for the one run where copy is not enough, and holds the copy to what the refusal does and does not see.
 
@@ -81,9 +81,9 @@ Both remedies are stated only where both are open. A name field is not a way to 
 
 ## See also
 
-- [SERVER_JOB_API.md](../spec/SERVER_JOB_API.md#refusing-a-run-that-would-publish-the-signing-identity) - the refusal's conditions, its comparison, and the `400` body that names it
+- [SERVER_JOB_HANDOFF.md](../spec/SERVER_JOB_HANDOFF.md#refusing-a-run-that-would-publish-the-signing-identity) - the refusal's conditions, its comparison, and the `400` body that names it
 - [CONSOLE.md](../CONSOLE.md#signing-a-receipt-and-noting-where-the-result-is-filed) - what the operator meets, and the steps that resolve it
-- [SERVER_JOB_API.md](../spec/SERVER_JOB_API.md#where-the-identity-is-the-consoles-option) - the location option: the locator, its resolution, and what a picked location is read rather than created
+- [SERVER_JOB_HANDOFF.md](../spec/SERVER_JOB_HANDOFF.md#where-the-identity-is-the-consoles-option) - the location option: the locator, its resolution, and what a picked location is read rather than created
 - [DEPLOYMENT.md](../DEPLOYMENT.md#mounting-the-signing-identity) - the CLI's own mounts for the identity, read-only after creation
 - [signing-identity-custody.md](signing-identity-custody.md) - the CLI's posture: no invented location, and what each command does without one
-- [SERVER_JOB_API.md](../spec/SERVER_JOB_API.md#the-signing-identity) - the bound party name the fingerprint response holds, how it is read, and when it is absent
+- [SERVER_JOB_HANDOFF.md](../spec/SERVER_JOB_HANDOFF.md#the-signing-identity) - the bound party name the fingerprint response holds, how it is read, and when it is absent

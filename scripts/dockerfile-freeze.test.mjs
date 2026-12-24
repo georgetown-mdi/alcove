@@ -1110,7 +1110,7 @@ for (const { file, modeChangesOutside, image } of IMAGES) {
 
 // The build step that puts the release version into the client bundle, and
 // with it into every `docker run` line the partner accept kit prints
-// (docs/spec/SERVER_JOB_API.md). Its two halves fail differently and both fail
+// (docs/spec/SERVER_JOB_HANDOFF.md). Its two halves fail differently and both fail
 // quietly: a step that stops setting the variable ships a kit naming the
 // floating tag, and a read that yields nothing does the same while the build
 // still exits 0. Both images publish this kit -- release.yaml builds and ships

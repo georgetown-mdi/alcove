@@ -5,7 +5,7 @@
  * value the sheet states comes from what the mint reported: the locator, its
  * split shape and retain mode from the token, and the lockless rendezvous,
  * which no invitation states, from the console's read of the file after the
- * mint (docs/spec/SERVER_JOB_API.md, The partner accept kit).
+ * mint (docs/spec/SERVER_JOB_HANDOFF.md, The partner accept kit).
  */
 
 import { JOB_FILE_NAMES } from "@alcove/console-job-api/intentSchemas";

@@ -6,7 +6,7 @@ import type { HandoffBindPath } from "@alcove/printed-run-commands/handoffBindPa
  * settings are filled in; machine-specific paths are placeholders. It never
  * contains a secret or
  * a container-internal path (`apps/console/src/jobs/handoff.ts`). Contract:
- * docs/spec/SERVER_JOB_API.md, "The recurring-run hand-off".
+ * docs/spec/SERVER_JOB_HANDOFF.md, "The recurring-run hand-off".
  */
 export interface JobHandoff {
   /** `exchange` (config and key file) or `zeroSetup` (the positional command). */
@@ -45,7 +45,7 @@ export interface JobHandoff {
    * Where the launcher that started the console is, for a `workingFolder`
    * template's lines that run it again on the console's own machine. Absent on
    * any other template, and on a console started by hand. Contract:
-   * docs/spec/SERVER_JOB_API.md, "Running it on the console's machine".
+   * docs/spec/SERVER_JOB_HANDOFF.md, "Running it on the console's machine".
    */
   launcher?: HandoffLauncher;
 }

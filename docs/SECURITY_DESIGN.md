@@ -134,7 +134,7 @@ The console is a container that drives the party's own `alcove` exchange behind 
 - **State is memory-only.** Job state lives in server memory and is never persisted; a restart forgets it, cancelling any in-flight run. The completed job's working directory survives and still holds that job's key file and config -- a finished SFTP job's directory pairs the current shared secret with a partner-reachable rendezvous locator, so delete it promptly after retrieving the result.
 - **Mounted directories are trusted local data.** The only untrusted input is the remote partner's material arriving over the rendezvous channel, which the exchange protocol protects (see [Channel security](#channel-security)).
 
-**What violates the invariant** is any deployment that lets a second party reach the API. Publishing the port beyond host loopback, or fronting it with a reverse proxy that routes a second party to it, does exactly that, and because the API is unauthenticated any such exposure re-exposes it unauthenticated. The publish binding is in [CONSOLE.md](CONSOLE.md#reachable-only-where-you-publish-it) and the mount guidance in [CONSOLE.md](CONSOLE.md#turning-the-job-api-on); the wire contract and validation rules are in [SERVER_JOB_API.md](spec/SERVER_JOB_API.md), [SERVER_JOB_CONNECTIONS.md](spec/SERVER_JOB_CONNECTIONS.md), and [SERVER_JOB_CONFIGURATION.md](spec/SERVER_JOB_CONFIGURATION.md).
+**What violates the invariant** is any deployment that lets a second party reach the API. Publishing the port beyond host loopback, or fronting it with a reverse proxy that routes a second party to it, does exactly that, and because the API is unauthenticated any such exposure re-exposes it unauthenticated. The publish binding is in [CONSOLE.md](CONSOLE.md#reachable-only-where-you-publish-it) and the mount guidance in [CONSOLE.md](CONSOLE.md#turning-the-job-api-on); the wire contract and validation rules are in [SERVER_JOB_API.md](spec/SERVER_JOB_API.md), [SERVER_JOB_CONNECTIONS.md](spec/SERVER_JOB_CONNECTIONS.md), [SERVER_JOB_CONFIGURATION.md](spec/SERVER_JOB_CONFIGURATION.md), and [SERVER_JOB_HANDOFF.md](spec/SERVER_JOB_HANDOFF.md).
 
 Two properties bound the console's SFTP connection:
 
@@ -566,5 +566,6 @@ The spec-tier counterparts that specify how these controls are built:
 - [SERVER_JOB_CONNECTIONS.md](spec/SERVER_JOB_CONNECTIONS.md) - the console's authored connections and secrets mount
 - [SERVER_JOB_CONFIGURATION.md](spec/SERVER_JOB_CONFIGURATION.md) - the console's job-create intents, their validation, and the configuration composed from them
 - [SERVER_JOB_SUBPROCESS.md](spec/SERVER_JOB_SUBPROCESS.md) - the console's CLI subprocess and the re-validation of its relayed events
+- [SERVER_JOB_HANDOFF.md](spec/SERVER_JOB_HANDOFF.md) - the console's recurring-run hand-off, partner accept kit, image report, and signing identity
 - [MANAGED_EXCHANGE.md](MANAGED_EXCHANGE.md) and [MANAGED_EXCHANGE_RECORD.md](spec/MANAGED_EXCHANGE_RECORD.md) - the managed exchange lifecycle and its persisted record
 - [COMPLIANCE.md](COMPLIANCE.md) - the NIST SP 800-53 control mapping and Section 508 status

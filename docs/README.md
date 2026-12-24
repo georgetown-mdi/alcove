@@ -110,6 +110,7 @@ Step-by-step instructions for one reader's path through an exchange: agreeing on
 - [CLI_EVENTS.md](spec/CLI_EVENTS.md) - the opt-in `--event-stream` output: framing, event types, error categories, and sanitization
 - [CLI_DOCTOR.md](spec/CLI_DOCTOR.md) - the `alcove doctor --json` document: fields, schema version, status values, checks, and exit codes
 - [SERVER_JOB_API.md](spec/SERVER_JOB_API.md) - the console's job API: endpoints and startup rules
+- [SERVER_JOB_HANDOFF.md](spec/SERVER_JOB_HANDOFF.md) - what a console exchange hands the operator: the recurring-run hand-off, the partner accept kit, the console's image report, and the signing identity
 - [SERVER_JOB_CONNECTIONS.md](spec/SERVER_JOB_CONNECTIONS.md) - a console job's connections: the authored SFTP connection and coordination server, the host-key probe, the relay check, and the secrets mount
 - [SERVER_JOB_CONFIGURATION.md](spec/SERVER_JOB_CONFIGURATION.md) - a console job's configuration: request schema, composed CLI configuration, loading and saving the mounted configuration, terms updates, and reading an invitation
 - [SERVER_JOB_SUBPROCESS.md](spec/SERVER_JOB_SUBPROCESS.md) - the console's CLI subprocess: working-folder layout, invocations, event relay, exit-code reconciliation, cancellation, and job lifetime
