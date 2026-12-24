@@ -1563,6 +1563,28 @@ test("holdInboundQueueBytes reaches the inner connection's queue", async () => {
   await conn.close();
 });
 
+test("setPartnerStepWait reaches the inner connection", async () => {
+  const [, rawLocal] = createMessagePipe();
+  const waits: Array<number | undefined> = [];
+  const inner: MessageConnection = {
+    send: (data) => rawLocal.send(data),
+    receive: (timeoutMs) => rawLocal.receive(timeoutMs),
+    close: () => rawLocal.close(),
+    setPartnerStepWait: (waitMs) => waits.push(waitMs),
+  };
+  const conn = await EncryptedMessageConnection.create(
+    inner,
+    V1_KEYING,
+    "responder",
+  );
+
+  conn.setPartnerStepWait(120_000);
+  conn.setPartnerStepWait(undefined);
+
+  expect(waits).toEqual([120_000, undefined]);
+  await conn.close();
+});
+
 test("the still-working members reach the inner connection, and answer nothing over one without them", async () => {
   const [, rawLocal] = createMessagePipe();
   const armed: Array<number | undefined> = [];
@@ -1717,6 +1739,13 @@ describe("over an inner transport that implements none of the optional members",
     const conn = await wrapPlain();
     expect(() => conn.holdInboundQueueBytes(4096)).not.toThrow();
     expect(() => conn.markLastSentUnread()).not.toThrow();
+    await conn.close();
+  });
+
+  test("setPartnerStepWait does not throw", async () => {
+    const conn = await wrapPlain();
+    expect(() => conn.setPartnerStepWait(120_000)).not.toThrow();
+    expect(() => conn.setPartnerStepWait(undefined)).not.toThrow();
     await conn.close();
   });
 
