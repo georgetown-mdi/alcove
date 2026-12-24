@@ -9,6 +9,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, sep } from "node:path";
+import { Readable } from "node:stream";
 
 import { afterEach, describe, expect, test, vi } from "vitest";
 import type { Argv } from "yargs";
@@ -87,7 +88,10 @@ import {
 import { handler as fingerprintHandler } from "../../../src/commands/fingerprint";
 import { loadConfigSigning } from "../../../src/config/loaders";
 import { worseReceiptVerdictExitCode } from "../../../src/util/exit";
-import { mainThreadHeapNeedBytes } from "../../../src/inputHeapCheck";
+import {
+  LEAST_READ_HEAP_BYTES_PER_RECORD,
+  mainThreadHeapNeedBytes,
+} from "../../../src/inputHeapCheck";
 import {
   argv,
   captureStdio,
@@ -1367,7 +1371,7 @@ describe("handler", () => {
 
     async function verifyOverHeapOf(
       records: number,
-      heapRecords: number,
+      heapLimitBytes: number,
       resultRecords = 1,
     ): Promise<Awaited<ReturnType<typeof runVerify>>> {
       const { recordPath } = await exchangeArtifacts();
@@ -1376,33 +1380,42 @@ describe("handler", () => {
       const resultFile = join(dir, "result.csv");
       writeFileSync(inputFile, csvRows(records));
       writeFileSync(resultFile, csvRows(resultRecords));
-      heapLimit.bytes = mainThreadHeapNeedBytes(heapRecords);
+      heapLimit.bytes = heapLimitBytes;
       try {
         return await runVerify({
           record: recordPath,
           "input-file": inputFile,
           "result-file": resultFile,
+          "log-level": "warn",
         });
       } finally {
         heapLimit.bytes = undefined;
       }
     }
 
-    test("refuses an input over the heap with exit 64 before the parse, naming the remedy", async () => {
-      const { stdout, stderr, exits } = await verifyOverHeapOf(3, 2, 0);
+    test("refuses files the heap can never hold with exit 64, naming the remedy", async () => {
+      const { stdout, stderr, exits } = await verifyOverHeapOf(
+        3,
+        6 * LEAST_READ_HEAP_BYTES_PER_RECORD - 1,
+        3,
+      );
       expect(exits).toEqual([64]);
-      expect(stderr).toContain("the 2 CSV files hold 3 records");
-      expect(stderr).toMatch(/NODE_OPTIONS=--max-old-space-size=\d+/);
-      expect(stderr).toContain("machine with more memory");
-      expect(stderr).not.toContain("--allow-memory-shortfall");
+      expect(stderr).toContain("The 6 CSV records this command reads need");
+      expect(stderr).toMatch(
+        /Set NODE_OPTIONS=--max-old-space-size=\d+ in the environment and run the command again\./,
+      );
       expect(stdout).toBe("");
     });
 
-    test("refuses an input and result file that each fit the heap but not together", async () => {
-      const { stdout, stderr, exits } = await verifyOverHeapOf(3, 5, 3);
-      expect(exits).toEqual([64]);
-      expect(stderr).toContain("the 2 CSV files hold 6 records");
-      expect(stdout).toBe("");
+    test("warns of an input and result file that each fit the heap but may not together, and verifies them", async () => {
+      const { stderr, exits } = await verifyOverHeapOf(
+        3,
+        mainThreadHeapNeedBytes(5),
+        3,
+      );
+      expect(exits).not.toContain(64);
+      expect(stderr.match(/may run out of memory/g)).toHaveLength(1);
+      expect(stderr).toContain("your 6 records need");
     });
 
     test("counts records under the delimiter given, not the lines of a quoted field", async () => {
@@ -1418,23 +1431,61 @@ describe("handler", () => {
           record: recordPath,
           "input-file": inputFile,
           "result-file": resultFile,
+          "log-level": "warn",
           "csv-delimiter": "|",
         });
       };
       try {
-        expect((await verify(4)).stderr).not.toContain("CSV files hold");
-        expect((await verify(3)).stderr).toContain(
-          "the 2 CSV files hold 4 records",
-        );
+        expect((await verify(4)).stderr).not.toContain("run out of memory");
+        expect((await verify(3)).stderr).toContain("your 4 records need");
       } finally {
         heapLimit.bytes = undefined;
       }
     });
 
     test("reads an input and result file the heap holds together", async () => {
-      const { stderr, exits } = await verifyOverHeapOf(3, 6, 3);
-      expect(stderr).not.toContain("CSV files hold");
+      const { stderr, exits } = await verifyOverHeapOf(
+        3,
+        mainThreadHeapNeedBytes(6),
+        3,
+      );
+      expect(stderr).not.toContain("run out of memory");
       expect(exits).not.toContain(64);
+    });
+
+    test.each([
+      ["a result file it cannot read", false],
+      ["a regular result file", true],
+    ])(
+      "warns of an input on stdin that may outgrow the heap, with %s named",
+      async (_label, resultExists) => {
+        const { recordPath } = await exchangeArtifacts();
+        const resultFile = join(tmp(), "result.csv");
+        if (resultExists) writeFileSync(resultFile, csvRows(1));
+        const stdin = vi
+          .spyOn(process, "stdin", "get")
+          .mockReturnValue(Readable.from([csvRows(3)]) as typeof process.stdin);
+        heapLimit.bytes = mainThreadHeapNeedBytes(2);
+        try {
+          const { stderr } = await runVerify({
+            record: recordPath,
+            "input-file": "-",
+            "result-file": resultFile,
+            "log-level": "warn",
+          });
+          expect(stderr.match(/may run out of memory/g)).toHaveLength(1);
+          expect(stderr).toContain("your 3 records need");
+        } finally {
+          heapLimit.bytes = undefined;
+          stdin.mockRestore();
+        }
+      },
+    );
+
+    test("warns once of a regular input file it counted before the read", async () => {
+      const { stderr } = await verifyOverHeapOf(3, mainThreadHeapNeedBytes(2));
+      expect(stderr.match(/may run out of memory/g)).toHaveLength(1);
+      expect(stderr).toContain("your 4 records need");
     });
   });
 

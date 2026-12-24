@@ -522,7 +522,8 @@ const FAILURE_DISCLOSURE_POSITIONS: Readonly<
   "refused-partner-certificate": "nothing-sent",
   "partner-stopped-signing": "nothing-sent",
   storage: "nothing-sent",
-  // At the terms exchange, or at a set in a round.
+  // At a set in a round, or in an entry an older version stored, at the terms
+  // exchange.
   "partner-set-too-large": "nothing-sent-unless-in-round",
   // The partner's abort after the terms exchange, which can cross a set this
   // party sent.

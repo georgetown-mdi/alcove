@@ -93,7 +93,7 @@ import {
   withLinkageStrategy,
 } from "../onlineBootstrap";
 import { runProtocol, type ProtocolConnectionConfig } from "../protocol";
-import { checkRunMemoryBudget, emitPrepareRefusal } from "../run/prepare";
+import { emitPrepareRefusal, reportRunMemory } from "../run/prepare";
 import {
   assertNoProvisionConflicts,
   provisionConfigAndKey,
@@ -307,16 +307,7 @@ export const ZERO_SETUP_OPTION_GROUPS: ReadonlyArray<
       "force-retain-sweep",
     ],
   ],
-  [
-    "Logging and output:",
-    [
-      "log-level",
-      "log-file",
-      "verbose",
-      "event-stream",
-      "allow-memory-shortfall",
-    ],
-  ],
+  ["Logging and output:", ["log-level", "log-file", "verbose", "event-stream"]],
 ];
 
 // The common bootstrap options plus the zero-setup-specific --save,
@@ -475,7 +466,6 @@ async function prepareDataset(
   linkageStrategy: LinkageStrategy | undefined,
   deduplicate: boolean,
   csvDelimiter: string | undefined,
-  allowMemoryShortfall: boolean,
 ): Promise<PreparedExchange> {
   const log = getLogger("alcove");
 
@@ -485,7 +475,6 @@ async function prepareDataset(
       allowStdin: true,
       csvDelimiter,
       runsExchange: true,
-      allowMemoryShortfall,
     },
   );
   // The prepare resolves the metadata from this read's own columns, so it takes
@@ -784,7 +773,6 @@ export async function handler(argv: Arguments): Promise<void> {
     sweepExchangeFiles,
     forceRetainSweep,
     eventStream,
-    allowMemoryShortfall,
     linkageStrategy,
     deduplicate,
     consentToTerms,
@@ -889,7 +877,6 @@ export async function handler(argv: Arguments): Promise<void> {
         linkageStrategy,
         deduplicate,
         csvDelimiter,
-        allowMemoryShortfall === true,
       );
       // Read the files any `@path` credential ref names, holding the values
       // aside rather than applying them: `connection` must keep the reference so
@@ -904,9 +891,8 @@ export async function handler(argv: Arguments): Promise<void> {
       );
       let memoryBudgetReported = false;
       try {
-        checkRunMemoryBudget({
+        reportRunMemory({
           prepared,
-          allowMemoryShortfall: allowMemoryShortfall === true,
           log,
           emit: emitTo(eventStreamEmitter),
         });
@@ -1017,7 +1003,6 @@ export async function handler(argv: Arguments): Promise<void> {
           interactive,
           log,
         }),
-        allowMemoryShortfall,
         memoryBudgetReported,
         writeOutcomeLine: outcomeLineWriter(log, writePlainLine),
         fileSyncRuntime: {

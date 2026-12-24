@@ -9,6 +9,7 @@ import {
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import v8 from "node:v8";
 import type { Readable } from "node:stream";
 import yargs, { type Arguments } from "yargs";
 import YAML from "yaml";
@@ -54,7 +55,7 @@ import { PLACEHOLDER_IDENTITY } from "../../../src/partyIdentity";
 import { runProtocol } from "../../../src/protocol";
 import type { RunProtocolOptions } from "../../../src/protocol";
 import {
-  checkRunMemoryBudget,
+  reportRunMemory,
   warnUndeclaredColumns,
 } from "../../../src/run/prepare";
 import { captureFd3 } from "../../eventStreamTestSupport";
@@ -93,7 +94,7 @@ vi.mock("../../../src/run/prepare", async (importActual) => {
   return {
     ...actual,
     warnUndeclaredColumns: vi.fn(actual.warnUndeclaredColumns),
-    checkRunMemoryBudget: vi.fn(actual.checkRunMemoryBudget),
+    reportRunMemory: vi.fn(actual.reportRunMemory),
   };
 });
 
@@ -1445,7 +1446,7 @@ test("handler: the memory check is decided before the first-round count", async 
       record: false,
       "log-level": "silent",
     } as unknown as Arguments;
-    const memory = vi.mocked(checkRunMemoryBudget);
+    const memory = vi.mocked(reportRunMemory);
     const count = vi.mocked(assertFirstRoundWithinSetMaximum);
     memory.mockClear();
     count.mockClear();
@@ -1460,32 +1461,13 @@ test("handler: the memory check is decided before the first-round count", async 
       count.mock.invocationCallOrder[0],
     );
 
-    // A refusal from the memory check ends the run with nothing counted.
+    // An input file the heap can never hold is refused before it is read, and
+    // ends the event stream with its cause.
     memory.mockClear();
-    count.mockClear();
-    memory.mockImplementationOnce(() => {
-      throw new UsageError("short of memory");
+    const limit = vi.spyOn(v8, "getHeapStatistics").mockReturnValue({
+      ...v8.getHeapStatistics(),
+      heap_size_limit: 100,
     });
-    const { value: raised, lines } = await captureFd3(() =>
-      handler({ ...args, "event-stream": true } as Arguments).then(
-        () => undefined,
-        (err: unknown) => err,
-      ),
-    );
-    expect(raised).toMatchObject({ message: "exit:64" });
-    expect(memory).toHaveBeenCalledTimes(1);
-    expect(count).not.toHaveBeenCalled();
-    expect(lines.filter((l) => l.type === "error")).toEqual([
-      expect.objectContaining({
-        message: expect.stringContaining("short of memory"),
-      }),
-    ]);
-    expect(lines.at(-1)?.type).toBe("error");
-
-    // An input file over the memory the run has is refused before it is read,
-    // ahead of the check on the records read.
-    memory.mockClear();
-    const limit = vi.spyOn(process, "constrainedMemory").mockReturnValue(1);
     try {
       const { value: refused, lines: refusal } = await captureFd3(() =>
         handler({ ...args, "event-stream": true } as Arguments).then(
@@ -1496,7 +1478,7 @@ test("handler: the memory check is decided before the first-round count", async 
       expect(refused).toMatchObject({ message: "exit:64" });
       expect(refusal.at(-1)).toMatchObject({
         type: "error",
-        cause: { kind: "memory-shortfall", check: "own-round", records: 1 },
+        cause: { kind: "memory-shortfall", check: "own-input", records: 1 },
       });
     } finally {
       limit.mockRestore();
@@ -1507,46 +1489,6 @@ test("handler: the memory check is decided before the first-round count", async 
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
-
-test.each([
-  { given: "given", flag: { "allow-memory-shortfall": true }, allowed: true },
-  { given: "absent", flag: {}, allowed: false },
-])(
-  "handler: --allow-memory-shortfall $given reaches the exchange's own memory checks",
-  async ({ flag, allowed }) => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-zeroshortfall-"));
-    try {
-      const input = path.join(dir, "input.csv");
-      fs.writeFileSync(
-        input,
-        "first_name,last_name,date_of_birth\nBob,Jones,1990-01-02\n",
-      );
-      vi.mocked(runProtocol).mockClear();
-      vi.mocked(runProtocol).mockImplementationOnce((async (
-        ...callArgs: unknown[]
-      ) =>
-        driveCompletedExchange(callArgs, {
-          partnerSaveIntent: false,
-        })) as never);
-      await handler({
-        _: ["sftp://userb@localhost:2222/drop", input],
-        $0: "alcove",
-        "config-file": path.join(dir, "alcove.yaml"),
-        "key-file": path.join(dir, ".alcove.key"),
-        identity: "Tester",
-        record: false,
-        "log-level": "silent",
-        ...flag,
-      } as unknown as Arguments);
-      expect(vi.mocked(runProtocol)).toHaveBeenCalledOnce();
-      expect(
-        optionsArg(vi.mocked(runProtocol).mock.calls[0]).allowMemoryShortfall,
-      ).toBe(allowed);
-    } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
-    }
-  },
-);
 
 test("handler: an input the prepare refuses exits 64 with no host-key probe", async () => {
   // The ordering above is a call order, which a handler that STARTED host-key

@@ -452,74 +452,20 @@ export const PAYLOAD_COLUMNS_DECLINED_CONFIGURATIONS = [
 ] as const;
 
 /**
- * The figure that sets the memory a process has: the PSI engine's heap limit
- * (`heap`), the host's memory (`host`), or its container's memory limit
- * (`container`).
- */
-export const MEMORY_LIMITS = ["heap", "host", "container"] as const;
-
-/**
- * What a single-pass party's check weighed against the memory available now:
- * masking its own values to answer the partner's request
- * (`masking-own-values`), reading what the partner sends (`reading`), reading
- * and masking it (`reading-and-masking`), sending this party's reply
- * (`sending-reply`), or sending its values (`sending-values`).
- */
-export const SINGLE_PASS_MEMORY_TASKS = [
-  "masking-own-values",
-  "reading",
-  "reading-and-masking",
-  "sending-reply",
-  "sending-values",
-] as const;
-
-/**
  * What a memory check found over the memory this process has, by `check`:
  *
- * - `own-round`: a PSI round over this party's `records`, before contact;
- * - `partner-round`: a PSI round over the `partnerValues` the partner's set
- *   for one linkage key can hold, after the terms exchange. In both,
- *   `inputBytes` is the part of `needBytes` that holds this party's input
- *   beside the round, unset where the round alone is what does not fit;
- * - `single-pass-partner`: the `task` the partner's declared `partnerRecords`
- *   set a single-pass party, taking `taskBytes`, plus `ownMaskingBytes` where
- *   this party's own masked values add to it;
- * - `own-values-heap`: matching this party's `distinctValues` in a
- *   single-pass link, against this process's `heapLimitBytes`, with the
- *   `--max-old-space-size` in MiB the remedy names as `suggestedHeapMiB`;
- * - `partner-message`: processing a partner message of `messageBytes`.
+ * - `own-input`: this party's own `records`, whose least need is over this
+ *   process's `heapLimitBytes`, with the `--max-old-space-size` in MiB the
+ *   remedy names as `suggestedHeapMiB`;
+ * - `partner-message`: processing a partner message of `messageBytes`, over
+ *   the `availableBytes` this machine has.
  *
- * `needBytes` is what the check needs, `availableBytes` what the process has,
- * and `limitedBy` the figure that sets it.
+ * `needBytes` is what the check needs.
  */
 export type MemoryShortfallFailure =
   | {
-      readonly check: "own-round";
+      readonly check: "own-input";
       readonly records: number;
-      readonly needBytes: number;
-      readonly inputBytes?: number;
-      readonly availableBytes: number;
-      readonly limitedBy: (typeof MEMORY_LIMITS)[number];
-    }
-  | {
-      readonly check: "partner-round";
-      readonly partnerValues: number;
-      readonly needBytes: number;
-      readonly inputBytes?: number;
-      readonly availableBytes: number;
-      readonly limitedBy: (typeof MEMORY_LIMITS)[number];
-    }
-  | {
-      readonly check: "single-pass-partner";
-      readonly partnerRecords: number;
-      readonly task: (typeof SINGLE_PASS_MEMORY_TASKS)[number];
-      readonly taskBytes: number;
-      readonly ownMaskingBytes?: number;
-      readonly availableBytes: number;
-    }
-  | {
-      readonly check: "own-values-heap";
-      readonly distinctValues: number;
       readonly needBytes: number;
       readonly heapLimitBytes: number;
       readonly suggestedHeapMiB: number;
@@ -1032,74 +978,18 @@ function turnCredentialFailureFromUntrusted({
 function memoryShortfallFromUntrusted(
   fields: Record<string, unknown>,
 ): MemoryShortfallFailure | undefined {
-  const { needBytes, availableBytes, limitedBy } = fields;
+  const { needBytes } = fields;
   switch (fields.check) {
-    case "own-round":
-    case "partner-round": {
-      const { inputBytes } = fields;
-      const count =
-        fields.check === "own-round" ? fields.records : fields.partnerValues;
-      if (
-        !isWholeNumber(count) ||
-        !isWholeNumber(needBytes) ||
-        !isWholeNumber(availableBytes) ||
-        !oneOf(MEMORY_LIMITS, limitedBy)
-      )
-        return undefined;
-      if (
-        inputBytes !== undefined &&
-        (!isWholeNumber(inputBytes) || inputBytes > needBytes)
-      )
-        return undefined;
-      const figures = {
-        needBytes,
-        ...(inputBytes !== undefined && { inputBytes }),
-        availableBytes,
-        limitedBy,
-      };
-      return fields.check === "own-round"
-        ? { check: "own-round", records: count, ...figures }
-        : { check: "partner-round", partnerValues: count, ...figures };
-    }
-    case "single-pass-partner": {
-      const { partnerRecords, task, taskBytes, ownMaskingBytes } = fields;
-      if (
-        !isWholeNumber(partnerRecords) ||
-        !oneOf(SINGLE_PASS_MEMORY_TASKS, task) ||
-        !isWholeNumber(taskBytes) ||
-        !isWholeNumber(availableBytes)
-      )
-        return undefined;
-      if (ownMaskingBytes === undefined)
-        return {
-          check: "single-pass-partner",
-          partnerRecords,
-          task,
-          taskBytes,
-          availableBytes,
-        };
-      // Masking its own values is the whole task, with nothing beside it.
-      return isWholeNumber(ownMaskingBytes) && task !== "masking-own-values"
-        ? {
-            check: "single-pass-partner",
-            partnerRecords,
-            task,
-            taskBytes,
-            ownMaskingBytes,
-            availableBytes,
-          }
-        : undefined;
-    }
-    case "own-values-heap": {
-      const { distinctValues, heapLimitBytes, suggestedHeapMiB } = fields;
-      return isWholeNumber(distinctValues) &&
+    case "own-input": {
+      const { records, heapLimitBytes, suggestedHeapMiB } = fields;
+      return isWholeNumber(records) &&
         isWholeNumber(needBytes) &&
         isWholeNumber(heapLimitBytes) &&
         isWholeNumber(suggestedHeapMiB) &&
         suggestedHeapMiB > 0
         ? {
-            check: "own-values-heap",
-            distinctValues,
+            check: "own-input",
+            records,
             needBytes,
             heapLimitBytes,
             suggestedHeapMiB,
@@ -1107,7 +997,7 @@ function memoryShortfallFromUntrusted(
         : undefined;
     }
     case "partner-message": {
-      const { messageBytes } = fields;
+      const { messageBytes, availableBytes } = fields;
       return isWholeNumber(messageBytes) &&
         isWholeNumber(needBytes) &&
         isWholeNumber(availableBytes)
@@ -1790,128 +1680,24 @@ const gigabytes = (bytes: number): string => `${(bytes / 1e9).toFixed(2)} GB`;
 
 const megabytes = (bytes: number): string => `${(bytes / 1e6).toFixed(1)} MB`;
 
-const roundedToHundredthGigabyte = (bytes: number): number =>
-  Math.round(bytes / 1e7) * 1e7;
-
-const MEMORY_LIMIT_NAMES: Record<(typeof MEMORY_LIMITS)[number], string> = {
-  heap: "the PSI engine's heap limit",
-  host: "this host's memory",
-  container: "its container's memory limit",
-};
-
-const SINGLE_PASS_MEMORY_TASK_WORDS: Record<
-  (typeof SINGLE_PASS_MEMORY_TASKS)[number],
-  string
-> = {
-  "masking-own-values":
-    "masking your own values to answer your partner's request",
-  reading: "reading what they send",
-  "reading-and-masking": "reading and masking what they send",
-  "sending-reply": "sending your reply",
-  "sending-values": "sending your values",
-};
-
-/**
- * A round's need, `task` naming what it matches: the matching alone, or the
- * matching, this party's input beside it (`inputWords`), and their sum as the
- * two rounded figures add up.
- */
-function roundNeedWords(
-  { needBytes, inputBytes = 0 }: { needBytes: number; inputBytes?: number },
-  task: string,
-  inputWords: string,
-): string {
-  const input = roundedToHundredthGigabyte(inputBytes);
-  if (input === 0) return `about ${gigabytes(needBytes)} of memory${task}`;
-  const matching = roundedToHundredthGigabyte(needBytes - inputBytes);
-  return (
-    `about ${gigabytes(matching)} of memory${task}, plus ` +
-    `${gigabytes(input)} ${inputWords}, ${gigabytes(matching + input)} in all`
-  );
-}
-
-/**
- * What a memory-shortfall cause found, as a clause starting in lower case:
- * the need and what the process has, with no word of what the run did next.
- * The run that goes ahead under the CLI's override states the same clause in
- * its warning.
- */
-export function memoryShortfallFinding(
-  cause: FailureCauseOfKind<"memory-shortfall">,
-): string {
-  switch (cause.check) {
-    case "own-round":
-      return (
-        "this run needs " +
-        roundNeedWords(
-          cause,
-          ` to match its ${formatCount(cause.records)} records`,
-          "to hold them as its input",
-        ) +
-        `, and this process has ${gigabytes(cause.availableBytes)} ` +
-        `(${MEMORY_LIMIT_NAMES[cause.limitedBy]})`
-      );
-    case "partner-round":
-      return (
-        "your partner's set for one linkage key can hold up to " +
-        `${formatCount(cause.partnerValues)} values, matching that many ` +
-        `needs ${roundNeedWords(cause, "", "to hold your own input")}, and ` +
-        `this process has ${gigabytes(cause.availableBytes)} ` +
-        `(${MEMORY_LIMIT_NAMES[cause.limitedBy]})`
-      );
-    case "single-pass-partner": {
-      const { ownMaskingBytes, taskBytes } = cause;
-      const own =
-        ownMaskingBytes === undefined
-          ? ""
-          : `, plus ${gigabytes(ownMaskingBytes)} for your own masked ` +
-            `values, ${gigabytes(roundedToHundredthGigabyte(taskBytes) + roundedToHundredthGigabyte(ownMaskingBytes))} in all`;
-      return (
-        `your partner declared ${formatCount(cause.partnerRecords)} records, ` +
-        `and ${SINGLE_PASS_MEMORY_TASK_WORDS[cause.task]} could take up to ` +
-        `${gigabytes(taskBytes)} of memory${own}, but this machine has ` +
-        `${gigabytes(cause.availableBytes)} available now`
-      );
-    }
-    case "own-values-heap":
-      return (
-        `matching your ${formatCount(cause.distinctValues)} distinct values ` +
-        `needs about ${gigabytes(cause.needBytes)} of heap, more than this ` +
-        `process's limit of ${gigabytes(cause.heapLimitBytes)}`
-      );
-    case "partner-message":
-      return (
-        `your partner's message is ${megabytes(cause.messageBytes)} and ` +
-        `needs about ${gigabytes(cause.needBytes)} of memory to process, but ` +
-        `this machine has ${gigabytes(cause.availableBytes)} available now`
-      );
-  }
-}
-
-const MEMORY_SHORTFALL_STOPPED: Record<
-  MemoryShortfallFailure["check"],
-  string
-> = {
-  "own-round": ", so nothing was sent.",
-  "partner-round":
-    ", so the exchange stopped before any linkage key was sent and told " +
-    "your partner.",
-  "single-pass-partner":
-    ", so the exchange stopped before any value was masked and told your " +
-    "partner.",
-  "own-values-heap": ", so the exchange stopped and told your partner.",
-  "partner-message": ", so the exchange stopped.",
-};
-
 function memoryShortfallSentence(
   cause: FailureCauseOfKind<"memory-shortfall">,
 ): string {
-  const finding = memoryShortfallFinding(cause);
-  return (
-    finding.charAt(0).toUpperCase() +
-    finding.slice(1) +
-    MEMORY_SHORTFALL_STOPPED[cause.check]
-  );
+  switch (cause.check) {
+    case "own-input":
+      return (
+        `The ${formatCount(cause.records)} CSV records this command reads need ` +
+        `at least ${gigabytes(cause.needBytes)} of heap, more than this ` +
+        `process's limit of ${gigabytes(cause.heapLimitBytes)}, so it stopped.`
+      );
+    case "partner-message":
+      return (
+        `Your partner's message is ${megabytes(cause.messageBytes)} and ` +
+        `needs about ${gigabytes(cause.needBytes)} of memory to process, but ` +
+        `this machine has ${gigabytes(cause.availableBytes)} available now, ` +
+        "so the exchange stopped."
+      );
+  }
 }
 
 const SENTENCES: {
@@ -2146,38 +1932,6 @@ export const PARTNER_CHANNEL_NOT_RELIABLE_REMEDY =
 export const FINAL_MESSAGE_UNCONFIRMED_REMEDY =
   "Check with your partner that their exchange finished before either of you " +
   "relies on their copy.";
-
-/**
- * The step a memory-shortfall cause from a check a smaller input clears takes
- * on the input, as a clause starting in lower case. A single-pass party
- * splits its own input where masking its own values is the task, either party
- * where its own values add to the need or it sends more than it reads, and the
- * partner otherwise.
- */
-export function memoryShortfallSplitStep(
-  cause: FailureCauseOfKind<"memory-shortfall"> & {
-    readonly check: "own-round" | "partner-round" | "single-pass-partner";
-  },
-): string {
-  const partnerSplits =
-    "ask your partner to split their input into smaller files and run one " +
-    "exchange for each";
-  switch (cause.check) {
-    case "own-round":
-      return "split the input into smaller files and run one exchange for each";
-    case "partner-round":
-      return partnerSplits;
-    case "single-pass-partner":
-      if (cause.task === "masking-own-values")
-        return "split your input into smaller files and run one exchange for each";
-      return cause.ownMaskingBytes !== undefined ||
-        cause.task === "sending-reply" ||
-        cause.task === "sending-values"
-        ? "split your input, or ask your partner to split theirs, into " +
-            "smaller files and run one exchange for each"
-        : partnerSplits;
-  }
-}
 
 /** The remedy for a partner that stopped responding during matching. */
 export const PARTNER_STOPPED_RESPONDING_REMEDY =

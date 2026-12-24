@@ -590,20 +590,6 @@ export function addCommonBootstrapOptions(
         "stderr are unchanged. Format: " +
         "https://github.com/georgetown-mdi/alcove/blob/main/docs/" +
         "spec/CLI_EVENTS.md",
-    })
-    .option("allow-memory-shortfall", {
-      type: "boolean",
-      describe:
-        "run an exchange whose matching and input need more memory than this " +
-        "process has, with a warning, instead of refusing it before connecting. The " +
-        "run may then run out of memory partway through. It also reads, with " +
-        "a warning, an input file larger than this process's heap is " +
-        "estimated to hold, on every command that reads one. On invite and " +
-        "accept the matching and input check applies to every form that runs an " +
-        "exchange. It also goes on, with a warning, when a single-pass " +
-        "exchange's values need more heap than this process has, and over a " +
-        "shared folder or SFTP when a message from your partner may need " +
-        "more memory than this machine has available",
     });
   const withoutVerbose = addFileHandlingOptions(
     beforeFileHandling,
@@ -825,12 +811,6 @@ export interface CommonBootstrapOptions {
   // Opt-in NDJSON machine-interface stream on fd 3 (see eventStream.ts). A
   // boolean toggle; when absent nothing is ever written to fd 3.
   eventStream: boolean;
-  /**
-   * `--allow-memory-shortfall`: warn rather than refuse a run whose matching
-   * and input need more memory than the process has, or an input file the main
-   * thread's heap is estimated not to hold.
-   */
-  allowMemoryShortfall?: boolean;
   logLevel: logLibrary.LogLevelNumbers;
   logFile?: string;
   verbosity: number;
@@ -921,7 +901,6 @@ export function parseCommonBootstrapArgs(
     // Boolean toggle: a repeat is valid (last-one-wins), so read it directly.
     // yargs yields true only when --event-stream is passed; default off.
     eventStream: argv["event-stream"] === true,
-    allowMemoryShortfall: argv["allow-memory-shortfall"] === true,
     logLevel,
     logFile: singleValue(argv, "log-file") as string | undefined,
     verbosity: (argv["verbose"] as number | undefined) ?? 0,

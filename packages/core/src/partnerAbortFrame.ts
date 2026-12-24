@@ -35,8 +35,7 @@ export const PSI_SET_REFUSED_ABORT_REASON =
 
 /**
  * The abort reason a party sends when the partner's set for a linkage key is
- * larger than this party can process: at the terms exchange
- * (`checkPartnerRoundCapacity` in exchange.ts) or at the first part of the set
+ * larger than this party can process, at the first part of the set
  * (`receivePsiSet`). A fixed literal, as every abort reason must be (see
  * `sendAbort`).
  * @internal

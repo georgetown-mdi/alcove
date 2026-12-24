@@ -54,10 +54,13 @@ import type {
 } from "../protocol";
 import { withFirstRoundCountDisplay } from "../psiProgressDisplay";
 import {
-  checkPsiMemoryBudget,
+  assessPsiMemory,
   inboundFrameMemoryCheck,
+  memoryWarning,
+  psiMemoryStatement,
   readMemory,
 } from "../psiMemoryBudget";
+import { ownInputShortfalls } from "../inputHeapCheck";
 import { psiEngineRunsInWorker } from "../psiWorkerHost";
 import {
   preflightOutputFolder,
@@ -378,38 +381,44 @@ export function warnUndeclaredColumns(params: {
 
 /**
  * Log the memory that matching this party's input and holding it need against
- * what the process has, and refuse the run when the need is over it -- or, under
- * `--allow-memory-shortfall`, warn on stderr and the machine-interface stream
- * and continue. Decided from local inputs alone, so it runs before any
- * network contact. A caller that runs it passes `memoryBudgetReported` to
- * `runProtocol` so a later pass of the same run does not repeat it.
+ * what the process has, at info level where the run may need more. The
+ * machine-interface stream then takes the warning the input's read showed on
+ * stderr (`checkInputRecords`). Decided from local inputs alone, so it runs
+ * before any network contact. A caller that runs it passes
+ * `memoryBudgetReported` to `runProtocol` so a later pass of the same run does
+ * not repeat it.
  */
-export function checkRunMemoryBudget(params: {
+export function reportRunMemory(params: {
   prepared: Pick<PreparedExchange, "rowCount">;
-  allowMemoryShortfall: boolean;
   log: ReturnType<typeof getLogger>;
   emit: (fn: (e: EventStreamEmitter) => void) => void;
 }): void {
-  const { prepared, allowMemoryShortfall, log, emit } = params;
-  checkPsiMemoryBudget({
-    records: prepared.rowCount,
-    allowShortfall: allowMemoryShortfall,
-    readings: readMemory(psiEngineRunsInWorker()),
-    log,
-    onShortfallWarning: (message) => {
-      log.warn(message);
-      emit((e) => e.warning("memoryShortfall", message));
-    },
+  const { prepared, log, emit } = params;
+  const records = prepared.rowCount;
+  const readings = readMemory(psiEngineRunsInWorker());
+  const statement = psiMemoryStatement(
+    assessPsiMemory(
+      { roundElements: records, inputRecords: records },
+      readings,
+    ),
+  );
+  const shortfalls = ownInputShortfalls(records, {
+    runsExchange: true,
+    readings,
   });
+  if (shortfalls.length === 0) {
+    log.debug(statement);
+    return;
+  }
+  log.info(statement);
+  emit((e) => e.warning("memoryShortfall", memoryWarning(shortfalls)));
 }
 
 /**
  * The run's refusals decided from local inputs alone: the output folder
  * ({@link preflightOutputFolder}), the shared secret's readiness and its
- * key-file path, the memory the round needs
- * ({@link checkRunMemoryBudget}, skipped when `memoryBudgetReported`), the
- * first round's size against the protocol's per-set maximum, and on webrtc the
- * rendezvous resolution. None of them contacts the network, so
+ * key-file path, the first round's size against the protocol's per-set maximum,
+ * and on webrtc the rendezvous resolution. None of them contacts the network, so
  * {@link preflightRun} runs them ahead of a command's own first network
  * contact as well.
  */
@@ -420,7 +429,6 @@ async function checkRunLocalInputs(params: {
   auth: AuthPersist | null;
   verbosity: number;
   logFile: string | undefined;
-  allowMemoryShortfall: boolean;
   memoryBudgetReported: boolean;
   log: ReturnType<typeof getLogger>;
   emit: (fn: (e: EventStreamEmitter) => void) => void;
@@ -432,7 +440,6 @@ async function checkRunLocalInputs(params: {
     auth,
     verbosity,
     logFile,
-    allowMemoryShortfall,
     memoryBudgetReported,
     log,
     emit,
@@ -457,10 +464,7 @@ async function checkRunLocalInputs(params: {
     // trimmed path, is the one the run writes through after the handshake.
     keyStore = auth.keyStore.preflight(log);
   }
-  // The memory check reads only the record count, so it is decided before the
-  // first-round count walks the input.
-  if (!memoryBudgetReported)
-    checkRunMemoryBudget({ prepared, allowMemoryShortfall, log, emit });
+  if (!memoryBudgetReported) reportRunMemory({ prepared, log, emit });
   // A first round over the protocol's per-set maximum is refused before the
   // rendezvous is resolved, before the transport is built, and before anything
   // is sent.
@@ -559,7 +563,7 @@ export interface PreflightRunResult {
   undeclaredColumnsWarned: boolean;
   /**
    * Whether this preflight already logged the run's memory statement
-   * ({@link checkRunMemoryBudget}). The caller passes it back to
+   * ({@link reportRunMemory}). The caller passes it back to
    * `runProtocol` (`memoryBudgetReported`) so `prepareTransport`'s own pass
    * does not repeat it.
    */
@@ -599,8 +603,6 @@ export async function preflightRun(options: {
   logFile?: string;
   /** The stream the command opened, or the `--event-stream` flag to open it. */
   eventStream: boolean | EventStreamEmitter | undefined;
-  /** `--allow-memory-shortfall`: warn rather than refuse a memory shortfall. */
-  allowMemoryShortfall?: boolean;
 }): Promise<PreflightRunResult> {
   const {
     connection,
@@ -612,7 +614,6 @@ export async function preflightRun(options: {
     verbosity,
     loggerName,
     logFile,
-    allowMemoryShortfall = false,
   } = options;
   // A command opens its stream once, ahead of its configuration load, and
   // passes the emitter here: a second open would install a second writer whose
@@ -644,7 +645,6 @@ export async function preflightRun(options: {
       auth,
       verbosity,
       logFile,
-      allowMemoryShortfall,
       memoryBudgetReported: false,
       log,
       emit,
@@ -697,7 +697,6 @@ export async function prepareTransport(
     writeRecord: boolean;
     signingWithoutRecordWarned: boolean;
     undeclaredColumnsWarned: boolean;
-    allowMemoryShortfall: boolean;
     memoryBudgetReported: boolean;
     verbosity: number;
     logFile: string | undefined;
@@ -717,7 +716,6 @@ export async function prepareTransport(
     writeRecord,
     signingWithoutRecordWarned,
     undeclaredColumnsWarned,
-    allowMemoryShortfall,
     memoryBudgetReported,
     verbosity,
     logFile,
@@ -811,7 +809,6 @@ export async function prepareTransport(
     auth,
     verbosity,
     logFile,
-    allowMemoryShortfall,
     memoryBudgetReported,
     log,
     emit,
@@ -897,13 +894,7 @@ export async function prepareTransport(
         ),
       renameRefusedGuidance: RENAME_REFUSED_GUIDANCE,
       ...(auth && { maxJsonMessageBytes: KEX_MESSAGE_MAX_BYTES }),
-      inboundFrameMemoryCheck: inboundFrameMemoryCheck({
-        allowShortfall: allowMemoryShortfall,
-        onShortfallWarning: (message) => {
-          log.warn(message);
-          emit((e) => e.warning("memoryShortfall", message));
-        },
-      }),
+      inboundFrameMemoryCheck: inboundFrameMemoryCheck(),
     });
     build.fileSync = fileSyncConn;
 

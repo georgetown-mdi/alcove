@@ -1,14 +1,9 @@
-import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
-
 import { expect, test } from "vitest";
 import { authenticateConnection } from "@alcove/core/auth";
 import {
   markStatesItsOwnNextStep,
   OperatorConfigError,
   PeerAbortError,
-  RoundCapacityError,
   UsageError,
 } from "@alcove/errors/errors";
 import {
@@ -66,89 +61,15 @@ import {
   renderFailureForOperator,
   withCommandsToCopy,
 } from "../../src/util/exit";
-import { checkInputFitsMainThreadHeap } from "../../src/inputHeapCheck";
-import {
-  assessPsiMemory,
-  IMAGE_HEAP_LIMIT_MIB,
-  ownRoundShortfallCause,
-  PSI_HEAP_CEILING_MIB,
-} from "../../src/psiMemoryBudget";
-
+import { inboundFrameMemoryCheck } from "../../src/psiMemoryBudget";
 const MEMORY_SHORTFALLS = [
   {
     kind: "memory-shortfall",
-    check: "own-round",
-    records: 1_000_000,
-    needBytes: 1_447_000_000,
-    availableBytes: 1_000_000_000,
-    limitedBy: "container",
-  },
-  {
-    kind: "memory-shortfall",
-    check: "partner-round",
-    partnerValues: 1_000_000,
-    needBytes: 1_447_000_000,
-    availableBytes: 1_000_000_000,
-    limitedBy: "container",
-  },
-  {
-    kind: "memory-shortfall",
-    check: "own-round",
-    records: 10_000_000,
-    needBytes: 11_000_000_000,
-    inputBytes: 7_572_000_000,
-    availableBytes: 4_395_630_592,
-    limitedBy: "heap",
-  },
-  {
-    kind: "memory-shortfall",
-    check: "partner-round",
-    partnerValues: 16_000_000,
-    needBytes: 30_000_000_000,
-    inputBytes: 24_730_000_000,
-    availableBytes: 4_395_630_592,
-    limitedBy: "heap",
-  },
-  {
-    kind: "memory-shortfall",
-    check: "single-pass-partner",
-    partnerRecords: 150_000,
-    task: "masking-own-values",
-    taskBytes: 2_652_000_000,
-    availableBytes: 2_000_000_000,
-  },
-  {
-    kind: "memory-shortfall",
-    check: "single-pass-partner",
-    partnerRecords: 150_000,
-    task: "reading",
-    taskBytes: 2_400_000_000,
-    availableBytes: 2_000_000_000,
-  },
-  {
-    kind: "memory-shortfall",
-    check: "single-pass-partner",
-    partnerRecords: 150_000,
-    task: "sending-reply",
-    taskBytes: 2_400_000_000,
-    ownMaskingBytes: 300_000_000,
-    availableBytes: 2_000_000_000,
-  },
-  {
-    kind: "memory-shortfall",
-    check: "own-values-heap",
-    distinctValues: 2_000_000,
-    needBytes: 30_000_000_000,
-    heapLimitBytes: 268_435_456,
-    suggestedHeapMiB: 28_611,
-  },
-  {
-    kind: "memory-shortfall",
-    check: "own-values-heap",
-    distinctValues: 2_000_000,
-    needBytes: 390_000_000,
-    heapLimitBytes: 268_435_456,
-    suggestedHeapMiB: IMAGE_HEAP_LIMIT_MIB,
+    check: "own-input",
+    records: 40_000_000,
+    needBytes: 5_760_000_000,
+    heapLimitBytes: 4_395_630_592,
+    suggestedHeapMiB: 35_668,
   },
   {
     kind: "memory-shortfall",
@@ -1511,50 +1432,25 @@ test("the step for an online setup that stopped before saving in Vault, with no 
   );
 });
 
-const OVERRIDE_PARTWAY =
-  "Pass --allow-memory-shortfall to run anyway; the exchange may then run " +
-  "out of memory partway through, which fails it for both parties.";
-
-const OR_OVERRIDE =
-  "or pass --allow-memory-shortfall to run anyway; the exchange may then " +
-  "run out of memory, which fails it for both parties.";
-
-test("a memory shortfall states the step for each check, with whose input to split and the heap limit that fits", () => {
+test("a memory shortfall states the step for each check, with the heap limit that fits", () => {
   expect(MEMORY_SHORTFALLS.map((cause) => remedyForCause(cause))).toEqual([
-    "Give the run more memory - a larger host, or a larger docker run " +
-      "--memory - or split the input into smaller files and run one " +
-      `exchange for each. ${OVERRIDE_PARTWAY}`,
-    "Run the exchange on a host with more memory, or with a larger docker " +
-      "run --memory, or ask your partner to split their input into smaller " +
-      `files and run one exchange for each. ${OVERRIDE_PARTWAY}`,
-    `Set NODE_OPTIONS=--max-old-space-size=${IMAGE_HEAP_LIMIT_MIB} in the ` +
-      "environment and run the exchange again, or split the input into " +
-      `smaller files and run one exchange for each. ${OVERRIDE_PARTWAY}`,
-    "Set NODE_OPTIONS=--max-old-space-size=28611 in the environment and run " +
-      "the exchange again, or ask your partner to split their input into " +
-      `smaller files and run one exchange for each. ${OVERRIDE_PARTWAY}`,
-    "Run the exchange on a host with more memory, or split your input into " +
-      `smaller files and run one exchange for each. ${OVERRIDE_PARTWAY}`,
-    "Run the exchange on a host with more memory, or ask your partner to " +
-      "split their input into smaller files and run one exchange for each. " +
-      OVERRIDE_PARTWAY,
-    "Run the exchange on a host with more memory, or split your input, or " +
-      "ask your partner to split theirs, into smaller files and run one " +
-      `exchange for each. ${OVERRIDE_PARTWAY}`,
-    "Set NODE_OPTIONS=--max-old-space-size=28611 in the environment and run " +
-      `the exchange again, ${OR_OVERRIDE}`,
-    `Set NODE_OPTIONS=--max-old-space-size=${IMAGE_HEAP_LIMIT_MIB} in the ` +
-      `environment and run the exchange again, ${OR_OVERRIDE}`,
-    `Run the exchange on a host with more memory, ${OR_OVERRIDE}`,
+    "Set NODE_OPTIONS=--max-old-space-size=35668 in the environment and run " +
+      "the command again.",
+    "Run the exchange on a host with more memory.",
   ]);
 });
 
-test("a partner round over the memory states core's sentence with the remedy beneath, and keeps it above an online setup's step", () => {
+test("a partner message over the memory states core's sentence with the remedy beneath, and keeps it above an online setup's step", () => {
   const cause = MEMORY_SHORTFALLS[1];
-  const err = markFailureCause(
-    new RoundCapacityError(failureCauseSentence(cause), "terms-exchange"),
-    cause,
-  );
+  let err: unknown;
+  try {
+    inboundFrameMemoryCheck(() => cause.availableBytes)(
+      cause.messageBytes,
+      cause.needBytes,
+    );
+  } catch (refusal) {
+    err = refusal;
+  }
   const remedy = remedyForCause(cause);
   expect(renderFailureForOperator(err)).toBe(
     `${failureCauseSentence(cause)}\n${remedy}`,
@@ -1588,47 +1484,4 @@ test("a last message the partner did not confirm asks to check with the partner,
       "Check with your partner that their exchange finished before either " +
         "of you relies on their copy.",
     );
-});
-
-test("the heap figure of a round's refusal is one the main thread's check then accepts", async () => {
-  // 30,000,000 records on a 64 GB host; apps/web's consoleFailureCause test
-  // states the same figure for the same cause.
-  const records = 30_000_000;
-  const cause = ownRoundShortfallCause(
-    assessPsiMemory(
-      { roundElements: records, inputRecords: records },
-      {
-        engineHeapLimitBytes: PSI_HEAP_CEILING_MIB * 2 ** 20,
-        engineInWorker: true,
-        mainThreadHeapLimitBytes: 4_395_630_592,
-        hostBytes: 64e9,
-        containerLimitBytes: undefined,
-      },
-    ),
-  );
-  expect(cause).toMatchObject({ limitedBy: "heap", needBytes: 9_568_000_000 });
-  expect(remedyForCause(cause)).toContain(
-    "NODE_OPTIONS=--max-old-space-size=26751 ",
-  );
-
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-heap-remedy-"));
-  try {
-    // Sparse, and large enough that the check counts it rather than admitting
-    // it on its size.
-    const input = path.join(dir, "input.csv");
-    fs.writeFileSync(input, "");
-    fs.truncateSync(input, 100_000_000);
-    const check = (mib: number) =>
-      checkInputFitsMainThreadHeap(input, {
-        heapLimitBytes: mib * 2 ** 20,
-        counts: {
-          most: () => Promise.resolve(records),
-          exact: () => Promise.resolve(records),
-        },
-      });
-    await expect(check(26_751)).resolves.toBeUndefined();
-    await expect(check(IMAGE_HEAP_LIMIT_MIB)).rejects.toThrow("30,000,000");
-  } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
-  }
 });

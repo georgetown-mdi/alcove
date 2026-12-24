@@ -86,7 +86,8 @@ The security-relevant properties here:
   Its value and its derivation from the rounds measured in a browser tab are specified there, under the single-pass dataset ceiling.
   It is a fixed constant, not an operator-configurable option, for the same reason as the frame-size bound: a configurable maximum risks being raised high enough to reintroduce the memory-exhaustion DoS.
 - **Between two command-line parties over WebRTC no value-slot budget applies.**
-  The limits are the derived caps, each message past the per-frame bound sent in parts, the set maximums, and the memory check each party makes at the terms exchange on the message it reads and the message it sends ([Memory a message in parts takes](#memory-a-message-in-parts-takes)), which `--allow-memory-shortfall` turns into a warning.
+  The limits are the derived caps, each message past the per-frame bound sent in parts, the set maximums, and the memory check before the PSI worker takes a partner's set ([FILE_SYNC_MEMORY.md, Memory an inbound frame takes](FILE_SYNC_MEMORY.md#memory-an-inbound-frame-takes)).
+  At the terms exchange each party weighs the message it reads and the message it sends ([Memory a message in parts takes](#memory-a-message-in-parts-takes)), and a shortfall there is a warning.
 - **Over file-sync no value-slot budget applies.**
   The limits are the derived caps, the AEAD's limit on one frame on an encrypted connection under envelope version 1, the set maximum the reply's `uint32` lengths impose (`MAX_SINGLE_PASS_SET_ELEMENTS`, 87,652,393 distinct values), and the memory checks, specified [in PROTOCOL.md](PROTOCOL.md#the-single-pass-dataset-ceiling-receiver-memory-and-masking-compute).
   A set over the maximum is refused before masking, and the partner is told.
@@ -94,7 +95,7 @@ The security-relevant properties here:
   Envelope version 2 sets no such limit ([The AEAD's limit on one frame](#inbound-frame-size-bound), above).
   Under envelope version 1 the AEAD's limit binds first: the setup alone reaches it at about 61.4 million elements.
   Under envelope version 2 the set maximum and the transport's own bounds bind.
-  On a quick exchange (no encryption) no AEAD limit applies: a single-pass frame is bounded by the count-derived caps, the set maximum and the memory check, which `--allow-memory-shortfall` turns into a warning.
+  On a quick exchange (no encryption) no AEAD limit applies: a single-pass frame is bounded by the count-derived caps, the set maximum, and the memory check before each read.
 - **Transport-aware via per-transport clamps.**
   The derived caps apply to single-pass over every file-sync transport, SFTP included.
   File-sync gets the derived bound, held to the AEAD's limit on an encrypted connection under envelope version 1; the WebRTC data channel keeps its fixed per-frame bound [`MAX_WEBRTC_FRAME_BYTES`](#webrtc-data-channel-inbound-bound) at its reassembly read gate, and a message whose derived cap passes it is sent in parts, each a frame within it ([LINKAGE_MESSAGES.md, Single-pass messages in parts](LINKAGE_MESSAGES.md#single-pass-messages-in-parts)).
@@ -557,6 +558,7 @@ The sender reads the whole request before it sends any part of the reply, so no 
 The frames are `floor((cap - 8) / part) + 3`, where `part` is the set bytes one part holds and the three sets together take at most three parts more than their bytes fill whole, and one frame more for the frame in hand, each at the stated per-frame bound (`singlePassReplyQueueBytes`, `packages/core/src/psi/link.ts`).
 The bound is never lowered below the default.
 It passes the default only when the reply's sets fill four parts or more, and there it is under twice the reply cap, which the terms-exchange memory check weighs at three times the cap while the reply is read ([Memory a message in parts takes](#memory-a-message-in-parts-takes)).
+That check only warns, and the reply is not weighed again until the PSI worker takes it, so a partner that sends a reply far larger than this party has memory for can end this party's run by exhausting that memory.
 The check weighs reading the reply and matching it as alternatives, taking the larger, so what stays queued while the receiver matches is held to the bound the queue was built with.
 At the restore, frames already queued that the restored bound would not have admitted fail the connection with the same failure a frame past the bound gets, and are dropped, so the run ends on the receiver with no result.
 Frames queued within the restored bound stay queued through the match, including frames the raised bound alone admitted, and are read at the next receive, where a frame that is not the message the receiver expects next is refused.

@@ -17,8 +17,8 @@ import type { MainThreadHeapProbeResult } from "./mainThreadHeap.probe";
 import { stressMemory } from "./stressMemory";
 
 // The main thread's heap check up to the first round: at Node's default
-// heap, an input of the records the check admits is read, prepared and
-// counted through the first round without running out of heap
+// heap, an input of the most records the check does not warn of is read,
+// prepared and counted through the first round without running out of heap
 // (docs/spec/FILE_SYNC_MEMORY.md, "The main thread's heap"). The rounds after
 // it, which keep more, are not run here. The probe runs in its own process,
 // started with no heap option and NODE_OPTIONS cleared. About 13 minutes and
@@ -33,7 +33,7 @@ const NEED_GIB = 5;
 const PROBE_TIMEOUT_MS = 30 * 60_000;
 
 test(
-  "an input of the records the main thread's heap check admits completes at Node's default heap",
+  "an input of the most records the main thread's heap check does not warn of completes at Node's default heap",
   { timeout: PROBE_TIMEOUT_MS + 60_000 },
   (ctx) => {
     const memory = stressMemory();

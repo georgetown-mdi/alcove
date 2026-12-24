@@ -94,11 +94,7 @@ import {
   establishHostKeyTrust,
   type HostKeyPersistence,
 } from "./hostKeyTrust";
-import {
-  checkInputFitsMainThreadHeap,
-  checkInputFitsRunMemory,
-  csvRecordCounts,
-} from "./inputHeapCheck";
+import { checkInputFiles, checkInputRecords } from "./inputHeapCheck";
 import { openInputSource } from "./util/dataIo";
 import { InputNotFoundError } from "./util/exit";
 import { singleValue } from "./util/flags";
@@ -784,12 +780,10 @@ export { generateSharedSecret } from "@alcove/connection-settings/connection";
  * for this run, from its `--csv-delimiter` or its configuration; omitted, the
  * read takes a comma.
  * `runsExchange` says the command goes on to run an exchange over these rows,
- * so an input file whose matching and rows together need more memory than the
- * process has is refused before its rows are held; the same check on the
- * records read (`checkRunMemoryBudget`) covers stdin.
- * `allowMemoryShortfall` is the run's `--allow-memory-shortfall`: an input
- * that check or the main thread's heap is estimated not to hold is read with
- * a warning rather than refused.
+ * which the memory check of the input weighs: an input that cannot fit this
+ * process's heap is refused, and one that may not is read with a warning
+ * (`checkInputRecords`), for a file before its rows are held and for stdin or
+ * a pipe after the read.
  *
  * A row-level parse fault rejects inside `loadCSVFile` (a `CsvRowParseError`,
  * which is a `UsageError` -> exit 64). A dataset with no data rows is refused
@@ -816,24 +810,20 @@ export async function loadInputRows(
     allowStdin = false,
     csvDelimiter,
     runsExchange = false,
-    allowMemoryShortfall = false,
   }: {
     allowStdin?: boolean;
     csvDelimiter?: string;
     runsExchange?: boolean;
-    allowMemoryShortfall?: boolean;
   } = {},
 ): Promise<{
   rawRows: Array<CSVRow>;
   columns: string[];
   sanitizedColumnPositions: Array<number>;
 }> {
-  const memoryCheck = {
-    allowShortfall: allowMemoryShortfall,
-    counts: csvRecordCounts(csvDelimiter),
-  };
-  if (runsExchange) await checkInputFitsRunMemory(input, memoryCheck);
-  await checkInputFitsMainThreadHeap(input, memoryCheck);
+  const checked = await checkInputFiles([input], {
+    runsExchange,
+    csvDelimiter,
+  });
   const csvResult = await loadCSVFile(
     openInputSource(input, { allowStdin }),
     undefined,
@@ -846,6 +836,7 @@ export async function loadInputRows(
         "non-match, so it is refused here; check the export that produced the " +
         "file.",
     );
+  if (!checked) checkInputRecords(csvResult.data.length, { runsExchange });
   warnSanitizedColumns(csvResult.meta.sanitizedColumnPositions);
   return {
     rawRows: csvResult.data,
@@ -1286,12 +1277,6 @@ export async function runOnlineBootstrap(params: {
    */
   eventStream?: boolean | EventStreamEmitter;
   /**
-   * `--allow-memory-shortfall`: warn rather than refuse a run whose matching
-   * and input need more memory than the process has (see checkRunMemoryBudget
-   * in run/prepare.ts).
-   */
-  allowMemoryShortfall?: boolean;
-  /**
    * Keep a pre-existing, already-reconciled config: skip the config write, and
    * refresh only the acceptance's machine-managed consent records in place.
    */
@@ -1423,7 +1408,6 @@ export async function runOnlineBootstrap(params: {
     loggerName: params.loggerName,
     logFile: params.logFile,
     eventStream: params.eventStream,
-    allowMemoryShortfall: params.allowMemoryShortfall,
   });
   assertHostKeyTrustCanBeEstablished(params.connection, hostKeyPersistence);
 
@@ -1507,7 +1491,6 @@ export async function runOnlineBootstrap(params: {
       signing,
       signingWithoutRecordWarned,
       undeclaredColumnsWarned,
-      allowMemoryShortfall: params.allowMemoryShortfall,
       memoryBudgetReported,
       arrivalWait:
         params.runOnlyPeerTimeoutSeconds === undefined

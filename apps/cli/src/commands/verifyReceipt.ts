@@ -97,10 +97,7 @@ import {
 } from "../config";
 import { resolveConfigFilePath } from "../config/configFilePaths";
 import { expandTilde } from "../fileUtils";
-import {
-  checkInputFitsMainThreadHeap,
-  csvRecordCounts,
-} from "../inputHeapCheck";
+import { checkInputFiles, checkInputRecords } from "../inputHeapCheck";
 import {
   addCsvDelimiterOption,
   addLoggingOptions,
@@ -1476,9 +1473,9 @@ export async function handler(argv: Arguments): Promise<void> {
       // exchange wrote, and the paths named here need not be those files.
       // Nothing later reads by this value, so a difference is not reported.
       const csvDelimiter = csvDelimiterArg ?? localSource?.csvDelimiter;
-      await checkInputFitsMainThreadHeap(
+      const filesChecked = await checkInputFiles(
         [inputFile, resultFile].filter((file) => file !== undefined),
-        { offerOverride: false, counts: csvRecordCounts(csvDelimiter) },
+        { runsExchange: false, csvDelimiter },
       );
       const inputParse =
         inputFile === undefined
@@ -1488,6 +1485,9 @@ export async function handler(argv: Arguments): Promise<void> {
               undefined,
               csvDelimiter,
             );
+      // checkInputFiles leaves stdin out of what it counts, whatever it returns.
+      if (inputParse !== undefined && (inputFile === "-" || !filesChecked))
+        checkInputRecords(inputParse.data.length, { runsExchange: false });
       // The exchange record's own run wrote both parties' terms beside it.
       const agreedTerms =
         artifact.kind === "record"

@@ -1,7 +1,7 @@
-// The CLI's input read and preparation at the record count the main thread's
-// heap check admits, run in its own process under whatever heap it was started
-// with: `mainThreadHeap.stress.test.ts` spawns it at Node's default heap and
-// reads the one JSON line it prints. It writes the four-column input, runs the
+// The CLI's input read and preparation at the most records the main thread's
+// heap check passes without a warning, run in its own process under whatever
+// heap it was started with: `mainThreadHeap.stress.test.ts` spawns it at Node's
+// default heap and reads the one JSON line it prints. It writes the four-column input, runs the
 // check and the CLI's read, the preparation, the constraint pass, and the
 // first-round check one value under the record count, which walks every record
 // and builds the index of first-round values.
@@ -15,10 +15,7 @@ import { prepareForExchange } from "@alcove/core/exchange";
 import { assertFirstRoundWithinSetMaximum } from "@alcove/core/exchange/firstRoundCapacity";
 import { summarizeDatasetConstraintViolations } from "@alcove/core/valueConstraints";
 
-import {
-  checkInputFitsMainThreadHeap,
-  MAIN_THREAD_HEAP_BYTES_PER_RECORD,
-} from "../../src/inputHeapCheck";
+import { MAIN_THREAD_HEAP_BYTES_PER_RECORD } from "../../src/inputHeapCheck";
 import { loadInputRows } from "../../src/onlineBootstrap";
 import { writeInput } from "./completionRun";
 
@@ -49,7 +46,6 @@ async function main(): Promise<void> {
       Math.floor(heapLimitBytes / MAIN_THREAD_HEAP_BYTES_PER_RECORD),
   );
   await writeInput(csv, rows, 0);
-  await checkInputFitsMainThreadHeap(csv);
   const { rawRows, columns, sanitizedColumnPositions } =
     await loadInputRows(csv);
   const prepared = prepareForExchange(

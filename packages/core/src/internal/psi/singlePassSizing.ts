@@ -12,8 +12,8 @@ import type { SinglePassPartySize } from "../singlePassSize.ts";
  * (`effectiveKeyCount * recordCount`, not rows) over WebRTC: the lesser of the
  * two parties' stated receive ceilings where it is under
  * {@link MAX_PSI_DECODE_ELEMENTS}, which only a browser party states, or
- * `undefined` between two command-line parties, which the memory check at the
- * terms exchange holds instead. Both parties read it from the terms exchange,
+ * `undefined` between two command-line parties, where the memory check at the
+ * terms exchange warns instead. Both parties read it from the terms exchange,
  * so they reach one verdict (docs/spec/PROTOCOL.md, The single-pass dataset
  * ceiling: receiver memory and masking compute).
  */

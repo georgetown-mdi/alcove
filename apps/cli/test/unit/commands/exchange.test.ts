@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import v8 from "node:v8";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import yargs, { type Arguments } from "yargs";
 
@@ -4636,10 +4637,13 @@ test("prepareDataset: a header the strip emptied names the removal, not the trai
   }
 });
 
-test("prepareDataset: an input over the run's memory is refused before the prepare", async () => {
+test("prepareDataset: an input the heap can never hold is refused before the prepare", async () => {
   const input = writeInput("id,dob,city\n1,1990-01-02,Rome\n");
   vi.mocked(prepareForExchange).mockClear();
-  const limit = vi.spyOn(process, "constrainedMemory").mockReturnValue(1);
+  const limit = vi.spyOn(v8, "getHeapStatistics").mockReturnValue({
+    ...v8.getHeapStatistics(),
+    heap_size_limit: 100,
+  });
   try {
     const refusal: unknown = await prepareDataset(
       {},
@@ -4650,7 +4654,7 @@ test("prepareDataset: an input over the run's memory is refused before the prepa
     ).catch((error: unknown) => error);
     expect(failureCauseOf(refusal)).toMatchObject({
       kind: "memory-shortfall",
-      check: "own-round",
+      check: "own-input",
     });
   } finally {
     limit.mockRestore();

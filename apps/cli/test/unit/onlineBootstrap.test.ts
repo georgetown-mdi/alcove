@@ -3814,27 +3814,6 @@ describe("runOnlineBootstrap", () => {
     }
   });
 
-  test.each([true, false, undefined])(
-    "hands runProtocol the run's --allow-memory-shortfall, %s",
-    async (allowMemoryShortfall) => {
-      mockSuccessfulExchange(undefined);
-      vi.mocked(runProtocol).mockClear();
-      const dir = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-bootstrap-"));
-      try {
-        await runOnlineBootstrap({
-          ...onlineBootstrapParams(path.join(dir, "alcove.yaml")),
-          allowMemoryShortfall,
-        });
-        expect(vi.mocked(runProtocol)).toHaveBeenCalledOnce();
-        expect(
-          vi.mocked(runProtocol).mock.calls[0][0].allowMemoryShortfall,
-        ).toBe(allowMemoryShortfall);
-      } finally {
-        fs.rmSync(dir, { recursive: true, force: true });
-      }
-    },
-  );
-
   test("persists the acceptance's declared deduplicate into the fresh config", async () => {
     // Known before the exchange (the consent surface stated it), so it rides the
     // acceptance hook's first write. Without it a config born of an ONLINE

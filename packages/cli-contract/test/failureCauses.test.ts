@@ -449,54 +449,11 @@ describe("the stream field", () => {
     for (const cause of [
       {
         kind: "memory-shortfall",
-        check: "own-round",
-        records: 1_000_000,
-        needBytes: 1_447_000_000,
-        availableBytes: 1_000_000_000,
-        limitedBy: "container",
-      },
-      {
-        kind: "memory-shortfall",
-        check: "partner-round",
-        partnerValues: 1_000_000,
-        needBytes: 1_447_000_000,
-        availableBytes: 1_000_000_000,
-        limitedBy: "host",
-      },
-      {
-        kind: "memory-shortfall",
-        check: "own-round",
-        records: 1_000_000,
-        needBytes: 1_465_000_000,
-        inputBytes: 800_000_000,
-        availableBytes: 1_000_000_000,
-        limitedBy: "container",
-      },
-      {
-        kind: "memory-shortfall",
-        check: "partner-round",
-        partnerValues: 1_000_000,
-        needBytes: 1_465_000_000,
-        inputBytes: 800_000_000,
-        availableBytes: 1_000_000_000,
-        limitedBy: "host",
-      },
-      {
-        kind: "memory-shortfall",
-        check: "single-pass-partner",
-        partnerRecords: 150_000,
-        task: "reading-and-masking",
-        taskBytes: 2_400_000_000,
-        ownMaskingBytes: 300_000_000,
-        availableBytes: 2_000_000_000,
-      },
-      {
-        kind: "memory-shortfall",
-        check: "own-values-heap",
-        distinctValues: 2_000_000,
-        needBytes: 390_000_000,
-        heapLimitBytes: 268_435_456,
-        suggestedHeapMiB: 4096,
+        check: "own-input",
+        records: 40_000_000,
+        needBytes: 5_760_000_000,
+        heapLimitBytes: 4_395_630_592,
+        suggestedHeapMiB: 35_668,
       },
       {
         kind: "memory-shortfall",
@@ -527,7 +484,7 @@ describe("the stream field", () => {
         needBytes: 3_000_000_000.75,
         availableBytes: Number.NaN,
       } as const,
-      { records: 5, ownMaskingBytes: 1, suggestedHeapMiB: 4096 },
+      { records: 5, suggestedHeapMiB: 4096 },
     );
     const field = failureCauseStreamField(stray as FailureCause);
     expect(field).toEqual({
@@ -543,8 +500,8 @@ describe("the stream field", () => {
   it("states a heap shortfall's suggested heap as a whole count the reader accepts only when positive", () => {
     const heapShortfall = {
       kind: "memory-shortfall",
-      check: "own-values-heap",
-      distinctValues: 2_000_000,
+      check: "own-input",
+      records: 2_000_000,
       needBytes: 390_000_000,
       heapLimitBytes: 268_435_456,
       suggestedHeapMiB: 4096.7,

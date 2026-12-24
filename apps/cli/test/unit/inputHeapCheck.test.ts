@@ -1,8 +1,17 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { Readable } from "node:stream";
 
-import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+  type MockInstance,
+} from "vitest";
 
 import { UsageError } from "@alcove/errors/errors";
 import { failureCauseOf } from "@alcove/core/failureCause";
@@ -10,15 +19,15 @@ import { loadCSVFile } from "@alcove/csv/file";
 import { getLogger } from "@alcove/untrusted-text/logger";
 
 import {
-  checkInputFitsMainThreadHeap,
-  checkInputFitsRunMemory,
+  checkInputFiles,
+  checkInputRecords,
   countCsvRecords,
-  csvRecordCounts,
-  inputHeapShortfallMessage,
-  inputHeapShortfallOverrideNotice,
+  LEAST_EXCHANGE_HEAP_BYTES_PER_RECORD,
+  LEAST_READ_HEAP_BYTES_PER_RECORD,
   MAIN_THREAD_HEAP_BYTES_PER_RECORD,
   mainThreadHeapNeedBytes,
   maxCsvRecords,
+  ownInputShortfalls,
 } from "../../src/inputHeapCheck";
 import { loadInputRows } from "../../src/onlineBootstrap";
 import {
@@ -28,6 +37,7 @@ import {
   type MemoryReadings,
 } from "../../src/psiMemoryBudget";
 import { openInputSource } from "../../src/util/dataIo";
+import { renderFailureForOperator } from "../../src/util/exit";
 
 // The main thread's heap limit as the check reads it, when a test sets one.
 const heapLimit = vi.hoisted(() => ({
@@ -133,124 +143,139 @@ describe("counting records", () => {
   });
 });
 
-describe("the main thread's heap check", () => {
-  // A heap that admits exactly ten records.
-  const tenRecordHeap = mainThreadHeapNeedBytes(10);
+const readingsOf = (changed: Partial<MemoryReadings>): MemoryReadings => ({
+  engineHeapLimitBytes: 64e9,
+  engineInWorker: true,
+  mainThreadHeapLimitBytes: 64e9,
+  hostBytes: 64e9,
+  containerLimitBytes: undefined,
+  ...changed,
+});
 
-  it("admits an input at the records the heap holds", async () => {
-    await expect(
-      checkInputFitsMainThreadHeap(writeCsv(rows(10)), {
-        heapLimitBytes: tenRecordHeap,
-      }),
-    ).resolves.toBeUndefined();
-  });
+const runNeedBytes = (records: number): number =>
+  psiRoundMemoryNeedBytes(records) + inputMemoryNeedBytes(records);
 
-  it("refuses an input one record over, as a usage error naming the input's size, the limit and the NODE_OPTIONS line", async () => {
-    const file = writeCsv(rows(11));
-    const outcome = await checkInputFitsMainThreadHeap(file, {
-      heapLimitBytes: tenRecordHeap,
-    }).catch((error: unknown) => error);
-    expect(outcome).toBeInstanceOf(UsageError);
-    expect((outcome as Error).message).toBe(
-      inputHeapShortfallMessage({
-        records: 11,
-        fileBytes: fs.statSync(file).size,
-        heapLimitBytes: tenRecordHeap,
-      }),
-    );
-  });
+let warn: MockInstance<(...message: unknown[]) => void>;
+beforeEach(() => {
+  warn = vi.spyOn(getLogger("input"), "warn").mockReturnValue(undefined);
+});
+afterEach(() => {
+  warn.mockRestore();
+});
 
-  it("checks several files against the heap together", async () => {
-    const first = writeCsv(rows(6));
-    const second = writeCsv(rows(5));
-    await expect(
-      checkInputFitsMainThreadHeap([first, second], {
-        heapLimitBytes: tenRecordHeap,
-      }),
-    ).rejects.toThrow("the 2 CSV files hold 11 records");
-    await expect(
-      checkInputFitsMainThreadHeap([first, second], {
-        heapLimitBytes: mainThreadHeapNeedBytes(11),
-      }),
-    ).resolves.toBeUndefined();
-  });
+describe("the check of this party's own records", () => {
+  it.each([
+    ["an exchange", true, LEAST_EXCHANGE_HEAP_BYTES_PER_RECORD],
+    ["a command that only reads", false, LEAST_READ_HEAP_BYTES_PER_RECORD],
+  ])(
+    "for %s, stops an input whose least need is over the heap limit and only warns at the limit",
+    (_name, runsExchange, leastBytes) => {
+      const readings = readingsOf({
+        mainThreadHeapLimitBytes: 1_000 * leastBytes,
+      });
+      expect(() =>
+        checkInputRecords(1_000, { runsExchange, readings }),
+      ).not.toThrow();
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(() =>
+        checkInputRecords(1_001, { runsExchange, readings }),
+      ).toThrow(UsageError);
+      expect(warn).toHaveBeenCalledTimes(1);
+    },
+  );
 
-  it("counts several files' records under the delimiter given", async () => {
-    const files = [1, 2].map(() =>
-      writeCsv("id;note\n" + '1;"a\nb"\n'.repeat(5)),
-    );
-    await expect(
-      checkInputFitsMainThreadHeap(files, {
-        heapLimitBytes: tenRecordHeap,
-        counts: csvRecordCounts(";"),
-      }),
-    ).resolves.toBeUndefined();
-  });
-
-  it("logs and admits an input one record over under --allow-memory-shortfall", async () => {
-    const file = writeCsv(rows(11));
-    const info = vi.spyOn(getLogger("input"), "info");
+  const refusal = (runsExchange: boolean): unknown => {
     try {
-      await expect(
-        checkInputFitsMainThreadHeap(file, {
-          heapLimitBytes: tenRecordHeap,
-          allowShortfall: true,
-        }),
-      ).resolves.toBeUndefined();
-      expect(info).toHaveBeenCalledWith(
-        inputHeapShortfallOverrideNotice({
-          records: 11,
-          fileBytes: fs.statSync(file).size,
-          heapLimitBytes: tenRecordHeap,
-        }),
-      );
-    } finally {
-      info.mockRestore();
+      checkInputRecords(40_000_000, {
+        runsExchange,
+        readings: readingsOf({ mainThreadHeapLimitBytes: 1e9 }),
+      });
+    } catch (error) {
+      return error;
     }
-  });
+    throw new Error("expected a refusal");
+  };
+  const remedy =
+    "Set NODE_OPTIONS=--max-old-space-size=" +
+    `${Math.ceil((40_000_000 * MAIN_THREAD_HEAP_BYTES_PER_RECORD) / 2 ** 20)} ` +
+    "in the environment and run the command again.";
 
-  it("does not read stdin or a path it cannot stat", async () => {
-    await expect(
-      checkInputFitsMainThreadHeap("-", { heapLimitBytes: 0 }),
-    ).resolves.toBeUndefined();
-    await expect(
-      checkInputFitsMainThreadHeap(path.join(os.tmpdir(), "no-such.csv"), {
-        heapLimitBytes: 0,
-      }),
-    ).resolves.toBeUndefined();
-  });
-
-  it("states the records, the file's size, the need, the limit and the setting", () => {
-    expect(
-      inputHeapShortfallMessage({
-        records: 7_000_000,
-        fileBytes: 256_609_852,
-        heapLimitBytes: 4_395_630_592,
-      }),
-    ).toBe(
-      `the CSV input holds 7,000,000 records (256.6 MB), and processing ` +
-        `them needs about ` +
-        `${((7_000_000 * MAIN_THREAD_HEAP_BYTES_PER_RECORD) / 1e9).toFixed(2)} GB ` +
-        `of heap, more than this process's limit of 4.40 GB. Set ` +
-        `NODE_OPTIONS=--max-old-space-size=${IMAGE_HEAP_LIMIT_MIB} in the ` +
-        `environment and run the command again, or pass ` +
-        `--allow-memory-shortfall to run anyway; the run may then run out of ` +
-        `heap partway through and end with exit 134.`,
+  it("states the least need, the limit and the setting, with its cause on an exchange", () => {
+    const stopped = refusal(true);
+    expect(failureCauseOf(stopped)).toMatchObject({
+      kind: "memory-shortfall",
+      check: "own-input",
+      records: 40_000_000,
+      needBytes: 40_000_000 * LEAST_EXCHANGE_HEAP_BYTES_PER_RECORD,
+      heapLimitBytes: 1e9,
+    });
+    expect(renderFailureForOperator(stopped)).toBe(
+      "The 40,000,000 CSV records this command reads need at least 5.76 GB " +
+        "of heap, more than this process's limit of 1.00 GB, so it stopped." +
+        `\n${remedy}`,
     );
   });
 
-  it("suggests more than the images' limit for an input that needs more", () => {
+  it("states the same with no cause for a command that runs no exchange", () => {
+    const stopped = refusal(false);
+    expect(failureCauseOf(stopped)).toBeUndefined();
+    expect((stopped as Error).message).toBe(
+      "The 40,000,000 CSV records this command reads need at least 2.56 GB " +
+        "of heap, more than this process's limit of 1.00 GB, so it stopped. " +
+        remedy,
+    );
+  });
+
+  it("warns once of the heap and the memory an input may need", () => {
+    checkInputRecords(5_000_000, {
+      runsExchange: true,
+      readings: readingsOf({
+        mainThreadHeapLimitBytes: 4_395_630_592,
+        containerLimitBytes: 4e9,
+      }),
+    });
+    expect(warn).toHaveBeenCalledExactlyOnceWith(
+      expect.stringMatching(
+        /^This run may run out of memory .* of memory, and this container's limit is 4\.00 GB; .* of heap, and this process's limit is 4\.40 GB\. If it does, .*, or split the input into smaller files\.$/,
+      ),
+    );
+  });
+
+  it("never stops a run for the machine's or the container's memory", () => {
+    const readings = readingsOf({ hostBytes: 2, containerLimitBytes: 1 });
+    expect(() =>
+      checkInputRecords(10, { runsExchange: true, readings }),
+    ).not.toThrow();
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+
+  it("weighs the matching only for a command that runs an exchange", () => {
+    const readings = readingsOf({ hostBytes: runNeedBytes(3) });
+    expect(ownInputShortfalls(3, { runsExchange: true, readings })).toEqual([]);
+    expect(
+      ownInputShortfalls(4, { runsExchange: true, readings }),
+    ).toMatchObject([{ needBytes: runNeedBytes(4), limitedBy: "host" }]);
+    expect(ownInputShortfalls(4, { runsExchange: false, readings })).toEqual(
+      [],
+    );
+  });
+
+  it("names a larger heap than the images' limit for an input that needs more", () => {
     const records = Math.ceil(
       (IMAGE_HEAP_LIMIT_MIB * 2 ** 20 * 2) / MAIN_THREAD_HEAP_BYTES_PER_RECORD,
     );
     const needMiB = Math.ceil(mainThreadHeapNeedBytes(records) / 2 ** 20);
-    expect(
-      inputHeapShortfallMessage({
-        records,
-        fileBytes: 1,
-        heapLimitBytes: 1,
+    checkInputRecords(records, {
+      runsExchange: false,
+      readings: readingsOf({
+        mainThreadHeapLimitBytes: records * LEAST_READ_HEAP_BYTES_PER_RECORD,
       }),
-    ).toContain(`NODE_OPTIONS=--max-old-space-size=${needMiB} in`);
+    });
+    expect(warn).toHaveBeenCalledExactlyOnceWith(
+      expect.stringContaining(
+        `NODE_OPTIONS=--max-old-space-size=${needMiB} in`,
+      ),
+    );
   });
 
   // The most main-thread heap a full collection left in use in each party's
@@ -285,76 +310,63 @@ describe("the main thread's heap check", () => {
   });
 });
 
-describe("the run's memory check before the read", () => {
-  const needBytes = (records: number): number =>
-    psiRoundMemoryNeedBytes(records) + inputMemoryNeedBytes(records);
-  const hostOf = (hostBytes: number): MemoryReadings => ({
-    engineHeapLimitBytes: 20e9,
-    engineInWorker: true,
-    mainThreadHeapLimitBytes: 20e9,
-    hostBytes,
-    containerLimitBytes: undefined,
+describe("the check of the input files before the read", () => {
+  const tenRecords = {
+    runsExchange: false,
+    readings: readingsOf({
+      mainThreadHeapLimitBytes: mainThreadHeapNeedBytes(10),
+    }),
+  };
+
+  it("takes several files together", async () => {
+    const first = writeCsv(rows(6));
+    const second = writeCsv(rows(5));
+    expect(await checkInputFiles([first], tenRecords)).toBe(true);
+    expect(warn).not.toHaveBeenCalled();
+    expect(await checkInputFiles([first, second], tenRecords)).toBe(true);
+    expect(warn).toHaveBeenCalledExactlyOnceWith(
+      expect.stringContaining("your 11 records need"),
+    );
   });
 
-  it("admits an input whose matching and records together fit, and refuses one record more", async () => {
-    const readings = hostOf(needBytes(3));
-    await expect(
-      checkInputFitsRunMemory(writeCsv(rows(3)), { readings }),
-    ).resolves.toBeUndefined();
-    const refusal: unknown = await checkInputFitsRunMemory(writeCsv(rows(4)), {
-      readings,
-    }).catch((error: unknown) => error);
-    expect(refusal).toBeInstanceOf(UsageError);
-    expect(failureCauseOf(refusal)).toEqual({
-      kind: "memory-shortfall",
-      check: "own-round",
-      records: 4,
-      needBytes: needBytes(4),
-      inputBytes: inputMemoryNeedBytes(4),
-      availableBytes: needBytes(3),
-      limitedBy: "host",
-    });
+  it("counts several files' records under the delimiter given", async () => {
+    const files = [1, 2].map(() =>
+      writeCsv("id;note\n" + '1;"a\nb"\n'.repeat(5)),
+    );
+    expect(
+      await checkInputFiles(files, { ...tenRecords, csvDelimiter: ";" }),
+    ).toBe(true);
+    expect(warn).not.toHaveBeenCalled();
   });
 
-  it("does not count a file too small to hold more records than fit", async () => {
-    const counts = {
-      most: vi.fn(maxCsvRecords),
-      exact: vi.fn(countCsvRecords),
-    };
-    await checkInputFitsRunMemory(writeCsv(rows(3)), {
-      readings: hostOf(needBytes(1_000)),
-      counts,
-    });
-    expect(counts.most).not.toHaveBeenCalled();
-    expect(counts.exact).not.toHaveBeenCalled();
-  });
-
-  it("does not parse a file whose line count fits", async () => {
-    const counts = {
-      most: vi.fn(maxCsvRecords),
-      exact: vi.fn(countCsvRecords),
-    };
-    await checkInputFitsRunMemory(writeCsv(rows(3)), {
-      readings: hostOf(needBytes(3)),
-      counts,
-    });
-    expect(counts.most).toHaveBeenCalledTimes(1);
-    expect(counts.exact).not.toHaveBeenCalled();
+  it.each([
+    ["opens no file too small to hold more records than fit", 1_000, 0],
+    ["does not parse a file whose line count fits", 3, 1],
+    ["parses a file whose line count does not fit", 2, 2],
+  ])("%s", async (_name, fitting, opened) => {
+    const file = writeCsv(rows(3));
+    const read = vi.spyOn(fs, "createReadStream");
+    try {
+      await checkInputFiles([file], {
+        runsExchange: true,
+        readings: readingsOf({ hostBytes: runNeedBytes(fitting) }),
+      });
+      expect(read).toHaveBeenCalledTimes(opened);
+    } finally {
+      read.mockRestore();
+    }
   });
 
   it("leaves stdin and a path it cannot stat to the read", async () => {
-    const readings = hostOf(1);
+    const readings = readingsOf({ mainThreadHeapLimitBytes: 0 });
     for (const input of ["-", path.join(os.tmpdir(), "alcove-no-such.csv")])
-      await expect(
-        checkInputFitsRunMemory(input, { readings }),
-      ).resolves.toBeUndefined();
+      expect(
+        await checkInputFiles([input], { runsExchange: true, readings }),
+      ).toBe(false);
   });
 });
 
 describe("the CLI's input read", () => {
-  const runNeedBytes = (records: number): number =>
-    psiRoundMemoryNeedBytes(records) + inputMemoryNeedBytes(records);
-
   // Each a file of four records whose line count is over four.
   const overcounted: Array<[string, string, string | undefined]> = [
     [
@@ -398,38 +410,29 @@ describe("the CLI's input read", () => {
       } finally {
         heapLimit.bytes = undefined;
       }
+      expect(warn).not.toHaveBeenCalled();
     },
   );
 
   it.each(overcounted)(
-    "refuses a file too large by its records with their true count, with %s",
+    "warns of a file too large by its records with their true count, with %s",
     async (_name, body, csvDelimiter) => {
       const file = writeCsv(body);
       const limit = vi
         .spyOn(process, "constrainedMemory")
         .mockReturnValue(runNeedBytes(3));
       try {
-        const refusal: unknown = await loadInputRows(file, {
+        const read = await loadInputRows(file, {
           csvDelimiter,
           runsExchange: true,
-        }).catch((error: unknown) => error);
-        expect((refusal as Error).message).toContain("its 4 records");
-        expect(failureCauseOf(refusal)).toMatchObject({
-          check: "own-round",
-          records: 4,
-          needBytes: runNeedBytes(4),
         });
+        expect(read.rawRows).toHaveLength(4);
       } finally {
         limit.mockRestore();
       }
-      heapLimit.bytes = mainThreadHeapNeedBytes(3);
-      try {
-        await expect(loadInputRows(file, { csvDelimiter })).rejects.toThrow(
-          "the CSV input holds 4 records",
-        );
-      } finally {
-        heapLimit.bytes = undefined;
-      }
+      expect(warn).toHaveBeenCalledExactlyOnceWith(
+        expect.stringContaining("your 4 records need"),
+      );
     },
   );
 
@@ -450,80 +453,65 @@ describe("the CLI's input read", () => {
     );
   });
 
-  it("refuses 300,000 records in a 0.7 GB container before it holds them, for a command that runs an exchange", async () => {
+  it("stops an input the heap can never hold before it holds the rows", async () => {
     const file = writeCsv("id\n" + "1\n".repeat(300_000));
-    const limit = vi.spyOn(process, "constrainedMemory").mockReturnValue(7e8);
+    heapLimit.bytes = 300_000 * LEAST_EXCHANGE_HEAP_BYTES_PER_RECORD - 1;
     const read = vi.spyOn(fs, "createReadStream");
     try {
-      const refusal: unknown = await loadInputRows(file, {
+      const stopped: unknown = await loadInputRows(file, {
         runsExchange: true,
       }).catch((error: unknown) => error);
-      expect(failureCauseOf(refusal)).toMatchObject({
-        check: "own-round",
+      expect(failureCauseOf(stopped)).toMatchObject({
+        check: "own-input",
         records: 300_000,
-        availableBytes: 7e8,
-        limitedBy: "container",
       });
       // The two counts alone opened the file.
       expect(read).toHaveBeenCalledTimes(2);
     } finally {
       read.mockRestore();
-      limit.mockRestore();
+      heapLimit.bytes = undefined;
     }
   });
 
-  it("reads an input the run's memory cannot hold under --allow-memory-shortfall, and for a command that runs no exchange", async () => {
+  it("reads with one warning an input the run's memory may not hold, and with none for a command that runs no exchange", async () => {
     const limit = vi.spyOn(process, "constrainedMemory").mockReturnValue(1);
-    const info = vi.spyOn(getLogger("input"), "info");
     try {
       const file = writeCsv(rows(3));
       await expect(loadInputRows(file)).resolves.toMatchObject({
         columns: ["id", "ssn"],
       });
-      expect(info).not.toHaveBeenCalled();
+      expect(warn).not.toHaveBeenCalled();
       await expect(
-        loadInputRows(file, { runsExchange: true, allowMemoryShortfall: true }),
+        loadInputRows(file, { runsExchange: true }),
       ).resolves.toMatchObject({ columns: ["id", "ssn"] });
-      expect(info).toHaveBeenCalledExactlyOnceWith(
-        expect.stringMatching(
-          /^running with --allow-memory-shortfall: this run needs about .* to match its 3 records/,
-        ),
-      );
+      expect(warn).toHaveBeenCalledTimes(1);
     } finally {
-      info.mockRestore();
       limit.mockRestore();
     }
   });
 
-  it("refuses before it parses an input the heap cannot hold", async () => {
-    heapLimit.bytes = mainThreadHeapNeedBytes(2);
-    try {
-      await expect(loadInputRows(writeCsv(rows(3)))).rejects.toThrow(
-        /the CSV input holds 3 records/,
-      );
-    } finally {
-      heapLimit.bytes = undefined;
-    }
-    await expect(loadInputRows(writeCsv(rows(3)))).resolves.toMatchObject({
-      columns: ["id", "ssn"],
-    });
-  });
-
-  it("reads an input the heap cannot hold under --allow-memory-shortfall", async () => {
-    heapLimit.bytes = mainThreadHeapNeedBytes(2);
-    const info = vi.spyOn(getLogger("input"), "info");
-    try {
-      await expect(
-        loadInputRows(writeCsv(rows(3)), { allowMemoryShortfall: true }),
-      ).resolves.toMatchObject({ columns: ["id", "ssn"] });
-      expect(info).toHaveBeenCalledWith(
-        expect.stringMatching(
-          /^running with --allow-memory-shortfall: the CSV input holds 3 records/,
-        ),
-      );
-    } finally {
-      info.mockRestore();
-      heapLimit.bytes = undefined;
-    }
-  });
+  it.each([
+    ["warns once of", 2 * MAIN_THREAD_HEAP_BYTES_PER_RECORD, undefined, 1],
+    ["stops", LEAST_READ_HEAP_BYTES_PER_RECORD, UsageError, 0],
+  ])(
+    "%s records read from stdin, once they are read",
+    async (_name, heapLimitBytes, thrown, warnings) => {
+      const stdin = vi
+        .spyOn(process, "stdin", "get")
+        .mockReturnValue(Readable.from([rows(3)]) as typeof process.stdin);
+      heapLimit.bytes = heapLimitBytes;
+      try {
+        const outcome: unknown = await loadInputRows("-", {
+          allowStdin: true,
+        }).catch((error: unknown) => error);
+        if (thrown === undefined)
+          expect(outcome).toMatchObject({ columns: ["id", "ssn"] });
+        else expect(outcome).toBeInstanceOf(thrown);
+      } finally {
+        heapLimit.bytes = undefined;
+        stdin.mockRestore();
+      }
+      expect(warn).toHaveBeenCalledTimes(warnings);
+    },
+  );
 });

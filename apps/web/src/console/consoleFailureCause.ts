@@ -16,7 +16,6 @@ import {
   SFTP_LOCK_FILE_NOT_CREATED_REMEDY,
   UNREAD_MESSAGES_OVER_LIMIT_REMEDY,
   failureCauseSentence,
-  memoryShortfallSplitStep,
   relayConnectionFailedRemedy,
   relayProofExpiredRemedy,
   relayRegistrarUnreachableRemedy,
@@ -25,7 +24,6 @@ import {
   turnCredentialNotMintedRemedy,
 } from "@alcove/core/failureCause";
 import { TURN_PROVIDER_NAMES } from "@alcove/connection-settings/turnProviders";
-import { roundHeapSuggestionMiB } from "@alcove/cli-contract";
 
 import {
   COORDINATION_SERVER_CONNECTION_FAILED_TITLE,
@@ -165,42 +163,26 @@ const consoleInterceptedTlsStep = (interceptor: string): string =>
 const MEMORY_SHORTFALL_TITLE =
   "This computer does not have enough memory for this exchange";
 
-// The console runs the command-line tool without --allow-memory-shortfall,
-// and its processes take NODE_OPTIONS from the container's environment.
+// The console's processes take NODE_OPTIONS from the container's environment.
 const consoleMemoryShortfall = (
   cause: FailureCauseOfKind<"memory-shortfall">,
 ): ConsoleFailureRemedy => {
-  const moreMemory =
-    "Run the console on a host with more memory, or with a larger docker " +
-    "run --memory";
-  const largerHeap = (heapMiB: number): string =>
-    "Start the console again with a larger heap limit, by adding --env " +
-    `NODE_OPTIONS=--max-old-space-size=${heapMiB} ` +
-    "to your docker run command, then try again";
   switch (cause.check) {
-    case "own-round":
-    case "partner-round": {
-      const raiseLimit =
-        cause.limitedBy === "heap"
-          ? largerHeap(roundHeapSuggestionMiB(cause))
-          : moreMemory;
+    case "own-input":
       return {
         title: MEMORY_SHORTFALL_TITLE,
-        remedy: `${raiseLimit}, or ${memoryShortfallSplitStep(cause)}.`,
-      };
-    }
-    case "single-pass-partner":
-      return {
-        title: MEMORY_SHORTFALL_TITLE,
-        remedy: `${moreMemory}, or ${memoryShortfallSplitStep(cause)}.`,
-      };
-    case "own-values-heap":
-      return {
-        title: MEMORY_SHORTFALL_TITLE,
-        remedy: `${largerHeap(cause.suggestedHeapMiB)}.`,
+        remedy:
+          "Start the console again with a larger heap limit, by adding --env " +
+          `NODE_OPTIONS=--max-old-space-size=${cause.suggestedHeapMiB} ` +
+          "to your docker run command, then try again.",
       };
     case "partner-message":
-      return { title: MEMORY_SHORTFALL_TITLE, remedy: `${moreMemory}.` };
+      return {
+        title: MEMORY_SHORTFALL_TITLE,
+        remedy:
+          "Run the console on a host with more memory, or with a larger docker " +
+          "run --memory.",
+      };
   }
 };
 

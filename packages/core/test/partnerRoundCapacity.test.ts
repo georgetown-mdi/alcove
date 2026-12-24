@@ -11,24 +11,14 @@ import {
   singlePassRequestByteCap,
 } from "../src/internal/psi/singlePassSizing.ts";
 import { createMessagePipe } from "../src/connection/messageConnection.ts";
-import {
-  INBOUND_FRAME_MEMORY_MULTIPLES,
-  inboundPsiFramePeakBytes,
-} from "../src/connection/inboundFrameMemory.ts";
-import { InProcessPsiEngine } from "../src/psi/psiEngine.ts";
 import { psiSetPartPayloadBytes } from "../src/psi/psiSetParts.ts";
 import {
   PeerAbortError,
-  RoundCapacityError,
   RoundSetLimitError,
   UsageError,
   statesItsOwnNextStep,
 } from "@alcove/errors/errors";
-import {
-  PARTNER_SET_OVER_CAPACITY_ABORT_REASON,
-  partnerRoundValues,
-  runExchange,
-} from "../src/exchange.ts";
+import { partnerRoundValues, runExchange } from "../src/exchange.ts";
 import { assertFirstRoundWithinSetMaximum } from "../src/exchange/firstRoundCapacity.ts";
 import {
   failureCauseOf,
@@ -37,6 +27,7 @@ import {
 } from "../src/failureCause.ts";
 import {
   LOCAL_FAULT_ABORT_REASON,
+  PARTNER_SET_OVER_CAPACITY_ABORT_REASON,
   PSI_SET_REFUSED_ABORT_REASON,
   PSI_SET_TOO_LARGE_ABORT_REASON,
   sendAbort,
@@ -520,34 +511,6 @@ test("a partner whose records exceed this party's ceiling but whose first round 
   expect(partner.status).toBe("fulfilled");
 });
 
-test("the caller's capacity check is handed the partner's round, and its throw aborts the run", async () => {
-  const seen: Array<number> = [];
-  const failure = new RoundCapacityError(
-    "not enough memory for that round",
-    "terms-exchange",
-  );
-  const { local, partner, sent } = await runPair({
-    localRows: 5,
-    partnerRows: 12,
-    options: {
-      checkPartnerRoundCapacity: (values) => {
-        seen.push(values);
-        throw failure;
-      },
-    },
-  });
-  expect(seen).toEqual([12]);
-  expect((local as PromiseRejectedResult).reason).toBe(failure);
-  expect(binaryFrames(sent)).toEqual([]);
-  expect(sent.at(-1)).toEqual({
-    decision: "abort",
-    abortReasons: [PARTNER_SET_OVER_CAPACITY_ABORT_REASON],
-  });
-  expect((partner as PromiseRejectedResult).reason).toBeInstanceOf(
-    PeerAbortError,
-  );
-});
-
 test("a capacity check that passes leaves the run as it was", async () => {
   const seen: Array<number> = [];
   const { local, partner } = await runPair({
@@ -574,10 +537,8 @@ test("a single-pass exchange is left to its value-slot ceiling, not weighed as a
   expect(partner.status).toBe("fulfilled");
 });
 
-test("a single-pass exchange over the value-slot ceiling gets the ceiling refusal ahead of a failing memory check", async () => {
-  const check = vi.fn(() => {
-    throw new RoundCapacityError("cannot fit", "terms-exchange");
-  });
+test("a single-pass exchange over the value-slot ceiling gets the ceiling refusal ahead of the memory check", async () => {
+  const check = vi.fn();
   const { local, partner, sent, partnerSent } = await runPair({
     localRows: 5,
     partnerRows: 12,
@@ -628,7 +589,7 @@ test("a receiver partner counts its first round at the width it realizes", async
   );
 });
 
-test("a failure of the capacity check other than a capacity refusal propagates and sends no abort", async () => {
+test("a throw from the capacity check propagates and sends no abort", async () => {
   const failure = new Error("the memory figures could not be read");
   const [local, partner] = createMessagePipe();
   const sent: Array<unknown> = [];
@@ -668,7 +629,6 @@ describe("single-pass over file-sync, at the terms exchange", () => {
     check: RunExchangeOptions["checkSinglePassPartnerSize"],
     strategy: LinkageStrategy = "single-pass",
     [localRows, partnerRows] = [5, 12],
-    localOptions: Partial<RunExchangeOptions> = {},
   ) {
     const [local, partner] = createMessagePipe();
     const sent: Array<unknown> = [];
@@ -684,7 +644,6 @@ describe("single-pass over file-sync, at the terms exchange", () => {
         {
           psiLibrary,
           checkSinglePassPartnerSize: check,
-          ...localOptions,
         },
       ),
       runExchange(
@@ -753,90 +712,6 @@ describe("single-pass over file-sync, at the terms exchange", () => {
     ]);
   });
 
-  describe("a sending party weighs the request with its masking", () => {
-    const requestBytes = singlePassRequestByteCap({
-      effectiveKeyCount: 1,
-      recordCount: 5,
-    });
-    const needBytes =
-      requestBytes +
-      requestBytes * INBOUND_FRAME_MEMORY_MULTIPLES.handedOverRequest;
-
-    // A check refusing what `availableBytes` cannot hold, at core's charge
-    // for the frame, and an engine factory that records what the run asked of
-    // the engine.
-    async function sendAgainst(availableBytes: number) {
-      const calls: Array<string> = [];
-      const psiEngineFactory: RunExchangeOptions["psiEngineFactory"] = (
-        role,
-        id,
-        mode,
-      ) => {
-        calls.push("factory");
-        const engine = new InProcessPsiEngine(psiLibrary, role, id, mode);
-        const processClientRequest = engine.processClientRequest.bind(engine);
-        engine.processClientRequest = (...args) => {
-          calls.push("processClientRequest");
-          return processClientRequest(...args);
-        };
-        return engine;
-      };
-      const outcome = await runSinglePass(
-        true,
-        (size) => {
-          if (
-            inboundPsiFramePeakBytes(
-              size.inboundFrameBytes,
-              size.inboundFrameUse,
-              false,
-              undefined,
-            ) > availableBytes
-          )
-            throw new RoundCapacityError("cannot fit", "terms-exchange");
-        },
-        "single-pass",
-        [12, 5],
-        { psiEngineFactory },
-      );
-      return { ...outcome, calls };
-    }
-
-    test("a request whose masking fits proceeds to the engine", async () => {
-      const { local, calls } = await sendAgainst(needBytes);
-      expect(local.status).toBe("fulfilled");
-      expect(calls).toContain("processClientRequest");
-    });
-
-    test("a request whose masking does not fit is refused before the engine is called", async () => {
-      const { local, sent, calls } = await sendAgainst(needBytes - 1);
-      expect((local as PromiseRejectedResult).reason).toBeInstanceOf(
-        RoundCapacityError,
-      );
-      expect(calls).toEqual([]);
-      expect(binaryFrames(sent)).toEqual([]);
-      expect(sent.at(-1)).toEqual({
-        decision: "abort",
-        abortReasons: [PARTNER_SET_OVER_CAPACITY_ABORT_REASON],
-      });
-    });
-  });
-
-  test("a capacity refusal stops the run before any set moves and tells the partner", async () => {
-    const failure = new RoundCapacityError("cannot fit", "terms-exchange");
-    const { local, partner, sent } = await runSinglePass(true, () => {
-      throw failure;
-    });
-    expect((local as PromiseRejectedResult).reason).toBe(failure);
-    expect(binaryFrames(sent)).toEqual([]);
-    expect(sent.at(-1)).toEqual({
-      decision: "abort",
-      abortReasons: [PARTNER_SET_OVER_CAPACITY_ABORT_REASON],
-    });
-    expect((partner as PromiseRejectedResult).reason).toBeInstanceOf(
-      PeerAbortError,
-    );
-  });
-
   test("a connection stating no file-sync bound is checked too, with the part size and the message this party sends", async () => {
     const seen: Array<SinglePassPartnerSize> = [];
     const { local } = await runSinglePass(false, (size) => {
@@ -866,22 +741,6 @@ describe("single-pass over file-sync, at the terms exchange", () => {
         },
       },
     ]);
-  });
-
-  test("a capacity refusal over WebRTC stops the run before any set moves and tells the partner", async () => {
-    const failure = new RoundCapacityError("cannot fit", "terms-exchange");
-    const { local, partner, sent } = await runSinglePass(false, () => {
-      throw failure;
-    });
-    expect((local as PromiseRejectedResult).reason).toBe(failure);
-    expect(binaryFrames(sent)).toEqual([]);
-    expect(sent.at(-1)).toEqual({
-      decision: "abort",
-      abortReasons: [PARTNER_SET_OVER_CAPACITY_ABORT_REASON],
-    });
-    expect((partner as PromiseRejectedResult).reason).toBeInstanceOf(
-      PeerAbortError,
-    );
   });
 
   test("a cascade over file-sync is not checked here", async () => {

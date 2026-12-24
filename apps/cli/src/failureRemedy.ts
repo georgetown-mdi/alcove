@@ -7,7 +7,6 @@
 // a write to the key file (keyFileWriteFailure), and the lines the failure site
 // logs beside a failure (bothSweptStep, missingReceiptWarning).
 
-import { roundHeapSuggestionMiB } from "@alcove/cli-contract";
 import { IGNORE_FILES_OLDER_THAN_KEY } from "@alcove/connection-settings/connection";
 import { TURN_PROVIDER_NAMES } from "@alcove/connection-settings/turnProviders";
 import { markStatesItsOwnNextStep } from "@alcove/errors/errors";
@@ -22,7 +21,6 @@ import {
   failureCauseOf,
   FINAL_MESSAGE_UNCONFIRMED_REMEDY,
   MATCHES_OVER_LIMIT_REMEDY,
-  memoryShortfallSplitStep,
   PARTNER_CHANNEL_NOT_RELIABLE_REMEDY,
   PARTNER_LEFT_BEFORE_START_REMEDY,
   PARTNER_STOPPED_AT_MATCHING_REMEDY,
@@ -242,53 +240,18 @@ const termsChangeNotTaken = (
   }
 };
 
-const OVERRIDE_PARTWAY =
-  "Pass --allow-memory-shortfall to run anyway; the exchange may then run " +
-  "out of memory partway through, which fails it for both parties.";
-
-const OR_OVERRIDE =
-  "or pass --allow-memory-shortfall to run anyway; the exchange may then " +
-  "run out of memory, which fails it for both parties.";
-
-const raiseHeapStep = (
-  cause: FailureCauseOfKind<"memory-shortfall"> & {
-    readonly check: "own-round" | "partner-round";
-  },
-): string =>
-  `Set NODE_OPTIONS=--max-old-space-size=${roundHeapSuggestionMiB(cause)} ` +
-  "in the environment and run the exchange again, or " +
-  `${memoryShortfallSplitStep(cause)}. ${OVERRIDE_PARTWAY}`;
-
 const memoryShortfall = (
   cause: FailureCauseOfKind<"memory-shortfall">,
 ): string => {
   switch (cause.check) {
-    case "own-round":
-      if (cause.limitedBy === "heap") return raiseHeapStep(cause);
-      return (
-        "Give the run more memory - a larger host, or a larger docker run " +
-        `--memory - or ${memoryShortfallSplitStep(cause)}. ${OVERRIDE_PARTWAY}`
-      );
-    case "partner-round":
-      if (cause.limitedBy === "heap") return raiseHeapStep(cause);
-      return (
-        "Run the exchange on a host with more memory, or with a larger " +
-        `docker run --memory, or ${memoryShortfallSplitStep(cause)}. ` +
-        OVERRIDE_PARTWAY
-      );
-    case "single-pass-partner":
-      return (
-        "Run the exchange on a host with more memory, or " +
-        `${memoryShortfallSplitStep(cause)}. ${OVERRIDE_PARTWAY}`
-      );
-    case "own-values-heap":
+    case "own-input":
       return (
         "Set NODE_OPTIONS=--max-old-space-size=" +
-        `${cause.suggestedHeapMiB} in the environment and run the ` +
-        `exchange again, ${OR_OVERRIDE}`
+        `${cause.suggestedHeapMiB} in the environment and run the command ` +
+        "again."
       );
     case "partner-message":
-      return `Run the exchange on a host with more memory, ${OR_OVERRIDE}`;
+      return "Run the exchange on a host with more memory.";
   }
 };
 

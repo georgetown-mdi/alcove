@@ -51,7 +51,6 @@ import { snakeizeKey } from "@alcove/document-schema/camelizeKeys";
 import type { CSVRow } from "@alcove/csv/file";
 import {
   PREVIOUS_SECRET_DROP_FAILED_ABORT_REASON,
-  PARTNER_SET_OVER_CAPACITY_ABORT_REASON,
   PAYLOAD_RECEIVE_NOT_ACCEPTED_REASON,
   PAYLOAD_RECEIVE_UNCONFIRMED_ABORT_REASON,
   PAYLOAD_RECEIVE_UNRECORDED_ABORT_REASON,
@@ -125,7 +124,6 @@ import {
 import {
   InternalConsistencyError,
   OperatorConfigError,
-  RoundCapacityError,
   UsageError,
   AlgorithmDivergenceError,
 } from "@alcove/errors/errors";
@@ -679,8 +677,8 @@ export function undeclaredColumnsForOwnResult(
  * @param singlePassValueSlotCeiling The most value slots a single-pass run of
  *                this party's may declare before contact: a browser party's
  *                receive ceiling, `BROWSER_PSI_SET_MAX_ELEMENTS`. Absent for a
- *                command-line party, whose run the memory check at the terms
- *                exchange holds instead.
+ *                command-line party, for which the memory check at the terms
+ *                exchange warns instead.
  */
 export function prepareForExchange(
   exchangeDataSpec: ExchangeDataSpec,
@@ -1232,20 +1230,17 @@ export interface RunExchangeOptions {
    * once on a cascade or count-only exchange after the terms exchange and
    * before any PSI set moves, with an upper bound on the values a conforming
    * partner's set for one linkage key holds ({@link partnerRoundValues}). A
-   * throw refuses the run and propagates; a {@link RoundCapacityError} also
-   * sends the partner {@link PARTNER_SET_OVER_CAPACITY_ABORT_REASON}. The
-   * command-line application weighs the memory a round of that size needs
-   * here.
+   * throw stops the run and propagates. The command-line application warns
+   * here of a round that may need more memory than it has.
    */
   checkPartnerRoundCapacity?: (
     partnerRoundValues: number,
   ) => void | Promise<void>;
   /**
    * Called on a single-pass exchange at the terms exchange, before either
-   * party masks anything, with what the counts say about this run. The
-   * command-line application refuses a run that cannot fit and states the
-   * rest. A {@link RoundCapacityError} also sends the partner
-   * {@link PARTNER_SET_OVER_CAPACITY_ABORT_REASON}.
+   * party masks anything, with what the counts say about this run. A throw
+   * stops the run and propagates. The command-line application states the
+   * figures here and warns of a run that may need more memory than it has.
    */
   checkSinglePassPartnerSize?: (
     size: SinglePassPartnerSize,
@@ -1253,8 +1248,8 @@ export interface RunExchangeOptions {
   /**
    * Called on a single-pass exchange with the count of this party's own
    * distinct values, once they are gathered and before any is masked. A throw
-   * refuses the run. The command-line application weighs the main thread's
-   * heap against it here.
+   * stops the run and propagates. The command-line application warns here of
+   * values that may need more heap than its main thread has.
    */
   checkSinglePassOwnValues?: (distinctValues: number) => void | Promise<void>;
   /**
@@ -1481,10 +1476,7 @@ export interface RunExchangeOptions {
   verbosity?: number;
 }
 
-export {
-  PARTNER_SET_OVER_CAPACITY_ABORT_REASON,
-  PAYLOAD_RECEIVE_NOT_ACCEPTED_REASON,
-};
+export { PAYLOAD_RECEIVE_NOT_ACCEPTED_REASON };
 
 /**
  * An upper bound on the values a conforming partner's set for one linkage key
@@ -1514,22 +1506,6 @@ export function partnerRoundValues(
     ),
   );
   return Math.min(partnerRecordCount * widest, MAX_PSI_DECODE_ELEMENTS);
-}
-
-// Hold the partner's round to the caller's capacity check, before any PSI set
-// moves. A capacity refusal sends the partner a fixed abort reason before it
-// propagates; any other failure propagates unchanged.
-async function assertPartnerRoundWithinCapacity(
-  conn: MessageConnection,
-  check: () => void | Promise<void>,
-): Promise<void> {
-  try {
-    await check();
-  } catch (err) {
-    if (err instanceof RoundCapacityError)
-      await sendAbort(conn, [PARTNER_SET_OVER_CAPACITY_ABORT_REASON]);
-    throw err;
-  }
 }
 
 /**
@@ -2060,10 +2036,8 @@ export async function runExchange(
   // round is left to that check and to the round's own refusal.
   const roundsSentInParts = !runsSinglePassLink(linkageTerms);
   if (roundsSentInParts) {
-    await assertPartnerRoundWithinCapacity(conn, () =>
-      options.checkPartnerRoundCapacity?.(
-        partnerRoundValues(partnerRecordCount, linkageTerms),
-      ),
+    await options.checkPartnerRoundCapacity?.(
+      partnerRoundValues(partnerRecordCount, linkageTerms),
     );
     if (countOnly || partnerReceiveCeiling < MAX_PSI_DECODE_ELEMENTS)
       await assertFirstRoundWithinPartnerCeiling(
@@ -2095,34 +2069,32 @@ export async function runExchange(
         partnerSize,
         valueSlotCeiling,
       );
-    await assertPartnerRoundWithinCapacity(conn, () =>
-      options.checkSinglePassPartnerSize?.({
-        partnerValueSlots: valueSlots(partnerSize),
-        localValueSlots: valueSlots(localSize),
-        partnerRecordCount,
-        irreducibleReplyBytes: isReceiver
-          ? singlePassIrreducibleReplyBytes(keyCount, partnerRecordCount)
-          : 0,
-        inboundFrameBytes: Math.min(
-          (fileSync ? conn.frameCeilingBytes?.() : undefined) ??
-            MAX_DERIVED_FRAME_BYTES,
-          isReceiver ? replyCap : requestCap,
-        ),
-        inboundFrameUse: isReceiver ? "stream" : "decode",
-        ...(fileSync
-          ? {}
-          : {
-              webRtc: {
-                partBytes: psiSetPartPayloadBytes(conn),
-                outboundFrameBytes: isReceiver ? requestCap : replyCap,
-                inboundInParts: singlePassMessageInParts(
-                  conn,
-                  isReceiver ? replyCap : requestCap,
-                ),
-              },
-            }),
-      }),
-    );
+    await options.checkSinglePassPartnerSize?.({
+      partnerValueSlots: valueSlots(partnerSize),
+      localValueSlots: valueSlots(localSize),
+      partnerRecordCount,
+      irreducibleReplyBytes: isReceiver
+        ? singlePassIrreducibleReplyBytes(keyCount, partnerRecordCount)
+        : 0,
+      inboundFrameBytes: Math.min(
+        (fileSync ? conn.frameCeilingBytes?.() : undefined) ??
+          MAX_DERIVED_FRAME_BYTES,
+        isReceiver ? replyCap : requestCap,
+      ),
+      inboundFrameUse: isReceiver ? "stream" : "decode",
+      ...(fileSync
+        ? {}
+        : {
+            webRtc: {
+              partBytes: psiSetPartPayloadBytes(conn),
+              outboundFrameBytes: isReceiver ? requestCap : replyCap,
+              inboundInParts: singlePassMessageInParts(
+                conn,
+                isReceiver ? replyCap : requestCap,
+              ),
+            },
+          }),
+    });
   }
 
   // The payload exchange after the phase reads through the layer too, which

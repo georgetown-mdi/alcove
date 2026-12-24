@@ -549,12 +549,11 @@ function ownPartnerCertificateRefusal(error: unknown): string | undefined {
  * {@link TermsChangeRefusedError} records `terms-change`: it is raised at the
  * terms exchange, inside the data exchange, and the same partner terms refuse
  * identically until the operator decides on them. A
- * {@link RoundCapacityError} records `partner-set-too-large`, adding `refusedInRound` when raised at the first
- * part of a partner's set over this browser's ceiling. The partner's abort in
- * place of a set of its own over that ceiling records the same with
- * `refusedInRound`. The partner's abort in place of its first set refused for
- * any other cause records `partner-refused-set` with `refusedInRound`. The same
- * partner input refuses identically at every window. The partner's abort
+ * {@link RoundCapacityError}, raised at the first part of a partner's set over
+ * this browser's ceiling, and the partner's abort in place of a set of its own
+ * over that ceiling record `partner-set-too-large` with `refusedInRound`. The
+ * partner's abort in place of its first set refused for any other cause records
+ * `partner-refused-set` with `refusedInRound`. The same partner input refuses identically at every window. The partner's abort
  * stating that it could not save the next secret this side stored
  * ({@link PartnerSecretNotSavedError}) records `partner-storage`: the two hold
  * different secrets until a re-invite. The partner's refusal of
@@ -627,12 +626,7 @@ export function rerunFailureLastRun(
     };
   if (error instanceof TermsChangeRefusedError)
     return failedRun(at, "failed", "terms-change");
-  if (error instanceof RoundCapacityError)
-    return {
-      ...failedRun(at, "failed", "partner-set-too-large"),
-      ...(error.stage === "set-first-part" ? { refusedInRound: true } : {}),
-    };
-  if (isPartnerOverCeilingAbort(error))
+  if (error instanceof RoundCapacityError || isPartnerOverCeilingAbort(error))
     return {
       ...failedRun(at, "failed", "partner-set-too-large"),
       refusedInRound: true,

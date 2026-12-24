@@ -81,7 +81,7 @@ interface BannerLogger {
 /**
  * Emit the runtime banner ({@link formatRuntimeEnv} of {@link readRuntimeEnv})
  * at debug level; a run short of memory states its memory figures at info
- * level in its memory statement (`checkPsiMemoryBudget`). Reading the runtime
+ * level in its memory statement (`reportRunMemory`). Reading the runtime
  * globals is best-effort: should it ever throw, the failure is reported at
  * debug level and swallowed rather than propagated, because this banner only
  * annotates the exchange log and must never be able to abort the exchange it
