@@ -1270,8 +1270,8 @@ export interface RunExchangeOptions {
    * it is allocated: a request, a response, or a single-pass reply's tail, and
    * not a setup, which the engine takes part by part. Awaited, while the set's
    * later parts queue. A throw or a rejection stops the run and propagates, and
-   * the partner is told. The command-line application refuses here a set too
-   * large for the memory it has.
+   * the partner is told if the connection is still open. The command-line
+   * application refuses here a set too large for the memory it has.
    */
   checkJoinedSet?: JoinedSetCheck;
   /**
