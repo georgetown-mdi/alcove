@@ -478,9 +478,9 @@ schema admits: the locator subset (`server.host`, `server.port`,
 `server.keyboard_interactive`, `server.host_key_fingerprint`,
 `server.provision`, `provider_options`, and `sftp_relay`. Nothing in this
 app runs a configuration-only record, and a run of a record that [runs over
-SFTP](#a-record-that-runs-over-sftp) reads only the server's address,
-account, folder and pin, so each of these is held unchanged for the file
-Alcove runs (EXCHANGE_FILE.md, "What a consumer does with a setting it cannot
+SFTP](#a-record-that-runs-over-sftp) reads only the locator subset, with its
+`options`, and the host-key pin, so each of the others is held unchanged for
+the file Alcove runs (EXCHANGE_FILE.md, "What a consumer does with a setting it cannot
 honor"). A credential among them is held only as an `@path` reference, never
 as a value:
 

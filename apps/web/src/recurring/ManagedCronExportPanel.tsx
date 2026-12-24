@@ -12,6 +12,7 @@ import { getManagedExchange } from "@psi/managed/managedExchangeStore";
 import styles from "@styles/app.module.css";
 
 import {
+  COMMAND_LINE_EXPORT_HEADING,
   RUN_IN_FLIGHT_EXPORT_NOTE,
   identityFileExportNote,
   invitationRegistrarExportLine,
@@ -75,7 +76,7 @@ export function ManagedCronExportPanel({
   return (
     <div className={styles.callout}>
       <DisclosureSection
-        label="Run this from the command line"
+        label={COMMAND_LINE_EXPORT_HEADING}
         summary={
           state.kind === "refused"
             ? "Not available for this exchange"

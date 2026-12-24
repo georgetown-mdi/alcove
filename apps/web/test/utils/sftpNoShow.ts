@@ -87,18 +87,31 @@ export function sftpNoShowError(): Promise<unknown> {
   return failedRun(new Map(), { peerTimeoutMs: 20, pollIntervalMs: 5 });
 }
 
+const NAMED_OPTIONS = {
+  peerId: "site-%K",
+  timestampInFilename: true,
+  peerTimeoutMs: 200,
+  pollIntervalMs: 5,
+};
+
+/** What a browser SFTP run fails with where the directory already holds a
+ * file under its own name as it starts. */
+export function sftpSharedNameAtEntryError(): Promise<unknown> {
+  return failedRun(
+    new Map([
+      [`${DIRECTORY}/site-0123456789abcdef-hello-2.json`, Buffer.from("{}")],
+    ]),
+    NAMED_OPTIONS,
+  );
+}
+
 /** What a browser SFTP run fails with once it has waited beside a partner that
  * writes under the same name, whose file it takes for its own. */
 export async function sftpSharedNameError(): Promise<unknown> {
   const files = new Map<string, Buffer>();
-  const options = {
-    peerId: "site-%K",
-    peerTimeoutMs: 200,
-    pollIntervalMs: 5,
-  };
   const [error] = await Promise.all([
-    failedRun(files, options),
-    failedRun(files, options),
+    failedRun(files, NAMED_OPTIONS),
+    failedRun(files, NAMED_OPTIONS),
   ]);
   return error;
 }

@@ -236,6 +236,10 @@ describe("a command-line pair on sftp", () => {
     ],
     ["kept exchange files", { server, options: RETAIN }],
     ["no lock file", { server, options: { locklessRendezvous: true } }],
+    [
+      "a name of its own",
+      { server, options: { timestampInFilename: true, peerId: "site-a" } },
+    ],
   ])("runs here with %s, and exports them back", (_name, connection) => {
     const record = runnableManagedExchangeOrRefuse(importPairOver(connection));
     expect(record.exchangeFile.connection).toEqual({
@@ -249,6 +253,24 @@ describe("a command-line pair on sftp", () => {
     );
     expect(exported).toMatchObject(
       snakeizeKeys(connection) as Record<string, unknown>,
+    );
+  });
+
+  test("takes another name edited into its downloaded alcove.yaml", () => {
+    const exported = composeManagedCronExport(
+      importPairOver({
+        server: { ...server, privateKey: "@~/.ssh/id_alcove" },
+        options: { timestampInFilename: true, peerId: "site-a" },
+      }),
+    );
+    const { record } = readManagedCommandLinePairImport(
+      exported.config.text.replace("site-a", "site-b"),
+      exported.key.text,
+      undefined,
+      { relayUrl: RELAY, side: "inviter" },
+    );
+    expect(managedSftpRunTarget(record)?.connection.options?.peerId).toBe(
+      "site-b",
     );
   });
 

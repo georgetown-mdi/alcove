@@ -39,8 +39,11 @@ import {
 import { SFTP_FILE_HANDLING_MISMATCH_TITLE } from "@psi/transport/browserSftpFileHandlingMismatch";
 
 import {
+  OWN_LEFTOVER_FILES_STEP,
   PARTNER_STOPPED_RESPONDING_TITLE,
   PARTNER_STOP_AT_MATCHING_START_TITLE,
+  SHARED_NAME_TITLE,
+  sameNameStep,
   tooLargeFailureTitle,
 } from "@psi/managed/managedFailureCopy";
 import {
@@ -126,21 +129,17 @@ const sharedLocationCheck = (
         "folder, then try again."
       : "Check that your partner has started their side, then try again.";
 
-const SHARED_NAME_TITLE = "Both sides may be using the same name";
-
-const SAME_NAME_STEP =
-  "The likely cause is that both sides set the same name: change " +
-  `"${PEER_ID_LABEL}" under "${EXCHANGE_FILES_HEADING}" so the two names ` +
-  "differ";
+const SAME_NAME_STEP = sameNameStep(
+  `"${PEER_ID_LABEL}" under "${EXCHANGE_FILES_HEADING}"`,
+);
 
 const SHARED_NAME_REMEDY = `${SAME_NAME_STEP}, then run again.`;
 
 // At entry the file may instead be this side's own leftover, which the
 // report beside the alert lists.
 const SHARED_NAME_AT_ENTRY_REMEDY =
-  `${SAME_NAME_STEP}. If instead the listed files are left over from an ` +
-  "earlier run of this side, remove them after confirming no other session " +
-  `is using this folder, or turn on "${SWEEP_CONTROL_LABEL}" under ` +
+  `${SAME_NAME_STEP}. ${OWN_LEFTOVER_FILES_STEP}, ` +
+  `or turn on "${SWEEP_CONTROL_LABEL}" under ` +
   `"${RUN_DIAGNOSTICS_HEADING}", then run again.`;
 
 // An earlier invitation's files stay in the working folder, where alcove

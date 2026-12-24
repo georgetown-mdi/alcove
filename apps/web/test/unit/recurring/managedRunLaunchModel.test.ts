@@ -71,6 +71,7 @@ import {
 import {
   SFTP_RECORD_FIELDS,
   sftpNoShowError,
+  sftpSharedNameAtEntryError,
   sftpSharedNameError,
 } from "../../utils/sftpNoShow";
 import { managedRecordFixture as record } from "../../utils/managedRecordFixture";
@@ -933,7 +934,7 @@ describe("classifyManagedRunFailure: a partner who never arrived over SFTP", () 
   });
 });
 
-describe("classifyManagedRunFailure: a run over SFTP that ignored a file under its own name", () => {
+describe("classifyManagedRunFailure: a run over SFTP that found a file under its own name", () => {
   const shown = (error: unknown) =>
     classifyAgainstOneRecord(
       error,
@@ -943,13 +944,42 @@ describe("classifyManagedRunFailure: a run over SFTP that ignored a file under i
       false,
     );
 
-  test("keeps the transport state, with core's sentence naming the file", async () => {
-    const failure = shown(await sftpSharedNameError());
-    expect(failure.kind).toBe("transport");
-    expect(failure.recovery).toBe("retry");
-    expect(failure.reportedCause).toMatch(
+  const SHARED_NAME_MESSAGE =
+    "The exchange folder holds a file with this side's name, so the run " +
+    "stopped without meeting your partner. The likely cause is that both " +
+    "sides set the same name: change peer_id in your partner's alcove.yaml " +
+    "so the two names differ, then run again. To change this side's name " +
+    'instead, download the two files under "Run this from the command ' +
+    "line\" on this exchange's page, change peer_id in the alcove.yaml, " +
+    "remove this exchange from this browser, and import both files.";
+
+  test("while it waited, says to change one name, with the file core names", async () => {
+    const { reportedCause, ...failure } = shown(await sftpSharedNameError());
+    expect(failure).toEqual({
+      kind: "shared-name",
+      title: "Both sides may be using the same name",
+      message: SHARED_NAME_MESSAGE,
+      recovery: "retry",
+    });
+    expect(reportedCause).toMatch(
       /a file with this side's name appeared in it\..*The ignored file: site-[0-9a-f]+-hello-\d+\.json$/,
     );
+  });
+
+  test("as it started, says so too, with the step for its own leftover", async () => {
+    const { reportedCause, ...failure } = shown(
+      await sftpSharedNameAtEntryError(),
+    );
+    expect(failure).toEqual({
+      kind: "shared-name",
+      title: "Both sides may be using the same name",
+      message:
+        `${SHARED_NAME_MESSAGE} If instead the listed files are left over ` +
+        "from an earlier run of this side, remove them after confirming no " +
+        "other session is using this folder, then run again.",
+      recovery: "retry",
+    });
+    expect(reportedCause).toContain("site-0123456789abcdef-hello-2.json");
   });
 
   test("does so beside a partner's file too old for the run too", async () => {
@@ -962,7 +992,7 @@ describe("classifyManagedRunFailure: a run over SFTP that ignored a file under i
         ignoredHello: { ageMs: 7_200_000, windowMs: 3_600_000 },
       }),
     );
-    expect(failure.kind).toBe("transport");
+    expect(failure.kind).toBe("shared-name");
     expect(failure.reportedCause).toContain("both files");
   });
 });
@@ -2063,6 +2093,7 @@ describe("the launch error a classified state shows", () => {
     "saved-address-refused": "withheld",
     "partner-file-too-old": "withheld",
     "earlier-attempt-file": "withheld",
+    "shared-name": "attributed",
     "partner-set-too-large": "withheld",
     "partner-refused-set": "withheld",
     "partner-refused-certificate": "withheld",

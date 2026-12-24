@@ -191,6 +191,9 @@ export function identityFileExportNote(
   );
 }
 
+/** The heading of the command-line export panel on an exchange's page. */
+export const COMMAND_LINE_EXPORT_HEADING = "Run this from the command line";
+
 /** What the export panel says of the SFTP sign-in an exported `alcove.yaml`
  * holds where it is a placeholder, or undefined where the record does not run
  * over SFTP here or its configuration names a credential of its own. */

@@ -31,6 +31,7 @@ import {
   IMPORTED_FAILURE_REMEDY,
   IMPORTED_FAILURE_TITLE,
   INPUT_FAILURE_TITLE,
+  OWN_LEFTOVER_FILES_STEP,
   PARTIAL_ROTATION_FAILURE_TITLE,
   PARTNER_CERTIFICATE_CHECK_FAILURE,
   PARTNER_KEPT_SECRET_NEXT_RUN_REACHES,
@@ -66,6 +67,7 @@ import {
   REFUSED_PARTNER_CERTIFICATE_TITLE,
   SHARD_STALLED_MESSAGE,
   SHARD_STALLED_TITLE,
+  SHARED_NAME_TITLE,
   SIGNING_IDENTITY_MISSING_TITLE,
   SINGLE_COLUMN_DELIMITER_REMEDY,
   STORAGE_FAILURE_TITLE,
@@ -89,6 +91,7 @@ import {
   recordedSigningIdentityMissingMessage,
   reinviteIfRunsKeepFailing,
   replacedPartnerCertificateStep,
+  sameNameStep,
   signingIdentityMissingMessage,
   tooLargeFailureTitle,
   tooLargeSetProblem,
@@ -137,6 +140,7 @@ import {
 import { dateTimeLabel } from "@psi/formatting";
 import { matchingKeyTurnedOffNotice } from "@psi/matchingKeyModel";
 
+import { COMMAND_LINE_EXPORT_HEADING } from "./managedCronExportModel";
 import { PARTNER_REINVITE_TITLE } from "./partnerReinviteModel";
 
 import type {
@@ -219,7 +223,8 @@ export interface ManagedRunFailure {
     | BenignRerunOutcome
     | "saved-address-refused"
     | "partner-file-too-old"
-    | "earlier-attempt-file";
+    | "earlier-attempt-file"
+    | "shared-name";
   /** The surface title. */
   title: string;
   /** The operator-facing message. */
@@ -1150,6 +1155,40 @@ const RECORDED_MISSED_FAILURE: ManagedRunFailure = {
     "Otherwise try again; if it keeps failing, re-invite your partner.",
 };
 
+/** The step that gives this side another name. This app has no control for
+ * `peer_id`, and an import of the files refuses while the exchange they came
+ * from is still saved here. */
+const CHANGE_NAME_ON_THIS_SIDE =
+  "To change this side's name instead, download the two files under " +
+  `"${COMMAND_LINE_EXPORT_HEADING}" on this exchange's page, change ` +
+  "peer_id in the alcove.yaml, remove this exchange from this browser, and " +
+  "import both files.";
+
+/** The state of an SFTP run that found a file with this side's own name in
+ * the exchange folder, as it started or while it waited, or `undefined` for
+ * any other failure. Only a record whose imported alcove.yaml sets `peer_id`
+ * reaches it. */
+function sharedNameFailure(error: unknown): ManagedRunFailure | undefined {
+  const cause = failureCauseOf(error);
+  const atEntry = cause?.kind === "shared-name-at-entry";
+  if (
+    !atEntry &&
+    !(cause?.kind === "partner-never-arrived" && cause.sharedName === true)
+  )
+    return undefined;
+  const step = sameNameStep("peer_id in your partner's alcove.yaml");
+  return {
+    kind: "shared-name",
+    title: SHARED_NAME_TITLE,
+    message:
+      "The exchange folder holds a file with this side's name, so the run " +
+      `stopped without meeting your partner. ${step}, then run again. ` +
+      CHANGE_NAME_ON_THIS_SIDE +
+      (atEntry ? ` ${OWN_LEFTOVER_FILES_STEP}, then run again.` : ""),
+    recovery: "retry",
+  };
+}
+
 /** The Tier-2 unexplained state: a handshake failed closed with no recorded benign
  * cause. This is the one failure that needs the operator's out-of-band confirmation
  * work, so the copy directs to the confirmation flow -- it names no benign cause and
@@ -1423,7 +1462,8 @@ export type ManagedRunCausePlacement = "attributed" | "withheld";
  * ({@link partnerSetTooLargeFailure}). The partner-refused-terms state shows
  * the error as the one-shot exchange's terms alert does: the copy states the
  * refusal, and the error states the terms that differ or the reason the partner
- * gave, which no copy names. The partner-protocol-refusal state shows it as the
+ * gave, which no copy names. The shared-name state shows it for the files it
+ * names. The partner-protocol-refusal state shows it as the
  * one-shot exchange's alert does too: the error names what in the partner's
  * data was refused, for the partner to act on.
  */
@@ -1446,6 +1486,7 @@ const MANAGED_RUN_CAUSE_PLACEMENT: Record<
   "saved-address-refused": "withheld",
   "partner-file-too-old": "withheld",
   "earlier-attempt-file": "withheld",
+  "shared-name": "attributed",
   "partner-set-too-large": "withheld",
   "partner-refused-set": "withheld",
   "partner-refused-certificate": "withheld",
@@ -1514,8 +1555,9 @@ export function withShownCause(
  * stalled split whose record did not take its stamp takes its own
  * ({@link SHARD_STALLED_FAILURE}). A partner who did not arrive, beside a file
  * of theirs too old for the run, takes {@link partnerFileTooOldCopy} where the
- * plain no-show copy would show, and a run refused over its own earlier file
- * {@link earlierAttemptFileCopy}.
+ * plain no-show copy would show, a run refused over its own earlier file
+ * {@link earlierAttemptFileCopy}, and one that found a file with this side's
+ * name {@link sharedNameFailure}.
  *
  * A derived tier reads the record reloaded after the run (`records.afterRun`),
  * since it rests on what THIS run stamped. The no-show rests on what stood
@@ -1691,6 +1733,8 @@ function classifyLaunchState(
       ...earlierAttemptFile,
       recovery: "retry",
     };
+  const sharedName = liveTransport ? sharedNameFailure(error) : undefined;
+  if (sharedName !== undefined) return sharedName;
   if (shownTier === "transport" && isShardStalled(error))
     return SHARD_STALLED_FAILURE;
   return managedRunTierFailure(shownTier, afterRun, local, now);

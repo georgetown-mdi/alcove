@@ -172,6 +172,14 @@ not saved.
   you write to. A run started before that file is old enough to be ignored,
   usually 1 hour, stops with an alert naming the file and that age. Try again
   once the file is that old, or delete the file on the server.
+- **A name both sides use.** An imported `alcove.yaml` keeps its
+  [`peer_id`](EXCHANGE_REFERENCE.md#fields-in-peer_id), this side's name in the
+  exchange files. If your partner's is the same, a run cannot meet them, and an
+  alert says so. Change it on your partner's side. This app does not edit it:
+  to change yours, download the exchange's command-line files, edit the
+  `alcove.yaml`, remove the exchange here, and import both files. Removing it
+  deletes its accounting of disclosures from this browser, so export that
+  first; the import makes a new sign-in key.
 
 Such an exchange does not do everything a WebRTC one does. Each of these is a
 current limit, and its page says what to do instead:

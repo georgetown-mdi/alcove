@@ -684,6 +684,27 @@ export function partnerFileTooOldCopy(
   };
 }
 
+/** The title over a run that found a file with this side's own name in the
+ * exchange folder; shared by a saved exchange's run and the console. */
+export const SHARED_NAME_TITLE = "Both sides may be using the same name";
+
+/** The step for two sides set to one name, `setting` naming where the name
+ * is changed; the caller ends the sentence. Shared as
+ * {@link SHARED_NAME_TITLE} is. */
+export function sameNameStep(setting: string): string {
+  return (
+    "The likely cause is that both sides set the same name: change " +
+    `${setting} so the two names differ`
+  );
+}
+
+/** The other cause of a file with this side's name being there as the run
+ * starts, and its step; the caller ends the sentence. Shared as
+ * {@link SHARED_NAME_TITLE} is. */
+export const OWN_LEFTOVER_FILES_STEP =
+  "If instead the listed files are left over from an earlier run of this " +
+  "side, remove them after confirming no other session is using this folder";
+
 /** The copy for a browser SFTP run refused because this side's own folder
  * still holds the first file of an earlier attempt that did not finish. The
  * web app has no setting for the age and deletes no such file, so the steps

@@ -62,10 +62,11 @@
  * a configuration on its channel holds ({@link ./managedCommandLineDocument.ts}):
  * a credential-free locator on webrtc, with its allowed relays, and on
  * filedrop, which keeps a TURN credential from being stored here, and the
- * whole connection on sftp, of which a run here reads only the server. An sftp
- * credential is held as an `@path` reference and refused as a literal value. A
- * shared secret in the file is refused on the same terms: a secret comes in
- * only from the key file, which the configuration's schema parse never sees.
+ * whole connection on sftp, of which a run here reads the server and the
+ * `options`, `peer_id` among them. An sftp credential is held as an `@path`
+ * reference and refused as a literal value. A shared secret in the file is
+ * refused on the same terms: a secret comes in only from the key file, which
+ * the configuration's schema parse never sees.
  */
 
 import { ZodError } from "zod";
