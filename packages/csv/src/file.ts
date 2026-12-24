@@ -198,13 +198,18 @@ export function guardStreamLineByteCeiling(
 function openCSVSource(
   file: LocalFile,
   byteCeiling: number,
-): { input: LocalFile; release: () => void } {
+): {
+  input: LocalFile;
+  text: ReturnType<typeof decodedCSVTextSource>;
+  release: () => void;
+} {
   const source = file as StreamSource;
   const detachGuard = guardStreamLineByteCeiling(source, byteCeiling);
   const text = decodedCSVTextSource(file);
   return {
     // PapaParse picks its stream reader by the source's shape, not its type.
     input: text === undefined ? file : (text as unknown as LocalFile),
+    text,
     release: () => {
       detachGuard();
       text?.release();
@@ -304,15 +309,14 @@ function sanitizingHeaderTransform(
 /**
  * Drive a PapaParse read of `file` under {@link SHARED_CSV_PARSE_CONFIG} and the
  * single-line byte ceiling, handing each chunk's normalized rows to
- * `consumeChunk`. The one runner behind {@link loadCSVFile},
- * {@link streamCSVRows} and {@link loadCSVFirstRows}. The ceiling is enforced by
+ * `consumeChunk`. The one runner behind {@link loadCSVFile} and
+ * {@link streamCSVRows}. The ceiling is enforced by
  * {@link guardStreamLineByteCeiling} on a Node stream and by
  * {@link assertLeadingLineWithinByteCeiling} on a browser `File`.
  *
  * Rows are read in the `chunk` callback: `complete` sees only the final chunk
  * or nothing. Of `meta`, only `fields` and `sanitizedColumnPositions` are
- * whole-file; the rest is the final chunk's. `rowLimit` ends the read once
- * that many rows are parsed; the last chunk can hold more.
+ * whole-file; the rest is the final chunk's.
  */
 async function runSharedCSVParse(
   file: LocalFile,
@@ -323,7 +327,6 @@ async function runSharedCSVParse(
     errors: Array<Papa.ParseError>,
     meta: Papa.ParseMeta,
   ) => void,
-  rowLimit?: number,
 ): Promise<CSVParseMeta> {
   await assertLeadingLineWithinByteCeiling(file, byteCeiling);
   return new Promise((resolve, reject) => {
@@ -336,7 +339,6 @@ async function runSharedCSVParse(
     Papa.parse(input, {
       ...SHARED_CSV_PARSE_CONFIG,
       delimiter: papaParseDelimiter(delimiter),
-      ...(rowLimit !== undefined ? { preview: rowLimit } : {}),
       transformHeader: sanitizingHeaderTransform(sanitizedColumnPositions),
       chunk: (results, parser) => {
         // Refuse the whole read on the first row-level fault, before the chunk
@@ -496,9 +498,63 @@ export function firstRowsOf(
 }
 
 /**
- * Read a CSV's header and its first `rowLimit` rows, stopping there rather than
- * reading the rest of the file. Parses and rejects as {@link loadCSVFile} does
- * over what it reads.
+ * The text of a CSV up to the end of its `rowCount`th row, the header counted
+ * and blank lines not, or all of it where it has fewer rows, with the delimiter
+ * it reads under. The source is read no further.
+ */
+async function readCSVHead(
+  file: LocalFile,
+  rowCount: number,
+  delimiter: string | undefined,
+  byteCeiling: number,
+): Promise<{ head: string; delimiter: string | undefined }> {
+  await assertLeadingLineWithinByteCeiling(file, byteCeiling);
+  return new Promise((resolve, reject) => {
+    const { input, text, release } = openCSVSource(file, byteCeiling);
+    if (text === undefined) {
+      reject(
+        new InternalConsistencyError("CSV source is not a stream or a File"),
+      );
+      return;
+    }
+    const chunks: Array<string> = [];
+    let rows = 0;
+    let headEnd: number | undefined;
+    let readDelimiter = delimiter;
+    // Registered before PapaParse's listener, so a row's text is held by the
+    // time the row is stepped.
+    text.on("data", (chunk) => chunks.push(chunk as string));
+
+    Papa.parse<unknown>(input, {
+      worker: false,
+      skipEmptyLines: true,
+      delimiter: papaParseDelimiter(delimiter),
+      step: (results, parser) => {
+        readDelimiter = results.meta.delimiter;
+        rows += 1;
+        if (rows < rowCount) return;
+        headEnd = results.meta.cursor;
+        parser.abort();
+      },
+      complete: () => {
+        release();
+        resolve({
+          head: chunks.join("").slice(0, headEnd),
+          delimiter: readDelimiter,
+        });
+      },
+      error: (error) => {
+        release();
+        reject(error);
+      },
+    });
+  });
+}
+
+/**
+ * Read a CSV's header and its first `rowLimit` rows, stopping the read once it
+ * holds them. They are the columns and rows {@link loadCSVFile} gives. A
+ * row-level fault after them is not reported; one within them rejects.
  */
 export async function loadCSVFirstRows(
   file: LocalFile,
@@ -506,15 +562,14 @@ export async function loadCSVFirstRows(
   delimiter?: string,
   byteCeiling: number = CSV_LINE_BYTE_CEILING,
 ): Promise<CSVFirstRows> {
-  const data: Array<CSVRow> = [];
-  const meta = await runSharedCSVParse(
-    file,
+  // The text is cut after the last row wanted and parsed on its own:
+  // PapaParse's `preview` counts blank lines, and a chunk's faults cover rows
+  // past the limit.
+  const read = await readCSVHead(file, rowLimit + 1, delimiter, byteCeiling);
+  const { data, meta } = await loadCSVFile(
+    read.head as unknown as LocalFile,
     byteCeiling,
-    delimiter,
-    (rows) => {
-      for (const row of rows.slice(0, rowLimit - data.length)) data.push(row);
-    },
-    rowLimit,
+    read.delimiter,
   );
   return firstRowsOf(meta.fields ?? [], data, rowLimit);
 }
