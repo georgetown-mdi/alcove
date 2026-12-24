@@ -34,9 +34,10 @@
 // It exits 1 when the front does not start, the control fails, a request gets
 // no response or no access-log line, any log line (including one after the last
 // request) contains a request's query string, a request or the time after the
-// last one writes an error-log line, a failure kind's access-log line does not
-// show the fields README.md, Logging, says identify it, one address holds a
-// number of connections other than the per-address limit, a refused one is
+// last one writes an error-log line, a request's access-log line names an
+// address other than the one it was sent from, a failure kind's access-log line
+// does not show the fields README.md, Logging, says identify it, one address
+// holds a number of connections other than the per-address limit, a refused one is
 // answered or writes no line, the second address is not upgraded, or
 // 127.0.0.1's upgrades never run the front out of connections.
 
@@ -72,6 +73,8 @@ const RESPONSE_DEADLINE_MS = 330_000;
 // request whose body is larger is buffered to a file under /tmp.
 const CLIENT_BODY_BUFFER_BYTES = 8192;
 // Each on the loopback, which Linux answers on all of 127.0.0.0/8.
+// Not 127.0.0.1, which is also the front's and the stand-in broker's address.
+const CASE_CLIENT = "127.0.0.4";
 const DIRECT_CLIENT = "127.0.0.2";
 const SECOND_DIRECT_CLIENT = "127.0.0.3";
 const ROUTE_HOP_CLIENT = "127.0.0.1";
@@ -293,6 +296,7 @@ const send = (bytes) =>
     const socket = connect({
       host: "127.0.0.1",
       port: FRONT_PORT,
+      localAddress: CASE_CLIENT,
       servername: BROKER_NAME,
       rejectUnauthorized: false,
     });
@@ -523,8 +527,11 @@ const contains = (line, id) => ({
     FIELDS.map((field) => [field.label, line.includes(field.marker(id))]),
   ),
   "query string": line.includes(queryMarker(id)),
-  "client IP": /\bclient: 127\.0\.0\.1\b/.test(line),
+  "client IP": line.split(/[ ,]/).includes(CASE_CLIENT),
 });
+
+/** The address field of a line the template's access-log format writes. */
+const accessAddress = (line) => line.split(" ")[1];
 
 /** The status and the `name=value` fields of a line the template's access-log format writes. */
 const accessFields = (line) => ({
@@ -915,6 +922,12 @@ const main = async () => {
       fail(`${testCase.id}: ${errors.length} error-log lines, not none`);
     }
     if (!accesses.length) fail(`${testCase.id}: no access-log line`);
+    for (const { text } of accesses) {
+      const address = accessAddress(text);
+      if (address !== CASE_CLIENT) {
+        fail(`${testCase.id}: access log names ${address}, not ${CASE_CLIENT}`);
+      }
+    }
     const observed =
       accesses.length === 1 ? observedIdentity(accesses[0].text) : undefined;
     if (testCase.identifiedBy) {

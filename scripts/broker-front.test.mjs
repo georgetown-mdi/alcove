@@ -52,6 +52,7 @@ const UPSTREAM_LOG_VARIABLES = [
 const ALLOWED_LOG_VARIABLES = [
   "time_iso8601",
   "remote_addr",
+  "proxy_protocol_addr",
   "request_method",
   "uri",
   "server_protocol",
@@ -116,6 +117,30 @@ describe("nginx.conf.tmpl logging", () => {
         expect(ALLOWED_LOG_VARIABLES, `$${variable}`).toContain(variable);
       }
     }
+  });
+
+  // On the line for a request nginx refuses while reading it, $remote_addr is
+  // the http server's Unix socket, "unix:", and not the client's address.
+  it("writes the PROXY header's address on a request's line, and the connection's on a refused connection's", () => {
+    const formats = template().filter(({ name }) => name === "log_format");
+    const addresses = formats.map((format) => [
+      format.context.join(" "),
+      format.args.slice(1).join("").split(" ")[1],
+      logFormatVariables([format])[0].filter((name) => name.includes("addr")),
+    ]);
+    expect(addresses).toEqual([
+      ["stream", "$remote_addr", ["remote_addr"]],
+      ["http", "$proxy_protocol_addr", ["proxy_protocol_addr"]],
+    ]);
+  });
+
+  it("writes the request as method, path and protocol, spaced, in quotes", () => {
+    const [format] = template().filter(
+      ({ name, args }) => name === "log_format" && args[0] === "conn",
+    );
+    expect(format.args.slice(1).join("")).toContain(
+      ' "$request_method $uri $server_protocol" $status ',
+    );
   });
 
   it.each([
