@@ -15,6 +15,7 @@ import type {
   InvitationToken,
 } from "@alcove/core/config/invitation";
 import type { KeyFile } from "@alcove/core/config/keyFile";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 
 import {
   INVITATION_REVIEW_OUTPUT_VERSION,
@@ -365,6 +366,92 @@ describe("accept --review-only over a kept configuration", () => {
     expect(run.stderr).toContain(
       "This invitation is not taken into it or its key.",
     );
+    expect(snapshot()).toEqual(before);
+    expectNothingAskedOrDialed();
+  });
+
+  test.each([
+    { stored: "no key stored", keyFile: false },
+    { stored: "a key stored", keyFile: true },
+  ])(
+    "with $stored, a kept output that mirrors the invitation's is reviewed, and one that does not is refused as accept refuses it",
+    async ({ keyFile }) => {
+      const base = sampleToken(FUTURE(), SFTP_ENDPOINT);
+      const token: InvitationToken = {
+        ...base,
+        linkageTerms: {
+          ...base.linkageTerms,
+          output: { expectsOutput: true, shareWithPartner: false },
+        },
+      };
+      const keptWith = (output: LinkageTerms["output"]) =>
+        keptFolder({
+          extra: { linkageTerms: { ...sampleTerms("Agency B"), output } },
+          keyFile,
+        });
+
+      const working = await review(
+        keptWith({ expectsOutput: false, shareWithPartner: true }),
+        token,
+      );
+      expect(keptConfigurationOf(working).secret).toBe(
+        keyFile ? "replaced" : "stored",
+      );
+
+      const conflicting = keptWith({
+        expectsOutput: true,
+        shareWithPartner: true,
+      });
+      const before = snapshot();
+      const reviewed = await review(conflicting, token);
+      const accepted = await review(conflicting, token, {
+        "consent-to-terms": true,
+      });
+
+      expect(outputOf(reviewed)).toEqual({
+        version: INVITATION_REVIEW_OUTPUT_VERSION,
+        status: "refused",
+        reason: "keptConfiguration",
+      });
+      expect(reviewed.stderr).toContain(
+        "linkage_terms.output.expects_output: existing true vs required false",
+      );
+      expect(untimed(reviewed)).toBe(untimed(accepted));
+      for (const run of [reviewed, accepted])
+        expect(run.exitCodes).toEqual([64]);
+      expect(snapshot()).toEqual(before);
+      expectNothingAskedOrDialed();
+    },
+  );
+
+  test("a kept session-derived signing mode is refused, and reviewed where accepting turns signing on", async () => {
+    const identityFile = path.join(dir, "signing-identity.json");
+    saveSigningIdentity(
+      identityFile,
+      await generateSigningIdentity("Agency B"),
+    );
+    const folder = keptFolder({
+      extra: { signing: { mode: "session-derived", identityFile } },
+      keyFile: false,
+    });
+    const before = snapshot();
+    const token = sampleToken(FUTURE(), SFTP_ENDPOINT);
+
+    const refused = await review(folder, token);
+    expect(refused.exitCodes).toEqual([64]);
+    expect(outputOf(refused)).toMatchObject({
+      status: "refused",
+      reason: "keptConfiguration",
+    });
+    expect(refused.stderr).toContain('"session-derived" is not built');
+
+    const signing = await review(folder, {
+      ...token,
+      inviterSigningFingerprint: INVITER_FINGERPRINT,
+    });
+    expect(keptConfigurationOf(signing).setsCertificateSigning).toEqual({
+      identityFile: path.basename(identityFile),
+    });
     expect(snapshot()).toEqual(before);
     expectNothingAskedOrDialed();
   });

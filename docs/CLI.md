@@ -472,6 +472,11 @@ Without `--consent-to-terms`, `accept` asks only where standard input is a termi
 
 If `--config-file` is not used and a configuration file already exists at the default path, its linkage terms are compared against the invitation's, and any disagreement fails acceptance, showing which values differ: resolve it and retry with the same invitation, or pass another configuration path. The comparison is byte-exact, on the predicate the exchange applies, so text differing only in its Unicode normalization form differs; for the payload it is stricter than the exchange, and column order alone conflicts. A difference only in a payload column description is not a conflict. Acceptance also fails where the configuration sets `linkage_terms.deduplicate: true` and the invitation gives you no result, since those terms cannot group your records.
 
+Two settings of the configuration also fail acceptance (exit 64), because every later `alcove exchange` from the file would be refused. Every form checks them, `--no-run` and `--review-only` included, and writes nothing:
+
+- **[`linkage_terms.output`](EXCHANGE_REFERENCE.md#linkage_termsoutput)**, where it does not match the invitation's: `expects_output` must be `true` exactly where your partner shares the result, and `share_with_partner` exactly where your partner expects it. The message names each setting to change, with the file's value and the one required. Change it in the file and accept again, or pass another configuration path.
+- **[`signing.mode: session-derived`](EXCHANGE_REFERENCE.md#signingmode)**, unless this acceptance [turns signing on](#signing-at-acceptance). Set it to `certificate` or `none`.
+
 A reused configuration keeps its connection block and linkage terms, its `linkage_terms.identity` included. An acceptance never changes those terms; a partnership changes them with [`alcove terms update` and `alcove terms apply`](#changing-the-terms-of-an-established-partnership). Three records are refreshed:
 
 - **Your partner's signing fingerprint**, where the invitation states one ([Your partner's signing fingerprint](#your-partners-signing-fingerprint)), replaces `signing.partner_fingerprint`; the rest of the `signing` block is unchanged. An online acceptance writes it once you confirm and before it connects, so a run that stops early still leaves the pin in place; if the configuration cannot be written, the acceptance stops there (exit 64) with nothing sent. An invitation stating none leaves the pin as it is. Where the configuration pins a different fingerprint, the last lines before the question name both, the one on file and the one in the invitation, so you can decline a change you did not expect; under `--consent-to-terms` they are logged with the terms.
@@ -491,7 +496,7 @@ The confirmation is your consent to the take. The last lines before the question
 - **A different server, folder, or relay.** Where the invitation names an SFTP server, folder, or SFTP relay, or a WebRTC coordination server, other than the configuration's, the confirmation names each, and the configuration keeps its own. If your partner moved, change the configuration yourself. A shared-folder invitation's folders are not compared, since the configuration names your own paths.
 - **What it refuses** (exit 64), writing nothing:
   - an invitation holding the secret the key holds, or one the key held before and has since replaced, as far back as the key's [rotation history](spec/EXCHANGE_FILE.md#the-previous-secret-and-the-rotation-history) goes: an invitation already taken, or one sent again;
-  - an invitation whose terms differ from the configuration's, or that a run from the configuration would meet as a change of terms; the message names each difference;
+  - an invitation whose terms differ from the configuration's, or that a run from the configuration would meet as a change of terms; the message names each difference, and for `linkage_terms.output` alone also how to change the file instead;
   - an invitation naming a connection on another channel than the configuration's;
   - a key file that cannot be read.
 
@@ -681,7 +686,7 @@ This works like [offline acceptance](#offline-acceptance), but it connects and r
   - [`include_own_columns`](EXCHANGE_REFERENCE.md#include_own_columns), [`include_matching_key`](EXCHANGE_REFERENCE.md#include_matching_key), and [`retention_disposition`](EXCHANGE_REFERENCE.md#retention_disposition). `--include-matching-key` and `--no-include-matching-key` override the file for this run.
   - [`linkage_terms.deduplicate`](EXCHANGE_REFERENCE.md#linkage_termsdeduplicate). `--deduplicate` does not override it.
   - [`authentication.token_max_age_days`](EXCHANGE_REFERENCE.md#authenticationtoken_max_age_days), which sets when the key this run saves expires.
-  - [`signing.mode: session-derived`](EXCHANGE_REFERENCE.md#signingmode), which is refused (exit 64) before anything is written, unless this acceptance turns signing on.
+  - [`signing.mode: session-derived`](EXCHANGE_REFERENCE.md#signingmode), which is refused as in [Existing files](#existing-files).
 
 **Whose folders the run uses.** Your URL names the folder. When the invitation's endpoint names a split inbound/outbound directory pair and you pass no `--outbound-path`, the pair replaces the path in your URL only where your URL names the place the pair is in. The pair then gives the mirrored roles -- where the inviter writes, you read -- and the terms display names both directories. The host, port, and credentials still come from your own URL and flags, never from the endpoint.
 

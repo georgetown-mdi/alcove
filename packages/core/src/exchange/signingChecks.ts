@@ -77,7 +77,6 @@ export const WHERE_A_PARTNER_FINDS_ITS_FINGERPRINT =
  * record with no signal that the receipt it asked for was never produced.
  * An {@link OperatorConfigError}: `signing` is always this party's own
  * config, never adopted from the partner.
- * @internal
  */
 export function assertSigningModeImplemented(
   mode: SigningMode | undefined,

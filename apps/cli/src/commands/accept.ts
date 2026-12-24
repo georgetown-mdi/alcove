@@ -11,6 +11,7 @@ import {
 } from "@alcove/connection-settings/connection";
 import { CONNECTION_BLOCK_NOTICE } from "@alcove/core/config/connectionGuidance";
 import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import { assertSigningModeImplemented } from "@alcove/core/exchange/signingChecks";
 import { MAX_NAME_LENGTH } from "@alcove/linkage-terms/linkageTermsSchema";
 import {
   assertCountOnlyTransmitsNoColumn,
@@ -112,6 +113,7 @@ import {
   keptSettingDifferences,
   NEW_EXCHANGE_STEPS,
   openKeptKey,
+  outputDifferencesTheRunRefuses,
   refuseInvitationNotTakenInPlace,
   refuseTermsTheRunWouldNotTake,
   refuseUsedSecret,
@@ -579,6 +581,7 @@ async function reviewKeptConfiguration(params: {
       token,
       identity,
       myTerms: accepted.linkageTerms,
+      turnsSigningOn: signing !== undefined,
       ...(keptTake !== undefined && { takenInvitation: token }),
       log,
     });
@@ -1925,6 +1928,7 @@ async function validateOnlineAccept(
     token,
     identity: myIdentity,
     myTerms,
+    turnsSigningOn: signing !== undefined,
     target: connection,
     ...(keptTake !== undefined && { takenInvitation: token }),
     log,
@@ -2182,6 +2186,7 @@ async function validateOfflineAccept(
     token,
     identity: myIdentity,
     myTerms,
+    turnsSigningOn: signing !== undefined,
     ...(keptTake !== undefined && { takenInvitation: token }),
     log,
   });
@@ -2716,13 +2721,34 @@ function withKeptDeduplicate(
 const KEPT_TERMS_DIFFER_REMEDY = `This invitation is not taken into it or its key. ${NEW_EXCHANGE_STEPS}`;
 
 /**
+ * What a kept configuration refused on its `linkage_terms.output` alone tells
+ * the operator. A take names the new-exchange steps first, as for any other
+ * terms difference.
+ */
+function keptOutputRemedy(takesInvitation: boolean, retryWith: string): string {
+  const why =
+    "They do not agree on who gets the result, so every exchange from this " +
+    "file would be refused.";
+  const edit =
+    `change each setting below in the file to the value required, then ` +
+    `retry with ${retryWith}.`;
+  return takesInvitation
+    ? `${why} ${KEPT_TERMS_DIFFER_REMEDY} To take it into this file ` +
+        `instead, ${edit}`
+    : `${why} To fix it, ${edit} To leave the file as it is, pass ` +
+        "--config-file to write elsewhere.";
+}
+
+/**
  * Reconcile a pre-existing configuration file against an acceptance, which
  * keeps it where it agrees with the invitation (and, online, the URL). Does
  * nothing where none is there.
  *
  * @throws {UsageError} before the prompt and any network activity, when the
- *   configuration disagrees, showing what to resolve, or when its own
- *   `linkage_terms.deduplicate` is one the invitation's terms cannot hold.
+ *   configuration disagrees, showing what to resolve; when its own
+ *   `linkage_terms.deduplicate` is one the invitation's terms cannot hold; or
+ *   when every run from it would be refused, over its `linkage_terms.output`
+ *   or its `signing.mode`.
  */
 function reconcileAcceptConfig(params: {
   configPath: string;
@@ -2737,6 +2763,8 @@ function reconcileAcceptConfig(params: {
   /** This party's label, which `myTerms` states. */
   identity: string;
   myTerms: LinkageTerms;
+  /** The acceptance writes `signing.mode: certificate` over the one kept. */
+  turnsSigningOn: boolean;
   target?: RunnableConnectionConfig;
   /**
    * The invitation, where this acceptance takes it into the kept
@@ -2765,25 +2793,41 @@ function reconcileAcceptConfig(params: {
       ? diffConnectionAgainstTarget(existing.connection, target, configPath)
       : { conflicts: [], warnings: [] };
 
-  const all: ReconcileDiff[] = [...conflicts, ...conn.conflicts];
-  if (all.length > 0)
+  const outputDifferences = outputDifferencesTheRunRefuses(
+    existing.linkageTerms,
+    params.token.linkageTerms,
+    myTerms.output,
+  );
+  if (conflicts.length + conn.conflicts.length > 0)
     throw reconcileConflictError({
       configPath,
       against,
       retryWith,
-      diffs: all,
+      diffs: [...conflicts, ...outputDifferences, ...conn.conflicts],
       ...(takenInvitation !== undefined && conn.conflicts.length === 0
         ? { remedy: KEPT_TERMS_DIFFER_REMEDY }
         : {}),
     });
-  if (takenInvitation !== undefined)
-    refuseTermsTheRunWouldNotTake(takenInvitation, existing, configPath);
-  // After the comparisons above, which name the difference where there is one.
+  // After the comparisons above, which name the difference where there is one,
+  // and before the output's: a file with deduplicate on cannot take the
+  // expects_output: false that refusal may ask for.
   checkDecodedInvitation(params.token, {
     identity: params.identity,
     ownDeduplicate: existing.linkageTerms.deduplicate,
     checksEndpointBroker: false,
   });
+  if (outputDifferences.length > 0)
+    throw reconcileConflictError({
+      configPath,
+      against: reconciliationSources(false).against,
+      retryWith,
+      diffs: outputDifferences,
+      remedy: keptOutputRemedy(takenInvitation !== undefined, retryWith),
+    });
+  if (takenInvitation !== undefined)
+    refuseTermsTheRunWouldNotTake(takenInvitation, existing, configPath);
+  if (!params.turnsSigningOn)
+    assertSigningModeImplemented(existing.signing?.mode);
 
   // A connection field that is "how you reach the same drop" (protocol, port,
   // credentials) may differ without aborting: it applies to this exchange only,

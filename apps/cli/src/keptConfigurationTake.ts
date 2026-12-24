@@ -38,9 +38,11 @@ import type {
   ConnectionEndpoint,
   InvitationToken,
 } from "@alcove/core/config/invitation";
+import { compatibilityMessage } from "@alcove/linkage-terms/compatibilityMessage";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import { writeFileInPlace } from "@alcove/party-files/fileUtils";
 
+import type { ReconcileDiff } from "./config/reconcileDiffs";
 import { fileKeyStore, type KeyStore } from "./keyStore";
 import { loadKeyFile, type KeyFile } from "./keyFile";
 import { connectionFromEndpoint } from "./invitationEndpoint";
@@ -174,6 +176,39 @@ export function termsDifferencesTheRunRefuses(
       comparison.receivedMessage,
     ].filter((message): message is string => message !== undefined),
   ];
+}
+
+/**
+ * Each `linkage_terms.output` setting of `ownTerms` to change where a run
+ * under them refuses `partnerTerms` over the output, as core's comparison
+ * finds it: its value and the one `requiredOutput`, the output this party's
+ * terms derived from the partner's state, has. Empty where the run would take
+ * the two.
+ */
+export function outputDifferencesTheRunRefuses(
+  ownTerms: LinkageTerms,
+  partnerTerms: LinkageTerms,
+  requiredOutput: LinkageTerms["output"],
+): ReconcileDiff[] {
+  const refused = compareTerms(
+    ownTerms,
+    partnerTerms,
+  ).otherTermDifferences.some(({ kind }) => kind === "output");
+  if (!refused) return [];
+  const shown = (value: boolean) =>
+    value ? compatibilityMessage`true` : compatibilityMessage`false`;
+  return (
+    [
+      ["linkage_terms.output.expects_output", "expectsOutput"],
+      ["linkage_terms.output.share_with_partner", "shareWithPartner"],
+    ] as const
+  )
+    .filter(([, key]) => ownTerms.output[key] !== requiredOutput[key])
+    .map(([field, key]) => ({
+      field,
+      existing: shown(ownTerms.output[key]),
+      incoming: shown(requiredOutput[key]),
+    }));
 }
 
 /**
