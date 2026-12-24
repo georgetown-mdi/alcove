@@ -1,8 +1,9 @@
 import { reasonTermsCannotStateIdentity } from "@alcove/linkage-terms/linkageTermsSchema";
 import { OperatorConfigError } from "@alcove/errors/errors";
-import { redactAndDisplayPartyIdentity } from "@alcove/core/records/partyIdentityDisplay";
 import { certificateAuthorizesIdentity } from "@alcove/core/records/signingIdentity";
 import type { CertificateBody } from "@alcove/core/records/signingIdentity";
+
+import { CONFIG_SET_WORDS, type EditWords } from "./editWords.ts";
 
 // Compares the identity a signing certificate is bound to against
 // `linkage_terms.identity`, with the partner's own predicate: `alcove exchange`
@@ -42,18 +43,19 @@ function divergesFromAgreedTerms(
 }
 
 /**
- * `alcove identity fingerprint`'s disposition: warn when
- * {@link divergesFromAgreedTerms}, naming both values and the remedy. A label
- * the terms cannot state is not named. Both values are escaped here, since
- * neither becomes an `Error`.
+ * `alcove identity fingerprint`'s disposition, and an edit's of the
+ * configuration: warn when {@link divergesFromAgreedTerms}, naming both values
+ * and the remedy. A label the terms cannot state is not named. Both values are
+ * shown as `words` shows a name, since neither becomes an `Error`.
  */
 export function warnOnIdentityDivergence(
   certificate: CertificateBody,
   termsIdentity: string | undefined,
   log: { warn: (message: string) => void },
+  { shownName }: Pick<EditWords, "shownName"> = CONFIG_SET_WORDS,
 ): void {
   if (!divergesFromAgreedTerms(certificate, termsIdentity)) return;
-  const termsLabel = redactAndDisplayPartyIdentity(termsIdentity);
+  const termsLabel = shownName(termsIdentity);
   const unstatable = reasonTermsCannotStateIdentity(certificate.identity);
   if (unstatable !== undefined) {
     log.warn(
@@ -66,7 +68,7 @@ export function warnOnIdentityDivergence(
     return;
   }
   log.warn(
-    `the signing identity is bound to "${redactAndDisplayPartyIdentity(
+    `the signing identity is bound to "${shownName(
       certificate.identity,
     )}", which differs from linkage_terms.identity "${termsLabel}" in the ` +
       `config. ${DIVERGENCE_CONSEQUENCE} ${RECONCILE_GUIDANCE}`,

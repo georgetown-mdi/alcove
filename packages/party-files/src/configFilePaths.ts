@@ -30,6 +30,8 @@ import type {
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { KeyStoreConfig } from "@alcove/core/config/keyStore";
 
+import { CONFIG_SET_WORDS, type EditWords } from "./editWords.ts";
+
 // The local paths an exchange configuration file names: each `@path`
 // reference, `signing.identity_file`, and the Vault service account token. A
 // relative one resolves against the folder holding the file
@@ -677,11 +679,14 @@ export interface NonPortableSavedPath {
 export interface SavedPathWarningOptions {
   /** Defaults to the `config` logger. */
   log?: { warn: (message: string) => void };
+  /** Defaults to `alcove config set`'s. */
+  words?: EditWords;
 }
 
 function nonPortableSavedPathWarning(
   configFile: string,
   { setting, saved, problem }: NonPortableSavedPath,
+  { shownPath }: EditWords,
 ): string {
   const savedAs = `${setting} in ${shownPath(configFile)} is saved as ${shownPath(saved)}`;
   switch (problem) {
@@ -712,8 +717,9 @@ export function warnOfNonPortableSavedPaths(
   options: SavedPathWarningOptions = {},
 ): void {
   const log = options.log ?? getLogger("config");
+  const words = options.words ?? CONFIG_SET_WORDS;
   for (const entry of saved)
-    log.warn(nonPortableSavedPathWarning(configFile, entry));
+    log.warn(nonPortableSavedPathWarning(configFile, entry, words));
 }
 
 /**

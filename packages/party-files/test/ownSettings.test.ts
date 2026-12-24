@@ -50,6 +50,8 @@ const WORDS: EditWords = {
   unloadedIdentity: () => new UsageError("no identity file"),
   unloadedReason: () => "did not load",
   partnerTrusts: "trust it",
+  shownPath: (filePath) => filePath,
+  shownName: (name) => name,
 };
 
 let dir: string;

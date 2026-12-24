@@ -20,12 +20,14 @@ import {
 } from "@alcove/party-files/ownSettings";
 import {
   joinErrorCauseChain,
+  redactAndFitUnescaped,
   redactPrivateKeyMaterial,
 } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import {
   keepOperatorSuppliedText,
   messageWithOperatorText,
 } from "@alcove/untrusted-text/operatorSuppliedText";
+import { DEFAULT_MAX_DISPLAY_LENGTH } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { UsageError } from "@alcove/errors/errors";
 import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
 
@@ -177,8 +179,14 @@ function unloadedIdentityWords(read: UnloadedIdentity): {
   }
 }
 
-/** How a refusal or warning of a console edit names the editor and the
- * operator's next step on its screens. */
+/** `text` redacted, cut where its escape on the screen would run past the
+ * length one fragment is shown at, and not escaped. */
+function unescapedFragment(text: string): string {
+  return redactAndFitUnescaped(text, DEFAULT_MAX_DISPLAY_LENGTH);
+}
+
+/** How a refusal or warning of a console edit names the editor, the
+ * operator's next step on its screens, and the paths and names it holds. */
 const CONSOLE_EDIT_WORDS: EditWords = {
   editor: "Alcove",
   again: "try again",
@@ -191,12 +199,15 @@ const CONSOLE_EDIT_WORDS: EditWords = {
   unloadedReason: (read) => unloadedIdentityWords(read).reason,
   partnerTrusts:
     "trust it on their side, or accept a new invitation you create",
+  shownPath: unescapedFragment,
+  shownName: unescapedFragment,
 };
 
 /**
- * How an edit ended: `set` with what it warns of, or `refused` with why, the
- * file unchanged. Each text is raw apart from redacted key material: the
- * screen showing it escapes it.
+ * How an edit ended: `set` with what it warns of, or `refused` with why. A
+ * refused edit leaves the file unchanged, except where flushing its folder
+ * failed after the new file was in place. Each text is raw apart from redacted
+ * key material: the screen showing it escapes it.
  */
 export type OwnSettingsEditResult =
   | { kind: "set"; warnings: Array<string> }

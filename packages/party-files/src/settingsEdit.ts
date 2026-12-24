@@ -37,7 +37,7 @@ import {
   resolvedValueAt,
   writeConfigInPlace,
 } from "./configInPlaceEdit.ts";
-import { CONFIG_SET_WORDS, type EditWords } from "./editWords.ts";
+import { CONFIG_SET_WORDS } from "./editWords.ts";
 
 /** A value one setting takes in `alcove.yaml`: a scalar, or a list of strings. */
 export type SettingValue = string | number | boolean | readonly string[];
@@ -258,7 +258,7 @@ export function persistOwnSettings(
   configPath: string,
   editsFor: (loaded: ExchangeSpec) => readonly SettingEdit[],
   blocks: TermsBlocks = {},
-  options: SavedPathWarningOptions & { words?: EditWords } = {},
+  options: SavedPathWarningOptions = {},
 ): OwnSettingsWrite {
   const words = options.words ?? CONFIG_SET_WORDS;
   const anchorRefusal = `${words.editor} does not change it. Edit that line by hand.`;

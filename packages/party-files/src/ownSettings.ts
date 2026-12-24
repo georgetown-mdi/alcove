@@ -270,5 +270,6 @@ export async function warnOfIdentityChange(
       givenIdentity.read.certificate,
       spec.linkageTerms.identity,
       log,
+      words,
     );
 }

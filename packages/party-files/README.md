@@ -7,6 +7,7 @@ The files one party keeps on its own machine, as the CLI and the console server 
 - the owner-only and atomic writes both use (`fileUtils`)
 
 A refusal or warning whose wording depends on the program making the edit takes it from `EditWords` (`editWords`), whose default is `alcove config set`'s.
+`EditWords` also says how a warning shows a path or a name: escaped for the CLI's log, and unescaped for the console, whose screen escapes the whole warning.
 
 The package ships TypeScript source with no build step of its own, imported one module at a time (`@alcove/party-files/ownSettings`). It reads and writes files, so only Node code imports it.
 

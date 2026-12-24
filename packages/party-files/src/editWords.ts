@@ -4,10 +4,17 @@ import {
   keepOperatorSuppliedText,
   messageWithOperatorText,
 } from "@alcove/untrusted-text/operatorSuppliedText";
-import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import {
+  redactAndSanitizeForDisplay,
+  sanitizeErrorForDisplay,
+} from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import type { MessageWithOperatorText } from "@alcove/untrusted-text/operatorSuppliedText";
 
-import { configFileArgument, shownCommandArgument } from "./commandLine.ts";
+import {
+  configFileArgument,
+  shownCommandArgument,
+  shownPath,
+} from "./commandLine.ts";
 
 /** Why no identity loaded from a signing identity file: there is none, or the
  * load refused it with `error`. */
@@ -36,6 +43,11 @@ export interface EditWords {
   /** What a partner who pinned a replaced identity does once they have
    * checked the new fingerprint. */
   partnerTrusts: string;
+  /** A path as a warning holds it: escaped only where nothing escapes the
+   * warning again. */
+  shownPath: (filePath: string) => string;
+  /** A party's name as a warning holds it, escaped as {@link shownPath} is. */
+  shownName: (name: string) => string;
 }
 
 /** The words of `alcove config set`. */
@@ -61,4 +73,6 @@ export const CONFIG_SET_WORDS: EditWords = {
   partnerTrusts:
     "trust it on their side with alcove config set --partner-fingerprint, " +
     "or accept a new invitation you create with alcove invite",
+  shownPath,
+  shownName: (name) => redactAndSanitizeForDisplay(name),
 };

@@ -4,7 +4,7 @@ import type {
   OwnCertificateFingerprints,
 } from "@alcove/core/records/signingIdentity";
 
-import { configFileArgument, shownPath } from "./commandLine.ts";
+import { configFileArgument } from "./commandLine.ts";
 import { pathsNameOneFile, resolveConfigFilePath } from "./configFilePaths.ts";
 import {
   CONFIG_SET_WORDS,
@@ -144,6 +144,7 @@ export async function identityFileChangeNotice(params: {
   words?: EditWords;
 }): Promise<string | undefined> {
   const { configPath, before, after, words = CONFIG_SET_WORDS } = params;
+  const { shownPath } = words;
   const beforeRead = await settle(() =>
     loadOwnCertificateFingerprints(
       resolveNamedFile(
