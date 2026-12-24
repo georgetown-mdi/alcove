@@ -15,7 +15,7 @@ FROM docker.io/library/python:3.12.16 AS python
 # move by hand, re-verified as .devcontainer/README.md describes.
 FROM docker.io/amazon/aws-cli:2.36.38 AS aws-cli
 # opentofu: the tofu_version input of tofu_root.yaml's setup-opentofu step.
-FROM ghcr.io/opentofu/opentofu:1.13.11 AS opentofu
+FROM ghcr.io/opentofu/opentofu:1.13.13 AS opentofu
 # buildx: BUILDX_VERSION of the "Install buildx" steps in the release.yaml jobs
 # that run `docker buildx imagetools`, and in static_checks.yaml. The steps take
 # the tag with a leading v, and their BUILDX_SHA256 moves by hand with it.
