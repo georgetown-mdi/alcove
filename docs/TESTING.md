@@ -1371,10 +1371,12 @@ file's score reads.
 
 ### The CLI's accept command
 
-`apps/cli/stryker.config.mjs` mutates `apps/cli/src/commands/accept.ts` against
-the CLI unit tier, through `apps/cli/vitest.stryker.config.mts`. As in the core
-leg, only the test files whose imports reach the mutated file run, 32 of the
-tier's 246 on 2026-12-23. That tier runs
+`apps/cli/stryker.config.mjs` mutates `apps/cli/src/commands/accept.ts` and
+`acceptSigning.ts`, which holds its signing code, against the CLI unit tier,
+through `apps/cli/vitest.stryker.config.mts`. As in the core
+leg, only the test files whose imports reach a mutated file run, 32 of the
+tier's 246 on 2026-12-23, measured before the signing code moved to
+`acceptSigning.ts`. That tier runs
 without the integration suites' SFTP server or broker, so accept behavior only
 they exercise counts as surviving. Stryker's vitest runner forces the threads
 pool, where `process.chdir` and `process.umask` throw and a worker's
@@ -1389,12 +1391,14 @@ npm run test:mutation:cli
 ```
 
 It keeps its sandbox and reports under `cli/` in the same work directory, so
-the two legs' reports do not overwrite each other. On the nightly's runner, at
-4 test runners, its 2379 mutants took 89 minutes on 2026-12-23, one of them the
-initial run. The file scored 76.12% against its floor of 75%, with no mutant
-timed out: most survivors are help and message text, and the rest include
-a removed call to the count-only column check on the online path, which
-`prepareForOnlineExchange` repeats with the same refusal.
+the two legs' reports do not overwrite each other. The figures that follow were
+measured before the signing code moved to `acceptSigning.ts`. On the nightly's
+runner, at 4 test runners, the 2379 mutants of `accept.ts` took 89 minutes on
+2026-12-23, one of them the initial run. The file scored 76.12% against its
+floor of 75%, with no mutant timed out: most survivors are help and message
+text, and the rest include a removed call to the count-only column check on the
+online path, which `prepareForOnlineExchange` repeats with the same refusal.
+No run has measured `acceptSigning.ts` yet, so its floor is 0 until one does.
 
 ### The floors
 

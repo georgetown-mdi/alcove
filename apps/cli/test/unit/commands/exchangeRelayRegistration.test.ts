@@ -72,7 +72,10 @@ vi.mock("@alcove/core/exchange", async (importActual) => {
   };
 });
 
-vi.mock("../../../src/protocol", () => ({ runProtocol: vi.fn() }));
+vi.mock("../../../src/protocol", async (importActual) => ({
+  ...(await importActual<typeof import("../../../src/protocol")>()),
+  runProtocol: vi.fn(),
+}));
 
 vi.mock("../../../src/hostKeyTrust", () => ({
   establishHostKeyTrust: vi.fn(),

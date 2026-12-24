@@ -178,7 +178,10 @@ vi.mock("@alcove/core/exchange", async (importActual) => {
 // success, reject = failed exchange) deterministically, without opening a real
 // connection. protocol.test.ts covers the real runProtocol. The local checks
 // the handler runs ahead of it (preflightRun) stay real, spy-wrapped.
-vi.mock("../../../src/protocol", () => ({ runProtocol: vi.fn() }));
+vi.mock("../../../src/protocol", async (importActual) => ({
+  ...(await importActual<typeof import("../../../src/protocol")>()),
+  runProtocol: vi.fn(),
+}));
 vi.mock("../../../src/run/prepare", async (importActual) => {
   const actual =
     await importActual<typeof import("../../../src/run/prepare")>();

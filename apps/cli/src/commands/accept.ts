@@ -11,10 +11,7 @@ import {
 } from "@alcove/connection-settings/connection";
 import { CONNECTION_BLOCK_NOTICE } from "@alcove/core/config/connectionGuidance";
 import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
-import {
-  MAX_NAME_LENGTH,
-  reasonTermsCannotStateIdentity,
-} from "@alcove/linkage-terms/linkageTermsSchema";
+import { MAX_NAME_LENGTH } from "@alcove/linkage-terms/linkageTermsSchema";
 import {
   assertCountOnlyTransmitsNoColumn,
   disclosedColumnNames,
@@ -22,11 +19,6 @@ import {
 } from "@alcove/linkage-terms/metadata";
 import { InternalConsistencyError, UsageError } from "@alcove/errors/errors";
 import { failureCauseOf } from "@alcove/core/failureCause";
-import {
-  certificateAuthorizesIdentity,
-  computeCertificateFingerprint,
-  signingKeyHandleFromIdentity,
-} from "@alcove/core/records/signingIdentity";
 import { matchedFieldColumns } from "@alcove/core/standardization";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import {
@@ -55,10 +47,7 @@ import type { KeyStoreConfig } from "@alcove/core/config/keyStore";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { SemanticType } from "@alcove/linkage-terms/semanticType";
-import type { SigningConfig } from "@alcove/core/config/signing";
 import type { ExchangeDataSpec, PreparedExchange } from "@alcove/core/exchange";
-import type { SigningIdentity } from "@alcove/core/records/signingIdentity";
-import type { MessageWithOperatorText } from "@alcove/untrusted-text/operatorSuppliedText";
 
 import {
   acceptedSigningBlock,
@@ -88,16 +77,7 @@ import {
   diffKeptLinkageTerms,
   type AcceptedInvitationTerms,
 } from "../acceptedTermsRecords";
-import { loadExistingCertificateModeIdentity } from "../certificateModeIdentity";
-import {
-  locateOwnSigningIdentity,
-  namedIdentityFile,
-  resolveNamedFile,
-  signingIdentitySourceWords,
-  warnOfSigningIdentityLocation,
-} from "../signingIdentityLocation";
-import type { SigningIdentityLocation } from "../signingIdentityLocation";
-import { detectFileConflicts, expandTilde } from "../fileUtils";
+import { detectFileConflicts } from "../fileUtils";
 import { KeyStoreWriteConflictError, type KeyStore } from "../keyStore";
 import {
   addKeyStoreOptions,
@@ -134,12 +114,7 @@ import {
   type KeptKey,
   type RetainModeSetting,
 } from "../keptConfigurationTake";
-import {
-  assertPathsSavable,
-  pathsNameOneFile,
-  pathToWriteInConfigFile,
-  resolveConfigFilePath,
-} from "../config/configFilePaths";
+import { assertPathsSavable } from "../config/configFilePaths";
 import { persistOwnSettings } from "../config/settingsEdit";
 import {
   assertMatchingKeyAvailable,
@@ -156,12 +131,15 @@ import {
   type KeptRun,
 } from "./acceptKeptRun";
 import {
-  defaultKeyFileFor,
-  invitedKeyContents,
-  saveKeyFile,
-  type KeyFile,
-} from "../keyFile";
-import type { SigningPersist } from "../protocol";
+  acceptSigningIdentity,
+  foundAcceptSigningIdentity,
+  keptConfigurationSigning,
+  partnerSigningUnknownLine,
+  partnerSignsNote,
+  type AcceptSigning,
+  type KeptConfigurationSigning,
+} from "./acceptSigning";
+import { invitedKeyContents, saveKeyFile, type KeyFile } from "../keyFile";
 import { signingIdentityEdits } from "./configSet";
 import { decodeAndValidateInvitation } from "../invitationDecode";
 import { reviewInvitationOnly } from "../invitationReview";
@@ -176,12 +154,8 @@ import {
   readConnectionCredentials,
   type ResolvedConnectionCredentials,
 } from "../util/atSignRefs";
-import {
-  configFileArgument,
-  shownCommandArgument,
-  shownPath,
-} from "../util/commandLine";
-import { runOrExit, withCommandsToCopy } from "../util/exit";
+import { shownPath } from "../util/commandLine";
+import { runOrExit } from "../util/exit";
 import { openEventStream } from "../eventStream";
 import {
   assertNoUnknownOptions,
@@ -543,12 +517,14 @@ export function reviewOnlyInvitation(
 }
 
 /**
- * The `--review-only` checks over a configuration at `options.configFile`:
+ * The `--review-only` checks over a configuration at `options.configFile`,
  * those {@link validateAccept} runs over a kept configuration and the key
- * stored for it before its prompt, in its order, and then what accepting
+ * stored for it before its prompt ({@link openKeptAcceptance}, {@link
+ * checkAcceptance}, {@link reconcileAcceptConfig}), and then what accepting
  * `token` would write ({@link keptConfigurationReviewOf}). Undefined where no
- * configuration is there. It writes nothing; a refusal of the configuration
- * or its key is told to `refused` as `keptConfiguration`.
+ * configuration is there. It writes nothing. A refusal is told to `refused`
+ * once: under the reason {@link checkDecodedInvitation} gives its own, else as
+ * `keptConfiguration`.
  */
 async function reviewKeptConfiguration(params: {
   token: InvitationToken;
@@ -557,72 +533,54 @@ async function reviewKeptConfiguration(params: {
   refused: (reason: InvitationRefusalReason) => void;
 }): Promise<ReviewedKeptConfiguration | undefined> {
   const { token, options, log, refused } = params;
-  const { configFile: configPath, keyFile: keyPath } = options;
-  const keptRefusal = async <T>(step: () => T | Promise<T>): Promise<T> => {
-    try {
-      return await step();
-    } catch (error) {
-      if (error instanceof UsageError) refused("keptConfiguration");
-      throw error;
-    }
+  let told = false;
+  const refuseOnce = (reason: InvitationRefusalReason): void => {
+    if (told) return;
+    told = true;
+    refused(reason);
   };
-  const kept = await keptRefusal(() =>
-    readExistingAcceptConfig(configPath, reconciliationSources(false)),
-  );
-  if (kept === undefined) return undefined;
-  const keptStore = await keptRefusal(() => {
-    assertNoProvisionConflicts({ configPath, keyPath }, []);
-    return openKeptKey(kept, configPath, keyPath);
-  });
-  const keptKey: KeptKey | undefined =
-    keptStore.current !== undefined
-      ? { store: keptStore.store, current: keptStore.current }
-      : undefined;
-  if (keptKey !== undefined)
-    await keptRefusal(async () => {
-      await refuseUsedSecret(keptKey, token.sharedSecret, configPath);
-      refuseInvitationNotTakenInPlace(token, kept, configPath, keptKey.store);
+  try {
+    const kept = await openKeptAcceptance({
+      token,
+      options,
+      comparesConnectionUrl: false,
+      keyStoreConfig: undefined,
     });
-  const identity = await keptRefusal(
-    () =>
-      keptConfigurationIdentity({
-        configured: kept.linkageTerms.identity,
-        supplied: undefined,
-        configPath,
-      }).identity,
-  );
-  const { accepted } = checkDecodedInvitation(token, {
-    identity,
-    checksEndpointBroker: false,
-    onRefusal: refused,
-  });
-  const signing = await keptRefusal(async () => {
+    if (kept === undefined) return undefined;
+    const { identity } = keptConfigurationIdentity({
+      configured: kept.config.linkageTerms.identity,
+      supplied: undefined,
+      configPath: options.configFile,
+    });
+    const { accepted, signing, keptTake } = await checkAcceptance({
+      token,
+      kept,
+      identity,
+      options,
+      log,
+      emit: () => {},
+      onRefusal: refuseOnce,
+    });
     reconcileAcceptConfig({
-      configPath,
-      existing: kept,
+      configPath: options.configFile,
+      existing: kept.config,
       token,
       identity,
       myTerms: accepted.linkageTerms,
-      ...(keptKey !== undefined ? { takenInvitation: token } : {}),
+      ...(keptTake !== undefined && { takenInvitation: token }),
       log,
     });
-    return foundAcceptSigningIdentity({
-      inviterSigningFingerprint: token.inviterSigningFingerprint,
-      keptIdentityFile: kept.signing?.identityFile,
-      keptSigningMode: kept.signing?.mode,
-      keptConfiguration: true,
-      keptPartnerPredecessor: kept.signing?.partnerPredecessor,
-      termsIdentity: identity,
-      configPath,
-      emit: () => {},
-      log,
+    return keptConfigurationReviewOf({
+      kept: kept.config,
+      token,
+      accepted,
+      take: keptTake,
+      signing,
     });
-  });
-  const take =
-    keptKey !== undefined
-      ? await keptConfigurationTakeFor({ kept, keptKey, token, accepted })
-      : undefined;
-  return keptConfigurationReviewOf({ kept, token, accepted, take, signing });
+  } catch (error) {
+    if (error instanceof UsageError) refuseOnce("keptConfiguration");
+    throw error;
+  }
 }
 
 /**
@@ -730,16 +688,9 @@ function keptConfigurationReviewOf(params: {
 
 // --- Validation (the no-commit phase) ----------------------------------------
 
-/**
- * Everything an acceptance needs that is fallible but free of the gating side
- * effects (the confirmation prompt, writing files, opening a connection):
- * decode + validate the invitation, detect conflicts, validate the URL and read
- * the input (online), and resolve the data spec and connection. The caller's
- * commit step performs the prompt and side effects from this bundle, so a
- * missing file, bad URL, or invalid invitation aborts before the user is asked
- * to confirm. Cleaning warnings are logged here so they precede the prompt.
- */
-type AcceptReady = {
+/** The members of {@link AcceptReady} every mode states. */
+interface AcceptReadyShared {
+  token: InvitationToken;
   /** What this acceptance takes from the invitation it validated. */
   accepted: AcceptedInvitationTerms;
   /**
@@ -772,166 +723,155 @@ type AcceptReady = {
    * `--identity-file` names, which it writes into the configuration, or the
    * one found where no flag names one. */
   signing?: AcceptSigning;
-} & (
-  | {
-      mode: "online";
-      url: URL;
-      output?: string;
-      token: InvitationToken;
-      connection: RunnableConnectionConfig;
-      /**
-       * The inbound and outbound directories the invitation's endpoint put on
-       * `connection` in place of the URL's path, named on the consent surface
-       * because the run uses them and the configuration keeps them.
-       */
-      endpointDirectories?: EndpointDirectories;
-      dataSpec: ResolvedDataSpec;
-      prepared: PreparedExchange;
-      /** The values behind `connection`'s `@path` credential references. */
-      credentials: ResolvedConnectionCredentials;
-      /**
-       * The opened, empty store the kept configuration's `key_store` or the
-       * Vault flags name, which the run saves its key in; absent, the key
-       * file at --key-file.
-       */
-      keyStore?: KeyStore;
-      /**
-       * The identity the kept configuration's `signing.identity_file` names,
-       * which the run signs with where the configuration signs and no
-       * `--identity-file` identity applies.
-       */
-      keptSigning?: KeptConfigurationSigning;
-      /** The kept configuration's `authentication.token_max_age_days`, which
-       * sets when the key this run saves expires. */
-      tokenMaxAgeDays?: number;
-    }
-  | {
-      /**
-       * An acceptance that runs the exchange on the connection the invitation's
-       * own endpoint names, with no server URL of its own: the webrtc
-       * rendezvous. It reaches {@link runOnlineBootstrap} exactly as the URL-driven
-       * mode above does, so it writes the same configuration, key file, record,
-       * and result -- what differs is only where the connection came from.
-       */
-      mode: "endpointRun";
-      output?: string;
-      token: InvitationToken;
-      connection: WebRTCConnectionConfig;
-      /**
-       * The host and port the rendezvous will dial, resolved from the endpoint
-       * by the same resolver the dial uses. Kept so the consent surface and
-       * the confirmation question can name the coordination server this run
-       * connects to, which on this path the operator never typed.
-       */
-      brokerAuthority: DialedBrokerHostAndPort;
-      dataSpec: ResolvedDataSpec;
-      prepared: PreparedExchange;
-      /**
-       * The opened, empty store the Vault flags name, which the run saves its
-       * key in; absent, the key file at --key-file.
-       */
-      keyStore?: KeyStore;
-    }
-  | {
-      /**
-       * An acceptance that writes its configuration and key file and stops:
-       * the offline form, and the online form where a stop applies (see
-       * {@link AcceptStop}).
-       */
-      mode: "offline";
-      token: InvitationToken;
-      connection: ConnectionConfig;
-      seeded: boolean;
-      /**
-       * The connection was built from the acceptance's own URL and flags, so
-       * it needs nothing more before a run.
-       */
-      connectionFromUrl: boolean;
-      /**
-       * This party's side of a connection seeded from the invitation was
-       * given by its flags: an sftp username with a credential, or its own
-       * shared folders.
-       */
-      ownSideFromFlags?: boolean;
-      /**
-       * The split directory pair the invitation's endpoint seeded into the
-       * configuration this acceptance writes, named on the consent surface;
-       * absent when it writes none or keeps an existing configuration.
-       */
-      endpointDirectories?: EndpointDirectories;
-      dataSpec: ResolvedDataSpec;
-      /**
-       * The columns the invitation requests from this party that the
-       * configuration the next exchange runs from does not send: the one
-       * this acceptance writes, or the one it keeps. Empty where that
-       * configuration holds no metadata to read it from.
-       */
-      unsentRequestedColumns: ReadonlyArray<string>;
-      /**
-       * The types the operator sets on a column of the configuration this
-       * acceptance writes before it can run; empty where none is missing.
-       */
-      columnTypesToSet: ReadonlyArray<SemanticType>;
-      /** Why an acceptance that had everything a run needs did not run. */
-      stop?: AcceptStop;
-      /**
-       * What taking the invitation into the kept configuration writes, where
-       * the key its runs read is already stored; absent otherwise.
-       */
-      keptConfigurationTake?: KeptConfigurationTake;
-      /** The exchange run from the kept configuration once this acceptance
-       * has written into it; absent where it stops. */
-      keptRun?: KeptRun;
-      /**
-       * The opened, empty store the kept configuration's `key_store` or the
-       * Vault flags name, which this acceptance saves the invitation's
-       * secret in; absent, the key file at --key-file.
-       */
-      keyStore?: KeyStore;
-    }
-);
-
-/**
- * What an online acceptance's run signs with, and the identity file a fresh
- * configuration it writes names ({@link runOnlineBootstrap}).
- */
-interface AcceptorSigning {
-  persist: SigningPersist;
-  /** Absent where the identity is at the default location, which the
-   * configuration does not name. */
-  identityFile?: string;
+  /**
+   * The opened, empty store the kept configuration's `key_store` or the
+   * Vault flags name, which this acceptance saves its key in; absent, the
+   * key file at --key-file.
+   */
+  keyStore?: KeyStore;
 }
 
 /**
- * What a run over a kept signing configuration signs with, and that
- * configuration's `signing` block, which the checks ahead of the run's
- * configuration writes read as `alcove exchange` reads it.
+ * An acceptance that runs the exchange on the connection its own URL and
+ * flags built.
  */
-interface KeptConfigurationSigning {
-  run: AcceptorSigning;
-  settings: SigningConfig;
+interface OnlineAcceptReady extends AcceptReadyShared {
+  mode: "online";
+  url: URL;
+  output?: string;
+  connection: RunnableConnectionConfig;
+  /**
+   * The inbound and outbound directories the invitation's endpoint put on
+   * `connection` in place of the URL's path, named on the consent surface
+   * because the run uses them and the configuration keeps them.
+   */
+  endpointDirectories?: EndpointDirectories;
+  dataSpec: ResolvedDataSpec;
+  prepared: PreparedExchange;
+  /** The values behind `connection`'s `@path` credential references. */
+  credentials: ResolvedConnectionCredentials;
+  /**
+   * The identity the kept configuration's `signing.identity_file` names,
+   * which the run signs with where the configuration signs and no
+   * `--identity-file` identity applies.
+   */
+  keptSigning?: KeptConfigurationSigning;
+  /** The kept configuration's `authentication.token_max_age_days`, which
+   * sets when the key this run saves expires. */
+  tokenMaxAgeDays?: number;
 }
 
-/** This party's signing identity, checked. */
-interface AcceptSigning {
+/**
+ * An acceptance that runs the exchange on the connection the invitation's
+ * own endpoint names, with no server URL of its own: the webrtc
+ * rendezvous. It reaches {@link runOnlineBootstrap} exactly as the URL-driven
+ * mode above does, so it writes the same configuration, key file, record,
+ * and result -- what differs is only where the connection came from.
+ */
+interface EndpointRunAcceptReady extends AcceptReadyShared {
+  mode: "endpointRun";
+  output?: string;
+  connection: WebRTCConnectionConfig;
   /**
-   * The path as given, which the writers take and rebase to the
-   * configuration's folder, or the kept configuration's own path where it
-   * names the same file; absent where no flag or setting names the file.
+   * The host and port the rendezvous will dial, resolved from the endpoint
+   * by the same resolver the dial uses. Kept so the consent surface and
+   * the confirmation question can name the coordination server this run
+   * connects to, which on this path the operator never typed.
    */
-  identityFile?: string;
+  brokerAuthority: DialedBrokerHostAndPort;
+  dataSpec: ResolvedDataSpec;
+  prepared: PreparedExchange;
+}
+
+/**
+ * An acceptance that writes its configuration and key file and stops:
+ * the offline form, and the online form where a stop applies (see
+ * {@link AcceptStop}).
+ */
+interface OfflineAcceptReady extends AcceptReadyShared {
+  mode: "offline";
+  connection: ConnectionConfig;
+  seeded: boolean;
   /**
-   * The value `signing.identity_file` holds once written: {@link
-   * identityFile} as the configuration's writers save it, or the kept
-   * configuration's own path; absent where none is written.
+   * The connection was built from the acceptance's own URL and flags, so
+   * it needs nothing more before a run.
    */
-  savedIdentityFile?: string;
-  /** The file signed with, where no flag or setting names it. */
-  defaultIdentityFile?: string;
-  /** The kept configuration names the file already, and keeps its path. */
-  keptByConfiguration: boolean;
-  /** What a run this acceptance makes signs with. */
-  persist: SigningPersist;
+  connectionFromUrl: boolean;
+  /**
+   * This party's side of a connection seeded from the invitation was
+   * given by its flags: an sftp username with a credential, or its own
+   * shared folders.
+   */
+  ownSideFromFlags?: boolean;
+  /**
+   * The split directory pair the invitation's endpoint seeded into the
+   * configuration this acceptance writes, named on the consent surface;
+   * absent when it writes none or keeps an existing configuration.
+   */
+  endpointDirectories?: EndpointDirectories;
+  dataSpec: ResolvedDataSpec;
+  /**
+   * The columns the invitation requests from this party that the
+   * configuration the next exchange runs from does not send: the one
+   * this acceptance writes, or the one it keeps. Empty where that
+   * configuration holds no metadata to read it from.
+   */
+  unsentRequestedColumns: ReadonlyArray<string>;
+  /**
+   * The types the operator sets on a column of the configuration this
+   * acceptance writes before it can run; empty where none is missing.
+   */
+  columnTypesToSet: ReadonlyArray<SemanticType>;
+  /** Why an acceptance that had everything a run needs did not run. */
+  stop?: AcceptStop;
+  /**
+   * What taking the invitation into the kept configuration writes, where
+   * the key its runs read is already stored; absent otherwise.
+   */
+  keptConfigurationTake?: KeptConfigurationTake;
+  /** The exchange run from the kept configuration once this acceptance
+   * has written into it; absent where it stops. */
+  keptRun?: KeptRun;
+}
+
+/**
+ * Everything an acceptance needs that is fallible but free of the gating side
+ * effects (the confirmation prompt, writing files, opening a connection):
+ * decode + validate the invitation, detect conflicts, validate the URL and read
+ * the input (online), and resolve the data spec and connection. The caller's
+ * commit step performs the prompt and side effects from this bundle, so a
+ * missing file, bad URL, or invalid invitation aborts before the user is asked
+ * to confirm. Cleaning warnings are logged here so they precede the prompt.
+ */
+type AcceptReady =
+  OnlineAcceptReady | EndpointRunAcceptReady | OfflineAcceptReady;
+
+/**
+ * What {@link validateOnlineAccept} and {@link validateOfflineAccept} read:
+ * this acceptance's flags, and what {@link validateAccept} takes from the
+ * invitation and the configuration at the path for either.
+ */
+interface AcceptValidation {
+  options: CommonBootstrapOptions;
+  log: ReturnType<typeof getLogger>;
+  consentToTerms: boolean;
+  run: boolean;
+  /** The delimiter this acceptance reads its input by. */
+  csvDelimiter: string | undefined;
+  folderPath: string | undefined;
+  exchangeOnly: ExchangeOnlyFlags;
+  keyStoreConfig: KeyStoreConfig | undefined;
+  /** The configuration already at the path; undefined where none is. */
+  keptConfig: ExchangeSpec | undefined;
+  /** Undefined unless a configuration and the key its runs read are both
+   * there already. */
+  keptTake: KeptConfigurationTake | undefined;
+  /** That `--identity` has no effect over the kept configuration. */
+  keptIdentityNotice: string | undefined;
+  myIdentity: string;
+  /** The columns the invitation requests from this party. */
+  requestedColumns: ReadonlyArray<string>;
+  shared: AcceptReadyShared;
 }
 
 /**
@@ -1487,44 +1427,6 @@ export async function validateAccept(params: {
     keyStoreConfig,
     identityFile,
   } = params;
-  // The checks `alcove exchange` makes on these flags, on the run they apply
-  // to, and the line naming them on an acceptance that makes none.
-  const checkExchangeOnly = (
-    linkageTerms: ExchangeDataSpec["linkageTerms"],
-  ): void => {
-    assertRetainSweepGuard(
-      exchangeOnly.sweepExchangeFiles,
-      exchangeOnly.forceRetainSweep,
-    );
-    assertMatchingKeyAvailable(
-      exchangeOnly.includeMatchingKey === true,
-      linkageTerms,
-    );
-  };
-  const reportNoExchange = (connectionFlags: readonly string[]): void => {
-    const line = noExchangeFlagsLine([
-      ...connectionFlags,
-      ...exchangeOnlyFlagsSet(exchangeOnly),
-    ]);
-    if (line !== undefined) log.info(line);
-  };
-
-  // A new configuration saves the paths the flags name, so one it could not
-  // keep is refused before anything is written or sent.
-  const refuseUnsavablePaths = (
-    reuseExistingConfig: boolean,
-    connection: ConnectionConfig,
-  ): void => {
-    if (!reuseExistingConfig)
-      assertPathsSavable(
-        {
-          connection,
-          ...(keyStoreConfig !== undefined && { keyStore: keyStoreConfig }),
-        },
-        options.configFile,
-      );
-  };
-
   if (keepUrlFolder && options.outboundPath !== undefined)
     throw new UsageError(KEEP_URL_FOLDER_WITH_OUTBOUND_PATH);
   if (keepUrlFolder && resolved.mode !== "online")
@@ -1551,65 +1453,32 @@ export async function validateAccept(params: {
   // Existing files, but never linkage_terms.identity -- see the "handler:
   // accept-reuse leaves the kept configuration's identity untouched" test), so
   // the label this party runs under is that file's own and nothing is asked
-  // here. The parsed spec is threaded into reconcileAcceptConfig below rather
-  // than read a second time.
-  const keptConfig = readExistingAcceptConfig(
-    options.configFile,
-    reconciliationSources(resolved.mode === "online"),
-  );
-  // The same-path guard alone, ahead of reading a key at a path the
-  // configuration may share.
-  if (keptConfig !== undefined) {
-    assertNoProvisionConflicts(keyFileConflicts, []);
-    refuseKeyStoreFlagsBesideKeptConfig(
-      keyStoreConfig,
-      keptConfig.keyStore,
-      options.configFile,
-    );
-  }
-  const keptStore =
-    keptConfig !== undefined
-      ? await openKeptKey(keptConfig, options.configFile, options.keyFile)
-      : undefined;
-  const keptKey: KeptKey | undefined =
-    keptStore?.current !== undefined
-      ? { store: keptStore.store, current: keptStore.current }
-      : undefined;
+  // here.
+  const kept = await openKeptAcceptance({
+    token,
+    options,
+    comparesConnectionUrl: resolved.mode === "online",
+    keyStoreConfig,
+  });
+  const keptConfig = kept?.config;
   // An acceptance over a kept configuration naming a key_store that holds no
   // key, or writing a new configuration with the key_store the Vault flags
   // name, saves the secret there, whether it runs or stops, and the key file
   // at --key-file is neither read nor written.
   const keptKeyStore =
-    keptKey === undefined && keptConfig?.keyStore !== undefined
-      ? keptStore?.store
-      : keptConfig === undefined && keyStoreConfig !== undefined
+    kept !== undefined
+      ? kept.key === undefined && kept.config.keyStore !== undefined
+        ? kept.store
+        : undefined
+      : keyStoreConfig !== undefined
         ? await openEmptyKeyStore(keyStoreConfig)
         : undefined;
-  const keptKeyStoreField =
-    keptKeyStore !== undefined ? { keyStore: keptKeyStore } : {};
-  if (keptKeyStore === undefined && keptKey === undefined)
+  if (keptKeyStore === undefined && kept?.key === undefined)
     assertNoProvisionConflicts(keyFileConflicts, ["key"]);
-  if (keptConfig !== undefined && keptKey !== undefined) {
-    await refuseUsedSecret(keptKey, token.sharedSecret, options.configFile);
-    refuseInvitationNotTakenInPlace(
-      token,
-      keptConfig,
-      options.configFile,
-      keptKey.store,
-    );
-  }
-  const keptAllowedRelays =
-    keptConfig?.connection.channel === "webrtc" &&
-    keptConfig.connection.allowedRelays !== undefined
-      ? { allowedRelays: keptConfig.connection.allowedRelays }
-      : {};
   const pinReplacement = partnerPinReplacement(
     keptConfig?.signing?.partnerFingerprint,
     token.inviterSigningFingerprint,
   );
-  const keptPinReplacement =
-    pinReplacement !== undefined ? { pinReplacement } : {};
-  const takesKept = keptConfig !== undefined && keptKey !== undefined;
   // Ahead of the identity question, which neither the connection nor the
   // invitation's folders depend on, so a refusal asks the operator nothing.
   const online =
@@ -1623,7 +1492,7 @@ export async function validateAccept(params: {
             run,
             consentToTerms,
             keepUrlFolder,
-            keptTake: takesKept,
+            keptTake: kept?.key !== undefined,
             log,
           })),
         }
@@ -1641,118 +1510,36 @@ export async function validateAccept(params: {
     resolveIdentity(
       await identityFromFlagOrPrompt(options.identity, askIdentity),
     );
-  const signing =
-    identityFile !== undefined
-      ? await acceptSigningIdentity({
+  const { accepted, brokerAuthority, signing, csvDelimiter, keptTake } =
+    await checkAcceptance({
+      token,
+      kept,
+      identity: myIdentity,
+      options,
+      log,
+      ...(identityFile !== undefined && {
+        identityFlag: {
           identityFile,
-          inviterSigningFingerprint: token.inviterSigningFingerprint,
-          keptIdentityFile: keptConfig?.signing?.identityFile,
-          keptSigningMode: keptConfig?.signing?.mode,
-          keptConfiguration: keptConfig !== undefined,
-          keptPartnerPredecessor: keptConfig?.signing?.partnerPredecessor,
           runsSigned:
             run &&
             keptConfig?.signing?.mode === "certificate" &&
             (resolved.mode === "online" ||
               (keptConfig.connection.channel === "webrtc" &&
                 resolved.input !== undefined)),
-          termsIdentity: myIdentity,
-          configPath: options.configFile,
-          emit: consentSurfaceSink({ log, toPromptStream: !consentToTerms }),
-          log,
-        })
-      : await foundAcceptSigningIdentity({
-          inviterSigningFingerprint: token.inviterSigningFingerprint,
-          keptIdentityFile: keptConfig?.signing?.identityFile,
-          keptSigningMode: keptConfig?.signing?.mode,
-          keptConfiguration: keptConfig !== undefined,
-          keptPartnerPredecessor: keptConfig?.signing?.partnerPredecessor,
-          termsIdentity: myIdentity,
-          configPath: options.configFile,
-          emit: consentSurfaceSink({ log, toPromptStream: !consentToTerms }),
-          log,
-        });
-  if (
-    token.inviterSigningFingerprint === undefined &&
-    keptConfig?.signing?.mode === "certificate"
-  )
-    consentSurfaceSink({ log, toPromptStream: !consentToTerms })(
-      partnerSigningUnknownLine(options.configFile),
-    );
-  const signingField = signing !== undefined ? { signing } : {};
+        },
+      }),
+      suppliedCsvDelimiter: csvDelimiterArg,
+      ownDeduplicate: keptConfig === undefined && ownDeduplicate === true,
+      checksEndpointBroker:
+        resolved.mode !== "online" && keptConfig === undefined,
+      emit: consentSurfaceSink({ log, toPromptStream: !consentToTerms }),
+    });
   const partnerSigns =
     signing === undefined &&
     partnerSignsWhereYouDoNot(
       token.inviterSigningFingerprint,
       keptConfig?.signing?.mode,
     );
-  const partnerSignsFact = partnerSigns
-    ? {
-        partnerSigns: true as const,
-        ...(keptConfig?.signing?.identityFile !== undefined && {
-          keptNamesIdentityFile: true as const,
-        }),
-      }
-    : {};
-  // A kept run applies --identity as `alcove exchange` does, so the notice
-  // goes only on an acceptance that runs none from the kept configuration.
-  // The same sink resolution the terms display takes: acceptance prompts
-  // exactly where `--consent-to-terms` did not declare the run unattended, so
-  // the notice reaches the terminal the y/N is asked on wherever the operator
-  // routed the log.
-  const reportKeptIdentity = (): void => {
-    if (keptIdentity?.notice !== undefined)
-      consentSurfaceSink({
-        log,
-        toPromptStream: !consentToTerms,
-        level: "warn",
-      })(keptIdentity.notice);
-  };
-  // A kept file reads this acceptance's input where the command line names no
-  // delimiter, and a flag naming a different one is reported: that file, not
-  // this acceptance, runs every later exchange. The report goes on the logger
-  // rather than the consent surface -- the delimiter is a local file-format
-  // choice, not a term this acceptance agrees to.
-  const csvDelimiter = csvDelimiterForRun({
-    configured: keptConfig?.csvDelimiter,
-    supplied: csvDelimiterArg,
-    configPath: options.configFile,
-    report: (message) => log.info(message),
-  });
-  // Adopt the invitation's agreed linkage fields/keys/algorithm, but record this
-  // party's own identity (the invitation's identity is the inviter's) and MIRROR
-  // the output direction rather than copying it: validateCompatibility compares
-  // output as a mirror, so a verbatim copy only happens to agree in the symmetric
-  // both-receive case and would abort any one-sided exchange. The shared core
-  // helper also backs the web acceptor (see deriveAcceptedLinkageTerms).
-  // `accept --review-only` runs the same checks, so the two refuse the same
-  // invitations. A kept configuration exempts the broker check, since its own
-  // connection block governs the exchange; reconcileAcceptConfig below either
-  // keeps it or refuses.
-  const { accepted: derived, brokerAuthority } = checkDecodedInvitation(token, {
-    identity: myIdentity,
-    ownDeduplicate: keptConfig === undefined && ownDeduplicate === true,
-    checksEndpointBroker:
-      resolved.mode !== "online" && keptConfig === undefined,
-  });
-  const accepted =
-    keptConfig === undefined
-      ? derived
-      : withKeptDeduplicate(derived, keptConfig);
-  const myTerms: LinkageTerms = accepted.linkageTerms;
-  const takenInvitation =
-    keptKey !== undefined ? { takenInvitation: token } : {};
-  const keptTake =
-    keptConfig !== undefined && keptKey !== undefined
-      ? await keptConfigurationTakeFor({
-          kept: keptConfig,
-          keptKey,
-          token,
-          accepted,
-        })
-      : undefined;
-  const keptConfigurationTake =
-    keptTake !== undefined ? { keptConfigurationTake: keptTake } : {};
   if (
     keptConfig !== undefined &&
     ownDeduplicate !== undefined &&
@@ -1768,259 +1555,554 @@ export async function validateAccept(params: {
   // file lists each of them, unsent where inference does not send it, so
   // sending one is the operator's own edit, and an acceptance that would run
   // with one unsent stops instead, since the inviting party refuses that run.
-  const requestedColumns = myTerms.payload?.send?.map(({ name }) => name) ?? [];
-  // A kept configuration's own data blocks are what every exchange under it
-  // sends, so on both forms they are what this acceptance shows as sent,
-  // what its run sends, and what its stop reads.
-  // A configuration at the path is either kept or refused below.
-  const keptBlocks = keptDataBlocks(keptConfig);
-
-  if (online !== undefined) {
-    const {
-      url,
-      input,
-      output,
-      connection: seededConnection,
-      endpointDirectories,
-    } = online;
-    const connection = withWebRTCPeerRole(seededConnection, "acceptor");
-    if (folderPath !== undefined) log.info(FOLDER_PATH_NO_EFFECT);
-    // A kept take reports its flags against the connection its run uses
-    // ({@link keptRunFor}).
-    if (!takesKept) {
-      // Only on this online path -- the offline path reports --polling-frequency
-      // ignored (see below). connectionFromURL has already rejected a webrtc URL,
-      // so `connection` is a file-sync channel here and the channel gate always
-      // passes.
-      warnLowPollingFrequency(
-        connection.channel,
-        options.pollingFrequencyMs,
-        log,
-      );
-      // Warn when --connection-per-poll resolves to a channel that ignores it (a
-      // file:// URL is filedrop, which holds no session). connectionFromURL applies
-      // the override only on sftp, so on filedrop the raw flag is the only signal
-      // of the operator's intent; read it too, not just the merged value that a
-      // future persisted source would set. A no-op on sftp (the mode's own channel),
-      // where warnConnectionPerPollShortInterval covers the short-interval case
-      // instead -- the two are channel-exclusive and never double-warn.
-      warnUnsupportedFileSyncFlags(
-        connection.channel,
-        {
-          ...options,
-          connectionPerPoll:
-            options.connectionPerPoll === true ||
-            connection.options?.connectionPerPoll === true,
-        },
-        log,
-      );
-      // Warn when --connection-per-poll is paired with a short poll interval. Built
-      // from the URL (endpoint-seeded), so `connection` has the effective mode
-      // and interval; a no-op off sftp (the mode is SFTP-only).
-      warnConnectionPerPollShortInterval(
-        connection.channel,
-        connection.options?.connectionPerPoll,
-        connection.options?.pollIntervalMs,
-        log,
-      );
-    }
-    // Reconcile a pre-existing config against the invitation AND the connection
-    // the exchange will actually use (the built `connection`, now possibly
-    // endpoint-influenced) before the input is read and before any network
-    // activity, so a location disagreement aborts with a diff and no acceptance
-    // is ever sent to the inviter. A take runs on the kept connection instead,
-    // so a difference the comparison only warns of does not reach its run.
-    const { reuse: reuseExistingConfig } = reconcileAcceptConfig({
-      configPath: options.configFile,
-      existing: keptConfig,
-      token,
-      identity: myIdentity,
-      myTerms,
-      target: connection,
-      ...takenInvitation,
-      log,
-    });
-    refuseUnsavablePaths(reuseExistingConfig, connection);
-    // accept reads its y/N confirmation from stdin (promptConfirmOrClosed), so
-    // it cannot also take the CSV there -- unless `--consent-to-terms` skips
-    // that prompt, which frees stdin for the CSV. Gate `-` on it: rejected when
-    // the prompt would run, allowed when it is bypassed (see the consentToTerms
-    // doc above).
-    const rows = await loadInputRows(input, {
-      allowStdin: consentToTerms,
-      csvDelimiter,
-      runsExchange: run && !partnerSigns,
-    });
-    const { dataSpec, columnTypesToSet } = acceptedDataSpec({
-      myTerms,
-      myIdentity,
-      rows,
-      keepsConfiguration: keptConfig !== undefined,
-      keptBlocks,
-      requestedColumns,
-      csvDelimiter,
-    });
-    const unsentRequestedColumns = requestedColumnsNotSent(
-      requestedColumns,
-      dataSpec.metadata,
-    );
-    const stop = acceptStop(
-      run,
-      columnTypesToSet,
-      unsentRequestedColumns,
-      partnerSigns,
-    );
-    // Fail closed on a count-only invitation this party's own columns would
-    // transmit a column under: the algorithm has no payload in either
-    // direction, so the marked columns are not dropped to bring the run into
-    // the count-only shape. This is the one count-only shape rule no
-    // linkage-terms document holds -- the other four are refused as the
-    // invitation is decoded, and again by deriveAcceptedLinkageTerms above.
-    // Ahead of the prepare below, whose algorithm gate would report only that
-    // no count-only run path exists, and ahead of the consent surface, which
-    // states the same fact with no account of what to change.
-    assertCountOnlyTransmitsNoColumn(myTerms.algorithm, dataSpec.metadata);
-    warnColumnsTheInvitationWillNotAccept({
-      metadata: dataSpec.metadata,
-      columnNames: rows.columns,
-      terms: myTerms,
-      mode: stop === undefined ? "online" : "offline",
-      log,
-    });
-    // The connection's `@path` credentials, read once for a stop and a run
-    // alike, so an unreadable one is refused before the terms are displayed
-    // and is never written into a configuration. A run hands the values to
-    // its bootstrap, which then reads nothing again.
-    const credentials = readConnectionCredentials(connection);
-    // A stop writes the connection the URL and flags built, as the run's
-    // handshake would have, and contacts nothing.
-    if (stop !== undefined) {
-      if (output !== undefined) log.info(OUTPUT_FOLDER_UNUSED);
-      reportKeptIdentity();
-      // A kept take writes no connection, so the flags reach nothing.
-      reportNoExchange(takesKept ? connectionFlagsSet(options) : []);
-      return {
-        mode: "offline",
-        token,
-        accepted,
-        connection,
-        seeded: false,
-        connectionFromUrl: true,
-        ...(endpointDirectories !== undefined ? { endpointDirectories } : {}),
-        dataSpec,
-        unsentRequestedColumns,
-        columnTypesToSet,
-        stop,
-        reuseExistingConfig,
-        ...keptKeyStoreField,
-        ...keptAllowedRelays,
-        ...keptPinReplacement,
-        ...signingField,
-        ...partnerSignsFact,
-        ...keptConfigurationTake,
-      };
-    }
-    const prepared = await prepareForOnlineExchange(
-      keptConfig === undefined
-        ? dataSpec
-        : keptPreparationSpec(keptConfig, {
-            linkageTerms: myTerms,
-            turnsSigningOn: signing !== undefined,
-            configFile: options.configFile,
-          }),
-      myIdentity,
-      rows,
-    );
-    // A key already stored beside the kept configuration is taken in place,
-    // and the exchange then runs from the two as `alcove exchange` runs it,
-    // on the configuration's own connection, and whose key save replaces a
-    // stored key rather than creating a new one. That run prepares again from
-    // the configuration it loads; the preparation above only refuses an
-    // input before the consent prompt.
-    if (keptTake !== undefined && keptConfig !== undefined) {
-      const keptRun = keptRunFor({
-        kept: keptConfig,
-        turnsSigningOn: signing !== undefined,
-        token,
-        options,
-        input,
-        output,
-        rows,
-        csvDelimiter,
-        exchangeOnly,
-        log,
-      });
-      checkExchangeOnly(keptRun.dataSpec.linkageTerms);
-      return {
-        mode: "offline",
-        token,
-        accepted,
-        connection,
-        seeded: false,
-        connectionFromUrl: true,
-        // The run writes to the --outbound-path directory, not the pair.
-        ...(endpointDirectories !== undefined &&
-        options.outboundPath === undefined
-          ? { endpointDirectories }
-          : {}),
-        dataSpec,
-        unsentRequestedColumns,
-        columnTypesToSet,
-        reuseExistingConfig,
-        ...keptAllowedRelays,
-        ...keptPinReplacement,
-        ...signingField,
-        ...keptConfigurationTake,
-        keptRun,
-      };
-    }
-    const keptSigning =
-      signing === undefined
-        ? await keptConfigurationSigning({
-            kept: keptConfig?.signing,
-            partnerFingerprint:
-              token.inviterSigningFingerprint ??
-              keptConfig?.signing?.partnerFingerprint,
-            termsIdentity: myIdentity,
-            configPath: options.configFile,
-            log,
-          })
-        : undefined;
-
-    // Bind the inviting party's own side of the cardinality to what this
-    // acceptance consented to: the invitation declared it, the consent surface
-    // stated it, and nothing in the agreed terms compares the two sides -- so a
-    // partner presenting a different value at the terms exchange is refused
-    // before any key or payload moves (see
-    // assertPresentedDeduplicateMatchesInvitation).
-    prepared.expectedPartnerDeduplicate = accepted.expectedPartnerDeduplicate;
-    checkExchangeOnly(dataSpec.linkageTerms);
-    if (exchangeOnly.includeMatchingKey !== undefined)
-      prepared.includeMatchingKey = exchangeOnly.includeMatchingKey;
-    reportKeptIdentity();
-    return {
-      mode: "online",
-      url,
-      output,
+  const requestedColumns =
+    accepted.linkageTerms.payload?.send?.map(({ name }) => name) ?? [];
+  const validation: AcceptValidation = {
+    options,
+    log,
+    consentToTerms,
+    run,
+    csvDelimiter,
+    folderPath,
+    exchangeOnly,
+    keyStoreConfig,
+    keptConfig,
+    keptTake,
+    keptIdentityNotice: keptIdentity?.notice,
+    myIdentity,
+    requestedColumns,
+    // A configuration at the path is either kept or refused by the form's own
+    // reconciliation.
+    shared: {
       token,
       accepted,
+      reuseExistingConfig: keptConfig !== undefined,
+      ...(keptKeyStore !== undefined && { keyStore: keptKeyStore }),
+      ...(keptConfig?.connection.channel === "webrtc" &&
+        keptConfig.connection.allowedRelays !== undefined && {
+          allowedRelays: keptConfig.connection.allowedRelays,
+        }),
+      ...(pinReplacement !== undefined && { pinReplacement }),
+      ...(signing !== undefined && { signing }),
+      ...(partnerSigns && {
+        partnerSigns,
+        ...(keptConfig?.signing?.identityFile !== undefined && {
+          keptNamesIdentityFile: true,
+        }),
+      }),
+    },
+  };
+  return online !== undefined
+    ? validateOnlineAccept(validation, online)
+    : validateOfflineAccept(validation, resolved, brokerAuthority);
+}
+
+/** The configuration already at the path, which an acceptance keeps. */
+interface KeptAcceptance {
+  config: ExchangeSpec;
+  /** The opened store the configuration's runs read their key from. */
+  store: KeyStore;
+  /** The key stored there; undefined where there is none yet. */
+  key: KeptKey | undefined;
+}
+
+/**
+ * The configuration already at `options.configFile` and the key stored for
+ * it, opened and checked against `token` as far as neither this party's name
+ * nor an online acceptance's URL is needed. Undefined where no configuration
+ * is there. {@link checkAcceptance} makes the checks that follow. Both are
+ * shared by {@link validateAccept} and {@link reviewKeptConfiguration}, so an
+ * invitation failing two checks is refused for the same one on either.
+ *
+ * @throws {UsageError} for a configuration or key that cannot be read, Vault
+ *   flags the configuration does not take, a secret already used, or an
+ *   invitation that is not taken in place.
+ */
+async function openKeptAcceptance(params: {
+  token: InvitationToken;
+  options: CommonBootstrapOptions;
+  /** Whether the configuration is compared against a connection URL too. */
+  comparesConnectionUrl: boolean;
+  /** The `key_store` block the Vault flags name, if any. */
+  keyStoreConfig: KeyStoreConfig | undefined;
+}): Promise<KeptAcceptance | undefined> {
+  const { token, options, comparesConnectionUrl, keyStoreConfig } = params;
+  const { configFile: configPath, keyFile: keyPath } = options;
+  const config = readExistingAcceptConfig(
+    configPath,
+    reconciliationSources(comparesConnectionUrl),
+  );
+  if (config === undefined) return undefined;
+  // The same-path guard alone, ahead of reading a key at a path the
+  // configuration may share.
+  assertNoProvisionConflicts({ configPath, keyPath }, []);
+  refuseKeyStoreFlagsBesideKeptConfig(
+    keyStoreConfig,
+    config.keyStore,
+    configPath,
+  );
+  const { store, current } = await openKeptKey(config, configPath, keyPath);
+  if (current === undefined) return { config, store, key: undefined };
+  const key: KeptKey = { store, current };
+  await refuseUsedSecret(key, token.sharedSecret, configPath);
+  refuseInvitationNotTakenInPlace(token, config, configPath, store);
+  return { config, store, key };
+}
+
+/** What {@link checkAcceptance} takes from an invitation it passes. */
+interface CheckedAcceptance {
+  accepted: AcceptedInvitationTerms;
+  brokerAuthority: DialedBrokerHostAndPort | undefined;
+  /** The signing identity this acceptance signs with, if any. */
+  signing: AcceptSigning | undefined;
+  /** The delimiter this acceptance reads its input by. */
+  csvDelimiter: string | undefined;
+  /** What taking the invitation into the kept configuration and its stored
+   * key writes; undefined where there is no such key. */
+  keptTake: KeptConfigurationTake | undefined;
+}
+
+/**
+ * The checks of an acceptance made under the name `identity`, over the
+ * configuration `kept` where there is one ({@link openKeptAcceptance}), in
+ * this order: the signing identity, then the invitation's own terms, then
+ * what a take of it writes. `emit` shows what the signing lines state.
+ *
+ * @throws {UsageError} for a signing identity or terms refused, telling
+ *   `onRefusal` the reason of the terms' refusal alone.
+ */
+async function checkAcceptance(params: {
+  token: InvitationToken;
+  kept: KeptAcceptance | undefined;
+  identity: string;
+  options: CommonBootstrapOptions;
+  log: ReturnType<typeof getLogger>;
+  /** `--identity-file`, and whether this acceptance runs signed with the kept
+   * configuration's identity (see {@link acceptSigningIdentity}). */
+  identityFlag?: { identityFile: string; runsSigned: boolean };
+  suppliedCsvDelimiter?: string | undefined;
+  ownDeduplicate?: boolean;
+  checksEndpointBroker?: boolean;
+  emit: ConsentSurfaceSink;
+  onRefusal?: (reason: InvitationRefusalReason) => void;
+}): Promise<CheckedAcceptance> {
+  const { token, kept, identity, options, log, identityFlag, emit } = params;
+  const { configFile: configPath } = options;
+  const keptSettings = kept?.config.signing;
+  const signingParams = {
+    inviterSigningFingerprint: token.inviterSigningFingerprint,
+    keptIdentityFile: keptSettings?.identityFile,
+    keptSigningMode: keptSettings?.mode,
+    keptConfiguration: kept !== undefined,
+    keptPartnerPredecessor: keptSettings?.partnerPredecessor,
+    termsIdentity: identity,
+    configPath,
+    emit,
+    log,
+  };
+  const signing =
+    identityFlag !== undefined
+      ? await acceptSigningIdentity({ ...signingParams, ...identityFlag })
+      : await foundAcceptSigningIdentity(signingParams);
+  if (
+    token.inviterSigningFingerprint === undefined &&
+    keptSettings?.mode === "certificate"
+  )
+    emit(partnerSigningUnknownLine(configPath));
+  // A kept file reads this acceptance's input where the command line names no
+  // delimiter, and a flag naming a different one is reported: that file, not
+  // this acceptance, runs every later exchange. The report goes on the logger
+  // rather than the consent surface -- the delimiter is a local file-format
+  // choice, not a term this acceptance agrees to.
+  const csvDelimiter = csvDelimiterForRun({
+    configured: kept?.config.csvDelimiter,
+    supplied: params.suppliedCsvDelimiter,
+    configPath,
+    report: (message) => log.info(message),
+  });
+  // Adopt the invitation's agreed linkage fields/keys/algorithm, but record this
+  // party's own identity (the invitation's identity is the inviter's) and mirror
+  // the output direction rather than copying it: validateCompatibility compares
+  // output as a mirror, so a verbatim copy only happens to agree in the symmetric
+  // both-receive case and would abort any one-sided exchange. The shared core
+  // helper also backs the web acceptor (see deriveAcceptedLinkageTerms).
+  // A kept configuration exempts the broker check, since its own connection
+  // block governs the exchange; reconcileAcceptConfig either keeps it or
+  // refuses.
+  const { accepted: derived, brokerAuthority } = checkDecodedInvitation(token, {
+    identity,
+    ownDeduplicate: params.ownDeduplicate ?? false,
+    checksEndpointBroker: params.checksEndpointBroker ?? false,
+    ...(params.onRefusal !== undefined && { onRefusal: params.onRefusal }),
+  });
+  const accepted =
+    kept === undefined ? derived : withKeptDeduplicate(derived, kept.config);
+  const keptTake =
+    kept?.key !== undefined
+      ? await keptConfigurationTakeFor({
+          kept: kept.config,
+          keptKey: kept.key,
+          token,
+          accepted,
+        })
+      : undefined;
+  return { accepted, brokerAuthority, signing, csvDelimiter, keptTake };
+}
+
+/**
+ * The checks `alcove exchange` makes on the flags it takes for its run
+ * alone, on the run they apply to.
+ */
+function checkExchangeOnly(
+  exchangeOnly: ExchangeOnlyFlags,
+  linkageTerms: ExchangeDataSpec["linkageTerms"],
+): void {
+  assertRetainSweepGuard(
+    exchangeOnly.sweepExchangeFiles,
+    exchangeOnly.forceRetainSweep,
+  );
+  assertMatchingKeyAvailable(
+    exchangeOnly.includeMatchingKey === true,
+    linkageTerms,
+  );
+}
+
+/** Name the run flags given to an acceptance that makes no run. */
+function reportNoExchange(
+  validation: AcceptValidation,
+  connectionFlags: readonly string[],
+): void {
+  const line = noExchangeFlagsLine([
+    ...connectionFlags,
+    ...exchangeOnlyFlagsSet(validation.exchangeOnly),
+  ]);
+  if (line !== undefined) validation.log.info(line);
+}
+
+/**
+ * Refuse a path a new configuration could not keep, before anything is
+ * written or sent: it saves the paths the flags name.
+ */
+function refuseUnsavablePaths(
+  validation: AcceptValidation,
+  connection: ConnectionConfig,
+): void {
+  const { options, keyStoreConfig, shared } = validation;
+  if (!shared.reuseExistingConfig)
+    assertPathsSavable(
+      {
+        connection,
+        ...(keyStoreConfig !== undefined && { keyStore: keyStoreConfig }),
+      },
+      options.configFile,
+    );
+}
+
+/**
+ * Show the notice that `--identity` has no effect. A kept run applies the
+ * flag as `alcove exchange` does, so the notice goes only on an acceptance
+ * that runs none from the kept configuration. It takes the sink the terms
+ * display takes, so it reaches the terminal the y/N is asked on wherever the
+ * operator routed the log.
+ */
+function reportKeptIdentity(validation: AcceptValidation): void {
+  if (validation.keptIdentityNotice !== undefined)
+    consentSurfaceSink({
+      log: validation.log,
+      toPromptStream: !validation.consentToTerms,
+      level: "warn",
+    })(validation.keptIdentityNotice);
+}
+
+/**
+ * The rest of {@link validateAccept} for an acceptance given a URL, whose
+ * connection {@link onlineAcceptConnection} built: it runs the exchange on
+ * that connection, or from the kept configuration and its key where both are
+ * there, or stops after writing its files (see {@link AcceptStop}).
+ */
+async function validateOnlineAccept(
+  validation: AcceptValidation,
+  online: Extract<
+    ReturnType<typeof resolveAcceptPositionals>,
+    { mode: "online" }
+  > &
+    EndpointSplitMerge,
+): Promise<AcceptReady> {
+  const {
+    options,
+    log,
+    consentToTerms,
+    run,
+    csvDelimiter,
+    folderPath,
+    exchangeOnly,
+    keptConfig,
+    keptTake,
+    myIdentity,
+    requestedColumns,
+    shared,
+  } = validation;
+  const { token, accepted, signing, reuseExistingConfig } = shared;
+  const myTerms = accepted.linkageTerms;
+  const partnerSigns = shared.partnerSigns === true;
+  const {
+    url,
+    input,
+    output,
+    connection: seededConnection,
+    endpointDirectories,
+  } = online;
+  const connection = withWebRTCPeerRole(seededConnection, "acceptor");
+  if (folderPath !== undefined) log.info(FOLDER_PATH_NO_EFFECT);
+  // A kept take reports its flags against the connection its run uses
+  // ({@link keptRunFor}).
+  if (keptTake === undefined) {
+    // Only on this online path -- the offline path reports --polling-frequency
+    // ignored (see below). connectionFromURL has already rejected a webrtc URL,
+    // so `connection` is a file-sync channel here and the channel gate always
+    // passes.
+    warnLowPollingFrequency(
+      connection.channel,
+      options.pollingFrequencyMs,
+      log,
+    );
+    // Warn when --connection-per-poll resolves to a channel that ignores it (a
+    // file:// URL is filedrop, which holds no session). connectionFromURL applies
+    // the override only on sftp, so on filedrop the raw flag is the only signal
+    // of the operator's intent; read it too, not just the merged value that a
+    // future persisted source would set. A no-op on sftp (the mode's own channel),
+    // where warnConnectionPerPollShortInterval covers the short-interval case
+    // instead -- the two are channel-exclusive and never double-warn.
+    warnUnsupportedFileSyncFlags(
+      connection.channel,
+      {
+        ...options,
+        connectionPerPoll:
+          options.connectionPerPoll === true ||
+          connection.options?.connectionPerPoll === true,
+      },
+      log,
+    );
+    // Warn when --connection-per-poll is paired with a short poll interval. Built
+    // from the URL (endpoint-seeded), so `connection` has the effective mode
+    // and interval; a no-op off sftp (the mode is SFTP-only).
+    warnConnectionPerPollShortInterval(
+      connection.channel,
+      connection.options?.connectionPerPoll,
+      connection.options?.pollIntervalMs,
+      log,
+    );
+  }
+  // Reconcile a pre-existing config against the invitation AND the connection
+  // the exchange will actually use (the built `connection`, now possibly
+  // endpoint-influenced) before the input is read and before any network
+  // activity, so a location disagreement aborts with a diff and no acceptance
+  // is ever sent to the inviter. A take runs on the kept connection instead,
+  // so a difference the comparison only warns of does not reach its run.
+  reconcileAcceptConfig({
+    configPath: options.configFile,
+    existing: keptConfig,
+    token,
+    identity: myIdentity,
+    myTerms,
+    target: connection,
+    ...(keptTake !== undefined && { takenInvitation: token }),
+    log,
+  });
+  refuseUnsavablePaths(validation, connection);
+  // accept reads its y/N confirmation from stdin (promptConfirmOrClosed), so
+  // it cannot also take the CSV there -- unless `--consent-to-terms` skips
+  // that prompt, which frees stdin for the CSV. Gate `-` on it: rejected when
+  // the prompt would run, allowed when it is bypassed (see the consentToTerms
+  // doc above).
+  const rows = await loadInputRows(input, {
+    allowStdin: consentToTerms,
+    csvDelimiter,
+    runsExchange: run && !partnerSigns,
+  });
+  const { dataSpec, columnTypesToSet } = acceptedDataSpec({
+    myTerms,
+    myIdentity,
+    rows,
+    keepsConfiguration: reuseExistingConfig,
+    keptBlocks: keptDataBlocks(keptConfig),
+    requestedColumns,
+    csvDelimiter,
+  });
+  const unsentRequestedColumns = requestedColumnsNotSent(
+    requestedColumns,
+    dataSpec.metadata,
+  );
+  const stop = acceptStop(
+    run,
+    columnTypesToSet,
+    unsentRequestedColumns,
+    partnerSigns,
+  );
+  // Fail closed on a count-only invitation this party's own columns would
+  // transmit a column under: the algorithm has no payload in either
+  // direction, so the marked columns are not dropped to bring the run into
+  // the count-only shape. This is the one count-only shape rule no
+  // linkage-terms document holds -- the other four are refused as the
+  // invitation is decoded, and again by deriveAcceptedLinkageTerms above.
+  // Ahead of the prepare below, whose algorithm gate would report only that
+  // no count-only run path exists, and ahead of the consent surface, which
+  // states the same fact with no account of what to change.
+  assertCountOnlyTransmitsNoColumn(myTerms.algorithm, dataSpec.metadata);
+  warnColumnsTheInvitationWillNotAccept({
+    metadata: dataSpec.metadata,
+    columnNames: rows.columns,
+    terms: myTerms,
+    mode: stop === undefined ? "online" : "offline",
+    log,
+  });
+  // The connection's `@path` credentials, read once for a stop and a run
+  // alike, so an unreadable one is refused before the terms are displayed
+  // and is never written into a configuration. A run hands the values to
+  // its bootstrap, which then reads nothing again.
+  const credentials = readConnectionCredentials(connection);
+  // A stop writes the connection the URL and flags built, as the run's
+  // handshake would have, and contacts nothing.
+  if (stop !== undefined) {
+    if (output !== undefined) log.info(OUTPUT_FOLDER_UNUSED);
+    reportKeptIdentity(validation);
+    // A kept take writes no connection, so the flags reach nothing.
+    reportNoExchange(
+      validation,
+      keptTake !== undefined ? connectionFlagsSet(options) : [],
+    );
+    return {
+      ...shared,
+      mode: "offline",
       connection,
+      seeded: false,
+      connectionFromUrl: true,
       ...(endpointDirectories !== undefined ? { endpointDirectories } : {}),
       dataSpec,
-      prepared,
-      credentials,
-      reuseExistingConfig,
-      ...keptKeyStoreField,
-      ...keptAllowedRelays,
-      ...keptPinReplacement,
-      ...signingField,
-      ...(keptSigning !== undefined && { keptSigning }),
-      ...(keptConfig?.authentication?.tokenMaxAgeDays !== undefined && {
-        tokenMaxAgeDays: keptConfig.authentication.tokenMaxAgeDays,
-      }),
+      unsentRequestedColumns,
+      columnTypesToSet,
+      stop,
+      keptConfigurationTake: keptTake,
     };
   }
+  const prepared = await prepareForOnlineExchange(
+    keptConfig === undefined
+      ? dataSpec
+      : keptPreparationSpec(keptConfig, {
+          linkageTerms: myTerms,
+          turnsSigningOn: signing !== undefined,
+          configFile: options.configFile,
+        }),
+    myIdentity,
+    rows,
+  );
+  // A key already stored beside the kept configuration is taken in place,
+  // and the exchange then runs from the two as `alcove exchange` runs it,
+  // on the configuration's own connection, and whose key save replaces a
+  // stored key rather than creating a new one. That run prepares again from
+  // the configuration it loads; the preparation above only refuses an
+  // input before the consent prompt.
+  if (keptTake !== undefined && keptConfig !== undefined) {
+    const keptRun = keptRunFor({
+      kept: keptConfig,
+      turnsSigningOn: signing !== undefined,
+      token,
+      options,
+      input,
+      output,
+      rows,
+      csvDelimiter,
+      exchangeOnly,
+      log,
+    });
+    checkExchangeOnly(exchangeOnly, keptRun.dataSpec.linkageTerms);
+    return {
+      ...shared,
+      mode: "offline",
+      connection,
+      seeded: false,
+      connectionFromUrl: true,
+      // The run writes to the --outbound-path directory, not the pair.
+      ...(endpointDirectories !== undefined &&
+      options.outboundPath === undefined
+        ? { endpointDirectories }
+        : {}),
+      dataSpec,
+      unsentRequestedColumns,
+      columnTypesToSet,
+      keptConfigurationTake: keptTake,
+      keptRun,
+    };
+  }
+  const keptSigning =
+    signing === undefined
+      ? await keptConfigurationSigning({
+          kept: keptConfig?.signing,
+          partnerFingerprint:
+            token.inviterSigningFingerprint ??
+            keptConfig?.signing?.partnerFingerprint,
+          termsIdentity: myIdentity,
+          configPath: options.configFile,
+          log,
+        })
+      : undefined;
 
+  // Bind the inviting party's own side of the cardinality to what this
+  // acceptance consented to: the invitation declared it, the consent surface
+  // stated it, and nothing in the agreed terms compares the two sides -- so a
+  // partner presenting a different value at the terms exchange is refused
+  // before any key or payload moves (see
+  // assertPresentedDeduplicateMatchesInvitation).
+  prepared.expectedPartnerDeduplicate = accepted.expectedPartnerDeduplicate;
+  checkExchangeOnly(exchangeOnly, dataSpec.linkageTerms);
+  if (exchangeOnly.includeMatchingKey !== undefined)
+    prepared.includeMatchingKey = exchangeOnly.includeMatchingKey;
+  reportKeptIdentity(validation);
+  return {
+    ...shared,
+    mode: "online",
+    url,
+    output,
+    connection,
+    ...(endpointDirectories !== undefined ? { endpointDirectories } : {}),
+    dataSpec,
+    prepared,
+    credentials,
+    ...(keptSigning !== undefined && { keptSigning }),
+    ...(keptConfig?.authentication?.tokenMaxAgeDays !== undefined && {
+      tokenMaxAgeDays: keptConfig.authentication.tokenMaxAgeDays,
+    }),
+  };
+}
+
+/**
+ * The rest of {@link validateAccept} for an acceptance given no URL: it runs
+ * the exchange through the coordination server a webrtc invitation names, or
+ * from the kept webrtc configuration, or writes its files for a later
+ * `alcove exchange`. `brokerAuthority` is the server that dial reaches.
+ */
+async function validateOfflineAccept(
+  validation: AcceptValidation,
+  resolved: { input?: string; output?: string },
+  brokerAuthority: DialedBrokerHostAndPort | undefined,
+): Promise<AcceptReady> {
+  const {
+    options,
+    log,
+    consentToTerms,
+    run,
+    csvDelimiter,
+    folderPath,
+    exchangeOnly,
+    keptConfig,
+    keptTake,
+    myIdentity,
+    requestedColumns,
+    shared,
+  } = validation;
+  const { token, accepted, signing, reuseExistingConfig } = shared;
+  const myTerms = accepted.linkageTerms;
+  const partnerSigns = shared.partnerSigns === true;
   // Offline: the connection block is seeded from the invitation endpoint or a
   // placeholder, not built from a URL. A new configuration seeded with an sftp
   // server takes the sign-in flags, and one seeded with shared folders takes
@@ -2068,13 +2150,13 @@ export async function validateAccept(params: {
     : takesFolders && seededConnection.channel === "filedrop"
       ? withOwnFolders(seededConnection, folderPath, options.outboundPath)
       : seededConnection;
-  const { reuse: reuseExistingConfig } = reconcileAcceptConfig({
+  reconcileAcceptConfig({
     configPath: options.configFile,
     existing: keptConfig,
     token,
     identity: myIdentity,
     myTerms,
-    ...takenInvitation,
+    ...(keptTake !== undefined && { takenInvitation: token }),
     log,
   });
   const endpointRoleConnection = withWebRTCPeerRole(
@@ -2100,8 +2182,8 @@ export async function validateAccept(params: {
     myTerms,
     myIdentity,
     rows,
-    keepsConfiguration: keptConfig !== undefined,
-    keptBlocks,
+    keepsConfiguration: reuseExistingConfig,
+    keptBlocks: keptDataBlocks(keptConfig),
     requestedColumns,
     csvDelimiter,
   });
@@ -2170,7 +2252,8 @@ export async function validateAccept(params: {
           log,
         })
       : undefined;
-  if (keptRun !== undefined) checkExchangeOnly(keptRun.dataSpec.linkageTerms);
+  if (keptRun !== undefined)
+    checkExchangeOnly(exchangeOnly, keptRun.dataSpec.linkageTerms);
   else if (mayRunKept) reportServerOverrides();
   const runsExchange =
     runnableConnection !== undefined || keptRun !== undefined;
@@ -2180,7 +2263,7 @@ export async function validateAccept(params: {
       log,
     );
   const connection = runnableConnection ?? endpointRoleConnection;
-  refuseUnsavablePaths(reuseExistingConfig, connection);
+  refuseUnsavablePaths(validation, connection);
   // The connection-options overrides (timeouts, --max-reconnect-attempts, the
   // file-sync toggles) are dropped the same way as the server block, except
   // --peer-timeout and --inactivity-timeout on the acceptance that runs the
@@ -2218,7 +2301,7 @@ export async function validateAccept(params: {
   )
     log.info(
       "this acceptance keeps the existing configuration, so it " +
-        (keptKeyStore !== undefined
+        (shared.keyStore !== undefined
           ? "saves the key in that configuration's key store"
           : "writes the key file") +
         " and stops: the exchange is governed by that configuration's own " +
@@ -2270,14 +2353,13 @@ export async function validateAccept(params: {
     // the same single run: the cardinality side the invitation declared for
     // its own party.
     prepared.expectedPartnerDeduplicate = accepted.expectedPartnerDeduplicate;
-    checkExchangeOnly(dataSpec.linkageTerms);
+    checkExchangeOnly(exchangeOnly, dataSpec.linkageTerms);
     if (exchangeOnly.includeMatchingKey !== undefined)
       prepared.includeMatchingKey = exchangeOnly.includeMatchingKey;
     return {
+      ...shared,
       mode: "endpointRun",
       output: resolved.output,
-      token,
-      accepted,
       connection: runnableConnection,
       // What the socket will actually dial, not the endpoint's own text: the URL
       // parser normalizes a host on its way to the wire, so naming the partner's
@@ -2288,11 +2370,6 @@ export async function validateAccept(params: {
       brokerAuthority,
       dataSpec,
       prepared,
-      reuseExistingConfig,
-      ...keptKeyStoreField,
-      ...keptAllowedRelays,
-      ...keptPinReplacement,
-      ...signingField,
     };
   }
 
@@ -2310,13 +2387,12 @@ export async function validateAccept(params: {
       ? undefined
       : endpointDirectoriesOf(connection);
   if (keptRun === undefined) {
-    reportKeptIdentity();
-    reportNoExchange([]);
+    reportKeptIdentity(validation);
+    reportNoExchange(validation, []);
   }
   return {
+    ...shared,
     mode: "offline",
-    token,
-    accepted,
     connection,
     seeded,
     connectionFromUrl: false,
@@ -2328,13 +2404,7 @@ export async function validateAccept(params: {
     ...((endpointCanRunExchange || keptCanRunExchange) && stop !== undefined
       ? { stop }
       : {}),
-    reuseExistingConfig,
-    ...keptKeyStoreField,
-    ...keptAllowedRelays,
-    ...keptPinReplacement,
-    ...signingField,
-    ...partnerSignsFact,
-    ...keptConfigurationTake,
+    keptConfigurationTake: keptTake,
     ...(keptRun !== undefined ? { keptRun } : {}),
   };
 }
@@ -2441,457 +2511,6 @@ function keptConfigurationIdentity(params: {
 }
 
 /**
- * Where an acceptance's signing identity file is named: `--identity-file`,
- * `signing.identity_file` in the configuration it keeps, or no flag or setting,
- * the default location.
- */
-type IdentityFileNamedBy = "flag" | "keptConfiguration" | "default";
-
-/** The setting a refusal names as the source of an identity file's path. */
-function identityFileSetting(namedBy: IdentityFileNamedBy): string {
-  return namedBy === "keptConfiguration"
-    ? "signing.identity_file"
-    : "--identity-file";
-}
-
-/**
- * The words naming where an identity file's path came from: the path the
- * flag names, the path the setting in the configuration at `configPath`
- * names, or the default location.
- */
-function identityFileOrigin(
-  namedBy: IdentityFileNamedBy,
-  configPath: string,
-): MessageWithOperatorText {
-  if (namedBy === "flag")
-    return messageWithOperatorText`the path --identity-file names`;
-  if (namedBy === "default")
-    return messageWithOperatorText`the default location for your signing identity`;
-  return messageWithOperatorText`the path signing.identity_file in ${operatorSuppliedText(
-    configPath,
-  )} names`;
-}
-
-/**
- * The refusal of a signing identity file bound to a name other than the one
- * this acceptance's terms carry for you, with the remedy an acceptance has: no
- * configuration yet to edit unless one is kept, and `--identity` to state the
- * name, or an identity created for it.
- */
-function acceptWrongNameRefusal(params: {
-  identityFile: string;
-  /** The file `identityFile` resolves to, where it is not the file it names. */
-  resolvedFile?: string;
-  namedBy: IdentityFileNamedBy;
-  boundName: string;
-  termsIdentity: string;
-  keptConfiguration: boolean;
-  configPath: string;
-}): UsageError {
-  const { identityFile, namedBy, boundName, termsIdentity, configPath } =
-    params;
-  const file = namedIdentityFile(identityFile, params.resolvedFile);
-  const create = `create an identity for "${termsIdentity}" at another path with the command below, with PATH replaced by that path, and name that path in ${identityFileSetting(namedBy)}`;
-  const origin = identityFileOrigin(namedBy, configPath);
-  const stateName = params.keptConfiguration
-    ? messageWithOperatorText`set linkage_terms.identity in ${operatorSuppliedText(
-        configPath,
-      )} to that name`
-    : "give --identity that name";
-  const unstatable = reasonTermsCannotStateIdentity(boundName);
-  const message =
-    unstatable === undefined
-      ? messageWithOperatorText`the signing identity file ${file}, ${origin}, is bound to the name "${boundName}", but your name in these terms is "${termsIdentity}", so your partner would refuse its certificate and nothing was written. If "${boundName}" is your name in these terms, ${stateName} and run this command again; otherwise ${create}.`
-      : messageWithOperatorText`the signing identity file ${file}, ${origin}, is bound to a name linkage terms cannot hold (${unstatable}), so your partner would refuse its certificate and nothing was written. To proceed, ${create}.`;
-  return withCommandsToCopy(
-    keepOperatorSuppliedText(new UsageError(message.text), message),
-    [
-      "alcove identity fingerprint --identity-file PATH --identity " +
-        shownCommandArgument(termsIdentity),
-    ],
-  );
-}
-
-/**
- * The line an acceptance shows where the configuration it keeps signs and the
- * invitation states no fingerprint, which an inviter that does not sign and one
- * that had not yet made its signing identity both leave out: a run with a
- * partner that does not sign stops at the terms exchange.
- */
-function partnerSigningUnknownLine(configPath: string): string {
-  return (
-    "the invitation does not say whether your partner signs receipts, and " +
-    `your configuration at ${shownPath(configPath)} does (signing.mode: ` +
-    "certificate). If your partner does not sign, the exchange stops before " +
-    "any of your data is sent. Check with your partner whether they sign " +
-    'receipts for this exchange, or set signing.mode to "none" in that ' +
-    "configuration to run without a receipt."
-  );
-}
-
-/**
- * The signing identity `--identity-file` names, checked before anything is
- * written, or undefined where the flag does not apply, which is reported:
- * the invitation states no signing fingerprint for the partner, or the kept
- * configuration names another identity file, which it keeps, as `alcove
- * config set --identity-file` keeps it.
- *
- * The file is loaded as `alcove invite` loads a configuration's
- * ({@link loadExistingCertificateModeIdentity}), so one that is malformed,
- * unreadable, or bound to a name other than `termsIdentity` is refused. A
- * missing one is refused too, naming the `alcove identity fingerprint` command
- * that creates it.
- *
- * @throws {UsageError} for a missing, malformed, unreadable, or wrongly named
- *   file.
- */
-async function acceptSigningIdentity(params: {
-  identityFile: string;
-  inviterSigningFingerprint: string | undefined;
-  keptIdentityFile: string | undefined;
-  keptSigningMode: SigningConfig["mode"] | undefined;
-  /** The acceptance keeps a configuration already at `configPath`. */
-  keptConfiguration: boolean;
-  /** The kept configuration's `signing.partner_predecessor`, which the run
-   * reads only to word a refusal. */
-  keptPartnerPredecessor: SigningConfig["partnerPredecessor"];
-  /** The acceptance runs the exchange signed with the kept configuration's
-   * identity unless it stops later: one without `--no-run`, over a kept
-   * configuration that signs, on the URL form or with an input over a kept
-   * webrtc configuration. */
-  runsSigned: boolean;
-  termsIdentity: string;
-  configPath: string;
-  emit: ConsentSurfaceSink;
-  log: ReturnType<typeof getLogger>;
-}): Promise<AcceptSigning | undefined> {
-  const {
-    identityFile,
-    inviterSigningFingerprint,
-    keptIdentityFile,
-    keptSigningMode,
-    termsIdentity,
-    configPath,
-    log,
-  } = params;
-  if (
-    inviterSigningFingerprint === undefined &&
-    keptSigningMode === "certificate"
-  ) {
-    log.info(
-      "--identity-file has no effect on this acceptance: the invitation " +
-        "does not state your partner's signing fingerprint, and the existing " +
-        `configuration at ${shownPath(configPath)} signs receipts` +
-        (keptIdentityFile === undefined
-          ? " (signing.mode: certificate), which it keeps."
-          : ` with the signing identity file ${shownPath(keptIdentityFile)}, which it keeps.`),
-    );
-    return undefined;
-  }
-  if (inviterSigningFingerprint === undefined) {
-    const identityArgument =
-      keptIdentityFile === undefined
-        ? ` --identity-file=${shownCommandArgument(identityFile)}`
-        : "";
-    log.info(
-      "--identity-file has no effect on this acceptance: the invitation " +
-        "does not state your partner's signing fingerprint, so the " +
-        "acceptance does not turn signing on. If you and your partner agree " +
-        "to sign receipts, run this once it finishes" +
-        (keptIdentityFile === undefined
-          ? ":\n"
-          : `, to sign with the identity file ${shownPath(keptIdentityFile)}, ` +
-            "which the existing configuration names:\n") +
-        `  alcove config set${configFileArgument(configPath)}${identityArgument} ` +
-        "signing.mode=certificate",
-    );
-    return undefined;
-  }
-  if (
-    keptIdentityFile !== undefined &&
-    !pathsNameOneFile(keptIdentityFile, configPath, identityFile)
-  ) {
-    const switchCommand =
-      `  alcove config set${configFileArgument(configPath)} ` +
-      `--identity-file=${shownCommandArgument(identityFile)}`;
-    const keeps =
-      "--identity-file has no effect on this acceptance: the existing " +
-      `configuration at ${shownPath(configPath)} names another signing ` +
-      `identity file, ${shownPath(keptIdentityFile)}, which it keeps.`;
-    log.warn(
-      params.runsSigned
-        ? `${keeps} If this acceptance runs the exchange, it signs with ` +
-            `${shownPath(keptIdentityFile)}, and your partner pins that ` +
-            "identity. To sign with the identity --identity-file names " +
-            "after that, run the command below once this acceptance " +
-            "finishes; your partner then refuses your signed exchanges " +
-            "until they check your new fingerprint with you and trust it on " +
-            "their side with alcove config set --partner-fingerprint:\n" +
-            switchCommand
-        : `${keeps} To sign with the identity --identity-file names ` +
-            `instead, run this once it finishes:\n${switchCommand}`,
-    );
-    return undefined;
-  }
-  // Ahead of the file read: a path the configuration could not keep is
-  // refused before anything is opened.
-  const savedIdentityFile =
-    keptIdentityFile ??
-    pathToWriteInConfigFile(configPath, "--identity-file", identityFile)
-      .written;
-  const identityPath = resolveNamedFile(expandTilde(identityFile));
-  const identity = await loadAcceptSigningIdentity({
-    identityPath,
-    shownFile: identityFile,
-    asWritten: undefined,
-    namedBy: "flag",
-    termsIdentity,
-    keptConfiguration: params.keptConfiguration,
-    configPath,
-  });
-  const fingerprint = await computeCertificateFingerprint(identity.certificate);
-  // Where the kept configuration already names this file, its spelling is the
-  // one written, since the write keeps a stated value as it is.
-  const writtenIdentityFile = keptIdentityFile ?? identityFile;
-  params.emit(
-    "signing: accepting sets signing.mode to certificate and " +
-      `signing.identity_file to ${shownPath(savedIdentityFile)} in ` +
-      `${shownPath(configPath)}, so your exchanges sign receipts with that ` +
-      `identity, fingerprint ${fingerprint}. It also pins your partner's ` +
-      "signing fingerprint, " +
-      `${redactAndSanitizeForDisplay(inviterSigningFingerprint)}, from the ` +
-      "invitation.",
-  );
-  return {
-    identityFile: writtenIdentityFile,
-    savedIdentityFile,
-    keptByConfiguration: keptIdentityFile !== undefined,
-    persist: {
-      signer: await signingKeyHandleFromIdentity(identity),
-      identityFilePath: identityPath,
-      partnerFingerprint: inviterSigningFingerprint,
-      ...(params.keptPartnerPredecessor !== undefined && {
-        partnerPredecessor: params.keptPartnerPredecessor,
-      }),
-      configPath,
-    },
-  };
-}
-
-/**
- * The signing identity an acceptance with no `--identity-file` signs with,
- * where the invitation states the partner's signing fingerprint and the kept
- * configuration, if any, does not sign yet: the file the kept
- * configuration's `signing.identity_file` names, else the one at the default
- * location. Undefined where the invitation states no fingerprint, the kept
- * configuration signs already, or no file is there, so the acceptance stops
- * with the commands that make one ({@link partnerSignsNote}). Nothing is
- * written for a default location's path.
- *
- * @throws {UsageError} for a malformed, unreadable, or wrongly named file.
- */
-async function foundAcceptSigningIdentity(params: {
-  inviterSigningFingerprint: string | undefined;
-  keptIdentityFile: string | undefined;
-  keptSigningMode: SigningConfig["mode"] | undefined;
-  keptConfiguration: boolean;
-  keptPartnerPredecessor: SigningConfig["partnerPredecessor"];
-  termsIdentity: string;
-  configPath: string;
-  emit: ConsentSurfaceSink;
-  log: ReturnType<typeof getLogger>;
-}): Promise<AcceptSigning | undefined> {
-  const { inviterSigningFingerprint, keptIdentityFile, configPath } = params;
-  if (
-    inviterSigningFingerprint === undefined ||
-    params.keptSigningMode === "certificate"
-  )
-    return undefined;
-  const location = acceptIdentityLocation(keptIdentityFile, configPath);
-  const namedBy =
-    keptIdentityFile === undefined ? "default" : "keptConfiguration";
-  const identity = await loadExistingCertificateModeIdentity(
-    location.path,
-    params.termsIdentity,
-    keptIdentityFile,
-    (certificate) => {
-      if (certificateAuthorizesIdentity(certificate, params.termsIdentity))
-        return;
-      throw acceptWrongNameRefusal({
-        identityFile: location.path,
-        namedBy,
-        boundName: certificate.identity,
-        termsIdentity: params.termsIdentity,
-        keptConfiguration: params.keptConfiguration,
-        configPath,
-      });
-    },
-  );
-  if (identity === undefined) return undefined;
-  warnOfSigningIdentityLocation(location, params.log);
-  const fingerprint = await computeCertificateFingerprint(identity.certificate);
-  params.emit(
-    "signing: accepting sets signing.mode to certificate in " +
-      `${shownPath(configPath)}, so your exchanges sign receipts with the ` +
-      `signing identity at ${shownPath(location.path)} ` +
-      `(${signingIdentitySourceWords(location.source)}), fingerprint ` +
-      `${fingerprint}. It also pins your partner's signing fingerprint, ` +
-      `${redactAndSanitizeForDisplay(inviterSigningFingerprint)}, from the ` +
-      "invitation.",
-  );
-  return {
-    ...(keptIdentityFile !== undefined
-      ? { identityFile: keptIdentityFile, savedIdentityFile: keptIdentityFile }
-      : { defaultIdentityFile: location.path }),
-    keptByConfiguration: keptIdentityFile !== undefined,
-    persist: {
-      signer: await signingKeyHandleFromIdentity(identity),
-      identityFilePath: location.path,
-      partnerFingerprint: inviterSigningFingerprint,
-      ...(params.keptPartnerPredecessor !== undefined && {
-        partnerPredecessor: params.keptPartnerPredecessor,
-      }),
-      configPath,
-    },
-  };
-}
-
-/**
- * Where an acceptance's own signing identity is when no `--identity-file`
- * names it: `written`, the kept configuration's `signing.identity_file`,
- * resolved against the configuration's folder, else the default location
- * beside the configuration at `configPath`.
- */
-function acceptIdentityLocation(
-  written: string | undefined,
-  configPath: string,
-): SigningIdentityLocation {
-  const location = locateOwnSigningIdentity({
-    configured:
-      written === undefined
-        ? undefined
-        : resolveConfigFilePath(configPath, "signing.identity_file", written),
-    configFile: configPath,
-  });
-  if (location.kind === "unavailable")
-    throw new InternalConsistencyError(
-      "internal error: an acceptance with a configuration path found no " +
-        "place for its signing identity",
-    );
-  return location;
-}
-
-/**
- * This party's signing identity at `identityPath`, loaded as `alcove invite`
- * loads a configuration's ({@link loadExistingCertificateModeIdentity}): a
- * file that is malformed, unreadable, or bound to a name other than
- * `termsIdentity` is refused, and so is a missing one, naming the `alcove
- * identity fingerprint` command that creates it. The refusals name `shownFile`
- * and where its path came from (`namedBy`).
- *
- * @throws {UsageError} for a missing, malformed, unreadable, or wrongly named
- *   file.
- */
-async function loadAcceptSigningIdentity(params: {
-  identityPath: string;
-  shownFile: string;
-  /** The path as the configuration file writes it, where it came from one. */
-  asWritten: string | undefined;
-  namedBy: IdentityFileNamedBy;
-  termsIdentity: string;
-  /** The acceptance keeps a configuration already at `configPath`. */
-  keptConfiguration: boolean;
-  configPath: string;
-}): Promise<SigningIdentity> {
-  const { shownFile, namedBy, termsIdentity, configPath } = params;
-  const identity = await loadExistingCertificateModeIdentity(
-    params.identityPath,
-    termsIdentity,
-    params.asWritten,
-    (certificate) => {
-      if (certificateAuthorizesIdentity(certificate, termsIdentity)) return;
-      throw acceptWrongNameRefusal({
-        identityFile: shownFile,
-        resolvedFile: params.identityPath,
-        namedBy,
-        boundName: certificate.identity,
-        termsIdentity,
-        keptConfiguration: params.keptConfiguration,
-        configPath,
-      });
-    },
-  );
-  if (identity !== undefined) return identity;
-  const message = messageWithOperatorText`no signing identity file is at ${namedIdentityFile(
-    shownFile,
-    params.identityPath,
-  )}, ${identityFileOrigin(namedBy, configPath)}, so nothing was written. Create one there with the command below, then run this command again.`;
-  throw withCommandsToCopy(
-    keepOperatorSuppliedText(new UsageError(message.text), message),
-    [
-      namedBy === "flag"
-        ? `alcove identity fingerprint --identity-file=${shownCommandArgument(
-            shownFile,
-          )} --identity ${shownCommandArgument(termsIdentity)}`
-        : `alcove identity fingerprint${configFileArgument(configPath)}`,
-    ],
-  );
-}
-
-/**
- * What a run over the kept configuration signs with, beside the block it
- * reads, where no `--identity-file` identity applies: under `signing.mode:
- * certificate`, the identity its `signing.identity_file` names, resolved
- * against the configuration's folder as `alcove exchange` resolves it, else
- * the one at the default location, checked as {@link acceptSigningIdentity}
- * checks the flag's. Undefined under any other mode, where the run does not
- * sign.
- *
- * @throws {UsageError} for a missing, malformed, unreadable, or wrongly named
- *   file.
- */
-async function keptConfigurationSigning(params: {
-  kept: SigningConfig | undefined;
-  /** The partner fingerprint the run holds the partner to, if any. */
-  partnerFingerprint: string | undefined;
-  termsIdentity: string;
-  configPath: string;
-  log: { warn: (message: string) => void };
-}): Promise<KeptConfigurationSigning | undefined> {
-  const { kept, termsIdentity, configPath } = params;
-  if (kept?.mode !== "certificate") return undefined;
-  const written = kept.identityFile;
-  const location = acceptIdentityLocation(written, configPath);
-  warnOfSigningIdentityLocation(location, params.log);
-  const identity = await loadAcceptSigningIdentity({
-    identityPath: location.path,
-    shownFile: location.path,
-    asWritten: written,
-    namedBy: written === undefined ? "default" : "keptConfiguration",
-    termsIdentity,
-    keptConfiguration: true,
-    configPath,
-  });
-  return {
-    run: {
-      ...(written !== undefined && { identityFile: written }),
-      persist: {
-        signer: await signingKeyHandleFromIdentity(identity),
-        identityFilePath: location.path,
-        ...(params.partnerFingerprint !== undefined && {
-          partnerFingerprint: params.partnerFingerprint,
-        }),
-        ...(kept.partnerPredecessor !== undefined && {
-          partnerPredecessor: kept.partnerPredecessor,
-        }),
-        configPath,
-      },
-    },
-    settings: kept,
-  };
-}
-
-/**
  * What a pre-existing configuration is compared against, woven into every
  * message about it so the online case ("the invitation and the connection URL")
  * and the offline one ("the invitation") each read right.
@@ -2924,9 +2543,9 @@ const RECONCILE_RETRY_REMEDY =
  * file is there. Throws a {@link UsageError} naming the path and what to do
  * about it when a file is there but cannot be read as an exchange spec.
  *
- * Called once per acceptance, by {@link validateAccept}, which threads the
- * result to everything that needs it: the label the run proceeds under and the
- * terms {@link reconcileAcceptConfig} compares then act on one read of one file.
+ * Called once per acceptance, by {@link openKeptAcceptance}, whose result goes
+ * to everything that needs it: the label the run proceeds under and the terms
+ * {@link reconcileAcceptConfig} compares then act on one read of one file.
  *
  * Read through {@link readConfigDocument}, then validated: on a read or parse
  * failure this reports the path and reconciliation guidance, never the
@@ -3084,18 +2703,18 @@ function withKeptDeduplicate(
 const KEPT_TERMS_DIFFER_REMEDY = `This invitation is not taken into it or its key. ${NEW_EXCHANGE_STEPS}`;
 
 /**
- * Reconcile a pre-existing configuration file against an acceptance. Returns
- * `false` when no config was at `configPath` (a fresh one will be written);
- * `true` when one was and it agrees with the invitation (and, online, the URL),
- * so it is kept and only the key file is written. Throws a {@link UsageError} --
- * before the prompt and before any network activity -- when it disagrees,
- * showing the user exactly what to resolve, or when its own
- * `linkage_terms.deduplicate` is one the invitation's terms cannot hold.
+ * Reconcile a pre-existing configuration file against an acceptance, which
+ * keeps it where it agrees with the invitation (and, online, the URL). Does
+ * nothing where none is there.
+ *
+ * @throws {UsageError} before the prompt and any network activity, when the
+ *   configuration disagrees, showing what to resolve, or when its own
+ *   `linkage_terms.deduplicate` is one the invitation's terms cannot hold.
  */
 function reconcileAcceptConfig(params: {
   configPath: string;
   /**
-   * The configuration already at `configPath` as {@link validateAccept} read
+   * The configuration already at `configPath` as {@link openKeptAcceptance} read
    * it, or `undefined` where none is there. Passed in rather than read here so
    * the label this acceptance runs under and the terms compared below come from
    * one read of one file.
@@ -3114,10 +2733,10 @@ function reconcileAcceptConfig(params: {
    */
   takenInvitation?: InvitationToken;
   log: ReturnType<typeof getLogger>;
-}): { reuse: boolean } {
+}): void {
   const { configPath, existing, myTerms, target, takenInvitation, log } =
     params;
-  if (existing === undefined) return { reuse: false };
+  if (existing === undefined) return;
   // A `target` connection is present only online, which is what decides the
   // source(s) every message here names.
   const { against, retryWith } = reconciliationSources(target !== undefined);
@@ -3189,7 +2808,6 @@ function reconcileAcceptConfig(params: {
             ? "the exchange runs on its own connection."
             : "the connection differences above apply to this exchange only."),
   );
-  return { reuse: true };
 }
 
 // --- Linkage preflight -------------------------------------------------------
@@ -3314,49 +2932,6 @@ function requestedColumnsNote(params: {
       .join("") +
     `${edit}, then run 'alcove exchange' with your input file at the agreed ` +
     "time."
-  );
-}
-
-/**
- * The next step of an acceptance whose configuration -- the one it wrote, or
- * the one it kept -- does not sign where the invitation's inviter does: the
- * exchange is refused on both sides until this party signs, so the commands
- * that make a signing identity, turn signing on, and run the exchange, one
- * per line to copy. `keyPath` is the key file the exchange reads, undefined
- * where the key is in a key store. Where that is what stopped an acceptance
- * that would have run, it says so first.
- */
-function partnerSignsNote(params: {
-  configPath: string;
-  keyPath: string | undefined;
-  stoppedForThem: boolean;
-  keptConfiguration: boolean;
-  /** The configuration names a signing identity file already. */
-  namesIdentityFile: boolean;
-}): string {
-  const configuration =
-    (params.keptConfiguration
-      ? "the existing configuration at "
-      : "the configuration written to ") + shownPath(params.configPath);
-  const configFile = configFileArgument(params.configPath);
-  const keyFile =
-    params.keyPath === undefined ||
-    params.keyPath === defaultKeyFileFor(params.configPath)
-      ? ""
-      : ` --key-file ${shownCommandArgument(params.keyPath)}`;
-  return (
-    (params.stoppedForThem
-      ? "this acceptance did not run the exchange: "
-      : "") +
-    "your partner signs receipts and the exchange is refused until you sign " +
-    `too, but no signing identity of yours was found, so ${configuration} ` +
-    "does not sign. " +
-    (params.namesIdentityFile
-      ? "To create the signing identity file it names and sign, run:\n"
-      : "To create a signing identity and sign, run:\n") +
-    `  alcove identity fingerprint${configFile}\n` +
-    `  alcove config set${configFile} signing.mode=certificate\n` +
-    `  alcove exchange${configFile}${keyFile} INPUT_FILE`
   );
 }
 
@@ -3660,507 +3235,598 @@ export async function handler(argv: Arguments): Promise<void> {
         return;
       }
 
-      // The two running modes reach one bootstrap: what differs between them is
-      // where the connection came from -- the acceptance's own URL, or the
-      // invitation's webrtc endpoint -- and that decision was made in
-      // validateAccept. Everything from here (the config, key file, record,
-      // result, and every consent record below) is written identically.
-      const inviterSigningFingerprint =
-        ready.accepted.inviterSigningFingerprint;
-      const signing = ready.signing;
-      // What --identity-file writes into a kept configuration, through
-      // `alcove config set`'s own write.
-      const signingEdits = (keptConfigPath: string) =>
-        signing !== undefined
-          ? signingIdentityEdits(
-              keptConfigPath,
-              signing.keptByConfiguration ? undefined : signing.identityFile,
-            )
-          : [];
-      const signingWrites = signingEdits(options.configFile).map(
-        ({ keyPath }) => keyPath,
-      );
-      const writeSigning = (keptConfigPath: string): void => {
-        if (signing !== undefined)
-          persistOwnSettings(keptConfigPath, () =>
-            signingEdits(keptConfigPath),
-          );
+      const run: AcceptCommandRun = {
+        options,
+        log,
+        writePlainLine,
+        consentToTerms,
+        keyStoreConfig,
+        exchangeOnly,
       };
-      if (ready.mode === "online" || ready.mode === "endpointRun") {
-        // Opened at the decision to run, ahead of every step that can fail
-        // from here, so each such failure ends the stream with its terminal
-        // event.
-        const eventStream = openEventStream(options.eventStream);
-        const keptSigning =
-          ready.mode === "online" ? ready.keptSigning : undefined;
-        // Where the invitation states no fingerprint, a run signing from the
-        // kept configuration records the pin its first contact adopts unless
-        // the file has one, so it takes the checks `alcove exchange` makes
-        // before contact.
-        const adoptsPinInto =
-          inviterSigningFingerprint === undefined
-            ? keptSigning?.settings
-            : undefined;
-        if (ready.reuseExistingConfig) {
-          assertPartnerFingerprintRecordable(adoptsPinInto, options.configFile);
-          // The run writes a kept configuration here and after it has made
-          // contact; a value it writes that the file reaches through a YAML
-          // anchor, alias, or merge key is refused before the first write.
-          assertRunConfigWritesUnanchored(options.configFile, [
-            ...(inviterSigningFingerprint !== undefined
-              ? [["signing", "partner_fingerprint"]]
-              : []),
-            ...signingWrites,
-            ...exchangeRunConfigWrites({
-              connection: ready.connection,
-              signing: adoptsPinInto,
-              linkageTerms: ready.dataSpec.linkageTerms,
-              acceptanceRecordWritten: true,
-            }),
-          ]);
-        }
-        // A kept configuration takes the pin here, before the run contacts
-        // anything, as the offline acceptance's does: the run touches a kept
-        // configuration only after the terms exchange saved the rotated key,
-        // so a run stopped before then would leave the pin unwritten.
-        if (
-          ready.reuseExistingConfig &&
-          inviterSigningFingerprint !== undefined
-        ) {
-          const keptPinRefresh = refuseLocalWriteFault(
-            ACCEPT_PROVISIONING_COMMAND,
-            {
-              what: `your partner's signing fingerprint into ${redactAndRenderOperatorSuppliedText(operatorSuppliedText(options.configFile))}`,
-            },
-            () =>
-              persistAcceptedPartnerFingerprint(
-                options.configFile,
-                inviterSigningFingerprint,
-              ),
-          );
-          const keptPinNotice = acceptedPinNotice(
-            keptPinRefresh,
-            inviterSigningFingerprint,
-            options.configFile,
-          );
-          if (keptPinNotice !== undefined) log.info(keptPinNotice);
-        }
-        if (ready.reuseExistingConfig && signing !== undefined)
-          refuseLocalWriteFault(
-            ACCEPT_PROVISIONING_COMMAND,
-            {
-              what: `your signing settings into ${shownPath(options.configFile)}`,
-            },
-            () => writeSigning(options.configFile),
-          );
-        const keptKeyStore = ready.keyStore;
-        const acceptorSigning = signing ?? keptSigning?.run;
-        const { outcome, configWriteError } = await runOnlineBootstrap({
-          connection: ready.connection,
-          dataSpec: ready.reuseExistingConfig
-            ? ready.dataSpec
-            : withKeyStoreConfig(ready.dataSpec, keyStoreConfig),
-          prepared: ready.prepared,
-          sharedSecret: ready.token.sharedSecret,
-          // Pass the invitation's expiry through unchanged; authenticateConnection
-          // re-checks it before the key exchange, and the terms exchange before
-          // each side's store.
-          expires: ready.token.expires,
-          ...(ready.mode === "online" && {
-            tokenMaxAgeDays: ready.tokenMaxAgeDays,
-          }),
-          keyPath: options.keyFile,
-          configPath: options.configFile,
-          output: ready.output,
-          // The delimiter the acceptance settled on: the flag's, or a kept
-          // configuration's where the command line named none.
-          csvDelimiter: ready.dataSpec.csvDelimiter,
-          sweepExchangeFiles: exchangeOnly.sweepExchangeFiles,
-          forceRetainSweep: exchangeOnly.forceRetainSweep,
-          verbosity: options.verbosity,
-          loggerName: "accept",
-          logFile: options.logFile,
-          writeRecord: options.record,
-          eventStream,
-          reuseExistingConfig: ready.reuseExistingConfig,
-          provision: options.serverProvisionRead,
-          ...(ready.mode === "online"
-            ? { credentials: ready.credentials }
-            : {}),
-          ...(keptKeyStore !== undefined ? { keyStore: keptKeyStore } : {}),
-          // Asked where the acceptance was: at a terminal, and not under
-          // --consent-to-terms, which declares the run unattended.
-          interactive: process.stdin.isTTY === true && !consentToTerms,
-          writePlainLine,
-          // Record the invitation's declared cardinality side in the acceptance
-          // hook's first write, and refresh it in place under reuse, so a later
-          // `alcove exchange` from this configuration refuses a partner
-          // presenting a value this acceptance did not consent to. The
-          // in-memory binding set on `prepared` covers only this single run.
-          expectedPartnerDeduplicate: ready.accepted.expectedPartnerDeduplicate,
-          ...(inviterSigningFingerprint !== undefined
-            ? { inviterSigningFingerprint }
-            : {}),
-          ...(acceptorSigning !== undefined && { acceptorSigning }),
-        });
-        // The summary only; the exit code a failed persistence implies was set
-        // where that persistence was lost, so nothing here can raise or lower it.
-        logOnlineBootstrapOutcome(log, {
-          outcome,
-          configFile: options.configFile,
-          keyFile: options.keyFile,
-          ...(keptKeyStore !== undefined ? { keyStore: keptKeyStore } : {}),
-          configWriteError,
-          reuseExistingConfig: ready.reuseExistingConfig,
-        });
-        return;
-      }
-
-      // Opened at the decision to run, as on the two running modes above.
-      const keptRunEventStream =
-        keptRun !== undefined
-          ? openEventStream(options.eventStream)
-          : undefined;
-      const spec: ExchangeSpec = {
-        connection: ready.connection,
-        ...withKeyStoreConfig(ready.dataSpec, keyStoreConfig),
-        // Persist the invitation's declared cardinality side so the later
-        // `alcove exchange` holds the partner's presented value to it
-        // (assertPresentedDeduplicateMatchesInvitation): offline accept's
-        // enforcement happens at a separate invocation, so a declaration held
-        // only in memory would bind nothing. The invitation's
-        // linkage terms hold the INVITER's own side; this party's own value is
-        // the mirror's false and rides `linkageTerms` in the spread above.
-        expectedPartnerDeduplicate: ready.accepted.expectedPartnerDeduplicate,
-        ...(inviterSigningFingerprint !== undefined
-          ? {
-              signing: acceptedSigningBlock(inviterSigningFingerprint, signing),
-            }
-          : {}),
-      };
-      const invitationRelay = ready.accepted.invitationRelay;
-      // Widened by the assertion: the refresh callback assigns it, which
-      // control-flow narrowing does not follow.
-      let relayRefresh = undefined as InvitationRelayRefresh | undefined;
-      let pinRefresh: AcceptedPinRefresh =
-        inviterSigningFingerprint !== undefined ? "set" : "unchanged";
-      // When reusing a pre-existing config, only the key file is written, after
-      // the records below, leaving the rest of the user's config untouched.
-      const reusedConfig = {
-        reuse: (
-          keptConfigPath: string,
-          retainModeSettings: ReadonlyArray<RetainModeSetting> = [],
-        ): void => {
-          // Each write below is its own, so a path one of them would refuse
-          // is refused here, before the first leaves the file changed.
-          assertRunConfigWritesUnanchored(
-            keptConfigPath,
-            [
-              ["expected_partner_deduplicate"],
-              ...invitationRelayWrites(keptConfigPath, invitationRelay),
-              ...(inviterSigningFingerprint !== undefined
-                ? [["signing", "partner_fingerprint"]]
-                : []),
-              ...signingWrites,
-              ...retainModeSettings.map((setting) => [
-                "connection",
-                "options",
-                setting,
-              ]),
-            ],
-            "writing the configuration or the key file",
-          );
-          // The operator has just re-consented to THIS invitation's terms (the
-          // prompt above, or --consent-to-terms, gates every write here), so
-          // the machine-managed consent record is rewritten while the
-          // connection and linkage blocks are kept: a prior value would
-          // false-abort the next recurring exchange or bind it to terms nobody
-          // consented to.
-          persistExpectedPartnerDeduplicate(
-            keptConfigPath,
-            ready.accepted.expectedPartnerDeduplicate,
-          );
-          // The relay the terms review just showed is the one the kept
-          // configuration's runs use: `invitation_relay` is refreshed from
-          // this invitation, and the operator's own `turn`/`stun` are left
-          // alone.
-          relayRefresh = persistInvitationRelay(
-            keptConfigPath,
-            invitationRelay,
-          );
-          // A new invitation is how a pin changes, so the fingerprint it
-          // states replaces the one on file; a token stating none leaves it.
-          if (inviterSigningFingerprint !== undefined)
-            pinRefresh = persistAcceptedPartnerFingerprint(
-              keptConfigPath,
-              inviterSigningFingerprint,
-            );
-          writeSigning(keptConfigPath);
-          // Retain mode is bilateral, so an inviter keeping the exchange files
-          // has the configuration's runs keep them too, as a new
-          // configuration written from this invitation would.
-          if (retainModeSettings.length > 0)
-            persistOwnSettings(keptConfigPath, () =>
-              retainModeSettings.map((setting) => ({
-                keyPath: ["connection", "options", setting],
-                label: `connection.options.${setting}`,
-                value: true,
-              })),
-            );
-        },
-      };
-      if (keptConfigurationTake !== undefined) {
-        await writeKeptConfigurationTake({
-          configPath: options.configFile,
-          take: keptConfigurationTake,
-          writeRecords: () =>
-            refuseLocalWriteFault(
-              ACCEPT_PROVISIONING_COMMAND,
-              { what: "the configuration" },
-              () =>
-                reusedConfig.reuse(
-                  options.configFile,
-                  keptConfigurationTake.retainModeSettings,
-                ),
-            ),
-          saveKey: async (store, next) => {
-            if (store.kind === "file")
-              refuseLocalWriteFault(
-                ACCEPT_PROVISIONING_COMMAND,
-                { what: "the key file" },
-                () => saveKeyFile(store.location, next),
-              );
-            else await store.save(next);
-          },
-          onRestoreFailure: (err) =>
-            log.warn(
-              "could not write the configuration at " +
-                `${redactAndRenderOperatorSuppliedText(operatorSuppliedText(options.configFile))} ` +
-                `back as it was (${sanitizeErrorForDisplay(err)}), so it may ` +
-                "hold records of this invitation while its key holds the " +
-                "secret it replaced. Accept the invitation again to finish " +
-                "taking it in, before running 'alcove exchange'.",
-            ),
-        });
-        if (relayRefresh === undefined)
-          throw new InternalConsistencyError(
-            "internal error: the kept configuration's records were not refreshed",
-          );
-        logKeptConfigurationTakeOutcome({
-          log,
-          take: keptConfigurationTake,
-          configPath: options.configFile,
-          relayNote: keptConfigurationRelayNote(
-            relayRefresh,
-            invitationRelay !== undefined,
-            keptConfigurationTake.retainModeSettings !== undefined,
-          ),
-          runsNext: keptRun !== undefined,
-        });
-        const takePinNotice =
-          inviterSigningFingerprint !== undefined
-            ? acceptedPinNotice(
-                pinRefresh,
-                inviterSigningFingerprint,
-                options.configFile,
-              )
-            : undefined;
-        if (takePinNotice !== undefined) log.info(takePinNotice);
-        if (ready.unsentRequestedColumns.length > 0)
-          log.info(
-            requestedColumnsNote({
-              unsentRequestedColumns: ready.unsentRequestedColumns,
-              configPath: options.configFile,
-              stoppedForThem: ready.stop === "requestedColumns",
-              keptConfiguration: true,
-            }),
-          );
-        if (ready.partnerSigns === true)
-          log.info(
-            partnerSignsNote({
-              configPath: options.configFile,
-              keyPath:
-                keptConfigurationTake.kept.store.kind === "file"
-                  ? keptConfigurationTake.kept.store.location
-                  : undefined,
-              stoppedForThem: ready.stop === "partnerSigns",
-              keptConfiguration: true,
-              namesIdentityFile: ready.keptNamesIdentityFile === true,
-            }),
-          );
-        if (keptRun !== undefined)
-          await runFromKeptConfiguration({
-            options,
-            run: keptRun,
-            keyLocation: keptConfigurationTake.kept.store.location,
-            log,
-            writePlainLine,
-            eventStream: keptRunEventStream,
-          });
-        return;
-      }
-      // The acceptor's key holds the invitation token without an expiry; the
-      // inviter's copy has the expiry. The token rotates on first exchange.
-      const acceptedKey: KeyFile = await invitedKeyContents(
-        ready.token.sharedSecret,
-      );
-      const keyStore = ready.keyStore;
-      let configPath: string;
-      let keyLocation: string;
-      if (keyStore !== undefined && !ready.reuseExistingConfig) {
-        configPath = await provisionConfigAndStoredKey(
-          ACCEPT_PROVISIONING_COMMAND,
-          { write: spec },
-          acceptedKey,
-          keyStore,
-          options.configFile,
+      if (ready.mode !== "offline") await runAcceptedExchange(ready, run);
+      else if (ready.keptConfigurationTake !== undefined)
+        await takeIntoKeptConfiguration(
+          ready,
+          ready.keptConfigurationTake,
+          run,
         );
-        keyLocation = keyStore.location;
-      } else if (keyStore !== undefined) {
-        configPath = options.configFile;
-        assertReusedConfigPresent(configPath);
-        // The records first and the key last, as for the key file, so a
-        // failed record write leaves the store empty and this command can be
-        // run again.
-        refuseLocalWriteFault(
-          ACCEPT_PROVISIONING_COMMAND,
-          { what: "the configuration" },
-          () => reusedConfig.reuse(configPath),
-        );
-        await saveAcceptedKeyInStore(keyStore, acceptedKey);
-        keyLocation = keyStore.location;
-      } else {
-        ({ configPath, keyPath: keyLocation } = provisionOfflineCommandFiles(
-          ACCEPT_PROVISIONING_COMMAND,
-          ready.reuseExistingConfig ? reusedConfig : { write: spec },
-          acceptedKey,
-          { configPath: options.configFile, keyPath: options.keyFile },
-        ));
-      }
-
-      if (ready.reuseExistingConfig) {
-        if (relayRefresh === undefined)
-          throw new InternalConsistencyError(
-            "internal error: the kept configuration's records were not refreshed",
-          );
-        log.info(
-          `reused the existing configuration at ${redactAndRenderOperatorSuppliedText(
-            operatorSuppliedText(configPath),
-          )}; it already matches the invitation, so ` +
-            keptConfigurationRelayNote(
-              relayRefresh,
-              invitationRelay !== undefined,
-            ),
-        );
-      } else if (ready.seeded && ready.connection.channel === "webrtc")
-        // A webrtc connection block is complete as seeded: the endpoint is the
-        // whole locator and the channel authenticates from the shared secret, so
-        // there is no credential for the operator to add before running it.
-        log.info(
-          `wrote config to ${redactAndRenderOperatorSuppliedText(
-            operatorSuppliedText(configPath),
-          )}, seeding the connection block from the ` +
-            "invitation's endpoint; it needs no credentials of your own." +
-            (ready.unsentRequestedColumns.length === 0 &&
-            ready.columnTypesToSet.length === 0
-              ? ` ${RUN_EXCHANGE_NEXT}`
-              : ""),
-        );
-      else if (ready.connectionFromUrl)
-        log.info(
-          `wrote config to ${redactAndRenderOperatorSuppliedText(
-            operatorSuppliedText(configPath),
-          )}, with the connection from the URL and your connection flags.` +
-            (ready.unsentRequestedColumns.length === 0 &&
-            ready.columnTypesToSet.length === 0
-              ? ` ${RUN_EXCHANGE_NEXT}`
-              : ""),
-        );
-      else if (ready.ownSideFromFlags === true)
-        log.info(
-          `wrote config to ${redactAndRenderOperatorSuppliedText(
-            operatorSuppliedText(configPath),
-          )}, with the connection from the invitation's endpoint and your ` +
-            "connection flags; review it before running 'alcove exchange'.",
-        );
-      else if (ready.seeded && holdsFiledropFolderName(ready.connection))
-        log.info(
-          `wrote config to ${redactAndRenderOperatorSuppliedText(
-            operatorSuppliedText(configPath),
-          )}, seeding the connection block from the invitation's endpoint, ` +
-            "which names each folder without its path; set each path in the " +
-            "connection block to the absolute path of your own folder of " +
-            "that name before running 'alcove exchange'.",
-        );
-      else if (ready.seeded)
-        log.info(
-          `wrote config to ${redactAndRenderOperatorSuppliedText(
-            operatorSuppliedText(configPath),
-          )}, seeding the connection block from the ` +
-            "invitation's endpoint; review it and add your own credentials " +
-            `before running 'alcove exchange'. ${CONNECTION_BLOCK_NOTICE}`,
-        );
-      else
-        log.info(
-          `wrote config to ${redactAndRenderOperatorSuppliedText(
-            operatorSuppliedText(configPath),
-          )}; fill in the connection block before ` +
-            `running 'alcove exchange'. ${CONNECTION_BLOCK_NOTICE}`,
-        );
-      if (ready.columnTypesToSet.length > 0)
-        log.info(
-          columnTypesNote({
-            columnTypesToSet: ready.columnTypesToSet,
-            configPath,
-            stoppedForThem: ready.stop === "columnTypes",
-          }),
-        );
-      if (ready.unsentRequestedColumns.length > 0)
-        log.info(
-          requestedColumnsNote({
-            unsentRequestedColumns: ready.unsentRequestedColumns,
-            configPath,
-            stoppedForThem: ready.stop === "requestedColumns",
-            keptConfiguration: ready.reuseExistingConfig,
-          }),
-        );
-      if (ready.partnerSigns === true)
-        log.info(
-          partnerSignsNote({
-            configPath,
-            keyPath: keyStore !== undefined ? undefined : keyLocation,
-            stoppedForThem: ready.stop === "partnerSigns",
-            keptConfiguration: ready.reuseExistingConfig,
-            namesIdentityFile: ready.keptNamesIdentityFile === true,
-          }),
-        );
-      const pinNotice =
-        inviterSigningFingerprint !== undefined
-          ? acceptedPinNotice(pinRefresh, inviterSigningFingerprint, configPath)
-          : undefined;
-      if (pinNotice !== undefined) log.info(pinNotice);
-      log.info(
-        keyStore !== undefined
-          ? `saved the shared secret in ${redactAndRenderOperatorSuppliedText(
-              operatorSuppliedText(keyLocation),
-            )}.`
-          : `wrote key file to ${redactAndRenderOperatorSuppliedText(
-              operatorSuppliedText(keyLocation),
-            )}. Keep it private.`,
-      );
-      if (keptRun !== undefined)
-        await runFromKeptConfiguration({
-          options,
-          run: keptRun,
-          keyLocation,
-          log,
-          writePlainLine,
-          eventStream: keptRunEventStream,
-        });
+      else await writeAcceptedFiles(ready, run);
     });
   } finally {
     closeLogging?.();
   }
+}
+
+/** The command line and the output an accepted invitation is carried out with. */
+interface AcceptCommandRun {
+  options: CommonBootstrapOptions;
+  log: ReturnType<typeof getLogger>;
+  writePlainLine: (line: string) => void;
+  consentToTerms: boolean;
+  keyStoreConfig: KeyStoreConfig | undefined;
+  exchangeOnly: ExchangeOnlyFlags;
+}
+
+/**
+ * The edits `signing` makes to the kept configuration at `configPath`,
+ * through `alcove config set`'s own write; none where this acceptance turns
+ * no signing on.
+ */
+function signingEdits(
+  signing: AcceptSigning | undefined,
+  configPath: string,
+): ReturnType<typeof signingIdentityEdits> {
+  return signing !== undefined
+    ? signingIdentityEdits(
+        configPath,
+        signing.keptByConfiguration ? undefined : signing.identityFile,
+      )
+    : [];
+}
+
+/** The key paths {@link writeSigning} writes. */
+function signingWrites(
+  signing: AcceptSigning | undefined,
+  configPath: string,
+): Array<readonly string[]> {
+  return signingEdits(signing, configPath).map(({ keyPath }) => keyPath);
+}
+
+function writeSigning(
+  signing: AcceptSigning | undefined,
+  configPath: string,
+): void {
+  if (signing !== undefined)
+    persistOwnSettings(configPath, () => signingEdits(signing, configPath));
+}
+
+/**
+ * Run the exchange an acceptance was validated for, in either running mode.
+ * What differs between the two is where the connection came from -- the
+ * acceptance's own URL, or the invitation's webrtc endpoint -- and
+ * {@link validateAccept} decided that; the configuration, key file, record,
+ * result, and every consent record are written identically.
+ */
+async function runAcceptedExchange(
+  ready: OnlineAcceptReady | EndpointRunAcceptReady,
+  run: AcceptCommandRun,
+): Promise<void> {
+  const {
+    options,
+    log,
+    writePlainLine,
+    consentToTerms,
+    keyStoreConfig,
+    exchangeOnly,
+  } = run;
+  const { signing } = ready;
+  const { inviterSigningFingerprint } = ready.accepted;
+  // Opened at the decision to run, ahead of every step that can fail
+  // from here, so each such failure ends the stream with its terminal
+  // event.
+  const eventStream = openEventStream(options.eventStream);
+  const keptSigning = ready.mode === "online" ? ready.keptSigning : undefined;
+  // Where the invitation states no fingerprint, a run signing from the
+  // kept configuration records the pin its first contact adopts unless
+  // the file has one, so it takes the checks `alcove exchange` makes
+  // before contact.
+  const adoptsPinInto =
+    inviterSigningFingerprint === undefined ? keptSigning?.settings : undefined;
+  if (ready.reuseExistingConfig) {
+    assertPartnerFingerprintRecordable(adoptsPinInto, options.configFile);
+    // The run writes a kept configuration here and after it has made
+    // contact; a value it writes that the file reaches through a YAML
+    // anchor, alias, or merge key is refused before the first write.
+    assertRunConfigWritesUnanchored(options.configFile, [
+      ...(inviterSigningFingerprint !== undefined
+        ? [["signing", "partner_fingerprint"]]
+        : []),
+      ...signingWrites(signing, options.configFile),
+      ...exchangeRunConfigWrites({
+        connection: ready.connection,
+        signing: adoptsPinInto,
+        linkageTerms: ready.dataSpec.linkageTerms,
+        acceptanceRecordWritten: true,
+      }),
+    ]);
+  }
+  // A kept configuration takes the pin here, before the run contacts
+  // anything, as the offline acceptance's does: the run touches a kept
+  // configuration only after the terms exchange saved the rotated key,
+  // so a run stopped before then would leave the pin unwritten.
+  if (ready.reuseExistingConfig && inviterSigningFingerprint !== undefined) {
+    const keptPinRefresh = refuseLocalWriteFault(
+      ACCEPT_PROVISIONING_COMMAND,
+      {
+        what: `your partner's signing fingerprint into ${redactAndRenderOperatorSuppliedText(operatorSuppliedText(options.configFile))}`,
+      },
+      () =>
+        persistAcceptedPartnerFingerprint(
+          options.configFile,
+          inviterSigningFingerprint,
+        ),
+    );
+    const keptPinNotice = acceptedPinNotice(
+      keptPinRefresh,
+      inviterSigningFingerprint,
+      options.configFile,
+    );
+    if (keptPinNotice !== undefined) log.info(keptPinNotice);
+  }
+  if (ready.reuseExistingConfig && signing !== undefined)
+    refuseLocalWriteFault(
+      ACCEPT_PROVISIONING_COMMAND,
+      {
+        what: `your signing settings into ${shownPath(options.configFile)}`,
+      },
+      () => writeSigning(signing, options.configFile),
+    );
+  const keptKeyStore = ready.keyStore;
+  const acceptorSigning = signing ?? keptSigning?.run;
+  const { outcome, configWriteError } = await runOnlineBootstrap({
+    connection: ready.connection,
+    dataSpec: ready.reuseExistingConfig
+      ? ready.dataSpec
+      : withKeyStoreConfig(ready.dataSpec, keyStoreConfig),
+    prepared: ready.prepared,
+    sharedSecret: ready.token.sharedSecret,
+    // Pass the invitation's expiry through unchanged; authenticateConnection
+    // re-checks it before the key exchange, and the terms exchange before
+    // each side's store.
+    expires: ready.token.expires,
+    ...(ready.mode === "online" && {
+      tokenMaxAgeDays: ready.tokenMaxAgeDays,
+    }),
+    keyPath: options.keyFile,
+    configPath: options.configFile,
+    output: ready.output,
+    // The delimiter the acceptance settled on: the flag's, or a kept
+    // configuration's where the command line named none.
+    csvDelimiter: ready.dataSpec.csvDelimiter,
+    sweepExchangeFiles: exchangeOnly.sweepExchangeFiles,
+    forceRetainSweep: exchangeOnly.forceRetainSweep,
+    verbosity: options.verbosity,
+    loggerName: "accept",
+    logFile: options.logFile,
+    writeRecord: options.record,
+    eventStream,
+    reuseExistingConfig: ready.reuseExistingConfig,
+    provision: options.serverProvisionRead,
+    ...(ready.mode === "online" ? { credentials: ready.credentials } : {}),
+    ...(keptKeyStore !== undefined ? { keyStore: keptKeyStore } : {}),
+    // Asked where the acceptance was: at a terminal, and not under
+    // --consent-to-terms, which declares the run unattended.
+    interactive: process.stdin.isTTY === true && !consentToTerms,
+    writePlainLine,
+    // Record the invitation's declared cardinality side in the acceptance
+    // hook's first write, and refresh it in place under reuse, so a later
+    // `alcove exchange` from this configuration refuses a partner
+    // presenting a value this acceptance did not consent to. The
+    // in-memory binding set on `prepared` covers only this single run.
+    expectedPartnerDeduplicate: ready.accepted.expectedPartnerDeduplicate,
+    ...(inviterSigningFingerprint !== undefined
+      ? { inviterSigningFingerprint }
+      : {}),
+    ...(acceptorSigning !== undefined && { acceptorSigning }),
+  });
+  // The summary only; the exit code a failed persistence implies was set
+  // where that persistence was lost, so nothing here can raise or lower it.
+  logOnlineBootstrapOutcome(log, {
+    outcome,
+    configFile: options.configFile,
+    keyFile: options.keyFile,
+    ...(keptKeyStore !== undefined ? { keyStore: keptKeyStore } : {}),
+    configWriteError,
+    reuseExistingConfig: ready.reuseExistingConfig,
+  });
+}
+
+/** What {@link writeKeptConfigurationRecords} did to the relay and the pin. */
+interface KeptRecordsRefresh {
+  relay: InvitationRelayRefresh;
+  pin: AcceptedPinRefresh;
+}
+
+/**
+ * Write what this acceptance records into the kept configuration at
+ * `keptConfigPath`, leaving the rest of the user's config untouched. Each
+ * caller writes the key after these, so a failure here leaves none behind.
+ */
+function writeKeptConfigurationRecords(
+  ready: OfflineAcceptReady,
+  keptConfigPath: string,
+  retainModeSettings: ReadonlyArray<RetainModeSetting> = [],
+): KeptRecordsRefresh {
+  const { signing } = ready;
+  const { invitationRelay, inviterSigningFingerprint } = ready.accepted;
+  // Each write below is its own, so a path one of them would refuse
+  // is refused here, before the first leaves the file changed.
+  assertRunConfigWritesUnanchored(
+    keptConfigPath,
+    [
+      ["expected_partner_deduplicate"],
+      ...invitationRelayWrites(keptConfigPath, invitationRelay),
+      ...(inviterSigningFingerprint !== undefined
+        ? [["signing", "partner_fingerprint"]]
+        : []),
+      ...signingWrites(signing, keptConfigPath),
+      ...retainModeSettings.map((setting) => [
+        "connection",
+        "options",
+        setting,
+      ]),
+    ],
+    "writing the configuration or the key file",
+  );
+  // The operator has just re-consented to THIS invitation's terms (the
+  // prompt above, or --consent-to-terms, gates every write here), so
+  // the machine-managed consent record is rewritten while the
+  // connection and linkage blocks are kept: a prior value would
+  // false-abort the next recurring exchange or bind it to terms nobody
+  // consented to.
+  persistExpectedPartnerDeduplicate(
+    keptConfigPath,
+    ready.accepted.expectedPartnerDeduplicate,
+  );
+  // The relay the terms review just showed is the one the kept
+  // configuration's runs use: `invitation_relay` is refreshed from
+  // this invitation, and the operator's own `turn`/`stun` are left
+  // alone.
+  const relay = persistInvitationRelay(keptConfigPath, invitationRelay);
+  // A new invitation is how a pin changes, so the fingerprint it
+  // states replaces the one on file; a token stating none leaves it.
+  const pin =
+    inviterSigningFingerprint !== undefined
+      ? persistAcceptedPartnerFingerprint(
+          keptConfigPath,
+          inviterSigningFingerprint,
+        )
+      : "unchanged";
+  writeSigning(signing, keptConfigPath);
+  // Retain mode is bilateral, so an inviter keeping the exchange files
+  // has the configuration's runs keep them too, as a new
+  // configuration written from this invitation would.
+  if (retainModeSettings.length > 0)
+    persistOwnSettings(keptConfigPath, () =>
+      retainModeSettings.map((setting) => ({
+        keyPath: ["connection", "options", setting],
+        label: `connection.options.${setting}`,
+        value: true,
+      })),
+    );
+
+  return { relay, pin };
+}
+
+/**
+ * Take an accepted invitation into the kept configuration and the key stored
+ * for it, then run the exchange from the two where the acceptance runs one.
+ */
+async function takeIntoKeptConfiguration(
+  ready: OfflineAcceptReady,
+  take: KeptConfigurationTake,
+  run: AcceptCommandRun,
+): Promise<void> {
+  const { options, log, writePlainLine } = run;
+  const { keptRun } = ready;
+  const { invitationRelay, inviterSigningFingerprint } = ready.accepted;
+  // Opened at the decision to run, as {@link runAcceptedExchange} opens it.
+  const keptRunEventStream =
+    keptRun !== undefined ? openEventStream(options.eventStream) : undefined;
+  // Widened by the assertion: the write callback assigns it, which
+  // control-flow narrowing does not follow.
+  let refresh = undefined as KeptRecordsRefresh | undefined;
+  await writeKeptConfigurationTake({
+    configPath: options.configFile,
+    take,
+    writeRecords: () =>
+      refuseLocalWriteFault(
+        ACCEPT_PROVISIONING_COMMAND,
+        { what: "the configuration" },
+        () => {
+          refresh = writeKeptConfigurationRecords(
+            ready,
+            options.configFile,
+            take.retainModeSettings,
+          );
+        },
+      ),
+    saveKey: async (store, next) => {
+      if (store.kind === "file")
+        refuseLocalWriteFault(
+          ACCEPT_PROVISIONING_COMMAND,
+          { what: "the key file" },
+          () => saveKeyFile(store.location, next),
+        );
+      else await store.save(next);
+    },
+    onRestoreFailure: (err) =>
+      log.warn(
+        "could not write the configuration at " +
+          `${redactAndRenderOperatorSuppliedText(operatorSuppliedText(options.configFile))} ` +
+          `back as it was (${sanitizeErrorForDisplay(err)}), so it may ` +
+          "hold records of this invitation while its key holds the " +
+          "secret it replaced. Accept the invitation again to finish " +
+          "taking it in, before running 'alcove exchange'.",
+      ),
+  });
+  if (refresh === undefined)
+    throw new InternalConsistencyError(
+      "internal error: the kept configuration's records were not refreshed",
+    );
+  logKeptConfigurationTakeOutcome({
+    log,
+    take,
+    configPath: options.configFile,
+    relayNote: keptConfigurationRelayNote(
+      refresh.relay,
+      invitationRelay !== undefined,
+      take.retainModeSettings !== undefined,
+    ),
+    runsNext: keptRun !== undefined,
+  });
+  const takePinNotice =
+    inviterSigningFingerprint !== undefined
+      ? acceptedPinNotice(
+          refresh.pin,
+          inviterSigningFingerprint,
+          options.configFile,
+        )
+      : undefined;
+  if (takePinNotice !== undefined) log.info(takePinNotice);
+  if (ready.unsentRequestedColumns.length > 0)
+    log.info(
+      requestedColumnsNote({
+        unsentRequestedColumns: ready.unsentRequestedColumns,
+        configPath: options.configFile,
+        stoppedForThem: ready.stop === "requestedColumns",
+        keptConfiguration: true,
+      }),
+    );
+  if (ready.partnerSigns === true)
+    log.info(
+      partnerSignsNote({
+        configPath: options.configFile,
+        keyPath:
+          take.kept.store.kind === "file"
+            ? take.kept.store.location
+            : undefined,
+        stoppedForThem: ready.stop === "partnerSigns",
+        keptConfiguration: true,
+        namesIdentityFile: ready.keptNamesIdentityFile === true,
+      }),
+    );
+  if (keptRun !== undefined)
+    await runFromKeptConfiguration({
+      options,
+      run: keptRun,
+      keyLocation: take.kept.store.location,
+      log,
+      writePlainLine,
+      eventStream: keptRunEventStream,
+    });
+}
+
+/**
+ * Write an accepted invitation's configuration, or its records into the kept
+ * one, and then its key where none is stored yet, and run the exchange from
+ * the kept configuration where the acceptance runs one.
+ */
+async function writeAcceptedFiles(
+  ready: OfflineAcceptReady,
+  run: AcceptCommandRun,
+): Promise<void> {
+  const { options, log, writePlainLine, keyStoreConfig } = run;
+  const { keptRun, signing } = ready;
+  const { invitationRelay, inviterSigningFingerprint } = ready.accepted;
+  // Opened at the decision to run, as {@link runAcceptedExchange} opens it.
+  const keptRunEventStream =
+    keptRun !== undefined ? openEventStream(options.eventStream) : undefined;
+  const spec: ExchangeSpec = {
+    connection: ready.connection,
+    ...withKeyStoreConfig(ready.dataSpec, keyStoreConfig),
+    // Persist the invitation's declared cardinality side so the later
+    // `alcove exchange` holds the partner's presented value to it
+    // (assertPresentedDeduplicateMatchesInvitation): offline accept's
+    // enforcement happens at a separate invocation, so a declaration held
+    // only in memory would bind nothing. The invitation's
+    // linkage terms hold the INVITER's own side; this party's own value is
+    // the mirror's false and is in `linkageTerms` in the spread above.
+    expectedPartnerDeduplicate: ready.accepted.expectedPartnerDeduplicate,
+    ...(inviterSigningFingerprint !== undefined
+      ? {
+          signing: acceptedSigningBlock(inviterSigningFingerprint, signing),
+        }
+      : {}),
+  };
+  // Widened by the assertion: the write callback assigns it, which
+  // control-flow narrowing does not follow.
+  let refresh = undefined as KeptRecordsRefresh | undefined;
+  const reuse = (keptConfigPath: string): void => {
+    refresh = writeKeptConfigurationRecords(ready, keptConfigPath);
+  };
+  // The acceptor's key holds the invitation token without an expiry; the
+  // inviter's copy has the expiry. The token rotates on first exchange.
+  const acceptedKey: KeyFile = await invitedKeyContents(
+    ready.token.sharedSecret,
+  );
+  const keyStore = ready.keyStore;
+  let configPath: string;
+  let keyLocation: string;
+  if (keyStore !== undefined && !ready.reuseExistingConfig) {
+    configPath = await provisionConfigAndStoredKey(
+      ACCEPT_PROVISIONING_COMMAND,
+      { write: spec },
+      acceptedKey,
+      keyStore,
+      options.configFile,
+    );
+    keyLocation = keyStore.location;
+  } else if (keyStore !== undefined) {
+    configPath = options.configFile;
+    assertReusedConfigPresent(configPath);
+    // The records first and the key last, as for the key file, so a
+    // failed record write leaves the store empty and this command can be
+    // run again.
+    refuseLocalWriteFault(
+      ACCEPT_PROVISIONING_COMMAND,
+      { what: "the configuration" },
+      () => reuse(configPath),
+    );
+    await saveAcceptedKeyInStore(keyStore, acceptedKey);
+    keyLocation = keyStore.location;
+  } else {
+    ({ configPath, keyPath: keyLocation } = provisionOfflineCommandFiles(
+      ACCEPT_PROVISIONING_COMMAND,
+      ready.reuseExistingConfig ? { reuse } : { write: spec },
+      acceptedKey,
+      { configPath: options.configFile, keyPath: options.keyFile },
+    ));
+  }
+
+  if (ready.reuseExistingConfig) {
+    if (refresh === undefined)
+      throw new InternalConsistencyError(
+        "internal error: the kept configuration's records were not refreshed",
+      );
+    log.info(
+      `reused the existing configuration at ${redactAndRenderOperatorSuppliedText(
+        operatorSuppliedText(configPath),
+      )}; it already matches the invitation, so ` +
+        keptConfigurationRelayNote(
+          refresh.relay,
+          invitationRelay !== undefined,
+        ),
+    );
+  } else if (ready.seeded && ready.connection.channel === "webrtc")
+    // A webrtc connection block is complete as seeded: the endpoint is the
+    // whole locator and the channel authenticates from the shared secret, so
+    // there is no credential for the operator to add before running it.
+    log.info(
+      `wrote config to ${redactAndRenderOperatorSuppliedText(
+        operatorSuppliedText(configPath),
+      )}, seeding the connection block from the ` +
+        "invitation's endpoint; it needs no credentials of your own." +
+        (ready.unsentRequestedColumns.length === 0 &&
+        ready.columnTypesToSet.length === 0
+          ? ` ${RUN_EXCHANGE_NEXT}`
+          : ""),
+    );
+  else if (ready.connectionFromUrl)
+    log.info(
+      `wrote config to ${redactAndRenderOperatorSuppliedText(
+        operatorSuppliedText(configPath),
+      )}, with the connection from the URL and your connection flags.` +
+        (ready.unsentRequestedColumns.length === 0 &&
+        ready.columnTypesToSet.length === 0
+          ? ` ${RUN_EXCHANGE_NEXT}`
+          : ""),
+    );
+  else if (ready.ownSideFromFlags === true)
+    log.info(
+      `wrote config to ${redactAndRenderOperatorSuppliedText(
+        operatorSuppliedText(configPath),
+      )}, with the connection from the invitation's endpoint and your ` +
+        "connection flags; review it before running 'alcove exchange'.",
+    );
+  else if (ready.seeded && holdsFiledropFolderName(ready.connection))
+    log.info(
+      `wrote config to ${redactAndRenderOperatorSuppliedText(
+        operatorSuppliedText(configPath),
+      )}, seeding the connection block from the invitation's endpoint, ` +
+        "which names each folder without its path; set each path in the " +
+        "connection block to the absolute path of your own folder of " +
+        "that name before running 'alcove exchange'.",
+    );
+  else if (ready.seeded)
+    log.info(
+      `wrote config to ${redactAndRenderOperatorSuppliedText(
+        operatorSuppliedText(configPath),
+      )}, seeding the connection block from the ` +
+        "invitation's endpoint; review it and add your own credentials " +
+        `before running 'alcove exchange'. ${CONNECTION_BLOCK_NOTICE}`,
+    );
+  else
+    log.info(
+      `wrote config to ${redactAndRenderOperatorSuppliedText(
+        operatorSuppliedText(configPath),
+      )}; fill in the connection block before ` +
+        `running 'alcove exchange'. ${CONNECTION_BLOCK_NOTICE}`,
+    );
+  if (ready.columnTypesToSet.length > 0)
+    log.info(
+      columnTypesNote({
+        columnTypesToSet: ready.columnTypesToSet,
+        configPath,
+        stoppedForThem: ready.stop === "columnTypes",
+      }),
+    );
+  if (ready.unsentRequestedColumns.length > 0)
+    log.info(
+      requestedColumnsNote({
+        unsentRequestedColumns: ready.unsentRequestedColumns,
+        configPath,
+        stoppedForThem: ready.stop === "requestedColumns",
+        keptConfiguration: ready.reuseExistingConfig,
+      }),
+    );
+  if (ready.partnerSigns === true)
+    log.info(
+      partnerSignsNote({
+        configPath,
+        keyPath: keyStore !== undefined ? undefined : keyLocation,
+        stoppedForThem: ready.stop === "partnerSigns",
+        keptConfiguration: ready.reuseExistingConfig,
+        namesIdentityFile: ready.keptNamesIdentityFile === true,
+      }),
+    );
+  const pinNotice =
+    inviterSigningFingerprint !== undefined
+      ? acceptedPinNotice(
+          refresh?.pin ?? "set",
+          inviterSigningFingerprint,
+          configPath,
+        )
+      : undefined;
+  if (pinNotice !== undefined) log.info(pinNotice);
+  log.info(
+    keyStore !== undefined
+      ? `saved the shared secret in ${redactAndRenderOperatorSuppliedText(
+          operatorSuppliedText(keyLocation),
+        )}.`
+      : `wrote key file to ${redactAndRenderOperatorSuppliedText(
+          operatorSuppliedText(keyLocation),
+        )}. Keep it private.`,
+  );
+  if (keptRun !== undefined)
+    await runFromKeptConfiguration({
+      options,
+      run: keptRun,
+      keyLocation,
+      log,
+      writePlainLine,
+      eventStream: keptRunEventStream,
+    });
 }
 
 /**
