@@ -130,7 +130,7 @@ const sharedLocationCheck = (
       : "Check that your partner has started their side, then try again.";
 
 const SAME_NAME_STEP = sameNameStep(
-  `"${PEER_ID_LABEL}" under "${EXCHANGE_FILES_HEADING}"`,
+  `change "${PEER_ID_LABEL}" under "${EXCHANGE_FILES_HEADING}"`,
 );
 
 const SHARED_NAME_REMEDY = `${SAME_NAME_STEP}, then run again.`;

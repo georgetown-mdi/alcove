@@ -947,8 +947,8 @@ describe("classifyManagedRunFailure: a run over SFTP that found a file under its
   const SHARED_NAME_MESSAGE =
     "The exchange folder holds a file with this side's name, so the run " +
     "stopped without meeting your partner. The likely cause is that both " +
-    "sides set the same name: change peer_id in your partner's alcove.yaml " +
-    "so the two names differ, then run again.";
+    "sides set the same name: ask your partner to change peer_id in their " +
+    "alcove.yaml so the two names differ, then run again.";
 
   test("while it waited, asks the partner to change theirs, with the file core names", async () => {
     const { reportedCause, ...failure } = shown(await sftpSharedNameError());

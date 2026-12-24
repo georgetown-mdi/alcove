@@ -1166,7 +1166,9 @@ function sharedNameFailure(error: unknown): ManagedRunFailure | undefined {
     !(cause?.kind === "partner-never-arrived" && cause.sharedName === true)
   )
     return undefined;
-  const step = sameNameStep("peer_id in your partner's alcove.yaml");
+  const step = sameNameStep(
+    "ask your partner to change peer_id in their alcove.yaml",
+  );
   return {
     kind: "shared-name",
     title: SHARED_NAME_TITLE,

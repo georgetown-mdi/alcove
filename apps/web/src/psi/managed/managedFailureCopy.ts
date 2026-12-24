@@ -688,13 +688,13 @@ export function partnerFileTooOldCopy(
  * exchange folder; shared by a saved exchange's run and the console. */
 export const SHARED_NAME_TITLE = "Both sides may be using the same name";
 
-/** The step for two sides set to one name, `setting` naming where the name
- * is changed; the caller ends the sentence. Shared as
+/** The step for two sides set to one name, `change` saying who changes the
+ * name and where; the caller ends the sentence. Shared as
  * {@link SHARED_NAME_TITLE} is. */
-export function sameNameStep(setting: string): string {
+export function sameNameStep(change: string): string {
   return (
-    "The likely cause is that both sides set the same name: change " +
-    `${setting} so the two names differ`
+    "The likely cause is that both sides set the same name: " +
+    `${change} so the two names differ`
   );
 }
 

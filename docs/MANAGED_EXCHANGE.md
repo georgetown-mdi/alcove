@@ -174,9 +174,11 @@ not saved.
   once the file is that old, or delete the file on the server.
 - **A name both sides use.** An imported `alcove.yaml` keeps its
   [`peer_id`](EXCHANGE_REFERENCE.md#fields-in-peer_id), this side's name in the
-  exchange files. If your partner's is the same, a run cannot meet them, and one
-  you start on the exchange's page says so. Your partner changes theirs; this
-  app does not edit it.
+  exchange files. If your partner's is the same, a run cannot meet them. One you
+  start on the exchange's page after your partner's run has started says so; one
+  that starts first can end as a plain no-show. If your partner keeps not
+  arriving at agreed times, compare the two names. Your partner changes theirs;
+  this app does not edit it.
 
 Such an exchange does not do everything a WebRTC one does. Each of these is a
 current limit, and its page says what to do instead:
