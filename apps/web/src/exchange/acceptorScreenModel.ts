@@ -1,3 +1,5 @@
+import { fieldSourceColumnTypes } from "@alcove/standardization/standardization";
+
 import { setColumnTypeForMatching } from "@psi/metadataEditing";
 
 import { BROWSER_SIGNING_OFF, browserSigner } from "@psi/browserSigning";
@@ -419,7 +421,14 @@ export type AcceptorScreenAction =
    * linkage, not a bare retype), a cleaning edit sets an override layer, and a
    * reset returns to the seed. */
   | { type: "metadata-changed"; metadata: Metadata }
-  | { type: "column-remapped"; semanticType: SemanticType; column: string }
+  | {
+      type: "column-remapped";
+      semanticType: SemanticType;
+      /** The one field the column is chosen for, where the type does not say:
+       * a common ID. */
+      field?: string;
+      column: string;
+    }
   | {
       type: "field-steps-changed";
       output: string;
@@ -528,6 +537,32 @@ function launchSigner(
 ): Pick<AcceptorLaunched, "signer"> {
   const signer = browserSigner(choice);
   return signer === undefined ? {} : { signer };
+}
+
+/** `overrides` restricted to the chosen columns that are used to match and whose
+ * type their field can read. A dropped choice stays absent when its column is
+ * picked for another field. */
+function overridesStillFitting(
+  overrides: ReadonlyMap<string, string>,
+  metadata: Metadata,
+  decode: DecodeState,
+): Map<string, string> {
+  const fields =
+    decode.status === "ready"
+      ? decode.invitation.terms.linkageTerms.linkageFields
+      : [];
+  return new Map(
+    [...overrides].filter(([output, column]) => {
+      const field = fields.find(({ name }) => name === output);
+      const chosen = metadata.find(({ name }) => name === column);
+      return (
+        field === undefined ||
+        chosen === undefined ||
+        (chosen.role === "linkage" &&
+          fieldSourceColumnTypes(field.type).includes(chosen.type))
+      );
+    }),
+  );
 }
 
 /** Apply one action to the acceptor console's state. */
@@ -707,22 +742,32 @@ export function acceptorScreenReducer(
             columnsState: {
               ...state.columnsState,
               metadata: action.metadata,
-            },
-          };
-    case "column-remapped":
-      return state.columnsState === undefined
-        ? state
-        : {
-            ...state,
-            columnsState: {
-              ...state.columnsState,
-              metadata: setColumnTypeForMatching(
-                state.columnsState.metadata,
-                action.column,
-                action.semanticType,
+              inputOverrides: overridesStillFitting(
+                state.columnsState.inputOverrides,
+                action.metadata,
+                state.decode,
               ),
             },
           };
+    case "column-remapped": {
+      if (state.columnsState === undefined) return state;
+      const metadata = setColumnTypeForMatching(
+        state.columnsState.metadata,
+        action.column,
+        action.semanticType,
+      );
+      const inputOverrides = overridesStillFitting(
+        state.columnsState.inputOverrides,
+        metadata,
+        state.decode,
+      );
+      if (action.field !== undefined)
+        inputOverrides.set(action.field, action.column);
+      return {
+        ...state,
+        columnsState: { ...state.columnsState, metadata, inputOverrides },
+      };
+    }
     case "field-steps-changed":
       return state.columnsState === undefined
         ? state

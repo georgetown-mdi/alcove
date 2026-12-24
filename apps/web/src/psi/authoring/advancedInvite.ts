@@ -37,6 +37,7 @@ export type { CleaningNotLoaded } from "./advancedInviteDraft";
 export {
   addElement,
   addKey,
+  commonIdsToBind,
   dateInputFormatsForColumns,
   defaultStandardizationForRows,
   draftFromTerms,
@@ -44,6 +45,7 @@ export {
   draftKeysAreBuiltIn,
   draftOffersBuiltInKeys,
   draftWithBuiltInKeys,
+  draftWithCommonIdColumn,
   draftWithConfigurationCleaning,
   draftWithFieldAdded,
   draftWithKeyEnabled,
@@ -51,6 +53,7 @@ export {
   draftWithRecommendedCleaning,
   inferDateInputFormat,
   inviterDefaultStandardization,
+  keyIsSupplyable,
   moveElement,
   removeAllKeys,
   removeElement,
@@ -58,6 +61,7 @@ export {
   seedAdvancedInvite,
   setDraftMetadata,
   setDraftMetadataKeepingKeys,
+  suppliableFieldNames,
   updateElementAt,
   updateKeyAt,
 } from "./advancedInviteDraft";
@@ -73,6 +77,7 @@ export {
 
 export type { CommonIdField, CommonIdNames } from "./commonIdFieldName";
 export {
+  commonIdColumnNotStated,
   commonIdFields,
   commonIdNames,
   draftWithCommonIdName,
@@ -80,6 +85,7 @@ export {
 } from "./commonIdFieldName";
 
 export {
+  COMMON_ID_COLUMN_NOT_CHOSEN_MESSAGE,
   USE_BUILT_IN_RULES_LABEL,
   importedConstraintDivergenceMessage,
   validateAdvancedInvite,

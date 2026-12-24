@@ -506,14 +506,16 @@ function metadataWithLoadedColumns(
  * (a second field of a type, cleaned from the same column), to its `input`
  * column and steps. The column must be `role: linkage` and of a type the field
  * may read, so a configuration cannot clean a column into a matching key that this
- * party's roles do not offer for matching. A field the block does not name is
- * cleaned with no steps, limit or last-name rule, not with the
+ * party's roles do not offer for matching. A declared field the block does not
+ * name is cleaned with no steps, limit or last-name rule, not with the
  * reconstruction's default ones.
  *
  * A setting the operator's file cannot supply whole is named rather than
  * dropped, as the file spells it, for the notice beside the load control: a
  * document column the file does not have, or a cleaned field whose binding
- * could not be placed, leaves that setting named there. `notCovered` names the
+ * could not be placed, leaves that setting named there. A common ID field whose
+ * column is still to choose is no such setting: the notice reads it from the
+ * draft (`RunDisclosure.commonIdsWithoutColumn`). `notCovered` names the
  * other direction, the file holding columns the document's own set does not
  * state, each of which is held back rather than disclosed.
  *

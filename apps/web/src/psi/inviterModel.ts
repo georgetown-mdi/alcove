@@ -16,6 +16,7 @@ import {
 import { disclosedColumnNames } from "@alcove/linkage-terms/metadata";
 import { formatCount } from "@alcove/failure-causes/formatCount";
 import { isSilentEmpty } from "@alcove/standardization/fieldCoverage";
+import { referencedLinkageFieldNames } from "@alcove/linkage-terms/linkageTermsSchema";
 import { runsSinglePassLink } from "@alcove/linkage-terms/linkageTermsPolicy";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { summarizeInvitation } from "@alcove/core/consent/invitationSummary";
@@ -24,7 +25,10 @@ import { termsDeclareCandidateSet } from "@alcove/linkage-terms/fanOutFunctions"
 import { isolatedColumnName } from "@components/ColumnName";
 
 import {
+  COMMON_ID_COLUMN_NOT_CHOSEN_MESSAGE,
   buildAdvancedTerms,
+  commonIdFields,
+  commonIdsToBind,
   validateAdvancedInvite,
 } from "./authoring/advancedInvite";
 
@@ -68,6 +72,7 @@ import type {
   LinkageTerms,
 } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { FieldValueCoverage } from "@alcove/standardization/fieldCoverage";
+import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 
 import type { AcquiredCsv, InviterEditor } from "./inviterEditor";
 
@@ -97,15 +102,31 @@ function plural(count: number, noun: string): string {
  * no failing fields.
  */
 interface InviterCleaningAttention {
-  /** Whether the Cleaning tab needs attention (any failing field present). */
+  /** Whether the Cleaning tab needs attention: a failing field, a common ID
+   * field with no column chosen, or coverage unavailable. */
   needsAttention: boolean;
   /** The number of fields whose pipeline produces no value in any row, for the
    * "N field(s) failing" value. */
   failingFieldCount: number;
   /** The Customize-menu fact string: undefined (em-dash) when no attention is
-   * needed, else the value -- the failing-field count, or the
-   * coverage-unavailable state (both matching the acceptor's). */
+   * needed, else the value -- the failing-field count, the count of common ID
+   * fields with no column chosen, or the coverage-unavailable state. */
   railValue: string | undefined;
+}
+
+/** The draft's transformations whose coverage counts: all but those of a common
+ * ID field no enabled key reads, which each common ID column has from the
+ * start, so an empty one is no problem until a key reads it. */
+export function transformationsChecked(
+  draft: AdvancedInviteDraft,
+): Standardization {
+  const read = referencedLinkageFieldNames(enabledKeys(draft));
+  const unread = new Set(
+    commonIdFields(draft)
+      .map(({ name }) => name)
+      .filter((name) => !read.has(name)),
+  );
+  return draft.standardization.filter(({ output }) => !unread.has(output));
 }
 
 /**
@@ -113,8 +134,9 @@ interface InviterCleaningAttention {
  * the full-CSV coverage, and whether the coverage sweep failed for good. A
  * silent-empty field ({@link isSilentEmpty}) is failing; the count de-duplicates
  * by field name. No file, or a null (pending) rate map, raises nothing --
- * coverage is not yet known, not a collapse. A `coverageUnavailable` sweep over
- * a loaded file raises attention with no field count.
+ * coverage is not yet known, not a collapse. A common ID field with no column
+ * chosen ({@link commonIdsToBind}) raises attention, and so does a
+ * `coverageUnavailable` sweep over a loaded file, each with no failing count.
  */
 export function inviterCleaningAttention(
   editor: InviterEditor | undefined,
@@ -123,22 +145,26 @@ export function inviterCleaningAttention(
 ): InviterCleaningAttention {
   const failing = new Set<string>();
   if (editor !== undefined && rates !== null)
-    for (const transformation of editor.draft.standardization) {
+    for (const transformation of transformationsChecked(editor.draft)) {
       const rate = rates.get(transformation.output);
       if (rate !== undefined && isSilentEmpty(rate))
         failing.add(transformation.output);
     }
   const failingFieldCount = failing.size;
+  const toBind =
+    editor === undefined ? 0 : commonIdsToBind(editor.draft).fields.length;
   const unavailable = editor !== undefined && coverageUnavailable;
   return {
-    needsAttention: failingFieldCount > 0 || unavailable,
+    needsAttention: failingFieldCount > 0 || toBind > 0 || unavailable,
     failingFieldCount,
     railValue:
       failingFieldCount > 0
         ? `${plural(failingFieldCount, "field")} failing`
-        : unavailable
-          ? "Coverage unavailable"
-          : undefined,
+        : toBind > 0
+          ? `${plural(toBind, "field")} ${toBind === 1 ? "needs" : "need"} a column`
+          : unavailable
+            ? "Coverage unavailable"
+            : undefined,
   };
 }
 
@@ -291,7 +317,7 @@ export function cleaningCoverageProblems(
   }
   const seen = new Set<string>();
   const problems: Array<SpineProblem> = [];
-  for (const transformation of editor.draft.standardization) {
+  for (const transformation of transformationsChecked(editor.draft)) {
     const rate = rates.get(transformation.output);
     if (rate === undefined || !isSilentEmpty(rate)) continue;
     if (seen.has(transformation.output)) continue;
@@ -329,7 +355,13 @@ export function spineProblems(
     });
   const { errors } = reviewValidation(editor, now);
   for (const [field, message] of Object.entries(errors)) {
-    problems.push({ message, target: FIELD_TARGETS[field as AdvancedField] });
+    problems.push({
+      message,
+      target:
+        message === COMMON_ID_COLUMN_NOT_CHOSEN_MESSAGE
+          ? "cleaning"
+          : FIELD_TARGETS[field as AdvancedField],
+    });
   }
   return problems;
 }

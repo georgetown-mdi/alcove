@@ -749,6 +749,10 @@ describe("the common ID column type", () => {
     const sentColumn = sent.metadata.find(({ name }) => name === "program_id");
     expect(disclosureOf(sentColumn!)).toBe("match-sent");
     expect(isDisclosedToPartner(sentColumn!)).toBe(true);
+    // Picked again for another field, it stays sent.
+    expect(
+      setColumnTypeForMatching(sent.metadata, "program_id", "common_id"),
+    ).toEqual(sent.metadata);
   });
 });
 

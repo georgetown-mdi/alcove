@@ -59,7 +59,11 @@ import {
   keyPositionLabel,
 } from "./keyCondition";
 import { commonIdFields, draftUnderBuiltNames } from "./commonIdFieldName";
-import { declarableFieldNames, keyIsSupplyable } from "./advancedInviteDraft";
+import {
+  keyIsSupplyable,
+  suppliableFieldNames,
+  suppliedFieldNames,
+} from "./advancedInviteDraft";
 import { buildAdvancedTerms } from "./advancedInviteTerms";
 import { outputForDirection } from "./advancedInviteTypes";
 
@@ -74,6 +78,7 @@ import type {
   AdvancedInviteDraft,
   AdvancedInviteSeed,
   AdvancedValidation,
+  DraftKey,
 } from "./advancedInviteTypes";
 
 /**
@@ -107,6 +112,13 @@ const UNSUPPLYABLE_KEY_MESSAGE =
   "A linkage key needs a field your columns cannot supply. Turn on expert " +
   "authoring to see which field each key has no column for, then add a " +
   "column of that type or turn that key off.";
+
+/** Shown in place of {@link UNSUPPLYABLE_KEY_MESSAGE} where choosing the
+ * columns of `commonIdsToBind` is what the keys need. Names no field, for the
+ * same reason. */
+export const COMMON_ID_COLUMN_NOT_CHOSEN_MESSAGE =
+  "A linkage key needs a Common ID, and nothing says which of your columns " +
+  "holds it. Choose its column under Cleaning.";
 
 /** Shown in place of {@link UNSUPPLYABLE_KEY_MESSAGE} when keys written in
  * Expert authoring number none: no column is missing, and the remedy is a key. */
@@ -446,11 +458,13 @@ export function validateAdvancedInvite(
   // set the accurate keys message up front so it wins over the generic
   // schema-failure mapping, which collapses every linkageKeys-path issue to
   // "Enable at least one linkage key."
-  const declarable = declarableFieldNames(
-    draft.metadata,
-    draft.standardization,
-  );
   const enabledKeys = draft.keys.filter((entry) => entry.enabled);
+  const suppliedWith =
+    (names: ReadonlySet<string>) =>
+    ({ key }: DraftKey): boolean =>
+      keyIsSupplyable(key, names, draft.importedLinkageFields, draft.metadata);
+  const suppliedNow = suppliedWith(suppliedFieldNames(draft));
+  const suppliedOnceChosen = suppliedWith(suppliableFieldNames(draft));
   const conditionRefusal = keyConditionRefusal(terms);
   // At least one key must be active. The schema's linkageKeys .min(1) also
   // catches the none-enabled case, but a dedicated message reads better against
@@ -463,15 +477,7 @@ export function validateAdvancedInvite(
     // enabling one COULD help. When none is supplyable (every key references a
     // field the columns cannot supply), "turn one on" would mislead, so name the
     // real obstacle instead.
-    const someKeyIsSupplyable = draft.keys.some((entry) =>
-      keyIsSupplyable(
-        entry.key,
-        declarable,
-        draft.importedLinkageFields,
-        draft.metadata,
-      ),
-    );
-    errors.keys = someKeyIsSupplyable
+    errors.keys = draft.keys.some(suppliedOnceChosen)
       ? "Enable at least one linkage key."
       : UNSUPPLYABLE_KEY_MESSAGE;
   } else if (conditionRefusal !== undefined) {
@@ -479,21 +485,13 @@ export function validateAdvancedInvite(
     // supply and that has no columnlessConditionField is also undeclared, and
     // the schema's refusal names the condition.
     errors.keys = keyConditionRefusalMessage(conditionRefusal, draft.keys);
-  } else if (
-    enabledKeys.some(
-      (entry) =>
-        !keyIsSupplyable(
-          entry.key,
-          declarable,
-          draft.importedLinkageFields,
-          draft.metadata,
-        ),
-    )
-  ) {
+  } else if (!enabledKeys.every(suppliedNow)) {
     // An enabled key references a field the columns cannot supply: the built terms
     // dangle, so block with the accurate message rather than the misleading no-keys
     // one the schema-failure mapping would otherwise produce.
-    errors.keys = UNSUPPLYABLE_KEY_MESSAGE;
+    errors.keys = enabledKeys.every(suppliedOnceChosen)
+      ? COMMON_ID_COLUMN_NOT_CHOSEN_MESSAGE
+      : UNSUPPLYABLE_KEY_MESSAGE;
   }
 
   // A transform parameter name the schema refuses -- for its length, a character

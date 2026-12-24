@@ -232,13 +232,12 @@ describe("a common ID in the column table", () => {
 describe("a common ID's name in the column table", () => {
   const NAME_LABEL = "Common ID name for Medicaid ID";
 
+  const acquired = csvOf(["Medicaid ID", "case", "last_name", "dob"]);
+
   /** The step over a live draft, so an edit reads back what the draft holds. */
   function LiveSection() {
     const [editor, setEditor] = useState(() =>
-      editorFromCsv(
-        "Dana Okafor",
-        csvOf(["Medicaid ID", "first_name", "last_name", "dob"]),
-      ),
+      editorFromCsv("Dana Okafor", acquired),
     );
     const noop = () => undefined;
     return createElement(MatchingSharingSection, {
@@ -247,7 +246,11 @@ describe("a common ID's name in the column table", () => {
       direction: "both",
       onDirection: noop,
       metadata: editor.draft.metadata,
-      onColumnType: noop,
+      onColumnType: (column, type) =>
+        setEditor(
+          (current) =>
+            editorWithColumnType(current, acquired, column, type).editor,
+        ),
       onColumnDisclosure: noop,
       commonIds: commonIdFields(editor.draft),
       onCommonIdName: (name, typed) =>
@@ -270,6 +273,22 @@ describe("a common ID's name in the column table", () => {
     await userEvent.type(input, "Member number");
     await expect.element(input).toHaveValue("Member number");
     await expect.element(input).toHaveFocus();
+  });
+
+  test("each column set to Common ID has its own name", async () => {
+    app.render(createElement(LiveSection));
+    await userEvent.selectOptions(
+      page.getByLabelText(`Type for ${isolatedColumnName("case")}`),
+      "common_id",
+    );
+    const second = page.getByLabelText("Common ID name for case");
+    await expect.element(second).toHaveValue("common_id_2");
+    await userEvent.fill(second, "Case number");
+    await userEvent.fill(page.getByLabelText(NAME_LABEL), "Medicaid number");
+    await expect.element(second).toHaveValue("Case number");
+    await expect
+      .element(page.getByLabelText(NAME_LABEL))
+      .toHaveValue("Medicaid number");
   });
 
   test("a refused name stays as typed, with what to do about it", async () => {

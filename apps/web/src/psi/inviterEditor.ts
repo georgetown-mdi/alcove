@@ -20,10 +20,12 @@ import { isolatedColumnName } from "@components/ColumnName";
 
 import {
   buildAdvancedInvite,
+  commonIdsToBind,
   draftFromTerms,
   draftHasOfferedKeys,
   draftOffersBuiltInKeys,
   draftWithBuiltInKeys,
+  draftWithCommonIdColumn,
   draftWithCommonIdName,
   draftWithConfigurationCleaning,
   draftWithFieldAdded,
@@ -31,9 +33,11 @@ import {
   draftWithPrecisionFloorSelection,
   draftWithRecommendedCleaning,
   gradeAuthoredKeys,
+  keyIsSupplyable,
   seedAdvancedInvite,
   setDraftMetadata,
   setDraftMetadataKeepingKeys,
+  suppliableFieldNames,
   validateAdvancedInvite,
   withCommonIdNamesMoved,
 } from "./authoring/advancedInvite";
@@ -576,13 +580,19 @@ export function editorWithFieldCleaningSettings(
 /** Rebind a cleaned field to a different input column. A field bound to a
  * column it is derived from (`ssn4` from an `ssn` column) takes the default
  * steps that derive it, since steps written for its own type could emit the
- * whole source value. The name typed for a common ID moves with it. */
+ * whole source value. The name typed for a common ID moves with it, and one no
+ * column is chosen for takes `input` ({@link draftWithCommonIdColumn}). */
 export function editorWithFieldInput(
   editor: InviterEditor,
   output: string,
   input: string,
 ): InviterEditor {
   if (editor.sealed === true) return editor;
+  if (commonIdsToBind(editor.draft).fields.some(({ name }) => name === output))
+    return {
+      ...editor,
+      draft: draftWithCommonIdColumn(editor.draft, output, input),
+    };
   const rebound = editor.draft.standardization.map((transformation) =>
     transformation.output === output
       ? { ...transformation, input }
@@ -669,8 +679,8 @@ export function editorWithPastedConfiguration(
   );
 }
 
-/** Remove an authored same-typed field's transformation, and the name typed
- * for it where it is a common ID. */
+/** Remove an authored same-typed field's transformation. Not offered for a
+ * common ID, whose column's type or use is what adds and removes its field. */
 export function editorWithFieldRemoved(
   editor: InviterEditor,
   output: string,
@@ -682,9 +692,6 @@ export function editorWithFieldRemoved(
       ...editor.draft,
       standardization: editor.draft.standardization.filter(
         (transformation) => transformation.output !== output,
-      ),
-      commonIdNames: editor.draft.commonIdNames?.filter(
-        ({ field }) => field !== output,
       ),
     },
   };
@@ -813,17 +820,32 @@ export type KeyVerdict = AuthoredKeyGrade;
 
 /** The per-key verdict function behind the expert editor's badges
  * ({@link KeyVerdict}). Grades every draft key at once, in declaration order, so
- * the badge index is the draft index. */
+ * the badge index is the draft index. No verdict for a key that lacks only
+ * common IDs with a column to choose: the Cleaning tab asks for them. A key
+ * lacking more names the first field no choice supplies. */
 export function keySatisfiabilityFor(
   editor: InviterEditor,
-): (index: number) => KeyVerdict {
+): (index: number) => KeyVerdict | undefined {
   const grades = gradeAuthoredKeys(
     editor.draft.metadata,
     editor.draft.standardization,
     editor.seed.columns,
     editor.draft.keys.map((entry) => entry.key),
   );
-  return (index) => grades[index];
+  const names = suppliableFieldNames(editor.draft);
+  const { keys, importedLinkageFields, metadata } = editor.draft;
+  return (index) => {
+    const grade = grades[index];
+    if (grade.fitness !== "unsatisfiable") return grade;
+    const { key } = keys[index];
+    if (keyIsSupplyable(key, names, importedLinkageFields, metadata))
+      return undefined;
+    const missingField =
+      key.elements.find(({ field }) => !names.has(field))?.field ??
+      key.condition?.missingField ??
+      grade.missingField;
+    return { ...grade, missingField };
+  };
 }
 
 /** Discard every edit and re-derive the recommended draft from the file,

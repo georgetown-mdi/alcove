@@ -2289,6 +2289,12 @@ interface FieldColumnResolution {
    * presence-only consumers ignore it.
    */
   transform: StandardizationTransformation | undefined;
+  /**
+   * Set on an unbound `common_id` field the metadata holds a column for that no
+   * explicit transformation of such a field reads, so a person has to say which
+   * column the field reads (rule 4 of {@link resolveFieldColumns}).
+   */
+  undecided?: true;
 }
 
 // The semantic type whose column the default cleaning derives a field of the
@@ -2344,6 +2350,27 @@ function defaultFieldResolution(
       input: source.name,
       steps: structuredClone([...derived.steps]),
     },
+  };
+}
+
+// Rule 4 of resolveFieldColumns: how each common_id field no transformation in
+// `explicit` names resolves, or undefined where rule 2 binds it.
+function unlistedCommonIdResolution(
+  terms: LinkageTerms,
+  explicit: ReadonlyMap<string, StandardizationTransformation>,
+  metadata: ReadonlyArray<ColumnMetadata>,
+): FieldColumnResolution | undefined {
+  const fields = terms.linkageFields.filter(({ type }) => type === "common_id");
+  const columns = metadata.filter(
+    ({ type, role }) => type === "common_id" && role === "linkage",
+  );
+  if (fields.length === 1 && columns.length === 1) return undefined;
+  const read = new Set(fields.map(({ name }) => explicit.get(name)?.input));
+  const undecided = columns.some(({ name }) => !read.has(name));
+  return {
+    column: undefined,
+    transform: undefined,
+    ...(undecided ? { undecided } : {}),
   };
 }
 
@@ -2428,6 +2455,10 @@ export function fieldTypesSuppliedByDefault(
  *    every consumer -- the builder included -- takes the last four digits.
  *    An authored standardization gets no derived binding: an uncovered field's
  *    identity transformation would hash the whole SSN as its last four.
+ * 4. A `common_id` field takes rule 2 only where the terms declare one such
+ *    field and the metadata one `role: linkage` column of the type. With more
+ *    of either, the type does not say which ID a field or a column holds, so a
+ *    field no transformation names binds to nothing.
  *
  * Matching participation keys on `role: linkage`, NOT on semantic type: a
  * column is hashed into a PSI key only when the operator roled it for linkage.
@@ -2460,6 +2491,11 @@ export function resolveFieldColumns(
   // built through it).
   const explicit = new Map<string, StandardizationTransformation>();
   for (const t of standardization ?? []) explicit.set(t.output, t);
+  const unlistedCommonId = unlistedCommonIdResolution(
+    terms,
+    explicit,
+    metadata,
+  );
 
   const resolution = new Map<string, FieldColumnResolution>();
   for (const field of terms.linkageFields) {
@@ -2484,6 +2520,10 @@ export function resolveFieldColumns(
       } else {
         resolution.set(field.name, { column: transform.input, transform });
       }
+      continue;
+    }
+    if (field.type === "common_id" && unlistedCommonId !== undefined) {
+      resolution.set(field.name, unlistedCommonId);
       continue;
     }
     // Bind only a `role: linkage` column: matching participation is the
@@ -2615,8 +2655,8 @@ export interface PersonColumn {
  * Build a {@link StandardizedDataset} for the linkage fields in `terms`, binding
  * each field to an input column via {@link resolveFieldColumns}: an explicit
  * standardization transformation when one names the field (its steps run on the
- * bound column), otherwise the identity transformation over the first
- * `role: linkage` metadata column of the field's semantic type.
+ * bound column), otherwise the identity transformation over the `role: linkage`
+ * metadata column its semantic type binds.
  *
  * Linkage fields that resolve to no column are absent from the dataset; records
  * referencing those fields are excluded from the corresponding linkage keys.

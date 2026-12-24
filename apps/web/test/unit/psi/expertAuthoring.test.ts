@@ -2,9 +2,12 @@ import { Readable } from "node:stream";
 
 import { describe, expect, test } from "vitest";
 
+import {
+  defaultStepsForType,
+  getDefaultStandardization,
+} from "@alcove/standardization/builtInStandardization";
 import { decodeInvitation } from "@alcove/core/config/invitation";
 import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLinkageTerms";
-import { getDefaultStandardization } from "@alcove/standardization/builtInStandardization";
 import { inferMetadata } from "@alcove/linkage-terms/metadata";
 import { prepareForExchange } from "@alcove/core/exchange";
 import { safeParseLinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
@@ -687,16 +690,16 @@ describe("a key over a Common ID cleans as its partner does", () => {
     );
   }
 
-  test("no built-in key uses it, and it has no cleaning until a key does", () => {
+  test("no built-in key uses it, and it has the recommended cleaning", () => {
     const draft = retypedDraft();
     expect(draft.keys.length).toBeGreaterThan(0);
     for (const { key } of draft.keys)
       expect(key.elements.map((element) => element.field)).not.toContain(
         "common_id",
       );
-    expect(draft.standardization.map((t) => t.output)).not.toContain(
-      "common_id",
-    );
+    expect(
+      draft.standardization.find((t) => t.output === "common_id")?.steps,
+    ).toEqual(defaultStepsForType("common_id"));
   });
 
   test("the inviter's cleaning is the pipeline the accepting party derives", () => {

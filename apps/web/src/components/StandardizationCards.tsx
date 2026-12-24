@@ -13,6 +13,7 @@ import {
   cleaningSettingsOf,
   lastNameCleaningSteps,
 } from "@psi/standardizationAuthoring";
+import { fieldLabels } from "@psi/authoring/linkageFieldLabel";
 
 import { CleaningSettingsEditor } from "@components/CleaningSettingsEditor";
 import { DisclosureSection } from "@components/DisclosureSection";
@@ -21,6 +22,7 @@ import { StandardizationStepEditor } from "@components/StandardizationStepEditor
 
 import type { CleaningSettings } from "@psi/standardizationAuthoring";
 import type { ColumnSamples } from "@psi/columnSamples";
+import type { CommonIdNames } from "@psi/authoring/advancedInvite";
 
 import type {
   Standardization,
@@ -54,12 +56,14 @@ import type { ReactNode } from "react";
  * ({@link isFieldSilentEmpty}) is flagged in the collapsed header too, so the safety
  * signal is not hidden with the body. Add/remove-field affordances render only when
  * the matching callback is supplied (the inviter, in expert mode); the acceptor omits
- * them. The field LABEL is always the safe semantic-type label, never the
- * partner-controlled field name.
+ * them. The field LABEL is the semantic-type label, followed for a common ID by
+ * its name, escaped and in quotes, since the type alone does not say which ID
+ * is meant.
  */
 export function StandardizationCards({
   standardization,
   declaredFields,
+  commonIdNames,
   metadata,
   columnSamples,
   onStepsChange,
@@ -79,6 +83,8 @@ export function StandardizationCards({
    * effective binding as `metadata` (the host keeps them in sync upstream; the
    * component does not reconcile them). */
   declaredFields: Array<LinkageField>;
+  /** The names the inviter typed for its common ID fields. */
+  commonIdNames?: CommonIdNames;
   /** The operator's column metadata, for the per-type input-column options. */
   metadata: Metadata;
   /** The per-column preview samples the before/after preview reads (computed from
@@ -100,7 +106,8 @@ export function StandardizationCards({
    * behavior lives in the host (it mutates the host's authoritative array). */
   onAddField?: (type: LinkageField["type"]) => void;
   /** Remove an added same-typed field. Supplied by the inviter only; the affordance
-   * renders only on a same-typed pair (never the recommended single field). */
+   * renders only on a same-typed pair (never the recommended single field), and
+   * never for a common ID, whose column has a field while it is set to match. */
   onRemoveField?: (output: string) => void;
   /** Render the per-card full-CSV coverage readout (the host owns `useNonEmptyRates`
    * and the editor-wide announcer; this is the visible per-card half). A render-prop,
@@ -130,6 +137,10 @@ export function StandardizationCards({
   const fieldByName = useMemo(
     () => new Map(declaredFields.map((field) => [field.name, field])),
     [declaredFields],
+  );
+  const labelByName = useMemo(
+    () => fieldLabels(declaredFields, commonIdNames),
+    [declaredFields, commonIdNames],
   );
   const lastNameSteps = useMemo(
     () => lastNameCleaningSteps(standardization, metadata, declaredFields),
@@ -208,6 +219,9 @@ export function StandardizationCards({
           <StandardizationCard
             key={transformation.output}
             field={field}
+            label={
+              labelByName.get(field.name) ?? SEMANTIC_TYPE_LABELS[field.type]
+            }
             inputColumn={transformation.input}
             steps={steps}
             columnSamples={columnSamples}
@@ -232,7 +246,9 @@ export function StandardizationCards({
             // Removing is offered only for an added same-typed field, so the
             // recommended single field per type cannot be removed by accident.
             onRemove={
-              onRemoveField !== undefined && siblingsOfType > 1
+              onRemoveField !== undefined &&
+              siblingsOfType > 1 &&
+              field.type !== "common_id"
                 ? () => onRemoveField(transformation.output)
                 : undefined
             }
@@ -260,14 +276,15 @@ export function StandardizationCards({
   );
 }
 
-/** One field's card: collapsed by default to its semantic-type label, so a long
+/** One field's card: collapsed by default to its label, so a long
  * list of fields displays as a scannable index. Expanding reveals the step editor,
  * the coverage readout, and a further-collapsible sample preview. A silent-empty
  * collapse shows a compact warning in the collapsed header too, so the safety
- * signal is not buried with the body. The header has the type label, so the step
+ * signal is not buried with the body. The header has the label, so the step
  * editor's own label is suppressed (`hideFieldLabel`). */
 function StandardizationCard({
   field,
+  label,
   inputColumn,
   steps,
   columnSamples,
@@ -283,6 +300,7 @@ function StandardizationCard({
   onRemove,
 }: {
   field: LinkageField;
+  label: string;
   inputColumn: string;
   steps: Array<StandardizationStep>;
   columnSamples: ColumnSamples;
@@ -304,7 +322,7 @@ function StandardizationCard({
   return (
     <Paper withBorder p="md">
       <DisclosureSection
-        label={SEMANTIC_TYPE_LABELS[field.type]}
+        label={label}
         open={cardOpen}
         onToggle={setCardOpen}
         toggleTestId="field-card-toggle"
@@ -334,7 +352,7 @@ function StandardizationCard({
       >
         <Stack gap="sm" pt="sm">
           <StandardizationStepEditor
-            fieldLabel={SEMANTIC_TYPE_LABELS[field.type]}
+            fieldLabel={label}
             hideFieldLabel
             inputColumn={inputColumn}
             steps={steps}

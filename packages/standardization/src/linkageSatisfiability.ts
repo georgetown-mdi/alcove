@@ -375,6 +375,10 @@ export interface UnsatisfiedFieldColumn {
   field: LinkageField;
   /** The column the field is read from, absent from the input. */
   column: string | undefined;
+  /** Set where the metadata has a column of the field's type, but does not say
+   * that it is this field's: a `common_id` field of several, or one with
+   * several such columns ({@link resolveFieldColumns}). */
+  undecided?: true;
 }
 
 /**
@@ -396,7 +400,8 @@ export function unsatisfiedFieldColumns(
   );
   const conditionOnly = conditionOnlyFieldNames(terms.linkageKeys);
   return terms.linkageFields.flatMap((field) => {
-    const column = resolution.get(field.name)?.column;
+    const { column, undecided } = resolution.get(field.name) ?? {};
+    if (undecided) return [{ field, column, undecided }];
     if (column === undefined && conditionOnly.has(field.name)) return [];
     return column === undefined || !present.has(column)
       ? [{ field, column }]

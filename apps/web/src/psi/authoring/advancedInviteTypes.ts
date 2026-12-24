@@ -152,6 +152,9 @@ export interface AdvancedInviteDraft {
    * fidelity. Set only by {@link draftFromTerms}.
    */
   importedLinkageFields?: Array<LinkageField>;
+  /** Common ID fields a loaded configuration reads from a column that did not
+   * load: the type alone binds none of them, so the page asks. */
+  unloadedCommonIds?: ReadonlySet<string>;
   /**
    * Terms settings a configuration opened in the console states that no control
    * here edits, so {@link buildAdvancedTerms} writes them back unchanged. Set

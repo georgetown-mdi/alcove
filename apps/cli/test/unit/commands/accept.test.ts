@@ -47,6 +47,7 @@ import {
   getLogger,
   setDiagnosticSink,
 } from "@alcove/untrusted-text/logger";
+import { defaultStepsForType } from "@alcove/standardization/builtInStandardization";
 import {
   redactPrivateKeyMaterial,
   sanitizeErrorForDisplay,
@@ -1131,7 +1132,7 @@ describe("linkage pre-flight (block vs warn)", () => {
       const ready = await offlineReady({
         columns: ["last_name", "member_number", "notes"],
       });
-      expect(ready.columnTypesToSet).toEqual(["common_id"]);
+      expect(ready.columnSettingsToMake.types).toEqual(["common_id"]);
       expect(ready.dataSpec.metadata?.map(({ name }) => name)).toEqual([
         "last_name",
         "member_number",
@@ -1143,7 +1144,7 @@ describe("linkage pre-flight (block vs warn)", () => {
 
     test("a detected column needs no type set", async () => {
       const ready = await offlineReady({ columns: ["last_name", "CIN"] });
-      expect(ready.columnTypesToSet).toEqual([]);
+      expect(ready.columnSettingsToMake.types).toEqual([]);
       expect(ready.dataSpec.standardization).toBeDefined();
     });
 
@@ -1155,6 +1156,95 @@ describe("linkage pre-flight (block vs warn)", () => {
         "last_name",
         "member_number",
       ]);
+    });
+
+    const TWO_IDS_TOKEN: InvitationToken = {
+      ...COMMON_ID_TOKEN,
+      linkageTerms: {
+        ...COMMON_ID_TOKEN.linkageTerms,
+        linkageFields: [
+          { name: "last_name", type: "last_name" },
+          { name: "member_number", type: "common_id" },
+          { name: "case_number", type: "common_id" },
+        ],
+        linkageKeys: [
+          {
+            name: "both",
+            elements: [
+              { field: "member_number" },
+              { field: "case_number" },
+              { field: "last_name" },
+            ],
+          },
+        ],
+      },
+    };
+
+    test.each([
+      ["neither column has the type", ["last_name", "member_no", "case_no"]],
+      ["both columns have the type", ["last_name", "CIN", "Medicaid ID"]],
+    ])(
+      "a first acceptance over two such fields, where %s, states an entry for each to bind",
+      async (_label, columns) => {
+        const ready = await offlineReady({ columns, token: TWO_IDS_TOKEN });
+        expect(ready.columnSettingsToMake).toEqual({
+          types: ["common_id"],
+          fields: ["member_number", "case_number"],
+        });
+        expect(ready.dataSpec.metadata?.map(({ name }) => name)).toEqual(
+          columns,
+        );
+        const steps = defaultStepsForType("common_id");
+        expect(ready.dataSpec.standardization).toEqual([
+          expect.objectContaining({ output: "last_name", input: "last_name" }),
+          {
+            output: "member_number",
+            input: "REPLACE_WITH_YOUR_COLUMN",
+            steps,
+          },
+          { output: "case_number", input: "REPLACE_WITH_YOUR_COLUMN", steps },
+        ]);
+      },
+    );
+
+    test("a first acceptance over two such fields states an entry only for the one a key reads", async () => {
+      const [both] = TWO_IDS_TOKEN.linkageTerms.linkageKeys;
+      const ready = await offlineReady({
+        columns: ["last_name", "case_no"],
+        token: {
+          ...TWO_IDS_TOKEN,
+          linkageTerms: {
+            ...TWO_IDS_TOKEN.linkageTerms,
+            linkageKeys: [
+              {
+                ...both,
+                elements: [{ field: "case_number" }, { field: "last_name" }],
+              },
+            ],
+          },
+        },
+      });
+      expect(ready.columnSettingsToMake).toEqual({
+        types: ["common_id"],
+        fields: ["case_number"],
+      });
+      expect(ready.dataSpec.standardization).toEqual([
+        expect.objectContaining({ output: "last_name", input: "last_name" }),
+        {
+          output: "case_number",
+          input: "REPLACE_WITH_YOUR_COLUMN",
+          steps: defaultStepsForType("common_id"),
+        },
+      ]);
+    });
+
+    test("a file with one column for two such fields is refused", async () => {
+      expect(
+        await refusal({ columns: ["last_name", "CIN"], token: TWO_IDS_TOKEN }),
+      ).toContain(
+        "nothing states which column of this CSV linkage field case_number " +
+          "(common_id) reads",
+      );
     });
 
     test.each([
@@ -1177,7 +1267,7 @@ describe("linkage pre-flight (block vs warn)", () => {
           ...(run !== undefined && { run }),
         });
         expect(ready.stop).toBe(stop);
-        expect(ready.columnTypesToSet).toEqual(["common_id"]);
+        expect(ready.columnSettingsToMake.types).toEqual(["common_id"]);
       },
     );
 
@@ -5182,16 +5272,11 @@ describe("handler: the matched on line names the column a common ID reads", () =
     ]);
   });
 
-  test("handler: names the first of two candidate columns", async () => {
+  test("handler: names no column where the file has two of the type", async () => {
     expect(
       await matchedOnLines({ header: "CIN,last_name,Medicaid ID" }),
     ).toEqual([
-      '  matched on (enforced): common ID "partner case number" (CIN), last name',
-    ]);
-    expect(
-      await matchedOnLines({ header: "Medicaid ID,last_name,CIN" }),
-    ).toEqual([
-      '  matched on (enforced): common ID "partner case number" (Medicaid ID), last name',
+      '  matched on (enforced): common ID "partner case number", last name',
     ]);
   });
 

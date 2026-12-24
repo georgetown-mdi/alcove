@@ -1,6 +1,13 @@
-import { useMemo } from "react";
+import { useMemo, useRef } from "react";
 
-import { Alert, VisuallyHidden } from "@mantine/core";
+import {
+  Alert,
+  NativeSelect,
+  Paper,
+  Stack,
+  Text,
+  VisuallyHidden,
+} from "@mantine/core";
 import { IconAlertCircle } from "@tabler/icons-react";
 
 import { isSilentEmpty } from "@alcove/standardization/fieldCoverage";
@@ -10,11 +17,15 @@ import {
   coverageUnavailableMessage,
   silentEmptyAnnouncement,
 } from "@components/FieldCoverage";
+import { commonIdNames, commonIdsToBind } from "@psi/authoring/advancedInvite";
 import { CleaningErrorBoundary } from "@components/CleaningErrorBoundary";
 import { StandardizationCards } from "@components/StandardizationCards";
 
 import { declaredFieldsFor } from "@psi/inviterEditor";
+import { fieldLabels } from "@psi/authoring/linkageFieldLabel";
+import { isolatedColumnName } from "@components/ColumnName";
 import styles from "@styles/app.module.css";
+import { transformationsChecked } from "@psi/inviterModel";
 
 import type { CleaningSettings } from "@psi/standardizationAuthoring";
 import type { ColumnSamples } from "@psi/columnSamples";
@@ -91,18 +102,28 @@ export function CleaningTab({
     () => declaredFieldsFor(editor.draft),
     [editor.draft],
   );
+  const names = useMemo(() => commonIdNames(editor.draft), [editor.draft]);
+  const toBind = useMemo(() => commonIdsToBind(editor.draft), [editor.draft]);
+  const toBindLabels = fieldLabels(editor.draft.importedLinkageFields ?? []);
+  // Choosing a column removes its select, so focus moves to the heading.
+  const headingRef = useRef<HTMLHeadingElement>(null);
   const resetKey = editor.draft.standardization
     .map((transformation) => `${transformation.output}=${transformation.input}`)
     .join(",");
 
+  const checked = useMemo(
+    () => transformationsChecked(editor.draft),
+    [editor.draft],
+  );
   const silentEmpty = useMemo(
     () =>
       silentEmptyAnnouncement({
         rates,
-        standardization: editor.draft.standardization,
+        standardization: checked,
         declaredFields,
+        commonIdNames: names,
       }),
-    [rates, editor.draft.standardization, declaredFields],
+    [rates, checked, declaredFields, names],
   );
   const unavailableMessage = coverageUnavailableMessage(coverageRefusedColumns);
   const coverageAnnouncement = coverageUnavailable
@@ -114,7 +135,9 @@ export function CleaningTab({
         {"\u2190"} Back to Review &amp; create
       </button>
       <p className={styles.eyebrow}>Customize</p>
-      <h1 tabIndex={-1}>Cleaning</h1>
+      <h1 tabIndex={-1} ref={headingRef}>
+        Cleaning
+      </h1>
       <p>
         Each field below is cleaned before matching so small differences -
         spacing, case, accents, date styles - do not hide a match. These steps
@@ -144,10 +167,39 @@ export function CleaningTab({
           {unavailableMessage}
         </Alert>
       )}
+      {toBind.fields.length > 0 && (
+        <Paper withBorder p="md" mb="md">
+          <Text size="sm" fw={600} mb="xs">
+            Choose a column for each Common ID
+          </Text>
+          <Stack gap="sm">
+            {toBind.fields.map(({ name }) => (
+              <NativeSelect
+                key={name}
+                label={toBindLabels.get(name)}
+                description="Choose the column in your file that holds this ID"
+                value=""
+                data={[
+                  { value: "", label: "Choose a column", disabled: true },
+                  ...toBind.columns.map((column) => ({
+                    value: column,
+                    label: isolatedColumnName(column),
+                  })),
+                ]}
+                onChange={(event) => {
+                  onFieldInput(name, event.currentTarget.value);
+                  headingRef.current?.focus();
+                }}
+              />
+            ))}
+          </Stack>
+        </Paper>
+      )}
       <CleaningErrorBoundary onReset={onResetCleaning} resetKey={resetKey}>
         <StandardizationCards
           standardization={editor.draft.standardization}
           declaredFields={declaredFields}
+          commonIdNames={names}
           metadata={editor.draft.metadata}
           columnSamples={columnSamples}
           onStepsChange={(output, _input, steps) => onFieldSteps(output, steps)}
@@ -163,7 +215,11 @@ export function CleaningTab({
           )}
           isFieldSilentEmpty={(output) => {
             const rate = rates?.get(output);
-            return rate !== undefined && isSilentEmpty(rate);
+            return (
+              rate !== undefined &&
+              isSilentEmpty(rate) &&
+              checked.some((transformation) => transformation.output === output)
+            );
           }}
           onMissingField="skip"
           onCleaningSettingsChange={onFieldCleaningSettings}

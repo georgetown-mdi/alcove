@@ -16,7 +16,7 @@ import type { getLogger } from "@alcove/untrusted-text/logger";
 
 import {
   checkLinkageSatisfiability,
-  columnTypesLeftToDeclare,
+  columnSettingsLeft,
   RUN_BLOCK_CONSEQUENCE,
   warnColumnsTheInvitationWillNotAccept,
   type LinkagePreflightMessaging,
@@ -285,13 +285,16 @@ describe("a key over a type whose column is declared in metadata", () => {
       [],
     ],
   ])("the types left to declare where %s", (_label, columns, types) => {
-    expect(columnTypesLeftToDeclare(columns, commonIdTerms)).toEqual(types);
+    expect(columnSettingsLeft(columns, commonIdTerms)).toEqual({
+      types,
+      fields: [],
+    });
   });
 
   test("no type is left to declare beside a key that drops every record", () => {
     const [key] = commonIdTerms.linkageKeys;
     expect(
-      columnTypesLeftToDeclare(["dob", "member_number"], {
+      columnSettingsLeft(["dob", "member_number"], {
         ...commonIdTerms,
         linkageKeys: [
           key,
@@ -307,7 +310,7 @@ describe("a key over a type whose column is declared in metadata", () => {
             ],
           },
         ],
-      }),
+      }).types,
     ).toEqual([]);
   });
 
@@ -328,11 +331,11 @@ describe("a key over a type whose column is declared in metadata", () => {
       ],
     });
     const columns = ["dob", "member_number"];
-    expect(columnTypesLeftToDeclare(columns, withDobFormat("YYYY"))).toEqual(
+    expect(columnSettingsLeft(columns, withDobFormat("YYYY")).types).toEqual(
       [],
     );
     expect(
-      columnTypesLeftToDeclare(columns, withDobFormat("YYYY-MM-DD")),
+      columnSettingsLeft(columns, withDobFormat("YYYY-MM-DD")).types,
     ).toEqual(["common_id"]);
   });
 
@@ -342,7 +345,7 @@ describe("a key over a type whose column is declared in metadata", () => {
       linkageFields: [{ name: "member_number", type: "common_id" }],
       linkageKeys: [{ name: "member", elements: [{ field: "member_number" }] }],
     };
-    expect(columnTypesLeftToDeclare(["member_no"], idOnly)).toEqual([
+    expect(columnSettingsLeft(["member_no"], idOnly).types).toEqual([
       "common_id",
     ]);
     for (const header of [
@@ -351,7 +354,7 @@ describe("a key over a type whose column is declared in metadata", () => {
       "member_no|dob",
       "member_no\tdob",
     ])
-      expect(columnTypesLeftToDeclare([header], idOnly)).toEqual([]);
+      expect(columnSettingsLeft([header], idOnly).types).toEqual([]);
   });
 
   test("the remedy is the declaration step, then the seat's own closing", () => {
@@ -361,6 +364,150 @@ describe("a key over a type whose column is declared in metadata", () => {
     expect(remedyFor(mintMessaging, ["dob"])).toBe(
       `To fix: ${declareTypeStep} Then generate the invitation again.`,
     );
+  });
+
+  describe("where the type does not say which column a field reads", () => {
+    const twoIds: LinkageTerms = {
+      ...commonIdTerms,
+      linkageFields: [
+        { name: "dob", type: "date_of_birth" },
+        { name: "member number", type: "common_id" },
+        { name: "case number", type: "common_id" },
+      ],
+      linkageKeys: [
+        {
+          name: "both",
+          elements: [
+            { field: "member number" },
+            { field: "case number" },
+            { field: "dob" },
+          ],
+        },
+      ],
+    };
+    const both = {
+      types: ["common_id"],
+      fields: ["member number", "case number"],
+    };
+    const none = { types: [], fields: [] };
+
+    test.each([
+      ["neither column has the type", ["dob", "a", "b"], both],
+      ["one column has the type", ["dob", "CIN", "b"], both],
+      ["each column has the type", ["dob", "CIN", "Medicaid ID"], both],
+      ["the file has one column too few", ["dob", "CIN"], none],
+      ["another field is missing too", ["CIN", "Medicaid ID", "b"], none],
+      ["the header holds a separator", ["dob,CIN,b"], none],
+    ])("two fields are left to bind where %s", (_label, columns, left) => {
+      expect(columnSettingsLeft(columns, twoIds)).toEqual(left);
+    });
+
+    const [bothKey] = twoIds.linkageKeys;
+    const oneIdRead: LinkageTerms = {
+      ...twoIds,
+      linkageKeys: [
+        {
+          ...bothKey,
+          elements: [{ field: "case number" }, { field: "dob" }],
+        },
+      ],
+    };
+
+    test.each([
+      ["no column has the type", ["dob", "a"]],
+      ["one column has the type", ["dob", "CIN"]],
+    ])(
+      "of two fields, only the one a key reads is left to bind where %s",
+      (_label, columns) => {
+        expect(columnSettingsLeft(columns, oneIdRead)).toEqual({
+          types: ["common_id"],
+          fields: ["case number"],
+        });
+      },
+    );
+
+    test("a configuration that binds only the field a key reads passes", () => {
+      const settled = [
+        { output: "dob", input: "dob" },
+        { output: "case number", input: "a" },
+      ];
+      const metadata = [
+        {
+          name: "dob",
+          type: "date_of_birth",
+          role: "linkage",
+          isPayload: false,
+        },
+        { name: "a", type: "common_id", role: "linkage", isPayload: false },
+      ] satisfies Parameters<typeof checkLinkageSatisfiability>[4];
+      expect(() =>
+        checkLinkageSatisfiability(
+          ["dob", "a"],
+          oneIdRead,
+          messaging,
+          settled,
+          metadata,
+        ),
+      ).not.toThrow();
+      // The type alone does not bind it.
+      expect(() =>
+        checkLinkageSatisfiability(
+          ["dob", "a"],
+          oneIdRead,
+          messaging,
+          undefined,
+          metadata,
+        ),
+      ).toThrow(LinkageTermsUnsatisfiableError);
+    });
+
+    test("one field is left to bind to one of several columns of the type", () => {
+      expect(
+        columnSettingsLeft(["dob", "CIN", "Medicaid ID"], commonIdTerms),
+      ).toEqual({ types: ["common_id"], fields: ["member_number"] });
+    });
+
+    test("none is left to bind beside a key that drops every record", () => {
+      expect(
+        columnSettingsLeft(["dob", "a", "b"], {
+          ...twoIds,
+          linkageKeys: [
+            ...twoIds.linkageKeys,
+            { name: "dead", elements: [deadDobElement] },
+          ],
+        }),
+      ).toEqual(none);
+    });
+
+    test("a configuration that does not say is told to state each field's column", () => {
+      const links = refusalLinks(["dob", "CIN", "Medicaid ID"], twoIds);
+      for (const name of ["member number", "case number"])
+        expect(links).toContain(
+          `nothing states which column of this CSV linkage field ${name} (common_id) reads`,
+        );
+      expect(remedyOf(links)).toBe(
+        `To fix: ${declareTypeStep} In its standardization block, give each ` +
+          "common_id field named below an entry whose output is the field's " +
+          "name and whose input is its column. That block then lists every " +
+          "field the linkage keys read, each with its steps. Request a fresh " +
+          "invitation.",
+      );
+    });
+
+    test("a configuration that states each field's column passes", () => {
+      expect(() =>
+        checkLinkageSatisfiability(
+          ["dob", "CIN", "Medicaid ID"],
+          twoIds,
+          messaging,
+          [
+            { output: "dob", input: "dob" },
+            { output: "member number", input: "Medicaid ID" },
+            { output: "case number", input: "CIN" },
+          ],
+        ),
+      ).not.toThrow();
+    });
   });
 
   describe("with no configuration to declare it in", () => {

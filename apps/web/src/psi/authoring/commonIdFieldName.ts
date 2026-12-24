@@ -128,6 +128,15 @@ function nameProblem(name: string): string | undefined {
     : "A Common ID name cannot contain control or text-direction characters.";
 }
 
+/** What to do about the common ID field `name`, which no column is chosen for.
+ * The name comes from a loaded document, so it is sanitized for display. */
+export function commonIdColumnNotStated(name: string): string {
+  return (
+    `${sanitizeForDisplay(name)}: nothing says which of your columns holds ` +
+    "this Common ID. Choose its column under Cleaning."
+  );
+}
+
 /** `draft` with `typed` as the name of its common ID field `name`. */
 export function draftWithCommonIdName(
   draft: AdvancedInviteDraft,
@@ -213,20 +222,13 @@ export function draftUnderBuiltNames(
       }),
     };
   };
-  const cleaned = new Set(draft.standardization.map(({ output }) => output));
   const { commonIdNames: _typed, ...kept } = draft;
   return {
     ...kept,
-    standardization: [
-      ...draft.standardization.map((transformation) => ({
-        ...transformation,
-        output: renamed(transformation.output),
-      })),
-      // Without a transformation, a field is always named for its type.
-      ...commonIdFields(draft)
-        .filter(({ name }) => names.has(name) && !cleaned.has(name))
-        .map(({ name, column }) => ({ output: renamed(name), input: column })),
-    ],
+    standardization: draft.standardization.map((transformation) => ({
+      ...transformation,
+      output: renamed(transformation.output),
+    })),
     keys: draft.keys.map((entry) => ({ ...entry, key: renamedKey(entry.key) })),
     ...(draft.importedLinkageFields !== undefined && {
       importedLinkageFields: draft.importedLinkageFields.map((field) => ({

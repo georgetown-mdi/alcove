@@ -1,4 +1,7 @@
-import { nameRepeatsCommonIdLabel } from "@alcove/core/consent/invitationSummary";
+import {
+  fieldLabelsByName,
+  nameRepeatsCommonIdLabel,
+} from "@alcove/core/consent/invitationSummary";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import { SEMANTIC_TYPE_LABELS } from "../metadataEditing";
@@ -22,4 +25,29 @@ export function linkageFieldLabel(
     (type === "common_id" && nameRepeatsCommonIdLabel(shown))
     ? SEMANTIC_TYPE_LABELS[type]
     : `${SEMANTIC_TYPE_LABELS[type]} (${sanitizeForDisplay(shown)})`;
+}
+
+/**
+ * What tells each field of `fields` from the others where one is shown on its
+ * own, by its name there: its type label, and for a common ID also its name as
+ * consent shows it (`fieldLabelsByName`), under the one `names` gives it.
+ */
+export function fieldLabels(
+  fields: ReadonlyArray<LinkageField>,
+  names?: CommonIdNames,
+): Map<string, string> {
+  const shown = ({ name }: LinkageField) => names?.get(name) ?? name;
+  const byShownName = fieldLabelsByName(
+    fields
+      .filter(({ type }) => type === "common_id")
+      .map((field) => ({ ...field, name: shown(field) })),
+  );
+  return new Map(
+    fields.map((field) => [
+      field.name,
+      (field.type === "common_id"
+        ? byShownName.get(shown(field))?.full
+        : undefined) ?? SEMANTIC_TYPE_LABELS[field.type],
+    ]),
+  );
 }

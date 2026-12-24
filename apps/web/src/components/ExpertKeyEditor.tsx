@@ -166,8 +166,9 @@ export function ExpertKeyEditor({
   /** The fields the keys' marks read, as KeysTab merges them. */
   keyFields: ReadonlyArray<Pick<LinkageField, "name" | "type">>;
   /** The per-key badge verdict at this index ({@link KeyVerdict}): satisfiable,
-   * unsatisfiable (a missing field), or dead (a self-defeating transform). */
-  keyVerdict: (keyIndex: number) => KeyVerdict;
+   * unsatisfiable (a missing field), or dead (a self-defeating transform).
+   * Undefined shows no badge. */
+  keyVerdict: (keyIndex: number) => KeyVerdict | undefined;
   onChange: (next: AdvancedInviteDraft) => void;
   /** Emit a message to the host's polite live region. */
   announce: (message: string) => void;
@@ -329,7 +330,8 @@ export function ExpertKeyEditor({
           // placeholder when it is blank so the toggle is never an empty target.
           const keyDisplayName =
             keyLabel.trim() === "" ? "Unnamed key" : keyLabel;
-          const badge = keyVerdictBadge(keyVerdict(keyIndex));
+          const verdict = keyVerdict(keyIndex);
+          const badge = verdict && keyVerdictBadge(verdict);
           const keyId = idFor(keyIds.current, key);
           const keyOpen = expandedKeys.has(keyId);
           const keyBodyId = `key-body-${keyId}`;
@@ -382,15 +384,17 @@ export function ExpertKeyEditor({
                     </Group>
                   </UnstyledButton>
                   <Group gap={2} wrap="nowrap">
-                    <Badge
-                      size="xs"
-                      variant="light"
-                      color={badge.color}
-                      role="img"
-                      aria-label={badge.ariaLabel}
-                    >
-                      {badge.label}
-                    </Badge>
+                    {badge && (
+                      <Badge
+                        size="xs"
+                        variant="light"
+                        color={badge.color}
+                        role="img"
+                        aria-label={badge.ariaLabel}
+                      >
+                        {badge.label}
+                      </Badge>
+                    )}
                     <ActionIcon
                       variant="subtle"
                       disabled={keyIndex === 0}

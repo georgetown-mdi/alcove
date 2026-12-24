@@ -6,6 +6,8 @@ import { pathToFileURL } from "node:url";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import YAML from "yaml";
 
+import { defaultStepsForType } from "@alcove/standardization/builtInStandardization";
+
 import { describeCliRun, startCli } from "../../cliProcess";
 
 import type { FinishedCli, RunningCli } from "../../cliProcess";
@@ -72,8 +74,10 @@ function editConfig(dir: string, edit: (doc: YAML.Document) => void): void {
 }
 
 /** Mint an invitation matching on a common ID and last name, saved as the
- * acceptor's `invitation.txt`. */
-async function invite(): Promise<FinishedCli> {
+ * acceptor's `invitation.txt`, over the configuration `edit` leaves. */
+async function invite(
+  edit: (doc: YAML.Document) => void = () => undefined,
+): Promise<FinishedCli> {
   await run(inviterDir, [
     "init",
     "--identity",
@@ -113,6 +117,7 @@ async function invite(): Promise<FinishedCli> {
         },
       ],
     );
+    edit(doc);
   });
   const minted = await run(inviterDir, ["invite", "input.csv"]);
   fs.writeFileSync(path.join(acceptorDir, "invitation.txt"), minted.stdout);
@@ -209,6 +214,155 @@ test(
     expect(fs.readdirSync(share)).toEqual([]);
 
     setMemberNumberType();
+    await exchangeFromBothSides();
+  },
+  TEST_TIMEOUT_MS,
+);
+
+const ACCEPTOR_IDS_CSV =
+  "case_no,CIN,last_name\n" +
+  "C-1,QQ7,Adams\n" +
+  "c2,AB12,Jones\n" +
+  "C 3,0099 X,Lee\n";
+const INVITER_IDS_CSV =
+  "plan_code,case_number,last_name\n" +
+  "ab-12,C2,Jones\n" +
+  "0099x,C3,Lee\n" +
+  "zz1,C9,Kim\n";
+
+/** Accept by URL over an invitation declaring two common IDs, whose one key
+ * matches on `keyFields`. */
+async function acceptTwoIds(
+  keyName: string,
+  keyFields: Array<string>,
+): Promise<FinishedCli> {
+  fs.writeFileSync(path.join(inviterDir, "input.csv"), INVITER_IDS_CSV);
+  fs.writeFileSync(path.join(acceptorDir, "input.csv"), ACCEPTOR_IDS_CSV);
+  await invite((doc) => {
+    doc.set(
+      "metadata",
+      [
+        { name: "plan_code", type: "common_id" },
+        { name: "case_number", type: "common_id" },
+        { name: "last_name", type: "last_name" },
+      ].map((column) => ({ ...column, role: "linkage", is_payload: false })),
+    );
+    doc.set("standardization", [
+      {
+        output: "plan code",
+        input: "plan_code",
+        steps: defaultStepsForType("common_id"),
+      },
+      {
+        output: "case",
+        input: "case_number",
+        steps: defaultStepsForType("common_id"),
+      },
+      {
+        output: "last_name",
+        input: "last_name",
+        steps: defaultStepsForType("last_name"),
+      },
+    ]);
+    doc.setIn(
+      ["linkage_terms", "linkage_fields"],
+      [
+        { name: "plan code", type: "common_id" },
+        { name: "case", type: "common_id" },
+        { name: "last_name", type: "last_name" },
+      ],
+    );
+    doc.setIn(
+      ["linkage_terms", "linkage_keys"],
+      [
+        {
+          name: keyName,
+          elements: keyFields.map((field) => ({ field })),
+        },
+      ],
+    );
+  });
+
+  return run(acceptorDir, [
+    "accept",
+    "--consent-to-terms",
+    "--identity",
+    "Agency B",
+    pathToFileURL(share).href,
+    "@invitation.txt",
+    "input.csv",
+  ]);
+}
+
+/** Give each field its column, in the two blocks the acceptance names. */
+function setColumns(columns: ReadonlyMap<string, string>): void {
+  editConfig(acceptorDir, (doc) => {
+    const cleaning = doc.get("standardization") as YAML.YAMLSeq<YAML.YAMLMap>;
+    for (const entry of cleaning.items) {
+      const column = columns.get(String(entry.get("output")));
+      if (column !== undefined) entry.set("input", column);
+    }
+    const metadata = doc.get("metadata") as YAML.YAMLSeq<YAML.YAMLMap>;
+    for (const entry of metadata.items)
+      if ([...columns.values()].includes(String(entry.get("name")))) {
+        entry.set("type", "common_id");
+        entry.set("role", "linkage");
+      }
+  });
+}
+
+test(
+  "several common IDs: the files written name each field to give a column, are refused until each has one, and then run",
+  async () => {
+    const accepted = await acceptTwoIds("both IDs and last name", [
+      "plan code",
+      "case",
+      "last_name",
+    ]);
+    expect(accepted.stderr).toContain(
+      "this acceptance did not run the exchange: nothing states which column " +
+        "of your input file each of these common_id fields of the invitation " +
+        "reads:\n  - plan code\n  - case\nIn ./alcove.yaml, find each field's " +
+        "entry in the standardization block by its output, and set its input " +
+        "to the name of your column.",
+    );
+    expect(fs.readdirSync(share)).toEqual([]);
+
+    const early = startCli({
+      args: ["exchange", "input.csv", "out/"],
+      cwd: acceptorDir,
+      timeoutMs: DEADLINE_MS,
+    });
+    parties.push(early);
+    const refused = await early.finished;
+    expect(refused.exitCode).not.toBe(0);
+    expect(refused.stderr).toContain(
+      "still has a REPLACE_WITH_... placeholder as standardization[1].input",
+    );
+    expect(fs.readdirSync(share)).toEqual([]);
+
+    setColumns(
+      new Map([
+        ["plan code", "CIN"],
+        ["case", "case_no"],
+      ]),
+    );
+    await exchangeFromBothSides();
+  },
+  TEST_TIMEOUT_MS,
+);
+
+test(
+  "several common IDs, one read by no key: only the other is named, and the files run once it has a column",
+  async () => {
+    const accepted = await acceptTwoIds("case and last name", [
+      "case",
+      "last_name",
+    ]);
+    expect(accepted.stderr).toContain(
+      "each of these common_id fields of the invitation reads:\n  - case\nIn ",
+    );
+    setColumns(new Map([["case", "case_no"]]));
     await exchangeFromBothSides();
   },
   TEST_TIMEOUT_MS,

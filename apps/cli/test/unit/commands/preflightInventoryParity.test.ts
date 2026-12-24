@@ -59,7 +59,7 @@ const CLI_ANCHORS: Record<PreflightId, CliAnchor> = {
   linkageSatisfiability: {
     kind: "export",
     module: "commands/linkagePreflight",
-    names: ["checkLinkageSatisfiability", "columnTypesLeftToDeclare"],
+    names: ["checkLinkageSatisfiability", "columnSettingsLeft"],
   },
   unacceptedPayloadColumns: {
     kind: "export",

@@ -248,6 +248,7 @@ import type {
 } from "@alcove/linkage-terms/standardizationSchema";
 import type { AcceptorLaunchSource } from "./useAcceptorExchange";
 import type { AcceptorStep } from "./acceptorModel";
+import type { AcceptorUnsatisfiedField } from "./acceptorColumnsModel";
 import type { CSVRow } from "@alcove/csv/file";
 import type { CleaningSettings } from "@psi/standardizationAuthoring";
 import type { CoverageInput } from "@components/useNonEmptyRates";
@@ -255,7 +256,6 @@ import type { CsvDelimiterChoice } from "@components/csvDelimiterChoice";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { ProfiledJobInput } from "@psi/jobClient/workInputClient";
 import type { SFTPConnectionConfig } from "@alcove/connection-settings/connection";
-import type { SemanticType } from "@alcove/linkage-terms/semanticType";
 
 import type {
   ManageOfferChoices,
@@ -1377,10 +1377,14 @@ function AcceptorInvitationScreen({
 
   const changeMetadata = (next: Metadata) =>
     dispatch({ type: "metadata-changed", metadata: next });
-  const remapColumn = (type: SemanticType, columnName: string) =>
+  const remapColumn = (
+    { type, field }: Pick<AcceptorUnsatisfiedField, "type" | "field">,
+    columnName: string,
+  ) =>
     dispatch({
       type: "column-remapped",
       semanticType: type,
+      ...(field !== undefined ? { field } : {}),
       column: columnName,
     });
   // The cleaning tab authors steps for a field, whose input column the live

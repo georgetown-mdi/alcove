@@ -295,7 +295,8 @@ export function setColumnType(
  * disclosure (`role: linkage`, not sent). Not {@link setColumnType}: that
  * helper preserves an existing disclosure across a type change, which would
  * leave a `payload`-inferred column stuck at `payload` and the field
- * unsatisfiable. No single-identifier enforcement is needed -- `match` is
+ * unsatisfiable. A column already of the type and used to match is left as it
+ * is, sent or not. No single-identifier enforcement is needed -- `match` is
  * never the identifier role.
  */
 export function setColumnTypeForMatching(
@@ -304,7 +305,8 @@ export function setColumnTypeForMatching(
   type: SemanticType,
 ): Metadata {
   return metadata.map((column) =>
-    column.name === columnName
+    column.name === columnName &&
+    (column.type !== type || column.role !== "linkage")
       ? applyDisclosure({ ...column, type }, "match")
       : column,
   );

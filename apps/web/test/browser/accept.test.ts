@@ -4,7 +4,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 
 import { page, userEvent } from "vitest/browser";
 
-import { createElement, useState } from "react";
+import { createElement, useReducer, useState } from "react";
 
 // Load Mantine's stylesheet so components render with their real
 // geometry: without it the Stepper's completed-step icon has no size
@@ -34,6 +34,10 @@ import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTe
 import { minimalPreparedExchange } from "@alcove/core/testing/minimalExchange";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
+import {
+  ACCEPTOR_SCREEN_INITIAL,
+  acceptorScreenReducer,
+} from "@exchange/acceptorScreenModel";
 import {
   acceptorColumnsEditorState,
   acceptorInitialColumnsState,
@@ -1666,6 +1670,82 @@ describe("acceptor screen: confirm your columns (verdict, mapper, launch)", () =
       .element(page.getByRole("heading", { name: "Cleaning" }))
       .toBeInTheDocument();
     expect(csvLoadHarness.called).toBe(1);
+  });
+});
+
+describe("acceptor columns step: several Common ID fields", () => {
+  const terms: LinkageTerms = {
+    ...acceptorTerms,
+    linkageFields: [
+      { name: 'Medicaid "number"', type: "common_id" },
+      { name: "case number", type: "common_id" },
+    ],
+    linkageKeys: [
+      { name: "medicaid", elements: [{ field: 'Medicaid "number"' }] },
+      { name: "case", elements: [{ field: "case number" }] },
+    ],
+  };
+  const columns = ["CIN", "program_no", "notes"];
+  const columnRows = [Object.fromEntries(columns.map((c) => [c, "x"]))];
+
+  function LiveStep() {
+    const [state, dispatch] = useReducer(acceptorScreenReducer, {
+      ...ACCEPTOR_SCREEN_INITIAL,
+      columnsState: acceptorInitialColumnsState(columns),
+    });
+    const columnsState =
+      state.columnsState ?? acceptorInitialColumnsState(columns);
+    const editorState = acceptorColumnsEditorState(
+      columnsState,
+      terms,
+      columnRows,
+    );
+    const noop = () => undefined;
+    return createElement(AcceptorColumnsStep, {
+      linkageTerms: terms,
+      columns,
+      sanitizedColumnPositions: [],
+      columnsState,
+      editorState,
+      verdict: acceptorVerdict(columns, terms, editorState),
+      onMetadataChange: noop,
+      onRemap: ({ type, field }, column) =>
+        dispatch({
+          type: "column-remapped",
+          semanticType: type,
+          ...(field !== undefined ? { field } : {}),
+          column,
+        }),
+      onReset: noop,
+      onLaunch: noop,
+      onBack: noop,
+    });
+  }
+
+  test("each is chosen a column by its name, and the launch opens once both are", async () => {
+    app.render(createElement(LiveStep));
+    const medicaid = page.getByRole("combobox", {
+      name: 'Common ID "Medicaid \\"number\\""',
+      exact: true,
+    });
+    const caseNumber = page.getByRole("combobox", {
+      name: 'Common ID "case number"',
+      exact: true,
+    });
+    const start = page.getByRole("button", { name: "Start the exchange" });
+    await expect.element(medicaid).toHaveValue("");
+    await expect.element(caseNumber).toHaveValue("");
+
+    await userEvent.selectOptions(caseNumber, "CIN");
+    await expect.element(caseNumber).not.toBeInTheDocument();
+    await expect.element(medicaid).toHaveValue("");
+    await expect.element(start).toBeDisabled();
+
+    await userEvent.selectOptions(medicaid, "program_no");
+    await expect
+      .element(page.getByText("All 2 keys can match"))
+      .toBeInTheDocument();
+    await expect.element(start).toBeEnabled();
   });
 });
 

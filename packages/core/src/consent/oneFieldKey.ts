@@ -10,10 +10,11 @@ import type {
  * the key matches on one field: every element names the same field, or one
  * semantic type is among `fieldSourceColumnTypes` of every element's field as
  * `fields` declares it -- two fields of one type, or a field and one derived
- * from its type. An element whose field `fields` does not declare is compared
- * by its name. A partner can fill its input with guessed values of that column
- * and learn which of them the other party's file holds (docs/SECURITY_DESIGN.md,
- * Threat model). A party's own standardization can bind two such fields to
+ * from its type. Two `common_id` fields count too: the default binding leaves
+ * them for a person to bind, who can pick one column for both. An element whose
+ * field `fields` does not declare is compared by its name. A partner can fill
+ * its input with guessed values of that column and learn which of them the
+ * other party's file holds (docs/SECURITY_DESIGN.md, Threat model). A party's own standardization can bind two such fields to
  * different columns, and the key is still marked. Every surface that marks
  * keys reads this one test through {@link linkageKeyOneFieldMark}, with
  * `ONE_FIELD_KEY_COPY` (consentFacts.ts); the mark warns and never refuses a
