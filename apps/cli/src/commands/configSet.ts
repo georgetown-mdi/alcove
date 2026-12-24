@@ -366,8 +366,8 @@ export async function handler(argv: Arguments): Promise<void> {
       } catch (err) {
         if (signingKey?.made === true)
           log.info(
-            `Made your signing key at ${signingKeyPlace(signingKey)}, but ` +
-              `${shownPath(configPath)} was not changed. The next try uses this key.`,
+            `Made your signing key at ${signingKeyPlace(signingKey)}. ` +
+              "The next try uses this key.",
           );
         throw err;
       }

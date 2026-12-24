@@ -772,9 +772,8 @@ describe("signing.mode=certificate", () => {
     expect(loaded().signing?.mode).toBe("certificate");
     expect(stderr).toContain(
       `[WARN] [config-set] ${configFile} states no name for you, so a run is ` +
-        "refused unless you pass --identity. To set it, run 'alcove config " +
-        `set --config-file=${pathAsShellWord(configFile)} ` +
-        "linkage_terms.identity=NAME'.",
+        "refused unless you pass --identity. To set it, put your name and " +
+        "organization in linkage_terms.identity in that file.",
     );
   });
 
@@ -947,8 +946,8 @@ describe("signing.mode=certificate", () => {
     expect(write).toHaveBeenCalledOnce();
     expect(exit).toMatch(/^exit:[1-9]/);
     expect(stderr).toContain(
-      `Made your signing key at ${keyPath} (in your signing folder), but ` +
-        `${configFile} was not changed. The next try uses this key.`,
+      `Made your signing key at ${keyPath} (in your signing folder). ` +
+        "The next try uses this key.",
     );
     expect(fs.readFileSync(configFile, "utf8")).toBe(FILEDROP);
     const made = fs.readFileSync(keyPath);

@@ -27,7 +27,7 @@ import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { IdentityRule } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { MlDsa87Support } from "@alcove/core/records/mlDsa87";
 import type { SigningIdentity } from "@alcove/core/records/signingIdentity";
-import { configFileArgument, shownPath } from "@alcove/party-files/commandLine";
+import { shownPath } from "@alcove/party-files/commandLine";
 import { resolveConfigFilePath } from "@alcove/party-files/configFilePaths";
 import {
   FileExistsError,
@@ -143,8 +143,8 @@ export async function signingKeyForReceipts(
   if (unnamed)
     log.warn(
       `${shownPath(configPath)} states no name for you, so a run is refused ` +
-        "unless you pass --identity. To set it, run 'alcove config set" +
-        `${configFileArgument(configPath)} linkage_terms.identity=NAME'.`,
+        "unless you pass --identity. To set it, put your name and " +
+        "organization in linkage_terms.identity in that file.",
     );
   return {
     location,
