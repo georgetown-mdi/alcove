@@ -14,6 +14,7 @@ import {
 } from "@alcove/standardization/builtInLinkageTerms";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
+import { IDENTITY_OPENED_SHARED_FOLDER_REFUSAL_ADVISORY } from "@psi/receiptsModel";
 import { USE_BUILT_IN_RULES_LABEL } from "@psi/authoring/advancedInvite";
 
 import {
@@ -63,7 +64,7 @@ import {
 } from "@psi/termsUpdateLabels";
 
 import { disclosureToggle, openDisclosure } from "./collapsePanels";
-import { createAppMount } from "./renderApp";
+import { createAppMount, flushPendingUpdates } from "./renderApp";
 
 // The load offer as the operator meets it on the file step: the three states the
 // console's own route puts it in, and the notices beside an opened
@@ -319,6 +320,9 @@ const writes: Array<"save" | "create"> = [];
 /** Each read of `GET /api/jobs/config`. */
 const configReads: Array<string> = [];
 
+/** Each request for this party's signing key. */
+const fingerprintRequests: Array<string> = [];
+
 /** The coordination server `wss://signal.example.org/api/` as the console
  * answers it once set. */
 const SIGNALING_PROJECTION = {
@@ -475,13 +479,15 @@ function stubConfigRoute(
           readable: true,
           entries: mount.secretsEntries ?? [],
         });
-      if (url === "/api/jobs/signing/fingerprint")
+      if (url === "/api/jobs/signing/fingerprint") {
+        fingerprintRequests.push(url);
         return json({
           status: "ok",
           fingerprint: "B".repeat(42) + "A",
           created: false,
           identityFileName: ".alcove-signing-identity.json",
         });
+      }
       if (url === "/api/jobs/inputs")
         return json({ configured: true, files: mount.files ?? [] });
       if (url.startsWith("/api/jobs/inputs/profile"))
@@ -540,6 +546,7 @@ afterEach(() => {
   serverAddresses.splice(0);
   writes.splice(0);
   configReads.splice(0);
+  fingerprintRequests.splice(0);
   termsUpdateHold.gate = undefined;
   termsUpdateHold.release = undefined;
   termsUpdateAnswer.body = undefined;
@@ -1379,6 +1386,46 @@ describe("the open configuration over the files it is derived across", () => {
         .getByRole("note")
         .filter({ hasText: "The shared folder holds your own files" })
         .query(),
+    ).toBeNull();
+  });
+
+  test("choosing the signed receipt for a shared-folder file whose folder holds the working folder warns, and only the button makes the key", async () => {
+    await reviewOpenedRun("filedrop", undefined, undefined, {
+      sharedFolderHoldsWorkingFolder: true,
+    });
+    await openDisclosure(/Receipts and record keeping/);
+    await userEvent.selectOptions(
+      page.getByLabelText("What this exchange produces"),
+      "certificate",
+    );
+    await expect
+      .element(page.getByText(IDENTITY_OPENED_SHARED_FOLDER_REFUSAL_ADVISORY))
+      .toBeInTheDocument();
+    await flushPendingUpdates();
+    expect(fingerprintRequests).toEqual([]);
+
+    await page
+      .getByRole("button", { name: "Create or show my fingerprint" })
+      .click();
+    await expect
+      .element(page.getByLabelText("Your signing key fingerprint"))
+      .toBeInTheDocument();
+    expect(fingerprintRequests).toHaveLength(1);
+  });
+
+  test("choosing the signed receipt for a shared-folder file whose folder is apart from the working folder makes the key, with no warning", async () => {
+    await reviewOpenedRun("filedrop");
+    await openDisclosure(/Receipts and record keeping/);
+    await userEvent.selectOptions(
+      page.getByLabelText("What this exchange produces"),
+      "certificate",
+    );
+    await expect
+      .element(page.getByLabelText("Your signing key fingerprint"))
+      .toBeInTheDocument();
+    expect(fingerprintRequests).toHaveLength(1);
+    expect(
+      page.getByText(IDENTITY_OPENED_SHARED_FOLDER_REFUSAL_ADVISORY).query(),
     ).toBeNull();
   });
 

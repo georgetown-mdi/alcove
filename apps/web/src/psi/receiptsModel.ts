@@ -783,18 +783,37 @@ export const IDENTITY_SHARED_MOUNT_LIMIT_ADVISORY =
  * report takes {@link IDENTITY_SHARED_MOUNT_LIMIT_ADVISORY}, and a rendezvous
  * with a mount of its own raises neither.
  */
-export const IDENTITY_SHARED_MOUNT_REFUSAL_ADVISORY =
-  "This console shares the folder your signing key is written into with your " +
-  "partner. While a file sits at your signing key's path there it refuses " +
-  "a shared-folder exchange. It checks that one path and nothing else, so a " +
-  "copy of your key under another name, and this folder mounted a second time " +
-  "under another path, are not seen - and whoever reads your signing key can " +
-  "sign receipts in your name, for every exchange, with every partner. Give " +
-  "the shared folder a mount of its own at " +
-  `${CONSOLE_MOUNT_POINTS.sharedFolder}, separate from ` +
-  "the folder holding your key, input, and results, or change where your " +
-  "signing key is kept above and pick a file in your secrets folder, " +
-  "outside every folder your partner syncs.";
+export const IDENTITY_SHARED_MOUNT_REFUSAL_ADVISORY = sharedMountRefusal(
+  "Give the shared folder a mount of its own at " +
+    `${CONSOLE_MOUNT_POINTS.sharedFolder}, separate from ` +
+    "the folder holding your key, input, and results",
+);
+
+/**
+ * {@link IDENTITY_SHARED_MOUNT_REFUSAL_ADVISORY} for a run of an opened
+ * configuration, whose shared folder is set in the file rather than by the
+ * console's mounts.
+ */
+export const IDENTITY_OPENED_SHARED_FOLDER_REFUSAL_ADVISORY =
+  sharedMountRefusal(
+    "Set the shared folder in alcove.yaml to a folder outside your working " +
+      "folder and open the file again",
+  );
+
+/** The shared-layout warning, with the `remedy` that separates the folders. */
+function sharedMountRefusal(remedy: string): string {
+  return (
+    "This console shares the folder your signing key is written into with your " +
+    "partner. While a file sits at your signing key's path there it refuses " +
+    "a shared-folder exchange. It checks that one path and nothing else, so a " +
+    "copy of your key under another name, and this folder mounted a second time " +
+    "under another path, are not seen - and whoever reads your signing key can " +
+    "sign receipts in your name, for every exchange, with every partner. " +
+    `${remedy}, or change where your ` +
+    "signing key is kept above and pick a file in your secrets folder, " +
+    "outside every folder your partner syncs."
+  );
+}
 
 /**
  * What the console says about re-keying, so the operator learns it before a
@@ -1000,20 +1019,22 @@ interface ReceiptsAdvisory {
 }
 
 /**
- * Whether the console's report establishes that the shared folder holds the
- * working folder, where a key made at the default location lands. A hedged,
- * unread, or absent report does not, and neither does a run over the shared
- * folders an opened configuration names (`sharedFoldersFromFile`).
+ * Whether the run's shared folder holds the working folder, where a key made
+ * at the default location lands. A run over the shared folders an opened
+ * configuration names takes the console's judgment of those
+ * (`openedFolderHoldsWorkingFolder`). Any other takes the console's report on
+ * its own shared folder, where a hedged, unread, or absent one establishes
+ * nothing.
  */
 export function sharedFolderHoldsWorkingFolder(
   consoleRendezvous: JobRendezvousConfig | undefined,
-  sharedFoldersFromFile: boolean,
+  openedFolderHoldsWorkingFolder: boolean | undefined,
 ): boolean {
   return (
-    !sharedFoldersFromFile &&
-    consoleRendezvous?.configured === true &&
-    consoleRendezvous.sharesDataRoot === true &&
-    consoleRendezvous.sharesDataRootUncertain === false
+    openedFolderHoldsWorkingFolder ??
+    (consoleRendezvous?.configured === true &&
+      consoleRendezvous.sharesDataRoot === true &&
+      consoleRendezvous.sharesDataRootUncertain === false)
   );
 }
 
@@ -1038,11 +1059,12 @@ export function sharedFolderHoldsWorkingFolder(
  * default path is raised as a warning of its own on the same layouts the
  * shared-mount warnings cover ({@link IDENTITY_DEFAULT_PATH_LEFTOVER_CAVEAT}).
  *
- * `sharedFoldersFromFile` marks a run of an opened configuration over the
- * shared folders its own file names, which the console's report does not
- * describe and the browser is not shown: the run raises no shared-mount
- * warning, the start refusing a key in those folders, and a picked location
- * is advised as on a layout the report leaves unread.
+ * `openedFolderHoldsWorkingFolder` is stated for a run of an opened
+ * configuration over the shared folders its own file names, which the
+ * console's report does not describe. True takes
+ * {@link IDENTITY_OPENED_SHARED_FOLDER_REFUSAL_ADVISORY}, false raises no
+ * shared-mount warning, and under either a picked location is advised as on a
+ * layout the report leaves unread.
  *
  * A draft the run itself would refuse belongs in {@link receiptsProblems},
  * not here.
@@ -1050,9 +1072,10 @@ export function sharedFolderHoldsWorkingFolder(
 export function receiptsAdvisories(
   draft: ReceiptsDraft,
   consoleRendezvous: JobRendezvousConfig | undefined,
-  sharedFoldersFromFile = false,
+  openedFolderHoldsWorkingFolder?: boolean,
 ): Array<ReceiptsAdvisory> {
   if (draft.mode !== "certificate") return [];
+  const sharedFoldersFromFile = openedFolderHoldsWorkingFolder !== undefined;
   const rendezvous = sharedFoldersFromFile ? undefined : consoleRendezvous;
   const separatelyMounted =
     rendezvous?.configured === true && rendezvous.sharesDataRoot === false;
@@ -1085,16 +1108,18 @@ export function receiptsAdvisories(
     ];
   const sharedLayoutEstablished = sharedFolderHoldsWorkingFolder(
     consoleRendezvous,
-    sharedFoldersFromFile,
+    openedFolderHoldsWorkingFolder,
   );
   return [
-    ...(separatelyMounted || sharedFoldersFromFile
+    ...(separatelyMounted || (sharedFoldersFromFile && !sharedLayoutEstablished)
       ? []
       : [
           {
-            message: sharedLayoutEstablished
-              ? IDENTITY_SHARED_MOUNT_REFUSAL_ADVISORY
-              : IDENTITY_SHARED_MOUNT_LIMIT_ADVISORY,
+            message: !sharedLayoutEstablished
+              ? IDENTITY_SHARED_MOUNT_LIMIT_ADVISORY
+              : sharedFoldersFromFile
+                ? IDENTITY_OPENED_SHARED_FOLDER_REFUSAL_ADVISORY
+                : IDENTITY_SHARED_MOUNT_REFUSAL_ADVISORY,
             severity: "warning" as const,
           },
         ]),

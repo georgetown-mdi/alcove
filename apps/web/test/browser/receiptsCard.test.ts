@@ -13,6 +13,7 @@ import {
   IDENTITY_DEFAULT_LOCATION_LABEL,
   IDENTITY_LABEL_REQUIRED_REASON,
   IDENTITY_MISSING_PROBLEM,
+  IDENTITY_OPENED_SHARED_FOLDER_REFUSAL_ADVISORY,
   IDENTITY_SHARED_MOUNT_REFUSAL_ADVISORY,
   RECEIPTS_DEFAULT,
   RECEIPT_LOCATION_NOTICE,
@@ -224,21 +225,21 @@ function ReceiptsHarness({
   initialDraft = RECEIPTS_DEFAULT,
   partnerFingerprint,
   rendezvous = SEPARATE_MOUNT_RENDEZVOUS,
-  sharedFoldersFromFile = false,
+  openedFolderHoldsWorkingFolder,
 }: {
   identity: string;
   inPlaceSigningIdentity?: InPlaceSigningIdentityShown;
   initialDraft?: ReceiptsDraft;
   partnerFingerprint?: ReceiptsPartnerFingerprint;
   rendezvous?: JobRendezvousConfig;
-  sharedFoldersFromFile?: boolean;
+  openedFolderHoldsWorkingFolder?: boolean;
 }): ReactElement {
   const [draft, setDraft] = useState<ReceiptsDraft>(initialDraft);
   return createElement(ReceiptsCard, {
     draft,
     identity,
     rendezvous,
-    sharedFoldersFromFile,
+    openedFolderHoldsWorkingFolder,
     inPlaceSigningIdentity,
     ...(partnerFingerprint !== undefined ? { partnerFingerprint } : {}),
     onMakingKey: recordMakingKey,
@@ -1068,24 +1069,57 @@ describe("ReceiptsCard: the shared-mount warning", () => {
       .toBeInTheDocument();
   });
 
-  test("is withheld for a run over the shared folders an opened file names", async () => {
-    stubSigningApi();
+  test("where an opened file's shared folder holds the working folder, warns and makes nothing until the button is pressed", async () => {
+    const stub = stubSigningApi();
     app.render(
       createElement(ReceiptsHarness, {
         identity: IDENTITY,
+        inPlaceSigningIdentity: { kind: "written" },
+        rendezvous: SEPARATE_MOUNT_RENDEZVOUS,
+        openedFolderHoldsWorkingFolder: true,
+      }),
+    );
+    await openDisclosure(RECEIPTS_CARD);
+    await expect
+      .element(modeSelect())
+      .toHaveAccessibleDescription("Each party signs with a key of its own.");
+    await chooseCertificateMode();
+
+    await expect
+      .element(page.getByText(IDENTITY_OPENED_SHARED_FOLDER_REFUSAL_ADVISORY))
+      .toBeInTheDocument();
+    await drainSettledResponse();
+    expect(stub.bodies).toEqual([]);
+
+    await createButton().click();
+    await expect
+      .element(page.getByLabelText("Your signing key fingerprint"))
+      .toMatchTextContent(FINGERPRINT);
+    expect(stub.bodies).toHaveLength(1);
+  });
+
+  test("where an opened file's shared folder is apart from the working folder, is withheld and the choice makes the key", async () => {
+    const stub = stubSigningApi();
+    app.render(
+      createElement(ReceiptsHarness, {
+        identity: IDENTITY,
+        inPlaceSigningIdentity: { kind: "written" },
         rendezvous: SINGLE_MOUNT_RENDEZVOUS,
-        sharedFoldersFromFile: true,
+        openedFolderHoldsWorkingFolder: false,
       }),
     );
     await openDisclosure(RECEIPTS_CARD);
     await chooseCertificateMode();
 
     await expect
-      .element(page.getByText(RECEIPT_LOCATION_NOTICE))
-      .toBeInTheDocument();
-    expect(
-      page.getByText(IDENTITY_SHARED_MOUNT_REFUSAL_ADVISORY).query(),
-    ).toBeNull();
+      .element(page.getByLabelText("Your signing key fingerprint"))
+      .toMatchTextContent(FINGERPRINT);
+    expect(stub.bodies).toHaveLength(1);
+    for (const warning of [
+      IDENTITY_SHARED_MOUNT_REFUSAL_ADVISORY,
+      IDENTITY_OPENED_SHARED_FOLDER_REFUSAL_ADVISORY,
+    ])
+      expect(page.getByText(warning).query()).toBeNull();
   });
 });
 

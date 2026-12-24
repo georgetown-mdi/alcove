@@ -25,6 +25,7 @@ import {
   IDENTITY_DEFAULT_PATH_LEFTOVER_CAVEAT,
   IDENTITY_LABEL_REQUIRED_REASON,
   IDENTITY_MISSING_PROBLEM,
+  IDENTITY_OPENED_SHARED_FOLDER_REFUSAL_ADVISORY,
   IDENTITY_PICKED_LOCATION_NOTICE,
   IDENTITY_SHARED_MOUNT_LIMIT_ADVISORY,
   IDENTITY_SHARED_MOUNT_REFUSAL_ADVISORY,
@@ -1588,15 +1589,27 @@ describe("the receipts card's model", () => {
   });
 
   test("only a report that establishes the shared layout says the shared folder holds the working folder", () => {
-    expect(sharedFolderHoldsWorkingFolder(SHARED_RENDEZVOUS, false)).toBe(true);
-    expect(sharedFolderHoldsWorkingFolder(SHARED_RENDEZVOUS, true)).toBe(false);
+    expect(sharedFolderHoldsWorkingFolder(SHARED_RENDEZVOUS, undefined)).toBe(
+      true,
+    );
     for (const rendezvous of [
       UNCERTAIN_SHARED_RENDEZVOUS,
       SEPARATE_RENDEZVOUS,
       { configured: false },
       undefined,
     ])
-      expect(sharedFolderHoldsWorkingFolder(rendezvous, false)).toBe(false);
+      expect(sharedFolderHoldsWorkingFolder(rendezvous, undefined)).toBe(false);
+  });
+
+  test("a run over an opened file's shared folders is judged on those, whatever the console's own", () => {
+    for (const rendezvous of [
+      SHARED_RENDEZVOUS,
+      SEPARATE_RENDEZVOUS,
+      { configured: false },
+      undefined,
+    ])
+      for (const holds of [true, false])
+        expect(sharedFolderHoldsWorkingFolder(rendezvous, holds)).toBe(holds);
   });
 
   test("a key being made holds the run on itself only where its absence is the one problem", () => {
@@ -1682,9 +1695,9 @@ describe("the receipts card's model", () => {
     ]);
   });
 
-  test("a run over the shared folders an opened file names raises no shared-mount warning", () => {
+  test("a run over the shared folders an opened file names is warned of only where they hold the working folder", () => {
     // The console's report describes its own mounts, not the folders the file
-    // names, which the browser is not shown; the start refuses a key in them.
+    // names.
     const pinned = draft({
       mode: "certificate",
       ownFingerprint: OWN_FINGERPRINT,
@@ -1695,9 +1708,17 @@ describe("the receipts card's model", () => {
       SEPARATE_RENDEZVOUS,
       undefined,
     ]) {
-      expect(receiptsAdvisories(pinned, rendezvous, true)).toEqual([
+      const notices = [
         { message: IDENTITY_AT_REST_NOTICE, severity: "info" },
         { message: RECEIPT_LOCATION_NOTICE, severity: "info" },
+      ];
+      expect(receiptsAdvisories(pinned, rendezvous, false)).toEqual(notices);
+      expect(receiptsAdvisories(pinned, rendezvous, true)).toEqual([
+        {
+          message: IDENTITY_OPENED_SHARED_FOLDER_REFUSAL_ADVISORY,
+          severity: "warning",
+        },
+        ...notices,
       ]);
     }
     expect(
@@ -1713,9 +1734,10 @@ describe("the receipts card's model", () => {
       ownFingerprint: OWN_FINGERPRINT,
       identityLocation: { mount: "secrets", subPath: ["identity.json"] },
     });
-    expect(receiptsAdvisories(located, SEPARATE_RENDEZVOUS, true)).toEqual(
-      receiptsAdvisories(located, undefined),
-    );
+    for (const holds of [true, false])
+      expect(receiptsAdvisories(located, SEPARATE_RENDEZVOUS, holds)).toEqual(
+        receiptsAdvisories(located, undefined),
+      );
   });
 
   test("the shared-mount advisory names the collision at the choice point", () => {
@@ -1814,6 +1836,15 @@ describe("the receipts card's model", () => {
     );
     expect(IDENTITY_SHARED_MOUNT_REFUSAL_ADVISORY).toMatch(
       /a mount of its own at \/rendezvous/,
+    );
+  });
+
+  test("the warning for an opened file's shared folder sends the operator to the file, not to a mount", () => {
+    expect(IDENTITY_OPENED_SHARED_FOLDER_REFUSAL_ADVISORY).toMatch(
+      /Set the shared folder in alcove\.yaml to a folder outside your working folder/,
+    );
+    expect(IDENTITY_OPENED_SHARED_FOLDER_REFUSAL_ADVISORY).not.toContain(
+      "/rendezvous",
     );
   });
 
