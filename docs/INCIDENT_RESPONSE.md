@@ -238,7 +238,9 @@ Then load the site in a browser that has used it before, wait for the page to re
 
 - A page that does not reload, because its user chose to stay at the browser's leave-page prompt or because the script registered the service worker again for that page's address. The script runs there until the page is closed.
 - A window the script opened on a blank page or on content of its own (an `about:blank` or `blob:` address). The emergency service worker cannot reach it, and a script file running there goes on, and can write to storage, until the window is closed.
-- For about five minutes, a script that keeps the old service worker busy or that runs in a shared worker.
+- For about five minutes, a script that keeps the old service worker busy or that runs in a shared worker. Rarely, on a busy computer, the browser itself holds the emergency service worker back for half a minute or longer.
+- A page the user goes back to within about a second of the reload. The script can run there again until that tab is closed.
+- A page that loads just as the emergency service worker arrives may not open, and has to be loaded again.
 - A service worker the script registered from another path. It goes on answering that path's pages, also after they are closed, until the emergency file is served there too (step 2).
 - A page or build file the harmful deploy let the browser keep, at an address the fixed build also uses, where the browser did not load it again while the emergency service worker was deployed. It stays in the browser's HTTP cache for as long as that deploy set: a year for a build file, and any time a forged upload chose for a page. Compare the harmful build with the fixed build. When a build file has the same name and different content, or the harmful build's `_headers` file gave pages a lifetime, also ask users to clear their browser's cached images and files, and not its site data, which holds their saved exchanges.
 
@@ -271,7 +273,7 @@ The project has no accounts and no list of users, so it tells them in three plac
 
 When a harmful script may have run in users' browsers, each of the three asks users to do this, once [the emergency service worker](#clear-stored-files-from-users-browsers) is live:
 
-1. While online, close every window and tab Alcove opened, the installed app included, and any blank or unfamiliar window as well. Then open Alcove again. The page may reload by itself once.
+1. While online, close every window and tab Alcove opened, the installed app included, and any blank or unfamiliar window as well. Then open Alcove again. The page may reload by itself once. If it does not open, load it again.
 2. Check each saved exchange: its partner, its connection, and its settings. The script could have changed them.
 3. Set up a new invitation with each partner, and stop using the old one. The script could have read the secret the two of you share.
 

@@ -60,6 +60,8 @@ export interface StaticHostOptions {
   /** What is served at a path in place of the output's file there, read on each
    * request, so a test can redeploy by changing the map. */
   readonly files?: ReadonlyMap<string, string | ServedFile>;
+  /** Called with the path of each request the host answers with a file. */
+  readonly onRequest?: (pathname: string) => void;
 }
 
 /** A served text with headers of its own, over those the host would send. */
@@ -162,6 +164,7 @@ export async function startStaticHost(
         .end(error instanceof Error ? error.message : String(error));
       return;
     }
+    options.onRequest?.(pathname);
     const served = options.files?.get(pathname);
     const replacement = typeof served === "object" ? served.body : served;
     const file =
