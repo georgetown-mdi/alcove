@@ -17,7 +17,8 @@ import type { SftpConnectionProjection } from "@alcove/console-job-api/sftpConne
 // console's alcove.yaml gives it -- the coordination server the request
 // names, the SFTP server a command-line run names, or else the console's
 // own SFTP connection or shared folder, as the console reported them. A request
-// stating no terms is over a kept alcove.yaml, whose terms the token takes.
+// stating no terms is over a kept alcove.yaml, whose terms the token takes and
+// which the answer reports as kept.
 
 /** The terms the stubbed working folder's alcove.yaml states. */
 const KEPT_FILE_TERMS = getDefaultLinkageTerms(
@@ -56,7 +57,9 @@ export async function mintedInvitationResponse(
     ).toISOString(),
     ...(endpoint !== undefined ? { connectionEndpoint: endpoint } : {}),
   });
-  return new Response(JSON.stringify({ token }), {
+  const filesKept =
+    request.linkageTerms === undefined ? ["alcove.yaml"] : [];
+  return new Response(JSON.stringify({ token, filesKept }), {
     status: 201,
     headers: { "Content-Type": "application/json" },
   });

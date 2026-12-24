@@ -2575,10 +2575,13 @@ export function InviterScreen() {
   }
 
   // Over a kept alcove.yaml the CLI decides whether the file's terms can be
-  // matched against the input, so the columns hold nothing here.
+  // matched against the input, so the columns hold nothing here, before the
+  // mint or after it.
+  const overKeptFile =
+    keptTerms !== undefined || committed.mintedOverKeptConfiguration;
   const linkable =
     editor !== undefined &&
-    (keptTerms !== undefined || editor.draft.keys.length > 0);
+    (overKeptFile || editor.draft.keys.length > 0);
   const fileReady = name.trim().length > 0 && linkable;
   const sealed = editor?.sealed === true;
 
@@ -2798,11 +2801,11 @@ export function InviterScreen() {
             reading={reading}
             acquired={acquired}
             linkable={linkable}
-            keptConfiguration={keptTerms !== undefined}
+            keptConfiguration={overKeptFile}
             // Beside an acquired file the one alert is that the columns build
             // no matching key.
             alert={
-              keptTerms !== undefined && acquired !== undefined
+              overKeptFile && acquired !== undefined
                 ? undefined
                 : intakeAlert
             }

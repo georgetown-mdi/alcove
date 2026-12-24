@@ -3578,6 +3578,30 @@ describe("console inviter reads the working folder's alcove.yaml again on return
     ]);
   });
 
+  test("Back to the file step after creating over a kept file raises no refusal of the input", async () => {
+    stubJobApi({ profile: UNCOVERED_PROFILE, configShow: KEPT_FILE });
+    app.render(createElement(InviterScreen));
+    await reachRunOverUncoveredInput();
+    await run().click();
+    await expect
+      .element(page.getByRole("heading", { name: "Share this invitation" }))
+      .toBeInTheDocument();
+
+    for (const title of ["Review & create", "Matching & sharing", "Your file"]) {
+      window.history.back();
+      await expect
+        .element(page.getByRole("heading", { level: 1 }))
+        .toMatchTextContent(title);
+    }
+
+    expect(page.getByText("This file cannot be matched").query()).toBeNull();
+    await expect
+      .element(
+        page.getByRole("button", { name: "Continue to matching & sharing" }),
+      )
+      .toBeEnabled();
+  });
+
   test("a kept file the CLI refuses shows the CLI's message under Run, which stays available", async () => {
     const api = stubJobApi({
       profile: UNCOVERED_PROFILE,
@@ -3591,7 +3615,7 @@ describe("console inviter reads the working folder's alcove.yaml again on return
     await expect
       .element(page.getByText(/This CSV has no column member_id\./))
       .toMatchTextContent(
-        "Correct that file or your input file, then choose Run it again.",
+        "Follow the CLI's message, then choose Run it again.",
       );
     await run().click();
     await vi.waitFor(() => expect(mints(api)).toHaveLength(2));
