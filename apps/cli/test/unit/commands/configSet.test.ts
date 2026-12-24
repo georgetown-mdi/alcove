@@ -377,7 +377,12 @@ describe("a refused name", () => {
     [
       "an entry of a list",
       ["--unset", "connection.turn[0]"],
-      "does not change connection.turn. Edit it in",
+      "does not change a single entry of connection.turn. Edit it in",
+    ],
+    [
+      "an entry of a list it sets whole",
+      ["connection.allowed_relays[0]=relay.example.org"],
+      "does not change a single entry of connection.allowed_relays. Edit it in",
     ],
     [
       "a misspelled name",
@@ -446,13 +451,13 @@ describe("typed text that is not a setting's name", () => {
     [
       "a value inside a list entry's name",
       ["--unset", "connection.turn[0].credential=hunter2x"],
-      "'alcove config set' does not change connection.turn. Edit it in",
+      "'alcove config set' does not change a single entry of connection.turn.",
       "hunter2x",
     ],
     [
       "a value past a list's name",
       ["--unset", "connection.turn.hunter2x"],
-      "'alcove config set' does not change connection.turn. Edit it in",
+      "'alcove config set' does not change a single entry of connection.turn.",
       "hunter2x",
     ],
     [

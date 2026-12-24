@@ -218,13 +218,12 @@ that promises, and what it does not, is bounded:
 
   Three limits of such an edit, measured with `alcove config set`:
 
-  - A comment directly above a removed setting goes with it, except that a
-    comment between a block's key and that block's first setting stays while the
-    block keeps another setting.
+  - Removing a setting can also remove the comments above it, those a blank
+    line separates from it included.
   - Where the unchanged lines cannot be matched after the edit, the whole file is
     written with standard indentation, comments kept (measured: removing the
-    first key of `connection.options`, with a blank line after it, in a file
-    indented by four spaces).
+    first key of `connection.options` or `connection.server`, with a blank line
+    after it, in a file indented by four spaces).
   - The edited file is checked as a file that loads, so a placeholder host that
     `alcove exchange` refuses
     (`connection.server.host: REPLACE_WITH_SFTP_HOST`) can be written.

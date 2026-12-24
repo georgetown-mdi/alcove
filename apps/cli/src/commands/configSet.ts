@@ -112,7 +112,9 @@ function requestOf(given: string, text: string | undefined): OwnSettingRequest {
     (text !== undefined && kinds.has("entries"))
   )
     throw new UsageError(
-      `'alcove config set' does not change ${known}. Edit it in alcove.yaml.`,
+      `'alcove config set' does not change ${
+        kinds.has("entry") ? `a single entry of ${known}` : known
+      }. Edit it in alcove.yaml.`,
     );
   if (known !== name)
     throw new UsageError(
