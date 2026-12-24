@@ -184,10 +184,13 @@ export const MANAGED_EXCHANGE_ARTIFACT_VERSION =
  */
 export const MAX_LABEL_LENGTH = 120;
 
+/** The sides of a partnership. */
+export const MANAGED_EXCHANGE_SIDES = ["inviter", "acceptor"] as const;
+
 /** This party's side of the partnership, dispatching a re-run to the matching
  * rendezvous flow. Local-only: not the document's schema-only
  * `connection.role`. */
-export type ManagedExchangeSide = "inviter" | "acceptor";
+export type ManagedExchangeSide = (typeof MANAGED_EXCHANGE_SIDES)[number];
 
 /** The channel whose command-line configuration this app runs: a live
  * browser-to-browser connection. A configuration imported on any other
@@ -398,6 +401,14 @@ export interface ManagedExchangeSchedule {
   consecutiveMisses: number;
 }
 
+const MANAGED_EXCHANGE_RUN_OUTCOMES = [
+  "succeeded",
+  "failed",
+  "desynced",
+  "missed",
+  "skipped",
+] as const;
+
 /** The outcome of a run, or of an agreed window no run occupied. Closed enum: a
  * benign `"missed"` window (a no-show on either side) is distinct from a
  * handshake that ran and failed (`"failed"`/`"desynced"`), and both are distinct
@@ -405,9 +416,37 @@ export interface ManagedExchangeSchedule {
  * the operator's compromise response stood, which connected to nobody and
  * rotated nothing. */
 export type ManagedExchangeRunOutcome =
-  "succeeded" | "failed" | "desynced" | "missed" | "skipped";
+  (typeof MANAGED_EXCHANGE_RUN_OUTCOMES)[number];
 
-/** For a non-succeeded outcome, the kind of failure. Closed enum: the three benign
+const MANAGED_EXCHANGE_FAILURE_KINDS = [
+  "auth",
+  "transport",
+  "storage",
+  "custody-unreadable",
+  "input",
+  "terms-shortfall",
+  "too-large",
+  "partner-set-too-large",
+  "partner-refused-set",
+  "partner-storage",
+  "partner-refused-terms",
+  "partner-protocol-refusal",
+  "partner-refused-certificate",
+  "partner-channel-not-reliable",
+  "refused-partner-certificate",
+  "partner-stopped-signing",
+  "signing-identity-missing",
+  "turn-provider-credential",
+  "partner-stop-at-matching-start",
+  "partner-stopped-responding",
+  "shard-stalled",
+  "terms-change",
+  "cancelled",
+] as const;
+
+/** For a non-succeeded outcome, the kind of failure. What each kind says about
+ * disclosure is `FAILURE_DISCLOSURE_POSITIONS`
+ * ({@link ../../recurring/managedDetailModel.ts}). Closed enum: the three benign
  * pre-run problems -- an `"input"` problem (the file missing from the working
  * folder, or unreadable), a `"terms-shortfall"` refusal (the file cannot satisfy
  * every linkage key the standing terms declare), and a `"custody-unreadable"`
@@ -416,35 +455,33 @@ export type ManagedExchangeRunOutcome =
  * desync/attack framing. A `"too-large"` refusal (a set this run had to send
  * was over the most values the partner can receive, or could not be counted
  * to check it) is benign the same way, but a round past the first can meet it
- * after data has moved. A `"terms-change"`
+ * too. A `"terms-change"`
  * refusal (the partner's linkage terms changed and this run did not take them
- * on) is met at the terms exchange, after the handshake and before any linkage
- * key or data moves, and is benign too: its remedy is the operator's decision
- * on the change. A `"partner-set-too-large"` stop (the partner's set for a
+ * on) is met at the terms exchange, after the handshake, and is benign too: its
+ * remedy is the operator's decision on the change. A `"partner-set-too-large"` stop (the partner's set for a
  * linkage key holds more values than this browser can match) is met after the
  * terms exchange, when the partner refuses to send the set or this browser
- * refuses its first part, after sets of this party's may have moved, and is
- * benign the same way: its remedy is the command-line application or a
+ * refuses its first part, and is benign the same way: its remedy is the command-line application or a
  * smaller input on the partner's side. A `"partner-refused-set"` stop (the
  * partner's run refused to send its first set for a cause other than its size)
  * is met at the same point and is benign the same way: its remedy is the
  * partner's, whose own run reported the cause. A `"partner-storage"` stop
  * (the partner's abort stated that it could not save the next secret this side
- * had stored) is met after the terms exchange, after sets of this party's may
- * have moved, and leaves the two parties on different secrets: its remedy is
+ * had stored) is met after the terms exchange and leaves the two parties on
+ * different secrets: its remedy is
  * a re-invite, never a retry, and it raises a standing condition, since no run
  * after it can reach the partner. A `"partner-refused-terms"`
  * stop (the partner's abort named linkage terms that differ from its own) is
- * met at the terms exchange, before any linkage key or data moves, and is
+ * met at the terms exchange and is
  * benign too: its remedy is terms agreed on with the partner through a terms
  * update. A `"partner-protocol-refusal"` stop (this party refused what the
  * partner sent as not following the exchange protocol) can be met at any point
- * from the version hello on, after sets of this party's may have moved, and is
+ * from the version hello on and is
  * benign too; a version refusal comes before the key exchange authenticates
  * anything, so whoever passes frames between the parties can cause it. A
  * `"partner-refused-certificate"` stop (the partner's run signs receipts and
  * stopped this one, which presents no signing certificate) is met after the
- * terms exchange, after sets of this party's may have moved, and is benign
+ * terms exchange and is benign
  * too: its remedy is the partner's stopping signing for this exchange, or a
  * signed exchange set up again; on an exchange that signs, it means the
  * partner holds another fingerprint for this party. A
@@ -454,23 +491,23 @@ export type ManagedExchangeRunOutcome =
  * opens the channel the same way at every run. A
  * `"refused-partner-certificate"` stop (this run refused the certificate the
  * partner presented: unreadable, not its own, not for the partner's name, or
- * not the fingerprint the exchange pinned) is met at the terms exchange,
- * before any linkage key or data moves, and is not retryable: the same
+ * not the fingerprint the exchange pinned) is met at the terms exchange and
+ * is not retryable: the same
  * certificate refuses identically until the pin or the partner's signing
  * changes. A `"partner-stopped-signing"` stop is the same refusal of a
  * partner that presented no certificate at all, held apart because a
  * re-invite does not answer it: the partner signs again, or this exchange
  * stops signing. A `"signing-identity-missing"` stop (this browser holds no
  * usable identity under the fingerprint the exchange signs with) is met
- * before connecting, with nothing sent, and refuses identically until the
+ * before connecting and refuses identically until the
  * identity is loaded or the exchange's signing changes. A
  * `"turn-provider-credential"` stop (this browser holds no API token for the
  * own relay's provider TURN key, or the provider refused the token or key id)
  * is met before connecting and refuses identically until the key id or token
  * changes under Connection settings. A
  * `"partner-stop-at-matching-start"` stop (the partner's first message of
- * matching was its local-fault abort) is met at the start of matching, after
- * sets of this party's may have moved; its remedy is the two parties running
+ * matching was its local-fault abort) is met at the start of matching; its
+ * remedy is the two parties running
  * the current version, then running the exchange again. A
  * `"partner-stopped-responding"` stop (nothing arrived from the partner during
  * matching for as long as the run waits: the partner-silence bound on WebRTC,
@@ -479,35 +516,15 @@ export type ManagedExchangeRunOutcome =
  * PSI worker of this browser's split encryption reported no progress for its
  * timeout). */
 export type ManagedExchangeFailureKind =
-  | "auth"
-  | "transport"
-  | "storage"
-  | "custody-unreadable"
-  | "input"
-  | "terms-shortfall"
-  | "too-large"
-  | "partner-set-too-large"
-  | "partner-refused-set"
-  | "partner-storage"
-  | "partner-refused-terms"
-  | "partner-protocol-refusal"
-  | "partner-refused-certificate"
-  | "partner-channel-not-reliable"
-  | "refused-partner-certificate"
-  | "partner-stopped-signing"
-  | "signing-identity-missing"
-  | "turn-provider-credential"
-  | "partner-stop-at-matching-start"
-  | "partner-stopped-responding"
-  | "shard-stalled"
-  | "terms-change"
-  | "cancelled";
+  (typeof MANAGED_EXCHANGE_FAILURE_KINDS)[number];
+
+const TOO_LARGE_BOUNDS = ["partner-ceiling", "webrtc-message"] as const;
 
 /** Which bound a `"too-large"` refusal found a set over: `"partner-ceiling"`
  * for the most values the partner stated it can receive, `"webrtc-message"`
  * for the bytes one WebRTC message holds, kept a member because stored
  * records hold it; the record schema test pins that it still parses. */
-export type TooLargeBound = "partner-ceiling" | "webrtc-message";
+export type TooLargeBound = (typeof TOO_LARGE_BOUNDS)[number];
 
 /** Run bookkeeping the backup state and the desync UX read. Every field is a
  * timestamp, a closed enum, a marker present only as `true`, or a signing
@@ -568,6 +585,14 @@ export type TooLargeReading = Pick<
   "tooLargeBound" | "setUncounted"
 >;
 
+/** The failure kinds that raise a standing condition
+ * ({@link ManagedStandingConditionKind}). */
+export const MANAGED_STANDING_CONDITION_KINDS = [
+  "auth",
+  "storage",
+  "partner-storage",
+] as const satisfies ReadonlyArray<ManagedExchangeFailureKind>;
+
 /** The failure kinds that raise a standing condition: a rotation this device
  * could not save (`"storage"`, which may have left the two parties on different
  * secrets), a rotation the partner could not save (`"partner-storage"`, which
@@ -575,7 +600,7 @@ export type TooLargeReading = Pick<
  * {@link ManagedExchangeFailureKind}: every other kind is answered by an act on
  * this device, so `lastRun` accounts for it whole. */
 export type ManagedStandingConditionKind =
-  "auth" | "storage" | "partner-storage";
+  (typeof MANAGED_STANDING_CONDITION_KINDS)[number];
 
 /** Evidence that this device's secret may no longer be the partnership's, raised
  * by a run and unanswered since. It stands BESIDE `lastRun` rather than inside
@@ -896,36 +921,10 @@ export function parseStoredInstant(value: string): number {
  * states. */
 export const lastRunSchema: ZodType<ManagedExchangeLastRun> = z.object({
   at: z.iso.datetime(),
-  outcome: z.enum(["succeeded", "failed", "desynced", "missed", "skipped"]),
-  failureKind: z
-    .enum([
-      "auth",
-      "transport",
-      "storage",
-      "custody-unreadable",
-      "input",
-      "terms-shortfall",
-      "too-large",
-      "partner-set-too-large",
-      "partner-refused-set",
-      "partner-storage",
-      "partner-refused-terms",
-      "partner-protocol-refusal",
-      "partner-refused-certificate",
-      "partner-channel-not-reliable",
-      "refused-partner-certificate",
-      "partner-stopped-signing",
-      "signing-identity-missing",
-      "turn-provider-credential",
-      "partner-stop-at-matching-start",
-      "partner-stopped-responding",
-      "shard-stalled",
-      "terms-change",
-      "cancelled",
-    ])
-    .optional(),
+  outcome: z.enum(MANAGED_EXCHANGE_RUN_OUTCOMES),
+  failureKind: z.enum(MANAGED_EXCHANGE_FAILURE_KINDS).optional(),
   singleColumnInput: z.literal(true).optional(),
-  tooLargeBound: z.enum(["partner-ceiling", "webrtc-message"]).optional(),
+  tooLargeBound: z.enum(TOO_LARGE_BOUNDS).optional(),
   setUncounted: z.literal(true).optional(),
   refusedInRound: z.literal(true).optional(),
   healedCutRotation: z.literal(true).optional(),
@@ -956,7 +955,7 @@ const standingResponseSchema: ZodType<ManagedStandingResponse> = z
 export const standingConditionSchema: ZodType<ManagedStandingCondition> = z
   .object({
     since: z.iso.datetime(),
-    kind: z.enum(["auth", "storage", "partner-storage"]),
+    kind: z.enum(MANAGED_STANDING_CONDITION_KINDS),
     response: standingResponseSchema.optional(),
   })
   .strict();
@@ -1172,7 +1171,7 @@ const ManagedExchangeRecordSchema: ZodType<ManagedExchangeRecord> = z
     id: z.string().min(1),
     label: z.string().check(maxCodeUnits(MAX_LABEL_LENGTH)),
     exchangeFile: persistedExchangeFileSchema,
-    side: z.enum(["inviter", "acceptor"]).optional(),
+    side: z.enum(MANAGED_EXCHANGE_SIDES).optional(),
     sftpRelayUrl: z
       .string()
       .check(maxCodeUnits(MAX_SFTP_RELAY_URL_LENGTH))

@@ -490,59 +490,72 @@ export const DELIVERY_NOT_RECORDED =
 const OUTCOME_UNCERTAIN = `The run did not complete. ${DELIVERY_NOT_RECORDED}; check the accounting of disclosures below.`;
 
 /**
- * Whether a failed run's bookkeeping proves it stopped before the data exchange
- * began. The run lifecycle is: input guard, authenticated handshake, durable
- * rotation persist, then the data exchange (first peer-visible payload; see
- * {@link ../psi/managedExchangeRun.ts}). A `failureKind` that fires at or before
- * the persist precedes any data leaving this party:
- * `"custody-unreadable"` (the run+rotate lock's first read, before any
- * connection), `"input"` and `"terms-shortfall"` (both
- * pre-connection), `"auth"` (a `security`-kind failure the classifier stamps
- * only before the data exchange begins; see {@link ../psi/managedRun.ts},
- * `rerunFailureLastRun`), `"storage"` (persist-before-success), `"terms-change"`
- * and `"partner-refused-terms"` (stamped respectively for this party's refusal
- * and for the partner's abort at the terms exchange, which precedes every
- * linkage round and the payload frame), `"refused-partner-certificate"` and
- * `"partner-stopped-signing"` (this
- * browser's refusal of the partner's certificate at the terms exchange, at
- * the same point), `"signing-identity-missing"` and
- * `"turn-provider-credential"` (both before connecting), and
- * `"partner-set-too-large"` without
- * `refusedInRound` (a refusal at the terms exchange, which stored records
- * hold). The remaining kinds -- `"transport"` (the catch-all a mid-exchange
- * failure also lands in), `"too-large"` (a later round refuses this party's
- * own set over the partner's ceiling after data has moved),
- * `"partner-set-too-large"` with `refusedInRound` (the partner's abort in
- * place of its set, or this browser's refusal of a set's first part, after
- * sets of this party's may have moved), `"partner-refused-set"` (the
- * partner's abort in place of its set, at the same point),
- * `"partner-storage"` and `"partner-refused-certificate"` (the partner's
- * abort after the terms exchange, which this party may have answered with a
- * set first), `"partner-channel-not-reliable"` (stamped whether or not the
- * data exchange began, so it proves nothing),
- * `"partner-protocol-refusal"` (this browser's refusal of partner data at any
- * point after the handshake), `"partner-stop-at-matching-start"`,
- * `"partner-stopped-responding"` and
- * `"shard-stalled"` (all three met during matching), `"cancelled"`, and
- * a missing kind -- cannot prove it.
+ * What a failure kind proves about the run lifecycle: input guard, authenticated
+ * handshake, terms exchange, durable rotation persist, then the first linkage
+ * key or payload to leave this party.
+ *
+ * - `"nothing-sent"` -- the kind is recorded only for a run that stopped before
+ *   that first send.
+ * - `"nothing-sent-unless-in-round"` -- the same, except beside
+ *   `refusedInRound`, where sets of this party's may have been sent.
+ * - `"send-not-ruled-out"` -- the kind can be recorded after a send.
  */
+type FailureDisclosurePosition =
+  "nothing-sent" | "nothing-sent-unless-in-round" | "send-not-ruled-out";
+
+/** The {@link FailureDisclosurePosition} of each kind. */
+const FAILURE_DISCLOSURE_POSITIONS: Readonly<
+  Record<ManagedExchangeFailureKind, FailureDisclosurePosition>
+> = {
+  // Before connecting.
+  "custody-unreadable": "nothing-sent",
+  input: "nothing-sent",
+  "terms-shortfall": "nothing-sent",
+  "signing-identity-missing": "nothing-sent",
+  "turn-provider-credential": "nothing-sent",
+  // Recorded only before the data exchange begins (`rerunFailureLastRun`,
+  // ../psi/managed/managedRun.ts).
+  auth: "nothing-sent",
+  // At the terms exchange, which includes the rotation persist.
+  "terms-change": "nothing-sent",
+  "partner-refused-terms": "nothing-sent",
+  "refused-partner-certificate": "nothing-sent",
+  "partner-stopped-signing": "nothing-sent",
+  storage: "nothing-sent",
+  // At the terms exchange, or at a set in a round.
+  "partner-set-too-large": "nothing-sent-unless-in-round",
+  // The partner's abort after the terms exchange, which can cross a set this
+  // party sent.
+  "partner-refused-set": "send-not-ruled-out",
+  "partner-storage": "send-not-ruled-out",
+  "partner-refused-certificate": "send-not-ruled-out",
+  // Before connecting, or in a round after an earlier round's set was sent.
+  "too-large": "send-not-ruled-out",
+  // During matching.
+  "partner-stop-at-matching-start": "send-not-ruled-out",
+  "partner-stopped-responding": "send-not-ruled-out",
+  "shard-stalled": "send-not-ruled-out",
+  // At any point of the run, or recorded without regard to the point.
+  "partner-protocol-refusal": "send-not-ruled-out",
+  "partner-channel-not-reliable": "send-not-ruled-out",
+  transport: "send-not-ruled-out",
+  cancelled: "send-not-ruled-out",
+};
+
+/** Whether a failed run's bookkeeping proves it stopped before anything of this
+ * party's was sent ({@link FAILURE_DISCLOSURE_POSITIONS}). An entry with no kind
+ * proves nothing. */
 function disclosurePrecedesExchange(lastRun: ManagedExchangeLastRun): boolean {
   const { failureKind } = lastRun;
-  if (failureKind === "partner-set-too-large")
-    return lastRun.refusedInRound !== true;
-  return (
-    failureKind === "custody-unreadable" ||
-    failureKind === "input" ||
-    failureKind === "terms-shortfall" ||
-    failureKind === "auth" ||
-    failureKind === "storage" ||
-    failureKind === "terms-change" ||
-    failureKind === "partner-refused-terms" ||
-    failureKind === "refused-partner-certificate" ||
-    failureKind === "partner-stopped-signing" ||
-    failureKind === "signing-identity-missing" ||
-    failureKind === "turn-provider-credential"
-  );
+  if (failureKind === undefined) return false;
+  switch (FAILURE_DISCLOSURE_POSITIONS[failureKind]) {
+    case "nothing-sent":
+      return true;
+    case "nothing-sent-unless-in-round":
+      return lastRun.refusedInRound !== true;
+    case "send-not-ruled-out":
+      return false;
+  }
 }
 
 /**

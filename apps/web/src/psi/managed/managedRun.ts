@@ -465,9 +465,9 @@ const OWN_PARTNER_CERTIFICATE_REFUSALS: ReadonlyArray<string> = Object.values(
 
 /**
  * Whether `error` is this run's own refusal of the certificate the partner
- * presented, raised at the terms exchange before any linkage key or data
- * moves: the same certificate refuses the same way at every run. Identified by
- * the literal core raised, as the one-off exchange's copy identifies it.
+ * presented, raised at the terms exchange: the same certificate refuses the
+ * same way at every run. Identified by the literal core raised, as the one-off
+ * exchange's copy identifies it.
  */
 export function isRefusedPartnerCertificate(error: unknown): boolean {
   return ownPartnerCertificateRefusal(error) !== undefined;
@@ -547,15 +547,13 @@ function ownPartnerCertificateRefusal(error: unknown): string | undefined {
  * ({@link tooLargeReadingOf}), on either side of the data exchange boundary: the
  * same files refuse identically at every window. A
  * {@link TermsChangeRefusedError} records `terms-change`: it is raised at the
- * terms exchange, inside the data exchange but before any linkage key or data
- * moves, and the same partner terms refuse identically until the operator
- * decides on them. A {@link RoundCapacityError} records
- * `partner-set-too-large`, adding `refusedInRound` when raised at the first
+ * terms exchange, inside the data exchange, and the same partner terms refuse
+ * identically until the operator decides on them. A
+ * {@link RoundCapacityError} records `partner-set-too-large`, adding `refusedInRound` when raised at the first
  * part of a partner's set over this browser's ceiling. The partner's abort in
  * place of a set of its own over that ceiling records the same with
- * `refusedInRound`, since this browser's setup may have been sent by then. The
- * partner's abort in place of its first set refused for any other cause records
- * `partner-refused-set` with `refusedInRound` for the same reason. The same
+ * `refusedInRound`. The partner's abort in place of its first set refused for
+ * any other cause records `partner-refused-set` with `refusedInRound`. The same
  * partner input refuses identically at every window. The partner's abort
  * stating that it could not save the next secret this side stored
  * ({@link PartnerSecretNotSavedError}) records `partner-storage`: the two hold
@@ -571,8 +569,8 @@ function ownPartnerCertificateRefusal(error: unknown): string | undefined {
  * data exchange began: the refusal is made when the channel opens, and the
  * partner opens it the same way at every run. This run's own refusal of the
  * certificate the partner presented ({@link isRefusedPartnerCertificate})
- * records `refused-partner-certificate`: it is raised at the terms exchange,
- * before any linkage key or data moves, and refuses identically until the pin
+ * records `refused-partner-certificate`: it is raised at the terms exchange
+ * and refuses identically until the pin
  * or the partner's signing changes. Where that certificate is not the pin, it
  * also records both fingerprints ({@link divergentPartnerCertificate}), which
  * the operator's trust of the presented one is bound to. Where the partner

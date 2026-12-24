@@ -4,6 +4,7 @@
  */
 
 import {
+  MANAGED_STANDING_CONDITION_KINDS,
   MAX_RECENT_RUNS,
   NO_STANDING_CONDITION,
   lastRunSchema,
@@ -207,10 +208,10 @@ function withoutAnsweredRotationInFlight(
 export function standingConditionFrom(
   lastRun: ManagedExchangeLastRun,
 ): ManagedStandingCondition | undefined {
-  const kind = lastRun.failureKind;
-  if (kind !== "auth" && kind !== "storage" && kind !== "partner-storage")
-    return undefined;
-  return { since: lastRun.at, kind };
+  const kind = MANAGED_STANDING_CONDITION_KINDS.find(
+    (raising) => raising === lastRun.failureKind,
+  );
+  return kind === undefined ? undefined : { since: lastRun.at, kind };
 }
 
 /** The raised condition a record holds, or `undefined` where its

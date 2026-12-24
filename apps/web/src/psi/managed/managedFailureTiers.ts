@@ -17,15 +17,18 @@ import { managedExchangeLapsed } from "./managedExpiry";
 import { offeredManagedPreviousSecret } from "./managedRecordRotation";
 
 import type {
+  ManagedExchangeFailureKind,
   ManagedExchangeRecord,
   ManagedStandingCondition,
 } from "./managedExchangeRecord";
 import type { ManagedLocalState } from "./managedLocalStateShape";
 
 /**
- * The failure tier a record's bookkeeping resolves to. Each benign tier names a
- * recovery; only `"unexplained"` has the out-of-band confirmation. A tier whose
- * cause recurs identically at the next window offers no retry.
+ * The failure tier a record's bookkeeping resolves to: a recorded failure kind
+ * under its own name, except `"auth"` and `"cancelled"`, or a state read from
+ * the rest of the record. Each benign tier names a recovery; only
+ * `"unexplained"` has the out-of-band confirmation. A tier whose cause recurs
+ * identically at the next window offers no retry.
  *
  * - `"expired"` -- the secret's age bound lapsed (re-invite).
  * - `"input"` -- the file was missing or unreadable (put it back and retry).
@@ -33,8 +36,8 @@ import type { ManagedLocalState } from "./managedLocalStateShape";
  *   covering file, or terms re-agreed with the partner).
  * - `"too-large"` -- this run's set exceeds what the partner can receive (split
  *   the input).
- * - `"terms-change"` -- the partner's changed terms were not taken on, before any
- *   key or data moved (apply or decline the change).
+ * - `"terms-change"` -- the partner's changed terms were not taken on (apply or
+ *   decline the change).
  * - `"partner-set-too-large"` -- the partner's set exceeds what this browser can
  *   match (the command-line application, or the partner splits their input).
  * - `"partner-refused-set"` -- the partner's run refused to send its set for a
@@ -42,8 +45,8 @@ import type { ManagedLocalState } from "./managedLocalStateShape";
  * - `"partner-storage"` -- the partner could not save the next secret this
  *   device saved, so the two hold different secrets (re-invite).
  * - `"partner-refused-terms"` -- the partner's run refused this exchange's
- *   linkage terms as differing from its own, before any key or data moved
- *   (terms agreed on with the partner through a terms update).
+ *   linkage terms as differing from its own (terms agreed on with the partner
+ *   through a terms update).
  * - `"partner-refused-certificate"` -- the partner's run signs receipts and
  *   stopped this one, which signs none or signs with an identity the partner
  *   did not pin (the partner stops signing for this exchange or replaces its
@@ -52,12 +55,11 @@ import type { ManagedLocalState } from "./managedLocalStateShape";
  *   partner opened, which can lose or reorder a message (the partner connects
  *   with the Alcove web app or command-line application).
  * - `"refused-partner-certificate"` -- this exchange signs and refused the
- *   certificate the partner presented, before any key or data moved (the
- *   operator trusts the presented fingerprint, or the partner signs as
- *   pinned).
+ *   certificate the partner presented (the operator trusts the presented
+ *   fingerprint, or the partner signs as pinned).
  * - `"partner-stopped-signing"` -- this exchange signs and the partner
- *   presented no certificate, before any key or data moved (the partner signs
- *   again, or this exchange stops signing).
+ *   presented no certificate (the partner signs again, or this exchange stops
+ *   signing).
  * - `"signing-identity-missing"` -- this browser holds no usable identity
  *   under the fingerprint the exchange signs with, so the run stopped before
  *   connecting (load the identity from its file).
@@ -90,35 +92,15 @@ import type { ManagedLocalState } from "./managedLocalStateShape";
  * - `"transport"` -- a connection drop that is not a failed-closed handshake, or a
  *   cancelled run (retry).
  * - `"unexplained"` -- a failed-closed (`auth`) handshake with no benign
- *   explanation.
+ *   explanation, or a failed run with no recorded kind.
  * - `"none"` -- no failure recorded.
  */
 export type ManagedFailureTier =
+  | Exclude<ManagedExchangeFailureKind, "auth" | "cancelled">
   | "expired"
-  | "input"
-  | "terms-shortfall"
-  | "too-large"
-  | "terms-change"
-  | "partner-set-too-large"
-  | "partner-refused-set"
-  | "partner-storage"
-  | "partner-refused-terms"
-  | "partner-refused-certificate"
-  | "partner-channel-not-reliable"
-  | "refused-partner-certificate"
-  | "partner-stopped-signing"
-  | "signing-identity-missing"
-  | "turn-provider-credential"
-  | "partner-protocol-refusal"
-  | "partner-stop-at-matching-start"
-  | "custody-unreadable"
   | "missed"
-  | "storage"
   | "partial-rotation"
   | "imported"
-  | "partner-stopped-responding"
-  | "shard-stalled"
-  | "transport"
   | "unexplained"
   | "none";
 
@@ -326,47 +308,18 @@ function recordedFailureTier(
   if (lastRun.outcome === "skipped") return "none";
   if (lastRun.outcome === "missed") return "missed";
 
-  if (lastRun.failureKind === "input") return "input";
-  if (lastRun.failureKind === "terms-shortfall") return "terms-shortfall";
-  if (lastRun.failureKind === "too-large") return "too-large";
-  if (lastRun.failureKind === "terms-change") return "terms-change";
-  if (lastRun.failureKind === "partner-set-too-large")
-    return "partner-set-too-large";
-  if (lastRun.failureKind === "partner-refused-set")
-    return "partner-refused-set";
-  if (lastRun.failureKind === "partner-storage") return "partner-storage";
-  if (lastRun.failureKind === "partner-refused-terms")
-    return "partner-refused-terms";
-  if (lastRun.failureKind === "partner-refused-certificate")
-    return "partner-refused-certificate";
-  if (lastRun.failureKind === "partner-channel-not-reliable")
-    return "partner-channel-not-reliable";
-  if (lastRun.failureKind === "refused-partner-certificate")
-    return "refused-partner-certificate";
-  if (lastRun.failureKind === "partner-stopped-signing")
-    return "partner-stopped-signing";
-  if (lastRun.failureKind === "signing-identity-missing")
-    return "signing-identity-missing";
-  if (lastRun.failureKind === "turn-provider-credential")
-    return "turn-provider-credential";
-  if (lastRun.failureKind === "partner-protocol-refusal")
-    return "partner-protocol-refusal";
-  if (lastRun.failureKind === "partner-stop-at-matching-start")
-    return "partner-stop-at-matching-start";
-  if (lastRun.failureKind === "custody-unreadable") return "custody-unreadable";
-  if (lastRun.failureKind === "storage") return "storage";
-
-  // A restore explains only a failed-closed `auth` handshake, never a
-  // transport drop.
-  if (lastRun.failureKind === "auth" && importedSinceLastSuccess(local))
-    return "imported";
-
-  if (lastRun.failureKind === "partner-stopped-responding")
-    return "partner-stopped-responding";
-  if (lastRun.failureKind === "shard-stalled") return "shard-stalled";
-  if (lastRun.failureKind === "transport") return "transport";
-
-  if (lastRun.failureKind === "cancelled") return "transport";
-
-  return "unexplained";
+  const { failureKind } = lastRun;
+  switch (failureKind) {
+    // No kind records no cause, so nothing benign explains the run.
+    case undefined:
+      return "unexplained";
+    // A restore explains only a failed-closed `auth` handshake, never a
+    // transport drop.
+    case "auth":
+      return importedSinceLastSuccess(local) ? "imported" : "unexplained";
+    case "cancelled":
+      return "transport";
+    default:
+      return failureKind;
+  }
 }
