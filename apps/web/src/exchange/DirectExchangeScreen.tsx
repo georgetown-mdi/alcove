@@ -30,6 +30,7 @@ import {
 import {
   EXCHANGE_FILES_DEFAULT,
   exchangeFilesOptions,
+  withRequiredRetain,
 } from "@console/exchangeFilesModel";
 import {
   INITIAL_CSV_DELIMITER_CHOICE,
@@ -38,6 +39,7 @@ import {
 import { AppPage } from "@components/AppPage";
 import { ServerFilePicker } from "@console/ServerFilePicker";
 import styles from "@styles/app.module.css";
+import { usesSeparateFolders } from "@console/sftpConnectionChoice";
 
 import {
   DIRECT_DEDUPLICATE_DEFAULT,
@@ -190,6 +192,9 @@ export function DirectExchangeScreen() {
       ? { kind: "workFile", name: consoleSource.name }
       : undefined;
 
+  const separateFolders =
+    transport === "sftp" && usesSeparateFolders(sftpConnection);
+
   const directTuningCapabilities =
     transport === "sftp" ? SFTP_CONNECTION_TUNING : FILEDROP_CONNECTION_TUNING;
 
@@ -215,7 +220,7 @@ export function DirectExchangeScreen() {
     ...directDeduplicateIntentFields(deduplicate),
     ...(csvDelimiter !== undefined ? { csvDelimiter } : {}),
     options: withConnectionTuning(
-      exchangeFilesOptions(exchangeFiles),
+      exchangeFilesOptions(withRequiredRetain(exchangeFiles, separateFolders)),
       connectionTuning,
       directTuningCapabilities,
     ),
@@ -402,6 +407,7 @@ export function DirectExchangeScreen() {
             sftpConnection={sftpConnection}
             rendezvous={rendezvous}
             exchangeFiles={exchangeFiles}
+            separateFolders={separateFolders}
             onExchangeFiles={setExchangeFiles}
             connectionTuning={connectionTuning}
             onConnectionTuning={setConnectionTuning}

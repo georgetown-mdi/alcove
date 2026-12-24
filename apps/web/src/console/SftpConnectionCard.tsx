@@ -7,17 +7,11 @@ import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import styles from "@styles/app.module.css";
 
-import {
-  EMPTY_SFTP_FORM,
-  SPLIT_DIRECTORY_RETAIN_SUMMARY,
-} from "./sftpConnectionForm";
-import {
-  sftpConnectionLabel,
-  splitDirectoryRetainProblem,
-} from "./sftpConnectionChoice";
+import { EMPTY_SFTP_FORM } from "./sftpConnectionForm";
 import { SftpAuthoringForm } from "./SftpAuthoringForm";
 import { SftpCredentialWarnings } from "./SftpCredentialWarnings";
 import { quickExchangeSftpRefusal } from "./quickExchangeSftpRefusal";
+import { sftpConnectionLabel } from "./sftpConnectionChoice";
 
 import type { ProbeCeremony } from "./SftpAuthoringForm";
 import type { SftpConnectionFormValues } from "./sftpConnectionForm";
@@ -25,15 +19,14 @@ import type { SftpConnectionProjection } from "@alcove/console-job-api/sftpConne
 import type { StatusColour } from "@theme";
 
 /** Where a saved connection stands for the run this card serves: a quick
- * exchange refuses it, the run needs retain mode back on, or it is ready. */
-type ConnectionStatus = "refused" | "retain-problem" | "ready";
+ * exchange refuses it, or it is ready. */
+type ConnectionStatus = "refused" | "ready";
 
 const STATUS_BADGES: Record<
   ConnectionStatus,
   { color: StatusColour; label: string }
 > = {
   refused: { color: "error", label: "Needs a change" },
-  "retain-problem": { color: "warn", label: "Needs retain mode" },
   ready: { color: "success", label: "Ready to try" },
 };
 
@@ -44,10 +37,8 @@ const STATUS_BADGES: Record<
  *
  * With a connection: edit/clear affordances and the accurate "Ready to try"
  * label (authored, not yet verified), plus any non-blocking credential
- * warnings; a split-directory connection whose retain mode has since been
- * turned off is labelled as needing it back instead, and on the direct path a
- * connection a quick exchange refuses shows that refusal. Without one: the empty
- * state invites authoring.
+ * warnings; on the direct path a connection a quick exchange refuses shows that
+ * refusal instead. Without one: the empty state invites authoring.
  *
  * The credential is a FILE by default -- picked from the secrets mount or a
  * typed `@path`; a picker selection shows only `secrets / <relative
@@ -58,7 +49,6 @@ const STATUS_BADGES: Record<
 export function SftpConnectionCard({
   connection,
   loadedForm,
-  retainFiles,
   probeCeremony = "exchange",
   directExchange = false,
   onAuthored,
@@ -70,9 +60,6 @@ export function SftpConnectionCard({
    * connection, and its own projection seeds the edit. The credential is not in
    * it -- no credential value leaves the console's server. */
   loadedForm?: SftpConnectionFormValues;
-  /** The exchange's retain-mode choice, forwarded to the authoring form for the
-   * split-directory precondition. */
-  retainFiles: boolean;
   /** The host-key confirmation ceremony the authoring form's probe presents,
    * forwarded to {@link SftpAuthoringForm} (default `exchange`; `direct` on the
    * direct-exchange path). */
@@ -86,10 +73,6 @@ export function SftpConnectionCard({
 }) {
   const [formOpen, setFormOpen] = useState(false);
 
-  // The retain-mode toggle lives on a card of its own and can be turned off after
-  // this connection was authored, so the summary re-asks the split-directory
-  // precondition rather than calling a connection the run would refuse ready.
-  const retainProblem = splitDirectoryRetainProblem(connection, retainFiles);
   // A connection saved for an exchange can hold what a quick exchange refuses,
   // so the direct path states job create's refusal here instead of calling it
   // ready.
@@ -97,11 +80,7 @@ export function SftpConnectionCard({
     ? quickExchangeSftpRefusal(connection)
     : undefined;
   const status: ConnectionStatus =
-    directRefusal !== undefined
-      ? "refused"
-      : retainProblem !== undefined
-        ? "retain-problem"
-        : "ready";
+    directRefusal !== undefined ? "refused" : "ready";
   const ready = status === "ready";
 
   if (connection !== null && !formOpen)
@@ -129,13 +108,10 @@ export function SftpConnectionCard({
             {directRefusal.message}
           </Alert>
         )}
-        {retainProblem !== undefined && (
-          <Text size="sm">{SPLIT_DIRECTORY_RETAIN_SUMMARY}</Text>
-        )}
         <Text size="sm" c="dimmed">
           The connection is not verified until the exchange runs. Alcove checks
           the server's host key and signs in then. Credentials stay on this
-          machine; the invitation contains only the server and directory.
+          machine; the invitation contains only the server and folder.
         </Text>
         <SftpCredentialWarnings
           warnings={connection.credentialWarnings ?? []}
@@ -167,7 +143,6 @@ export function SftpConnectionCard({
     <SftpAuthoringForm
       initial={initialFormFor(connection, loadedForm)}
       isEdit={connection !== null}
-      retainFiles={retainFiles}
       probeCeremony={probeCeremony}
       directExchange={directExchange}
       onAuthored={(authored) => {

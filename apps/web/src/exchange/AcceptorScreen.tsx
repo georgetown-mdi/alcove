@@ -117,6 +117,7 @@ import { SharedFolderExposureNotice } from "@console/SharedFolderExposureNotice"
 import { acceptedSignalingServer } from "@console/signalingServerModel";
 import { acceptorSftpLocator } from "@console/sftpConnectionForm";
 import { consoleAcquiredCsv } from "@console/consoleAcquiredCsv";
+import { usesSeparateFolders } from "@console/sftpConnectionChoice";
 
 import styles from "@styles/app.module.css";
 
@@ -1003,9 +1004,7 @@ function AcceptorInvitationScreen({
     acceptServerJob &&
     (acceptChannel === "filedrop"
       ? rendezvous?.split === true
-      : acceptChannel === "sftp" &&
-        sftpConnection?.inboundPath !== undefined &&
-        sftpConnection.outboundPath !== undefined);
+      : acceptChannel === "sftp" && usesSeparateFolders(sftpConnection));
   const runExchangeFiles = withRequiredRetain(exchangeFiles, splitPairAccept);
   const linkageTerms = terms?.linkageTerms;
   // The sanitized legal-agreement values the consent step displays beside the

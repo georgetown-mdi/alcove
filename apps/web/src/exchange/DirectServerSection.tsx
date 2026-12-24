@@ -11,6 +11,11 @@ import {
   connectionTuningProblems,
 } from "@console/connectionTuningModel";
 import {
+  SPLIT_PAIR_RETAIN_LOCKED_REASON,
+  exchangeFilesProblems,
+  withRequiredRetain,
+} from "@console/exchangeFilesModel";
+import {
   SPLIT_RETAIN_REQUIRED_TITLE,
   splitRendezvousRetainProblem,
 } from "@console/filedropRendezvousChoice";
@@ -19,9 +24,7 @@ import { ExchangeFilesCard } from "@console/ExchangeFilesCard";
 import { RunDiagnosticsCard } from "@console/RunDiagnosticsCard";
 import { SftpConnectionCard } from "@console/SftpConnectionCard";
 import { SharedFolderExposureNotice } from "@console/SharedFolderExposureNotice";
-import { exchangeFilesProblems } from "@console/exchangeFilesModel";
 import { quickExchangeSftpRefusal } from "@console/quickExchangeSftpRefusal";
-import { splitDirectoryRetainProblem } from "@console/sftpConnectionChoice";
 import styles from "@styles/app.module.css";
 
 import { directServerBlockedReason } from "./directExchangeModel";
@@ -53,6 +56,7 @@ export function DirectServerSection({
   sftpConnection,
   rendezvous,
   exchangeFiles,
+  separateFolders,
   onExchangeFiles,
   connectionTuning,
   onConnectionTuning,
@@ -72,6 +76,10 @@ export function DirectServerSection({
   /** The operator's file-handling choices, authored here because both parties
    * settle them out of band alongside the server itself. */
   exchangeFiles: ExchangeFilesDraft;
+  /** Whether the SFTP connection reads from one folder and writes to another,
+   * which turns keeping every exchange file on for the run, `exchangeFiles`
+   * keeping the operator's own choice. */
+  separateFolders: boolean;
   onExchangeFiles: (draft: ExchangeFilesDraft) => void;
   /** The operator's connection-tuning choices, authored here for the same reason
    * the file-handling ones are. */
@@ -96,22 +104,22 @@ export function DirectServerSection({
   // withholds it on the shared-directory transport.
   const tuningCapabilities =
     transport === "sftp" ? SFTP_CONNECTION_TUNING : FILEDROP_CONNECTION_TUNING;
-  // The rendezvous and the retain-mode toggle are settled on separate cards here,
-  // so the split precondition is re-asked at the step's exit, where both are
-  // known, rather than only inside the authoring form the operator has already
-  // left -- or, on the shared-directory transport, nowhere at all, since the
-  // console's two mounts are provisioning the operator never authors here.
+  // The console's two mounts are provisioning the operator never authors here,
+  // so the split precondition is asked at the step's exit, where the mounts and
+  // the retain choice are both known.
   const splitDirectoryProblem =
-    transport === "sftp"
-      ? splitDirectoryRetainProblem(sftpConnection, exchangeFiles.retainFiles)
-      : splitRendezvousRetainProblem(rendezvous, exchangeFiles.retainFiles);
+    transport === "filedrop"
+      ? splitRendezvousRetainProblem(rendezvous, exchangeFiles.retainFiles)
+      : undefined;
   // A value either card's run would refuse is a form problem here, on the step
   // that authors it, rather than a run that fails at rendezvous. The two cards
   // block separately so the sentence below names the one to open.
   const blockedReason = directServerBlockedReason({
     transport,
     transportReady,
-    exchangeFilesBlocked: exchangeFilesProblems(exchangeFiles).length > 0,
+    exchangeFilesBlocked:
+      exchangeFilesProblems(withRequiredRetain(exchangeFiles, separateFolders))
+        .length > 0,
     connectionTuningBlocked:
       connectionTuningProblems(connectionTuning, tuningCapabilities).length > 0,
     runDiagnosticsBlocked: runDiagnosticsProblems(runDiagnostics).length > 0,
@@ -158,7 +166,6 @@ export function DirectServerSection({
       {transport === "sftp" ? (
         <SftpConnectionCard
           connection={sftpConnection}
-          retainFiles={exchangeFiles.retainFiles}
           probeCeremony="direct"
           directExchange
           onAuthored={onAuthorConnection}
@@ -225,7 +232,13 @@ export function DirectServerSection({
         </Alert>
       )}
 
-      <ExchangeFilesCard draft={exchangeFiles} onChange={onExchangeFiles} />
+      <ExchangeFilesCard
+        draft={exchangeFiles}
+        retainRequiredReason={
+          separateFolders ? SPLIT_PAIR_RETAIN_LOCKED_REASON : undefined
+        }
+        onChange={onExchangeFiles}
+      />
 
       <ConnectionTuningCard
         draft={connectionTuning}

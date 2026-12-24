@@ -576,13 +576,11 @@ describe("consoleInvitationMintAlert", () => {
         reason: "rendezvous-retain-required",
       }),
     ).toEqual({
-      title: "This connection needs retain mode",
+      title: "This connection needs its files kept",
       message:
-        "No invitation was created. This console uses separate inbound and outbound folders, which " +
-        "need retain mode: nothing is deleted after it is read, so each " +
-        "folder keeps what is written into it. Choose to keep every exchange " +
-        'file under "How files are handled" to run a shared-folder exchange ' +
-        "here.",
+        "No invitation was created. This console uses separate inbound and " +
+        "outbound folders. Separate folders need " +
+        '"Keep every exchange file" turned on, under "How files are handled".',
     });
   });
 });

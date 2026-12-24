@@ -39,6 +39,7 @@ test("a console with no shared folder says to mount one and start the console ag
       sftpConnection: null,
       rendezvous: { configured: false },
       exchangeFiles: EXCHANGE_FILES_DEFAULT,
+      separateFolders: false,
       onExchangeFiles: () => {},
       connectionTuning: CONNECTION_TUNING_DEFAULT,
       onConnectionTuning: () => {},

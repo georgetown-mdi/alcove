@@ -36,8 +36,7 @@ const TOGGLE_CHOICES: ReadonlyArray<{ value: FileSyncToggle; label: string }> =
   ];
 
 const RETAIN_ONLY_INTRO =
-  "The default suits a first run. Change it when you need a permanent " +
-  "record of the exchange, or when you use separate directories.";
+  "Turn this on when you need a permanent record of the exchange.";
 
 const RETAIN_ONLY_DESCRIPTION =
   "Leave the exchange's files on the SFTP server instead of deleting each " +
@@ -69,10 +68,9 @@ function draftSummary(draft: ExchangeFilesDraft): string {
  * switched on, so the operator learns their partner must match while they can
  * still tell them.
  *
- * The web app's SFTP inviter shows the card with `retainOnly`: its invitation
- * states whether the files are kept and no other of these settings, so a
- * partner accepting in a browser could not match them. The bilateral notice
- * is left out there, since the partner's accept takes the setting from the
+ * The web app's SFTP inviter shows the card with `retainOnly`, which offers
+ * keeping the files and none of the other settings. The bilateral notice is
+ * left out there, since the partner's accept takes the setting from the
  * invitation.
  */
 export function ExchangeFilesCard({
@@ -129,7 +127,7 @@ export function ExchangeFilesCard({
               ? RETAIN_ONLY_DESCRIPTION
               : "Leave the exchange's files in place as a permanent transcript " +
                 "instead of deleting each one once it has been read. They stay " +
-                "where the exchange runs: in the remote directory on the SFTP " +
+                "where the exchange runs: in the folder on the SFTP " +
                 "server, which you may not administer, or in the shared folder, " +
                 "which your partner keeps a synced copy of. Nothing clears them " +
                 "afterwards. Also switches on timestamped filenames and " +

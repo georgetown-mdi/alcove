@@ -19,7 +19,6 @@ import { AcceptorScreen } from "@exchange/AcceptorScreen";
 import { INVITATION_REFERENCE_PATTERN } from "@alcove/console-job-api/invitationFile";
 import { SERVER_JOB_KEEP_OPEN_BODY } from "@exchange/RunSurface";
 import { SFTP_DIRECTORIES_MISMATCH_TITLE } from "@console/SftpAuthoringForm";
-import { SPLIT_DIRECTORY_RETAIN_REQUIREMENT } from "@console/sftpConnectionForm";
 import { SPLIT_PAIR_RETAIN_LOCKED_REASON } from "@console/exchangeFilesModel";
 import { SPLIT_RENDEZVOUS_RETAIN_REQUIREMENT } from "@console/filedropRendezvousChoice";
 
@@ -316,31 +315,29 @@ describe("console SFTP accept: a split-directory invitation", () => {
       .element(page.getByLabelText("SFTP server address"))
       .toHaveValue("sftp.partner.example");
     await expect
-      .element(page.getByLabelText("Inbound directory"))
+      .element(page.getByLabelText("Folder your partner writes to"))
       .toHaveValue("/out");
     await expect
-      .element(page.getByLabelText("Outbound directory"))
+      .element(page.getByLabelText("Folder you write to"))
       .toHaveValue("/in");
     expect(app.container.textContent).not.toContain(
       SFTP_DIRECTORIES_MISMATCH_TITLE,
     );
 
     // One folder for both cannot meet the partner's pair: the form warns and
-    // changes nothing until the operator takes the invitation's directories.
-    await page
-      .getByRole("button", { name: "Use one shared folder instead" })
-      .click();
+    // changes nothing until the operator takes the invitation's folders.
+    await page.getByRole("button", { name: "Use one folder" }).click();
     await expect
       .element(page.getByText(SFTP_DIRECTORIES_MISMATCH_TITLE))
       .toBeInTheDocument();
     await expect
-      .element(page.getByLabelText("Remote directory"))
+      .element(page.getByLabelText("Folder", { exact: true }))
       .toHaveValue("/out");
     await page
-      .getByRole("button", { name: "Use the invitation's directories" })
+      .getByRole("button", { name: "Use the invitation's folders" })
       .click();
     await expect
-      .element(page.getByLabelText("Outbound directory"))
+      .element(page.getByLabelText("Folder you write to"))
       .toHaveValue("/in");
     expect(app.container.textContent).not.toContain(
       SFTP_DIRECTORIES_MISMATCH_TITLE,
@@ -353,8 +350,6 @@ describe("console SFTP accept: a split-directory invitation", () => {
     app.render(createElement(AcceptorScreen));
     await reachColumnsStep();
 
-    // The console accepts a saved pair with --retain-files, so the form saves
-    // it without asking for retain mode first.
     await page.getByRole("button", { name: "Set up connection" }).click();
     await userEvent.fill(page.getByLabelText("Username"), "linkage");
     await userEvent.fill(
@@ -374,10 +369,6 @@ describe("console SFTP accept: a split-directory invitation", () => {
       inboundPath: "/out",
       outboundPath: "/in",
     });
-    expect(app.container.textContent).not.toContain(
-      SPLIT_DIRECTORY_RETAIN_REQUIREMENT,
-    );
-
     await page.getByRole("button", { name: /How files are handled/ }).click();
     const retain = page.getByLabelText("Keep every exchange file");
     await expect.element(retain).toBeChecked();
@@ -418,7 +409,7 @@ describe("console SFTP accept: author-then-launch", () => {
     await reachColumnsStep();
     await page.getByRole("button", { name: "Set up connection" }).click();
     await expect
-      .element(page.getByLabelText("Remote directory"))
+      .element(page.getByLabelText("Folder", { exact: true }))
       .toHaveValue("");
     expect(app.container.textContent).toContain(
       "A field is blank because the invitation's value for it has a " +
@@ -469,7 +460,7 @@ describe("console SFTP accept: author-then-launch", () => {
       .element(page.getByLabelText("SFTP server address"))
       .toHaveValue("sftp.partner.example");
     await expect
-      .element(page.getByLabelText("Remote directory"))
+      .element(page.getByLabelText("Folder", { exact: true }))
       .toHaveValue("/drop");
     await expect
       .element(page.getByLabelText("Server identity fingerprint"))

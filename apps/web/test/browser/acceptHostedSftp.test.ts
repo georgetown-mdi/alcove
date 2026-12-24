@@ -198,7 +198,7 @@ describe("a hosted SFTP accept run in this tab", () => {
     await expect.element(host).toHaveValue(ENDPOINT.host);
     await expect.element(host).toHaveAttribute("readonly");
     await expect
-      .element(page.getByLabelText("Directory"))
+      .element(page.getByLabelText("Folder", { exact: true }))
       .toHaveValue("/exchanges/alcove");
     await expect
       .element(page.getByText(`names the SFTP relay ${INVITATION_RELAY}`))
@@ -343,7 +343,7 @@ describe("a hosted SFTP accept run in this tab", () => {
     });
   });
 
-  test("shows the invitation's server and directory escaped, and opens the run with them as named", async () => {
+  test("shows the invitation's server and folder escaped, and opens the run with them as named", async () => {
     const named: SFTPEndpoint = {
       ...ENDPOINT,
       host: "sftp.riverb\u0435nd.example.gov",
@@ -355,7 +355,7 @@ describe("a hosted SFTP accept run in this tab", () => {
     await reachColumns(named);
 
     const host = page.getByLabelText("SFTP server", { exact: true });
-    const directory = page.getByLabelText("Directory");
+    const directory = page.getByLabelText("Folder", { exact: true });
     await expect.element(host).toHaveValue(shownHost);
     await expect.element(directory).toHaveValue(shownPath);
     expect((host.element() as HTMLInputElement).value).not.toContain("\u0435");
@@ -429,7 +429,7 @@ describe("a hosted SFTP accept run in this tab", () => {
     await expect
       .element(page.getByLabelText("Folder you write to"))
       .toHaveValue(sanitizeForDisplay(partnerReads));
-    expect(page.getByLabelText("Directory").query()).toBeNull();
+    expect(page.getByLabelText("Folder", { exact: true }).query()).toBeNull();
 
     await typeAccountAndStart();
     await acquire(0, "Trust this key");

@@ -30,11 +30,7 @@ import {
 
 import styles from "@styles/app.module.css";
 
-import {
-  INBOUND_DIRECTORY_DESCRIPTION,
-  INBOUND_DIRECTORY_LABEL,
-  SplitDirectoryField,
-} from "./SplitDirectoryField";
+import { SplitDirectoryField, firstFolderLabel } from "./SplitDirectoryField";
 import {
   buildAuthoringRequest,
   hostPasted,
@@ -85,7 +81,6 @@ export type ProbeCeremony = "exchange" | "direct";
 export function SftpAuthoringForm({
   initial,
   isEdit,
-  retainFiles,
   invitation,
   probeCeremony = "exchange",
   directExchange = false,
@@ -96,11 +91,6 @@ export function SftpAuthoringForm({
   /** Editing an existing connection (its credential-free locator is prefilled),
    * as opposed to authoring a fresh one. */
   isEdit: boolean;
-  /** The exchange's retain-mode choice as it stands right now ("How files are
-   * handled", the card on the same screen). Read only for the split-directory
-   * precondition: a separate outbound directory requires retain mode, and the
-   * operator can flip that toggle without leaving this form. */
-  retainFiles: boolean;
   /** The accepted invitation (accept side), whose directories the warning
    * compares against and its one click restores. Undefined on the invite side. */
   invitation?: SftpAcceptInvitation;
@@ -118,9 +108,9 @@ export function SftpAuthoringForm({
   const [pickerOpen, setPickerOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string>();
-  // Bumped when the invitation's directories replace the operator's, so the
-  // outbound field's disclosure opens or closes to match its new value.
-  const [directoriesSet, setDirectoriesSet] = useState(0);
+  const [separateFolders, setSeparateFolders] = useState(
+    initial.outboundDirectory !== "",
+  );
 
   // Revealing the form leaves keyboard focus on document.body; send it to the
   // first field to fill so a keyboard or screen-reader user lands in the form,
@@ -145,7 +135,7 @@ export function SftpAuthoringForm({
       ? undefined
       : sftpDirectoriesMismatch(values, invitation);
 
-  const error = sftpFormError(values, retainFiles, directExchange);
+  const error = sftpFormError(values, directExchange);
   // A cleared paste is reported at once: the operator just watched the field
   // empty and needs the reason before trying to save.
   const errorShown =
@@ -160,7 +150,7 @@ export function SftpAuthoringForm({
   };
 
   async function submit(): Promise<void> {
-    const body = buildAuthoringRequest(values, retainFiles, directExchange);
+    const body = buildAuthoringRequest(values, directExchange);
     if (body === undefined) {
       setAttempted(true);
       // The port lives under a collapsed Advanced section; open it so a blocking
@@ -196,7 +186,7 @@ export function SftpAuthoringForm({
       )}
       {invitation !== undefined && !isEdit && (
         <Text size="sm" c="dimmed">
-          The server and directory start as your partner&apos;s invitation names
+          The server and folder start as your partner&apos;s invitation names
           them. Change any that differ for your account: the exchange uses what
           you save.
           {sftpFieldsBlankedByPrefill(invitation.locator).some(
@@ -238,15 +228,11 @@ export function SftpAuthoringForm({
         onChange={(event) => update({ username: event.currentTarget.value })}
       />
       <TextInput
-        label={
-          values.outboundDirectory.trim() === ""
-            ? "Remote directory"
-            : INBOUND_DIRECTORY_LABEL
-        }
+        label={firstFolderLabel(separateFolders)}
         description={
-          values.outboundDirectory.trim() === ""
-            ? "Optional. The directory on the server both parties exchange through."
-            : INBOUND_DIRECTORY_DESCRIPTION
+          separateFolders
+            ? undefined
+            : "Optional. The folder on the server both parties exchange through."
         }
         classNames={{ input: styles.mono }}
         value={values.remoteDirectory}
@@ -257,21 +243,21 @@ export function SftpAuthoringForm({
         }
       />
       <SplitDirectoryField
-        key={directoriesSet}
         value={values.outboundDirectory}
         error={fieldError("outboundDirectory")}
+        open={separateFolders}
         classNames={{ input: styles.mono }}
+        onOpenChange={setSeparateFolders}
         onChange={(outboundDirectory) => update({ outboundDirectory })}
       />
       {invitation !== undefined && directoriesMismatch !== undefined && (
         <DirectoriesMismatchWarning
           mismatch={directoriesMismatch}
           onUseInvitation={() => {
-            setValues((current) =>
-              withLocatorDirectories(current, invitation.locator),
-            );
+            const next = withLocatorDirectories(values, invitation.locator);
+            setValues(next);
+            setSeparateFolders(next.outboundDirectory !== "");
             setSubmitError(undefined);
-            setDirectoriesSet((count) => count + 1);
           }}
         />
       )}
@@ -363,7 +349,7 @@ export function SftpAuthoringForm({
 
 /** The title of {@link DirectoriesMismatchWarning}. */
 export const SFTP_DIRECTORIES_MISMATCH_TITLE =
-  "Your directories cannot meet your partner's";
+  "Your folders cannot meet your partner's";
 
 /** What {@link DirectoriesMismatchWarning} says for a mismatch. */
 export function sftpDirectoriesMismatchMessage(
@@ -371,30 +357,28 @@ export function sftpDirectoriesMismatchMessage(
 ): string {
   if (mismatch.kind === "one-against-pair")
     return mismatch.unfillable
-      ? "Your partner reads from one directory and writes to another, so one " +
-          "directory for both cannot meet theirs. A directory in the " +
-          "invitation has a character this form does not fill in, so type " +
-          "your inbound and outbound directories yourself."
-      : "Your partner reads from one directory and writes to another, so one " +
-          "directory for both cannot meet theirs.";
+      ? "Your partner reads from one folder and writes to another, so one " +
+          "folder for both cannot meet theirs. A folder in the invitation has " +
+          "a character this form does not fill in, so type the folder your " +
+          "partner writes to and the folder you write to yourself."
+      : "Your partner reads from one folder and writes to another, so one " +
+          "folder for both cannot meet theirs.";
   if (mismatch.refused)
     return mismatch.unfillable
-      ? "Your partner uses one directory for both directions and does not " +
-          "keep its exchange files, so starting with separate inbound and " +
-          "outbound directories will be refused. Use one directory for both. " +
-          "The invitation's directory has a character this form does not " +
-          "fill in, so type it yourself."
-      : "Your partner uses one directory for both directions and does not " +
-          "keep its exchange files, so starting with separate inbound and " +
-          "outbound directories will be refused. Use the invitation's " +
-          "directory, or one directory of yours for both.";
+      ? "Your partner uses one folder for both directions and does not " +
+          "keep its exchange files, so starting with separate folders will " +
+          "be refused. Use one folder for both. The invitation's folder has " +
+          "a character this form does not fill in, so type it yourself."
+      : "Your partner uses one folder for both directions and does not " +
+          "keep its exchange files, so starting with separate folders will " +
+          "be refused. Use the invitation's folder, or one folder of yours " +
+          "for both.";
   return mismatch.unfillable
-    ? "Your partner uses one directory for both directions, so separate " +
-        "inbound and outbound directories cannot meet theirs. The " +
-        "invitation's directory has a character this form does not fill in, " +
-        "so type it yourself."
-    : "Your partner uses one directory for both directions, so separate " +
-        "inbound and outbound directories cannot meet theirs.";
+    ? "Your partner uses one folder for both directions, so separate " +
+        "folders cannot meet theirs. The invitation's folder has a character " +
+        "this form does not fill in, so type it yourself."
+    : "Your partner uses one folder for both directions, so separate " +
+        "folders cannot meet theirs.";
 }
 
 /**
@@ -420,8 +404,8 @@ export function DirectoriesMismatchWarning({
       {!mismatch.unfillable && (
         <Button size="xs" variant="default" mt="xs" onClick={onUseInvitation}>
           {mismatch.kind === "one-against-pair"
-            ? "Use the invitation's directories"
-            : "Use the invitation's directory"}
+            ? "Use the invitation's folders"
+            : "Use the invitation's folder"}
         </Button>
       )}
     </Alert>

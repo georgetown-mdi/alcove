@@ -398,7 +398,7 @@ function isAtPath(value: string): boolean {
 
 /** The direct-exchange refusal of a remote directory with a `.` or `..` part. */
 export const DIRECT_DIRECTORY_DOT_SEGMENT_REQUIREMENT =
-  "A quick exchange cannot use . or .. in this directory. Enter the path " +
+  "A quick exchange cannot use . or .. in this folder. Enter the path " +
   "without them, like /exchange/in.";
 
 /** The direct-exchange refusal of `/`; a split pair's inbound half cannot be
@@ -407,10 +407,10 @@ export function directDirectoryRootRequirement(splitInbound: boolean): string {
   const alternative = splitInbound
     ? "like /exchange/in."
     : "like /exchange, or leave this blank to use the account's home " +
-      "directory.";
+      "folder.";
   return (
-    "A quick exchange cannot use / as this directory. Enter a directory " +
-    `under it, ${alternative}`
+    "A quick exchange cannot use / as this folder. Enter a folder under it, " +
+    alternative
   );
 }
 
@@ -437,30 +437,12 @@ function directDirectoryError(
 }
 
 /**
- * What the console says when the operator names a separate outbound directory
- * without retain mode. It states the CLI's `--outbound-path` precondition -- a
- * split directory requires retain mode -- in the console's own terms, naming the
- * control the operator flips rather than the flag they do not have. Stating it
- * here, while they are still at the controls, is what keeps the requirement from
- * arriving as a refused job: the schema refuses the same combination when the config is
- * composed, and the CLI refuses it on a Direct run.
+ * What the console says when an opened configuration names separate folders and
+ * the operator turned retain mode off for it: the CLI's `--outbound-path`
+ * precondition, named by the control the operator has.
  */
 export const SPLIT_DIRECTORY_RETAIN_REQUIREMENT =
-  "Separate inbound and outbound directories need retain mode: nothing is " +
-  "deleted after it is read, so each side keeps its own folder. " +
-  'Choose to keep every exchange file under "How files are handled", or clear the ' +
-  "outbound directory to use one shared folder.";
-
-/**
- * The one-line form of {@link SPLIT_DIRECTORY_RETAIN_REQUIREMENT}, for a
- * connection summary that has room for a state but not for the remedy in full
- * (which is stated where the exchange is blocked). It names the same control, so
- * the summary and the blocked create reason cannot point in different
- * directions.
- */
-export const SPLIT_DIRECTORY_RETAIN_SUMMARY =
-  "Its separate inbound and outbound directories need retain mode: choose " +
-  "to keep every exchange file again to use this connection.";
+  'Separate folders need "Keep every exchange file" turned on.';
 
 /** The title of the refusal of a run or an invitation whose SFTP connection
  * names one of the console's own files as its credential. */
@@ -489,12 +471,11 @@ export const SFTP_CREDENTIAL_CONSOLE_FILE_REMEDY =
  * other way out of the state -- dropping back to one shared directory.
  */
 export const SPLIT_DIRECTORY_BOTH_HALVES_REQUIREMENT =
-  "Separate directories need both halves: enter the inbound directory, or " +
-  "clear the outbound directory to use one shared folder.";
+  "Enter the folder your partner writes to, or clear the folder you write to.";
 
 /**
  * What the console says when the two halves name one directory. Worded as
- * NAMING a different directory rather than as differing text, because core
+ * different folders rather than as differing text, because core
  * refuses only the pairs its own textual comparison can see as one directory
  * -- a trailing slash or a "." segment makes two different strings one
  * folder. Core under-collapses by design: a pair that differs only
@@ -503,9 +484,7 @@ export const SPLIT_DIRECTORY_BOTH_HALVES_REQUIREMENT =
  * stated design.
  */
 export const SPLIT_DIRECTORY_DISTINCT_REQUIREMENT =
-  "The outbound directory must name a different directory from the inbound " +
-  "one: your partner writes to the inbound directory and you write to the " +
-  "outbound one.";
+  "Choose two different folders.";
 
 /**
  * The console's wording for core's split-directory verdicts, keyed by the
@@ -544,9 +523,9 @@ const SPLIT_DIRECTORY_CONSOLE_ERRORS = new Map<string, SftpDirectoryError>([
  * directories -- are core's single statement, so this composes the connection
  * core would parse and asks core rather than restating any rule of its own.
  *
- * `retain_files` is set on the composed options because the caller has already
- * decided the retain precondition; leaving it off would fire the schema's retain
- * refine as a second, differently-worded copy of that same message. A blank
+ * `retain_files` is set on the composed options because separate folders turn
+ * retain mode on for the run; leaving it off would fire the schema's retain
+ * refine. A blank
  * inbound half is OMITTED rather than sent as an empty string, so an outbound
  * directory named without an inbound one meets the both-halves-together rule
  * instead of a min-length complaint. The host is a stand-in, as each form
@@ -678,18 +657,12 @@ function credentialCoherenceError(
  * {@link credentialCoherenceError}, so a companion left armed against the other
  * method blocks the save on its own control instead of being dropped in silence.
  *
- * `retainFiles` is the exchange's retain-mode choice as the operator has it set
- * right now ("How files are handled", the card on the same screen), read
- * only for the split-directory precondition: naming an outbound directory without
- * it is refused here rather than by the job the connection would later compose.
- *
  * `directExchange` holds the connection to what a direct exchange's command
  * line can state: a remote directory with an `sftp://` URL form
  * ({@link directDirectoryError}).
  */
 export function sftpFormError(
   values: SftpConnectionFormValues,
-  retainFiles: boolean,
   directExchange = false,
 ): SftpFormError | undefined {
   if (values.host.trim() === "" && values.hostPasteUnreadable === true)
@@ -712,11 +685,6 @@ export function sftpFormError(
     if (directoryError !== undefined) return directoryError;
   }
   if (outboundDirectory !== "") {
-    if (!retainFiles)
-      return {
-        field: "outboundDirectory",
-        message: SPLIT_DIRECTORY_RETAIN_REQUIREMENT,
-      };
     const splitError = splitDirectoryError(
       values.remoteDirectory.trim(),
       outboundDirectory,
@@ -848,11 +816,9 @@ function fingerprintEntryError(fingerprint: string): string | undefined {
  */
 export function buildAuthoringRequest(
   values: SftpConnectionFormValues,
-  retainFiles: boolean,
   directExchange = false,
 ): AuthoredSftpConnectionRequest | undefined {
-  if (sftpFormError(values, retainFiles, directExchange) !== undefined)
-    return undefined;
+  if (sftpFormError(values, directExchange) !== undefined) return undefined;
   const source = values.source;
   // sftpFormError guarantees a defined source; narrow for the type system.
   if (source === undefined) return undefined;

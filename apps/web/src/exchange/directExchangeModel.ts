@@ -229,8 +229,8 @@ export interface DirectServerGates {
   /** Whether the diagnostics-and-recovery card holds an unconfirmed sweep. A
    * third separate card, gated separately for the same reason. */
   runDiagnosticsBlocked: boolean;
-  /** Whether the authored connection and the retain choice disagree over the
-   * split-directory precondition. The remedy is stated in full by the step's own
+  /** Whether this console's two shared folders and the retain choice disagree
+   * over the split-directory precondition. The remedy is stated in full by the step's own
    * alert, so the gate holds the state rather than a second copy of it. */
   splitDirectoryBlocked: boolean;
 }
@@ -259,7 +259,7 @@ export function directServerBlockedReason(
   if (gates.runDiagnosticsBlocked)
     return "Resolve the diagnostics-and-recovery settings above to continue.";
   if (gates.splitDirectoryBlocked)
-    return "Resolve the retain-mode requirement above to continue.";
+    return 'Turn on "Keep every exchange file" above to continue.';
   return undefined;
 }
 

@@ -162,9 +162,6 @@ export function AcceptorSftpConnectionCard({
     <SftpAuthoringForm
       initial={form}
       isEdit={connection !== null}
-      // The console accepts a saved pair with `--retain-files`
-      // (acceptConnectionArgv), so the form's split rule is always met here.
-      retainFiles
       invitation={{ locator, keepsFiles: invitationKeepsFiles }}
       probeCeremony="exchange"
       onAuthored={(authored) => {

@@ -165,7 +165,7 @@ describe("the retain-mode precondition a split rendezvous has", () => {
       SPLIT_RENDEZVOUS_RETAIN_REQUIREMENT,
     );
     expect(SPLIT_RENDEZVOUS_RETAIN_REQUIREMENT).toContain(
-      "keep every exchange file",
+      "Keep every exchange file",
     );
   });
 

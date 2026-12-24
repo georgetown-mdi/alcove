@@ -91,24 +91,26 @@ describe("a separate outbound directory", () => {
     );
   });
 
-  test("reads from the first directory, writes to the outbound one, and keeps the files", () => {
-    const connection = invitingHostedSftpConnection(SPLIT, true);
-    expect(connection).toEqual({
-      channel: "sftp",
-      server: {
-        host: "sftp.example.org",
-        inboundPath: "/in",
-        outboundPath: "/out",
-        username: "ana",
-      },
-      options: RETAIN,
-    });
-    expect(ConnectionConfigSchema.safeParse(connection).success).toBe(true);
-  });
-
-  test("builds nothing for separate directories without keeping the files", () => {
-    expect(invitingHostedSftpConnection(SPLIT, false)).toBeUndefined();
-  });
+  test.each([
+    ["chose to", true],
+    ["did not choose to", false],
+  ])(
+    "separate folders keep the files where the inviter %s",
+    (_label, keeps) => {
+      const connection = invitingHostedSftpConnection(SPLIT, keeps);
+      expect(connection).toEqual({
+        channel: "sftp",
+        server: {
+          host: "sftp.example.org",
+          inboundPath: "/in",
+          outboundPath: "/out",
+          username: "ana",
+        },
+        options: RETAIN,
+      });
+      expect(ConnectionConfigSchema.safeParse(connection).success).toBe(true);
+    },
+  );
 
   test("keeps the files in one directory where the inviter chose to", () => {
     expect(

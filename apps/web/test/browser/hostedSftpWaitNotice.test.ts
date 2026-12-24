@@ -195,7 +195,7 @@ describe("a hosted SFTP page while its run waits for the partner", () => {
       "sftp.example.org",
     );
     await userEvent.fill(
-      page.getByLabelText("Directory", { exact: true }),
+      page.getByLabelText("Folder", { exact: true }),
       "/exchange",
     );
     await typeAccount();

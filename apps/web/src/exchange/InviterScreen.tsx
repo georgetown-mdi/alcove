@@ -159,11 +159,14 @@ import {
   withConnectionTuning,
 } from "@console/connectionTuningModel";
 import {
+  exchangeFilesOptions,
+  withRequiredRetain,
+} from "@console/exchangeFilesModel";
+import {
   sftpEndpointForConnection,
-  splitDirectoryRetainProblem,
+  usesSeparateFolders,
 } from "@console/sftpConnectionChoice";
 import { consoleAcquiredCsv } from "@console/consoleAcquiredCsv";
-import { exchangeFilesOptions } from "@console/exchangeFilesModel";
 
 import {
   CONFIGURATION_SAVE_BUSY,
@@ -302,7 +305,6 @@ import { useHostKeyConfirmation } from "./HostKeyConfirmDialog";
 
 import {
   EMPTY_HOSTED_SFTP_CONNECTION,
-  hostedSftpConnection,
   hostedSftpConnectionErrors,
   hostedSftpCreateHeld,
   invitingHostedSftpConnection,
@@ -1338,10 +1340,18 @@ export function InviterScreen() {
     sftpPassword,
     sftpRelay.kind === "set",
   );
-  const hostedSplitProblem = splitDirectoryRetainProblem(
-    hostedSftpConnection(hostedSftpValues)?.server,
-    exchangeFiles.retainFiles,
-  );
+  const hostedSeparateFolders = hostedSftpValues.outboundPath.trim() !== "";
+  // Separate folders turn keeping every exchange file on for the run. The
+  // person's own choice stays in `exchangeFiles`, so naming one folder again
+  // restores it. A kept or opened alcove.yaml's own connection is its file's.
+  const separateFolders =
+    transport === "sftp" &&
+    (hostedSftpOffered
+      ? hostedSeparateFolders
+      : keptConfigurationShown === undefined &&
+        openedSftpServer(mountedConfiguration) === undefined &&
+        usesSeparateFolders(sftpConnection));
+  const runExchangeFiles = withRequiredRetain(exchangeFiles, separateFolders);
   const { confirmPresentedKey, dialog: hostKeyDialog } =
     useHostKeyConfirmation();
   const confirmedKeys = useConfirmedHostKeyMemory();
@@ -1353,7 +1363,7 @@ export function InviterScreen() {
   // sheet cannot describe a file-handling regime the run does not have. A
   // WebRTC run handles no files, so it takes the tuning alone.
   const runOptions = withConnectionTuning(
-    transport === "webrtc" ? undefined : exchangeFilesOptions(exchangeFiles),
+    transport === "webrtc" ? undefined : exchangeFilesOptions(runExchangeFiles),
     connectionTuning,
     tuningCapabilities,
   );
@@ -2255,7 +2265,7 @@ export function InviterScreen() {
     } else if (transport === "sftp" && hostedSftpOffered) {
       const sftp = invitingHostedSftpConnection(
         hostedSftpValues,
-        exchangeFiles.retainFiles,
+        runExchangeFiles.retainFiles,
       );
       if (sftp === undefined || sftpRelay.kind !== "set" || sftpPassword === "")
         return;
@@ -2265,17 +2275,6 @@ export function InviterScreen() {
       setCommittedHostedSftp({ connection: sftp, relayUrl: sftpRelay.url });
     } else if (transport === "sftp") {
       if (sftpConnection == null) return;
-      // The create gate holds a split-directory connection whose retain mode was
-      // turned off after it was authored; repeated here because everything past
-      // this point is partner-facing -- the minted endpoint and the accept kit's
-      // file-handling disclosure -- for a rendezvous the run would refuse.
-      if (
-        splitDirectoryRetainProblem(
-          sftpConnection,
-          exchangeFiles.retainFiles,
-        ) !== undefined
-      )
-        return;
       const sftpEndpoint = sftpEndpointForConnection(sftpConnection);
       connectionEndpoint = sftpEndpoint;
       kitEndpoint = sftpEndpoint;
@@ -3032,6 +3031,7 @@ export function InviterScreen() {
                   ? { keptConfiguration: keptConfigurationShown }
                   : {})}
                 exchangeFiles={exchangeFiles}
+                separateFolders={separateFolders}
                 onExchangeFiles={(draft) =>
                   dispatch({ type: "exchange-files-chosen", draft })
                 }
@@ -3086,7 +3086,6 @@ export function InviterScreen() {
                         errors: typedFieldErrors(hostedSftpValues),
                         password: sftpPassword,
                         held: hostedSftpHeld,
-                        splitDirectoryProblem: hostedSplitProblem,
                         fixed: minting || invitation !== undefined,
                         onChange: (
                           change: Partial<HostedSftpConnectionValues>,
@@ -3395,6 +3394,9 @@ export function InviterScreen() {
             saved={savedExchange}
             saving={saving}
             alert={saveAlert}
+            fileChoicesLeftOut={
+              hostedSeparateFolders || exchangeFiles.retainFiles
+            }
             onFields={(fields) =>
               dispatch({ type: "save-fields-changed", fields })
             }

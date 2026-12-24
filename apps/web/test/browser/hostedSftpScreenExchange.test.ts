@@ -15,7 +15,6 @@ import { AcceptorScreen } from "@exchange/AcceptorScreen";
 import { HOST_KEY_CONFIRM_TITLE } from "@exchange/HostKeyConfirmDialog";
 import { InviterScreen } from "@exchange/InviterScreen";
 import { LOCKLESS_RENDEZVOUS_LABEL } from "@console/exchangeFilesModel";
-import { SPLIT_DIRECTORY_RETAIN_REQUIREMENT } from "@console/sftpConnectionForm";
 import styles from "@styles/app.module.css";
 import { writeSftpRelaySetting } from "@psi/transport/sftpRelaySetting";
 
@@ -318,22 +317,18 @@ async function createInScreen(
   await userEvent.fill(page.getByLabelText("Port"), String(target.serverPort));
   if (fileHandling === "separate-folders") {
     const { inboundPath, outboundPath } = inviterFolders(target.remoteRoot);
+    await page.getByRole("button", { name: "Use separate folders" }).click();
     await userEvent.fill(
-      page.getByLabelText("Directory", { exact: true }),
+      page.getByLabelText("Folder your partner writes to"),
       inboundPath,
     );
-    await page
-      .getByRole("button", {
-        name: "Use separate inbound and outbound directories",
-      })
-      .click();
     await userEvent.fill(
-      page.getByLabelText("Outbound directory"),
+      page.getByLabelText("Folder you write to"),
       outboundPath,
     );
   } else {
     await userEvent.fill(
-      page.getByLabelText("Directory", { exact: true }),
+      page.getByLabelText("Folder", { exact: true }),
       target.remoteRoot,
     );
   }
@@ -342,15 +337,8 @@ async function createInScreen(
     page.getByLabelText("Password", { exact: true }),
     TEST_PASSWORD,
   );
-  const create = page.getByRole("button", { name: "Create invitation" });
-  if (fileHandling === "separate-folders") {
-    await expect.element(create).toBeDisabled();
-    await expect
-      .element(page.getByText(SPLIT_DIRECTORY_RETAIN_REQUIREMENT).first())
-      .toBeInTheDocument();
-  }
-  if (fileHandling !== undefined) await keepEveryFile();
-  await create.click();
+  if (fileHandling === "kept-files") await keepEveryFile();
+  await page.getByRole("button", { name: "Create invitation" }).click();
 
   const dialog = page.getByRole("dialog", { name: HOST_KEY_CONFIRM_TITLE });
   await expect

@@ -85,19 +85,19 @@ export function acceptKitEndpointForRendezvous(
  * fast-fails on `--outbound-path`, named on the control the operator turns on rather
  * than on the config field.
  *
- * It offers no "clear the outbound directory" alternative, unlike its SFTP
- * counterpart: the two mounts are the console's provisioning, not a form field
- * the operator can empty, so retain mode is the only way out of this disagreement.
+ * It offers no way back to one folder: the two mounts are the console's
+ * provisioning, not a form field the operator can empty, so retain mode is the
+ * only way out of this disagreement.
  */
 export const SPLIT_RENDEZVOUS_RETAIN_REQUIREMENT =
-  "This console uses separate inbound and outbound folders, " +
-  "which need retain mode: nothing is deleted after it is read, so each folder " +
-  'keeps what is written into it. Choose to keep every exchange file under "How ' +
-  'files are handled" to run a shared-folder exchange here.';
+  "This console uses separate inbound and outbound folders. Separate " +
+  'folders need "Keep every exchange file" turned on, under "How files are ' +
+  'handled".';
 
 /** The title of the alert stating that a run's separate inbound and outbound
- * folders or directories need retain mode. */
-export const SPLIT_RETAIN_REQUIRED_TITLE = "This connection needs retain mode";
+ * folders need retain mode. */
+export const SPLIT_RETAIN_REQUIRED_TITLE =
+  "This connection needs its files kept";
 
 /** The alert for a shared-folder run or invitation the console refused
  * because its separate folders need retain mode. */

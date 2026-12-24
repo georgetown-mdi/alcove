@@ -122,9 +122,9 @@ export function hostedSftpConnection(
 
 /**
  * The SFTP connection a new invitation's run uses: the one `values` describe,
- * with retain mode on where the inviter keeps the exchange files. Undefined
- * while a field has an error, or while separate directories are named without
- * keeping the files, which the connection schema refuses.
+ * with retain mode on where the inviter keeps the exchange files or names
+ * separate folders, which the connection schema takes only in retain mode.
+ * Undefined while a field has an error.
  */
 export function invitingHostedSftpConnection(
   values: HostedSftpConnectionValues,
@@ -132,8 +132,9 @@ export function invitingHostedSftpConnection(
 ): SFTPConnectionConfig | undefined {
   const connection = hostedSftpConnection(values);
   if (connection === undefined) return undefined;
-  if (retainFiles) return { ...connection, options: RETAIN_MODE_OPTIONS };
-  return connection.server.outboundPath === undefined ? connection : undefined;
+  return retainFiles || connection.server.outboundPath !== undefined
+    ? { ...connection, options: RETAIN_MODE_OPTIONS }
+    : connection;
 }
 
 /**

@@ -39,6 +39,7 @@ import {
   TURN_PROVIDER_TOKEN_LABEL,
 } from "@psi/transport/providerTurn";
 import { FINAL_MESSAGE_UNCONFIRMED_WEB_REMEDY } from "@psi/runWarnings";
+import { RETAIN_FILES_LABEL } from "@console/exchangeFilesModel";
 import { WEBSOCKET_RELAY_URL_SETTING } from "@psi/transport/ownRelaySetting";
 
 import type {
@@ -233,14 +234,18 @@ const WEB_FAILURE_REMEDIES: {
   // Raised only by the command-line tool's local-filesystem client.
   "exchange-file-not-regular": undefined,
   // This browser takes its file handling from the invitation or the imported
-  // configuration, and offers no setting for it.
-  "file-handling-mismatch": ({ thisSideOn }) =>
+  // configuration. An invitation made here sets only whether files are kept.
+  "file-handling-mismatch": ({ setting, thisSideOn }) =>
     thisSideOn
       ? "Ask your partner to run the exchange with the same file handling as " +
         "this side, then try again."
       : "Ask your partner to run the exchange with Alcove's default file " +
         "handling, then try again, or run it with the Alcove command-line " +
-        "tool instead.",
+        "tool instead." +
+        (setting === "retain-files"
+          ? " If you made the invitation, you can instead make a new one with " +
+            `"${RETAIN_FILES_LABEL}" on.`
+          : ""),
   // Raised only by the command-line tool, writing its result to stdout.
   "result-not-delivered": undefined,
   // Raised only by the command-line tool, at the terms exchange.

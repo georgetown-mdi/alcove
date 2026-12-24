@@ -63,6 +63,11 @@ import {
   SharedFolderExposureNotice,
 } from "@console/SharedFolderExposureNotice";
 import {
+  SPLIT_PAIR_RETAIN_LOCKED_REASON,
+  exchangeFilesProblems,
+  withRequiredRetain,
+} from "@console/exchangeFilesModel";
+import {
   connectionTuningCapabilitiesFor,
   connectionTuningProblems,
 } from "@console/connectionTuningModel";
@@ -77,7 +82,6 @@ import { RelayCheckPanel } from "@console/RelayCheckPanel";
 import { RunDiagnosticsCard } from "@console/RunDiagnosticsCard";
 import { SftpConnectionCard } from "@console/SftpConnectionCard";
 import { SignalingServerCard } from "@console/SignalingServerCard";
-import { exchangeFilesProblems } from "@console/exchangeFilesModel";
 import { splitRendezvousRetainProblem } from "@console/filedropRendezvousChoice";
 import styles from "@styles/app.module.css";
 
@@ -179,6 +183,7 @@ export function ReviewCreateSection({
   connectionSettingsHeld,
   rendezvous,
   exchangeFiles,
+  separateFolders = false,
   onExchangeFiles,
   connectionTuning,
   onConnectionTuning,
@@ -287,6 +292,10 @@ export function ReviewCreateSection({
    * conducts, or an SFTP run in this tab, which takes keeping the files
    * alone. */
   exchangeFiles: ExchangeFilesDraft;
+  /** Whether the SFTP connection set up here reads from one folder and writes
+   * to another, which turns keeping every exchange file on for the run and
+   * fixes that control, `exchangeFiles` keeping the operator's own choice. */
+  separateFolders?: boolean;
   onExchangeFiles: (draft: ExchangeFilesDraft) => void;
   /** The operator's connection-tuning choices for the same run, offered on the
    * same transports as the file-handling card. */
@@ -333,8 +342,6 @@ export function ReviewCreateSection({
     /** Why Create holds the run, naming the relay or the first field to
      * fill in or correct; undefined once all are set. */
     held: string | undefined;
-    /** Why the directories and the choice to keep the files disagree. */
-    splitDirectoryProblem: string | undefined;
     fixed: boolean;
     onChange: (change: Partial<HostedSftpConnectionValues>) => void;
     onPasswordChange: (password: string) => void;
@@ -524,9 +531,9 @@ export function ReviewCreateSection({
     rendezvous,
   });
   // The console conducts the run there, so its settings cards are offered
-  // there and nowhere else: a browser exchange has no shared directory, and a
-  // save-a-file transport hands the settings to the operator's own command
-  // line, where the flags already live.
+  // there: a browser exchange has no shared directory, and a save-a-file
+  // transport hands the settings to the operator's own command line. The SFTP
+  // run in this tab takes the file-handling card alone.
   const consoleRun =
     consoleBuild &&
     transport !== "browser" &&
@@ -537,12 +544,16 @@ export function ReviewCreateSection({
   const fileSyncRun = exchangeFilesOffered && transport !== "webrtc";
   const connectionSettingsEditable =
     exchangeFilesOffered && connectionSettingsHeld === undefined;
+  const retainRequiredReason = separateFolders
+    ? SPLIT_PAIR_RETAIN_LOCKED_REASON
+    : undefined;
   // A combination core refuses is a form problem here, before the invitation is
   // sealed, rather than a job that fails at composition or at rendezvous.
   const exchangeFilesBlocked =
     fileSyncRun &&
     connectionSettingsEditable &&
-    exchangeFilesProblems(exchangeFiles).length > 0;
+    exchangeFilesProblems(withRequiredRetain(exchangeFiles, separateFolders))
+      .length > 0;
   const runDiagnosticsBlocked =
     fileSyncRun && runDiagnosticsProblems(runDiagnostics).length > 0;
   const receiptsBlocked =
@@ -562,25 +573,21 @@ export function ReviewCreateSection({
     connectionSettingsEditable &&
     connectionTuningProblems(connectionTuning, tuningCapabilities).length > 0;
   // The rendezvous and the retain-mode toggle are decided in separate places, so
-  // a split rendezvous -- an authored split SFTP connection, or a console
+  // a split rendezvous -- the folders an opened sftp file names, or a console
   // provisioned with two filedrop mounts -- can outlive the retain choice it
   // required: hold the create here, where both are known, rather than minting a
-  // partner-facing accept kit for a rendezvous the run would then refuse. Read
-  // only where this console conducts the run, since the file-handling choices
-  // reach no other transport's run. An opened filedrop file's own folder pair
-  // is the file's, which the save refuses to leave without retain
-  // mode.
+  // partner-facing accept kit for a rendezvous the run would then refuse. An
+  // opened filedrop file's own folder pair is the file's, which the save
+  // refuses to leave without retain mode.
   const splitDirectoryProblem =
-    hostedSftpShown !== undefined
-      ? hostedSftpShown.splitDirectoryProblem
-      : !fileSyncRun || runsOpenedSharedFolders
-        ? undefined
-        : transport === "sftp"
-          ? splitDirectoryRetainProblem(
-              shownSftpServer ?? sftpConnection,
-              exchangeFiles.retainFiles,
-            )
-          : splitRendezvousRetainProblem(rendezvous, exchangeFiles.retainFiles);
+    !fileSyncRun || runsOpenedSharedFolders
+      ? undefined
+      : transport === "sftp"
+        ? splitDirectoryRetainProblem(
+            shownSftpServer,
+            exchangeFiles.retainFiles,
+          )
+        : splitRendezvousRetainProblem(rendezvous, exchangeFiles.retainFiles);
   // A create that begins a live run cannot succeed with no network: this browser
   // listens for the partner from the mint onward, and a console server-job run
   // dials from the console. A save-a-file create connects to nothing -- it
@@ -757,7 +764,6 @@ export function ReviewCreateSection({
                 <SftpConnectionCard
                   connection={sftpConnection ?? null}
                   loadedForm={loadedSftpForm}
-                  retainFiles={exchangeFiles.retainFiles}
                   probeCeremony="exchange"
                   onAuthored={onAuthorConnection}
                   onCleared={onClearConnection}
@@ -909,6 +915,7 @@ export function ReviewCreateSection({
               {fileSyncRun && (
                 <ExchangeFilesCard
                   draft={exchangeFiles}
+                  retainRequiredReason={retainRequiredReason}
                   onChange={onExchangeFiles}
                 />
               )}
@@ -943,6 +950,7 @@ export function ReviewCreateSection({
       {hostedSftpShown !== undefined && (
         <ExchangeFilesCard
           draft={exchangeFiles}
+          retainRequiredReason={retainRequiredReason}
           retainOnly
           fixed={hostedSftpShown.fixed}
           onChange={onExchangeFiles}

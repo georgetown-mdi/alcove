@@ -161,19 +161,26 @@ const AGREED_SERVER_STATES: ReadonlyArray<{
   filedrop?: boolean;
 }> = [
   {
-    state: "a split-directory connection with retain mode off",
+    state: "two shared folders whose exchange files are not kept",
     jobApi: {
-      sftp: { ...AUTHORED_SFTP, inboundPath: "/in", outboundPath: "/out" },
+      rendezvous: {
+        configured: true,
+        split: true,
+        locator: "from-county",
+        folderName: "from-county",
+        outboundLocator: "to-county",
+        outboundFolderName: "to-county",
+      },
     },
-    shown: "This connection needs retain mode",
-    badge: "Needs retain mode",
+    shown: "This connection needs its files kept",
+    filedrop: true,
   },
   {
     state: "a saved connection a quick exchange refuses",
     jobApi: {
       sftp: { ...AUTHORED_SFTP, zeroSetupRefusal: "sftp-url-directory" },
     },
-    shown: "The saved SFTP connection's remote directory cannot be used",
+    shown: "The saved SFTP connection's folder cannot be used",
     badge: "Needs a change",
   },
   {
