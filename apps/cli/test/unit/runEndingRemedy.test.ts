@@ -188,14 +188,14 @@ describe("a key-file write failure", () => {
   test("escapes the key file path where the failure is shown", () => {
     const shown = renderFailureForOperator(
       keyFileWriteFailure(
-        "previous-drop",
+        "first-store",
         fileKeyStore("/k/\x1b[31m.alcove.key"),
         "EIO",
       ),
     );
     expect(shown).not.toContain("\x1b");
     expect(shown).toContain(
-      "/k/<1b>[31m.alcove.key: EIO. The exchange stopped.",
+      "/k/<1b>[31m.alcove.key: EIO Your partner did not save it.",
     );
   });
 });

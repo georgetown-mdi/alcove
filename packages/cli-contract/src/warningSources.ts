@@ -33,6 +33,7 @@ export const WARNING_SOURCES = [
   "writeWithoutRenaming",
   "invitationRelayEnrollment",
   "rotationHeal",
+  "previousSecretKept",
   "partnerMlDsa87NotChecked",
   "runFilesInSharedFolder",
 ] as const;
