@@ -141,8 +141,8 @@ test("isExpectedAbortName is a subset of isAbortMarkerName", () => {
 test("isExpectedAbortName rejects a foreign abort marker that isAbortMarkerName still accepts", () => {
   // A planted `<other>-abort-<n>.json` is grammar-recognized (so the entry
   // guard treats it as a protocol file, not a foreign one) but is NOT
-  // exact-name, so the poll loop does not exempt it from the unexpected-files
-  // policy.
+  // exact-name, so the poll loop does not exempt it from the unexpected-file
+  // warning.
   expect(isAbortMarkerName("attacker-abort-67.json")).toBe(true);
   expect(isExpectedAbortName("attacker-abort-67.json", "self", "peer")).toBe(
     false,

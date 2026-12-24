@@ -1092,8 +1092,6 @@ These options apply to both `sftp` and `filedrop` channels.
 | `ignore_files_older_than_ms` | integer or `"infinite"` | this side's `peer_timeout_ms` | With `retain_files` only: a run ignores an unanswered hello, your partner's or one an earlier run of yours left, once it is older than this, so the run can start; a younger one of your partner's is taken as a partner waiting now. One under your own configured `peer_id` is never ignored. A positive integer of milliseconds, at most 604800000 (seven days), or `"infinite"` to never ignore one; 0 is refused. The `--ignore-files-older-than` CLI flag overrides it for a run. See [Directory exclusivity](#directory-exclusivity). |
 | `write_without_renaming` | boolean | false | When `true`, this party writes every exchange file directly under its final name, instead of writing a temporary `temp-*.tmp` file and renaming it into place. For a server that does not allow renames. Safe only where the shared folder never passes a file to your partner while it is still being written; see [below](#setting-write_without_renaming). The `--write-without-renaming` CLI flag sets it for one run. |
 
-An older `alcove.yaml` may hold `unexpected_files` here. Alcove accepts the key and it has no effect.
-
 #### Fields in `peer_id`
 
 Some file-transfer systems between two organizations route files by a fixed name prefix and drop any file whose name they have passed before. With a stable `peer_id`, the hello and abort files of every run have the same names, so from the second run on the partner never sees them. Fields in `peer_id` give each run its own id, while the text you write before the first field starts every file name this party writes, so a prefix rule on that text matches them all.
