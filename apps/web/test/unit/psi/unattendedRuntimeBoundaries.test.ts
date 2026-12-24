@@ -38,6 +38,7 @@ import {
   MANAGED_INPUT_FILE_NAME,
   acquireManagedInput,
   readInputFileModifiedAt,
+  readManagedInputColumns,
 } from "@psi/managed/managedInputHandle";
 import {
   buildManagedExchangeRecord,
@@ -958,7 +959,7 @@ function folderEntryCalls(): Array<string> {
 }
 
 describe("the working folder", () => {
-  test("gives a run's input read exactly one lookup, of the conventioned name", async () => {
+  test("gives each read of the input exactly one lookup, of the conventioned name", async () => {
     const folder = recordingFolder();
     await acquireManagedInput(
       { kind: "folder", directory: folder.handle, attendance: "unattended" },
@@ -969,8 +970,14 @@ describe("the working folder", () => {
       grantedPermission,
     );
     await readInputFileModifiedAt(folder.handle, grantedPermission);
+    await readManagedInputColumns(
+      { kind: "folder", directory: folder.handle, attendance: "unattended" },
+      undefined,
+      grantedPermission,
+    );
 
     expect(folder.lookups).toEqual([
+      { name: MANAGED_INPUT_FILE_NAME, create: false },
       { name: MANAGED_INPUT_FILE_NAME, create: false },
       { name: MANAGED_INPUT_FILE_NAME, create: false },
       { name: MANAGED_INPUT_FILE_NAME, create: false },

@@ -1567,11 +1567,12 @@ export async function persistManagedRunTermsChange(
 export async function persistManagedExchangeSentColumns(
   id: string,
   changes: ReadonlyMap<string, boolean>,
+  newColumns: ReadonlyArray<string> = [],
 ): Promise<ManagedExchangeRecord> {
   return modifyStoredRecord(id, (existing) =>
     changes.size === 0
       ? { unwritten: existing }
-      : applyManagedExchangeSentColumns(existing, changes),
+      : applyManagedExchangeSentColumns(existing, changes, newColumns),
   );
 }
 

@@ -8,6 +8,8 @@ import {
 } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { describeUndeclaredColumns } from "@alcove/linkage-terms/metadata";
 
+import { SENT_COLUMNS_LABEL } from "./termsUpdateLabels";
+
 import type {
   PartnerCertificateMove,
   PinnedCertificateSelfSignature,
@@ -40,19 +42,31 @@ export function appendSanitizedRunWarning<TWarning extends string>(
   ];
 }
 
+/** How to send an undeclared column of a one-off run. */
+const ONE_OFF_UNDECLARED_COLUMNS_REMEDY =
+  'To send one, set it to "Sent to your partner" in the column settings.';
+
+/** How to send an undeclared column of a saved exchange whose page offers the
+ * column choice (`managedSentColumnsEditable`). */
+export const SAVED_UNDECLARED_COLUMNS_REMEDY = `To send one, tick it under "${SENT_COLUMNS_LABEL}" on this exchange's page.`;
+
+/** {@link SAVED_UNDECLARED_COLUMNS_REMEDY} where the page offers no such
+ * choice. */
+export const SAVED_WITHOUT_COLUMN_CHOICE_REMEDY =
+  "To send one, set up a new exchange.";
+
 /**
  * The run notice naming the input columns a run does not send because its
- * column settings do not declare them, or `undefined` when there are none.
- * Raised on a seat's run surface before the run connects; composed raw, since
- * the seat's `onWarning` sink escapes it ({@link appendSanitizedRunWarning}).
+ * column settings do not declare them, ending with `remedy`, or `undefined`
+ * when there are none. Raised on a seat's run surface before the run connects;
+ * composed raw, since the seat's `onWarning` sink escapes it
+ * ({@link appendSanitizedRunWarning}).
  */
 export function undeclaredColumnsRunNotice(
   prepared: Pick<PreparedExchange, "undeclaredColumns">,
+  remedy: string = ONE_OFF_UNDECLARED_COLUMNS_REMEDY,
 ): string | undefined {
-  return describeUndeclaredColumns(
-    prepared.undeclaredColumns ?? [],
-    'To send one, set it to "Sent to your partner" in the column settings.',
-  );
+  return describeUndeclaredColumns(prepared.undeclaredColumns ?? [], remedy);
 }
 
 /**

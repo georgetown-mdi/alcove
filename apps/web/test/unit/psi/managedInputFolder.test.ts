@@ -4,6 +4,7 @@ import {
   MANAGED_INPUT_FILE_NAME,
   ManagedInputFileMissingError,
   acquireManagedInput,
+  readManagedInputColumns,
   requestRunInputPermission,
 } from "@psi/managed/managedInputHandle";
 import {
@@ -210,6 +211,61 @@ describe("reading a run's input from the working folder", () => {
         prompt,
       ),
     ).rejects.toBeInstanceOf(ManagedInputError);
+    expect(folder.lookups).toEqual([]);
+  });
+});
+
+describe("reading the input's column names for the exchange's page", () => {
+  const source = (folder: ReturnType<typeof fakeFolder>) => ({
+    kind: "folder" as const,
+    directory: folder.handle,
+    attendance: "unattended" as const,
+  });
+
+  test("gives the header's names, split by the exchange's delimiter, without a run's whole-file parse", async () => {
+    parse.mockClear();
+    const folder = fakeFolder(
+      "Riverbend exchange",
+      new Map([[MANAGED_INPUT_FILE_NAME, "ssn;notes;notes\n1;a;b\n2;c;d\n"]]),
+    );
+    const permission = statefulPermission("granted", {
+      read: "granted",
+      readwrite: "granted",
+    });
+    expect(
+      await readManagedInputColumns(source(folder), ";", permission.layer),
+    ).toEqual(["ssn", "notes", "notes_1"]);
+    expect(permission.calls).toEqual(["query read"]);
+    expect(parse).not.toHaveBeenCalled();
+  });
+
+  test("reads a chosen file's names the same way", async () => {
+    expect(
+      await readManagedInputColumns({
+        kind: "file",
+        file: new File(["ssn,notes\n1,a\n"], "extract.csv"),
+      }),
+    ).toEqual(["ssn", "notes"]);
+  });
+
+  test("rejects where the folder holds no input file, or its grant would need asking for", async () => {
+    await expect(
+      readManagedInputColumns(
+        source(fakeFolder("Riverbend exchange", new Map())),
+        undefined,
+        granted,
+      ),
+    ).rejects.toBeInstanceOf(ManagedInputError);
+
+    const folder = fakeFolder(
+      "Riverbend exchange",
+      new Map([[MANAGED_INPUT_FILE_NAME, "ssn\n"]]),
+    );
+    const permission = statefulPermission("granted");
+    await expect(
+      readManagedInputColumns(source(folder), undefined, permission.layer),
+    ).rejects.toBeInstanceOf(ManagedInputError);
+    expect(permission.calls).toEqual(["query read"]);
     expect(folder.lookups).toEqual([]);
   });
 });

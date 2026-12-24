@@ -29,9 +29,14 @@ import { applyManagedExchangeSentColumns } from "@psi/managed/managedRecordTerms
 import { runnableManagedExchangeOrRefuse } from "@psi/managed/managedExchangeRecord";
 
 import {
+  CHECK_FILE_FOR_NEW_COLUMNS_LABEL,
   DOWNLOAD_TERMS_UPDATE_FILE_LABEL,
   IDENTIFIER_COLUMN_NOTE,
   MATCHING_COLUMN_NOTE,
+  NEW_COLUMNS_FILE_UNREADABLE_TEXT,
+  NEW_COLUMN_NOTE,
+  NO_DECLARED_COLUMNS_TEXT,
+  NO_NEW_COLUMNS_TEXT,
   OPEN_TERMS_UPDATE_FILE_LABEL,
   READ_TERMS_UPDATE_LABEL,
   SAVE_SENT_COLUMNS_LABEL,
@@ -47,6 +52,7 @@ import {
 } from "@recurring/managedTermsUpdateModel";
 import { ACCEPT_TERMS_CHANGE_LABEL } from "@recurring/managedTermsChangeModel";
 import { MAKE_TERMS_UPDATE_LABEL } from "@psi/termsUpdateLabels";
+import { MANAGED_INPUT_FILE_NAME } from "@psi/managed/managedInputHandle";
 import { MAX_TERMS_UPDATE_TEXT_LENGTH } from "@alcove/console-job-api/termsUpdate";
 
 import {
@@ -233,6 +239,288 @@ describe("changing a saved exchange's terms", () => {
     await expect
       .element(page.getByRole("button", { name: SAVE_SENT_COLUMNS_LABEL }))
       .toBeDisabled();
+  });
+});
+
+describe("sending a column new in the input file", () => {
+  beforeEach(clearManagedExchanges);
+  afterEach(clearManagedExchanges);
+
+  const HEADER = [...LINKAGE_COLUMNS, "notes", "county"].join(",");
+
+  /** A folder in browser storage holding `input` as its input file, or no
+   * input file. */
+  async function folder(
+    name: string,
+    input: string | undefined,
+  ): Promise<FileSystemDirectoryHandle> {
+    const root = await navigator.storage.getDirectory();
+    await root.removeEntry(name, { recursive: true }).catch(() => undefined);
+    const directory = await root.getDirectoryHandle(name, { create: true });
+    if (input !== undefined) await writeInput(directory, input);
+    return directory;
+  }
+
+  async function writeInput(
+    directory: FileSystemDirectoryHandle,
+    input: string,
+  ): Promise<void> {
+    const file = await directory.getFileHandle(MANAGED_INPUT_FILE_NAME, {
+      create: true,
+    });
+    const writable = await file.createWritable();
+    await writable.write(input);
+    await writable.close();
+  }
+
+  async function chooseInputFile(file: File): Promise<void> {
+    await expect
+      .element(
+        page.getByRole("button", { name: CHECK_FILE_FOR_NEW_COLUMNS_LABEL }),
+      )
+      .toBeInTheDocument();
+    const input = document.querySelector('input[type="file"][accept*=".csv"]');
+    await userEvent.upload(page.elementLocator(input as HTMLElement), file);
+  }
+
+  const newColumn = (name: string) => page.getByRole("checkbox", { name });
+  const saveButton = () =>
+    page.getByRole("button", { name: SAVE_SENT_COLUMNS_LABEL });
+  const fileControl = () =>
+    page.getByRole("button", { name: CHECK_FILE_FOR_NEW_COLUMNS_LABEL });
+
+  test("lists the folder file's new columns unticked and saves the ticked one alone", async () => {
+    const record = runnableManagedExchangeOrRefuse(
+      await createManagedExchange({
+        ...savedExchange(),
+        workingDirectoryHandle: await folder(
+          "new-columns",
+          `${HEADER},region,phone_number\n`,
+        ),
+      }),
+    );
+    const onChanged = vi.fn();
+    renderSection(record, onChanged);
+
+    await expect.element(newColumn("region")).not.toBeChecked();
+    await expect.element(newColumn("phone_number")).not.toBeChecked();
+    await expect
+      .element(newColumn("region"))
+      .toHaveAccessibleDescription(NEW_COLUMN_NOTE);
+    await expect.element(fileControl()).not.toBeInTheDocument();
+    await expect.element(saveButton()).toBeDisabled();
+
+    await userEvent.click(newColumn("region"));
+    await userEvent.click(saveButton());
+    await expect.poll(() => onChanged.mock.calls.length).toBe(1);
+
+    const saved = (await getManagedExchange(record.id))!;
+    expect(saved.exchangeFile.metadata).toEqual([
+      ...METADATA,
+      { name: "region", type: "other", role: "payload", isPayload: true },
+    ]);
+    expect(saved.exchangeFile.linkageTerms.payload?.send).toEqual([
+      { name: "notes" },
+      { name: "region" },
+    ]);
+
+    renderSection(runnableManagedExchangeOrRefuse(saved), onChanged);
+    await expect.element(newColumn("region")).toBeChecked();
+    await expect.element(newColumn("phone_number")).not.toBeChecked();
+    await expect
+      .element(page.getByText(SENT_COLUMNS_SAVED_TEXT))
+      .toBeInTheDocument();
+  });
+
+  test("lists a column the folder's file gains once the window is focused again", async () => {
+    const directory = await folder("new-columns-later", `${HEADER}\n`);
+    renderSection({ ...savedRecord(), workingDirectoryHandle: directory });
+    await expect.element(newColumn("county")).toBeInTheDocument();
+
+    await writeInput(directory, `${HEADER},region\n`);
+    window.dispatchEvent(new Event("focus"));
+    await expect.element(newColumn("region")).not.toBeChecked();
+  });
+
+  /** A folder handle whose input file is not looked up until `release`. */
+  function heldFolder(directory: FileSystemDirectoryHandle): {
+    handle: FileSystemDirectoryHandle;
+    release: () => void;
+  } {
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const handle = {
+      name: directory.name,
+      getFileHandle: async (name: string) => {
+        await held;
+        return directory.getFileHandle(name);
+      },
+    } as unknown as FileSystemDirectoryHandle;
+    return { handle, release };
+  }
+
+  test("keeps the new columns and their ticks while the folder is read again", async () => {
+    const directory = await folder("new-columns-reread", `${HEADER},region\n`);
+    const record = savedRecord();
+    renderSection({ ...record, workingDirectoryHandle: directory });
+    await userEvent.click(newColumn("region"));
+
+    const { handle, release } = heldFolder(directory);
+    renderSection({ ...record, workingDirectoryHandle: handle });
+    await flushPendingUpdates();
+    expect(newColumn("region").query()).not.toBeNull();
+    await userEvent.click(newColumn("county"));
+    release();
+
+    await expect.element(newColumn("region")).toBeChecked();
+    await expect.element(newColumn("county")).toBeChecked();
+  });
+
+  test("saves no tick on a column the file lost, and keeps it for the column's return", async () => {
+    const directory = await folder("new-columns-lost", `${HEADER},region\n`);
+    const record = runnableManagedExchangeOrRefuse(
+      await createManagedExchange({
+        ...savedExchange(),
+        workingDirectoryHandle: directory,
+      }),
+    );
+    const onChanged = vi.fn();
+    renderSection(record, onChanged);
+    await userEvent.click(newColumn("region"));
+
+    await writeInput(directory, `${HEADER}\n`);
+    window.dispatchEvent(new Event("focus"));
+    await expect.element(newColumn("region")).not.toBeInTheDocument();
+    await userEvent.click(newColumn("county"));
+    await writeInput(directory, `${HEADER},region\n`);
+    window.dispatchEvent(new Event("focus"));
+    await expect.element(newColumn("region")).toBeChecked();
+
+    await writeInput(directory, `${HEADER}\n`);
+    window.dispatchEvent(new Event("focus"));
+    await expect.element(newColumn("region")).not.toBeInTheDocument();
+    await userEvent.click(saveButton());
+    await expect.poll(() => onChanged.mock.calls.length).toBe(1);
+    expect(
+      (await getManagedExchange(record.id))?.exchangeFile.linkageTerms.payload
+        ?.send,
+    ).toEqual([{ name: "notes" }, { name: "county" }]);
+  });
+
+  test.each([
+    { columns: "region,phone_number", left: "phone_number" },
+    { columns: "region", left: undefined },
+  ])(
+    "after saving a chosen file's $columns, does not say it had no new columns",
+    async ({ columns, left }) => {
+      const record = runnableManagedExchangeOrRefuse(
+        await createManagedExchange(savedExchange()),
+      );
+      const onChanged = vi.fn();
+      renderSection(record, onChanged);
+      await chooseInputFile(new File([`${HEADER},${columns}\n`], "april.csv"));
+      await userEvent.click(newColumn("region"));
+      await userEvent.click(saveButton());
+      await expect.poll(() => onChanged.mock.calls.length).toBe(1);
+
+      const saved = (await getManagedExchange(record.id))!;
+      renderSection(runnableManagedExchangeOrRefuse(saved), onChanged);
+      await flushPendingUpdates();
+      await expect.element(saveButton()).toBeDisabled();
+      await expect.element(newColumn("region")).toBeChecked();
+      await expect
+        .element(page.getByText(SENT_COLUMNS_SAVED_TEXT))
+        .toBeInTheDocument();
+      expect(page.getByText(NO_NEW_COLUMNS_TEXT).query()).toBeNull();
+      if (left !== undefined)
+        await expect.element(newColumn(left)).not.toBeChecked();
+    },
+  );
+
+  const OTHER_HEADERS = [
+    { file: "another file", header: "invoice,amount", odd: "invoice" },
+    {
+      file: "a file with another separator",
+      header: HEADER.replaceAll(",", ";"),
+      odd: HEADER.replaceAll(",", ";"),
+    },
+  ];
+
+  test.each(OTHER_HEADERS)(
+    "offers no column of $file chosen, and says to check it",
+    async ({ header, odd }) => {
+      renderSection(savedRecord());
+      await chooseInputFile(new File([`${header}\n`], "march.csv"));
+
+      await expect
+        .element(page.getByText(NO_DECLARED_COLUMNS_TEXT))
+        .toBeVisible();
+      expect(newColumn(odd).query()).toBeNull();
+      expect(page.getByRole("checkbox").elements()).toHaveLength(
+        METADATA.length,
+      );
+    },
+  );
+
+  test.each(OTHER_HEADERS)(
+    "offers no column of $file in the folder, and says to check it",
+    async ({ header }) => {
+      renderSection({
+        ...savedRecord(),
+        workingDirectoryHandle: await folder(
+          "new-columns-other",
+          `${header}\n`,
+        ),
+      });
+
+      await expect
+        .element(page.getByText(NO_DECLARED_COLUMNS_TEXT))
+        .toBeVisible();
+      expect(page.getByRole("checkbox").elements()).toHaveLength(
+        METADATA.length,
+      );
+    },
+  );
+
+  test("with no folder, lists a chosen file's new columns", async () => {
+    const record = savedRecord();
+    renderSection(record);
+    await chooseInputFile(new File([`${HEADER}\n`], "march.csv"));
+    await expect.element(page.getByText(NO_NEW_COLUMNS_TEXT)).toBeVisible();
+
+    await chooseInputFile(new File([`${HEADER},region\n`], "april.csv"));
+    await expect.element(newColumn("region")).not.toBeChecked();
+    await expect
+      .element(page.getByText(NO_NEW_COLUMNS_TEXT))
+      .not.toBeInTheDocument();
+  });
+
+  test("says a chosen file could not be read, and leaves the declared columns to choose", async () => {
+    renderSection(savedRecord());
+    await chooseInputFile(new File([], "empty.csv"));
+    await expect
+      .element(page.getByText(NEW_COLUMNS_FILE_UNREADABLE_TEXT))
+      .toBeVisible();
+    await expect.element(newColumn("county")).toBeEnabled();
+  });
+
+  test("a folder with no input file shows the declared columns and no error", async () => {
+    expectConsole(
+      "error",
+      "ManagedInputError: managed exchange input could not be read at run start",
+    );
+    renderSection({
+      ...savedRecord(),
+      workingDirectoryHandle: await folder("new-columns-none", undefined),
+    });
+
+    await expect.element(fileControl()).toBeInTheDocument();
+    await expect.element(newColumn("notes")).toBeChecked();
+    await expect.element(newColumn("county")).not.toBeChecked();
+    await expect.element(page.getByRole("status")).not.toBeInTheDocument();
+    expect(page.getByRole("checkbox").elements()).toHaveLength(METADATA.length);
   });
 });
 
@@ -584,7 +872,7 @@ describe("applying a partner's terms update", () => {
     await expect
       .element(page.getByRole("button", { name: OPEN_TERMS_UPDATE_FILE_LABEL }))
       .toBeInTheDocument();
-    const input = document.querySelector('input[type="file"]');
+    const input = document.querySelector('input[type="file"]:not([accept])');
     await userEvent.upload(page.elementLocator(input as HTMLElement), file);
   }
 

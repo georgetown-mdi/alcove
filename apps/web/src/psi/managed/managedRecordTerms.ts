@@ -3,10 +3,14 @@
  * terms, and the columns this party sends.
  */
 
+import {
+  inferMetadataForEveryColumn,
+  termsStatingDeclaredPayloadSend,
+  undeclaredColumnNames,
+} from "@alcove/linkage-terms/metadata";
 import { UsageError } from "@alcove/errors/errors";
 import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLinkageTerms";
 import { matchingKeyUnavailableReason } from "@alcove/linkage-terms/matchingKeyAvailability";
-import { termsStatingDeclaredPayloadSend } from "@alcove/linkage-terms/metadata";
 import { withCommonIdAsRowLabel } from "@alcove/standardization/standardization";
 
 import { z } from "zod";
@@ -210,6 +214,31 @@ export function managedMetadataLabelingRows(
 }
 
 /**
+ * The columns of an input file with the header `fileColumns` that the document
+ * does not declare, each as an entry declaring it unsent, with the type setup
+ * infers from its name. A column a standardization transform reads is matched
+ * on while undeclared, so its entry has `role: linkage` and it is offered no
+ * send choice ({@link sentColumnChoiceOffered}). An unnamed column has no entry.
+ */
+export function managedNewFileColumns(
+  exchangeFile: ExchangeSpec,
+  fileColumns: ReadonlyArray<string>,
+): Metadata {
+  const undeclared = undeclaredColumnNames(
+    fileColumns,
+    exchangeFile.metadata ?? [],
+  ).filter((name) => name.length > 0);
+  const matched = new Set(
+    (exchangeFile.standardization ?? []).map(({ input }) => input),
+  );
+  // Names a read already kept, so no sanitized positions are stated.
+  return inferMetadataForEveryColumn([...new Set(undeclared)], []).map(
+    (column) =>
+      applyDisclosure(column, matched.has(column.name) ? "match" : "ignored"),
+  );
+}
+
+/**
  * Whether a column's send choice is the operator's to change here: a payload,
  * ignored, or record identifier column, as {@link managedMetadataLabelingRows}
  * gives its role. A column used to match changes with the linkage terms, not
@@ -246,6 +275,10 @@ function sentColumnDisclosure(
  * terms update state the new set. The connection, secret, and bookkeeping are
  * untouched; the input record is not mutated.
  *
+ * `newColumns` names the input file's columns the operator was shown as not
+ * declared. One `changes` sends is declared first
+ * ({@link managedNewFileColumns}); the rest stay undeclared.
+ *
  * @throws {UsageError} where the exchange offers no column choice
  *   ({@link managedSentColumnsEditable}) or `changes` names a column it does
  *   not offer ({@link sentColumnChoiceOffered}).
@@ -254,6 +287,7 @@ function sentColumnDisclosure(
 export function applyManagedExchangeSentColumns(
   record: ManagedExchangeRecord,
   changes: ReadonlyMap<string, boolean>,
+  newColumns: ReadonlyArray<string> = [],
 ): ManagedExchangeRecord {
   const current = record.exchangeFile;
   if (!managedSentColumnsEditable(current) || current.metadata === undefined)
@@ -261,8 +295,11 @@ export function applyManagedExchangeSentColumns(
       "this exchange's terms send your partner no columns, so there is no " +
         "column choice to change",
     );
+  const added = managedNewFileColumns(current, newColumns).filter(
+    (column) => changes.get(column.name) === true,
+  );
   const offered = new Set(
-    managedMetadataLabelingRows(current)
+    [...managedMetadataLabelingRows(current), ...added]
       .filter(sentColumnChoiceOffered)
       .map((column) => column.name),
   );
@@ -271,7 +308,7 @@ export function applyManagedExchangeSentColumns(
       "a changed column is one used to match, or one this exchange does not " +
         "declare; reload the page and choose again",
     );
-  const metadata = current.metadata.map((column) => {
+  const metadata = [...current.metadata, ...added].map((column) => {
     const sent = changes.get(column.name);
     return sent === undefined
       ? column

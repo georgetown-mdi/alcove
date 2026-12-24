@@ -6,22 +6,24 @@ import {
   partnerCommandsSentence,
   partnerTermsApplyCommands,
 } from "@alcove/failure-causes/partnerCommands";
+import { MAX_CSV_FILE_BYTES } from "@alcove/csv/file";
+import { MAX_NAME_LENGTH } from "@alcove/linkage-terms/linkageTermsSchema";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 import { MAX_TERMS_UPDATE_TEXT_LENGTH } from "@alcove/console-job-api/termsUpdate";
 import { ManagedTermsUpdateNotAppliedError } from "@psi/managed/managedTermsUpdate";
+import { managedNewFileColumns } from "@psi/managed/managedRecordTerms";
 import { matchingKeyTurnedOffNotice } from "@psi/matchingKeyModel";
 
+import type { ColumnMetadata, Metadata } from "@alcove/linkage-terms/metadata";
 import type {
   ManagedTermsUpdateApplyRefusal,
   ManagedTermsUpdateReading,
   ManagedTermsUpdateRefusal,
 } from "@psi/managed/managedTermsUpdate";
-import type { ColumnMetadata } from "@alcove/linkage-terms/metadata";
+import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 
 export const CHANGE_TERMS_TITLE = "Change terms";
-
-export const SENT_COLUMNS_LABEL = "Columns you send";
 
 export const SENT_COLUMNS_TEXT =
   "Choose which of your columns your partner receives for matched records. " +
@@ -48,6 +50,57 @@ export const IDENTIFIER_COLUMN_NOTE =
 export function sentColumnNote(column: ColumnMetadata): string | undefined {
   return column.role === "identifier" ? IDENTIFIER_COLUMN_NOTE : undefined;
 }
+
+/** Marks a column of the input file the exchange does not declare. */
+export const NEW_COLUMN_NOTE = "New in your file";
+
+/** {@link NEW_COLUMN_NOTE} for a column whose name is too long to send. */
+export const OVERLONG_NEW_COLUMN_NOTE =
+  `New in your file. Its name is longer than ${MAX_NAME_LENGTH} characters, ` +
+  "so it cannot be sent; shorten it in the file's header.";
+
+/** Whether a new column's name is one the partner's copy would refuse. */
+export function newColumnNameOverlong(column: ColumnMetadata): boolean {
+  return column.name.length > MAX_NAME_LENGTH;
+}
+
+/** The action that lists a chosen file's new columns, where the exchange has
+ * no working folder whose input file can be read. */
+export const CHECK_FILE_FOR_NEW_COLUMNS_LABEL =
+  "Check your file for new columns";
+
+/** What a file holding none of the exchange's columns says. */
+export const NO_DECLARED_COLUMNS_TEXT =
+  "None of this exchange's columns are in this file. Check that it is the " +
+  'right file and that "How your file separates fields" matches it.';
+
+/**
+ * The new columns to list from an input file with the header `fileColumns`
+ * (`undefined` where none was read). A header holding none of the columns the
+ * exchange declares lists none and sets `noneDeclared`: it is the wrong file,
+ * or one read by the wrong separator.
+ */
+export function inputFileNewColumns(
+  exchangeFile: ExchangeSpec,
+  fileColumns: ReadonlyArray<string> | undefined,
+): { newColumns: Metadata; noneDeclared: boolean } {
+  if (fileColumns === undefined) return { newColumns: [], noneDeclared: false };
+  const declared = new Set(exchangeFile.metadata?.map((column) => column.name));
+  return fileColumns.some((name) => declared.has(name))
+    ? {
+        newColumns: managedNewFileColumns(exchangeFile, fileColumns),
+        noneDeclared: false,
+      }
+    : { newColumns: [], noneDeclared: true };
+}
+
+/** What a chosen file with no new column says. */
+export const NO_NEW_COLUMNS_TEXT = "This file has no new columns.";
+
+/** What a chosen file whose header could not be read says. */
+export const NEW_COLUMNS_FILE_UNREADABLE_TEXT =
+  "Could not read that file's columns. Choose a CSV file under " +
+  `${MAX_CSV_FILE_BYTES / 1024 ** 2} MB.`;
 
 /** What the column choice says when a save did not complete. */
 export const SENT_COLUMNS_FAILURE_TEXT =

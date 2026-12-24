@@ -43,9 +43,12 @@ import {
 } from "../../../src/psi/exchangeLifecycle.js";
 import {
   PARTNER_ML_DSA_87_NOT_CHECKED_RUN_NOTICE,
+  SAVED_UNDECLARED_COLUMNS_REMEDY,
+  SAVED_WITHOUT_COLUMN_CHOICE_REMEDY,
   partnerCertificateMoveRecordedRunNotice,
   partnerCertificateMoveUnrecordedRunNotice,
   partnerCertificatePinnedRunNotice,
+  undeclaredColumnsRunNotice,
 } from "../../../src/psi/runWarnings.js";
 import {
   PartnerNoShowError,
@@ -90,6 +93,7 @@ import { openManagedSftpRunConnection } from "../../../src/psi/managed/managedSf
 import { openPeerMessageConnection } from "../../../src/psi/transport/peerMessageConnection.js";
 import { parkWebSocketRelayConnection } from "../../../src/psi/transport/websocketRelayConnection.js";
 import { partnerChannelRefusal } from "../../../src/psi/transport/partnerChannel.js";
+import { prepareManagedRerunExchange } from "../../../src/psi/managed/managedPreparedExchange.js";
 import { runManagedRerun } from "../../../src/psi/managed/managedRun.js";
 import { runnableManagedExchangeOrRefuse } from "../../../src/psi/managed/managedExchangeRecord.js";
 import { signedRunReceipt } from "../../../src/psi/signedRunReceipt.js";
@@ -116,6 +120,7 @@ import type * as ManagedRelayRegistration from "../../../src/psi/managed/managed
 import type * as PsiBackendModule from "@alcove/core/psi/psiBackend";
 import type { BuiltExchangeRecord } from "@alcove/core/records/exchangeRecord";
 import type { HandshakeRole } from "@alcove/connection/handshakeRole";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type { PinnedCertificateSelfSignature } from "@alcove/core/exchange/signingChecks";
 import type { PsiBackendSelection } from "@alcove/core/psi/psiBackend";
@@ -2002,6 +2007,55 @@ describe("the peer-wait bound", () => {
       signal: expect.any(AbortSignal),
       timeoutMs: 90_000,
     });
+  });
+});
+
+describe("naming the input columns a saved run does not send", () => {
+  /** The notices of a run over a stored exchange whose terms are `terms`,
+   * whose input file holds an undeclared `region`. */
+  async function noticesUnder(terms: LinkageTerms): Promise<Array<string>> {
+    const { mc } = makeParkedCloseMc();
+    mockedOpen.mockResolvedValue(mc);
+    acquireResources();
+    vi.mocked(prepareManagedRerunExchange).mockReturnValueOnce({
+      ...minimalPreparedExchange({ linkageTerms: terms }),
+      undeclaredColumns: ["region"],
+    });
+    const notices: Array<string> = [];
+    await runDriver(
+      new AbortController().signal,
+      (message) => notices.push(message),
+      {
+        ...RECORD,
+        exchangeFile: composeManagedExchangeFile({
+          connection: { channel: "webrtc", host: "signaling.example.org" },
+          linkageTerms: terms,
+          metadata: [],
+        }),
+      },
+    );
+    return notices;
+  }
+
+  test("points at the page's column choice where the page offers it, and at a new exchange where it does not", async () => {
+    const terms = getDefaultLinkageTerms("Managed re-run fixture");
+    expect(await noticesUnder(terms)).toEqual([
+      undeclaredColumnsRunNotice(
+        { undeclaredColumns: ["region"] },
+        SAVED_UNDECLARED_COLUMNS_REMEDY,
+      ),
+    ]);
+    expect(
+      await noticesUnder({
+        ...terms,
+        output: { expectsOutput: true, shareWithPartner: false },
+      }),
+    ).toEqual([
+      undeclaredColumnsRunNotice(
+        { undeclaredColumns: ["region"] },
+        SAVED_WITHOUT_COLUMN_CHOICE_REMEDY,
+      ),
+    ]);
   });
 });
 

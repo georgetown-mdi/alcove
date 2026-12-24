@@ -29,7 +29,7 @@
  * the results write applies the same unattended rule -- query, never prompt.
  */
 
-import { MAX_CSV_FILE_BYTES } from "@alcove/csv/file";
+import { MAX_CSV_FILE_BYTES, loadCSVColumnSample } from "@alcove/csv/file";
 
 import { loadCSVFileOffMainThread } from "../workers/csvParseController";
 
@@ -323,27 +323,15 @@ export type ManagedInputSource =
     };
 
 /**
- * Read a run's input through its source and parse its column names, throwing a
- * benign {@link ManagedInputError} `"acquire"` rejection on any failure BEFORE
- * the column guard or any connection: no file under the conventioned name
- * ({@link ManagedInputFileMissingError}), a gone or refused read permission, a
- * file over the intake cap (`MAX_CSV_FILE_BYTES`), or an unreadable file. The
- * `File` is read at THIS run start and never retained across runs. On the folder
- * path, permission is secured first.
+ * The `File` `source` names, its folder's read permission secured first.
  *
- * `csvDelimiter` is the field-delimiter choice the record stored for this
- * input; omit it to read by a comma, which is what a record storing none is read
- * by.
- *
- * @throws {ManagedInputError} an `"acquire"` rejection holding the underlying
- *   error, so the runner records the benign `"input"` failure and knows no
- *   connection was attempted.
+ * @throws {ManagedInputError} an `"acquire"` rejection where no file can be
+ *   opened, or the file is over the intake cap.
  */
-export async function acquireManagedInput(
+async function openManagedInput(
   source: ManagedInputSource,
-  permission: HandlePermissionQuery = browserHandlePermission,
-  csvDelimiter?: string,
-): Promise<AcquiredManagedInput> {
+  permission: HandlePermissionQuery,
+): Promise<File> {
   let file: File;
   try {
     if (source.kind === "folder") {
@@ -371,7 +359,54 @@ export async function acquireManagedInput(
       ),
     });
   }
+  return file;
+}
 
+/**
+ * The column names in the header of the input `source` names, read as a run
+ * reads them by `csvDelimiter`. The read stops at the header and keeps no
+ * value.
+ *
+ * @throws {Error} where the file cannot be opened or its header cannot be read.
+ */
+export async function readManagedInputColumns(
+  source: ManagedInputSource,
+  csvDelimiter?: string,
+  permission: HandlePermissionQuery = browserHandlePermission,
+): Promise<Array<string>> {
+  const { columns } = await loadCSVColumnSample(
+    await openManagedInput(source, permission),
+    () => undefined,
+    0,
+    undefined,
+    csvDelimiter,
+  );
+  return columns;
+}
+
+/**
+ * Read a run's input through its source and parse its column names, throwing a
+ * benign {@link ManagedInputError} `"acquire"` rejection on any failure BEFORE
+ * the column guard or any connection: no file under the conventioned name
+ * ({@link ManagedInputFileMissingError}), a gone or refused read permission, a
+ * file over the intake cap (`MAX_CSV_FILE_BYTES`), or an unreadable file. The
+ * `File` is read at THIS run start and never retained across runs. On the folder
+ * path, permission is secured first.
+ *
+ * `csvDelimiter` is the field-delimiter choice the record stored for this
+ * input; omit it to read by a comma, which is what a record storing none is read
+ * by.
+ *
+ * @throws {ManagedInputError} an `"acquire"` rejection holding the underlying
+ *   error, so the runner records the benign `"input"` failure and knows no
+ *   connection was attempted.
+ */
+export async function acquireManagedInput(
+  source: ManagedInputSource,
+  permission: HandlePermissionQuery = browserHandlePermission,
+  csvDelimiter?: string,
+): Promise<AcquiredManagedInput> {
+  const file = await openManagedInput(source, permission);
   let rows: CSVParseRows;
   let columns: Array<string>;
   try {

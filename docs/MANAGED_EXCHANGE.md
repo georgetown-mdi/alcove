@@ -672,9 +672,10 @@ in the same layout, so an exchange taken to the command line keeps the folder
   permission where the browser grants it (the installed app). The record stores
   a pointer to the folder, never a copy of its contents
   ([MANAGED_EXCHANGE_RECORD.md](spec/MANAGED_EXCHANGE_RECORD.md)).
-- **What the app reads.** Each run looks up `input.csv` and reads it. The app
-  never lists the folder or reads another file, and writes only the files it
-  names.
+- **What the app reads.** Each run looks up `input.csv` and reads it. The
+  exchange's page reads the column names in its header, to list new columns
+  under **Columns you send**. The app never lists the folder or reads another
+  file in it, and writes only the files it names.
 - **No folder yet.** An exchange with no folder (a fresh save, an import, or one
   whose folder was dropped) asks for one on its page, and no unattended run
   happens until one is chosen.
@@ -1657,6 +1658,15 @@ holds its shared secret. It does for a saved exchange what `alcove terms update`
   **Save columns** changes the stored exchange: the next run sends the chosen
   columns and states them in its terms. A run already in progress keeps the
   columns it started with.
+  - **A column new in your file.** A column your input file has gained since
+    setup is listed too, unticked and marked "New in your file". Tick it and
+    save to send it. Left unticked, it is not sent, and each run names it in a
+    notice.
+  - **Where the new columns come from.** The page reads the header of
+    `input.csv` in the exchange's folder. Where there is no folder, or its file
+    cannot be read, choose **Check your file for new columns** and pick the
+    file.
+  - **Sending only.** Matching on a new column takes a new exchange.
 - **Send a terms update.** **Make a terms update** makes the update `alcove
   update` prints for a configuration holding these terms: your linkage terms and
   the names of the columns you send, authenticated under the shared secret, with

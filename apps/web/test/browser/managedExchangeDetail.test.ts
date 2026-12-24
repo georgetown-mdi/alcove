@@ -1449,13 +1449,16 @@ describe("managed exchange detail document settings", () => {
   test("a changed separator re-reads the stored file before the save writes it", async () => {
     const input = semicolonInputStub();
     const saved: Array<ManagedExchangeLocalEdits> = [];
-    const metadata = inferMetadata(INPUT_COLUMNS, []);
+    // Declares no metadata, so the page does not also read the file for the
+    // columns "Columns you send" lists.
     const stored = record("inviter", {
       workingDirectoryHandle: input.handle,
       exchangeFile: composeManagedExchangeFile({
         connection: webrtcLocator,
-        linkageTerms: getDefaultLinkageTerms("County Health Dept", metadata),
-        metadata,
+        linkageTerms: getDefaultLinkageTerms(
+          "County Health Dept",
+          inferMetadata(INPUT_COLUMNS, []),
+        ),
       }),
     });
     renderDetail(stored, (edits) => {

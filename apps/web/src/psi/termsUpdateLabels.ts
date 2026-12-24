@@ -1,3 +1,6 @@
+/** The label of a saved exchange's choice of the columns this party sends. */
+export const SENT_COLUMNS_LABEL = "Columns you send";
+
 /** The label of the action making a terms update, in the web app's managed
  * exchange and on the console's review step. */
 export const MAKE_TERMS_UPDATE_LABEL = "Make a terms update";
