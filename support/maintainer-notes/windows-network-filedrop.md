@@ -1306,7 +1306,7 @@ Everything else runs on one machine with Docker and no special rights:
   ghcr.io/georgetown-mdi/alcove:latest doctor probe`, with `SMB_SERVER`, `SMB_SHARE`,
   `SMB_PATH`, `SMB_USER`, `SMB_PASS`, `SMB_DOMAIN`, `SMB_DIALECT`, `SMB_MARKER`
   and `SMB_TOKEN` set: the same environment the script exports, and the same
-  command it runs. `doctor mount /rz` over the volume is the other half. The
+  command it runs. `doctor mount /rendezvous` over the volume is the other half. The
   here-string extraction this entry used to describe is what the container half
   above was verified through, and there is no longer a here-string to extract.
 

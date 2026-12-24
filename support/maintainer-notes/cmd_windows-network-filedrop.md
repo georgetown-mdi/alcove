@@ -47,10 +47,11 @@ in is in
   environment. `volume-names.txt` holds names both are tested against.
 
 The checks themselves are the image's: the script runs `alcove doctor probe`
-and `alcove doctor mount /rz`, prints what they print, and branches on the exit
-code as the PowerShell script does. Its own copies of both, `cmd_alcove-probe.sh`
-and `cmd_alcove-volcheck.sh`, were removed; the record below of what was
-measured through them is kept as history.
+and `alcove doctor mount` at the folder's own mount point (`/rendezvous`, or
+`/rendezvous-out` for the second of two volumes), prints what they print, and
+branches on the exit code as the PowerShell script does. Its own copies of both,
+`cmd_alcove-probe.sh` and `cmd_alcove-volcheck.sh`, were removed; the record
+below of what was measured through them is kept as history.
 
 The shell script is a separate file rather than text embedded in the batch file.
 Embedding it would mean escaping every `%`, `>`, `&`, `|` and `^` in it, and
@@ -292,6 +293,17 @@ parsed, before the command has run. In a batch file with one command per line
 it is correct -- measured at 2 and 0 against a failing and a succeeding
 container. Nothing in the script joins commands with `&` except flag
 assignments, which set no exit code.
+
+**`for /f` reads a file in the window's code page.** Docker writes UTF-8, so
+under code page 437 a volume made for a folder with accented letters was
+reported as made for another share. `:look_up_volume` sets code page 65001 with
+`chcp` for the one read and puts the window's own back. The number comes from
+the text after the colon in `chcp`'s answer, whose words are translated. Where
+that is not a number the page is left alone, and a folder with accented letters
+is misread. Docker's other output is printed in the window's code page, so an
+accented name in it can still display wrongly.
+Each `chcp` call takes `<nul`: sharing the script's standard input is the likely
+cause of an answer redirected into the script being lost after this lookup.
 
 ## Two lookups that have no PowerShell equivalent here
 

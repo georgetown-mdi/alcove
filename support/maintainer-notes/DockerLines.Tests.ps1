@@ -132,7 +132,8 @@ Describe 'The commands Setup-AlcoveFileDrop.ps1 prints, in Windows PowerShell' {
                 '--env', 'JOB_IMAGE_REGISTRY=docker.io', '--env', "JOB_IMAGE_DIGEST=$(($image -split '@')[1])",
                 $image, 'serve') -join ' | ')
         ($exchange -join ' | ') | Should -BeExactly (@(
-                'run', '--rm', '--network', 'none',
+                'run', '--rm', '--network', 'none', '--read-only', '--tmpfs', '/tmp',
+                '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges',
                 '-v', "${work}:/work", '-v', 'C:\alcove\input:/input:ro', '-v', 'alcove-test:/rendezvous',
                 $image, 'exchange', '--log-file=exchange.log', '/input/input.csv', './') -join ' | ')
     }

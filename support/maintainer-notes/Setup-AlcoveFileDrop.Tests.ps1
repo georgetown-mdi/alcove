@@ -52,6 +52,7 @@ BeforeAll {
     # volume creation out of this session.
     $setupScript = (Resolve-Path (Join-Path $PSScriptRoot '..\windows-network-filedrop\Setup-AlcoveFileDrop.ps1')).Path
     . $setupScript -LoadFunctionsOnly
+    . (Join-Path $PSScriptRoot 'ConsoleCodePage.ps1')
 
     # The flow runs a copy stamped as the release stamps it: the repository
     # copy carries placeholders, and refuses to run past them.
@@ -586,6 +587,7 @@ Describe 'The docker commands the closing screen prints' {
 
         ($printed.Exchange -join "`n") | Should -BeExactly (@(
                 '  docker run --rm --network none `',
+                '    --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges `',
                 "    -v 'C:\a\work:/work' ``",
                 "    -v 'C:\a\input:/input:ro' ``",
                 "    -v 'alcove-test:/rendezvous' ``",
@@ -824,6 +826,15 @@ Describe 'Invoke-Docker' {
             '>&2 echo could not mount the share',
             'exit /b 1')
 
+        # Answers in UTF-8, as docker does: `type` sends the file's bytes on.
+        $script:AccentedAnswer = "local cifs //fs-04/exchange/d$([char]0xE9)p$([char]0xF4)t-$([char]0x141)"
+        $script:AccentedEngine = Join-Path $script:EngineStubRoot 'accented'
+        New-Item -ItemType Directory -Path $script:AccentedEngine -Force | Out-Null
+        [IO.File]::WriteAllText((Join-Path $script:AccentedEngine 'answer.txt'), "$script:AccentedAnswer`r`n")
+        Set-Content -LiteralPath (Join-Path $script:AccentedEngine 'docker.cmd') -Encoding Ascii -Value @(
+            '@echo off',
+            'type "%~dp0answer.txt"')
+
         $script:NoEngine = Join-Path $script:EngineStubRoot 'none'
         New-Item -ItemType Directory -Path $script:NoEngine -Force | Out-Null
 
@@ -884,6 +895,13 @@ Describe 'Invoke-Docker' {
         # What the operator is shown in place of the blank line without the
         # message being read off the record.
         $result.Output | Should -Not -Match 'RemoteException'
+    }
+
+    It 'reads accented letters as UTF-8, and leaves the window its code page' {
+        $ran = Invoke-InCodePage437 -Body { Invoke-DockerFrom -EngineRoot $script:AccentedEngine }
+
+        $ran.Result.Output | Should -BeExactly $script:AccentedAnswer
+        $ran.CodePages | Should -Be '437 437'
     }
 
     It 'would end the run on a redirected stderr line without the relaxed preference' {
@@ -1653,7 +1671,7 @@ Describe 'The setup flow, driven against a stub engine' {
             $script:ProbeRefusedServer = @(
                 '[2026-10-28T17:21:06.949Z] [ERROR] [doctor-probe] alcove doctor cannot run with the environment it was given: SMB_SERVER must not contain a path separator')
             $script:MountWriteDenied = @(
-                'OK: /rz is readable.',
+                'OK: /rendezvous is readable.',
                 'OK: the mount and the network checks agree on this folder.',
                 'FAIL: could not write and rename in this folder (EACCES).',
                 'MEANING: the mount reached a folder but Alcove cannot write in it. Either',
@@ -1668,7 +1686,7 @@ Describe 'The setup flow, driven against a stub engine' {
                 '',
                 'NOT READY YET - follow the ACTION lines above and run this again.')
             $script:MountUnreadable = @(
-                'FAIL: /rz could not be read (ENOENT).',
+                'FAIL: /rendezvous could not be read (ENOENT).',
                 'MEANING: the folder the exchange runs in is not there, or is not a directory',
                 '         this process can list. Nothing about the share itself has been',
                 '         established.',
@@ -1734,7 +1752,8 @@ Describe 'The setup flow, driven against a stub engine' {
                     one.
 
                     -HeldVolume is the name of a network-share volume the engine
-                    has already, made for -HeldLocation.
+                    has already, made for -HeldLocation, which it answers in
+                    UTF-8 as docker does.
 
                     -PassingSignIns, each "share username", are the only
                     sign-ins the probe passes; any other ends it with 78.
@@ -1759,6 +1778,8 @@ Describe 'The setup flow, driven against a stub engine' {
                 New-Item -ItemType Directory -Path $root -Force | Out-Null
                 $probeFile = Join-Path $root 'probe.txt'
                 $mountFile = Join-Path $root 'mount.txt'
+                $heldFile = Join-Path $root 'held.txt'
+                [IO.File]::WriteAllText($heldFile, "local cifs $HeldLocation`r`n")
                 $probedFile = Join-Path $root 'probed'
                 $versionedFile = Join-Path $root 'versioned'
                 $stopArm = @()
@@ -1821,7 +1842,7 @@ Describe 'The setup flow, driven against a stub engine' {
                     "echo $HeldVolume",
                     'exit /b 0',
                     ':volumeheld',
-                    "echo local cifs $HeldLocation",
+                    "type `"$heldFile`"",
                     'exit /b 0',
                     ':doctorprobe') + $signInArm + $retryArm + @(
                     "type `"$probeFile`" 1>&2",
@@ -1872,7 +1893,7 @@ Describe 'The setup flow, driven against a stub engine' {
                 '')
             $script:MountLead = @(
                 "Mounting '$script:OwnVolume' and running the checks over it...",
-                "  > docker run --rm --env SMB_MARKER --env SMB_TOKEN -v $($script:OwnVolume):/rz $testImage doctor mount /rz",
+                "  > docker run --rm --env SMB_MARKER --env SMB_TOKEN -v $($script:OwnVolume):/rendezvous $testImage doctor mount /rendezvous",
                 '')
             # What follows a failed check of the volume: it is removed, and the
             # file the first checks left may still be on the share.
@@ -1905,7 +1926,7 @@ Describe 'The setup flow, driven against a stub engine' {
             $run.Calls | Should -Not -Match '--json' -Because $run.Calls
             # The checks, the exchange and the console all name the one image.
             $run.Calls | Should -Match ([regex]::Escape("$testImage doctor probe")) -Because $run.Calls
-            $run.Calls | Should -Match ([regex]::Escape("$testImage doctor mount /rz")) -Because $run.Calls
+            $run.Calls | Should -Match ([regex]::Escape("$($script:OwnVolume):/rendezvous $testImage doctor mount /rendezvous")) -Because $run.Calls
             $lines = @((Get-RunLines -Run $run) -split "`n")
             $lines | Should -Contain "2. Start the Alcove $testAlcoveVersion console:" -Because $shape
             $lines | Should -Contain "    $testImage ``" -Because $shape
@@ -1963,6 +1984,28 @@ Describe 'The setup flow, driven against a stub engine' {
             $run.Exit | Should -Be 0 -Because $shape
             $run.Calls | Should -Not -Match 'volume (rm|create)' -Because $run.Calls
             @((Get-RunLines -Run $run) -split "`n") | Should -Contain "    -v 'alcove-sync:/rendezvous' ``" -Because $shape
+        }
+
+        It 'keeps the volume on a second run over a folder with accented letters: <Case>' -ForEach @(
+            @{ Case = 'in the code page'; Name = 'held-accented'; Folder = "d$([char]0xE9)p$([char]0xF4)t" },
+            @{ Case = 'not in the code page'; Name = 'held-accented-other'; Folder = "$([char]0x141)$([char]0xF3)d$([char]0x17A)" }
+        ) {
+            $location = "//fs-04.agency.gov/exchange/$Folder"
+            $held = Get-ShareVolumeName -Location $location
+            $engine = New-ReplayEngine -Name $Name -HeldVolume $held -HeldLocation $location
+            $ran = Invoke-InCodePage437 -Body {
+                Invoke-SetupWithEngine -EngineRoot $engine -SetupScript $script:AnsweredSetupScript -InputLines @('y', 'n') `
+                    -ScriptArguments @('-Server', 'fs-04.agency.gov', '-Share', 'exchange', '-SubPath', $Folder)
+            }
+            $run = $ran.Result
+            $shape = Get-RunShape -Run $run
+
+            $run.TimedOut | Should -BeFalse -Because $shape
+            $run.Exit | Should -Be 0 -Because $shape
+            $run.Output | Should -Match ([regex]::Escape("Using the volume '$held' as it is.")) -Because $shape
+            $run.Output | Should -Not -Match 'was made for the share' -Because $shape
+            $run.Calls | Should -Not -Match 'volume (rm|create)' -Because $run.Calls
+            $ran.CodePages | Should -Be '437 437'
         }
 
         It 'leaves alcove-sync alone when it was made for another share' {
@@ -2080,8 +2123,8 @@ Describe 'The setup flow, driven against a stub engine' {
             @([regex]::Matches($run.Calls, 'doctor probe')).Count | Should -Be 2 -Because $run.Calls
             @([regex]::Matches($run.Calls, 'volume create')).Count | Should -Be 1 -Because $run.Calls
             $run.Calls | Should -Match 'device=//fs-04\.invalid/exchange ' -Because $run.Calls
-            $run.Calls | Should -Match 'doctor mount /rz/dropbox' -Because $run.Calls
-            $run.Calls | Should -Match 'doctor mount /rz/to-partner' -Because $run.Calls
+            $run.Calls | Should -Match ':/rendezvous \S+ doctor mount /rendezvous/dropbox' -Because $run.Calls
+            $run.Calls | Should -Match ':/rendezvous \S+ doctor mount /rendezvous/to-partner' -Because $run.Calls
             @([regex]::Matches($run.Output, 'The checks write small test files')).Count | Should -Be 1 -Because $shape
         }
 
@@ -2094,6 +2137,8 @@ Describe 'The setup flow, driven against a stub engine' {
             $run.Exit | Should -Be 0 -Because $shape
             @([regex]::Matches($run.Output, 'Part 2: credentials for the file server')).Count | Should -Be 2 -Because $shape
             $lines = @((Get-RunLines -Run $run) -split "`n")
+            $run.Calls | Should -Match '-v study:/rendezvous \S+ doctor mount /rendezvous\s' -Because $run.Calls
+            $run.Calls | Should -Match '-v study-outbound:/rendezvous-out \S+ doctor mount /rendezvous-out\s' -Because $run.Calls
             $lines | Should -Contain "    -v 'study:/rendezvous' ``" -Because $shape
             $lines | Should -Contain "    -v 'study-outbound:/rendezvous-out' ``" -Because $shape
             $lines | Should -Contain '            docker volume rm study study-outbound' -Because $shape

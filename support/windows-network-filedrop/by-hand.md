@@ -512,6 +512,7 @@ task can run it, and it has no network: it reaches only the folders it names.
 
 ```powershell
 docker run --rm --network none `
+  --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges `
   -v 'C:\alcove\partner-b\work:/work' `
   -v 'C:\alcove\partner-b\input:/input:ro' `
   -v 'alcove-sync:/rendezvous' `
@@ -522,7 +523,7 @@ docker run --rm --network none `
 **Command Prompt:**
 
 ```text
-docker run --rm --network none -v "C:\alcove\partner-b\work:/work" -v "C:\alcove\partner-b\input:/input:ro" -v "alcove-sync:/rendezvous" ghcr.io/georgetown-mdi/alcove:latest exchange --log-file=exchange.log /input/input.csv ./
+docker run --rm --network none --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges -v "C:\alcove\partner-b\work:/work" -v "C:\alcove\partner-b\input:/input:ro" -v "alcove-sync:/rendezvous" ghcr.io/georgetown-mdi/alcove:latest exchange --log-file=exchange.log /input/input.csv ./
 ```
 
 Before the first run:

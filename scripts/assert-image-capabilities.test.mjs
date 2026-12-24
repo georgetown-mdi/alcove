@@ -101,7 +101,10 @@ describe("recipe coverage of the derived set", () => {
   });
 
   it("reports a recipe the scripts no longer ask for", () => {
-    const shrunk = { ...derived, cli: derived.cli.slice(1) };
+    const shrunk = {
+      ...derived,
+      cli: derived.cli.filter(({ argv }) => recipeKey(argv) !== "doctor mount"),
+    };
     expect(coverageGaps(shrunk)).toEqual([
       expect.stringContaining("no support script asks the image for it"),
     ]);
@@ -193,7 +196,7 @@ case "$*" in
     printf 'stub-peer-id\\n' ;;
   *"doctor probe --json")
     printf '%s\\n' "$STUB_PROBE_VERDICT"; exit "$STUB_PROBE_STATUS" ;;
-  *"doctor mount /rz --json")
+  *"doctor mount /rz --json"|*"doctor mount /rendezvous --json")
     printf '%s\\n' "$STUB_MOUNT_VERDICT"; exit "$STUB_MOUNT_STATUS" ;;
   *"exchange --config-file"*)
     printf 'config file /rz/alcove-gate-missing.yaml does not exist\\n' >&2; exit 64 ;;
@@ -303,11 +306,13 @@ describe("the gate driven against a stub engine", () => {
 
   it("mounts a directory the image's own account can write at the checks' path", () => {
     const { invocations } = drive();
-    const mounted = invocations.filter((line) =>
-      line.includes("doctor mount /rz --json"),
-    );
-    expect(mounted.length).toBe(1);
-    for (const line of mounted) expect(line).toMatch(/--volume \S+:\/rz /);
+    for (const path of ["/rz", "/rendezvous"]) {
+      const mounted = invocations.filter((line) =>
+        line.includes(`doctor mount ${path} --json`),
+      );
+      expect(mounted.length).toBe(1);
+      expect(mounted[0]).toMatch(new RegExp(`--volume \\S+:${path} `));
+    }
   });
 
   it("puts the probe and its stub peer on one network, and takes it down", () => {

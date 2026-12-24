@@ -202,14 +202,25 @@ function Invoke-Docker {
     Show-SetupCommand -Words (@($Engine) + $DockerArgs)
     $previous = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'
+    $windowEncoding = $null
     try {
+        # The engine answers in UTF-8, and PowerShell reads a program's output
+        # in the window's code page. That cannot be set without a console or in
+        # a constrained language session, which read it as they would anyway.
+        try {
+            $windowEncoding = [Console]::OutputEncoding
+            [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
+        } catch { $windowEncoding = $null }
         $lines = & $Engine @DockerArgs 2>&1 | ForEach-Object {
             if ($_ -is [System.Management.Automation.ErrorRecord]) { [string] $_.Exception.Message }
             else { "$_" }
         }
         return @{ Ran = $true; Output = ($lines -join [Environment]::NewLine); ExitCode = $LASTEXITCODE }
     }
-    finally { $ErrorActionPreference = $previous }
+    finally {
+        $ErrorActionPreference = $previous
+        if ($windowEncoding) { [Console]::OutputEncoding = $windowEncoding }
+    }
 }
 
 function Get-EngineVersionQuery {
@@ -1111,7 +1122,7 @@ function Get-ExchangeCommandLines {
         [string] $Engine = 'docker'
     )
 
-    $parts = @("$Engine run --rm --network none")
+    $parts = @("$Engine run --rm --network none", '--read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges')
     $parts += @(Get-MountParts -Mounts $Mounts -WorkFolder $WorkFolder -InputFolder $InputFolder)
     $parts += $Image
     $parts += "exchange '--log-file=exchange.log' /input/input.csv ./"
@@ -1463,11 +1474,12 @@ try {
     # that the volume and those checks reached the same folder.
     foreach ($folder in $networkFolders) {
         $volume = $folder.Mount.Source
+        $suffix = $folder.Mount.Target.Substring('/rendezvous'.Length)
         Write-Host "Mounting '$volume' and running the checks over it..."
         $test = Invoke-Docker -Engine $containerEngine -DockerArgs @(
             'run', '--rm', '--env', 'SMB_MARKER', '--env', 'SMB_TOKEN',
-            '-v', "${volume}:/rz",
-            $SetupImage, 'doctor', 'mount', "/rz$($folder.Within)")
+            '-v', "${volume}:/rendezvous$suffix",
+            $SetupImage, 'doctor', 'mount', "/rendezvous$suffix$($folder.Within)")
         $testOut = Hide-Secret -Text $test.Output -Secret $folder.Mount.Credential.Password
         Write-Host ''
         Write-Host $testOut
