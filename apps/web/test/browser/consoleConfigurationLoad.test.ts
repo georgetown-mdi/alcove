@@ -63,8 +63,8 @@ import {
   SAVE_AND_MAKE_TERMS_UPDATE_LABEL,
 } from "@psi/termsUpdateLabels";
 
-import { disclosureToggle, openDisclosure } from "./collapsePanels";
 import { createAppMount, flushPendingUpdates } from "./renderApp";
+import { disclosureToggle, openDisclosure } from "./collapsePanels";
 
 // The load offer as the operator meets it on the file step: the three states the
 // console's own route puts it in, and the notices beside an opened
