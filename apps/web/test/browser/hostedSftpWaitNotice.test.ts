@@ -158,7 +158,7 @@ describe("a hosted SFTP page while its run waits for the partner", () => {
       .element(page.getByRole("heading", { name: "Confirm your columns" }))
       .toBeInTheDocument();
     await typeAccount();
-    await page.getByRole("button", { name: "Start the exchange" }).click();
+    await page.getByRole("button", { name: "Start exchange" }).click();
   }
 
   test("shows the too-old notice on the accept page until the run fails", async () => {
@@ -196,7 +196,7 @@ describe("a hosted SFTP page while its run waits for the partner", () => {
     );
     await userEvent.fill(page.getByLabelText("Directory"), "/exchange");
     await typeAccount();
-    await page.getByRole("button", { name: "Create the invitation" }).click();
+    await page.getByRole("button", { name: "Create invitation" }).click();
 
     await expectNoticeUntilTheRunFails();
   });
