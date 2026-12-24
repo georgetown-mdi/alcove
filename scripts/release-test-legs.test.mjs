@@ -275,7 +275,9 @@ function runGate(release, cliResults, webResults) {
     CLI_RESULTS: "${{ needs.cli.outputs.results }}",
     WEB_RESULTS: "${{ needs.web.outputs.results }}",
   });
-  return spawnSync("bash", ["-c", step.run], {
+  // --norc: bash also reads ~/.bashrc when its input is a socket, as it is
+  // on macOS.
+  return spawnSync("bash", ["--norc", "-c", step.run], {
     env: {
       PATH: process.env.PATH,
       CLI_RESULTS: cliResults,
@@ -296,15 +298,19 @@ function scopeAnswer(github) {
   const scratch = mkdtempSync(join(tmpdir(), "release-scope-"));
   const output = join(scratch, "output");
   writeFileSync(output, "");
-  const { status } = spawnSync("bash", ["-c", action.runs.steps[0].run], {
-    env: {
-      PATH: process.env.PATH,
-      GITHUB_OUTPUT: output,
-      EVENT_NAME: github.event_name,
-      SCOPE_PATHS: "matches/nothing/**",
+  const { status } = spawnSync(
+    "bash",
+    ["--norc", "-c", action.runs.steps[0].run],
+    {
+      env: {
+        PATH: process.env.PATH,
+        GITHUB_OUTPUT: output,
+        EVENT_NAME: github.event_name,
+        SCOPE_PATHS: "matches/nothing/**",
+      },
+      encoding: "utf8",
     },
-    encoding: "utf8",
-  });
+  );
   const answer = readFileSync(output, "utf8").trim();
   rmSync(scratch, { recursive: true, force: true });
   return { status, answer };
