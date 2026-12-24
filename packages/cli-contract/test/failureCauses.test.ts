@@ -409,6 +409,13 @@ describe("the stream field", () => {
       { kind: "inactivity-limit-reached", wait: "message", waitedMs: 30_000 },
       {
         kind: "inactivity-limit-reached",
+        wait: "file-operation",
+        waitedMs: 3_600_000,
+        limit: "setting",
+        replacesMatchingWait: true,
+      },
+      {
+        kind: "inactivity-limit-reached",
         wait: "delivery",
         waitedMs: 28_800_000,
         limit: "record-counts",

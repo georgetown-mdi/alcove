@@ -53,7 +53,6 @@ import {
   failureCauseSentence,
   markFailureCause,
   type FailureCauseOfKind,
-  type InactivityLimit,
 } from "@alcove/failure-causes/failureCause";
 import type { PresentedHostKey } from "../utils/sshHostKey.ts";
 import { AbortMarkerSubsystem } from "../internal/connection/abortMarker.ts";
@@ -91,6 +90,11 @@ export function normalizeFiledropPath(rawPath: string): string {
   return /^[A-Za-z]:$/.test(stripped) ? stripped + "/" : stripped || "/";
 }
 
+type InactivityLimitFacts = Pick<
+  FailureCauseOfKind<"inactivity-limit-reached">,
+  "limit" | "replacesMatchingWait"
+>;
+
 // The terminal error for a transport await that outran the peer-inactivity
 // budget: a UsageError, so the poll loop stops and the CLI exits 64. A path
 // can be partner-chosen, so each gets its own cause link and cannot forge the
@@ -101,13 +105,13 @@ const transportBudgetExceededError = (
   operation: string,
   budgetMs: number,
   targets: readonly string[] = [],
-  limit?: InactivityLimit,
+  limitFacts: InactivityLimitFacts = {},
 ): TransportOperationStalledError => {
   const cause: FailureCauseOfKind<"inactivity-limit-reached"> = {
     kind: "inactivity-limit-reached",
     wait: "file-operation",
     waitedMs: budgetMs,
-    ...(limit !== undefined ? { limit } : {}),
+    ...limitFacts,
   };
   return markFailureCause(
     new TransportOperationStalledError(failureCauseSentence(cause), {
@@ -713,11 +717,27 @@ export class FileSyncConnection extends EventEmitter<Events, never> {
     const budgetMs = this.inactivityBudgetMs();
     const stepMs = this.partnerStepWaitMs;
     const throughStep = stepMs !== undefined;
+    const unset = this.config?.options?.inactivityTimeoutMs === undefined;
     if (!throughStep || stepMs <= budgetMs)
-      return { ms: budgetMs, limit: "setting", throughStep };
-    return this.config?.options?.inactivityTimeoutMs === undefined
-      ? { ms: stepMs, limit: "record-counts", throughStep }
-      : { ms: budgetMs, limit: "setting-under-record-counts", throughStep };
+      return { ms: budgetMs, limit: "setting", atDefault: unset, throughStep };
+    return {
+      ...(unset
+        ? { ms: stepMs, limit: "record-counts" }
+        : { ms: budgetMs, limit: "setting-under-record-counts" }),
+      atDefault: false,
+      throughStep,
+    };
+  }
+
+  // What a file operation's timeout states of the limit that ended it.
+  private inactivityLimitFacts(): InactivityLimitFacts {
+    if (this.options.inactivityTimeoutSettable !== true) return {};
+    return {
+      limit: "setting",
+      ...(this.config?.options?.inactivityTimeoutMs === undefined
+        ? { replacesMatchingWait: true }
+        : {}),
+    };
   }
 
   // Races every data-plane await against a fresh peer-inactivity budget: the
@@ -739,7 +759,7 @@ export class FileSyncConnection extends EventEmitter<Events, never> {
           operation,
           ms,
           targets,
-          this.options.inactivityTimeoutSettable ? "setting" : undefined,
+          this.inactivityLimitFacts(),
         ),
       );
     };

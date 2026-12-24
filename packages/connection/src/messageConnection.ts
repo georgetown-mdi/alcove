@@ -636,6 +636,9 @@ export class QueuedMessageConnection
       wait: "message",
       waitedMs: ms,
       ...(limit !== undefined ? { limit } : {}),
+      ...(limit === "setting" && this.inactivityTimeoutIsDefault
+        ? { replacesMatchingWait: true }
+        : {}),
       ...(hello !== undefined ? { unconfirmedHello: true } : {}),
     };
     return markFailureCause(

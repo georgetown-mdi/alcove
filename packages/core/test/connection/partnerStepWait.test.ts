@@ -207,7 +207,13 @@ describe("a connection told its partner may be in a PSI step", () => {
       conn.setPartnerStepWait(stepMs);
       const received = conn.receive().catch((e: unknown) => e);
       await vi.advanceTimersByTimeAsync(setMs ?? HOUR_MS);
-      expect(failureCauseOf(await received)).toMatchObject({ limit });
+      expect(failureCauseOf(await received)).toEqual({
+        kind: "inactivity-limit-reached",
+        wait: "message",
+        waitedMs: setMs ?? HOUR_MS,
+        limit,
+        ...(setMs === undefined ? { replacesMatchingWait: true } : {}),
+      });
     },
   );
 

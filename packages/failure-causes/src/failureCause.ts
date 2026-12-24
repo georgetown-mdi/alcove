@@ -618,7 +618,10 @@ export type FailureCause =
   | {
       /**
        * A wait on a partner that had arrived, or on the server between the
-       * parties, ran out. `limit` is absent where no setting set the wait, and
+       * parties, ran out. `limit` is absent where no setting set the wait.
+       * `replacesMatchingWait` is present on an sftp or filedrop run that sets
+       * no inactivity limit, where the default ended the wait and a value set
+       * would also replace the longer wait matching takes.
        * `unconfirmedHello` is present where the partner's hello file was in the
        * folder at start and nothing since showed a live partner.
        */
@@ -626,6 +629,7 @@ export type FailureCause =
       readonly wait: InactivityWait;
       readonly waitedMs: number;
       readonly limit?: InactivityLimit;
+      readonly replacesMatchingWait?: true;
       readonly unconfirmedHello?: true;
     }
   | {
@@ -1186,16 +1190,24 @@ const FROM_UNTRUSTED: {
           ...(unconfirmedHello === true ? { unconfirmedHello } : {}),
         }
       : undefined,
-  "inactivity-limit-reached": ({ wait, waitedMs, limit, unconfirmedHello }) =>
+  "inactivity-limit-reached": ({
+    wait,
+    waitedMs,
+    limit,
+    replacesMatchingWait,
+    unconfirmedHello,
+  }) =>
     oneOf(INACTIVITY_WAITS, wait) &&
     isWholeNumber(waitedMs) &&
     (limit === undefined || oneOf(INACTIVITY_LIMITS, limit)) &&
+    isAbsentOrTrue(replacesMatchingWait) &&
     isAbsentOrTrue(unconfirmedHello)
       ? {
           kind: "inactivity-limit-reached",
           wait,
           waitedMs,
           ...(limit !== undefined ? { limit } : {}),
+          ...(replacesMatchingWait === true ? { replacesMatchingWait } : {}),
           ...(unconfirmedHello === true ? { unconfirmedHello } : {}),
         }
       : undefined,

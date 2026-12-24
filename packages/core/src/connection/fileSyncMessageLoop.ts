@@ -356,13 +356,15 @@ export type InboundFrameMemoryCheck = (
 export interface PartnerWait {
   readonly ms: number;
   readonly limit: InactivityLimit;
+  /** Whether the limit is `setting` and the operator set none. */
+  readonly atDefault: boolean;
   /** Whether the partner may be running a PSI step. */
   readonly throughStep: boolean;
 }
 
 function partnerWaitExpiredError(
   what: string,
-  { ms, limit, throughStep }: PartnerWait,
+  { ms, limit, atDefault, throughStep }: PartnerWait,
   settable: boolean,
 ): Error {
   if (!settable && throughStep) return partnerStoppedRespondingError(ms);
@@ -371,6 +373,7 @@ function partnerWaitExpiredError(
     wait: "delivery",
     waitedMs: ms,
     ...(settable ? { limit } : {}),
+    ...(settable && atDefault ? { replacesMatchingWait: true } : {}),
   };
   return markFailureCause(
     new UsageError(failureCauseSentence(cause), {

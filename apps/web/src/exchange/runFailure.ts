@@ -1097,13 +1097,15 @@ function relayedTerminalContent(
         ? { sharedName: true }
         : {}),
       // What only the CLI's report states: why the count failed, the
-      // transport's own error, the files the entry check or a wait found, why
-      // the configuration could not be written, or what a rename met.
+      // transport's own error, the files the entry check found, why the
+      // configuration could not be written, what a rename met, or what a wait
+      // was for or found.
       ...((cause.kind === "set-over-limit" && cause.limit === "uncounted") ||
       cause.kind === "message-write-unconfirmed" ||
       cause.kind === "shared-name-at-entry" ||
       cause.kind === "payload-columns-not-recorded" ||
       cause.kind === "rename-refused" ||
+      (cause.kind === "inactivity-limit-reached" && cause.wait !== "message") ||
       ((cause.kind === "inactivity-limit-reached" ||
         cause.kind === "key-exchange-timed-out") &&
         cause.unconfirmedHello === true)

@@ -37,6 +37,9 @@ export const RETAIN_FILES_LABEL = "Keep every exchange file";
 /** The label of the card's control that sets `lockless_rendezvous`. */
 export const LOCKLESS_RENDEZVOUS_LABEL = "Lockless rendezvous";
 
+/** The label of the card's control that sets `write_without_renaming`. */
+export const WRITE_WITHOUT_RENAMING_LABEL = "Write files without renaming them";
+
 /**
  * A file-sync toggle as the card holds it. `auto` leaves the field unset, so
  * retain mode's implication (or the schema's own default) decides it; `on` and `off`

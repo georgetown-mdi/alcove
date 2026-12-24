@@ -1,7 +1,3 @@
-import { readFileSync } from "node:fs";
-
-import path from "node:path";
-
 import { describe, expect, test } from "vitest";
 
 import {
@@ -50,10 +46,7 @@ import {
   RelayedTerminalError,
   relayedTerminalErrorOf,
 } from "@psi/jobClient/serverJobExchangeDriver";
-import {
-  WRITE_WITHOUT_RENAMING_LABEL,
-  consoleFailureForCause,
-} from "@console/consoleFailureCause";
+import { consoleFailureForCause } from "@console/consoleFailureCause";
 import { failureFor } from "@exchange/runFailure";
 import { validateAndSanitizeEvent } from "@jobs/cliDriver";
 
@@ -553,19 +546,53 @@ describe("a console run that failed on a catalog cause", () => {
     ).toContain(`clear ${control}, or set it to a longer wait`);
   });
 
+  test("a limit left at its default is told that a value set also replaces the matching wait", () => {
+    for (const wait of ["message", "delivery", "file-operation"] as const) {
+      const cause = {
+        kind: "inactivity-limit-reached",
+        wait,
+        waitedMs: 3_600_000,
+        limit: "setting",
+      } as const;
+      const clause =
+        "to a longer wait, then try again; the value also replaces the " +
+        "longer wait during matching, so allow for that too.";
+      expect(
+        consoleFailureForCause({ ...cause, replacesMatchingWait: true })
+          ?.message,
+      ).toContain(clause);
+      expect(consoleFailureForCause(cause)?.message).not.toContain("replaces");
+    }
+  });
+
+  test("a key exchange the inactivity limit ended blames no large dataset", () => {
+    expect(
+      consoleFailureForCause({
+        kind: "key-exchange-timed-out",
+        atInactivityLimit: true,
+      })?.message,
+    ).toBe(
+      "Your partner did not answer in time during the key exchange. Ask your " +
+        "partner whether their run stopped. If your partner or the server is " +
+        'only slow, set "How long your partner may go quiet" under Connection ' +
+        "tuning to a longer wait, then try again.",
+    );
+  });
+
+  test("a file operation that got no answer is titled by it", () => {
+    expect(
+      consoleFailureForCause({
+        kind: "inactivity-limit-reached",
+        wait: "file-operation",
+        waitedMs: 60_000,
+      })?.title,
+    ).toBe("A file operation got no answer");
+  });
+
   test("a refused rename names the exchange-files control by its label", () => {
     expect(consoleFailureForCause({ kind: "rename-refused" })?.message).toMatch(
-      /turn on "Write files without renaming them" under How files are handled, then try again\.$/,
+      /turn on "Write files without renaming them" under "How files are handled", then try again\.$/,
     );
-    expect(
-      readFileSync(
-        path.resolve(
-          import.meta.dirname,
-          "../../../web/src/console/ExchangeFilesCard.tsx",
-        ),
-        "utf8",
-      ),
-    ).toContain(`label="${WRITE_WITHOUT_RENAMING_LABEL}"`);
   });
 
   test("a memory shortfall names the console's heap limit or host", () => {
@@ -807,6 +834,30 @@ describe("a console run that failed on a catalog cause", () => {
       "If the server does not allow renames, run again with " +
         "--write-without-renaming (or set write_without_renaming: true in " +
         "the connection options).",
+    ],
+    [
+      "a stalled file operation",
+      {
+        kind: "inactivity-limit-reached",
+        wait: "file-operation",
+        waitedMs: 3_600_000,
+        limit: "setting",
+      },
+      "stalled operation: list",
+      "If the partner or server is only slow, run again with a longer " +
+        "--inactivity-timeout.",
+    ],
+    [
+      "a message the partner did not take",
+      {
+        kind: "inactivity-limit-reached",
+        wait: "delivery",
+        waitedMs: 3_600_000,
+        limit: "setting",
+      },
+      "timed out waiting for message from site-a to be consumed",
+      "If the partner or server is only slow, run again with a longer " +
+        "--inactivity-timeout.",
     ],
     [
       "an unconfirmed hello",

@@ -64,6 +64,7 @@ import {
   LOCKLESS_RENDEZVOUS_LABEL,
   PEER_ID_LABEL,
   RETAIN_FILES_LABEL,
+  WRITE_WITHOUT_RENAMING_LABEL,
 } from "./exchangeFilesModel";
 import { RUN_SIGNED, consoleStartOverStep } from "./partnerCertificateRefusal";
 import { moveOutOfWorkingFolderStep } from "./consoleInvitationModel";
@@ -72,6 +73,7 @@ import type {
   FailureCause,
   FailureCauseKind,
   FailureCauseOfKind,
+  InactivityWait,
 } from "@alcove/failure-causes/failureCause";
 
 import type { ExchangeSeat } from "@exchange/exchangeRun";
@@ -113,13 +115,10 @@ const BOTH_SWEPT_LINE =
 
 const HANDSHAKE_TIMEOUT_TITLE = "Your partner did not answer";
 
-/** The label of the exchange-files control that writes without a rename. */
-export const WRITE_WITHOUT_RENAMING_LABEL = "Write files without renaming them";
-
 const INACTIVITY_LIMIT_TITLES = {
   message: "Your partner went silent",
   delivery: "Your partner stopped taking messages",
-  "file-operation": "The exchange files stopped answering",
+  "file-operation": "A file operation got no answer",
 } as const;
 
 // A wait no setting bounds, with no `limit`, is not lengthened by one, so its
@@ -127,11 +126,14 @@ const INACTIVITY_LIMIT_TITLES = {
 const inactivityRemedy = ({
   wait,
   limit,
+  replacesMatchingWait,
   unconfirmedHello,
-}: Pick<
+}: Omit<
   FailureCauseOfKind<"inactivity-limit-reached">,
-  "wait" | "limit" | "unconfirmedHello"
->): string => {
+  "kind" | "wait" | "waitedMs"
+> & {
+  readonly wait: InactivityWait | "key-exchange";
+}): string => {
   if (unconfirmedHello === true)
     return (
       "Try again, and remove the hello file found at start from the shared " +
@@ -144,10 +146,27 @@ const inactivityRemedy = ({
     limit === "setting-under-record-counts"
       ? `clear ${setting}, or set it to a longer wait`
       : `set ${setting} to a longer wait`;
-  return wait === "message"
-    ? "Ask your partner to check their run for an error. If they are still " +
-        `working on a large dataset, ${lengthen}, then try again.`
-    : `If your partner or the server is only slow, ${lengthen}, then try again.`;
+  const lengthenAndRetry =
+    `${lengthen}, then try again` +
+    (replacesMatchingWait === true
+      ? "; the value also replaces the longer wait during matching, so allow " +
+        "for that too."
+      : ".");
+  switch (wait) {
+    case "message":
+      return (
+        "Ask your partner to check their run for an error. If they are still " +
+        `working on a large dataset, ${lengthenAndRetry}`
+      );
+    case "key-exchange":
+      return (
+        "Ask your partner whether their run stopped. If your partner or the " +
+        `server is only slow, ${lengthenAndRetry}`
+      );
+    case "delivery":
+    case "file-operation":
+      return `If your partner or the server is only slow, ${lengthenAndRetry}`;
+  }
 };
 
 /** The step the generic filedrop failure message ends with. */
@@ -377,7 +396,7 @@ const CONSOLE_FAILURE_REMEDIES: {
   "key-exchange-timed-out": ({ atInactivityLimit, unconfirmedHello }) => ({
     title: HANDSHAKE_TIMEOUT_TITLE,
     remedy: inactivityRemedy({
-      wait: "message",
+      wait: "key-exchange",
       ...(atInactivityLimit === true ? { limit: "setting" } : {}),
       ...(unconfirmedHello === true ? { unconfirmedHello } : {}),
     }),
@@ -390,7 +409,7 @@ const CONSOLE_FAILURE_REMEDIES: {
     title: RENAME_REFUSED_TITLE,
     remedy:
       "If the server does not allow renames, turn on " +
-      `"${WRITE_WITHOUT_RENAMING_LABEL}" under ${EXCHANGE_FILES_HEADING}, ` +
+      `"${WRITE_WITHOUT_RENAMING_LABEL}" under "${EXCHANGE_FILES_HEADING}", ` +
       "then try again.",
   }),
   "unread-messages-over-limit": () => ({

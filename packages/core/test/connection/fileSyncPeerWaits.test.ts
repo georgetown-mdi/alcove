@@ -24,6 +24,7 @@ import {
   sendAbort,
 } from "@alcove/connection/partnerAbortFrame";
 import { MAX_TIMEOUT_SECONDS } from "@alcove/connection-settings/connection";
+import { DEFAULT_PEER_INACTIVITY_TIMEOUT_MS } from "@alcove/connection-settings/waitDefaults";
 import { messageLoopInternals } from "../utils/fileSyncConnectionFixture.ts";
 import { makeMockClient } from "../utils/support.ts";
 
@@ -157,7 +158,7 @@ describe.each(CHANNELS)("on $channel", ({ config }) => {
 describe("each timeout failure where the operator can set the limit", () => {
   async function openSettable(
     client: FileTransportClient,
-    options: PeerWaitOptions & {
+    options: Partial<PeerWaitOptions> & {
       locklessRendezvous?: boolean;
       retainFiles?: boolean;
       timestampInFilename?: boolean;
@@ -182,7 +183,12 @@ describe("each timeout failure where the operator can set the limit", () => {
       "Your partner did not take this side's last message within 1 minute.",
     );
     expect((err.cause as Error).message).toEqual(waitedFor);
-    expect(failureCauseOf(err)).toMatchObject({ limit: "setting" });
+    expect(failureCauseOf(err)).toEqual({
+      kind: "inactivity-limit-reached",
+      wait: "delivery",
+      waitedMs: BOUND_MS,
+      limit: "setting",
+    });
   }
 
   async function arrivalFailure(locklessRendezvous: boolean): Promise<unknown> {
@@ -232,7 +238,47 @@ describe("each timeout failure where the operator can set the limit", () => {
       "A file operation got no answer within 1 minute, so the exchange " +
         "stopped waiting for it.",
     );
-    expect(failureCauseOf(failure())).toMatchObject({ limit: "setting" });
+    expect(failureCauseOf(failure())).toEqual({
+      kind: "inactivity-limit-reached",
+      wait: "file-operation",
+      waitedMs: BOUND_MS,
+      limit: "setting",
+    });
+  });
+
+  test("a limit left at its default states that a value set replaces the matching wait", async () => {
+    vi.useFakeTimers();
+    const { client, files } = makeMockClient();
+    const conn = await openSettable(client, { peerTimeoutMs: CEILING_MS });
+    conn.peerId = "stub-peer";
+    const sentName = `${conn.id}-99.json`;
+    files.set(`${DIRECTORY}/${sentName}`, Buffer.from("{}"));
+    messageLoopInternals(conn).lastSentFile = sentName;
+    const delivery = track(conn.send({ next: true }));
+    await vi.advanceTimersByTimeAsync(
+      DEFAULT_PEER_INACTIVITY_TIMEOUT_MS + 2_000,
+    );
+    expect(failureCauseOf(delivery())).toEqual({
+      kind: "inactivity-limit-reached",
+      wait: "delivery",
+      waitedMs: DEFAULT_PEER_INACTIVITY_TIMEOUT_MS,
+      limit: "setting",
+      replacesMatchingWait: true,
+    });
+
+    files.delete(`${DIRECTORY}/${sentName}`);
+    client.put = () => new Promise<void>(() => {});
+    const operation = track(conn.send({ next: true }));
+    await vi.advanceTimersByTimeAsync(
+      DEFAULT_PEER_INACTIVITY_TIMEOUT_MS + 2_000,
+    );
+    expect(failureCauseOf(operation())).toEqual({
+      kind: "inactivity-limit-reached",
+      wait: "file-operation",
+      waitedMs: DEFAULT_PEER_INACTIVITY_TIMEOUT_MS,
+      limit: "setting",
+      replacesMatchingWait: true,
+    });
   });
 
   test("a wait for the partner to consume a message names the message in a cause link", async () => {

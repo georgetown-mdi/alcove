@@ -1852,6 +1852,16 @@ describe("failureCauseFromUntrusted", () => {
       },
     ],
     [
+      "a wait whose replaced matching wait is false",
+      {
+        kind: "inactivity-limit-reached",
+        wait: "message",
+        waitedMs: 1,
+        limit: "setting",
+        replacesMatchingWait: false,
+      },
+    ],
+    [
       "a key-exchange timeout whose inactivity limit is false",
       { kind: "key-exchange-timed-out", atInactivityLimit: false },
     ],

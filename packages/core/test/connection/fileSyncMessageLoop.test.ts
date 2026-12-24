@@ -315,6 +315,7 @@ function makeLoop(
     partnerWait: () => ({
       ms: budget.ms,
       limit: "setting",
+      atDefault: false,
       throughStep: false,
     }),
     inactivityBudgetMs: () => budget.ms,

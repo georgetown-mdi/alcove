@@ -439,8 +439,7 @@ test("a key-exchange timeout names the inactivity limit only where that limit en
     "Ask your partner whether their run stopped, then run again.",
   );
   expect(remedy({ atInactivityLimit: true }, FILE_SYNC_RUN)).toBe(
-    `${PEER_SILENCE}. If the peer is instead still working on a large ` +
-      `dataset, ${RAISE_LIMIT}`,
+    `${PEER_SILENCE}. If the partner or server is only slow, ${RAISE_LIMIT}`,
   );
   expect(remedy({ unconfirmedHello: true }, FILE_SYNC_RUN)).toBe(
     "Run again, and remove the hello file found at start only if this " +

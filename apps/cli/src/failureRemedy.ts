@@ -42,6 +42,7 @@ import {
   type FailureCause,
   type FailureCauseKind,
   type FailureCauseOfKind,
+  type InactivityWait,
 } from "@alcove/failure-causes/failureCause";
 import {
   keepOperatorSuppliedText,
@@ -297,8 +298,8 @@ const inactivityLimitReached = (
     unconfirmedHello,
   }: Pick<
     FailureCauseOfKind<"inactivity-limit-reached">,
-    "wait" | "limit" | "unconfirmedHello"
-  >,
+    "limit" | "unconfirmedHello"
+  > & { readonly wait: InactivityWait | "key-exchange" },
   {
     inactivityRun = {
       fileSync: false,
@@ -316,11 +317,18 @@ const inactivityLimitReached = (
     limit === undefined
       ? undefined
       : lengthenInactivityWait(limit, inactivityRun);
-  if (wait === "message" && inactivityRun.fileSync)
-    return lengthen === undefined
-      ? `${PEER_SILENCE_STEP}, then run again.`
-      : `${PEER_SILENCE_STEP}. If the peer is instead still working on a ` +
-          `large dataset, ${lengthen}.`;
+  if (
+    (wait === "message" || wait === "key-exchange") &&
+    inactivityRun.fileSync
+  ) {
+    if (lengthen === undefined) return `${PEER_SILENCE_STEP}, then run again.`;
+    // No matching has begun by the key exchange, so no dataset slows it.
+    const slowCase =
+      wait === "message"
+        ? "If the peer is instead still working on a large dataset"
+        : "If the partner or server is only slow";
+    return `${PEER_SILENCE_STEP}. ${slowCase}, ${lengthen}.`;
+  }
   return lengthen === undefined
     ? "Ask your partner whether their run stopped, then run again."
     : `If the partner or server is only slow, ${lengthen}.`;
@@ -411,7 +419,7 @@ export const CLI_FAILURE_REMEDIES: {
   ) =>
     inactivityLimitReached(
       {
-        wait: "message",
+        wait: "key-exchange",
         ...(atInactivityLimit === true ? { limit: "setting" } : {}),
         ...(unconfirmedHello === true ? { unconfirmedHello } : {}),
       },
