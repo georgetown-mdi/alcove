@@ -55,6 +55,7 @@ import { brokerLocationFromConnection } from "../../src/connection/webrtc/werift
 import {
   connectionFromURL,
   inviterConnectionFromURL,
+  looksLikeUrl,
   type RunnableConnectionConfig,
 } from "../../src/connectionFromUrl";
 import {
@@ -73,24 +74,26 @@ import {
   warnUnsupportedWebRTCServerFlags,
 } from "../../src/optionDefinitions";
 import {
+  buildDataSpec,
+  metadataListingColumns,
+  parseLinkageStrategyFlag,
+} from "../../src/dataSpec";
+import { loadInputRows, warnSanitizedColumns } from "../../src/inputRows";
+import {
   applyEndpointSplitDirectories,
   invitationRequiresRetainedFiles,
   isNetworkFolderPath,
-  buildDataSpec,
   connectionFromEndpoint,
   endpointFoldersRefusal,
-  endpointFromConnection,
-  generateSharedSecret,
-  loadInputRows,
-  logOnlineBootstrapOutcome,
-  metadataListingColumns,
-  looksLikeUrl,
-  parseLinkageStrategyFlag,
-  runOnlineBootstrap,
   retainModeFlagsOverridden,
-  warnSanitizedColumns,
   withEndpointSftpRelay,
   withInvitationRetainMode,
+} from "../../src/invitationEndpoint";
+import {
+  endpointFromConnection,
+  generateSharedSecret,
+  logOnlineBootstrapOutcome,
+  runOnlineBootstrap,
 } from "../../src/onlineBootstrap";
 import {
   linkageStrategyNote,

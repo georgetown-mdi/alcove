@@ -29,7 +29,7 @@ import {
   maxCsvRecords,
   ownInputShortfalls,
 } from "../../src/inputHeapCheck";
-import { loadInputRows } from "../../src/onlineBootstrap";
+import { loadInputRows } from "../../src/inputRows";
 import {
   IMAGE_HEAP_LIMIT_MIB,
   inputMemoryNeedBytes,

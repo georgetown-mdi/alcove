@@ -25,7 +25,7 @@ import {
 import { displayExchangeDisclosure } from "../exchangeDisclosure";
 import { assertHostKeyTrustCanBeEstablished } from "../hostKeyTrust";
 import type { ConsentSurfaceSink, KeptRunWrites } from "../invitationDisplay";
-import { withInvitationRetainMode } from "../onlineBootstrap";
+import { withInvitationRetainMode } from "../invitationEndpoint";
 import {
   connectionOverridesFrom,
   CONNECTION_FLAG_KEYS,

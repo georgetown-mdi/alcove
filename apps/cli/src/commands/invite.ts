@@ -137,6 +137,7 @@ import {
 } from "./provision";
 import {
   inviterConnectionFromURL,
+  looksLikeUrl,
   type InviterConnectionConfig,
   type InviterOwnRelay,
 } from "../connectionFromUrl";
@@ -167,19 +168,21 @@ import {
 import { preflightOutputFolder } from "../resultFile";
 import {
   buildDataSpec,
+  parseLinkageStrategyFlag,
+  prepareForOnlineExchange,
+  type ResolvedDataSpec,
+} from "../dataSpec";
+import { describeInputSource, loadInputRows } from "../inputRows";
+import {
   connectionFromEndpoint,
-  describeInputSource,
+  OWN_SPLIT_FOLDER_ARGUMENTS_TEMPLATE,
+} from "../invitationEndpoint";
+import {
   endpointFromConnection,
   DEFAULT_ACCEPT_TIMEOUT_SECONDS,
   generateSharedSecret,
-  loadInputRows,
   logOnlineBootstrapOutcome,
-  looksLikeUrl,
-  OWN_SPLIT_FOLDER_ARGUMENTS_TEMPLATE,
-  parseLinkageStrategyFlag,
-  prepareForOnlineExchange,
   runOnlineBootstrap,
-  type ResolvedDataSpec,
 } from "../onlineBootstrap";
 import {
   assertBootstrapUrlPasswordStorable,

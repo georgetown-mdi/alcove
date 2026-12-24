@@ -16,7 +16,7 @@ import { assertFirstRoundWithinSetMaximum } from "@alcove/core/exchange/firstRou
 import { summarizeDatasetConstraintViolations } from "@alcove/core/valueConstraints";
 
 import { MAIN_THREAD_HEAP_BYTES_PER_RECORD } from "../../src/inputHeapCheck";
-import { loadInputRows } from "../../src/onlineBootstrap";
+import { loadInputRows } from "../../src/inputRows";
 import { writeInput } from "./completionRun";
 
 export interface MainThreadHeapProbeResult {

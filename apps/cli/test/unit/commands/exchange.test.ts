@@ -50,7 +50,7 @@ import {
   saveSigningIdentity,
 } from "../../../src/signingIdentityFile";
 import { preflightKeyFilePath } from "../../../src/keyFilePreflight";
-import { loadInputRows } from "../../../src/onlineBootstrap";
+import { loadInputRows } from "../../../src/inputRows";
 import { runProtocol } from "../../../src/protocol";
 import { preflightRun } from "../../../src/run/prepare";
 import { captureFd3 } from "../../eventStreamTestSupport";

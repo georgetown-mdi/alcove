@@ -47,9 +47,14 @@ vi.mock("../../../src/onlineBootstrap", async () => {
   const actual = await vi.importActual<
     typeof import("../../../src/onlineBootstrap")
   >("../../../src/onlineBootstrap");
+  return { ...actual, runOnlineBootstrap: vi.fn() };
+});
+vi.mock("../../../src/dataSpec", async () => {
+  const actual = await vi.importActual<typeof import("../../../src/dataSpec")>(
+    "../../../src/dataSpec",
+  );
   return {
     ...actual,
-    runOnlineBootstrap: vi.fn(),
     prepareForOnlineExchange: vi.fn(actual.prepareForOnlineExchange),
   };
 });
@@ -94,9 +99,9 @@ import {
   pathAsShellWord,
   platformAbsolutePath,
 } from "../../platformPaths";
+import { prepareForOnlineExchange } from "../../../src/dataSpec";
 import {
   generateSharedSecret,
-  prepareForOnlineExchange,
   runOnlineBootstrap,
 } from "../../../src/onlineBootstrap";
 import { wakeProvisionedServer } from "../../../src/serverProvision";

@@ -43,7 +43,7 @@ import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import { writeFileInPlace } from "./fileUtils";
 import { fileKeyStore, type KeyStore } from "./keyStore";
 import { loadKeyFile, type KeyFile } from "./keyFile";
-import { connectionFromEndpoint } from "./onlineBootstrap";
+import { connectionFromEndpoint } from "./invitationEndpoint";
 import { configFileVaultKeyStore } from "./vaultKeyStore";
 
 /** The key a kept configuration's runs read, opened, and what it holds. */

@@ -81,9 +81,7 @@ vi.mock("../../../src/util/prompt", async () => {
 
 // Mock only runOnlineBootstrap, so the online-handler wiring can be asserted
 // without opening a connection or running a real exchange; every other
-// onlineBootstrap export (generateSharedSecret, and the buildDataSpec/
-// prepareForOnlineExchange chain validateAccept drives) is the genuine
-// implementation.
+// onlineBootstrap export is the genuine implementation.
 vi.mock("../../../src/onlineBootstrap", async () => {
   const actual = await vi.importActual<
     typeof import("../../../src/onlineBootstrap")
