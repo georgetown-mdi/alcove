@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { generateSharedSecret } from "@alcove/core/config/connection";
+import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { decodeInvitation } from "@alcove/core/config/invitation";
 import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
 import { UsageError } from "@alcove/errors/errors";

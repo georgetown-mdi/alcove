@@ -4,7 +4,7 @@
 // from the verdict's closed `--json` fields. Contract:
 // docs/spec/CLI_DOCTOR.md, The relay check.
 
-import type { WebRTCConnectionConfig } from "./config/connection.ts";
+import type { WebRTCConnectionConfig } from "@alcove/connection-settings/connection";
 import { InternalConsistencyError } from "@alcove/errors/errors";
 import {
   allowedRelaysLeaveOutInvitationRelay,

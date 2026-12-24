@@ -4,8 +4,8 @@ import { getDefaultLinkageTerms } from "../src/defaults/builtInLinkageTerms.ts";
 import { prepareForExchange } from "../src/exchange.ts";
 import { OperatorConfigError } from "@alcove/errors/errors";
 
-import type { Metadata } from "../src/config/metadata.ts";
-import type { LinkageTerms } from "../src/config/linkageTermsSchema.ts";
+import type { Metadata } from "@alcove/linkage-terms/metadata";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 
 // A column typed `identifier` is valid metadata, and a linkage field of that
 // type satisfies every local check, but the partner's parse of the terms

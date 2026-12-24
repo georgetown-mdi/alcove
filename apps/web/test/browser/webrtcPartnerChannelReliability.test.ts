@@ -9,7 +9,7 @@ import {
   failureCauseSentence,
 } from "@alcove/core/failureCause";
 import { binaryBytes } from "@alcove/core/connection/binaryValue";
-import { generateSharedSecret } from "@alcove/core/config/connection";
+import { generateSharedSecret } from "@alcove/connection-settings/connection";
 
 import { dialAsAcceptor, listenAsInviter } from "@psi/transport/rendezvous";
 import { boundPeerSignaling } from "@psi/transport/signalingBounds";

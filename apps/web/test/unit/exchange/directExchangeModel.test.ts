@@ -8,8 +8,8 @@ import {
 import {
   inferMetadata,
   inferredRecordIdentifierStatement,
-} from "@alcove/core/config/metadata";
-import { MAX_NAME_LENGTH } from "@alcove/core/config/linkageTermsSchema";
+} from "@alcove/linkage-terms/metadata";
+import { MAX_NAME_LENGTH } from "@alcove/linkage-terms/linkageTermsSchema";
 import { decideLinkageTermsVerdict } from "@alcove/core/linkageSatisfiability";
 
 import { disclosedColumnNames } from "@psi/metadataEditing";
@@ -51,7 +51,7 @@ import { CONTROLS_ONLY_HEADER_PROFILE } from "../../utils/unnamedColumnProfiles"
 import type {
   LinkageStrategy,
   LinkageTerms,
-} from "@alcove/core/config/linkageTermsSchema";
+} from "@alcove/linkage-terms/linkageTermsSchema";
 
 import type {
   DirectFileState,
@@ -673,7 +673,7 @@ describe("the file step's state", () => {
   });
 
   test("a header the strip emptied is refused, the removal stated beside it", () => {
-    // core's inferMetadata throws on a blank column name, so the step refuses
+    // @alcove/linkage-terms's inferMetadata throws on a blank column name, so the step refuses
     // the file here rather than at the confirm step's preview, and the removal
     // that emptied the name is stated beside that refusal.
     const profile = controlsOnlyProfile();

@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 
 import { StandardizedField } from "../../src/standardization.ts";
 
-import type { CSVRow } from "../../src/file.ts";
+import type { CSVRow } from "@alcove/csv/file";
 
 // A V8 Map holds at most 2^24 entries, so a per-row cache kept in one refuses
 // the row past it. About 2 GB of heap and a few seconds for the cache alone,

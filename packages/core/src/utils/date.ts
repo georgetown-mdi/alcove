@@ -1,6 +1,6 @@
 import { dateOfBirthParseSteps } from "../defaults/builtInStandardization.ts";
-import { readRowColumn } from "../file.ts";
-import type { CSVRow } from "../file.ts";
+import { readRowColumn } from "@alcove/csv/file";
+import type { CSVRow } from "@alcove/csv/file";
 import { compileSteps, runCompiledPipeline } from "../standardization.ts";
 
 /**

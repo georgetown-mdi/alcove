@@ -18,33 +18,33 @@ import {
   relayLocatorSchema,
   safeParseFileSyncOptions,
   tokenMaxAgeDaysSchema,
-} from "@alcove/core/config/connection";
+} from "@alcove/connection-settings/connection";
 import {
   LinkageTermsSchema,
   MAX_NAME_LENGTH,
   MAX_TEXT_LENGTH,
   MAX_TRANSFORM_PATTERN_LENGTH,
-} from "@alcove/core/config/linkageTermsSchema";
+} from "@alcove/linkage-terms/linkageTermsSchema";
 import {
   MetadataSchema,
   OwnColumnSelectionSchema,
-} from "@alcove/core/config/metadata";
+} from "@alcove/linkage-terms/metadata";
 import {
   PEER_ID_RANDOM_HEX_LENGTH,
   expandPeerIdTemplate,
   parsePeerIdTemplate,
-} from "@alcove/core/config/peerIdTemplate";
+} from "@alcove/connection-settings/peerIdTemplate";
 import {
   csvDelimiterRefusal,
   isCsvDelimiterChoice,
   normalizeCsvDelimiter,
-} from "@alcove/core/csvDelimiter";
-import { MAX_CSV_FILE_BYTES } from "@alcove/core/file";
+} from "@alcove/csv/csvDelimiter";
+import { MAX_CSV_FILE_BYTES } from "@alcove/csv/file";
 import { MAX_INVITATION_LIFETIME_SECONDS } from "@alcove/core/config/invitation";
 import { MAX_SIGNALING_SERVER_URL_LENGTH } from "@alcove/core/signalingDiscovery";
-import { StandardizationSchema } from "@alcove/core/config/standardizationSchema";
+import { StandardizationSchema } from "@alcove/linkage-terms/standardizationSchema";
 import { holdsPrivateKeyMaterial } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
-import { maxCodeUnits } from "@alcove/core/utils/maxCodeUnits";
+import { maxCodeUnits } from "@alcove/document-schema/maxCodeUnits";
 
 import { INVITATION_REFERENCE_PATTERN } from "./invitationFile.ts";
 import { isAdmissibleInputName } from "./workInputName.ts";
@@ -52,15 +52,15 @@ import { isAdmissibleInputName } from "./workInputName.ts";
 import type {
   Metadata,
   OwnColumnSelection,
-} from "@alcove/core/config/metadata";
+} from "@alcove/linkage-terms/metadata";
 import type {
   PartnerPredecessor,
   SigningConfig,
 } from "@alcove/core/config/signing";
-import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
-import type { PeerIdFieldSource } from "@alcove/core/config/peerIdTemplate";
-import type { RelayLocator } from "@alcove/core/config/connection";
-import type { Standardization } from "@alcove/core/config/standardizationSchema";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
+import type { PeerIdFieldSource } from "@alcove/connection-settings/peerIdTemplate";
+import type { RelayLocator } from "@alcove/connection-settings/connection";
+import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 
 /** Upper bound on a zero-setup `identity` label, the CLI's `--identity` value. */
 export const MAX_IDENTITY_LENGTH = 1024;
@@ -68,7 +68,7 @@ export const MAX_IDENTITY_LENGTH = 1024;
 /**
  * The control characters an `identity` label may not contain: C0, DEL and C1,
  * with no tab, LF or CR exception, since the label is one argv token bound
- * into a certificate the partner displays. Equal to core's
+ * into a certificate the partner displays. Equal to @alcove/linkage-terms's
  * `TEXT_CONTROL_CHAR_PATTERN` (test/identityLabelParity.test.ts).
  * Contract: docs/spec/SERVER_JOB_API.md, "The zero-setup intent".
  */
@@ -96,7 +96,7 @@ export const IDENTITY_DIRECTION_CHAR_MESSAGE =
   "identity must not contain text-direction characters";
 
 /**
- * The refusal for a label holding private key material, core's third rule on a
+ * The refusal for a label holding private key material, @alcove/linkage-terms's third rule on a
  * terms `identity` (`PRIVATE_KEY_IDENTITY_MESSAGE`): a certificate bound to
  * such a label could not be named by any terms document. It never echoes the
  * submitted text.
@@ -136,7 +136,7 @@ const SAMPLE_FIELD_SOURCE: PeerIdFieldSource = {
 };
 
 /**
- * Whether `value` is a `peer_id` holding fields (core's `peer_id` grammar)
+ * Whether `value` is a `peer_id` holding fields (the `peer_id` grammar)
  * whose expansions are all admissible party names ({@link isAdmissiblePeerId}).
  * The console's name control takes no fields: a value with fields reaches a
  * console run only from a mounted configuration, and an exchange intent admits
@@ -170,7 +170,7 @@ export const NOTE_CONTROL_CHAR_PATTERN =
 
 /**
  * The tuning settings a client may set on a job: numeric, boolean, enum and
- * bounded-label core `FileSyncOptions`, never a path, host, credential or
+ * bounded-label `FileSyncOptions`, never a path, host, credential or
  * command. `connectionPerPoll` is sftp-only; `unexpectedFiles` has no CLI
  * flag, so the zero-setup arms refuse it.
  * Contract: docs/spec/SERVER_JOB_API.md, "The exchange intent".
@@ -192,12 +192,12 @@ export interface JobExchangeOptions {
 }
 
 /**
- * Re-raise core's file-sync option issues on this parse, so core's
- * cross-field rules apply here in core's wording: `peer_id` needs
+ * Re-raise @alcove/connection-settings's file-sync option issues on this parse, so its
+ * cross-field rules apply here in its wording: `peer_id` needs
  * `timestamp_in_filename` and may not be `temp`, and `retain_files` needs
  * `timestamp_in_filename` and `lockless_rendezvous`.
  */
-function checkAgainstCoreFileSyncOptions(
+function checkAgainstFileSyncOptions(
   options: JobExchangeOptions,
   ctx: z.RefinementCtx,
 ): void {
@@ -211,7 +211,7 @@ function checkAgainstCoreFileSyncOptions(
     });
 }
 
-// No poll-interval floor beyond core's positive integer, matching the CLI: a
+// No poll-interval floor beyond the schema's positive integer, matching the CLI: a
 // sub-second interval is warned about, not refused.
 const jobExchangeOptionsFields = {
   pollIntervalMs: z.number().int().positive().optional(),
@@ -261,7 +261,7 @@ const jobExchangeOptionsSchema: z.ZodType<JobExchangeOptions> = z
     ...configuredOnlyOptionsFields,
   })
   .strict()
-  .superRefine(checkAgainstCoreFileSyncOptions);
+  .superRefine(checkAgainstFileSyncOptions);
 
 // `connectionPerPoll` dials a real SFTP session, so only the sftp arms admit it.
 const jobSftpExchangeOptionsSchema: z.ZodType<JobExchangeOptions> = z
@@ -271,7 +271,7 @@ const jobSftpExchangeOptionsSchema: z.ZodType<JobExchangeOptions> = z
     connectionPerPoll: z.boolean().optional(),
   })
   .strict()
-  .superRefine(checkAgainstCoreFileSyncOptions);
+  .superRefine(checkAgainstFileSyncOptions);
 
 // A webrtc run polls no folder and holds no file-sync session, so only the
 // timeouts and reconnect bound every channel shares apply.
@@ -329,7 +329,7 @@ const jobZeroSetupOptionsFields = {
 const jobZeroSetupOptionsSchema: z.ZodType<JobExchangeOptions> = z
   .object(jobZeroSetupOptionsFields)
   .strict()
-  .superRefine(checkAgainstCoreFileSyncOptions);
+  .superRefine(checkAgainstFileSyncOptions);
 
 const jobZeroSetupSftpOptionsSchema: z.ZodType<JobExchangeOptions> = z
   .object({
@@ -337,7 +337,7 @@ const jobZeroSetupSftpOptionsSchema: z.ZodType<JobExchangeOptions> = z
     connectionPerPoll: z.boolean().optional(),
   })
   .strict()
-  .superRefine(checkAgainstCoreFileSyncOptions);
+  .superRefine(checkAgainstFileSyncOptions);
 
 /**
  * A file in the operator-mounted work-input directory, the alternative to
@@ -505,7 +505,7 @@ export interface JobExchangeIntentBase {
   sweepExchangeFiles?: boolean;
   signing?: JobSigningChoice;
   retentionDisposition?: string;
-  /** Days the rotated secret stays usable (core's
+  /** Days the rotated secret stays usable (the connection's
    * `authentication.token_max_age_days`). Absent means no expiry. */
   tokenMaxAgeDays?: number;
 }
@@ -543,7 +543,7 @@ export interface JobWebrtcExchangeIntent extends JobExchangeIntentBase {
   signalingServer?: JobSignalingServerEndpoint;
   /**
    * The relays the run may use, composed as the connection's
-   * `allowed_relays`, each entry normalized by core's rule. Absent restricts
+   * `allowed_relays`, each entry normalized by the schema's rule. Absent restricts
    * nothing. Refused beside `mountedConfigurationOpened: true`, whose file
    * states its own.
    */
@@ -980,7 +980,7 @@ const jobSftpExchangeIntentSchema = z
   .strict();
 
 /** An accepted invitation's relay: its TURN and STUN url lists, its
- * WebSocket relay url with its exchange id, and its registrar under core's
+ * WebSocket relay url with its exchange id, and its registrar under the
  * relay locator rule, and nothing else. */
 export const jobInvitationRelaySchema: z.ZodType<RelayLocator> =
   relayLocatorSchema(

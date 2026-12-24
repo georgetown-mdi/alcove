@@ -1,4 +1,4 @@
-import { canonicalBytes } from "../../utils/canonical.ts";
+import { canonicalBytes } from "@alcove/document-schema/canonical";
 import {
   decodeEcdsaSignature,
   importPublicSigningKey,

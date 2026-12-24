@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 
 import { describe, expect, test } from "vitest";
 
-import { FormatMigrationError } from "../../src/config/formatMigration.ts";
+import { FormatMigrationError } from "@alcove/document-schema/formatMigration";
 import {
   EXCHANGE_KEYS_MIGRATIONS,
   EXCHANGE_KEYS_VERSION,
@@ -19,7 +19,7 @@ import {
 } from "../../src/records/signedReceipt.ts";
 import { verifyDualSignedRecord } from "../../src/records/signedReceiptVerification.ts";
 
-import type { FormatMigrations } from "../../src/config/formatMigration.ts";
+import type { FormatMigrations } from "@alcove/document-schema/formatMigration";
 
 // Records, keys files and receipts are never rewritten, so each format is
 // tested on its read alone: a made-up previous version, whose step renames

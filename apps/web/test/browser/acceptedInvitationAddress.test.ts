@@ -9,7 +9,7 @@ import { createElement } from "react";
 import "@mantine/core/styles.css";
 
 import { encodeInvitation } from "@alcove/core/config/invitation";
-import { generateSharedSecret } from "@alcove/core/config/connection";
+import { generateSharedSecret } from "@alcove/connection-settings/connection";
 
 import { ACCEPTED_INVITATION_STORAGE_KEY } from "@exchange/acceptedInvitation";
 import { AcceptorScreen } from "@exchange/AcceptorScreen";
@@ -17,7 +17,7 @@ import { AcceptorScreen } from "@exchange/AcceptorScreen";
 import { createAppMount } from "./renderApp";
 
 import type { InvitationToken } from "@alcove/core/config/invitation";
-import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 
 // The acceptor's invitation arrives in the URL fragment. Once the screen has
 // read it, the address bar and the history entry no longer hold it; the tab keeps

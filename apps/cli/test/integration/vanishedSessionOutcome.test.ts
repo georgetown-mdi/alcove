@@ -4,7 +4,7 @@ import net from "node:net";
 import path from "node:path";
 
 import { expect } from "vitest";
-import { DEFAULT_MAX_RECONNECT_ATTEMPTS } from "@alcove/core/config/connection";
+import { DEFAULT_MAX_RECONNECT_ATTEMPTS } from "@alcove/connection-settings/connection";
 import { SFTP_HEARTBEAT_INTERVAL_MS } from "@alcove/core/connection/transportOperationBounds";
 import { TransportOperationStalledError } from "@alcove/errors/errors";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";

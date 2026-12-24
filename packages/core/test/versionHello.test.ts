@@ -45,7 +45,7 @@ import { deriveKeyAgreement } from "../src/kex.ts";
 import { drawRotationValue, wrapRotationValue } from "../src/nextSecret.ts";
 import { authenticateConnection, type AuthResult } from "../src/auth.ts";
 import { exchangeTerms } from "../src/protocolSetup.ts";
-import type { LinkageTerms } from "../src/config/linkageTermsSchema.ts";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import { recordingConnection } from "./utils/recordingConnection.ts";
 
 const GENERIC_FAILURE = "key exchange authentication failed";

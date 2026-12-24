@@ -5,7 +5,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import {
   disclosedColumnNames,
   inferMetadata,
-} from "@alcove/core/config/metadata";
+} from "@alcove/linkage-terms/metadata";
 
 import { buildCli } from "../../src/cliParser";
 import { ZERO_SETUP_OPTION_GROUPS } from "../../src/commands/zeroSetup";

@@ -14,11 +14,11 @@ import { endpointFromConnection } from "../src/config/endpointProducer.ts";
 import {
   hasMintedTurnEntry,
   safeParseConnectionConfig,
-} from "../src/config/connection.ts";
+} from "@alcove/connection-settings/connection";
 import type {
   TurnProviderEntry,
   WebRTCConnectionConfig,
-} from "../src/config/connection.ts";
+} from "@alcove/connection-settings/connection";
 
 const TOKEN = "placeholder-turn-api-token-0000";
 const ENTRY: TurnProviderEntry = {

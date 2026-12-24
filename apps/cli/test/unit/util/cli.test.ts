@@ -5,7 +5,7 @@ import { Writable } from "node:stream";
 
 import { expect, test, vi } from "vitest";
 import type { Arguments } from "yargs";
-import { MAX_RECONNECT_ATTEMPTS } from "@alcove/core/config/connection";
+import { MAX_RECONNECT_ATTEMPTS } from "@alcove/connection-settings/connection";
 import {
   AuthenticationError,
   ConnectionError,
@@ -15,13 +15,13 @@ import {
   UnknownStandardizationFunctionError,
 } from "@alcove/errors/errors";
 import { failureCauseOf } from "@alcove/core/failureCause";
-import { loadCSVFile } from "@alcove/core/file";
+import { loadCSVFile } from "@alcove/csv/file";
 import {
   StandardizedField,
   buildKeyStrings,
   StandardizedDataset,
 } from "@alcove/core/standardization";
-import { MAX_TIMER_MS } from "@alcove/core/utils/promise";
+import { MAX_TIMER_MS } from "@alcove/connection-settings/promise";
 import type { ConnectionErrorKind } from "@alcove/errors/errors";
 
 import {

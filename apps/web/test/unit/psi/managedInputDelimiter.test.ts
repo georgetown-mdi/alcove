@@ -3,9 +3,9 @@ import {
   connectionFromLocator,
 } from "@alcove/core/config/exchangeFile";
 import { beforeEach, describe, expect, test, vi } from "vitest";
-import { CSV_DELIMITER_DETECT } from "@alcove/core/csvDelimiter";
+import { CSV_DELIMITER_DETECT } from "@alcove/csv/csvDelimiter";
 import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
-import { inferMetadata } from "@alcove/core/config/metadata";
+import { inferMetadata } from "@alcove/linkage-terms/metadata";
 
 import { acquireValidatedManagedInput } from "@psi/managed/managedInputHandle";
 

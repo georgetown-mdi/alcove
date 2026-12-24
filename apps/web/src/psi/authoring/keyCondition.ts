@@ -1,11 +1,11 @@
 /**
  * The expert key editor's missing-field control: its copy, the fields it
  * offers, the edit it makes, and the Generate message for a refused
- * condition. No React. The rules a condition is held to are core's
+ * condition. No React. The rules a condition is held to are @alcove/linkage-terms's
  * (`keyConditionRefusal`); the refusal text is this app's own.
  */
 
-import { admitsMissingFieldConditionType } from "@alcove/core/linkageKeyCondition";
+import { admitsMissingFieldConditionType } from "@alcove/linkage-terms/linkageKeyCondition";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import { MATCHING_METHOD_LABEL, MATCHING_METHOD_LABELS } from "../formatting";
@@ -15,11 +15,11 @@ import { linkageFieldLabel } from "./linkageFieldLabel";
 import type {
   KeyConditionRule,
   keyConditionRefusal,
-} from "@alcove/core/linkageKeyCondition";
+} from "@alcove/linkage-terms/linkageKeyCondition";
 import type {
   LinkageField,
   LinkageKey,
-} from "@alcove/core/config/linkageTermsSchema";
+} from "@alcove/linkage-terms/linkageTermsSchema";
 import type { DraftKey } from "./advancedInviteTypes";
 
 /** The control's label, description and empty-choice placeholder. Under
@@ -101,8 +101,8 @@ export const REVEAL_IDENTIFIERS_INSTEAD =
 const OPEN_THE_KEY = "Open that key";
 
 /**
- * The Generate message per rule core refuses a key condition under, worded
- * for this app: core's text names schema keys a user never sees. `key` is
+ * The Generate message per rule the terms schema refuses a key condition under, worded
+ * for this app: the schema's text names schema keys a user never sees. `key` is
  * the refused key's position label ("Key 2"), or `undefined` where the
  * refusal does not locate it; no key or field text from an imported
  * document is named.
@@ -151,7 +151,7 @@ function refusedKeyLabel(
 }
 
 /**
- * The Generate message for a key condition core refuses in the terms built
+ * The Generate message for a key condition the schema refuses in the terms built
  * from `draftKeys`, naming the refused key.
  */
 export function keyConditionRefusalMessage(

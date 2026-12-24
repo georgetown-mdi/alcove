@@ -17,8 +17,8 @@ import {
 } from "../../src/records/recordVerification.ts";
 
 import type { CommittedPayload } from "../../src/records/exchangeRecord.ts";
-import type { LinkageTerms } from "../../src/config/linkageTermsSchema.ts";
-import type { CSVRow } from "../../src/file.ts";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
+import type { CSVRow } from "@alcove/csv/file";
 import type {
   RecordVerificationOutcome,
   RetainedResult,

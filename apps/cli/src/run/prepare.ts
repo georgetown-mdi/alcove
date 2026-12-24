@@ -2,8 +2,8 @@ import {
   assertSharedSecretReadyForHandshake,
   offerablePrevious,
 } from "@alcove/core/auth";
-import { INACTIVITY_TIMEOUT_KEY } from "@alcove/core/config/connection";
-import { DEFAULT_PEER_INACTIVITY_TIMEOUT_MS } from "@alcove/core/config/waitDefaults";
+import { INACTIVITY_TIMEOUT_KEY } from "@alcove/connection-settings/connection";
+import { DEFAULT_PEER_INACTIVITY_TIMEOUT_MS } from "@alcove/connection-settings/waitDefaults";
 import { FileSyncConnection } from "@alcove/core/connection/fileSyncConnection";
 import { KEX_MESSAGE_MAX_BYTES } from "@alcove/core/connection/frameSize";
 import { fromEventConnection } from "@alcove/core/connection/messageConnection";
@@ -19,7 +19,7 @@ import type {
   FileDropConnectionConfig,
   SFTPConnectionConfig,
   WebRTCConnectionConfig,
-} from "@alcove/core/config/connection";
+} from "@alcove/connection-settings/connection";
 import type { HandshakeRole } from "@alcove/core/connection/handshakeRole";
 import type { MessageConnection } from "@alcove/core/connection/messageConnection";
 import type { PreparedExchange } from "@alcove/core/exchange";

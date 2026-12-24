@@ -4,7 +4,7 @@ import { setOverLimitError, type RoundSetScope } from "../failureCause.ts";
 import {
   candidateSetIsImplementedForStrategy,
   runsSinglePassLink,
-} from "../linkageTermsPolicy.ts";
+} from "@alcove/linkage-terms/linkageTermsPolicy";
 import {
   PSI_SET_REFUSED_ABORT_REASON,
   PSI_SET_TOO_LARGE_ABORT_REASON,
@@ -22,10 +22,10 @@ import {
   roundKeyIterable,
   termsDeclareCandidateSet,
 } from "../standardization.ts";
-import { linkageRounds } from "../linkageKeyCondition.ts";
+import { linkageRounds } from "@alcove/linkage-terms/linkageKeyCondition";
 import { yieldToEventLoop } from "@alcove/large-collections/eventLoop";
 
-import type { LinkageRound } from "../linkageKeyCondition.ts";
+import type { LinkageRound } from "@alcove/linkage-terms/linkageKeyCondition";
 import type { MessageConnection } from "../connection/messageConnection.ts";
 import type { PreparedExchange } from "../exchange.ts";
 import type { PsiProgressReporter } from "../psi/participant.ts";

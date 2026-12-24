@@ -85,13 +85,13 @@ import {
 import {
   isTurnProviderEntry,
   turnServerEntries,
-} from "@alcove/core/config/connection";
+} from "@alcove/connection-settings/connection";
 import {
   parseSensitiveJson,
   parseSensitiveYaml,
-} from "@alcove/core/sensitiveFile";
+} from "@alcove/document-schema/sensitiveFile";
 import { ROTATION_HISTORY_MAX_ENTRIES } from "@alcove/core/rotationHistory";
-import { isBareSftpHost } from "@alcove/core/config/sftpUrl";
+import { isBareSftpHost } from "@alcove/connection-settings/sftpUrl";
 import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import { providerTurnEntryToMint } from "@alcove/core/turnProvider";
 
@@ -120,7 +120,7 @@ import type {
   SFTPConnectionConfig,
   TurnProviderEntry,
   WebRTCConnectionConfig,
-} from "@alcove/core/config/connection";
+} from "@alcove/connection-settings/connection";
 import type {
   ManagedExchangeKeyFields,
   ManagedExchangeRecord,
@@ -189,7 +189,7 @@ export class ManagedConfigurationRefusedError extends Error {
  * What a schema refusal tells the operator: which lines of their own file to
  * fix. Only field names are named ({@link refusedDocumentFields}) -- never a Zod
  * issue message, which a built-in Zod code can compose out of the offending
- * value, but core's relay url refusal ({@link relayUrlRefusalSentences}).
+ * value, but the relay url rule's refusal ({@link relayUrlRefusalSentences}).
  */
 function schemaRefusal(
   error: ZodError,

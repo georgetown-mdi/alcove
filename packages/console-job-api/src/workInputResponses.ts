@@ -72,7 +72,7 @@ export interface JobInputProfile {
   rowCount: number;
   columns: Array<string>;
   /** The 1-based positions of the columns whose name lost control
-   * characters at the parse (core's `CSVParseMeta.sanitizedColumnPositions`). The
+   * characters at the parse (@alcove/csv's `CSVParseMeta.sanitizedColumnPositions`). The
    * console's intake seats read the file through this profile rather than
    * parsing it themselves, so the positions ride the wire for the notice they
    * show; `columns` already holds the stripped names. */

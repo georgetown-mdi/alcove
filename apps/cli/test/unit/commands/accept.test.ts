@@ -16,7 +16,7 @@ import {
 import type { Arguments } from "yargs";
 import logLibrary from "loglevel";
 import YAML from "yaml";
-import { UNALLOCATED_SERVER_HOST_MESSAGE } from "@alcove/core/config/connection";
+import { UNALLOCATED_SERVER_HOST_MESSAGE } from "@alcove/connection-settings/connection";
 import {
   CONNECTION_BLOCK_DOC_URL,
   CONNECTION_BLOCK_NOTICE,
@@ -31,8 +31,8 @@ import { serializeKeyFile } from "@alcove/core/config/keyFile";
 import {
   disclosedColumnNames,
   inferMetadata,
-} from "@alcove/core/config/metadata";
-import { DEFAULT_SFTP_POLLING_FREQUENCY_MS } from "@alcove/core/config/waitDefaults";
+} from "@alcove/linkage-terms/metadata";
+import { DEFAULT_SFTP_POLLING_FREQUENCY_MS } from "@alcove/connection-settings/waitDefaults";
 import {
   LinkageTermsUnsatisfiableError,
   UsageError,
@@ -58,12 +58,12 @@ import {
   PRINTABLE_ASCII,
   RLO,
 } from "@alcove/core/testing/consent/displayEscapingFixtures";
-import type { ConnectionConfig } from "@alcove/core/config/connection";
+import type { ConnectionConfig } from "@alcove/connection-settings/connection";
 import type {
   ConnectionEndpoint,
   InvitationToken,
 } from "@alcove/core/config/invitation";
-import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 // Mock only the two terminal reads; the rest of util/prompt, and every other

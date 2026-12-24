@@ -29,7 +29,7 @@ const SFTP_RELAY = "packages/sftp-relay";
 
 const coreModule = (name) => `@alcove/core/${name}`;
 /** A module both lists leave out, since zod is behind it. */
-const REACHES_ZOD = coreModule("config/connection");
+const REACHES_ZOD = coreModule("config/exchangeSpec");
 
 // ws asks for these two optional addons inside a try/catch and goes on without
 // them. An ES module has no `require`, so neither is ever loaded.

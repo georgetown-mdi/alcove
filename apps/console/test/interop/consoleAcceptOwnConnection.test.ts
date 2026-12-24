@@ -12,7 +12,7 @@ import { tmpdir } from "node:os";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 
 import { getDefaultStandardization } from "@alcove/core/defaults/builtInStandardization";
-import { parseSensitiveYaml } from "@alcove/core/sensitiveFile";
+import { parseSensitiveYaml } from "@alcove/document-schema/sensitiveFile";
 
 import { JOB_FILE_NAMES } from "@alcove/console-job-api/intentSchemas";
 import { JobManager } from "@jobs/jobManager";
@@ -36,8 +36,8 @@ import {
   validSftpAcceptanceIntent,
 } from "../utils/jobFixtures";
 
-import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
-import type { Metadata } from "@alcove/core/config/metadata";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
+import type { Metadata } from "@alcove/linkage-terms/metadata";
 
 /**
  * A console acceptance runs the online form of the real `alcove accept` on

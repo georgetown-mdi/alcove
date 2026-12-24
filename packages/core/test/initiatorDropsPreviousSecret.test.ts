@@ -15,7 +15,7 @@ import {
 import { PeerAbortError } from "@alcove/errors/errors";
 import { randomBytes } from "@alcove/crypto-primitives/crypto";
 import { getLogger } from "@alcove/untrusted-text/logger";
-import type { LinkageTerms } from "../src/config/linkageTermsSchema.ts";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { HandshakeRole } from "../src/connection/handshakeRole.ts";
 import type { PsiRole } from "../src/internal/exchange/psiRole.ts";
 

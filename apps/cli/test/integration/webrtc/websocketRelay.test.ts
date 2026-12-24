@@ -3,7 +3,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { afterAll, beforeAll, expect, test } from "vitest";
 
 import { authenticateConnection } from "@alcove/core/auth";
-import { generateSharedSecret } from "@alcove/core/config/connection";
+import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { EncryptedMessageConnection } from "@alcove/core/connection/encryptedMessageConnection";
 import { PeerJsFrameEncoder } from "@alcove/core/connection/peerjsWire";
 import { ConnectionError } from "@alcove/errors/errors";

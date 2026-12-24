@@ -24,7 +24,7 @@ import {
   singlePassOverLimitRemedy,
   turnCredentialNotMintedRemedy,
 } from "@alcove/core/failureCause";
-import { TURN_PROVIDER_NAMES } from "@alcove/core/config/turnProviders";
+import { TURN_PROVIDER_NAMES } from "@alcove/connection-settings/turnProviders";
 import { roundHeapSuggestionMiB } from "@alcove/cli-contract";
 
 import {

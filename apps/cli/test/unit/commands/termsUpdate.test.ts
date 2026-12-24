@@ -7,10 +7,10 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { Arguments } from "yargs";
 import YAML from "yaml";
 import { deriveAcceptedLinkageTerms } from "@alcove/core/config/acceptedLinkageTerms";
-import { generateSharedSecret } from "@alcove/core/config/connection";
+import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import { serializeKeyFile } from "@alcove/core/config/keyFile";
-import { inferMetadata } from "@alcove/core/config/metadata";
+import { inferMetadata } from "@alcove/linkage-terms/metadata";
 import {
   decodeTermsUpdate,
   encodeTermsUpdate,
@@ -18,8 +18,8 @@ import {
 } from "@alcove/core/config/termsUpdate";
 import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
-import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
-import type { Metadata } from "@alcove/core/config/metadata";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
+import type { Metadata } from "@alcove/linkage-terms/metadata";
 import {
   TERMS_UPDATE_FILE_NAME_PATTERN,
   TERMS_UPDATE_OUTPUT_VERSION,

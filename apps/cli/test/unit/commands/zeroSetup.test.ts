@@ -12,8 +12,8 @@ import path from "node:path";
 import type { Readable } from "node:stream";
 import yargs, { type Arguments } from "yargs";
 import YAML from "yaml";
-import { MAX_NAME_LENGTH } from "@alcove/core/config/linkageTermsSchema";
-import { disclosedColumnNames } from "@alcove/core/config/metadata";
+import { MAX_NAME_LENGTH } from "@alcove/linkage-terms/linkageTermsSchema";
+import { disclosedColumnNames } from "@alcove/linkage-terms/metadata";
 import { CONSENT_FACTS } from "@alcove/core/consent/consentFacts";
 import { RoundSetLimitError, UsageError } from "@alcove/errors/errors";
 import { prepareForExchange } from "@alcove/core/exchange";
@@ -24,8 +24,8 @@ import type {
   ConnectionConfig,
   FileDropConnectionConfig,
   SFTPConnectionConfig,
-} from "@alcove/core/config/connection";
-import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
+} from "@alcove/connection-settings/connection";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type {
   ExchangeBootstrapResult,
   PreparedExchange,
@@ -49,7 +49,7 @@ import {
   applyConnectionCredentials,
   readConnectionCredentials,
 } from "../../../src/util/atSignRefs";
-import { redactUrlCredentials } from "@alcove/core/utils/urlComponents";
+import { redactUrlCredentials } from "@alcove/connection-settings/urlComponents";
 import { PLACEHOLDER_IDENTITY } from "../../../src/partyIdentity";
 import { runProtocol } from "../../../src/protocol";
 import type { RunProtocolOptions } from "../../../src/protocol";

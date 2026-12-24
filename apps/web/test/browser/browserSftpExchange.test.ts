@@ -67,7 +67,7 @@ import type { HandshakeRole } from "@alcove/core/connection/handshakeRole";
 import type { InvitationToken } from "@alcove/core/config/invitation";
 import type { PackedEngine } from "@openmined/psi.js/packed";
 import type { PresentedHostKey } from "@alcove/core/utils/sshHostKey";
-import type { SFTPConnectionConfig } from "@alcove/core/config/connection";
+import type { SFTPConnectionConfig } from "@alcove/connection-settings/connection";
 
 /**
  * A browser party and the built `alcove` program completing one SFTP

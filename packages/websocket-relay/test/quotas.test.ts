@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import WebSocket from "ws";
 
-import { DEFAULT_WEBRTC_PEER_TIMEOUT_MS } from "@alcove/core/config/connection";
+import { DEFAULT_WEBRTC_PEER_TIMEOUT_MS } from "@alcove/connection-settings/connection";
 
 import {
   PAIRED_FRAME,

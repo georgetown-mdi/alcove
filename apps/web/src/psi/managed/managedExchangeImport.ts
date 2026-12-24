@@ -56,7 +56,7 @@
  * (see {@link ./managedFailureTiers.ts}).
  */
 
-import { parseSensitiveYaml } from "@alcove/core/sensitiveFile";
+import { parseSensitiveYaml } from "@alcove/document-schema/sensitiveFile";
 
 import { getSigningIdentity } from "../signingIdentityStore";
 

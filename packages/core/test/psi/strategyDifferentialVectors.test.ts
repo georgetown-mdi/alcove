@@ -5,13 +5,15 @@ import PSI from "@openmined/psi.js";
 // The cascade's candidate-set resolution is built behind the strategy
 // allowlist (CANDIDATE_SET_IMPLEMENTED_BY_STRATEGY, linkageTermsPolicy.ts).
 // These vectors run at the link boundary, below every terms-level refusal.
-vi.mock("../../src/linkageTermsPolicy.ts", async (importOriginal) => {
+vi.mock("@alcove/linkage-terms/linkageTermsPolicy", async (importOriginal) => {
   const original =
-    await importOriginal<typeof import("../../src/linkageTermsPolicy.ts")>();
+    await importOriginal<
+      typeof import("@alcove/linkage-terms/linkageTermsPolicy")
+    >();
   return { ...original, candidateSetIsImplementedForStrategy: () => true };
 });
 
-import type { LinkageCardinality } from "../../src/linkageTermsPolicy.ts";
+import type { LinkageCardinality } from "@alcove/linkage-terms/linkageTermsPolicy";
 import type { AssociationTable } from "../../src/psi/associationTable.ts";
 import { sortAssociationTable } from "../../src/testing/associationTableOrder.ts";
 import { mirrorCardinality, type Column } from "../utils/candidateSetBounds.ts";

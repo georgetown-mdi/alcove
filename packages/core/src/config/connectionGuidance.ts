@@ -5,14 +5,14 @@ import {
   DEFAULT_PEER_TIMEOUT_MS,
   defaultPollingFrequencyMs,
   PARTNER_SILENCE_BOUND_MS,
-} from "./waitDefaults.ts";
+} from "@alcove/connection-settings/waitDefaults";
 import {
   DEFAULT_MAX_RECONNECT_ATTEMPTS,
   DEFAULT_SERVER_CONNECT_TIMEOUT_MS,
   DEFAULT_WEBRTC_PEER_TIMEOUT_MS,
   INACTIVITY_TIMEOUT_KEY,
-} from "./connection.ts";
-import { commentBlock, commentKey } from "./yamlComments.ts";
+} from "@alcove/connection-settings/connection";
+import { commentBlock, commentKey } from "@alcove/document-schema/yamlComments";
 
 /**
  * The documentation section holding one runnable `connection` block per channel.

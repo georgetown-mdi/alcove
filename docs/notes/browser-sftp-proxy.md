@@ -198,7 +198,7 @@ With a terminating proxy the browser observes none and reconciles to no divergen
 
 ### Credentials
 
-The `sftp` connection authenticates with a password or a private key (`SFTPServer` in `packages/core/src/config/connection.ts`).
+The `sftp` connection authenticates with a password or a private key (`SFTPServer` in `packages/connection-settings/src/connection.ts`).
 
 - A one-off exchange keeps the credential in the tab's memory for the run.
 - A recurring managed exchange either stores the credential in browser storage, adding a long-lived server credential to the [hosted at-rest threat model](../SECURITY_DESIGN.md#hosted-at-rest-threat-model-for-managed-exchanges), or takes it at each run, which keeps nothing at rest and means a scheduled run cannot complete unattended.

@@ -12,7 +12,7 @@ import {
   TEXT_CONTROL_CHAR_MESSAGE,
   TEXT_CONTROL_CHAR_PATTERN,
   TEXT_DIRECTION_MESSAGE,
-} from "@alcove/core/config/linkageTermsSchema";
+} from "@alcove/linkage-terms/linkageTermsSchema";
 import { UsageError } from "@alcove/errors/errors";
 import { RUNTIME_ML_DSA_87_SUPPORT } from "@alcove/core/records/mlDsa87";
 import { redactAndDisplayPartyIdentity } from "@alcove/core/records/partyIdentityDisplay";

@@ -32,7 +32,7 @@ import type {
   PayloadColumnsChange,
   TermsDelta,
 } from "@alcove/core/linkageTermsNegotiation";
-import type { ResolvedMatching } from "@alcove/core/linkageTermsPolicy";
+import type { ResolvedMatching } from "@alcove/linkage-terms/linkageTermsPolicy";
 import type { EntityClusterSummary } from "@alcove/core/psi/entityClosure";
 import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
 

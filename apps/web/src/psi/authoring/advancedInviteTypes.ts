@@ -6,14 +6,14 @@ import type {
   LinkageTerms,
   Output,
   Payload,
-} from "@alcove/core/config/linkageTermsSchema";
+} from "@alcove/linkage-terms/linkageTermsSchema";
 import type {
   Metadata,
   OwnColumnSelection,
-} from "@alcove/core/config/metadata";
-import type { Algorithm } from "@alcove/core/config/algorithm";
+} from "@alcove/linkage-terms/metadata";
+import type { Algorithm } from "@alcove/linkage-terms/algorithm";
 import type { PrecisionFloorSelection } from "@alcove/core/defaults/builtInLinkageTerms";
-import type { Standardization } from "@alcove/core/config/standardizationSchema";
+import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 
 /**
  * The data model of the inviter's authoring console: the draft the editor holds,

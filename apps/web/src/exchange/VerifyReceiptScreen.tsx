@@ -27,9 +27,9 @@ import {
   verifyExchangeRecord,
 } from "@alcove/core/records/recordVerification";
 import { MAX_AGREED_TERMS_FILE_BYTES } from "@alcove/core/records/agreedTerms";
-import { MAX_CSV_FILE_BYTES } from "@alcove/core/file";
+import { MAX_CSV_FILE_BYTES } from "@alcove/csv/file";
 import { getLogger } from "@alcove/untrusted-text/logger";
-import { resultCsvDelimiter } from "@alcove/core/csvDelimiter";
+import { resultCsvDelimiter } from "@alcove/csv/csvDelimiter";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 import {

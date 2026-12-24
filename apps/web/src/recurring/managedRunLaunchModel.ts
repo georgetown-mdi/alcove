@@ -19,7 +19,7 @@ import {
   isPartnerStopAtMatchingStart,
   isShardStalled,
 } from "@alcove/core/failureClass";
-import { TURN_PROVIDER_NAMES } from "@alcove/core/config/turnProviders";
+import { TURN_PROVIDER_NAMES } from "@alcove/connection-settings/turnProviders";
 import { divergentPartnerCertificate } from "@alcove/core/exchange/signingChecks";
 import { partnerCertificateCondition } from "@alcove/core/records/signingIdentity";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
@@ -143,7 +143,7 @@ import type { DivergentPartnerCertificate } from "@alcove/core/exchange/signingC
 import type { FailureCauseOfKind } from "@alcove/core/failureCause";
 import type { ManagedFailureTier } from "@psi/managed/managedFailureTiers";
 import type { ManagedLocalState } from "@psi/managed/managedLocalState";
-import type { MatchingKeyUnavailableReason } from "@alcove/core/config/matchingKeyAvailability";
+import type { MatchingKeyUnavailableReason } from "@alcove/linkage-terms/matchingKeyAvailability";
 
 export {
   INPUT_FAILURE_TITLE,

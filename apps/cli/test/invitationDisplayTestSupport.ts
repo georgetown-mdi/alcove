@@ -4,8 +4,8 @@ import {
   type ConnectionEndpoint,
   type InvitationToken,
 } from "@alcove/core/config/invitation";
-import { type LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
-import { inferMetadata } from "@alcove/core/config/metadata";
+import { type LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
+import { inferMetadata } from "@alcove/linkage-terms/metadata";
 import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
 import { getLogger } from "@alcove/untrusted-text/logger";
 

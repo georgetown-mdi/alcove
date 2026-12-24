@@ -7,7 +7,7 @@ import { UsageError } from "@alcove/errors/errors";
 import type {
   LinkageTerms,
   TransformStep,
-} from "../src/config/linkageTermsSchema.ts";
+} from "@alcove/linkage-terms/linkageTermsSchema";
 
 // A step whose factory refuses its declared params is not a shape any schema
 // reads: the params are absent or out of range rather than mistyped, so the

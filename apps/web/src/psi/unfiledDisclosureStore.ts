@@ -26,7 +26,7 @@
  * transaction (see {@link ./managed/managedExchangeStore.ts}).
  */
 
-import { FormatMigrationError } from "@alcove/core/config/formatMigration";
+import { FormatMigrationError } from "@alcove/document-schema/formatMigration";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import { parseExchangeRecord } from "@alcove/core/records/exchangeRecord";
 

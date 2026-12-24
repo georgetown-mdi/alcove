@@ -11,7 +11,7 @@ import { PROTOCOL_VERSION } from "../../src/versionHello.ts";
 import { createMessagePipe } from "../../src/connection/messageConnection.ts";
 import { recordingConnection } from "../utils/recordingConnection.ts";
 
-import type { LinkageTerms } from "../../src/config/linkageTermsSchema.ts";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { MessageConnection } from "../../src/connection/messageConnection.ts";
 import type { PresentedHostKey } from "../../src/utils/sshHostKey.ts";
 import type {

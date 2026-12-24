@@ -13,7 +13,7 @@ import { partnerStepWaitMs } from "../../src/internal/connection/partnerStepWait
 import { runExchange } from "../../src/exchange.ts";
 import { prepared } from "../utils/support.ts";
 
-import type { LinkageStrategy } from "../../src/config/linkageTermsSchema.ts";
+import type { LinkageStrategy } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { MessageConnection } from "../../src/connection/messageConnection.ts";
 import type { PreparedExchange } from "../../src/exchange.ts";
 

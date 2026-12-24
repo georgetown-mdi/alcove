@@ -74,8 +74,8 @@ The token is a JSON object with these members:
 | --- | --- | --- | --- |
 | `version` | string | yes | The decimal string of a positive integer no larger than the newest version this build reads, `"3"`. A larger one of up to nine digits, the syntax the decoder reads, is refused as made by a newer Alcove, naming both versions; a longer one, any other string and any value that is not a string, a number such as `1` or `3` included, are refused by the schema. |
 | `about` | object | no | The informational block; see [Version policy](#version-policy). |
-| `linkageTerms` | object | yes | A linkage-terms document, validated by `InvitationLinkageTermsSchema` (`packages/core/src/config/linkageTermsSchema.ts`): `LinkageTermsSchema` behind a key-folding pre-pass (below). |
-| `sharedSecret` | string | yes | `SHARED_SECRET_REGEX` (`packages/core/src/config/connection.ts`): 43 base64url characters, the last one in `[AEIMQUYcgkosw048]`, so the string decodes to exactly 32 bytes. |
+| `linkageTerms` | object | yes | A linkage-terms document, validated by `InvitationLinkageTermsSchema` (`packages/linkage-terms/src/linkageTermsSchema.ts`): `LinkageTermsSchema` behind a key-folding pre-pass (below). |
+| `sharedSecret` | string | yes | `SHARED_SECRET_REGEX` (`packages/connection-settings/src/connection.ts`): 43 base64url characters, the last one in `[AEIMQUYcgkosw048]`, so the string decodes to exactly 32 bytes. |
 | `expires` | string | no | An ISO 8601 date-time in UTC with seconds, a `Z` suffix and any number of fractional-second digits (`z.iso.datetime()`); an offset, a time without seconds, a date alone, a lowercase `z`, or `null` is refused. |
 | `connectionEndpoint` | object | no | A credential-free locator; see [Connection endpoint](#connection-endpoint). |
 | `inviterRetainsFiles` | boolean | no | The inviting party's retain-mode declaration; see [Cross-field rules](#cross-field-rules). |
@@ -85,7 +85,7 @@ The top-level object is strict: a member outside this table is refused as made b
 The encoder serializes only the members of this table, so a member outside it never reaches the wire from an Alcove mint.
 Top-level member names are not case-folded: `linkage_terms` or `shared_secret` is an unknown member and is refused.
 
-Inside `linkageTerms` the keys are folded from snake_case to camelCase by the bounded `camelizeKeys` walk (`packages/core/src/utils/camelizeKeys.ts`) before `LinkageTermsSchema` validates them, the same fold a configuration file's terms take.
+Inside `linkageTerms` the keys are folded from snake_case to camelCase by the bounded `camelizeKeys` walk (`packages/document-schema/src/camelizeKeys.ts`) before `LinkageTermsSchema` validates them, the same fold a configuration file's terms take.
 Two keys of one object that fold to one name are refused with `KeyFoldCollisionError`.
 The walk leaves a `transform.params` object with more than `MAX_PARAMS_ENTRIES` (**256**) members unrewritten, for the schema's count bound to refuse.
 A key anywhere in the terms document that the schema does not read is refused as made by a newer Alcove, naming the key as the token spells it, after a schema parse that succeeds.
@@ -132,14 +132,14 @@ Endpoint keys are not case-folded, so `inbound_path` is an unknown key and refus
 - `port` is an integer from 1 to 65535.
   Port 0 is refused, which is stricter than the connection configuration, since an OS-assigned port is never a connect target.
 - `path`, `inboundPath` and `outboundPath` are each a string of 1 to `MAX_ENDPOINT_PATH_LENGTH` (**4096**) UTF-16 code units.
-  They are not checked to be absolute here: the accepting party remaps the inviter's paths, and `packages/core/src/config/connection.ts` checks its own final configuration.
-- `relay` is the inviting party's relay locator, TURN and STUN urls, a WebSocket relay url with its exchange id, and a registrar url only (`relayLocatorSchema` in `packages/core/src/config/connection.ts`), with its grammar and bounds in [RELAY_CREDENTIALS.md](RELAY_CREDENTIALS.md#the-invitations-relay-locator).
+  They are not checked to be absolute here: the accepting party remaps the inviter's paths, and `packages/connection-settings/src/connection.ts` checks its own final configuration.
+- `relay` is the inviting party's relay locator, TURN and STUN urls, a WebSocket relay url with its exchange id, and a registrar url only (`relayLocatorSchema` in `packages/connection-settings/src/connection.ts`), with its grammar and bounds in [RELAY_CREDENTIALS.md](RELAY_CREDENTIALS.md#the-invitations-relay-locator).
 - `relayUrl` is the `wss://` url of the SFTP relay in front of the `sftp` endpoint's server; see [The SFTP relay url](#the-sftp-relay-url).
 
 `ConnectionEndpointSchema` then applies four rules to the `sftp` and `filedrop` endpoints, each at both encode and decode:
 
 1. `inboundPath` and `outboundPath` are present together or not at all.
-2. The two differ under `pathsResolveToSameDir` (`packages/core/src/utils/pathCompare.ts`), the same function the connection configuration applies.
+2. The two differ under `pathsResolveToSameDir` (`packages/connection-settings/src/pathCompare.ts`), the same function the connection configuration applies.
 3. `path` and the pair are not both present.
 4. A `filedrop` endpoint names a directory, `path` or the pair.
    An `sftp` endpoint may name none of the three, meaning the login home directory.
@@ -154,7 +154,7 @@ An `sftp` endpoint's `relayUrl` names that relay, beside the server's `host`, `p
 A browser party dials the relay the invitation names, and the relay connects only to the target fixed at its own start: the invitation chooses which relay the browser dials, and the relay's operator, not the url, chooses where that relay connects.
 
 **The rule.**
-One function judges the url in the token, the CLI configuration's `connection.sftp_relay`, `--sftp-relay`, and the browser party's own override alike: `sftpRelayUrlRefusal` (`packages/core/src/config/sftpRelayUrl.ts`), which returns an `SftpRelayUrlError` naming the rule it broke in `problem`, checked in this order:
+One function judges the url in the token, the CLI configuration's `connection.sftp_relay`, `--sftp-relay`, and the browser party's own override alike: `sftpRelayUrlRefusal` (`packages/connection-settings/src/sftpRelayUrl.ts`), which returns an `SftpRelayUrlError` naming the rule it broke in `problem`, checked in this order:
 
 | `problem` | Refused |
 | --- | --- |
@@ -205,7 +205,7 @@ A browser party without one types the server's fingerprint, or is shown the key 
 - A browser party that trusts a key it did not check against one it obtained by another route signs in to whatever server the partner's relay reaches.
 - The rule is a denylist of characters plus the canonical form, not an allowlist of host spellings.
 
-**Held by**: `packages/core/test/config/sftpRelayUrl.test.ts`; `packages/core/test/config/invitation.test.ts` ("decodeInvitation refuses a relay url as %s: %s", "a token declaring version 1 beside a relay url is refused naming the field"); `apps/web/test/unit/psi/sftpRelaySetting.test.ts`; `apps/web/test/browser/exchange.test.ts` ("names the party's relay in the invitation, runs here, and takes a refused password again on the same invitation"); `apps/web/test/browser/browserSftpExchange.test.ts` ("the browser invites by password, naming its relay, and the CLI accepts"); `apps/cli/test/unit/commands/accept.test.ts` ("validateAccept: offline accepts it and seeds a connection that names no relay"); `apps/cli/test/unit/commands/inviteSftpRelay.test.ts`; `apps/web/test/unit/psi/acceptInvitation.test.ts` ("refuses an invitation naming a malformed SFTP relay url before any connection, as unreadable"); `apps/web/test/browser/acceptHostedSftp.test.ts` ("checks the key through the invitation's relay, keeps it on yes, and a retry on the loaded page uses it", "this browser's own relay replaces the invitation's"); `apps/web/test/browser/hostedSftpScreenExchange.test.ts`.
+**Held by**: `packages/connection-settings/test/sftpRelayUrl.test.ts`; `packages/core/test/config/invitation.test.ts` ("decodeInvitation refuses a relay url as %s: %s", "a token declaring version 1 beside a relay url is refused naming the field"); `apps/web/test/unit/psi/sftpRelaySetting.test.ts`; `apps/web/test/browser/exchange.test.ts` ("names the party's relay in the invitation, runs here, and takes a refused password again on the same invitation"); `apps/web/test/browser/browserSftpExchange.test.ts` ("the browser invites by password, naming its relay, and the CLI accepts"); `apps/cli/test/unit/commands/accept.test.ts` ("validateAccept: offline accepts it and seeds a connection that names no relay"); `apps/cli/test/unit/commands/inviteSftpRelay.test.ts`; `apps/web/test/unit/psi/acceptInvitation.test.ts` ("refuses an invitation naming a malformed SFTP relay url before any connection, as unreadable"); `apps/web/test/browser/acceptHostedSftp.test.ts` ("checks the key through the invitation's relay, keeps it on yes, and a retry on the loaded page uses it", "this browser's own relay replaces the invitation's"); `apps/web/test/browser/hostedSftpScreenExchange.test.ts`.
 
 ### The inviter's signing fingerprint
 
@@ -263,7 +263,7 @@ The checksum is no barrier to a crafted payload, so the per-field bounds below i
 
 `sharedSecret` and `inviterSigningFingerprint` take no bound of their own: each regex admits exactly 43 characters.
 The linkage-terms document's own count, length, regex and parameter bounds apply to `linkageTerms` as they do to any terms document; they are in the documents named in the introduction.
-The string bounds count UTF-16 code units through `maxCodeUnits` (`packages/core/src/utils/maxCodeUnits.ts`).
+The string bounds count UTF-16 code units through `maxCodeUnits` (`packages/document-schema/src/maxCodeUnits.ts`).
 
 ## Minting
 

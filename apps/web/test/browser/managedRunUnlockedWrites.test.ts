@@ -4,9 +4,9 @@
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 
 import { deriveAcceptedLinkageTerms } from "@alcove/core/config/acceptedLinkageTerms";
-import { generateSharedSecret } from "@alcove/core/config/connection";
+import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
-import { inferMetadata } from "@alcove/core/config/metadata";
+import { inferMetadata } from "@alcove/linkage-terms/metadata";
 import { validateCompatibility } from "@alcove/core/linkageTermsNegotiation";
 
 import {
@@ -51,10 +51,10 @@ import type {
   ManagedExchangeRecord,
   RunnableManagedExchangeRecord,
 } from "@psi/managed/managedExchangeRecord";
-import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { ManagedRunRecordExpectation } from "@psi/managed/managedExchangeStore";
 import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
-import type { RelayRegistrar } from "@alcove/core/config/connection";
+import type { RelayRegistrar } from "@alcove/connection-settings/connection";
 
 // A run holds the exchange's lock. The terms writes take none, so each is
 // usable while a run is in flight, and the run's own terms writes compare the

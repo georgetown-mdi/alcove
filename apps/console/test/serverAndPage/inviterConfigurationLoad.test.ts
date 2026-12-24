@@ -7,7 +7,7 @@ import {
 import {
   disclosedColumnNames,
   inferMetadataForEveryColumn,
-} from "@alcove/core/config/metadata";
+} from "@alcove/linkage-terms/metadata";
 import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
 import { termsUpdateFor } from "@alcove/core/config/termsUpdate";
 
@@ -114,14 +114,14 @@ import {
 import { testSftpServerEntry } from "../utils/jobFixtures";
 
 import type { AcquiredCsv, InviterEditor } from "@psi/inviterEditor";
-import type { ColumnMetadata, Metadata } from "@alcove/core/config/metadata";
+import type { ColumnMetadata, Metadata } from "@alcove/linkage-terms/metadata";
 import type {
   JobInputSource,
   ServerJobExchangeTransport,
 } from "@psi/jobClient/serverJobExchangeDriver";
 import type { DisclosedExchangeDocument } from "@alcove/console-job-api/disclosedConfiguration";
 import type { InviterScreenState } from "@exchange/inviterScreenModel";
-import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { MountedConfigurationAnswer } from "@psi/jobClient/mountedConfigClient";
 import type { OutputDirection } from "@psi/authoring/advancedInvite";
 import type { ProfiledJobInput } from "@psi/jobClient/workInputClient";

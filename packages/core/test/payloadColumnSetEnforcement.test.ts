@@ -13,8 +13,8 @@ import {
 import type { PartnerPayload } from "../src/payloadExchange.ts";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
-import type { LinkageTerms } from "../src/config/linkageTermsSchema.ts";
-import type { Metadata } from "../src/config/metadata.ts";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
+import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { MessageConnection } from "../src/connection/messageConnection.ts";
 import { partFrame, readPartFrame } from "./utils/matchedListPartFrames.ts";
 

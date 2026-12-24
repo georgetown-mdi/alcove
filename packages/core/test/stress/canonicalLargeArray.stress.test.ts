@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 
 import { afterAll, expect, test } from "vitest";
 
-import { canonicalString } from "../../src/utils/canonical.ts";
+import { canonicalString } from "@alcove/document-schema/canonical";
 import type { ProbeResult } from "./exchangeRecordLarge.probe.ts";
 import { stressMemory } from "./stressMemory.ts";
 

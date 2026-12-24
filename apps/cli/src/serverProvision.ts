@@ -12,7 +12,7 @@ import type {
   ConnectionConfig,
   ConnectionConfigAwaitingAddress,
   ServerProvision,
-} from "@alcove/core/config/connection";
+} from "@alcove/connection-settings/connection";
 import type { ProvisionedServerAddress } from "@alcove/core/config/serverProvision";
 
 import {

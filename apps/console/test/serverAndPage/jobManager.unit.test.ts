@@ -15,8 +15,8 @@ import {
 } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { PARTNER_LABELLED_VALUE_BUDGET } from "@alcove/untrusted-text/partnerOriginText";
 import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
-import { parseSensitiveYaml } from "@alcove/core/sensitiveFile";
-import { snakeizeKeys } from "@alcove/core/utils/camelizeKeys";
+import { parseSensitiveYaml } from "@alcove/document-schema/sensitiveFile";
+import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
 
 import { ERROR_MESSAGE_CHAIN_FIELD } from "@alcove/console-job-api/relayErrorChain";
 

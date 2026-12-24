@@ -6,7 +6,7 @@ import {
 } from "@alcove/core/config/invitation";
 import { deriveAcceptedLinkageTerms } from "@alcove/core/config/acceptedLinkageTerms";
 import { deriveHistoryVerifier } from "@alcove/core/rotationHistory";
-import { generateSharedSecret } from "@alcove/core/config/connection";
+import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
 
 import {
@@ -35,8 +35,8 @@ import type {
   RunnableManagedExchangeRecord,
 } from "@psi/managed/managedExchangeRecord";
 import type { InvitationToken } from "@alcove/core/config/invitation";
-import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
-import type { RelayLocator } from "@alcove/core/config/connection";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
+import type { RelayLocator } from "@alcove/connection-settings/connection";
 import type { RelayUrls } from "@psi/transport/ownRelaySetting";
 
 vi.mock("@utils/clientConfig", async (importOriginal) =>

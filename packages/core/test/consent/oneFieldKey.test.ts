@@ -12,13 +12,13 @@ import {
   DEFAULT_LINKAGE_RULE_SET,
   getDefaultLinkageTerms,
 } from "../../src/defaults/builtInLinkageTerms.ts";
-import { inferMetadata } from "../../src/config/metadata.ts";
+import { inferMetadata } from "@alcove/linkage-terms/metadata";
 
 import type {
   LinkageField,
   LinkageKey,
   LinkageTerms,
-} from "../../src/config/linkageTermsSchema.ts";
+} from "@alcove/linkage-terms/linkageTermsSchema";
 
 const FIELDS: Array<LinkageField> = [
   { name: "given", type: "first_name" },

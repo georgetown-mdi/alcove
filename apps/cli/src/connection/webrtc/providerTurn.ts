@@ -1,5 +1,5 @@
-import { isTurnProviderEntry } from "@alcove/core/config/connection";
-import { TURN_PROVIDER_NAMES } from "@alcove/core/config/turnProviders";
+import { isTurnProviderEntry } from "@alcove/connection-settings/connection";
+import { TURN_PROVIDER_NAMES } from "@alcove/connection-settings/turnProviders";
 import { ConnectionError, UsageError } from "@alcove/errors/errors";
 import {
   failureCauseSentence,
@@ -26,7 +26,7 @@ import type {
   TurnEntry,
   TurnProviderEntry,
   WebRTCConnectionConfig,
-} from "@alcove/core/config/connection";
+} from "@alcove/connection-settings/connection";
 import type {
   MintedTurnServer,
   TurnProviderMintOutcome,

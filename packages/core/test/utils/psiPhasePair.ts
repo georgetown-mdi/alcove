@@ -14,9 +14,9 @@ import { runPsiPhase } from "../../src/internal/exchange/psiPhase.ts";
 import {
   declaredEffectiveKeyCount,
   declaredKeyWidth,
-} from "../../src/fanOutFunctions.ts";
-import { linkageRounds } from "../../src/linkageKeyCondition.ts";
-import { runsSinglePassLink } from "../../src/linkageTermsPolicy.ts";
+} from "@alcove/linkage-terms/fanOutFunctions";
+import { linkageRounds } from "@alcove/linkage-terms/linkageKeyCondition";
+import { runsSinglePassLink } from "@alcove/linkage-terms/linkageTermsPolicy";
 import {
   InProcessPsiEngine,
   type PsiEngine,
@@ -24,7 +24,7 @@ import {
 } from "../../src/psi/psiEngine.ts";
 import { roundKeyIterable } from "../../src/standardization.ts";
 
-import type { LinkageTerms } from "../../src/config/linkageTermsSchema.ts";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { PreparedExchange } from "../../src/exchange.ts";
 import type { AssociationTable } from "../../src/psi/associationTable.ts";
 

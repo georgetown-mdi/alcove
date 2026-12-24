@@ -21,7 +21,7 @@ import { Dropzone } from "@mantine/dropzone";
 import { alertRoleFor } from "@theme";
 
 import { LEGAL_AGREEMENT_FIELD_NOT_STATED } from "@alcove/core/consent/invitationSummary";
-import { MAX_CSV_FILE_BYTES } from "@alcove/core/file";
+import { MAX_CSV_FILE_BYTES } from "@alcove/csv/file";
 import { deriveAcceptedLinkageTerms } from "@alcove/core/config/acceptedLinkageTerms";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
@@ -244,17 +244,17 @@ import type {
 import type {
   Standardization,
   StandardizationStep,
-} from "@alcove/core/config/standardizationSchema";
+} from "@alcove/linkage-terms/standardizationSchema";
 import type { AcceptorLaunchSource } from "./useAcceptorExchange";
 import type { AcceptorStep } from "./acceptorModel";
-import type { CSVRow } from "@alcove/core/file";
+import type { CSVRow } from "@alcove/csv/file";
 import type { CleaningSettings } from "@psi/standardizationAuthoring";
 import type { CoverageInput } from "@components/useNonEmptyRates";
 import type { CsvDelimiterChoice } from "@components/csvDelimiterChoice";
-import type { Metadata } from "@alcove/core/config/metadata";
+import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { ProfiledJobInput } from "@psi/jobClient/workInputClient";
-import type { SFTPConnectionConfig } from "@alcove/core/config/connection";
-import type { SemanticType } from "@alcove/core/config/semanticType";
+import type { SFTPConnectionConfig } from "@alcove/connection-settings/connection";
+import type { SemanticType } from "@alcove/linkage-terms/semanticType";
 
 import type {
   ManageOfferChoices,
@@ -792,7 +792,7 @@ function AcceptorInvitationScreen({
 
   // Commit a profiled mounted file (the console picker's "Use this file") to the
   // consent step. A blank header cell is refused early with the shared unnameable
-  // alert -- core's inferMetadata would otherwise throw when the columns-step editor
+  // alert -- @alcove/linkage-terms's inferMetadata would otherwise throw when the columns-step editor
   // seeds and unmount the console. The commit seeds that editor from the profile's
   // column NAMES, which the operator already saw in the picker's confirm panel
   // rather than from file content. `acquired` stays unset until the consent gate

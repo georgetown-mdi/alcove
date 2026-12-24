@@ -19,9 +19,9 @@ import {
   inferMetadata,
   overlongDisclosedColumnPositions,
   termsStatingDeclaredPayloadSend,
-} from "@alcove/core/config/metadata";
+} from "@alcove/linkage-terms/metadata";
 import { assertPayloadSendDisclosed } from "@alcove/core/payloadExchange";
-import { generateSharedSecret } from "@alcove/core/config/connection";
+import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
 
 import {
@@ -51,10 +51,10 @@ import type {
 import type {
   Metadata,
   OwnColumnSelection,
-} from "@alcove/core/config/metadata";
-import type { CSVRow } from "@alcove/core/file";
-import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
-import type { Standardization } from "@alcove/core/config/standardizationSchema";
+} from "@alcove/linkage-terms/metadata";
+import type { CSVRow } from "@alcove/csv/file";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
+import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 
 import type { OwnRelay, RelayUrls } from "./transport/ownRelaySetting";
 import type { DefaultRelaySetting } from "@utils/clientConfig";
@@ -432,7 +432,7 @@ export interface InviterSettingsInput {
    * switched off; off when omitted. Returned. */
   defaultRelayOn?: boolean;
   /**
-   * The relays this exchange may use (`turnUrlIsAllowed` in core): a webrtc
+   * The relays this exchange may use (`turnUrlIsAllowed` in @alcove/connection-settings): a webrtc
    * locator names no TURN url they leave out. Returned as
    * {@link CheckedInviterSettings.allowedRelays}. `undefined` restricts
    * nothing. Required, so a caller holding a list cannot drop it by leaving

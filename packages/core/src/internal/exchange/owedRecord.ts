@@ -4,7 +4,7 @@ import { toCommittedPayload } from "../../payloadExchange.ts";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
-import type { LinkageTerms } from "../../config/linkageTermsSchema.ts";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { PreparedExchange } from "../../exchange.ts";
 import type {
   PartnerPayload,

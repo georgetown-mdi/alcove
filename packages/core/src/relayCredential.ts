@@ -10,8 +10,8 @@ import {
   turnServerEntries,
   turnUrlIsAllowed,
   webSocketRelayUrlIsAllowed,
-} from "./config/connection.ts";
-import type { WebRTCConnectionConfig } from "./config/connection.ts";
+} from "@alcove/connection-settings/connection";
+import type { WebRTCConnectionConfig } from "@alcove/connection-settings/connection";
 import { InternalConsistencyError } from "@alcove/errors/errors";
 
 /**

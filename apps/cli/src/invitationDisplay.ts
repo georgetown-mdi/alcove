@@ -1,7 +1,7 @@
 import {
   turnUrlIsAllowed,
   webSocketRelayUrlIsAllowed,
-} from "@alcove/core/config/connection";
+} from "@alcove/connection-settings/connection";
 import {
   builtInRuleChoiceStatement,
   CONSENT_BASIS_MARKERS,
@@ -51,7 +51,7 @@ import type {
   KeptConfigurationTake,
   KeptSettingDifference,
 } from "./keptConfigurationTake";
-import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { ConsentFactId } from "@alcove/core/consent/consentFacts";
 import type {
   InvitationKeySummary,

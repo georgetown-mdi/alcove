@@ -1,0 +1,11 @@
+# @alcove/connection-settings
+
+Where and how two parties connect: the schema of a configuration's connection block, SFTP and relay addresses, a relay provider's TURN settings, per-run party names, and the default waits. Making the connection is `@alcove/core`'s and the applications'. It uses `@alcove/crypto-primitives`, `@alcove/document-schema`, `@alcove/errors`, `@alcove/relay-protocol` and `@alcove/untrusted-text`.
+
+The package ships TypeScript source with no build step of its own, imported one module at a time (`@alcove/connection-settings/connection`). It never imports `@alcove/core`. `src/testing/` holds test material more than one workspace's tests use.
+
+## Tests
+
+```sh
+npm test -w packages/connection-settings
+```

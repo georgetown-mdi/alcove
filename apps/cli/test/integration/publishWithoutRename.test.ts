@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 
 import { afterAll, beforeAll, describe, expect } from "vitest";
-import { type FileSyncOptions } from "@alcove/core/config/connection";
+import { type FileSyncOptions } from "@alcove/connection-settings/connection";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { withCapturedLogs } from "@alcove/untrusted-text/testing/capturedLogs";
 

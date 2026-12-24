@@ -4,7 +4,7 @@ import path from "node:path";
 
 import { afterEach, beforeEach, expect, test } from "vitest";
 
-import { MAX_TEXT_LENGTH } from "@alcove/core/config/linkageTermsSchema";
+import { MAX_TEXT_LENGTH } from "@alcove/linkage-terms/linkageTermsSchema";
 import { OperatorConfigError, UsageError } from "@alcove/errors/errors";
 import {
   generateSigningIdentity,

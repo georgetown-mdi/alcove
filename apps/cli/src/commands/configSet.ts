@@ -3,16 +3,16 @@ import type { Argv, Arguments } from "yargs";
 import {
   IGNORE_FILES_OLDER_THAN_INFINITE,
   MAX_RECONNECT_ATTEMPTS,
-} from "@alcove/core/config/connection";
+} from "@alcove/connection-settings/connection";
 import { InternalConsistencyError, UsageError } from "@alcove/errors/errors";
-import { snakeizeKey } from "@alcove/core/utils/camelizeKeys";
+import { snakeizeKey } from "@alcove/document-schema/camelizeKeys";
 import { operatorSuppliedText } from "@alcove/untrusted-text/operatorSuppliedText";
 import { redactAndRenderOperatorSuppliedText } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 import type {
   ConnectionConfig,
   FileSyncOptions,
-} from "@alcove/core/config/connection";
+} from "@alcove/connection-settings/connection";
 import type { KeyStoreConfig } from "@alcove/core/config/keyStore";
 
 import { DEFAULT_CONFIG_PATH } from "../config";

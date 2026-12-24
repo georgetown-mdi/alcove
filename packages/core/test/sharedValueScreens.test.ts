@@ -10,16 +10,16 @@ import {
   derivedFieldSteps,
 } from "../src/standardization.ts";
 import { personColumns } from "../src/personColumns.ts";
-import { safeParseStandardization } from "../src/config/standardizationSchema.ts";
+import { safeParseStandardization } from "@alcove/linkage-terms/standardizationSchema";
 import {
   droppedSharedValues,
   moreDistinctPeopleThan,
 } from "../src/internal/sharedValueScreen.ts";
 
-import type { ColumnMetadata } from "../src/config/metadata.ts";
-import type { LinkageTerms } from "../src/config/linkageTermsSchema.ts";
-import type { Standardization } from "../src/config/standardizationSchema.ts";
-import type { CSVRow } from "../src/file.ts";
+import type { ColumnMetadata } from "@alcove/linkage-terms/metadata";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
+import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
+import type { CSVRow } from "@alcove/csv/file";
 
 const terms: LinkageTerms = {
   version: "1.0.0",

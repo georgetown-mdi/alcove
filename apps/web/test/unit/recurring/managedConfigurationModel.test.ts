@@ -4,7 +4,7 @@ import {
   assembleExchangeSpec,
   connectionFromLocator,
 } from "@alcove/core/config/exchangeFile";
-import { generateSharedSecret } from "@alcove/core/config/connection";
+import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
 
 import {
@@ -22,7 +22,7 @@ import { showsReceiptSetting } from "@recurring/managedReceiptSettingModel";
 import type { ExchangeLocator } from "@alcove/core/config/exchangeFile";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
-import type { SFTPConnectionConfig } from "@alcove/core/config/connection";
+import type { SFTPConnectionConfig } from "@alcove/connection-settings/connection";
 
 const consoleBuild = vi.hoisted(() => ({ value: false }));
 

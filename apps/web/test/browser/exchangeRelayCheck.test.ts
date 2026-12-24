@@ -12,7 +12,7 @@ import {
   deriveRelayExchangeId,
   deriveRelayKey,
 } from "@alcove/core/relayCredential";
-import { generateSharedSecret } from "@alcove/core/config/connection";
+import { generateSharedSecret } from "@alcove/connection-settings/connection";
 
 import {
   EXCHANGE_RELAY_CHECK_OPEN_LABEL,

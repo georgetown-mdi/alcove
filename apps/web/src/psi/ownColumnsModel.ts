@@ -1,11 +1,11 @@
-import { ownResultColumnNames } from "@alcove/core/config/metadata";
+import { ownResultColumnNames } from "@alcove/linkage-terms/metadata";
 
 import type {
   Metadata,
   OwnColumnSelection,
-} from "@alcove/core/config/metadata";
-import type { Algorithm } from "@alcove/core/config/algorithm";
-import type { Output } from "@alcove/core/config/linkageTermsSchema";
+} from "@alcove/linkage-terms/metadata";
+import type { Algorithm } from "@alcove/linkage-terms/algorithm";
+import type { Output } from "@alcove/linkage-terms/linkageTermsSchema";
 
 /**
  * The pure model behind the authoring surface's "Your own columns in the
@@ -82,7 +82,7 @@ export function ownColumnsField(
 
 /**
  * The columns this party's result file would hold under a choice, in metadata
- * order -- core's own selection ({@link ownResultColumnNames}), never a
+ * order -- @alcove/linkage-terms's own selection ({@link ownResultColumnNames}), never a
  * re-derivation, so the names the control previews are the names the result
  * gets. Empty for `"none"`, and for a selection that resolves to nothing (a
  * file whose only column is the identifier, which the result's first column

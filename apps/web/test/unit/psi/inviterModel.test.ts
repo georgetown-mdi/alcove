@@ -9,7 +9,7 @@ import {
 } from "@alcove/core/consent/consentFacts";
 import { derivedFieldSteps, runPipeline } from "@alcove/core/standardization";
 import { authoredLinkageFields } from "@alcove/core/defaults/builtInLinkageTerms";
-import { snakeizeKeys } from "@alcove/core/utils/camelizeKeys";
+import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
 
 import { importLinkageTerms } from "@psi/linkageTermsIO";
 
@@ -106,7 +106,7 @@ import type { AcquiredCsv, InviterEditor } from "@psi/inviterEditor";
 import type {
   LinkageField,
   LinkageTerms,
-} from "@alcove/core/config/linkageTermsSchema";
+} from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Transport, TransportRunMode } from "@psi/transportChooser";
 import type { FieldValueCoverage } from "@alcove/core/fieldCoverage";
 import type { InviterCreateGates } from "@psi/inviterModel";

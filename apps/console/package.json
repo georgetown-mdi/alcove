@@ -18,9 +18,13 @@
   },
   "dependencies": {
     "@alcove/cli-contract": "file:../../packages/cli-contract",
+    "@alcove/connection-settings": "file:../../packages/connection-settings",
     "@alcove/console-job-api": "file:../../packages/console-job-api",
     "@alcove/core": "file:../../packages/core",
+    "@alcove/csv": "file:../../packages/csv",
+    "@alcove/document-schema": "file:../../packages/document-schema",
     "@alcove/errors": "file:../../packages/errors",
+    "@alcove/linkage-terms": "file:../../packages/linkage-terms",
     "@alcove/page-serving": "file:../../packages/page-serving",
     "@alcove/printed-run-commands": "file:../../packages/printed-run-commands",
     "@alcove/sample-data": "file:../../packages/sample-data",

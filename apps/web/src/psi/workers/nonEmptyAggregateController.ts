@@ -5,9 +5,9 @@ import { shouldComputeOffThread } from "./nonEmptyAggregate";
 
 import type { WorkerFailureEvents } from "./workerEventError";
 
-import type { CSVRow } from "@alcove/core/file";
+import type { CSVRow } from "@alcove/csv/file";
 import type { FieldValueCoverage } from "@alcove/core/fieldCoverage";
-import type { Standardization } from "@alcove/core/config/standardizationSchema";
+import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 
 /**
  * Orchestrates the silent-empty aggregate ({@link computeFieldCoverage}) on or off

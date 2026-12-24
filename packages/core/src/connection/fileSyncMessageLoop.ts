@@ -76,7 +76,7 @@ import {
   getUpToNamedCount,
   largerThanNamedCountMessage,
 } from "../internal/connection/namedCountRead.ts";
-import { INACTIVITY_TIMEOUT_KEY } from "../config/connection.ts";
+import { INACTIVITY_TIMEOUT_KEY } from "@alcove/connection-settings/connection";
 
 // A message write the transport could not settle, and the refusal of the next
 // send() over the seq slot it spent: one `message-write-unconfirmed` cause,

@@ -16,13 +16,13 @@ import {
 } from "vitest";
 import logLibrary from "loglevel";
 import YAML from "yaml";
-import { SHARED_SECRET_REGEX } from "@alcove/core/config/connection";
+import { SHARED_SECRET_REGEX } from "@alcove/connection-settings/connection";
 import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import type {
   FileDropConnectionConfig,
   SFTPConnectionConfig,
-} from "@alcove/core/config/connection";
+} from "@alcove/connection-settings/connection";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import { withCapturedLogs } from "@alcove/untrusted-text/testing/capturedLogs";
 
@@ -100,7 +100,7 @@ log.setLevel("silent");
 // Bound each side's transport wait -- the inviter via acceptTimeout, the acceptor
 // via options.peerTimeout -- well under the per-test vitest timeouts below, so a
 // genuine stall fails fast with a clean peer-timeout error instead of racing the
-// framework's kill. core's default peer timeout is one hour
+// framework's kill. The default peer timeout is one hour
 // (DEFAULT_PEER_TIMEOUT_MS); both the happy path and the mismatch handshake
 // resolve in a few seconds, so the value is pure safety margin, not a tuning
 // setting.

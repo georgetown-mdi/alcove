@@ -7,7 +7,7 @@ import { page } from "vitest/browser";
 import { createElement } from "react";
 
 import { CONSENT_FACTS } from "@alcove/core/consent/consentFacts";
-import { generateSharedSecret } from "@alcove/core/config/connection";
+import { generateSharedSecret } from "@alcove/connection-settings/connection";
 
 import { InvitationTerms } from "@components/InvitationTerms";
 
@@ -18,7 +18,7 @@ import type { ReactNode } from "react";
 import type * as InvitationSummaryModule from "@alcove/core/consent/invitationSummary";
 
 import type { InvitationToken } from "@alcove/core/config/invitation";
-import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 
 // The two withholding flags the mocked summarizer answers with, read fresh on
 // every call so one test can drive both directions. Hoisted because vi.mock's

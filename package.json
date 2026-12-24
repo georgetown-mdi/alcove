@@ -70,6 +70,7 @@
     "audit:production": "node scripts/npm-audit-retry.mjs",
     "typecheck": "node scripts/cached-checks.mjs typecheck",
     "test": "npm run test --workspaces --if-present",
+    "test:libraries": "node scripts/test-libraries.mjs",
     "test:scripts": "vitest run --project claude-scripts --project scripts --project hooks --project harness",
     "test:mutation": "node scripts/stryker-security.mjs",
     "test:mutation:cli": "node scripts/stryker-security.mjs cli",

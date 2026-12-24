@@ -11,9 +11,9 @@ import {
   inferMetadata,
   inferredRecordIdentifierStatement,
   overlongDisclosedColumnPositions,
-} from "@alcove/core/config/metadata";
+} from "@alcove/linkage-terms/metadata";
 import { UsageError } from "@alcove/errors/errors";
-import { assertBothSidedDeduplicateImplemented } from "@alcove/core/linkageTermsPolicy";
+import { assertBothSidedDeduplicateImplemented } from "@alcove/linkage-terms/linkageTermsPolicy";
 import { withCommonIdAsRowLabel } from "@alcove/core/standardization";
 
 import { payloadSendForMetadata } from "@psi/metadataEditing";
@@ -31,8 +31,8 @@ import { unlinkableFileAlert } from "@components/UnlinkableFileAlert";
 import type {
   LinkageStrategy,
   LinkageTerms,
-} from "@alcove/core/config/linkageTermsSchema";
-import type { Metadata } from "@alcove/core/config/metadata";
+} from "@alcove/linkage-terms/linkageTermsSchema";
+import type { Metadata } from "@alcove/linkage-terms/metadata";
 
 import type { AlertContent } from "@components/csvIntake";
 import type { LinkageRefusal } from "@psi/linkageRefusal";
@@ -389,7 +389,7 @@ function singleColumnRefusal(
  * Why the file step will not run the committed read, or `undefined` when
  * nothing stops it.
  *
- * A blank header cell is refused with the shared unnameable alert -- core's
+ * A blank header cell is refused with the shared unnameable alert -- @alcove/linkage-terms's
  * inferMetadata would otherwise throw at preview time. A read that came back as
  * ONE column is refused on the step holding the delimiter control that alert's
  * remedy names: that reading is what a file separated by another character

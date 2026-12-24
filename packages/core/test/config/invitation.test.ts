@@ -2,8 +2,8 @@ import { ZodError } from "zod";
 import type { z } from "zod";
 import { expect, test } from "vitest";
 
-import { FIRST_FORMAT_VERSION_POLICY } from "../../src/config/formatVersion.ts";
-import type { FormatVersionPolicy } from "../../src/config/formatVersion.ts";
+import { FIRST_FORMAT_VERSION_POLICY } from "@alcove/document-schema/formatVersion";
+import type { FormatVersionPolicy } from "@alcove/document-schema/formatVersion";
 
 import {
   encodeInvitation,
@@ -32,10 +32,10 @@ import {
   MAX_DATE_FORMAT_LENGTH,
   MAX_TRANSFORM_PARAM_LENGTH,
   NAME_SHAPE_MESSAGE,
-} from "../../src/config/linkageTermsSchema.ts";
+} from "@alcove/linkage-terms/linkageTermsSchema";
 import { summarizeInvitation } from "../../src/consent/invitationSummary.ts";
 import { UsageError } from "@alcove/errors/errors";
-import { NestingDepthExceededError } from "../../src/utils/camelizeKeys.ts";
+import { NestingDepthExceededError } from "@alcove/document-schema/camelizeKeys";
 import {
   describeDecodeError,
   rawDecodeErrorDescription,
@@ -50,7 +50,7 @@ import {
 import {
   CLOSED_CLASS_COUNTED_REPEATS,
   ESCAPED_CARET_COUNTED_REPEATS,
-} from "../utils/oversizedPatterns.ts";
+} from "@alcove/testkit/oversizedPatterns";
 import {
   encodeRawInvitation,
   encodeRawInvitationPayload,

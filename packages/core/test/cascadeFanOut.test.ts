@@ -14,7 +14,7 @@ import {
 import {
   declaredKeyWidth,
   FAN_OUT_CANDIDATES_PER_ELEMENT,
-} from "../src/fanOutFunctions.ts";
+} from "@alcove/linkage-terms/fanOutFunctions";
 import { createMessagePipe } from "../src/connection/messageConnection.ts";
 import {
   StandardizedDataset,
@@ -27,8 +27,8 @@ import type {
   GenerateFuzzyComparisons,
   LinkageKey,
   LinkageTerms,
-} from "../src/config/linkageTermsSchema.ts";
-import type { Standardization } from "../src/config/standardizationSchema.ts";
+} from "@alcove/linkage-terms/linkageTermsSchema";
+import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 
 const psiLibrary = await PSI();
 

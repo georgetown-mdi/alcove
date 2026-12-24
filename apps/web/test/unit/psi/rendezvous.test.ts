@@ -8,7 +8,7 @@ import {
 } from "@alcove/core/failureCause";
 import { ConnectionError } from "@alcove/errors/errors";
 import { deriveRendezvousPeerId } from "@alcove/core/rendezvous";
-import { generateSharedSecret } from "@alcove/core/config/connection";
+import { generateSharedSecret } from "@alcove/connection-settings/connection";
 
 import {
   BROKER_REGISTRATION_TIMEOUT_MS,

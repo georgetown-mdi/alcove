@@ -20,7 +20,7 @@ import {
 import { getLogger } from "@alcove/untrusted-text/logger";
 
 import type { PsiEngine } from "../src/psi/psiEngine.ts";
-import type { Output } from "../src/config/linkageTermsSchema.ts";
+import type { Output } from "@alcove/linkage-terms/linkageTermsSchema";
 
 const psiLibrary = await PSI();
 

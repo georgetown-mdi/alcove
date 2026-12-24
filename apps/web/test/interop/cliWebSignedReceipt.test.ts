@@ -21,7 +21,7 @@ import {
 import { FINGERPRINT_REGEX } from "@alcove/core/config/signing";
 import { PARTNER_CERTIFICATE_REFUSAL_MESSAGES } from "@alcove/core/exchange/signingChecks";
 import { decodeInvitation } from "@alcove/core/config/invitation";
-import { parseSensitiveYaml } from "@alcove/core/sensitiveFile";
+import { parseSensitiveYaml } from "@alcove/document-schema/sensitiveFile";
 
 import {
   createSigningIdentity,

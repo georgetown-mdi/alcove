@@ -32,7 +32,7 @@ import type { WebRtcPathFailure } from "./relayFallback";
  * phase each still-working frame restarts it, and the partner-silence bound
  * ends a wait for a partner whose frames stop
  * (`MessageConnection.armPartnerSilenceBound`). A transport-local constant by
- * design, not core's file-sync `DEFAULT_PEER_TIMEOUT_MS`: the two govern
+ * design, not the file-sync `DEFAULT_PEER_TIMEOUT_MS`: the two govern
  * unrelated transports and only coincide in value today.
  */
 const DEFAULT_WEBRTC_INACTIVITY_TIMEOUT_MS = 60 * 60 * 1000;

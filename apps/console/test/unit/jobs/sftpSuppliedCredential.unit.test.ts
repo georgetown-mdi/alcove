@@ -5,7 +5,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { stringify as stringifyYaml } from "yaml";
 
 import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
-import { snakeizeKeys } from "@alcove/core/utils/camelizeKeys";
+import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
 
 import { HeldCredentialServerChangedError, JobManager } from "@jobs/jobManager";
 import { JOB_FILE_NAMES } from "@alcove/console-job-api/intentSchemas";

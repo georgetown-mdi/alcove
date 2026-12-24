@@ -13,7 +13,7 @@ import {
   hmacSha256,
   toBase64Url,
 } from "@alcove/crypto-primitives/crypto";
-import { SHARED_SECRET_REGEX } from "./connection.ts";
+import { SHARED_SECRET_REGEX } from "@alcove/connection-settings/connection";
 import {
   MAX_ENCODED_INVITATION_LENGTH,
   parsedBodyRefusals,
@@ -29,11 +29,11 @@ import {
   withoutOldDefaults,
   type FormatInfoBlock,
   type FormatVersionPolicy,
-} from "./formatVersion.ts";
-import { InvitationLinkageTermsSchema } from "./linkageTermsSchema.ts";
-import type { LinkageTerms } from "./linkageTermsSchema.ts";
-import type { Metadata } from "./metadata.ts";
-import { termsStatingDeclaredPayloadSend } from "./metadata.ts";
+} from "@alcove/document-schema/formatVersion";
+import { InvitationLinkageTermsSchema } from "@alcove/linkage-terms/linkageTermsSchema";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
+import type { Metadata } from "@alcove/linkage-terms/metadata";
+import { termsStatingDeclaredPayloadSend } from "@alcove/linkage-terms/metadata";
 
 // --- Terms update ------------------------------------------------------------
 

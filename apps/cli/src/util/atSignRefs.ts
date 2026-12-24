@@ -6,13 +6,13 @@ import type {
   HttpAuth,
   ServerProvision,
   TurnProviderEntry,
-} from "@alcove/core/config/connection";
+} from "@alcove/connection-settings/connection";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import {
   HOST_KEY_FINGERPRINT_REGEX,
   isTurnProviderEntry,
-} from "@alcove/core/config/connection";
-import { TURN_PROVIDER_NAMES } from "@alcove/core/config/turnProviders";
+} from "@alcove/connection-settings/connection";
+import { TURN_PROVIDER_NAMES } from "@alcove/connection-settings/turnProviders";
 import { InternalConsistencyError, UsageError } from "@alcove/errors/errors";
 
 import { SFTP_CREDENTIAL_SETTING_NAMES } from "../config/configFilePaths";

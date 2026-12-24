@@ -25,7 +25,7 @@ import {
 import { providerTurnEntryToMint } from "@alcove/core/turnProvider";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
-import { turnUrlStunUrl } from "@alcove/core/config/connection";
+import { turnUrlStunUrl } from "@alcove/connection-settings/connection";
 
 import {
   ManagedRelayUrlHeldError,
@@ -63,7 +63,7 @@ import type {
   ShownRunLines,
   WithheldRunLines,
 } from "./scheduledRunCommand";
-import type { ConnectionConfig } from "@alcove/core/config/connection";
+import type { ConnectionConfig } from "@alcove/connection-settings/connection";
 import type { RunSchedule } from "./scheduleTemplates";
 
 /**

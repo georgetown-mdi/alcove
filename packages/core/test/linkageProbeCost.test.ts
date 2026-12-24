@@ -20,11 +20,11 @@ import {
   pipelineCollapsesParsedDateToConstant,
 } from "../src/linkageSatisfiability.ts";
 import { summarizeInvitation } from "../src/consent/invitationSummary.ts";
-import { MAX_TRANSFORM_STEPS } from "../src/config/linkageTermsSchema.ts";
+import { MAX_TRANSFORM_STEPS } from "@alcove/linkage-terms/linkageTermsSchema";
 import type {
   LinkageTerms,
   TransformStep,
-} from "../src/config/linkageTermsSchema.ts";
+} from "@alcove/linkage-terms/linkageTermsSchema";
 import { getDefaultLinkageTerms } from "../src/defaults/builtInLinkageTerms.ts";
 
 const compileStepsSpy = vi.mocked(compileSteps);

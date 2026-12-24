@@ -8,7 +8,7 @@ import { afterEach, beforeEach, expect, test } from "vitest";
 import {
   inferMetadata,
   inferredRecordIdentifierStatement,
-} from "@alcove/core/config/metadata";
+} from "@alcove/linkage-terms/metadata";
 import {
   CONSENT_FACTS,
   COUNT_ONLY_DECLARED_STRATEGY_STATEMENT,
@@ -27,9 +27,9 @@ import {
   COUNT_ONLY_PROBE_TERMS,
   consentRepresentationProbes,
 } from "@alcove/core/testing/consent/linkageTermConsentCoverage";
-import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
-import type { Metadata } from "@alcove/core/config/metadata";
-import type { Standardization } from "@alcove/core/config/standardizationSchema";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
+import type { Metadata } from "@alcove/linkage-terms/metadata";
+import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 import type { ExchangeDataSpec, PreparedExchange } from "@alcove/core/exchange";
 import type { ConsentFact } from "@alcove/core/consent/consentFacts";
 

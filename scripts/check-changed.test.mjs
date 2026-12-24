@@ -948,11 +948,11 @@ describe("the facts read from this repository", () => {
 
   it("leaves the app tests that import a changed core file to CI", async () => {
     const real = await repositoryFacts(ROOT);
-    const importer = "apps/cli/test/unit/connection/stunChoiceParity.test.ts";
+    const importer = "apps/cli/test/unit/keyFile.test.ts";
     expect(real.read(importer)).toContain("@alcove/core/");
     for (const path of [
-      "packages/core/src/config/connection.ts",
-      "packages/core/src/testing/config/stunChoiceCases.ts",
+      "packages/core/src/config/keyFile.ts",
+      "packages/core/src/testing/minimalExchange.ts",
     ]) {
       const { run } = planChecks({ paths: [path] }, real).tests;
       expect(
@@ -978,6 +978,13 @@ describe("the facts read from this repository", () => {
       "packages/relay-protocol/src/relayRegistrarProof.ts",
       "packages/relay-protocol",
     ],
+    [
+      "packages/connection-settings/src/peerIdTemplate.ts",
+      "packages/connection-settings",
+    ],
+    ["packages/csv/src/file.ts", "packages/csv"],
+    ["packages/document-schema/src/canonical.ts", "packages/document-schema"],
+    ["packages/linkage-terms/src/metadata.ts", "packages/linkage-terms"],
   ])(
     "runs for a change to %s the tests of its own package alone",
     async (path, own) => {
@@ -1012,8 +1019,8 @@ describe("the facts read from this repository", () => {
     expect(resolved('import "@alcove/testkit/waitFor";')).toEqual([
       "packages/testkit/src/waitFor.ts",
     ]);
-    expect(resolved('import "@alcove/core/file"; import "react";')).toEqual([
-      "packages/core/src/file.ts",
+    expect(resolved('import "@alcove/csv/file"; import "react";')).toEqual([
+      "packages/csv/src/file.ts",
     ]);
   });
 
@@ -1216,7 +1223,7 @@ describe("the inputs the skippable checks derive", () => {
   });
 
   it("skip for a core source change what neither scans core nor loads it", () => {
-    expect(skipped("packages/core/src/file.ts")).toEqual(
+    expect(skipped("packages/csv/src/file.ts")).toEqual(
       declaring([
         "check:alert-roles",
         "check:bundle-notices",
@@ -1240,7 +1247,7 @@ describe("the inputs the skippable checks derive", () => {
     ["check:internal-imports", "packages/sftp-relay/src/standalone.ts"],
     ["check:routetree", "apps/web/src/routes/index.tsx"],
     ["check:run-failure-sink", "apps/web/src/theme.ts"],
-    ["check:vectors", "packages/core/src/file.ts"],
+    ["check:vectors", "packages/csv/src/file.ts"],
     ["check:web-config-image-load", "Dockerfile"],
     ["check:web-config-native-load", "apps/web/vite.config.ts"],
     [

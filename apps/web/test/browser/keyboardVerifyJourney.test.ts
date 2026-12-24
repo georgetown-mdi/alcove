@@ -21,7 +21,7 @@ import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { expectStepAccessible } from "./stepChecks";
 
 import type { ExchangeRecord } from "@alcove/core/records/exchangeRecord";
-import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 
 // The verify flow driven from the keyboard alone (keyboardOnly.ts): the record
 // and its keys, the re-supplied files and terms, and the verdict, held to the

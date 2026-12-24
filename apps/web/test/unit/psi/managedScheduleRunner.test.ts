@@ -11,7 +11,7 @@ import {
 import { NEXT_SECRET_STORE_FAILED_ABORT_REASON } from "@alcove/core/partnerAbortFrame";
 import { PARTNER_CERTIFICATE_REFUSAL_MESSAGES } from "@alcove/core/exchange/signingChecks";
 import { ReceiptVerificationError } from "@alcove/core/records/signedReceipt";
-import { generateSharedSecret } from "@alcove/core/config/connection";
+import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
 
 import {

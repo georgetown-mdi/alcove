@@ -11,7 +11,7 @@ import {
 } from "@mantine/core";
 
 import { UsageError } from "@alcove/errors/errors";
-import { isDisclosedToPartner } from "@alcove/core/config/metadata";
+import { isDisclosedToPartner } from "@alcove/linkage-terms/metadata";
 import { termsDeltaSections } from "@alcove/core/termsDeltaDisplay";
 
 import {
@@ -77,7 +77,7 @@ import {
   termsUpdateReadingText,
 } from "./managedTermsUpdateModel";
 
-import type { ColumnMetadata } from "@alcove/core/config/metadata";
+import type { ColumnMetadata } from "@alcove/linkage-terms/metadata";
 import type { ManagedTermsUpdateReading } from "@psi/managed/managedTermsUpdate";
 import type { RunnableManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
 

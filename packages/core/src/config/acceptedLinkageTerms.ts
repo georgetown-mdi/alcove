@@ -2,16 +2,16 @@
 // already parsed by the schema in linkageTermsSchema.ts.
 
 import { AcceptedTermsShapeError, UsageError } from "@alcove/errors/errors";
-import { snakeizeKey } from "../utils/camelizeKeys.ts";
+import { snakeizeKey } from "@alcove/document-schema/camelizeKeys";
 import { BIDI_CONTROL_PATTERN } from "@alcove/untrusted-text/nameControls";
 import { holdsPrivateKeyMaterial } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import {
   assertBothSidedDeduplicateImplemented,
   assertCountOnlyTermsShape,
   assertDeduplicateImplemented,
-} from "../linkageTermsPolicy.ts";
+} from "@alcove/linkage-terms/linkageTermsPolicy";
 import { assertTransformsCompile } from "../linkageSatisfiability.ts";
-import { quoteTermsValueList } from "./compatibilityMessage.ts";
+import { quoteTermsValueList } from "@alcove/linkage-terms/compatibilityMessage";
 import {
   LinkageTermsSchema,
   MAX_TEXT_LENGTH,
@@ -19,8 +19,11 @@ import {
   TEXT_CONTROL_CHAR_MESSAGE,
   TEXT_CONTROL_CHAR_PATTERN,
   TEXT_DIRECTION_MESSAGE,
-} from "./linkageTermsSchema.ts";
-import type { LinkageTerms, Payload } from "./linkageTermsSchema.ts";
+} from "@alcove/linkage-terms/linkageTermsSchema";
+import type {
+  LinkageTerms,
+  Payload,
+} from "@alcove/linkage-terms/linkageTermsSchema";
 
 /**
  * Derive the {@link LinkageTerms} an ACCEPTOR runs from the inviter's terms

@@ -1,7 +1,7 @@
 import {
   safeParseFileSyncOptions,
   withRetainModeImplications,
-} from "@alcove/core/config/connection";
+} from "@alcove/connection-settings/connection";
 
 import {
   PEER_ID_SHAPE_MESSAGE,
@@ -19,7 +19,7 @@ import type { JobExchangeOptions } from "@alcove/console-job-api/intentSchemas";
  *
  * No React and no I/O, so the implication chain, the schema-rejection path, and
  * the emitted option block are the tested boundary. Every rule about the values
- * themselves is core's: {@link withRetainModeImplications} resolves what retain
+ * themselves is @alcove/connection-settings's: {@link withRetainModeImplications} resolves what retain
  * mode implies and {@link safeParseFileSyncOptions} decides whether a combination
  * is admissible, so the card can neither drift from the CLI nor invent a stricter
  * rule of its own.
@@ -39,21 +39,21 @@ export const LOCKLESS_RENDEZVOUS_LABEL = "Lockless rendezvous";
 
 /**
  * A file-sync toggle as the card holds it. `auto` leaves the field unset, so
- * retain mode's implication (or core's own default) decides it; `on` and `off`
+ * retain mode's implication (or the schema's own default) decides it; `on` and `off`
  * state it explicitly, exactly as the CLI's flag and its negation do.
  *
  * The three states are not decoration: stating `on` is how an operator gets a
- * `peer_id` without retain mode (core requires `timestamp_in_filename` for one),
- * and stating `off` is how they can author a combination core refuses -- which
+ * `peer_id` without retain mode (the schema requires `timestamp_in_filename` for one),
+ * and stating `off` is how they can author a combination it refuses -- which
  * the card shows as a form problem rather than a failed run.
  */
 export type FileSyncToggle = "auto" | "on" | "off";
 
 /**
  * The foreign-file policy as the card holds it. `auto` leaves the field unset, so
- * core's mode-coupled default applies (`error` on a plain delete-mode transport,
+ * the mode-coupled default applies (`error` on a plain delete-mode transport,
  * `warn` once retain mode or lockless rendezvous is on); the other three state
- * core's `unexpected_files` values explicitly.
+ * the schema's `unexpected_files` values explicitly.
  */
 export type UnexpectedFilesChoice = "auto" | "error" | "warn" | "ignore";
 
@@ -145,7 +145,7 @@ function toggleValue(toggle: FileSyncToggle): boolean | undefined {
  * when the operator changed nothing (so the intent omits the block and the
  * composed config holds no `options` at all).
  *
- * Retain mode's implications are resolved through core's
+ * Retain mode's implications are resolved through @alcove/connection-settings's
  * {@link withRetainModeImplications}: turning retain on and leaving the other two
  * on `auto` yields all three, exactly as `--retain-files` alone does at the
  * command line. An explicitly-off toggle is left as the operator stated it, so
@@ -211,8 +211,8 @@ export const ZERO_SETUP_EXCHANGE_FILES: ExchangeFilesCapabilities = {
  * The peer-id SHAPE rule is this boundary's ({@link isAdmissiblePeerId}: the
  * label becomes a filename in a server-owned directory). Every other rule --
  * `peer_id` requires timestamped filenames, `peer_id` may not be the reserved
- * `temp`, retain mode requires both of its implications -- comes from core's own
- * schema, reported in core's words, so the console never states a rule the CLI
+ * `temp`, retain mode requires both of its implications -- comes from @alcove/connection-settings's
+ * schema, reported in the schema's words, so the console never states a rule the CLI
  * does not enforce.
  */
 export function exchangeFilesProblems(

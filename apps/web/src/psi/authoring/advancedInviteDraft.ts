@@ -10,11 +10,11 @@ import { columnValues, inferDateFormat } from "@alcove/core/utils/date";
 import {
   inferMetadataForEveryColumn,
   linkageDateOfBirthColumn,
-} from "@alcove/core/config/metadata";
+} from "@alcove/linkage-terms/metadata";
 import { INVITATION_LIFETIME_SECONDS } from "@alcove/core/config/invitation";
 import { fieldSourceColumnTypes } from "@alcove/core/standardization";
 import { getDefaultStandardization } from "@alcove/core/defaults/builtInStandardization";
-import { referencedLinkageFieldNames } from "@alcove/core/config/linkageTermsSchema";
+import { referencedLinkageFieldNames } from "@alcove/linkage-terms/linkageTermsSchema";
 
 import {
   cleaningSettingsOf,
@@ -34,14 +34,14 @@ import type {
   LinkageKey,
   LinkageKeyElement,
   LinkageTerms,
-} from "@alcove/core/config/linkageTermsSchema";
+} from "@alcove/linkage-terms/linkageTermsSchema";
 import type {
   Metadata,
   OwnColumnSelection,
-} from "@alcove/core/config/metadata";
-import type { CSVRow } from "@alcove/core/file";
+} from "@alcove/linkage-terms/metadata";
+import type { CSVRow } from "@alcove/csv/file";
 import type { PrecisionFloorSelection } from "@alcove/core/defaults/builtInLinkageTerms";
-import type { Standardization } from "@alcove/core/config/standardizationSchema";
+import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 
 import type {
   AdvancedInviteDraft,
@@ -156,7 +156,7 @@ function enabledLinkageKeys(keys: ReadonlyArray<DraftKey>): Array<LinkageKey> {
 
 /**
  * The date-of-birth input format the recommended cleaning parses with, for the
- * column core's {@link linkageDateOfBirthColumn} selects from `metadata` -- the
+ * column @alcove/linkage-terms's {@link linkageDateOfBirthColumn} selects from `metadata` -- the
  * column the exchange infers from -- or `undefined` (the `MM/DD/YYYY` default)
  * when there is no such column or its layout cannot be inferred.
  *

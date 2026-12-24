@@ -11,7 +11,7 @@ import {
   InternalConsistencyError,
   markStatesItsOwnNextStep,
 } from "@alcove/errors/errors";
-import { DEFAULT_PEER_INACTIVITY_TIMEOUT_MS } from "@alcove/core/config/waitDefaults";
+import { DEFAULT_PEER_INACTIVITY_TIMEOUT_MS } from "@alcove/connection-settings/waitDefaults";
 import { FileSyncConnection } from "@alcove/core/connection/fileSyncConnection";
 import { KEX_MESSAGE_MAX_BYTES } from "@alcove/core/connection/frameSize";
 import { deriveAbortToken } from "@alcove/core/auth";
@@ -34,7 +34,7 @@ import type { FileTransportClient } from "@alcove/core/connection/fileSyncConnec
 import type { HandshakeRole } from "@alcove/core/connection/handshakeRole";
 import type { PresentedHostKey } from "@alcove/core/utils/sshHostKey";
 import type { RunConnection } from "./runConnection";
-import type { SFTPConnectionConfig } from "@alcove/core/config/connection";
+import type { SFTPConnectionConfig } from "@alcove/connection-settings/connection";
 
 const log = getLogger("sftpRunConnection");
 

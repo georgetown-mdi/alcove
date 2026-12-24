@@ -51,7 +51,7 @@ import {
 import type { AcquiredCsv, InviterEditor } from "@psi/inviterEditor";
 import type { AdvancedInviteDraft } from "@psi/authoring/advancedInvite";
 import type { PrecisionFloorSelection } from "@alcove/core/defaults/builtInLinkageTerms";
-import type { Standardization } from "@alcove/core/config/standardizationSchema";
+import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 
 function csvOf(row: Record<string, string>): AcquiredCsv {
   return {

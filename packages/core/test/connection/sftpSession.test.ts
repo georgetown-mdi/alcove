@@ -3,11 +3,11 @@ import { expect, test } from "vitest";
 import { SftpSession } from "../../src/internal/connection/sftpSession.ts";
 import { FileSyncConnection } from "../../src/connection/fileSyncConnection.ts";
 import type { FileTransportClient } from "../../src/connection/fileSyncConnection.ts";
-import type { SFTPConnectionConfig } from "../../src/config/connection.ts";
+import type { SFTPConnectionConfig } from "@alcove/connection-settings/connection";
 import {
   DEFAULT_SERVER_CONNECT_TIMEOUT_MS,
   safeParseConnectionConfig,
-} from "../../src/config/connection.ts";
+} from "@alcove/connection-settings/connection";
 import { MAX_ENDPOINT_HOST_LENGTH } from "../../src/config/invitation.ts";
 import {
   requestProvisionedServerAddress,

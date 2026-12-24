@@ -33,9 +33,9 @@ import {
 import {
   CanonicalEncodingError,
   canonicalString,
-} from "@alcove/core/utils/canonical";
+} from "@alcove/document-schema/canonical";
 import { DEFAULT_LINKAGE_RULE_SET } from "@alcove/core/defaults/builtInLinkageTerms";
-import { isDisclosedToPartner } from "@alcove/core/config/metadata";
+import { isDisclosedToPartner } from "@alcove/linkage-terms/metadata";
 import { partnerBoundTerms } from "@alcove/core/linkageTermsNegotiation";
 
 import { OPT_IN_TOKEN_MAX_AGE_DAYS } from "@psi/tokenMaxAge";
@@ -58,7 +58,7 @@ import { EMPTY_SFTP_FORM, hostKeyFingerprintField } from "./sftpConnectionForm";
 import { EXCHANGE_FILES_DEFAULT } from "./exchangeFilesModel";
 
 import type { AcquiredCsv, InviterEditor } from "@psi/inviterEditor";
-import type { ColumnMetadata, Metadata } from "@alcove/core/config/metadata";
+import type { ColumnMetadata, Metadata } from "@alcove/linkage-terms/metadata";
 import type {
   DisclosedExchangeDocument,
   DisclosedFileSyncOptions,
@@ -67,12 +67,12 @@ import type {
 import type {
   LinkageField,
   LinkageTerms,
-} from "@alcove/core/config/linkageTermsSchema";
+} from "@alcove/linkage-terms/linkageTermsSchema";
 import type { CsvDelimiterChoice } from "@components/csvDelimiterChoice";
 import type { DisclosureChoice } from "@psi/metadataEditing";
 import type { OwnColumnsChoice } from "@psi/ownColumnsModel";
 import type { ReceiptsSigningMode } from "@psi/receiptsModel";
-import type { Standardization } from "@alcove/core/config/standardizationSchema";
+import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 
 import type {
   ConnectionTuningDraft,
@@ -142,7 +142,7 @@ function durationField(
 }
 
 /** One file-sync toggle from the boolean the file states: `auto` where it
- * states none, so the card leaves the key off and core's own default applies. */
+ * states none, so the card leaves the key off and the schema's own default applies. */
 function fileSyncToggle(stated: boolean | undefined): FileSyncToggle {
   if (stated === undefined) return "auto";
   return stated ? "on" : "off";

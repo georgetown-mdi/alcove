@@ -3,7 +3,7 @@ import {
   fromBase64Url,
   toHex,
 } from "@alcove/crypto-primitives/crypto";
-import { SHARED_SECRET_REGEX } from "./config/connection.ts";
+import { SHARED_SECRET_REGEX } from "@alcove/connection-settings/connection";
 import { InternalConsistencyError } from "@alcove/errors/errors";
 import { RENDEZVOUS_ROLES } from "@alcove/relay-protocol/rendezvousRoles";
 import type { RendezvousRole } from "@alcove/relay-protocol/rendezvousRoles";

@@ -8,14 +8,14 @@
 
 import { useState } from "react";
 
-import { DEFAULT_PEER_TIMEOUT_MS } from "@alcove/core/config/waitDefaults";
+import { DEFAULT_PEER_TIMEOUT_MS } from "@alcove/connection-settings/waitDefaults";
 
 import { establishBrowserHostKeyTrust } from "@psi/transport/browserSsh/browserHostKeyTrust";
 import { invitationUsable } from "@psi/formatting";
 
 import type { BrowserHostKeyTrustDeps } from "@psi/transport/browserSsh/browserHostKeyTrust";
 import type { RunConnection } from "@psi/transport/runConnection";
-import type { SFTPConnectionConfig } from "@alcove/core/config/connection";
+import type { SFTPConnectionConfig } from "@alcove/connection-settings/connection";
 
 /** What a confirmed server key is kept for. */
 export interface ConfirmedHostKeyScope {

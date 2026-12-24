@@ -1,4 +1,4 @@
-import { INACTIVITY_TIMEOUT_KEY } from "@alcove/core/config/connection";
+import { INACTIVITY_TIMEOUT_KEY } from "@alcove/connection-settings/connection";
 import { QueuedMessageConnection } from "@alcove/core/connection/messageConnection";
 import { packCloseSentinel } from "@alcove/core/connection/peerjsWire";
 import {
@@ -67,7 +67,7 @@ import type { RTCDataChannel } from "werift";
  * partner-silence bound ends a wait for a partner whose frames stop
  * (`MessageConnection.armPartnerSilenceBound`).
  *
- * By design a transport-local constant rather than core's file-sync
+ * By design a transport-local constant rather than the file-sync
  * `DEFAULT_PEER_TIMEOUT_MS`: the two govern unrelated transports and only
  * coincide in value, so tuning one must not silently move the other.
  */

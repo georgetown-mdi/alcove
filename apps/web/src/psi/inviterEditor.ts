@@ -63,12 +63,12 @@ import type {
   LinkageKey,
   LinkageStrategy,
   LinkageTerms,
-} from "@alcove/core/config/linkageTermsSchema";
-import type { CSVRow } from "@alcove/core/file";
-import type { Metadata } from "@alcove/core/config/metadata";
+} from "@alcove/linkage-terms/linkageTermsSchema";
+import type { CSVRow } from "@alcove/csv/file";
+import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { PrecisionFloorSelection } from "@alcove/core/defaults/builtInLinkageTerms";
-import type { SemanticType } from "@alcove/core/config/semanticType";
-import type { Standardization } from "@alcove/core/config/standardizationSchema";
+import type { SemanticType } from "@alcove/linkage-terms/semanticType";
+import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 
 import type { DisclosureChoice } from "./metadataEditing";
 

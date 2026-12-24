@@ -27,7 +27,7 @@ import {
   bytesEqual,
 } from "@alcove/crypto-primitives/crypto";
 import { parseBoundedJson } from "@alcove/untrusted-text/boundedJson";
-import { unrefTimer } from "../../utils/promise.ts";
+import { unrefTimer } from "@alcove/connection-settings/promise";
 import {
   TransportOperationStalledError,
   UsageError,

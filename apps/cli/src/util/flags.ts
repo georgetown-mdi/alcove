@@ -8,14 +8,14 @@ import { USAGE_EXIT_CODE } from "@alcove/cli-contract";
 import {
   MAX_TIMEOUT_SECONDS,
   IGNORE_FILES_OLDER_THAN_INFINITE,
-} from "@alcove/core/config/connection";
+} from "@alcove/connection-settings/connection";
 import {
   csvDelimiterRefusal,
   isCsvDelimiterChoice,
   normalizeCsvDelimiter,
-} from "@alcove/core/csvDelimiter";
+} from "@alcove/csv/csvDelimiter";
 import { UsageError } from "@alcove/errors/errors";
-import { MAX_TIMER_MS } from "@alcove/core/utils/promise";
+import { MAX_TIMER_MS } from "@alcove/connection-settings/promise";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 import { BARE_INVOCATION_SUMMARY, BareInvocationError } from "../usageHints";
@@ -53,7 +53,7 @@ export function assertNoUnknownOptions(positionals: Array<unknown>): void {
 
 /**
  * The ceiling on the duration-valued timeout flags, shared with the console
- * through core; rationale in `packages/core/src/config/connection.ts`.
+ * through a package; rationale in `packages/connection-settings/src/connection.ts`.
  */
 export { MAX_TIMEOUT_SECONDS };
 
@@ -151,7 +151,7 @@ export function nonNegativeIntFlag(
 
 /**
  * Read `--csv-delimiter`: a single character or `detect`, or `undefined` when
- * absent (commas). The rule is core's, shared with the configuration schema;
+ * absent (commas). The rule is @alcove/csv's, shared with the configuration schema;
  * a refused value is a {@link UsageError} at parse time.
  */
 export function csvDelimiterFlag(argv: Arguments): string | undefined {

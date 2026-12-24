@@ -2,10 +2,10 @@
 // Production-scope dependency audit with a bounded retry, run by
 // static_checks.yaml as the merge gate's blocking audit step.
 //
-// It runs the command CONTRIBUTING.md's Dependency Policy and docs/RELEASES.md
-// step 4 give a maintainer, and adds only a bounded retry: without it, a 503
-// from npm's audit endpoint fails every open pull request after its tests have
-// passed.
+// CONTRIBUTING.md's Dependency Policy and docs/RELEASES.md step 4 give a
+// maintainer the same script. It adds only a bounded retry to `npm audit`:
+// without it, a 503 from npm's audit endpoint fails every open pull request
+// after its tests have passed.
 //
 // What is retried, and what is never retried. npm exits 1 both for an
 // advisory finding and for an endpoint failure, so the exit code cannot tell
@@ -45,9 +45,7 @@ const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 /**
  * The production-scope audit, as argv. `npm audit` answers `found 0
  * vulnerabilities` against the committed lockfile over this scope, so the gate
- * takes any finding at all: no `--audit-level`, no allowlist. Kept beside
- * AUDIT_COMMAND so the command this file runs and the command CONTRIBUTING.md
- * and docs/RELEASES.md hand a maintainer cannot drift apart.
+ * takes any finding at all: no `--audit-level`, no allowlist.
  */
 export const AUDIT_ARGS = [
   "audit",
@@ -63,7 +61,7 @@ export const AUDIT_ARGS = [
   "packages/sftp-relay",
 ];
 
-/** The same command as the string the two documents spell out. */
+/** The same command as one string, which the run prints. */
 export const AUDIT_COMMAND = `npm ${AUDIT_ARGS.join(" ")}`;
 
 /**

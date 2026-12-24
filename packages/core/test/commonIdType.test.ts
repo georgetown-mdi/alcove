@@ -1,29 +1,29 @@
 import { ZodError } from "zod";
 import { describe, expect, test } from "vitest";
 
-import { generateSharedSecret } from "../src/config/connection.ts";
+import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { mintExchangeSpec } from "../src/config/exchangeFile.ts";
 import {
   EXCHANGE_FILE_VERSION_POLICY,
   parseExchangeSpec,
 } from "../src/config/exchangeSpec.ts";
-import type { FormatVersionPolicy } from "../src/config/formatVersion.ts";
+import type { FormatVersionPolicy } from "@alcove/document-schema/formatVersion";
 import {
   decodeInvitation,
   encodeInvitation,
   INVITATION_VERSION_POLICY,
 } from "../src/config/invitation.ts";
 import type { InvitationToken } from "../src/config/invitation.ts";
-import { parseLinkageTerms } from "../src/config/linkageTermsSchema.ts";
-import type { LinkageTerms } from "../src/config/linkageTermsSchema.ts";
+import { parseLinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import {
   ALIAS_TYPE_META_MAP,
   inferMetadata,
   inferMetadataForEveryColumn,
   SEMANTIC_TYPES_DECLARED_IN_METADATA,
-} from "../src/config/metadata.ts";
-import { SEMANTIC_TYPES } from "../src/config/semanticType.ts";
-import type { Metadata } from "../src/config/metadata.ts";
+} from "@alcove/linkage-terms/metadata";
+import { SEMANTIC_TYPES } from "@alcove/linkage-terms/semanticType";
+import type { Metadata } from "@alcove/linkage-terms/metadata";
 import {
   decodeTermsUpdate,
   encodeTermsUpdate,
@@ -41,7 +41,7 @@ import {
 } from "../src/defaults/builtInStandardization.ts";
 import { deriveAcceptedLinkageTerms } from "../src/config/acceptedLinkageTerms.ts";
 import { runPipeline } from "../src/standardization.ts";
-import { snakeizeKeys } from "../src/utils/camelizeKeys.ts";
+import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
 
 const SECRET = "A".repeat(43);
 

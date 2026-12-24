@@ -9,7 +9,7 @@ import { createElement } from "react";
 import "@mantine/core/styles.css";
 
 import { encodeInvitation } from "@alcove/core/config/invitation";
-import { generateSharedSecret } from "@alcove/core/config/connection";
+import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
 import { minimalPreparedExchange } from "@alcove/core/testing/minimalExchange";
 

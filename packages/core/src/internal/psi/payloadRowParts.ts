@@ -11,7 +11,7 @@
 import {
   MAX_NAME_LENGTH,
   MAX_PAYLOAD_ENTRIES,
-} from "../../config/linkageTermsSchema.ts";
+} from "@alcove/linkage-terms/linkageTermsSchema";
 import { InternalConsistencyError } from "@alcove/errors/errors";
 import { loneSurrogateIndex } from "@alcove/untrusted-text/wellFormedString";
 import {

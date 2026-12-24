@@ -16,8 +16,8 @@ import {
 } from "./managedSurfaceReadsModel";
 
 import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
-import type { MatchingKeyUnavailableReason } from "@alcove/core/config/matchingKeyAvailability";
-import type { ResolvedMatching } from "@alcove/core/linkageTermsPolicy";
+import type { MatchingKeyUnavailableReason } from "@alcove/linkage-terms/matchingKeyAvailability";
+import type { ResolvedMatching } from "@alcove/linkage-terms/linkageTermsPolicy";
 import type { TermsChange } from "@alcove/core/protocolSetup";
 
 import type { ManagedInputSource } from "@psi/managed/managedInputHandle";

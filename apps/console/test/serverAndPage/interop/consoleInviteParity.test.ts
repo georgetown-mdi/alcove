@@ -6,7 +6,7 @@ import { afterEach, describe, expect, test } from "vitest";
 import {
   parseSensitiveJson,
   parseSensitiveYaml,
-} from "@alcove/core/sensitiveFile";
+} from "@alcove/document-schema/sensitiveFile";
 import { decodeInvitation } from "@alcove/core/config/invitation";
 import { deriveHistoryVerifier } from "@alcove/core/rotationHistory";
 import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";

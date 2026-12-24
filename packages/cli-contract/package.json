@@ -19,6 +19,7 @@
   "dependencies": {
     "@alcove/core": "file:../../packages/core",
     "@alcove/errors": "file:../../packages/errors",
+    "@alcove/linkage-terms": "file:../../packages/linkage-terms",
     "@alcove/untrusted-text": "file:../../packages/untrusted-text"
   }
 }

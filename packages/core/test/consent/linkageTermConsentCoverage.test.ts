@@ -7,13 +7,13 @@ import {
 } from "../../src/testing/consent/linkageTermConsentCoverage.ts";
 import { declaredPositions } from "../utils/declaredPositions.ts";
 
-import type { LinkageTerms } from "../../src/config/linkageTermsSchema.ts";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { ConsentRelevantTerm } from "../../src/testing/consent/linkageTermConsentCoverage.ts";
 
 /**
  * Every property path {@link LinkageTerms} and the structs nested under it
  * declare. Derived rather than listed, so the classification table it feeds
- * must fail on a field added to core rather than silently missing it. The
+ * must fail on a field added to them rather than silently missing it. The
  * judgment the derivation cannot make -- whether an acceptor's consent turns
  * on a field -- is what the table supplies.
  *
@@ -24,7 +24,7 @@ import type { ConsentRelevantTerm } from "../../src/testing/consent/linkageTermC
  */
 function declaredTermPositions(): Set<string> {
   return declaredPositions({
-    sourcePathFromCoreRoot: "src/config/linkageTermsSchema.ts",
+    sourcePathFromCoreRoot: "../linkage-terms/src/linkageTermsSchema.ts",
     rootInterface: "LinkageTerms",
     recordValuePositions: ["linkageKeys[].elements[].transform[].params"],
   }).all;

@@ -2,7 +2,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import logLibrary from "loglevel";
 
 import { AUTHENTICATION_FAILED_EXIT_CODE } from "@alcove/cli-contract";
-import { generateSharedSecret } from "@alcove/core/config/connection";
+import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import {
   AuthenticationError,
   ConnectionError,

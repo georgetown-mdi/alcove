@@ -3,7 +3,7 @@ import { describe, expect, test } from "vitest";
 import type {
   ConnectionConfig,
   RelayRegistrar,
-} from "@alcove/core/config/connection";
+} from "@alcove/connection-settings/connection";
 
 import { relayRegistrarForRun } from "../../src/relayRegistrar";
 import { promptHiddenText } from "../../src/util/prompt";

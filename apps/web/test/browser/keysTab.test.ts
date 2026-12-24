@@ -67,7 +67,7 @@ import type { AcquiredCsv, InviterEditor } from "@psi/inviterEditor";
 import type {
   LinkageField,
   LinkageStrategy,
-} from "@alcove/core/config/linkageTermsSchema";
+} from "@alcove/linkage-terms/linkageTermsSchema";
 
 // A minimal file with a date_of_birth column, so the seeded default keys
 // include one built from it (the element the dead-key transform below targets).

@@ -19,20 +19,20 @@ import type {
   Output,
   LinkageStrategy,
   LinkageTerms,
-} from "../../src/config/linkageTermsSchema.ts";
-import type { Metadata } from "../../src/config/metadata.ts";
+} from "@alcove/linkage-terms/linkageTermsSchema";
+import type { Metadata } from "@alcove/linkage-terms/metadata";
 import {
   prepareForExchange,
   type PreparedExchange,
 } from "../../src/exchange.ts";
-import type { CSVRow } from "../../src/file.ts";
+import type { CSVRow } from "@alcove/csv/file";
 import { PSIParticipant } from "../../src/psi/participant.ts";
 import type { EntityClusterSummary } from "../../src/psi/entityClosure.ts";
 import { linkViaPSI, linkViaSinglePassPSI } from "../../src/psi/link.ts";
 import {
   type LinkageCardinality,
   candidateSetIsImplementedForStrategy,
-} from "../../src/linkageTermsPolicy.ts";
+} from "@alcove/linkage-terms/linkageTermsPolicy";
 import type { AssociationTable } from "../../src/psi/associationTable.ts";
 import {
   candidateSetBounds,

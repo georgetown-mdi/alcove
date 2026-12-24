@@ -35,7 +35,7 @@ import { createAppMount } from "./renderApp";
 import { visualOrderWithin } from "./visualOrder";
 
 import type { AcquiredCsv } from "@psi/inviterEditor";
-import type { Metadata } from "@alcove/core/config/metadata";
+import type { Metadata } from "@alcove/linkage-terms/metadata";
 
 // The inviter's step 2 states what the partner will receive in two voices at
 // once -- the chip list a sighted operator reads and the live region a screen
@@ -242,7 +242,7 @@ describe("column-name isolation: what the wrapper does not contain", () => {
   // Which sinks share the residual no longer decides what an operator's header
   // can do to their screen: every name below is composed here as a prop, while a
   // name read from a CSV loses all nine bidi control characters at core's parse
-  // boundary (`sanitizingHeaderTransform`, packages/core/src/file.ts), so
+  // boundary (`sanitizingHeaderTransform`, packages/csv/src/file.ts), so
   // neither the unmatched PDI nor the open override this measures survives to any
   // sink. What remains for the sinks that were left undriven -- the
   // check-your-answers "Columns shared" row, the acceptor ledger's send row, the

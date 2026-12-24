@@ -3,7 +3,7 @@ import { describe, expect, test } from "vitest";
 import { consentRepresentationProbes } from "../../src/testing/consent/linkageTermConsentCoverage.ts";
 import { summarizeInvitation } from "../../src/consent/invitationSummary.ts";
 
-import type { LinkageTerms } from "../../src/config/linkageTermsSchema.ts";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 
 /**
  * The consent summary built from a set of linkage terms, as a comparable string.

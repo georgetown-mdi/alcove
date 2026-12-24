@@ -3,18 +3,18 @@ import { describe, expect, test } from "vitest";
 import {
   CanonicalEncodingError,
   canonicalString,
-} from "@alcove/core/utils/canonical";
+} from "@alcove/document-schema/canonical";
 import {
   MAX_NAME_LENGTH,
   safeParseLinkageTerms,
-} from "@alcove/core/config/linkageTermsSchema";
+} from "@alcove/linkage-terms/linkageTermsSchema";
 import {
   assertTransformsCompile,
   pipelineAlwaysDrops,
 } from "@alcove/core/linkageSatisfiability";
-import { DEDUPLICATE_IMPLEMENTED_BY_STRATEGY } from "@alcove/core/linkageTermsPolicy";
-import { FAN_OUT_FUNCTION_NAMES } from "@alcove/core/fanOutFunctions";
-import { MAX_DISPLAYED_PARAMS } from "@alcove/core/config/transformParamDisplay";
+import { DEDUPLICATE_IMPLEMENTED_BY_STRATEGY } from "@alcove/linkage-terms/linkageTermsPolicy";
+import { FAN_OUT_FUNCTION_NAMES } from "@alcove/linkage-terms/fanOutFunctions";
+import { MAX_DISPLAYED_PARAMS } from "@alcove/linkage-terms/transformParamDisplay";
 import { MAX_INVITATION_LIFETIME_SECONDS } from "@alcove/core/config/invitation";
 import { StandardizedField } from "@alcove/core/standardization";
 import { isStepValid } from "@alcove/core/standardizationStepParams";
@@ -31,8 +31,8 @@ import { validateAdvancedInvite } from "../../../src/psi/authoring/advancedInvit
 import type {
   LinkageStrategy,
   TransformStep,
-} from "@alcove/core/config/linkageTermsSchema";
-import type { StandardizationStep } from "@alcove/core/config/standardizationSchema";
+} from "@alcove/linkage-terms/linkageTermsSchema";
+import type { StandardizationStep } from "@alcove/linkage-terms/standardizationSchema";
 
 import type { AdvancedInviteDraft } from "../../../src/psi/authoring/advancedInviteTypes.js";
 
@@ -120,7 +120,7 @@ function withFirstElementTransform(
 describe("fan-out authoring under each linkage strategy", () => {
   // Core matches a fan-out under both linkage strategies, so the Generate gate
   // admits one on either surface it can sit: a cleaning step and a linkage-key
-  // element transform. The function is read from core's list.
+  // element transform. The function is read from @alcove/linkage-terms's list.
   const [fanOutFunction] = FAN_OUT_FUNCTION_NAMES;
   const fanOutStep = {
     function: fanOutFunction,

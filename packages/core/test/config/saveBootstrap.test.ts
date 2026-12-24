@@ -7,9 +7,9 @@ import {
   exchangeTerms,
 } from "../../src/protocolSetup.ts";
 import { runExchange } from "../../src/exchange.ts";
-import { SHARED_SECRET_REGEX } from "../../src/config/connection.ts";
+import { SHARED_SECRET_REGEX } from "@alcove/connection-settings/connection";
 import type { HandshakeRole } from "../../src/connection/handshakeRole.ts";
-import type { LinkageTerms } from "../../src/config/linkageTermsSchema.ts";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { ExchangeResult } from "../../src/exchange.ts";
 
 import {

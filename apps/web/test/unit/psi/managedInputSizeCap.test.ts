@@ -1,6 +1,6 @@
 import { describe, expect, test, vi } from "vitest";
 
-import { MAX_CSV_FILE_BYTES } from "@alcove/core/file";
+import { MAX_CSV_FILE_BYTES } from "@alcove/csv/file";
 import { ManagedInputError } from "@psi/managed/managedInputGuard";
 import { acquireManagedInput } from "@psi/managed/managedInputHandle";
 

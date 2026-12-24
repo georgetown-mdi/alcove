@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { spawn } from "node:child_process";
 
-import { parseSensitiveJson } from "@alcove/core/sensitiveFile";
+import { parseSensitiveJson } from "@alcove/document-schema/sensitiveFile";
 
 /**
  * The built `alcove` entry an app's suites drive. The CLI is a separate

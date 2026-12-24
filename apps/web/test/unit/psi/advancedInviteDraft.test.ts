@@ -16,9 +16,9 @@ import {
   setDraftMetadataKeepingKeys,
 } from "../../../src/psi/authoring/advancedInviteDraft.js";
 
-import type { CSVRow } from "@alcove/core/file";
-import type { Metadata } from "@alcove/core/config/metadata";
-import type { Standardization } from "@alcove/core/config/standardizationSchema";
+import type { CSVRow } from "@alcove/csv/file";
+import type { Metadata } from "@alcove/linkage-terms/metadata";
+import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 
 const ALL_COLUMNS = ["ssn", "ssn4", "first_name", "last_name", "dob"];
 

@@ -15,11 +15,11 @@ import type {
   TermsHashStatus,
 } from "./recordVerification.ts";
 import type { DualSignedRecord, SignedReceiptParty } from "./signedReceipt.ts";
-import type { LinkageTerms } from "../config/linkageTermsSchema.ts";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { PartnerPredecessor } from "../config/signing.ts";
 import type { HandshakeRole } from "../connection/handshakeRole.ts";
 import { InternalConsistencyError } from "@alcove/errors/errors";
-import { CanonicalEncodingError } from "../utils/canonical.ts";
+import { CanonicalEncodingError } from "@alcove/document-schema/canonical";
 
 // The verification consumer for the DUAL-SIGNED record (the signed evidence
 // bundle the signed-receipt step produces): per party it checks the record's

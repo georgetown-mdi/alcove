@@ -44,9 +44,9 @@ import {
 import {
   turnUrlIsAllowed,
   webSocketRelayUrlIsAllowed,
-} from "@alcove/core/config/connection";
+} from "@alcove/connection-settings/connection";
 import { oneFieldTermsMark } from "@alcove/core/consent/oneFieldKey";
-import { runsSinglePassLink } from "@alcove/core/linkageTermsPolicy";
+import { runsSinglePassLink } from "@alcove/linkage-terms/linkageTermsPolicy";
 
 import { ColumnChips } from "@components/ColumnChips";
 import { LessCertainInfo } from "@components/LessCertainInfo";
@@ -74,7 +74,7 @@ import type {
 } from "@alcove/core/consent/invitationSummary";
 import type { ConnectionEndpoint } from "@alcove/core/config/invitation";
 import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
-import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { OneFieldKeyMark } from "@alcove/core/consent/oneFieldKey";
 
 function yesNo(value: boolean): string {
@@ -607,7 +607,7 @@ export function InvitationTerms({
   framing?: { heading: string; intro: string };
   /** The relays an accepted invitation's run may use, marking each TURN and
    * WebSocket relay url of the invitation's relay kept or left out
-   * (`turnUrlIsAllowed` and `webSocketRelayUrlIsAllowed` in core). Unset
+   * (`turnUrlIsAllowed` and `webSocketRelayUrlIsAllowed` in @alcove/connection-settings). Unset
    * restricts nothing and marks nothing. A console run lists the same relays
    * from the configuration it writes. Required, so a caller holding a list
    * cannot drop it by leaving the prop out. */
@@ -724,7 +724,7 @@ export function InvitationTerms({
   // direction" over a declared column would take the operator's consent to a
   // disclosure that happens. The invitation is partner-controlled, so this side
   // cannot assume the authoring refusal ran -- only that its own decode applied
-  // the same rule (core's LinkageTermsSchema).
+  // the same rule (@alcove/linkage-terms's LinkageTermsSchema).
   if (countOnly && (sendCount > 0 || receiveCount > 0))
     throw new Error(
       "count-only terms declare a payload column: a psi-c exchange moves no " +

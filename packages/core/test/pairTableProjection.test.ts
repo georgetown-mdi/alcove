@@ -10,11 +10,11 @@ import {
 import { MAX_RECORD_COUNT } from "../src/connection/frameSize.ts";
 import { runExchange } from "../src/exchange.ts";
 import { createMessagePipe } from "../src/connection/messageConnection.ts";
-import { parseLinkageTerms } from "../src/config/linkageTermsSchema.ts";
+import { parseLinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 
 import type { ResolvedRunShape } from "../src/pairTableProjection.ts";
 import type { ExchangeResult, PreparedExchange } from "../src/exchange.ts";
-import type { CSVRow } from "../src/file.ts";
+import type { CSVRow } from "@alcove/csv/file";
 import { bothOutput, firstNameTerms, prepared } from "./utils/support.ts";
 
 // The run's resolved cardinality and its projected pair table are named for the

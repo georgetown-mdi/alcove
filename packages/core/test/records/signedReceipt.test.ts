@@ -33,7 +33,7 @@ import {
 import { verifyDualSignedRecord } from "../../src/records/signedReceiptVerification.ts";
 import { createMessagePipe } from "../../src/connection/messageConnection.ts";
 import { PeerAbortError, ConnectionError } from "@alcove/errors/errors";
-import { MAX_NODE_COUNT } from "../../src/utils/camelizeKeys.ts";
+import { MAX_NODE_COUNT } from "@alcove/document-schema/camelizeKeys";
 
 import type {
   DualSignedRecord,
@@ -41,7 +41,7 @@ import type {
   SignedReceiptExchangeInputs,
 } from "../../src/records/signedReceipt.ts";
 import type { CommittedPayload } from "../../src/records/exchangeRecord.ts";
-import type { LinkageTerms } from "../../src/config/linkageTermsSchema.ts";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type {
   P256PrivateJwk,
   SigningKeyHandle,

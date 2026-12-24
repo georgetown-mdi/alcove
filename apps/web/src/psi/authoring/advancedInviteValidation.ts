@@ -1,7 +1,7 @@
 import {
   CanonicalEncodingError,
   canonicalString,
-} from "@alcove/core/utils/canonical";
+} from "@alcove/document-schema/canonical";
 import {
   MAX_DISPLAYED_PARAMS,
   NULL_IF_BOTH_VALUE_PARAMS_MESSAGE,
@@ -9,7 +9,7 @@ import {
   PRIVATE_KEY_PARAM_MESSAGE,
   PRIVATE_KEY_PARAM_NAME_MESSAGE,
   TRANSFORM_PARAM_COUNT_MESSAGE,
-} from "@alcove/core/config/transformParamDisplay";
+} from "@alcove/linkage-terms/transformParamDisplay";
 import {
   MAX_NAME_LENGTH,
   NAME_SHAPE_PATTERN,
@@ -17,16 +17,16 @@ import {
   TEXT_CONTROL_CHAR_MESSAGE,
   TEXT_DIRECTION_MESSAGE,
   safeParseLinkageTerms,
-} from "@alcove/core/config/linkageTermsSchema";
+} from "@alcove/linkage-terms/linkageTermsSchema";
 import {
   assertDeduplicateImplemented,
   countOnlyShapeViolation,
   swapPairTransformsDiffer,
-} from "@alcove/core/linkageTermsPolicy";
+} from "@alcove/linkage-terms/linkageTermsPolicy";
 import {
   countOnlyTransmitsColumn,
   disclosedColumnNames,
-} from "@alcove/core/config/metadata";
+} from "@alcove/linkage-terms/metadata";
 import {
   decideLinkageTermsVerdict,
   summarizeLinkageShortfall,
@@ -38,7 +38,7 @@ import {
 import { MAX_INVITATION_LIFETIME_SECONDS } from "@alcove/core/config/invitation";
 import { UsageError } from "@alcove/errors/errors";
 import { fieldSourceColumnTypes } from "@alcove/core/standardization";
-import { keyConditionRefusal } from "@alcove/core/linkageKeyCondition";
+import { keyConditionRefusal } from "@alcove/linkage-terms/linkageKeyCondition";
 import { loneSurrogateIndex } from "@alcove/untrusted-text/wellFormedString";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
@@ -62,8 +62,8 @@ import { declarableFieldNames, keyIsSupplyable } from "./advancedInviteDraft";
 import { buildAdvancedTerms } from "./advancedInviteTerms";
 import { outputForDirection } from "./advancedInviteTypes";
 
-import type { CountOnlyShapeViolation } from "@alcove/core/linkageTermsPolicy";
-import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
+import type { CountOnlyShapeViolation } from "@alcove/linkage-terms/linkageTermsPolicy";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { LinkageTermsVerdict } from "@alcove/core/linkageSatisfiability";
 
 import type { RefusedCleaningFanOut } from "../standardizationAuthoring";
@@ -99,7 +99,7 @@ function todayIso(now: Date): string {
  * operator can tell the two apart. Names no specific field: an offending
  * element's `field` reference can be partner-controlled, so echoing it would
  * expose partner text in the UI -- the same reason {@link messageForField} and
- * core's referential-integrity refine locate the offender by issue path rather
+ * the terms schema's referential-integrity refine locate the offender by issue path rather
  * than value. The message points at Expert authoring, whose "no column for"
  * badge names the field beside the key. */
 const UNSUPPLYABLE_KEY_MESSAGE =
@@ -256,7 +256,7 @@ const COUNT_ONLY_FIELDS: Record<CountOnlyShapeViolation, AdvancedField> = {
 /** What a count-only document outside the specified shape tells the operator to
  * change, in this editor's own words rather than core's refusal text -- the same
  * split {@link messageForField} keeps for a schema failure, whose Zod message is
- * technical. The rules themselves are core's ({@link countOnlyShapeViolation}), so
+ * technical. The rules themselves are @alcove/linkage-terms's ({@link countOnlyShapeViolation}), so
  * only the wording lives here, and each message names the control that holds
  * the setting it asks about. */
 const COUNT_ONLY_MESSAGES: Record<CountOnlyShapeViolation, string> = {
@@ -282,7 +282,7 @@ export function fieldCleaningCard(fieldType: string | undefined): string {
 /** Core refuses an exchange whose own cleaning splits a value under a
  * count-only algorithm, whose terms do not state how many parts it adds, or
  * a strategy that matches none ({@link refusedCleaningFanOut}), which the
- * terms alone do not show. The count-only wording follows core's own refusal
+ * terms alone do not show. The count-only wording follows @alcove/linkage-terms's own refusal
  * (`countOnlyStandardizationFanOutMessage`). Names
  * the step by its menu label, and the card by what the Cleaning tab shows: the
  * field's type label and the operator's input column. The field's own name is
@@ -392,7 +392,7 @@ function shortfallRemedy(verdict: LinkageTermsVerdict): string {
 }
 
 /**
- * Validate a draft for the Generate gate. The core schema
+ * Validate a draft for the Generate gate. The linkage terms schema
  * ({@link safeParseLinkageTerms}) is the single source for everything it covers
  * (identity/legal-text presence, date format, referential integrity); this adds
  * only the gates the schema does not express: the invitation-lifetime bounds, a
@@ -467,7 +467,7 @@ export function validateAdvancedInvite(
   } else if (conditionRefusal !== undefined) {
     // Ahead of the unsupplyable check: a condition field the columns cannot
     // supply and that has no columnlessConditionField is also undeclared, and
-    // core's refusal names the condition.
+    // the schema's refusal names the condition.
     errors.keys = keyConditionRefusalMessage(conditionRefusal, draft.keys);
   } else if (
     enabledKeys.some(
@@ -618,7 +618,7 @@ export function validateAdvancedInvite(
 
   // An already-passed expiry is not a schema rule (it checks only the date
   // format), so add it here, mirroring the exchange, which rejects an
-  // expirationDate strictly before today (config/linkageTermsSchema.ts). A
+  // expirationDate strictly before today (@alcove/linkage-terms's linkageTermsSchema.ts). A
   // same-day expiry is still honored at the exchange, so accept it here too.
   // Applied only once the date is well-formed and schema-accepted, so a
   // malformed date shows the format error instead.
@@ -972,7 +972,7 @@ function messageForField(field: AdvancedField): string {
  * type-default constraints rebuilds identically and is accepted unchanged.
  *
  * The message names no field value, the same reason {@link UNSUPPLYABLE_KEY_MESSAGE}
- * and core's schema refines locate an offender by path.
+ * and the schema's refines locate an offender by path.
  *
  * Scoped to the one divergence a faithful round-trip does not close: a SURVIVING
  * field (one a key references and the columns can bind) whose custom constraint

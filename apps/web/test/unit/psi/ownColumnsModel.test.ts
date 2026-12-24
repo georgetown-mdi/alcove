@@ -4,7 +4,7 @@ import { describe, expect, test } from "vitest";
 
 import { decodeInvitation } from "@alcove/core/config/invitation";
 import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
-import { inferMetadata } from "@alcove/core/config/metadata";
+import { inferMetadata } from "@alcove/linkage-terms/metadata";
 
 import {
   OWN_COLUMNS_DEFAULT,
@@ -30,10 +30,10 @@ import { generateInvitation } from "@psi/invitation";
 import type {
   LinkageTerms,
   Output,
-} from "@alcove/core/config/linkageTermsSchema";
+} from "@alcove/linkage-terms/linkageTermsSchema";
 import type { AcquiredCsv } from "@psi/inviterEditor";
 import type { InvitationLocation } from "@psi/invitation";
-import type { Metadata } from "@alcove/core/config/metadata";
+import type { Metadata } from "@alcove/linkage-terms/metadata";
 
 // The authoring control's own model: which of this party's columns its result
 // file holds, when the choice is offered at all, and the one place a choice is

@@ -20,7 +20,7 @@ import {
   markFailureCause,
 } from "@alcove/core/failureCause";
 import { COUNT_ONLY_DISCLOSURE_STATEMENT } from "@alcove/core/consent/consentFacts";
-import { DEFAULT_PEER_TIMEOUT_MS } from "@alcove/core/config/waitDefaults";
+import { DEFAULT_PEER_TIMEOUT_MS } from "@alcove/connection-settings/waitDefaults";
 import { assertTransformsCompile } from "@alcove/core/linkageSatisfiability";
 import { decodeInvitation } from "@alcove/core/config/invitation";
 import { describeResolvedMatching } from "@alcove/core/pairTableProjection";
@@ -71,7 +71,7 @@ import {
 import type {
   LinkageTerms,
   TransformStep,
-} from "@alcove/core/config/linkageTermsSchema";
+} from "@alcove/linkage-terms/linkageTermsSchema";
 import type { PreparedExchange } from "@alcove/core/exchange";
 
 // The hosted build's instructions link, written out so a changed target fails.

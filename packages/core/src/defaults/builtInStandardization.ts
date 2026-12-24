@@ -8,16 +8,16 @@ import type {
   NullIfLastName,
   Standardization,
   StandardizationStep,
-} from "../config/standardizationSchema.ts";
-import type { ColumnMetadata } from "../config/metadata.ts";
+} from "@alcove/linkage-terms/standardizationSchema";
+import type { ColumnMetadata } from "@alcove/linkage-terms/metadata";
 import type {
   LinkageField,
   LinkageTerms,
-} from "../config/linkageTermsSchema.ts";
+} from "@alcove/linkage-terms/linkageTermsSchema";
 import {
   frozenLookupTable,
   frozenLookupTableEntry,
-} from "../internal/utils/frozenLookupTable.ts";
+} from "@alcove/linkage-terms/frozenLookupTable";
 import {
   SSN4_STEPS,
   SSN_MAX_PEOPLE_PER_VALUE,

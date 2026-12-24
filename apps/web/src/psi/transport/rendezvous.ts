@@ -188,7 +188,7 @@ interface SignalingLocation {
 
 /**
  * A relay a peer connection gathers candidates against: TURN and STUN urls
- * under core's `connection.turn` / `connection.stun` grammar, and no
+ * under the `connection.turn` / `connection.stun` grammar, and no
  * credential. The credential is minted per run from the exchange's shared
  * secret ({@link buildIceServers}).
  */

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { MAX_NAME_LENGTH } from "@alcove/core/config/linkageTermsSchema";
+import { MAX_NAME_LENGTH } from "@alcove/linkage-terms/linkageTermsSchema";
 
 import {
   emptyColumnPositions,
@@ -193,7 +193,7 @@ describe("sanitizedColumnsAlert", () => {
   });
 
   test("states the numbering instead of claiming the name is the rest of the header", () => {
-    // Measured on the real parser in packages/core/test/file.test.ts: a header
+    // Measured on the real parser in packages/csv/test/file.test.ts: a header
     // whose two names differ only by a removed character comes back as `name`
     // and `name_1`, so the name a collided column keeps is not its own header
     // and can be the untouched column's.

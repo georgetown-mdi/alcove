@@ -1,4 +1,4 @@
-import type { CSVRow } from "@alcove/core/file";
+import type { CSVRow } from "@alcove/csv/file";
 
 /**
  * When a CSV's value-coverage sweep (core's `computeFieldCoverage`) leaves the

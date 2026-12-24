@@ -12,10 +12,10 @@ import {
 import {
   termsStatingDeclaredPayloadSend,
   disclosedColumnNames,
-} from "../src/config/metadata.ts";
+} from "@alcove/linkage-terms/metadata";
 import { prepareForExchange } from "../src/exchange.ts";
 import { deriveAcceptedLinkageTerms } from "../src/config/acceptedLinkageTerms.ts";
-import { MAX_NAME_LENGTH } from "../src/config/linkageTermsSchema.ts";
+import { MAX_NAME_LENGTH } from "@alcove/linkage-terms/linkageTermsSchema";
 import {
   ProtocolRefusalError,
   TransportWriteIndeterminateError,
@@ -25,13 +25,13 @@ import {
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { readMessage } from "./utils/compatibilityMessageReader.ts";
 
-import type { CSVRow } from "../src/file.ts";
-import type { Metadata } from "../src/config/metadata.ts";
+import type { CSVRow } from "@alcove/csv/file";
+import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type {
   LinkageTerms,
   Output,
   Payload,
-} from "../src/config/linkageTermsSchema.ts";
+} from "@alcove/linkage-terms/linkageTermsSchema";
 import type { PartnerPayload } from "../src/payloadExchange.ts";
 import type { AssociationTable } from "../src/psi/associationTable.ts";
 

@@ -5,7 +5,7 @@ import { afterEach, describe, expect, test } from "vitest";
 import { stringify as stringifyYaml } from "yaml";
 
 import { MAX_ENCODED_TERMS_UPDATE_LENGTH } from "@alcove/core/config/termsUpdate";
-import { snakeizeKeys } from "@alcove/core/utils/camelizeKeys";
+import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
 import { waitFor } from "@alcove/testkit/waitFor";
 
 import {

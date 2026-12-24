@@ -21,7 +21,7 @@ import { NEXT_SECRET_STORE_FAILED_ABORT_REASON } from "@alcove/core/partnerAbort
 import { describeResolvedRunShape } from "@alcove/core/pairTableProjection";
 import { exchangeRecordFromFailure } from "@alcove/core/exchange/failureRecords";
 import { failureCauseSentence } from "@alcove/core/failureCause";
-import { generateSharedSecret } from "@alcove/core/config/connection";
+import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
 import { packCloseSentinel } from "@alcove/core/connection/peerjsWire";
 import { runExchange } from "@alcove/core/exchange";

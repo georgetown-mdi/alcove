@@ -2,7 +2,7 @@ import { MAX_RECORD_COUNT } from "./connection/frameSize.ts";
 import { InternalConsistencyError } from "@alcove/errors/errors";
 import { formatCount } from "./utils/formatCount.ts";
 
-import type { ResolvedMatching } from "./linkageTermsPolicy.ts";
+import type { ResolvedMatching } from "@alcove/linkage-terms/linkageTermsPolicy";
 
 /**
  * What a run resolved to after the terms exchange and before the first round:

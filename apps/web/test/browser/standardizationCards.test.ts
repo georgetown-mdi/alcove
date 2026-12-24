@@ -19,8 +19,8 @@ import { createAppMount } from "./renderApp";
 import { expandFieldCards } from "./fieldCards";
 
 import type { CleaningSettings } from "@psi/standardizationAuthoring";
-import type { Metadata } from "@alcove/core/config/metadata";
-import type { Standardization } from "@alcove/core/config/standardizationSchema";
+import type { Metadata } from "@alcove/linkage-terms/metadata";
+import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 
 const app = createAppMount();
 

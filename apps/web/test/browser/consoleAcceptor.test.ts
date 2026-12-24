@@ -13,7 +13,7 @@ import {
   encodeInvitation,
   endpointRequiresRetainedFiles,
 } from "@alcove/core/config/invitation";
-import { generateSharedSecret } from "@alcove/core/config/connection";
+import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import {
@@ -66,7 +66,7 @@ import type {
   InvitationToken,
 } from "@alcove/core/config/invitation";
 import type { JobHandoff } from "@alcove/console-job-api/jobHandoff";
-import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 
 // This suite exercises the CONSOLE acceptor seat: the accurate unsupported-shape
 // gate, the shared-folder confirmation, and the server-job run surface (the

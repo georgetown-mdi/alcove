@@ -9,7 +9,7 @@ import { isProgressPercent } from "@alcove/cli-contract";
 
 import type { PsiOperation, PsiProgress } from "@alcove/core/psi/participant";
 import type { PreparedExchange } from "@alcove/core/exchange";
-import type { ResolvedMatching } from "@alcove/core/linkageTermsPolicy";
+import type { ResolvedMatching } from "@alcove/linkage-terms/linkageTermsPolicy";
 import type { SinglePassStageId } from "@alcove/core/psi/link";
 import type { StageDefinition } from "@psi/exchangeLifecycle";
 

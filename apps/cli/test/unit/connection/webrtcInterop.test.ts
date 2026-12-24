@@ -14,7 +14,7 @@ import { webRtcDialFrom } from "../../../src/run/prepare";
 import { withWebRTCPeerRole } from "../../../src/webrtcPeerRole";
 
 import type { RTCPeerConnection } from "werift";
-import type { WebRTCConnectionConfig } from "@alcove/core/config/connection";
+import type { WebRTCConnectionConfig } from "@alcove/connection-settings/connection";
 import type {
   InvitationToken,
   WebRTCEndpoint,

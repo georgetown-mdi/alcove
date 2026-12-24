@@ -90,7 +90,7 @@ It costs nothing in disclosure or traffic, and leaves the row-order dependence i
 `transpositions`, `adjacent_years`, `adjacent_days` and `day_month_swaps` expand on the receiver alone,
 and the within-round uniqueness rule then reads the expanded candidates,
 so a variant can collide with another of a party's own records only when that party receives.
-Code: `expandsOnReceiverOnly` and `expandFuzzyComparisons` (`packages/core/src/internal/fuzzyComparisons.ts`);
+Code: `expandsOnReceiverOnly` and `expandFuzzyComparisons` (`packages/linkage-terms/src/fuzzyComparisons.ts`);
 the drop in `SingleHolderRoundSet` and `RoundValueParticipation` (`packages/core/src/psi/link.ts`).
 Spec: the stated limit in [Which party expands](../spec/FAN_OUT_MATCHING.md#which-party-expands-full-variant-and-deletion-neighbourhood-expansions),
 and its count-only reading in [Candidate sets under count-only](../spec/PSI_C.md#candidate-sets-under-count-only).
@@ -154,7 +154,7 @@ Measure the bound on the would-be expansion in both roles, so a sending party dr
 
 **Mechanism.**
 The three date expansions refuse the exchange at the first value that is not eight digits, and in the build measured only the expanding party read the value, so only the receiver refused.
-Code: `expandFuzzyComparisons` and the date candidate functions (`packages/core/src/internal/fuzzyComparisons.ts`).
+Code: `expandFuzzyComparisons` and the date candidate functions (`packages/linkage-terms/src/fuzzyComparisons.ts`).
 Spec: the rule "both roles refuse a date value that is not eight digits" in [Which party expands](../spec/FAN_OUT_MATCHING.md#which-party-expands-full-variant-and-deletion-neighbourhood-expansions), which retires the limit this section measured.
 
 **Driven input.**
@@ -168,7 +168,7 @@ These figures are from the 2026-11-04 build, which had no check on the sender.
 
 **Deterministic rule, built.**
 Check the shape in both roles: the sending party applies the receiver's check to each value it builds for a date element, and gives the receiver's refusal
-([Which party expands](../spec/FAN_OUT_MATCHING.md#which-party-expands-full-variant-and-deletion-neighbourhood-expansions); `checksInputWithoutExpanding`, `packages/core/src/internal/fuzzyComparisons.ts`).
+([Which party expands](../spec/FAN_OUT_MATCHING.md#which-party-expands-full-variant-and-deletion-neighbourhood-expansions); `checksInputWithoutExpanding`, `packages/linkage-terms/src/fuzzyComparisons.ts`).
 The driven input above is refused in both roles, under both strategies,
 as [`roleSwapDeterminism.test.ts`](../../packages/core/test/roleSwapDeterminism.test.ts) pins.
 - Where: as each round's values are built, not in a pass over every row before the rounds.

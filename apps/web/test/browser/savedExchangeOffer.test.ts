@@ -10,7 +10,7 @@ import "@mantine/core/styles.css";
 
 import { deriveAcceptedLinkageTerms } from "@alcove/core/config/acceptedLinkageTerms";
 import { encodeInvitation } from "@alcove/core/config/invitation";
-import { generateSharedSecret } from "@alcove/core/config/connection";
+import { generateSharedSecret } from "@alcove/connection-settings/connection";
 
 import {
   ACCEPT_AS_NEW_EXCHANGE_LABEL,
@@ -45,7 +45,7 @@ import type {
   WebRTCEndpoint,
 } from "@alcove/core/config/invitation";
 import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
-import type { SFTPConnectionConfig } from "@alcove/core/config/connection";
+import type { SFTPConnectionConfig } from "@alcove/connection-settings/connection";
 
 vi.mock("@tanstack/react-router", async () =>
   (await import("./moduleMocks")).reactRouterMock(),

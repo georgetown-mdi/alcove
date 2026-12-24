@@ -3,23 +3,23 @@ import type { Argv, Arguments } from "yargs";
 import {
   compatibilityMessage,
   quoteTermsValueList,
-} from "@alcove/core/config/compatibilityMessage";
+} from "@alcove/linkage-terms/compatibilityMessage";
 import {
   DEFAULT_SERVER_CONNECT_TIMEOUT_MS,
   turnUrlIsAllowed,
   webSocketRelayUrlIsAllowed,
-} from "@alcove/core/config/connection";
+} from "@alcove/connection-settings/connection";
 import { CONNECTION_BLOCK_NOTICE } from "@alcove/core/config/connectionGuidance";
 import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import {
   MAX_NAME_LENGTH,
   reasonTermsCannotStateIdentity,
-} from "@alcove/core/config/linkageTermsSchema";
+} from "@alcove/linkage-terms/linkageTermsSchema";
 import {
   assertCountOnlyTransmitsNoColumn,
   disclosedColumnNames,
   inferMetadata,
-} from "@alcove/core/config/metadata";
+} from "@alcove/linkage-terms/metadata";
 import { InternalConsistencyError, UsageError } from "@alcove/errors/errors";
 import { failureCauseOf } from "@alcove/core/failureCause";
 import {
@@ -48,13 +48,13 @@ import type {
   FileDropConnectionConfig,
   ServerProvision,
   WebRTCConnectionConfig,
-} from "@alcove/core/config/connection";
+} from "@alcove/connection-settings/connection";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { InvitationToken } from "@alcove/core/config/invitation";
 import type { KeyStoreConfig } from "@alcove/core/config/keyStore";
-import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
-import type { Metadata } from "@alcove/core/config/metadata";
-import type { SemanticType } from "@alcove/core/config/semanticType";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
+import type { Metadata } from "@alcove/linkage-terms/metadata";
+import type { SemanticType } from "@alcove/linkage-terms/semanticType";
 import type { SigningConfig } from "@alcove/core/config/signing";
 import type { ExchangeDataSpec, PreparedExchange } from "@alcove/core/exchange";
 import type { SigningIdentity } from "@alcove/core/records/signingIdentity";

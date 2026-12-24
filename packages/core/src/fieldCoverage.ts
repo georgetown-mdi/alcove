@@ -7,8 +7,8 @@
  * duplicated within a dataset before the PSI round.
  */
 
-import type { CSVRow } from "./file.ts";
-import type { Standardization } from "./config/standardizationSchema.ts";
+import type { CSVRow } from "@alcove/csv/file";
+import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 import { StandardizedField } from "./standardization.ts";
 import { isStepValid } from "./standardizationStepParams.ts";
 

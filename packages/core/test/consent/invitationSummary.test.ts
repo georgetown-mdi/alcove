@@ -16,24 +16,24 @@ import {
   disclosedColumnNames,
   inferMetadata,
   termsStatingDeclaredPayloadSend,
-} from "../../src/config/metadata.ts";
+} from "@alcove/linkage-terms/metadata";
 import {
   assertDeduplicateImplemented,
   DEDUPLICATE_IMPLEMENTED_BY_STRATEGY,
   MANY_TO_MANY_IMPLEMENTED_BY_STRATEGY,
   withholdsSenderAssociationTable,
-} from "../../src/linkageTermsPolicy.ts";
+} from "@alcove/linkage-terms/linkageTermsPolicy";
 import { resolveLinkageCardinality } from "../../src/exchange.ts";
-import { termsDeclareCandidateSet } from "../../src/fanOutFunctions.ts";
+import { termsDeclareCandidateSet } from "@alcove/linkage-terms/fanOutFunctions";
 import { deriveAcceptedLinkageTerms } from "../../src/config/acceptedLinkageTerms.ts";
 import { assertPayloadSendDisclosed } from "../../src/payloadExchange.ts";
 import { resolveRole } from "../../src/protocolSetup.ts";
 import {
   parseLinkageTerms,
   safeParseLinkageTerms,
-} from "../../src/config/linkageTermsSchema.ts";
-import { declaredTransformParamType } from "../../src/internal/config/transformParamTypes.ts";
-import { camelizeKeys } from "../../src/utils/camelizeKeys.ts";
+} from "@alcove/linkage-terms/linkageTermsSchema";
+import { declaredTransformParamType } from "@alcove/linkage-terms/transformParamTypes";
+import { camelizeKeys } from "@alcove/document-schema/camelizeKeys";
 import { runPipeline } from "../../src/standardization.ts";
 import {
   DISPLAY_TRUNCATION_MARKER,
@@ -42,14 +42,14 @@ import {
 import { DATE_COLLAPSE_PROBES } from "../../src/linkageSatisfiability.ts";
 
 import type { ConnectionEndpoint } from "../../src/config/invitation.ts";
-import type { Metadata } from "../../src/config/metadata.ts";
+import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type {
   LinkageField,
   LinkageStrategy,
   LinkageTerms,
   Output,
   TransformStep,
-} from "../../src/config/linkageTermsSchema.ts";
+} from "@alcove/linkage-terms/linkageTermsSchema";
 
 const LINKAGE_ONLY_COLUMNS = ["ssn", "first_name", "last_name", "dob"];
 
@@ -981,10 +981,10 @@ describe("the consent summary's withheld-table register", () => {
     for (const ruleWithholds of [true, false]) {
       const asked: [boolean, boolean][] = [];
       vi.resetModules();
-      vi.doMock("../../src/linkageTermsPolicy.ts", async () => ({
+      vi.doMock("@alcove/linkage-terms/linkageTermsPolicy", async () => ({
         ...(await vi.importActual<
-          typeof import("../../src/linkageTermsPolicy.ts")
-        >("../../src/linkageTermsPolicy.ts")),
+          typeof import("@alcove/linkage-terms/linkageTermsPolicy")
+        >("@alcove/linkage-terms/linkageTermsPolicy")),
         withholdsSenderAssociationTable: (
           senderExpectsOutput: boolean,
           senderDisclosesPayload: boolean,
@@ -1000,7 +1000,7 @@ describe("the consent summary's withheld-table register", () => {
       // to nothing and discloses nothing.
       expect(asked).toEqual([[false, false]]);
     }
-    vi.doUnmock("../../src/linkageTermsPolicy.ts");
+    vi.doUnmock("@alcove/linkage-terms/linkageTermsPolicy");
     vi.resetModules();
   });
 });

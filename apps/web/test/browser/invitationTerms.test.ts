@@ -38,7 +38,7 @@ import {
 import {
   MAX_NAME_LENGTH,
   MAX_PAYLOAD_ENTRIES,
-} from "@alcove/core/config/linkageTermsSchema";
+} from "@alcove/linkage-terms/linkageTermsSchema";
 
 import {
   InvitationTerms,
@@ -79,7 +79,7 @@ import type { ComponentProps } from "react";
 import type {
   LinkageStrategy,
   LinkageTerms,
-} from "@alcove/core/config/linkageTermsSchema";
+} from "@alcove/linkage-terms/linkageTermsSchema";
 import type { ConnectionEndpoint } from "@alcove/core/config/invitation";
 
 // Terms with two linkage keys whose breadth differs -- an exact key and a
@@ -2355,7 +2355,7 @@ describe("InvitationTerms: a declared-empty receive is shown, not collapsed with
 });
 
 describe("InvitationTerms: the declared payload lists are bounded by count", () => {
-  // Both declared directions are the inviter's own text, bounded only by core's
+  // Both declared directions are the inviter's own text, bounded only by @alcove/linkage-terms's
   // MAX_PAYLOAD_ENTRIES and by what each name escapes to at this sink. Painted one
   // item per entry, that is roughly a megabyte of text behind the details disclosure
   // on the one screen holding the consent decision -- usability denial rather than
@@ -3017,7 +3017,7 @@ describe("InvitationTerms: a qualifying sentence sits at its headline's visibili
   test("a deduplicating invitation states its grouping disclosure under either strategy", async () => {
     // The screen withholds what a deduplicating run discloses where the strategy
     // cannot match one, since stating it would describe a run acceptance refuses
-    // (assertDeduplicateImplemented). It reads that verdict from core rather than
+    // (assertDeduplicateImplemented). It reads that verdict from @alcove/linkage-terms rather than
     // from the strategy's name, and both strategies this build ships match one --
     // so an invitation naming the other still states the disclosure. That the
     // withholding follows a `false` verdict is driven over the whole verdict

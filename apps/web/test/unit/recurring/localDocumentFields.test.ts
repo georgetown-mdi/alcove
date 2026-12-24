@@ -1,12 +1,12 @@
 import { describe, expect, test } from "vitest";
 
-import { generateSharedSecret } from "@alcove/core/config/connection";
+import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
-import { inferMetadata } from "@alcove/core/config/metadata";
+import { inferMetadata } from "@alcove/linkage-terms/metadata";
 import { mintExchangeSpec } from "@alcove/core/config/exchangeFile";
 import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
-import { parseSensitiveYaml } from "@alcove/core/sensitiveFile";
-import { snakeizeKeys } from "@alcove/core/utils/camelizeKeys";
+import { parseSensitiveYaml } from "@alcove/document-schema/sensitiveFile";
+import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
 
 import { stringify as stringifyYaml } from "yaml";
 
@@ -46,13 +46,13 @@ import {
 } from "@recurring/localDocumentFieldsModel";
 import { MATCHING_KEY_STORED_WITHHELD_COPY } from "@psi/matchingKeyModel";
 
-import type { CSVRow } from "@alcove/core/file";
+import type { CSVRow } from "@alcove/csv/file";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
-import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { LocalDocumentFieldValues } from "@recurring/localDocumentFieldsModel";
 import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
-import type { MatchingKeyUnavailableReason } from "@alcove/core/config/matchingKeyAvailability";
-import type { WebRTCConnectionConfig } from "@alcove/core/config/connection";
+import type { MatchingKeyUnavailableReason } from "@alcove/linkage-terms/matchingKeyAvailability";
+import type { WebRTCConnectionConfig } from "@alcove/connection-settings/connection";
 
 // The stored exchange's editor for its document's five per-party settings:
 // what each control starts on for an imported document, what a save writes,

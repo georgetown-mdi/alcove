@@ -1,4 +1,4 @@
-import { FAN_OUT_CANDIDATES_PER_ELEMENT } from "../../fanOutFunctions.ts";
+import { FAN_OUT_CANDIDATES_PER_ELEMENT } from "@alcove/linkage-terms/fanOutFunctions";
 import { MAX_PSI_DECODE_ELEMENTS } from "../../connection/frameSize.ts";
 import {
   PSI_ENCODED_ELEMENT_BYTES,

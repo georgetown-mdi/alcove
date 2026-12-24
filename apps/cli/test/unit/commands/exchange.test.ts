@@ -13,7 +13,7 @@ import { PLACEHOLDER_SSH_USERNAME } from "@alcove/core/config/endpointProducer";
 import { encodeInvitation } from "@alcove/core/config/invitation";
 import { serializeKeyFile } from "@alcove/core/config/keyFile";
 import { normalizeFiledropPath } from "@alcove/core/connection/fileSyncConnection";
-import { csvDelimiterRefusal } from "@alcove/core/csvDelimiter";
+import { csvDelimiterRefusal } from "@alcove/csv/csvDelimiter";
 import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
 import {
   InternalConsistencyError,
@@ -26,12 +26,12 @@ import { failureCauseOf } from "@alcove/core/failureCause";
 import { termsAsTheRunStatedThem } from "@alcove/core/payloadExchange";
 import { generateSigningIdentity } from "@alcove/core/records/signingIdentity";
 import { deriveHistoryVerifier } from "@alcove/core/rotationHistory";
-import { snakeizeKeys } from "@alcove/core/utils/camelizeKeys";
+import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { computeTermsHash } from "@alcove/core/records/exchangeRecord";
 import type { InvitationToken } from "@alcove/core/config/invitation";
-import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { PreparedExchange } from "@alcove/core/exchange";
 import {
   announceRetainMode,
@@ -2093,7 +2093,7 @@ test("handler suppresses the advisory when a successful exchange refreshes the t
 
 // --- handler: the CSV field delimiter ----------------------------------------
 // The setting and the flag reach one value, which reads the input and writes the
-// result. The accepted set and the round trip are core's and
+// result. The accepted set and the round trip are @alcove/csv's and
 // util/resultCsvDelimiter.test.ts's; what is measured here is the precedence and
 // that the resolved value reaches the run.
 

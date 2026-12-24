@@ -12,12 +12,12 @@ import {
   STANDARDIZATION_FUNCTION_DESCRIPTORS,
   runPipeline,
 } from "../src/standardization.ts";
-import type { ColumnMetadata } from "../src/config/metadata.ts";
-import type { LinkageTerms } from "../src/config/linkageTermsSchema.ts";
-import { MAX_TRANSFORM_PATTERN_LENGTH } from "../src/config/linkageTermsSchema.ts";
+import type { ColumnMetadata } from "@alcove/linkage-terms/metadata";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
+import { MAX_TRANSFORM_PATTERN_LENGTH } from "@alcove/linkage-terms/linkageTermsSchema";
 import { UnknownStandardizationFunctionError } from "@alcove/errors/errors";
 import { getDefaultStandardization } from "../src/defaults/builtInStandardization.ts";
-import { safeParseStandardization } from "../src/config/standardizationSchema.ts";
+import { safeParseStandardization } from "@alcove/linkage-terms/standardizationSchema";
 
 const functionNamesOfTier = (tier: "standard" | "regex") =>
   Object.keys(STANDARDIZATION_FUNCTION_DESCRIPTORS).filter(

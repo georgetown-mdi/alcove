@@ -36,8 +36,8 @@ import type {
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { JobManager } from "@jobs/jobManager";
 import type { JobSftpServerEntry } from "@alcove/console-job-api/sftpConnection";
-import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
-import type { RelayLocator } from "@alcove/core/config/connection";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
+import type { RelayLocator } from "@alcove/connection-settings/connection";
 
 /** The stub CLI the driver tests point JOB_CLI_BINARY at. */
 export const STUB_CLI_PATH = fileURLToPath(

@@ -2451,7 +2451,7 @@ describe("console inviter picker re-profile", () => {
     await userEvent.fill(page.getByLabelText("Your name"), "Dana Okafor");
     await page.getByRole("button", { name: "Select clients.csv" }).click();
     await page.getByRole("button", { name: "Use this file" }).click();
-    // The shared unnameable-column alert, not a screen crash from core's throwing
+    // The shared unnameable-column alert, not a screen crash from @alcove/linkage-terms's throwing
     // inferMetadata: the name field is still on screen.
     await expect
       .element(page.getByText("This file has an unnamed column"))

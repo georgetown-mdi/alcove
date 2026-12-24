@@ -120,7 +120,7 @@ export const PREFLIGHT_INVENTORY: Record<PreflightId, PreflightRow> = {
     console: {
       kind: "authored",
       how:
-        "the connection form re-parses its own fields through core's " +
+        "the connection form re-parses its own fields through the " +
         "connection schema and refuses the save on the passphrase control",
     },
   },
@@ -132,7 +132,7 @@ export const PREFLIGHT_INVENTORY: Record<PreflightId, PreflightRow> = {
     console: {
       kind: "authored",
       how:
-        "the connection form re-parses its own fields through core's " +
+        "the connection form re-parses its own fields through the " +
         "connection schema and refuses the save on the toggle itself",
     },
   },

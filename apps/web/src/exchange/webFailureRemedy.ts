@@ -26,7 +26,7 @@ import {
   sanitizeErrorForDisplay,
   sanitizeErrorForDisplayWithStep,
 } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
-import { TURN_PROVIDER_NAMES } from "@alcove/core/config/turnProviders";
+import { TURN_PROVIDER_NAMES } from "@alcove/connection-settings/turnProviders";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import {

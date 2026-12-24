@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 
 import { BIDI_CONTROL_PATTERN } from "@alcove/untrusted-text/nameControls";
-import { TEXT_CONTROL_CHAR_PATTERN } from "@alcove/core/config/linkageTermsSchema";
+import { TEXT_CONTROL_CHAR_PATTERN } from "@alcove/linkage-terms/linkageTermsSchema";
 
 import {
   IDENTITY_CONTROL_CHAR_PATTERN,

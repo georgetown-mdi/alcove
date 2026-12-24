@@ -7,8 +7,8 @@ import {
   CanonicalEncodingError,
   canonicalBytes,
   canonicalString,
-} from "@alcove/core/utils/canonical";
-// The companion to packages/core/test/utils/canonical.test.ts: it runs the SAME
+} from "@alcove/document-schema/canonical";
+// The companion to packages/document-schema/test/canonical.test.ts: it runs the SAME
 // checked-in vectors through the browser build of @alcove/core in real
 // Chromium. The Node suite proves Node matches the vectors and this suite
 // proves the browser matches the same vectors, so the two platforms produce

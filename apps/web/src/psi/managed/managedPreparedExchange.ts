@@ -11,7 +11,7 @@
 import { BROWSER_PSI_SET_MAX_ELEMENTS } from "@alcove/core/connection/frameSize";
 import { prepareForExchange } from "@alcove/core/exchange";
 
-import type { CSVRow } from "@alcove/core/file";
+import type { CSVRow } from "@alcove/csv/file";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { PreparedExchange } from "@alcove/core/exchange";
 

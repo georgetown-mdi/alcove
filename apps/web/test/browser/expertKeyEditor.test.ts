@@ -30,7 +30,7 @@ import { createAppMount } from "./renderApp";
 
 import type { AdvancedInviteDraft } from "@psi/authoring/advancedInvite";
 import type { KeyVerdict } from "@psi/inviterEditor";
-import type { LinkageKeyElement } from "@alcove/core/config/linkageTermsSchema";
+import type { LinkageKeyElement } from "@alcove/linkage-terms/linkageTermsSchema";
 
 // A file holding every default linkage column, so the seed keeps the full key set
 // -- several collapsed key cards, each its own disclosure.

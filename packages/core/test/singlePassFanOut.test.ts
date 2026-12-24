@@ -13,11 +13,11 @@ import {
   linkViaSinglePassPSI,
   type SinglePassSessionBounds,
 } from "../src/psi/link.ts";
-import type { LinkageCardinality } from "../src/linkageTermsPolicy.ts";
+import type { LinkageCardinality } from "@alcove/linkage-terms/linkageTermsPolicy";
 import {
   declaredEffectiveKeyCount,
   FAN_OUT_CANDIDATES_PER_ELEMENT,
-} from "../src/fanOutFunctions.ts";
+} from "@alcove/linkage-terms/fanOutFunctions";
 import { BROWSER_PSI_SET_MAX_ELEMENTS } from "../src/connection/frameSize.ts";
 import {
   failureCauseOf,
@@ -28,10 +28,10 @@ import {
   singlePassReplyByteCap,
   singlePassRequestByteCap,
 } from "../src/internal/psi/singlePassSizing.ts";
-import { MAX_LINKAGE_ENTRIES } from "../src/config/linkageTermsSchema.ts";
+import { MAX_LINKAGE_ENTRIES } from "@alcove/linkage-terms/linkageTermsSchema";
 import { createMessagePipe } from "../src/connection/messageConnection.ts";
 import { UsageError, ConnectionError } from "@alcove/errors/errors";
-import type { LinkageTerms } from "../src/config/linkageTermsSchema.ts";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { AssociationTable } from "../src/psi/associationTable.ts";
 
 const psiLibrary = await PSI();

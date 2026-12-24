@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import { DISPLAY_TRUNCATION_MARKER } from "@alcove/untrusted-text/sanitizeForDisplay";
-import { MAX_NAME_LENGTH } from "@alcove/core/config/linkageTermsSchema";
+import { MAX_NAME_LENGTH } from "@alcove/linkage-terms/linkageTermsSchema";
 
 import { isolatedColumnName } from "@components/ColumnName";
 

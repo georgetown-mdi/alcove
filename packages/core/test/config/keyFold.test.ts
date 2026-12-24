@@ -2,12 +2,12 @@ import { ZodError } from "zod";
 import { expect, test } from "vitest";
 
 import {
+  InvitationLinkageTermsSchema,
   MAX_PARAMS_ENTRIES,
   parseLinkageTerms,
   safeParseLinkageTerms,
   safeParseLinkageTermsTheReaderWrote,
-} from "../../src/config/linkageTermsSchema.ts";
-import { InvitationLinkageTermsSchema } from "../../src/config/invitation.ts";
+} from "@alcove/linkage-terms/linkageTermsSchema";
 import {
   parseExchangeSpec,
   safeParseExchangeSpec,
@@ -16,7 +16,7 @@ import { computeTermsHash } from "../../src/records/exchangeRecord.ts";
 import {
   camelizeKeys,
   KeyFoldCollisionError,
-} from "../../src/utils/camelizeKeys.ts";
+} from "@alcove/document-schema/camelizeKeys";
 
 function dateTerms(identity: string, params: Record<string, unknown>) {
   return {

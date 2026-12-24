@@ -4,7 +4,7 @@ import { expect, inject, test } from "vitest";
 
 import { WEBRTC_MALFORMED_DATAGRAM_FIXTURES } from "@alcove/core/testing/connection/webrtcInboundFrameFixtures";
 import { boundedInboundFramesWithBounds } from "@alcove/core/connection/webrtcInboundBounds";
-import { generateSharedSecret } from "@alcove/core/config/connection";
+import { generateSharedSecret } from "@alcove/connection-settings/connection";
 
 import { openPeerMessageConnection } from "../../src/psi/transport/peerMessageConnection.js";
 

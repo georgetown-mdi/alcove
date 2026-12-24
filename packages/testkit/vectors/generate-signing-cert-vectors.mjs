@@ -46,7 +46,7 @@ import {
   computeCertificateFingerprint,
   generateSigningIdentity,
 } from "@alcove/core/records/signingIdentity";
-import { canonicalBytes } from "@alcove/core/utils/canonical";
+import { canonicalBytes } from "@alcove/document-schema/canonical";
 
 const CERTIFICATE_VERSION = "alcove-signing-cert/v1";
 const IDENTITY_VERSION = "alcove-signing-identity/v1";

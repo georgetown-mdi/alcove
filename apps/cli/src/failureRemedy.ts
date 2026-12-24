@@ -8,8 +8,8 @@
 // logs beside a failure (bothSweptStep, missingReceiptWarning).
 
 import { roundHeapSuggestionMiB } from "@alcove/cli-contract";
-import { IGNORE_FILES_OLDER_THAN_KEY } from "@alcove/core/config/connection";
-import { TURN_PROVIDER_NAMES } from "@alcove/core/config/turnProviders";
+import { IGNORE_FILES_OLDER_THAN_KEY } from "@alcove/connection-settings/connection";
+import { TURN_PROVIDER_NAMES } from "@alcove/connection-settings/turnProviders";
 import { markStatesItsOwnNextStep } from "@alcove/errors/errors";
 import {
   annotate,

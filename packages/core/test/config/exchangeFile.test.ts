@@ -21,10 +21,13 @@ import {
   type ExchangeSpec,
 } from "../../src/config/exchangeSpec.ts";
 import { serializeExchangeDocument } from "../../src/config/exchangeDocument.ts";
-import type { FormatVersionPolicy } from "../../src/config/formatVersion.ts";
-import { camelizeKeys, snakeizeKeys } from "../../src/utils/camelizeKeys.ts";
-import type { LinkageTerms } from "../../src/config/linkageTermsSchema.ts";
-import type { FileSyncOptions } from "../../src/config/connection.ts";
+import type { FormatVersionPolicy } from "@alcove/document-schema/formatVersion";
+import {
+  camelizeKeys,
+  snakeizeKeys,
+} from "@alcove/document-schema/camelizeKeys";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
+import type { FileSyncOptions } from "@alcove/connection-settings/connection";
 
 // A minimal, valid set of linkage terms shared across cases -- the mint layer
 // puts these into the config verbatim; they are not the thing under test.

@@ -14,7 +14,7 @@
  * (docs/spec/MANAGED_EXCHANGE_RECORD.md, "Local settings of the document").
  */
 
-import { DEFAULT_CSV_DELIMITER } from "@alcove/core/csvDelimiter";
+import { DEFAULT_CSV_DELIMITER } from "@alcove/csv/csvDelimiter";
 import { selectRunRelay } from "@alcove/core/relayCredential";
 
 import {
@@ -37,7 +37,7 @@ import { retentionNoteValue } from "@exchange/manageOfferModel";
 import type { CsvDelimiterChoice } from "@components/csvDelimiterChoice";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { ManagedExchangeLocalEdits } from "@psi/managed/managedRecordLocalEdits";
-import type { MatchingKeyUnavailableReason } from "@alcove/core/config/matchingKeyAvailability";
+import type { MatchingKeyUnavailableReason } from "@alcove/linkage-terms/matchingKeyAvailability";
 import type { OwnColumnsChoice } from "@psi/ownColumnsModel";
 
 /** The five controls' values as the operator has them. */
@@ -180,7 +180,7 @@ export function removeAllowedRelaysValues(
 
 /**
  * The field error the allowed relays as typed show, or `undefined` where they
- * can be saved. Core's entry rule only, with no bound on how many or how long
+ * can be saved. The schema's entry rule only, with no bound on how many or how long
  * ({@link parseExchangeAllowedRelayLines}).
  */
 export function allowedRelaysError(text: string): string | undefined {

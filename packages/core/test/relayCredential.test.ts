@@ -16,7 +16,7 @@ import {
 import {
   generateSharedSecret,
   RelayRegistrarSchema,
-} from "../src/config/connection.ts";
+} from "@alcove/connection-settings/connection";
 
 // Bytes 0x00..0x1f, base64url-encoded.
 const FIXED_SECRET = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8";

@@ -11,7 +11,7 @@ import {
 } from "../../src/records/exchangeRecord.ts";
 
 import type { ExchangeRecordInputs } from "../../src/records/exchangeRecord.ts";
-import type { LinkageTerms } from "../../src/config/linkageTermsSchema.ts";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 
 const localTerms: LinkageTerms = {
   version: "1.0.0",

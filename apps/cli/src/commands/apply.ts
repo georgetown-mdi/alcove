@@ -7,7 +7,7 @@ import type { ApplyDryRunOutput } from "@alcove/cli-contract";
 import { namesSameFile } from "@alcove/cli-contract/config-paths";
 
 import { stripInvitationWhitespace } from "@alcove/core/config/invitation";
-import { disclosedColumnNames } from "@alcove/core/config/metadata";
+import { disclosedColumnNames } from "@alcove/linkage-terms/metadata";
 import {
   decodeTermsUpdate,
   TermsUpdateRefusedError,
@@ -31,7 +31,7 @@ import {
   redactAndSanitizeForDisplay,
 } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
-import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { TermsUpdate } from "@alcove/core/config/termsUpdate";
 import type {
   PartnerBoundTerms,

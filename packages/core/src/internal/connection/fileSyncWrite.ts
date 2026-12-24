@@ -2,7 +2,7 @@
 // name and renamed into place, or, with `writeWithoutRenaming` on, written to
 // the final name directly. docs/spec/FILE_SYNC.md, Writing without renaming.
 
-import { WRITE_WITHOUT_RENAMING_KEY } from "../../config/connection.ts";
+import { WRITE_WITHOUT_RENAMING_KEY } from "@alcove/connection-settings/connection";
 import {
   TransportWriteIndeterminateError,
   UsageError,

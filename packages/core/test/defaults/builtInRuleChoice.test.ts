@@ -10,13 +10,13 @@ import {
 } from "../../src/defaults/builtInLinkageTerms.ts";
 import { builtInRuleChoiceStatement } from "../../src/consent/consentFacts.ts";
 import { summarizeInvitation } from "../../src/consent/invitationSummary.ts";
-import { inferMetadata } from "../../src/config/metadata.ts";
-import { linkageKeyFieldNames } from "../../src/config/linkageTermsSchema.ts";
+import { inferMetadata } from "@alcove/linkage-terms/metadata";
+import { linkageKeyFieldNames } from "@alcove/linkage-terms/linkageTermsSchema";
 
 import type {
   LinkageField,
   LinkageKey,
-} from "../../src/config/linkageTermsSchema.ts";
+} from "@alcove/linkage-terms/linkageTermsSchema";
 import type { PrecisionFloor } from "../../src/defaults/builtInLinkageTerms.ts";
 
 const keysOf = (floor: PrecisionFloor): Array<LinkageKey> =>

@@ -4,7 +4,7 @@ import path from "node:path";
 
 import { afterEach, expect, test } from "vitest";
 import type { Arguments } from "yargs";
-import { INACTIVITY_TIMEOUT_KEY } from "@alcove/core/config/connection";
+import { INACTIVITY_TIMEOUT_KEY } from "@alcove/connection-settings/connection";
 import { FileSyncConnection } from "@alcove/core/connection/fileSyncConnection";
 
 import { applyConnectionOverrides } from "../../../src/config";

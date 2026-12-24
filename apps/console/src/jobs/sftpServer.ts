@@ -7,8 +7,11 @@ import {
   ConnectionConfigSchema,
   HOST_KEY_FINGERPRINT_REGEX,
   withRetainModeImplications,
-} from "@alcove/core/config/connection";
-import { SftpPortSchema, isBareSftpHost } from "@alcove/core/config/sftpUrl";
+} from "@alcove/connection-settings/connection";
+import {
+  SftpPortSchema,
+  isBareSftpHost,
+} from "@alcove/connection-settings/sftpUrl";
 
 import {
   CREDENTIAL_FILE_FIELDS,
@@ -41,7 +44,7 @@ import type { CredentialFileField } from "@alcove/printed-run-commands/connectio
 
 /**
  * The strict allowlist of fields the server block may hold -- stricter than
- * core's SFTP server schema, which is non-strict and admits blocks the console
+ * @alcove/connection-settings's SFTP server schema, which is non-strict and admits blocks the console
  * must never see: `provision` (whose auth block holds inline HTTP credentials)
  * and the detected-but-rejected `certificate`/`known_hosts`. Any key outside
  * this list fails validation naming the key, so an operator cannot smuggle -- or
@@ -792,13 +795,13 @@ function credentialContainmentWarning(
 }
 
 /**
- * Run the entry through core's connection schema as `{channel: "sftp", server}`
- * so core's cross-field refines (one primary auth method, passphrase requires a
+ * Run the entry through the connection schema as `{channel: "sftp", server}`
+ * so its cross-field refines (one primary auth method, passphrase requires a
  * key, keyboard-interactive requires a password, fingerprint canonical form, and
  * the directory-mode rules) hold when the connection is authored, not first at
  * exchange time inside the CLI child.
  *
- * A split entry is composed WITH the retain-mode options block: core's directory
+ * A split entry is composed WITH the retain-mode options block: its directory
  * refine requires `retain_files` for a split, which an authored connection does
  * not hold and this endpoint cannot know (the operator sets retain mode on the
  * exchange, not the connection). The precondition is enforced where the two are

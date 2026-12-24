@@ -255,7 +255,7 @@ A linkage terms document is held to safe integers by schema too: every parse
 of one refuses an integer-valued number outside the safe range anywhere in the
 document, a transform parameter's value included, naming its path and the
 string-encoding remedy (`UNSAFE_INTEGER_MESSAGE`,
-`packages/core/src/config/linkageTermsSchema.ts`). Every parse also refuses a
+`packages/linkage-terms/src/linkageTermsSchema.ts`). Every parse also refuses a
 number that is not finite, naming its path (`NON_FINITE_NUMBER_MESSAGE`, same
 file).
 
@@ -301,7 +301,7 @@ string, which is what RFC 8785 requires:
 A linkage terms document MUST be well-formed UTF-16 throughout -- every string
 value, every array element, and every object key, the partner-named
 `transform.params` keys included -- and the terms schema
-(`packages/core/src/config/linkageTermsSchema.ts`) refuses one that is not on
+(`packages/linkage-terms/src/linkageTermsSchema.ts`) refuses one that is not on
 every parse path, so an exchange refuses such a document where the partner's
 terms are read rather than at the agreed-terms hash, which is computed after
 the exchange has disclosed.
@@ -406,14 +406,14 @@ JSON `value`. Verify it from a `-0` literal in your own language; the Node suite
 does so directly.
 
 The Alcove test suite runs these vectors in both Node.js
-([`packages/core/test/utils/canonical.test.ts`](../../packages/core/test/utils/canonical.test.ts))
+([`packages/document-schema/test/canonical.test.ts`](../../packages/document-schema/test/canonical.test.ts))
 and a real browser
 ([`apps/web/test/browser/canonical.test.ts`](../../apps/web/test/browser/canonical.test.ts)),
 asserting byte-identical output on both platforms.
 
 ## Implementation note (non-normative)
 
-Alcove implements the encoding in `packages/core/src/utils/canonical.ts`. It
+Alcove implements the encoding in `packages/document-schema/src/canonical.ts`. It
 delegates the RFC 8785 serialization to the
 [`canonicalize`](https://www.npmjs.com/package/canonicalize) package -- the
 scheme author's reference implementation -- behind a strict pre-validation pass
@@ -431,7 +431,7 @@ validating the whole value. It writes the brackets, commas, colons and member
 names itself, ordering members by UTF-16 code units, and takes each
 primitive's encoding from `canonicalize`, so a chunk ends only between two
 whole tokens. For the exchange record's commitments and the receipt's payload
-MACs, `packages/core/src/internal/utils/canonicalHmac.ts` copies these chunks into one
+MACs, `packages/document-schema/src/canonicalHmac.ts` copies these chunks into one
 byte array and computes HMAC-SHA-256 over it with one `crypto.subtle` call, so
 the encoding is never held as one string, whose length V8 caps. A received
 payload's rows reach that writer as a `CanonicalArraySource`, a length and a

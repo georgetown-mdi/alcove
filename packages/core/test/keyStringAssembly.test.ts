@@ -6,12 +6,12 @@ import {
   StandardizedDataset,
   StandardizedField,
 } from "../src/standardization.ts";
-import type { LinkageKey } from "../src/config/linkageTermsSchema.ts";
+import type { LinkageKey } from "@alcove/linkage-terms/linkageTermsSchema";
 import {
   MAX_KEY_ELEMENTS,
   safeParseLinkageTerms,
-} from "../src/config/linkageTermsSchema.ts";
-import { MAX_KEY_CANDIDATE_WIDTH } from "../src/fanOutFunctions.ts";
+} from "@alcove/linkage-terms/linkageTermsSchema";
+import { MAX_KEY_CANDIDATE_WIDTH } from "@alcove/linkage-terms/fanOutFunctions";
 import {
   ESC,
   PRINTABLE_ASCII,

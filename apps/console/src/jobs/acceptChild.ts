@@ -12,7 +12,7 @@
 
 import { pathToFileURL } from "node:url";
 
-import { formatSftpUrl } from "@alcove/core/config/sftpUrl";
+import { formatSftpUrl } from "@alcove/connection-settings/sftpUrl";
 
 import {
   CREDENTIAL_FILE_FIELD_SPELLINGS,
@@ -104,7 +104,7 @@ export function acceptArgv(args: AcceptChildArgs): Array<string> {
  * The connection the console holds as `alcove accept` takes it, whatever
  * the invitation names: on sftp the authored entry's username, credential
  * `@path` references, keyboard-interactive toggle and each host-key
- * fingerprint, then its `sftp://` URL (core's `formatSftpUrl`); on filedrop
+ * fingerprint, then its `sftp://` URL (@alcove/connection-settings's `formatSftpUrl`); on filedrop
  * the mounted folder's `file://` URL. A split pair's URL names its inbound
  * leg, and `--retain-files --outbound-path` its outbound one; one folder
  * takes `--keep-url-folder`, so the written folders are always the held
@@ -112,7 +112,7 @@ export function acceptArgv(args: AcceptChildArgs): Array<string> {
  * acceptance takes the offline form, so none: what the console adds to that
  * connection is written by `alcove config set` ({@link acceptanceConfigSet}).
  *
- * @throws {Error} core's refusal of an authored host, port, or directory
+ * @throws {Error} @alcove/connection-settings's refusal of an authored host, port, or directory
  *   with no `sftp://` URL form.
  */
 export function acceptConnectionArgv(

@@ -41,7 +41,7 @@ import type {
   ExchangeRecord,
   ExchangeRecordOutcome,
 } from "@alcove/core/records/exchangeRecord";
-import type { Algorithm } from "@alcove/core/config/algorithm";
+import type { Algorithm } from "@alcove/linkage-terms/algorithm";
 import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
 import type { UnfiledDisclosure } from "@psi/unfiledDisclosure";
 

@@ -18,8 +18,8 @@ import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 import type { ColumnSamples } from "@psi/columnSamples";
 
 import type { FieldValue } from "@alcove/core/standardization";
-import type { LinkageField } from "@alcove/core/config/linkageTermsSchema";
-import type { StandardizationStep } from "@alcove/core/config/standardizationSchema";
+import type { LinkageField } from "@alcove/linkage-terms/linkageTermsSchema";
+import type { StandardizationStep } from "@alcove/linkage-terms/standardizationSchema";
 
 /** A badge's detail tooltip opens on focus as well as hover, and the badge is
  * a Tab stop, so a keyboard user can read it (WCAG 2.1.1, 1.4.13). */

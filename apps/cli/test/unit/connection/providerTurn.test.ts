@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { generateSharedSecret } from "@alcove/core/config/connection";
+import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { ConnectionError, UsageError } from "@alcove/errors/errors";
 import {
   failureCauseOf,
@@ -10,7 +10,7 @@ import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorFor
 import type {
   TurnProviderEntry,
   WebRTCConnectionConfig,
-} from "@alcove/core/config/connection";
+} from "@alcove/connection-settings/connection";
 
 import {
   PROVIDER_TURN_ATTEMPT_LIFETIME_MS,

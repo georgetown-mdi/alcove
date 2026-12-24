@@ -6,7 +6,7 @@ import { stringify as stringifyYaml } from "yaml";
 
 import { waitFor } from "@alcove/testkit/waitFor";
 
-import { snakeizeKeys } from "@alcove/core/utils/camelizeKeys";
+import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
 
 import { JobManager } from "@jobs/jobManager";
 import { configSetArgv } from "@jobs/settingsChild";

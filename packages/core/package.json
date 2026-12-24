@@ -19,18 +19,20 @@
     "coverage": "vitest run --project unit --project corpus --coverage"
   },
   "dependencies": {
+    "@alcove/connection-settings": "file:../../packages/connection-settings",
     "@alcove/crypto-primitives": "file:../../packages/crypto-primitives",
+    "@alcove/csv": "file:../../packages/csv",
+    "@alcove/document-schema": "file:../../packages/document-schema",
     "@alcove/errors": "file:../../packages/errors",
     "@alcove/large-collections": "file:../../packages/large-collections",
+    "@alcove/linkage-terms": "file:../../packages/linkage-terms",
     "@alcove/relay-protocol": "file:../../packages/relay-protocol",
     "@alcove/untrusted-text": "file:../../packages/untrusted-text",
     "@openmined/psi.js": "file:../../lib/openmined-psi.js-2.0.6-alcove.6.tgz",
-    "canonicalize": "^5.1.0",
     "eventemitter3": "^5.0.1",
     "loglevel": "^1.9.2",
     "papaparse": "^5.7.2",
     "peerjs-js-binarypack": "^2.1.0",
-    "re2js": "^2.11.0",
     "uuid": "^14.0.3",
     "yaml": "^2.9.1",
     "zod": "^4.6.7"
@@ -38,6 +40,7 @@
   "devDependencies": {
     "@alcove/testkit": "file:../../packages/testkit",
     "@types/papaparse": "^5.5.3",
+    "re2js": "^2.11.0",
     "tsx": "^4.23.16",
     "vitest": "^5.0.5"
   }

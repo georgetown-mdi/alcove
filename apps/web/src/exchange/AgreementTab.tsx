@@ -5,7 +5,7 @@ import { Checkbox, TextInput } from "@mantine/core";
 import {
   MAX_NAME_LENGTH,
   MAX_TEXT_LENGTH,
-} from "@alcove/core/config/linkageTermsSchema";
+} from "@alcove/linkage-terms/linkageTermsSchema";
 
 import styles from "@styles/app.module.css";
 

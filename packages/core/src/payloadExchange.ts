@@ -1,6 +1,9 @@
 import type { HandshakeRole } from "./connection/handshakeRole.ts";
 import type { AssociationTable } from "./psi/associationTable.ts";
-import type { Metadata, OwnColumnSelection } from "./config/metadata.ts";
+import type {
+  Metadata,
+  OwnColumnSelection,
+} from "@alcove/linkage-terms/metadata";
 import {
   isDisclosedToPartner,
   disclosedColumnNames,
@@ -9,22 +12,25 @@ import {
   ownResultColumnNames,
   payloadSendStatedFromMetadata,
   termsStatingDeclaredPayloadSend,
-} from "./config/metadata.ts";
+} from "@alcove/linkage-terms/metadata";
 import type {
   LinkageTerms,
   Output,
   Payload,
   PayloadColumn,
-} from "./config/linkageTermsSchema.ts";
-import { MAX_NAME_LENGTH } from "./config/linkageTermsSchema.ts";
-import type { CompatibilityMessageFragment } from "./config/compatibilityMessage.ts";
+} from "@alcove/linkage-terms/linkageTermsSchema";
+import { MAX_NAME_LENGTH } from "@alcove/linkage-terms/linkageTermsSchema";
+import type { CompatibilityMessageFragment } from "@alcove/linkage-terms/compatibilityMessage";
 import {
   compatibilityMessage,
   quoteTermsValueList,
-} from "./config/compatibilityMessage.ts";
-import { DEFAULT_CSV_DELIMITER, isCsvDelimiter } from "./csvDelimiter.ts";
-import { readRowColumn } from "./file.ts";
-import type { CSVRow } from "./file.ts";
+} from "@alcove/linkage-terms/compatibilityMessage";
+import {
+  DEFAULT_CSV_DELIMITER,
+  isCsvDelimiter,
+} from "@alcove/csv/csvDelimiter";
+import { readRowColumn } from "@alcove/csv/file";
+import type { CSVRow } from "@alcove/csv/file";
 import type { CommittedPayload } from "./records/exchangeRecord.ts";
 import type { MessageConnection } from "./connection/messageConnection.ts";
 import {
@@ -39,7 +45,7 @@ import {
   type PayloadRowsToSend,
 } from "./internal/psi/payloadRowParts.ts";
 import { ShardedMap } from "@alcove/large-collections/shardedMap";
-import { CanonicalArraySource } from "./utils/canonical.ts";
+import { CanonicalArraySource } from "@alcove/document-schema/canonical";
 import { distinctMatchedRows } from "@alcove/large-collections/distinctValues";
 import { redactPrivateKeyMaterial } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { loneSurrogateIndex } from "@alcove/untrusted-text/wellFormedString";
@@ -261,7 +267,7 @@ export function termsAsTheRunStatedThem(
  * set sees the change at the terms exchange.
  * Offending names are partner-controlled on the accept side, so the messages
  * below compose through {@link compatibilityMessage}
- * (`config/compatibilityMessage.ts`), as `validateCompatibility`'s
+ * (`@alcove/linkage-terms/compatibilityMessage`), as `validateCompatibility`'s
  * payload-mismatch messages do: each name stands in its own delimited run, so
  * none can forge the bracketed list's partition or a clause of Alcove's own,
  * and the display escape still runs once where the error is rendered.

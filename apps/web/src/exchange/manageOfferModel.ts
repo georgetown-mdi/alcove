@@ -14,8 +14,8 @@ import {
   deriveHistoryVerifier,
   pruneRotationHistory,
 } from "@alcove/core/rotationHistory";
-import { MAX_TEXT_LENGTH } from "@alcove/core/config/linkageTermsSchema";
-import { MAX_TOKEN_MAX_AGE_DAYS } from "@alcove/core/config/connection";
+import { MAX_TEXT_LENGTH } from "@alcove/linkage-terms/linkageTermsSchema";
+import { MAX_TOKEN_MAX_AGE_DAYS } from "@alcove/connection-settings/connection";
 
 import {
   RETENTION_NOTE_PROBLEM,
@@ -38,12 +38,12 @@ import type {
 import type { AlertContent } from "@components/csvIntake";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { ManagedExchangeSide } from "@psi/managed/managedExchangeRecord";
-import type { Metadata } from "@alcove/core/config/metadata";
+import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
 import type { OwnRelay } from "@psi/transport/ownRelaySetting";
 import type { RotationHistoryEntry } from "@alcove/core/rotationHistory";
-import type { SFTPConnectionConfig } from "@alcove/core/config/connection";
-import type { Standardization } from "@alcove/core/config/standardizationSchema";
+import type { SFTPConnectionConfig } from "@alcove/connection-settings/connection";
+import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 import type { WebRTCExchangeLocator } from "@alcove/core/config/exchangeFile";
 
 /** The deposit's progress, driven by the host that owns the store write. */

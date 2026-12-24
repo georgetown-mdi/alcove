@@ -14,7 +14,7 @@ import {
   prepareForExchange,
   runExchange,
 } from "../../src/exchange.ts";
-import { loadCSVFile } from "../../src/file.ts";
+import { loadCSVFile } from "@alcove/csv/file";
 import {
   buildOutputTable,
   preparePayload,
@@ -31,15 +31,15 @@ import { createMessagePipe } from "../../src/connection/messageConnection.ts";
 import type {
   LinkageTerms,
   Output,
-} from "../../src/config/linkageTermsSchema.ts";
+} from "@alcove/linkage-terms/linkageTermsSchema";
 import type {
   Metadata,
   OwnColumnSelection,
-} from "../../src/config/metadata.ts";
+} from "@alcove/linkage-terms/metadata";
 import type { PartnerPayload } from "../../src/payloadExchange.ts";
 import type { RetainedResult } from "../../src/records/recordVerification.ts";
 import type { AssociationTable } from "../../src/psi/associationTable.ts";
-import type { CSVRow } from "../../src/file.ts";
+import type { CSVRow } from "@alcove/csv/file";
 
 const psiLibrary = await PSI();
 

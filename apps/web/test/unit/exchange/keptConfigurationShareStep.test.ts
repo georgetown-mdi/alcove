@@ -17,7 +17,7 @@ import { inviterLedgerRows } from "@psi/ledger";
 import type { AcquiredCsv, InviterEditor } from "@psi/inviterEditor";
 import type { ConnectionEndpoint } from "@alcove/core/config/invitation";
 import type { GeneratedInvitation } from "@psi/invitation";
-import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { SavedExchange } from "@exchange/SaveExchangeSection";
 import type { Transport } from "@psi/transportChooser";
 

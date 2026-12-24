@@ -8,7 +8,7 @@ import {
   PartnerProtocolRefusalError,
   PeerAbortError,
 } from "@alcove/errors/errors";
-import { PARTNER_SILENCE_BOUND_MS } from "../config/waitDefaults.ts";
+import { PARTNER_SILENCE_BOUND_MS } from "@alcove/connection-settings/waitDefaults";
 import { failureCauseSentence, markFailureCause } from "../failureCause.ts";
 import {
   connectionLayer,

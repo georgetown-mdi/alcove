@@ -13,7 +13,7 @@ import fs from "node:fs";
 import {
   parseSensitiveJson,
   parseSensitiveYaml,
-} from "@alcove/core/sensitiveFile";
+} from "@alcove/document-schema/sensitiveFile";
 import { KeyFileSchema } from "@alcove/core/config/keyFile";
 
 import {

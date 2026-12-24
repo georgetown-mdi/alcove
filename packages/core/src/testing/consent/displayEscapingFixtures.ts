@@ -6,7 +6,7 @@
 import { DEFAULT_LINKAGE_RULE_SET } from "../../defaults/builtInLinkageTerms.ts";
 
 import type { InvitationToken } from "../../config/invitation.ts";
-import type { LinkageTerms } from "../../config/linkageTermsSchema.ts";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 
 /**
  * @internal
@@ -52,7 +52,7 @@ export const PRINTABLE_ASCII = /^[\x20-\x7e]*$/;
  * `z.iso.date`). The four free-text fields -- `identity`, the legal
  * agreement's `purpose`, the payload `description`, and the constraint
  * `exclude` value -- are held to the control-character rule
- * (`TEXT_CONTROL_CHAR_PATTERN`, config/linkageTermsSchema.ts), which refuses
+ * (`TEXT_CONTROL_CHAR_PATTERN`, @alcove/linkage-terms/linkageTermsSchema), which refuses
  * the ESC and BEL they hold here, and the first three refuse the bidi override
  * beside it (`TEXT_DIRECTION_MESSAGE`), which all three hold here. The values a
  * decoded token can still hold an override in are that `exclude` value and the

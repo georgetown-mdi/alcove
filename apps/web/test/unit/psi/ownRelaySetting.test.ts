@@ -3,7 +3,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import {
   generateSharedSecret,
   relayUrlListSchema,
-} from "@alcove/core/config/connection";
+} from "@alcove/connection-settings/connection";
 import { deriveRelayExchangeId } from "@alcove/core/relayCredential";
 
 import {

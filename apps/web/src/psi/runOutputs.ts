@@ -8,7 +8,7 @@ import {
 } from "@alcove/core/records/exchangeRecord";
 import { buildOutputTableRows } from "@alcove/core/payloadExchange";
 import { recordFileStamp } from "@alcove/core/records/recordFileStamp";
-import { resultCsvDelimiter } from "@alcove/core/csvDelimiter";
+import { resultCsvDelimiter } from "@alcove/csv/csvDelimiter";
 import { serializeAgreedTerms } from "@alcove/core/records/agreedTerms";
 import { serializeDualSignedRecord } from "@alcove/core/records/signedReceipt";
 

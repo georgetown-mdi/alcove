@@ -11,7 +11,7 @@ import {
   MAX_SIGNING_IDENTITY_DOCUMENT_BYTES,
   generateSigningIdentity,
 } from "@alcove/core/records/signingIdentity";
-import { MAX_TEXT_LENGTH } from "@alcove/core/config/linkageTermsSchema";
+import { MAX_TEXT_LENGTH } from "@alcove/linkage-terms/linkageTermsSchema";
 
 import {
   JOB_FILE_NAMES,

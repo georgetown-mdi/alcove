@@ -25,14 +25,14 @@ import {
   type LinkageCardinality,
   candidateSetIsImplementedForStrategy,
   CANDIDATE_SET_IMPLEMENTED_BY_STRATEGY,
-} from "../../src/linkageTermsPolicy.ts";
+} from "@alcove/linkage-terms/linkageTermsPolicy";
 import { MAX_WEBRTC_FRAME_BYTES } from "../../src/connection/binaryPackBounds.ts";
 import {
   binaryPackByteStringLength,
   webrtcFrameExceedsBound,
 } from "../../src/connection/webrtcOutboundBound.ts";
-import { FAN_OUT_CANDIDATES_PER_ELEMENT } from "../../src/fanOutFunctions.ts";
-import { type LinkageStrategy } from "../../src/config/linkageTermsSchema.ts";
+import { FAN_OUT_CANDIDATES_PER_ELEMENT } from "@alcove/linkage-terms/fanOutFunctions";
+import { type LinkageStrategy } from "@alcove/linkage-terms/linkageTermsSchema";
 import {
   BROWSER_PSI_SET_MAX_ELEMENTS,
   MAX_FRAME_SIZE_BYTES,

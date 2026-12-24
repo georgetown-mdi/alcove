@@ -16,11 +16,11 @@ import { ReceiptVerificationError } from "@alcove/core/records/signedReceipt";
 import { assertFirstRoundWithinSetMaximum } from "@alcove/core/exchange/firstRoundCapacity";
 import { deriveRelayKey } from "@alcove/core/relayCredential";
 import { describeResolvedRunShape } from "@alcove/core/pairTableProjection";
-import { generateSharedSecret } from "@alcove/core/config/connection";
+import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import { loadPsiBackend } from "@alcove/core/psi/psiBackend";
-import { payloadReceiveFilledNotice } from "@alcove/core/config/recurringTerms";
+import { payloadReceiveFilledNotice } from "@alcove/linkage-terms/recurringTerms";
 import { runExchange } from "@alcove/core/exchange";
 
 import {

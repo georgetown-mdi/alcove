@@ -13,13 +13,13 @@ import {
   FAN_OUT_CANDIDATES_PER_ELEMENT,
   keyDeclaresCandidateSet,
   MAX_KEY_CANDIDATE_WIDTH,
-} from "../../src/fanOutFunctions.ts";
+} from "@alcove/linkage-terms/fanOutFunctions";
 import {
   expandFuzzyComparisons,
   fuzzyCandidateCeiling,
   MAX_FUZZY_EXPANSION_INPUT_LENGTH,
-} from "../../src/internal/fuzzyComparisons.ts";
-import { elementValueWidthBound } from "../../src/internal/keyElementWidth.ts";
+} from "@alcove/linkage-terms/fuzzyComparisons";
+import { elementValueWidthBound } from "@alcove/linkage-terms/keyElementWidth";
 import {
   buildKeyStrings,
   STANDARDIZATION_FUNCTION_NAMES,
@@ -38,10 +38,10 @@ import type {
   LinkageTerms,
   Output,
   TransformStep,
-} from "../../src/config/linkageTermsSchema.ts";
-import type { Metadata } from "../../src/config/metadata.ts";
-import type { Standardization } from "../../src/config/standardizationSchema.ts";
-import type { CSVRow } from "../../src/file.ts";
+} from "@alcove/linkage-terms/linkageTermsSchema";
+import type { Metadata } from "@alcove/linkage-terms/metadata";
+import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
+import type { CSVRow } from "@alcove/csv/file";
 import type { PsiRole } from "../../src/internal/exchange/psiRole.ts";
 
 const psiLibrary = await PSI();

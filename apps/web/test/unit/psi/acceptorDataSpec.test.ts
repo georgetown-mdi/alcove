@@ -3,7 +3,7 @@ import { describe, expect, test } from "vitest";
 import {
   inferMetadata,
   inferMetadataForEveryColumn,
-} from "@alcove/core/config/metadata";
+} from "@alcove/linkage-terms/metadata";
 import { assessLinkageSatisfiability } from "@alcove/core/linkageSatisfiability";
 import { computeTermsHash } from "@alcove/core/records/exchangeRecord";
 import { getDefaultStandardization } from "@alcove/core/defaults/builtInStandardization";
@@ -19,8 +19,8 @@ import {
 import { acceptorExchangeDataSpec } from "../../../src/psi/acceptInvitation.js";
 
 import type { ExchangeDataSpec } from "@alcove/core/exchange";
-import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
-import type { Metadata } from "@alcove/core/config/metadata";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
+import type { Metadata } from "@alcove/linkage-terms/metadata";
 
 // Two single-field keys, so the acceptor's columns can satisfy both, one, or
 // neither depending on how the metadata binds them.

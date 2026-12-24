@@ -4,12 +4,12 @@ import {
   STANDARDIZATION_FUNCTION_DESCRIPTORS,
   runPipeline,
 } from "@alcove/core/standardization";
-import { FAN_OUT_FUNCTION_NAMES } from "@alcove/core/fanOutFunctions";
+import { FAN_OUT_FUNCTION_NAMES } from "@alcove/linkage-terms/fanOutFunctions";
 import { descriptorFor } from "@alcove/core/standardizationStepParams";
 import { getDefaultStandardization } from "@alcove/core/defaults/builtInStandardization";
 import { lastNameColumn } from "@alcove/core/personColumns";
 import { prepareForExchange } from "@alcove/core/exchange";
-import { safeParseStandardization } from "@alcove/core/config/standardizationSchema";
+import { safeParseStandardization } from "@alcove/linkage-terms/standardizationSchema";
 import { stepCanEmptyRealizedValue } from "@alcove/core/linkageSatisfiability";
 
 import {
@@ -40,9 +40,9 @@ import type {
   LinkageField,
   LinkageTerms,
   TransformStep,
-} from "@alcove/core/config/linkageTermsSchema";
-import type { ColumnMetadata } from "@alcove/core/config/metadata";
-import type { Standardization } from "@alcove/core/config/standardizationSchema";
+} from "@alcove/linkage-terms/linkageTermsSchema";
+import type { ColumnMetadata } from "@alcove/linkage-terms/metadata";
+import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 
 import type { FieldStepOverride } from "../../../src/psi/standardizationAuthoring.js";
 
@@ -165,7 +165,7 @@ describe("expert (regex-tier) function grouping parity with the descriptor table
 
 describe("the add menu offers the fan-out family", () => {
   test("offers every function core classes as fan-out", () => {
-    // Read from core's own list, so a producer added there must reach the menu.
+    // Read from @alcove/linkage-terms's own list, so a producer added there must reach the menu.
     expect(FAN_OUT_FUNCTION_NAMES.length).toBeGreaterThan(0);
     for (const name of FAN_OUT_FUNCTION_NAMES)
       expect(

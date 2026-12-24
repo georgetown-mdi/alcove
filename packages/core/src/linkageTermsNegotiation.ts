@@ -1,24 +1,27 @@
 // The two-party half of linkage terms: whether the two parties' terms agree
 // closely enough to run at all. It is not configuration parsing -- it reads
-// terms already parsed by the schema in config/linkageTermsSchema.ts -- and it
+// terms already parsed by the schema in @alcove/linkage-terms/linkageTermsSchema -- and it
 // is driven by the exchange rather than by a document load.
 
-import { LinkageTermsSchema } from "./config/linkageTermsSchema.ts";
-import { canonicalString, CanonicalEncodingError } from "./utils/canonical.ts";
+import { LinkageTermsSchema } from "@alcove/linkage-terms/linkageTermsSchema";
+import {
+  canonicalString,
+  CanonicalEncodingError,
+} from "@alcove/document-schema/canonical";
 import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import {
   bareTermsValue,
   compatibilityMessage,
   quoteTermsValue,
   quoteTermsValueList,
-} from "./config/compatibilityMessage.ts";
-import type { CompatibilityMessageFragment } from "./config/compatibilityMessage.ts";
+} from "@alcove/linkage-terms/compatibilityMessage";
+import type { CompatibilityMessageFragment } from "@alcove/linkage-terms/compatibilityMessage";
 import type {
   LinkageField,
   LinkageTerms,
   Payload,
   PayloadColumn,
-} from "./config/linkageTermsSchema.ts";
+} from "@alcove/linkage-terms/linkageTermsSchema";
 
 // --- Compatibility -----------------------------------------------------------
 
@@ -473,7 +476,7 @@ function columnsChange(
  * notice but allow the exchange to continue.
  *
  * Every diagnostic it composes names its terms values through the
- * delimiting boundary in `config/compatibilityMessage.ts`, so no value a
+ * delimiting boundary in @alcove/linkage-terms's compatibilityMessage.ts, so no value a
  * partner chooses can close a delimiter or spell a second clause of
  * Alcove's own prose. Enforced by type: the two accumulators hold
  * `CompatibilityMessageFragment`, so a message composed any other way does
@@ -524,7 +527,7 @@ export function compareTerms(
   const warnings: CompatibilityMessageFragment[] = [];
 
   // Every value either list names is delimited here
-  // (config/compatibilityMessage.ts); `errors` is escaped once where it is
+  // (@alcove/linkage-terms/compatibilityMessage); `errors` is escaped once where it is
   // shown, and `warnings`, returned as display text, is escaped and redacted
   // here (docs/spec/DISPLAY_ESCAPE.md).
   // The equality checks compare the RAW values: both transforms are

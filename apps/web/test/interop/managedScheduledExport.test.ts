@@ -15,7 +15,7 @@ import { tmpdir } from "node:os";
 
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 
-import { parseSensitiveJson } from "@alcove/core/sensitiveFile";
+import { parseSensitiveJson } from "@alcove/document-schema/sensitiveFile";
 
 import {
   EXCHANGE_FOLDER_PLACEHOLDER,

@@ -8,7 +8,7 @@ import { stepLabel } from "@psi/standardizationAuthoring";
 
 import { StepListEditor } from "@components/StepListEditor";
 
-import type { StandardizationStep } from "@alcove/core/config/standardizationSchema";
+import type { StandardizationStep } from "@alcove/linkage-terms/standardizationSchema";
 
 /** Debounce (ms) before the step-list summary is announced to assistive tech, so a
  * burst of add/remove/reorder edits announces once rather than on every action. The

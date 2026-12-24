@@ -443,8 +443,8 @@ revoke-exchange.sh <exchange-id>
   ([MANAGED_EXCHANGE_RECORD.md, Persisted across runs](../../docs/spec/MANAGED_EXCHANGE_RECORD.md#persisted-across-runs)): each successful run stamps the stored secret's
   `expires` that many days out and rotates the secret, and the relay forgets
   the exchange's key at the same bound after which the record's secret lapses
-  and a re-invite is needed. Its ceiling, 36500, is core's
-  `MAX_TOKEN_MAX_AGE_DAYS` (`packages/core/src/config/connection.ts`). The
+  and a re-invite is needed. Its ceiling, 36500, is `@alcove/connection-settings`'s
+  `MAX_TOKEN_MAX_AGE_DAYS` (`packages/connection-settings/src/connection.ts`). The
   record's policy is off by default; a row registered with `none`, like a record
   with no policy, has no lapse and lives until it is revoked or replaced. There
   is no relay-side setting for the lapse, except for a row

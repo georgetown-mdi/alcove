@@ -10,29 +10,29 @@ import {
   StandardizationTermsError,
   UsageError,
 } from "@alcove/errors/errors";
-import { singleColumnDelimiterClause } from "./csvDelimiter.ts";
+import { singleColumnDelimiterClause } from "@alcove/csv/csvDelimiter";
 import {
   annotate,
   annotationKey,
   annotationOf,
 } from "@alcove/errors/failureAnnotation";
-import type { Standardization } from "./config/standardizationSchema.ts";
+import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 import type {
   LinkageField,
   LinkageKey,
   LinkageTerms,
   TransformStep,
-} from "./config/linkageTermsSchema.ts";
-import { inferMetadata } from "./config/metadata.ts";
-import type { ColumnMetadata } from "./config/metadata.ts";
-import { DEFAULT_DATE_OUTPUT_FORMAT } from "./internal/keyElementWidth.ts";
-import { declaredFanOutFunction } from "./fanOutFunctions.ts";
+} from "@alcove/linkage-terms/linkageTermsSchema";
+import { inferMetadata } from "@alcove/linkage-terms/metadata";
+import type { ColumnMetadata } from "@alcove/linkage-terms/metadata";
+import { DEFAULT_DATE_OUTPUT_FORMAT } from "@alcove/linkage-terms/keyElementWidth";
+import { declaredFanOutFunction } from "@alcove/linkage-terms/fanOutFunctions";
 import {
   candidateSetIsImplementedForStrategy,
   countOnlyStandardizationFanOutMessage,
   termsCandidateSetRefusal,
-} from "./linkageTermsPolicy.ts";
-import { frozenLookupTable } from "./internal/utils/frozenLookupTable.ts";
+} from "@alcove/linkage-terms/linkageTermsPolicy";
+import { frozenLookupTable } from "@alcove/linkage-terms/frozenLookupTable";
 import { redactPrivateKeyMaterial } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import {
   applyStep,

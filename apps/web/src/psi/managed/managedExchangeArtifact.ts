@@ -49,15 +49,15 @@
 import {
   RelayRegistrarSchema,
   tokenMaxAgeDaysSchema,
-} from "@alcove/core/config/connection";
+} from "@alcove/connection-settings/connection";
 import {
   parseSensitiveJson,
   parseSensitiveYaml,
-} from "@alcove/core/sensitiveFile";
+} from "@alcove/document-schema/sensitiveFile";
 import { FINGERPRINT_REGEX } from "@alcove/core/config/signing";
 import { keyFileFieldNameForDisplay } from "@alcove/core/config/keyFile";
-import { migrateOnRead } from "@alcove/core/config/formatMigration";
-import { newerFormatMemberMessage } from "@alcove/core/config/formatVersion";
+import { migrateOnRead } from "@alcove/document-schema/formatMigration";
+import { newerFormatMemberMessage } from "@alcove/document-schema/formatVersion";
 import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import { serializeExchangeDocument } from "@alcove/core/config/exchangeDocument";
 
@@ -89,9 +89,9 @@ import type {
   RunnableManagedExchangeRecord,
 } from "./managedExchangeRecord";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
-import type { FormatMigrations } from "@alcove/core/config/formatMigration";
+import type { FormatMigrations } from "@alcove/document-schema/formatMigration";
 import type { OwnRelay } from "../transport/ownRelaySetting";
-import type { RelayRegistrar } from "@alcove/core/config/connection";
+import type { RelayRegistrar } from "@alcove/connection-settings/connection";
 import type { ZodType } from "zod";
 
 /** The MIME type the artifact downloads as; it is a JSON document. */

@@ -3,16 +3,16 @@ import fs from "node:fs";
 
 import { InternalConsistencyError, UsageError } from "@alcove/errors/errors";
 import { prepareForExchange } from "@alcove/core/exchange";
-import { assertDeduplicateImplemented } from "@alcove/core/linkageTermsPolicy";
+import { assertDeduplicateImplemented } from "@alcove/linkage-terms/linkageTermsPolicy";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import { operatorSuppliedText } from "@alcove/untrusted-text/operatorSuppliedText";
 import {
   redactAndRenderOperatorSuppliedText,
   sanitizeErrorForDisplay,
 } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
-import type { ConnectionConfig } from "@alcove/core/config/connection";
+import type { ConnectionConfig } from "@alcove/connection-settings/connection";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
-import type { LinkageStrategy } from "@alcove/core/config/linkageTermsSchema";
+import type { LinkageStrategy } from "@alcove/linkage-terms/linkageTermsSchema";
 import type {
   ExchangeBootstrapResult,
   PreparedExchange,

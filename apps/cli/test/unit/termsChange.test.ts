@@ -7,12 +7,12 @@ import type { Arguments } from "yargs";
 import YAML from "yaml";
 import PSI from "@openmined/psi.js";
 import { deriveAcceptedLinkageTerms } from "@alcove/core/config/acceptedLinkageTerms";
-import { generateSharedSecret } from "@alcove/core/config/connection";
+import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import {
   inferMetadata,
   termsStatingDeclaredPayloadSend,
-} from "@alcove/core/config/metadata";
+} from "@alcove/linkage-terms/metadata";
 import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
 import { OperatorConfigError } from "@alcove/errors/errors";
 import { prepareForExchange, runExchange } from "@alcove/core/exchange";
@@ -25,8 +25,8 @@ import { getLogger } from "@alcove/untrusted-text/logger";
 import { createMessagePipe } from "@alcove/core/connection/messageConnection";
 import { validateCompatibility } from "@alcove/core/linkageTermsNegotiation";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
-import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
-import type { Metadata } from "@alcove/core/config/metadata";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
+import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { MessageConnection } from "@alcove/core/connection/messageConnection";
 import type { TermsChange } from "@alcove/core/protocolSetup";
 

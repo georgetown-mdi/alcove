@@ -6,14 +6,14 @@ import {
   RelayRegistrarSchema,
   TurnUrlSchema,
   webSocketRelayUrlSchema,
-} from "@alcove/core/config/connection";
-import { maxCodeUnits } from "@alcove/core/utils/maxCodeUnits";
+} from "@alcove/connection-settings/connection";
+import { maxCodeUnits } from "@alcove/document-schema/maxCodeUnits";
 import { relayLocatorFromOwnRelay } from "@alcove/core/config/invitation";
 
 import type {
   RelayLocator,
   RelayRegistrar,
-} from "@alcove/core/config/connection";
+} from "@alcove/connection-settings/connection";
 
 /**
  * The relay the console's own invitations name: TURN urls, each written into
@@ -29,7 +29,7 @@ export interface JobOwnRelay {
   turn?: Array<string>;
   /** The `wss://` url of a WebSocket relay. */
   websocket?: string;
-  /** Only beside a `turn` url, as core's `relay_registrar` rule requires. */
+  /** Only beside a `turn` url, as @alcove/connection-settings's `relay_registrar` rule requires. */
   relayRegistrar?: RelayRegistrar;
 }
 
@@ -37,8 +37,8 @@ export interface JobOwnRelay {
  * browser shows it on the relay fields rather than on the address. */
 export const OWN_RELAY_REFUSED_PREFIX = "The relay is refused: ";
 
-/** {@link JobOwnRelay}'s validator: core's `turn` url rule under the bounds
- * of an invitation's relay, core's `websocket_relay` rule, and core's
+/** {@link JobOwnRelay}'s validator: @alcove/connection-settings's `turn` url rule under the bounds
+ * of an invitation's relay, its `websocket_relay` rule, and its
  * registrar rule, which also holds a registrar to a `turn` url. An entry is a
  * url and nothing else, so no credential is representable. */
 export const jobOwnRelaySchema: z.ZodType<JobOwnRelay> = z

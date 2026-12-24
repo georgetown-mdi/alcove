@@ -9,8 +9,8 @@ import {
 } from "@alcove/core/standardization";
 import { lastNameColumn, personColumns } from "@alcove/core/personColumns";
 import { computeFieldCoverage } from "@alcove/core/fieldCoverage";
-import { inferMetadata } from "@alcove/core/config/metadata";
-import { loadCSVFile } from "@alcove/core/file";
+import { inferMetadata } from "@alcove/linkage-terms/metadata";
+import { loadCSVFile } from "@alcove/csv/file";
 
 import {
   SAMPLE_INVITER_CSV,
@@ -26,8 +26,8 @@ import {
 import { editorFromCsv } from "@psi/inviterEditor";
 import { samplePartnerFile } from "@exchange/sampleData";
 
-import type { CSVRow } from "@alcove/core/file";
-import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
+import type { CSVRow } from "@alcove/csv/file";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 
 import type { AcquiredCsv } from "@psi/inviterEditor";
 

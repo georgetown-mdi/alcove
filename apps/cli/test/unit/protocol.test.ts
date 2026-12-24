@@ -486,7 +486,7 @@ import {
   NEW_INVITATION_REMEDY,
   authenticateConnection,
 } from "@alcove/core/auth";
-import { DEFAULT_PEER_INACTIVITY_TIMEOUT_MS } from "@alcove/core/config/waitDefaults";
+import { DEFAULT_PEER_INACTIVITY_TIMEOUT_MS } from "@alcove/connection-settings/waitDefaults";
 import { FileSyncConnection } from "@alcove/core/connection/fileSyncConnection";
 import { fromEventConnection } from "@alcove/core/connection/messageConnection";
 import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";

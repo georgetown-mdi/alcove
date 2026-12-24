@@ -31,7 +31,7 @@ import {
   toRetainedResult,
   verifyExchangeRecord,
 } from "@alcove/core/records/recordVerification";
-import { generateSharedSecret } from "@alcove/core/config/connection";
+import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
 
 import {
@@ -73,14 +73,14 @@ import type {
   DualSignedRecordVerificationReport,
   SignedReceiptPartyReport,
 } from "@alcove/core/records/signedReceiptVerification";
-import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
-import type { Metadata } from "@alcove/core/config/metadata";
+import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { RecordVerificationReport } from "@alcove/core/records/recordVerification";
 import type { SigningIdentity } from "@alcove/core/records/signingIdentity";
 
 import type { AssociationTable } from "@alcove/core/psi/associationTable";
-import type { CanonicalValue } from "@alcove/core/utils/canonical";
+import type { CanonicalValue } from "@alcove/document-schema/canonical";
 
 type ExchangeRecordInputs = Parameters<typeof buildExchangeRecord>[0];
 

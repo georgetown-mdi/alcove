@@ -46,7 +46,7 @@ describe("the authored draft becomes an option block", () => {
     expect(exchangeFilesProblems(EXCHANGE_FILES_DEFAULT)).toEqual([]);
   });
 
-  // The implication is core's (withRetainModeImplications), not the card's:
+  // The implication is @alcove/connection-settings's (withRetainModeImplications), not the card's:
   // switching retain on and leaving the other two automatic has to produce the
   // same trio `--retain-files` alone produces at the command line.
   test("retain alone yields all three", () => {

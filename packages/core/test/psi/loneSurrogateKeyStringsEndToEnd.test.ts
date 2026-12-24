@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, test } from "vitest";
 import PSI from "@openmined/psi.js";
 import type { PackedEngine } from "@openmined/psi.js/packed";
 
-import type { LinkageKey } from "../../src/config/linkageTermsSchema.ts";
+import type { LinkageKey } from "@alcove/linkage-terms/linkageTermsSchema";
 import {
   StandardizedDataset,
   StandardizedField,

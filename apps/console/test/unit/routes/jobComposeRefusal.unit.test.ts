@@ -2,7 +2,7 @@ import fs from "node:fs";
 
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
-import { NodeCountExceededError } from "@alcove/core/utils/camelizeKeys";
+import { NodeCountExceededError } from "@alcove/document-schema/camelizeKeys";
 import { UsageError } from "@alcove/errors/errors";
 
 import { tempDataRoot } from "@alcove/testkit/scratchDirs";
@@ -78,7 +78,7 @@ async function postCreate(): Promise<Response> {
 }
 
 describe("a refusal thrown while the create composes", () => {
-  test("a size-bound refusal is a 400 stating core's fixed message", async () => {
+  test("a size-bound refusal is a 400 stating the schema's fixed message", async () => {
     composeFault.error = new NodeCountExceededError();
     const response = await postCreate();
     expect(response.status).toBe(400);

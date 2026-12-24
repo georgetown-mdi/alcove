@@ -3,7 +3,7 @@
  * operator set, and the invitation endpoint it mints from it. No React.
  */
 
-import { RelayRegistrarSchema } from "@alcove/core/config/connection";
+import { RelayRegistrarSchema } from "@alcove/connection-settings/connection";
 import { publishedSignalingServerURL } from "@alcove/core/signalingDiscovery";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
@@ -32,7 +32,7 @@ import type {
 } from "@alcove/console-job-api/signalingServer";
 import type { InvitationReach } from "@exchange/invitationReach";
 import type { JobSignalingServerEndpoint } from "@alcove/console-job-api/intentSchemas";
-import type { RelayRegistrar } from "@alcove/core/config/connection";
+import type { RelayRegistrar } from "@alcove/connection-settings/connection";
 import type { WebRTCEndpoint } from "@alcove/core/config/invitation";
 
 /** The public Alcove web app, which publishes the coordination server it uses
@@ -160,7 +160,7 @@ export const OWN_WEBSOCKET_RELAY_FIELD_DESCRIPTION =
   "other connection opens. The invitation names it for your partner. One " +
   "wss:// url, for example wss://relay.example.org/relay";
 
-/** The problem of a registrar set with no TURN url to register for. Core's
+/** The problem of a registrar set with no TURN url to register for. The schema's
  * `relay_registrar` rule holds a registrar to a `turn` entry, a WebSocket
  * relay alone included. */
 export const REGISTRAR_WITHOUT_RELAY =
@@ -174,9 +174,9 @@ function asSentence(message: string): string {
 
 /**
  * Read the relay fields under the rules `PUT /api/jobs/webrtc` applies:
- * each TURN line under core's `turn` url rule and the list bound, the
- * WebSocket relay url under core's `websocket_relay` rule, and a registrar,
- * given either of its fields, under core's registrar rule and only beside a
+ * each TURN line under the schema's `turn` url rule and the list bound, the
+ * WebSocket relay url under its `websocket_relay` rule, and a registrar,
+ * given either of its fields, under its registrar rule and only beside a
  * TURN url.
  */
 export function ownRelayFromDraft(draft: OwnRelayDraft): OwnRelayDraftResult {

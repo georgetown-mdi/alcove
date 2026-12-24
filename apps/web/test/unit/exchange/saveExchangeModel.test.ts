@@ -18,8 +18,8 @@ import {
 } from "@exchange/trustFooter";
 
 import type { GeneratedInvitation } from "@psi/invitation";
-import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
-import type { Metadata } from "@alcove/core/config/metadata";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
+import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { SaveExchangeFields } from "@exchange/saveExchangeModel";
 
 const terms = {

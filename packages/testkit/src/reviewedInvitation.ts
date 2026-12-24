@@ -10,7 +10,7 @@ import {
 } from "@alcove/core/config/invitation";
 
 import type { InvitationToken } from "@alcove/core/config/invitation";
-import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { JobHeldInvitationResponse } from "@alcove/console-job-api/invitationFile";
 import type { ReviewedInvitation } from "@alcove/cli-contract";
 

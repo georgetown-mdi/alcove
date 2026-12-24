@@ -18,13 +18,13 @@ import {
   DEDUPLICATE_IMPLEMENTED_BY_STRATEGY,
   MANY_TO_MANY_IMPLEMENTED_BY_STRATEGY,
   manyToManyIsImplementedForStrategy,
-} from "../../src/linkageTermsPolicy.ts";
+} from "@alcove/linkage-terms/linkageTermsPolicy";
 import { createMessagePipe } from "../../src/connection/messageConnection.ts";
 import { validateCompatibility } from "../../src/linkageTermsNegotiation.ts";
 import { deriveAcceptedLinkageTerms } from "../../src/config/acceptedLinkageTerms.ts";
-import { parseLinkageTerms } from "../../src/config/linkageTermsSchema.ts";
+import { parseLinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import { entityClusters } from "../../src/psi/entityClosure.ts";
-import { inferMetadata } from "../../src/config/metadata.ts";
+import { inferMetadata } from "@alcove/linkage-terms/metadata";
 import { mintExchangeFile } from "../../src/config/exchangeFile.ts";
 import { parseExchangeSpec } from "../../src/config/exchangeSpec.ts";
 import { buildOutputTable } from "../../src/payloadExchange.ts";
@@ -40,9 +40,9 @@ import type { MessageConnection } from "../../src/connection/messageConnection.t
 import type {
   LinkageStrategy,
   LinkageTerms,
-} from "../../src/config/linkageTermsSchema.ts";
-import type { CSVRow } from "../../src/file.ts";
-import type { Metadata } from "../../src/config/metadata.ts";
+} from "@alcove/linkage-terms/linkageTermsSchema";
+import type { CSVRow } from "@alcove/csv/file";
+import type { Metadata } from "@alcove/linkage-terms/metadata";
 import { plainPayload } from "../utils/plainPayload.ts";
 import { prepared } from "../utils/support.ts";
 

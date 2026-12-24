@@ -9,7 +9,7 @@ import {
   UNDECLARED_COLUMNS_LISTED_MAX,
   undeclaredColumnNames,
   termsStatingDeclaredPayloadSend,
-} from "../../src/config/metadata.ts";
+} from "@alcove/linkage-terms/metadata";
 import { OperatorConfigError, UsageError } from "@alcove/errors/errors";
 import {
   prepareForExchange,
@@ -32,9 +32,9 @@ import {
   sanitizeForDisplay,
 } from "@alcove/untrusted-text/sanitizeForDisplay";
 
-import type { Metadata } from "../../src/config/metadata.ts";
-import type { LinkageTerms } from "../../src/config/linkageTermsSchema.ts";
-import type { Standardization } from "../../src/config/standardizationSchema.ts";
+import type { Metadata } from "@alcove/linkage-terms/metadata";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
+import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 
 const REMEDY = "To send one, declare it.";
 

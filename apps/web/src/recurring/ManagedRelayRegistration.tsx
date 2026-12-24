@@ -14,7 +14,7 @@ import {
   WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
   sanitizeForDisplay,
 } from "@alcove/untrusted-text/sanitizeForDisplay";
-import { RelayRegistrarSchema } from "@alcove/core/config/connection";
+import { RelayRegistrarSchema } from "@alcove/connection-settings/connection";
 import { relayRegistrarLabel } from "@alcove/core/relayRegistrarClient";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
@@ -40,7 +40,7 @@ import { ManagedRunHolderNote } from "./ManagedRunHolderNote";
 import { relayRegistrationPendingLine } from "./savedExchangesModel";
 
 import type { ManagedRunHolder } from "./managedRunHolder";
-import type { RelayRegistrar } from "@alcove/core/config/connection";
+import type { RelayRegistrar } from "@alcove/connection-settings/connection";
 import type { RunnableManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
 
 /** The section's heading. */

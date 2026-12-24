@@ -5,7 +5,7 @@ import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 import { commands } from "vitest/browser";
 
 import { decodeInvitation } from "@alcove/core/config/invitation";
-import { snakeizeKeys } from "@alcove/core/utils/camelizeKeys";
+import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
 
 import {
   acceptanceIntentFor,

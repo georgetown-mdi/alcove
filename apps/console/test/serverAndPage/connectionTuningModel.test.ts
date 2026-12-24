@@ -10,13 +10,13 @@ import {
   LOW_POLLING_FREQUENCY_WARN_MS,
   MAX_RECONNECT_ATTEMPTS,
   MAX_TIMEOUT_SECONDS,
-} from "@alcove/core/config/connection";
+} from "@alcove/connection-settings/connection";
 import {
   DEFAULT_FILEDROP_POLLING_FREQUENCY_MS,
   DEFAULT_PEER_TIMEOUT_MS,
   DEFAULT_SFTP_POLLING_FREQUENCY_MS,
-} from "@alcove/core/config/waitDefaults";
-import { MAX_TIMER_MS } from "@alcove/core/utils/promise";
+} from "@alcove/connection-settings/waitDefaults";
+import { MAX_TIMER_MS } from "@alcove/connection-settings/promise";
 
 import {
   CONFIG_EXCHANGE_FILES,
@@ -558,7 +558,7 @@ describe("the CLI's two advisories are raised at authoring time", () => {
   // The pairing the advisory is really about: the operator switches the mode on
   // and leaves the interval alone, so the run polls at core's seconds-scale
   // default and dials afresh every few seconds.
-  test("the session mode with an unset interval reads core's default", () => {
+  test("the session mode with an unset interval reads the shared default", () => {
     expect(DEFAULT_SFTP_POLLING_FREQUENCY_MS).toBeLessThan(
       CONNECTION_PER_POLL_SHORT_INTERVAL_WARN_MS,
     );

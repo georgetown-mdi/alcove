@@ -1,7 +1,7 @@
 import {
   turnUrlIsAllowed,
   webSocketRelayUrlIsAllowed,
-} from "@alcove/core/config/connection";
+} from "@alcove/connection-settings/connection";
 import { deriveRelayExchangeId } from "@alcove/core/relayCredential";
 
 import { defaultRelayBuild } from "@utils/clientConfig";
@@ -91,7 +91,7 @@ export interface RunRelayPlanDependencies extends DefaultRelayDependencies {
  * same relay names it too; `setting` replaces that choice. Every TURN and
  * WebSocket relay url it would list, the exchange's own, the invitation's and
  * that default relay's, is kept or left out by `allowedRelays`
- * (`turnUrlIsAllowed` and `webSocketRelayUrlIsAllowed` in core; unset keeps
+ * (`turnUrlIsAllowed` and `webSocketRelayUrlIsAllowed` in @alcove/connection-settings; unset keeps
  * every url). Where it is set, the urls kept and left out are shown through
  * `onRunNotice`. Where `allowedRelays` leave out the TURN url of the default
  * relay the build names, the run's STUN urls leave out the build's STUN url

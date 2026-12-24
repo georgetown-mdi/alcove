@@ -1,21 +1,21 @@
-import type { CompatibilityMessageFragment } from "@alcove/core/config/compatibilityMessage";
-import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
+import type { CompatibilityMessageFragment } from "@alcove/linkage-terms/compatibilityMessage";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import {
   bareTermsValue,
   compatibilityMessage,
   quoteTermsValue,
   quoteTermsValueList,
-} from "@alcove/core/config/compatibilityMessage";
+} from "@alcove/linkage-terms/compatibilityMessage";
 import { UsageError } from "@alcove/errors/errors";
 import { payloadWithoutColumnDescriptions } from "@alcove/core/linkageTermsNegotiation";
 import {
   MAX_NESTING_DEPTH,
   NestingDepthExceededError,
-} from "@alcove/core/utils/camelizeKeys";
+} from "@alcove/document-schema/camelizeKeys";
 import {
   canonicalString,
   CanonicalEncodingError,
-} from "@alcove/core/utils/canonical";
+} from "@alcove/document-schema/canonical";
 import {
   keepFirstPartyLineBreaks,
   redactPrivateKeyMaterial,
@@ -107,7 +107,7 @@ export const RECONCILE_UNSET = compatibilityMessage`(unset)`;
 
 /**
  * One value somebody else chose, treated for a reconcile conflict line and
- * delimited as one run through core's terms-value grammar by
+ * delimited as one run through @alcove/linkage-terms's terms-value grammar by
  * {@link quoteTermsValue}, which redacts the value itself before delimiting
  * it. This wrapper's own redaction ahead of that call is defense in depth:
  * {@link redactPrivateKeyMaterial} is idempotent, so a second pass over a
@@ -136,7 +136,7 @@ const DISPLAY_TRUNCATION_MARKER_COST = renderedDisplayCost(
 );
 
 /**
- * The delimiter core's terms-value grammar wraps a value in and doubles
+ * The delimiter @alcove/linkage-terms's terms-value grammar wraps a value in and doubles
  * inside one, read off that grammar rather than restated, so the fit below
  * cannot drift from it.
  */

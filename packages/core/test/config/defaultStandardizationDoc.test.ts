@@ -7,30 +7,30 @@ import { parse as parseYaml } from "yaml";
 import {
   ALIAS_TYPE_META_MAP,
   RUN_TOGETHER_RECORD_NUMBER_LOOKUP_KEYS,
-} from "../../src/config/metadata.ts";
-import { safeParseLinkageTerms } from "../../src/config/linkageTermsSchema.ts";
+} from "@alcove/linkage-terms/metadata";
+import { safeParseLinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import { getDefaultStandardization } from "../../src/defaults/builtInStandardization.ts";
 import { runPipeline, suffixes, titles } from "../../src/standardization.ts";
-import { SEMANTIC_TYPES } from "../../src/config/semanticType.ts";
+import { SEMANTIC_TYPES } from "@alcove/linkage-terms/semanticType";
 import { US_STATE_CODES } from "../../src/internal/usStateCodes.ts";
 import {
   DIRECTIONALS,
   STREET_SUFFIXES,
 } from "../../src/internal/uspsStreetName.ts";
 import { SECONDARY_UNIT_DESIGNATORS } from "../../src/internal/defaults/secondaryUnitDesignators.ts";
-import { snakeizeKeys } from "../../src/utils/camelizeKeys.ts";
+import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
 import {
   CANDIDATE_DATE_FORMATS,
   INFER_DATE_SCAN_CAP,
 } from "../../src/utils/date.ts";
 
-import type { ColumnMetadata } from "../../src/config/metadata.ts";
+import type { ColumnMetadata } from "@alcove/linkage-terms/metadata";
 import type {
   LinkageField,
   LinkageTerms,
-} from "../../src/config/linkageTermsSchema.ts";
-import type { StandardizationStep } from "../../src/config/standardizationSchema.ts";
-import type { SemanticType } from "../../src/config/semanticType.ts";
+} from "@alcove/linkage-terms/linkageTermsSchema";
+import type { StandardizationStep } from "@alcove/linkage-terms/standardizationSchema";
+import type { SemanticType } from "@alcove/linkage-terms/semanticType";
 
 // docs/spec/DEFAULT_STANDARDIZATION.md mirrors registries that live only in
 // code: the per-type step arrays, the inference alias table, and the

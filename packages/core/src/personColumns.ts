@@ -1,12 +1,12 @@
 import { defaultStepsForType } from "./defaults/builtInStandardization.ts";
 import { columnValues, inferDateFormat } from "./utils/date.ts";
 
-import type { ColumnMetadata } from "./config/metadata.ts";
-import type { LinkageTerms } from "./config/linkageTermsSchema.ts";
-import type { Standardization } from "./config/standardizationSchema.ts";
-import type { CSVRow } from "./file.ts";
+import type { ColumnMetadata } from "@alcove/linkage-terms/metadata";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
+import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
+import type { CSVRow } from "@alcove/csv/file";
 import type { PersonColumn } from "./standardization.ts";
-import type { SemanticType } from "./config/semanticType.ts";
+import type { SemanticType } from "@alcove/linkage-terms/semanticType";
 
 const PERSON_COLUMN_TYPES: ReadonlyArray<SemanticType> = [
   "first_name",

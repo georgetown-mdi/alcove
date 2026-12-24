@@ -3,9 +3,9 @@
 
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
-import { FormatMigrationError } from "@alcove/core/config/formatMigration";
+import { FormatMigrationError } from "@alcove/document-schema/formatMigration";
 import { deriveHistoryVerifier } from "@alcove/core/rotationHistory";
-import { generateSharedSecret } from "@alcove/core/config/connection";
+import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
 
 import {

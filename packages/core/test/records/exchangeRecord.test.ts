@@ -31,15 +31,15 @@ import type {
   ExchangeRecordInputs,
   ExchangeRecordRandomness,
 } from "../../src/records/exchangeRecord.ts";
-import type { CanonicalValue } from "../../src/utils/canonical.ts";
-import type { LinkageTerms } from "../../src/config/linkageTermsSchema.ts";
+import type { CanonicalValue } from "@alcove/document-schema/canonical";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import {
   MAX_LINKAGE_ENTRIES,
   MAX_NAME_LENGTH,
   MAX_PAYLOAD_ENTRIES,
   MAX_TEXT_LENGTH,
   parseLinkageTerms,
-} from "../../src/config/linkageTermsSchema.ts";
+} from "@alcove/linkage-terms/linkageTermsSchema";
 import { getDefaultLinkageTerms } from "../../src/defaults/builtInLinkageTerms.ts";
 import { verifyExchangeRecord } from "../../src/records/recordVerification.ts";
 

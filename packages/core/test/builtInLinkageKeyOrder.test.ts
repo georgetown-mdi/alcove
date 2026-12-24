@@ -5,7 +5,7 @@ import { DEFAULT_LINKAGE_RULE_SET } from "../src/defaults/builtInLinkageTerms.ts
 import type {
   LinkageField,
   LinkageKey,
-} from "../src/config/linkageTermsSchema.ts";
+} from "@alcove/linkage-terms/linkageTermsSchema";
 
 const { linkageFields, linkageKeys } = DEFAULT_LINKAGE_RULE_SET;
 

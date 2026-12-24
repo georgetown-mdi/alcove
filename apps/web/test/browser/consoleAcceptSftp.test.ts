@@ -13,7 +13,7 @@ import {
   encodeInvitation,
   endpointRequiresRetainedFiles,
 } from "@alcove/core/config/invitation";
-import { generateSharedSecret } from "@alcove/core/config/connection";
+import { generateSharedSecret } from "@alcove/connection-settings/connection";
 
 import { AcceptorScreen } from "@exchange/AcceptorScreen";
 import { INVITATION_REFERENCE_PATTERN } from "@alcove/console-job-api/invitationFile";
@@ -35,7 +35,7 @@ import type {
   ConnectionEndpoint,
   InvitationToken,
 } from "@alcove/core/config/invitation";
-import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 
 // The CONSOLE acceptor seat over SFTP: the operator authors the connection to the
 // SFTP server the PARTNER named in the invitation before the console can run the

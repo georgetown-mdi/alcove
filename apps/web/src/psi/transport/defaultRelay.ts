@@ -21,7 +21,7 @@ import {
   MAX_RELAY_LOCATOR_URLS,
   turnUrlIsAllowed,
   webSocketRelayUrlIsAllowed,
-} from "@alcove/core/config/connection";
+} from "@alcove/connection-settings/connection";
 import { enrollRelayKeyWithinWait } from "@alcove/core/relayRegistrarClient";
 import { getLogger } from "@alcove/untrusted-text/logger";
 

@@ -46,7 +46,7 @@ import {
   generateSigningIdentity,
 } from "@alcove/core/records/signingIdentity";
 import { deriveReceiptBinder } from "@alcove/core/records/signedReceipt";
-import { canonicalBytes } from "@alcove/core/utils/canonical";
+import { canonicalBytes } from "@alcove/document-schema/canonical";
 
 const RECORD_VERSION = "alcove-signed-receipt/v1";
 const CONTENT_DOMAIN = "alcove-signed-receipt-content/v1";

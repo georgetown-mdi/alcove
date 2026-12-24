@@ -36,9 +36,9 @@ import type {
 } from "@psi/jobClient/serverJobExchangeDriver";
 import type { ObjectUrls, RunOutputs } from "@psi/runOutputs";
 import type { ExchangeResult } from "@alcove/core/exchange";
-import type { Metadata } from "@alcove/core/config/metadata";
+import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { RelayEvent } from "@alcove/console-job-api/relayEvent";
-import type { Standardization } from "@alcove/core/config/standardizationSchema";
+import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 import type { WorkingFolderExchangeFileName } from "@alcove/console-job-api/consoleInvitation";
 
 /** The inline CSV content the reused config holds; the driver maps an `inline`

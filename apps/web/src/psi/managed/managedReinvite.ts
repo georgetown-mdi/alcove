@@ -56,7 +56,7 @@ import {
   assertInvitationLifetimeSeconds,
   invitationExpires,
 } from "@alcove/core/config/invitation";
-import { termsStatingDeclaredPayloadSend } from "@alcove/core/config/metadata";
+import { termsStatingDeclaredPayloadSend } from "@alcove/linkage-terms/metadata";
 
 import {
   NoSignalingAddressError,
@@ -309,7 +309,7 @@ function reinviteSignalingEndpoint(
  * core's, and the setup lifetime is bounded here exactly as {@link generateInvitation}
  * bounds it, so none of these can mint an unbounded or effectively-permanent token. */
 interface ManagedReinviteSeams {
-  /** Mint a fresh setup secret (core's `generateSharedSecret`). */
+  /** Mint a fresh setup secret (@alcove/connection-settings's `generateSharedSecret`). */
   generateSecret: () => string;
   /** Encode the token to the shareable string (core's `encodeInvitation`). */
   encode: (token: InvitationToken) => Promise<string>;
@@ -333,7 +333,7 @@ interface ManagedReinviteSeams {
  * the record rotation the host persists. The operator re-authors nothing -- the terms,
  * the committed send set, and the record's `id`/handle are all retained. The
  * invitation names no TURN url the record's allowed relays leave out
- * (`turnUrlIsAllowed` in core), and names the record's registrar's exchange id
+ * (`turnUrlIsAllowed` in @alcove/connection-settings), and names the record's registrar's exchange id
  * beside the exchange's own WebSocket relay url. `location` gives the deep
  * link's origin; on webrtc the invitation names the record's coordination
  * server ({@link reinviteSignalingEndpoint}), and on sftp the record's SFTP

@@ -1,18 +1,18 @@
 import { fileURLToPath } from "node:url";
 
-import { parseSftpUrl } from "@alcove/core/config/sftpUrl";
+import { parseSftpUrl } from "@alcove/connection-settings/sftpUrl";
 import { InternalConsistencyError, UsageError } from "@alcove/errors/errors";
 import {
   decodeUrlComponent,
   redactUrlCredentials,
-} from "@alcove/core/utils/urlComponents";
+} from "@alcove/connection-settings/urlComponents";
 import { isWebAppAddress } from "@alcove/core/webAppSignaling";
 import type {
   ConnectionConfig,
   FileDropConnectionConfig,
   SFTPConnectionConfig,
   WebRTCConnectionConfig,
-} from "@alcove/core/config/connection";
+} from "@alcove/connection-settings/connection";
 
 import { applyConnectionOverrides, type ConnectionOverrides } from "./config";
 import { brokerLocationFromConnection } from "./connection/webrtc/weriftPeer";

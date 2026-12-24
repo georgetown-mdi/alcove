@@ -3,7 +3,7 @@ import { describe, expect, test } from "vitest";
 import {
   CSV_DELIMITER_DETECT,
   csvDelimiterRefusal,
-} from "@alcove/core/csvDelimiter";
+} from "@alcove/csv/csvDelimiter";
 
 import {
   CSV_DELIMITER_OPTIONS,

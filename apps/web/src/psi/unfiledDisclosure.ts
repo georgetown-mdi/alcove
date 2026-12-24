@@ -13,11 +13,11 @@ import { z } from "zod";
 import {
   declaresLaterFormatVersion,
   migrateOnRead,
-} from "@alcove/core/config/formatMigration";
+} from "@alcove/document-schema/formatMigration";
 import { parseExchangeRecord } from "@alcove/core/records/exchangeRecord";
 
 import type { ExchangeRecord } from "@alcove/core/records/exchangeRecord";
-import type { FormatMigrations } from "@alcove/core/config/formatMigration";
+import type { FormatMigrations } from "@alcove/document-schema/formatMigration";
 import type { ZodType } from "zod";
 
 /** The format version this build writes for a stored note; a reader migrates an

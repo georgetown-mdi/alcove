@@ -20,9 +20,9 @@ import type { CleaningSettings } from "@psi/standardizationAuthoring";
 import type { ColumnSamples } from "@psi/columnSamples";
 import type { FieldValueCoverage } from "@alcove/core/fieldCoverage";
 import type { InviterEditor } from "@psi/inviterEditor";
-import type { LinkageField } from "@alcove/core/config/linkageTermsSchema";
+import type { LinkageField } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { OverlongColumnName } from "@psi/columnNames";
-import type { StandardizationStep } from "@alcove/core/config/standardizationSchema";
+import type { StandardizationStep } from "@alcove/linkage-terms/standardizationSchema";
 
 /**
  * The Cleaning tab: per-field pipelines with previews and whole-file coverage,

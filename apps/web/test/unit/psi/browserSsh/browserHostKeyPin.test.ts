@@ -9,7 +9,7 @@ import { onHostKeyFromVerifier } from "@psi/transport/browserSsh/browserSshClien
 
 import type { BrowserSshHostVerifier } from "@psi/transport/browserSsh/browserSshClient";
 import type { FileTransportClient } from "@alcove/core/connection/fileSyncConnection";
-import type { SFTPConnectionConfig } from "@alcove/core/config/connection";
+import type { SFTPConnectionConfig } from "@alcove/connection-settings/connection";
 
 /**
  * Core's host-key pin check reaching the browser SSH client's `onHostKey`

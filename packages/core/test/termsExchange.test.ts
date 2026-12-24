@@ -11,7 +11,7 @@ import {
   termsDifferenceRefusedBy,
 } from "../src/protocolSetup.ts";
 import { PROTOCOL_VERSION } from "../src/versionHello.ts";
-import { MAX_NAME_LENGTH } from "../src/config/linkageTermsSchema.ts";
+import { MAX_NAME_LENGTH } from "@alcove/linkage-terms/linkageTermsSchema";
 import { MAX_PSI_DECODE_ELEMENTS } from "../src/connection/frameSize.ts";
 import {
   PartnerProtocolRefusalError,
@@ -22,7 +22,10 @@ import {
   isPartnerProtocolRefusal,
   olderVersionOf,
 } from "../src/failureClass.ts";
-import type { LinkageTerms, Output } from "../src/config/linkageTermsSchema.ts";
+import type {
+  LinkageTerms,
+  Output,
+} from "@alcove/linkage-terms/linkageTermsSchema";
 import type { PresentedHostKey } from "../src/utils/sshHostKey.ts";
 import type { PsiRole } from "../src/internal/exchange/psiRole.ts";
 

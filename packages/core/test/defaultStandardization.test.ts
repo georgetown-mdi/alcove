@@ -21,23 +21,23 @@ import {
   titles,
 } from "../src/standardization.ts";
 import { lastNameColumn, personColumns } from "../src/personColumns.ts";
-import { safeParseStandardization } from "../src/config/standardizationSchema.ts";
+import { safeParseStandardization } from "@alcove/linkage-terms/standardizationSchema";
 import { prepareForExchange } from "../src/exchange.ts";
 import {
   patternConformsToDialect,
   patternWeightedSize,
-} from "../src/internal/utils/linearRegex.ts";
+} from "@alcove/linkage-terms/linearRegex";
 import {
   MAX_TRANSFORM_PATTERN_WEIGHTED_SIZE,
   regexStepPatternParam,
-} from "../src/internal/config/transformRegexDialect.ts";
-import type { ColumnMetadata } from "../src/config/metadata.ts";
-import type { LinkageTerms } from "../src/config/linkageTermsSchema.ts";
+} from "@alcove/linkage-terms/transformRegexDialect";
+import type { ColumnMetadata } from "@alcove/linkage-terms/metadata";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type {
   Standardization,
   StandardizationStep,
-} from "../src/config/standardizationSchema.ts";
-import type { CSVRow } from "../src/file.ts";
+} from "@alcove/linkage-terms/standardizationSchema";
+import type { CSVRow } from "@alcove/csv/file";
 
 // --- Fixtures ----------------------------------------------------------------
 

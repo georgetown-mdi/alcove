@@ -7,7 +7,7 @@ import { KeyFileSchema } from "../../src/config/keyFile.ts";
 import {
   parseSensitiveJson,
   parseSensitiveYaml,
-} from "../../src/sensitiveFile.ts";
+} from "@alcove/document-schema/sensitiveFile";
 
 // docs/spec/EXCHANGE_FILE.md, Reading what a shipped build wrote.
 const SHIPPED = new URL("./fixtures/shipped/", import.meta.url);

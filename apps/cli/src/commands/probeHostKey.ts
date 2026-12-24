@@ -1,12 +1,12 @@
 import type { Argv, Arguments } from "yargs";
 
-import { HOST_KEY_FINGERPRINT_REGEX } from "@alcove/core/config/connection";
-import { parseSftpServerAddress } from "@alcove/core/config/sftpUrl";
+import { HOST_KEY_FINGERPRINT_REGEX } from "@alcove/connection-settings/connection";
+import { parseSftpServerAddress } from "@alcove/connection-settings/sftpUrl";
 import { FileSyncConnection } from "@alcove/core/connection/fileSyncConnection";
 import { InternalConsistencyError, UsageError } from "@alcove/errors/errors";
 import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
-import { redactUrlCredentials } from "@alcove/core/utils/urlComponents";
-import type { SFTPConnectionConfig } from "@alcove/core/config/connection";
+import { redactUrlCredentials } from "@alcove/connection-settings/urlComponents";
+import type { SFTPConnectionConfig } from "@alcove/connection-settings/connection";
 import type { PresentedHostKey } from "@alcove/core/utils/sshHostKey";
 import type { PeerIdentificationDiagnosis } from "../connection/sftpPeerIdentification";
 
@@ -110,7 +110,7 @@ const PROBE_USERNAME = "alcove-host-key-probe";
  * `serverConnectTimeoutMs`, and a single dial attempt, so that timeout bounds
  * the whole read. It includes NO credential and no username FROM THE URL --
  * the host-key verifier refuses before authenticating, so none is ever sent,
- * and only the host and port are read (core's `parseSftpServerAddress`), so an
+ * and only the host and port are read (@alcove/connection-settings's `parseSftpServerAddress`), so an
  * unresolved credential or path does not block the probe. A non-sftp scheme,
  * an unparseable URL, or a host or port that reader refuses is a
  * {@link UsageError} (exit 64), never a transport failure.

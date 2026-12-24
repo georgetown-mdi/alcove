@@ -435,8 +435,8 @@ describe("the walk resolves every alias apps/web/tsconfig.json declares", () => 
     expect(unresolved).toEqual([]);
     expect(
       bare,
-      "@alcove/core/file matches the `@*` catch-all and resolves to no app source, so the walk must fall back to node resolution and leave it alone",
-    ).toContain("@alcove/core/file");
+      "@alcove/csv/file matches the `@*` catch-all and resolves to no app source, so the walk must fall back to node resolution and leave it alone",
+    ).toContain("@alcove/csv/file");
   });
 });
 
@@ -463,7 +463,7 @@ describe("the walk counts a Node builtin in either spelling", () => {
 
   test("an ordinary package does not", () => {
     expect(isNodeBuiltin("zod")).toBe(false);
-    expect(isNodeBuiltin("@alcove/core/file")).toBe(false);
+    expect(isNodeBuiltin("@alcove/csv/file")).toBe(false);
   });
 });
 

@@ -1,4 +1,4 @@
-import { loadCSVFile } from "@alcove/core/file";
+import { loadCSVFile } from "@alcove/csv/file";
 
 import { attachWorkerFailure, errorFromWorkerEvent } from "./workerEventError";
 
@@ -16,12 +16,12 @@ import type { WorkerFailureEvents } from "./workerEventError";
  * small File, or the Node readable stream the unit tests feed
  * generateInvitation -- parses inline.
  *
- * The worker WRAPS core's {@link loadCSVFile} rather than reimplementing the
+ * The worker WRAPS @alcove/csv's {@link loadCSVFile} rather than reimplementing the
  * parse (see {@link ./csvParse.worker}): the non-string-header guard and the
  * `data`/`meta.fields` result contract hold identically on either thread. This
  * is the Vite-native replacement for PapaParse's `worker: true` self-hosted
  * worker, which corrupts the parse once Vite bundles and minifies the app (see
- * the `worker: false` rationale in core's `file.ts`): a worker Vite bundles
+ * the `worker: false` rationale in @alcove/csv's `file.ts`): a worker Vite bundles
  * from `new Worker(new URL(...))` survives a production `vite build`; one
  * PapaParse constructs from the running script's URL does not.
  */
@@ -55,8 +55,8 @@ export type CSVParseRows = CSVParseResult["data"];
 export const CSV_WORKER_FILE_BYTE_THRESHOLD = 4 * 1024 * 1024;
 
 /** Worker request: parse this File, bounding a single logical line at `byteCeiling`
- * (undefined lets core apply its own default) and splitting fields on `delimiter`
- * (undefined lets core's read take a comma). A File is the only input the
+ * (undefined lets the parse apply its own default) and splitting fields on `delimiter`
+ * (undefined lets the read take a comma). A File is the only input the
  * worker takes -- it is structured-cloneable and read as a byte stream in the worker,
  * which a Node stream is not. */
 export interface CSVParseRequest {
@@ -154,7 +154,7 @@ export function shouldParseOffThread(file: CSVParseInput): boolean {
 /**
  * Parse `file` off the main thread when it is a large browser File, inline
  * otherwise. Resolves the same {@link CSVParseResult} either way -- a drop-in
- * for core's `loadCSVFile` at the web intake call sites.
+ * for @alcove/csv's `loadCSVFile` at the web intake call sites.
  *
  * `spawnWorker` is injected only by the unit tests; production omits it, and
  * the browser worker module is imported lazily so this module stays
@@ -166,7 +166,7 @@ export function shouldParseOffThread(file: CSVParseInput): boolean {
  * omits it.
  *
  * `delimiter` is the field delimiter to split on, taken either way -- on the
- * worker path it rides the request. Omit it to have core's read take a comma.
+ * worker path it rides the request. Omit it to have the read take a comma.
  */
 export async function loadCSVFileOffMainThread(
   file: CSVParseInput,
@@ -251,7 +251,7 @@ function parseInWorker(
       }
       if (!response.done) {
         // Append in a loop, not a spread: a batch can hold many rows and a spread-push
-        // passes one argument per row, which can overflow the call stack (core's
+        // passes one argument per row, which can overflow the call stack (@alcove/csv's
         // loadCSVFile accumulates its chunks the same way for the same reason).
         for (const row of response.rows) rows.push(row);
         return;

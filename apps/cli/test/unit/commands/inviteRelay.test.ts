@@ -11,9 +11,9 @@ import YAML from "yaml";
 import {
   MAX_RELAY_LOCATOR_URL_LENGTH,
   MAX_RELAY_LOCATOR_URLS,
-} from "@alcove/core/config/connection";
+} from "@alcove/connection-settings/connection";
 import { decodeInvitation } from "@alcove/core/config/invitation";
-import { inferMetadata } from "@alcove/core/config/metadata";
+import { inferMetadata } from "@alcove/linkage-terms/metadata";
 import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
 import { UsageError } from "@alcove/errors/errors";
 import {
@@ -21,7 +21,7 @@ import {
   mintRunRelayCredential,
 } from "@alcove/core/relayCredential";
 import { getLogger } from "@alcove/untrusted-text/logger";
-import type { WebRTCConnectionConfig } from "@alcove/core/config/connection";
+import type { WebRTCConnectionConfig } from "@alcove/connection-settings/connection";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 
 import {

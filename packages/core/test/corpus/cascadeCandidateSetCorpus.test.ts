@@ -5,14 +5,16 @@ import PSI from "@openmined/psi.js";
 // This corpus runs at the link boundary, below every terms-level refusal, with
 // the strategy allowlist held open so a fixture reads the resolution rather
 // than an entry (CANDIDATE_SET_IMPLEMENTED_BY_STRATEGY, linkageTermsPolicy.ts).
-vi.mock("../../src/linkageTermsPolicy.ts", async (importOriginal) => {
+vi.mock("@alcove/linkage-terms/linkageTermsPolicy", async (importOriginal) => {
   const original =
-    await importOriginal<typeof import("../../src/linkageTermsPolicy.ts")>();
+    await importOriginal<
+      typeof import("@alcove/linkage-terms/linkageTermsPolicy")
+    >();
   return { ...original, candidateSetIsImplementedForStrategy: () => true };
 });
 
 import { linkViaSinglePassPSI } from "../../src/psi/link.ts";
-import type { LinkageCardinality } from "../../src/linkageTermsPolicy.ts";
+import type { LinkageCardinality } from "@alcove/linkage-terms/linkageTermsPolicy";
 import { createMessagePipe } from "../../src/connection/messageConnection.ts";
 import type { AssociationTable } from "../../src/psi/associationTable.ts";
 import { recordingConnection } from "../utils/recordingConnection.ts";

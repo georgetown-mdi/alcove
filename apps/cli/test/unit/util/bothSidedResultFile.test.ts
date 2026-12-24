@@ -26,7 +26,7 @@ vi.mock("@alcove/untrusted-text/logger", async (importActual) => {
   };
 });
 
-import { loadCSVFile } from "@alcove/core/file";
+import { loadCSVFile } from "@alcove/csv/file";
 import {
   buildOutputTable,
   preparePayload,
@@ -38,9 +38,9 @@ import {
 } from "@alcove/core/records/exchangeRecord";
 import { toRetainedResult } from "@alcove/core/records/recordVerification";
 import { matchedPairCount } from "@alcove/core/exchange";
-import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
-import type { Metadata } from "@alcove/core/config/metadata";
-import type { CSVRow } from "@alcove/core/file";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
+import type { Metadata } from "@alcove/linkage-terms/metadata";
+import type { CSVRow } from "@alcove/csv/file";
 import type { PartnerPayload } from "@alcove/core/payloadExchange";
 import type { AssociationTable } from "@alcove/core/psi/associationTable";
 

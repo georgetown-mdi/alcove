@@ -44,7 +44,7 @@
 // the tail -- the record count and the table -- each cut as a PSI set is
 // (docs/spec/LINKAGE_MESSAGES.md, Single-pass messages in parts).
 
-import { FAN_OUT_CANDIDATES_PER_ELEMENT } from "@alcove/core/fanOutFunctions";
+import { FAN_OUT_CANDIDATES_PER_ELEMENT } from "@alcove/linkage-terms/fanOutFunctions";
 import {
   decodeFixedWidthIndexTable,
   decodeInt32LE,

@@ -10,7 +10,7 @@ import {
   safeParseConnectionRelayUrls,
   splitRelayUrlValue,
   turnEntryWrittenIndexes,
-} from "../../src/config/connection.ts";
+} from "@alcove/connection-settings/connection";
 import {
   ExchangeSpecSchema,
   StoredRecordExchangeSpecSchema,

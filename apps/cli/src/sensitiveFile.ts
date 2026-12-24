@@ -3,12 +3,12 @@
 // an operator's YAML/JSON linkage-terms document). The ESLint routing rule
 // targets this module; raw `yaml` parsers are banned across apps/cli/src
 // except here, which holds no parser of its own. Implementation and
-// leak-channel rationale: packages/core/src/sensitiveFile.ts.
+// leak-channel rationale: packages/document-schema/src/sensitiveFile.ts.
 export {
   parseSensitiveYaml,
   editSensitiveYamlDocument,
   parseSensitiveJson,
   SensitiveYamlParseError,
   describeYamlSyntaxPosition,
-} from "@alcove/core/sensitiveFile";
-export type { SensitiveFileLabel } from "@alcove/core/sensitiveFile";
+} from "@alcove/document-schema/sensitiveFile";
+export type { SensitiveFileLabel } from "@alcove/document-schema/sensitiveFile";

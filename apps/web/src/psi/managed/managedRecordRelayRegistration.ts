@@ -13,7 +13,7 @@ import type {
   ManagedRelayRegistrationPendingReason,
   RunnableManagedExchangeRecord,
 } from "./managedExchangeRecord";
-import type { RelayRegistrar } from "@alcove/core/config/connection";
+import type { RelayRegistrar } from "@alcove/connection-settings/connection";
 
 /** A record's pending relay registration: the marker and its reason. */
 export interface PendingRelayRegistration {

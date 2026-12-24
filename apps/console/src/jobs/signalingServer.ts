@@ -5,7 +5,7 @@ import {
   MAX_SIGNALING_SERVER_URL_LENGTH,
   publishedSignalingServerURL,
 } from "@alcove/core/signalingDiscovery";
-import { maxCodeUnits } from "@alcove/core/utils/maxCodeUnits";
+import { maxCodeUnits } from "@alcove/document-schema/maxCodeUnits";
 import { resolveWebAppSignalingServer } from "@alcove/core/webAppSignaling";
 
 import {
@@ -17,7 +17,7 @@ import { jobInvitationRelaySchema } from "@alcove/console-job-api/intentSchemas"
 import { JobApiConfigError } from "./gate";
 
 import type { JobOwnRelay } from "@alcove/console-job-api/signalingServer";
-import type { RelayLocator } from "@alcove/core/config/connection";
+import type { RelayLocator } from "@alcove/connection-settings/connection";
 
 /**
  * The coordination server the operator authored for a webrtc job: where the
@@ -71,7 +71,7 @@ const BODY_REFUSED =
   "id, and registrar of an accepted invitation's relay, and ownRelay, the " +
   "turn urls, websocket url, and registrar of this console's relay.";
 
-/** The refusal of a relay setting core's rules refuse, naming the first
+/** The refusal of a relay setting the schema's rules refuse, naming the first
  * rule it breaks. */
 function ownRelayRefused(rule: string): string {
   return `${OWN_RELAY_REFUSED_PREFIX}${rule}. Correct it and set it again.`;
@@ -143,7 +143,7 @@ async function serverPublishedBy(
  * to the server it publishes, or an `http:`/`https:` web app address resolved
  * through the server that app publishes. A `ws:` server is admitted with
  * {@link SIGNALING_UNENCRYPTED_WARNING}. An `invitationRelay` is held beside
- * it, each url held to core's TURN or STUN url rule, and so is an `ownRelay`
+ * it, each url held to the schema's TURN or STUN url rule, and so is an `ownRelay`
  * under {@link jobOwnRelaySchema}, refused with the rule it breaks.
  *
  * @throws {JobApiConfigError} when the body or address is refused, or the web

@@ -7,7 +7,7 @@
 import type { ZodType } from "zod";
 import { STANDARDIZATION_FUNCTION_DESCRIPTORS } from "./standardization.ts";
 import type { StandardizationFunctionDescriptor } from "./standardization.ts";
-import type { StandardizationStep } from "./config/standardizationSchema.ts";
+import type { StandardizationStep } from "@alcove/linkage-terms/standardizationSchema";
 
 /**
  * The descriptor for a function name, or `undefined` for a name core does not

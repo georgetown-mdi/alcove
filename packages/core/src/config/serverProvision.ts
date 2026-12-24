@@ -25,20 +25,20 @@ import {
 } from "@alcove/errors/errors";
 import { readBoundedJsonBody } from "@alcove/untrusted-text/boundedJsonBody";
 import { enc } from "@alcove/crypto-primitives/crypto";
-import { maxCodeUnits } from "../utils/maxCodeUnits.ts";
-import { DialPortSchema } from "../internal/config/dialPort.ts";
-import { isBareIpv6Address } from "./sftpUrl.ts";
+import { maxCodeUnits } from "@alcove/document-schema/maxCodeUnits";
+import { DialPortSchema } from "@alcove/connection-settings/dialPort";
+import { isBareIpv6Address } from "@alcove/connection-settings/sftpUrl";
 import {
   MAX_ENDPOINT_HOST_LENGTH,
   MAX_ENDPOINT_PATH_LENGTH,
 } from "./invitation.ts";
-import { HOST_KEY_FINGERPRINT_REGEX } from "./connection.ts";
+import { HOST_KEY_FINGERPRINT_REGEX } from "@alcove/connection-settings/connection";
 import type {
   ConnectionConfigAwaitingAddress,
   FileDropConnectionConfig,
   ServerProvision,
   ServerProvisionMode,
-} from "./connection.ts";
+} from "@alcove/connection-settings/connection";
 
 /** The port a provisioning endpoint is reached on when `port` is unset. */
 export const DEFAULT_PROVISION_PORT = 443;

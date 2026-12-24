@@ -12,7 +12,7 @@ import { createMessagePipe } from "../../src/connection/messageConnection.ts";
 
 import type { MessageConnection } from "../../src/connection/messageConnection.ts";
 import type { PreparedExchange } from "../../src/exchange.ts";
-import type { Metadata } from "../../src/config/metadata.ts";
+import type { Metadata } from "@alcove/linkage-terms/metadata";
 import { partFrame, payloadPartBody } from "../utils/matchedListPartFrames.ts";
 import { plainPayload } from "../utils/plainPayload.ts";
 import { prepared } from "../utils/support.ts";

@@ -1,6 +1,6 @@
 import { describe, expect, test, vi } from "vitest";
 
-import { WRITE_WITHOUT_RENAMING_KEY } from "@alcove/core/config/connection";
+import { WRITE_WITHOUT_RENAMING_KEY } from "@alcove/connection-settings/connection";
 
 import {
   BROWSER_RENAME_REFUSED_GUIDANCE,

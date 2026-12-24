@@ -8,17 +8,17 @@ import {
 import {
   MAX_NAME_LENGTH,
   safeParseLinkageTerms,
-} from "@alcove/core/config/linkageTermsSchema";
+} from "@alcove/linkage-terms/linkageTermsSchema";
 import {
   assessLinkageSatisfiability,
   validateStandardizationAgainstTerms,
 } from "@alcove/core/linkageSatisfiability";
 import { MAX_INVITATION_LIFETIME_SECONDS } from "@alcove/core/config/invitation";
 import { assertPayloadSendDisclosed } from "@alcove/core/payloadExchange";
-import { canonicalString } from "@alcove/core/utils/canonical";
+import { canonicalString } from "@alcove/document-schema/canonical";
 import { deriveAcceptedLinkageTerms } from "@alcove/core/config/acceptedLinkageTerms";
 import { getDefaultStandardization } from "@alcove/core/defaults/builtInStandardization";
-import { inferMetadata } from "@alcove/core/config/metadata";
+import { inferMetadata } from "@alcove/linkage-terms/metadata";
 import { prepareForExchange } from "@alcove/core/exchange";
 import { validateCompatibility } from "@alcove/core/linkageTermsNegotiation";
 
@@ -53,9 +53,9 @@ import type {
   ProfiledDateInputFormats,
 } from "../../../src/psi/authoring/advancedInvite.js";
 
-import type { CSVRow } from "@alcove/core/file";
-import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
-import type { Metadata } from "@alcove/core/config/metadata";
+import type { CSVRow } from "@alcove/csv/file";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
+import type { Metadata } from "@alcove/linkage-terms/metadata";
 
 /** The import guard's verdict on `terms` loaded with no pasted cleaning. */
 function divergenceOnImport(
@@ -728,7 +728,7 @@ describe("validateAdvancedInvite", () => {
     expect(result.canGenerate).toBe(true);
     expect(result.errors).toEqual({});
     expect(result.terms).toBeDefined();
-    // (f, schema-side) the built terms parse back through the core schema.
+    // (f, schema-side) the built terms parse back through the linkage terms schema.
     expect(safeParseLinkageTerms(result.terms).success).toBe(true);
   });
 
@@ -1194,7 +1194,7 @@ describe("the 3-way output direction control", () => {
         ...draft,
         outputDirection: direction,
       });
-      // The inviter's terms parse through the core schema...
+      // The inviter's terms parse through the linkage terms schema...
       expect(safeParseLinkageTerms(terms).success).toBe(true);
       // ...and an acceptor that mirrors them agrees under validateCompatibility, so
       // the one-sided invitation would not abort the exchange on an output mismatch.

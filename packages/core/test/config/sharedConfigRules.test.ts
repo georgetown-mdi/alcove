@@ -8,14 +8,14 @@ import {
   MAX_RELAY_REGISTRAR_URL_LENGTH,
   RelayRegistrarSchema,
   safeParseConnectionConfig,
-} from "../../src/config/connection.ts";
-import { DialPortSchema } from "../../src/internal/config/dialPort.ts";
-import type { FormatVersionPolicy } from "../../src/config/formatVersion.ts";
+} from "@alcove/connection-settings/connection";
+import { DialPortSchema } from "@alcove/connection-settings/dialPort";
+import type { FormatVersionPolicy } from "@alcove/document-schema/formatVersion";
 import {
   decodeInvitation,
   WebRTCEndpointSchema,
 } from "../../src/config/invitation.ts";
-import { SftpPortSchema } from "../../src/config/sftpUrl.ts";
+import { SftpPortSchema } from "@alcove/connection-settings/sftpUrl";
 import {
   decodeTermsUpdate,
   encodeTermsUpdate,
@@ -24,7 +24,7 @@ import {
 import { getDefaultLinkageTerms } from "../../src/defaults/builtInLinkageTerms.ts";
 import { defaultStepsForType } from "../../src/defaults/builtInStandardization.ts";
 import { DEFAULT_DATE_INPUT_FORMAT } from "../../src/standardization.ts";
-import { SEMANTIC_TYPES } from "../../src/config/semanticType.ts";
+import { SEMANTIC_TYPES } from "@alcove/linkage-terms/semanticType";
 import {
   fromBase64Url,
   hkdfDerive,

@@ -3,7 +3,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import {
   MAX_RELAY_LOCATOR_URLS,
   generateSharedSecret,
-} from "@alcove/core/config/connection";
+} from "@alcove/connection-settings/connection";
 import {
   REMOVED_EXCHANGE_ID_TEXT,
   REMOVED_RELAY_KEY_TEXT,

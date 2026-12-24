@@ -8,10 +8,10 @@ import { expect, test, describe, afterEach, vi } from "vitest";
 // assertion on the row's fate while allocating the element's entire expansion.
 const fuzzyExpansions = vi.hoisted(() => ({ count: 0 }));
 
-vi.mock("../src/internal/fuzzyComparisons.ts", async (importOriginal) => {
+vi.mock("@alcove/linkage-terms/fuzzyComparisons", async (importOriginal) => {
   const original =
     await importOriginal<
-      typeof import("../src/internal/fuzzyComparisons.ts")
+      typeof import("@alcove/linkage-terms/fuzzyComparisons")
     >();
   return {
     ...original,
@@ -27,14 +27,14 @@ import {
   StandardizedDataset,
   StandardizedField,
 } from "../src/standardization.ts";
-import { FAN_OUT_CANDIDATES_PER_ELEMENT } from "../src/fanOutFunctions.ts";
+import { FAN_OUT_CANDIDATES_PER_ELEMENT } from "@alcove/linkage-terms/fanOutFunctions";
 import { UsageError } from "@alcove/errors/errors";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import type {
   GenerateFuzzyComparisons,
   LinkageKey,
   TransformStep,
-} from "../src/config/linkageTermsSchema.ts";
+} from "@alcove/linkage-terms/linkageTermsSchema";
 import { withUnlistedFanOutFunctions } from "./utils/unlistedFanOut.ts";
 
 // A `transpositions` element declares one candidate per PAIR of its value's

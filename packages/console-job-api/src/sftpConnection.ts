@@ -68,7 +68,7 @@ export type AuthoredCredential =
 
 /**
  * The `PUT /api/jobs/sftp` authoring body. `privateKeyPassphrase` is always an
- * `@path`. The directory fields are optional siblings as in core's
+ * `@path`. The directory fields are optional siblings as in @alcove/connection-settings's
  * `SFTPServer`, which owns the rules over them.
  */
 export interface AuthoredSftpServerRequest {

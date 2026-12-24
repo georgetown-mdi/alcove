@@ -48,7 +48,7 @@ import {
 import { assertFirstRoundWithinSetMaximum } from "@alcove/core/exchange/firstRoundCapacity";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import { loadPsiBackend } from "@alcove/core/psi/psiBackend";
-import { payloadReceiveFilledNotice } from "@alcove/core/config/recurringTerms";
+import { payloadReceiveFilledNotice } from "@alcove/linkage-terms/recurringTerms";
 import { runExchange } from "@alcove/core/exchange";
 
 import {
@@ -118,13 +118,13 @@ import type { DataConnection } from "peerjs";
 import type { ExchangeResult } from "@alcove/core/exchange";
 import type { HandshakeRole } from "@alcove/core/connection/handshakeRole";
 import type { ImplementedKexSuite } from "@alcove/core/kex";
-import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { MessageConnection } from "@alcove/core/connection/messageConnection";
 import type { NextSecretInputs } from "@alcove/core/nextSecret";
 import type { PackedEngine } from "@openmined/psi.js/packed";
 import type Peer from "peerjs";
-import type { RelayRegistrar } from "@alcove/core/config/connection";
-import type { ResolvedMatching } from "@alcove/core/linkageTermsPolicy";
+import type { RelayRegistrar } from "@alcove/connection-settings/connection";
+import type { ResolvedMatching } from "@alcove/linkage-terms/linkageTermsPolicy";
 import type { SigningKeyHandle } from "@alcove/core/records/signingIdentity";
 import type { TermsChange } from "@alcove/core/protocolSetup";
 

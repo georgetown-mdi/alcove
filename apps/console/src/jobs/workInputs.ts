@@ -7,13 +7,13 @@ import {
   CsvLineByteCeilingError,
   readRowColumn,
   streamCSVRows,
-} from "@alcove/core/file";
-import { MAX_NAME_LENGTH } from "@alcove/core/config/linkageTermsSchema";
-import { StandardizationSchema } from "@alcove/core/config/standardizationSchema";
+} from "@alcove/csv/file";
+import { MAX_NAME_LENGTH } from "@alcove/linkage-terms/linkageTermsSchema";
+import { StandardizationSchema } from "@alcove/linkage-terms/standardizationSchema";
 import { createDateFormatInferrer } from "@alcove/core/utils/date";
 import { createFieldCoverageAccumulator } from "@alcove/core/fieldCoverage";
 import { isProtocolGrammarName } from "@alcove/core/connection/fileSyncNames";
-import { maxCodeUnits } from "@alcove/core/utils/maxCodeUnits";
+import { maxCodeUnits } from "@alcove/document-schema/maxCodeUnits";
 
 import { PREVIEW_SAMPLE_SIZE } from "@alcove/console-job-api/workInputResponses";
 
@@ -42,7 +42,7 @@ import type {
 } from "@alcove/console-job-api/workInputResponses";
 import type { DateFormatInferrer } from "@alcove/core/utils/date";
 import type { FieldValueCoverage } from "@alcove/core/fieldCoverage";
-import type { Standardization } from "@alcove/core/config/standardizationSchema";
+import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 
 export {
   MAX_INPUT_NAME_LENGTH,
@@ -409,7 +409,7 @@ export function useJobInputDir(
 }
 
 /**
- * The coverage route's standardization validation: core's structural schema plus
+ * The coverage route's standardization validation: @alcove/linkage-terms's structural schema plus
  * the same count bounds the intent schema applies (reusing its exported caps) plus
  * the per-step pattern-length cap ({@link stepPatternsWithinCap}). The shared
  * intent schema is NOT modified -- only this in-process compute endpoint applies

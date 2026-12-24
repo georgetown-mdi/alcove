@@ -1,7 +1,7 @@
 import type {
   ConnectionConfig,
   WebRTCConnectionConfig,
-} from "@alcove/core/config/connection";
+} from "@alcove/connection-settings/connection";
 import type { RendezvousRole } from "@alcove/relay-protocol/rendezvousRoles";
 
 /**

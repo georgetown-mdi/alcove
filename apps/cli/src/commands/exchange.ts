@@ -1,6 +1,6 @@
 import type { Argv, Arguments } from "yargs";
 
-import { matchingKeyUnavailableReason } from "@alcove/core/config/matchingKeyAvailability";
+import { matchingKeyUnavailableReason } from "@alcove/linkage-terms/matchingKeyAvailability";
 import { InternalConsistencyError, UsageError } from "@alcove/errors/errors";
 import {
   prepareForExchange,
@@ -10,7 +10,7 @@ import { signingKeyHandleFromIdentity } from "@alcove/core/records/signingIdenti
 import { getLogger } from "@alcove/untrusted-text/logger";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import type { InvitationToken } from "@alcove/core/config/invitation";
-import type { MatchingKeyUnavailableReason } from "@alcove/core/config/matchingKeyAvailability";
+import type { MatchingKeyUnavailableReason } from "@alcove/linkage-terms/matchingKeyAvailability";
 import type { ExchangeDataSpec, PreparedExchange } from "@alcove/core/exchange";
 
 import { acceptedPinNotice } from "../acceptedTermsRecords";
@@ -315,7 +315,7 @@ export function assertMatchingKeyAvailable(
 }
 
 // The configuration's include_matching_key is refused for the same reasons
-// where the config is parsed (MATCHING_KEY_CONFIG_REFUSALS in core).
+// where the config is parsed (MATCHING_KEY_CONFIG_REFUSALS in @alcove/linkage-terms).
 const MATCHING_KEY_FLAG_REFUSALS: Record<MatchingKeyUnavailableReason, string> =
   {
     "count-only":

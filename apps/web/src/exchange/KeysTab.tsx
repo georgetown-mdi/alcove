@@ -24,10 +24,10 @@ import {
   LESS_CERTAIN_KEY_COPY,
   ONE_FIELD_KEY_COPY,
 } from "@alcove/core/consent/consentFacts";
-import { LinkageStrategySchema } from "@alcove/core/config/linkageTermsSchema";
+import { LinkageStrategySchema } from "@alcove/linkage-terms/linkageTermsSchema";
 import { linkageKeyIsLessCertain } from "@alcove/core/consent/lessCertainKey";
 import { linkageKeyOneFieldMark } from "@alcove/core/consent/oneFieldKey";
-import { runsSinglePassLink } from "@alcove/core/linkageTermsPolicy";
+import { runsSinglePassLink } from "@alcove/linkage-terms/linkageTermsPolicy";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import {
@@ -70,7 +70,7 @@ import { BUILT_IN_RULES_GUIDE_URL } from "./userGuide";
 
 import type { AcquiredCsv, InviterEditor } from "@psi/inviterEditor";
 import type { AdvancedInviteDraft } from "@psi/authoring/advancedInvite";
-import type { LinkageStrategy } from "@alcove/core/config/linkageTermsSchema";
+import type { LinkageStrategy } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { PrecisionFloorSelection } from "@alcove/core/defaults/builtInLinkageTerms";
 
 /** The types the guided list states the shared-value caveat beside. */

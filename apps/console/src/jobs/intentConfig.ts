@@ -6,13 +6,13 @@ import {
 } from "@alcove/core/config/exchangeSpec";
 import { mintExchangeSpec } from "@alcove/core/config/exchangeFile";
 import { serializeExchangeDocument } from "@alcove/core/config/exchangeDocument";
-import { snakeizeKeys } from "@alcove/core/utils/camelizeKeys";
+import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
 
 import { composedSigning } from "@alcove/console-job-api/intentSchemas";
 
 import type { ExchangeFileInput } from "@alcove/core/config/exchangeFile";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
-import type { FileSyncOptions } from "@alcove/core/config/connection";
+import type { FileSyncOptions } from "@alcove/connection-settings/connection";
 
 import type { JobSftpServerEntry } from "@alcove/console-job-api/sftpConnection";
 

@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from "vitest";
 import logLibrary from "loglevel";
 
-import { generateSharedSecret } from "@alcove/core/config/connection";
+import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { ConnectionError } from "@alcove/errors/errors";
 import { failureCauseOf } from "@alcove/core/failureCause";
 import { deriveRendezvousPeerId } from "@alcove/core/rendezvous";

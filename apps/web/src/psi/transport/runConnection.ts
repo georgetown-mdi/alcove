@@ -2,7 +2,7 @@ import { getLogger } from "@alcove/untrusted-text/logger";
 
 import { openPeerMessageConnection } from "./peerMessageConnection";
 
-import type { ConnectionConfig } from "@alcove/core/config/connection";
+import type { ConnectionConfig } from "@alcove/connection-settings/connection";
 import type { DataConnection } from "peerjs";
 import type { HandshakeRole } from "@alcove/core/connection/handshakeRole";
 import type { MessageConnection } from "@alcove/core/connection/messageConnection";

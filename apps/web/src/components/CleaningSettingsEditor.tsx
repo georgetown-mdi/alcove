@@ -15,7 +15,7 @@ import {
 import { NamedStepNumberInput } from "@components/NamedStepNumberInput";
 
 import type { CleaningSettings } from "@psi/standardizationAuthoring";
-import type { StandardizationStep } from "@alcove/core/config/standardizationSchema";
+import type { StandardizationStep } from "@alcove/linkage-terms/standardizationSchema";
 
 /**
  * A field's two cleaning settings that are not steps: the most people in the

@@ -2,7 +2,7 @@ import { expect, test, vi } from "vitest";
 
 import { FileSyncConnection } from "../../src/connection/fileSyncConnection.ts";
 import type { FileTransportClient } from "../../src/connection/fileSyncConnection.ts";
-import type { FileDropConnectionConfig } from "../../src/config/connection.ts";
+import type { FileDropConnectionConfig } from "@alcove/connection-settings/connection";
 import {
   PeerAbortError,
   ConnectionError,
@@ -17,7 +17,7 @@ import {
   fromEventConnection,
   type MessageConnection,
 } from "../../src/connection/messageConnection.ts";
-import type { LinkageTerms } from "../../src/config/linkageTermsSchema.ts";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import { exchangeTerms } from "../../src/protocolSetup.ts";
 import { PROTOCOL_VERSION } from "../../src/versionHello.ts";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";

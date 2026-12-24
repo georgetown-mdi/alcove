@@ -54,7 +54,7 @@ export interface InPlaceSigningIdentity {
 }
 
 /**
- * The file-sync tuning fields the authoring forms edit, projected from core's
+ * The file-sync tuning fields the authoring forms edit, projected from @alcove/connection-settings's
  * `FileSyncOptions` by name so a field a later schema version adds
  * reaches no browser until this states it.
  */

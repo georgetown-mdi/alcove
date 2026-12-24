@@ -27,7 +27,7 @@ to see it happen: the file they get back is well-formed and one setting short.
 The fix is a comparison rather than a rewrite of forty schemas. `parseExchangeSpec`
 parses, then walks the document against its own parse result and reports every key
 the result does not hold, as the `unrecognized_keys` issue a strict object would
-have raised (`packages/core/src/internal/config/unreadKeys.ts`). Two properties came out of
+have raised (`packages/document-schema/src/unreadKeys.ts`). Two properties came out of
 reporting it in Zod's own issue shape: the CLI renders it through the path it
 already renders schema failures through, and the web application's import wording,
 which already names an unrecognized key exactly as the file spells it, needed no
@@ -36,7 +36,7 @@ new branch.
 What it cannot see is bounded and stated in the module. An opaque subtree is not
 entered: its keys are the author's own, kept verbatim by both the camelize pre-pass
 and the schema, and `provider_options` is the one key naming such a subtree
-(`OPAQUE_VALUE_KEYS` in `packages/core/src/utils/camelizeKeys.ts`). The key naming
+(`OPAQUE_VALUE_KEYS` in `packages/document-schema/src/camelizeKeys.ts`). The key naming
 it is read like any other, so a channel whose schema declares no `provider_options`
 refuses one. A transform's `params` record is walked like any other node and yields
 no false report, since the schema reads the whole record through and the parse

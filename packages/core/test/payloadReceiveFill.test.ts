@@ -7,7 +7,7 @@ import {
   prepareForExchange,
   runExchange,
 } from "../src/exchange.ts";
-import { termsStatingDeclaredPayloadSend } from "../src/config/metadata.ts";
+import { termsStatingDeclaredPayloadSend } from "@alcove/linkage-terms/metadata";
 import { computeTermsHash } from "../src/records/exchangeRecord.ts";
 import {
   computeCertificateFingerprint,
@@ -19,11 +19,11 @@ import {
   type MessageConnection,
 } from "../src/connection/messageConnection.ts";
 
-import type { Metadata } from "../src/config/metadata.ts";
+import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type {
   LinkageTerms,
   Payload,
-} from "../src/config/linkageTermsSchema.ts";
+} from "@alcove/linkage-terms/linkageTermsSchema";
 import type { ExchangeResult, RunExchangeOptions } from "../src/exchange.ts";
 
 // How a party's terms state its payload send set at the terms exchange, and how

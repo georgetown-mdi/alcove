@@ -12,7 +12,7 @@ import {
   vi,
 } from "vitest";
 
-import { generateSharedSecret } from "@alcove/core/config/connection";
+import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { ConnectionError } from "@alcove/errors/errors";
 import { prepareForExchange } from "@alcove/core/exchange";
 import {
@@ -34,7 +34,7 @@ import { firstNameTerms, waitFor } from "../../support";
 import { startInterposingBroker } from "./interposingBroker";
 import { startRefusingStunServer } from "./refusingStunServer";
 
-import type { Metadata } from "@alcove/core/config/metadata";
+import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { PreparedExchange } from "@alcove/core/exchange";
 import type { ProtocolConnectionConfig } from "../../../src/protocol";
 import type {

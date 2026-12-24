@@ -2,7 +2,7 @@ import { describe, expect, test, vi } from "vitest";
 import {
   MAX_NAME_LENGTH,
   MAX_PAYLOAD_ENTRIES,
-} from "@alcove/core/config/linkageTermsSchema";
+} from "@alcove/linkage-terms/linkageTermsSchema";
 import {
   builtInRuleChoiceStatement,
   CONSENT_FACTS,
@@ -47,7 +47,7 @@ import {
   COUNT_ONLY_PROBE_TERMS,
   consentRepresentationProbes,
 } from "@alcove/core/testing/consent/linkageTermConsentCoverage";
-import type { Algorithm } from "@alcove/core/config/algorithm";
+import type { Algorithm } from "@alcove/linkage-terms/algorithm";
 import type {
   ConnectionEndpoint,
   InvitationToken,
@@ -57,7 +57,7 @@ import type {
   LinkageStrategy,
   LinkageTerms,
   TransformStep,
-} from "@alcove/core/config/linkageTermsSchema";
+} from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
 import type { ConsentFact } from "@alcove/core/consent/consentFacts";
 
@@ -407,7 +407,7 @@ describe("displayInvitation: the declared terms it discloses (columns, built-in 
   });
 
   test("displayInvitation: bounds each declared payload list by count and states the remainder", () => {
-    // Both declared directions hold partner free text at core's MAX_PAYLOAD_ENTRIES
+    // Both declared directions hold partner free text at @alcove/linkage-terms's MAX_PAYLOAD_ENTRIES
     // ceiling, above what intake can deliver so the arithmetic is pinned at the schema
     // bound; what an invitation actually reaches through the 64 KiB decode cap is
     // roughly 346 names of this shape, some 93 KB of painted text and a thousand-odd

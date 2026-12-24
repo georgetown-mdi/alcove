@@ -16,10 +16,10 @@
 
 import { z } from "zod";
 
-import { LinkageTermsSchema } from "@alcove/core/config/linkageTermsSchema";
-import { formatVersionFollows } from "@alcove/core/config/formatMigration";
+import { LinkageTermsSchema } from "@alcove/linkage-terms/linkageTermsSchema";
+import { formatVersionFollows } from "@alcove/document-schema/formatMigration";
 import { getLogger } from "@alcove/untrusted-text/logger";
-import { maxCodeUnits } from "@alcove/core/utils/maxCodeUnits";
+import { maxCodeUnits } from "@alcove/document-schema/maxCodeUnits";
 
 import type {
   ManagedBackupLocation,
@@ -29,7 +29,7 @@ import type {
   PartnerDeduplicateChange,
   PayloadColumnsChange,
 } from "@alcove/core/linkageTermsNegotiation";
-import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { ZodType } from "zod";
 
 const log = getLogger("managedLocalState");
@@ -160,7 +160,7 @@ const backupLocationSchema: ZodType<ManagedBackupLocation> = z.union([
  * reader-rejects-unknown at every level, so a corrupted entry rejects rather
  * than loading. The one exception is the terms proposal, validated on its own:
  * one that does not parse is dropped and the entry loads without it, so a
- * proposal core's terms schema no longer accepts cannot take the backup and
+ * proposal the terms schema no longer accepts cannot take the backup and
  * import markers down with it. The version is not part of the parsed state.
  */
 const managedLocalStateSchema: ZodType<ManagedLocalState> = z

@@ -36,8 +36,8 @@ import type {
   SFTPEndpoint,
   WebRTCEndpoint,
 } from "@alcove/core/config/invitation";
-import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
-import type { Metadata } from "@alcove/core/config/metadata";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
+import type { Metadata } from "@alcove/linkage-terms/metadata";
 
 /** The "How it runs" label the ledger tests pass through; the acceptor screen
  * computes it from the endpoint and consults the ledger with it. */

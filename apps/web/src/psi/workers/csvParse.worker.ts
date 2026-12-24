@@ -1,13 +1,13 @@
 import "../../utils/zodJitless";
 
-import { loadCSVFile } from "@alcove/core/file";
+import { loadCSVFile } from "@alcove/csv/file";
 
 import { replyBatchRows } from "./csvParseController";
 
 import type { CSVParseRequest, CSVParseResponse } from "./csvParseController";
 
 /**
- * The off-main-thread CSV parse. It receives a browser File, runs core's
+ * The off-main-thread CSV parse. It receives a browser File, runs @alcove/csv's
  * {@link loadCSVFile} on it -- so the non-string-header guard and the
  * `data`/`meta.fields` contract hold exactly as on the main thread -- and STREAMS the
  * result back to the controller as a sequence of row batches followed by a terminal
@@ -15,7 +15,7 @@ import type { CSVParseRequest, CSVParseResponse } from "./csvParseController";
  * fails). Batching the reply lets the main thread deserialize it in many small,
  * interruptible steps instead of one clone of the whole row array; see
  * {@link CSVParseResponse}. Bundled by Vite from {@link ./csvParseWorkerClient}; it
- * pulls in only core's parse, nothing DOM.
+ * pulls in only @alcove/csv's parse, nothing DOM.
  */
 
 // Worker globals are not in the app's DOM lib; narrow `globalThis` to the two

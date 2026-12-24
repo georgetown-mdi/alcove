@@ -6,8 +6,8 @@ import {
   COMMAND_LINE_EXPORT_RELAY_CASES,
   COMMAND_LINE_EXPORT_RELAY_REGISTRAR,
 } from "@alcove/core/testing/config/commandLineExportRelayDocuments";
-import { generateSharedSecret } from "@alcove/core/config/connection";
-import { parseSensitiveYaml } from "@alcove/core/sensitiveFile";
+import { generateSharedSecret } from "@alcove/connection-settings/connection";
+import { parseSensitiveYaml } from "@alcove/document-schema/sensitiveFile";
 
 import {
   buildManagedExchangeRecord,

@@ -19,7 +19,7 @@ import {
   MAX_NAME_LENGTH,
   MAX_PAYLOAD_ENTRIES,
   safeParseLinkageTerms,
-} from "@alcove/core/config/linkageTermsSchema";
+} from "@alcove/linkage-terms/linkageTermsSchema";
 import { MAX_DECLARED_NAMES_SHOWN } from "@alcove/core/consent/declaredNameBound";
 
 import {
@@ -43,7 +43,7 @@ import { applyDisclosure } from "@psi/metadataEditing";
 import { acceptorTerms } from "./acceptFixtures";
 import { createAppMount } from "./renderApp";
 
-import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 
 // The confirm-columns step under an invitation whose declared payload set for this
 // party is NON-EMPTY and disagrees with the operator's marks. The empty-declaration

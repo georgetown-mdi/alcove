@@ -3,7 +3,7 @@ import fs from "node:fs";
 import { afterEach, describe, expect, test, vi } from "vitest";
 
 import { getLogger } from "@alcove/untrusted-text/logger";
-import type { ConnectionConfig } from "@alcove/core/config/connection";
+import type { ConnectionConfig } from "@alcove/connection-settings/connection";
 
 import {
   EVENT_STREAM_FD,

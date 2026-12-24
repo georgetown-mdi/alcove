@@ -8,10 +8,13 @@ import {
   atLowestExchangeFileVersion,
   parseExchangeSpec,
 } from "@alcove/core/config/exchangeSpec";
-import { snakeizeKey, snakeizeKeys } from "@alcove/core/utils/camelizeKeys";
-import { generateSharedSecret } from "@alcove/core/config/connection";
+import {
+  snakeizeKey,
+  snakeizeKeys,
+} from "@alcove/document-schema/camelizeKeys";
+import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
-import { parseSensitiveYaml } from "@alcove/core/sensitiveFile";
+import { parseSensitiveYaml } from "@alcove/document-schema/sensitiveFile";
 
 import { stringify as stringifyYaml } from "yaml";
 
@@ -54,7 +57,7 @@ import type {
 import type {
   SFTPConnectionConfig,
   WebRTCConnectionConfig,
-} from "@alcove/core/config/connection";
+} from "@alcove/connection-settings/connection";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
 

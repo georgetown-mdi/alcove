@@ -30,7 +30,7 @@ import {
 import { mutatedFrames, referenceList } from "./partFrames.ts";
 
 import type { PackedEngine } from "@openmined/psi.js/packed";
-import type { LinkageCardinality } from "../../src/linkageTermsPolicy.ts";
+import type { LinkageCardinality } from "@alcove/linkage-terms/linkageTermsPolicy";
 import type { MessageConnection } from "../../src/connection/messageConnection.ts";
 import type { AssociationTable } from "../../src/psi/associationTable.ts";
 import type { Column } from "../utils/candidateSetBounds.ts";

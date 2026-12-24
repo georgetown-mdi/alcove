@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 
-import { keyConditionRefusal } from "@alcove/core/linkageKeyCondition";
-import { safeParseLinkageTerms } from "@alcove/core/config/linkageTermsSchema";
+import { keyConditionRefusal } from "@alcove/linkage-terms/linkageKeyCondition";
+import { safeParseLinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import { summarizeInvitation } from "@alcove/core/consent/invitationSummary";
 
 import {
@@ -27,7 +27,7 @@ import {
 import type {
   LinkageField,
   LinkageKey,
-} from "@alcove/core/config/linkageTermsSchema";
+} from "@alcove/linkage-terms/linkageTermsSchema";
 import type { AdvancedInviteDraft } from "../../../src/psi/authoring/advancedInvite.js";
 
 const DECLARED: Array<LinkageField> = [
@@ -60,7 +60,7 @@ function draftWithNamesAndSsn4(
 
 function expectedRefusal(draft: AdvancedInviteDraft) {
   const refusal = keyConditionRefusal(buildAdvancedTerms(draft));
-  if (refusal === undefined) throw new Error("expected core to refuse");
+  if (refusal === undefined) throw new Error("expected the schema to refuse");
   return refusal;
 }
 

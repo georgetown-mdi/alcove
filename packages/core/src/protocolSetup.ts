@@ -1,14 +1,17 @@
 import * as z from "zod";
-import { maxCodeUnits } from "./utils/maxCodeUnits.ts";
+import { maxCodeUnits } from "@alcove/document-schema/maxCodeUnits";
 
 import type { HandshakeRole } from "./connection/handshakeRole.ts";
 import type { PsiRole } from "./internal/exchange/psiRole.ts";
-import type { LinkageTerms, Output } from "./config/linkageTermsSchema.ts";
+import type {
+  LinkageTerms,
+  Output,
+} from "@alcove/linkage-terms/linkageTermsSchema";
 import type { PresentedHostKey } from "./utils/sshHostKey.ts";
 import {
   parseLinkageTerms,
   safeParseLinkageTerms,
-} from "./config/linkageTermsSchema.ts";
+} from "@alcove/linkage-terms/linkageTermsSchema";
 import {
   adoptableWithoutPreparing,
   compareTerms,
@@ -26,8 +29,8 @@ import type {
   TermsDelta,
   TermsDifferenceKind,
 } from "./linkageTermsNegotiation.ts";
-import { SHARED_SECRET_REGEX } from "./config/connection.ts";
-import type { ConnectionConfig } from "./config/connection.ts";
+import { SHARED_SECRET_REGEX } from "@alcove/connection-settings/connection";
+import type { ConnectionConfig } from "@alcove/connection-settings/connection";
 import {
   MAX_PSI_DECODE_ELEMENTS,
   recordCountField,
@@ -54,7 +57,7 @@ import {
   partnerOriginTextList,
 } from "@alcove/untrusted-text/partnerOriginText";
 import type { PartnerOriginTextList } from "@alcove/untrusted-text/partnerOriginText";
-import { boundedArray } from "./internal/utils/boundedArray.ts";
+import { boundedArray } from "@alcove/document-schema/boundedArray";
 import { PROTOCOL_VERSION } from "./versionHello.ts";
 import {
   ConnectionError,

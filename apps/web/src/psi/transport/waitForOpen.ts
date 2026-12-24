@@ -1,4 +1,4 @@
-import { TimeoutError, withTimeout } from "@alcove/core/utils/promise";
+import { TimeoutError, withTimeout } from "@alcove/connection-settings/promise";
 
 import { watchIceGathering, withIceServerFailure } from "./iceGathering";
 

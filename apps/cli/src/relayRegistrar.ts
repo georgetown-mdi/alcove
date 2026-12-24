@@ -3,7 +3,7 @@
 // with the relay-owner token are core's (`relayRegistrarClient.ts`), shared
 // with the web app, and re-exported here.
 
-import { hasMintedTurnEntry } from "@alcove/core/config/connection";
+import { hasMintedTurnEntry } from "@alcove/connection-settings/connection";
 import { ConnectionError } from "@alcove/errors/errors";
 import {
   failureCauseSentence,
@@ -12,7 +12,7 @@ import {
 import type {
   ConnectionConfig,
   RelayRegistrar,
-} from "@alcove/core/config/connection";
+} from "@alcove/connection-settings/connection";
 import type { FailureCauseOfKind } from "@alcove/core/failureCause";
 
 export {

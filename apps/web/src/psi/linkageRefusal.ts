@@ -6,7 +6,7 @@
  * screen blocks exactly when {@link linkageRefusalFor} returns a refusal.
  */
 
-import type { LinkageField } from "@alcove/core/config/linkageTermsSchema";
+import type { LinkageField } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { LinkageTermsVerdict } from "@alcove/core/linkageSatisfiability";
 
 /** Part of every refusal: a file read by the wrong delimiter parses as one column,

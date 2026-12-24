@@ -191,7 +191,7 @@ export const STRING_BOUND_CHAIN_REACH = 8;
 // predicate on partner-supplied content counts UTF-16 code units, so a bare
 // ceiling admits a value of astral characters those predicates refuse -- the
 // shared check that counts code units is `maxCodeUnits`
-// (packages/core/src/utils/maxCodeUnits.ts), and
+// (packages/document-schema/src/maxCodeUnits.ts), and
 // packages/core/test/config/lengthBoundUnitParity.test.ts drives the schema
 // bounds and the predicates against one corpus. A `.min(1)` floor is exempt
 // because a string holds at least one code unit exactly when it holds at least
@@ -208,7 +208,7 @@ export const STRING_BOUND_CHAIN_REACH = 8;
 // scripts/eslint-bare-string-bound-ban.test.mjs pins each of those, reach
 // included, because a selector that stops matching keeps reporting zero.
 const BARE_STRING_BOUND_MESSAGE =
-  "Count a string length bound in UTF-16 code units: write a ceiling as .check(maxCodeUnits(n)) (packages/core/src/utils/maxCodeUnits.ts), and a floor above 1 or an exact length as a check of its own over value.length. Zod's .max(), .min() and .length() count code points, so a bare bound accepts a value of astral characters that the hand-written predicates sharing the ceiling refuse. A bound no predicate shares: eslint-disable-next-line with a one-line justification.";
+  "Count a string length bound in UTF-16 code units: write a ceiling as .check(maxCodeUnits(n)) (packages/document-schema/src/maxCodeUnits.ts), and a floor above 1 or an exact length as a check of its own over value.length. Zod's .max(), .min() and .length() count code points, so a bare bound accepts a value of astral characters that the hand-written predicates sharing the ceiling refuse. A bound no predicate shares: eslint-disable-next-line with a one-line justification.";
 
 /**
  * `no-restricted-syntax` entries banning a bare string length bound, one per

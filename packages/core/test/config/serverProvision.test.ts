@@ -3,7 +3,7 @@ import type { AddressInfo } from "node:net";
 import { afterEach, expect, test } from "vitest";
 
 import { UsageError, ConnectionError } from "@alcove/errors/errors";
-import type { ServerProvision } from "../../src/config/connection.ts";
+import type { ServerProvision } from "@alcove/connection-settings/connection";
 import {
   MAX_ENDPOINT_HOST_LENGTH,
   MAX_ENDPOINT_PATH_LENGTH,

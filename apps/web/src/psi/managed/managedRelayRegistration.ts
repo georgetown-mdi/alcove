@@ -40,7 +40,7 @@ import type {
   RelayRegistrationEnvironment,
   RelayRegistrationOutcome,
 } from "@alcove/core/relayRegistrarClient";
-import type { RelayRegistrar } from "@alcove/core/config/connection";
+import type { RelayRegistrar } from "@alcove/connection-settings/connection";
 
 import type {
   ManagedExchangeRecord,

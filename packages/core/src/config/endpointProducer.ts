@@ -9,8 +9,8 @@ import {
   turnServerEntries,
   turnUrlIsAllowed,
   webSocketRelayUrlIsAllowed,
-} from "./connection.ts";
-import type { ConnectionConfig } from "./connection.ts";
+} from "@alcove/connection-settings/connection";
+import type { ConnectionConfig } from "@alcove/connection-settings/connection";
 
 /**
  * The connections {@link endpointFromConnection} produces a locator for.

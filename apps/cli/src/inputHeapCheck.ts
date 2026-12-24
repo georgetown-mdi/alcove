@@ -7,7 +7,7 @@ import {
 } from "@alcove/cli-contract";
 import { UsageError } from "@alcove/errors/errors";
 import { memoryShortfallFinding } from "@alcove/core/failureCause";
-import { streamCSVRows } from "@alcove/core/file";
+import { streamCSVRows } from "@alcove/csv/file";
 import { formatCount } from "@alcove/core/utils/formatCount";
 import { getLogger } from "@alcove/untrusted-text/logger";
 

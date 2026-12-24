@@ -11,7 +11,7 @@ import {
   generateSigningIdentity,
 } from "@alcove/core/records/signingIdentity";
 import type { InvitationToken } from "@alcove/core/config/invitation";
-import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 
 import { handler } from "../../../src/commands/exchange";
 import { runProtocol } from "../../../src/protocol";

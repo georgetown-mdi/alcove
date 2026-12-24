@@ -1,4 +1,4 @@
-import { TERMS_VALUE_DELIMITER } from "../../src/config/compatibilityMessage.ts";
+import { TERMS_VALUE_DELIMITER } from "@alcove/linkage-terms/compatibilityMessage";
 
 /**
  * Walks a composed diagnostic under the grammar `quoteTermsValue` emits: a

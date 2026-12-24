@@ -5,7 +5,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 
 import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
-import { snakeizeKeys } from "@alcove/core/utils/camelizeKeys";
+import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
 import type { PinnedCertificateSelfSignature } from "@alcove/core/exchange/signingChecks";
 
 import { isWarningEventPartnerCertificateMove } from "@alcove/cli-contract";

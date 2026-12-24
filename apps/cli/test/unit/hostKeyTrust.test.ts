@@ -24,7 +24,7 @@ import {
 } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { MAX_ENDPOINT_HOST_LENGTH } from "@alcove/core/config/invitation";
 import { keyTypeFromBlob } from "@alcove/core/utils/sshHostKey";
-import type { ConnectionConfig } from "@alcove/core/config/connection";
+import type { ConnectionConfig } from "@alcove/connection-settings/connection";
 import type { PresentedHostKey } from "@alcove/core/utils/sshHostKey";
 
 import {

@@ -7,7 +7,7 @@ import {
   LinkageTermsSchema,
   MAX_NAME_LENGTH,
   MAX_TEXT_LENGTH,
-} from "../../src/config/linkageTermsSchema.ts";
+} from "@alcove/linkage-terms/linkageTermsSchema";
 import {
   MAX_ENDPOINT_HOST_LENGTH,
   WebRTCEndpointSchema,
@@ -15,8 +15,8 @@ import {
 import {
   MetadataSchema,
   overlongDisclosedColumnPositions,
-} from "../../src/config/metadata.ts";
-import { StandardizationSchema } from "../../src/config/standardizationSchema.ts";
+} from "@alcove/linkage-terms/metadata";
+import { StandardizationSchema } from "@alcove/linkage-terms/standardizationSchema";
 import { parseExchangeRecord } from "../../src/records/exchangeRecord.ts";
 import {
   SIGNING_CERTIFICATE_VERSION,
@@ -26,8 +26,8 @@ import { exchangePayloads } from "../../src/payloadExchange.ts";
 import { createMessagePipe } from "../../src/connection/messageConnection.ts";
 
 import type { ExchangeRecord } from "../../src/records/exchangeRecord.ts";
-import type { LinkageTerms } from "../../src/config/linkageTermsSchema.ts";
-import type { Metadata } from "../../src/config/metadata.ts";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
+import type { Metadata } from "@alcove/linkage-terms/metadata";
 import { partFrame } from "../utils/matchedListPartFrames.ts";
 
 // The most payload rows a test admits from its partner.

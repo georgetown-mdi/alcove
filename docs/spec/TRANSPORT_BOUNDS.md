@@ -391,7 +391,7 @@ Before delegating to `unpack`, `scanFrameStructure` walks the frame's BinaryPack
 
 - **Nesting depth**, above **`MAX_WEBRTC_REASSEMBLY_DEPTH` = 256**.
   This bounds the scan's own working stack, and with it the number of levels that can each reserve a backing store over the same wire bytes.
-- **Per-string declared length**, above **`MAX_WEBRTC_STRING_BYTES`**, which is the web app's CSV intake cap `MAX_CSV_FILE_BYTES` (`packages/core/src/file.ts`).
+- **Per-string declared length**, above **`MAX_WEBRTC_STRING_BYTES`**, which is the web app's CSV intake cap `MAX_CSV_FILE_BYTES` (`packages/csv/src/file.ts`).
   A payload cell is not length-bounded upstream -- only column names are (see [Linkage-terms name-class character rule](PARSED_INPUT_BOUNDS.md#linkage-terms-name-class-character-rule)) -- so a cap below the intake cap could refuse a cell that reached the wire from an admitted file, while a cap at it bounds one value's retention at the largest file a party can bring.
   The two constants are held equal by a unit test.
   That sizing answers the browser dropzone, whose gate counts bytes; the other two input paths are bounded differently, and the cap covers them only as far as their own bounds reach.

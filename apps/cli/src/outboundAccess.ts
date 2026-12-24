@@ -4,7 +4,7 @@
 // states for it (docs/spec/CLI_DOCTOR.md, The relay check).
 
 import type { CheckRemedy } from "@alcove/cli-contract";
-import { turnUrlRelay } from "@alcove/core/config/connection";
+import { turnUrlRelay } from "@alcove/connection-settings/connection";
 import { turnUrlTransport } from "@alcove/core/relayCheck";
 import type { RelayRegistrarUnreachableFailure } from "@alcove/core/failureCause";
 

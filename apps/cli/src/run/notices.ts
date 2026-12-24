@@ -1,9 +1,9 @@
-import { WRITE_WITHOUT_RENAMING_KEY } from "@alcove/core/config/connection";
+import { WRITE_WITHOUT_RENAMING_KEY } from "@alcove/connection-settings/connection";
 import {
   describeUndeclaredColumns,
   identifierTypedColumnNames,
   termsStatingDeclaredPayloadSend,
-} from "@alcove/core/config/metadata";
+} from "@alcove/linkage-terms/metadata";
 import { redactPrivateKeyMaterial } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import type { InactivityLimitSource } from "@alcove/core/connection/messageConnection";
 import type { PreparedExchange } from "@alcove/core/exchange";

@@ -158,7 +158,7 @@ export const RELAY_IDLE_TIMEOUT_MS = 8_739_400;
  * How long (ms) a pairing may wait for its second party, counted from its
  * first verified hello: the clients' 10-minute rendezvous budget, the longest
  * either client keeps a socket parked at its defaults (the web app's
- * `DEFAULT_RELAY_PAIRING_TIMEOUT_MS`, and core's
+ * `DEFAULT_RELAY_PAIRING_TIMEOUT_MS`, and @alcove/connection-settings's
  * `DEFAULT_WEBRTC_PEER_TIMEOUT_MS`, the command-line client's). A client
  * counts its budget from before its hello, so its own expires first; a
  * command-line run given a longer peer timeout dials again on the 4009 the

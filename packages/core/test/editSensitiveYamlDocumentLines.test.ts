@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import YAML, { type Document } from "yaml";
 
 import { removeUnsetPayloadReceiveNote } from "../src/config/exchangeDocument.ts";
-import { editSensitiveYamlDocument } from "../src/sensitiveFile.ts";
+import { editSensitiveYamlDocument } from "@alcove/document-schema/sensitiveFile";
 
 // Every line an edit does not change keeps its bytes; docs/CLI.md,
 // Configuration, states the exceptions pinned at the end of this file.

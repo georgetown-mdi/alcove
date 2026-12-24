@@ -10,11 +10,11 @@ import {
 import {
   disclosedColumnNames,
   inferMetadata,
-} from "@alcove/core/config/metadata";
-import { PLACEHOLDER_IDENTITY } from "@alcove/core/config/partyIdentityLabel";
+} from "@alcove/linkage-terms/metadata";
+import { PLACEHOLDER_IDENTITY } from "@alcove/linkage-terms/partyIdentityLabel";
 import { UsageError } from "@alcove/errors/errors";
 import { deriveAcceptedLinkageTerms } from "@alcove/core/config/acceptedLinkageTerms";
-import { generateSharedSecret } from "@alcove/core/config/connection";
+import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { validateCompatibility } from "@alcove/core/linkageTermsNegotiation";
 
 import { managedExchangeLockName } from "@psi/managed/managedExchangeLock";
@@ -69,14 +69,14 @@ import {
 
 import type * as ManagedExchangeStore from "@psi/managed/managedExchangeStore";
 import type * as ManagedRecordTermsModule from "@psi/managed/managedRecordTerms";
-import type { ColumnMetadata, Metadata } from "@alcove/core/config/metadata";
+import type { ColumnMetadata, Metadata } from "@alcove/linkage-terms/metadata";
 import type {
   ManagedExchangeRecord,
   RunnableManagedExchangeRecord,
 } from "@psi/managed/managedExchangeRecord";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
-import type { FormatVersionPolicy } from "@alcove/core/config/formatVersion";
-import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
+import type { FormatVersionPolicy } from "@alcove/document-schema/formatVersion";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { ManagedTermsChangeWrite } from "@psi/managed/managedRecordTerms";
 import type { ManagedTermsUpdateReading } from "@psi/managed/managedTermsUpdate";
 

@@ -12,15 +12,15 @@ import {
   CONNECTION_BLOCK_NOTICE,
 } from "@alcove/core/config/connectionGuidance";
 import { decodeInvitation } from "@alcove/core/config/invitation";
-import { MAX_NAME_LENGTH } from "@alcove/core/config/linkageTermsSchema";
+import { MAX_NAME_LENGTH } from "@alcove/linkage-terms/linkageTermsSchema";
 import {
   disclosedColumnNames,
   inferMetadata,
-} from "@alcove/core/config/metadata";
+} from "@alcove/linkage-terms/metadata";
 import {
   DEFAULT_PEER_TIMEOUT_MS,
   DEFAULT_SFTP_POLLING_FREQUENCY_MS,
-} from "@alcove/core/config/waitDefaults";
+} from "@alcove/connection-settings/waitDefaults";
 import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
 import {
   ConnectionError,
@@ -33,19 +33,19 @@ import { failureCauseOf } from "@alcove/core/failureCause";
 import { deriveHistoryVerifier } from "@alcove/core/rotationHistory";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
-import type { Algorithm } from "@alcove/core/config/algorithm";
-import type { ConnectionConfig } from "@alcove/core/config/connection";
-import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
-import type { Metadata } from "@alcove/core/config/metadata";
-import type { Standardization } from "@alcove/core/config/standardizationSchema";
+import type { Algorithm } from "@alcove/linkage-terms/algorithm";
+import type { ConnectionConfig } from "@alcove/connection-settings/connection";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
+import type { Metadata } from "@alcove/linkage-terms/metadata";
+import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 
 // Wrap inferMetadata as a passthrough spy: header inference discloses only
 // short alias names, so the over-long-name refusal at the mint is reached by
 // substituting the inferred metadata for one call.
-vi.mock("@alcove/core/config/metadata", async () => {
+vi.mock("@alcove/linkage-terms/metadata", async () => {
   const actual = await vi.importActual<
-    typeof import("@alcove/core/config/metadata")
-  >("@alcove/core/config/metadata");
+    typeof import("@alcove/linkage-terms/metadata")
+  >("@alcove/linkage-terms/metadata");
   return {
     ...actual,
     inferMetadata: vi.fn(actual.inferMetadata),

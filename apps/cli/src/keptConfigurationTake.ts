@@ -32,13 +32,13 @@ import {
 import type {
   ConnectionConfig,
   RelayLocator,
-} from "@alcove/core/config/connection";
+} from "@alcove/connection-settings/connection";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type {
   ConnectionEndpoint,
   InvitationToken,
 } from "@alcove/core/config/invitation";
-import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 
 import { writeFileInPlace } from "./fileUtils";
 import { fileKeyStore, type KeyStore } from "./keyStore";

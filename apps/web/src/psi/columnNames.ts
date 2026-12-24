@@ -1,7 +1,7 @@
 import {
   MAX_NAME_LENGTH,
   NAME_SHAPE_PATTERN,
-} from "@alcove/core/config/linkageTermsSchema";
+} from "@alcove/linkage-terms/linkageTermsSchema";
 
 import {
   MAX_STANDARDIZATION_STEPS,
@@ -10,13 +10,13 @@ import {
 } from "@alcove/console-job-api/intentSchemas";
 import { isolatedColumnName } from "@components/ColumnName";
 
-import type { Standardization } from "@alcove/core/config/standardizationSchema";
+import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 
 /**
  * The 1-based positions of columns with an empty (zero-length) name, in column
  * order. Under PapaParse `header: true` a trailing comma, a blank cell, or a
  * leading delimiter in a CSV header row yields an unnamed (`""`) column, which
- * core's {@link inferMetadata} rejects at intake (`UsageError`) since every name
+ * @alcove/linkage-terms's {@link inferMetadata} rejects at intake (`UsageError`) since every name
  * field floors at `.min(1)`. Each web intake surface calls this to refuse the
  * file EARLY, with the clear, actionable {@link unnameableColumnsAlert}, before
  * that throw reaches a render crash or a raw ZodError at invitation encode. An
@@ -92,10 +92,10 @@ export function unnameableColumnsAlert(
 
 /**
  * The operator-facing notice for a file whose header held control characters,
- * shared by every intake seat so the wording cannot drift. Core's
+ * shared by every intake seat so the wording cannot drift. The
  * CSV parse removes them from the name before anything matches on it or sends
  * it, and reports the 1-based positions it changed (`meta.sanitizedColumnPositions`,
- * `packages/core/src/file.ts`); this is how the operator is told.
+ * `packages/csv/src/file.ts`); this is how the operator is told.
  *
  * A notice, not a refusal: the header is the operator's own, an operator who
  * cannot edit a vendor export would lose the exchange over it, and the removal
@@ -166,7 +166,7 @@ export function sanitizedColumnsAlert(
  * acceptor's confirm-columns notice, the inviter's create/save surfaces (rendered
  * from an {@link InvitationFileError} `overlong` failure raised at the mint
  * boundary), and the direct-exchange confirm screen -- so the wording cannot drift.
- * `positions` are the 1-based column positions from core's
+ * `positions` are the 1-based column positions from @alcove/linkage-terms's
  * `overlongDisclosedColumnPositions`; like {@link unnameableColumnsAlert}'s, they
  * are not operator-controlled content and are shown directly, while the
  * offending NAME never is (it is longer than the message that would hold it).
@@ -207,7 +207,7 @@ export function overlongColumnsAlert(
 
 /**
  * What a whole-document schema refused about one declared column name. The four
- * rules `ColumnMetadata.name` is held to (packages/core/src/config/metadata.ts):
+ * rules `ColumnMetadata.name` is held to (packages/linkage-terms/src/metadata.ts):
  * the length ceiling, the name-class character rule, the non-empty floor, and the
  * block's uniqueness refine.
  */
@@ -261,10 +261,10 @@ function repeatedNamePositions(
  * can act on.
  *
  * Read from the block rather than from the failure: the four rules
- * `ColumnMetadata.name` is held to are pure functions of the names, core's
+ * `ColumnMetadata.name` is held to are pure functions of the names, @alcove/linkage-terms's
  * `MetadataSchema` fails exactly when one of them is broken, and every call site
  * holds the array that was parsed. An issue path would only relocate the same
- * answer, and its tail cannot tell core's uniqueness refine from the console's
+ * answer, and its tail cannot tell the schema's uniqueness refine from the console's
  * own column-count and description-length refines, which report at that path too.
  * A block whose names break none of the rules yields nothing, so the caller falls
  * back to its own whole-document copy rather than naming a column it can say

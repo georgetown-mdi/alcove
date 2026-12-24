@@ -3,7 +3,7 @@ import { prepareForExchange, runExchange } from "@alcove/core/exchange";
 import PSI from "@openmined/psi.js/psi_wasm_web";
 import Peer from "peerjs";
 import { handshakeRoleForRendezvousRole } from "@alcove/core/rendezvous";
-import { loadCSVFile } from "@alcove/core/file";
+import { loadCSVFile } from "@alcove/csv/file";
 
 import {
   acceptorColumnsEditorState,
@@ -24,7 +24,7 @@ import { waitForIncomingConnection } from "@psi/transport/waitForConnection";
 
 import { LEG_ENVIRONMENT_FAILURE } from "./legTypes";
 
-import type { CSVRow } from "@alcove/core/file";
+import type { CSVRow } from "@alcove/csv/file";
 import type { DataConnection } from "peerjs";
 import type { GeneratedInvitation } from "@psi/invitation";
 import type { MatchedPair } from "./legTypes";

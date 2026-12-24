@@ -124,7 +124,7 @@ interface ConfigErrorSite {
 // change to either has to be answered here before it can pass.
 const RECORDED_SITES: readonly ConfigErrorSite[] = [
   {
-    file: "packages/core/src/config/metadata.ts",
+    file: "packages/linkage-terms/src/metadata.ts",
     anchor: "assertDeclaredPayloadColumnsPresent",
     raises: "OperatorConfigError",
     interpolates: ['missing.join(", ")'],
@@ -177,7 +177,7 @@ const RECORDED_SITES: readonly ConfigErrorSite[] = [
       "the refusal for a certificate bound to a label a terms document cannot " +
       "state names `agreedIdentity`, whose provenance the entry below " +
       "reaches, and `unstatable`, one of the fixed clauses " +
-      "reasonTermsCannotStateIdentity returns (config/linkageTermsSchema.ts), " +
+      "reasonTermsCannotStateIdentity returns (@alcove/linkage-terms's linkageTermsSchema.ts), " +
       "each naming a class and no value; the bound label is not quoted here " +
       "at all.",
   },
@@ -350,7 +350,7 @@ const RECORDED_SITES: readonly ConfigErrorSite[] = [
       "`configFile` is the operator's own path, as above. `at` is empty or " +
       "the parser's line and column numbers of the operator's own " +
       "configuration and a fixed phrase chosen by its error code " +
-      "(describeYamlSyntaxPosition in core's sensitiveFile.ts); the " +
+      "(describeYamlSyntaxPosition in @alcove/document-schema's sensitiveFile.ts); the " +
       "chokepoint's refusal message is never quoted, so no byte of the " +
       "document reaches the message.",
   },

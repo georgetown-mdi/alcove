@@ -8,12 +8,12 @@ import { deriveAcceptedLinkageTerms } from "../src/config/acceptedLinkageTerms.t
 import {
   disclosedColumnNames,
   termsStatingDeclaredPayloadSend,
-} from "../src/config/metadata.ts";
+} from "@alcove/linkage-terms/metadata";
 import { createMessagePipe } from "../src/connection/messageConnection.ts";
 import { ProtocolRefusalError } from "@alcove/errors/errors";
 
-import type { LinkageTerms } from "../src/config/linkageTermsSchema.ts";
-import type { Metadata } from "../src/config/metadata.ts";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
+import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { MessageConnection } from "../src/connection/messageConnection.ts";
 
 // An inviter that declares `payload.receive: []` mirrors to a present, empty

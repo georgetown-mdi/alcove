@@ -26,8 +26,8 @@ import type { ZodError } from "zod";
 import {
   UNALLOCATED_SERVER_HOST_MESSAGE,
   isRelayUrlRefusalIssue,
-} from "./connection.ts";
-import { snakeizeKey } from "../utils/camelizeKeys.ts";
+} from "@alcove/connection-settings/connection";
+import { snakeizeKey } from "@alcove/document-schema/camelizeKeys";
 
 /**
  * How many offending fields a refusal names before it counts the rest. A

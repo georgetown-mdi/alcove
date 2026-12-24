@@ -6,12 +6,12 @@ import {
   parseExchangeSpec,
   safeParseExchangeSpec,
 } from "../../src/config/exchangeSpec.ts";
-import { UNALLOCATED_SERVER_HOST_MESSAGE } from "../../src/config/connection.ts";
+import { UNALLOCATED_SERVER_HOST_MESSAGE } from "@alcove/connection-settings/connection";
 import {
   METADATA_NAME_SHAPE_MESSAGE,
   safeParseMetadataTheReaderWrote,
-} from "../../src/config/metadata.ts";
-import { safeParseStandardizationTheReaderWrote } from "../../src/config/standardizationSchema.ts";
+} from "@alcove/linkage-terms/metadata";
+import { safeParseStandardizationTheReaderWrote } from "@alcove/linkage-terms/standardizationSchema";
 import {
   MAX_PAYLOAD_ENTRIES,
   MAX_TEXT_LENGTH,
@@ -19,13 +19,13 @@ import {
   NAME_SHAPE_MESSAGE,
   payloadColumnWrittenIndexes,
   safeParseLinkageTermsTheReaderWrote,
-} from "../../src/config/linkageTermsSchema.ts";
-import { unreadKeyIssues } from "../../src/internal/config/unreadKeys.ts";
+} from "@alcove/linkage-terms/linkageTermsSchema";
+import { unreadKeyIssues } from "@alcove/document-schema/unreadKeys";
 import {
   camelizeKeys,
   MAX_NESTING_DEPTH,
   MAX_NODE_COUNT,
-} from "../../src/utils/camelizeKeys.ts";
+} from "@alcove/document-schema/camelizeKeys";
 import { minimalSsnTerms } from "../utils/support.ts";
 
 // Minimal valid components used as a base.

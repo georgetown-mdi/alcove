@@ -10,7 +10,7 @@ import {
   DEFAULT_FILEDROP_POLLING_FREQUENCY_MS,
   DEFAULT_SFTP_POLLING_FREQUENCY_MS,
   defaultPollingFrequencyMs,
-} from "../../src/config/waitDefaults.ts";
+} from "@alcove/connection-settings/waitDefaults";
 import {
   serializeFileSyncMessage,
   MESSAGE_TYPE_OBJECT,
@@ -32,7 +32,7 @@ import {
 import type {
   SFTPConnectionConfig,
   FileDropConnectionConfig,
-} from "../../src/config/connection.ts";
+} from "@alcove/connection-settings/connection";
 import {
   AuthenticationError,
   UsageError,

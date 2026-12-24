@@ -6,9 +6,9 @@ import {
   computeCertificateFingerprint,
   generateSigningIdentity,
 } from "@alcove/core/records/signingIdentity";
-import { CSV_LINE_BYTE_CEILING } from "@alcove/core/file";
+import { CSV_LINE_BYTE_CEILING } from "@alcove/csv/file";
 import { MAX_ENCODED_INVITATION_LENGTH } from "@alcove/core/config/invitation";
-import { MAX_TEXT_LENGTH } from "@alcove/core/config/linkageTermsSchema";
+import { MAX_TEXT_LENGTH } from "@alcove/linkage-terms/linkageTermsSchema";
 
 import {
   clearPendingInvitation,

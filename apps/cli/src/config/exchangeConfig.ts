@@ -7,8 +7,8 @@ import {
   UsageError,
 } from "@alcove/errors/errors";
 import { classifyFailure } from "@alcove/core/failureClass";
-import { describeYamlSyntaxPosition } from "@alcove/core/sensitiveFile";
-import { snakeizeKey } from "@alcove/core/utils/camelizeKeys";
+import { describeYamlSyntaxPosition } from "@alcove/document-schema/sensitiveFile";
+import { snakeizeKey } from "@alcove/document-schema/camelizeKeys";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import {
   keepOperatorSuppliedText,
@@ -19,7 +19,7 @@ import { redactAndRenderOperatorSuppliedText } from "@alcove/untrusted-text/sani
 import type {
   ConnectionConfig,
   FileSyncOptions,
-} from "@alcove/core/config/connection";
+} from "@alcove/connection-settings/connection";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { ExchangeDataSpec } from "@alcove/core/exchange";
 

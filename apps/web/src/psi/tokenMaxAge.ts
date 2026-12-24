@@ -1,4 +1,4 @@
-import { MAX_TOKEN_MAX_AGE_DAYS } from "@alcove/core/config/connection";
+import { MAX_TOKEN_MAX_AGE_DAYS } from "@alcove/connection-settings/connection";
 
 /**
  * The maximum-age policy for a stored shared secret, as every surface that
@@ -17,7 +17,7 @@ export const OPT_IN_TOKEN_MAX_AGE_DAYS = 90;
  * invalid count must never resolve to "no bound": a cleared field silently
  * converting opt-in to no-bound would store an unbounded secret the operator
  * believes is bounded, so an invalid value blocks the save or the run instead.
- * The bounds are core's `tokenMaxAgeDaysSchema`, checked here so an
+ * The bounds are @alcove/connection-settings's `tokenMaxAgeDaysSchema`, checked here so an
  * out-of-range value fails at the field rather than as a generic write failure.
  */
 export function maxAgeDaysError(value: number | string): string | undefined {

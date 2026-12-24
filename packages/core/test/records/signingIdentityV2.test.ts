@@ -19,10 +19,10 @@ import {
   signingKeyHandleFromIdentity,
   verifyCertificateSelfSignature,
 } from "../../src/records/signingIdentity.ts";
-import { FormatMigrationError } from "../../src/config/formatMigration.ts";
-import { MAX_TEXT_LENGTH } from "../../src/config/linkageTermsSchema.ts";
+import { FormatMigrationError } from "@alcove/document-schema/formatMigration";
+import { MAX_TEXT_LENGTH } from "@alcove/linkage-terms/linkageTermsSchema";
 import { UsageError } from "@alcove/errors/errors";
-import { canonicalBytes } from "../../src/utils/canonical.ts";
+import { canonicalBytes } from "@alcove/document-schema/canonical";
 import {
   fromBase64Url,
   sha256,

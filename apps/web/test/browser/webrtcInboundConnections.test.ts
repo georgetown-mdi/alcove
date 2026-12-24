@@ -6,9 +6,9 @@ import Peer from "peerjs";
 
 import { PEERJS_SERIALIZATION } from "@alcove/core/connection/peerjsWire";
 import { binaryBytes } from "@alcove/core/connection/binaryValue";
-import { generateSharedSecret } from "@alcove/core/config/connection";
+import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
-import { inferMetadata } from "@alcove/core/config/metadata";
+import { inferMetadata } from "@alcove/linkage-terms/metadata";
 
 import {
   clearManagedExchanges,

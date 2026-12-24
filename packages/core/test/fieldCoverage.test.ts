@@ -5,8 +5,8 @@ import {
   createFieldCoverageAccumulator,
   isSilentEmpty,
 } from "../src/fieldCoverage.ts";
-import type { CSVRow } from "../src/file.ts";
-import type { Standardization } from "../src/config/standardizationSchema.ts";
+import type { CSVRow } from "@alcove/csv/file";
+import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 import { StandardizedField } from "../src/standardization.ts";
 import { isStepValid } from "../src/standardizationStepParams.ts";
 

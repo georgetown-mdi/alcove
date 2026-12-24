@@ -7,7 +7,7 @@ import {
 } from "@alcove/core/exchange";
 import { deriveAcceptedLinkageTerms } from "@alcove/core/config/acceptedLinkageTerms";
 import { encodeInvitation } from "@alcove/core/config/invitation";
-import { generateSharedSecret } from "@alcove/core/config/connection";
+import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
 import { validateCompatibility } from "@alcove/core/linkageTermsNegotiation";
 
@@ -26,7 +26,7 @@ import type {
   InvitationToken,
 } from "@alcove/core/config/invitation";
 import type { DeploymentProfile } from "@utils/clientConfig";
-import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 
 const webrtcEndpoint: ConnectionEndpoint = {
   channel: "webrtc",

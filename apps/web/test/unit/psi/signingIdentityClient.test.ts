@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { MAX_TEXT_LENGTH } from "@alcove/core/config/linkageTermsSchema";
+import { MAX_TEXT_LENGTH } from "@alcove/linkage-terms/linkageTermsSchema";
 
 import {
   resolveSigningFingerprint,

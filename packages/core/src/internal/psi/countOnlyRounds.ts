@@ -12,13 +12,13 @@ import {
   declaredKeyWidth,
   fanOutReachedMatchingRefusal,
   type KeyCandidates,
-} from "../../fanOutFunctions.ts";
+} from "@alcove/linkage-terms/fanOutFunctions";
 import {
   expandsOnReceiverOnly,
   fuzzyCandidateCeiling,
-} from "../fuzzyComparisons.ts";
-import { elementValueWidthBound } from "../keyElementWidth.ts";
-import { linkageRounds } from "../../linkageKeyCondition.ts";
+} from "@alcove/linkage-terms/fuzzyComparisons";
+import { elementValueWidthBound } from "@alcove/linkage-terms/keyElementWidth";
+import { linkageRounds } from "@alcove/linkage-terms/linkageKeyCondition";
 import { DistinctValues } from "@alcove/large-collections/distinctValues";
 import {
   EventLoopPacer,
@@ -30,7 +30,7 @@ import { MAX_MAP_SHARD_ENTRIES } from "@alcove/large-collections/shardedMap";
 import type {
   LinkageKey,
   LinkageTerms,
-} from "../../config/linkageTermsSchema.ts";
+} from "@alcove/linkage-terms/linkageTermsSchema";
 import type { PSIParticipant } from "../../psi/participant.ts";
 
 const DUMMY_BYTES = 32;

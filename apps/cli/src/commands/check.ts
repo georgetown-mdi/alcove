@@ -14,12 +14,12 @@ import {
   type CheckRelayCauseKind,
   type CheckRemedy,
 } from "@alcove/cli-contract";
-import { DEFAULT_SERVER_CONNECT_TIMEOUT_MS } from "@alcove/core/config/connection";
+import { DEFAULT_SERVER_CONNECT_TIMEOUT_MS } from "@alcove/connection-settings/connection";
 import { keyFileRefusedAsNewer } from "@alcove/core/config/keyFile";
-import { reasonTermsCannotStateIdentity } from "@alcove/core/config/linkageTermsSchema";
+import { reasonTermsCannotStateIdentity } from "@alcove/linkage-terms/linkageTermsSchema";
 import { normalizeFiledropPath } from "@alcove/core/connection/fileSyncConnection";
 import { failureCauseOf } from "@alcove/core/failureCause";
-import { withTimeout } from "@alcove/core/utils/promise";
+import { withTimeout } from "@alcove/connection-settings/promise";
 import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";

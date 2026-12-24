@@ -19,7 +19,7 @@ import {
 import {
   safeParseFileSyncOptions,
   type FileSyncOptions,
-} from "../../src/config/connection.ts";
+} from "@alcove/connection-settings/connection";
 import { serializeEnvelope } from "../../src/internal/connection/controlEnvelope.ts";
 import { helloEnvelope } from "../../src/connection/fileSyncRendezvous.ts";
 import { UsageError, isPeerWaitTimeout } from "@alcove/errors/errors";

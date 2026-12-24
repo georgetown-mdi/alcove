@@ -5,7 +5,7 @@ import {
   relayHostStatementLines,
 } from "@alcove/core/relayCheck";
 import { providerTurnEntryToMint } from "@alcove/core/turnProvider";
-import type { WebRTCConnectionConfig } from "@alcove/core/config/connection";
+import type { WebRTCConnectionConfig } from "@alcove/connection-settings/connection";
 
 import {
   mintProviderTurn,

@@ -10,7 +10,7 @@ import {
   ShardedMap,
 } from "@alcove/large-collections/shardedMap";
 
-import type { KeyCandidates } from "../../src/fanOutFunctions.ts";
+import type { KeyCandidates } from "@alcove/linkage-terms/fanOutFunctions";
 
 // The round's deduplication stores its values in shards of at most
 // MAX_MAP_SHARD_ENTRIES, the entries one V8 Map holds. The shard bound is

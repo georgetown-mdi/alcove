@@ -1,14 +1,14 @@
 import {
   linkageKeyFieldNames,
   MAX_NAME_LENGTH,
-} from "@alcove/core/config/linkageTermsSchema";
+} from "@alcove/linkage-terms/linkageTermsSchema";
 import {
   disclosedColumnNames,
   inferMetadata,
   inferMetadataForEveryColumn,
   SEMANTIC_TYPES_DECLARED_IN_METADATA,
-} from "@alcove/core/config/metadata";
-import { singleColumnDelimiterClause } from "@alcove/core/csvDelimiter";
+} from "@alcove/linkage-terms/metadata";
+import { singleColumnDelimiterClause } from "@alcove/csv/csvDelimiter";
 import {
   chainDetailCauses,
   LinkageTermsUnsatisfiableError,
@@ -24,10 +24,10 @@ import {
   redactAndSanitizeForDisplay,
   redactPrivateKeyMaterial,
 } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
-import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
-import type { Metadata } from "@alcove/core/config/metadata";
-import type { SemanticType } from "@alcove/core/config/semanticType";
-import type { Standardization } from "@alcove/core/config/standardizationSchema";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
+import type { Metadata } from "@alcove/linkage-terms/metadata";
+import type { SemanticType } from "@alcove/linkage-terms/semanticType";
+import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 import type {
   LinkageTermsStanding,
   LinkageTermsVerdict,
@@ -234,7 +234,7 @@ export function columnTypesLeftToDeclare(
  * refusal lands for them. `messaging` supplies the accept, exchange, and invite
  * paths' source-specific wording so they cannot drift apart; the shortfall
  * itself is phrased by {@link summarizeLinkageShortfall}, and a CSV whose whole
- * header read as one column takes core's delimiter clause as well -- the shape
+ * header read as one column takes @alcove/csv's delimiter clause as well -- the shape
  * a file separated by something other than the delimiter the read took reaches
  * this check as.
  *

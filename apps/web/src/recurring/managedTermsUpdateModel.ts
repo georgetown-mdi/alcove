@@ -17,7 +17,7 @@ import type {
   ManagedTermsUpdateReading,
   ManagedTermsUpdateRefusal,
 } from "@psi/managed/managedTermsUpdate";
-import type { ColumnMetadata } from "@alcove/core/config/metadata";
+import type { ColumnMetadata } from "@alcove/linkage-terms/metadata";
 
 export const CHANGE_TERMS_TITLE = "Change terms";
 

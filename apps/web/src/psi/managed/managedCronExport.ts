@@ -113,7 +113,7 @@ import type {
   RelayRegistrar,
   SFTPConnectionConfig,
   WebRTCConnectionConfig,
-} from "@alcove/core/config/connection";
+} from "@alcove/connection-settings/connection";
 import type {
   ManagedExchangeRecord,
   ManagedExchangeSchedule,

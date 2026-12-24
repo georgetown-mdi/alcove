@@ -14,8 +14,8 @@
 // to core; a derivation cannot judge whether a field bears on consent.
 // Each half covers what the other cannot.
 
-import { parseLinkageTerms } from "../../config/linkageTermsSchema.ts";
-import { MISSING_FIELD_CONDITION_TYPE_WORDS } from "../../linkageKeyCondition.ts";
+import { parseLinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
+import { MISSING_FIELD_CONDITION_TYPE_WORDS } from "@alcove/linkage-terms/linkageKeyCondition";
 import {
   CONSENT_FACTS,
   COUNT_ONLY_DECLARED_STRATEGY_STATEMENT,
@@ -31,7 +31,7 @@ import type {
   LinkageField,
   LinkageTerms,
   TransformStep,
-} from "../../config/linkageTermsSchema.ts";
+} from "@alcove/linkage-terms/linkageTermsSchema";
 import { InternalConsistencyError } from "@alcove/errors/errors";
 
 /**

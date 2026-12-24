@@ -17,6 +17,7 @@ import {
   isImportOf,
   refuseUninstalledImports,
 } from "./cliBundle.mjs";
+import { packageClosure } from "./checkInputs.mjs";
 
 const repoRoot = fileURLToPath(new URL("../..", import.meta.url));
 
@@ -85,15 +86,12 @@ describe("cliBundlePackages", () => {
 
   it("inlines this repository's packages and keeps the PSI engine external", () => {
     const { workspaces, external } = cliBundlePackages(repoRoot);
-    expect(workspaces.map(({ dir }) => dir).sort()).toEqual([
-      "packages/cli-contract",
-      "packages/core",
-      "packages/crypto-primitives",
-      "packages/errors",
-      "packages/large-collections",
-      "packages/relay-protocol",
-      "packages/untrusted-text",
-    ]);
+    expect(workspaces.map(({ dir }) => dir).sort()).toEqual(
+      packageClosure("apps/cli")
+        .filter((dir) => dir !== "apps/cli")
+        .sort(),
+    );
+    expect(workspaces.map(({ dir }) => dir)).toContain("packages/core");
     expect(external).toContain("@openmined/psi.js");
     expect(external.filter((name) => name.startsWith("@alcove/"))).toEqual([]);
   });

@@ -7,7 +7,7 @@ import {
   MAX_RELAY_LOCATOR_URLS,
   readRelayUrlValue,
   safeParseConnectionConfigAwaitingAddress,
-} from "@alcove/core/config/connection";
+} from "@alcove/connection-settings/connection";
 import { CONNECTION_BLOCK_NOTICE } from "@alcove/core/config/connectionGuidance";
 import {
   MAX_FOLDER_NAME_LENGTH,
@@ -21,15 +21,15 @@ import {
   MAX_INVITATION_LIFETIME_SECONDS,
   invitationExpires,
 } from "@alcove/core/config/invitation";
-import { termsStatingDeclaredPayloadSend } from "@alcove/core/config/metadata";
+import { termsStatingDeclaredPayloadSend } from "@alcove/linkage-terms/metadata";
 import {
   hostForAuthority,
   provisionEndpointLabel,
   serverProvisionOf,
   withProvisionedServerAddress,
 } from "@alcove/core/config/serverProvision";
-import { sftpRelayUrlRefusal } from "@alcove/core/config/sftpRelayUrl";
-import { DEFAULT_PEER_TIMEOUT_MS } from "@alcove/core/config/waitDefaults";
+import { sftpRelayUrlRefusal } from "@alcove/connection-settings/sftpRelayUrl";
+import { DEFAULT_PEER_TIMEOUT_MS } from "@alcove/connection-settings/waitDefaults";
 import { InternalConsistencyError, UsageError } from "@alcove/errors/errors";
 import { assertTermsRunnable } from "@alcove/core/exchange";
 import { assertDisclosedNamesCarriable } from "@alcove/core/payloadExchange";
@@ -47,7 +47,7 @@ import type {
   FileDropConnectionConfig,
   SFTPConnectionConfig,
   WebRTCConnectionConfig,
-} from "@alcove/core/config/connection";
+} from "@alcove/connection-settings/connection";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type {
   ConnectionEndpoint,
@@ -58,7 +58,7 @@ import type {
   LinkageStrategy,
   LinkageTerms,
   Payload,
-} from "@alcove/core/config/linkageTermsSchema";
+} from "@alcove/linkage-terms/linkageTermsSchema";
 import type { ProvisionedServerAddress } from "@alcove/core/config/serverProvision";
 import type { PreparedExchange } from "@alcove/core/exchange";
 
@@ -126,7 +126,7 @@ import {
 } from "../util/positionals";
 import { configureLogging } from "../util/logging";
 import { stdinAnswersPrompts } from "../util/prompt";
-import { redactUrlCredentials } from "@alcove/core/utils/urlComponents";
+import { redactUrlCredentials } from "@alcove/connection-settings/urlComponents";
 import {
   checkLinkageSatisfiability,
   COVER_REQUIRED_FIELD_TYPES,

@@ -79,14 +79,14 @@ import type {
 import type {
   Metadata,
   OwnColumnSelection,
-} from "@alcove/core/config/metadata";
+} from "@alcove/linkage-terms/metadata";
 import type {
   PayloadColumnsChange,
   TermsDelta,
 } from "@alcove/core/linkageTermsNegotiation";
 import type { DivergentPartnerCertificate } from "@alcove/core/exchange/signingChecks";
 import type { FailureCause } from "@alcove/core/failureCause";
-import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { OlderVersionSide } from "@alcove/errors/errors";
 import type { ReceiptsIntentFields } from "../receiptsModel";
 import type { RefusedColumnName } from "@psi/columnNames";
@@ -94,7 +94,7 @@ import type { RelayEvent } from "@alcove/console-job-api/relayEvent";
 import type { RunDiagnosticsIntentFields } from "../runDiagnosticsModel";
 import type { RunOutputs } from "@psi/runOutputs";
 import type { SftpConnectionProjection } from "@alcove/console-job-api/sftpConnection";
-import type { Standardization } from "@alcove/core/config/standardizationSchema";
+import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 import type { WorkingFolderExchangeFileName } from "@alcove/console-job-api/consoleInvitation";
 
 const log = getLogger("serverJobExchangeDriver");

@@ -2,14 +2,14 @@ import {
   ConnectionConfigSchema,
   HOST_KEY_FINGERPRINT_REGEX,
   withRetainModeImplications,
-} from "@alcove/core/config/connection";
+} from "@alcove/connection-settings/connection";
 import {
   isBareSftpHost,
   isSftpPort,
   parseSftpUrl,
   sftpUrlDirectoryFault,
-} from "@alcove/core/config/sftpUrl";
-import type { SftpUrlFields } from "@alcove/core/config/sftpUrl";
+} from "@alcove/connection-settings/sftpUrl";
+import type { SftpUrlFields } from "@alcove/connection-settings/sftpUrl";
 
 import type {
   AuthoredSftpConnectionRequest,
@@ -306,7 +306,7 @@ interface SftpFormError {
 // The shape of a signing partner_fingerprint (43 base64url characters, no
 // prefix): a UX heuristic used only to name the "you pasted a signing
 // fingerprint" confusion. It is NOT the security control -- the authoritative
-// host-key format check is HOST_KEY_FINGERPRINT_REGEX (imported from core, so it
+// host-key format check is HOST_KEY_FINGERPRINT_REGEX (imported from @alcove/connection-settings, so it
 // cannot drift), re-run server-side on every PUT.
 const SIGNING_FINGERPRINT_SHAPE = /^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/;
 
@@ -330,7 +330,7 @@ export function hostKeyFingerprintField(
 const SFTP_URL_SCHEME = /^(sftp|ssh):\/\//i;
 
 /** The connection fields a pasted `sftp://` or `ssh://` URL states, or null when
- * the input is not such a URL or core refuses it. */
+ * the input is not such a URL or its parser refuses it. */
 function sftpUrlFieldsOf(input: string): SftpUrlFields | null {
   if (!SFTP_URL_SCHEME.test(input.trim())) return null;
   try {
@@ -437,7 +437,7 @@ function directDirectoryError(
  * split directory requires retain mode -- in the console's own terms, naming the
  * control the operator flips rather than the flag they do not have. Stating it
  * here, while they are still at the controls, is what keeps the requirement from
- * arriving as a refused job: core refuses the same combination when the config is
+ * arriving as a refused job: the schema refuses the same combination when the config is
  * composed, and the CLI refuses it on a Direct run.
  */
 export const SPLIT_DIRECTORY_RETAIN_REQUIREMENT =
@@ -540,10 +540,10 @@ const SPLIT_DIRECTORY_CONSOLE_ERRORS = new Map<string, SftpFormError>([
  * core would parse and asks core rather than restating any rule of its own.
  *
  * `retain_files` is set on the composed options because the caller has already
- * decided the retain precondition; leaving it off would fire core's retain
+ * decided the retain precondition; leaving it off would fire the schema's retain
  * refine as a second, differently-worded copy of that same message. A blank
  * inbound half is OMITTED rather than sent as an empty string, so an outbound
- * directory named without an inbound one meets core's both-halves-together rule
+ * directory named without an inbound one meets the both-halves-together rule
  * instead of a min-length complaint.
  */
 function splitDirectoryError(
@@ -666,7 +666,7 @@ function credentialCoherenceError(
  * The first blocking error on the form, or undefined when the fields are savable.
  * Host, username, a literal fingerprint, and a credential source are required; the
  * port is optional but bounded; a typed credential/passphrase must be an `@path`.
- * Each fingerprint is validated against core's `HOST_KEY_FINGERPRINT_REGEX`, and a
+ * Each fingerprint is validated against @alcove/connection-settings's `HOST_KEY_FINGERPRINT_REGEX`, and a
  * value shaped like a signing fingerprint gets the confusion message. The two
  * companions of a sign-in method -- the key passphrase and keyboard-interactive
  * -- are held to core's rules over the combination by

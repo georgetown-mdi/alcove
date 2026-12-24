@@ -6,7 +6,7 @@ import { page, userEvent } from "vitest/browser";
 
 import { createElement } from "react";
 
-import { snakeizeKeys } from "@alcove/core/utils/camelizeKeys";
+import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
 
 import {
   buildAdvancedTerms,

@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import YAML from "yaml";
 import PSI from "@openmined/psi.js";
 import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
-import { inferMetadata } from "@alcove/core/config/metadata";
+import { inferMetadata } from "@alcove/linkage-terms/metadata";
 import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
 import { OperatorConfigError } from "@alcove/errors/errors";
 import { prepareForExchange, runExchange } from "@alcove/core/exchange";
@@ -23,7 +23,7 @@ import {
 } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { createMessagePipe } from "@alcove/core/connection/messageConnection";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
-import type { Metadata } from "@alcove/core/config/metadata";
+import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { MessageConnection } from "@alcove/core/connection/messageConnection";
 
 vi.mock("../../src/util/prompt", async () => {

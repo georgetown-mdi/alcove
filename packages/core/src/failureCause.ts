@@ -9,7 +9,7 @@ import {
   TURN_PROVIDERS,
   TURN_KEY_REFUSED_STATUSES,
   TURN_PROVIDER_NAMES,
-} from "./config/turnProviders.ts";
+} from "@alcove/connection-settings/turnProviders";
 import { ConnectionError, RoundSetLimitError } from "@alcove/errors/errors";
 import {
   annotate,
@@ -22,7 +22,7 @@ import {
   valueSlots,
 } from "./internal/singlePassSize.ts";
 
-import type { TurnProviderEntry } from "./config/connection.ts";
+import type { TurnProviderEntry } from "@alcove/connection-settings/connection";
 import type { RoundSetLimitReason } from "@alcove/errors/errors";
 import type { SinglePassPartySize } from "./internal/singlePassSize.ts";
 

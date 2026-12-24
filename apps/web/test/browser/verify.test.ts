@@ -59,7 +59,7 @@ import type {
   SigningCertificate,
   SigningIdentity,
 } from "@alcove/core/records/signingIdentity";
-import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 
 import type { AssociationTable } from "@alcove/core/psi/associationTable";
 

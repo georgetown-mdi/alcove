@@ -70,7 +70,7 @@ export const MAX_CONCURRENT_REASSEMBLIES = 8;
  * Maximum nesting depth the structural pre-scan walks before rejecting. Legitimate
  * frames are shallow (an array of two-key objects is depth three); this bounds the
  * scan's own working stack against a pathologically nested frame and matches
- * `MAX_NESTING_DEPTH` (utils/camelizeKeys.ts). Fixed, not configurable.
+ * `MAX_NESTING_DEPTH` (@alcove/document-schema/camelizeKeys). Fixed, not configurable.
  */
 export const MAX_WEBRTC_REASSEMBLY_DEPTH = 256;
 
@@ -112,7 +112,7 @@ export const MIN_CHUNK_RESIDENT_BYTES = 768;
  * retention rather than the frame's.
  *
  * Value: the web app's CSV intake cap (`MAX_CSV_FILE_BYTES`,
- * packages/core/src/file.ts), which is what bounds the longest
+ * packages/csv/src/file.ts), which is what bounds the longest
  * cell a partner can hold: a payload cell is not length-bounded upstream
  * (only column names are), so a cap below the intake cap could refuse a
  * legitimate frame. `apps/web/test/unit/psi/boundedReassembly.test.ts` holds

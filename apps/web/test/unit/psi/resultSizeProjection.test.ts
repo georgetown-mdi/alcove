@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { MAX_CSV_FILE_BYTES } from "@alcove/core/file";
+import { MAX_CSV_FILE_BYTES } from "@alcove/csv/file";
 
 import {
   MAX_PARKED_RESULT_BYTES,

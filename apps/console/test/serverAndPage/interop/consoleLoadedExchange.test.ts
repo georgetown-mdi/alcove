@@ -17,10 +17,10 @@ import { waitFor } from "@alcove/testkit/waitFor";
 import {
   parseSensitiveJson,
   parseSensitiveYaml,
-} from "@alcove/core/sensitiveFile";
+} from "@alcove/document-schema/sensitiveFile";
 import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
 import { recordFileStamp } from "@alcove/core/records/recordFileStamp";
-import { snakeizeKeys } from "@alcove/core/utils/camelizeKeys";
+import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
 import { stringify as stringifyYaml } from "yaml";
 
 import { JobManager, TERMS_PROPOSAL_REFUSAL } from "@jobs/jobManager";
