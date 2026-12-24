@@ -30,6 +30,7 @@ import type {
   JobSigningIdentityLocation,
 } from "@alcove/console-job-api/intentSchemas";
 import type { JobRendezvousConfig } from "./jobClient/workInputClient";
+import type { SigningMode } from "@alcove/core/config/signing";
 import type { WorkingFolderCommandLines } from "@alcove/printed-run-commands/dockerRunCommand";
 
 /**
@@ -57,25 +58,9 @@ import type { WorkingFolderCommandLines } from "@alcove/printed-run-commands/doc
  * ({@link signingIdentityDivergence}).
  */
 
-/**
- * The signing mode as the card offers it: core's whole `SigningMode` enum,
- * `session-derived` included. `session-derived` is offered disabled -- core
- * refuses it before a run starts (`assertSigningModeImplemented`), since no
- * code path produces that receipt.
- */
-export type ReceiptsSigningMode = "none" | "session-derived" | "certificate";
-
-/** The modes an exchange honors, and therefore the ones the card lets a draft
- * emit. An allowlist rather than a denylist, matching core's own guard: a mode
- * later added to the format is refused until it is implemented and admitted. */
-const HONORED_MODES: ReadonlySet<ReceiptsSigningMode> = new Set([
-  "none",
-  "certificate",
-]);
-
 /** The operator's authored receipt and record-keeping choices for one exchange. */
 export interface ReceiptsDraft {
-  mode: ReceiptsSigningMode;
+  mode: SigningMode;
   /**
    * This party's own fingerprint, once the console has created-or-loaded the
    * signing identity and reported it. Not an input: it is the value the
@@ -238,8 +223,7 @@ export interface ReceiptsIntentFields {
  * The fields a draft contributes to a job intent.
  *
  * A `signing` block is emitted only for `certificate`: `none` is the absent
- * block the CLI already treats as "sign nothing", and `session-derived`
- * never reaches here -- {@link receiptsProblems} blocks the run on it first.
+ * block the CLI already treats as "sign nothing".
  *
  * No partner fingerprint is emitted: one already in place stays where it is
  * ({@link ReceiptsPartnerFingerprint}). The retention note is trimmed and
@@ -599,15 +583,6 @@ export const IDENTITY_MISSING_PROBLEM =
   "Create or show your own fingerprint above before signing receipts. The " +
   "exchange refuses to start without a signing identity to sign with.";
 
-/** The problem the unimplemented mode reports, in core's own terms: only a
- * certificate signature produces a receipt, so selecting the MAC would leave this
- * exchange with the ordinary unsigned record while the configuration asked for a
- * signature. */
-export const SESSION_DERIVED_PROBLEM =
-  "The session-derived receipt is not built yet, so an exchange asking for one " +
-  "is refused before it runs rather than left to finish unsigned. Choose a " +
-  "certificate signature, or no receipt.";
-
 /** The problem an over-long retention note reports, stated in the ceiling core
  * puts on the record field the note is written into. */
 export const RETENTION_NOTE_PROBLEM =
@@ -653,7 +628,6 @@ export function receiptsProblems(
   identity: string,
 ): Array<string> {
   const problems: Array<string> = [];
-  if (!HONORED_MODES.has(draft.mode)) problems.push(SESSION_DERIVED_PROBLEM);
   if (draft.mode === "certificate" && draft.ownFingerprint === undefined)
     problems.push(IDENTITY_MISSING_PROBLEM);
   if (draft.mode === "certificate" && identity.trim() === "")

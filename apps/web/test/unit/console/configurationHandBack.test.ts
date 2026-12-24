@@ -246,9 +246,9 @@ describe("the hand-back the review step sends", () => {
       configurationHandBack({
         editor,
         csvDelimiter: undefined,
-        receipts: { ...RECEIPTS_DEFAULT, mode: "session-derived" },
+        receipts: { ...RECEIPTS_DEFAULT, mode: "none" },
       }).signing,
-    ).toEqual({ mode: "session-derived" });
+    ).toEqual({ mode: "none" });
   });
 
   test("the hand-back schema refuses a partner pin under any mode", () => {
@@ -258,7 +258,7 @@ describe("the hand-back the review step sends", () => {
       csvDelimiter: undefined,
       receipts: { ...RECEIPTS_DEFAULT, mode: "certificate" },
     });
-    for (const mode of ["certificate", "none", "session-derived"] as const)
+    for (const mode of ["certificate", "none"] as const)
       expect(
         jobConfigurationHandBackSchema.safeParse({
           ...handBack,

@@ -223,7 +223,7 @@ export interface ReviewedKeptConfiguration {
   columnsSent?: string[];
   /** The configuration's own `signing.mode` and `signing.identity_file`. */
   signing: {
-    mode: "none" | "session-derived" | "certificate";
+    mode: "none" | "certificate";
     identityFile?: string;
   };
   /** The signing identity file accepting turns certificate signing on

@@ -87,13 +87,9 @@ test("returns null when signing is absent (the unsigned path)", async () => {
   ).resolves.toBeNull();
 });
 
-test("returns null for the non-certificate modes", async () => {
-  // Neither signs, so neither needs an identity: the identity-file requirement
-  // below is certificate mode's alone.
+test("returns null for a mode of none", async () => {
   const none: SigningConfig = { mode: "none" };
-  const session: SigningConfig = { mode: "session-derived" };
   await expect(resolveAt(none, "Party A", configPath())).resolves.toBeNull();
-  await expect(resolveAt(session, "Party A", configPath())).resolves.toBeNull();
 });
 
 test("certificate mode with no location throws rather than running unsigned", async () => {

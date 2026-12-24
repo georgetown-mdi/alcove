@@ -708,7 +708,7 @@ describe("a configuration that signs, imported with its key file", () => {
     );
   });
 
-  test("session-derived signing is refused, saying what to change", () => {
+  test("a signing mode the format does not have is refused, naming the two it has", () => {
     const sharedSecret = generateSharedSecret();
     const error = thrownBy(() =>
       readManagedCommandLinePair(
@@ -719,9 +719,9 @@ describe("a configuration that signs, imported with its key file", () => {
     );
     expect(error).toBeInstanceOf(ManagedConfigurationRefusedError);
     expect((error as Error).message).toBe(
-      "This configuration asks for session-derived receipts (signing.mode: " +
-        "session-derived), which Alcove does not sign. Set signing.mode to " +
-        "certificate or none in the alcove.yaml, then import both files again.",
+      "This file is not a valid Alcove configuration. Fix this setting in " +
+        "the file and import it again: signing.mode. Set signing.mode to " +
+        "none or certificate.",
     );
     expect(errorText(error)).not.toContain(sharedSecret);
   });

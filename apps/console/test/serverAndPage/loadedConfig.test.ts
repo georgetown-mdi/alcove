@@ -330,16 +330,6 @@ describe("the authoring state a loaded document seeds", () => {
     ).toBe(30);
   });
 
-  test("a session-derived mode opens as stated rather than as unsigned", () => {
-    // The card offers that mode disabled, so stating it shows what the file
-    // names and blocks the run; folding it to "none" would reopen the exchange
-    // as one that signs nothing.
-    const state = authoringStateFromDocument(
-      disclosed({ signing: { mode: "session-derived" } }),
-    );
-    expect(state.receipts.mode).toBe("session-derived");
-  });
-
   test("the enforcement records reach the intent fields verbatim", () => {
     const state = authoringStateFromDocument(
       disclosed({

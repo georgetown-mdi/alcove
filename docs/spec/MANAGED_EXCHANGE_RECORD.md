@@ -181,8 +181,7 @@ key file otherwise.
 **A record whose document states a `signing` block asking for a receipt this
 app cannot sign is one.** This app signs a receipt only with a browser signing
 identity the record names in `signingIdentity`, so a run here would complete
-without the receipt a `session-derived` block, or a `certificate` block beside
-no such identity, asks for. The
+without the receipt a `certificate` block beside no such identity asks for. The
 record schema refuses a `sharedSecret` beside such a block on the same terms as
 beside another channel, so the one narrowing withholds the run, and an artifact
 holding both is refused whole rather than installed, under the generic
@@ -331,9 +330,8 @@ and the rotation history, and no rotation-in-flight marker or previous secret.
   this app runs the exchange, and the operator chose the key file to run it
   here, so the pair is refused, naming the reason and the configuration-only
   import as the way to edit it here, rather than installed without the key.
-- A configuration stating a `signing` block in `session-derived` mode, which
-  this app does not sign, and one in `certificate` mode whose terms name no
-  party (`linkage_terms.identity`) for a certificate to name. The refusal
+- A configuration stating a `signing` block in `certificate` mode whose terms
+  name no party (`linkage_terms.identity`) for a certificate to name. The refusal
   names the setting to change and says to import both files again.
 - A configuration in `certificate` mode imported with no signing identity
   chosen. The import stops after reading both files and asks for the browser

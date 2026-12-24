@@ -1192,7 +1192,7 @@ interface SharedOptions {
    * partner's silence is {@link inactivityTimeoutMs}. The effective limit is the
    * minimum of this and the remaining shared-secret lifetime. A zero would end
    * the rendezvous before the partner could reach it, so it is a positive
-   * integer of at most {@link MAX_TIMEOUT_SECONDS} seconds.
+   * integer of at most {@link MAX_TIMER_MS}.
    */
   peerTimeoutMs?: number;
   /**
@@ -1207,7 +1207,7 @@ interface SharedOptions {
    * afresh for each wait, so it bounds silence rather than the exchange's
    * duration. Must be a positive integer: a zero would fire
    * every wait at once and disable the liveness control. At most
-   * {@link MAX_TIMEOUT_SECONDS} seconds.
+   * {@link MAX_TIMER_MS}.
    */
   inactivityTimeoutMs?: number;
   /**
@@ -1242,67 +1242,38 @@ export const DEFAULT_WEBRTC_PEER_TIMEOUT_MS = 10 * 60 * 1000;
 /**
  * Default number of reconnect attempts after a transient connection failure when
  * the connection options do not set `maxReconnectAttempts`. Exported for the same
- * reason as {@link DEFAULT_SERVER_CONNECT_TIMEOUT_MS}; bounded above by
- * {@link MAX_RECONNECT_ATTEMPTS}.
+ * reason as {@link DEFAULT_SERVER_CONNECT_TIMEOUT_MS}.
  */
 export const DEFAULT_MAX_RECONNECT_ATTEMPTS = 3;
 
 /**
- * Sanity ceiling, in seconds, for a coordination timeout an operator states:
- * seven days. Each capped flag (`--connection-timeout`, `--peer-timeout`,
- * `--accept-timeout`) rejects an over-ceiling value with a flag-named usage
- * error before any side effect. A usability cap, not a security control: the
- * accept window is independently bounded by the invitation token's own
- * lifetime. Defined here, like {@link MAX_RECONNECT_ATTEMPTS}, because both
- * the CLI's duration-flag parser and the console's authoring surface must agree
- * on it.
+ * The longest wait, in whole seconds, that a timer can hold
+ * ({@link MAX_TIMER_MS}): about 24.8 days. The CLI's duration flags and the
+ * console's wait fields refuse a longer one.
  */
-export const MAX_TIMEOUT_SECONDS = 7 * 24 * 60 * 60;
+export const MAX_TIMEOUT_SECONDS = Math.floor(MAX_TIMER_MS / 1000);
 
-/**
- * Upper bound on {@link SharedOptions.maxReconnectAttempts}: 604800 attempts --
- * the connect-retry loop's 1-second inter-attempt delay times
- * {@link MAX_TIMEOUT_SECONDS} (604800 s), so the count cannot outlast that same
- * ~7-day wall clock against a fast-refusing endpoint (ECONNREFUSED on sftp,
- * EACCES on filedrop). Bounds only that fast-fail case: a
- * slow-but-answering endpoint is already held per-attempt by
- * `serverConnectTimeoutMs`. Defined here because both the schema's `.max()`
- * and the CLI's `nonNegativeIntFlag` parse guard must agree on it. An
- * over-ceiling value is rejected as a `UsageError` (exit 64) from either
- * `alcove.yaml` or `--max-reconnect-attempts`.
- */
-export const MAX_RECONNECT_ATTEMPTS = 7 * 24 * 60 * 60;
+/** {@link MAX_TIMEOUT_SECONDS} in whole days, for a message to state. */
+export const MAX_TIMEOUT_WHOLE_DAYS = Math.floor(MAX_TIMEOUT_SECONDS / 86_400);
 
 /**
  * Schema for a configured timer duration in milliseconds: a positive whole
- * number no greater than `maxMs`, which defaults to and may not exceed
- * {@link MAX_TIMER_MS}, so the value cannot arm a timer the runtime would clamp
- * to 1 ms.
+ * number no greater than {@link MAX_TIMER_MS}, so the value cannot arm a timer
+ * the runtime would clamp to 1 ms.
  */
-function timerMs(maxMs: number = MAX_TIMER_MS): z.ZodInt {
-  if (maxMs > MAX_TIMER_MS)
-    throw new RangeError(
-      `timer ceiling ${String(maxMs)} ms exceeds ${String(MAX_TIMER_MS)} ms`,
-    );
-  return z.int().positive().max(maxMs);
+function timerMs(): z.ZodInt {
+  return z.int().positive().max(MAX_TIMER_MS);
 }
 
 const sharedOptionsFields = {
-  peerTimeoutMs: timerMs(MAX_TIMEOUT_SECONDS * 1000).optional(),
-  inactivityTimeoutMs: timerMs(MAX_TIMEOUT_SECONDS * 1000).optional(),
+  peerTimeoutMs: timerMs().optional(),
+  inactivityTimeoutMs: timerMs().optional(),
   // No schema default, so a config written back from a parse states the field
   // only where its author did.
   serverConnectTimeoutMs: timerMs().optional(),
   // nonnegative, not positive: zero is meaningful here -- "connect once, do not
-  // reconnect" -- so it stays valid. Capped by MAX_RECONNECT_ATTEMPTS: the
-  // connect-retry loop paces at a fixed 1s floor, so an unbounded count is a
-  // wall-clock self-DoS. The CLI boundary (nonNegativeIntFlag) applies the same
-  // ceiling, so the parse guard and this re-validation agree.
-  maxReconnectAttempts: z
-    .int()
-    .nonnegative()
-    .max(MAX_RECONNECT_ATTEMPTS)
-    .optional(),
+  // reconnect" -- so it stays valid.
+  maxReconnectAttempts: z.int().nonnegative().optional(),
 };
 
 const SharedOptionsSchema: z.ZodType<SharedOptions> =
@@ -1399,7 +1370,7 @@ export interface FileSyncOptions extends SharedOptions {
    * or its default). A partner whose peer timeout is longer than this can be
    * ignored while it still waits.
    * No effect outside retain mode. A positive integer of at most
-   * {@link MAX_TIMEOUT_SECONDS} seconds.
+   * {@link MAX_TIMER_MS}.
    */
   ignoreFilesOlderThanMs?: number | typeof IGNORE_FILES_OLDER_THAN_INFINITE;
   /**
@@ -1511,10 +1482,7 @@ const FileSyncOptionsSchema: z.ZodType<FileSyncOptions> = z
     retainFiles: z.boolean().optional(),
     // Positive and capped like peerTimeoutMs: a zero window is not offered.
     ignoreFilesOlderThanMs: z
-      .union([
-        timerMs(MAX_TIMEOUT_SECONDS * 1000),
-        z.literal(IGNORE_FILES_OLDER_THAN_INFINITE),
-      ])
+      .union([timerMs(), z.literal(IGNORE_FILES_OLDER_THAN_INFINITE)])
       .optional(),
     connectionPerPoll: z.boolean().optional(),
     writeWithoutRenaming: z.boolean().optional(),

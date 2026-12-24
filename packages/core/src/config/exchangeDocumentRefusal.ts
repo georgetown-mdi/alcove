@@ -187,6 +187,22 @@ export function relayUrlRefusalSentences(error: ZodError): Array<string> {
 }
 
 /**
+ * The values each setting with a fixed set of them takes, for each a schema
+ * refusal holds, as `Set <field> to <value> or <value>.`: the first
+ * {@link MAX_REFUSED_FIELDS_NAMED}. The values are the schema's own, never the
+ * file's.
+ */
+export function allowedValueSentences(error: ZodError): Array<string> {
+  return error.issues
+    .filter((issue) => issue.code === "invalid_value")
+    .slice(0, MAX_REFUSED_FIELDS_NAMED)
+    .map(
+      ({ path, values }) =>
+        `Set ${documentFieldPath(path)} to ${values.map(String).join(" or ")}.`,
+    );
+}
+
+/**
  * A field list as a refusal states it: the first
  * {@link MAX_REFUSED_FIELDS_NAMED} names, then a count of the rest.
  */

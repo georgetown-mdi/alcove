@@ -123,7 +123,7 @@ More detail: [What the coordination server, relays and SFTP server can observe](
 
 The web app and console offer 1 hour, 6 hours, 1 day, 7 days, 30 days and 1 year. The invitation's lifetime is how long your partner has to accept it and run the first exchange.
 
-The wait is how long a running side waits for the other to start. On the console and command line it can be set up to 7 days.
+The wait is how long a running side waits for the other to start. On the console and command line it can be set up to about 24 days.
 
 Both of you run at the same time, on every channel. One of you can start first; the other must start before the first one's wait runs out. In the web app, both of you keep the page open until the run ends.
 

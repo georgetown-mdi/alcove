@@ -295,7 +295,7 @@ export type DocumentPartThisAppDoesNotRun =
 /** Whether `part`, as `exchangeFile` states it, asks for something this app
  * does not do. A `signing` block asks for a receipt unless its mode is `none`,
  * which this app meets by signing nothing; a `certificate` block is met where
- * the record names a browser identity, and `session-derived` never is. */
+ * the record names a browser identity. */
 function partAsksWhatThisAppLacks(
   exchangeFile: ExchangeSpec,
   part: DocumentPartThisAppDoesNotRun,
@@ -303,7 +303,7 @@ function partAsksWhatThisAppLacks(
 ): boolean {
   const stated = exchangeFile[part];
   if (stated === undefined || stated.mode === "none") return false;
-  return !(stated.mode === "certificate" && signingIdentity.kind === "browser");
+  return signingIdentity.kind !== "browser";
 }
 
 /**

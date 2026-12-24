@@ -3071,8 +3071,7 @@ const LOCALLY_REFUSED_RUNS: Array<{
       ...minimalFiledropConfig,
       signing: { mode: "session-derived" },
     }),
-    says: "this signing.mode is not supported",
-    realPreparation: true,
+    says: 'signing.mode: Invalid option: expected one of "none"|"certificate"',
   },
   {
     name: "whose standardization names an undeclared linkage field",

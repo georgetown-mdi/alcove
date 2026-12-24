@@ -4,10 +4,7 @@ import { spawnSync } from "node:child_process";
 
 import { afterEach, describe, expect, test } from "vitest";
 
-import {
-  MAX_RECONNECT_ATTEMPTS,
-  MAX_TIMEOUT_SECONDS,
-} from "@alcove/connection-settings/connection";
+import { MAX_TIMEOUT_SECONDS } from "@alcove/connection-settings/connection";
 import { MAX_TIMER_MS } from "@alcove/connection-settings/promise";
 
 import {
@@ -415,8 +412,8 @@ describe(
           {
             ...CONNECTION_TUNING_DEFAULT,
             peerTimeout: {
-              magnitude: String(MAX_TIMEOUT_SECONDS / 3600),
-              unit: "h",
+              magnitude: String(MAX_TIMEOUT_SECONDS),
+              unit: "s",
             },
           },
           SFTP_CONNECTION_TUNING,
@@ -444,10 +441,7 @@ describe(
         `--polling-frequency=${MAX_TIMER_MS}ms`,
       ],
       ["a retry budget of 0, the schema's floor", "--max-reconnect-attempts=0"],
-      [
-        "a retry budget of 604800, the schema's ceiling",
-        `--max-reconnect-attempts=${MAX_RECONNECT_ATTEMPTS}`,
-      ],
+      ["a retry budget of 1000000", "--max-reconnect-attempts=1000000"],
     ])(
       // Pins the schema's extreme admitted values against the real parser, so
       // a drift between the schema's bound and the flag grammar's own would
@@ -510,8 +504,8 @@ describe(
       const past = {
         ...CONNECTION_TUNING_DEFAULT,
         peerTimeout: {
-          magnitude: String(MAX_TIMEOUT_SECONDS / 3600 + 1),
-          unit: "h" as const,
+          magnitude: String(MAX_TIMEOUT_SECONDS + 1),
+          unit: "s" as const,
         },
       };
       expect(connectionTuningProblems(past).length).toBe(1);

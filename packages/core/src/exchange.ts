@@ -170,7 +170,6 @@ import {
   assertCertificateModePinsPartner,
   assertPartnerReadsLocalCertificate,
   assertReceiptBindingsOrAbort,
-  assertSigningModeImplemented,
   partnerCertificateMoveUnrecordedMessage,
   resolvePartnerCertificateOrAbort,
 } from "./exchange/signingChecks.ts";
@@ -733,12 +732,6 @@ export function prepareForExchange(
   // both parties' agreed terms in runExchange (resolveLinkageCardinality).
   // See assertDeduplicateImplemented.
   assertDeduplicateImplemented(linkageTerms);
-
-  // Fail closed on a signing mode with no run path: only certificate mode
-  // signs a receipt, so a session-derived block would otherwise run to
-  // completion and leave the operator the unsigned record they did not
-  // ask for. See assertSigningModeImplemented.
-  assertSigningModeImplemented(exchangeDataSpec.signing?.mode);
 
   // Fail closed when certificate mode names no party: a certificate is
   // trusted by the identity its holder used in the agreed terms, so the

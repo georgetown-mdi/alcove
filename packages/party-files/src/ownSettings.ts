@@ -1,4 +1,7 @@
-import { MAX_TIMEOUT_SECONDS } from "@alcove/connection-settings/connection";
+import {
+  MAX_TIMEOUT_SECONDS,
+  MAX_TIMEOUT_WHOLE_DAYS,
+} from "@alcove/connection-settings/connection";
 import { UsageError } from "@alcove/errors/errors";
 import type { ConnectionConfig } from "@alcove/connection-settings/connection";
 
@@ -235,7 +238,7 @@ function refusePartSecond({ setting, label, value }: OwnSettingRequest): void {
   if (value % 1000 === 0 && value <= MAX_TIMEOUT_SECONDS * 1000) return;
   throw new UsageError(
     `${label} takes a whole number of seconds, at most ` +
-      `${MAX_TIMEOUT_SECONDS / 86_400} days. Nothing was written.`,
+      `about ${MAX_TIMEOUT_WHOLE_DAYS} days. Nothing was written.`,
   );
 }
 

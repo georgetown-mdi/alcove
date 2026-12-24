@@ -105,6 +105,7 @@ import {
   assertNoUnknownOptions,
   csvDelimiterFlag,
   durationFlagSeconds,
+  MAX_TIMEOUT_HELP,
   MAX_TIMEOUT_SECONDS,
   singleValue,
 } from "../util/flags";
@@ -260,8 +261,8 @@ function builderWithoutKeyStore(cmd: Argv): Argv {
         type: "string",
         describe:
           "online only: how long to wait for the partner to accept before " +
-          `giving up (default: ${DEFAULT_ACCEPT_TIMEOUT_SECONDS}s, maximum: ` +
-          `${MAX_TIMEOUT_SECONDS / 86_400}d). ` +
+          `giving up (default: ${DEFAULT_ACCEPT_TIMEOUT_SECONDS}s, ` +
+          `${MAX_TIMEOUT_HELP}). ` +
           DURATION_VALUE_HELP,
       })
       .option("expires-in", {

@@ -52,7 +52,7 @@
  * run (docs/spec/MANAGED_EXCHANGE_RECORD.md, "The configuration-only record").
  * Imported with its key file, a `certificate` block runs here with the browser
  * signing identity the operator chooses for it, whose certificate names the
- * configuration's own party; `session-derived` is refused.
+ * configuration's own party.
  *
  * Three levels are guarded against an extra key: the top-level document, the
  * connection, and connection.server (the bespoke allowlist below, since the
@@ -77,6 +77,7 @@ import {
   keyFileUnreadFieldNames,
 } from "@alcove/core/config/keyFile";
 import {
+  allowedValueSentences,
   documentValueAt,
   namedFieldList,
   refusedDocumentFields,
@@ -188,9 +189,10 @@ export class ManagedConfigurationRefusedError extends Error {
 
 /**
  * What a schema refusal tells the operator: which lines of their own file to
- * fix. Only field names are named ({@link refusedDocumentFields}) -- never a Zod
- * issue message, which a built-in Zod code can compose out of the offending
- * value, but the relay url rule's refusal ({@link relayUrlRefusalSentences}).
+ * fix. Only field names ({@link refusedDocumentFields}) and the schema's own
+ * values for them ({@link allowedValueSentences}) are named -- never a Zod issue
+ * message, which a built-in Zod code can compose out of the offending value, but
+ * the relay url rule's refusal ({@link relayUrlRefusalSentences}).
  */
 function schemaRefusal(
   error: ZodError,
@@ -221,6 +223,7 @@ function schemaRefusal(
         " in the file and import it again: " +
         namedFieldList(fields) +
         ".",
+      ...allowedValueSentences(error),
       ...relayUrlRefusalSentences(error),
       ...(awaitingServerAddress ? [unallocatedServerHostRemedy] : []),
     ].join(" "),
@@ -666,12 +669,6 @@ export class ManagedPairSigningRefusedError extends Error {
   }
 }
 
-/** The refusal of a pair asking for session-derived receipts. */
-const SESSION_DERIVED_PAIR_REFUSAL =
-  "This configuration asks for session-derived receipts (signing.mode: " +
-  "session-derived), which Alcove does not sign. Set signing.mode to " +
-  "certificate or none in the alcove.yaml, then import both files again.";
-
 /** The refusal of a certificate-mode pair that names no party. */
 const UNNAMED_SIGNING_PARTY_REFUSAL =
   "This configuration signs receipts (signing.mode: certificate) but sets " +
@@ -679,18 +676,14 @@ const UNNAMED_SIGNING_PARTY_REFUSAL =
   "linkage_terms.identity to your party's name, then import both files again.";
 
 /**
- * Refuse a pair whose `signing` block this app cannot sign: one asking for
- * session-derived receipts, and a certificate block beside terms that name no
- * party for the certificate to state.
+ * Refuse a pair whose `signing` block this app cannot sign: a certificate
+ * block beside terms that name no party for the certificate to state.
  *
  * @throws {ManagedConfigurationRefusedError}
  */
 function refusePairSigningNotRun(exchangeFile: ExchangeSpec): void {
-  const mode = exchangeFile.signing?.mode;
-  if (mode === "session-derived")
-    throw new ManagedConfigurationRefusedError(SESSION_DERIVED_PAIR_REFUSAL);
   if (
-    mode === "certificate" &&
+    exchangeFile.signing?.mode === "certificate" &&
     (exchangeFile.linkageTerms.identity ?? "") === ""
   )
     throw new ManagedConfigurationRefusedError(UNNAMED_SIGNING_PARTY_REFUSAL);

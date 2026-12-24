@@ -317,7 +317,7 @@ describe("the settings a save sends", () => {
     );
     expect(
       ownSettingsSave(baseline, baseline, undefined, {
-        mode: "session-derived",
+        mode: "none",
         identityLocation,
       }),
     ).toEqual({});

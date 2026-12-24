@@ -37,11 +37,7 @@ import {
 } from "../records/signingIdentity.ts";
 
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
-import type {
-  PartnerPredecessor,
-  SigningConfig,
-  SigningMode,
-} from "../config/signing.ts";
+import type { PartnerPredecessor, SigningConfig } from "../config/signing.ts";
 import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type { MlDsa87Support } from "../records/mlDsa87.ts";
 import type {
@@ -68,26 +64,6 @@ const WEB_SIGNING_TURNED_ON =
 export const WHERE_A_PARTNER_FINDS_ITS_FINGERPRINT =
   "the web app shows it under 'Signed receipt', and the command line prints " +
   `it with ${partnerCommandsInline(partnerFingerprintCommands())}`;
-
-/**
- * Refuse a `signing.mode` the exchange has no run path for, before it
- * runs. Allowlists `certificate` (signs and swaps a dual-signed receipt)
- * and `none`; `session-derived` and any other value would otherwise
- * complete the exchange and leave the operator the ordinary unsigned
- * record with no signal that the receipt it asked for was never produced.
- * An {@link OperatorConfigError}: `signing` is always this party's own
- * config, never adopted from the partner.
- */
-export function assertSigningModeImplemented(
-  mode: SigningMode | undefined,
-): void {
-  if (mode === undefined || mode === "none" || mode === "certificate") return;
-  throw new OperatorConfigError(
-    'this signing.mode is not supported: only "certificate" produces a ' +
-      'receipt, and "session-derived" is not built. Set signing.mode to ' +
-      '"certificate" to sign receipts, or to "none" to run unsigned.',
-  );
-}
 
 /**
  * Refuse a `certificate`-mode exchange that pins no partner fingerprint and

@@ -1,7 +1,7 @@
 // The two peer waits a file-sync connection keeps apart, on both channels that
 // use it: peer_timeout_ms bounds the partner's arrival at the rendezvous, and
 // inactivity_timeout_ms bounds each wait on a partner (or its server) once it
-// is present. Each case sets the other budget to the seven-day ceiling, so a
+// is present. Each case sets the other budget to the timer ceiling, so a
 // wait that read the wrong setting would outlast the test's clock. The last
 // two blocks cover the send waits through a partner's PSI step, and a server
 // that stays unreachable while a receive waits.

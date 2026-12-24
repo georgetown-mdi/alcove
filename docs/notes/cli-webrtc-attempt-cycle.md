@@ -15,7 +15,7 @@ is normative: the behavior and every budget are specified in
 
 ## What it replaced
 
-A CLI party's `peer_timeout_ms` can run to seven days. The wait used to hold
+A CLI party's `peer_timeout_ms` can run to days. The wait used to hold
 one broker registration for all of it, and a run presenting a minted relay
 credential rebuilt its peer connection in place every 30 minutes, re-offering
 under a new connection id while the replaced offer stayed answerable for a

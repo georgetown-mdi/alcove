@@ -1568,10 +1568,6 @@ describe("persistPartnerFingerprint", () => {
         expectInMessage: '"none"',
       },
       {
-        source: "signing:\n  mode: session-derived\n",
-        expectInMessage: '"session-derived"',
-      },
-      {
         // No signing block at all: reported generically, never echoing
         // `undefined`.
         source: "connection:\n  channel: sftp\n  server:\n    host: h\n",
@@ -1687,7 +1683,6 @@ describe("assertPartnerFingerprintRecordable", () => {
     for (const signing of [
       undefined,
       { mode: "none" } as const,
-      { mode: "session-derived" } as const,
       { mode: "certificate", partnerFingerprint: PARTNER_FP_A } as const,
     ])
       expect(() =>

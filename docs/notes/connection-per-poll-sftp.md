@@ -65,8 +65,7 @@ so is not subject to the count.
 
 **Genuine failures already terminate on their own bounds, too.** A re-dial against
 a gone or credential-rotated endpoint exhausts the per-connect dialing budget --
-whose operative default is **three** retries (a fast-fail in seconds), not the
-seven-day sanity ceiling that bounds only the config field -- and the op then
+whose operative default is **three** retries (a fast-fail in seconds) -- and the op then
 rejects, poll's catch emits an error, and the connection bridge makes that
 terminal. A vanished or silent peer trips the receive-inactivity deadline, which is
 set to `inactivity_timeout_ms` (default one hour). A stalled send is bounded by the same

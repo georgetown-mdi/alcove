@@ -10,7 +10,6 @@ import YAML from "yaml";
 import { endpointFromConnection } from "@alcove/core/config/endpointProducer";
 import {
   LOW_POLLING_FREQUENCY_WARN_MS,
-  MAX_RECONNECT_ATTEMPTS,
   safeParseConnectionConfig,
   SHARED_SECRET_REGEX,
   generateSharedSecret,
@@ -1075,7 +1074,7 @@ describe("parseCommonBootstrapArgs", () => {
     ).toBe(5400);
     for (const [value, fragment] of [
       ["0s", "--ignore-files-older-than"],
-      ["8d", "--ignore-files-older-than must not exceed 7d"],
+      ["25d", "--ignore-files-older-than must not exceed 2147483s"],
       ["never", "--ignore-files-older-than"],
       [["1h", "2h"], "--ignore-files-older-than may be given only once"],
     ] as const) {
@@ -1111,13 +1110,11 @@ describe("parseCommonBootstrapArgs", () => {
     ).toThrow("--connection-timeout");
   });
 
-  test("a connection-/peer-timeout above the 7d ceiling is rejected before any side effect", () => {
+  test("a connection-/peer-timeout above the ceiling is rejected before any side effect", () => {
     // parseCommonBootstrapArgs is the pure parse step every bootstrap command runs
     // before it opens a connection or writes anything, so a rejection here is a
-    // rejection before any side effect. Both flags share MAX_TIMEOUT_SECONDS; a
-    // value one minute past it (7d is a whole number of minutes) is rejected with a
-    // flag-named, max-stating usage error.
-    const justOver = `${MAX_TIMEOUT_SECONDS / 60 + 1}m`;
+    // rejection before any side effect.
+    const justOver = `${MAX_TIMEOUT_SECONDS + 1}s`;
     for (const flag of [
       "connection-timeout",
       "peer-timeout",
@@ -1134,7 +1131,7 @@ describe("parseCommonBootstrapArgs", () => {
       expect(parse).toThrow(UsageError);
       expect(parse).toThrow(`--${flag}`);
       expect(parse).toThrow("must not exceed");
-      expect(parse).toThrow("7d");
+      expect(parse).toThrow("about 24 days");
     }
   });
 
@@ -1152,37 +1149,6 @@ describe("parseCommonBootstrapArgs", () => {
       } as unknown as Arguments);
     expect(parse).toThrow(UsageError);
     expect(parse).toThrow("--max-reconnect-attempts");
-  });
-
-  test("a max-reconnect-attempts above the ceiling is rejected before any side effect", () => {
-    // Wiring coverage that the parse site passes MAX_RECONNECT_ATTEMPTS as the
-    // ceiling: a value one past it is rejected at parse (exit 64), before any setup,
-    // with a flag-named, max-stating usage error -- the count-flag counterpart of
-    // the connection-/peer-timeout 7d ceiling test above. A revert of this site to
-    // an uncapped nonNegativeIntFlag(...) turns this red.
-    const parse = () =>
-      parseCommonBootstrapArgs({
-        _: [],
-        $0: "alcove",
-        "max-reconnect-attempts": MAX_RECONNECT_ATTEMPTS + 1,
-      } as unknown as Arguments);
-    expect(parse).toThrow(UsageError);
-    expect(parse).toThrow("--max-reconnect-attempts");
-    expect(parse).toThrow("must not exceed");
-    expect(parse).toThrow(String(MAX_RECONNECT_ATTEMPTS));
-  });
-
-  test("a max-reconnect-attempts at the ceiling is accepted", () => {
-    // The boundary is inclusive at the parse-site layer too (the counterpart of the
-    // timeout 7d-ceiling acceptance test below): exactly MAX_RECONNECT_ATTEMPTS, the
-    // largest in-range value, passes through unchanged rather than being rejected by
-    // an off-by-one in the ceiling the parse site hands nonNegativeIntFlag.
-    const parsed = parseCommonBootstrapArgs({
-      _: [],
-      $0: "alcove",
-      "max-reconnect-attempts": MAX_RECONNECT_ATTEMPTS,
-    } as unknown as Arguments);
-    expect(parsed.maxReconnectAttempts).toBe(MAX_RECONNECT_ATTEMPTS);
   });
 
   test("a non-numeric server-port is a flag-named usage error", () => {
@@ -1226,15 +1192,13 @@ describe("parseCommonBootstrapArgs", () => {
       ).toBe(port);
   });
 
-  test("a connection-/peer-timeout at the 7d ceiling is accepted", () => {
-    // The boundary is inclusive: exactly 7d parses to its seconds value, so the
-    // largest in-range value behaves exactly as it does today.
+  test("a connection-/peer-timeout at the ceiling is accepted", () => {
     const parsed = parseCommonBootstrapArgs({
       _: [],
       $0: "alcove",
-      "connection-timeout": `${MAX_TIMEOUT_SECONDS / 86_400}d`,
-      "peer-timeout": `${MAX_TIMEOUT_SECONDS / 86_400}d`,
-      "inactivity-timeout": `${MAX_TIMEOUT_SECONDS / 86_400}d`,
+      "connection-timeout": `${MAX_TIMEOUT_SECONDS}s`,
+      "peer-timeout": `${MAX_TIMEOUT_SECONDS}s`,
+      "inactivity-timeout": `${MAX_TIMEOUT_SECONDS}s`,
     } as unknown as Arguments);
     expect(parsed.connectionTimeout).toBe(MAX_TIMEOUT_SECONDS);
     expect(parsed.peerTimeout).toBe(MAX_TIMEOUT_SECONDS);

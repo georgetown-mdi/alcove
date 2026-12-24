@@ -20,20 +20,15 @@ import { safeParseCamelized } from "@alcove/document-schema/safeParseCamelized";
 export const FINGERPRINT_REGEX = /^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/;
 
 /**
- * Receipt signing mode. Mirrors the two modes in
- * docs/spec/SIGNED_RECEIPT.md#third-party-verifiable-proof-of-a-data-flow, plus
- * an explicit `none`:
+ * Receipt signing mode (docs/spec/SIGNED_RECEIPT.md):
  * - `none` -- no receipt is signed (only the unsigned self-attested record).
- * - `session-derived` -- a MAC under the shared session key: tamper-evident,
- *   not non-repudiation, not third-party verifiable.
  * - `certificate` -- a signature under this party's long-lived signing
- *   identity: the only mode with third-party-verifiable non-repudiation.
+ *   identity, which a third party can verify.
  */
-export type SigningMode = "none" | "session-derived" | "certificate";
+export type SigningMode = "none" | "certificate";
 
 const SigningModeSchema: z.ZodType<SigningMode> = z.enum([
   "none",
-  "session-derived",
   "certificate",
 ]);
 

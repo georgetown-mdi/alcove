@@ -393,9 +393,9 @@ Retain mode and lockless rendezvous must match on both sides; a mismatch stops t
 "Connection tuning", also collapsed, holds the CLI's connection settings. A blank field takes the default its placeholder shows; the defaults are in [Shared options](EXCHANGE_REFERENCE.md#shared-options) and [SFTP and shared-folder options](EXCHANGE_REFERENCE.md#sftp-and-shared-folder-options).
 
 - **How often to check for your partner's files** -- the poll interval. Not offered for WebRTC.
-- **How long to wait for your partner** and **how long to wait for each connection attempt** -- the peer and connect timeouts. The connect timeout is per attempt. Neither may exceed seven days.
+- **How long to wait for your partner** and **how long to wait for each connection attempt** -- the peer and connect timeouts. The connect timeout is per attempt. Neither may exceed about 24 days.
 - **How many times to retry a failed connection** -- the reconnect budget.
-- **Ignore files older than**, and **Never ignore** -- applies when exchange files are kept: an unanswered file an earlier attempt left, yours or your partner's, is ignored once it is older than this, so a run can start. **Never ignore** turns that off. Blank takes this side's partner wait; it may not exceed seven days. Not offered for WebRTC. See [Directory exclusivity](EXCHANGE_REFERENCE.md#directory-exclusivity).
+- **Ignore files older than**, and **Never ignore** -- applies when exchange files are kept: an unanswered file an earlier attempt left, yours or your partner's, is ignored once it is older than this, so a run can start. **Never ignore** turns that off. Blank takes this side's partner wait; it may not exceed about 24 days. Not offered for WebRTC. See [Directory exclusivity](EXCHANGE_REFERENCE.md#directory-exclusivity).
 - **Open a new connection for each check** -- SFTP only; for a server that limits how long a connection may stay open. It is this side's choice alone.
 
 Checking more than once a second, and a new connection per check at an interval under a minute, each draw a notice, not a block. These settings pass into the scheduled-run hand-off. Flags: [CLI.md](CLI.md).
@@ -413,7 +413,7 @@ A directory holding a **retain-mode transcript** refuses the sweep. The console 
 
 "Receipts and record keeping", collapsed, holds two audit settings. Every exchange already writes an unsigned record of what it did. Custody of the signing identity is described in [SECURITY_DESIGN.md](SECURITY_DESIGN.md#custody-and-persistence), and its container mounts in [Mounting the signing identity](DEPLOYMENT.md#mounting-the-signing-identity).
 
-- **What this exchange produces.** "No receipt", or a **signed receipt** (`signing.mode: certificate`): both parties sign the same terms and data-flow facts, so a third party given both signing fingerprints can check them later. **Session-derived** is shown but not selectable; an exchange asking for one is refused.
+- **What this exchange produces.** "No receipt", or a **signed receipt** (`signing.mode: certificate`): both parties sign the same terms and data-flow facts, so a third party given both signing fingerprints can check them later.
 - **The receipt** is written as `alcove-receipt-<time>.json` with the run's files and offered as a download beside the result, beside a failure (the receipt is written before the result, so it can survive a failed write), and on the reconnect panel. A run that produced none says so. Discarding the run removes it.
 - **Where your signing identity is kept** (`signing.identity_file`): your working folder, the default, where the console creates the identity on demand; or a file you pick in the secrets directory. You pick rather than type, and the browser never sees a container path.
   - A picked location is read, never written, except for a file removed between the presence check and the read. Create it once at the command line -- `alcove identity fingerprint --identity-file /run/signing/alcove-signing-identity.json` -- and mount that directory read-only.

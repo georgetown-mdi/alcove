@@ -63,28 +63,17 @@ import { WorkingFolderCommandLines } from "./WorkingFolderCommandLines";
 import type {
   ReceiptsDraft,
   ReceiptsPartnerFingerprint,
-  ReceiptsSigningMode,
 } from "@psi/receiptsModel";
 import type { WorkingFolderCommandLines as CommandLines } from "@alcove/printed-run-commands/dockerRunCommand";
 import type { InPlaceSigningIdentityShown } from "./mountedConfiguration";
 import type { JobRendezvousConfig } from "@psi/jobClient/workInputClient";
 import type { SigningFingerprintOutcome } from "@psi/jobClient/signingIdentityClient";
+import type { SigningMode } from "@alcove/core/config/signing";
 
-/** The three modes the configuration format has, in the order the reference lists
- * them. The middle one is offered disabled: core refuses it before an exchange
- * runs, so showing it names the choice without letting the operator author a run
- * that would be refused. */
-const MODE_CHOICES: ReadonlyArray<{
-  value: ReceiptsSigningMode;
-  label: string;
-  disabled?: boolean;
-}> = [
+/** The modes the configuration format has, in the order the reference lists
+ * them. */
+const MODE_CHOICES: Array<{ value: SigningMode; label: string }> = [
   { value: "none", label: "No receipt - the ordinary unsigned record only" },
-  {
-    value: "session-derived",
-    label: "Session-derived check (not built yet)",
-    disabled: true,
-  },
   {
     value: "certificate",
     label: "Signed receipt both parties and an auditor can check",
@@ -450,13 +439,9 @@ export function ReceiptsCard({
           label="What this exchange produces"
           description="A signed receipt needs a one-time setup on both sides: each party creates a signing identity."
           value={draft.mode}
-          data={MODE_CHOICES.map((choice) => ({
-            value: choice.value,
-            label: choice.label,
-            ...(choice.disabled === true ? { disabled: true } : {}),
-          }))}
+          data={MODE_CHOICES}
           onChange={(event) =>
-            set("mode", event.currentTarget.value as ReceiptsSigningMode)
+            set("mode", event.currentTarget.value as SigningMode)
           }
         />
 

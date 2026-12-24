@@ -3,7 +3,10 @@ import { expect, test } from "vitest";
 import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 
-import { refusedDocumentFields } from "../../src/config/exchangeDocumentRefusal.ts";
+import {
+  allowedValueSentences,
+  refusedDocumentFields,
+} from "../../src/config/exchangeDocumentRefusal.ts";
 import { safeParseExchangeSpec } from "../../src/config/exchangeSpec.ts";
 import {
   PEM_MAPPING_KEY,
@@ -32,4 +35,16 @@ test("a private-key mapping key the schema does not name is redacted", () => {
   });
   expect(fields).toEqual(["[redacted private key]"]);
   expect(pemBodyPartsIn(fields.join(", "))).toEqual([]);
+});
+
+test("a setting with a fixed set of values is refused with the values, never the file's", () => {
+  const parsed = safeParseExchangeSpec({
+    linkage_terms: snakeizeKeys(getDefaultLinkageTerms("Test Party")),
+    connection: { channel: "filedrop", path: "/rendezvous" },
+    signing: { mode: "SECRETMODE" },
+  });
+  if (parsed.success) throw new Error("the document was not refused");
+  expect(allowedValueSentences(parsed.error)).toEqual([
+    "Set signing.mode to none or certificate.",
+  ]);
 });

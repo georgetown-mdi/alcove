@@ -11,7 +11,6 @@ import {
 } from "@alcove/connection-settings/connection";
 import { CONNECTION_BLOCK_NOTICE } from "@alcove/core/config/connectionGuidance";
 import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
-import { assertSigningModeImplemented } from "@alcove/core/exchange/signingChecks";
 import { MAX_NAME_LENGTH } from "@alcove/linkage-terms/linkageTermsSchema";
 import {
   assertCountOnlyTransmitsNoColumn,
@@ -604,7 +603,6 @@ async function reviewKeptConfiguration(params: {
       token,
       identity,
       myTerms: accepted.linkageTerms,
-      turnsSigningOn: signing !== undefined,
       ...(keptTake !== undefined && { takenInvitation: token }),
       log,
     });
@@ -1986,7 +1984,6 @@ async function validateOnlineAccept(
     token,
     identity: myIdentity,
     myTerms,
-    turnsSigningOn: signing !== undefined,
     target: connection,
     ...(keptTake !== undefined && { takenInvitation: token }),
     log,
@@ -2259,7 +2256,6 @@ async function validateOfflineAccept(
     token,
     identity: myIdentity,
     myTerms,
-    turnsSigningOn: signing !== undefined,
     ...(keptTake !== undefined && { takenInvitation: token }),
     log,
   });
@@ -2823,9 +2819,8 @@ function keptOutputRemedy(takesInvitation: boolean, retryWith: string): string {
  *   neither party expects output or whose legal agreement has expired: the
  *   caller refuses to run on it, and warns of it where it only writes files.
  * @throws {UsageError} before the prompt and any network activity, when the
- *   configuration disagrees, showing what to resolve; when its own
- *   `linkage_terms.deduplicate` is one the invitation's terms cannot hold; or
- *   when no run takes its `signing.mode`.
+ *   configuration disagrees, showing what to resolve, or when its own
+ *   `linkage_terms.deduplicate` is one the invitation's terms cannot hold.
  */
 function reconcileAcceptConfig(params: {
   configPath: string;
@@ -2840,8 +2835,6 @@ function reconcileAcceptConfig(params: {
   /** This party's label, which `myTerms` states. */
   identity: string;
   myTerms: LinkageTerms;
-  /** The acceptance writes `signing.mode: certificate` over the one kept. */
-  turnsSigningOn: boolean;
   target?: RunnableConnectionConfig;
   /**
    * The invitation, where this acceptance takes it into the kept
@@ -2935,8 +2928,6 @@ function reconcileAcceptConfig(params: {
     if (others.length > 0)
       throw refusal ?? termsTheRunWouldNotTakeError(others, configPath);
   }
-  if (!params.turnsSigningOn)
-    assertSigningModeImplemented(existing.signing?.mode);
 
   // A connection field that is "how you reach the same drop" (protocol, port,
   // credentials) may differ without aborting: it applies to this exchange only,

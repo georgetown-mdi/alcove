@@ -204,6 +204,16 @@ describe("what the load discloses", () => {
     });
   });
 
+  test("a signing mode the schema does not hold is refused, naming the two it does", () => {
+    expect(
+      refusal(savedSftpDocument({ signing: { mode: "session-derived" } })),
+    ).toBe(
+      "The alcove.yaml in your working folder is not a valid Alcove " +
+        "configuration. Fix this setting in the file, then open it again: " +
+        "signing.mode. Set signing.mode to none or certificate.",
+    );
+  });
+
   test("a filedrop file, run in place, sends none of its paths", () => {
     const response = loadDocument({
       connection: { channel: "filedrop", path: "/srv/partner-drop" },

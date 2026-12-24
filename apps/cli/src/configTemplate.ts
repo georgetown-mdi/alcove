@@ -449,9 +449,8 @@ export const OPTIONAL_SECTIONS = `# --- Optional sections (uncomment and edit to
 #     # service_account_token: "@/var/run/secrets/kubernetes.io/serviceaccount/token"
 
 # signing: receipt signing and partner-certificate trust. mode is none or
-# certificate (third-party verifiable); the session-derived mode is not yet
-# implemented and an exchange configured with it is refused. Create your
-# signing identity with 'alcove identity fingerprint': it is kept in
+# certificate (third-party verifiable). Create your signing identity with
+# 'alcove identity fingerprint': it is kept in
 # ~/.config/alcove/alcove-signing-identity.json, or in the container image in
 # the folder mounted at /run/signing (with nothing mounted there, beside this
 # file). identity_file names another file instead. A signed run writes its

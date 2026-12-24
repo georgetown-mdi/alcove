@@ -5,7 +5,6 @@ import { Writable } from "node:stream";
 
 import { expect, test, vi } from "vitest";
 import type { Arguments } from "yargs";
-import { MAX_RECONNECT_ATTEMPTS } from "@alcove/connection-settings/connection";
 import {
   AuthenticationError,
   ConnectionError,
@@ -217,9 +216,7 @@ test("durationFlagSeconds: a non-string value yields a UsageError, not a TypeErr
 // --- durationFlagSeconds: sanity ceiling -------------------------------------
 
 test("durationFlagSeconds: a value at the ceiling is accepted", () => {
-  // The boundary is inclusive: exactly MAX_TIMEOUT_SECONDS (7d) parses to its
-  // seconds value unchanged, so an at-cap value behaves exactly as it does today.
-  const atCeiling = `${MAX_TIMEOUT_SECONDS / 86_400}d`;
+  const atCeiling = `${MAX_TIMEOUT_SECONDS}s`;
   expect(
     durationFlagSeconds(
       argv({ "peer-timeout": atCeiling }),
@@ -230,10 +227,7 @@ test("durationFlagSeconds: a value at the ceiling is accepted", () => {
 });
 
 test("durationFlagSeconds: a value just above the ceiling is rejected naming the flag and the max", () => {
-  // One minute past 7d (7d is a whole number of minutes): rejected with a
-  // flag-named usage error that states the maximum in days and echoes the
-  // offending value, the shape the --expires-in ceiling error uses.
-  const justOver = `${MAX_TIMEOUT_SECONDS / 60 + 1}m`;
+  const justOver = `${MAX_TIMEOUT_SECONDS + 1}s`;
   expect(() =>
     durationFlagSeconds(
       argv({ "peer-timeout": justOver }),
@@ -251,10 +245,9 @@ test("durationFlagSeconds: a value just above the ceiling is rejected naming the
   } catch (err) {
     message = (err as UsageError).message;
   }
-  expect(message).toContain("--connection-timeout");
-  expect(message).toContain("must not exceed");
-  expect(message).toContain("7d");
-  expect(message).toContain(justOver);
+  expect(message).toBe(
+    "--connection-timeout must not exceed 2147483s (about 24 days); got 2147484s",
+  );
 });
 
 test("durationFlagSeconds: the refusal states a ceiling that is not whole days in seconds", () => {
@@ -375,51 +368,6 @@ test("nonNegativeIntFlag: a nonnegative integer is returned unchanged", () => {
       "max-reconnect-attempts",
     ),
   ).toBe(Number.MAX_SAFE_INTEGER);
-});
-
-test("nonNegativeIntFlag: a value at or below the ceiling passes through", () => {
-  // The ceiling is inclusive: exactly MAX_RECONNECT_ATTEMPTS is accepted, the
-  // largest in-range value, so it behaves exactly as a smaller value does.
-  expect(
-    nonNegativeIntFlag(
-      argv({ "max-reconnect-attempts": 3 }),
-      "max-reconnect-attempts",
-      MAX_RECONNECT_ATTEMPTS,
-    ),
-  ).toBe(3);
-  expect(
-    nonNegativeIntFlag(
-      argv({ "max-reconnect-attempts": MAX_RECONNECT_ATTEMPTS }),
-      "max-reconnect-attempts",
-      MAX_RECONNECT_ATTEMPTS,
-    ),
-  ).toBe(MAX_RECONNECT_ATTEMPTS);
-});
-
-test("nonNegativeIntFlag: a value above the ceiling is a flag-named usage error stating the maximum", () => {
-  // The hazard this closes: a fat-fingered count near MAX_SAFE_INTEGER would
-  // otherwise be accepted and turn into a linear self-inflicted connect hang. One
-  // past the ceiling is rejected at parse (exit 64) with the flag named, the bare
-  // count maximum stated (no time unit), and the offending value echoed.
-  const justOver = MAX_RECONNECT_ATTEMPTS + 1;
-  // One invocation covers both the type and the message: capture the thrown
-  // error, assert it is the flag-named UsageError, then assert its wording.
-  let caught: unknown;
-  try {
-    nonNegativeIntFlag(
-      argv({ "max-reconnect-attempts": justOver }),
-      "max-reconnect-attempts",
-      MAX_RECONNECT_ATTEMPTS,
-    );
-  } catch (err) {
-    caught = err;
-  }
-  expect(caught).toBeInstanceOf(UsageError);
-  const message = (caught as UsageError).message;
-  expect(message).toContain("--max-reconnect-attempts");
-  expect(message).toContain("must not exceed");
-  expect(message).toContain(String(MAX_RECONNECT_ATTEMPTS));
-  expect(message).toContain(String(justOver));
 });
 
 test("nonNegativeIntFlag: an absent flag is undefined", () => {

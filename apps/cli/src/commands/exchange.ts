@@ -558,8 +558,7 @@ export function certificateModeIdentityLocation(
  * Resolve the signed-receipt inputs from the exchange config's `signing` block,
  * loading this party's signing identity from disk. Resolves `null` (skip the
  * signing step, leaving the unsigned-record path unchanged) unless the block sets
- * `mode: certificate` -- the only mode this step supports; `none` and
- * `session-derived` are no-ops here. A `certificate`-mode block with no readable
+ * `mode: certificate`. A `certificate`-mode block with no readable
  * identity file is a usage error (exit 64, via
  * {@link loadCertificateModeIdentity}), the same classification a malformed key
  * file gets: an operator who asked for signed
