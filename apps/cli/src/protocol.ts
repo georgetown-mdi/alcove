@@ -780,8 +780,10 @@ async function runExchangeStage(params: {
         psiProgress.partnerProgress(percent);
         emit((e) => e.partnerProgress(percent));
       },
+      onPartnerWait: (waiting) => psiProgress.partnerWait(waiting),
       onStage: (id: string) => {
         if (id === SINGLE_PASS_END_MARKER) return;
+        psiProgress.stage(id);
         const label = stageLabels[id] ?? id;
         // The label derives from linkage-key names the partner may have
         // authored, so it goes through the display-boundary escape before

@@ -2103,11 +2103,14 @@ describe("the partner's progress figure", () => {
     const acquire = acquireStub();
     const controller = new AbortController();
     const onPartnerProgress = vi.fn();
+    const onPartnerWait = vi.fn();
     mockedRunExchange.mockImplementation((_mc, _role, _prepared, options) => {
+      options.onPartnerWait?.(true);
       options.onPartnerProgress?.(40);
       options.onPartnerProgress?.(undefined);
       controller.abort();
       options.onPartnerProgress?.(50);
+      options.onPartnerWait?.(false);
       return Promise.resolve(STUB_EXCHANGE_RESULT);
     });
 
@@ -2117,9 +2120,11 @@ describe("the partner's progress figure", () => {
       signal: controller.signal,
       ...seams(),
       onPartnerProgress,
+      onPartnerWait,
     });
 
     expect(onPartnerProgress.mock.calls).toEqual([[40], [undefined]]);
+    expect(onPartnerWait.mock.calls).toEqual([[true]]);
   });
 
   test("is left off the call for an owner that shows no figure", async () => {

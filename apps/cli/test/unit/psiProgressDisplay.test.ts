@@ -9,7 +9,6 @@ import {
   formatValues,
   partnerWaitingText,
   psiMilestoneText,
-  psiStatusText,
   terminalPsiStatusLine,
   withFirstRoundCountDisplay,
   type PsiStatusLine,
@@ -79,45 +78,7 @@ test.each([
   expect(formatDuration(durationMs)).toBe(expected);
 });
 
-test("the live line names the operation, the count and the elapsed time", () => {
-  expect(psiStatusText("processClientRequest", 1_204_833, 72_000)).toBe(
-    "doubly-encrypting partner's data: 1,204,833 values, 1m 12s elapsed",
-  );
-  expect(psiStatusText("createServerSetup", 12, 3000)).toBe(
-    "encrypting my data: 12 values, 3s elapsed",
-  );
-});
-
-test("the live line states how far into its set an operation has got", () => {
-  expect(
-    psiStatusText("processClientRequest", 1_204_000, 72_000, 481_600),
-  ).toBe(
-    "doubly-encrypting partner's data: 481,600 of 1,204,000 values (40%), " +
-      "1m 12s elapsed",
-  );
-  // The share is rounded down, so a line reads 99% until the whole set is
-  // through rather than claiming a finish the operation has not reached.
-  expect(psiStatusText("createServerSetup", 1000, 1000, 999)).toBe(
-    "encrypting my data: 999 of 1,000 values (99%), 1s elapsed",
-  );
-});
-
-test("a processed count past the operation's own total holds the line at 100%", () => {
-  expect(psiStatusText("createServerSetup", 10, 1000, 12)).toBe(
-    "encrypting my data: 12 of 10 values (100%), 1s elapsed",
-  );
-  expect(psiStatusText("createServerSetup", 0, 1000, 0)).toBe(
-    "encrypting my data: 0 of 0 values (100%), 1s elapsed",
-  );
-});
-
-test("the first-round count's lines count records", () => {
-  expect(
-    psiStatusText("countFirstRoundValues", 16_131_937, 3000, 1_024_000),
-  ).toBe(
-    "counting the values to send: 1,024,000 of 16,131,937 records (6%), " +
-      "3s elapsed",
-  );
+test("the first-round count's completion line counts records", () => {
   expect(
     psiMilestoneText({
       operation: "countFirstRoundValues",
@@ -236,8 +197,8 @@ test("the live line updates on each tick and is dropped when the operation settl
     clock = 2000;
     vi.advanceTimersByTime(1000);
     expect(draws).toStrictEqual([
-      "doubly-encrypting partner's data: 120,000 values, 1s elapsed",
-      "doubly-encrypting partner's data: 120,000 values, 2s elapsed",
+      "Step 2 of 2, working",
+      "Step 2 of 2, working",
     ]);
 
     clock = 60_000;
@@ -252,7 +213,7 @@ test("the live line updates on each tick and is dropped when the operation settl
   }
 });
 
-test("a processed count reaches the next redraw, not the terminal directly", () => {
+test("the time left reaches the next redraw, not the terminal directly", () => {
   vi.useFakeTimers();
   try {
     const { line, draws } = recordingStatusLine();
@@ -271,25 +232,30 @@ test("a processed count reaches the next redraw, not the terminal directly", () 
     display.report(progressed(120_000, 24_000));
     expect(draws).toStrictEqual([]);
 
-    clock = 1000;
+    clock = 600_000;
     vi.advanceTimersByTime(1000);
     display.report(progressed(120_000, 48_000));
-    clock = 2000;
+    clock = 1_200_000;
+    display.report(progressed(120_000, 72_000));
+    expect(draws).toStrictEqual(["Step 2 of 2, working"]);
     vi.advanceTimersByTime(1000);
-    expect(draws).toStrictEqual([
-      "doubly-encrypting partner's data: 24,000 of 120,000 values (20%), 1s elapsed",
-      "doubly-encrypting partner's data: 48,000 of 120,000 values (40%), 2s elapsed",
-    ]);
+    expect(draws.at(-1)).toBe("Step 2 of 2, about 10 min left");
 
-    // The count belongs to the operation that reported it: the next one opens
-    // on its total alone.
-    display.report(finished(120_000, 2000));
-    display.report(started(500));
-    clock = 3000;
+    // The reports stop: the figure holds, then gives way to words.
+    clock = 1_800_000;
     vi.advanceTimersByTime(1000);
-    expect(draws.at(-1)).toBe(
-      "doubly-encrypting partner's data: 500 values, 1s elapsed",
-    );
+    expect(draws.at(-1)).toBe("Step 2 of 2, about 10 min left");
+    clock = 3_600_000;
+    vi.advanceTimersByTime(1000);
+    expect(draws.at(-1)).toBe("Step 2 of 2, still working");
+
+    // The reports belong to the operation that made them: the next one opens
+    // with no time left.
+    display.report(finished(120_000, 2000));
+    display.stage("stage 2 / 3");
+    display.report(started(500));
+    vi.advanceTimersByTime(1000);
+    expect(draws.at(-1)).toBe("Key 2 of 3, step 2 of 2, working");
   } finally {
     vi.useRealTimers();
   }
@@ -434,8 +400,8 @@ test("a log line during a live operation drops the row and the next tick redraws
     clock = 2000;
     vi.advanceTimersByTime(1000);
     expect(draws).toStrictEqual([
-      "doubly-encrypting partner's data: 120,000 values, 1s elapsed",
-      "doubly-encrypting partner's data: 120,000 values, 2s elapsed",
+      "Step 2 of 2, working",
+      "Step 2 of 2, working",
     ]);
 
     display.close();
@@ -553,14 +519,14 @@ test("a terminal run redraws one line in place", () => {
   defaultTerminalRun();
 
   const { written } = statusWrites((line) => {
-    line?.draw("encrypting my data: 12 values, 3s elapsed");
+    line?.draw("Step 1 of 2, about 5 min left");
     line?.clear();
   });
 
   // Back to the start of the line, then erase what a longer previous draw left
   // past the new text.
   expect(written).toStrictEqual([
-    "\rencrypting my data: 12 values, 3s elapsed\x1b[K",
+    "\rStep 1 of 2, about 5 min left\x1b[K",
     "\r\x1b[K",
   ]);
 });
@@ -570,12 +536,12 @@ test("a line longer than the terminal is cut a column short of its width", () =>
   process.stderr.columns = 20;
 
   const { written } = statusWrites((line) => {
-    line?.draw("encrypting my data: 12 values, 3s elapsed");
+    line?.draw("Step 1 of 2, about 5 min left");
   });
 
   // 19 characters: the last column stays free, so the row does not wrap and the
   // next draw's carriage return still reaches the line it replaces.
-  expect(written).toStrictEqual(["\rencrypting my data:\x1b[K"]);
+  expect(written).toStrictEqual(["\rStep 1 of 2, about \x1b[K"]);
 });
 
 test("a terminal reporting no width takes the line as composed", () => {
@@ -587,12 +553,10 @@ test("a terminal reporting no width takes the line as composed", () => {
   stderrWidth.columns = undefined;
 
   const { written } = statusWrites((line) => {
-    line?.draw("encrypting my data: 12 values, 3s elapsed");
+    line?.draw("Step 1 of 2, about 5 min left");
   });
 
-  expect(written).toStrictEqual([
-    "\rencrypting my data: 12 values, 3s elapsed\x1b[K",
-  ]);
+  expect(written).toStrictEqual(["\rStep 1 of 2, about 5 min left\x1b[K"]);
 });
 
 test("a wedged stderr drops the line rather than raising", () => {
@@ -604,9 +568,7 @@ test("a wedged stderr drops the line rather than raising", () => {
     });
   try {
     const line = terminalPsiStatusLine({ verbosity: 0, logFile: undefined });
-    expect(() =>
-      line?.draw("encrypting my data: 12 values, 3s elapsed"),
-    ).not.toThrow();
+    expect(() => line?.draw("Step 1 of 2, about 5 min left")).not.toThrow();
   } finally {
     write.mockRestore();
   }
@@ -665,13 +627,43 @@ test("this party's own operation takes the live line over the partner's figure",
     display.partnerProgress(50);
     clock = 1000;
     vi.advanceTimersByTime(1000);
-    expect(draws.at(-1)).toBe(
-      "doubly-encrypting partner's data: 120,000 values, 1s elapsed",
-    );
+    expect(draws.at(-1)).toBe("Step 2 of 2, working");
 
     display.report(finished(120_000, 1000));
     vi.advanceTimersByTime(1000);
     expect(draws.at(-1)).toBe(partnerWaitingText(50));
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("a wait on a partner that sends no progress is drawn at the next tick, with no time, and cleared as it ends", () => {
+  vi.useFakeTimers();
+  try {
+    const { line, draws, clears } = recordingStatusLine();
+    const display = createPsiProgressDisplay({
+      milestone: () => {},
+      statusLine: line,
+      now: () => 0,
+      tickMs: 1000,
+    });
+
+    // A wait shorter than a tick draws nothing.
+    display.partnerWait(true);
+    display.partnerWait(false);
+    vi.advanceTimersByTime(5000);
+    expect(draws).toStrictEqual([]);
+
+    display.partnerWait(true);
+    vi.advanceTimersByTime(1000);
+    expect(draws).toStrictEqual(["Waiting for your partner"]);
+    display.partnerWait(false);
+    expect(clears.count).toBe(1);
+
+    display.partnerWait(true);
+    display.close();
+    vi.advanceTimersByTime(5000);
+    expect(draws).toHaveLength(1);
   } finally {
     vi.useRealTimers();
   }

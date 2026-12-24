@@ -160,6 +160,36 @@ export interface StillWorkingTiming {
  */
 export type PartnerProgressReporter = (percent: number | undefined) => void;
 
+/** Takes `true` as a wait for the partner's next frame starts, `false` as it ends. */
+export type PartnerWaitReporter = (waiting: boolean) => void;
+
+/**
+ * `conn` with each receive reported to `onPartnerWait`, for a connection whose
+ * parties exchange no still-working frames.
+ */
+export function reportingPartnerWait(
+  conn: MessageConnection,
+  onPartnerWait: PartnerWaitReporter,
+): MessageConnection {
+  const report = (waiting: boolean): void => {
+    try {
+      onPartnerWait(waiting);
+    } catch {
+      // A display fault does not end the wait.
+    }
+  };
+  return connectionLayer(conn, {
+    receive: async (timeoutMs?: number) => {
+      report(true);
+      try {
+        return await conn.receive(timeoutMs);
+      } finally {
+        report(false);
+      }
+    },
+  });
+}
+
 /**
  * The layer one party's PSI phase, and the steps after it, send and receive
  * through on a connection whose parties exchange still-working frames.

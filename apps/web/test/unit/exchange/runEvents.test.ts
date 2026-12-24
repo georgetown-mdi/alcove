@@ -182,11 +182,9 @@ describe("buildRunEvents", () => {
       elements: 1204,
       state: "started",
     });
-    const openedAt = state.run.psiOperation?.startedAt;
-    expect(openedAt).toBeInstanceOf(Date);
-    expect(
-      psiProgressLabel(state.run, new Date((openedAt?.getTime() ?? 0) + 4000)),
-    ).toBe("Encrypting your data: 1,204 values, 4s elapsed");
+    expect(psiProgressLabel(state.run, new Date())).toBe(
+      "Step 1 of 2, working",
+    );
 
     events.onPsiProgress?.({
       operation: "createServerSetup",
@@ -209,7 +207,16 @@ describe("buildRunEvents", () => {
     expect(partnerProgressLabel(state.run)).toBeUndefined();
   });
 
-  test("the first-round count's line counts records", () => {
+  test("folds a wait on the partner, and its end, onto the run model", () => {
+    const { state, events } = seat();
+
+    events.onPartnerWait?.(true);
+    expect(partnerProgressLabel(state.run)).toBe("Waiting for your partner");
+    events.onPartnerWait?.(false);
+    expect(partnerProgressLabel(state.run)).toBeUndefined();
+  });
+
+  test("the first-round count's line names the count", () => {
     const { state, events } = seat();
 
     events.onPsiProgress?.({
@@ -217,16 +224,8 @@ describe("buildRunEvents", () => {
       elements: 16_131_937,
       state: "started",
     });
-    events.onPsiProgress?.({
-      operation: "countFirstRoundValues",
-      elements: 16_131_937,
-      state: "progress",
-      processed: 1_024_000,
-    });
-    const openedAt = state.run.psiOperation?.startedAt.getTime() ?? 0;
-    expect(psiProgressLabel(state.run, new Date(openedAt + 3000))).toBe(
-      "Counting the values to send: 1,024,000 of 16,131,937 records (6%), " +
-        "3s elapsed",
+    expect(psiProgressLabel(state.run, new Date())).toBe(
+      "Counting the values to send, working",
     );
   });
 

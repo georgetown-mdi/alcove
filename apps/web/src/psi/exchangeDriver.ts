@@ -82,6 +82,10 @@ export interface ExchangeDriverEvents<
    * by the console driver from the CLI's `partnerProgress` event. Optional on
    * both sides and never terminal. */
   onPartnerProgress?: (percent: number | undefined) => void;
+  /** Whether this party is waiting on a partner that sends no progress, as
+   * over SFTP. Reported by the in-browser driver alone. Optional on both sides
+   * and never terminal. */
+  onPartnerWait?: (waiting: boolean) => void;
 }
 
 /** A per-channel exchange driver: a `run` that conducts one exchange and
@@ -150,6 +154,7 @@ export function createBrowserExchangeDriver<
       onResolvedMatching,
       onPsiProgress,
       onPartnerProgress,
+      onPartnerWait,
     }) =>
       runExchangeLifecycle<TOutputs>({
         acquire,
@@ -168,6 +173,7 @@ export function createBrowserExchangeDriver<
         onResolvedMatching,
         onPsiProgress,
         onPartnerProgress,
+        onPartnerWait,
       }),
   };
 }
