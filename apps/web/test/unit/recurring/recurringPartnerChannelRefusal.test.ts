@@ -129,7 +129,7 @@ describe("a recurring run's record of the channel refusal", () => {
     expect(later).toEqual(live);
   });
 
-  test("the list row and the history name the state and leave the disclosure open", () => {
+  test("the list row and the history name the state and that nothing was disclosed", () => {
     const stored = record({ lastRun: stamped });
     expect(savedExchangeRow(stored, undefined, NOW).status).toMatch(
       /^Last run stopped: your partner's data channel was refused \(.*\); ask your partner to connect with the Alcove web app or command-line application$/,
@@ -141,6 +141,6 @@ describe("a recurring run's record of the channel refusal", () => {
     expect(entry.failure).toBe(
       "your partner opened a data channel that can lose or reorder messages",
     );
-    expect(entry.disclosure).toMatch(/^The run did not complete/);
+    expect(entry.disclosure).toMatch(/^Nothing was disclosed/);
   });
 });

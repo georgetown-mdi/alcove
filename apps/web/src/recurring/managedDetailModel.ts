@@ -528,6 +528,8 @@ const FAILURE_DISCLOSURE_POSITIONS: Readonly<
   // Recorded only before the data exchange begins (`rerunFailureLastRun`,
   // ../psi/managed/managedRun.ts).
   auth: "nothing-sent",
+  // As the partner's data channel opens, before any frame of the run on it.
+  "partner-channel-not-reliable": "nothing-sent",
   // At the terms exchange, which includes the rotation persist.
   "terms-change": "terms-may-be-sent",
   "partner-refused-terms": "terms-may-be-sent",
@@ -550,7 +552,6 @@ const FAILURE_DISCLOSURE_POSITIONS: Readonly<
   "shard-stalled": "send-not-ruled-out",
   // At any point of the run, or recorded without regard to the point.
   "partner-protocol-refusal": "send-not-ruled-out",
-  "partner-channel-not-reliable": "send-not-ruled-out",
   transport: "send-not-ruled-out",
   cancelled: "send-not-ruled-out",
 };

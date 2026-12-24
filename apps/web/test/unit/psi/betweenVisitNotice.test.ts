@@ -459,9 +459,9 @@ describe("betweenVisitNotice: the failures that need the operator", () => {
     (reading, problem) => {
       expect(noticeFor({ ...failed("too-large"), ...reading })?.body).toBe(
         "Riverbend quarterly: The set of values built from your input file " +
-          `${problem}, so it was not sent. Split your input into smaller ` +
-          "files, then open this app and set up one exchange for each. Later " +
-          "runs stop the same way until this is fixed.",
+          `for a linkage key ${problem}, so that set was not sent. Split ` +
+          "your input into smaller files, then open this app and set up one " +
+          "exchange for each. Later runs stop the same way until this is fixed.",
       );
     },
   );

@@ -492,8 +492,8 @@ const KINDS: Readonly<Record<ManagedFailedTier, FailureKind>> = {
     notified: "after-failure",
     describe: ({ lastRun }) => ({
       cause:
-        "The set of values built from your input file " +
-        `${tooLargeSetProblem(lastRun ?? {})}, so it was not sent.`,
+        "The set of values built from your input file for a linkage key " +
+        `${tooLargeSetProblem(lastRun ?? {})}, so that set was not sent.`,
       step: "Split your input into smaller files and set up one exchange for each.",
       notification: {
         step:

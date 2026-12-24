@@ -52,9 +52,9 @@ const TIERS: Record<
   "too-large": [
     FIX_HERE,
     ["failed"],
-    "The set of values built from your input file was too large, so it " +
-      "was not sent. Split your input into smaller files, then open this " +
-      "app and set up one exchange for each. " +
+    "The set of values built from your input file for a linkage key was " +
+      "too large, so that set was not sent. Split your input into smaller " +
+      "files, then open this app and set up one exchange for each. " +
       "Later runs stop the same way until this is fixed.",
   ],
   // The evidence's change was declined, so running again is the step.

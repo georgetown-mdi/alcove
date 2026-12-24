@@ -623,6 +623,10 @@ describe("lastRunMayHaveSentPayload matches the run history's own line", () => {
     { outcome: "failed" as const, failureKind: "input" as const },
     { outcome: "failed" as const, failureKind: "terms-shortfall" as const },
     { outcome: "failed" as const, failureKind: "custody-unreadable" as const },
+    {
+      outcome: "failed" as const,
+      failureKind: "partner-channel-not-reliable" as const,
+    },
   ])(
     "a $outcome run ($failureKind) that predates the terms exchange rules a send out",
     ({ outcome, failureKind }) => {
