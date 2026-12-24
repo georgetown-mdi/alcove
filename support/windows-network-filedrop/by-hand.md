@@ -451,8 +451,8 @@ Alcove expects and there is nothing more to do.
 
 If either comes out the other way -- no `RENAME OK`, or the second `mkdir`
 quietly succeeding -- the share cannot arbitrate between two sides starting at
-once. It is still usable, but **both** parties must choose **Lockless
-rendezvous** in the console. This is what a folder kept in step by a sync service
+once. It is still usable, but **both** parties must choose lockless
+rendezvous in the console. This is what a folder kept in step by a sync service
 usually looks like.
 
 Finally, clear up after yourself and leave:
@@ -539,7 +539,7 @@ Before the first run:
 - **Two folders instead of one** take a volume each: the one your partner writes
   into at `/rendezvous`, and the one you write into at `/rendezvous-out`, with
   `--env JOB_RENDEZVOUS_OUTBOUND_NAME=` and its name. Mount both in each command,
-  and choose **Keep every exchange file** when you create the invitation. We have
+  and choose to keep every exchange file when you create the invitation. We have
   not yet run two volumes over one share.
 
 ## When you are done with this partner

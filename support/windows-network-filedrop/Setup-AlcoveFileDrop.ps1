@@ -37,7 +37,8 @@
     With two folders, the one you write into.
 
 .PARAMETER VolumeName
-    A volume name of your own, in place of the one made from the share.
+    A volume name of your own, in place of the one made from the share, or from
+    the two folders of a pair on one share.
 
 .PARAMETER CaFile
     A certificate authority file for a network that inspects HTTPS. The console
@@ -90,8 +91,8 @@ $MarkerName = 'alcove-setup-check.tmp'
 
 $script:AnnouncedDriveLetters = @()
 
-# Turned on below the -LoadFunctionsOnly guard, so that Start-Alcove.ps1, which
-# loads these functions, prints what it always has.
+# Turned on below the -LoadFunctionsOnly guard, since Start-Alcove.ps1 loads
+# these functions and does not show engine commands.
 $script:ShowSetupCommands = $false
 
 # The volumes this run made, which a check that fails afterwards removes.
@@ -598,19 +599,38 @@ function Get-ShareVolumeName {
 function Select-ShareVolumeName {
     <#  The volume name for a share when -VolumeName gives none: alcove-sync
         where that volume is on this PC for the same share, and otherwise the
-        share's own. #>
-    param([Parameter(Mandatory = $true)][string] $Location, [string] $Engine = 'docker')
+        name made from -NamedFrom, or from the share without it. #>
+    param(
+        [Parameter(Mandatory = $true)][string] $Location,
+        [string] $NamedFrom = '',
+        [string] $Engine = 'docker'
+    )
 
     $held = Get-VolumeOnPc -VolumeName 'alcove-sync' -Engine $Engine
     if ($held.IsShare -and $held.Location -eq $Location) { return 'alcove-sync' }
-    return (Get-ShareVolumeName -Location $Location)
+    if (-not $NamedFrom) { $NamedFrom = $Location }
+    return (Get-ShareVolumeName -Location $NamedFrom)
+}
+
+function Get-VolumeMountVersion {
+    <#  The vers= a network-share volume's options state, or an empty string.
+        The options hold the share password, so nothing else of them leaves
+        this function. #>
+    param([Parameter(Mandatory = $true)][string] $VolumeName, [string] $Engine = 'docker')
+
+    $options = Invoke-Docker -Engine $Engine -DockerArgs @('volume', 'inspect', '--format',
+        '{{.Options.o}}', $VolumeName)
+    if ($options.ExitCode -eq 0 -and $options.Output -match '(?:^|,)vers=([^,\s]+)') { return $Matches[1] }
+    return ''
 }
 
 function New-ShareVolume {
     <#  Makes the volume that mounts //Server/Share[/SubPath]. A volume of that
         name that is not a network share is refused. One that is, is replaced;
         with -AskBeforeReplacing only on a yes, and a no keeps a volume of the
-        same share and stops at one made for another.
+        same share and stops at one made for another. An empty answer is a no,
+        except for a volume of the same share that does not state the
+        -MountVersion asked for.
 
         Returns $true when the volume is there to be mounted, and $false when
         the reason it is not has been printed. #>
@@ -661,11 +681,23 @@ function New-ShareVolume {
         }
         if ($AskBeforeReplacing) {
             $question = "Replace the volume '$VolumeName'? [y/N]"
-            if ($sameShare) {
+            $versionDiffers = $false
+            if ($sameShare -and $MountVersion) {
+                $heldVersion = Get-VolumeMountVersion -VolumeName $VolumeName -Engine $Engine
+                $versionDiffers = $heldVersion -ne $MountVersion
+            }
+            if ($versionDiffers) {
+                $has = 'sets none'
+                if ($heldVersion) { $has = "has $heldVersion" }
+                $question = "Replace the volume '$VolumeName'? [Y/n]"
+                Write-Host "The volume '$VolumeName' for this share is already on this PC, and"
+                Write-Host "its SMB version differs: it $has, and this run asks for $MountVersion."
+                Write-Host 'Replace it to use the version you asked for.'
+            } elseif ($sameShare) {
                 Write-Host "The volume '$VolumeName' for this share is already on this PC."
                 Write-Host 'Replace it if the username or password has changed.'
             }
-            if (-not (Read-YesNoAnswer -Prompt $question)) {
+            if (-not (Read-YesNoAnswer -Prompt $question -DefaultYes:$versionDiffers)) {
                 if ($sameShare) {
                     Write-Good "Using the volume '$VolumeName' as it is."
                     return $true
@@ -918,6 +950,15 @@ function Get-FolderLocation {
     return (Get-ShareLocation -Server $Folder.Server -Share $Folder.Share -SubPath $Folder.SubPath)
 }
 
+function Get-NamingLocation {
+    <#  What the names of a run are made from: the folder's location, or both
+        locations of a pair, since another pair may sit under the same parent.
+        The line feed between them is in no path. #>
+    param([Parameter(Mandatory = $true)][hashtable[]] $Folders)
+
+    return (@($Folders | ForEach-Object { Get-FolderLocation -Folder $_ }) -join "`n")
+}
+
 function Get-PairProblem {
     <#  Why two folders cannot be the pair of one exchange, by the console's
         rules for a pair, or an empty string. #>
@@ -998,7 +1039,9 @@ function Get-MountParts {
     '-v ' + (ConvertTo-PastedArgument -Value "${WorkFolder}:/work")
     '-v ' + (ConvertTo-PastedArgument -Value "${InputFolder}:/input:ro")
     foreach ($mount in $Mounts) {
-        '-v ' + (ConvertTo-PastedArgument -Value "$($mount.Source):$($mount.Target)")
+        # A drive root is resolved to "E:", which leaves -v an empty field.
+        $source = $mount.Source -replace '^([A-Za-z]):$', '$1:\'
+        '-v ' + (ConvertTo-PastedArgument -Value "${source}:$($mount.Target)")
     }
 }
 
@@ -1326,6 +1369,9 @@ try {
             Write-Host (Hide-Secret -Text $probe.Output -Secret $credential.Password)
             Write-DoctorOutcome -ExitCode $probe.ExitCode -Engine $containerEngine
             if ($probe.ExitCode -eq 0) {
+                # The volume takes the account that passed for this share; a
+                # later share on the server may need another.
+                $folder.Mount.Credential = $credential
                 if (-not $SkipVolumeTest) { $foldersMarked += Get-FolderLocation -Folder $folder }
                 break
             }
@@ -1367,13 +1413,18 @@ try {
 
     foreach ($mount in $networkMounts) {
         if (-not $VolumeName) {
-            $mount.Source = Select-ShareVolumeName -Location (Get-FolderLocation -Folder $mount) -Engine $containerEngine
+            $namedFrom = ''
+            if ($folders.Count -eq 2 -and $mounts.Count -eq 1) {
+                $namedFrom = Get-NamingLocation -Folders $folders
+            }
+            $mount.Source = Select-ShareVolumeName -Location (Get-FolderLocation -Folder $mount) `
+                -NamedFrom $namedFrom -Engine $containerEngine
         } elseif ($mount -eq $networkMounts[0]) {
             $mount.Source = $VolumeName
         } else {
             $mount.Source = "$VolumeName-outbound"
         }
-        $credential = $credentials[$mount.Server]
+        $credential = $mount.Credential
         $volumeReady = New-ShareVolume -VolumeName $mount.Source `
             -Server $mount.Server -Share $mount.Share -SubPath $mount.SubPath `
             -Username $credential.Username -Password $credential.Password -Domain $credential.Domain `
@@ -1394,7 +1445,7 @@ try {
             'run', '--rm', '--env', 'SMB_MARKER', '--env', 'SMB_TOKEN',
             '-v', "${volume}:/rz",
             $SetupImage, 'doctor', 'mount', "/rz$($folder.Within)")
-        $testOut = Hide-Secret -Text $test.Output -Secret $credentials[$folder.Server].Password
+        $testOut = Hide-Secret -Text $test.Output -Secret $folder.Mount.Credential.Password
         Write-Host ''
         Write-Host $testOut
         if ($test.ExitCode -eq 0) {
@@ -1439,8 +1490,9 @@ try {
         if ($script:SetupVolumesMade -notcontains $volume) {
             Write-Info ''
             Write-Info "You kept the volume '$volume' as it was. If its username or"
-            Write-Info 'password is out of date, run this script again and answer y when'
-            Write-Info 'it asks to replace the volume.'
+            Write-Info 'password is out of date, or you are trying a -Dialect it was not made'
+            Write-Info 'with, run this script again and answer y when it asks to replace the'
+            Write-Info 'volume.'
         }
         Remove-SetupVolumes -Engine $containerEngine
         exit 9
@@ -1453,6 +1505,7 @@ finally {
     }
     $credential = $null
     $credentials = $null
+    foreach ($mount in $networkMounts) { $mount.Credential = $null }
     foreach ($location in $foldersMarked) {
         Write-Info ''
         Write-Info "The test file $MarkerName may still be in"
@@ -1464,8 +1517,12 @@ finally {
 # Done: the lines for the operator to run
 # ==========================================================================
 $volumeNames = @($networkMounts | ForEach-Object { $_.Source })
-$setupName = if ($mounts[0].Kind -eq 'Network') { $mounts[0].Source } else {
-    Get-ShareVolumeName -Location (Get-FolderLocation -Folder $folders[0])
+# A pair's folders on this PC are named after the pair, also where the volume
+# is alcove-sync.
+$setupName = if ($mounts[0].Kind -eq 'Network' -and ($folders.Count -eq 1 -or $VolumeName)) {
+    $mounts[0].Source
+} else {
+    Get-ShareVolumeName -Location (Get-NamingLocation -Folders $folders)
 }
 $workFolder = "$env:USERPROFILE\alcove\$setupName\work"
 $inputFolder = "$env:USERPROFILE\alcove\$setupName\input"
@@ -1525,12 +1582,12 @@ Write-Note 'partner who goes when.'
 if ($folders.Count -eq 2) {
     Write-Host ''
     Write-Warn 'An exchange over two folders keeps its files. In the console, choose'
-    Write-Note '"Keep every exchange file" when you create the invitation.'
+    Write-Note 'to keep every exchange file when you create the invitation.'
 }
 Write-Host ''
 Write-Warn 'If a sync service (OneDrive, Dropbox, Egnyte, ShareFile) keeps the'
-Write-Note 'folder in step with your partner, both sides must choose "Lockless'
-Write-Note 'rendezvous" in the console. See the troubleshooting page, "Synced'
+Write-Note 'folder in step with your partner, both sides must choose lockless'
+Write-Note 'rendezvous in the console. See the troubleshooting page, "Synced'
 Write-Note 'folders".'
 if ($volumeNames.Count -gt 0) {
     Write-Host ''

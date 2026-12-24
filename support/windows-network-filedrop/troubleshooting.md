@@ -679,7 +679,7 @@ Dropbox, Egnyte, ShareFile) keeps a local copy on each side in step. There is
 no volume to create. Docker bind-mounts the local synced folder directly, and
 the two of you set the exchange up with an invitation. The PowerShell setup
 script takes such a folder too, and prints the console and exchange commands for
-it: choose **Lockless rendezvous** in the console. The steps below do the same at
+it: choose lockless rendezvous in the console. The steps below do the same at
 the command line.
 
 An invitation carries a shared secret, so the sync service sees only encrypted

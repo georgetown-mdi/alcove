@@ -621,6 +621,14 @@ Describe 'The docker commands the closing screen prints' {
         ((Get-TestLines -Paths "$env:SystemDrive\").Console -join "`n") | Should -MatchExactly "--env 'JOB_RENDEZVOUS_NAME=' ``"
     }
 
+    It 'mounts a drive root with its backslash, in both commands' {
+        $printed = Get-TestLines -Paths "$env:SystemDrive\"
+
+        foreach ($lines in $printed.Console, $printed.Exchange) {
+            ($lines -join "`n") | Should -MatchExactly ([regex]::Escape("-v '$env:SystemDrive\:/rendezvous' ``"))
+        }
+    }
+
     It 'ends every line but the last with the continuation that joins them' {
         $printed = Get-TestLines -Paths '\\fs-04\exchange\in', '\\fs-05\exchange\out' -CaFile 'C:\a\ca.pem'
 
@@ -877,6 +885,9 @@ Describe 'Replacing a volume already on this PC' {
             if ($DockerArgs[0] -eq 'volume' -and $DockerArgs[1] -eq 'ls') {
                 return @{ Ran = $true; Output = 'alcove-sync'; ExitCode = 0 }
             }
+            if ($DockerArgs -contains '{{.Options.o}}') {
+                return @{ Ran = $true; Output = $script:HeldOptions; ExitCode = 0 }
+            }
             if ($DockerArgs[0] -eq 'volume' -and $DockerArgs[1] -eq 'inspect') {
                 return @{ Ran = $true; Output = $script:HeldVolume; ExitCode = 0 }
             }
@@ -888,12 +899,12 @@ Describe 'Replacing a volume already on this PC' {
                 what it returned, and what it printed as one line. -Answer is
                 given to the question the setup flow has it ask; without one it
                 is called as Start-Alcove.ps1 calls it. #>
-            param([string] $Answer)
+            param([string] $Answer, [string] $MountVersion = '')
 
             function Read-Host { param([string] $Prompt) Write-Host $Prompt; return $Answer }
             $script:SetupVolumesMade = @()
             $records = @(New-ShareVolume -VolumeName 'alcove-sync' -Server 'fs-02' -Share 'exchange' `
-                    -SubPath 'clinic-b' -Username 'alcoveci' -Password 'hunter2' `
+                    -SubPath 'clinic-b' -Username 'alcoveci' -Password 'hunter2' -MountVersion $MountVersion `
                     -AskBeforeReplacing:($PSBoundParameters.ContainsKey('Answer')) 6>&1)
             return @{
                 Made = @($records | Where-Object { $_ -is [bool] })
@@ -972,6 +983,49 @@ Describe 'Replacing a volume already on this PC' {
         ($script:DockerCalls -join ' :: ') | Should -Not -Match 'volume (rm|create)' -Because $result.Said
         # A volume the run did not make is not one a failed check removes.
         $script:SetupVolumesMade.Count | Should -Be 0
+    }
+
+    It 'says the SMB version differs and replaces on an empty answer: it <Has>' -ForEach @(
+        @{ Options = 'username=old,password=oldsecret,uid=1000,gid=1000'; Has = 'sets none' },
+        @{ Options = 'username=old,password=oldsecret,uid=1000,gid=1000,vers=2.1'; Has = 'has 2.1' }
+    ) {
+        function Invoke-Docker { param([string[]] $DockerArgs, [string] $Engine) & $script:StubDocker $DockerArgs }
+        $script:HeldVolume = 'local cifs //fs-02/exchange/clinic-b'
+        $script:HeldOptions = $Options
+
+        $result = Invoke-StubVolume -Answer '' -MountVersion '3.1.1'
+
+        $result.Said | Should -BeLike "*its SMB version differs: it $Has, and this run asks for 3.1.1.*"
+        $result.Said | Should -Match ([regex]::Escape("Replace the volume 'alcove-sync'? [Y/n]"))
+        $result.Said | Should -Not -Match 'oldsecret'
+        ($script:DockerCalls -join ' :: ') |
+            Should -BeLike '*volume rm alcove-sync*volume create *vers=3.1.1*' -Because $result.Said
+    }
+
+    It 'keeps a volume of another SMB version on a no' {
+        function Invoke-Docker { param([string[]] $DockerArgs, [string] $Engine) & $script:StubDocker $DockerArgs }
+        $script:HeldVolume = 'local cifs //fs-02/exchange/clinic-b'
+        $script:HeldOptions = 'username=old,password=oldsecret,vers=2.1'
+
+        $result = Invoke-StubVolume -Answer 'n' -MountVersion '3.1.1'
+
+        $result.Made[0] | Should -BeTrue -Because $result.Said
+        ($script:DockerCalls -join ' :: ') | Should -Not -Match 'volume (rm|create)' -Because $result.Said
+    }
+
+    It 'asks as before where the versions agree or none is asked for: <MountVersion>' -ForEach @(
+        @{ MountVersion = '3.1.1'; Options = 'username=old,password=oldsecret,vers=3.1.1' },
+        @{ MountVersion = ''; Options = 'username=old,password=oldsecret,vers=2.1' }
+    ) {
+        function Invoke-Docker { param([string[]] $DockerArgs, [string] $Engine) & $script:StubDocker $DockerArgs }
+        $script:HeldVolume = 'local cifs //fs-02/exchange/clinic-b'
+        $script:HeldOptions = $Options
+
+        $result = Invoke-StubVolume -Answer '' -MountVersion $MountVersion
+
+        $result.Said | Should -Match ([regex]::Escape("Replace the volume 'alcove-sync'? [y/N]"))
+        $result.Said | Should -Not -Match 'differs'
+        ($script:DockerCalls -join ' :: ') | Should -Not -Match 'volume (rm|create)' -Because $result.Said
     }
 
     It 'stops at a volume made for another share on a no, naming both shares' {
@@ -1586,7 +1640,11 @@ Describe 'The setup flow, driven against a stub engine' {
             $answeredCredential = @(
                 'function Read-ShareCredential {',
                 '    param([string] $Username, [string] $Domain, [switch] $DomainSupplied)',
-                "    return @{ Username = 'alcoveci'; Domain = ''; Password = 'hunter2' }",
+                # A sign-in after the first is another account.
+                '    $script:SignIns++',
+                '    $suffix = ''''',
+                '    if ($script:SignIns -gt 1) { $suffix = "$script:SignIns" }',
+                '    return @{ Username = "alcoveci$suffix"; Domain = ''''; Password = "hunter2$suffix" }',
                 '}',
                 'function Read-Host {',
                 '    param([string] $Prompt)',
@@ -1617,7 +1675,10 @@ Describe 'The setup flow, driven against a stub engine' {
                     one.
 
                     -HeldVolume is the name of a network-share volume the engine
-                    has already, made for -HeldLocation. #>
+                    has already, made for -HeldLocation.
+
+                    -PassingSignIns, each "share username", are the only
+                    sign-ins the probe passes; any other ends it with 78. #>
                 param(
                     [Parameter(Mandatory = $true)][string] $Name,
                     [string[]] $ProbeLines = @(),
@@ -1628,7 +1689,8 @@ Describe 'The setup flow, driven against a stub engine' {
                     [switch] $EngineStopsAfterStart,
                     [string] $EngineName = 'docker',
                     [string] $HeldVolume = '',
-                    [string] $HeldLocation = ''
+                    [string] $HeldLocation = '',
+                    [string[]] $PassingSignIns = @()
                 )
 
                 $root = Join-Path $script:ReplayRoot $Name
@@ -1659,6 +1721,11 @@ Describe 'The setup flow, driven against a stub engine' {
                         "if exist `"$probedFile`" exit /b $RetriedProbeExit",
                         "type nul >`"$probedFile`"")
                 }
+                $signInArm = @()
+                if ($PassingSignIns.Count -gt 0) {
+                    $signInArm = @($PassingSignIns | ForEach-Object {
+                            "if `"%SMB_SHARE% %SMB_USER%`"==`"$_`" exit /b 0" }) + @('exit /b 78')
+                }
                 Set-Content -LiteralPath (Join-Path $root "$EngineName.cmd") -Encoding Ascii -Value ((@(
                     '@echo off',
                     '>>"%ALCOVE_STUB_LOG%" echo %*',
@@ -1685,7 +1752,7 @@ Describe 'The setup flow, driven against a stub engine' {
                     ':volumeheld',
                     "echo local cifs $HeldLocation",
                     'exit /b 0',
-                    ':doctorprobe') + $retryArm + @(
+                    ':doctorprobe') + $signInArm + $retryArm + @(
                     "type `"$probeFile`" 1>&2",
                     "exit /b $ProbeExit",
                     ':doctormount',
@@ -1846,6 +1913,68 @@ Describe 'The setup flow, driven against a stub engine' {
             $run.Exit | Should -Be 9 -Because $shape
             $run.Calls | Should -Not -Match 'volume rm' -Because $run.Calls
             $run.Output | Should -Match 'You kept the volume ''alcove-sync'' as it was\.' -Because $shape
+            $run.Output | Should -Match 'or you are trying a -Dialect it was not made' -Because $shape
+        }
+
+        It 'says a volume it keeps has another SMB version than -Dialect asks for' {
+            $run = Invoke-ReplayRun -MoreArguments @('-Dialect', 'SMB3') -InputLines @('n') -EngineRoot (
+                New-ReplayEngine -Name 'held-kept-dialect' -HeldVolume 'alcove-sync' `
+                    -HeldLocation '//fs-04.agency.gov/exchange/dropbox')
+            $shape = Get-RunShape -Run $run
+
+            $run.TimedOut | Should -BeFalse -Because $shape
+            $run.Exit | Should -Be 0 -Because $shape
+            $run.Output | Should -Match 'its SMB version differs: it sets none, and this run asks for 3\.1\.1\.' -Because $shape
+            $run.Calls | Should -Not -Match 'volume (rm|create)' -Because $run.Calls
+        }
+
+        It 'builds each volume with the account that passed for its share' {
+            $run = Invoke-ReplayRun -Server 'fs-04.invalid' -InputLines @('y') -EngineRoot (
+                New-ReplayEngine -Name 'two-accounts' -PassingSignIns 'exchange alcoveci', 'exchange-b alcoveci2') `
+                -MoreArguments @('-OutboundPath', '\\fs-04.invalid\exchange-b\to-partner', '-SkipConfirm')
+            $shape = Get-RunShape -Run $run
+
+            $run.TimedOut | Should -BeFalse -Because $shape
+            $run.Exit | Should -Be 0 -Because $shape
+            $run.Calls | Should -Match 'device=//fs-04\.invalid/exchange/dropbox --opt "?o=username=alcoveci,password=hunter2,uid' -Because $run.Calls
+            $run.Calls | Should -Match 'device=//fs-04\.invalid/exchange-b/to-partner --opt "?o=username=alcoveci2,password=hunter22,uid' -Because $run.Calls
+            $run.Output | Should -Not -Match 'hunter2' -Because $shape
+        }
+
+        It 'names the volume and folders of two pairs under one parent apart, alike on every run' {
+            function Get-PairLines {
+                <#  The first printed -v line of the volume, the work folder
+                    and the input folder. #>
+                param([string] $Name, [string] $First, [string] $Second,
+                    [string[]] $InputLines = @('y'), [string] $HeldVolume = '')
+
+                $engine = New-ReplayEngine -Name $Name -HeldVolume $HeldVolume `
+                    -HeldLocation '//fs-04.invalid/exchange/study'
+                $run = Invoke-SetupWithEngine -EngineRoot $engine -SetupScript $script:AnsweredSetupScript `
+                    -ScriptArguments @('-DropPath', $First, '-OutboundPath', $Second, '-SkipConfirm') `
+                    -InputLines $InputLines
+                $run.Exit | Should -Be 0 -Because (Get-RunShape -Run $run)
+                $lines = @((Get-RunLines -Run $run) -split "`n")
+                foreach ($target in 'rendezvous', 'work', 'input:ro') {
+                    @($lines | Where-Object { $_ -match "^    -v '.*:/$target' " })[0]
+                }
+            }
+
+            $study = '\\fs-04.invalid\exchange\study'
+            $pairA = @(Get-PairLines -Name 'pair-a' -First "$study\from-a" -Second "$study\to-a")
+            $pairB = @(Get-PairLines -Name 'pair-b' -First "$study\from-b" -Second "$study\to-b")
+            $again = @(Get-PairLines -Name 'pair-a-again' -First '\\FS-04.invalid\Exchange\Study\From-A' `
+                    -Second '\\FS-04.invalid\Exchange\Study\To-A')
+            $kept = @(Get-PairLines -Name 'pair-a-kept' -First "$study\from-a" -Second "$study\to-a" `
+                    -InputLines @('y', 'n') -HeldVolume 'alcove-sync')
+
+            foreach ($i in 0..2) {
+                $pairA[$i] | Should -Not -BeNullOrEmpty
+                $pairB[$i] | Should -Not -BeExactly $pairA[$i]
+            }
+            ($again -join "`n") | Should -BeExactly ($pairA -join "`n")
+            $kept[0] | Should -BeExactly "    -v 'alcove-sync:/rendezvous' ``"
+            ($kept[1..2] -join "`n") | Should -BeExactly ($pairA[1..2] -join "`n")
         }
 
         It 'sets up a pair on one share with one volume, and checks each folder through it' {

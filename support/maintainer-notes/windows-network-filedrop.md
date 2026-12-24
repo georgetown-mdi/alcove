@@ -1357,8 +1357,16 @@ name, and `-VolumeName` overrides both. An existing volume is inspected first:
 one that is not a CIFS volume is left alone and the run refuses, because the
 name is unvalidated and a typo would otherwise destroy something unrelated. A
 CIFS volume is replaced only on a yes, and one made for another share is named
-with both shares in the question. The Command Prompt script still uses
+with both shares in the question. An empty answer is a no, except where
+`-Dialect` asks for a version the `vers=` option of a volume of the same share
+does not state. Reading that option takes the volume's options, which hold the
+password; nothing else of them is kept. The Command Prompt script still uses
 `alcove-sync` and replaces a CIFS volume without asking.
+
+For a pair without `-VolumeName`, the hashed text is both folders' locations
+with a line feed between them, not the folder that holds both, so two pairs
+under one parent differ. It names the folders on this PC, and the volume of a
+pair on one share.
 
 Two folders on one share take one volume of the folder that holds both, mounted
 at `/rendezvous`, with each folder named by `JOB_RENDEZVOUS_DIR` and
