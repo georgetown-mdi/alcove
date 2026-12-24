@@ -14,6 +14,7 @@ import { describeResolvedRunShape } from "@alcove/core/pairTableProjection";
 import { exchangeRecordFromFailure } from "@alcove/core/exchange/failureRecords";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import { runExchange } from "@alcove/core/exchange";
+import { settledPartnerWait } from "@alcove/core/exchange/stepTimeLeft";
 
 import {
   PARTNER_ML_DSA_87_NOT_CHECKED_RUN_NOTICE,
@@ -542,14 +543,15 @@ export async function runExchangeLifecycle<
   const emitResolvedMatching = ifLive((matching: ResolvedMatching) =>
     onResolvedMatching?.(matching),
   );
-  const emitPsiProgress = ifLive((progress: PsiProgress) =>
-    onPsiProgress?.(progress),
+  const partnerWait = settledPartnerWait(
+    ifLive((waiting: boolean) => onPartnerWait?.(waiting)),
   );
+  const emitPsiProgress = ifLive((progress: PsiProgress) => {
+    if (progress.state === "started") partnerWait.end();
+    onPsiProgress?.(progress);
+  });
   const emitPartnerProgress = ifLive((percent: number | undefined) =>
     onPartnerProgress?.(percent),
-  );
-  const emitPartnerWait = ifLive((waiting: boolean) =>
-    onPartnerWait?.(waiting),
   );
 
   let acquired: AcquiredExchange;
@@ -750,7 +752,7 @@ export async function runExchangeLifecycle<
         ? { onPartnerProgress: emitPartnerProgress }
         : {}),
       ...(onPartnerWait !== undefined
-        ? { onPartnerWait: emitPartnerWait }
+        ? { onPartnerWait: partnerWait.report }
         : {}),
     });
     abortMarkerLive = false;
@@ -805,6 +807,7 @@ export async function runExchangeLifecycle<
       ...(record !== undefined ? { record } : {}),
     });
   } finally {
+    partnerWait.end();
     signal.removeEventListener("abort", onAbort);
     await teardown();
   }

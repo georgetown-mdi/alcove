@@ -1,8 +1,10 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 
 import { PARTNER_SILENCE_BOUND_MS } from "@alcove/connection-settings/waitDefaults";
 
 import {
+  partnerProgressText,
+  settledPartnerWait,
   stepProgressText,
   withStepReport,
   type StepReports,
@@ -43,11 +45,7 @@ describe("the step's name", () => {
     ["processClientRequest", "stage 2 / 3", "Key 2 of 3, step 2 of 2, working"],
     ["computeAssociationTable", "encrypting my data", "Step 2 of 2, working"],
     ["computeIntersectionCardinality", undefined, "Step 2 of 2, working"],
-    [
-      "countFirstRoundValues",
-      undefined,
-      "Counting the values to send, working",
-    ],
+    ["countFirstRoundValues", undefined, "Counting the values to send"],
   ] as const)("%s under stage %s", (operation, stageId, expected) => {
     expect(textAt(stepAfter(100, [], operation), 0, stageId)).toBe(expected);
   });
@@ -57,6 +55,29 @@ describe("the time left", () => {
   test("no figure is given before two reports, however long the step runs", () => {
     expect(textAt(stepAfter(100, []), 500)).toBe("Step 1 of 2, working");
     expect(textAt(stepAfter(100, [[1, 10]]), 1)).toBe("Step 1 of 2, working");
+  });
+
+  test("no figure is given before the step has run twice as long as its first report took", () => {
+    const step = stepAfter(100, [
+      [10, 10],
+      [11, 20],
+    ]);
+    expect(textAt(step, 19.9)).toBe("Step 1 of 2, working");
+    expect(textAt(step, 20)).toBe("Step 1 of 2, about 44 min left");
+  });
+
+  test("the first-round count takes a time once its reports support one", () => {
+    const step = stepAfter(
+      100,
+      [
+        [1, 10],
+        [2, 20],
+      ],
+      "countFirstRoundValues",
+    );
+    expect(textAt(step, 2)).toBe(
+      "Counting the values to send, about 8 min left",
+    );
   });
 
   test("the figure comes from the rate of this step's own reports", () => {
@@ -83,20 +104,47 @@ describe("the time left", () => {
     expect(textAt(step, 2)).toBe(`Step 1 of 2, ${expected}`);
   });
 
-  test("workers that report in bursts do not move the figure up", () => {
-    // Four workers, each taking 10 minutes over 10 values, a little apart.
-    const reports: Array<[number, number]> = [];
-    const figures: Array<number> = [];
-    for (let round = 1; round <= 5; round += 1)
-      for (let worker = 0; worker < 4; worker += 1) {
-        reports.push([round * 10 + worker / 60, reports.length * 10 + 10]);
-        if (reports.length < 4) continue;
-        const text = textAt(stepAfter(240, reports), reports.at(-1)![0]);
-        figures.push(Number(/about (\d+) min left/.exec(text)?.[1]));
+  test("workers that report in bursts never read more than half as long again as the truth", () => {
+    // Eight workers, each taking a minute over a chunk, 3 seconds apart.
+    const chunks = 480;
+    const atSeconds: Array<number> = [];
+    for (let round = 1; round <= chunks / 8; round += 1)
+      for (let worker = 0; worker < 8; worker += 1)
+        atSeconds.push(round * 60 + worker * 3);
+    const endSeconds = atSeconds.at(-1)!;
+
+    let step = stepAfter(chunks, []);
+    let processed = 0;
+    let firstShownAt: number | undefined;
+    const tooHigh: Array<string> = [];
+    for (let second = 1; second <= endSeconds; second += 1) {
+      while (atSeconds[processed]! <= second) {
+        step = withStepReport(
+          step,
+          {
+            operation: "createServerSetup",
+            elements: chunks,
+            state: "progress",
+            processed: processed + 1,
+          },
+          START_MS + atSeconds[processed]! * 1000,
+        )!;
+        processed += 1;
       }
-    expect(figures).toEqual([...figures].sort((a, b) => b - a));
-    expect(figures[0]).toBe(50);
-    expect(figures.at(-1)).toBe(10);
+      const text = textAt(step, second / 60);
+      if (text === "Step 1 of 2, working") continue;
+      firstShownAt ??= second;
+      const [, hours, rest, minutes] =
+        /(?:about (\d+) h(?: (\d+) min)?|about (\d+) min) left$/.exec(text) ??
+        [];
+      const shownMinutes = Number(minutes ?? 0) + Number(hours ?? 0) * 60;
+      const figureMinutes = shownMinutes + Number(rest ?? 0);
+      // To the next whole minute, the finest the words state.
+      const limit = Math.ceil((1.5 * (endSeconds - second)) / 60);
+      if (figureMinutes > limit) tooHigh.push(`${second}s: ${text}`);
+    }
+    expect(firstShownAt).toBe(120);
+    expect(tooHigh).toEqual([]);
   });
 
   test("a processed count past the total leaves no time rather than less than none", () => {
@@ -124,13 +172,13 @@ describe("the time left", () => {
 describe("reports that stop", () => {
   const boundMinutes = PARTNER_SILENCE_BOUND_MS / MINUTE_MS;
   const step = stepAfter(100, [
-    [3, 10],
+    [2.5, 10],
     [5, 20],
   ]);
 
   test("the figure holds until they are overdue by the silence bound, then gives way", () => {
-    // The longest gap is the 3 minutes before the first report.
-    const lastHeldAt = 5 + 3 + boundMinutes;
+    // The longest gap is 2.5 minutes.
+    const lastHeldAt = 5 + 2.5 + boundMinutes;
     for (const minutes of [5, 6, 8, lastHeldAt])
       expect(textAt(step, minutes)).toBe("Step 1 of 2, about 20 min left");
     expect(textAt(step, lastHeldAt + 0.1)).toBe("Step 1 of 2, still working");
@@ -174,4 +222,85 @@ test("a finished or failed report ends the step, and a count with none open open
       START_MS,
     ),
   ).toBeUndefined();
+});
+
+test.each([
+  [0, "Waiting for your partner: their current calculation has started"],
+  [40, "Waiting for your partner: their current calculation is 40% done"],
+])("a partner %i%% through its calculation is stated", (percent, expected) => {
+  expect(partnerProgressText(percent)).toBe(expected);
+});
+
+describe("the partner wait shown", () => {
+  function shownWaits(
+    run: (wait: ReturnType<typeof settledPartnerWait>) => void,
+  ) {
+    vi.useFakeTimers();
+    try {
+      const shown: Array<boolean> = [];
+      run(settledPartnerWait((waiting) => shown.push(waiting)));
+      return shown;
+    } finally {
+      vi.useRealTimers();
+    }
+  }
+
+  /** `count` waits of `waitMs`, each followed by `gapMs` without one. */
+  function waits(
+    wait: ReturnType<typeof settledPartnerWait>,
+    count: number,
+    waitMs: number,
+    gapMs: number,
+  ): void {
+    for (let i = 0; i < count; i += 1) {
+      wait.report(true);
+      vi.advanceTimersByTime(waitMs);
+      wait.report(false);
+      vi.advanceTimersByTime(gapMs);
+    }
+  }
+
+  test("many short receives show nothing", () => {
+    const shown = shownWaits((wait) => {
+      waits(wait, 100, 900, 10);
+      expect(vi.getTimerCount()).toBe(0);
+      vi.advanceTimersByTime(5000);
+    });
+    expect(shown).toEqual([]);
+  });
+
+  test("a long wait is shown once, and cleared a second after it ends", () => {
+    const shown = shownWaits((wait) => {
+      wait.report(true);
+      vi.advanceTimersByTime(60_000);
+      wait.report(false);
+      vi.advanceTimersByTime(999);
+      expect(vi.getTimerCount()).toBe(1);
+      vi.advanceTimersByTime(1);
+    });
+    expect(shown).toEqual([true, false]);
+  });
+
+  test("waits split by short gaps keep one unbroken line", () => {
+    const shown = shownWaits((wait) => {
+      waits(wait, 1, 1500, 500);
+      waits(wait, 20, 200, 900);
+      expect(vi.getTimerCount()).toBe(1);
+    });
+    expect(shown).toEqual([true]);
+  });
+
+  test("ending clears the line at once and leaves no timer", () => {
+    const shown = shownWaits((wait) => {
+      wait.report(true);
+      vi.advanceTimersByTime(1000);
+      wait.report(false);
+      wait.end();
+      expect(vi.getTimerCount()).toBe(0);
+      wait.report(true);
+      wait.end();
+      expect(vi.getTimerCount()).toBe(0);
+    });
+    expect(shown).toEqual([true, false]);
+  });
 });

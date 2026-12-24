@@ -2103,14 +2103,11 @@ describe("the partner's progress figure", () => {
     const acquire = acquireStub();
     const controller = new AbortController();
     const onPartnerProgress = vi.fn();
-    const onPartnerWait = vi.fn();
     mockedRunExchange.mockImplementation((_mc, _role, _prepared, options) => {
-      options.onPartnerWait?.(true);
       options.onPartnerProgress?.(40);
       options.onPartnerProgress?.(undefined);
       controller.abort();
       options.onPartnerProgress?.(50);
-      options.onPartnerWait?.(false);
       return Promise.resolve(STUB_EXCHANGE_RESULT);
     });
 
@@ -2120,11 +2117,52 @@ describe("the partner's progress figure", () => {
       signal: controller.signal,
       ...seams(),
       onPartnerProgress,
-      onPartnerWait,
     });
 
     expect(onPartnerProgress.mock.calls).toEqual([[40], [undefined]]);
-    expect(onPartnerWait.mock.calls).toEqual([[true]]);
+  });
+
+  test("a partner wait is cleared as this party's own step starts and as the run ends, leaving no timer", async () => {
+    vi.useFakeTimers();
+    try {
+      const onPartnerWait = vi.fn();
+      mockedRunExchange.mockImplementation(
+        async (_mc, _role, _prepared, options) => {
+          options.onPartnerWait?.(true);
+          await vi.advanceTimersByTimeAsync(1000);
+          options.onPsiProgress?.({
+            operation: "createServerSetup",
+            elements: 10,
+            state: "started",
+          });
+          expect(onPartnerWait.mock.calls).toEqual([[true], [false]]);
+          options.onPartnerWait?.(false);
+          options.onPartnerWait?.(true);
+          await vi.advanceTimersByTimeAsync(1000);
+          options.onPartnerWait?.(false);
+          return STUB_EXCHANGE_RESULT;
+        },
+      );
+
+      await runExchangeLifecycle({
+        acquire: acquireStub(),
+        exchangeRole: "initiator",
+        signal: new AbortController().signal,
+        ...seams(),
+        onPsiProgress: vi.fn(),
+        onPartnerWait,
+      });
+
+      expect(onPartnerWait.mock.calls).toEqual([
+        [true],
+        [false],
+        [true],
+        [false],
+      ]);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   test("is left off the call for an owner that shows no figure", async () => {

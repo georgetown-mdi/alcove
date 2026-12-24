@@ -4,9 +4,48 @@
 import { PARTNER_SILENCE_BOUND_MS } from "@alcove/connection-settings/waitDefaults";
 
 import type { PsiOperation, PsiProgress } from "../psi/participant.ts";
+import type { PartnerWaitReporter } from "./stillWorking.ts";
 
 /** What a party waiting on a partner that sends no progress is told. */
 export const WAITING_FOR_PARTNER_TEXT = "Waiting for your partner";
+
+/** What a waiting party is told of a partner `percent` through its crypto operation. */
+export function partnerProgressText(percent: number): string {
+  const progress = percent === 0 ? "has started" : `is ${percent}% done`;
+  return `${WAITING_FOR_PARTNER_TEXT}: their current calculation ${progress}`;
+}
+
+// How long a wait, or the lack of one, lasts before the waiting line follows.
+const PARTNER_WAIT_SETTLE_MS = 1000;
+
+/**
+ * Steadies a partner wait for display: `show` takes a change only once it has
+ * held for a second, so short receives show nothing and short gaps between
+ * waits do not break the line. `end` clears the line at once and leaves no
+ * timer; call it as this party's own step starts and as the run ends.
+ */
+export function settledPartnerWait(show: PartnerWaitReporter): {
+  report: PartnerWaitReporter;
+  end: () => void;
+} {
+  let shown = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const set = (waiting: boolean): void => {
+    shown = waiting;
+    show(waiting);
+  };
+  return {
+    report: (waiting) => {
+      clearTimeout(timer);
+      if (waiting !== shown)
+        timer = setTimeout(set, PARTNER_WAIT_SETTLE_MS, waiting);
+    },
+    end: () => {
+      clearTimeout(timer);
+      if (shown) set(false);
+    },
+  };
+}
 
 const MINUTE_MS = 60_000;
 
@@ -24,6 +63,8 @@ export interface StepReports {
   readonly operation: PsiOperation;
   readonly elements: number;
   readonly startedAtMs: number;
+  /** How long after the start the first report came, 0 before it has. */
+  readonly firstReportAfterMs: number;
   /** The longest time between two reports, the wait for the first included. */
   readonly longestGapMs: number;
   /** How many reports have come. */
@@ -47,6 +88,7 @@ export function withStepReport(
       operation,
       elements,
       startedAtMs: atMs,
+      firstReportAfterMs: 0,
       longestGapMs: 0,
       count: 0,
       recent: [],
@@ -56,6 +98,8 @@ export function withStepReport(
   const longestGapMs = Math.max(step.longestGapMs, atMs - lastReportAtMs(step));
   return {
     ...step,
+    firstReportAfterMs:
+      step.count === 0 ? atMs - step.startedAtMs : step.firstReportAfterMs,
     longestGapMs,
     count: step.count + 1,
     recent: [
@@ -71,12 +115,15 @@ function lastReportAtMs(step: StepReports): number {
 
 /**
  * The time the step had left at its latest report, or `undefined` before two
- * reports have come: one gives no sign of how evenly they arrive. The rate is
- * the best average since the start that a recent report gives, because parallel
- * workers report in bursts and an average taken mid-burst is too low.
+ * reports have come, or before the step has run twice as long as its first
+ * report took. Parallel workers report one after another, so until each has
+ * had time to report the count done is too low. The rate is the best average
+ * since the start that a recent report gives, because an average taken
+ * mid-burst is too low.
  */
-function timeLeftMs(step: StepReports): number | undefined {
+function timeLeftMs(step: StepReports, nowMs: number): number | undefined {
   if (step.count < 2) return undefined;
+  if (nowMs - step.startedAtMs < 2 * step.firstReportAfterMs) return undefined;
   const processed = step.recent.at(-1)?.processed ?? 0;
   const perMs = Math.max(
     ...step.recent.map(
@@ -113,7 +160,7 @@ const STEP_OF_OPERATION: Record<PsiOperation, 1 | 2 | undefined> = {
 };
 
 /** The stage id a run of one PSI round per linkage key reports, `stage N / K`. */
-const KEY_STAGE_ID = /^stage (\d+) \/ (\d+)$/;
+export const KEY_STAGE_ID = /^stage (\d+) \/ (\d+)$/;
 
 function stepName(operation: PsiOperation, stageId: string | undefined) {
   const step = STEP_OF_OPERATION[operation];
@@ -136,8 +183,11 @@ export function stepProgressText(
   nowMs: number,
 ): string {
   const name = stepName(step.operation, stageId);
-  const leftMs = timeLeftMs(step);
-  if (leftMs === undefined) return `${name}, working`;
+  const leftMs = timeLeftMs(step, nowMs);
+  if (leftMs === undefined)
+    return STEP_OF_OPERATION[step.operation] === undefined
+      ? name
+      : `${name}, working`;
   const overdueMs = nowMs - lastReportAtMs(step) - step.longestGapMs;
   return overdueMs > PARTNER_SILENCE_BOUND_MS
     ? `${name}, still working`

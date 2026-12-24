@@ -7,7 +7,6 @@ import {
   createPsiProgressDisplay,
   formatDuration,
   formatValues,
-  partnerWaitingText,
   psiMilestoneText,
   terminalPsiStatusLine,
   withFirstRoundCountDisplay,
@@ -592,14 +591,16 @@ test("the live line states the partner's figure while this party waits, is put b
 
     display.partnerProgress(40);
     expect(draws).toStrictEqual([
-      "waiting for your partner: their current calculation is 40% done",
+      "Waiting for your partner: their current calculation is 40% done",
     ]);
 
     clearBeforeLogLine?.();
     expect(clears.count).toBe(1);
     vi.advanceTimersByTime(1000);
     expect(draws).toHaveLength(2);
-    expect(draws.at(-1)).toBe(partnerWaitingText(40));
+    expect(draws.at(-1)).toBe(
+      "Waiting for your partner: their current calculation is 40% done",
+    );
 
     display.partnerProgress(undefined);
     expect(clears.count).toBe(2);
@@ -631,13 +632,15 @@ test("this party's own operation takes the live line over the partner's figure",
 
     display.report(finished(120_000, 1000));
     vi.advanceTimersByTime(1000);
-    expect(draws.at(-1)).toBe(partnerWaitingText(50));
+    expect(draws.at(-1)).toBe(
+      "Waiting for your partner: their current calculation is 50% done",
+    );
   } finally {
     vi.useRealTimers();
   }
 });
 
-test("a wait on a partner that sends no progress is drawn at the next tick, with no time, and cleared as it ends", () => {
+test("a wait on a partner that sends no progress is drawn after a second, with no time, and stays through short gaps", () => {
   vi.useFakeTimers();
   try {
     const { line, draws, clears } = recordingStatusLine();
@@ -648,7 +651,7 @@ test("a wait on a partner that sends no progress is drawn at the next tick, with
       tickMs: 1000,
     });
 
-    // A wait shorter than a tick draws nothing.
+    // A wait shorter than a second draws nothing.
     display.partnerWait(true);
     display.partnerWait(false);
     vi.advanceTimersByTime(5000);
@@ -658,12 +661,27 @@ test("a wait on a partner that sends no progress is drawn at the next tick, with
     vi.advanceTimersByTime(1000);
     expect(draws).toStrictEqual(["Waiting for your partner"]);
     display.partnerWait(false);
+    vi.advanceTimersByTime(500);
+    display.partnerWait(true);
+    vi.advanceTimersByTime(500);
+    expect(clears.count).toBe(0);
+    display.partnerWait(false);
+    vi.advanceTimersByTime(1000);
     expect(clears.count).toBe(1);
 
+    // This party's own step takes the line at once.
     display.partnerWait(true);
+    vi.advanceTimersByTime(1000);
+    display.report(started(500));
+    expect(clears.count).toBe(2);
+    display.report(finished(500, 10));
+
+    display.partnerWait(true);
+    vi.advanceTimersByTime(1000);
+    display.partnerWait(false);
     display.close();
-    vi.advanceTimersByTime(5000);
-    expect(draws).toHaveLength(1);
+    expect(clears.count).toBe(3);
+    expect(vi.getTimerCount()).toBe(0);
   } finally {
     vi.useRealTimers();
   }
@@ -691,7 +709,7 @@ test("a partner figure of 0 reads as a calculation that has started", () => {
   });
   display.partnerProgress(0);
   expect(draws).toStrictEqual([
-    "waiting for your partner: their current calculation has started",
+    "Waiting for your partner: their current calculation has started",
   ]);
   display.close();
 });

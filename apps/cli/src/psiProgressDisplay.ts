@@ -16,6 +16,8 @@
 import logLibrary from "loglevel";
 
 import {
+  partnerProgressText,
+  settledPartnerWait,
   stepProgressText,
   WAITING_FOR_PARTNER_TEXT,
   withStepReport,
@@ -152,13 +154,6 @@ function formatRate(
   return `${formatCount(perSecond)} ${unit.many}/s`;
 }
 
-/** The live line's text while this party waits on a partner `percent` through its crypto operation. */
-export function partnerWaitingText(percent: number): string {
-  return percent === 0
-    ? "waiting for your partner: their current calculation has started"
-    : `waiting for your partner: their current calculation is ${percent}% done`;
-}
-
 /**
  * The completion line for `progress`, or `undefined` where there is nothing to
  * report: an operation that failed rather than finished, one whose report holds
@@ -234,18 +229,31 @@ export function createPsiProgressDisplay(
       statusLine.draw(stepProgressText(running, stageId, now()));
     } else if (partnerPercent !== undefined) {
       drawn = true;
-      statusLine.draw(partnerWaitingText(partnerPercent));
+      statusLine.draw(partnerProgressText(partnerPercent));
     } else if (waiting) {
       drawn = true;
       statusLine.draw(WAITING_FOR_PARTNER_TEXT);
     }
   };
 
+  const partnerWaitLine = settledPartnerWait((settled) => {
+    waiting = settled;
+    if (running !== undefined || partnerPercent !== undefined) return;
+    if (waiting) {
+      draw();
+      startTickerIfDrawing();
+      return;
+    }
+    stopTicker();
+    clearLine();
+  });
+
   return {
     report(progress: PsiProgress): void {
       if (closed) return;
       running = withStepReport(running, progress, now());
       if (progress.state === "started") {
+        partnerWaitLine.end();
         stopTicker();
         clearLine();
         startTickerIfDrawing();
@@ -275,23 +283,16 @@ export function createPsiProgressDisplay(
     },
     partnerWait(partnerWaiting: boolean): void {
       if (closed) return;
-      waiting = partnerWaiting;
-      if (running !== undefined || partnerPercent !== undefined) return;
-      if (waiting) {
-        startTickerIfDrawing();
-        return;
-      }
-      stopTicker();
-      clearLine();
+      partnerWaitLine.report(partnerWaiting);
     },
     stage(id: string): void {
       stageId = id;
     },
     close(): void {
       closed = true;
+      partnerWaitLine.end();
       running = undefined;
       partnerPercent = undefined;
-      waiting = false;
       stopTicker();
       clearLine();
       removeLogLineHook?.();

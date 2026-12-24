@@ -3,7 +3,9 @@ import {
   describeExchangeStages,
 } from "@alcove/core/exchange";
 import {
+  KEY_STAGE_ID,
   WAITING_FOR_PARTNER_TEXT,
+  partnerProgressText,
   stepProgressText,
   withStepReport,
 } from "@alcove/core/exchange/stepTimeLeft";
@@ -47,9 +49,6 @@ const WAITING_STAGE_LABEL: Record<ExchangeSeat, string> = {
 
 const GETTING_READY_LABEL = "Getting ready";
 const CHECKING_SETTINGS_LABEL = "Checking settings match";
-
-/** Core's per-key stage id, `stage N / K`, for a cascade run. */
-const KEY_STAGE_ID = /^stage (\d+) \/ (\d+)$/;
 
 /** The label the run screen shows for a stage core describes, so the protocol
  * names core and the CLI event stream use stay out of the browser's copy. */
@@ -455,9 +454,7 @@ export function partnerProgressLabel(run: ExchangeRun): string | undefined {
   const percent = run.partnerPercent;
   if (!isProgressPercent(percent))
     return run.waitingForPartner ? WAITING_FOR_PARTNER_TEXT : undefined;
-  return percent === 0
-    ? "Waiting for your partner: their current calculation has started"
-    : `Waiting for your partner: their current calculation is ${percent}% done`;
+  return partnerProgressText(percent);
 }
 
 /** A history row's completion time, e.g. `2:43 PM`. */

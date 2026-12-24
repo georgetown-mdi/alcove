@@ -225,7 +225,7 @@ describe("buildRunEvents", () => {
       state: "started",
     });
     expect(psiProgressLabel(state.run, new Date())).toBe(
-      "Counting the values to send, working",
+      "Counting the values to send",
     );
   });
 
