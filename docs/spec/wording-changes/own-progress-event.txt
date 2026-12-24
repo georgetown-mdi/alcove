@@ -21,5 +21,5 @@
 - - -> The second step can run over the set the partner sent, so its time reflects that set's size, which this party has from the set itself and the CLI logs when the step completes.
 - - -> **This party's own progress.**
 - - -> An `ownProgress` event is rebuilt from the four fields [CLI_EVENTS.md](CLI_EVENTS.md#ownprogress) defines.
-- - -> Where any of them is not a value the CLI emits, the relayed event has none of them, which clears the line.
+- - -> The relayed event has none of them, which clears the line, unless `step` is one of its three names, `minutesLeft` is absent or a whole number from 0, and `key` and `keys` are both absent or whole numbers with `key` from 1 to `keys`.
 - - -> The browser-side driver makes the same check, `ownProgressStep` in `@alcove/cli-contract`.

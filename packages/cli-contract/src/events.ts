@@ -252,7 +252,7 @@ export interface OwnProgressEvent
 
 /**
  * The step an {@link OwnProgressEvent} states, rebuilt from its known fields,
- * or `undefined` where it states none or a field is not one the CLI emits.
+ * or `undefined` where it states none or a field is of the wrong form.
  */
 export function ownProgressStep(
   fields: Readonly<Record<string, unknown>>,
