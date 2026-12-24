@@ -298,34 +298,31 @@ test.each(["the partner's close", "this side's close"])(
   },
 );
 
-test("a sender cut off mid-set raises the abort that arrived before the close", async () => {
+test("a joined set's check that the partner's close ends raises the abort queued behind the set's parts", async () => {
   const [rawA, rawB] = createMessagePipe();
   const sessionKey = new Uint8Array(32).fill(7);
   const [a, b] = await Promise.all([
     EncryptedMessageConnection.create(rawA, sessionKey, "initiator"),
     EncryptedMessageConnection.create(rawB, sessionKey, "responder"),
   ]);
-  const refusal = new Error("too large to join");
-  const refused = receivePsiSet(b, "client", "set", 100, undefined, () => {
-    throw refusal;
-  }).finally(() => b.close());
-  refused.catch(() => {});
-  // The second part waits until the partner has refused the first and closed.
-  let sent = 0;
-  const sender = connectionLayer(a, {
-    outboundWebRtcFrameBound: () => 80,
-    send: async (part) => {
-      if (sent++ > 0) await refused.catch(() => {});
-      return a.send(part);
+  for (const part of partsOf(bytes(25), 10)) await a.send(part);
+  const received = receivePsiSet(
+    b,
+    "client",
+    "response",
+    25,
+    undefined,
+    async (_setBytes, connectionEnd) => {
+      await sendAbort(a, [PSI_SET_TOO_LARGE_ABORT_REASON]);
+      await a.close();
+      await vi.waitFor(() => expect(connectionEnd()).toBeDefined());
+      throw connectionEnd()!;
     },
-  });
-  const failure = await sendPsiSet(sender, bytes(100)).catch(
-    (error: unknown) => error,
   );
-  await expect(refused).rejects.toBe(refusal);
+  const failure = await received.catch((error: unknown) => error);
   expect(failure).toBeInstanceOf(PeerAbortError);
   expect((failure as PeerAbortError).partnerReason).toBe(
-    PARTNER_SET_OVER_CAPACITY_ABORT_REASON,
+    PSI_SET_TOO_LARGE_ABORT_REASON,
   );
 });
 

@@ -814,6 +814,10 @@ sent after it.
   states the stop mechanism). A browser party without `SharedArrayBuffer`
   runs the step to its end before failing.
 
+In the PSI phase, where the partner's abort had arrived before the end, the
+run ends on that abort in place of the connection's error
+([TRANSPORT_BOUNDS.md, A message too large to join](TRANSPORT_BOUNDS.md#a-message-too-large-to-join)).
+
 Measured at 4,000,000 records a side on the host above, with the acceptor
 killed 2 s after the inviter's `linking key 1 / 4`, during its set build: the
 inviter exited 69 1.7 s later.

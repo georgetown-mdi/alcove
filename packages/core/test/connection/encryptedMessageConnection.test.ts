@@ -906,31 +906,88 @@ test("a frame queued before a failed send is still read, and the latched error a
   expect(await expectRejection(enc.receive(), "transport", /peer/)).toBe(first);
 });
 
+test("after a failed send, this side's close ends the reading of queued frames", async () => {
+  const [enc, peer] = await makeInjectable("responder");
+  const tampered = await sealRawBytes("initiator", 0, jsonPlaintext({ n: 0 }));
+  tampered[tampered.length - 1] ^= 0xff;
+  await peer.send(tampered);
+  await Promise.resolve();
+  await peer.close();
+  const first = await expectRejection(
+    enc.send({ x: 1 }),
+    "transport",
+    /peer closed/i,
+  );
+  await enc.close();
+  for (let read = 0; read < 2; read++)
+    expect(
+      await expectRejection(enc.receive(), "transport", /peer closed/i),
+    ).toBe(first);
+});
+
 test.each([
-  ["a tampered frame", { tampers: true, closes: false }],
-  ["this side's close", { tampers: false, closes: true }],
-])(
-  "after a failed send, %s ends the reading of queued frames",
-  async (_ending, { tampers, closes }) => {
-    const [enc, peer] = await makeInjectable("responder");
-    const queued = await sealRawBytes("initiator", 0, jsonPlaintext({ n: 0 }));
-    if (tampers) queued[queued.length - 1] ^= 0xff;
-    await peer.send(queued);
+  ["tag", /authentication tag/, { seq: 0, flip: "last" }],
+  ["sequence", /skipped ahead/, { seq: 5, flip: "none" }],
+  ["version", /unsupported envelope version/, { seq: 0, flip: "first" }],
+] as const)(
+  "after a failed send, a queued frame that fails its %s check is the error from then on",
+  async (_check, message, { seq, flip }) => {
+    const [peer, local] = createMessagePipe();
+    const enc = await EncryptedMessageConnection.create(
+      local,
+      V1_KEYING,
+      "responder",
+    );
+    const bad = await sealRawBytes("initiator", seq, jsonPlaintext({ n: 0 }));
+    if (flip === "last") bad[bad.length - 1] ^= 0xff;
+    if (flip === "first") bad[0] ^= 0xff;
+    await peer.send(bad);
     await peer.send(
       await sealRawBytes("initiator", 1, jsonPlaintext({ n: 1 })),
     );
     await Promise.resolve();
     await peer.close();
-    const first = await expectRejection(
-      enc.send({ x: 1 }),
-      "transport",
-      /peer closed/i,
+    const teardown = vi.spyOn(local, "close");
+    await expectRejection(enc.send({ x: 1 }), "transport", /peer closed/i);
+    const refusal = await expectRejection(enc.receive(), "security", message);
+    expect(await expectRejection(enc.send({ x: 2 }), "security", message)).toBe(
+      refusal,
     );
-    if (closes) await enc.close();
-    for (let read = 0; read < 2; read++)
-      expect(
-        await expectRejection(enc.receive(), "transport", /peer closed/i),
-      ).toBe(first);
+    expect(await expectRejection(enc.receive(), "security", message)).toBe(
+      refusal,
+    );
+    await enc.close();
+    expect(await expectRejection(enc.receive(), "security", message)).toBe(
+      refusal,
+    );
+    expect(teardown).toHaveBeenCalledTimes(1);
+  },
+);
+
+test.each([
+  ["security", "replaces"],
+  ["protocol", "replaces"],
+  ["transport", "leaves"],
+] as const)(
+  "a %s failure of the inner connection's queued read %s the send's error",
+  async (kind, effect) => {
+    const [, local] = createMessagePipe();
+    const lost = new ConnectionError("the partner is lost", "transport");
+    const second = new ConnectionError("the queued read failed", kind);
+    const enc = await EncryptedMessageConnection.create(
+      connectionLayer(local, {
+        send: () => Promise.reject(lost),
+        receive: () => Promise.reject(second),
+        nextQueuedMessageBytes: () => 46,
+      }),
+      V1_KEYING,
+      "responder",
+    );
+    await expect(enc.send({ x: 1 })).rejects.toBe(lost);
+    await expect(enc.receive()).rejects.toBe(second);
+    await expect(enc.send({ x: 2 })).rejects.toBe(
+      effect === "replaces" ? second : lost,
+    );
   },
 );
 
@@ -960,10 +1017,14 @@ test("a send that fails after a queued frame failed its check leaves the reading
   await vi.waitFor(() => expect(failSend).toHaveLength(2));
   failSend[0]!();
   expect(await sends[0]).toBe(lost);
-  await expect(enc.receive()).rejects.toBe(lost);
+  const refusal = await expectRejection(
+    enc.receive(),
+    "security",
+    /authentication tag/,
+  );
   failSend[1]!();
-  expect(await sends[1]).toBe(lost);
-  await expect(enc.receive()).rejects.toBe(lost);
+  expect(await sends[1]).toBe(refusal);
+  await expect(enc.receive()).rejects.toBe(refusal);
 });
 
 // --- Key material boundary ----------------------------------------------------

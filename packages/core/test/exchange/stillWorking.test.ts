@@ -28,6 +28,7 @@ import {
   connectionLayer,
   decisionOnlyAbortFrame,
   LOCAL_FAULT_ABORT_REASON,
+  partnerAbortOrConnectionEnd,
   receiveAfterTerms,
   sendLocalFaultAbort,
   throwIfPartnerAbort,
@@ -861,6 +862,39 @@ describe("a partner on an older version", () => {
     expect((refused as Error).cause).toBeInstanceOf(PeerAbortError);
   });
 
+  test.each([
+    [
+      "its local-fault abort",
+      decisionOnlyAbortFrame([LOCAL_FAULT_ABORT_REASON]),
+      "Matching could not start because your partner's run stopped.",
+    ],
+    ["data", { round: 1 }, OLDER_PARTNER_AT_MATCHING_MESSAGE],
+  ])(
+    "a run ended by the partner's close raises the refusal of a queued first frame that is %s",
+    async (_frame, queued, message) => {
+      // Encrypted: an abort is read only where the queued frame is binary.
+      const [rawLocal, rawPartner] = createMessagePipe({
+        stillWorkingFrames: true,
+      });
+      const sessionKey = new Uint8Array(32).fill(0x42);
+      const [local, partner] = await Promise.all([
+        EncryptedMessageConnection.create(rawLocal, sessionKey, "initiator"),
+        EncryptedMessageConnection.create(rawPartner, sessionKey, "responder"),
+      ]);
+      const layer = layerOver(local);
+      await partner.send(queued);
+      await partner.close();
+      const ended = await local.terminated();
+      const raised = await partnerAbortOrConnectionEnd(
+        layer.conn,
+        ended,
+        ended,
+      );
+      expect(raised).toBeInstanceOf(PartnerProtocolRefusalError);
+      expect((raised as Error).message).toBe(message);
+    },
+  );
+
   test("a partner whose first PSI-phase frame is any other abort reaches the phase unchanged", async () => {
     const [local, partner] = createMessagePipe({ stillWorkingFrames: true });
     const layer = layerOver(local);
@@ -869,6 +903,108 @@ describe("a partner on an older version", () => {
     const frame = await layer.conn.receive();
     expect(frame).toStrictEqual(abort);
     expect(() => throwIfPartnerAbort(frame)).toThrow(PeerAbortError);
+  });
+});
+
+describe("a connection that ended with the partner's abort queued", () => {
+  const sessionKey = new Uint8Array(32).fill(0x42);
+  const closed = () =>
+    new ConnectionError("peer connection closed", "transport");
+
+  // An encrypted connection holding the partner's abort unread, its transport
+  // driven by the test, and a further envelope from the partner not yet
+  // delivered.
+  async function queuedAbort() {
+    let transport: TransportControls | undefined;
+    const envelopes: Uint8Array[] = [];
+    const rawLocal = new QueuedMessageConnection((controls) => {
+      transport = controls;
+      return { send: () => {}, close: () => {} };
+    });
+    const rawPartner = new QueuedMessageConnection(() => ({
+      send: (data) => void envelopes.push(data as Uint8Array),
+      close: () => {},
+    }));
+    const [local, partner] = await Promise.all([
+      EncryptedMessageConnection.create(rawLocal, sessionKey, "initiator"),
+      EncryptedMessageConnection.create(rawPartner, sessionKey, "responder"),
+    ]);
+    if (transport === undefined) throw new Error("no transport");
+    await partner.send(decisionOnlyAbortFrame([LOCAL_FAULT_ABORT_REASON]));
+    await partner.send({ round: 1 });
+    const [abort, next] = envelopes;
+    transport.deliver(abort, abort.byteLength);
+    return { local, transport, next };
+  }
+
+  test.each(["security", "protocol"] as const)(
+    "a %s refusal that ended the connection is reported, not the abort",
+    async (kind) => {
+      const { local, transport } = await queuedAbort();
+      transport.fail(new ConnectionError("inbound frame refused", kind));
+      const ended = await local.terminated();
+      expect(await partnerAbortOrConnectionEnd(local, ended, ended)).toBe(
+        ended,
+      );
+    },
+  );
+
+  test("a queued frame that fails a check is reported, not the close", async () => {
+    const { local, transport, next } = await queuedAbort();
+    await local.receive();
+    const tampered = next.slice();
+    tampered[tampered.length - 1] ^= 1;
+    transport.deliver(tampered, tampered.byteLength);
+    transport.finish(closed());
+    const ended = await local.terminated();
+    const raised = await partnerAbortOrConnectionEnd(local, ended, ended);
+    expect(raised).toBeInstanceOf(ConnectionError);
+    expect((raised as ConnectionError).kind).toBe("security");
+  });
+
+  async function failedSend(local: MessageConnection): Promise<Error> {
+    const sent: unknown = await local
+      .send({ round: 2 })
+      .catch((error: unknown) => error);
+    expect(sent).toBeInstanceOf(ConnectionError);
+    expect((sent as ConnectionError).kind).toBe("transport");
+    return sent as Error;
+  }
+
+  test("after a failed send, a queued frame that fails a check is reported, not the close", async () => {
+    const { local, transport, next } = await queuedAbort();
+    await local.receive();
+    const tampered = next.slice();
+    tampered[tampered.length - 1] ^= 1;
+    transport.deliver(tampered, tampered.byteLength);
+    transport.finish(closed());
+    const sent = await failedSend(local);
+    const ended = await local.terminated();
+    expect(ended).toBe(sent);
+    const raised = await partnerAbortOrConnectionEnd(local, ended, sent);
+    expect(raised).toBeInstanceOf(ConnectionError);
+    expect((raised as ConnectionError).kind).toBe("security");
+    await expect(local.send({ round: 3 })).rejects.toBe(raised);
+    await expect(local.receive()).rejects.toBe(raised);
+  });
+
+  test("after a failed send, a sound queued abort is still reported", async () => {
+    const { local, transport } = await queuedAbort();
+    transport.finish(closed());
+    const sent = await failedSend(local);
+    const ended = await local.terminated();
+    expect(
+      await partnerAbortOrConnectionEnd(local, ended, sent),
+    ).toBeInstanceOf(PeerAbortError);
+  });
+
+  test("a plain close still reports the abort", async () => {
+    const { local, transport } = await queuedAbort();
+    transport.finish(closed());
+    const ended = await local.terminated();
+    expect(
+      await partnerAbortOrConnectionEnd(local, ended, ended),
+    ).toBeInstanceOf(PeerAbortError);
   });
 });
 

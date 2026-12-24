@@ -10,7 +10,14 @@ import {
   linkViaSinglePassPSI,
 } from "../../psi/link.ts";
 import { connectionEndReader } from "@alcove/connection/messageConnection";
+import {
+  abortSentOn,
+  PARTNER_SET_OVER_CAPACITY_ABORT_REASON,
+  partnerAbortOrConnectionEnd,
+  sendAbort,
+} from "@alcove/connection/partnerAbortFrame";
 import { InternalConsistencyError } from "@alcove/errors/errors";
+import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import { runsSinglePassLink } from "@alcove/linkage-terms/linkageTermsPolicy";
 import {
   linkageRounds,
@@ -45,7 +52,10 @@ export function psiParticipantId(isReceiver: boolean): "client" | "server" {
  * Run the PSI phase of an exchange over the agreed terms: build this party's
  * crypto engine and participant, run the count-only, single-pass or cascade
  * link the terms select, and dispose the engine and close each round's row
- * reporting on every exit path. A link failure is rethrown unchanged.
+ * reporting on every exit path. A link failure is rethrown unchanged, except
+ * that a partner's abort which had arrived is raised in place of the failure
+ * of the connection it closed. Over WebRTC the partner is told of a refusal of
+ * its message for this party's memory ({@link tellPartnerOfMemoryRefusal}).
  *
  * `reportMatchedKeys` asks for `matchedKeyOfPair`: the name of the linkage
  * key each pair of the association table was matched on, entry for entry.
@@ -176,6 +186,7 @@ export async function runPsiPhase(p: {
     throw err;
   }
 
+  const connectionEnd = connectionEndReader(conn);
   let participant: PSIParticipant | undefined;
   let associationTable: AssociationTable | undefined;
   let intersectionCount: number | undefined;
@@ -200,7 +211,7 @@ export async function runPsiPhase(p: {
     // aborts the process, so the worker stops itself between calls. The
     // operator is told of the loss when it happens rather than when the step
     // returns.
-    participant.stopOperationsWhen(connectionEndReader(conn));
+    participant.stopOperationsWhen(connectionEnd);
     const psiParticipant = participant; // narrowed for closure
     void conn.terminated?.().then((ended) => {
       const inFlight = psiParticipant.operationInFlight();
@@ -209,7 +220,7 @@ export async function runPsiPhase(p: {
         getLogger("exchange").info(
           `the connection to the exchange partner ended ` +
             `(${sanitizeErrorForDisplay(ended)}) while a PSI crypto step was ` +
-            "running; the run stops with that error " +
+            "running; the run stops " +
             (stopsAtChunk
               ? "when the step's current chunk finishes."
               : "once the step finishes, which on a large input can take minutes."),
@@ -274,6 +285,10 @@ export async function runPsiPhase(p: {
                 }
               : undefined,
           );
+  } catch (error) {
+    const ended = connectionEnd();
+    if (ended === undefined) await tellPartnerOfMemoryRefusal(conn, error);
+    throw await partnerAbortOrConnectionEnd(conn, ended, error);
   } finally {
     // Dispose the crypto engine once the PSI phase is done (or has thrown); the
     // participant is not used past this point. Disposing the participant frees its
@@ -309,6 +324,27 @@ export async function runPsiPhase(p: {
       ? matchedKeyNames(linkageTerms, isReceiver, associationTable, roundOfPair)
       : undefined,
   };
+}
+
+/**
+ * Where `error` refuses the partner's message for the memory this party has,
+ * sends the partner on a WebRTC connection the abort the check at a set's
+ * first part sends, unless that check sent it. Over file-sync the caller's
+ * abort marker or local-fault abort tells the partner.
+ */
+async function tellPartnerOfMemoryRefusal(
+  conn: MessageConnection,
+  error: unknown,
+): Promise<void> {
+  const cause = failureCauseOf(error);
+  if (
+    cause?.kind !== "memory-shortfall" ||
+    cause.check !== "partner-message" ||
+    conn.outboundWebRtcFrameBound?.() === undefined ||
+    abortSentOn(conn)
+  )
+    return;
+  await sendAbort(conn, [PARTNER_SET_OVER_CAPACITY_ABORT_REASON]);
 }
 
 /**

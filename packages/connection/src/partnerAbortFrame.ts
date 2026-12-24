@@ -5,7 +5,11 @@ import {
   OPTIONAL_CONNECTION_MEMBERS,
   parseOrProtocolError,
 } from "./messageConnection.ts";
-import { PeerAbortError } from "@alcove/errors/errors";
+import {
+  ConnectionError,
+  PartnerProtocolRefusalError,
+  PeerAbortError,
+} from "@alcove/errors/errors";
 import {
   failureCauseSentence,
   markFailureCause,
@@ -313,6 +317,51 @@ export function throwIfPartnerAbort(frame: unknown): void {
   );
 }
 
+// A frame this party refused, as opposed to a connection closed or lost.
+function isFrameRefusal(error: unknown): boolean {
+  return (
+    error instanceof ConnectionError &&
+    (error.kind === "security" || error.kind === "protocol")
+  );
+}
+
+/**
+ * `error`, or the partner's abort in its place where `error` is `ended`, the
+ * failure that ended `conn`, and the abort had arrived before it. Reads and
+ * drops the queued frames ahead of the abort, so it is for a run that is over.
+ * Each frame passes the checks of `conn`'s layers, and one that fails them
+ * ends the reading: a layer's {@link PartnerProtocolRefusalError}, or its
+ * `security` or `protocol` `ConnectionError`, is returned, and any other
+ * failure returns `error`. Nothing is read where `conn` is still open (`ended`
+ * undefined), or where `ended` is itself a `security` or `protocol`
+ * `ConnectionError`, which returns `error`.
+ */
+export async function partnerAbortOrConnectionEnd(
+  conn: MessageConnection,
+  ended: Error | undefined,
+  error: unknown,
+): Promise<unknown> {
+  if (ended === undefined || error !== ended || isFrameRefusal(ended))
+    return error;
+  while (conn.nextQueuedMessageBytes?.() !== undefined) {
+    let frame: unknown;
+    try {
+      frame = await conn.receive();
+    } catch (refusal) {
+      return refusal instanceof PartnerProtocolRefusalError ||
+        isFrameRefusal(refusal)
+        ? refusal
+        : error;
+    }
+    try {
+      throwIfPartnerAbort(frame);
+    } catch (abort) {
+      return abort;
+    }
+  }
+  return error;
+}
+
 /**
  * Parses a frame received past the terms exchange: a partner's abort raises
  * {@link PeerAbortError} (see {@link throwIfPartnerAbort}), and anything else
@@ -468,6 +517,11 @@ export async function sendAbort(
 // and never reads the second, which close() then waits on.
 const connectionsAborted = new WeakSet<MessageConnection>();
 
+/** Whether an abort frame was sent on `conn` or on a layer over it. */
+export function abortSentOn(conn: MessageConnection): boolean {
+  return connectionsAborted.has(conn);
+}
+
 /**
  * Tells a partner parked past the terms exchange that a fault ended this party's
  * run, unless an abort frame already did. Waits for the write at most `maxWaitMs`,
@@ -478,7 +532,7 @@ export async function sendLocalFaultAbort(
   conn: MessageConnection,
   maxWaitMs: number,
 ): Promise<void> {
-  if (connectionsAborted.has(conn)) return;
+  if (abortSentOn(conn)) return;
   let timer: ReturnType<typeof setTimeout> | undefined;
   await Promise.race([
     sendAbort(conn, [LOCAL_FAULT_ABORT_REASON]),
