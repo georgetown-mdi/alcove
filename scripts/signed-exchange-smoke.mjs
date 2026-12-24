@@ -10,9 +10,10 @@
 //
 // Usage: signed-exchange-smoke.mjs <image>
 //
-// Run by image_smoke.yaml on each image it builds. It needs Docker alone, on
-// any architecture the image has. The parties' files are in Docker volumes,
-// and every container and volume it makes is removed when it ends.
+// Run by image_smoke.yaml and fips-base-smoke.mjs on each image they build. It
+// needs Docker alone, on any architecture the image has. The parties' files are
+// in Docker volumes, and every container and volume it makes is removed when it
+// ends.
 
 import { spawnSync } from "node:child_process";
 import { dirname, resolve } from "node:path";

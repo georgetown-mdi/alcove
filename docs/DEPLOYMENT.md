@@ -564,6 +564,71 @@ The details are in [CLI.md](CLI.md#memory-for-a-large-exchange).
 
 Pass `serve` as the first argument to run the console server as PID 1 in place of the CLI; it takes a published port and at least one mount, and the commands for each mount layout are in [Running the container](CONSOLE.md#running-the-container). The server's variables are in [SERVER_JOB_API.md](spec/SERVER_JOB_API.md), its shutdown in [SERVER_JOB_SUBPROCESS.md](spec/SERVER_JOB_SUBPROCESS.md#job-lifetime-and-orphan-handling), and the console builds the image ships are in [CONTAINER_IMAGES.md](spec/CONTAINER_IMAGES.md).
 
+### Building on your agency's FIPS base image
+
+If your agency has approved its own FIPS base image, build Alcove on it instead of running the published `-fips` image. The build puts a released Alcove on your base and leaves your base's FIPS module as it is.
+
+**Which bases work.** The base needs a glibc userland (not Alpine), `dnf` or `microdnf`, and its vendor's FIPS provider at `/usr/lib64/ossl-modules/fips.so`. Amazon Linux 2023, Red Hat UBI 9 and 10, and Red Hat's Node 26 images on UBI 9 (standard and minimal) have been built and run. A base with no FIPS provider stops the build with a message saying what to install.
+
+**The command.** From a copy of this repository, with your base image as the one required argument:
+
+```sh
+docker build --build-arg BASE_IMAGE=<your base image> -t alcove:fips support/fips-base
+```
+
+- **Name your base by digest** (`<name>@sha256:...`), so a rebuild uses the base your agency approved.
+- **The Alcove release** is `docker.io/gumdi/alcove:latest-fips` unless you add `--build-arg ALCOVE_IMAGE=docker.io/gumdi/alcove:X.Y.Z-fips`. It must be later than 0.9.0-beta.2: an earlier one cannot name your base's module, and the build stops and says so. Verify its signature first ([Verifying a Release](RELEASES.md#verifying-a-release)).
+- **The build uses the network**: it installs the `libatomic` package, and `openssl` in a stage it discards, from your base's package repositories where the base lacks them.
+
+Run `alcove:fips` wherever this document names `docker.io/gumdi/alcove`. The project does not sign or scan the image you built; that is yours to do.
+
+**What the startup line says.** Each start checks that Alcove's cryptography is served by your base's module, and names the module the build read from it:
+
+```sh
+docker run --rm alcove:fips --help
+```
+
+```
+[Alcove] FIPS provider active: this container's crypto is served by Red Hat Enterprise Linux 9 - OpenSSL FIPS Provider, module 3.0.7-cda111b5812c30d4 (probed in this container at startup)
+```
+
+A second line says whether the host is in FIPS mode. On UBI 10 the first line says "Red Hat Enterprise Linux 9", because that is the name the module in UBI 10 gives itself.
+
+**What you can claim.** A claim rests on your base's module, its certificate, and a host in FIPS mode, which no container image can supply. Alcove names whatever module it finds and does not judge whether it is certified. To check that yourself:
+
+1. Search NIST's list of [validated modules](https://csrc.nist.gov/projects/cryptographic-module-validation-program/validated-modules/search) for the vendor and the name on the startup line. The certificate can punctuate the name differently.
+2. Open the certificate's security policy and compare its module version with the one on the startup line, all of it: two builds of one release can differ only after the dash.
+3. Check that the certificate is active, and which operating environments it lists.
+
+What Alcove claims for its own `-fips` image, and where that claim stops, is in [COMPLIANCE.md](COMPLIANCE.md#fips-140).
+
+#### Amazon Linux 2023: put the certified module in first
+
+The module Amazon Linux 2023 comes with is not the certified one:
+
+| Module name on the startup line | Version | Certified |
+| --- | --- | --- |
+| "Amazon Linux OpenSSL FIPS Provider", the default | 3.5.8 when measured on 2026-12-24 | No |
+| "Amazon Linux 2023 - OpenSSL FIPS Provider" | 3.2.2-799901ad7ab41d45 | Certificate 5438 |
+
+Alcove runs on either and names the one it finds. To use the certified one, replace the package in your base, then build Alcove on the result:
+
+```sh
+docker build --build-arg BASE_IMAGE=<your Amazon Linux 2023 image> -t al2023-certified \
+  -f support/fips-base/al2023-certified.Dockerfile support/fips-base
+docker build --build-arg BASE_IMAGE=al2023-certified -t alcove:fips support/fips-base
+```
+
+With a `docker-container` Buildx builder, the second command cannot see the first one's image: add `--builder default` to both, or push the first image to your registry and name it there.
+
+#### What differs from the published `-fips` image
+
+- **`alcove doctor probe` does not run**, because the build installs no `smbclient`.
+- **On Amazon Linux 2023, the base's setuid and setgid files stay**, because that base has no `find` command. On other bases the build clears those bits.
+- **No post-quantum key exchange** on a certified Amazon module or on Red Hat's: exchanges use P-256. The default Amazon Linux 2023 module, which is not certified, performs ML-KEM-1024, but no exchange has been run on it.
+
+No measurement so far was made on a host in FIPS mode. The measurements are in [fips-variant-image.md](notes/fips-variant-image.md#on-an-agencys-own-base-image).
+
 ### Restricting the container's outbound network access
 
 An SFTP or shared-folder exchange gives the container at most one reason to reach the network: the SFTP connection to the server the two parties agreed on. Holding its outbound access to that endpoint is defense in depth: were the process compromised, an egress allowlist bounds what it could reach. No exchange needs it to work. A WebRTC exchange reaches several endpoints, listed in [Network requirements](#network-requirements); no tested allowlist for it is documented.

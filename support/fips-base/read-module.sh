@@ -1,0 +1,51 @@
+#!/bin/sh
+# Writes the name, version, package and sha256 of this image's FIPS module to
+# the file named by its one argument, as shell assignments. Dockerfile.fips and
+# the Dockerfile beside this one both run it at build time.
+set -eu
+out="$1"
+so=/usr/lib64/ossl-modules/fips.so
+if [ ! -f "$so" ]; then
+  echo "This base image has no $so. Install its vendor's FIPS provider package in the base image, then build again." >&2
+  exit 1
+fi
+sha256="$(sha256sum "$so" | cut -d' ' -f1)"
+package="$(rpm -qf "$so")" || {
+  echo "$so belongs to no installed package. Install its vendor's FIPS provider package in the base image, then build again." >&2
+  exit 1
+}
+if ! command -v openssl >/dev/null; then
+  if command -v dnf >/dev/null; then dnf install -y openssl; else microdnf install -y openssl; fi
+fi
+if [ "$(sha256sum "$so" | cut -d' ' -f1)" != "$sha256" ]; then
+  echo "Installing the openssl command replaced $so, so the module it reports is not the base image's. Install openssl in the base image, then build again." >&2
+  exit 1
+fi
+providers="$(openssl list -providers -provider fips)" || {
+  echo "The base image's FIPS provider did not load. Reinstall its vendor's FIPS provider package in the base image, then build again." >&2
+  exit 1
+}
+printf '%s\n' "$providers"
+# A provider's block starts at a line holding its identifier alone.
+field() {
+  printf '%s\n' "$providers" | awk -v key="$1:" '
+    NF == 1 && index($1, ":") == 0 { seen = ($1 == "fips"); next }
+    seen && $1 == key { sub(/^[ \t]*[a-z]+:[ \t]*/, ""); print; exit }'
+}
+name="$(field name)"
+version="$(field version)"
+status="$(field status)"
+if [ "$status" != active ] || [ -z "$name" ] || [ -z "$version" ]; then
+  echo "The base image's FIPS provider is not active: status '$status', name '$name', version '$version'. Reinstall its vendor's FIPS provider package in the base image, then build again." >&2
+  exit 1
+fi
+# The values are single-quoted below and read back by a shell.
+case "$name$version$package" in *\'*)
+  echo "The FIPS module's name, version or package has a quote in it, which this build cannot write down." >&2
+  exit 1
+  ;;
+esac
+mkdir -p "$(dirname "$out")"
+printf "FIPS_MODULE_NAME='%s'\nFIPS_MODULE_VERSION='%s'\nFIPS_MODULE_PACKAGE='%s'\nFIPS_MODULE_SHA256='%s'\n" \
+  "$name" "$version" "$package" "$sha256" > "$out"
+cat "$out"

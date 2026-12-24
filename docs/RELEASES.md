@@ -128,7 +128,9 @@ At every container start the variant reports on stderr whether its own crypto is
 docker run --rm docker.io/gumdi/alcove:X.Y.Z-fips --help
 ```
 
-A run whose crypto is being served by the module reports `FIPS provider active`, naming the baked-in module version when `FIPS_MODULE_VERSION` is intact in the container's environment, and saying that it cannot name one when that variable was cleared or overridden at start. Anything else is a warning naming what the startup probe found instead. The host kernel's FIPS-mode line is separate and is reported the same way. The probe is a Node process making Alcove's own call shapes under the image's configuration, and its exit status is the whole verdict; neither line is parsed from `openssl list`.
+A run whose crypto is being served by the module reports `FIPS provider active`, naming the module and its version as the build read them from it, and saying that it cannot name one when `FIPS_MODULE_NAME` or `FIPS_MODULE_VERSION` was cleared at start. Anything else is a warning naming what the startup probe found instead. The host kernel's FIPS-mode line is separate and is reported the same way. The probe is a Node process making Alcove's own call shapes under the image's configuration, and its exit status is the whole verdict; neither line is parsed from `openssl list`.
+
+To put Alcove on a FIPS base image your agency has approved instead, see [Building on your agency's FIPS base image](DEPLOYMENT.md#building-on-your-agencys-fips-base-image).
 
 The measured list of what does not work in the variant is in [fips-variant-image.md](notes/fips-variant-image.md); its pins and the checks that hold them are in [CONTAINER_IMAGES.md](spec/CONTAINER_IMAGES.md).
 

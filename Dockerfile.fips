@@ -25,13 +25,14 @@ ARG NODE_VERSION=v26.15.1
 ARG AL2023_RELEASEVER=2023.12.20261218
 
 # CMVP certificate 5438. The package and version pin which build is installed;
-# the module version string is what the module itself reports. Many NVRs share
-# the openssl-fips-provider-latest package name with different modules, only one
-# of them certified (docs/spec/CONTAINER_IMAGES.md, "The FIPS variant image's
-# pins"), so a package name alone proves nothing. Both are asserted against the
-# built image below, and a mismatch fails the build.
+# the module name and version string are what the module itself reports. Many
+# NVRs share the openssl-fips-provider-latest package name with different
+# modules, only one of them certified (docs/spec/CONTAINER_IMAGES.md, "The FIPS
+# variant image's pins"), so a package name alone proves nothing. All are
+# asserted against the built image below, and a mismatch fails the build.
 ARG FIPS_PROVIDER_PACKAGE=openssl-fips-provider-certified
 ARG FIPS_PROVIDER_VERSION=3.2.2-1.amzn2023
+ARG FIPS_MODULE_NAME="Amazon Linux 2023 - OpenSSL FIPS Provider"
 ARG FIPS_MODULE_VERSION=3.2.2-799901ad7ab41d45
 
 # The multi-arch index digest, not a platform-specific manifest digest, so both
@@ -214,6 +215,7 @@ LABEL org.opencontainers.image.source="https://github.com/georgetown-mdi/alcove"
 ARG AL2023_RELEASEVER
 ARG FIPS_PROVIDER_PACKAGE
 ARG FIPS_PROVIDER_VERSION
+ARG FIPS_MODULE_NAME
 ARG FIPS_MODULE_VERSION
 
 # samba-client provides smbclient for the Windows file-drop setup scripts'
@@ -239,26 +241,22 @@ RUN dnf -y --releasever=${AL2023_RELEASEVER} swap openssl-fips-provider-latest $
 # a side effect, since a fips.so whose bytes do not match its embedded MAC never
 # reaches `status: active`.
 #
-# This awk is the only parse of `openssl list` output on either image's path --
-# nothing that ships in an image or runs inside one reads that command back, the
-# remaining parse in the repository being support/fips-probe/list-algorithms.sh,
-# a harness that ships nowhere. It is safe here for two reasons the runtime is
-# not: at build time the system OpenSSL is the right consumer, because what is
-# being verified is the package just installed, and the parse is followed by an
-# exact comparison against the pin, so any shape it reads wrongly fails the
-# build rather than reporting an assurance. The exact comparison is what makes
-# the block-anchored scan checkable: a fips block with no status line of its own
-# yields the empty string, which is not the pinned value.
-RUN set -eux; \
+# read-module.sh holds the only parse of `openssl list` output on either image's
+# path, and support/fips-base/Dockerfile runs it too -- nothing that runs inside
+# an image reads that command back, the remaining parse in the repository being
+# support/fips-probe/list-algorithms.sh, a harness that ships nowhere. The parse
+# is safe here because at build time the system OpenSSL is the right consumer,
+# what is being verified being the package just installed, and because an exact
+# comparison against the pins follows it, so any shape it reads wrongly fails
+# the build rather than reporting an assurance.
+RUN --mount=type=bind,source=support/fips-base/read-module.sh,target=/tmp/read-module.sh \
+  set -eux; \
   owner="$(rpm -qf --qf '%{NAME} %{VERSION}-%{RELEASE}' /usr/lib64/ossl-modules/fips.so)"; \
   echo "installed FIPS module comes from: ${owner}"; \
   test "${owner}" = "${FIPS_PROVIDER_PACKAGE}-so ${FIPS_PROVIDER_VERSION}"; \
-  reported="$(openssl list -providers -provider fips \
-  | awk 'NF == 1 && index($1, ":") == 0 { seen = ($1 == "fips"); next } \
-         seen && $1 == "version:" { version = $2 } \
-         seen && $1 == "status:" { print version, $2; exit }')"; \
-  echo "activated FIPS provider: ${reported}"; \
-  test "${reported}" = "${FIPS_MODULE_VERSION} active"
+  sh /tmp/read-module.sh /etc/alcove/fips-module.env; \
+  grep -Fx "FIPS_MODULE_NAME='${FIPS_MODULE_NAME}'" /etc/alcove/fips-module.env; \
+  grep -Fx "FIPS_MODULE_VERSION='${FIPS_MODULE_VERSION}'" /etc/alcove/fips-module.env
 
 # The account both roles run as, created rather than inherited: Amazon Linux
 # 2023 carries no `node` account, the runtime here coming from the official
@@ -321,10 +319,11 @@ ENV VITE_DEPLOYMENT_PROFILE=console
 ENV HOST=0.0.0.0
 ENV JOB_CLI_BINARY=/app/apps/cli/dist/index.js
 
-# The pinned module version, carried into the image so the entrypoint can name
-# the module without reading one back. The assertion above has already compared
-# this value against what the installed module reports, so inside the image it
-# is a fact about the build rather than a claim about the run.
+# The pinned module name and version, carried into the image so the entrypoint
+# can name the module without reading one back. The assertion above has already
+# compared both against what the installed module reports, so inside the image
+# they are facts about the build rather than claims about the run.
+ENV FIPS_MODULE_NAME="${FIPS_MODULE_NAME}"
 ENV FIPS_MODULE_VERSION=${FIPS_MODULE_VERSION}
 
 EXPOSE 3000

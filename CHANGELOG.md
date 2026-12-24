@@ -12,6 +12,7 @@ This changelog is a reader's summary of what Alcove does and how that changes pe
 
 - `alcove config show` prints each setting of a configuration with its value, where the value comes from, and any problem, and a `--json` form for a program. See `docs/CLI.md`.
 - A linkage field of type `common_id` (Common ID) matches on an ID number both partners hold. A column named `Common ID`, `CIN`, or `Medicaid ID` gets the type, and is picked as your record identifier only when it is the file's only ID column and no key matches on it. See `docs/EXCHANGE_REFERENCE.md`.
+- Alcove builds on a FIPS base image your agency has approved, such as Amazon Linux 2023 or Red Hat UBI, with one `docker build` command, and names that base's module at every start. See `docs/DEPLOYMENT.md`.
 - `alcove check` reports, before a run, each file or folder a configuration names that this machine cannot use, with the setting and what to do, and a `--json` form for a program. See `docs/CLI.md`.
 - The web app accepts an SFTP invitation that uses separate inbound and outbound directories, or whose inviter keeps the exchange files, and saves the exchange as recurring. It imports an `alcove.yaml` with either setting to run here. See `docs/WEB_APP.md`.
 

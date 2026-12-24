@@ -20,8 +20,8 @@ import { afterEach, describe, expect, it } from "vitest";
 // The preamble's provider line is an assurance line -- it is the only per-run
 // signal that the module the image was built around is the one serving -- so
 // what it declines to say matters as much as what it says. It performs no text
-// parsing at all: the probe's exit status decides, the module version comes from
-// the image's own ENV, and the probe's output is replayed verbatim on the
+// parsing at all: the probe's exit status decides, the module's name and version
+// come from the image's own ENV, and the probe's output is replayed verbatim on the
 // failure path. `node` is stubbed on PATH rather than mocked out of the script,
 // so the real shell runs.
 //
@@ -36,6 +36,7 @@ const repoRoot = resolve(here, "..");
 const ENTRYPOINT = resolve(repoRoot, "docker-entrypoint-fips.sh");
 const PROBE = resolve(repoRoot, "support/fips-probe/image-engagement.mjs");
 
+const CERTIFIED_NAME = "Amazon Linux 2023 - OpenSSL FIPS Provider";
 const CERTIFIED_MODULE = "3.2.2-799901ad7ab41d45";
 
 let workdir;
@@ -62,6 +63,7 @@ function runPreamble({
   shell = "/bin/sh",
   probeOutput = "",
   exitCode = 0,
+  moduleName = CERTIFIED_NAME,
   moduleVersion = CERTIFIED_MODULE,
   opensslOutput = null,
 } = {}) {
@@ -83,11 +85,13 @@ function runPreamble({
 
   const env = {
     ...process.env,
+    FIPS_MODULE_NAME: moduleName,
     FIPS_MODULE_VERSION: moduleVersion,
     PATH: `${workdir}:${process.env.PATH}`,
   };
   // `null` stands for the variable being absent from the environment
   // altogether, which is a different shell case from an empty one.
+  if (moduleName === null) delete env.FIPS_MODULE_NAME;
   if (moduleVersion === null) delete env.FIPS_MODULE_VERSION;
 
   const result = spawnSync(shell, [ENTRYPOINT, "--help"], {
@@ -110,49 +114,62 @@ for (const [shell, label] of SHELLS) {
     it("names the image's pinned module when the probe exits zero", () => {
       const stderr = run({ exitCode: 0 });
 
-      expect(stderr).toContain(SERVED_SENTENCE);
-      expect(stderr).toContain(CERTIFIED_MODULE);
+      expect(stderr).toContain(
+        `${SERVED_SENTENCE} ${CERTIFIED_NAME}, module ${CERTIFIED_MODULE} (probed`,
+      );
     });
 
-    it("reports the version the image baked in, not one read back at run time", () => {
-      // The build asserted that the installed module reports
-      // FIPS_MODULE_VERSION, so the runtime line repeats a fact rather than
-      // reading one back. A probe printing some other module string must not
-      // move it.
+    it("reports the name and version the image states, not ones read back at run time", () => {
+      // The build read both from the installed module, so the runtime line
+      // repeats a fact rather than reading one back. A probe printing some
+      // other module string must not move it.
       const stderr = run({
         exitCode: 0,
+        moduleName: "Another Vendor 9 - OpenSSL FIPS Provider",
         moduleVersion: "9.9.9-baked-into-the-image",
         probeOutput: 'IMAGE_ENGAGEMENT_JSON: {"verdict":"ENGAGED"}',
       });
 
-      expect(stderr).toContain("module 9.9.9-baked-into-the-image");
+      expect(stderr).toContain(
+        "served by Another Vendor 9 - OpenSSL FIPS Provider, module 9.9.9-baked-into-the-image",
+      );
       expect(stderr).not.toContain(CERTIFIED_MODULE);
+      expect(stderr).not.toContain("Amazon Linux");
     });
 
-    // FIPS_MODULE_VERSION reaches the preamble from the image's own ENV, which
+    it("names the module on the warning path", () => {
+      expect(run({ exitCode: 1 })).toContain(
+        `(${CERTIFIED_NAME}, module ${CERTIFIED_MODULE})`,
+      );
+    });
+
+    // Both values reach the preamble from the image's own environment, which
     // an operator can clear or override at `docker run`. The assurance line is
     // the only per-run signal that the module the image was built around is the
     // one serving, so a run that cannot name a module has to say that rather
     // than emit the same sentence with nothing in the module position.
-    for (const [absentValue, label] of [
-      ["", "empty"],
-      [null, "absent from the environment"],
+    for (const [absent, label] of [
+      [{ moduleVersion: "" }, "FIPS_MODULE_VERSION is empty"],
+      [{ moduleVersion: null }, "FIPS_MODULE_VERSION is unset"],
+      [{ moduleName: "" }, "FIPS_MODULE_NAME is empty"],
+      [{ moduleName: null }, "FIPS_MODULE_NAME is unset"],
     ]) {
-      it(`names no module, and says why, when FIPS_MODULE_VERSION is ${label}`, () => {
-        const stderr = run({ exitCode: 0, moduleVersion: absentValue });
+      it(`names no module, and says why, when ${label}`, () => {
+        const stderr = run({ exitCode: 0, ...absent });
 
         expect(stderr).toContain(SERVED_SENTENCE);
         expect(stderr).toContain("a module this run cannot name");
-        expect(stderr).toContain("FIPS_MODULE_VERSION");
+        expect(stderr).toContain("FIPS_MODULE_NAME or FIPS_MODULE_VERSION");
         // The failure this guards is the populated sentence emitted with
-        // nothing where the version belongs.
+        // nothing where the name or version belongs.
         expect(stderr).not.toMatch(/\bmodule\s+\(probed/);
+        expect(stderr).not.toContain("served by , module");
       });
 
-      it(`names no module on the warning path either when FIPS_MODULE_VERSION is ${label}`, () => {
+      it(`names no module on the warning path either when ${label}`, () => {
         const stderr = run({
           exitCode: 1,
-          moduleVersion: absentValue,
+          ...absent,
           probeOutput: "- fips.so was not mapped into the process",
         });
 

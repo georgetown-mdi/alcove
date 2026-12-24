@@ -785,6 +785,19 @@ To run the arm64 jobs on any other branch, for example after changing a Dockerfi
 It takes the steps of [From a quick exchange to signed receipts](CLI.md#from-a-quick-exchange-to-signed-receipts) with each party's signing identity in the folder mounted at `/run/signing`, and passes only when `alcove receipt verify` reports each party's signed receipt as verified.
 It needs Docker alone, so it also runs on a workstation against a local image, and it removes the containers and volumes it makes.
 
+## FIPS base image build
+
+`.github/workflows/fips_base_image.yaml` tests the build on an agency's own base image ([DEPLOYMENT.md](DEPLOYMENT.md#building-on-your-agencys-fips-base-image)), on amd64, when a pull request changes a file the build reads, and on a dispatch.
+It builds the `-fips` image from the tree, then runs `scripts/fips-base-smoke.mjs <-fips image>`, which builds that image onto Amazon Linux 2023 with the certified provider and onto Red Hat UBI 9.
+On each it checks that:
+
+- the startup report names that base's module, in a container run as an arbitrary uid with gid 0;
+- the engagement probe passes;
+- the console answers;
+- the signed exchange above completes.
+
+The script needs Docker alone, and leaves the images it builds. `scripts/fips-base.test.mjs` covers what the build refuses, with no Docker.
+
 ## Kubernetes example check
 
 `scripts/kubernetes-example-check.mjs` applies the Kubernetes manifests in [DEPLOYMENT.md](DEPLOYMENT.md#kubernetes-and-openshift), read out of that section, to a kind cluster.
