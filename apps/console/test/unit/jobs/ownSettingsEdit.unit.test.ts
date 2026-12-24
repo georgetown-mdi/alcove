@@ -230,7 +230,11 @@ test("a changed SFTP server value starting with @ is a file path only for a cred
     acceptedConfigDocument({
       connection: {
         channel: "sftp",
-        server: { host: "sftp.example.org", username: "linkage", path: "/drop" },
+        server: {
+          host: "sftp.example.org",
+          username: "linkage",
+          path: "/drop",
+        },
       },
     }),
   );
