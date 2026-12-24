@@ -59,7 +59,7 @@ import {
   WorkingFolderPrompt,
 } from "./ManagedRunSections";
 import {
-  CompromiseResponsePanel,
+  CompromiseAdvice,
   FailureRecovery,
   PartnerCertificateTrustPanel,
   ReinvitePanel,
@@ -104,7 +104,6 @@ export function ManagedRunSurface({ id }: { id: string }) {
     running,
     liveFailure,
     runCompletion,
-    compromiseResponse,
     reinviting,
     reselected,
     reselect,
@@ -167,10 +166,10 @@ export function ManagedRunSurface({ id }: { id: string }) {
     );
   // The Tier-2 confirmation gate: once the operator confirms a real partner-side
   // failure, the surface proceeds to re-invite; a "does not add up" reply routes to
-  // the compromise-response copy instead.
+  // the advice and turns the schedule off instead.
   const confirmationGated = managedConfirmationGranted(recovery, liveFailure);
-  const respondingCompromise = recovery.compromise.write.kind === "writing";
-  const compromiseWriteFailed = recovery.compromise.write.kind === "failed";
+  const { compromiseAnswer } = recovery;
+  const answering = compromiseAnswer === "writing";
   const standingSettled = recovery.standing.settled;
   const clearingStanding = recovery.standing.clear.kind === "clearing";
   const clearStandingFailed = recovery.standing.clear.kind === "failed";
@@ -212,10 +211,10 @@ export function ManagedRunSurface({ id }: { id: string }) {
 
   // The standing condition as the page would render it, and whether it renders at
   // all. A live run's own failure already speaks for this run, and where it landed
-  // on the state the condition resolves to it holds that state's recovery and the
-  // compromise response answered here -- so the section stands down rather than
-  // putting a second copy beside the first. It returns as soon as the live state is
-  // something else, and at the next visit; once cleared it holds its place.
+  // on the state the condition resolves to it holds that state's recovery -- so the
+  // section stands down rather than putting a second copy beside the first. It
+  // returns as soon as the live state is something else, and at the next visit;
+  // once cleared it holds its place.
   const standingView =
     record !== undefined
       ? managedStandingConditionView(record, localState, Date.now())
@@ -384,45 +383,36 @@ export function ManagedRunSurface({ id }: { id: string }) {
                       the disclosure, and that notice speaks for a run with no
                       completion surface to show it on. */}
                   <RunWarningsAlert warnings={runWarnings} />
-                  {/* The recovery is the whole of what a compromise response
-                      withholds: every branch of it either mints or asks a gate
-                      the operator has answered. The failure's own account of
-                      what happened stays above it. */}
-                  {!compromiseResponse &&
-                    failure.partnerCertificate !== undefined && (
-                      <PartnerCertificateTrustPanel
-                        record={load.record}
-                        runInFlight={runInFlight || running}
-                        onTrust={trustPartnerCertificate}
-                      />
-                    )}
-                  {!compromiseResponse && (
-                    <FailureRecovery
-                      failure={failure}
+                  {failure.partnerCertificate !== undefined && (
+                    <PartnerCertificateTrustPanel
                       record={load.record}
-                      confirmationGated={confirmationGated}
-                      reinviting={reinviting}
-                      runInFlight={runInFlight}
-                      runHolder={runHolder}
-                      // The failed alert renders only at the site that triggered the
-                      // mint, so the recovery and the detail section do not both show it.
-                      reinviteFailure={managedReinviteFailureAt(
-                        recovery,
-                        "recovery",
-                      )}
-                      onReinvite={() => reinviteNow("recovery")}
-                      onStopRunAndReinvite={() =>
-                        stopRunAndReinvite("recovery")
-                      }
-                      onResolveConfirmation={resolveConfirmation}
+                      runInFlight={runInFlight || running}
+                      onTrust={trustPartnerCertificate}
                     />
                   )}
+                  <FailureRecovery
+                    failure={failure}
+                    record={load.record}
+                    confirmationGated={confirmationGated}
+                    answering={answering}
+                    reinviting={reinviting}
+                    runInFlight={runInFlight}
+                    runHolder={runHolder}
+                    // The failed alert renders only at the site that triggered the
+                    // mint, so the recovery and the detail section do not both show it.
+                    reinviteFailure={managedReinviteFailureAt(
+                      recovery,
+                      "recovery",
+                    )}
+                    onReinvite={() => reinviteNow("recovery")}
+                    onStopRunAndReinvite={() => stopRunAndReinvite("recovery")}
+                    onResolveConfirmation={resolveConfirmation}
+                  />
                 </>
               )
             )}
             {reinvite === undefined &&
-              recordedCertificateRefusal !== undefined &&
-              !compromiseResponse && (
+              recordedCertificateRefusal !== undefined && (
                 <>
                   <Alert
                     color="warn"
@@ -441,21 +431,22 @@ export function ManagedRunSurface({ id }: { id: string }) {
                   )}
                 </>
               )}
-            {compromiseResponse && (
-              <CompromiseResponsePanel
-                unsaved={compromiseWriteFailed}
-                // The acknowledgement waits out the answer's own write, which it
-                // cannot be taken ahead of.
-                clearing={clearingStanding || respondingCompromise}
-                clearFailed={clearStandingFailed}
-                onAcknowledge={() => clearStanding(true)}
+            {compromiseAnswer !== "none" && (
+              <CompromiseAdvice
+                answer={compromiseAnswer}
+                scheduleOn={load.record.schedule !== undefined}
               />
             )}
-            {showStanding && !compromiseResponse && (
+            {showStanding && (
               <StandingConditionSection
                 record={load.record}
                 view={standingView}
                 settled={standingSettled}
+                scheduleOffNoted={
+                  compromiseAnswer === "none" &&
+                  load.record.schedule === undefined
+                }
+                answering={answering}
                 clearing={clearingStanding}
                 clearFailed={clearStandingFailed}
                 reinviting={reinviting}
@@ -465,7 +456,7 @@ export function ManagedRunSurface({ id }: { id: string }) {
                 reinviteHeldByFailure={failureHoldsReinvite}
                 onReinvite={() => reinviteNow("recovery")}
                 onStopRunAndReinvite={() => stopRunAndReinvite("recovery")}
-                onClear={() => clearStanding(false)}
+                onClear={clearStanding}
                 onResolve={resolveStanding}
               />
             )}

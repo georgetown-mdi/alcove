@@ -18,7 +18,6 @@ import {
   MANAGED_EXCHANGE_STORE_NAME,
   ManagedExchangeSecretChangedError,
   ManagedReinviteTermsChangedError,
-  ManagedReinviteWithheldError,
   clearManagedExchangeRelayRegistrationPending,
   clearManagedExchangeRotationInFlight,
   clearManagedExchangeStandingCondition,
@@ -46,7 +45,6 @@ import {
   readRecordAndMarkBackedUp,
   reconcileManagedBackupImport,
   reconcileManagedCommandLinePair,
-  recordManagedExchangeCompromiseResponse,
   recordManagedExchangeLastRun,
   replaceManagedExchangeFromImport,
   updateManagedExchangeLocalFields,
@@ -368,11 +366,6 @@ const FAILING_SITES: ReadonlyArray<FailingSite> = [
     act: (record) => clearManagedExchangeStandingCondition(record.id),
   },
   {
-    name: "recordManagedExchangeCompromiseResponse",
-    refused: on(RECORDS, "put"),
-    act: (record) => recordManagedExchangeCompromiseResponse(record.id, AT),
-  },
-  {
     name: "persistManagedExchangeScheduleAdvance",
     refused: on(RECORDS, "get"),
     act: (record) =>
@@ -558,7 +551,6 @@ describe("every transaction asks the durability its mode needs and closes", () =
       { at: AT, outcome: "succeeded" },
       Date.parse(AT),
     );
-    await recordManagedExchangeCompromiseResponse(record.id, AT);
     await clearManagedExchangeStandingCondition(record.id);
     await persistManagedExchangeWorkingDirectory(record.id, null);
     await readRecordAndMarkBackedUp(record.id, AT, () => ({
@@ -591,8 +583,8 @@ describe("every transaction asks the durability its mode needs and closes", () =
     await deleteManagedExchange(record.id);
     await clearManagedExchanges();
 
-    // One transaction for each of the forty calls above.
-    expect(fake.transactions).toHaveLength(40);
+    // One transaction for each of the thirty-nine calls above.
+    expect(fake.transactions).toHaveLength(39);
     for (const { mode, options, outcome, storeNames } of fake.transactions) {
       expect(outcome, storeNames.join()).toBe("complete");
       expect(options, `${mode} over ${storeNames.join()}`).toEqual(
@@ -727,7 +719,7 @@ describe("a throw inside a transaction aborts it", () => {
 
   test("a write to a missing record rejects naming it and aborts", async () => {
     await expect(
-      recordManagedExchangeCompromiseResponse("no-such-id", AT),
+      clearManagedExchangeStandingCondition("no-such-id"),
     ).rejects.toThrow("no managed exchange with id no-such-id");
     expect(fake.transactions.at(-1)?.outcome).toBe("abort");
     expect(storedRecord("no-such-id")).toBeUndefined();
@@ -776,24 +768,8 @@ describe("the secret refusals are made inside the transaction, in their order", 
     expect(storedRecord(record.id)).toEqual(before);
   });
 
-  test("a re-invite refuses a standing response before it compares the secret", async () => {
-    const record = await createRunnable();
-    await recordManagedExchangeCompromiseResponse(record.id, AT);
-    const before = storedRecord(record.id);
-
-    await expect(
-      persistManagedExchangeReinvite(
-        record.id,
-        generateSharedSecret(),
-        reinvite(generateSharedSecret()),
-      ),
-    ).rejects.toBeInstanceOf(ManagedReinviteWithheldError);
-    expect(storedRecord(record.id)).toEqual(before);
-  });
-
-  test("a re-invite narrows the record before it reads the response", async () => {
+  test("a re-invite narrows the record before it compares the secret", async () => {
     const configuration = await createConfigurationOnly();
-    await recordManagedExchangeCompromiseResponse(configuration.id, AT);
 
     await expect(
       persistManagedExchangeReinvite(
@@ -804,7 +780,7 @@ describe("the secret refusals are made inside the transaction, in their order", 
     ).rejects.toThrow(/configuration only/);
   });
 
-  test("taking a partner's invitation refuses a standing response, then a secret that moved, writing nothing", async () => {
+  test("taking a partner's invitation over a secret that moved refuses and writes nothing", async () => {
     const record = await createSftpAcceptor();
     const before = storedRecord(record.id);
 
@@ -817,18 +793,6 @@ describe("the secret refusals are made inside the transaction, in their order", 
       ),
     ).rejects.toBeInstanceOf(ManagedExchangeSecretChangedError);
     expect(storedRecord(record.id)).toEqual(before);
-
-    await recordManagedExchangeCompromiseResponse(record.id, AT);
-    const responded = storedRecord(record.id);
-    await expect(
-      persistManagedExchangeAcceptedReinvite(
-        record.id,
-        generateSharedSecret(),
-        record.exchangeFile,
-        { sharedSecret: generateSharedSecret(), expires: null },
-      ),
-    ).rejects.toBeInstanceOf(ManagedReinviteWithheldError);
-    expect(storedRecord(record.id)).toEqual(responded);
   });
 
   test("taking a partner's invitation writes the secret and leaves the connection", async () => {
@@ -1159,7 +1123,6 @@ describe("a webrtc acceptor's saved exchange taking an opened invitation", () =>
         id: record.id,
         label: "Riverbend quarterly",
         holdsPartnerPin: false,
-        compromiseResponse: false,
       },
     ]);
     const encoded = await encodeInvitation(fresh);

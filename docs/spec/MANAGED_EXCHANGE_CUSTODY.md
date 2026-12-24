@@ -37,7 +37,7 @@ terms, and max-age policy -- rather than one its surface or its scheduled window
 read earlier, so each run, attended or scheduled, authenticates with and rotates
 the secret stored when it takes the lock.
 
-A run, attended or scheduled, a [re-invite](MANAGED_EXCHANGE_RECORD.md#the-operators-response-to-it), a
+A run, attended or scheduled, a [re-invite](MANAGED_EXCHANGE_RECORD.md#a-re-invite-while-a-run-is-in-flight), a
 partner's invitation [taken in place](MANAGED_EXCHANGE_RECORD.md#a-record-that-runs-over-sftp), a
 relay enrollment and stopping registration ([The pending relay
 registration](#the-pending-relay-registration)), and an import's [replace of
@@ -464,15 +464,14 @@ refuses the file on the strict `local` schema with the same newer-version
 refusal it gives a later tag, so a tag of its own would not change what that
 build shows. The artifact holds no client key, and a restore makes a new one.
 The [standing
-condition](MANAGED_EXCHANGE_RECORD.md#the-standing-condition) travels, the operator's `response` to it
-included, because an export that dropped either would be a fourth way to clear
+condition](MANAGED_EXCHANGE_RECORD.md#the-standing-condition) travels,
+because an export that dropped it would be a fourth way to clear
 one, and only the operator's acknowledgement, a re-invite, and a delete may. The
 artifact's field is optional and omitted where none stands, so an import holding
-none installs a record whose condition is the `"none"` form. The response rides
-only in an `alcove-managed-exchange-backup/v3` artifact: the `artifactVersion`
-literal moved for it, so a build that does not know the member refuses the file
-whole on the tag. Nothing strips it -- an artifact holding an answered condition
-either imports with the answer or is refused entire. The artifact's own
+none installs a record whose condition is the `"none"` form. An artifact whose
+condition holds a `response`, written by an earlier build for an exchange on
+hold, imports with its schedule off, on the same rule as [a stored
+record](MANAGED_EXCHANGE_RECORD.md#a-record-an-earlier-build-put-on-hold). The artifact's own
   JSON keys are `camelCase`, by design: the `.alcove.key` file the CLI reads is
   itself `camelCase` JSON (`sharedSecret`, `expires`), parsed without a
   `snake_case` conversion, so a `camelCase` `key` block is what maps onto a valid
@@ -489,18 +488,9 @@ either imports with the answer or is refused entire. The artifact's own
   holding one readable everywhere. A build whose `local` schema does not know
   the key refuses the artifact whole, because the strict reader-rejects-unknown
   schema rejects an unknown nested key and the top-level parse fails with it.
-  That rule reaches only as far as the reading build's schemas are strict. The
-  operator's `response` sits one level further in, inside the condition, and a
-  build whose condition schema does not know the member drops it rather than
-  refusing the file -- installing a record whose condition holds no answer and
-  offering the fresh invitation over it. That is why the response moved the
-  `artifactVersion` literal to `alcove-managed-exchange-backup/v3`: such a
-  build refuses the whole file on the tag and reconstructs no record from it.
-  The nested schemas do run, and one rejection can name the tag and a nested
-  path together; what the tag fixes is that nothing is installed, not that
-  nothing else was read. This build's condition schema is strict, so a member
-  it does not know is refused rather than dropped from the record an import
-  would otherwise reconstruct.
+  This build's condition schema is strict, so a member it does not know, other
+  than an earlier build's `response` in its own shape, is refused rather than
+  dropped from the record an import would otherwise reconstruct.
   The import surface holds that rejection apart from a file whose bytes do not
   parse at all: a document that parses and then fails the schema names a newer
   build's export as a likely cause and states the two ways past it -- bring the

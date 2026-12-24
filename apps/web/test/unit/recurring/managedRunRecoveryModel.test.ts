@@ -2,7 +2,6 @@ import { describe, expect, test } from "vitest";
 
 import {
   MANAGED_RECOVERY_INITIAL,
-  managedCompromiseResponseActive,
   managedConfirmationGranted,
   managedFailureHoldsReinvite,
   managedRecoveryReducer,
@@ -96,99 +95,46 @@ describe("the confirmation gate", () => {
   });
 });
 
-describe("the compromise response", () => {
-  test("is inactive with no answer on the record or the page", () => {
+describe("the answer that something does not add up", () => {
+  const answered = fold([
+    { type: "compromise-answered", answer: "writing" },
+    { type: "compromise-answered", answer: "written" },
+  ]);
+
+  test("follows its write", () => {
+    expect(MANAGED_RECOVERY_INITIAL.compromiseAnswer).toBe("none");
+    expect(answered.compromiseAnswer).toBe("written");
     expect(
-      managedCompromiseResponseActive(MANAGED_RECOVERY_INITIAL, record()),
-    ).toBe(false);
-    expect(
-      managedCompromiseResponseActive(MANAGED_RECOVERY_INITIAL, undefined),
-    ).toBe(false);
+      fold([{ type: "compromise-answered", answer: "failed" }], answered)
+        .compromiseAnswer,
+    ).toBe("failed");
   });
 
-  test("is active from the record's own answer", () => {
-    const answered = record({
-      standingCondition: {
-        since: "2026-10-01T09:00:00.000Z",
-        kind: "auth",
-        response: { kind: "compromise", at: "2026-10-01T10:00:00.000Z" },
-      },
-    });
-    expect(
-      managedCompromiseResponseActive(MANAGED_RECOVERY_INITIAL, answered),
-    ).toBe(true);
-  });
-
-  test("is active across the answer's write, and stays active where the write fails", () => {
-    const writing = fold([
-      {
-        type: "compromise-answer-started",
-        gate: { kind: "failure", runNumber: 1 },
-      },
-    ]);
-    expect(managedCompromiseResponseActive(writing, record())).toBe(true);
-    const failed = fold([{ type: "compromise-answer-failed" }], writing);
-    expect(failed.compromise.write.kind).toBe("failed");
-    expect(managedCompromiseResponseActive(failed, record())).toBe(true);
-  });
-
-  test("an answer written leaves the record to hold it", () => {
-    const written = fold([
-      { type: "compromise-answer-started", gate: { kind: "standing" } },
-      { type: "compromise-answer-written" },
-    ]);
-    expect(managedCompromiseResponseActive(written, record())).toBe(false);
-  });
-
-  test("an unsaved answer lasts until a run starts", () => {
-    const restarted = fold([
-      { type: "compromise-answer-started", gate: { kind: "standing" } },
-      { type: "compromise-answer-failed" },
+  test("is dropped by a run and by the partner's confirmation at either gate", () => {
+    for (const action of [
       { type: "run-started" },
-    ]);
-    expect(managedCompromiseResponseActive(restarted, record())).toBe(false);
+      { type: "confirmation-granted", runNumber: 1 },
+      { type: "standing-cleared" },
+    ] satisfies ReadonlyArray<ManagedRecoveryAction>)
+      expect(fold([action], answered).compromiseAnswer).toBe("none");
   });
 
-  test("a mint the store withheld activates it, and a run start keeps it", () => {
-    const withheld = fold([
-      { type: "reinvite-started", site: "recovery" },
-      { type: "reinvite-withheld" },
-    ]);
-    expect(managedReinviteInFlight(withheld)).toBe(false);
-    expect(managedCompromiseResponseActive(withheld, record())).toBe(true);
-    expect(
-      managedCompromiseResponseActive(
-        fold([{ type: "run-started" }], withheld),
-        record(),
-      ),
-    ).toBe(true);
-  });
-
-  test("records the failure answered at a live gate, and keeps it for a standing-gate answer", () => {
-    const atFailure = fold([
-      {
-        type: "compromise-answer-started",
-        gate: { kind: "failure", runNumber: 4 },
-      },
-      { type: "compromise-answer-written" },
-    ]);
-    expect(atFailure.compromise.answeredFor).toBe(4);
-    const thenStanding = fold(
+  test("stays beside an invitation created after it", () => {
+    const composed = fold(
       [
-        { type: "compromise-answer-started", gate: { kind: "standing" } },
-        { type: "compromise-answer-written" },
+        { type: "reinvite-started", site: "detail" },
+        { type: "reinvite-composed", reinvite: REINVITE },
       ],
-      atFailure,
+      answered,
     );
-    expect(thenStanding.compromise.answeredFor).toBe(4);
+    expect(composed.reinvite.composed).toBe(REINVITE);
+    expect(composed.compromiseAnswer).toBe("written");
   });
 });
 
 describe("clearing the standing condition", () => {
   test("is in flight until its write lands, then settles the section", () => {
-    const clearing = fold([
-      { type: "standing-clear-started", pastResponse: false },
-    ]);
+    const clearing = fold([{ type: "standing-clear-started" }]);
     expect(clearing.standing.clear.kind).toBe("clearing");
     const cleared = fold([{ type: "standing-cleared" }], clearing);
     expect(cleared.standing).toEqual({
@@ -199,7 +145,7 @@ describe("clearing the standing condition", () => {
 
   test("a failed clear settles nothing, and a retry drops the failure", () => {
     const failed = fold([
-      { type: "standing-clear-started", pastResponse: false },
+      { type: "standing-clear-started" },
       { type: "standing-clear-failed" },
     ]);
     expect(failed.standing).toEqual({
@@ -207,75 +153,14 @@ describe("clearing the standing condition", () => {
       clear: { kind: "failed" },
     });
     expect(
-      fold([{ type: "standing-clear-started", pastResponse: false }], failed)
-        .standing.clear.kind,
+      fold([{ type: "standing-clear-started" }], failed).standing.clear.kind,
     ).toBe("clearing");
   });
 
-  test("drops the page's unsaved and store-withheld answers with the condition", () => {
-    const held = fold([
-      { type: "reinvite-started", site: "detail" },
-      { type: "reinvite-withheld" },
-      { type: "compromise-answer-started", gate: { kind: "standing" } },
-      { type: "compromise-answer-failed" },
-    ]);
-    expect(managedCompromiseResponseActive(held, record())).toBe(true);
-    const cleared = fold(
-      [
-        { type: "standing-clear-started", pastResponse: true },
-        { type: "standing-cleared" },
-      ],
-      held,
-    );
-    expect(managedCompromiseResponseActive(cleared, record())).toBe(false);
-  });
-
-  test("past a response, grants the confirmation for the failure that response answered", () => {
+  test("leaves the grant where it was", () => {
     const cleared = fold([
       { type: "confirmation-granted", runNumber: 1 },
-      {
-        type: "compromise-answer-started",
-        gate: { kind: "failure", runNumber: 2 },
-      },
-      { type: "compromise-answer-written" },
-      { type: "standing-clear-started", pastResponse: true },
-      { type: "standing-cleared" },
-    ]);
-    expect(cleared.confirmationGrantedFor).toBe(2);
-  });
-
-  test("past a response given at no live gate, withdraws any grant", () => {
-    const cleared = fold([
-      { type: "confirmation-granted", runNumber: 1 },
-      { type: "compromise-answer-started", gate: { kind: "standing" } },
-      { type: "compromise-answer-written" },
-      { type: "standing-clear-started", pastResponse: true },
-      { type: "standing-cleared" },
-    ]);
-    expect(cleared.confirmationGrantedFor).toBeUndefined();
-  });
-
-  test("not past a response, leaves the grant where it was", () => {
-    const cleared = fold([
-      { type: "confirmation-granted", runNumber: 1 },
-      { type: "standing-clear-started", pastResponse: false },
-      { type: "standing-cleared" },
-    ]);
-    expect(cleared.confirmationGrantedFor).toBe(1);
-  });
-
-  test("grants for the failure answered when the clear started", () => {
-    const cleared = fold([
-      {
-        type: "compromise-answer-started",
-        gate: { kind: "failure", runNumber: 1 },
-      },
-      { type: "compromise-answer-written" },
-      { type: "standing-clear-started", pastResponse: true },
-      {
-        type: "compromise-answer-started",
-        gate: { kind: "failure", runNumber: 2 },
-      },
+      { type: "standing-clear-started" },
       { type: "standing-cleared" },
     ]);
     expect(cleared.confirmationGrantedFor).toBe(1);
@@ -289,7 +174,6 @@ describe("the re-invite mint", () => {
     for (const outcome of [
       { type: "reinvite-composed", reinvite: REINVITE },
       { type: "reinvite-held-by-run" },
-      { type: "reinvite-withheld" },
       { type: "reinvite-failed", cause: "other" },
     ] satisfies ReadonlyArray<ManagedRecoveryAction>)
       expect(managedReinviteInFlight(fold([outcome], started))).toBe(false);
@@ -473,7 +357,7 @@ describe("the standing condition's section", () => {
 
   test("keeps its place once cleared, even with the condition gone", () => {
     const cleared = fold([
-      { type: "standing-clear-started", pastResponse: false },
+      { type: "standing-clear-started" },
       { type: "standing-cleared" },
     ]);
     expect(managedStandingConditionShown(cleared, undefined, undefined)).toBe(
@@ -486,7 +370,7 @@ describe("the standing condition's section", () => {
 
   test("is replaced by a composed re-invite", () => {
     const composed = fold([
-      { type: "standing-clear-started", pastResponse: false },
+      { type: "standing-clear-started" },
       { type: "standing-cleared" },
       { type: "reinvite-started", site: "recovery" },
       { type: "reinvite-composed", reinvite: REINVITE },

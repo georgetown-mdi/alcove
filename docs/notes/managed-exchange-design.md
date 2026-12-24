@@ -134,8 +134,7 @@ If it read as noise the operator learned to ignore, endless quiet retries would 
 So the miss surface is **moment-anchored and escalating**: one informational note per miss at its window, and the actionable coordination state only once the pattern is real.
 A standing warning the operator clicks through would defeat it (the backup surfaces follow the same discipline; see [Moment-anchored backup surfaces](#moment-anchored-backup-surfaces)).
 
-One thing does stop the attempts, and it is not a heuristic: the operator's own "something does not add up" answer at a failure check holds every window after it until they clear it.
-Those windows are recorded as skipped, not missed, so they never build the pattern the coordination prompt reads.
+One thing does stop the attempts, and it is not a heuristic: the operator's own "something does not add up" answer at a failure check turns the schedule off.
 
 Deleting the exchange stops all attempts.
 A pause control and in-place schedule editing arrive with the scheduling surface.
@@ -365,17 +364,12 @@ It also asks whether they ran the exchange from more than one place, because an 
 The partner's reply feeds a **two-outcome gate**, not a free-form judgment.
 This follows the CLI's approach: the tool reports the failure and structures the confirmation, and the operator, not the tool, makes the desync-versus-attack call out-of-band.
 
-A standing compromise response skips scheduled windows but leaves the attended run available.
-The difference is who decides: an attended run is the operator's own act, taken with the response's warning in front of them, while a scheduled one would be taken by a machine with nobody watching, putting the flagged secret back on the flagged channel.
+The "something does not add up" answer turns the schedule off and shows the advice, and stops nothing else.
+A scheduled run would be started by a machine with nobody watching, putting the flagged secret back on the flagged channel, while a run by hand, an invitation, and the schedule itself are each the operator's own act, taken with the advice in front of them.
+No invitation is refused: the [compromise response](../SECURITY_DESIGN.md#compromise-response) ends in a re-invite over a channel known to be safe, and only the operator knows which channel that is.
+The answer's rules are in [MANAGED_EXCHANGE_RECORD.md](../spec/MANAGED_EXCHANGE_RECORD.md#the-answer-that-something-does-not-add-up).
 
-While a compromise response stands, no control offers a fresh invitation, because creating one on that channel is the act the response names as the wrong one.
-The controls read the record a page loaded, so the write that would rotate the secret reads the stored record again and refuses, and a tab opened before the answer cannot create an invitation past it.
-The acknowledgement that clears the response puts the invitation back on offer after it, so the order is: reach the partner another way first, then re-invite.
-That order is what the response is for.
-A run that failed the same way after the answer is a failure the operator has confirmed nothing about, so it gets its own gate before any invitation.
-The response's rules are in [MANAGED_EXCHANGE_RECORD.md](../spec/MANAGED_EXCHANGE_RECORD.md#the-operators-response-to-it).
-
-A run in flight withholds the same two controls for a different reason: a fresh invitation would replace the secret the run is connecting on.
+A run in flight withholds the controls that create an invitation: a fresh one would replace the secret the run is connecting on.
 The screen's reading of a run in flight is polled and can be stale, so nothing rests on it: creating the invitation takes the run's lock before it reads the record, and a run in the same window still waiting for its partner can be stopped from the control ([Cross-tab single-writer locking](#cross-tab-single-writer-locking-web-locks)).
 
 ### Recovery: fast re-invite

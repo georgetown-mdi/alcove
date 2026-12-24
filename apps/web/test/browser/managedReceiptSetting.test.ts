@@ -115,7 +115,6 @@ function detail(
       saveLocalFields,
       grantWorkingFolder: () => Promise.resolve(),
       stopUsingWorkingFolder: () => Promise.resolve(),
-      compromiseResponse: false,
       runInFlight: false,
       runHolder: undefined,
       runLockRefused: () => undefined,

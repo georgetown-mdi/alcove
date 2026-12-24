@@ -16,7 +16,6 @@ import {
   MANAGED_EXCHANGE_RESULTS_STORE_NAME,
   MANAGED_EXCHANGE_STORE_NAME,
   ManagedExchangeSecretChangedError,
-  clearManagedExchangeStandingCondition,
   clearManagedExchanges,
   createManagedExchange,
   deleteManagedExchange,
@@ -29,7 +28,6 @@ import {
   persistManagedExchangeRotation,
   persistManagedExchangeScheduleAdvance,
   putManagedExchange,
-  recordManagedExchangeCompromiseResponse,
   recordManagedExchangeLastRun,
   requestPersistentStorage,
   updateManagedExchangeLocalFields,
@@ -39,7 +37,6 @@ import {
   MAX_LABEL_LENGTH,
   MAX_RECENT_RUNS,
   MAX_SCHEDULE_INTERVAL_DAYS,
-  NO_STANDING_CONDITION,
   runnableManagedExchangeOrRefuse,
 } from "@psi/managed/managedExchangeRecord";
 import {
@@ -55,7 +52,6 @@ import {
   recordResultsWrittenToFolder,
 } from "@psi/parkedResultsStore";
 import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
-import { standingCompromiseResponse } from "@psi/managed/managedRecordLastRun";
 
 import {
   PARKED_RESULTS_RETENTION_DAYS,
@@ -829,126 +825,77 @@ describe("field-scoped lastRun write", () => {
   });
 });
 
-describe("field-scoped compromise response write", () => {
-  const failedAt = "2026-07-14T12:00:00.000Z";
-  const answeredAt = "2026-07-14T15:00:00.000Z";
+describe("the write behind the answer that something does not add up", () => {
+  const failedAt = "2026-01-06T14:30:00.000Z";
 
-  async function withFailedHandshake(): Promise<string> {
-    const created = await createRunnableExchange(newExchange());
-    await recordManagedExchangeLastRun(
-      created.id,
-      { at: failedAt, outcome: "failed", failureKind: "auth" },
-      Date.parse(failedAt),
+  async function failedScheduledExchange(): Promise<RunnableManagedExchangeRecord> {
+    const created = await createRunnableExchange(newExchange({ schedule }));
+    return runnableManagedExchangeOrRefuse(
+      await recordManagedExchangeLastRun(
+        created.id,
+        { at: failedAt, outcome: "failed", failureKind: "auth" },
+        Date.parse(failedAt),
+      ),
     );
-    return created.id;
   }
 
-  test("writes the answer onto the standing condition and nothing else", async () => {
-    const id = await withFailedHandshake();
-    const before = await getManagedExchange(id);
-    const updated = await recordManagedExchangeCompromiseResponse(
-      id,
-      answeredAt,
-    );
-    expect(updated.standingCondition).toEqual({
-      since: failedAt,
-      kind: "auth",
-      response: { kind: "compromise", at: answeredAt },
-    });
-    expect(updated.sharedSecret).toBe(before?.sharedSecret);
-    expect(updated.lastRun).toEqual(before?.lastRun);
-    // What persists is what the call returned, not a validating read's view: the
-    // answer has to be there for the next visit to read it.
-    expect((await getManagedExchange(id))?.standingCondition).toEqual(
-      updated.standingCondition,
-    );
-  });
-
-  test("answering cannot revert a concurrent rotation write", async () => {
-    const id = await withFailedHandshake();
+  test("turns the schedule off and keeps the condition and a secret rotated meanwhile", async () => {
+    const failed = await failedScheduledExchange();
     const rotatedSecret = generateSharedSecret();
-    const stored = await getManagedExchange(id);
-    if (stored?.sharedSecret === undefined)
-      throw new Error("the fixture holds no secret");
-    await persistManagedExchangeRotation(id, stored.sharedSecret, {
+    await persistManagedExchangeRotation(failed.id, failed.sharedSecret, {
       sharedSecret: rotatedSecret,
       expires: null,
     });
-    const updated = await recordManagedExchangeCompromiseResponse(
-      id,
-      answeredAt,
-    );
-    expect(updated.sharedSecret).toBe(rotatedSecret);
-    expect(standingCompromiseResponse(updated)).toBeDefined();
-  });
 
-  test("rejects for a record that is gone", async () => {
-    await expect(
-      recordManagedExchangeCompromiseResponse("no-such-record", answeredAt),
-    ).rejects.toThrow();
+    const answered = await updateManagedExchangeLocalFields(failed.id, {
+      schedule: null,
+    });
+
+    expect(answered.schedule).toBeUndefined();
+    expect(answered.sharedSecret).toBe(rotatedSecret);
+    expect(answered.standingCondition).toEqual({
+      since: failedAt,
+      kind: "auth",
+    });
+    expect(await rawGet(failed.id)).toEqual(answered);
   });
 });
 
-describe("clearing the answer folds the windows it held", () => {
-  test("advances the schedule past them as the answer leaves the record", async () => {
+describe("a stored record an earlier build put on hold", () => {
+  const failedAt = "2026-01-06T14:30:00.000Z";
+
+  async function storedOnHold(): Promise<RunnableManagedExchangeRecord> {
     const created = await createRunnableExchange(newExchange({ schedule }));
-    const failedAt = "2026-01-06T14:30:00.000Z";
-    await recordManagedExchangeLastRun(
-      created.id,
-      { at: failedAt, outcome: "failed", failureKind: "auth" },
-      Date.parse(failedAt),
-    );
-    await recordManagedExchangeCompromiseResponse(
-      created.id,
-      "2026-01-06T15:00:00.000Z",
-    );
-
-    // Two windows opened and closed under the answer with no runner running, so
-    // the acknowledgement is the only place they can still be counted as withheld.
-    const cleared = await clearManagedExchangeStandingCondition(
-      created.id,
-      Date.parse("2026-01-27T12:00:00.000Z"),
-    );
-
-    expect(cleared.standingCondition).toEqual(NO_STANDING_CONDITION);
-    expect(cleared.schedule).toMatchObject({
-      nextWindow: "2026-01-27T14:00:00.000Z",
-      consecutiveMisses: 0,
+    await rawPut({
+      ...created,
+      standingCondition: {
+        since: failedAt,
+        kind: "auth",
+        response: { kind: "compromise", at: "2026-01-06T15:00:00.000Z" },
+      },
     });
-    expect(cleared.lastRun).toEqual({
-      at: "2026-01-20T17:00:00.000Z",
-      outcome: "skipped",
-    });
-    // Both halves were written to the stored record, which is what a later wake reads
-    // instead of recounting those windows against the partner.
-    expect(await getManagedExchange(created.id)).toEqual(cleared);
+    return created;
+  }
+
+  test("reads with its schedule off, from the single read and the list", async () => {
+    const { schedule: _schedule, ...held } = await storedOnHold();
+    const expected = {
+      ...held,
+      standingCondition: { since: failedAt, kind: "auth" },
+    };
+    expect(await getManagedExchange(held.id)).toEqual(expected);
+    expect(await listManagedExchanges()).toEqual([expected]);
   });
 
-  test("leaves the schedule alone when no window elapsed under it", async () => {
-    const created = await createRunnableExchange(newExchange({ schedule }));
-    const failedAt = "2026-01-06T14:30:00.000Z";
-    await recordManagedExchangeLastRun(
-      created.id,
-      { at: failedAt, outcome: "failed", failureKind: "auth" },
-      Date.parse(failedAt),
-    );
-    await recordManagedExchangeCompromiseResponse(
-      created.id,
-      "2026-01-06T15:00:00.000Z",
-    );
-
-    const cleared = await clearManagedExchangeStandingCondition(
-      created.id,
-      Date.parse("2026-01-08T09:00:00.000Z"),
-    );
-
-    expect(cleared.standingCondition).toEqual(NO_STANDING_CONDITION);
-    expect(cleared.schedule).toEqual(schedule);
-    expect(cleared.lastRun).toEqual({
-      at: failedAt,
-      outcome: "failed",
-      failureKind: "auth",
+  test("keeps a schedule turned on again, since the first write drops the hold", async () => {
+    const { id } = await storedOnHold();
+    await updateManagedExchangeLocalFields(id, { schedule });
+    expect(await rawGet(id)).toMatchObject({
+      schedule,
+      standingCondition: { since: failedAt, kind: "auth" },
     });
+    expect(JSON.stringify(await rawGet(id))).not.toContain("compromise");
+    expect((await getManagedExchange(id))?.schedule).toEqual(schedule);
   });
 });
 

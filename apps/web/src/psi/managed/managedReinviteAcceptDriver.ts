@@ -38,7 +38,6 @@ import {
 } from "./managedReinviteAccept";
 import { registerReinvitedManagedRelayKey } from "./managedRelayRegistration";
 import { runnableManagedExchangeOrRefuse } from "./managedExchangeRecord";
-import { standingCompromiseResponse } from "./managedRecordLastRun";
 import { takesPartnerInvitationInPlace } from "./managedRecordReinvite";
 import { withManagedExchangeLock } from "./managedExchangeLock";
 
@@ -171,7 +170,6 @@ async function usedSecret(
  *   the lock.
  * @throws {Error} if the record is gone, holds a configuration only, or does
  *   not take a partner's re-invite.
- * @throws {ManagedReinviteWithheldError} if a compromise response stands.
  * @throws {ManagedExchangeSecretChangedError} if the secret changed under the
  *   write.
  * @throws {ManagedReinviteTermsChangedError} if the terms changed under the
@@ -293,15 +291,13 @@ export async function pastedInvitationSigning(
 }
 
 /** A saved exchange an opened invitation is offered to: its id, and the
- * label and last run the page names it by, whether it holds a partner
- * signing pin, and whether a compromise response stands on it, which the
- * take refuses. */
+ * label and last run the page names it by, and whether it holds a partner
+ * signing pin. */
 export interface SavedExchangeForInvitation {
   id: string;
   label: string;
   lastRunAt?: string;
   holdsPartnerPin: boolean;
-  compromiseResponse: boolean;
 }
 
 /** The dependencies {@link savedExchangesForInvitation} injects. */
@@ -321,9 +317,8 @@ const defaultScanDeps: SavedExchangesForInvitationDeps = {
  * secrets do not include the invitation's, since taking it there writes
  * nothing. An entry this build cannot read is skipped,
  * and a store that cannot be read yields none, so the accept flow goes on as
- * for any other invitation. A record with a standing compromise response is
- * returned marked, for the page to say why it takes nothing. Nothing is
- * written; the take reads each record again under its lock.
+ * for any other invitation. Nothing is written; the take reads each record
+ * again under its lock.
  */
 export async function savedExchangesForInvitation(
   token: Pick<
@@ -354,7 +349,6 @@ export async function savedExchangesForInvitation(
       id: record.id,
       label: record.label,
       holdsPartnerPin: holdsPartnerSigningPin(record),
-      compromiseResponse: standingCompromiseResponse(record) !== undefined,
       ...(record.lastRun !== undefined ? { lastRunAt: record.lastRun.at } : {}),
     });
   }

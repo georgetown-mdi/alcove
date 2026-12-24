@@ -16,7 +16,6 @@ import type {
   ManagedExchangeLastRun,
   ManagedExchangeRecord,
   ManagedStandingCondition,
-  ManagedStandingResponse,
 } from "./managedExchangeRecord";
 
 /** A validated copy of `record` with `lastRun`, the entry of a run that began
@@ -192,15 +191,6 @@ export function raisedStandingCondition(
   return condition.kind === "none" ? undefined : condition;
 }
 
-/** The compromise response standing on a record, or `undefined` where the
- * operator has answered no gate. A response rides on the condition it answers,
- * so a record holding none holds no response either. */
-export function standingCompromiseResponse(
-  record: ManagedExchangeRecord,
-): ManagedStandingResponse | undefined {
-  return raisedStandingCondition(record)?.response;
-}
-
 /** Raise a standing condition on a record, unless one already stands or there is
  * none to raise. First raise wins: the standing condition is the one the operator
  * has yet to answer, and answering it is a single act over everything that stood
@@ -217,8 +207,8 @@ function withStandingCondition(
   return { ...record, standingCondition: condition };
 }
 
-/** Whether `condition`, an `auth` raise, replaces the `standing` condition
- * holding no response: a `partner-storage` one always, since the partner's
+/** Whether `condition`, an `auth` raise, replaces the `standing` condition: a
+ * `partner-storage` one always, since the partner's
  * report is a claim that must not hide the confirmation this device's own
  * failed handshake calls for; a `storage` one where a run the record lists
  * succeeded after it and no later than the handshake, since that success put
@@ -228,8 +218,7 @@ function authRaiseReplaces(
   standing: ManagedStandingCondition,
   condition: ManagedStandingCondition,
 ): boolean {
-  if (condition.kind !== "auth" || standing.response !== undefined)
-    return false;
+  if (condition.kind !== "auth") return false;
   if (standing.kind === "partner-storage") return true;
   return (
     standing.kind === "storage" &&
@@ -242,17 +231,16 @@ function authRaiseReplaces(
 }
 
 /** Whether a successful run clears the record's standing condition: a failed
- * save on either side (`"storage"` or `"partner-storage"`) holding no
- * compromise response, where no run the record lists after it holds a verdict
- * on the secret ({@link secretVerdictListedSince}), which first raise wins
- * kept off the record. An `"auth"` condition stays until the operator's act. */
+ * save on either side (`"storage"` or `"partner-storage"`), where no run the
+ * record lists after it holds a verdict on the secret
+ * ({@link secretVerdictListedSince}), which first raise wins kept off the
+ * record. An `"auth"` condition stays until the operator's act. */
 export function standingConditionClearedBySuccess(
   record: ManagedExchangeRecord,
 ): boolean {
   const standing = raisedStandingCondition(record);
   return (
     (standing?.kind === "storage" || standing?.kind === "partner-storage") &&
-    standing.response === undefined &&
     !secretVerdictListedSince(record, standing.since)
   );
 }
@@ -318,39 +306,5 @@ export function applyManagedExchangeStandingConditionCleared(
   return parseManagedExchangeRecord({
     ...record,
     standingCondition: NO_STANDING_CONDITION,
-  });
-}
-
-/**
- * Apply the operator's compromise response -- "something does not add up" at a
- * failure gate -- to a record, producing a validated new record whose standing
- * condition holds it. The secret, the document, and the run bookkeeping remain
- * untouched, and the input record is not mutated.
- *
- * First answer stands: a record already holding one comes back unchanged, the
- * same object, so a second gate cannot restamp the instant of the first.
- *
- * The answer always has a carrier. Where no condition stands -- the raise write
- * the failure earned never landed -- this write raises one, of the `"auth"` kind
- * at the last run's instant (the failure being answered) or at `at` where the
- * record holds no run either. Without it the answer would have nowhere to live,
- * and the gate would be put again at the next visit.
- *
- * @throws {ZodError} if the stored record is invalid, or `at` is not an ISO 8601
- *   UTC instant.
- */
-export function applyManagedExchangeCompromiseResponse(
-  record: ManagedExchangeRecord,
-  at: string,
-): ManagedExchangeRecord {
-  const standing = raisedStandingCondition(record);
-  if (standing?.response !== undefined) return record;
-  const carrier: ManagedStandingCondition = standing ?? {
-    since: record.lastRun?.at ?? at,
-    kind: "auth",
-  };
-  return parseManagedExchangeRecord({
-    ...record,
-    standingCondition: { ...carrier, response: { kind: "compromise", at } },
   });
 }

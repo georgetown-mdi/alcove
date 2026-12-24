@@ -149,7 +149,6 @@ interface ManagedReinviteResult {
  *   the inviter side.
  * @throws {ZodError} if the assembled token fails validation at encode, or the
  *   rotation is invalid.
- * @throws {ManagedReinviteWithheldError} if the record holds a standing compromise.
  */
 export async function reinviteManagedExchange(
   id: string,

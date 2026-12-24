@@ -1109,7 +1109,6 @@ describe("the saved exchanges an opened SFTP invitation is offered to", () => {
         id: "acceptor",
         label: acceptor.label,
         holdsPartnerPin: false,
-        compromiseResponse: false,
       },
     ]);
   });

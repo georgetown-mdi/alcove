@@ -546,8 +546,8 @@ describe("the surface's reducer", () => {
   test("a recovery event leaves the run as it was", () => {
     for (const action of [
       { type: "confirmation-granted", runNumber: 1 },
-      { type: "compromise-answer-started", gate: { kind: "standing" } },
-      { type: "standing-clear-started", pastResponse: false },
+      { type: "compromise-answered", answer: "writing" },
+      { type: "standing-clear-started" },
       { type: "standing-cleared", record: ROTATED },
       { type: "reinvite-failed", cause: "other" },
     ] satisfies ReadonlyArray<ManagedRunSurfaceAction>)
@@ -610,7 +610,7 @@ describe("the surface's reducer and the record load", () => {
   test("a standing clear adopts the record it wrote and leaves the run alone", () => {
     const cleared = foldSurface(
       [
-        { type: "standing-clear-started", pastResponse: false },
+        { type: "standing-clear-started" },
         { type: "standing-cleared", record: ROTATED },
       ],
       { ...failedVisit, load: RUNNABLE_LOAD },
@@ -848,20 +848,12 @@ const ROUTING: {
     action: { type: "confirmation-granted", runNumber: 2 },
     owns: ["recovery"],
   },
-  "compromise-answer-started": {
-    action: { type: "compromise-answer-started", gate: { kind: "standing" } },
-    owns: ["recovery"],
-  },
-  "compromise-answer-written": {
-    action: { type: "compromise-answer-written" },
-    owns: ["recovery"],
-  },
-  "compromise-answer-failed": {
-    action: { type: "compromise-answer-failed" },
+  "compromise-answered": {
+    action: { type: "compromise-answered", answer: "writing" },
     owns: ["recovery"],
   },
   "standing-clear-started": {
-    action: { type: "standing-clear-started", pastResponse: false },
+    action: { type: "standing-clear-started" },
     owns: ["recovery"],
   },
   "standing-cleared": {
@@ -882,10 +874,6 @@ const ROUTING: {
   },
   "reinvite-held-by-run": {
     action: { type: "reinvite-held-by-run" },
-    owns: ["recovery"],
-  },
-  "reinvite-withheld": {
-    action: { type: "reinvite-withheld" },
     owns: ["recovery"],
   },
   "reinvite-failed": {

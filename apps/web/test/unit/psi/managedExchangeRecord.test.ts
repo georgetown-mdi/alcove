@@ -57,11 +57,9 @@ import {
   trustablePartnerCertificate,
 } from "@psi/managed/managedRecordPartnerCertificate";
 import {
-  applyManagedExchangeCompromiseResponse,
   applyManagedExchangeLastRun,
   applyManagedExchangeStandingConditionCleared,
   recentRunsOf,
-  standingCompromiseResponse,
   standingConditionFrom,
 } from "@psi/managed/managedRecordLastRun";
 import {
@@ -2931,19 +2929,6 @@ describe("the standing condition across the bookkeeping writes", () => {
       expect(after.standingCondition).toEqual(partnerStorage);
     });
 
-    test("one holding the operator's compromise response stays", () => {
-      const answered = applyManagedExchangeCompromiseResponse(
-        withPartnerStorage(),
-        "2026-07-14T12:30:00.000Z",
-      );
-      const after = applyManagedExchangeLastRun(
-        answered,
-        { at: laterAt, outcome: "succeeded" },
-        Date.parse(laterAt),
-      );
-      expect(after.standingCondition).toEqual(answered.standingCondition);
-    });
-
     test("a schedule advance carrying it over a later recorded success raises nothing", () => {
       const succeeded = applyManagedExchangeLastRun(
         buildManagedExchangeRecord(newExchange({ schedule })),
@@ -3056,21 +3041,6 @@ describe("the standing condition across the bookkeeping writes", () => {
           const after = write(futureSuccess, raised, Date.parse(newerAt));
           expect(after.standingCondition).toEqual(raised);
         });
-
-        test("one holding the operator's compromise response stays over a newer condition", () => {
-          const answered: ManagedStandingCondition = {
-            ...partnerStorage,
-            response: {
-              kind: "compromise",
-              at: "2026-07-14T12:30:00.000Z",
-            },
-          };
-          const after = write(staleBesideSuccess(answered), {
-            since: newerAt,
-            kind: "storage",
-          });
-          expect(after.standingCondition).toEqual(answered);
-        });
       });
     });
   });
@@ -3149,17 +3119,6 @@ describe("the standing condition across the bookkeeping writes", () => {
       },
     );
 
-    test("one holding the operator's compromise response stays", () => {
-      const answered = applyManagedExchangeCompromiseResponse(
-        withStorage(),
-        betweenAt,
-      );
-      expect(standingCompromiseResponse(answered)).toBeDefined();
-      expect(succeed(answered).standingCondition).toEqual(
-        answered.standingCondition,
-      );
-    });
-
     test("a no-show after it leaves it standing", () => {
       const after = applyManagedExchangeLastRun(
         withStorage(),
@@ -3231,16 +3190,6 @@ describe("the standing condition across the bookkeeping writes", () => {
         expect(
           advance(between, { lastRun: success }).standingCondition,
         ).toEqual(storage);
-      });
-
-      test("one holding the operator's compromise response stays", () => {
-        const answered = applyManagedExchangeCompromiseResponse(
-          withStorage(),
-          betweenAt,
-        );
-        expect(
-          advance(answered, { lastRun: success }).standingCondition,
-        ).toEqual(answered.standingCondition);
       });
     });
   });
@@ -3396,151 +3345,71 @@ describe("the standing condition across the bookkeeping writes", () => {
   });
 });
 
-describe("the operator's compromise response", () => {
+describe("a record an earlier build put on hold", () => {
   const raisedAt = "2026-07-14T12:00:00.000Z";
   const answeredAt = "2026-07-14T15:00:00.000Z";
   const laterAt = "2026-07-14T18:00:00.000Z";
 
-  function withCondition(): RunnableManagedExchangeRecord {
-    return runnableManagedExchangeOrRefuse(
-      applyManagedExchangeLastRun(
-        buildManagedExchangeRecord(newExchange()),
-        { at: raisedAt, outcome: "failed", failureKind: "auth" },
-        Date.parse(raisedAt),
-      ),
-    );
+  /** The stored value of a scheduled exchange whose operator answered that
+   * something did not add up, as an earlier build wrote it. */
+  function onHold(kind = "auth") {
+    return {
+      ...buildManagedExchangeRecord(newExchange({ schedule })),
+      standingCondition: {
+        since: raisedAt,
+        kind,
+        response: { kind: "compromise", at: answeredAt },
+      },
+    };
   }
 
-  test("it is written onto the condition it answers, changing nothing else", () => {
-    const record = withCondition();
-    const answered = applyManagedExchangeCompromiseResponse(record, answeredAt);
-    expect(answered.standingCondition).toEqual({
-      since: raisedAt,
-      kind: "auth",
-      response: { kind: "compromise", at: answeredAt },
+  test("loads with its schedule off, the hold gone, and the rest as it was", () => {
+    const stored = onHold();
+    const { schedule: _off, ...rest } = stored;
+    expect(parseManagedExchangeRecord(stored)).toEqual({
+      ...rest,
+      standingCondition: { since: raisedAt, kind: "auth" },
     });
-    expect(answered.lastRun).toEqual(record.lastRun);
-    expect(answered.sharedSecret).toBe(record.sharedSecret);
-    // The input record is not mutated.
-    expect(standingCompromiseResponse(record)).toBeUndefined();
+    // The stored value is not mutated.
+    expect(stored.schedule).toEqual(schedule);
+    expect(stored.standingCondition.response).toBeDefined();
   });
 
-  test("the first answer stands: a second leaves the instant as it is", () => {
-    const answered = applyManagedExchangeCompromiseResponse(
-      withCondition(),
-      answeredAt,
-    );
-    const again = applyManagedExchangeCompromiseResponse(answered, laterAt);
-    expect(again).toBe(answered);
-  });
+  test.each(["auth", "storage", "partner-storage"])(
+    "raised by a %s failure, no later success clears its condition",
+    (kind) => {
+      const loaded = parseManagedExchangeRecord(onHold(kind));
+      const after = applyManagedExchangeLastRun(
+        loaded,
+        { at: laterAt, outcome: "succeeded" },
+        Date.parse(laterAt),
+      );
+      expect(after.standingCondition).toEqual({
+        since: raisedAt,
+        kind: "auth",
+      });
+    },
+  );
 
-  test("an answer with no condition standing raises one to hold it", () => {
-    // The raise write the failure earned never reached the store -- a store that refused the
-    // run's own bookkeeping. Without a carrier the answer would have nowhere to
-    // live, and the gate would be put again at the next visit.
-    const record = parseManagedExchangeRecord({
-      ...buildManagedExchangeRecord(newExchange()),
-      lastRun: { at: raisedAt, outcome: "failed", failureKind: "auth" },
-    });
-    expect(record.standingCondition).toEqual(NO_STANDING_CONDITION);
-    const answered = applyManagedExchangeCompromiseResponse(record, answeredAt);
-    expect(answered.standingCondition).toEqual({
-      since: raisedAt,
-      kind: "auth",
-      response: { kind: "compromise", at: answeredAt },
-    });
-  });
-
-  test("a carrier for a record with no run either stands at the answer's own instant", () => {
-    const answered = applyManagedExchangeCompromiseResponse(
-      buildManagedExchangeRecord(newExchange()),
-      answeredAt,
-    );
-    expect(answered.standingCondition).toEqual({
-      since: answeredAt,
-      kind: "auth",
-      response: { kind: "compromise", at: answeredAt },
-    });
-  });
-
-  test("a no-show and a later failure both leave it standing", () => {
-    const answered = applyManagedExchangeCompromiseResponse(
-      withCondition(),
-      answeredAt,
-    );
-    const missed = applyManagedExchangeLastRun(
-      answered,
-      { at: laterAt, outcome: "missed" },
+  test("keeps a schedule turned on after it loaded", () => {
+    const turnedOn = applyManagedExchangeLocalEdits(
+      parseManagedExchangeRecord(onHold()),
+      { schedule },
       Date.parse(laterAt),
     );
-    expect(standingCompromiseResponse(missed)).toEqual({
-      kind: "compromise",
-      at: answeredAt,
-    });
-    const failedAgain = applyManagedExchangeLastRun(
-      missed,
-      { at: laterAt, outcome: "failed", failureKind: "auth" },
-      Date.parse(laterAt),
-    );
-    expect(standingCompromiseResponse(failedAgain)).toEqual({
-      kind: "compromise",
-      at: answeredAt,
-    });
+    expect(parseManagedExchangeRecord(turnedOn).schedule).toEqual(schedule);
   });
 
-  test("the acknowledgement and the re-invite each take it with the condition", () => {
-    const answered = runnableManagedExchangeOrRefuse(
-      applyManagedExchangeCompromiseResponse(withCondition(), answeredAt),
-    );
-    const cleared = applyManagedExchangeStandingConditionCleared(answered);
-    expect(cleared.standingCondition).toEqual(NO_STANDING_CONDITION);
-    expect(standingCompromiseResponse(cleared)).toBeUndefined();
-    const reinvited = applyManagedExchangeReinviteRotation(
-      answered,
-      {
-        sharedSecret: generateSharedSecret(),
-        expires: null,
-        signalingServer: { host: "signaling.example.org" },
-      },
-      TEST_RETIRED,
-    );
-    expect(reinvited.standingCondition).toEqual(NO_STANDING_CONDITION);
-  });
-
-  test("a run's own rotation does not take it: only the three acts do", () => {
-    const answered = runnableManagedExchangeOrRefuse(
-      applyManagedExchangeCompromiseResponse(withCondition(), answeredAt),
-    );
-    const rotated = applyManagedExchangeRotation(
-      answered,
-      {
-        sharedSecret: generateSharedSecret(),
-        expires: null,
-      },
-      TEST_RETIRED,
-    );
-    expect(standingCompromiseResponse(rotated)).toEqual({
-      kind: "compromise",
-      at: answeredAt,
-    });
-  });
-
-  test("a stored answer survives the record's own parse", () => {
-    const answered = applyManagedExchangeCompromiseResponse(
-      withCondition(),
-      answeredAt,
-    );
-    const parsed = parseManagedExchangeRecord({ ...answered });
-    expect(standingCompromiseResponse(parsed)).toEqual({
-      kind: "compromise",
-      at: answeredAt,
-    });
+  test("loads with no schedule where it had none", () => {
+    const { schedule: _none, ...unscheduled } = onHold();
+    const loaded = parseManagedExchangeRecord(unscheduled);
+    expect(loaded.schedule).toBeUndefined();
+    expect(loaded.standingCondition).toEqual({ since: raisedAt, kind: "auth" });
   });
 
   test("an unknown member nested in the condition is refused, not dropped", () => {
     // Strict one level down as well as at the top: a build that does not know a
-    // member must refuse the record rather than read it with the member gone,
-    // which for this one would read an answered gate as unanswered.
+    // member must refuse the record rather than read it with the member gone.
     const result = safeParseManagedExchangeRecord({
       ...buildManagedExchangeRecord(newExchange()),
       standingCondition: {

@@ -13,21 +13,19 @@ import { encodeInvitation } from "@alcove/core/config/invitation";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 
 import {
-  ACCEPT_AS_NEW_EXCHANGE_LABEL,
-  SAVED_EXCHANGE_COMPROMISE_REASON,
-  SAVED_EXCHANGE_OFFER_TITLE,
-  USE_FOR_SAVED_EXCHANGE_LABEL,
-} from "@exchange/savedExchangeOfferModel";
-import {
   PARTNER_REINVITE_KEEPS_PIN_NOTE,
   PARTNER_REINVITE_OPEN_FILE_LABEL,
 } from "@recurring/partnerReinviteModel";
 import {
+  SAVED_EXCHANGE_OFFER_TITLE,
+  USE_FOR_SAVED_EXCHANGE_LABEL,
+} from "@exchange/savedExchangeOfferModel";
+import {
   clearManagedExchanges,
   createManagedExchange,
   getManagedExchange,
-  recordManagedExchangeCompromiseResponse,
   recordManagedExchangeLastRun,
+  updateManagedExchangeLocalFields,
 } from "@psi/managed/managedExchangeStore";
 import { AcceptorScreen } from "@exchange/AcceptorScreen";
 import { INVITATION_FILE_EMPTY } from "@exchange/invitationFile";
@@ -135,17 +133,6 @@ async function reinvitation(
   return { encoded: await encodeInvitation(token), secret };
 }
 
-/** Answer a failed run of `id` as a possible compromise. */
-async function answerCompromise(id: string): Promise<void> {
-  const failedAt = Date.now() - 120_000;
-  await recordManagedExchangeLastRun(
-    id,
-    failedRun(failedAt, "failed", "auth"),
-    failedAt,
-  );
-  await recordManagedExchangeCompromiseResponse(id, new Date().toISOString());
-}
-
 const app = createAppMount();
 
 beforeEach(clearManagedExchanges);
@@ -230,38 +217,24 @@ describe("the accept page's offer of a re-invitation to a saved exchange", () =>
     );
   });
 
-  test("lists an exchange answering a possible compromise with why, and withholds the take while it is chosen", async () => {
-    const answered = await createManagedExchange(
-      sftpExchange("Lakeside monthly"),
+  test("takes the invitation into an exchange answered as not adding up", async () => {
+    const saved = await createManagedExchange(sftpExchange("Lakeside monthly"));
+    const failedAt = Date.now() - 120_000;
+    await recordManagedExchangeLastRun(
+      saved.id,
+      failedRun(failedAt, "failed", "auth"),
+      failedAt,
     );
-    await answerCompromise(answered.id);
-    const open = await createManagedExchange(sftpExchange("Riverbend weekly"));
-    const { encoded } = await reinvitation(SFTP_ENDPOINT);
+    await updateManagedExchangeLocalFields(saved.id, { schedule: null });
+    const { encoded, secret } = await reinvitation(SFTP_ENDPOINT);
     openOnAcceptPage(encoded);
 
-    const riverbend = page.getByRole("radio", { name: "Riverbend weekly" });
-    const lakeside = page.getByRole("radio", { name: "Lakeside monthly" });
-    await expect.element(riverbend).toBeChecked();
+    await expect.element(offerHeading()).toBeInTheDocument();
+    await useButton().click();
     await expect
-      .element(page.getByText(/Takes no invitation while your answer/))
+      .element(page.getByText('Invitation used for "Lakeside monthly"'))
       .toBeInTheDocument();
-    await expect.element(useButton()).toBeEnabled();
-
-    await lakeside.click();
-    await expect.element(useButton()).toBeDisabled();
-    await expect
-      .element(page.getByText(SAVED_EXCHANGE_COMPROMISE_REASON))
-      .toBeInTheDocument();
-    await expect
-      .element(page.getByRole("button", { name: ACCEPT_AS_NEW_EXCHANGE_LABEL }))
-      .toBeEnabled();
-
-    expect((await getManagedExchange(answered.id))?.sharedSecret).toBe(
-      answered.sharedSecret,
-    );
-    expect((await getManagedExchange(open.id))?.sharedSecret).toBe(
-      open.sharedSecret,
-    );
+    expect((await getManagedExchange(saved.id))?.sharedSecret).toBe(secret);
   });
 });
 
@@ -273,7 +246,6 @@ describe("the SFTP exchange page's fresh-invitation box", () => {
     app.render(
       createElement(PartnerReinvite, {
         record,
-        compromiseResponse: false,
         runInFlight: false,
         runHolder: undefined,
         onRunLockRefused: () => undefined,

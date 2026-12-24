@@ -240,14 +240,12 @@ describe("importManagedExchange", () => {
 });
 
 describe("a fresh install keeps what the backup holds", () => {
-  test("a raised standing condition and the operator's response to it survive the install", async () => {
-    // A backup restored on a new browser profile installs fresh. The condition
-    // withholds the schedule and re-invite until the operator, a re-invite, or a
-    // delete clears it, so the install must not be the act that clears it.
+  test("a raised standing condition survives the install, and an earlier build's hold turns the schedule off", async () => {
+    // A backup restored on a new browser profile installs fresh, and the install
+    // must not be the act that clears the condition.
     const standingCondition = {
       since: "2026-07-01T14:00:00.000Z",
       kind: "auth",
-      response: { kind: "compromise", at: "2026-07-01T15:00:00.000Z" },
     } as const;
     const source = runnableRecord({
       label: "Riverbend quarterly",
@@ -257,11 +255,24 @@ describe("a fresh install keeps what the backup holds", () => {
       }),
       side: "inviter",
       sharedSecret: generateSharedSecret(),
+      schedule: {
+        anchor: "2026-01-06T14:00:00.000Z",
+        intervalDays: 7,
+        windowSeconds: 10_800,
+        nextWindow: "2026-01-06T14:00:00.000Z",
+        consecutiveMisses: 0,
+      },
       standingCondition,
     });
-    const bytes = serializeManagedExchangeArtifact(
-      encodeManagedExchangeArtifact(source),
+    const artifact = JSON.parse(
+      serializeManagedExchangeArtifact(encodeManagedExchangeArtifact(source)),
     );
+    expect(artifact.local.schedule).toBeDefined();
+    artifact.local.standingCondition.response = {
+      kind: "compromise",
+      at: "2026-07-01T15:00:00.000Z",
+    };
+    const bytes = JSON.stringify(artifact);
     const stored: Array<ManagedExchangeRecord> = [];
     const deps: ManagedImportDeps = {
       ...recordingDeps(),
@@ -279,6 +290,7 @@ describe("a fresh install keeps what the backup holds", () => {
     expect(stored).toEqual([record]);
     expect(record.id).not.toBe(source.id);
     expect(record.standingCondition).toEqual(standingCondition);
+    expect(record.schedule).toBeUndefined();
   });
 
   test("a backup holding no condition installs with none", () => {

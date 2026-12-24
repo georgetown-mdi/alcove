@@ -21,16 +21,18 @@ import {
 } from "@psi/managed/managedExchangeLock";
 import {
   ManagedExchangeSecretChangedError,
-  ManagedReinviteWithheldError,
-  clearManagedExchangeStandingCondition,
   clearManagedExchanges,
   createManagedExchange,
   getManagedExchange,
   persistManagedExchangeReinvite,
   persistManagedExchangeRelayRegistrar,
-  recordManagedExchangeCompromiseResponse,
   recordManagedExchangeLastRun,
+  updateManagedExchangeLocalFields,
 } from "@psi/managed/managedExchangeStore";
+import {
+  NO_STANDING_CONDITION,
+  runnableManagedExchangeOrRefuse,
+} from "@psi/managed/managedExchangeRecord";
 import {
   getManagedLocalState,
   markManagedExchangeImported,
@@ -41,8 +43,6 @@ import { managedRunFailureFromRecord } from "@recurring/managedRunLaunchModel";
 import { reinviteManagedExchange } from "@psi/managed/managedReinviteDriver";
 import { relayRegistrationPendingLine } from "@recurring/savedExchangesModel";
 import { runManagedExchange } from "@psi/managed/managedExchangeRun";
-import { runnableManagedExchangeOrRefuse } from "@psi/managed/managedExchangeRecord";
-import { standingCompromiseResponse } from "@psi/managed/managedRecordLastRun";
 
 import { rotatingDataExchange } from "../utils/rotatingDataExchange";
 
@@ -57,8 +57,7 @@ import type { WebRTCExchangeLocator } from "@alcove/core/config/exchangeFile";
 // and hands back the rotated record -- so a post-re-invite run derives the rendezvous
 // from the fresh secret, and neither the stale benign tier nor a false unexplained tier
 // can show after the operator has recovered. A run of the exchange refuses the
-// re-invite on the run+rotate lock, and a standing compromise response refuses the
-// rotation until the operator's acknowledgement lifts it.
+// re-invite on the run+rotate lock.
 
 /** The secret the stored record holds, which a re-invite writes over. */
 async function storedSecret(id: string): Promise<string> {
@@ -209,66 +208,35 @@ describe("reinviteManagedExchange rotates the stored secret and returns it", () 
   });
 });
 
-describe("a re-invite while a compromise response stands", () => {
-  /** Seed a record whose failed handshake the operator answered "something does
-   * not add up", the state in which no fresh invitation may go out on this
-   * channel. Returns the record's id. */
-  async function answeredExchange(): Promise<string> {
-    const record = await createManagedExchange(newExchange());
+describe("a re-invite after the answer that something does not add up", () => {
+  test("goes through, clears the condition, and leaves the schedule off", async () => {
+    const anchor = new Date(Date.now() + 86_400_000).toISOString();
+    const record = await createManagedExchange(
+      newExchange({
+        schedule: {
+          anchor,
+          intervalDays: 7,
+          windowSeconds: 10_800,
+          nextWindow: anchor,
+          consecutiveMisses: 0,
+        },
+      }),
+    );
     const failedAt = Date.now() - 120_000;
     await recordManagedExchangeLastRun(
       record.id,
       failedRun(failedAt, "failed", "auth"),
       failedAt,
     );
-    await recordManagedExchangeCompromiseResponse(
-      record.id,
-      new Date().toISOString(),
-    );
-    return record.id;
-  }
+    await updateManagedExchangeLocalFields(record.id, { schedule: null });
 
-  test("is refused on the stored record, which keeps its secret and its answer", async () => {
-    // The refusal is decided inside the write's own transaction, so a page that
-    // read the record before the answer was written cannot mint past it.
-    const id = await answeredExchange();
-    const before = await getManagedExchange(id);
+    const { reinvite } = await reinviteManagedExchange(record.id);
 
-    await expect(
-      persistManagedExchangeReinvite(id, await storedSecret(id), {
-        sharedSecret: generateSharedSecret(),
-        expires: null,
-        signalingServer: { host: "signaling.example.org" },
-      }),
-    ).rejects.toBeInstanceOf(ManagedReinviteWithheldError);
-
-    const stored = await getManagedExchange(id);
-    expect(stored?.sharedSecret).toBe(before?.sharedSecret);
-    expect(stored?.standingCondition).toEqual(before?.standingCondition);
-    expect(standingCompromiseResponse(stored!)).toBeDefined();
-  });
-
-  test("goes through once the acknowledgement has cleared the answer", async () => {
-    // The ruled order: the clear-and-acknowledge settles the condition and the
-    // answer with it, and the mint is on offer after that write and not before.
-    const id = await answeredExchange();
-    const stale = (await getManagedExchange(id))?.sharedSecret;
-
-    await clearManagedExchangeStandingCondition(id);
-    const rotated = await persistManagedExchangeReinvite(
-      id,
-      await storedSecret(id),
-      {
-        sharedSecret: generateSharedSecret(),
-        expires: null,
-        signalingServer: { host: "signaling.example.org" },
-      },
-    );
-
-    expect(rotated.sharedSecret).not.toBe(stale);
-    const stored = await getManagedExchange(id);
-    expect(stored?.sharedSecret).toBe(rotated.sharedSecret);
-    expect(standingCompromiseResponse(stored!)).toBeUndefined();
+    const stored = await getManagedExchange(record.id);
+    expect(reinvite.sharedSecret).not.toBe(record.sharedSecret);
+    expect(stored?.sharedSecret).toBe(reinvite.sharedSecret);
+    expect(stored?.standingCondition).toEqual(NO_STANDING_CONDITION);
+    expect(stored?.schedule).toBeUndefined();
   });
 });
 

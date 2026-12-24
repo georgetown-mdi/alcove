@@ -25,17 +25,9 @@
  *   occupied by bounded re-attempts while it is open, and a window that closes
  *   with no completed handshake advances to the NEXT window -- never a backoff,
  *   never an off-schedule retry.
- * - **A due window is skipped while the operator's compromise response stands**
- *   (docs/MANAGED_EXCHANGE.md, "Telling a desync from an attack"): the operator
- *   has said the secret may be in someone else's hands, so the window connects
- *   to nobody and rotates nothing. It is the window's own outcome rather than a
- *   partner absence, so it counts no miss, and the next window is attempted as
- *   soon as one of the three acts clears the response. The answer is read off
- *   the store before every attempt's connect, so one written mid-window ends the
- *   occupancy on the same skipped outcome. A window that opened under the
- *   response and elapsed while nothing was running folds the same way in the
- *   catch-up walk, so a machine asleep across several of them wakes with the
- *   miss count where it stood.
+ * - **An exchange with its schedule off starts nothing.** The schedule is read
+ *   off the store before every attempt's connect, so turning it off mid-window
+ *   ends the occupancy before the next attempt.
  *
  * Two properties of the loop are not visible from the criteria they serve
  * (docs/spec/MANAGED_EXCHANGE_SCHEDULE.md, "Occupying a due window"):
@@ -89,7 +81,6 @@ import { ManagedRunStoppedError } from "./managedWindowRuns";
 import { ManagedSignalingEndpointRefusedError } from "./managedRendezvous";
 import { ManagedSigningIdentityMissingError } from "./managedSigningIdentity";
 import { RotationPersistError } from "./managedRunRotate";
-import { standingCompromiseResponse } from "./managedRecordLastRun";
 
 import type {
   ManagedDefaultRelayRefusalField,
@@ -182,8 +173,8 @@ export interface ManagedScheduleTickSeams {
    * {@link ManagedExchangeReadableRecords}). */
   listRecords: () => Promise<ManagedExchangeReadableRecords>;
   /** Read one stored record afresh. Every attempt in a window runs the record
-   * this returns, and reads the operator's compromise response and the plan
-   * through it before it connects, so a write landing while the window is being
+   * this returns, and reads the plan through it before it connects, so a write
+   * landing while the window is being
    * occupied is met by the attempt after it rather than only by the next
    * window (see {@link occupyWindow}). A read returning nothing is the record
    * deleted, which ends the occupancy the same way. A read that rejects ends the
@@ -245,9 +236,6 @@ export interface ManagedScheduleTickEntry {
   /** Fully-elapsed windows the catch-up walk counted as missed before any
    * attempt. */
   caughtUpMisses: number;
-  /** Fully-elapsed windows the catch-up walk held back over the operator's
-   * compromise response, counted as neither an attempt nor a miss. */
-  caughtUpSkips: number;
   /** Attempts made inside the due window. */
   attempts: number;
   /** The window's disposition, absent where the wake neither occupied nor
@@ -292,7 +280,6 @@ export async function tickManagedSchedules(
     (id) => ({
       id,
       caughtUpMisses: 0,
-      caughtUpSkips: 0,
       attempts: 0,
       skipped: "unreadable" as const,
     }),
@@ -306,7 +293,6 @@ export async function tickManagedSchedules(
         return {
           id: record.id,
           caughtUpMisses: 0,
-          caughtUpSkips: 0,
           attempts: 0,
           skipped: "unreadable" as const,
         };
@@ -314,7 +300,6 @@ export async function tickManagedSchedules(
         return {
           id: record.id,
           caughtUpMisses: 0,
-          caughtUpSkips: 0,
           attempts: 0,
           skipped: "in-flight" as const,
         };
@@ -339,7 +324,6 @@ async function tickManagedScheduleRecord(
   const entry: ManagedScheduleTickEntry = {
     id: record.id,
     caughtUpMisses: 0,
-    caughtUpSkips: 0,
     attempts: 0,
   };
   const schedule = record.schedule;
@@ -363,18 +347,8 @@ async function occupyDueWindow(
   entry: ManagedScheduleTickEntry,
   seams: ManagedScheduleTickSeams,
 ): Promise<ManagedScheduleTickEntry> {
-  // The response is read off the tick's own snapshot because the walk decides
-  // windows that closed before this wake: the answer in force across them is the
-  // stored one, not whatever the catch-up write returns below.
-  const response = standingCompromiseResponse(record);
-  const catchUp = catchUpManagedSchedule(
-    stored,
-    record.lastRun,
-    seams.now(),
-    response === undefined ? undefined : parseStoredInstant(response.at),
-  );
+  const catchUp = catchUpManagedSchedule(stored, record.lastRun, seams.now());
   entry.caughtUpMisses = catchUp.missedWindows;
-  entry.caughtUpSkips = catchUp.skippedWindows;
 
   // The catch-up bookkeeping is written BEFORE anything is attempted, so an
   // attempt that never finishes still leaves the elapsed windows counted.
@@ -404,23 +378,9 @@ async function occupyDueWindow(
   if (parseStoredInstant(planned.nextWindow) !== due.opensAtMs)
     return { ...entry, skipped: "plan-moved" };
 
-  // The operator's answer that nothing added up, read off the record the store
-  // holds: while it stands, this window connects to nobody and rotates nothing,
-  // and the plan advances past it on the window's own skipped outcome. The
-  // other blockers leave the window unaccounted: it counts as missed at
-  // the wake that finds it elapsed.
+  // A blocker leaves the window unaccounted: it counts as missed at the wake
+  // that finds it elapsed.
   const readiness = windowBlocker(claimed);
-  if (readiness.blocker === "compromise-response") {
-    entry.disposition = "skipped";
-    await seams.persistAdvance(record.id, {
-      schedule: advanceManagedScheduleAfterWindow(planned, due, "skipped"),
-      fromNextWindow: planned.nextWindow,
-      fromConsecutiveMisses: planned.consecutiveMisses,
-      lastRun: { at: new Date(seams.now()).toISOString(), outcome: "skipped" },
-      evidenceSharedSecret: claimed.sharedSecret,
-    });
-    return { ...entry };
-  }
   if (readiness.blocker !== undefined)
     return { ...entry, skipped: readiness.blocker };
 
@@ -460,17 +420,6 @@ async function occupyDueWindow(
     ),
     fromNextWindow: planned.nextWindow,
     fromConsecutiveMisses: planned.consecutiveMisses,
-    // A window the answer stopped mid-occupancy takes the same stamp as one the
-    // answer stood over from the start: the attempt it stopped never connected,
-    // so it wrote no `lastRun` of its own.
-    ...(occupancy.disposition === "skipped"
-      ? {
-          lastRun: {
-            at: new Date(seams.now()).toISOString(),
-            outcome: "skipped" as const,
-          },
-        }
-      : {}),
     ...(occupancy.standingCondition !== undefined
       ? { standingCondition: occupancy.standingCondition }
       : {}),
@@ -532,7 +481,6 @@ interface WindowOccupancy {
  *
  * - as `"succeeded"` where another context recorded a success inside this
  *   window, which is how catch-up reads the same record;
- * - as `"skipped"` where the operator's compromise response stands;
  * - with no disposition where the record is gone, its plan no longer holds
  *   this window, or it has lost its secret or its working folder.
  *
@@ -590,23 +538,17 @@ async function occupyWindow(
     const startedAtMs = seams.now();
     const remainingMs = window.closesAtMs - startedAtMs;
     if (remainingMs <= 0 || attempts >= MAX_WINDOW_ATTEMPTS) break;
-    // The operator's answer is read off the store before every connect: an
-    // answer written while this window is being occupied must stop the attempt
-    // after it, not just the next window.
-    // The answer rides on a raised condition, so the window's write has no
-    // evidence of its own to carry here.
+    // Read off the store before every connect: a schedule turned off while this
+    // window is being occupied must stop the attempt after it, not just the
+    // next window.
     const stored = await seams.readRecord(id);
     if (stored === undefined) return { attempts, ended: "deleted" };
     if (!planHoldsWindow(stored.schedule, planned, window))
       return { attempts, ended: "plan-moved" };
-    // Checked ahead of the answer: a `"skipped"` advance would stamp its
-    // `lastRun` over the success, and the window was met.
     if (windowMetByRecordedSuccess(stored, window, startedAtMs))
       return { attempts, disposition: "succeeded" };
     evidenceSharedSecret = stored.sharedSecret;
     const readiness = windowBlocker(stored);
-    if (readiness.blocker === "compromise-response")
-      return { attempts, disposition: "skipped", evidenceSharedSecret };
     if (readiness.blocker !== undefined)
       return { attempts, ended: readiness.blocker };
     attempts += 1;
@@ -914,11 +856,7 @@ function windowMetByRecordedSuccess(
  * runnable record and its working folder. */
 type WindowReadiness =
   | {
-      blocker:
-        | "compromise-response"
-        | "configuration-only"
-        | "relay-url-held"
-        | "no-working-folder";
+      blocker: "configuration-only" | "relay-url-held" | "no-working-folder";
     }
   | {
       blocker?: undefined;
@@ -927,8 +865,8 @@ type WindowReadiness =
     };
 
 /**
- * What keeps `record` from running a window unattended, in this order: the
- * operator's standing compromise response; no shared secret, since such a
+ * What keeps `record` from running a window unattended, in this order: no
+ * shared secret, since such a
  * record runs from the command line and nowhere else (the record schema
  * keeps a schedule and a handle off one, so this reports a store hand-edited
  * past that rule); a relay url core refuses ({@link managedRelayUrlHold}),
@@ -936,8 +874,6 @@ type WindowReadiness =
  * be read with nobody present (re-selecting it needs an operator).
  */
 function windowBlocker(record: ManagedExchangeRecord): WindowReadiness {
-  if (standingCompromiseResponse(record) !== undefined)
-    return { blocker: "compromise-response" };
   if (!runnableManagedExchange(record))
     return { blocker: "configuration-only" };
   if (managedRelayUrlHold(record) !== undefined)

@@ -110,7 +110,6 @@ import {
   UNCHANGED_INPUT_TITLE,
 } from "./scheduleSurfacingModel";
 import { ManagedRunHolderNote } from "./ManagedRunHolderNote";
-import { REINVITE_COMPROMISE_REASON } from "./managedReinviteGate";
 
 import {
   LocalFieldsSaveFoot,
@@ -185,10 +184,9 @@ export function ManagedExchangeDetail({
   reinviteFailure,
 }: {
   record: ManagedExchangeRecord;
-  /** The run surface's state and commands these sections take unchanged. Under
-   * a compromise response the terms re-invite is withheld, and a run in flight
-   * holds the terms re-invite and the relay registration writes, which take
-   * the run lock. */
+  /** The run surface's state and commands these sections take unchanged. A run
+   * in flight holds the terms re-invite and the relay registration writes,
+   * which take the run lock. */
   host: Pick<
     ManagedRunSurfaceHost,
     | "fileUnfiled"
@@ -200,7 +198,6 @@ export function ManagedExchangeDetail({
     | "saveLocalFields"
     | "grantWorkingFolder"
     | "stopUsingWorkingFolder"
-    | "compromiseResponse"
     | "runInFlight"
     | "runHolder"
     | "runLockRefused"
@@ -257,7 +254,6 @@ export function ManagedExchangeDetail({
     saveLocalFields,
     grantWorkingFolder,
     stopUsingWorkingFolder,
-    compromiseResponse,
     runInFlight,
     runHolder,
     runLockRefused,
@@ -299,7 +295,6 @@ export function ManagedExchangeDetail({
         record={record}
         onReinviteToChangeTerms={onReinviteToChangeTerms}
         canReinvite={canReinvite}
-        compromiseResponse={compromiseResponse}
         runInFlight={runInFlight}
         runHolder={runHolder}
         onStopRunAndReinvite={onStopRunAndReinvite}
@@ -310,7 +305,6 @@ export function ManagedExchangeDetail({
       {takesPartnerReinvite(record) && (
         <PartnerReinvite
           record={record}
-          compromiseResponse={compromiseResponse}
           runInFlight={runInFlight}
           runHolder={runHolder}
           onRunLockRefused={runLockRefused}
@@ -405,17 +399,14 @@ export function ConfigRowItem({ row }: { row: ConfigRow }) {
  * changing them is a new exchange. The re-invite affordance refreshes the
  * partnership with a new secret on the SAME terms: the inviter mints a fresh
  * invitation; the acceptor is told the terms cannot change by re-invite, and
- * that other terms mean a new exchange from the partner. It is withheld while a compromise
- * response stands -- minting would put a fresh secret on a channel the operator
- * has flagged ({@link ./managedReinviteGate.ts} holds the reason, shared with the
- * failure recovery) -- and while a run holds the exchange, since the mint takes
- * the run lock ({@link ./managedRunHolder.ts} holds that copy).
+ * that other terms mean a new exchange from the partner. It is withheld while a
+ * run holds the exchange, since the mint takes the run lock
+ * ({@link ./managedRunHolder.ts} holds that copy).
  */
 function ConfigurationView({
   record,
   onReinviteToChangeTerms,
   canReinvite,
-  compromiseResponse,
   runInFlight,
   runHolder,
   onStopRunAndReinvite,
@@ -426,7 +417,6 @@ function ConfigurationView({
   record: ManagedExchangeRecord;
   onReinviteToChangeTerms: () => void;
   canReinvite: boolean;
-  compromiseResponse: boolean;
   runInFlight: boolean;
   runHolder: ManagedRunHolder | undefined;
   onStopRunAndReinvite: () => void;
@@ -484,21 +474,17 @@ function ConfigurationView({
             variant="default"
             onClick={onReinviteToChangeTerms}
             loading={reinviting}
-            disabled={compromiseResponse || runInFlight}
+            disabled={runInFlight}
           >
             Re-invite with the same terms
           </Button>
-          {compromiseResponse ? (
-            <p className={styles.small}>{REINVITE_COMPROMISE_REASON}</p>
-          ) : (
-            <ManagedRunHolderNote
-              holder={runHolder}
-              text={REINVITE_HELD_BY_RUN_TEXT}
-              stopLabel={STOP_RUN_AND_REINVITE_LABEL}
-              busy={reinviting}
-              onStop={onStopRunAndReinvite}
-            />
-          )}
+          <ManagedRunHolderNote
+            holder={runHolder}
+            text={REINVITE_HELD_BY_RUN_TEXT}
+            stopLabel={STOP_RUN_AND_REINVITE_LABEL}
+            busy={reinviting}
+            onStop={onStopRunAndReinvite}
+          />
         </>
       ) : takesPartnerReinvite(record) ? (
         <p className={styles.small}>
@@ -580,9 +566,14 @@ function LocalFieldsEditor({
     canSave: localFieldsSavable,
     submit,
   } = draft;
-  const [scheduleEnabled, setScheduleEnabled] = useState(
-    record.schedule !== undefined,
-  );
+  const scheduleStored = record.schedule !== undefined;
+  const [scheduleEnabled, setScheduleEnabled] = useState(scheduleStored);
+  // The answer that something does not add up turns the stored schedule off
+  // while this form is open; a box left checked would turn it on at the next
+  // save.
+  useEffect(() => {
+    if (!scheduleStored) setScheduleEnabled(false);
+  }, [scheduleStored]);
   // Seeded from the stored schedule where there is one, so re-opening the form
   // shows the cadence the operator agreed on their own clock rather than the UTC
   // instant it was resolved to.

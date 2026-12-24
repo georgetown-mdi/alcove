@@ -390,9 +390,9 @@ const MANAGED_EXCHANGE_RUN_OUTCOMES = [
 /** The outcome of a run, or of an agreed window no run occupied. Closed enum: a
  * benign `"missed"` window (a no-show on either side) is distinct from a
  * handshake that ran and failed (`"failed"`/`"desynced"`), and both are distinct
- * from `"skipped"` -- a due window the scheduled runner declined to open while
- * the operator's compromise response stood, which connected to nobody and
- * rotated nothing. */
+ * from `"skipped"` -- a due window an earlier build's scheduled runner declined
+ * to open while the exchange was on hold, which connected to nobody and rotated
+ * nothing. This build writes none and reads the ones a record lists. */
 export type ManagedExchangeRunOutcome =
   (typeof MANAGED_EXCHANGE_RUN_OUTCOMES)[number];
 
@@ -594,23 +594,6 @@ export interface ManagedStandingCondition {
   since: string;
   /** The failure kind that raised it. */
   kind: ManagedStandingConditionKind;
-  /** The operator's answer to the gate this condition was put through; absent
-   * until one is given, and the first answer stands. */
-  response?: ManagedStandingResponse;
-}
-
-/** The operator's answer at a failure gate that nothing about the failure adds
- * up: the compromise response (see docs/MANAGED_EXCHANGE.md, "Telling a desync
- * from an attack"). An instant and a closed enum, like every other bookkeeping
- * field. It is a member of the condition it answers rather than a field beside
- * it, so the three acts that clear a condition clear the answer with it and the
- * answer has no clearer of its own. */
-export interface ManagedStandingResponse {
-  /** The closed enum's one member: the operator treated the failure as a
-   * possible compromise. */
-  kind: "compromise";
-  /** ISO 8601 UTC instant the operator answered. */
-  at: string;
 }
 
 /** The `standingCondition` of a record holding none. The field is required, so a
@@ -834,7 +817,7 @@ export interface ManagedExchangeRecord {
    * {@link NO_STANDING_CONDITION} while none stands. Cleared by the operator's
    * explicit clear-and-acknowledge, by a re-invite, or with the record itself --
    * never by a no-show. A successful run clears a `storage` or
-   * `partner-storage` condition holding no response, and never an `auth`
+   * `partner-storage` condition, and never an `auth`
    * one. */
   standingCondition: ManagedStandingConditionField;
   /** Whether the last scheduled window that made an attempt started it on this
@@ -916,17 +899,6 @@ export const lastRunSchema: ZodType<ManagedExchangeLastRun> = z.object({
     .optional(),
 });
 
-/** The canonical validator for the operator's answer. Strict, so a member a
- * later shape adds is refused by a build that does not know it rather than
- * dropped from the value that build parses -- the reader-rejects-unknown rule
- * held one level down, where the condition's own `response` sits. */
-const standingResponseSchema: ZodType<ManagedStandingResponse> = z
-  .object({
-    kind: z.literal("compromise"),
-    at: z.iso.datetime(),
-  })
-  .strict();
-
 /** The canonical `standingCondition` validator. Exported so the export/import
  * artifact reuses it rather than re-declaring a laxer copy: the condition travels
  * with the record, since an export that dropped it would clear a state only the
@@ -935,9 +907,43 @@ export const standingConditionSchema: ZodType<ManagedStandingCondition> = z
   .object({
     since: z.iso.datetime(),
     kind: z.enum(MANAGED_STANDING_CONDITION_KINDS),
-    response: standingResponseSchema.optional(),
   })
   .strict();
+
+/** A stored record, or a backup's `local` block, that an earlier build put on
+ * hold: its standing condition holds the operator's answer that something did
+ * not add up. */
+const storedHoldSchema = z.object({
+  standingCondition: z.strictObject({
+    since: z.iso.datetime(),
+    kind: z.enum(MANAGED_STANDING_CONDITION_KINDS),
+    response: z.strictObject({
+      kind: z.literal("compromise"),
+      at: z.iso.datetime(),
+    }),
+  }),
+});
+
+/**
+ * `value`, a stored record or a backup's `local` block, with an earlier build's
+ * hold dropped and its schedule with it, so no scheduled run starts until the
+ * operator turns the schedule on. The condition stays as an `"auth"` one, the
+ * failure the operator answered, which no later success clears. A value holding
+ * no hold is returned as it is.
+ */
+export function withoutStoredHold(value: unknown): unknown {
+  const hold = storedHoldSchema.safeParse(value);
+  if (!hold.success) return value;
+  const next: Record<string, unknown> = {
+    ...(value as Record<string, unknown>),
+    standingCondition: {
+      since: hold.data.standingCondition.since,
+      kind: "auth",
+    },
+  };
+  delete next.schedule;
+  return next;
+}
 
 /** The canonical validator for the record's required `standingCondition` field:
  * a raised condition, or the none form. The artifact validates the raised shape
@@ -1300,8 +1306,9 @@ const ManagedExchangeRecordSchema: ZodType<ManagedExchangeRecord> = z
 
 /**
  * Parse and validate a value read from the store as a {@link ManagedExchangeRecord}.
- * An earlier `schemaVersion` a migration reads is migrated in memory, `raw` left
- * as it is. Throws on any other `schemaVersion`, an over-long label, a malformed
+ * An earlier `schemaVersion` a migration reads is migrated in memory, and an
+ * earlier build's hold dropped ({@link withoutStoredHold}), `raw` left as it
+ * is. Throws on any other `schemaVersion`, an over-long label, a malformed
  * secret, or a document holding an `authentication` block, rather than silently
  * accepting.
  *
@@ -1313,7 +1320,9 @@ export function parseManagedExchangeRecord(
   raw: unknown,
   migrations: FormatMigrations<string> = MANAGED_EXCHANGE_MIGRATIONS,
 ): ManagedExchangeRecord {
-  return ManagedExchangeRecordSchema.parse(migrateOnRead(raw, migrations));
+  return ManagedExchangeRecordSchema.parse(
+    withoutStoredHold(migrateOnRead(raw, migrations)),
+  );
 }
 
 /** Non-throwing {@link parseManagedExchangeRecord}. */

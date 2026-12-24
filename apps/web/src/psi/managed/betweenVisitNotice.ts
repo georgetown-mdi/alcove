@@ -13,18 +13,13 @@
  * Each notice carries the {@link BetweenVisitNotice.tag} that decides whether it
  * fires. A tag naming one occurrence -- a run that just finished, a window that
  * just passed -- differs at every occurrence, so each fires once; a tag naming a
- * STANDING state -- repeated misses, a failure tier, an answer that holds the
- * schedule -- is the same string while that state stands, so the second window
- * that meets it says nothing further ({@link ./managedScheduleRuntime.ts} holds
- * the comparison).
+ * STANDING state -- repeated misses, a failure tier -- is the same string while
+ * that state stands, so the second window that meets it says nothing further
+ * ({@link ./managedScheduleRuntime.ts} holds the comparison).
  */
 
 import { dateTimeLabel } from "../formatting";
 
-import {
-  COMPROMISE_ACKNOWLEDGE_LABEL,
-  DOES_NOT_ADD_UP_OPTION,
-} from "./managedFailureConfirmation";
 import {
   RAN_ELSEWHERE_IMPORT_REMEDY,
   REPEATED_MISS_TITLE,
@@ -39,7 +34,6 @@ import { partnerStorageReach, readManagedFailure } from "./managedFailureTiers";
 import { deriveManagedBackupState } from "./managedBackupState";
 import { meetingPointFromSecret } from "./managedMeetingPoint";
 import { parseStoredInstant } from "./managedExchangeRecord";
-import { standingCompromiseResponse } from "./managedRecordLastRun";
 
 import type { ManagedExchangeRecord } from "./managedExchangeRecord";
 import type { ManagedFailedTier } from "./managedFailureNotice";
@@ -48,7 +42,7 @@ import type { ManagedScheduleWindowDisposition } from "./managedSchedule";
 
 /** Which moment a notice reports. Each maps to a state the next visit shows. */
 export type BetweenVisitNoticeKind =
-  "backup" | "missed" | "skipped" | "repeated-misses" | ManagedFailedTier;
+  "backup" | "missed" | "repeated-misses" | ManagedFailedTier;
 
 /** One OS notification: what happened, what to do about it, and the tag that
  * decides whether it fires at all. */
@@ -87,10 +81,9 @@ export interface BetweenVisitNoticeInput {
  * The notice one record's window earns, or `undefined` where it earns none.
  *
  * The order is the design's: a completed run's stale backup first, then the
- * failures that block every later window, then the window the operator's own
- * answer held back, then the misses -- so a window that did not run for a reason
- * the operator must answer says that rather than counting another quiet miss
- * beside it.
+ * failures that block every later window, then the misses -- so a window that did
+ * not run for a reason the operator must answer says that rather than counting
+ * another quiet miss beside it.
  *
  * The switch is exhaustive over `disposition` (including `undefined`, for a
  * wake that occupied no window) with a `default` narrowed to `never`: a new
@@ -123,8 +116,6 @@ export function betweenVisitNotice(
       if (notice !== undefined) return notice;
       break;
     }
-    case "skipped":
-      return skippedNotice(record, name);
     case "missed":
     case "unattempted":
     case undefined:
@@ -136,35 +127,6 @@ export function betweenVisitNotice(
   }
   if (disposition !== "missed" && caughtUpMisses === 0) return undefined;
   return failureNotice(input, "miss", name) ?? missNotice(record, name);
-}
-
-/** The name of the list a saved exchange's page is opened from. */
-const RECURRING_EXCHANGES_SCREEN = "Recurring exchanges";
-
-/** The notice a window skipped under the operator's compromise response earns:
- * the answer, the date it was given where the record holds a readable one, and
- * the control on the exchange's page that clears it. */
-function skippedNotice(
-  record: ManagedExchangeRecord,
-  name: string,
-): BetweenVisitNotice {
-  const response = standingCompromiseResponse(record);
-  const answeredAt =
-    response === undefined ? undefined : instantLabel(response.at);
-  const answered =
-    answeredAt === undefined
-      ? `you answered "${DOES_NOT_ADD_UP_OPTION}"`
-      : `on ${answeredAt} you answered "${DOES_NOT_ADD_UP_OPTION}"`;
-  return {
-    kind: "skipped",
-    title: "Scheduled runs are on hold",
-    body:
-      `${name} skipped a scheduled run because ${answered} about a failed ` +
-      `run. Once your partner confirms on a trusted channel, open it in ` +
-      `${RECURRING_EXCHANGES_SCREEN} and choose ` +
-      `"${COMPROMISE_ACKNOWLEDGE_LABEL}", or remove it.`,
-    tag: noticeTag(record.id, "skipped"),
-  };
 }
 
 /**

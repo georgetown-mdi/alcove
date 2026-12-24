@@ -1,10 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 
-import {
-  COMPROMISE_ACKNOWLEDGE_LABEL,
-  DOES_NOT_ADD_UP_OPTION,
-} from "@psi/managed/managedFailureConfirmation";
 import { REPEATED_MISS_TITLE } from "@psi/managed/managedFailureCopy";
 import { betweenVisitNotice } from "@psi/managed/betweenVisitNotice";
 import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
@@ -196,116 +192,6 @@ describe("betweenVisitNotice: the missed window", () => {
 
     expect(notice?.kind).toBe("repeated-misses");
     expect(notice?.body).toContain("4 scheduled runs in a row");
-  });
-});
-
-describe("betweenVisitNotice: the window an answer held back", () => {
-  /** The record a skipped window leaves: the answered condition, and the window's
-   * own outcome where a run's would have been. */
-  function skipped(): ManagedExchangeRecord {
-    return record({
-      lastRun: { at: RUN_AT, outcome: "skipped" },
-      standingCondition: {
-        since: "2026-07-13T09:00:00.000Z",
-        kind: "auth",
-        response: { kind: "compromise", at: "2026-07-13T10:00:00.000Z" },
-      },
-    });
-  }
-
-  test("names the exchange, what stopped the run, and the way back", () => {
-    const notice = betweenVisitNotice({
-      record: skipped(),
-      local: undefined,
-      caughtUpMisses: 0,
-      disposition: "skipped",
-      now: NOW,
-    });
-
-    expect(notice?.kind).toBe("skipped");
-    expect(notice?.body).toBe(
-      "Riverbend quarterly skipped a scheduled run because on " +
-        `${dateTimeLabel(new Date("2026-07-13T10:00:00.000Z"))} you answered ` +
-        '"Something does not add up" about a failed run. Once your partner ' +
-        "confirms on a trusted channel, open it in Recurring exchanges and " +
-        'choose "Partner confirmed on another channel", or remove it.',
-    );
-  });
-
-  test("states the answer, its date, and the screen and control that clear it", () => {
-    const notice = betweenVisitNotice({
-      record: skipped(),
-      local: undefined,
-      caughtUpMisses: 0,
-      disposition: "skipped",
-      now: NOW,
-    });
-
-    expect(notice?.body).toContain(`"${DOES_NOT_ADD_UP_OPTION}"`);
-    // The answer's own instant, not the skipped window's or the failure's.
-    expect(notice?.body).toContain(
-      `on ${dateTimeLabel(new Date("2026-07-13T10:00:00.000Z"))} you answered`,
-    );
-    expect(notice?.body).not.toContain(
-      dateTimeLabel(new Date("2026-07-13T09:00:00.000Z")),
-    );
-    expect(notice?.body).toContain("open it in Recurring exchanges");
-    expect(notice?.body).toContain(`"${COMPROMISE_ACKNOWLEDGE_LABEL}"`);
-  });
-
-  test("leaves the date out rather than inventing one where the record holds no answer", () => {
-    const notice = betweenVisitNotice({
-      record: record({ lastRun: { at: RUN_AT, outcome: "skipped" } }),
-      local: undefined,
-      caughtUpMisses: 0,
-      disposition: "skipped",
-      now: NOW,
-    });
-
-    expect(notice?.kind).toBe("skipped");
-    expect(notice?.body).toContain(
-      'because you answered "Something does not add up"',
-    );
-  });
-
-  test("is not the miss notice, whatever the misses beside it", () => {
-    const notice = betweenVisitNotice({
-      record: skipped(),
-      local: undefined,
-      // A wake that found windows elapsed before this one still reports the
-      // answer holding the schedule, not another quiet miss.
-      caughtUpMisses: 3,
-      disposition: "skipped",
-      now: NOW,
-    });
-
-    expect(notice?.kind).toBe("skipped");
-  });
-
-  test("holds every window it skips to one notice: the tag is the standing state", () => {
-    const first = betweenVisitNotice({
-      record: skipped(),
-      local: undefined,
-      caughtUpMisses: 0,
-      disposition: "skipped",
-      now: NOW,
-    });
-    const second = betweenVisitNotice({
-      record: record({
-        lastRun: { at: "2026-07-15T09:00:00.000Z", outcome: "skipped" },
-        standingCondition: {
-          since: "2026-07-13T09:00:00.000Z",
-          kind: "auth",
-          response: { kind: "compromise", at: "2026-07-13T10:00:00.000Z" },
-        },
-      }),
-      local: undefined,
-      caughtUpMisses: 0,
-      disposition: "skipped",
-      now: NOW,
-    });
-
-    expect(first?.tag).toBe(second?.tag);
   });
 });
 

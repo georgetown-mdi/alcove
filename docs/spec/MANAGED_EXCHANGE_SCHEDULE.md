@@ -4,7 +4,7 @@ title: "Managed Exchange Schedule"
 
 # Managed exchange schedule
 
-This document specifies the **schedule** of a managed exchange record: the `schedule` object's fields and bounds, what schedule entry writes, how the runner counts and catches up on elapsed windows, how it occupies a due window and what it does about a waiting app version and the operator's compromise response, how the window width absorbs clock skew, the offline reading that holds a run on the exchange's page, and the scheduled lines the command-line export writes, with that export's command rules: its mount paths and its quoting for PowerShell and pasted text.
+This document specifies the **schedule** of a managed exchange record: the `schedule` object's fields and bounds, what schedule entry writes, how the runner counts and catches up on elapsed windows, how it occupies a due window and what it does about a waiting app version, how the window width absorbs clock skew, the offline reading that holds a run on the exchange's page, and the scheduled lines the command-line export writes, with that export's command rules: its mount paths and its quoting for PowerShell and pasted text.
 It does not cover the rest of the record or how the browser persists it (see [MANAGED_EXCHANGE_RECORD.md](MANAGED_EXCHANGE_RECORD.md) and, for the secret and the export artifact, [MANAGED_EXCHANGE_CUSTODY.md](MANAGED_EXCHANGE_CUSTODY.md)), the guide to running a recurring exchange (see [MANAGED_EXCHANGE.md](../MANAGED_EXCHANGE.md)), or the design rationale (see [managed-exchange-design.md](../notes/managed-exchange-design.md)).
 Intended readers are security auditors and implementors.
 
@@ -172,10 +172,7 @@ On wake, before attempting anything, the runner applies one catch-up rule:
 
 - Every fully-elapsed, unattempted window counts as **one miss each**:
   `consecutiveMisses` is incremented by the count, and `lastRun` records the
-  most recent elapsed window as `"missed"`. A window that opened at or after the
-  operator's [compromise response](MANAGED_EXCHANGE_RECORD.md#the-operators-response-to-it) is the one
-  exception: it is skipped rather than missed, on the rule [a due window under
-  that response](#a-due-window-under-the-operators-compromise-response) takes.
+  most recent elapsed window as `"missed"`.
 - `nextWindow` advances past every fully-elapsed window to the first window not
   yet closed: if the current instant falls inside that window, the runner
   attempts it immediately; otherwise `nextWindow` is the first window opening
@@ -239,7 +236,7 @@ conditioned on the secret: each lands only while the stored record holds the
 secret it is about, the one the window's last attempt last stored, else the one
 the record held at the runner's last read before an attempt, or at the wake
 where no attempt was made. A
-[re-invite](MANAGED_EXCHANGE_RECORD.md#the-operators-response-to-it) can land while a window is
+[re-invite](MANAGED_EXCHANGE_RECORD.md#a-re-invite-while-a-run-is-in-flight) can land while a window is
 occupied, between its attempts or after one it stopped, dropping `lastRun`
 and clearing the standing condition.
 The window's write then advances the plan alone, since the window was used,
@@ -342,10 +339,7 @@ same read ends the occupancy:
   ends it as `"succeeded"`: another context met the partner in it.
 
 The window's disposition folds every attempt it took, written once for the window
-rather than once per attempt. A further disposition, `"skipped"`, is decided by
-the record rather than by an attempt and so never reaches this fold (see [A due
-window under the operator's compromise
-response](#a-due-window-under-the-operators-compromise-response)):
+rather than once per attempt:
 
 | Disposition | The window | `consecutiveMisses` | Advance has a `lastRun` |
 | ----------- | ---------- | ------------------- | --------------------------- |
@@ -522,50 +516,6 @@ update notice applies a version it has found.
 
 The apply is implemented in `apps/web/src/psi/managed/managedAppUpdate.ts`,
 and what holds it back in `apps/web/src/utils/appShellUpdateHold.ts`.
-
-### A due window under the operator's compromise response
-
-A window that falls due while the record's standing condition holds the
-operator's [response](MANAGED_EXCHANGE_RECORD.md#the-operators-response-to-it) is **skipped**, decided
-before each attempt connects and read off the stored record rather than
-re-derived from a failure. The reasoning is in
-[managed-exchange-design.md](../notes/managed-exchange-design.md#telling-a-desync-from-an-attack).
-
-A skipped window rotates nothing, and connects to nobody from the answer
-forward: an answer standing when the window falls due leaves it unattempted
-altogether, and one written while it is being occupied ends the occupancy where
-it lands. Its bookkeeping is the same single conditioned write every other window
-takes:
-
-- `nextWindow` advances past it, so the runner meets the next agreed window and
-  nothing re-decides this one.
-- `consecutiveMisses` is left where it stood: the window ended on this device's
-  own withhold rather than on a partner's absence, so it is no evidence about
-  whether the two runners are still meeting, and it must not carry the
-  coordination prompt a pattern of absences earns (see
-  [MANAGED_EXCHANGE.md](../MANAGED_EXCHANGE.md#retry-and-repeated-misses)).
-- The advance carries a `lastRun` of `{"outcome": "skipped"}`, stamped at the
-  instant the window was skipped. It is what the exchange's page and the
-  between-visit notification read the skip from.
-- No standing condition is raised or altered. The condition the answer rides on
-  is the one an earlier failure raised, which the window's write leaves as it
-  found it.
-
-A window that opened under the response and was already elapsed when the runner
-woke folds the same way in [catch-up](#catch-up-on-wake): it counts no miss, and
-the `lastRun` the catch-up write carries for the most recent such window states
-`"skipped"` at that window's close. A window that opened before the operator
-answered is still a miss -- nothing held it back at the time.
-
-It is not one of the three passed-over records above: those leave their window
-with no disposition, to be counted as missed at the wake that finds it elapsed,
-while this one is accounted for where it happened.
-
-Scheduling resumes at the next due window as soon as the response is cleared,
-which is the three acts that clear the condition holding it and nothing else
-(see [The standing condition](MANAGED_EXCHANGE_RECORD.md#the-standing-condition)). The attended run is not
-withheld: only the unattended path decides without the operator, and only the
-unattended path is held.
 
 ## Clock skew and the window width
 

@@ -2,7 +2,6 @@ import { describe, expect, test } from "vitest";
 import { ConnectionError } from "@alcove/errors/errors";
 
 import {
-  applyManagedExchangeCompromiseResponse,
   applyManagedExchangeLastRun,
   raisedStandingCondition,
 } from "@psi/managed/managedRecordLastRun";
@@ -121,18 +120,6 @@ describe("a failed handshake after that success", () => {
     });
     expect(notice?.kind).toBe("unexplained");
   });
-
-  test("holds the gate's compromise answer on its own condition", () => {
-    const answered = applyManagedExchangeCompromiseResponse(
-      failedHandshake(),
-      "2026-07-28T10:00:00.000Z",
-    );
-    expect(raisedStandingCondition(answered)).toMatchObject({
-      since: AUTH_AT,
-      kind: "auth",
-      response: { kind: "compromise" },
-    });
-  });
 });
 
 describe("a failed handshake after a success a second failed save kept from clearing the condition", () => {
@@ -237,16 +224,5 @@ describe("a failed handshake after a success a second failed save kept from clea
       tier: "storage",
       standing: true,
     });
-  });
-
-  test("a condition holding the operator's compromise response stays", () => {
-    const answered = applyManagedExchangeCompromiseResponse(
-      keptPastSuccess("storage"),
-      "2026-07-22T09:00:00.000Z",
-    );
-    const later = byRunWrite(answered);
-    expect(raisedStandingCondition(later)).toEqual(
-      raisedStandingCondition(answered),
-    );
   });
 });

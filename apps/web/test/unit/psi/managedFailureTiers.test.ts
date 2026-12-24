@@ -417,18 +417,14 @@ describe("readManagedFailure: a standing condition outlives the stamps after it"
     ).toEqual({ tier: "storage", standing: true });
   });
 
-  test("the answered condition still reads through the window it skipped", () => {
-    // The stamp a skipped window leaves holds no failure, so the condition the
-    // operator's answer rides on is what the surfaces show across it.
+  test("the condition still reads through a window an earlier build skipped", () => {
+    // The stamp a skipped window leaves holds no failure, so the condition is
+    // what the surfaces show across it.
     expect(
       readManagedFailure(
         record({
           lastRun: { at: LATER_RUN_AT, outcome: "skipped" },
-          standingCondition: {
-            since: RAISED_AT,
-            kind: "auth",
-            response: { kind: "compromise", at: LATER_RUN_AT },
-          },
+          standingCondition: { since: RAISED_AT, kind: "auth" },
         }),
         undefined,
         NOW,
