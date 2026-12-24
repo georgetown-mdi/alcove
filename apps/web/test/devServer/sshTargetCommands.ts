@@ -2,11 +2,12 @@ import {
   connect as connectTcp,
   createServer as createTcpServer,
 } from "node:net";
+import { mkdir, readFile, readdir } from "node:fs/promises";
 import { createServer as createHttpsServer } from "node:https";
 import { createServer } from "node:http";
 import { setTimeout as delay } from "node:timers/promises";
 import { once } from "node:events";
-import { readdir } from "node:fs/promises";
+import path from "node:path";
 
 import {
   findSshd,
@@ -257,6 +258,31 @@ async function waitForSharedDirectoryHello(id: number): Promise<string> {
   }
 }
 
+/** Every file under the target's served directory, by its path there, with
+ * its contents in base64. */
+async function sharedDirectoryFiles(
+  id: number,
+): Promise<Record<string, string>> {
+  const { backingDir } = running(id).sshd.handle;
+  const entries = await readdir(backingDir, {
+    recursive: true,
+    withFileTypes: true,
+  });
+  return Object.fromEntries(
+    await Promise.all(
+      entries
+        .filter((entry) => entry.isFile())
+        .map(async (entry) => {
+          const file = path.join(entry.parentPath, entry.name);
+          return [
+            path.relative(backingDir, file),
+            (await readFile(file)).toString("base64"),
+          ] as const;
+        }),
+    ),
+  );
+}
+
 async function stopTarget(id: number): Promise<void> {
   const target = targets.get(id);
   if (target === undefined) return;
@@ -293,6 +319,19 @@ export const sshTargetCommands = {
     _context: unknown,
     id: number,
   ): Promise<string> => waitForSharedDirectoryHello(id),
+  makeReadOnlyFolder: async (
+    _context: unknown,
+    id: number,
+    name: string,
+  ): Promise<void> => {
+    await mkdir(path.join(running(id).sshd.handle.backingDir, name), {
+      mode: 0o500,
+    });
+  },
+  sharedDirectoryFiles: (
+    _context: unknown,
+    id: number,
+  ): Promise<Record<string, string>> => sharedDirectoryFiles(id),
   requireFreshCliBuild: (): void => requireFreshCliBundle(),
   startCliSftpParty: (
     _context: unknown,

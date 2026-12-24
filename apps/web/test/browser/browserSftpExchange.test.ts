@@ -29,6 +29,7 @@ import {
   openSftpRunConnection,
 } from "@psi/transport/sftpRunConnection";
 import { BROWSER_HOST_KEY_MISMATCH_GUIDANCE } from "@psi/transport/browserSsh/browserHostKeyMismatch";
+import { BrowserSftpFolderError } from "@psi/transport/browserSftpFolderError";
 import { BrowserSftpTransport } from "@psi/transport/browserSsh/browserSftpTransport";
 import { NonExtractableEcdsaP256KeyPair } from "@psi/transport/browserSsh/nonExtractableEcdsaKey";
 import { establishBrowserHostKeyTrust } from "@psi/transport/browserSsh/browserHostKeyTrust";
@@ -84,6 +85,7 @@ declare module "vitest/internal/browser" {
     authorizeSshKey: (id: number, line: string) => Promise<void>;
     relayForwardedBytes: (id: number) => Promise<RelayForwardedBytes>;
     stopSshTarget: (id: number) => Promise<void>;
+    makeReadOnlyFolder: (id: number, name: string) => Promise<void>;
     requireFreshCliBuild: () => Promise<void>;
     startCliSftpParty: (
       targetId: number,
@@ -732,6 +734,45 @@ describe("opening the run connection", () => {
         expect(alert.changeSftpConnection, seat).toBe(true);
         expect(alert.message, seat).not.toContain("fresh invitation");
       }
+    },
+  );
+
+  sshTest(
+    "names the folder the server does not have, and the one the account cannot write to",
+    async () => {
+      const { target, key } = await browserParty();
+      await commands.makeReadOnlyFolder(target.id, "read-only");
+      const openIn = (name: string): Promise<unknown> => {
+        const connection = sftpConnection(target);
+        return openSftpRunConnection({
+          connection: {
+            ...connection,
+            server: {
+              ...connection.server,
+              path: `${target.remoteRoot}/${name}`,
+            },
+          },
+          relayUrl: target.relayUrl,
+          key,
+          signal: new AbortController().signal,
+        }).then(
+          () => undefined,
+          (error: unknown) => error,
+        );
+      };
+
+      const missing = await openIn("absent");
+      expect(missing).toBeInstanceOf(BrowserSftpFolderError);
+      expect(missing).toMatchObject({
+        problem: "missing",
+        folder: `${target.remoteRoot}/absent`,
+      });
+      const refused = await openIn("read-only");
+      expect(refused).toBeInstanceOf(BrowserSftpFolderError);
+      expect(refused).toMatchObject({
+        problem: "not-writable",
+        folder: `${target.remoteRoot}/read-only`,
+      });
     },
   );
 
