@@ -5,8 +5,15 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import { encodeInvitation } from "@alcove/core/config/invitation";
+import {
+  CONSENT_FACTS,
+  DEDUPLICATE_ACCEPTOR_SETTABLE_SIDE_NOTE,
+  DEDUPLICATE_ACCEPTOR_SIDE_NOTE,
+  DEDUPLICATE_PARTNER_DECLARED_DISCLOSURE_STATEMENT,
+} from "@alcove/core/consent/consentFacts";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { ConnectionEndpoint } from "@alcove/core/config/invitation";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 
 import { buildCli } from "../../../src/cliParser";
 import { parseSensitiveYaml } from "../../../src/sensitiveFile";
@@ -78,12 +85,15 @@ async function run(
 async function accept(
   endpoint: ConnectionEndpoint,
   flags: readonly string[],
+  inviterTerms: Partial<LinkageTerms> = {},
 ): Promise<{ exit: string; stderr: string }> {
+  const token = sampleToken(FUTURE(), endpoint);
   const invitationPath = path.join(dir, "invitation");
   fs.writeFileSync(
     invitationPath,
     await encodeInvitation({
-      ...sampleToken(FUTURE(), endpoint),
+      ...token,
+      linkageTerms: { ...token.linkageTerms, ...inviterTerms },
       ...("inboundPath" in endpoint ? { inviterRetainsFiles: true } : {}),
     }),
   );
@@ -300,6 +310,73 @@ describe("--deduplicate", () => {
     expect((await accept(SFTP_ENDPOINT, [])).exit).toBe("");
     expect(writtenSpec().linkageTerms.deduplicate).toBe(false);
   });
+
+  test.each([
+    { flags: ["--deduplicate"], inviter: true, grouped: true },
+    { flags: ["--deduplicate"], inviter: false, grouped: true },
+    { flags: [], inviter: true, grouped: false },
+  ])(
+    "given $flags against an inviter whose grouping is $inviter, the terms display states this party's own side",
+    async ({ flags, inviter, grouped }) => {
+      const { exit, stderr } = await accept(SFTP_ENDPOINT, flags, {
+        deduplicate: inviter,
+      });
+      expect(exit).toBe("");
+      expect(stderr.includes(DEDUPLICATE_ACCEPTOR_SIDE_NOTE)).toBe(!grouped);
+      expect(stderr.includes(DEDUPLICATE_ACCEPTOR_SETTABLE_SIDE_NOTE)).toBe(
+        grouped && inviter,
+      );
+      expect(
+        stderr.includes(
+          "several of your records may match a single one of your partner's",
+        ),
+      ).toBe(grouped);
+    },
+  );
+
+  test.each<{
+    linkageStrategy: LinkageTerms["linkageStrategy"];
+    inviterReceives: boolean;
+    states: string;
+  }>([
+    {
+      linkageStrategy: "cascade",
+      inviterReceives: true,
+      states: DEDUPLICATE_PARTNER_DECLARED_DISCLOSURE_STATEMENT,
+    },
+    {
+      linkageStrategy: "single-pass",
+      inviterReceives: true,
+      states: DEDUPLICATE_PARTNER_DECLARED_DISCLOSURE_STATEMENT,
+    },
+    {
+      linkageStrategy: "cascade",
+      inviterReceives: false,
+      states: CONSENT_FACTS.partnerReadsDuplicateGrouping.note,
+    },
+    {
+      linkageStrategy: "single-pass",
+      inviterReceives: false,
+      states: CONSENT_FACTS.partnerDuplicateGroupingWithheld.note,
+    },
+  ])(
+    "under $linkageStrategy, inviter receives: $inviterReceives, the terms display states what the inviter is sent of the grouping",
+    async ({ linkageStrategy, inviterReceives, states }) => {
+      const { exit, stderr } = await accept(SFTP_ENDPOINT, ["--deduplicate"], {
+        linkageStrategy,
+        output: { expectsOutput: inviterReceives, shareWithPartner: true },
+        payload: { send: [] },
+      });
+      expect(exit).toBe("");
+      expect(
+        [
+          DEDUPLICATE_PARTNER_DECLARED_DISCLOSURE_STATEMENT,
+          CONSENT_FACTS.partnerReadsDuplicateGrouping.note,
+          CONSENT_FACTS.partnerDuplicateGroupingWithheld.note,
+        ].filter((note) => stderr.includes(note)),
+      ).toEqual([states]);
+    },
+  );
 });
 
 describe("the console's acceptance: alcove accept, then alcove config set", () => {

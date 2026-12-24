@@ -83,6 +83,7 @@ import { captureProcessExit, runToExit } from "../../exitCapture";
 import { fakeVault } from "../../fakeVault";
 import {
   FUTURE,
+  REPEAT_HEADING,
   sampleTerms,
   sampleToken,
 } from "../../invitationDisplayTestSupport";
@@ -132,6 +133,8 @@ const KEPT_SERVER = { host: "sftp.example.org", path: "/drop" };
 const SFTP_ENDPOINT: ConnectionEndpoint = { channel: "sftp", ...KEPT_SERVER };
 const PINNED = "A".repeat(43);
 const INVITER_FINGERPRINT = "abcdefghijklmnopqrstuvwxyz0123456789-_ABCDE";
+const OWN_GROUPING_LINE =
+  "several of your records may match a single one of your partner's";
 const TAKE_QUESTION =
   "Accept this invitation and replace your stored shared secret?";
 
@@ -1264,12 +1267,78 @@ describe("alcove accept over a kept configuration and its key file", () => {
         );
         expect(exitCalls).toEqual([]);
         const surface = surfaceOf(stderr);
-        expect(surface).toContain(
-          "several of your records may match a single one of your partner's",
-        );
+        expect(surface).toContain(OWN_GROUPING_LINE);
         expect(surface).not.toContain(DEDUPLICATE_ACCEPTOR_SIDE_NOTE);
         if (inviterDeduplicate)
           expect(surface).toContain(DEDUPLICATE_ACCEPTOR_SETTABLE_SIDE_NOTE);
+      },
+    );
+
+    test("the first online run states the kept configuration's own grouping before consent", async () => {
+      const files = keptFiles({
+        extra: {
+          linkageTerms: { ...sampleTerms("Agency B"), deduplicate: true },
+        },
+        keyFile: false,
+      });
+      runOnlineBootstrapMock.mockResolvedValue({
+        outcome: "completed",
+        configWriteError: undefined,
+      });
+      const { exitCalls, stderr } = await accept(
+        files,
+        takeToken(),
+        "yes",
+        online(inputFile()),
+      );
+      expect(exitCalls).toEqual([]);
+      const surface = stderr.slice(0, stderr.indexOf(REPEAT_HEADING));
+      expect(surface).toContain(OWN_GROUPING_LINE);
+      expect(
+        runOnlineBootstrapMock.mock.calls[0]?.[0].prepared.linkageTerms
+          .deduplicate,
+      ).toBe(true);
+    });
+
+    test.each([
+      { form: "online", run: online, webrtc: false, token: takeToken },
+      {
+        form: "offline webrtc",
+        run: (input: string) => ({ input }),
+        webrtc: true,
+        token: () =>
+          takeToken({
+            connectionEndpoint: { channel: "webrtc", ...KEPT_SERVER },
+          }),
+      },
+    ])(
+      "an $form acceptance whose kept grouping the invitation's terms cannot hold is refused, and nothing is written",
+      async ({ run, webrtc, token }) => {
+        const soleReceiver = { expectsOutput: true, shareWithPartner: false };
+        const files = keptFiles({
+          extra: {
+            linkageTerms: { ...sampleTerms("Agency B"), deduplicate: true },
+          },
+          keyFile: false,
+          webrtc,
+        });
+        const { exitCalls, stderr } = await accept(
+          files,
+          {
+            ...token(),
+            linkageTerms: {
+              ...sampleTerms("Inviter Org"),
+              output: soleReceiver,
+            },
+          },
+          "yes",
+          run(inputFile()),
+        );
+        expect(exitCalls).toEqual([[64]]);
+        expect(stderr).toContain("clear your own deduplicate setting");
+        expect(promptConfirmMock).not.toHaveBeenCalled();
+        expect(fs.readFileSync(files.configFile, "utf8")).toBe(files.config);
+        expect(fs.existsSync(files.keyFile)).toBe(false);
       },
     );
 
@@ -1847,6 +1916,222 @@ describe("alcove accept over a kept configuration and its key file", () => {
         identity_file: path.basename(identityFile),
       });
     });
+
+    test.each([
+      { setting: "retention_disposition", webrtc: false, keyFile: false },
+      { setting: "retention_disposition", webrtc: false, keyFile: true },
+      { setting: "retention_disposition", webrtc: true, keyFile: false },
+      { setting: "retention_disposition", webrtc: true, keyFile: true },
+      { setting: "connection.server.username", webrtc: false, keyFile: true },
+      { setting: "connection.server.host", webrtc: true, keyFile: false },
+      { setting: "connection.server.host", webrtc: true, keyFile: true },
+    ])(
+      "a kept file whose $setting is a placeholder is refused where the acceptance would run it (webrtc: $webrtc, stored key: $keyFile), and nothing is written",
+      async ({ setting, webrtc, keyFile }) => {
+        const extra: Partial<ExchangeSpec> =
+          setting === "retention_disposition"
+            ? { retentionDisposition: "REPLACE_WITH_NOTE" }
+            : webrtc
+              ? {
+                  connection: {
+                    channel: "webrtc",
+                    server: { ...KEPT_SERVER, host: "REPLACE_WITH_HOST" },
+                  },
+                }
+              : {
+                  connection: {
+                    channel: "sftp",
+                    server: {
+                      ...KEPT_SERVER,
+                      username: "REPLACE_WITH_SSH_USERNAME",
+                    },
+                  },
+                };
+        const files = keptFiles({ extra, webrtc, keyFile });
+        const input = inputFile();
+        const { exitCalls, stderr } = await accept(
+          files,
+          webrtc
+            ? takeToken({
+                connectionEndpoint: { channel: "webrtc", ...KEPT_SERVER },
+              })
+            : takeToken(),
+          "yes",
+          webrtc ? { input } : { url: "sftp://sftp.example.org/drop", input },
+        );
+        expect(exitCalls).toEqual([[64]]);
+        expect(stderr).toContain(
+          setting === "connection.server.username"
+            ? "The SFTP username is still REPLACE_WITH_SSH_USERNAME."
+            : `still has a REPLACE_WITH_... placeholder as ${setting}.`,
+        );
+        expect(promptConfirmMock).not.toHaveBeenCalled();
+        expect(runOnlineBootstrapMock).not.toHaveBeenCalled();
+        expect(runExchangeMock).not.toHaveBeenCalled();
+        expect(fs.readFileSync(files.configFile, "utf8")).toBe(files.config);
+        expect(fs.existsSync(files.keyFile)).toBe(keyFile);
+        if (keyFile) expectUnchanged(files);
+      },
+    );
+
+    test("a kept credential file holding a placeholder is refused where the acceptance would run it, without its content, and nothing is written", async () => {
+      const passwordFile = path.join(dir, "sftp-password");
+      fs.writeFileSync(passwordFile, "REPLACE_WITH_SFTP_PASSWORD\n", {
+        mode: 0o600,
+      });
+      const files = keptFiles({
+        extra: {
+          connection: {
+            channel: "sftp",
+            server: { ...KEPT_SERVER, password: `@${passwordFile}` },
+          },
+        },
+      });
+      const { exitCalls, stderr } = await accept(files, takeToken(), "yes", {
+        url: "sftp://sftp.example.org/drop",
+        input: inputFile(),
+      });
+      expect(exitCalls).toEqual([[64]]);
+      expect(stderr).toContain(
+        `config file ${files.configFile} still has a REPLACE_WITH_... ` +
+          "placeholder as connection.server.password.",
+      );
+      expect(stderr).not.toContain("REPLACE_WITH_SFTP_PASSWORD");
+      expect(promptConfirmMock).not.toHaveBeenCalled();
+      expect(runOnlineBootstrapMock).not.toHaveBeenCalled();
+      expect(runExchangeMock).not.toHaveBeenCalled();
+      expectUnchanged(files);
+    });
+
+    test.each([
+      { form: "an online acceptance", webrtc: false, keyFile: false },
+      {
+        form: "an online acceptance over a stored key",
+        webrtc: false,
+        keyFile: true,
+      },
+      { form: "an offline webrtc acceptance", webrtc: true, keyFile: false },
+      {
+        form: "an offline webrtc acceptance over a stored key",
+        webrtc: true,
+        keyFile: true,
+      },
+    ])(
+      "$form that would run a kept session-derived file is refused, and nothing is written",
+      async ({ webrtc, keyFile }) => {
+        const files = keptFiles({
+          extra: { signing: { mode: "session-derived" } },
+          webrtc,
+          keyFile,
+        });
+        const input = inputFile();
+        const { exitCalls, stderr } = await accept(
+          files,
+          webrtc
+            ? takeToken({
+                connectionEndpoint: { channel: "webrtc", ...KEPT_SERVER },
+              })
+            : takeToken(),
+          "yes",
+          webrtc ? { input } : { url: "sftp://sftp.example.org/drop", input },
+        );
+        expect(exitCalls).toEqual([[64]]);
+        expect(stderr).toContain('"session-derived" is not built');
+        expect(promptConfirmMock).not.toHaveBeenCalled();
+        expect(runOnlineBootstrapMock).not.toHaveBeenCalled();
+        expect(runExchangeMock).not.toHaveBeenCalled();
+        expect(fs.readFileSync(files.configFile, "utf8")).toBe(files.config);
+        expect(fs.existsSync(files.keyFile)).toBe(keyFile);
+        if (keyFile) expectUnchanged(files);
+      },
+    );
+
+    test.each([
+      { form: "online", webrtc: false },
+      { form: "offline webrtc", webrtc: true },
+    ])(
+      "an $form acceptance whose --identity-file turns signing on over a kept session-derived file runs",
+      async ({ webrtc }) => {
+        const identityFile = path.join(dir, "signing-identity.json");
+        saveSigningIdentity(
+          identityFile,
+          await generateSigningIdentity("Agency B"),
+        );
+        const files = keptFiles({
+          extra: { signing: { mode: "session-derived" } },
+          webrtc,
+          keyFile: false,
+        });
+        runOnlineBootstrapMock.mockResolvedValue({
+          outcome: "completed",
+          configWriteError: undefined,
+        });
+        const input = inputFile();
+        const { exitCalls } = await accept(
+          files,
+          webrtc
+            ? signingToken({
+                connectionEndpoint: { channel: "webrtc", ...KEPT_SERVER },
+              })
+            : signingToken(),
+          "yes",
+          webrtc ? { input } : { url: "sftp://sftp.example.org/drop", input },
+          { "identity-file": identityFile },
+        );
+        expect(exitCalls).toEqual([]);
+        expect(
+          webrtc ? runExchangeMock : runOnlineBootstrapMock,
+        ).toHaveBeenCalledTimes(1);
+        expect(keptConfig(files)["signing"]).toEqual({
+          mode: "certificate",
+          partner_fingerprint: INVITER_FINGERPRINT,
+          identity_file: path.basename(identityFile),
+        });
+      },
+    );
+
+    test.each([
+      { identity: "--identity-file names", flag: true },
+      { identity: "the kept file names", flag: false },
+    ])(
+      "the kept partner_predecessor reaches a first online run signing with the identity $identity",
+      async ({ flag }) => {
+        const identityFile = path.join(dir, "signing-identity.json");
+        saveSigningIdentity(
+          identityFile,
+          await generateSigningIdentity("Agency B"),
+        );
+        const partnerPredecessor = {
+          fingerprint: PINNED,
+          replacedOn: "2026-12-01",
+        };
+        const files = keptFiles({
+          extra: {
+            signing: {
+              mode: "none",
+              partnerPredecessor,
+              ...(!flag && { identityFile }),
+            },
+          },
+          keyFile: false,
+        });
+        runOnlineBootstrapMock.mockResolvedValue({
+          outcome: "completed",
+          configWriteError: undefined,
+        });
+        const { exitCalls } = await accept(
+          files,
+          signingToken(),
+          "yes",
+          { url: "sftp://sftp.example.org/drop", input: inputFile() },
+          flag ? { "identity-file": identityFile } : {},
+        );
+        expect(exitCalls).toEqual([]);
+        expect(
+          runOnlineBootstrapMock.mock.calls[0]?.[0].acceptorSigning?.persist,
+        ).toMatchObject({ partnerPredecessor });
+      },
+    );
 
     test("--identity-file named with a .. through a missing folder is read where it resolves", async () => {
       const identityFile = path.join(dir, "signing-identity.json");

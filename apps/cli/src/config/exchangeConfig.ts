@@ -548,6 +548,27 @@ export function reportConnectionFlags(
   );
 }
 
+/**
+ * Refuse a run's `connection` that still holds a placeholder. Takes the
+ * connection with the overrides applied, so a flag that sets a field for this
+ * run (`--server-username`) stands in for the placeholder in the file.
+ */
+export function assertNoConnectionPlaceholder(
+  connection: ConnectionConfig,
+  configFile: string,
+): void {
+  assertNoConfigPlaceholder({
+    value: connection,
+    path: ["connection"],
+    configFile,
+    messageFor: (field) =>
+      field === "connection.server.username"
+        ? `The SFTP username is still ${PLACEHOLDER_SSH_USERNAME}. ` +
+          "Replace it with your account on the SFTP server."
+        : undefined,
+  });
+}
+
 /** What {@link readExchangeConfig} reads from the configuration alone. */
 interface ReadExchangeConfig {
   connection: ProtocolConnectionConfig;
@@ -639,18 +660,7 @@ function readExchangeConfig(
     );
   }
 
-  // Checked after the overrides, so a flag that sets a field for this run
-  // (--server-username) stands in for the placeholder the file still holds.
-  assertNoConfigPlaceholder({
-    value: connection,
-    path: ["connection"],
-    configFile: options.configFile,
-    messageFor: (field) =>
-      field === "connection.server.username"
-        ? `The SFTP username is still ${PLACEHOLDER_SSH_USERNAME}. ` +
-          "Replace it with your account on the SFTP server."
-        : undefined,
-  });
+  assertNoConnectionPlaceholder(connection, options.configFile);
 
   // The channel guard above throws on any channel runProtocol cannot run, so
   // the discriminated union narrows `connection` to ProtocolConnectionConfig

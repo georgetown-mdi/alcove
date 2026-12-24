@@ -362,6 +362,35 @@ describe("accept --review-only over a kept configuration", () => {
     expectNothingAskedOrDialed();
   });
 
+  test("a kept grouping the invitation's terms cannot hold is refused as accept refuses it", async () => {
+    const folder = keptFolder({
+      extra: {
+        linkageTerms: { ...sampleTerms("Agency B"), deduplicate: true },
+      },
+      keyFile: false,
+    });
+    const before = snapshot();
+    const token = sampleToken(FUTURE(), SFTP_ENDPOINT);
+
+    const run = await review(folder, {
+      ...token,
+      linkageTerms: {
+        ...token.linkageTerms,
+        output: { expectsOutput: true, shareWithPartner: false },
+      },
+    });
+
+    expect(run.exitCodes).toEqual([64]);
+    expect(outputOf(run)).toEqual({
+      version: INVITATION_REVIEW_OUTPUT_VERSION,
+      status: "refused",
+      reason: "keptConfiguration",
+    });
+    expect(run.stderr).toContain("clear your own deduplicate setting");
+    expect(snapshot()).toEqual(before);
+    expectNothingAskedOrDialed();
+  });
+
   test("an invitation holding the stored secret is refused as in use", async () => {
     const token = sampleToken(FUTURE(), SFTP_ENDPOINT);
     const folder = keptFolder({

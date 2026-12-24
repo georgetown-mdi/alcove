@@ -5,15 +5,23 @@ import type { ConnectionConfig } from "@alcove/connection-settings/connection";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { InvitationToken } from "@alcove/core/config/invitation";
 import type { ExchangeDataSpec } from "@alcove/core/exchange";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { getLogger } from "@alcove/untrusted-text/logger";
 
-import { announceRetainMode, applyConnectionOverrides } from "../config";
+import {
+  announceRetainMode,
+  applyConnectionOverrides,
+  assertNoConfigPlaceholder,
+} from "../config";
 import {
   pathsAsWritten,
   resolveConfigFilePaths,
   settingsUnreadBy,
 } from "../config/configFilePaths";
-import { reportConnectionFlags } from "../config/exchangeConfig";
+import {
+  assertNoConnectionPlaceholder,
+  reportConnectionFlags,
+} from "../config/exchangeConfig";
 import { displayExchangeDisclosure } from "../exchangeDisclosure";
 import { assertHostKeyTrustCanBeEstablished } from "../hostKeyTrust";
 import type { ConsentSurfaceSink, KeptRunWrites } from "../invitationDisplay";
@@ -67,12 +75,56 @@ export interface KeptRun {
 }
 
 /**
- * The run a kept take makes, with each flag report and the host-key check
- * `alcove exchange` makes on that run's connection before any network
- * contact, so a refusal leaves the configuration and its key unwritten. The
- * paths are judged on the configuration as the take leaves it: with
- * `turnsSigningOn`, the take writes `signing.mode: certificate`, so the run
- * reads `signing.identity_file`.
+ * What a run from the kept configuration prepares its input by: every setting
+ * but the connection and the key, as `alcove exchange` passes them on.
+ */
+function keptDataSpec(
+  kept: ExchangeSpec,
+): Omit<ExchangeSpec, "connection" | "authentication" | "keyStore"> {
+  const {
+    connection: _connection,
+    authentication: _authentication,
+    keyStore: _keyStore,
+    ...dataSpec
+  } = kept;
+  return dataSpec;
+}
+
+/**
+ * What an acceptance over `kept` prepares its run from: that file's settings,
+ * as `alcove exchange` prepares from them, on the terms the acceptance
+ * consents to. With `turnsSigningOn` the acceptance rewrites the `signing`
+ * block, so the one on file is left out; otherwise a mode `alcove exchange`
+ * refuses is refused here too, before anything is written. A setting that
+ * still holds a placeholder is refused as `alcove exchange` refuses it.
+ */
+export function keptPreparationSpec(
+  kept: ExchangeSpec,
+  params: {
+    linkageTerms: LinkageTerms;
+    turnsSigningOn: boolean;
+    configFile: string;
+  },
+): ReturnType<typeof keptDataSpec> {
+  const dataSpec = {
+    ...keptDataSpec(kept),
+    ...(params.turnsSigningOn && { signing: undefined }),
+  };
+  assertNoConfigPlaceholder({
+    value: dataSpec,
+    path: [],
+    configFile: params.configFile,
+  });
+  return { ...dataSpec, linkageTerms: params.linkageTerms };
+}
+
+/**
+ * The run a kept take makes, with each flag report and the placeholder and
+ * host-key checks `alcove exchange` makes on that run's connection before any
+ * network contact, so a refusal leaves the configuration and its key
+ * unwritten. The paths are judged on the configuration as the take leaves it:
+ * with `turnsSigningOn`, the take writes `signing.mode: certificate`, so the
+ * run reads `signing.identity_file`.
  */
 export function keptRunFor(params: {
   kept: ExchangeSpec;
@@ -92,7 +144,11 @@ export function keptRunFor(params: {
   const kept = resolveConfigFilePaths(params.kept, options.configFile, unread);
   // The run reads these references once the take is written; reading them
   // here stops the take, with nothing written, on one it cannot read.
-  resolveExchangeSpecRefsReadBy(kept, unread, pathsAsWritten(params.kept));
+  const resolved = resolveExchangeSpecRefsReadBy(
+    kept,
+    unread,
+    pathsAsWritten(params.kept),
+  );
   const webrtc = kept.connection.channel === "webrtc";
   const args: ExchangeArgs = {
     ...options,
@@ -115,12 +171,7 @@ export function keptRunFor(params: {
     ...(csvDelimiter !== undefined && { csvDelimiter }),
     ...exchangeOnly,
   };
-  const {
-    connection: _connection,
-    authentication: _authentication,
-    keyStore: _keyStore,
-    ...dataSpec
-  } = kept;
+  const dataSpec = keptDataSpec(kept);
   const connection = applyConnectionOverrides(
     withInvitationRetainMode(kept.connection, token),
     connectionOverridesFrom(args),
@@ -131,6 +182,13 @@ export function keptRunFor(params: {
       "--outbound-path has no effect on the webrtc channel and will be " +
         "ignored; it is only supported on sftp and filedrop",
     );
+  assertNoConnectionPlaceholder(
+    applyConnectionOverrides(
+      withInvitationRetainMode(resolved.connection, token),
+      connectionOverridesFrom(args),
+    ),
+    options.configFile,
+  );
   assertHostKeyTrustCanBeEstablished(connection, {
     mode: "write-now",
     configPath: options.configFile,

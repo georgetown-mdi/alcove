@@ -415,17 +415,18 @@ export const CONSENT_FACTS = {
   },
   /**
    * The same two registers as the pair above, read from the other side: the
-   * ACCEPTING party groups its own records and the inviting party is entitled
-   * to no result. The result gate hands that party none, but the run still
-   * reaches its process. Under cascade the rounds carry each matched position
-   * once per group member, and under single-pass the wire-level withholding
+   * ACCEPTING party, or a party reading terms it wrote itself, groups its own
+   * records and its partner is entitled to no result. The result gate hands
+   * that partner none, but the run still reaches its process. Under cascade
+   * the rounds carry each matched position once per group member, and under
+   * single-pass the wire-level withholding
    * does not reach a party that transmits a payload column of its own or is
    * left free to. So what a partner is shown of the grouping rests on the
    * software it runs, which is the partner's register rather than the run's.
    * The combination the exchange does close is
    * `partnerDuplicateGroupingWithheld` below, resolved from the run's own rule
-   * (`withholdsInviterAssociationTable`) rather than from a second reading
-   * here.
+   * (`withholdsInviterAssociationTable`, or `withholdsPartnerAssociationTable`
+   * over this party's own terms) rather than from a second reading here.
    */
   partnerReadsDuplicateGrouping: {
     basis: "trust-contingent",
@@ -449,7 +450,10 @@ export const CONSENT_FACTS = {
    * column, which is the second condition the rule asks. Resolved by
    * `withholdsInviterAssociationTable` (consent/invitationSummary.ts) off the
    * run's own predicate, so a surface never states this basis for a run that
-   * does not withhold.
+   * does not withhold. Over terms this party wrote itself,
+   * `withholdsPartnerAssociationTable` resolves it, and a partner whose input
+   * would send a column is refused before any round, so its process is sent no
+   * grouping either way.
    */
   partnerDuplicateGroupingWithheld: {
     basis: "enforced",
@@ -705,8 +709,8 @@ export const CONSENT_FACTS = {
 export type ConsentFactId = keyof typeof CONSENT_FACTS;
 
 /**
- * The facts only a surface where the accepting party sets its own `deduplicate`
- * can reach. A surface without that control derives the side false
+ * The facts an invitation display reaches only where the accepting party sets
+ * its own `deduplicate`. A surface without that control derives the side false
  * ({@link deriveAcceptedLinkageTerms}), so these sentences would describe a run it
  * never conducts. The per-surface note checks read this set.
  * @internal
@@ -847,7 +851,9 @@ export const DEDUPLICATE_ACCEPTOR_SETTABLE_SIDE_NOTE =
  * {@link DEDUPLICATE_SHARED_RESULT_DISCLOSURE_STATEMENT} in the second person, for
  * a run with no invitation, where nothing tells the reader which party role is
  * theirs. The reader declared the setting, and the grouping reaches its partner's
- * matched records. The integrity-limit clause must stay.
+ * matched records. The integrity-limit clause must stay. For terms giving the
+ * partner no result, `partnerReadsDuplicateGrouping` or
+ * `partnerDuplicateGroupingWithheld` states what its process is sent instead.
  */
 export const DEDUPLICATE_PARTNER_DECLARED_DISCLOSURE_STATEMENT =
   "For each of your partner's matched records, your partner learns how many " +

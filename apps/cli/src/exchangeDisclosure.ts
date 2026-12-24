@@ -250,21 +250,7 @@ export function renderExchangeDisclosure(
 
   logAlgorithmAndStrategy(emit, linkageTerms);
 
-  emit(
-    `  ${marked("duplicate matches", "duplicateMatches")}: ` +
-      (linkageTerms.deduplicate
-        ? "several of your records may match a single one of your partner's"
-        : "no more than one of your records matches a single one of your partner's"),
-  );
-  // What the grouping this party declared discloses, and which party pays it,
-  // in the wording written for a seat where each party declares its own value
-  // against its own file. Withheld where the strategy applies no grouping: the
-  // run is refused rather than matched loosely, so the statement would describe
-  // an exchange that does not happen.
-  if (linkageTerms.deduplicate && summary.deduplicateApplied) {
-    emit(`    ${DEDUPLICATE_PARTNER_DECLARED_DISCLOSURE_STATEMENT}`);
-    emit(`    ${DEDUPLICATE_PARTNER_DECLARED_SIDE_NOTE}`);
-  }
+  displayOwnGrouping(emit, linkageTerms);
   // Beside the record-level line above. The grouping line is stated
   // conditionally: this run holds its own side of the pair and reads the
   // partner's only when the exchange runs.
@@ -314,6 +300,44 @@ export function renderExchangeDisclosure(
   logLinkageKeyLines(emit, summary, { lessCertainMarker: true });
   if (summary.linkageKeys.some((key) => key.lessCertain))
     displayLessCertainNote(emit, LESS_CERTAIN_REMEDY[run]);
+}
+
+/**
+ * Whether this party groups its own records under its own `linkageTerms`, in
+ * the lines `alcove exchange` states it in, and, where it does, what the
+ * grouping discloses and which party pays it, in the wording for a seat where
+ * each party declares its own value against its own file. A partner these terms
+ * give no result is described by what its process is sent of the grouping.
+ * Those two notes are withheld where the strategy applies no grouping, since
+ * that run is refused.
+ */
+export function displayOwnGrouping(
+  emit: ConsentSurfaceSink,
+  linkageTerms: LinkageTerms,
+): void {
+  emit(
+    `  ${marked("duplicate matches", "duplicateMatches")}: ` +
+      (linkageTerms.deduplicate
+        ? "several of your records may match a single one of your partner's"
+        : "no more than one of your records matches a single one of your partner's"),
+  );
+  if (
+    linkageTerms.deduplicate &&
+    summarizeInvitation({ linkageTerms }).deduplicateApplied
+  ) {
+    emit(`    ${ownGroupingDisclosure(linkageTerms)}`);
+    emit(`    ${DEDUPLICATE_PARTNER_DECLARED_SIDE_NOTE}`);
+  }
+}
+
+function ownGroupingDisclosure(linkageTerms: LinkageTerms): string {
+  if (linkageTerms.output.shareWithPartner)
+    return DEDUPLICATE_PARTNER_DECLARED_DISCLOSURE_STATEMENT;
+  return CONSENT_FACTS[
+    withholdsPartnerAssociationTable(linkageTerms)
+      ? "partnerDuplicateGroupingWithheld"
+      : "partnerReadsDuplicateGrouping"
+  ].note;
 }
 
 /**
