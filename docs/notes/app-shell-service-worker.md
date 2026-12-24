@@ -117,6 +117,54 @@ Measured in Chromium, headless, through Playwright, against the built app, on 20
 
 Other browsers are not measured.
 
+### What `Clear-Site-Data: "cache"` would add
+
+_Status: measured in Chromium, not built. The site sends no such header._
+
+A response with this header asks the browser to drop what it has cached for the origin that sent it. Two of the limits in [SECURITY_DESIGN.md](../SECURITY_DESIGN.md#what-it-protects-and-from-whom) are about what a browser keeps: files in its HTTP cache, and the page a user goes back to at once.
+
+Measured on 2026-12-24 in full Chromium 161.0.8219.4, headless, through Playwright with the back/forward cache switched on. The emergency worker and the normal one were served over `http://localhost` with small test pages in place of the app. Each case ran 5 times, and all 5 agreed. One further run of each case without Playwright attached gave the same results.
+
+**Files left in the HTTP cache: the header on the emergency script closes this in Chromium.** The harmful deploy served a page and a build file with a one-year lifetime. The browser then ran the emergency worker without opening either, and opened the page after the normal worker returned.
+
+| Header sent with | Harmful page and build file ran after the return |
+| ---------------- | ------------------------------------------------ |
+| Nothing | 5 of 5 |
+| The emergency script, as the browser looks for a new worker | 0 of 5 |
+| The page the takeover loads, or a request that page makes, both through the emergency worker | 0 of 5 each |
+
+**The page a user goes back to at once: the header on the emergency script does not close this.** It drops a page the browser already keeps, but the takeover puts the harmful page there after the header has arrived. The emergency worker's message to the kept page dropped it in all 10 runs without the header, so the time before the message was measured with the message taken out of the worker.
+
+| Header sent with | Harmful page ran again on Back, message taken out |
+| ---------------- | ------------------------------------------------- |
+| Nothing | 15 of 15 |
+| The emergency script | 10 of 10 when going back by the time the new page had loaded, 0 of 5 when going back 4 s later. By then the browser had looked for a new worker again, about 2 s after it requested the new page |
+| The page the takeover loads | 15 of 15 |
+| A request that page makes | 0 of 15, going back once the request was answered |
+
+Controls and side effects:
+
+- **Where the header counts.** With no emergency worker, Chromium dropped a stored file and a kept page alike when the header arrived on the worker script's update fetch, with the script unchanged, on a page opened next, with or without a worker, or on a page's own `fetch()`.
+- **Saved exchanges.** A record in IndexedDB and one in `localStorage` were still there after every `"cache"` run. `"storage"` deleted both and left the harmful file in the HTTP cache, so it is not a substitute.
+
+**Firefox and Safari are not measured.** The sources disagree on Safari: caniuse lists `"cache"` from Safari 17, and the [web-features page](https://web-platform-dx.github.io/web-features-explorer/features/clear-site-data) lists the header as unsupported there. For Firefox, caniuse lists versions 63 to 93 and from 138. Open for both: whether the header counts on a worker script's update fetch, whether it drops the stored file, and whether it drops a kept page.
+
+### What others do about the same limits
+
+A survey on 2026-12-24 looked for a remedy for each limit in SECURITY_DESIGN.md, in its order. Some of its pages were read through summaries, and only the `Clear-Site-Data` values `"cache"` and `"storage"` have been measured here. Every project it found replaces the harmful worker with one that does nothing or deletes its caches, and stops there: [Workbox](https://developer.chrome.com/docs/workbox/remove-buggy-service-workers), [Angular](https://angular.dev/ecosystem/service-workers/devops), and [vite-plugin-pwa](https://vite-pwa-org.netlify.app/guide/unregister-service-worker).
+
+| Limit | What the survey found |
+| ----- | --------------------- |
+| Reached only when it next loads the app online | Could be narrowed for a browser that returns late: keep the emergency file at the old address for good, as [Angular](https://angular.dev/ecosystem/service-workers/devops) advises for its own, and register the normal worker at a new one. No remedy for a browser that stays offline |
+| Open pages reload | No remedy. Other replacements reload the pages too, or leave them running the old code |
+| A page that does not reload | No remedy. `Clear-Site-Data: "executionContexts"` was meant to reload every page, but [Firefox removed it](https://bugzilla.mozilla.org/show_bug.cgi?id=1548034), and caniuse lists it in no current browser |
+| A worker registered from another path | Could be closed: answer a request with the `Service-Worker: script` header, at any address but the real one, with the emergency script. [Chromium's guidance](https://www.chromium.org/Home/chromium-security/security-faq/service-worker-security-faq/) is to refuse such a request, which stops a new registration but does not remove an old one. It needs code on the host that runs for every path |
+| A script lasts about five minutes longer | No remedy that keeps saved exchanges. [`"storage"`](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Clear-Site-Data) unregisters workers and deletes IndexedDB |
+| Going back at once | `Clear-Site-Data: "cache"`, which [MDN](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Clear-Site-Data) says may clear the back/forward cache: measured above |
+| A page that loads just as the worker arrives | No source found |
+| The browser's HTTP cache | `Clear-Site-Data: "cache"`, which the [draft](https://www.w3.org/TR/clear-site-data/) counts on a worker's update fetch: measured above |
+| What the script already did | No remedy. `"storage"` deletes what a script wrote and the saved exchanges with it |
+
 ## Hand-written, not generated
 
 `vite-plugin-pwa` and Workbox are the obvious alternative, and their central benefit is a build-time precache manifest: the exact asset list, injected into a generated worker.
