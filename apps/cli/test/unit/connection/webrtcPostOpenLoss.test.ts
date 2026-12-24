@@ -13,7 +13,7 @@ import type { TestContext } from "vitest";
 // pair built with the CLI's options: a partner silent for a few seconds takes
 // this side to `disconnected`, which its packets flowing again undo; one
 // silent past werift's consent window takes it on to `failed`, which they do
-// not.
+// not, and so does one lost while this side still reads `connecting`.
 
 /**
  * An unreachable STUN entry: nothing listens on this loopback port, so werift
@@ -26,10 +26,12 @@ const CONSENT_WINDOW_MS = 30_000;
 
 /**
  * Two werift peers on loopback with a data channel open between them, closed
- * when the test that opened them ends.
+ * when the test that opened them ends. `prepareLocal` runs before the
+ * descriptions are exchanged.
  */
 async function openLoopbackPair(
   onTestFinished: TestContext["onTestFinished"],
+  prepareLocal?: (local: RTCPeerConnection) => void,
 ): Promise<{
   local: RTCPeerConnection;
   remote: RTCPeerConnection;
@@ -46,6 +48,7 @@ async function openLoopbackPair(
   remote.onicecandidate = ({ candidate }) => {
     if (candidate) void local.addIceCandidate(candidate);
   };
+  prepareLocal?.(local);
   const channel = local.createDataChannel("loss", { ordered: true });
   const opened = new Promise<void>((resolve) => {
     channel.onopen = () => resolve();
@@ -92,6 +95,22 @@ function silence(peer: RTCPeerConnection): () => void {
 }
 
 /**
+ * Keep `peer` at `connecting` with its channel open. werift reports
+ * `connected` once its own start of the SCTP association returns, some
+ * milliseconds after the channel can open; this start never returns.
+ */
+function holdAtConnecting(peer: RTCPeerConnection): void {
+  const { sctpManager } = peer as unknown as {
+    sctpManager: { connectSctp: () => Promise<void> };
+  };
+  const connectSctp = sctpManager.connectSctp.bind(sctpManager);
+  sctpManager.connectSctp = () => {
+    void connectSctp().catch(() => {});
+    return new Promise<void>(() => {});
+  };
+}
+
+/**
  * Record `peer`'s connection states from this call on, with a wait for the
  * first one equal to `state` that fails after `timeoutMs`.
  */
@@ -119,7 +138,7 @@ function watchStates(peer: RTCPeerConnection): {
   return { states, reached };
 }
 
-// Both tests mostly wait on werift's clock, each on its own pair of peers, so
+// These tests mostly wait on werift's clock, each on its own pair of peers, so
 // they wait side by side.
 test.concurrent(
   "a partner silent for a few seconds takes the connection to disconnected, which its answering again undoes",
@@ -164,4 +183,22 @@ test.concurrent(
     expect(states).toEqual(["disconnected", "failed"]);
   },
   CONSENT_WINDOW_MS + 120_000,
+);
+
+test.concurrent(
+  "a partner lost while the state still reads connecting fails the connection",
+  async ({ expect, onTestFinished }) => {
+    const { local, remote, channel } = await openLoopbackPair(
+      onTestFinished,
+      holdAtConnecting,
+    );
+    expect(channel.readyState).toBe("open");
+    expect(local.connectionState).toBe("connecting");
+    const watched = watchStates(local);
+
+    silence(remote);
+    await watched.reached("failed", CONSENT_WINDOW_MS + 10_000);
+    expect(watched.states).toEqual(["failed"]);
+  },
+  CONSENT_WINDOW_MS + 15_000,
 );

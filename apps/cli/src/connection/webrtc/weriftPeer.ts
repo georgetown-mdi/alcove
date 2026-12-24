@@ -1058,15 +1058,15 @@ async function defaultPeerConnection(
 }
 
 /**
- * Whether a peer connection whose channel has opened is still up. werift
- * reports a partner silent for a few seconds as `disconnected` and returns to
- * `connected` when it answers again; only `failed`, about thirty seconds into
- * the silence, or `closed` ends the connection (docs/spec/WEBRTC_STACK.md).
+ * Whether a peer connection whose channel has opened is still up. werift can
+ * open the channel while the state is still `connecting`, and reports a
+ * partner silent for a few seconds as `disconnected`; only `failed`, about
+ * thirty seconds into the silence, or `closed` ends the connection
+ * (docs/spec/WEBRTC_STACK.md).
  */
 function peerConnectionUp(peer: RTCPeerConnection): boolean {
   return (
-    peer.connectionState === "connected" ||
-    peer.connectionState === "disconnected"
+    peer.connectionState !== "failed" && peer.connectionState !== "closed"
   );
 }
 
@@ -1639,7 +1639,7 @@ async function openRendezvous(
       await logSelectedCandidatePair(peer, signal);
       // Take the state hook back off the negotiation, whose interest in it
       // ended when the channel opened.
-      // Leaving `connected` and `disconnected` is the partner lost: docs/spec/WEBRTC_TRANSPORT.md#the-clean-close.
+      // Reaching `failed` or `closed` is the partner lost: docs/spec/WEBRTC_TRANSPORT.md#the-clean-close.
       let onLost: (() => void) | undefined;
       peer.onconnectionstatechange = () => {
         log.debug("the peer connection is now", peer.connectionState);

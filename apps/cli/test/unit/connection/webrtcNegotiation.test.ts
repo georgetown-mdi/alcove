@@ -22,6 +22,7 @@ import {
 } from "../../../src/connection/webrtc/brokerClient";
 import { ICE_STATS_TIMEOUT_MS } from "../../../src/connection/webrtc/iceDiagnostics";
 import { providerTurnMintError } from "../../../src/connection/webrtc/providerTurn";
+import { webRtcMessageConnection } from "../../../src/connection/webrtc/webrtcMessageConnection";
 import { webRtcDialFrom } from "../../../src/run/prepare";
 import {
   exitCodeForError,
@@ -260,7 +261,11 @@ class ScriptedPeer {
 
   /** Report the state werift reports when no candidate pair ever worked. */
   failConnection(): void {
-    this.connectionState = "failed";
+    this.reportState("failed");
+  }
+
+  reportState(state: string): void {
+    this.connectionState = state;
     this.onconnectionstatechange?.();
   }
 }
@@ -275,6 +280,7 @@ class FakeChannel {
   onclose: (() => void) | undefined;
   onmessage: ((event: { data: unknown }) => void) | undefined;
   onerror: ((event: { error: unknown }) => void) | undefined;
+  readonly sent: Array<unknown> = [];
 
   constructor(readonly label: string) {}
 
@@ -283,7 +289,12 @@ class FakeChannel {
     this.onopen?.();
   }
 
-  send(): void {}
+  send(data: unknown): void {
+    this.sent.push(data);
+  }
+
+  addEventListener(): void {}
+  removeEventListener(): void {}
   close(): void {}
 }
 
@@ -3325,3 +3336,71 @@ test("a re-registration whose certificate does not verify is not a path failure"
   await expect(session).rejects.toBeInstanceOf(AuthenticationError);
   expect(failures).toEqual([]);
 });
+
+// --- the peer connection's state once the channel is open -------------------
+
+const PARTNER_LOST_MESSAGE = "the connection to the exchange partner was lost";
+const SEND_ON_LOST_MESSAGE = "closed before a message could be sent";
+
+/** A message connection whose channel opened while the state read `state`. */
+async function openedWhile(state: string): Promise<{
+  peer: ScriptedPeer;
+  channel: FakeChannel;
+  connection: ReturnType<typeof webRtcMessageConnection>;
+}> {
+  const { peer, session } = await startRendezvous({ role: "acceptor" });
+  peer.connectionState = state;
+  const [channel] = peer.channels;
+  channel.open();
+  return { peer, channel, connection: webRtcMessageConnection(await session) };
+}
+
+test("a channel that opens while the state is connecting sends its first message, and reaching connected is no loss", async () => {
+  const { peer, channel, connection } = await openedWhile("connecting");
+  await connection.send({ step: 1 });
+  expect(channel.sent).toHaveLength(1);
+  peer.reportState("connected");
+  await connection.send({ step: 2 });
+  expect(channel.sent).toHaveLength(2);
+});
+
+test.each([
+  ["connecting", "failed"],
+  ["connecting", "closed"],
+  ["connected", "failed"],
+  ["connected", "closed"],
+])(
+  "a peer connection going from %s to %s after the channel opened ends the connection",
+  async (from, to) => {
+    const { peer, channel, connection } = await openedWhile(from);
+    const received = connection.receive();
+    peer.reportState(to);
+    await expect(received).rejects.toThrow(PARTNER_LOST_MESSAGE);
+    await expect(connection.send({ step: 1 })).rejects.toThrow();
+    expect(channel.sent).toHaveLength(0);
+  },
+);
+
+test("a peer connection going to disconnected and back after the channel opened keeps the connection", async () => {
+  const { peer, channel, connection } = await openedWhile("connected");
+  peer.reportState("disconnected");
+  await connection.send({ step: 1 });
+  peer.reportState("connected");
+  await connection.send({ step: 2 });
+  expect(channel.sent).toHaveLength(2);
+});
+
+test.each(["failed", "closed"])(
+  "a peer connection %s between the channel opening and the session's state hook refuses the first send",
+  async (state) => {
+    const { peer, session } = await startRendezvous({ role: "acceptor" });
+    const [channel] = peer.channels;
+    channel.open();
+    peer.reportState(state);
+    const connection = webRtcMessageConnection(await session);
+    await expect(connection.send({ step: 1 })).rejects.toThrow(
+      SEND_ON_LOST_MESSAGE,
+    );
+    expect(channel.sent).toHaveLength(0);
+  },
+);

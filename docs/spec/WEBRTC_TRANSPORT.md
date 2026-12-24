@@ -879,8 +879,9 @@ gone before the close began. It is not the usual reading of a partner that
 vanishes: werift takes the connection to `failed` about thirty seconds after a
 peer disappears, so a partner lost during the teardown itself costs the whole
 ceiling. On the way werift reports `disconnected`, which the partner's packets
-arriving again undo; they do not undo `failed`. So the CLI treats `failed` and
-`closed` as the partner lost and `disconnected` as still up;
+arriving again undo; they do not undo `failed`. The channel can also open while
+werift still reports `connecting`. So once the channel is open the CLI treats
+`failed` and `closed` as the partner lost and every other state as still up;
 `apps/cli/test/unit/connection/webrtcPostOpenLoss.test.ts` drives the states on
 a loopback pair, and `apps/cli/test/integration/webrtc/pathSilence.test.ts` an
 exchange that continues across `disconnected`.

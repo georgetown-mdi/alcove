@@ -1,0 +1,10 @@
+# The CLI's data channel can open while werift still reports `connecting`, so
+# that state no longer counts as the partner lost.
+- The transport therefore counts the partner lost at `failed` or `closed`, and not at `disconnected`: a party holding its main thread for about 10 s, as the largest exchanges do (below), is silent to its partner for that long. -> Once the channel is open, the transport therefore counts the partner lost at `failed` or `closed`, and in no other state.
+- - -> `connecting` is not a loss, since a first message sent in that state would otherwise fail (`test/unit/connection/webrtcNegotiation.test.ts`).
+- - -> Nor is `disconnected`: a party holding its main thread for about 10 s, as the largest exchanges do (below), is silent to its partner for that long.
+- - -> The data channel can open on the answering peer while its `connectionState` still reads `connecting`.
+- - -> Measured on 2026-12-24 with werift 0.29.4 and the CLI's options over loopback, it did in 40 of 120 pairs, and `connected` followed within about 10 ms.
+- - -> A partner that went silent at that instant was still reported as `failed` about 30 s later, and so is one lost while the state is held at `connecting` (`test/unit/connection/webrtcPostOpenLoss.test.ts`).
+- - -> The channel can also open while werift still reports `connecting`.
+- So the CLI treats `failed` and `closed` as the partner lost and `disconnected` as still up; `apps/cli/test/unit/connection/webrtcPostOpenLoss.test.ts` drives the states on a loopback pair, and `apps/cli/test/integration/webrtc/pathSilence.test.ts` an exchange that continues across `disconnected`. -> So once the channel is open the CLI treats `failed` and `closed` as the partner lost and every other state as still up; `apps/cli/test/unit/connection/webrtcPostOpenLoss.test.ts` drives the states on a loopback pair, and `apps/cli/test/integration/webrtc/pathSilence.test.ts` an exchange that continues across `disconnected`.
