@@ -4,6 +4,7 @@ import path from "node:path";
 
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { Arguments } from "yargs";
+import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { encodeInvitation } from "@alcove/core/config/invitation";
 import { serializeKeyFile } from "@alcove/core/config/keyFile";
 import { generateSigningIdentity } from "@alcove/core/records/signingIdentity";
@@ -51,10 +52,7 @@ import { connectToBroker } from "../../../src/connection/webrtc/brokerClient";
 import { saveConfig } from "../../../src/config";
 import { openEventStream } from "../../../src/eventStream";
 import { reviewedInvitation } from "../../../src/invitationReview";
-import {
-  generateSharedSecret,
-  runOnlineBootstrap,
-} from "../../../src/onlineBootstrap";
+import { runOnlineBootstrap } from "../../../src/onlineBootstrap";
 import { saveSigningIdentity } from "../../../src/signingIdentityFile";
 import { promptConfirmOrClosed } from "../../../src/util/prompt";
 import { captureProcessExit, runToExit } from "../../exitCapture";

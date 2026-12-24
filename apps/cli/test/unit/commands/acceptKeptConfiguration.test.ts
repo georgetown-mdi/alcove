@@ -5,6 +5,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { Arguments } from "yargs";
 import YAML from "yaml";
+import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { encodeInvitation } from "@alcove/core/config/invitation";
 import { KeyFileSchema, serializeKeyFile } from "@alcove/core/config/keyFile";
 import {
@@ -100,10 +101,7 @@ import {
   platformAbsolutePath,
 } from "../../platformPaths";
 import { prepareForOnlineExchange } from "../../../src/dataSpec";
-import {
-  generateSharedSecret,
-  runOnlineBootstrap,
-} from "../../../src/onlineBootstrap";
+import { runOnlineBootstrap } from "../../../src/onlineBootstrap";
 import { wakeProvisionedServer } from "../../../src/serverProvision";
 import { startInProcessSftpServer } from "../../sftpServer/inProcessServer";
 import type { InProcessSftpServer } from "../../sftpServer/types";

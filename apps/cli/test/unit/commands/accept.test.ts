@@ -16,7 +16,10 @@ import {
 import type { Arguments } from "yargs";
 import logLibrary from "loglevel";
 import YAML from "yaml";
-import { UNALLOCATED_SERVER_HOST_MESSAGE } from "@alcove/connection-settings/connection";
+import {
+  UNALLOCATED_SERVER_HOST_MESSAGE,
+  generateSharedSecret,
+} from "@alcove/connection-settings/connection";
 import {
   CONNECTION_BLOCK_DOC_URL,
   CONNECTION_BLOCK_NOTICE,
@@ -104,10 +107,7 @@ import {
   displayInvitation,
   renderDialedBroker,
 } from "../../../src/invitationDisplay";
-import {
-  generateSharedSecret,
-  runOnlineBootstrap,
-} from "../../../src/onlineBootstrap";
+import { runOnlineBootstrap } from "../../../src/onlineBootstrap";
 import type { CommonBootstrapOptions } from "../../../src/optionDefinitions";
 import {
   ACCEPT_IDENTITY_QUESTION,

@@ -1,5 +1,6 @@
 import { vi } from "vitest";
 
+import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import {
   type ConnectionEndpoint,
   type InvitationToken,
@@ -10,7 +11,6 @@ import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerm
 import { getLogger } from "@alcove/untrusted-text/logger";
 
 import { displayInvitation } from "../src/invitationDisplay";
-import { generateSharedSecret } from "../src/onlineBootstrap";
 
 // The columns satisfying the sample invitation's linkage keys, none of which is
 // disclosed to the partner (inferMetadata gives a recognized linkage alias

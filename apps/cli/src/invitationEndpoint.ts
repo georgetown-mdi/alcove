@@ -135,8 +135,6 @@ export interface SeededConnection {
  * `path` form. Split mode requires retain mode, so {@link RETAIN_MODE_OPTIONS} is
  * seeded alongside the pair. The pair is always whole here: the endpoint schema
  * rejects a half pair, and this runs only on a decoded (validated) endpoint.
- *
- * @internal exported for testing
  */
 export function connectionFromEndpoint(
   endpoint: ConnectionEndpoint | undefined,
@@ -412,8 +410,6 @@ function urlAdoptsEndpointPair(
  * endpoint, or a single shared `path` rather than a split pair, and, marked
  * `endpointPairNotAdopted`, with a split pair the URL does not adopt or that
  * `keepUrlFolder` (`--keep-url-folder`) declines.
- *
- * @internal exported for testing
  */
 export function applyEndpointSplitDirectories(
   urlConnection: RunnableConnectionConfig,
@@ -489,8 +485,6 @@ export function applyEndpointSplitDirectories(
  * where both are sftp and name the same server: the relay reaches only the
  * server the inviter named, so a URL naming another server keeps none. The
  * CLI does not dial it; a browser importing the kept file pre-fills it.
- *
- * @internal exported for testing
  */
 export function withEndpointSftpRelay<T extends ConnectionConfig>(
   connection: T,
@@ -511,10 +505,7 @@ export function withEndpointSftpRelay<T extends ConnectionConfig>(
  * the URL, the folder it writes to as `--outbound-path`, and the retain mode a
  * split pair requires.
  */
-export function ownSplitFolderArguments(
-  readFrom: string,
-  writeTo: string,
-): string {
+function ownSplitFolderArguments(readFrom: string, writeTo: string): string {
   return `--outbound-path=${writeTo} --retain-files file://${readFrom}`;
 }
 

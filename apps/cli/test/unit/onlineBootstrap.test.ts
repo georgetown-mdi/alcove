@@ -7,11 +7,13 @@ import { pathToFileURL } from "node:url";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { Arguments } from "yargs";
 import YAML from "yaml";
+import { endpointFromConnection } from "@alcove/core/config/endpointProducer";
 import {
   LOW_POLLING_FREQUENCY_WARN_MS,
   MAX_RECONNECT_ATTEMPTS,
   safeParseConnectionConfig,
   SHARED_SECRET_REGEX,
+  generateSharedSecret,
 } from "@alcove/connection-settings/connection";
 import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import {
@@ -90,8 +92,6 @@ import {
   withInvitationRetainMode,
 } from "../../src/invitationEndpoint";
 import {
-  endpointFromConnection,
-  generateSharedSecret,
   logOnlineBootstrapOutcome,
   runOnlineBootstrap,
 } from "../../src/onlineBootstrap";

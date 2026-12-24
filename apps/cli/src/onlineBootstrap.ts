@@ -68,31 +68,6 @@ import {
  */
 export const DEFAULT_ACCEPT_TIMEOUT_SECONDS = 15 * 60;
 
-// --- connection -> endpoint (producer) --------------------------------------
-
-/**
- * The credential-free connection-endpoint producer lives in @alcove/core, next
- * to the endpoint schemas; re-exported here so the CLI's invitation call sites
- * keep importing it from this module. Its EndpointSourceConnectionConfig
- * parameter is structurally the CLI's ProtocolConnectionConfig less filedrop,
- * whose invitation names its folders (filedropInvitationEndpoint in
- * commands/invite.ts), so the invite-side callers pass an sftp or webrtc
- * connection unchanged.
- */
-export { endpointFromConnection } from "@alcove/core/config/endpointProducer";
-
-// --- shared secret --------------------------------------------------------------
-
-/**
- * Secret generation lives in @alcove/core (one definition shared with the web
- * inviter, per the CONTRIBUTING rule against re-implementing crypto helpers);
- * re-exported here so the CLI's invitation call sites keep importing it from this
- * module.
- */
-export { generateSharedSecret } from "@alcove/connection-settings/connection";
-
-// --- Online exchange ---------------------------------------------------------
-
 /** What {@link runOnlineBootstrap} resolves with. */
 export interface OnlineBootstrapResult {
   /** The run's outcome, as {@link RunProtocolResult.outcome} states it. */
@@ -125,7 +100,7 @@ function partnerEndedAfterConfigurationNote(params: {
   );
 }
 
-/** How the recovery notes name where the run saved its rotated key. */
+/** How a message names where the run saved its rotated key. */
 interface RotatedKeyWords {
   /** The store's location, rendered for display. */
   location: string;
@@ -197,10 +172,7 @@ interface OnlineBootstrapParams {
    * invite/accept paths, which never reach runProtocol.
    */
   eventStream?: boolean | EventStreamEmitter;
-  /**
-   * Keep a pre-existing, already-reconciled config: skip the config write, and
-   * refresh only the acceptance's machine-managed consent records in place.
-   */
+  /** Keep the config at `configPath`, which the caller has reconciled. */
   reuseExistingConfig?: boolean;
   /**
    * The online ACCEPTOR's terms-side commitment for THIS acceptance: the
@@ -209,9 +181,7 @@ interface OnlineBootstrapParams {
    * `expectedPartnerDeduplicate` so a later recurring `alcove exchange` refuses a
    * partner presenting any other value at the terms exchange
    * (assertPresentedDeduplicateMatchesInvitation) -- the online sibling of the
-   * offline-accept persistence. Known before the exchange, so it rides the
-   * acceptance hook's first write on a fresh config and a surgical in-place
-   * refresh of the kept config on the reuse path.
+   * offline-accept persistence.
    *
    * `undefined` is a caller with no declaration to bind -- the online INVITER,
    * which accepted nothing -- and persists no field, leaving whatever the config
@@ -275,22 +245,21 @@ interface OnlineBootstrapParams {
 
 /** What an online run has put on disk so far. */
 interface OnlineSetupState {
-  // Set inside the configuration step once saveConfig returns, so the catch
-  // below can tell a "config is on disk, retry without re-inviting" recovery
-  // from a run where the config write never succeeded (the step threw, or the
-  // run never reached it).
+  /** Set once {@link writeConfig} has written a fresh config. */
   configWritten: boolean;
-  // Set at the very top of the configuration step, before the reuse
-  // early-return. runProtocol invokes it only once this side's terms exchange
-  // has completed, which saves the rotated key, so reaching it is proof the
-  // key is on disk. The reuse branch keeps a pre-existing config and writes no
-  // fresh one (configWritten stays false), so without this flag the catch
-  // below could not tell a reuse run that reached the step (key saved) from
-  // one that ended earlier -- and would falsely promise `alcove exchange`
-  // recovery in the latter.
+  /**
+   * Set when {@link writeConfig} is reached, which `runProtocol` calls only
+   * after the terms exchange has saved the rotated key. A run keeping its
+   * config never sets `configWritten`, so this is what tells one that saved
+   * its key from one that ended earlier and cannot retry with it.
+   */
   keyPersisted: boolean;
 }
 
+/**
+ * Tell the operator how to go on from a run that stopped with both a config
+ * and the rotated key on disk; log nothing for any other run.
+ */
 function logRecoveryNoteIfOnDisk(
   params: OnlineBootstrapParams,
   keyStore: KeyStore,
@@ -319,30 +288,19 @@ function logRecoveryNoteIfOnDisk(
   );
 }
 
+/**
+ * The `onlineSetup.writeConfig` step `runProtocol` calls; what it writes and
+ * when is stated on {@link runOnlineBootstrap}.
+ */
 function writeConfig(
   params: OnlineBootstrapParams,
   eventStream: EventStreamEmitter | undefined,
   state: OnlineSetupState,
 ): void {
-  // Reaching this step means runProtocol already saved the rotated key
-  // (the terms exchange did so before this call). Record that before
-  // the reuse early-return so the recovery message below is gated on
-  // the key actually being on disk.
   state.keyPersisted = true;
   if (params.reuseExistingConfig) {
-    // The reconcile check already confirmed the pre-existing config
-    // agrees with the invitation and URL; its connection and linkage
-    // blocks are kept untouched. The rotated key is saved by
-    // runProtocol above; no fresh config is written here, so
-    // `configWritten` stays false.
-    //
-    // The machine-managed consent record is the exception, refreshed
-    // surgically in place: leaving a prior acceptance's value stale
-    // would false-abort the next recurring exchange against an honest
-    // partner. A lost write is not fatal -- the kept config retains
-    // its prior state. Its presence marks an acceptance, whose
-    // declaration the operator has just consented to; the inviter
-    // never reaches it.
+    // A prior acceptance's value left here would falsely abort the next
+    // recurring exchange.
     if (params.expectedPartnerDeduplicate !== undefined)
       writeAcceptanceRecordReportingLoss(
         params.configPath,
@@ -355,20 +313,11 @@ function writeConfig(
           eventStream,
         },
       );
-    // Unlike the offline path and the non-reuse branch below, there is
-    // no config re-gate here: runProtocol already rotated and saved the
-    // key before invoking this step, so a config deleted during the
-    // handshake window is unpreventable. That window is the documented
-    // immaterial single-user TOCTOU (see assertNoProvisionConflicts).
+    // The config is not checked again here: one deleted during the handshake
+    // cannot be prevented once the rotated key is saved. That window is
+    // immaterial with a single user on the machine.
     return;
   }
-  // Re-gate immediately before writing: a config that appeared
-  // between the pre-network conflict check and now must not be
-  // silently overwritten, consistent with the offline path's
-  // provisionConfigAndKey re-gate. The terms exchange has already
-  // completed and the rotated key is saved, so this throw becomes a
-  // non-fatal configWriteError (caught by runProtocol's step
-  // handling) rather than aborting the exchange.
   const configAppearedLate = (): UsageError => {
     const message = messageWithOperatorText`refusing to overwrite ${operatorSuppliedText(
       params.configPath,
@@ -384,11 +333,6 @@ function writeConfig(
   const firstConfig: ExchangeSpec = {
     connection: params.connection,
     ...params.dataSpec,
-    // The acceptance's terms-side commitment, known before the
-    // exchange: the invitation declared the inviter's cardinality side
-    // and the consent surface stated it, so a later recurring run
-    // refuses a partner presenting anything else. Absent for the
-    // inviter, which accepted no declaration.
     ...(params.expectedPartnerDeduplicate !== undefined
       ? {
           expectedPartnerDeduplicate: params.expectedPartnerDeduplicate,
@@ -404,10 +348,11 @@ function writeConfig(
       : {}),
   };
   try {
+    // Synchronous, so `configWritten` below is set only after the write.
     saveConfig(params.configPath, firstConfig, {
       exclusive: true,
       log: getLogger(params.loggerName),
-    });
+    }) satisfies void;
   } catch (err) {
     if (err instanceof FileExistsError) throw configAppearedLate();
     throw err;
@@ -425,57 +370,42 @@ function writeConfig(
 
 /**
  * Run the connect -> key exchange -> exchange path shared by online invite
- * and online accept, persisting the config once the terms exchange and the
- * checks after it have passed. `runProtocol` opens the connection, completes
- * the handshake with `sharedSecret`/`expires`, writes the rotated token, which
- * expires only under `tokenMaxAgeDays`, to `keyPath` inside the terms exchange,
- * then -- via the `onlineSetup.writeConfig` step passed below -- writes the
- * config, and finally runs the exchange.
+ * and online accept. `runProtocol` opens the connection, completes the
+ * handshake with `sharedSecret`/`expires`, saves the rotated token, which
+ * expires only under `tokenMaxAgeDays`, in the key store inside the terms
+ * exchange, then calls {@link writeConfig}, and finally runs the exchange.
  *
- * Persisting from that step (not after `runProtocol` returns) means a run whose
- * data exchange fails after it still leaves both the rotated key and the
- * config on disk, recoverable without re-inviting; a run that ends before it
- * -- a failed handshake, or terms either party refused at the terms exchange
- * or a check after it -- never reaches it, so it leaves no config.
- * A config-write failure is non-fatal -- the exchange still runs -- and is
- * returned as `configWriteError` rather than claiming the config was saved.
+ * What the run persists:
  *
- * Every persistence this path can lose without losing the exchange -- that
- * config write and the reuse path's consent-record refreshes -- reports through
- * {@link reportPersistenceLoss}: the human log states the cause, the
- * machine-interface stream sends a `warning`, and the process exits
- * `PERSISTENCE_LOSS_EXIT_CODE` rather than a clean 0 an unattended
- * supervisor would read as a fully provisioned setup.
+ * - The config is written once, after this side's terms exchange and the
+ *   checks after it have passed and before any linkage key or payload row
+ *   moves. A data exchange that fails later leaves both the rotated key and
+ *   the config, recoverable without re-inviting; a run that ends earlier -- a
+ *   failed handshake, or terms either party refused -- leaves no config.
+ * - It holds `connection` as given: an `@path` credential reference, never
+ *   the secret it names, and no `authentication`, which `saveConfig` strips
+ *   regardless.
+ * - A failed config write does not stop the exchange and is returned as
+ *   `configWriteError`. A file that appeared at `configPath` since the
+ *   command's own conflict check is such a failure, and is not overwritten.
+ * - With `reuseExistingConfig`, the config is kept as the accept path
+ *   reconciled it with the invitation and the URL. The one edit is in place:
+ *   the acceptance's record of the partner's declared deduplicate, whose lost
+ *   write also leaves the exchange running.
+ * - Each of those two losses reports through {@link reportPersistenceLoss}:
+ *   the human log states the cause, the machine-interface stream sends a
+ *   `warning`, and the process exits `PERSISTENCE_LOSS_EXIT_CODE` rather than
+ *   a clean 0 an unattended supervisor would take for a complete setup.
  *
- * When the exchange itself fails after the config was already written, this
- * function logs that the config and key are on disk -- so the user retries with
- * `alcove exchange` rather than re-inviting -- and then rejects with the
- * exchange error (the handler's error path reports the error itself). A run
- * the partner's abort ended gets a note naming both steps, starting over and
- * retrying, since the partner may hold no configuration. The note is logged
- * only when the config write actually succeeded, so a write failure followed
- * by an exchange failure never claims a config that is not there.
- * A run that saved the rotated key and stopped before the configuration step
- * gets the step for what it left from `runProtocol`, which takes this run's
- * configuration as `onlineSetup`. A run a signal cut short resolves with
- * `outcome: "interrupted"` after the same note, and the caller writes no
- * completion summary for it.
- *
- * The persisted config holds the plain `connection` (no `authentication`);
- * `saveConfig` strips any shared-secret material regardless. A budget that
- * bounds this run alone (`runOnlyPeerTimeoutSeconds`) is applied to the live
- * connection below and to nothing else, so it reaches neither write.
- *
- * With `reuseExistingConfig`, the config write is skipped: the accept path has
- * already reconciled a pre-existing config against the invitation and the URL,
- * so its connection, linkage, and operator content stand (the rotated key is
- * still saved by `runProtocol`). The acceptance's own machine-managed consent
- * record -- the partner's declared deduplicate -- is the exception, refreshed
- * surgically in place. Otherwise
- * the hook re-gates the config path immediately before writing, matching the
- * offline path's `provisionConfigAndKey` re-gate, and reports a conflict as a
- * non-fatal `configWriteError` rather than aborting the already-completed
- * exchange.
+ * A run that fails with both a config, written or kept, and the rotated key on
+ * disk logs how to go on: retry with `alcove exchange`, or, where the
+ * partner's abort ended it, retry or start over, since the partner may hold no
+ * configuration. It then rejects with the exchange error, which the handler
+ * reports. A run a signal cut short logs the same note and resolves with
+ * `outcome: "interrupted"`; the caller writes no completion summary for it. A
+ * run that stopped between saving the key and the config step gets its next
+ * step from `runProtocol`, which takes this run's configuration as
+ * `onlineSetup`.
  */
 export async function runOnlineBootstrap(
   params: OnlineBootstrapParams,
@@ -495,32 +425,25 @@ export async function runOnlineBootstrap(
     invitationVerifier: await deriveHistoryVerifier(params.sharedSecret),
   };
 
-  // Read the files any `@path` credential ref names, holding the values aside
-  // rather than applying them: params.connection must keep the reference so the
-  // saveConfig in the hook below persists it and not the secret. A missing,
-  // unreadable, or empty referenced file is a UsageError (exit 64) decided from
-  // this party's own filesystem, so it is checked here rather than after the
-  // host-key step below, whose first-use probe opens a real transport to the
-  // server.
+  // Read ahead of the host-key step, whose first-use probe opens a real
+  // transport: a missing, unreadable, or empty `@path` file is a UsageError
+  // (exit 64) decided from this party's own filesystem. The values are held
+  // aside, not applied to params.connection, which is what is persisted.
   const credentials =
     params.credentials ?? readConnectionCredentials(params.connection);
   const provision = startModeProvisionAsRead(
     params.connection,
     params.provision,
   );
-  // Hold the machine-interface stream here rather than leaving it to
-  // runProtocol: this bootstrap's own persistence losses (both hooks below)
-  // must ride the same fd-3 channel as the run's terminal result event, and
-  // runProtocol drives the emitter but does not hand it to a hook. preflightRun
-  // opens it where the command has not, and makes runProtocol's own local
-  // checks -- the shared secret and its key-file path, the memory the round
-  // needs, the first round's size, and the webrtc rendezvous -- so each, like
-  // the non-interactive host-key refusal after it, comes before the wake call
-  // and the host-key probe, as in `alcove exchange`.
   const hostKeyPersistence: HostKeyPersistence = params.reuseExistingConfig
     ? { mode: "write-now", configPath: params.configPath }
     : { mode: "save-with-config", configPath: params.configPath };
   const signing = params.acceptorSigning?.persist ?? null;
+  // preflightRun opens the event stream where the command has not, so this
+  // bootstrap's own persistence losses go out on the stream that takes the
+  // run's terminal event. It also makes runProtocol's own local checks, so
+  // each, like the non-interactive host-key refusal after it, comes before the
+  // wake call and the host-key probe, as in `alcove exchange`.
   const {
     eventStream,
     signingWithoutRecordWarned,
@@ -542,32 +465,22 @@ export async function runOnlineBootstrap(
 
   await wakeServerThrough(provision, getLogger(params.loggerName));
 
-  // Establish first-use SSH host-key trust before connecting, on the ORIGINAL
-  // params.connection so the pin reaches both the live connect (via the clone
-  // below) and the persisted config. A pinned connection is a no-op; an unpinned
-  // one prompts on a TTY (online invite/accept are interactive) and fails closed
-  // otherwise. When reusing a pre-existing config the configuration step does
-  // not re-write it, so the pin is written in place now (write-now); a fresh
-  // config instead defers the mutation to its saveConfig (save-with-config), so a
-  // failure before that step runs leaves the pin unwritten and the next attempt
-  // re-prompts (still failing closed, never silently downgraded).
+  // On the original params.connection, before the clone below, so the pin
+  // reaches both the live connect and the persisted config. A kept config is
+  // not rewritten, so its pin is written now; a fresh one takes it from
+  // writeConfig, so a failure before that leaves no pin and the next attempt
+  // asks again (still failing closed, never silently downgraded).
   await establishHostKeyTrust(params.connection, {
     verbosity: params.verbosity,
     loggerName: params.loggerName,
     persistence: hostKeyPersistence,
   });
 
-  // The connection this run dials: params.connection with the credential values
-  // read above applied and this run's own peer budget on top; params.connection
-  // itself keeps neither, so the saveConfig in the step below persists the
-  // `@path` reference (not the secret) and no run-only wait. Cloned HERE rather
-  // than at the read, so the host-key step's just-written pin rides into the
-  // live connect. The budget goes through applyConnectionOverrides for its
-  // cloning: required because the credential application returns a non-sftp
-  // connection as-is, and mutating that would put the run-only budget straight
-  // into what is persisted. The cast is safe: it only restores the
-  // ProtocolConnectionConfig narrowing that both widen to ConnectionConfig, and
-  // neither changes the channel.
+  // Cloned after the host-key step, so the live connect has its pin.
+  // applyConnectionOverrides does the cloning: the credential application
+  // returns a non-sftp connection as-is, and mutating that would persist this
+  // run's own peer budget. The cast restores the ProtocolConnectionConfig
+  // narrowing that both widen; neither changes the channel.
   const liveConnection = applyConnectionOverrides(
     applyConnectionCredentials(params.connection, credentials),
     { options: { peerTimeout: params.runOnlyPeerTimeoutSeconds } },
@@ -601,20 +514,6 @@ export async function runOnlineBootstrap(
       onlineSetup: {
         configPath: params.configPath,
         kept: params.reuseExistingConfig === true,
-        // Persist the configuration once the terms are agreed on: runProtocol
-        // invokes this once, after this side's terms exchange and the checks
-        // after it have passed, and before any linkage key or payload row
-        // moves. Writing here (rather than after runProtocol returns) means a
-        // data-exchange failure after that leaves both the rotated key and the
-        // config on disk -- no re-invite needed to recover.
-        //
-        // saveConfig is synchronous, so `configWritten` is set only after the
-        // write has completed, and a failed write throws before it -- what
-        // runProtocol's configWriteError and the catch below depend on. If
-        // saveConfig is ever made async, this step must become `async` and
-        // `await` the call: an unawaited async saveConfig would set
-        // `configWritten` before the write settles, so a rejected write would
-        // resolve cleanly and masquerade as a success.
         writeConfig: () => writeConfig(params, eventStream, state),
       },
       // The machine stream opened above is undefined when the flag is off,
@@ -667,11 +566,7 @@ export async function runOnlineBootstrap(
       configWriteError: runResult.configWriteError,
     };
   } catch (err) {
-    // When the configuration step ran and BOTH the config and the rotated key
-    // are on disk, tell the user to retry with `alcove exchange` rather than
-    // re-invite, at error level beside the error the handler reports. A run
-    // that ended before that step gets its next step from runProtocol. A
-    // rotated secret one side could not save leaves the two on different
+    // A rotated secret one side could not save leaves the two on different
     // secrets, and the error states the new invitation instead.
     if (!isNoHealSaveFailure(err))
       logRecoveryNoteIfOnDisk(params, keyStore, state, err);
@@ -680,23 +575,17 @@ export async function runOnlineBootstrap(
 }
 
 /**
- * Log the post-exchange outcome of an online invite/accept run. On a clean run
- * both files were written. When a pre-existing config was reused
- * (`reuseExistingConfig`), the message reflects that: the rotated key was saved
- * and the config was kept, refreshed only in its machine-managed consent
- * records. When the config write failed at acceptance (`configWriteError` set),
- * the rotated key was still saved but the config was not; the underlying error
- * was already logged at error level by `runProtocol`, so this only corrects the
- * summary and points back to it. The failure summary is logged at `error`, not
- * `warn`, so it stays visible alongside the error it references.
+ * Log the post-exchange outcome of an online invite/accept run: what was
+ * saved, and whether the config was kept or could not be written. A failed
+ * config write is summarized at `error`, not `warn`, so it stays visible
+ * alongside the cause `runProtocol` already logged, which it points back to.
  *
  * An interrupted run gets no summary: the signal handler reports it, and
  * nothing here may say a file was saved that the run did not write.
  *
  * This is the human summary only: it moves no process state. The exit code a
- * wrapper gates on to catch a half-provisioned setup (a rotated key with no
- * configuration) is `PERSISTENCE_LOSS_EXIT_CODE`, set by `runProtocol` at the
- * failure itself, not by this function.
+ * wrapper gates on is set by `runProtocol` at the failure itself, not by this
+ * function.
  */
 export function logOnlineBootstrapOutcome(
   log: ReturnType<typeof getLogger>,
@@ -711,16 +600,10 @@ export function logOnlineBootstrapOutcome(
   },
 ): void {
   if (params.outcome === "interrupted") return;
-  const inStore =
-    params.keyStore !== undefined && params.keyStore.kind !== "file";
+  const keyStore = params.keyStore ?? fileKeyStore(params.keyFile);
+  const inStore = keyStore.kind !== "file";
   // " to PATH" or " in LOCATION", after "saved".
-  const keyPlace = `${inStore ? " in" : " to"} ${redactAndRenderOperatorSuppliedText(
-    operatorSuppliedText(
-      inStore && params.keyStore !== undefined
-        ? params.keyStore.location
-        : params.keyFile,
-    ),
-  )}`;
+  const keyPlace = `${inStore ? " in" : " to"} ${rotatedKeyWords(keyStore).location}`;
   const keepPrivate = inStore ? "" : " Keep the key file private.";
   if (params.reuseExistingConfig && params.configWriteError === undefined) {
     // Reuse skips the config write, so there is normally no configWriteError; the

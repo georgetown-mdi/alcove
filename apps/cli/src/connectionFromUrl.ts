@@ -105,8 +105,6 @@ export function channelForScheme(
  * positional is an input file or invitation string). Restricting to the known
  * schemes means a Windows path (`C:\data.csv`), an `@path` reference, a
  * base64url invitation, or a bare filename is never mistaken for a URL.
- *
- * @internal exported for testing
  */
 export function looksLikeUrl(value: string): boolean {
   let url: URL;

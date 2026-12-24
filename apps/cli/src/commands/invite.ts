@@ -1,5 +1,6 @@
 import type { Argv, Arguments } from "yargs";
 
+import { endpointFromConnection } from "@alcove/core/config/endpointProducer";
 import {
   MAX_RELAY_LOCATOR_URL_LENGTH,
   safeParseConnectionConfig,
@@ -7,6 +8,7 @@ import {
   MAX_RELAY_LOCATOR_URLS,
   readRelayUrlValue,
   safeParseConnectionConfigAwaitingAddress,
+  generateSharedSecret,
 } from "@alcove/connection-settings/connection";
 import { CONNECTION_BLOCK_NOTICE } from "@alcove/core/config/connectionGuidance";
 import {
@@ -178,9 +180,7 @@ import {
   OWN_SPLIT_FOLDER_ARGUMENTS_TEMPLATE,
 } from "../invitationEndpoint";
 import {
-  endpointFromConnection,
   DEFAULT_ACCEPT_TIMEOUT_SECONDS,
-  generateSharedSecret,
   logOnlineBootstrapOutcome,
   runOnlineBootstrap,
 } from "../onlineBootstrap";

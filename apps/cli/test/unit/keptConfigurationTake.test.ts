@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { UsageError } from "@alcove/errors/errors";
 import { deriveHistoryVerifier } from "@alcove/core/rotationHistory";
 import type { ConnectionConfig } from "@alcove/connection-settings/connection";
@@ -18,7 +19,6 @@ import {
   writeKeptConfigurationTake,
   type KeptConfigurationTake,
 } from "../../src/keptConfigurationTake";
-import { generateSharedSecret } from "../../src/onlineBootstrap";
 
 const DAY = 86_400_000;
 const NOW = Date.parse("2027-01-01T00:00:00.000Z");
