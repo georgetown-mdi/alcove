@@ -4,6 +4,7 @@ import {
   TERMS_FIELDS_PARTNER_DOES_NOT_BIND,
   changedPartnerBoundTerms,
   compareTerms,
+  everyRunRefusals,
   partnerBoundTerms,
   termsDeltaIsEmpty,
   validateCompatibility,
@@ -1637,3 +1638,63 @@ function thrownFrom(run: () => unknown): Error {
   }
   throw new Error("expected a refusal, but the call returned");
 }
+
+// --- everyRunRefusals --------------------------------------------------------
+
+const EXPIRED_AGREEMENT = { reference: "DSA-1", expirationDate: "2000-01-01" };
+
+test.each([
+  { form: "both parties receive the result", change: {} },
+  {
+    form: "one party receives the result",
+    change: { output: { expectsOutput: true, shareWithPartner: false } },
+  },
+  {
+    form: "the agreement has not expired",
+    change: {
+      legalAgreement: { reference: "DSA-1", expirationDate: "2999-01-01" },
+    },
+  },
+  { form: "own duplicates are matched", change: { deduplicate: true } },
+])("terms a partner's can mirror are not refused: $form", ({ change }) => {
+  expect(everyRunRefusals({ ...termsA, ...change })).toEqual([]);
+});
+
+test.each([
+  {
+    form: "an expired agreement",
+    change: { legalAgreement: EXPIRED_AGREEMENT },
+    refusals: [
+      {
+        kind: "legal-agreement",
+        message: "legal agreement expired on 2000-01-01",
+      },
+    ],
+  },
+  {
+    form: "an expired agreement where only this party receives and matches its duplicates",
+    change: {
+      legalAgreement: EXPIRED_AGREEMENT,
+      output: { expectsOutput: true, shareWithPartner: false },
+      deduplicate: true,
+    },
+    refusals: [
+      {
+        kind: "legal-agreement",
+        message: "legal agreement expired on 2000-01-01",
+      },
+    ],
+  },
+  {
+    form: "no result for either party",
+    change: { output: { expectsOutput: false, shareWithPartner: false } },
+    refusals: [
+      {
+        kind: "output",
+        message: "neither you nor your partner expects output",
+      },
+    ],
+  },
+])("terms every run refuses state why: $form", ({ change, refusals }) => {
+  expect(everyRunRefusals({ ...termsA, ...change })).toEqual(refusals);
+});

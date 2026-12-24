@@ -19,10 +19,7 @@ import { isDeepStrictEqual } from "node:util";
 import { rotatedKeyExpires } from "@alcove/core/config/keyFile";
 import { UsageError } from "@alcove/errors/errors";
 import { classifyFailure } from "@alcove/core/failureClass";
-import {
-  adoptedTermsRefusals,
-  compareTerms,
-} from "@alcove/core/linkageTermsNegotiation";
+import { compareTerms } from "@alcove/core/linkageTermsNegotiation";
 import {
   deriveHistoryVerifier,
   pruneRotationHistory,
@@ -157,9 +154,9 @@ export function refuseInvitationNotTakenInPlace(
  * Each difference a run under `ownTerms` refuses at the terms exchange with a
  * partner stating `partnerTerms`: core's comparison of the two, the partner's
  * `deduplicate` held to `partnerDeduplicate` where one is given. Empty where
- * the run would take them. Shared by {@link refuseTermsTheRunWouldNotTake} and
- * the check `exchange --invitation` makes before it writes a key, so the two
- * refuse the same terms.
+ * the run would take them. Shared by `alcove accept`'s take and the check
+ * `exchange --invitation` makes before it writes a key, so the two refuse the
+ * same terms.
  */
 export function termsDifferencesTheRunRefuses(
   ownTerms: LinkageTerms,
@@ -249,54 +246,18 @@ export function partnerDeduplicateDifferenceTheRunRefuses(
 }
 
 /**
- * Refuse an invitation every run under its terms refuses: core's comparison
- * refuses it even against `requiredTerms`, this party's terms derived from the
- * partner's. `configPath` is the kept configuration, which no edit makes
- * runnable, where there is one.
- *
- * @throws {UsageError} with core's reasons.
+ * The refusal of an invitation whose terms the kept configuration's runs would
+ * meet as a terms change, over `differences`, those
+ * {@link termsDifferencesTheRunRefuses} finds.
  */
-export function refuseTermsNoEditFixes(
-  requiredTerms: LinkageTerms,
-  partnerTerms: LinkageTerms,
-  configPath: string | undefined,
-): void {
-  const reasons = adoptedTermsRefusals(requiredTerms, partnerTerms);
-  if (reasons.length === 0) return;
-  const refused = messageWithOperatorText`every exchange under this invitation would be refused: ${reasons.join("; ")}.`;
-  const unchanged =
-    configPath === undefined
-      ? messageWithOperatorText`Nothing was written.`
-      : messageWithOperatorText`No edit to the configuration at ${operatorSuppliedText(
-          configPath,
-        )} changes that, so nothing was changed.`;
-  const message = messageWithOperatorText`${refused} ${unchanged} Ask your partner to correct this and send a new invitation.`;
-  throw keepOperatorSuppliedText(new UsageError(message.text), message);
-}
-
-/**
- * Refuse an invitation whose terms the kept configuration's runs would meet
- * as a terms change: {@link termsDifferencesTheRunRefuses} of the
- * configuration's own terms against the inviter's, the partner's
- * `deduplicate` held to the one the configuration records.
- *
- * @throws {UsageError} naming each difference.
- */
-export function refuseTermsTheRunWouldNotTake(
-  token: InvitationToken,
-  kept: ExchangeSpec,
+export function termsTheRunWouldNotTakeError(
+  differences: ReadonlyArray<string>,
   configPath: string,
-): void {
-  const differences = termsDifferencesTheRunRefuses(
-    kept.linkageTerms,
-    token.linkageTerms,
-    kept.expectedPartnerDeduplicate,
-  );
-  if (differences.length === 0) return;
+): UsageError {
   const message = messageWithOperatorText`this invitation's terms differ from the configuration at ${operatorSuppliedText(
     configPath,
   )}, so it is not taken into that configuration: ${differences.join("; ")}. ${NEW_EXCHANGE_STEPS}`;
-  throw keepOperatorSuppliedText(new UsageError(message.text), message);
+  return keepOperatorSuppliedText(new UsageError(message.text), message);
 }
 
 /** A connection setting the invitation names differently from the kept

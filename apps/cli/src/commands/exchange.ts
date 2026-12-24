@@ -30,7 +30,11 @@ import {
   refuseInvitationTermsMismatch,
 } from "../invitationProvisioning";
 import type { OfflineProvisioningCommand } from "./provision";
-import { loadConfig, openExchangeKeyStore } from "../config/exchangeConfig";
+import {
+  loadConfig,
+  openExchangeKeyStore,
+  readConfigAsWritten,
+} from "../config/exchangeConfig";
 import { outcomeLineWriter } from "../exchangeOutcome";
 import {
   assertHostKeyTrustCanBeEstablished,
@@ -82,6 +86,7 @@ import { csvDelimiterFlag, parseOrExit, singleValue } from "../util/flags";
 import { configureLogging } from "../util/logging";
 import { stdinAnswersPrompts } from "../util/prompt";
 import { loadInputRows } from "../inputRows";
+import { refuseOwnTermsEveryRunRefuses } from "../refusedRuns";
 import {
   BOOTSTRAP_CREDENTIAL_FLAGS,
   commandLineLiteralCredentials,
@@ -708,6 +713,12 @@ export async function runExchangeFromConfiguration(
   } = args;
   const { log, writePlainLine, eventStream: openedEventStream } = context;
   const loggerName = context.loggerName ?? "exchange";
+  // Ahead of the key store: opening a Vault store is the run's first contact.
+  refuseOwnTermsEveryRunRefuses(
+    readConfigAsWritten(options.configFile).spec.linkageTerms,
+    options.configFile,
+    invitation !== undefined,
+  );
   // The party that composed the exchange in the web app has a config with
   // no secret, so --invitation supplies it: the code is decoded here and the
   // run uses the decoded key from memory, written only once every local

@@ -29,6 +29,7 @@ import type {
   InvitationRefusalReason,
   ReviewedInvitation,
   ReviewedKeptConfiguration,
+  ReviewedRefusedRuns,
 } from "@alcove/cli-contract";
 import type {
   InvitationTextStatus,
@@ -66,6 +67,7 @@ export type InvitationReviewChildResult =
       invitation: ReviewedInvitation;
       demoSiteLink: boolean;
       keptConfiguration?: ReviewedKeptConfiguration;
+      refusedRuns?: ReviewedRefusedRuns;
     }
   | {
       kind: "refused";
@@ -120,9 +122,9 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
  * The status, and the reviewed invitation or the refusal reason, of the line
  * a review child printed, or undefined unless stdout is one line holding an
  * invitation review line of the version this reader takes. The reviewed
- * invitation, and what accepting would write into kept files, are each
- * checked to be an object and passed on as the CLI printed them; the accept
- * page reads their members.
+ * invitation, what accepting would write into kept files, and why every
+ * exchange would then be refused, are each checked to be an object and passed
+ * on as the CLI printed them; the accept page reads their members.
  */
 function reviewLineOf(stdout: string):
   | {
@@ -130,6 +132,7 @@ function reviewLineOf(stdout: string):
       invitation: ReviewedInvitation;
       demoSiteLink: boolean;
       keptConfiguration?: ReviewedKeptConfiguration;
+      refusedRuns?: ReviewedRefusedRuns;
     }
   | { status: "refused"; reason: InvitationRefusalReason }
   | undefined {
@@ -149,12 +152,14 @@ function reviewLineOf(stdout: string):
     invitation,
     demoSiteLink,
     keptConfiguration,
+    refusedRuns,
   } = parsed;
   if (version !== INVITATION_REVIEW_OUTPUT_VERSION) return undefined;
   if (status === "review")
     return isObject(invitation) &&
       typeof demoSiteLink === "boolean" &&
-      (keptConfiguration === undefined || isObject(keptConfiguration))
+      (keptConfiguration === undefined || isObject(keptConfiguration)) &&
+      (refusedRuns === undefined || isObject(refusedRuns))
       ? {
           status,
           invitation: invitation as unknown as ReviewedInvitation,
@@ -164,6 +169,9 @@ function reviewLineOf(stdout: string):
                 keptConfiguration:
                   keptConfiguration as unknown as ReviewedKeptConfiguration,
               }
+            : {}),
+          ...(refusedRuns !== undefined
+            ? { refusedRuns: refusedRuns as unknown as ReviewedRefusedRuns }
             : {}),
         }
       : undefined;
@@ -231,6 +239,9 @@ export async function runInvitationReview(args: {
         ...(line.keptConfiguration !== undefined
           ? { keptConfiguration: line.keptConfiguration }
           : {}),
+        ...(line.refusedRuns !== undefined
+          ? { refusedRuns: line.refusedRuns }
+          : {}),
       };
     if (line?.status === "refused" && outcome.code !== 0)
       return {
@@ -287,14 +298,19 @@ export function invitationReviewAnswer(
     review: ReviewedInvitation;
     demoSiteLink: boolean;
     keptConfiguration?: ReviewedKeptConfiguration;
+    refusedRuns?: ReviewedRefusedRuns;
   }) => string,
 ): InvitationReviewAnswer {
   switch (result.kind) {
     case "review": {
-      const kept =
-        result.keptConfiguration !== undefined
+      const overFolder = {
+        ...(result.keptConfiguration !== undefined
           ? { keptConfiguration: result.keptConfiguration }
-          : {};
+          : {}),
+        ...(result.refusedRuns !== undefined
+          ? { refusedRuns: result.refusedRuns }
+          : {}),
+      };
       return {
         kind: "answer",
         answer: {
@@ -302,11 +318,11 @@ export function invitationReviewAnswer(
           invitationReference: hold({
             review: result.invitation,
             demoSiteLink: result.demoSiteLink,
-            ...kept,
+            ...overFolder,
           }),
           demoSiteLink: result.demoSiteLink,
           review: result.invitation,
-          ...kept,
+          ...overFolder,
         },
       };
     }

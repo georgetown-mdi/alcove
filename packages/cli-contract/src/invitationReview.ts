@@ -232,14 +232,40 @@ export interface ReviewedKeptConfiguration {
   setsCertificateSigning?: { identityFile: string };
 }
 
+/** A setting of the kept configuration to change before a run from it can
+ * take the invitation. */
+export interface ReviewedSettingToChange {
+  /** The setting's own name in the file, such as
+   * `linkage_terms.output.expects_output`. */
+  setting: string;
+  /** The value the configuration holds. */
+  kept: string;
+  /** The value the invitation requires. */
+  required: string;
+}
+
+/**
+ * Why every exchange would be refused once the invitation is accepted, which
+ * an accept that only writes files warns of and one that runs the exchange
+ * refuses. At least one of the two is not empty.
+ */
+export interface ReviewedRefusedRuns {
+  /** Why every exchange under the invitation's own terms is refused, for the
+   * inviting party to correct. */
+  reasons: string[];
+  /** The `linkage_terms.output` settings of the kept configuration that
+   * disagree with the invitation on who gets the result. */
+  settings: ReviewedSettingToChange[];
+}
+
 /**
  * The object `alcove accept --review-only` prints as one JSON line: the
  * reviewed invitation, and whether it was read from a link made on the demo
  * site, where the checks accept it, or the reason they refused it; over a
  * configuration kept at `--config-file`, also what accepting would write into
- * it. Each string is the invitation's own text, or the configuration's; the
- * line is printable ASCII, every other character written as its JSON `\u`
- * escape.
+ * it; and, where every exchange would be refused after accepting, why. Each
+ * string is the invitation's own text, or the configuration's; the line is
+ * printable ASCII, every other character written as its JSON `\u` escape.
  */
 export type InvitationReviewOutput =
   | {
@@ -248,6 +274,7 @@ export type InvitationReviewOutput =
       invitation: ReviewedInvitation;
       demoSiteLink: boolean;
       keptConfiguration?: ReviewedKeptConfiguration;
+      refusedRuns?: ReviewedRefusedRuns;
     }
   | {
       version: typeof INVITATION_REVIEW_OUTPUT_VERSION;

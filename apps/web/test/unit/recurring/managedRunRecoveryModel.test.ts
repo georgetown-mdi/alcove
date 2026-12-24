@@ -365,6 +365,24 @@ describe("the re-invite mint", () => {
     });
   });
 
+  test("a mint refused over the saved terms gives the reason and what to do", () => {
+    const failed = fold([
+      { type: "reinvite-started", site: "recovery" },
+      {
+        type: "reinvite-failed",
+        cause: "terms-refused",
+        reasons: ["legal agreement expired on 2000-01-01"],
+      },
+    ]);
+    expect(managedReinviteFailureAt(failed, "recovery")).toEqual({
+      title: "Could not create a fresh invitation",
+      message:
+        "Every exchange under these terms would be refused: legal agreement " +
+        "expired on 2000-01-01. Apply a terms update from your partner that " +
+        "corrects this, or set up a new exchange.",
+    });
+  });
+
   test("a mint a run held goes back to idle with no failure", () => {
     const held = fold([
       { type: "reinvite-started", site: "recovery" },

@@ -834,10 +834,22 @@ export function compareTerms(
 export function adoptedTermsRefusals(
   adoptedTerms: LinkageTerms,
   partnerTerms: LinkageTerms,
-): string[] {
-  return compareTerms(adoptedTerms, partnerTerms).otherTermDifferences.map(
-    ({ message }) => message,
+): TermsDifference[] {
+  return compareTerms(adoptedTerms, partnerTerms).otherTermDifferences;
+}
+
+/**
+ * Why every run under `terms`, either party's own, is refused: {@link
+ * adoptedTermsRefusals} of a partner whose terms mirror them. Empty where a run
+ * could take them, and where no document mirrors them.
+ */
+export function everyRunRefusals(terms: LinkageTerms): TermsDifference[] {
+  // deduplicate is each party's own, and the mirrored output may not admit it.
+  const mirrored = termsAdoptingPartnerTerms(
+    { ...terms, deduplicate: false },
+    terms,
   );
+  return mirrored === undefined ? [] : adoptedTermsRefusals(terms, mirrored);
 }
 
 /**

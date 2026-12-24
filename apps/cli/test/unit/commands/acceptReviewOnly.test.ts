@@ -229,6 +229,36 @@ describe("accept --review-only: a valid invitation", () => {
     expectNothingWrittenOrDialed(run);
   });
 
+  test.each([
+    {
+      reason: "legal agreement expired on 2000-01-01",
+      terms: {
+        legalAgreement: { reference: "DSA-1", expirationDate: "2000-01-01" },
+      },
+    },
+    {
+      reason: "neither you nor your partner expects output",
+      terms: { output: { expectsOutput: false, shareWithPartner: false } },
+    },
+  ])("states why every run would be refused: $reason", async (refused) => {
+    const base = sampleToken(FUTURE());
+    const token: InvitationToken = {
+      ...base,
+      linkageTerms: { ...base.linkageTerms, ...refused.terms },
+    };
+    const run = await review(await encodeInvitation(token));
+
+    expect(run.exitCodes).toEqual([]);
+    expect(outputOf(run)).toEqual({
+      version: INVITATION_REVIEW_OUTPUT_VERSION,
+      status: "review",
+      invitation: reviewedInvitation(token),
+      demoSiteLink: false,
+      refusedRuns: { reasons: [refused.reason], settings: [] },
+    });
+    expectNothingWrittenOrDialed(run);
+  });
+
   test("states whether the invitation was read from a demo-site link", async () => {
     const encoded = await encodeInvitation(sampleToken(FUTURE()));
     const demo = outputOf(

@@ -8,6 +8,7 @@ import {
 import {
   reviewedInvitationTerms,
   reviewedKeptConfiguration,
+  reviewedRefusedRuns,
 } from "../reviewedInvitation";
 
 import { isRecord, readJsonOrNull } from "./jobApiBody";
@@ -21,6 +22,7 @@ import type {
 import type {
   InvitationRefusalReason,
   ReviewedKeptConfiguration,
+  ReviewedRefusedRuns,
 } from "@alcove/cli-contract";
 
 import type { AcceptedInvitationTerms } from "../acceptInvitation";
@@ -29,13 +31,14 @@ import type { AcceptedInvitationTerms } from "../acceptInvitation";
  * `invitationReference` it is held under, whether the CLI read it from a
  * demo-site invitation link, the terms the CLI's `review` states, and, over
  * an `alcove.yaml` kept in the working folder, what the CLI states accepting
- * would change in it. */
+ * would change in it, and why every exchange would then be refused, if so. */
 export interface HeldInvitationRead {
   kind: "held";
   invitationReference: string;
   demoSiteLink: boolean;
   review: AcceptedInvitationTerms;
   keptConfiguration?: ReviewedKeptConfiguration;
+  refusedRuns?: ReviewedRefusedRuns;
 }
 
 /**
@@ -133,12 +136,19 @@ function heldInvitationOf(
       : reviewedKeptConfiguration(answer.keptConfiguration);
   if (answer.keptConfiguration !== undefined && keptConfiguration === undefined)
     return undefined;
+  const refusedRuns =
+    answer.refusedRuns === undefined
+      ? undefined
+      : reviewedRefusedRuns(answer.refusedRuns);
+  if (answer.refusedRuns !== undefined && refusedRuns === undefined)
+    return undefined;
   return {
     kind: "held",
     invitationReference: answer.invitationReference,
     demoSiteLink: answer.demoSiteLink,
     review,
     ...(keptConfiguration !== undefined ? { keptConfiguration } : {}),
+    ...(refusedRuns !== undefined ? { refusedRuns } : {}),
   };
 }
 

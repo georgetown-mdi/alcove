@@ -9,13 +9,14 @@ import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTe
 import { inferMetadata } from "@alcove/linkage-terms/metadata";
 
 import {
-  ManagedSignalingEndpointRefusedError,
-  beginManagedRendezvous,
-} from "@psi/managed/managedRendezvous";
-import {
+  ManagedReinviteTermsRefusedError,
   canReinviteFromRecord,
   composeManagedReinvite,
 } from "@psi/managed/managedReinvite";
+import {
+  ManagedSignalingEndpointRefusedError,
+  beginManagedRendezvous,
+} from "@psi/managed/managedRendezvous";
 import {
   managedReinviteDefaultRelay,
   managedReinviteOwnRelay,
@@ -146,6 +147,42 @@ describe("composeManagedReinvite", () => {
     // The document's terms ride verbatim: the partner adopts the same set.
     expect(token.linkageTerms).toEqual(record.exchangeFile.linkageTerms);
   });
+
+  test.each([
+    {
+      reason: "legal agreement expired on 2000-01-01",
+      change: {
+        legalAgreement: { reference: "DSA-1", expirationDate: "2000-01-01" },
+      },
+    },
+    {
+      reason: "neither you nor your partner expects output",
+      change: { output: { expectsOutput: false, shareWithPartner: false } },
+    },
+  ])(
+    "mints nothing where every exchange would be refused: $reason",
+    async ({ reason, change }) => {
+      const generateSecret = vi.fn(() => FRESH_SECRET);
+      const refusal = await composeManagedReinvite(
+        inviterRecord({
+          exchangeFile: composeManagedExchangeFile({
+            connection: { channel: "webrtc", ...SAVED_SERVER },
+            linkageTerms: {
+              ...getDefaultLinkageTerms("County Health Dept"),
+              ...change,
+            },
+          }),
+        }),
+        location,
+        { ...seams, generateSecret },
+      ).catch((error: unknown) => error);
+      expect(refusal).toBeInstanceOf(ManagedReinviteTermsRefusedError);
+      expect((refusal as ManagedReinviteTermsRefusedError).reasons).toEqual([
+        reason,
+      ]);
+      expect(generateSecret).not.toHaveBeenCalled();
+    },
+  );
 
   test("the partner's accept re-derives its perspective from the token's terms", async () => {
     const record = inviterRecord();

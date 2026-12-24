@@ -10,8 +10,11 @@ import { isBareSftpHost } from "@alcove/connection-settings/sftpUrl";
 import { resolveLinkageCardinality } from "@alcove/core/exchange";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
+import type {
+  ReviewedKeptConfiguration,
+  ReviewedRefusedRuns,
+} from "@alcove/cli-contract";
 import type { DeploymentProfile } from "@utils/clientConfig";
-import type { ReviewedKeptConfiguration } from "@alcove/cli-contract";
 
 import type {
   ConnectionEndpoint,
@@ -67,7 +70,8 @@ interface AcceptableInvitationCommon {
  * CLI, whose page holds only the review and the `invitationReference` the
  * console holds the invitation under, which a console acceptance sends, and,
  * where an `alcove.yaml` is kept in the working folder, the CLI's
- * `keptConfiguration` account of what accepting would change in it.
+ * `keptConfiguration` account of what accepting would change in it; and, where
+ * every exchange would then be refused, the CLI's `refusedRuns` account of why.
  */
 export type AcceptableInvitation =
   | (AcceptableInvitationCommon & {
@@ -79,6 +83,7 @@ export type AcceptableInvitation =
       source: "reviewed";
       invitationReference: string;
       keptConfiguration?: ReviewedKeptConfiguration;
+      refusedRuns?: ReviewedRefusedRuns;
     });
 
 /** An {@link AcceptableInvitation} this browser decoded. */
@@ -128,7 +133,7 @@ export async function prepareAcceptedInvitation(
   const refusals = everyRunRefusals(token.linkageTerms);
   if (refusals.length > 0)
     throw new Error(
-      `Every exchange under this invitation would be refused: ${refusals.join("; ")}. ` +
+      `${everyExchangeRefusedText(refusals)} ` +
         "Ask your partner to correct this and send a new invitation.",
     );
 
@@ -148,7 +153,17 @@ function everyRunRefusals(linkageTerms: LinkageTerms): Array<string> {
     if (error instanceof AcceptedTermsShapeError) return [];
     throw error;
   }
-  return adoptedTermsRefusals(accepted, linkageTerms);
+  return adoptedTermsRefusals(accepted, linkageTerms).map(
+    ({ message }) => message,
+  );
+}
+
+/** Why no exchange under an invitation could succeed, given the CLI's or
+ * core's `reasons`. */
+export function everyExchangeRefusedText(
+  reasons: ReadonlyArray<string>,
+): string {
+  return `Every exchange under this invitation would be refused: ${reasons.join("; ")}.`;
 }
 
 /** The refusal of an invitation whose `expires` has passed. */

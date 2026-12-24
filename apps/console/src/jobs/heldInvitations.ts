@@ -15,11 +15,13 @@ import { acceptedInvitationIdOf } from "./workingFolderExchangeFiles";
 import type {
   ReviewedInvitation,
   ReviewedKeptConfiguration,
+  ReviewedRefusedRuns,
 } from "@alcove/cli-contract";
 
 /** A reviewed invitation: the `invitationText` the CLI reviewed, what its
  * review line stated of it, over an `alcove.yaml` kept in the working folder
- * what accepting would change (`keptConfiguration`), and `invitationId`, the
+ * what accepting would change (`keptConfiguration`), why every exchange would
+ * then be refused (`refusedRuns`), and `invitationId`, the
  * digest of the encoded invitation core's reader finds in the text
  * ({@link acceptedInvitationIdOf}), which the same invitation states whatever
  * text surrounds it. */
@@ -29,6 +31,7 @@ export interface HeldInvitation {
   review: ReviewedInvitation;
   demoSiteLink: boolean;
   keptConfiguration?: ReviewedKeptConfiguration;
+  refusedRuns?: ReviewedRefusedRuns;
 }
 
 /** What {@link HeldInvitations.hold} takes: it reads the id itself. */

@@ -3369,6 +3369,9 @@ export class JobManager {
           ...(held.keptConfiguration !== undefined
             ? { keptConfiguration: held.keptConfiguration }
             : {}),
+          ...(held.refusedRuns !== undefined
+            ? { refusedRuns: held.refusedRuns }
+            : {}),
         };
   }
 

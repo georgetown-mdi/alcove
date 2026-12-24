@@ -22,6 +22,10 @@ import { resetDisclosureAccounting } from "@psi/disclosureAccountingStore";
 import { routeConfirmationReply } from "@psi/managed/managedFailureConfirmation";
 
 import {
+  ManagedReinviteTermsRefusedError,
+  canReinviteFromRecord,
+} from "@psi/managed/managedReinvite";
+import {
   matchingKeyTurnedOffBy,
   matchingKeyTurnedOffByWrite,
 } from "@psi/managed/managedRecordTerms";
@@ -33,7 +37,6 @@ import { MANAGED_EXCHANGE_ARTIFACT_MIME } from "@psi/managed/managedExchangeArti
 import { ManagedExchangeLockUnavailableError } from "@psi/managed/managedExchangeLock";
 import { ManagedPartnerCertificateRefusalChangedError } from "@psi/managed/managedRecordPartnerCertificate";
 import { ManagedSignalingEndpointRefusedError } from "@psi/managed/managedRendezvous";
-import { canReinviteFromRecord } from "@psi/managed/managedReinvite";
 import { stopWaitingManagedWindowRun } from "@psi/managed/managedWindowRuns";
 
 import {
@@ -692,6 +695,12 @@ export function useManagedRunSurface(
         } else if (error instanceof ManagedExchangeSecretChangedError) {
           dispatchSurface({ type: "reinvite-failed", cause: "secret-changed" });
           dispatchSurface({ type: "record-read-requested" });
+        } else if (error instanceof ManagedReinviteTermsRefusedError) {
+          dispatchSurface({
+            type: "reinvite-failed",
+            cause: "terms-refused",
+            reasons: error.reasons,
+          });
         } else {
           whenDiagnostic(() => console.error(error));
           dispatchSurface({

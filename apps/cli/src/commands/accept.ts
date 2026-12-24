@@ -120,17 +120,23 @@ import {
   outputDifferencesTheRunRefuses,
   partnerDeduplicateDifferenceTheRunRefuses,
   refuseInvitationNotTakenInPlace,
-  refuseTermsNoEditFixes,
-  refuseTermsTheRunWouldNotTake,
   refuseUsedSecret,
   retainModeSettingsTaken,
   takenKeyContents,
   takenSecretExpires,
+  termsDifferencesTheRunRefuses,
+  termsTheRunWouldNotTakeError,
   writeKeptConfigurationTake,
   type KeptConfigurationTake,
   type KeptKey,
   type RetainModeSetting,
 } from "../keptConfigurationTake";
+import {
+  invitationRefusedRuns,
+  refusedRunsWarnings,
+  reviewedRefusedRuns,
+  type RefusedRuns,
+} from "../refusedRuns";
 import { assertNoConnectionPlaceholder } from "../config/exchangeConfig";
 import {
   assertMatchingKeyAvailable,
@@ -159,7 +165,10 @@ import {
 } from "./acceptSigning";
 import { invitedKeyContents, saveKeyFile, type KeyFile } from "../keyFile";
 import { decodeAndValidateInvitation } from "../invitationDecode";
-import { reviewInvitationOnly } from "../invitationReview";
+import {
+  reviewInvitationOnly,
+  type KeptConfigurationReviewer,
+} from "../invitationReview";
 import {
   consentSurfaceSink,
   displayInvitation,
@@ -539,8 +548,9 @@ export function reviewOnlyInvitation(
  * those {@link validateAccept} runs over a kept configuration and the key
  * stored for it before its prompt ({@link openKeptAcceptance}, {@link
  * checkAcceptance}, {@link reconcileAcceptConfig}), and then what accepting
- * `token` would write ({@link keptConfigurationReviewOf}). Undefined where no
- * configuration is there. It writes nothing. A refusal is told to `refused`
+ * `token` would write ({@link keptConfigurationReviewOf}), and why every
+ * exchange from it would be refused, if so. Undefined where no configuration
+ * is there. It writes nothing. A refusal is told to `refused`
  * once: under the reason {@link checkDecodedInvitation} gives its own, else as
  * `keptConfiguration`.
  */
@@ -549,7 +559,7 @@ async function reviewKeptConfiguration(params: {
   options: CommonBootstrapOptions;
   log: ReturnType<typeof getLogger>;
   refused: (reason: InvitationRefusalReason) => void;
-}): Promise<ReviewedKeptConfiguration | undefined> {
+}): ReturnType<KeptConfigurationReviewer> {
   const { token, options, log, refused } = params;
   let told = false;
   const refuseOnce = (reason: InvitationRefusalReason): void => {
@@ -579,7 +589,7 @@ async function reviewKeptConfiguration(params: {
       emit: () => {},
       onRefusal: refuseOnce,
     });
-    reconcileAcceptConfig({
+    const refusedRuns = reconcileAcceptConfig({
       configPath: options.configFile,
       existing: kept.config,
       token,
@@ -589,13 +599,18 @@ async function reviewKeptConfiguration(params: {
       ...(keptTake !== undefined && { takenInvitation: token }),
       log,
     });
-    return keptConfigurationReviewOf({
-      kept: kept.config,
-      token,
-      accepted,
-      take: keptTake,
-      signing,
-    });
+    return {
+      keptConfiguration: keptConfigurationReviewOf({
+        kept: kept.config,
+        token,
+        accepted,
+        take: keptTake,
+        signing,
+      }),
+      ...(refusedRuns !== undefined && {
+        refusedRuns: reviewedRefusedRuns(refusedRuns),
+      }),
+    };
   } catch (error) {
     if (error instanceof UsageError) refuseOnce("keptConfiguration");
     throw error;
@@ -846,6 +861,9 @@ interface OfflineAcceptReady extends AcceptReadyShared {
   columnTypesToSet: ReadonlyArray<SemanticType>;
   /** Why an acceptance that had everything a run needs did not run. */
   stop?: AcceptStop;
+  /** Why every exchange from the files this acceptance writes is refused,
+   * which it warns of. */
+  refusedRuns?: RefusedRuns;
   /**
    * What taking the invitation into the kept configuration writes, where
    * the key its runs read is already stored; absent otherwise.
@@ -1927,7 +1945,7 @@ async function validateOnlineAccept(
   // activity, so a location disagreement aborts with a diff and no acceptance
   // is ever sent to the inviter. A take runs on the kept connection instead,
   // so a difference the comparison only warns of does not reach its run.
-  reconcileAcceptConfig({
+  const refusedRuns = reconcileAcceptConfig({
     configPath: options.configFile,
     existing: keptConfig,
     token,
@@ -2011,14 +2029,13 @@ async function validateOnlineAccept(
       unsentRequestedColumns,
       columnTypesToSet,
       stop,
+      ...(refusedRuns !== undefined && { refusedRuns }),
       keptConfigurationTake: keptTake,
     };
   }
   // Only ahead of a run: files written without one can still take a terms
-  // update before their first. Over a kept configuration,
-  // reconcileAcceptConfig made this check above.
-  if (keptConfig === undefined)
-    refuseTermsNoEditFixes(myTerms, token.linkageTerms, undefined);
+  // update before their first.
+  if (refusedRuns !== undefined) throw refusedRuns.refusal;
   // A kept take makes this check on its own run's connection (keptRunFor).
   if (keptConfig !== undefined && keptTake === undefined)
     assertNoConnectionPlaceholder(connection, options.configFile);
@@ -2190,7 +2207,7 @@ async function validateOfflineAccept(
     : takesFolders && seededConnection.channel === "filedrop"
       ? withOwnFolders(seededConnection, folderPath, options.outboundPath)
       : seededConnection;
-  reconcileAcceptConfig({
+  const refusedRuns = reconcileAcceptConfig({
     configPath: options.configFile,
     existing: keptConfig,
     token,
@@ -2285,6 +2302,7 @@ async function validateOfflineAccept(
   else if (mayRunKept) reportServerOverrides();
   const runsExchange =
     runnableConnection !== undefined || keptRun !== undefined;
+  if (runsExchange && refusedRuns !== undefined) throw refusedRuns.refusal;
   if (!runsExchange)
     warnServerOverridesIgnoredOffline(
       { serverProvision: options.serverProvision },
@@ -2376,7 +2394,6 @@ async function validateOfflineAccept(
     rows !== undefined &&
     brokerAuthority !== undefined
   ) {
-    refuseTermsNoEditFixes(myTerms, token.linkageTerms, undefined);
     const prepared = await prepareForOnlineExchange(dataSpec, myIdentity, rows);
     // The same binding the URL-driven mode sets on its prepared exchange, for
     // the same single run: the cardinality side the invitation declared for
@@ -2433,6 +2450,7 @@ async function validateOfflineAccept(
     ...((endpointCanRunExchange || keptCanRunExchange) && stop !== undefined
       ? { stop }
       : {}),
+    ...(refusedRuns !== undefined && { refusedRuns }),
     keptConfigurationTake: keptTake,
     ...(keptRun !== undefined ? { keptRun } : {}),
   };
@@ -2752,15 +2770,16 @@ function keptOutputRemedy(takesInvitation: boolean, retryWith: string): string {
 
 /**
  * Reconcile a pre-existing configuration file against an acceptance, which
- * keeps it where it agrees with the invitation (and, online, the URL). Does
- * nothing where none is there.
+ * keeps it where it agrees with the invitation (and, online, the URL).
  *
+ * @returns why every exchange after accepting would be refused, over the
+ *   configuration's `linkage_terms.output`, or an invitation under which
+ *   neither party expects output or whose legal agreement has expired: the
+ *   caller refuses to run on it, and warns of it where it only writes files.
  * @throws {UsageError} before the prompt and any network activity, when the
  *   configuration disagrees, showing what to resolve; when its own
  *   `linkage_terms.deduplicate` is one the invitation's terms cannot hold; or
- *   when every run from it would be refused, over its `linkage_terms.output`,
- *   its `signing.mode`, or an invitation under which neither party expects
- *   output or whose legal agreement has expired.
+ *   when no run takes its `signing.mode`.
  */
 function reconcileAcceptConfig(params: {
   configPath: string;
@@ -2786,12 +2805,15 @@ function reconcileAcceptConfig(params: {
    */
   takenInvitation?: InvitationToken;
   log: ReturnType<typeof getLogger>;
-}): void {
+}): RefusedRuns | undefined {
   const { configPath, existing, myTerms, target, takenInvitation, log } =
     params;
-  if (existing === undefined) return;
-  // Ahead of the comparisons, whose remedies are edits to the file.
-  refuseTermsNoEditFixes(myTerms, params.token.linkageTerms, configPath);
+  const underInvitation = invitationRefusedRuns(
+    myTerms,
+    params.token.linkageTerms,
+    existing === undefined ? undefined : configPath,
+  );
+  if (existing === undefined) return underInvitation;
   // A `target` connection is present only online, which is what decides the
   // source(s) every message here names.
   const { against, retryWith } = reconciliationSources(target !== undefined);
@@ -2822,16 +2844,21 @@ function reconcileAcceptConfig(params: {
           takenInvitation.linkageTerms,
         )),
   ];
+  // The invitation's own refusal goes first: the other remedies are edits to
+  // the file, which do not change it.
   if (conflicts.length + conn.conflicts.length > 0)
-    throw reconcileConflictError({
-      configPath,
-      against,
-      retryWith,
-      diffs: [...listed, ...conn.conflicts],
-      ...(takenInvitation !== undefined && conn.conflicts.length === 0
-        ? { remedy: KEPT_TERMS_DIFFER_REMEDY }
-        : {}),
-    });
+    throw (
+      underInvitation?.refusal ??
+      reconcileConflictError({
+        configPath,
+        against,
+        retryWith,
+        diffs: [...listed, ...conn.conflicts],
+        ...(takenInvitation !== undefined && conn.conflicts.length === 0
+          ? { remedy: KEPT_TERMS_DIFFER_REMEDY }
+          : {}),
+      })
+    );
   // After the comparisons above, which name the difference where there is one,
   // and before the output's: a file with deduplicate on cannot take the
   // expects_output: false that refusal may ask for.
@@ -2840,16 +2867,28 @@ function reconcileAcceptConfig(params: {
     ownDeduplicate: existing.linkageTerms.deduplicate,
     checksEndpointBroker: false,
   });
-  if (outputDifferences.length > 0)
-    throw reconcileConflictError({
-      configPath,
-      against: reconciliationSources(false).against,
-      retryWith,
-      diffs: listed,
-      remedy: keptOutputRemedy(takenInvitation !== undefined, retryWith),
-    });
-  if (takenInvitation !== undefined)
-    refuseTermsTheRunWouldNotTake(takenInvitation, existing, configPath);
+  const outputRefusal =
+    outputDifferences.length === 0
+      ? undefined
+      : reconcileConflictError({
+          configPath,
+          against: reconciliationSources(false).against,
+          retryWith,
+          diffs: listed,
+          remedy: keptOutputRemedy(takenInvitation !== undefined, retryWith),
+        });
+  const refusal = underInvitation?.refusal ?? outputRefusal;
+  if (takenInvitation !== undefined) {
+    const others = termsDifferencesTheRunRefuses(
+      { ...existing.linkageTerms, output: myTerms.output },
+      takenInvitation.linkageTerms,
+      existing.expectedPartnerDeduplicate,
+    ).filter(
+      (difference) => !underInvitation?.invitationReasons.includes(difference),
+    );
+    if (others.length > 0)
+      throw refusal ?? termsTheRunWouldNotTakeError(others, configPath);
+  }
   if (!params.turnsSigningOn)
     assertSigningModeImplemented(existing.signing?.mode);
 
@@ -2875,6 +2914,21 @@ function reconcileAcceptConfig(params: {
         conn.warnings.map((w) => `  - ${w}`).join("\n"),
     );
 
+  const refusedRuns =
+    refusal === undefined
+      ? undefined
+      : {
+          invitationReasons: underInvitation?.invitationReasons ?? [],
+          // Under an invitation that gives neither party a result, the
+          // values it requires are not ones to change to.
+          settings:
+            myTerms.output.expectsOutput || myTerms.output.shareWithPartner
+              ? outputDifferences
+              : [],
+          refusal,
+        };
+  if (outputDifferences.length > 0) return refusedRuns;
+
   log.info(
     conn.warnings.length === 0
       ? `the existing configuration at ${redactAndRenderOperatorSuppliedText(
@@ -2889,6 +2943,7 @@ function reconcileAcceptConfig(params: {
             ? "the exchange runs on its own connection."
             : "the connection differences above apply to this exchange only."),
   );
+  return refusedRuns;
 }
 
 // --- Linkage preflight -------------------------------------------------------
@@ -3266,6 +3321,13 @@ export async function handler(argv: Arguments): Promise<void> {
             displayFileSyncNotices(ready.connection, consentSurface);
         },
       });
+      const refusedRunsLines =
+        ready.mode === "offline" && ready.refusedRuns !== undefined
+          ? refusedRunsWarnings(ready.refusedRuns, options.configFile)
+          : [];
+      // Ahead of the question too, which may replace a working secret.
+      if (!consentToTerms)
+        for (const line of refusedRunsLines) consentSurface(line);
       // With --consent-to-terms, skip the prompt and proceed on the recorded
       // advance consent. Log the bypass so an unattended run's own log shows the
       // human checkpoint was satisfied ahead of time, not silently absent.
@@ -3336,6 +3398,7 @@ export async function handler(argv: Arguments): Promise<void> {
           run,
         );
       else await writeAcceptedFiles(ready, run);
+      for (const line of refusedRunsLines) log.warn(line);
     });
   } finally {
     closeLogging?.();
@@ -3802,7 +3865,10 @@ async function writeAcceptedFiles(
     log.info(
       `reused the existing configuration at ${redactAndRenderOperatorSuppliedText(
         operatorSuppliedText(configPath),
-      )}; it already matches the invitation, so ` +
+      )}; ` +
+        (ready.refusedRuns === undefined
+          ? "it already matches the invitation, so "
+          : "") +
         keptConfigurationRelayNote(
           refresh.relay,
           invitationRelay !== undefined,
