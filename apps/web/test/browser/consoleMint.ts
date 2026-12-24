@@ -57,8 +57,7 @@ export async function mintedInvitationResponse(
     ).toISOString(),
     ...(endpoint !== undefined ? { connectionEndpoint: endpoint } : {}),
   });
-  const filesKept =
-    request.linkageTerms === undefined ? ["alcove.yaml"] : [];
+  const filesKept = request.linkageTerms === undefined ? ["alcove.yaml"] : [];
   return new Response(JSON.stringify({ token, filesKept }), {
     status: 201,
     headers: { "Content-Type": "application/json" },

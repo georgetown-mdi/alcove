@@ -3587,7 +3587,11 @@ describe("console inviter reads the working folder's alcove.yaml again on return
       .element(page.getByRole("heading", { name: "Share this invitation" }))
       .toBeInTheDocument();
 
-    for (const title of ["Review & create", "Matching & sharing", "Your file"]) {
+    for (const title of [
+      "Review & create",
+      "Matching & sharing",
+      "Your file",
+    ]) {
       window.history.back();
       await expect
         .element(page.getByRole("heading", { level: 1 }))

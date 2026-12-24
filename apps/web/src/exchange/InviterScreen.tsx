@@ -2580,8 +2580,7 @@ export function InviterScreen() {
   const overKeptFile =
     keptTerms !== undefined || committed.mintedOverKeptConfiguration;
   const linkable =
-    editor !== undefined &&
-    (overKeptFile || editor.draft.keys.length > 0);
+    editor !== undefined && (overKeptFile || editor.draft.keys.length > 0);
   const fileReady = name.trim().length > 0 && linkable;
   const sealed = editor?.sealed === true;
 
@@ -2805,9 +2804,7 @@ export function InviterScreen() {
             // Beside an acquired file the one alert is that the columns build
             // no matching key.
             alert={
-              overKeptFile && acquired !== undefined
-                ? undefined
-                : intakeAlert
+              overKeptFile && acquired !== undefined ? undefined : intakeAlert
             }
             notice={sanitizedNotice}
             committed={
