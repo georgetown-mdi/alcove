@@ -54,6 +54,7 @@ import {
 import { COMMON_ID_NEEDS_KEY_MESSAGE } from "@psi/authoring/advancedInviteValidation";
 import { CONFIG_SHOW_OUTPUT_VERSION } from "@alcove/cli-contract";
 import { DISCARD_KEEPS_EXCHANGE_FILES } from "@exchange/discardFolder";
+import { IDENTITY_SHARED_MOUNT_REFUSAL_ADVISORY } from "@psi/receiptsModel";
 import { INVITATION_REFUSED_REASON } from "@alcove/console-job-api/consoleInvitation";
 import { InviterScreen } from "@exchange/InviterScreen";
 import { KEPT_SHARED_FOLDER_UNMOUNTED } from "@exchange/keptConfigurationSettingsModel";
@@ -72,6 +73,7 @@ import { alertStatus } from "./alertStatus";
 import { captureDownloads } from "./captureDownloads";
 import { expectConsole } from "./expectedConsole";
 import { mintedInvitationResponse } from "./consoleMint";
+import { openDisclosure } from "./collapsePanels";
 import { reachReviewCreate as reachSharedReviewCreate } from "./acceptFixtures";
 
 import type { CapturedDownload } from "./captureDownloads";
@@ -352,6 +354,15 @@ function stubJobApi(options: StubOptions = {}): {
           return webrtcGate.then(() => jsonResponse(webrtc));
         return Promise.resolve(jsonResponse(webrtc));
       }
+      if (url === "/api/jobs/signing/fingerprint")
+        return Promise.resolve(
+          jsonResponse({
+            status: "ok",
+            fingerprint: "B".repeat(42) + "A",
+            created: true,
+            identityFileName: ".alcove-signing-identity.json",
+          }),
+        );
       if (url === "/api/jobs/config/show") {
         const answer = () =>
           configShowStatus === 200
@@ -920,17 +931,17 @@ describe("console inviter browser signing identity", () => {
     const controls = {
       "Signed receipt": page.getByRole("button", { name: /^Signed receipt/ }),
       "Sign a receipt": page.getByRole("checkbox", { name: "Sign a receipt" }),
-      "Load an identity from a file": page.getByRole("button", {
-        name: "Load an identity from a file",
+      "Load a signing key from a file": page.getByRole("button", {
+        name: "Load a signing key from a file",
       }),
-      "Load identity file": page.getByRole("button", {
-        name: "Load identity file",
+      "Load signing key file": page.getByRole("button", {
+        name: "Load signing key file",
       }),
       "Save certificate": page.getByRole("button", {
         name: "Save certificate",
       }),
-      "Signing identities": page.getByRole("heading", {
-        name: "Signing identities",
+      "Signing keys": page.getByRole("heading", {
+        name: "Signing keys",
       }),
     };
     return Object.entries(controls).flatMap(([name, control]) =>
@@ -1001,6 +1012,117 @@ describe("console inviter browser signing identity", () => {
         .query(),
     ).toBeNull();
     expect(browserIdentityControls()).toEqual([]);
+  });
+});
+
+describe("console inviter signed receipt where the shared folder holds the working folder", () => {
+  const ONE_FOLDER_CONSOLE: StubOptions = {
+    sftp: { configured: true, host: "sftp.example.gov", port: 2222 },
+    rendezvous: {
+      configured: true,
+      locator: "work",
+      folderName: "work",
+      sharesDataRoot: true,
+      sharesDataRootUncertain: false,
+      hasOwnSharedFolder: false,
+    },
+    webrtc: {
+      configured: true,
+      host: "signal.example.org",
+      path: "/api/",
+      secure: true,
+      warnings: [],
+    },
+  };
+
+  const keyRequests = (captured: Array<CapturedRequest>) =>
+    captured.filter(({ url }) => url === "/api/jobs/signing/fingerprint");
+
+  /** Choose `transport` on the review step, then the signed receipt. */
+  async function chooseSignedReceipt(transport: string): Promise<void> {
+    app.render(createElement(InviterScreen));
+    await reachReviewCreate();
+    await page.getByLabelText(transport).click();
+    await expect.element(page.getByLabelText(transport)).toBeChecked();
+    await openDisclosure(/Receipts and record keeping/);
+    await userEvent.selectOptions(
+      page.getByLabelText("What this exchange produces"),
+      "certificate",
+    );
+  }
+
+  test.each(["Over SFTP, run here", "Over WebRTC, run here"])(
+    "%s: the choice makes the key, and a change to a shared folder then warns",
+    async (transport) => {
+      const { captured } = stubJobApi(ONE_FOLDER_CONSOLE);
+      await chooseSignedReceipt(transport);
+
+      await expect
+        .element(page.getByLabelText("Your signing key fingerprint"))
+        .toBeInTheDocument();
+      expect(keyRequests(captured)).toHaveLength(1);
+      expect(page.getByText("Before you start this run").query()).toBeNull();
+
+      await page.getByLabelText("Over a shared folder, run here").click();
+      await expect
+        .element(page.getByText(IDENTITY_SHARED_MOUNT_REFUSAL_ADVISORY))
+        .toBeInTheDocument();
+      await expect
+        .element(page.getByLabelText("Your signing key fingerprint"))
+        .toBeInTheDocument();
+      expect(keyRequests(captured)).toHaveLength(1);
+    },
+  );
+
+  test.each(["Over SFTP, run here", "Over WebRTC, run here"])(
+    "%s, with a shared folder mounted: the choice warns, and only the button makes the key",
+    async (transport) => {
+      const { captured } = stubJobApi({
+        ...ONE_FOLDER_CONSOLE,
+        rendezvous: {
+          configured: true,
+          locator: "shared",
+          folderName: "shared",
+          sharesDataRoot: true,
+          sharesDataRootUncertain: false,
+          hasOwnSharedFolder: true,
+        },
+      });
+      await chooseSignedReceipt(transport);
+
+      await expect
+        .element(page.getByText(IDENTITY_SHARED_MOUNT_REFUSAL_ADVISORY))
+        .toBeInTheDocument();
+      await flushPendingUpdates();
+      expect(keyRequests(captured)).toEqual([]);
+
+      await page
+        .getByRole("button", { name: "Create or show my fingerprint" })
+        .click();
+      await expect
+        .element(page.getByLabelText("Your signing key fingerprint"))
+        .toBeInTheDocument();
+      expect(keyRequests(captured)).toHaveLength(1);
+    },
+  );
+
+  test("Over a shared folder: the choice warns, and only the button makes the key", async () => {
+    const { captured } = stubJobApi(ONE_FOLDER_CONSOLE);
+    await chooseSignedReceipt("Over a shared folder, run here");
+
+    await expect
+      .element(page.getByText(IDENTITY_SHARED_MOUNT_REFUSAL_ADVISORY))
+      .toBeInTheDocument();
+    await flushPendingUpdates();
+    expect(keyRequests(captured)).toEqual([]);
+
+    await page
+      .getByRole("button", { name: "Create or show my fingerprint" })
+      .click();
+    await expect
+      .element(page.getByLabelText("Your signing key fingerprint"))
+      .toBeInTheDocument();
+    expect(keyRequests(captured)).toHaveLength(1);
   });
 });
 

@@ -45,20 +45,20 @@ const STOPS = [
     title: "Your partner has a different fingerprint for you",
     inviter:
       "The exchange stopped because your partner expects a different signing " +
-      "fingerprint for you. If this browser holds the identity they expect, " +
+      "fingerprint for you. If this browser holds the key they expect, " +
       "choose Start over with a fresh invitation, choose it under 'Sign as', " +
       "and send your partner the new invitation. If it does not, choose " +
       "Start over with a fresh invitation and send your partner the new " +
       "invitation, which states the fingerprint you sign with. Ask your " +
       "partner to check that fingerprint with you ('Copy fingerprint' under " +
-      "'Signing identities' on the home page) before they accept it.",
+      "'Signing keys' on the home page) before they accept it.",
     acceptor:
       "The exchange stopped because your partner has a different signing " +
-      "fingerprint on file for you. If this browser holds the identity they " +
+      "fingerprint on file for you. If this browser holds the key they " +
       "have on file, ask your partner for a new invitation, choose Start " +
       "over with a fresh invitation, and choose it under 'Sign as' when you " +
       "accept it. If it does not, ask your partner to check your fingerprint " +
-      "with you ('Copy fingerprint' under 'Signing identities' on the home " +
+      "with you ('Copy fingerprint' under 'Signing keys' on the home " +
       "page) and to trust it on their side, then ask your partner for a new " +
       "invitation and choose Start over with a fresh invitation to accept it.",
   },
@@ -110,7 +110,7 @@ const ACCEPTOR_FRESH =
   "invitation to accept it.";
 
 const DIVERGENT_CAUSES =
-  "Your partner may have changed signing identity, or someone other than " +
+  "Your partner may have changed signing keys, or someone other than " +
   "your partner may hold this invitation. Check with your partner whether " +
   "the presented fingerprint is theirs. Either way, ";
 
@@ -123,14 +123,14 @@ const OWN_REFUSALS: Array<{
     "Your partner presented a signing certificate this version of Alcove " +
     "cannot read, so the exchange stopped before any of your data was sent. " +
     "Ask your partner to check that you both run the same version. If you " +
-    "do, their signing identity is damaged: ask them to make a new one, then ";
+    "do, their signing key is damaged: ask them to make a new one, then ";
   const absent =
     "Your partner is not signing receipts, so the exchange stopped before any " +
     "of your data was sent. Ask them to sign receipts, then ";
   const unverified =
     "Your partner's signing certificate does not verify under its own key, " +
     "so the exchange stopped before any of your data was sent. Their signing " +
-    "identity is damaged: ask them to make a new one, then ";
+    "key is damaged: ask them to make a new one, then ";
   const unauthorizedIdentity =
     "Your partner's signing certificate is for a name other than the one in " +
     "their terms, so the exchange stopped before any of your data was sent. " +
@@ -291,7 +291,7 @@ describe("this browser's own refusal of the partner's certificate", () => {
     expect(card).toContain('label="Sign a receipt"');
     expect(card).toContain('label="Sign as"');
     const identities = source("../../../src/components/SigningIdentities.tsx");
-    expect(identities).toMatch(/>\s*Signing identities\s*</);
+    expect(identities).toMatch(/>\s*Signing keys\s*</);
     expect(identities).toContain('"Copy fingerprint"');
     expect(source("../../../src/recurring/SavedExchanges.tsx")).toContain(
       "<SigningIdentities onChanged={refresh} />",

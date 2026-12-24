@@ -125,7 +125,7 @@ export function partnerReinviteSigningChangeRows({
 export const PARTNER_REINVITE_KEEPS_PIN_NOTE =
   "This invitation does not name your partner's signing fingerprint. This " +
   "exchange keeps the one it has on file, so a run stops before any records " +
-  "are sent if your partner signs with a different identity.";
+  "are sent if your partner signs with a different key.";
 
 /**
  * The note to show before taking an invitation that names `stated` as the

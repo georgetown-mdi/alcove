@@ -649,7 +649,7 @@ export class ManagedImportSigningIdentityNeededError extends Error {
   readonly identityFile: string | undefined;
 
   constructor(partyName: string, identityFile: string | undefined) {
-    super("this configuration signs receipts and needs a signing identity");
+    super("this configuration signs receipts and needs a signing key");
     this.name = "ManagedImportSigningIdentityNeededError";
     this.partyName = partyName;
     this.identityFile = identityFile;
@@ -713,9 +713,9 @@ function pairSigningIdentity(
     );
   if (signer.name !== partyName)
     throw new ManagedPairSigningRefusedError(
-      `The identity you chose signs as "${signer.name}", and this ` +
+      `The key you chose signs as "${signer.name}", and this ` +
         `configuration's linkage_terms.identity is "${partyName}". Choose ` +
-        `the identity for "${partyName}", or load its identity file.`,
+        `the key for "${partyName}", or load its signing key file.`,
     );
   return { kind: "browser", fingerprint: signer.fingerprint };
 }

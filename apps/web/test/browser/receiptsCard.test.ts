@@ -12,6 +12,8 @@ import "@mantine/core/styles.css";
 import {
   IDENTITY_DEFAULT_LOCATION_LABEL,
   IDENTITY_LABEL_REQUIRED_REASON,
+  IDENTITY_MISSING_PROBLEM,
+  IDENTITY_OPENED_SHARED_FOLDER_REFUSAL_ADVISORY,
   IDENTITY_SHARED_MOUNT_REFUSAL_ADVISORY,
   RECEIPTS_DEFAULT,
   RECEIPT_LOCATION_NOTICE,
@@ -64,13 +66,13 @@ const BUSY_FAILURE = "Another fingerprint request is still running.";
  * shared-folder exchange still holds the console's exchange slot and syncs the
  * folder the key would land in. */
 const SYNCING_FAILURE =
-  "A shared-folder exchange is still open on this console, and it syncs the folder your signing identity would be written into.";
+  "A shared-folder exchange is still open on this console, and it syncs the folder your signing key would be written into.";
 
 /** The card's copy for the CLI's exit 64 at the console's default location,
  * where the identity is in the mounted working directory and this endpoint
  * creates it there. */
 const REFUSED_DEFAULT =
-  "Your signing identity could not be created or read in your working folder. Check that the folder is writable,";
+  "Your signing key could not be created or read in your working folder. Check that the folder is writable,";
 
 /** The same refusal where the operator picked a location: the console reads
  * that file and creates nothing at it, apart from a file removed between the
@@ -78,7 +80,7 @@ const REFUSED_DEFAULT =
  * mode -- the folder is the one the deployment guide has them mount
  * read-only. */
 const REFUSED_PICKED =
-  "Your signing identity could not be read from the file you picked. It may be unreadable, or not a signing identity.";
+  "Your signing key could not be read from the file you picked. It may be unreadable, or not a signing key file.";
 
 interface StubbedResponse {
   status?: number;
@@ -179,10 +181,22 @@ function stubSigningApi(options: StubOptions = {}): {
  * rendered. */
 let latestDraft: ReceiptsDraft = RECEIPTS_DEFAULT;
 
-/** The default console layout: one mount, so the rendezvous holds the working
- * directory. A shared-folder exchange there is refused before it runs, and the
- * card's advisory states that refusal and the one path it reads. Creating the
- * identity is not refused on any layout. */
+/** What the card last reported of a key being made. */
+let makingKey: boolean | undefined;
+
+/** The recommended console layout: the shared folder has a mount of its own. */
+const SEPARATE_MOUNT_RENDEZVOUS: JobRendezvousConfig = {
+  configured: true,
+  locator: "alcove",
+  folderName: "alcove",
+  sharesDataRoot: false,
+  sharesDataRootUncertain: false,
+};
+
+/** One mount, so the rendezvous holds the working directory. A shared-folder
+ * exchange there is refused before it runs, the card's advisory states that
+ * refusal and the one path it reads, and choosing the signed receipt creates
+ * no identity. */
 const SINGLE_MOUNT_RENDEZVOUS: JobRendezvousConfig = {
   configured: true,
   locator: "alcove",
@@ -190,6 +204,10 @@ const SINGLE_MOUNT_RENDEZVOUS: JobRendezvousConfig = {
   sharesDataRoot: true,
   sharesDataRootUncertain: false,
 };
+
+function recordMakingKey(making: boolean): void {
+  makingKey = making;
+}
 
 /**
  * The card wired the way both screens wire it -- `AcceptorScreen` directly and
@@ -206,22 +224,28 @@ function ReceiptsHarness({
   inPlaceSigningIdentity,
   initialDraft = RECEIPTS_DEFAULT,
   partnerFingerprint,
-  sharedFoldersFromFile = false,
+  runSyncsSharedFolder = true,
+  rendezvous = SEPARATE_MOUNT_RENDEZVOUS,
+  openedFolderHoldsWorkingFolder,
 }: {
   identity: string;
   inPlaceSigningIdentity?: InPlaceSigningIdentityShown;
   initialDraft?: ReceiptsDraft;
   partnerFingerprint?: ReceiptsPartnerFingerprint;
-  sharedFoldersFromFile?: boolean;
+  runSyncsSharedFolder?: boolean;
+  rendezvous?: JobRendezvousConfig;
+  openedFolderHoldsWorkingFolder?: boolean;
 }): ReactElement {
   const [draft, setDraft] = useState<ReceiptsDraft>(initialDraft);
   return createElement(ReceiptsCard, {
     draft,
     identity,
-    rendezvous: SINGLE_MOUNT_RENDEZVOUS,
-    sharedFoldersFromFile,
+    runSyncsSharedFolder,
+    rendezvous,
+    openedFolderHoldsWorkingFolder,
     inPlaceSigningIdentity,
     ...(partnerFingerprint !== undefined ? { partnerFingerprint } : {}),
+    onMakingKey: recordMakingKey,
     onChange: (next: ReceiptsDraft) => {
       latestDraft = next;
       setDraft(next);
@@ -235,6 +259,7 @@ afterEach(async () => {
   await flushPendingUpdates();
   app.unmount();
   latestDraft = RECEIPTS_DEFAULT;
+  makingKey = undefined;
   vi.unstubAllGlobals();
 });
 
@@ -246,6 +271,13 @@ const modeSelect = () => page.getByLabelText("What this exchange produces");
 
 const retentionNote = () =>
   page.getByLabelText("Retention note", { exact: true });
+
+/** A draft that arrives with the signed receipt on, as an opened configuration's
+ * does: the card sends nothing until the operator asks. */
+const SIGNED_DRAFT: ReceiptsDraft = {
+  ...RECEIPTS_DEFAULT,
+  mode: "certificate",
+};
 
 const createButton = () =>
   page.getByRole("button", { name: "Create or show my fingerprint" });
@@ -275,6 +307,7 @@ async function renderCard(
   inPlaceSigningIdentity?: InPlaceSigningIdentityShown,
   initialDraft?: ReceiptsDraft,
   partnerFingerprint?: ReceiptsPartnerFingerprint,
+  rendezvous?: JobRendezvousConfig,
 ): Promise<void> {
   app.render(
     createElement(ReceiptsHarness, {
@@ -282,6 +315,7 @@ async function renderCard(
       inPlaceSigningIdentity,
       ...(initialDraft !== undefined ? { initialDraft } : {}),
       ...(partnerFingerprint !== undefined ? { partnerFingerprint } : {}),
+      ...(rendezvous !== undefined ? { rendezvous } : {}),
     }),
   );
   // The card starts collapsed on both screens, so the test opens it the way an
@@ -292,7 +326,7 @@ async function renderCard(
 
 async function chooseCertificateMode(): Promise<void> {
   await userEvent.selectOptions(modeSelect(), "certificate");
-  await expect.element(createButton()).toBeInTheDocument();
+  await expect.element(modeSelect()).toHaveValue("certificate");
 }
 
 /** Lets a settled response finish crossing the client -- the fetch, the JSON read,
@@ -319,13 +353,12 @@ describe("ReceiptsCard: asking the console for this party's fingerprint", () => 
     await renderCard();
     await chooseCertificateMode();
 
-    await createButton().click();
-
     await expect
-      .element(page.getByLabelText("Your certificate fingerprint"))
+      .element(page.getByLabelText("Your signing key fingerprint"))
       .toMatchTextContent(FINGERPRINT);
+    expect(app.container.textContent).toContain("Your signing key was made");
     expect(app.container.textContent).toContain(
-      "Your signing identity was created",
+      "Send your partner this fingerprint, so they can check that the key is yours.",
     );
     expect(app.container.textContent).toContain(IDENTITY_FILE);
     expect(latestDraft.ownFingerprint).toBe(FINGERPRINT);
@@ -346,10 +379,8 @@ describe("ReceiptsCard: asking the console for this party's fingerprint", () => 
     await renderCard(asTheTermsStateIt);
     await chooseCertificateMode();
 
-    await createButton().click();
-
     await expect
-      .element(page.getByLabelText("Your certificate fingerprint"))
+      .element(page.getByLabelText("Your signing key fingerprint"))
       .toMatchTextContent(FINGERPRINT);
     expect(JSON.parse(stub.bodies[0])).toEqual({ identity: asTheTermsStateIt });
   });
@@ -359,13 +390,11 @@ describe("ReceiptsCard: asking the console for this party's fingerprint", () => 
     await renderCard();
     await chooseCertificateMode();
 
-    await createButton().click();
-
     await expect
-      .element(page.getByLabelText("Your certificate fingerprint"))
+      .element(page.getByLabelText("Your signing key fingerprint"))
       .toMatchTextContent(FINGERPRINT);
     expect(app.container.textContent).toContain(
-      "Your signing identity was already set up",
+      "Your signing key was already set up",
     );
   });
 
@@ -382,8 +411,6 @@ describe("ReceiptsCard: asking the console for this party's fingerprint", () => 
     await renderCard();
     await chooseCertificateMode();
 
-    await createButton().click();
-
     await expect
       .element(page.getByText(SIGNING_IDENTITY_DIVERGENCE_POINTER))
       .toBeInTheDocument();
@@ -398,10 +425,8 @@ describe("ReceiptsCard: asking the console for this party's fingerprint", () => 
     await renderCard();
     await chooseCertificateMode();
 
-    await createButton().click();
-
     await expect
-      .element(page.getByLabelText("Your certificate fingerprint"))
+      .element(page.getByLabelText("Your signing key fingerprint"))
       .toMatchTextContent(FINGERPRINT);
     await drainSettledResponse();
     expect(app.container.textContent).not.toContain(
@@ -413,14 +438,13 @@ describe("ReceiptsCard: asking the console for this party's fingerprint", () => 
     const stub = stubSigningApi({
       responses: [{ body: okBody({ certificateFileName: CERTIFICATE_FILE }) }],
     });
-    await renderCard();
-    await chooseCertificateMode();
+    await renderCard(IDENTITY, undefined, SIGNED_DRAFT);
 
     await page.getByLabelText("Also write out my public certificate").click();
     await createButton().click();
 
     await expect
-      .element(page.getByLabelText("Your certificate fingerprint"))
+      .element(page.getByLabelText("Your signing key fingerprint"))
       .toMatchTextContent(FINGERPRINT);
     expect(app.container.textContent).toContain(
       `Your public certificate is in ${CERTIFICATE_FILE}.`,
@@ -440,8 +464,7 @@ describe("ReceiptsCard: asking the console for this party's fingerprint", () => 
         { body: okBody({ created: false, identityFileName: PICKED_IDENTITY }) },
       ],
     });
-    await renderCard();
-    await chooseCertificateMode();
+    await renderCard(IDENTITY, undefined, SIGNED_DRAFT);
 
     await pickIdentityLocation(PICKED_IDENTITY);
     // Asked as an identity browse, which the listing answers with the
@@ -457,7 +480,7 @@ describe("ReceiptsCard: asking the console for this party's fingerprint", () => 
     await page.getByRole("button", { name: "Show my fingerprint" }).click();
 
     await expect
-      .element(page.getByLabelText("Your certificate fingerprint"))
+      .element(page.getByLabelText("Your signing key fingerprint"))
       .toMatchTextContent(FINGERPRINT);
     expect(JSON.parse(stub.bodies[0])).toEqual({
       identity: IDENTITY,
@@ -489,14 +512,13 @@ describe("ReceiptsCard: asking the console for this party's fingerprint", () => 
         },
       ],
     });
-    await renderCard();
-    await chooseCertificateMode();
+    await renderCard(IDENTITY, undefined, SIGNED_DRAFT);
 
     await pickIdentityLocation(REORDERING_IDENTITY_SHOWN);
     await page.getByRole("button", { name: "Show my fingerprint" }).click();
 
     await expect
-      .element(page.getByLabelText("Your certificate fingerprint"))
+      .element(page.getByLabelText("Your signing key fingerprint"))
       .toMatchTextContent(FINGERPRINT);
     expect(app.container.textContent).toContain(
       `(${REORDERING_IDENTITY_SHOWN} in your secrets folder)`,
@@ -510,9 +532,8 @@ describe("ReceiptsCard: asking the console for this party's fingerprint", () => 
     });
     await renderCard();
     await chooseCertificateMode();
-    await createButton().click();
     await expect
-      .element(page.getByLabelText("Your certificate fingerprint"))
+      .element(page.getByLabelText("Your signing key fingerprint"))
       .toBeInTheDocument();
 
     await pickIdentityLocation(PICKED_IDENTITY);
@@ -521,7 +542,7 @@ describe("ReceiptsCard: asking the console for this party's fingerprint", () => 
     // the key at the old location, and nothing here says the new one holds it.
     expect(latestDraft.ownFingerprint).toBeUndefined();
     await expect
-      .element(page.getByLabelText("Your certificate fingerprint"))
+      .element(page.getByLabelText("Your signing key fingerprint"))
       .not.toBeInTheDocument();
     expect(stub.bodies).toHaveLength(1);
   });
@@ -531,8 +552,7 @@ describe("ReceiptsCard: asking the console for this party's fingerprint", () => 
       secretsEntries: [{ name: PICKED_IDENTITY, kind: "file" }],
       responses: [{ body: { status: "absent" } }],
     });
-    await renderCard();
-    await chooseCertificateMode();
+    await renderCard(IDENTITY, undefined, SIGNED_DRAFT);
     await pickIdentityLocation(PICKED_IDENTITY);
 
     const createArgs =
@@ -547,10 +567,10 @@ describe("ReceiptsCard: asking the console for this party's fingerprint", () => 
     await page.getByRole("button", { name: "Show my fingerprint" }).click();
 
     await expect
-      .element(page.getByText("There is no signing identity at the file"))
+      .element(page.getByText("There is no signing key at the file"))
       .toBeInTheDocument();
     expect(app.container.textContent).toContain(
-      "create the identity yourself at the command line with the command " +
+      "create the key yourself at the command line with the command " +
         "below for your system",
     );
     expectWorkingFolderCommandPerShell(app.container, createArgs);
@@ -563,15 +583,14 @@ describe("ReceiptsCard: asking the console for this party's fingerprint", () => 
     const stub = stubSigningApi({
       secretsEntries: [{ name: PICKED_IDENTITY, kind: "file" }],
     });
-    await renderCard();
-    await chooseCertificateMode();
+    await renderCard(IDENTITY, undefined, SIGNED_DRAFT);
     await pickIdentityLocation(PICKED_IDENTITY);
 
     await page.getByRole("button", { name: "Use your folder" }).click();
     await createButton().click();
 
     await expect
-      .element(page.getByLabelText("Your certificate fingerprint"))
+      .element(page.getByLabelText("Your signing key fingerprint"))
       .toBeInTheDocument();
     expect(JSON.parse(stub.bodies[0])).toEqual({ identity: IDENTITY });
     expect(latestDraft.identityLocation).toBeUndefined();
@@ -590,12 +609,12 @@ describe("ReceiptsCard: asking the console for this party's fingerprint", () => 
       .click();
 
     await expect
-      .element(page.getByText("your signing identity stays in your folder"))
+      .element(page.getByText("your signing key stays in your folder"))
       .toBeInTheDocument();
     expect(app.container.textContent).toContain("No separate secrets folder");
     expect(app.container.textContent).not.toContain("type a file reference");
     expect(app.container.textContent).toContain(
-      "create your identity file there with the command below for your " +
+      "create your signing key file there with the command below for your " +
         "system, with NAME your name and FILE the file's name, and start the " +
         "console again.",
     );
@@ -668,11 +687,13 @@ describe("ReceiptsCard: asking the console for this party's fingerprint", () => 
   });
 
   test("withholds the request while this exchange states no identity", async () => {
-    stubSigningApi();
+    const stub = stubSigningApi();
     await renderCard("");
     await chooseCertificateMode();
 
     await expect.element(createButton()).toBeDisabled();
+    await drainSettledResponse();
+    expect(stub.bodies).toEqual([]);
     expect(app.container.textContent).toContain(IDENTITY_LABEL_REQUIRED_REASON);
     // The reason is wired to the control, so an operator who lands on the
     // disabled button hears why rather than finding it inert.
@@ -686,10 +707,237 @@ describe("ReceiptsCard: asking the console for this party's fingerprint", () => 
   });
 });
 
+describe("ReceiptsCard: choosing the signed receipt", () => {
+  test("asks for the key once, with no press of the button", async () => {
+    const stub = stubSigningApi();
+    await renderCard();
+    await chooseCertificateMode();
+
+    await expect
+      .element(page.getByLabelText("Your signing key fingerprint"))
+      .toMatchTextContent(FINGERPRINT);
+    await userEvent.fill(retentionNote(), NOTE);
+    await drainSettledResponse();
+    expect(stub.bodies.map((body) => JSON.parse(body) as unknown)).toEqual([
+      { identity: IDENTITY },
+    ]);
+  });
+
+  test("reports no missing key while the one asked for is being made", async () => {
+    const gate = createGate();
+    stubSigningApi({ gates: [gate.promise] });
+    await renderCard();
+    await chooseCertificateMode();
+
+    await expect
+      .element(createButton())
+      .toHaveAttribute("data-loading", "true");
+    expect(app.container.textContent).not.toContain(IDENTITY_MISSING_PROBLEM);
+    expect(makingKey).toBe(true);
+    gate.settle();
+    await expect
+      .element(page.getByRole("button", { name: "Show it again" }))
+      .toBeInTheDocument();
+    await vi.waitFor(() => expect(makingKey).toBe(false));
+  });
+
+  test("where the shared folder is the working folder, warns and makes nothing until the button is pressed", async () => {
+    const stub = stubSigningApi();
+    await renderCard(
+      IDENTITY,
+      undefined,
+      undefined,
+      undefined,
+      SINGLE_MOUNT_RENDEZVOUS,
+    );
+    await expect
+      .element(modeSelect())
+      .toHaveAccessibleDescription("Each party signs with a key of its own.");
+    await chooseCertificateMode();
+
+    await expect
+      .element(page.getByText(IDENTITY_SHARED_MOUNT_REFUSAL_ADVISORY))
+      .toBeInTheDocument();
+    await drainSettledResponse();
+    expect(stub.bodies).toEqual([]);
+    expect(app.container.textContent).toContain(IDENTITY_MISSING_PROBLEM);
+
+    await createButton().click();
+    await expect
+      .element(page.getByLabelText("Your signing key fingerprint"))
+      .toMatchTextContent(FINGERPRINT);
+    expect(stub.bodies).toHaveLength(1);
+  });
+
+  test("where the shared folder is the working folder, still reads a key file picked elsewhere", async () => {
+    const stub = stubSigningApi();
+    const identityLocation = {
+      mount: "secrets" as const,
+      subPath: [PICKED_IDENTITY],
+    };
+    await renderCard(
+      IDENTITY,
+      undefined,
+      { ...RECEIPTS_DEFAULT, identityLocation },
+      undefined,
+      SINGLE_MOUNT_RENDEZVOUS,
+    );
+    await chooseCertificateMode();
+
+    await expect
+      .element(page.getByLabelText("Your signing key fingerprint"))
+      .toMatchTextContent(FINGERPRINT);
+    expect(stub.bodies.map((body) => JSON.parse(body) as unknown)).toEqual([
+      { identity: IDENTITY, identityLocation },
+    ]);
+  });
+
+  test("chosen again while the first request runs, waits for its answer and sends no second", async () => {
+    const gate = createGate();
+    const stub = stubSigningApi({ gates: [gate.promise] });
+    await renderCard();
+    await chooseCertificateMode();
+    await vi.waitFor(() => expect(stub.bodies).toHaveLength(1));
+    await userEvent.selectOptions(modeSelect(), "none");
+    await chooseCertificateMode();
+    await drainSettledResponse();
+    await expect
+      .element(createButton())
+      .toHaveAttribute("data-loading", "true");
+    expect(stub.bodies).toHaveLength(1);
+    gate.settle();
+
+    await expect
+      .element(page.getByLabelText("Your signing key fingerprint"))
+      .toMatchTextContent(FINGERPRINT);
+    expect(stub.bodies).toHaveLength(1);
+    expect(latestDraft.ownFingerprint).toBe(FINGERPRINT);
+  });
+
+  test("asked at another location while the first request runs, asks once that one is answered", async () => {
+    const gate = createGate();
+    const stub = stubSigningApi({
+      gates: [gate.promise],
+      responses: [
+        { body: okBody({ fingerprint: "C".repeat(42) + "A" }) },
+        { body: okBody() },
+      ],
+      secretsEntries: [{ name: PICKED_IDENTITY, kind: "file" }],
+    });
+    await renderCard();
+    await chooseCertificateMode();
+    await vi.waitFor(() => expect(stub.bodies).toHaveLength(1));
+    await pickIdentityLocation(PICKED_IDENTITY);
+    await page.getByRole("button", { name: "Show my fingerprint" }).click();
+    await drainSettledResponse();
+    expect(stub.bodies).toHaveLength(1);
+    gate.settle();
+
+    await expect
+      .element(page.getByLabelText("Your signing key fingerprint"))
+      .toMatchTextContent(FINGERPRINT);
+    expect(stub.bodies).toHaveLength(2);
+    expect(JSON.parse(stub.bodies[1])).toEqual({
+      identity: IDENTITY,
+      identityLocation: { mount: "secrets", subPath: [PICKED_IDENTITY] },
+    });
+  });
+
+  test("with the fingerprint shown, ticking the export names the button for it", async () => {
+    const stub = stubSigningApi({
+      responses: [
+        { body: okBody() },
+        {
+          body: okBody({
+            created: false,
+            certificateFileName: CERTIFICATE_FILE,
+          }),
+        },
+      ],
+    });
+    await renderCard();
+    await chooseCertificateMode();
+    await expect
+      .element(page.getByRole("button", { name: "Show it again" }))
+      .toBeInTheDocument();
+    await page.getByLabelText("Also write out my public certificate").click();
+    await page
+      .getByRole("button", { name: "Write out my certificate" })
+      .click();
+
+    await expect
+      .element(
+        page.getByText(`Your public certificate is in ${CERTIFICATE_FILE}.`),
+      )
+      .toBeInTheDocument();
+    expect(JSON.parse(stub.bodies[1])).toEqual({
+      identity: IDENTITY,
+      exportCertificate: true,
+    });
+  });
+
+  test("a draft that arrives with it on asks nothing until the button is pressed", async () => {
+    const stub = stubSigningApi();
+    await renderCard(IDENTITY, undefined, SIGNED_DRAFT);
+    await userEvent.fill(retentionNote(), NOTE);
+    await drainSettledResponse();
+    expect(stub.bodies).toEqual([]);
+
+    await createButton().click();
+    await expect
+      .element(page.getByLabelText("Your signing key fingerprint"))
+      .toMatchTextContent(FINGERPRINT);
+    expect(stub.bodies).toHaveLength(1);
+  });
+
+  test("at a location picked earlier reads that file, and never the default folder", async () => {
+    const stub = stubSigningApi({
+      responses: [{ body: { status: "absent" } }],
+    });
+    const identityLocation = {
+      mount: "secrets" as const,
+      subPath: [PICKED_IDENTITY],
+    };
+    await renderCard(IDENTITY, undefined, {
+      ...RECEIPTS_DEFAULT,
+      identityLocation,
+    });
+    await chooseCertificateMode();
+
+    await expect
+      .element(page.getByRole("alert").getByText("at the file you picked"))
+      .toBeInTheDocument();
+    expect(stub.bodies.map((body) => JSON.parse(body) as unknown)).toEqual([
+      { identity: IDENTITY, identityLocation },
+    ]);
+    expect(latestDraft.ownFingerprint).toBeUndefined();
+  });
+
+  test("a failed request leaves the choice on and the button there to try again", async () => {
+    const stub = stubSigningApi({
+      responses: [{ status: 500 }, { body: okBody() }],
+    });
+    await renderCard();
+    await chooseCertificateMode();
+
+    await expect
+      .element(page.getByText("could not be created or read. Try again."))
+      .toBeInTheDocument();
+    await expect.element(modeSelect()).toHaveValue("certificate");
+    expect(latestDraft.mode).toBe("certificate");
+
+    await createButton().click();
+    await expect
+      .element(page.getByLabelText("Your signing key fingerprint"))
+      .toMatchTextContent(FINGERPRINT);
+    expect(stub.bodies).toHaveLength(2);
+  });
+});
+
 describe("ReceiptsCard: your partner's fingerprint", () => {
   const PARTNER_FINGERPRINT = "I".repeat(42) + "A";
   const ACCEPTS_ONLY =
-    "The exchange accepts only this signing certificate from your partner.";
+    "The exchange accepts only this signing key from your partner.";
 
   /** Close the card and wait for its closed summary to read `summary`. */
   async function closedSummary(summary: string): Promise<void> {
@@ -750,8 +998,7 @@ describe("ReceiptsCard: your partner's fingerprint", () => {
     await expect
       .element(
         page.getByText(
-          "None yet. The first exchange accepts the signing certificate " +
-            "your partner presents and shows you its fingerprint.",
+          "None yet. The first exchange accepts the signing key your partner signs with and shows you its fingerprint.",
         ),
       )
       .toBeInTheDocument();
@@ -770,8 +1017,8 @@ describe("ReceiptsCard: your partner's fingerprint", () => {
     await expect
       .element(modeSelect())
       .toHaveAccessibleDescription(
-        "A signed receipt needs a one-time setup on both sides: each party " +
-          "creates a signing identity.",
+        "Each party signs with a key of its own. Choosing the signed receipt " +
+          "makes yours in your working folder if there is none there.",
       );
     expect(app.container.textContent).not.toContain(PARTNER_FINGERPRINT);
     expect(app.container.textContent).not.toContain("None yet.");
@@ -811,7 +1058,13 @@ describe("ReceiptsCard: the notices on where files are kept", () => {
 describe("ReceiptsCard: the shared-mount warning", () => {
   test("is raised for a run over the console's own shared folder", async () => {
     stubSigningApi();
-    await renderCard();
+    await renderCard(
+      IDENTITY,
+      undefined,
+      undefined,
+      undefined,
+      SINGLE_MOUNT_RENDEZVOUS,
+    );
     await chooseCertificateMode();
 
     await expect
@@ -819,23 +1072,57 @@ describe("ReceiptsCard: the shared-mount warning", () => {
       .toBeInTheDocument();
   });
 
-  test("is withheld for a run over the shared folders an opened file names", async () => {
-    stubSigningApi();
+  test("where an opened file's shared folder holds the working folder, warns and makes nothing until the button is pressed", async () => {
+    const stub = stubSigningApi();
     app.render(
       createElement(ReceiptsHarness, {
         identity: IDENTITY,
-        sharedFoldersFromFile: true,
+        inPlaceSigningIdentity: { kind: "written" },
+        rendezvous: SEPARATE_MOUNT_RENDEZVOUS,
+        openedFolderHoldsWorkingFolder: true,
+      }),
+    );
+    await openDisclosure(RECEIPTS_CARD);
+    await expect
+      .element(modeSelect())
+      .toHaveAccessibleDescription("Each party signs with a key of its own.");
+    await chooseCertificateMode();
+
+    await expect
+      .element(page.getByText(IDENTITY_OPENED_SHARED_FOLDER_REFUSAL_ADVISORY))
+      .toBeInTheDocument();
+    await drainSettledResponse();
+    expect(stub.bodies).toEqual([]);
+
+    await createButton().click();
+    await expect
+      .element(page.getByLabelText("Your signing key fingerprint"))
+      .toMatchTextContent(FINGERPRINT);
+    expect(stub.bodies).toHaveLength(1);
+  });
+
+  test("where an opened file's shared folder is apart from the working folder, is withheld and the choice makes the key", async () => {
+    const stub = stubSigningApi();
+    app.render(
+      createElement(ReceiptsHarness, {
+        identity: IDENTITY,
+        inPlaceSigningIdentity: { kind: "written" },
+        rendezvous: SINGLE_MOUNT_RENDEZVOUS,
+        openedFolderHoldsWorkingFolder: false,
       }),
     );
     await openDisclosure(RECEIPTS_CARD);
     await chooseCertificateMode();
 
     await expect
-      .element(page.getByText(RECEIPT_LOCATION_NOTICE))
-      .toBeInTheDocument();
-    expect(
-      page.getByText(IDENTITY_SHARED_MOUNT_REFUSAL_ADVISORY).query(),
-    ).toBeNull();
+      .element(page.getByLabelText("Your signing key fingerprint"))
+      .toMatchTextContent(FINGERPRINT);
+    expect(stub.bodies).toHaveLength(1);
+    for (const warning of [
+      IDENTITY_SHARED_MOUNT_REFUSAL_ADVISORY,
+      IDENTITY_OPENED_SHARED_FOLDER_REFUSAL_ADVISORY,
+    ])
+      expect(page.getByText(warning).query()).toBeNull();
   });
 });
 
@@ -845,14 +1132,12 @@ describe("ReceiptsCard: a request that resolves while the operator edits", () =>
     stubSigningApi({ gates: [gate.promise] });
     await renderCard();
     await chooseCertificateMode();
-
-    await createButton().click();
     // The child is still running; the operator keeps authoring beside it.
     await userEvent.fill(retentionNote(), NOTE);
     gate.settle();
 
     await expect
-      .element(page.getByLabelText("Your certificate fingerprint"))
+      .element(page.getByLabelText("Your signing key fingerprint"))
       .toMatchTextContent(FINGERPRINT);
     await expect.element(retentionNote()).toHaveValue(NOTE);
     expect(latestDraft.retentionDisposition).toBe(NOTE);
@@ -861,11 +1146,10 @@ describe("ReceiptsCard: a request that resolves while the operator edits", () =>
 
   test("never resurrects a mode the operator switched away from", async () => {
     const gate = createGate();
-    stubSigningApi({ gates: [gate.promise] });
+    const stub = stubSigningApi({ gates: [gate.promise] });
     await renderCard();
     await chooseCertificateMode();
-
-    await createButton().click();
+    await vi.waitFor(() => expect(stub.bodies).toHaveLength(1));
     await userEvent.selectOptions(modeSelect(), "none");
     gate.settle();
     await drainSettledResponse();
@@ -876,21 +1160,23 @@ describe("ReceiptsCard: a request that resolves while the operator edits", () =>
     expect(app.container.textContent).not.toContain(FINGERPRINT);
 
     // Returning re-asks the console rather than showing a value the switch
-    // discarded, which is what the create-or-show wording means here.
-    await userEvent.selectOptions(modeSelect(), "certificate");
-    await expect.element(createButton()).toBeInTheDocument();
+    // discarded.
+    await chooseCertificateMode();
+    await expect
+      .element(page.getByLabelText("Your signing key fingerprint"))
+      .toMatchTextContent(FINGERPRINT);
+    expect(stub.bodies).toHaveLength(2);
   });
 
   test("never attaches a fingerprint read at a location the operator moved from", async () => {
     const gate = createGate();
-    stubSigningApi({
+    const stub = stubSigningApi({
       gates: [gate.promise],
       secretsEntries: [{ name: PICKED_IDENTITY, kind: "file" }],
     });
     await renderCard();
     await chooseCertificateMode();
-
-    await createButton().click();
+    await vi.waitFor(() => expect(stub.bodies).toHaveLength(1));
     await pickIdentityLocation(PICKED_IDENTITY);
     gate.settle();
     await drainSettledResponse();
@@ -918,8 +1204,6 @@ describe("ReceiptsCard: a failed request", () => {
     stubSigningApi({ responses: [{ body: { status: "syncing" } }] });
     await renderCard();
     await chooseCertificateMode();
-
-    await createButton().click();
     await expect
       .element(page.getByText(SYNCING_FAILURE, { exact: false }))
       .toBeInTheDocument();
@@ -939,8 +1223,6 @@ describe("ReceiptsCard: a failed request", () => {
     });
     await renderCard();
     await chooseCertificateMode();
-
-    await createButton().click();
     await expect
       .element(page.getByText(REFUSED_DEFAULT, { exact: false }))
       .toBeInTheDocument();
@@ -958,7 +1240,7 @@ describe("ReceiptsCard: a failed request", () => {
     await expect
       .element(
         page.getByText(
-          "Creating the signing identity took too long and was stopped.",
+          "Creating the signing key took too long and was stopped.",
           { exact: false },
         ),
       )
@@ -967,7 +1249,7 @@ describe("ReceiptsCard: a failed request", () => {
     await createButton().click();
     await expect
       .element(
-        page.getByText("The signing identity could not be created or read.", {
+        page.getByText("The signing key could not be created or read.", {
           exact: false,
         }),
       )
@@ -987,8 +1269,7 @@ describe("ReceiptsCard: a failed request", () => {
         { status: 500 },
       ],
     });
-    await renderCard();
-    await chooseCertificateMode();
+    await renderCard(IDENTITY, undefined, SIGNED_DRAFT);
     await pickIdentityLocation(PICKED_IDENTITY);
     const showButton = page.getByRole("button", {
       name: "Show my fingerprint",
@@ -1029,7 +1310,7 @@ describe("ReceiptsCard: a failed request", () => {
     await expect
       .element(
         page.getByText(
-          "Reading the signing identity took too long and was stopped.",
+          "Reading the signing key took too long and was stopped.",
           { exact: false },
         ),
       )
@@ -1038,7 +1319,7 @@ describe("ReceiptsCard: a failed request", () => {
     await showButton.click();
     await expect
       .element(
-        page.getByText("The signing identity could not be read. Try again.", {
+        page.getByText("The signing key could not be read. Try again.", {
           exact: false,
         }),
       )
@@ -1052,22 +1333,16 @@ describe("ReceiptsCard: a failed request", () => {
     stubSigningApi({ responses: [{ status: 409 }, { body: okBody() }] });
     await renderCard();
     await chooseCertificateMode();
-
-    await createButton().click();
     await expect
       .element(page.getByText(BUSY_FAILURE, { exact: false }))
       .toBeInTheDocument();
 
     await userEvent.selectOptions(modeSelect(), "none");
+    expect(app.container.textContent).not.toContain(BUSY_FAILURE);
     await userEvent.selectOptions(modeSelect(), "certificate");
 
-    await expect.element(createButton()).toBeInTheDocument();
-    expect(app.container.textContent).not.toContain(BUSY_FAILURE);
-
-    // And a fresh attempt starts from no failure either.
-    await createButton().click();
     await expect
-      .element(page.getByLabelText("Your certificate fingerprint"))
+      .element(page.getByLabelText("Your signing key fingerprint"))
       .toMatchTextContent(FINGERPRINT);
     expect(app.container.textContent).not.toContain(BUSY_FAILURE);
   });
@@ -1076,7 +1351,7 @@ describe("ReceiptsCard: a failed request", () => {
 describe("ReceiptsCard: upgrading the signing identity", () => {
   const UPGRADED = "C".repeat(42) + "A";
   const upgradeButton = () =>
-    page.getByRole("button", { name: "Upgrade my signing identity" });
+    page.getByRole("button", { name: "Upgrade my signing key" });
 
   test("is offered only for an identity the console reports as upgradable", async () => {
     stubSigningApi({
@@ -1087,10 +1362,8 @@ describe("ReceiptsCard: upgrading the signing identity", () => {
     });
     await renderCard();
     await chooseCertificateMode();
-
-    await createButton().click();
     await expect
-      .element(page.getByLabelText("Your certificate fingerprint"))
+      .element(page.getByLabelText("Your signing key fingerprint"))
       .toMatchTextContent(FINGERPRINT);
     await drainSettledResponse();
     expect(upgradeButton().query()).toBeNull();
@@ -1098,7 +1371,7 @@ describe("ReceiptsCard: upgrading the signing identity", () => {
     await page.getByRole("button", { name: "Show it again" }).click();
     await expect.element(upgradeButton()).toBeInTheDocument();
     expect(app.container.textContent).toContain(
-      "Your signing identity has no ML-DSA-87 key.",
+      "Your signing key does not sign with ML-DSA-87.",
     );
   });
 
@@ -1117,12 +1390,11 @@ describe("ReceiptsCard: upgrading the signing identity", () => {
     });
     await renderCard();
     await chooseCertificateMode();
-    await createButton().click();
 
     await upgradeButton().click();
 
     await expect
-      .element(page.getByLabelText("Your certificate fingerprint"))
+      .element(page.getByLabelText("Your signing key fingerprint"))
       .toMatchTextContent(UPGRADED);
     expect(JSON.parse(stub.bodies[1])).toEqual({ upgrade: true });
     expect(app.container.textContent).toContain(
@@ -1132,7 +1404,7 @@ describe("ReceiptsCard: upgrading the signing identity", () => {
       "A partner who pinned the replaced fingerprint accepts the new one",
     );
     expect(app.container.textContent).toContain(
-      "Delete every other copy of the replaced identity file",
+      "Delete every other copy of the replaced signing key file",
     );
     expect(latestDraft.ownFingerprint).toBe(UPGRADED);
     expect(upgradeButton().query()).toBeNull();
@@ -1147,12 +1419,11 @@ describe("ReceiptsCard: upgrading the signing identity", () => {
     });
     await renderCard();
     await chooseCertificateMode();
-    await createButton().click();
 
     await upgradeButton().click();
 
     await expect
-      .element(page.getByText("Your signing identity was not upgraded"))
+      .element(page.getByText("Your signing key was not upgraded"))
       .toBeInTheDocument();
     expectWorkingFolderCommandPerShell(
       app.container,
@@ -1172,15 +1443,14 @@ describe("ReceiptsCard: upgrading the signing identity", () => {
         { body: { status: "refused" } },
       ],
     });
-    await renderCard();
-    await chooseCertificateMode();
+    await renderCard(IDENTITY, undefined, SIGNED_DRAFT);
     await page.getByLabelText("Also write out my public certificate").click();
     await createButton().click();
 
     await upgradeButton().click();
 
     await expect
-      .element(page.getByText("Your signing identity was not upgraded"))
+      .element(page.getByText("Your signing key was not upgraded"))
       .toBeInTheDocument();
     expectWorkingFolderCommandPerShell(
       app.container,
@@ -1204,15 +1474,14 @@ describe("ReceiptsCard: upgrading the signing identity", () => {
         },
       ],
     });
-    await renderCard();
-    await chooseCertificateMode();
+    await renderCard(IDENTITY, undefined, SIGNED_DRAFT);
     await page.getByLabelText("Also write out my public certificate").click();
     await createButton().click();
 
     await upgradeButton().click();
 
     await expect
-      .element(page.getByLabelText("Your certificate fingerprint"))
+      .element(page.getByLabelText("Your signing key fingerprint"))
       .toMatchTextContent(UPGRADED);
     expect(JSON.parse(stub.bodies[1])).toEqual({
       upgrade: true,
@@ -1222,7 +1491,7 @@ describe("ReceiptsCard: upgrading the signing identity", () => {
       `Replaced fingerprint: ${FINGERPRINT}. New fingerprint: ${UPGRADED}.`,
     );
     expect(app.container.textContent).toContain(
-      "Delete every other copy of the replaced identity file",
+      "Delete every other copy of the replaced signing key file",
     );
     expect(app.container.textContent).toContain(
       "Your public certificate was not exported.",
@@ -1241,14 +1510,13 @@ describe("ReceiptsCard: upgrading the signing identity", () => {
       secretsEntries: [{ name: PICKED_IDENTITY, kind: "file" }],
       responses: [{ body: okBody({ created: false, upgradable: true }) }],
     });
-    await renderCard();
-    await chooseCertificateMode();
+    await renderCard(IDENTITY, undefined, SIGNED_DRAFT);
     await pickIdentityLocation(PICKED_IDENTITY);
 
     await page.getByRole("button", { name: "Show my fingerprint" }).click();
 
     await expect
-      .element(page.getByText("Your signing identity has no ML-DSA-87 key."))
+      .element(page.getByText("Your signing key does not sign with ML-DSA-87."))
       .toBeInTheDocument();
     expect(upgradeButton().query()).toBeNull();
     const picked = expectWorkingFolderCommandPerShell(
@@ -1270,14 +1538,13 @@ describe("ReceiptsCard: upgrading the signing identity", () => {
       secretsEntries: [{ name: REORDERING_IDENTITY, kind: "file" }],
       responses: [{ body: okBody({ created: false, upgradable: true }) }],
     });
-    await renderCard();
-    await chooseCertificateMode();
+    await renderCard(IDENTITY, undefined, SIGNED_DRAFT);
     await pickIdentityLocation(REORDERING_IDENTITY_SHOWN);
 
     await page.getByRole("button", { name: "Show my fingerprint" }).click();
 
     await expect
-      .element(page.getByText("Your signing identity has no ML-DSA-87 key."))
+      .element(page.getByText("Your signing key does not sign with ML-DSA-87."))
       .toBeInTheDocument();
     expectWorkingFolderCommandPerShell(
       app.container,
@@ -1323,7 +1590,7 @@ describe("ReceiptsCard: the identity a configuration run in place signs with", (
   });
 
   test("a file naming another identity shows its path in place of the console's, escaped", async () => {
-    stubSigningApi();
+    const stub = stubSigningApi();
     await renderCard(IDENTITY, {
       kind: "file",
       identityFile: "/home/operator/\u202eid.json",
@@ -1337,5 +1604,7 @@ describe("ReceiptsCard: the identity a configuration run in place signs with", (
       .element(page.getByText(IN_PLACE_IDENTITY_FILE_NOTICE))
       .toBeInTheDocument();
     expect(app.container.textContent).not.toContain("Your working folder");
+    await drainSettledResponse();
+    expect(stub.bodies).toEqual([]);
   });
 });

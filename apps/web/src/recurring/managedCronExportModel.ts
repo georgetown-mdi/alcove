@@ -172,21 +172,21 @@ export function identityFileExportNote(
 ): string {
   const path = sanitizeForDisplay(file.path);
   const holds =
-    "the identity whose fingerprint is " +
+    "the key whose fingerprint is " +
     `${sanitizeForDisplay(file.fingerprint)}, the one this browser signs with`;
   if (file.from === "configuration")
     return (
-      `alcove.yaml signs receipts with the identity file at ${path}, as the ` +
+      `alcove.yaml signs receipts with the signing key file at ${path}, as the ` +
       "configuration you imported named it. On the machine that runs the " +
       `schedule, check that the file is there and holds ${holds}: your ` +
       "partner refuses a run signed with any other."
     );
   return (
-    `alcove.yaml signs receipts with the identity file ${path}, which this ` +
+    `alcove.yaml signs receipts with the signing key file ${path}, which this ` +
     "browser cannot write. Save it into the same folder under that name, " +
     `where only you can read it. It must hold ${holds}: it is the file this ` +
-    "browser offered when it made the identity, or the file you loaded the " +
-    "identity from. If you have neither, this exchange cannot sign on the " +
+    "browser offered when it made the key, or the file you loaded the " +
+    "key from. If you have neither, this exchange cannot sign on the " +
     "command line, so keep running it here."
   );
 }

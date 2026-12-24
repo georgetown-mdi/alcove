@@ -587,8 +587,8 @@ export interface ManagedPairImportAnswers extends ManagedPairImportOptions {
 
 /** The refusal of a chosen identity this browser cannot sign with. */
 const CHOSEN_IDENTITY_UNUSABLE =
-  "The signing identity you chose is no longer in this browser, or its " +
-  "saved key cannot be used. Import the files again and load its identity " +
+  "The signing key you chose is no longer in this browser, or its " +
+  "saved key cannot be used. Import the files again and load its signing key " +
   "file.";
 
 /**

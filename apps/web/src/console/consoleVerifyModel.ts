@@ -46,7 +46,7 @@ const VERIFY_SLOT_TEXT: Readonly<
     hint: "Optional. Defaults to the terms file beside the record.",
   },
   identityFile: {
-    name: "Your signing identity",
+    name: "Your signing key",
     hint: "Optional. Confirms your own signature.",
   },
 };

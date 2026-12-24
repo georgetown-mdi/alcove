@@ -222,7 +222,7 @@ function changeLines(kept: ReviewedKeptConfiguration): Array<KeptReviewLine> {
     ]);
   if (kept.setsCertificateSigning !== undefined)
     lines.push([
-      "Certificate signing is turned on, with the identity file ",
+      "Signed receipts are turned on, with the signing key file ",
       { code: kept.setsCertificateSigning.identityFile },
       ".",
     ]);
@@ -298,7 +298,7 @@ function signingLine(kept: ReviewedKeptConfiguration): KeptReviewLine {
         ? ["Receipts: a signed receipt both parties and an auditor can check."]
         : [
             "Receipts: a signed receipt both parties and an auditor can " +
-              "check, signed with the identity file ",
+              "check, signed with the signing key file ",
             { code: kept.signing.identityFile },
             ".",
           ];

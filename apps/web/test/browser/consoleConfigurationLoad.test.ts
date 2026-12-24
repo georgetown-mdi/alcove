@@ -14,6 +14,10 @@ import {
 } from "@alcove/standardization/builtInLinkageTerms";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
+import {
+  IDENTITY_OPENED_SHARED_FOLDER_REFUSAL_ADVISORY,
+  IDENTITY_SHARED_MOUNT_REFUSAL_ADVISORY,
+} from "@psi/receiptsModel";
 import { USE_BUILT_IN_RULES_LABEL } from "@psi/authoring/advancedInvite";
 
 import {
@@ -62,8 +66,8 @@ import {
   SAVE_AND_MAKE_TERMS_UPDATE_LABEL,
 } from "@psi/termsUpdateLabels";
 
+import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { disclosureToggle, openDisclosure } from "./collapsePanels";
-import { createAppMount } from "./renderApp";
 
 // The load offer as the operator meets it on the file step: the three states the
 // console's own route puts it in, and the notices beside an opened
@@ -319,6 +323,9 @@ const writes: Array<"save" | "create"> = [];
 /** Each read of `GET /api/jobs/config`. */
 const configReads: Array<string> = [];
 
+/** Each request for this party's signing key. */
+const fingerprintRequests: Array<string> = [];
+
 /** The coordination server `wss://signal.example.org/api/` as the console
  * answers it once set. */
 const SIGNALING_PROJECTION = {
@@ -475,13 +482,15 @@ function stubConfigRoute(
           readable: true,
           entries: mount.secretsEntries ?? [],
         });
-      if (url === "/api/jobs/signing/fingerprint")
+      if (url === "/api/jobs/signing/fingerprint") {
+        fingerprintRequests.push(url);
         return json({
           status: "ok",
           fingerprint: "B".repeat(42) + "A",
           created: false,
           identityFileName: ".alcove-signing-identity.json",
         });
+      }
       if (url === "/api/jobs/inputs")
         return json({ configured: true, files: mount.files ?? [] });
       if (url.startsWith("/api/jobs/inputs/profile"))
@@ -540,6 +549,7 @@ afterEach(() => {
   serverAddresses.splice(0);
   writes.splice(0);
   configReads.splice(0);
+  fingerprintRequests.splice(0);
   termsUpdateHold.gate = undefined;
   termsUpdateHold.release = undefined;
   termsUpdateAnswer.body = undefined;
@@ -897,6 +907,7 @@ describe("the open configuration over the files it is derived across", () => {
       saveRefusal?: { error: string; reason?: string; detail?: string };
       createRefusal?: string;
       secretsEntries?: Array<{ name: string; kind: "dir" | "file" }>;
+      rendezvous?: unknown;
     } = {},
     signing?: { inPlaceSigningIdentity?: unknown },
     afterSave?: Parameters<typeof inPlaceBody>[0],
@@ -975,7 +986,7 @@ describe("the open configuration over the files it is derived across", () => {
       .getByRole("button", { name: "Create or show my fingerprint" })
       .click();
     await expect
-      .element(page.getByLabelText("Your certificate fingerprint"))
+      .element(page.getByLabelText("Your signing key fingerprint"))
       .toBeInTheDocument();
     await page
       .getByRole("button", { name: START_OPENED_EXCHANGE_LABEL })
@@ -994,7 +1005,7 @@ describe("the open configuration over the files it is derived across", () => {
       .toBeDisabled();
     await expect
       .element(
-        page.getByText(/signs with a signing identity file of its own/).first(),
+        page.getByText(/signs with a signing key file of its own/).first(),
       )
       .toBeInTheDocument();
     await openDisclosure(/Receipts and record keeping/);
@@ -1005,7 +1016,7 @@ describe("the open configuration over the files it is derived across", () => {
       .getByRole("button", { name: "Create or show my fingerprint" })
       .click();
     await expect
-      .element(page.getByLabelText("Your certificate fingerprint"))
+      .element(page.getByLabelText("Your signing key fingerprint"))
       .toBeInTheDocument();
     await expect
       .element(page.getByRole("button", { name: START_OPENED_EXCHANGE_LABEL }))
@@ -1046,15 +1057,13 @@ describe("the open configuration over the files it is derived across", () => {
       .getByRole("button", { name: "Create or show my fingerprint" })
       .click();
     await expect
-      .element(page.getByLabelText("Your certificate fingerprint"))
+      .element(page.getByLabelText("Your signing key fingerprint"))
       .toBeInTheDocument();
     await page
       .getByRole("button", { name: START_OPENED_EXCHANGE_LABEL })
       .click();
     await expect
-      .element(
-        page.getByText("This configuration names its own signing identity"),
-      )
+      .element(page.getByText("This configuration names its own signing key"))
       .toBeInTheDocument();
     expect(configReads).toHaveLength(2);
     await page.getByRole("button", { name: START_OVER_LABEL }).click();
@@ -1254,12 +1263,14 @@ describe("the open configuration over the files it is derived across", () => {
 
   /** Open a mounted configuration on `channel`, on a console with an SFTP
    * connection and a shared folder, and reach its review step. `answered`
-   * adds to the open's answer. */
+   * adds to the open's answer, and `rendezvous` is the console's report on its
+   * own shared folder. */
   async function reviewOpenedRun(
     channel: "sftp" | "filedrop",
     createRefusal?: string,
     saveRefusal?: { error: string; reason?: string; detail?: string },
     answered: Record<string, unknown> = {},
+    rendezvous: unknown = { configured: true, locator: "rendezvous-folder" },
   ): Promise<void> {
     stubConfigRoute(
       {
@@ -1285,7 +1296,7 @@ describe("the open configuration over the files it is derived across", () => {
           port: 22,
           path: "/exchange",
         },
-        rendezvous: { configured: true, locator: "rendezvous-folder" },
+        rendezvous,
         ...(createRefusal !== undefined ? { createRefusal } : {}),
         ...(saveRefusal !== undefined ? { saveRefusal } : {}),
       },
@@ -1383,6 +1394,102 @@ describe("the open configuration over the files it is derived across", () => {
         .query(),
     ).toBeNull();
   });
+
+  test("choosing the signed receipt for a shared-folder file whose folder holds the working folder warns, and only the button makes the key", async () => {
+    await reviewOpenedRun("filedrop", undefined, undefined, {
+      sharedFolderHoldsWorkingFolder: true,
+    });
+    await openDisclosure(/Receipts and record keeping/);
+    await userEvent.selectOptions(
+      page.getByLabelText("What this exchange produces"),
+      "certificate",
+    );
+    await expect
+      .element(page.getByText(IDENTITY_OPENED_SHARED_FOLDER_REFUSAL_ADVISORY))
+      .toBeInTheDocument();
+    await flushPendingUpdates();
+    expect(fingerprintRequests).toEqual([]);
+
+    await page
+      .getByRole("button", { name: "Create or show my fingerprint" })
+      .click();
+    await expect
+      .element(page.getByLabelText("Your signing key fingerprint"))
+      .toBeInTheDocument();
+    expect(fingerprintRequests).toHaveLength(1);
+  });
+
+  test("choosing the signed receipt for a shared-folder file whose folder is apart from the working folder makes the key, with no warning", async () => {
+    await reviewOpenedRun("filedrop");
+    await openDisclosure(/Receipts and record keeping/);
+    await userEvent.selectOptions(
+      page.getByLabelText("What this exchange produces"),
+      "certificate",
+    );
+    await expect
+      .element(page.getByLabelText("Your signing key fingerprint"))
+      .toBeInTheDocument();
+    expect(fingerprintRequests).toHaveLength(1);
+    expect(
+      page.getByText(IDENTITY_OPENED_SHARED_FOLDER_REFUSAL_ADVISORY).query(),
+    ).toBeNull();
+  });
+
+  /** Open a configuration on `channel` where the console's shared folder holds
+   * its working folder, mounted for it or standing in for one, then choose the
+   * signed receipt. */
+  async function chooseReceiptWithWorkingFolderShared(
+    channel: "sftp" | "webrtc",
+    hasOwnSharedFolder: boolean,
+  ): Promise<void> {
+    const rendezvous = {
+      configured: true,
+      locator: "work",
+      sharesDataRoot: true,
+      sharesDataRootUncertain: false,
+      hasOwnSharedFolder,
+    };
+    if (channel === "sftp")
+      await reviewOpenedRun("sftp", undefined, undefined, {}, rendezvous);
+    else await reviewInPlaceRun({ rendezvous });
+    await openDisclosure(/Receipts and record keeping/);
+    await userEvent.selectOptions(
+      page.getByLabelText("What this exchange produces"),
+      "certificate",
+    );
+  }
+
+  test.each(["sftp", "webrtc"] as const)(
+    "choosing the signed receipt for an open %s configuration, with a shared folder mounted that holds the working folder, warns, and only the button makes the key",
+    async (channel) => {
+      await chooseReceiptWithWorkingFolderShared(channel, true);
+      await expect
+        .element(page.getByText(IDENTITY_SHARED_MOUNT_REFUSAL_ADVISORY))
+        .toBeInTheDocument();
+      await flushPendingUpdates();
+      expect(fingerprintRequests).toEqual([]);
+
+      await page
+        .getByRole("button", { name: "Create or show my fingerprint" })
+        .click();
+      await expect
+        .element(page.getByLabelText("Your signing key fingerprint"))
+        .toBeInTheDocument();
+      expect(fingerprintRequests).toHaveLength(1);
+    },
+  );
+
+  test.each(["sftp", "webrtc"] as const)(
+    "choosing the signed receipt for an open %s configuration makes the key with no warning, where the working folder stands in for a shared folder",
+    async (channel) => {
+      await chooseReceiptWithWorkingFolderShared(channel, false);
+      await expect
+        .element(page.getByLabelText("Your signing key fingerprint"))
+        .toBeInTheDocument();
+      expect(fingerprintRequests).toHaveLength(1);
+      expect(page.getByText("Before you start this run").query()).toBeNull();
+    },
+  );
 
   test("an sftp configuration shows the server its file names, and is saved and then run in place", async () => {
     await reviewOpenedRun("sftp");

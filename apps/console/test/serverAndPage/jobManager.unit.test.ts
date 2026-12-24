@@ -2584,7 +2584,7 @@ describe("a filedrop run that would publish the signing identity", () => {
     expect(alert.category).toBe("config");
     expect(alert.message).toBe(
       "The console did not start this exchange: a file at your signing " +
-        "identity's path is in a folder the exchange shares with your " +
+        "key's path is in a folder the exchange shares with your " +
         "partner, who could use a signing key there to sign receipts in your " +
         "name. Share a folder that does not hold that file, then run the " +
         "exchange again. A key " +
@@ -2602,8 +2602,8 @@ describe("a filedrop run that would publish the signing identity", () => {
     // plants a file at that name makes the console say it. So the message states
     // the path alone. True of both layouts' copy.
     for (const [picked, sentence] of [
-      [false, "a file at your signing identity's path"],
-      [true, "a file at the location you picked for your signing identity"],
+      [false, "a file at your signing key's path"],
+      [true, "a file at the location you picked for your signing key"],
     ] as const) {
       const alert = failureFor(
         "config",
@@ -2618,7 +2618,7 @@ describe("a filedrop run that would publish the signing identity", () => {
       expect(alert.message).toContain(sentence);
       expect(alert.message).not.toMatch(/create|mint/);
       expect(alert.title).toBe(
-        "This exchange shares your signing identity's folder",
+        "This exchange shares your signing key's folder",
       );
       const section = /under "([^"]+)"\.$/.exec(alert.message)?.[1];
       expect(
@@ -2652,7 +2652,7 @@ describe("a filedrop run that would publish the signing identity", () => {
     );
     expect(alert.message).toBe(
       "The console did not start this exchange: a file at the location you " +
-        "picked for your signing identity, or at its default path in your " +
+        "picked for your signing key, or at its default path in your " +
         "working folder, is in a folder the exchange shares with your " +
         "partner, who could use a signing key there to sign receipts in your " +
         "name. Move the file out of every folder you share with a partner. " +

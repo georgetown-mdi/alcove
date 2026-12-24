@@ -153,7 +153,7 @@ function parseBindPaths(value: unknown): Array<HandoffBindPath> | null {
 const SIGNING_SETTING_REMEDY: Record<HandoffSigningSetting, string> = {
   "linkage_terms.identity": "linkage_terms.identity to this party's name",
   "signing.identity_file":
-    "signing.identity_file to the path of your signing identity file",
+    "signing.identity_file to the path of your signing key file",
 };
 
 /** The settings list a hand-off may state, with absent read as none and
@@ -183,7 +183,7 @@ export function unsetSigningSettingsCaveat(
   settings: ReadonlyArray<HandoffSigningSetting>,
 ): string {
   return (
-    "This configuration signs receipts with a certificate (signing.mode: " +
+    "This configuration signs receipts (signing.mode: " +
     `certificate) but does not set ${settings.join(" or ")}, so Alcove ` +
     "refuses to run it. Set " +
     settings.map((setting) => SIGNING_SETTING_REMEDY[setting]).join(" and ") +

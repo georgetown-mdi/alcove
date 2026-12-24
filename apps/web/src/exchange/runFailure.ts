@@ -530,10 +530,10 @@ const JOB_CREATE_REFUSAL_FAILURES: Record<
   // and never the file.
   [SIGNING_IDENTITY_IN_RENDEZVOUS_REFUSAL]: ({ identityLocationPicked }) => ({
     category: "config",
-    title: "This exchange shares your signing identity's folder",
+    title: "This exchange shares your signing key's folder",
     message: identityLocationPicked
       ? "The console did not start this exchange: a file at the location you " +
-        "picked for your signing identity, or at its default path in your " +
+        "picked for your signing key, or at its default path in your " +
         "working folder, is in a folder the exchange shares with your " +
         "partner, who could use a signing key there to sign receipts in your " +
         "name. Move the file out of every folder you share with a partner. " +
@@ -541,7 +541,7 @@ const JOB_CREATE_REFUSAL_FAILURES: Record<
         "Then run the exchange again. " +
         SIGNING_KEY_MAY_BE_COPIED_SENTENCE
       : "The console did not start this exchange: a file at your signing " +
-        "identity's path is in a folder the exchange shares with your " +
+        "key's path is in a folder the exchange shares with your " +
         "partner, who could use a signing key there to sign receipts in your " +
         "name. Share a folder that does not hold that file, then run the " +
         "exchange again. " +
@@ -684,16 +684,16 @@ const JOB_CREATE_REFUSAL_FAILURES: Record<
   }),
   [MOUNTED_SIGNING_IDENTITY_MISMATCH_REFUSAL]: () => ({
     category: "config",
-    title: "This configuration names its own signing identity",
+    title: "This configuration names its own signing key",
     message:
       "The console did not start this exchange. Your alcove.yaml signs " +
-      "with a signing identity file other than the one under Receipts and " +
-      "record keeping, and the console signs only with its own identity. " +
-      "If the file names one of this console's identity files, choose that " +
-      "file under Where your signing identity is kept. Or turn the signed " +
+      "with a signing key file other than the one under Receipts and " +
+      "record keeping, and the console signs only with its own key. " +
+      "If the file names one of this console's signing key files, choose that " +
+      "file under Where your signing key is kept. Or turn the signed " +
       "receipt off to run this exchange unsigned, then start the run " +
       "again: the start saves that change to alcove.yaml. Or run the file " +
-      "with Alcove on the command line, which signs with the identity it " +
+      "with Alcove on the command line, which signs with the key it " +
       "names.",
   }),
 };

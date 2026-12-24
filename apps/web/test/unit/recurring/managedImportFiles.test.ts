@@ -290,7 +290,7 @@ describe("what the pair import says", () => {
 
     expect(notice.consequences).toEqual([
       "This browser signs this exchange's receipts as \"County Health " +
-        `Dept", with the identity whose fingerprint is ${fingerprint}.`,
+        `Dept", with the key whose fingerprint is ${fingerprint}.`,
     ]);
   });
 

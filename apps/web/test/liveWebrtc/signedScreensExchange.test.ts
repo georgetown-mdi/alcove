@@ -279,11 +279,6 @@ describe("a signed exchange through the web app's screens and a signing CLI", ()
     );
 
     await turnSigningOn();
-    await userEvent.click(
-      page.getByRole("button", {
-        name: `Make a new identity for "${BROWSER_IDENTITY}"`,
-      }),
-    );
     const fingerprint = page.getByLabelText("Your fingerprint", {
       exact: true,
     });

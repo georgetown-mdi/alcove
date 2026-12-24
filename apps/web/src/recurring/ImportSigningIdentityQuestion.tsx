@@ -21,7 +21,7 @@ import type { BrowserSigningIdentity } from "@psi/signingIdentityStore";
 
 /** The heading of the question a signing pair import stops to ask. */
 export const SIGNING_IDENTITY_IMPORT_TITLE =
-  "Choose the identity this exchange signs with";
+  "Choose the key this exchange signs with";
 
 /** What the question says: the party the identity must sign as, and where
  * its file is, as the configuration names it. */
@@ -31,12 +31,12 @@ export function signingIdentityImportLead(
 ): string {
   const file =
     identityFile === undefined
-      ? "its identity file"
-      : `its identity file (${sanitizeForDisplay(identityFile)} on the ` +
+      ? "its signing key file"
+      : `its signing key file (${sanitizeForDisplay(identityFile)} on the ` +
         "command line)";
   return (
     `This exchange signs its receipts as "${sanitizeForDisplay(partyName)}". ` +
-    `Choose that identity in this browser, or load ${file}.`
+    `Choose that key in this browser, or load ${file}.`
   );
 }
 
@@ -46,8 +46,8 @@ export function otherPartyIdentityReason(
   partyName: string,
 ): string {
   return (
-    `This file's identity signs as "${sanitizeForDisplay(loadedName)}", not ` +
-    `"${sanitizeForDisplay(partyName)}". Load the identity file for ` +
+    `This file's key signs as "${sanitizeForDisplay(loadedName)}", not ` +
+    `"${sanitizeForDisplay(partyName)}". Load the signing key file for ` +
     `"${sanitizeForDisplay(partyName)}".`
   );
 }
@@ -148,7 +148,7 @@ export function ImportSigningIdentityQuestion({
             disabled={busy}
             onClick={() => onChoose(identity.fingerprint)}
           >
-            {`Use identity ${fingerprintStart(identity.fingerprint)}${replaced.has(identity.fingerprint) ? ` ${REPLACED_OPTION_SUFFIX}` : ""}`}
+            {`Use key ${fingerprintStart(identity.fingerprint)}${replaced.has(identity.fingerprint) ? ` ${REPLACED_OPTION_SUFFIX}` : ""}`}
           </Button>
         ))}
         <FileButton
@@ -159,7 +159,7 @@ export function ImportSigningIdentityQuestion({
         >
           {(props) => (
             <Button variant="default" loading={busy} {...props}>
-              Load identity file
+              Load signing key file
             </Button>
           )}
         </FileButton>

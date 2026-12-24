@@ -787,8 +787,7 @@ describe("parseHandoff (browser reader)", () => {
 
   test("the unset-signing caveat names each setting and what to set it to", () => {
     expect(unsetSigningSettingsCaveat(["linkage_terms.identity"])).toBe(
-      "This configuration signs receipts with a certificate (signing.mode: " +
-        "certificate) but does not set linkage_terms.identity, so Alcove " +
+      "This configuration signs receipts (signing.mode: certificate) but does not set linkage_terms.identity, so Alcove " +
         "refuses to run it. Set linkage_terms.identity to this party's name, " +
         "or set signing.mode to none to run unsigned.",
     );
@@ -801,7 +800,7 @@ describe("parseHandoff (browser reader)", () => {
     );
     expect(both).toContain(
       "Set linkage_terms.identity to this party's name and " +
-        "signing.identity_file to the path of your signing identity file",
+        "signing.identity_file to the path of your signing key file",
     );
   });
 });

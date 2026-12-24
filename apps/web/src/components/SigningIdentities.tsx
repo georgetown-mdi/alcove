@@ -66,10 +66,10 @@ type Outcome =
   | { kind: "loaded"; name: string; added: boolean };
 
 /** The title of a refused or failed make or load. */
-const NOT_ADDED_TITLE = "The identity was not added";
+const NOT_ADDED_TITLE = "The signing key was not added";
 
 /** The title of a refused or failed upgrade. */
-const NOT_UPGRADED_TITLE = "The identity was not upgraded";
+const NOT_UPGRADED_TITLE = "The signing key was not upgraded";
 
 const NO_OUTCOME: Outcome = { kind: "none" };
 
@@ -295,24 +295,21 @@ export function SigningIdentities({
         tabIndex={-1}
         className={styles.lobbyHelpHeading}
       >
-        Signing identities
+        Signing keys
       </h2>
       <p className={`${styles.small} ${styles.sub}`}>
-        Signing identities are kept in this browser. An invitation you create
-        while signing states its identity&apos;s fingerprint. To use a new
-        identity in the command line app, save it to a file when you make it. To
-        check a receipt an identity signed on the Verify page, save its
-        certificate.
+        Signing keys are kept in this browser. An invitation you create while
+        signing states its key&apos;s fingerprint. To use a new key in the
+        command line app, save it to a file when you make it. To check a receipt
+        one of them signed on the Verify page, save its certificate.
       </p>
       {unreadable ? (
         <Alert color="error" role={alertRoleFor("error")} mb="sm">
-          This browser could not read its signing identities. Reload the page to
-          try again.
+          This browser could not read its signing keys. Reload the page to try
+          again.
         </Alert>
       ) : listing === undefined ? null : listing.length === 0 ? (
-        <p className={styles.small}>
-          This browser holds no signing identities.
-        </p>
+        <p className={styles.small}>This browser holds no signing keys.</p>
       ) : (
         <ul className={styles.savedList} aria-labelledby={HEADING_ID}>
           {listing.map((entry) => (
@@ -387,7 +384,7 @@ export function SigningIdentities({
       >
         {(props) => (
           <Button mt="sm" variant="default" disabled={busy} {...props}>
-            Load an identity from a file
+            Load a signing key from a file
           </Button>
         )}
       </FileButton>
@@ -397,13 +394,13 @@ export function SigningIdentities({
 
 /** What a replaced identity's row says of the identity that replaced it. */
 function replacedNote(successor: BrowserSigningIdentity): string {
-  return `Replaced by the upgraded identity whose fingerprint starts with ${fingerprintStart(successor.fingerprint)}`;
+  return `Replaced by the upgraded key whose fingerprint starts with ${fingerprintStart(successor.fingerprint)}`;
 }
 
 /** What the delete of an identity says of loading its file again and of the
  * partners that pinned it. */
 const DELETE_NOTE =
-  "If you saved its file, you can load it again. Otherwise a new identity has a " +
+  "If you saved its file, you can load it again. Otherwise a new key has a " +
   "new fingerprint, and every partner who pinned this one refuses it until " +
   "they trust the new one on their side, from their refusal of it.";
 
@@ -412,8 +409,8 @@ const DELETE_NOTE =
  * deleted. */
 function replacedDeleteNote(successor: BrowserSigningIdentity): string {
   return (
-    `The upgraded identity whose fingerprint starts with ${fingerprintStart(successor.fingerprint)} stays in this ` +
-    "browser. An exchange that still signs with this identity, saved or from " +
+    `The upgraded key whose fingerprint starts with ${fingerprintStart(successor.fingerprint)} stays in this ` +
+    "browser. An exchange that still signs with this key, saved or from " +
     "an invitation you already sent, cannot sign once it is deleted. If you " +
     "saved its file, you can load it again."
   );
@@ -514,7 +511,7 @@ function IdentityRow({
           })}
           title="Delete from this browser"
           confirmLabel="Delete"
-          failureTitle="That identity could not be deleted"
+          failureTitle="That key could not be deleted"
           failureText="Deleting it from this browser failed. Nothing was deleted; try again."
           onConfirm={async () => {
             await deleteSigningIdentity(storedUnder);
@@ -524,7 +521,7 @@ function IdentityRow({
           <p>
             {entry.kind === "usable"
               ? `Delete "${entry.identity.name}" (${fingerprintStart(entry.identity.fingerprint)})? This browser can no longer sign with it. It cannot be undone here.`
-              : "Delete this identity? It cannot be undone here."}
+              : "Delete this key? It cannot be undone here."}
           </p>
           <p className={`${styles.small} ${styles.sub}`}>
             {successor === undefined
@@ -579,8 +576,8 @@ function OutcomeAlert({
 function movedExchangesSentence(moved: number): string {
   if (moved === 0) return "No saved exchange signs with it yet.";
   return moved === 1
-    ? "1 saved exchange signs with it in place of the old identity."
-    : `${moved} saved exchanges sign with it in place of the old identity.`;
+    ? "1 saved exchange signs with it in place of the old key."
+    : `${moved} saved exchanges sign with it in place of the old key.`;
 }
 
 /**
@@ -613,7 +610,7 @@ function UpgradeDialog({
         setFailure(
           error instanceof SigningIdentityRefusedError
             ? error.message
-            : "This browser could not save the upgraded identity. Nothing " +
+            : "This browser could not save the upgraded key. Nothing " +
                 "was changed; try again.",
         );
       },
@@ -632,19 +629,19 @@ function UpgradeDialog({
       transitionProps={{ duration: 0 }}
     >
       <p>
-        This makes a new identity with the same name that signs with ML-DSA-87
-        as well as P-256. It has a new fingerprint.
+        This makes a new key with the same name that signs with ML-DSA-87 as
+        well as P-256. It has a new fingerprint.
       </p>
       <p className={styles.small}>
-        Saved exchanges that use this identity switch to the new one. Each
+        Saved exchanges that use this key switch to the new one. Each
         partner&apos;s app moves to the new fingerprint at its next exchange
         with you. Where it cannot record the move, it shows your partner how to.
       </p>
       <p className={styles.small}>
-        This identity stays in this browser until you delete it, so invitations
-        you have already sent can still be signed with it. If you use it in the
-        command line app, save the new identity&apos;s file when it is offered
-        and set <code>signing.identity_file</code> to it.
+        This key stays in this browser until you delete it, so invitations you
+        have already sent can still be signed with it. If you use it in the
+        command line app, save the new key&apos;s file when it is offered and
+        set <code>signing.identity_file</code> to it.
       </p>
       {failure !== undefined && (
         <Alert
@@ -727,8 +724,8 @@ export function NewIdentityFileOffer({
         </>
       ) : (
         <p className={styles.small}>
-          Save it to a file to use it in the command line app or another
-          browser. You can only do this now.
+          This signing key is kept in this browser. Save it to a file to use it
+          in the command line app or another browser. You can only do this now.
         </p>
       )}
       <div className={styles.savedRowActions}>
@@ -774,7 +771,7 @@ function NewIdentityForm({
         onChange={(event) => onNameChange(event.currentTarget.value)}
       />
       <Button type="submit" mt="sm" disabled={busy}>
-        Make a new identity
+        Make a new signing key
       </Button>
     </form>
   );

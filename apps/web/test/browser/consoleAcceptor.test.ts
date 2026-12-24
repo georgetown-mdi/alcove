@@ -52,6 +52,7 @@ import {
 import { AcceptorScreen } from "@exchange/AcceptorScreen";
 import { COORDINATION_SERVER_CHANGED_REFUSAL } from "@alcove/console-job-api/jobCreateRefusal";
 import { DISCARD_KEEPS_EXCHANGE_FILES } from "@exchange/discardFolder";
+import { IDENTITY_SHARED_MOUNT_REFUSAL_ADVISORY } from "@psi/receiptsModel";
 import { INVITATION_REFERENCE_PATTERN } from "@alcove/console-job-api/invitationFile";
 import { SPLIT_RENDEZVOUS_RETAIN_REQUIREMENT } from "@console/filedropRendezvousChoice";
 
@@ -64,6 +65,7 @@ import { CONTROLS_ONLY_HEADER_PROFILE } from "../utils/unnamedColumnProfiles";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { expectConsole } from "./expectedConsole";
+import { openDisclosure } from "./collapsePanels";
 
 import type {
   ConnectionEndpoint,
@@ -152,6 +154,12 @@ const SPLIT_FILEDROP_ENDPOINT: ConnectionEndpoint = {
   channel: "filedrop",
   inboundPath: "/drops/alcove-in",
   outboundPath: "/drops/alcove-out",
+};
+const SFTP_ENDPOINT: ConnectionEndpoint = {
+  channel: "sftp",
+  host: "sftp.partner.example",
+  port: 2022,
+  path: "/drop",
 };
 const WEBRTC_ENDPOINT: ConnectionEndpoint = {
   channel: "webrtc",
@@ -1238,6 +1246,15 @@ function stubServerJobAccept(options: AcceptStubOptions = {}): {
         return Promise.resolve(jsonResponse(options.profile ?? ACCEPT_PROFILE));
       if (url === "/api/jobs/inputs/coverage")
         return Promise.resolve(jsonResponse({ rates: [] }));
+      if (url === "/api/jobs/signing/fingerprint")
+        return Promise.resolve(
+          jsonResponse({
+            status: "ok",
+            fingerprint: "B".repeat(42) + "A",
+            created: true,
+            identityFileName: ".alcove-signing-identity.json",
+          }),
+        );
       if (url === "/api/jobs/webrtc") {
         if ((init?.method ?? "GET") === "GET")
           return Promise.resolve(
@@ -1459,11 +1476,91 @@ describe("console acceptor browser signing identity", () => {
     for (const control of [
       page.getByRole("button", { name: /^Signed receipt/ }),
       page.getByRole("checkbox", { name: "Sign a receipt" }),
-      page.getByRole("button", { name: "Load an identity from a file" }),
+      page.getByRole("button", { name: "Load a signing key from a file" }),
       page.getByRole("button", { name: "Save certificate" }),
     ])
       expect(control.query()).toBeNull();
   });
+});
+
+describe("console acceptor signed receipt where the shared folder holds the working folder", () => {
+  /** Accept `endpoint`, then choose the signed receipt on the columns step.
+   * `hasOwnSharedFolder` is whether that shared folder was mounted, rather than
+   * the working folder standing in for one. */
+  async function chooseSignedReceipt(
+    endpoint: ConnectionEndpoint,
+    hasOwnSharedFolder = false,
+  ) {
+    const api = stubServerJobAccept({
+      rendezvous: {
+        configured: true,
+        locator: "work",
+        folderName: "work",
+        sharesDataRoot: true,
+        sharesDataRootUncertain: false,
+        hasOwnSharedFolder,
+      },
+    });
+    window.location.hash = await encodeToken(endpoint);
+    app.render(createElement(AcceptorScreen));
+    await reachAcceptColumns();
+    await openDisclosure(/Receipts and record keeping/);
+    await userEvent.selectOptions(
+      page.getByLabelText("What this exchange produces"),
+      "certificate",
+    );
+    return () =>
+      api.captured.filter(({ url }) => url === "/api/jobs/signing/fingerprint");
+  }
+
+  test.each([
+    { channel: "sftp", endpoint: SFTP_ENDPOINT },
+    { channel: "webrtc", endpoint: WEBRTC_ENDPOINT },
+  ])(
+    "over $channel with no shared folder mounted the choice makes the key, with no warning",
+    async ({ endpoint }) => {
+      const keyRequests = await chooseSignedReceipt(endpoint);
+
+      await expect
+        .element(page.getByLabelText("Your signing key fingerprint"))
+        .toBeInTheDocument();
+      expect(keyRequests()).toHaveLength(1);
+      expect(page.getByText("Before you start this run").query()).toBeNull();
+    },
+  );
+
+  test.each([
+    { run: "filedrop", endpoint: FILEDROP_ENDPOINT, mounted: false },
+    {
+      run: "sftp, shared folder mounted",
+      endpoint: SFTP_ENDPOINT,
+      mounted: true,
+    },
+    {
+      run: "webrtc, shared folder mounted",
+      endpoint: WEBRTC_ENDPOINT,
+      mounted: true,
+    },
+  ])(
+    "over $run, the choice warns, and only the button makes the key",
+    async ({ endpoint, mounted }) => {
+      const keyRequests = await chooseSignedReceipt(endpoint, mounted);
+
+      await expect
+        .element(page.getByText(IDENTITY_SHARED_MOUNT_REFUSAL_ADVISORY))
+        .toBeInTheDocument();
+      await flushPendingUpdates();
+      expect(keyRequests()).toEqual([]);
+
+      await page
+        .getByRole("button", { name: "Create or show my fingerprint" })
+        .click();
+      await expect
+        .element(page.getByLabelText("Your signing key fingerprint"))
+        .toBeInTheDocument();
+      expect(keyRequests()).toHaveLength(1);
+    },
+  );
 });
 
 describe("console acceptor file-handling gate", () => {

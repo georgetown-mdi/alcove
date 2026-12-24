@@ -11,7 +11,8 @@ import { defineJobRoute } from "../jobRoute";
  * `gateJobRoute` (404 when the API is disabled, no-store, no CORS).
  *
  * The body is `{ configured, split?, locator?, folderName?, outboundLocator?,
- * outboundFolderName?, sharesDataRoot?, sharesDataRootUncertain?, problem? }`.
+ * outboundFolderName?, sharesDataRoot?, sharesDataRootUncertain?,
+ * hasOwnSharedFolder?, problem? }`.
  * `configured` reports the mount alone: the rendezvous mount defaults to
  * `JOB_DATA_ROOT` when `JOB_RENDEZVOUS_DIR` is unset, so once the job API is
  * enabled the filedrop transport is available.
@@ -32,6 +33,11 @@ import { defineJobRoute } from "../jobRoute";
  * rather than defaulted because a real path in the comparison could not be read;
  * likewise always present and a boolean only, and meaningful only alongside
  * `sharesDataRoot: true`.
+ *
+ * `hasOwnSharedFolder` says whether a shared folder was set or mounted for this
+ * console, rather than the rendezvous falling back to `JOB_DATA_ROOT`: the first
+ * is synced whatever exchange runs. Always present on a `configured: true` body,
+ * and a boolean only.
  *
  * `problem` is why a filedrop exchange cannot run as provisioned. It rides a
  * `configured: false` body, because the console cannot run one: it is what turns
@@ -61,6 +67,7 @@ export const route = defineJobRoute({
         configured: true,
         sharesDataRoot: rendezvous.sharesDataRoot === true,
         sharesDataRootUncertain: rendezvous.sharesDataRootUncertain === true,
+        hasOwnSharedFolder: rendezvous.hasOwnSharedFolder === true,
         ...(rendezvous.outboundDir === undefined ? {} : { split: true }),
         ...(locator === undefined ? {} : { locator }),
         ...(folderName === undefined ? {} : { folderName }),

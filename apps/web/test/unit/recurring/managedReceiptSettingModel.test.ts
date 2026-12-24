@@ -47,7 +47,7 @@ describe("what a saved exchange's receipt setting saves", () => {
     ).toEqual({
       ok: false,
       problem:
-        'A different name needs a new identity: this one signs as "State Agency".',
+        'A different name needs a new key: this one signs as "State Agency".',
     });
   });
 
@@ -80,7 +80,7 @@ describe("what the setting says of the partner's side", () => {
     expect(receiptSettingPartnerNote("switch", "acceptor", true)).toContain(
       "After saving, your partner's next run stops and shows them the new " +
         "fingerprint: ask them to check it with you and trust it. Copy yours " +
-        "with 'Copy fingerprint' under 'Signing identities' on the home " +
+        "with 'Copy fingerprint' under 'Signing keys' on the home " +
         "page.",
     );
     expect(receiptSettingPartnerNote("switch", "acceptor", true)).not.toMatch(
@@ -91,8 +91,7 @@ describe("what the setting says of the partner's side", () => {
   test("turning signing on with no certificate on file says the first run accepts one", () => {
     expect(receiptSettingPartnerNote("turn-on", "inviter", false)).toBe(
       "Your partner has to sign receipts for this exchange too: each run " +
-        "stops if they do not. The first run accepts the certificate your " +
-        "partner signs with, and later runs refuse any other.",
+        "stops if they do not. The first run accepts the key your partner signs with, and later runs refuse any other.",
     );
   });
 
@@ -100,9 +99,8 @@ describe("what the setting says of the partner's side", () => {
     for (const side of ["inviter", "acceptor"] as const)
       expect(receiptSettingPartnerNote("turn-on", side, true)).toBe(
         "Your partner has to sign receipts for this exchange too: each run " +
-          "stops if they do not. Runs check your partner's certificate " +
-          "against the one recorded earlier and refuse any other. If your " +
-          "partner has changed browsers or signing identity since, the next " +
+          "stops if they do not. Runs check your partner's signing key against the one recorded earlier and refuse any other. If your " +
+          "partner has changed browsers or signing keys since, the next " +
           "run stops and shows both fingerprints: check the new one with " +
           "your partner, then trust it there.",
       );

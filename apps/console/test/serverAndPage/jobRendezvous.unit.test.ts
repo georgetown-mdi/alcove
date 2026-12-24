@@ -448,6 +448,7 @@ describe("the split rendezvous a second mount provisions", () => {
       outboundFolderName: "to-partner",
       locator: "from-partner",
       outboundLocator: "to-partner",
+      hasOwnSharedFolder: true,
     });
   });
 
@@ -725,6 +726,7 @@ describe("the split rendezvous a second mount provisions", () => {
       outboundFolderName: "out",
       locator: "in",
       outboundLocator: "out",
+      hasOwnSharedFolder: true,
     });
   });
 

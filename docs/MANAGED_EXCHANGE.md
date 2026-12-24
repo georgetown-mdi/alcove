@@ -107,31 +107,33 @@ relay they list.
 
 A saved exchange that runs in this browser has its own **Signed receipt**
 setting, on its page. It starts from how the run you saved it from signed, and
-offers the choices of the invite and accept screens: turn on **Sign a receipt**
-and choose an identity, make one, or load one from its file, or turn it off.
+offers the choices of the invite and accept screens: turn on **Sign a receipt**,
+which makes your signing key if this browser has none, and chooses the key under
+your party name if there is exactly one that you have not upgraded; choose,
+make, or load another; or turn it off.
 **Save receipt setting** applies the change to later runs, scheduled ones
 included. The console does not show it.
 
-- **Your name is fixed.** The agreed terms state your party name, so an
-  identity made for another name is refused, and the setting says a different
-  name needs a new identity.
+- **Your name is fixed.** The agreed terms state your party name, so a
+  signing key made for another name is refused, and the setting says a different
+  name needs a new key.
 - **Turning it on.** Your partner has to sign receipts for this exchange too,
   or each run stops. The first signed run takes the certificate your partner
   presents and checks every later run against it. Where the exchange already
   holds your partner's fingerprint, from before signing was turned off, runs
   check against that one instead. If your partner has changed browsers or
-  signing identity since, the next run stops and shows both fingerprints:
+  signing key since, the next run stops and shows both fingerprints:
   check the new one with your partner, then trust it there.
 - **Turning it off.** Each run stops until your partner turns off receipts for
   this exchange too. The exchange keeps the fingerprint it holds for your
   partner, so turning signing back on checks the same certificate. A
   re-invite keeps it too.
-- **Choosing another identity.** Your partner's runs check the identity this
+- **Choosing another key.** Your partner's runs check the key this
   exchange signed with before, and refuse another. After saving, an inviter
   re-invites the partner, so their runs take the new one. On an acceptor,
   the partner's next run stops and shows them the new fingerprint: ask them
   to check it with you and trust it.
-- **An identity that is not in this browser.** The setting names its
+- **A signing key that is not in this browser.** The setting names its
   fingerprint and says to load it from its file or choose another; its runs
   stop before connecting until you do (see [An exchange that signs
   receipts](#an-exchange-that-signs-receipts)).
@@ -554,7 +556,7 @@ A failed run's title is one of these:
 - **You need to do something before the next run.** The input file is missing or
   was rejected (see [The input file each run](#the-input-file-each-run)) or is
   [too large to send](#an-input-too-large-to-send); this browser does not hold
-  the exchange's signing identity (see [An exchange that signs
+  the exchange's signing key (see [An exchange that signs
   receipts](#an-exchange-that-signs-receipts)); this browser has no API token
   saved for the exchange's TURN key, or Cloudflare refused the token or key id
   (see [A Cloudflare TURN key](#a-cloudflare-turn-key)); your partner's
@@ -774,12 +776,12 @@ states the same uncertain disclosure line as above.
 #### An exchange that signs receipts
 
 An exchange saved from a run that signed a receipt keeps signing: each run
-signs with the signing identity that run used, and checks the partner's
+signs with the signing key that run used, and checks the partner's
 certificate against the fingerprint the partner presented then. So does a
 command-line configuration that signs, imported with its key file ([Bringing a
 command-line configuration
 back](#bringing-a-command-line-configuration-back)): it signs with the
-identity chosen at the import, and checks the partner against the
+key chosen at the import, and checks the partner against the
 configuration's `partner_fingerprint`, or, where it names none, against the
 certificate the partner presents at the first run. That run saves the
 certificate's fingerprint and names it: a run you start on the run screen, a
@@ -792,15 +794,15 @@ by the rule its results follow (see [Where a scheduled run's results
 go](#where-a-scheduled-runs-results-go)). Four states stop its runs, and none
 offers a retry:
 
-- **This browser does not hold the identity.** The run stops before
+- **This browser does not hold the key.** The run stops before
   connecting and nothing leaves the device. The run screen and the next visit
-  name the identity's fingerprint and say to load it from its file under
-  **Signing identities**; without the file, choose another identity in the
+  name the key's fingerprint and say to load it from its file under
+  **Signing keys**; without the file, choose another key in the
   receipt setting, then, on an inviter, re-invite your partner, or, on an
   acceptor, run the exchange with your partner, whose run stops and shows
   them the new fingerprint to check with you and trust.
   The notification says to load it from its file. The saved exchanges list marks
-  an exchange whose identity is not in this browser before any run meets it.
+  an exchange whose key is not in this browser before any run meets it.
 - **Your partner did not sign.** Their run presented no certificate, so
   they no longer sign receipts for this exchange. The run stops at the terms
   exchange, before any linkage key or payload was sent. The run screen, the next
@@ -814,13 +816,13 @@ offers a retry:
   the one held, the run screen and the exchange's page at the next visit show
   both fingerprints, the one on file and the presented one, with **Trust the
   presented fingerprint**. Check with your partner first: if they changed
-  signing identity and the presented one is theirs, choose it, then run the
-  exchange again; if they did not, ask them to sign with the identity whose
+  signing key and the presented one is theirs, choose it, then run the
+  exchange again; if they did not, ask them to sign with the key whose
   fingerprint is on file. It changes the fingerprint only while the exchange
   still holds the one the run was refused against. Where the presented
   fingerprint is the one your partner replaced (the replaced fingerprint in
   the exchange's details), the run screen and the page say so, with its
-  date, and ask them to sign with their current identity first. The list
+  date, and ask them to sign with their current key first. The list
   row says so and asks the same, with the time of the last run rather than
   the date it was replaced; the notification says so with the date it was
   replaced, and asks the same. Neither names the page. Otherwise the list
@@ -842,25 +844,25 @@ offers a retry:
   sent. The run screen says that their run stopped too: ask your partner to
   check with you that the fingerprint this exchange signs with is yours and to
   trust it on their side, then run the exchange again, or, if this browser still
-  holds the identity they have on file for you, choose it under **Signed
+  holds the key they have on file for you, choose it under **Signed
   receipt**. The list and the notification say to ask your partner to check your
   fingerprint with you and trust it.
 
-An identity made in a browser that signs with ML-DSA-87, such as Chromium,
+A signing key made in a browser that signs with ML-DSA-87, such as Chromium,
 signs with ML-DSA-87 as well as P-256. In another browser it signs with P-256
-alone. Where the browser signs with ML-DSA-87, an identity that signs with
-P-256 alone says so under **Signing identities**, with **Upgrade**. The
-upgrade makes a new identity with the same name and a new fingerprint, offers
+alone. Where the browser signs with ML-DSA-87, a signing key that signs with
+P-256 alone says so under **Signing keys**, with **Upgrade**. The
+upgrade makes a new key with the same name and a new fingerprint, offers
 its file once, and switches every saved exchange that signed with the old
-identity to it. Your old identity vouches for the new one, so each partner's
+key to it. Your old key vouches for the new one, so each partner's
 app moves its pin to the new fingerprint at its next exchange with you. A
 partner whose app cannot record the move is shown
-both fingerprints and how to record it. The old identity stays in this
-browser until you delete it, and its row says which identity replaced it. The
-identity choices mark it "(replaced)". If you sign with the identity in the command line
+both fingerprints and how to record it. The old key stays in this
+browser until you delete it, and its row says which key replaced it. The
+key choices mark it "(replaced)". If you sign with the key in the command line
 app, save the new file and set `signing.identity_file` to it.
 
-When your partner upgrades their identity, the next run of the exchange goes on
+When your partner upgrades their key, the next run of the exchange goes on
 with their new certificate, saves its fingerprint as the one the exchange
 checks, and keeps the replaced fingerprint beside it, with the date. A run you
 start names both on the run screen; a scheduled run writes them to the
@@ -1166,11 +1168,11 @@ copy that falls behind can no longer connect to your partner. The pair import:
   refused with its key file, and so is an sftp one whose server is not a
   plain address; import the `alcove.yaml` on its own to edit it here. A `signing` block with `mode: none` asks for no
   receipt, so it runs here and is kept as written.
-- **Asks which identity signs a `certificate` block.** The import stops and
-  asks for the signing identity whose certificate names your party, as
+- **Asks which key signs a `certificate` block.** The import stops and
+  asks for the signing key whose certificate names your party, as
   `linkage_terms.identity` states it: one already in this browser, or the
-  identity file the command line signs with (`signing.identity_file`), loaded
-  as **Signing identities** loads one. An identity for another party is
+  signing key file the command line signs with (`signing.identity_file`), loaded
+  as **Signing keys** loads one. A signing key for another party is
   refused and not added to this browser, and a configuration whose terms
   name no party is refused. The exchange
   then signs its receipts here, as [An exchange that signs

@@ -52,6 +52,7 @@ linkage_terms:
 
 const WORDS: EditWords = {
   editor: "The test",
+  signingIdentity: { full: "signing identity", short: "identity" },
   again: "try again",
   unloadedIdentity: () => new UsageError("no identity file"),
   reconcileIdentity: "make the names match",

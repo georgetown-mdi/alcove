@@ -778,7 +778,7 @@ describe("signing identities: a new identity's file offer outlives a list reload
       "County Health Dept",
     );
     await userEvent.click(
-      page.getByRole("button", { name: "Make a new identity" }),
+      page.getByRole("button", { name: "Make a new signing key" }),
     );
     await expect
       .element(page.getByRole("button", { name: "Save to a file" }))
@@ -1495,8 +1495,8 @@ describe("saved list route: a pair that signs asks for its signing identity", ()
     await expect
       .element(page.getByRole("alert"))
       .toHaveTextContent(
-        'This file\'s identity signs as "Riverbend Clinic", not "County ' +
-          'Health Dept". Load the identity file for "County Health Dept".',
+        'This file\'s key signs as "Riverbend Clinic", not "County ' +
+          'Health Dept". Load the signing key file for "County Health Dept".',
       );
     await expect
       .element(page.getByText(SIGNING_IDENTITY_IMPORT_TITLE))
@@ -1520,7 +1520,7 @@ describe("saved list route: a pair that signs asks for its signing identity", ()
     app.render(createElement(SavedExchanges));
     await choosePair(configuration, key);
 
-    const offered = page.getByRole("button", { name: /^Use identity / });
+    const offered = page.getByRole("button", { name: /^Use key / });
     await expect.element(offered).toBeInTheDocument();
     expect(offered.all()).toHaveLength(1);
     await userEvent.click(offered);

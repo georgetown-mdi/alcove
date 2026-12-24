@@ -250,7 +250,7 @@ describe("RecurringHandoff panel", () => {
     expect(text()).toContain("0 2 * * *");
     expect(text()).toContain("Register-ScheduledTask");
     // An unsigned run is told nothing about copying a signing identity.
-    expect(text()).not.toContain("Copy your signing identity");
+    expect(text()).not.toContain("Copy your signing key");
   });
 
   test("a WebRTC run's hand-off has the working folder's alcove.yaml and .alcove.key copied, and shows no configuration of its own", async () => {
@@ -337,7 +337,7 @@ describe("RecurringHandoff panel", () => {
     const text = () => app.container.textContent;
     // Copy the identity rather than minting a new one: a fresh key would have a
     // fingerprint the partner has not pinned.
-    expect(text()).toContain("Copy your signing identity into that folder");
+    expect(text()).toContain("Copy your signing key into that folder");
     expect(text()).toContain("do not run alcove identity fingerprint there");
     // The schedule accumulates a receipt trail rather than overwriting one file.
     expect(text()).toContain("timestamped receipt");

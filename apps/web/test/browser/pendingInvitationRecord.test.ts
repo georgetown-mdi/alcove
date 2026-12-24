@@ -342,7 +342,7 @@ describe("the resume offer of an invitation created to sign", () => {
   }
 
   const loadIdentityButton = () =>
-    page.getByRole("button", { name: "Load identity file" });
+    page.getByRole("button", { name: "Load signing key file" });
 
   async function loadIdentityFile(contents: string) {
     await expect.element(loadIdentityButton()).toBeEnabled();
@@ -431,14 +431,14 @@ describe("the resume offer of an invitation created to sign", () => {
     await loadIdentityFile(JSON.stringify(mismatched));
     const refusal = page
       .getByRole("alert")
-      .filter({ hasText: "The identity was not added" });
+      .filter({ hasText: "The signing key was not added" });
     await expect
       .element(refusal)
       .toMatchTextContent(/does not match its certificate/);
     await expect.element(refusal).toMatchTextContent(RESUME_IDENTITY_FILE_STEP);
     await expect
       .element(refusal)
-      .not.toMatchTextContent(/make a new identity/i);
+      .not.toMatchTextContent(/make a new (signing )?key/i);
     expect(await storedFingerprints()).toEqual([]);
     await expect.element(loadIdentityButton()).toBeEnabled();
   });
@@ -454,7 +454,7 @@ describe("the resume offer of an invitation created to sign", () => {
       await loadIdentityFile(contents);
       const refusal = page
         .getByRole("alert")
-        .filter({ hasText: "The identity was not added" });
+        .filter({ hasText: "The signing key was not added" });
       await expect
         .element(refusal)
         .toMatchTextContent(

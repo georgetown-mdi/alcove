@@ -99,6 +99,12 @@ interface JobRendezvousProvisioning {
    * shared layout as fact and hedging it (see `receiptsModel.ts`).
    */
   sharesDataRootUncertain?: boolean;
+  /**
+   * Whether either leg was set or mounted for this console, rather than
+   * {@link dir} falling back to the job data root. A folder set or mounted is
+   * one the operator syncs whatever exchange runs. Set only when true.
+   */
+  hasOwnSharedFolder?: boolean;
 }
 
 /** The job data root as configured, or undefined when it is unset -- which is the
@@ -561,9 +567,9 @@ function rendezvousHoldsDataRoot(
 /**
  * Resolve this console's whole rendezvous provisioning from the environment: both
  * legs, their names and locators, the reason a filedrop exchange cannot run when
- * the pair is incoherent, and whether a leg holds the data root. Reads the
- * filesystem for the whole console rather than per exchange; the memoized entry
- * point is {@link useJobRendezvousProvisioning}.
+ * the pair is incoherent, whether a leg holds the data root, and whether one was
+ * set or mounted. Reads the filesystem for the whole console rather than per
+ * exchange; the memoized entry point is {@link useJobRendezvousProvisioning}.
  */
 export function resolveJobRendezvousProvisioning(
   env: NodeJS.ProcessEnv,
@@ -604,6 +610,8 @@ export function resolveJobRendezvousProvisioning(
     provisioning.sharesDataRoot = true;
     if (dataRootHold.uncertain) provisioning.sharesDataRootUncertain = true;
   }
+  if (ownMount || outboundDir !== undefined)
+    provisioning.hasOwnSharedFolder = true;
   return provisioning;
 }
 

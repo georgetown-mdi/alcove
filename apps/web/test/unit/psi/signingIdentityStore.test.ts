@@ -204,8 +204,8 @@ describe("loading the command line's identity file", () => {
     await expect(load).rejects.toBeInstanceOf(SigningIdentityRefusedError);
     await expect(load).rejects.toThrow(
       "This file's private key is damaged or does not match its " +
-        "certificate. Choose the identity file the key was made with, or " +
-        "make a new identity.",
+        "certificate. Choose the signing key file the key was made with, or " +
+        "make a new key.",
     );
     expect(writeCount()).toBe(0);
     expect(await listSigningIdentities()).toEqual([]);
@@ -232,7 +232,7 @@ describe("loading the command line's identity file", () => {
       await commandLineIdentityFile("County Health Dept"),
     ) as Record<string, unknown>;
     const cases: Array<[string, RegExp]> = [
-      ["{ not json", /is not a signing identity file/],
+      ["{ not json", /is not a signing key file/],
       [JSON.stringify({ version: "alcove-exchange-record/v1" }), /is not a/],
       [
         JSON.stringify({ ...document, version: "alcove-signing-identity/v3" }),
@@ -302,11 +302,11 @@ describe("loading the command line's identity file", () => {
       );
       await expect(load).rejects.toBeInstanceOf(SigningIdentityRefusedError);
       await expect(load).rejects.toThrow(
-        "This signing identity file has an ML-DSA-87 key, and this browser " +
+        "This signing key file has an ML-DSA-87 key, and this browser " +
           "cannot sign with ML-DSA-87. Load the file in a browser that can, " +
           "such as Chromium, or sign with it from the command line app.",
       );
-      await expect(load).rejects.not.toThrow(/make a new identity/i);
+      await expect(load).rejects.not.toThrow(/make a new (signing )?key/i);
       const privateImports = importKey.mock.calls.filter(
         ([, key]) => typeof key === "object" && ("d" in key || "priv" in key),
       );
@@ -527,11 +527,11 @@ describe("what a refused identity file says", () => {
     for (const error of errors) {
       const message = resumeIdentityFailureMessage(error);
       expect(message.endsWith(` ${RESUME_IDENTITY_FILE_STEP}`)).toBe(true);
-      expect(message.toLowerCase()).not.toContain("make a new identity");
+      expect(message.toLowerCase()).not.toContain("make a new key");
       expect(message.startsWith(error.message.split(". ")[0])).toBe(true);
     }
     expect(RESUME_IDENTITY_FILE_STEP).toBe(
-      "Load this invitation's identity file, or discard the invitation.",
+      "Load this invitation's signing key file, or discard the invitation.",
     );
   });
 
@@ -671,7 +671,7 @@ describe("making a new identity", () => {
 
   test("an empty name or one the terms cannot state is refused, and nothing is stored", async () => {
     await expect(createSigningIdentity("   ")).rejects.toThrow(
-      "Enter a name for the identity.",
+      "Enter a name for the signing key.",
     );
     await expect(createSigningIdentity("County\u0007Health")).rejects.toThrow(
       "This name cannot be used: it holds a control or text-direction " +
@@ -953,7 +953,7 @@ describe("upgrading an identity", () => {
     await expect(upgrade).rejects.toThrow(UPGRADE_UNAVAILABLE_MESSAGE);
     expect(UPGRADE_UNAVAILABLE_MESSAGE).toBe(
       "This browser cannot make an ML-DSA-87 key, so it cannot upgrade this " +
-        "identity. The identity keeps signing with P-256 here. If you kept its " +
+        "key. The key keeps signing with P-256 here. If you kept its " +
         "file, you can upgrade it in a browser that can, such as Chromium.",
     );
     expect(writeCount()).toBe(writes);
@@ -977,11 +977,11 @@ describe("upgrading an identity", () => {
 
     await expect(second).rejects.toBeInstanceOf(SigningIdentityRefusedError);
     await expect(second).rejects.toThrow(
-      "This identity has already been upgraded. The upgraded identity has the " +
+      "This key has already been upgraded. The upgraded key has the " +
         "same name and is in the list.",
     );
     expect(ALREADY_SUCCEEDED_MESSAGE).toBe(
-      "This identity has already been upgraded. The upgraded identity has the " +
+      "This key has already been upgraded. The upgraded key has the " +
         "same name and is in the list.",
     );
     expect(writeCount()).toBe(writes);
@@ -1029,11 +1029,11 @@ describe("upgrading an identity", () => {
 
     await expect(upgrade).rejects.toBeInstanceOf(SigningIdentityRefusedError);
     await expect(upgrade).rejects.toThrow(
-      "This identity is no longer saved in this browser, so there is nothing " +
+      "This key is no longer saved in this browser, so there is nothing " +
         "to upgrade.",
     );
     expect(UPGRADE_MISSING_MESSAGE).toBe(
-      "This identity is no longer saved in this browser, so there is nothing " +
+      "This key is no longer saved in this browser, so there is nothing " +
         "to upgrade.",
     );
     expect(await listSigningIdentities()).toHaveLength(0);
@@ -1049,13 +1049,19 @@ describe("upgrading an identity", () => {
     await expect(getSigningIdentity(identity.fingerprint)).rejects.toThrow(
       /succession statement fails check 5/,
     );
-    expect(
-      (await listSigningIdentities()).find(
-        (listing) =>
-          listing.kind === "unusable" &&
-          listing.storedUnder === identity.fingerprint,
-      ),
-    ).toBeDefined();
+    const listing = await listSigningIdentities();
+    expect(listing).toContainEqual({
+      kind: "unusable",
+      storedUnder: identity.fingerprint,
+      predecessorFingerprint: predecessor,
+    });
+    expect(replacedFingerprints(listing)).toEqual(new Set([predecessor]));
+
+    entry["succession"] = { certificate: {}, signature: "A".repeat(86) };
+    expect(await listSigningIdentities()).toContainEqual({
+      kind: "unusable",
+      storedUnder: identity.fingerprint,
+    });
   });
 
   test("the upgraded identity's file, at the longest name the terms state, is within the identity file cap and loads elsewhere", async () => {

@@ -120,6 +120,10 @@ function profileErrorReasonOf(body: unknown): JobInputProfileUnavailableReason {
  * meaningful only alongside `sharesDataRoot: true`, where an unconfirmed body
  * is treated as uncertain, the same fail-safe direction.
  *
+ * `hasOwnSharedFolder` reports whether a shared folder was set or mounted for
+ * the console, so one is synced whatever exchange runs, rather than its working
+ * folder standing in for one. Absent where the body does not answer.
+ *
  * `problem` is why the console cannot run a filedrop exchange as provisioned,
  * in the operator's own terms; it accompanies `configured: false`, so the
  * unavailable state holds its own remedy. */
@@ -132,6 +136,7 @@ export interface JobRendezvousConfig {
   outboundFolderName?: string;
   sharesDataRoot?: boolean;
   sharesDataRootUncertain?: boolean;
+  hasOwnSharedFolder?: boolean;
   problem?: string;
 }
 
@@ -463,6 +468,9 @@ async function probeJobRendezvous(
               body.sharesDataRootUncertain === false
             ),
           }
+        : {}),
+      ...(typeof body.hasOwnSharedFolder === "boolean"
+        ? { hasOwnSharedFolder: body.hasOwnSharedFolder }
         : {}),
       // A malformed name degrades to "the console cannot name the folder", which
       // is the direction the accept kit is safe to fail in.

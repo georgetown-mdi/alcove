@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 
 import {
   Button,
@@ -21,17 +21,14 @@ import { AllowedRelaysField } from "@components/AllowedRelaysField";
 import { CREATED_INVITATION_ALLOWED_RELAYS_SCOPE } from "@psi/transport/relayRestriction";
 
 import { LIFETIME_CHOICES, expiryLabel } from "@psi/formatting";
+import { MAKING_SIGNING_KEY, browserSigningProblem } from "@psi/browserSigning";
 import { answersRows, inviterCreateStatus } from "@psi/inviterModel";
 import {
   availableTransports,
   transportChooserCopy,
   transportRunMode,
 } from "@psi/transportChooser";
-import {
-  receiptsProblems,
-  signingIdentityDivergence,
-} from "@psi/receiptsModel";
-import { browserSigningProblem } from "@psi/browserSigning";
+import { receiptsHold, signingIdentityDivergence } from "@psi/receiptsModel";
 import { runDiagnosticsProblems } from "@psi/runDiagnosticsModel";
 import { runsInPlace } from "@alcove/console-job-api/intentSchemas";
 
@@ -402,6 +399,7 @@ export function ReviewCreateSection({
 }) {
   const consoleBuild = isConsoleBuild();
   const online = useOnlineStatus();
+  const [makingSigningKey, setMakingSigningKey] = useState(false);
   // Derived from the draft here rather than passed in: the signing name is a
   // function of the terms this step is restating.
   const currentTerms = useMemo(
@@ -556,17 +554,19 @@ export function ReviewCreateSection({
       .length > 0;
   const runDiagnosticsBlocked =
     fileSyncRun && runDiagnosticsProblems(runDiagnostics).length > 0;
-  const receiptsBlocked =
-    exchangeFilesOffered &&
-    receiptsProblems(receipts, termsIdentity).length > 0;
+  const receiptsHeldOn = exchangeFilesOffered
+    ? receiptsHold(receipts, termsIdentity, makingSigningKey)
+    : undefined;
   // Read only where this console or this browser conducts the run: a
   // save-a-file transport signs nothing here.
   const offeredSigning =
     !consoleBuild && transport === "browser" ? browserSigning : undefined;
   const identityDivergence = exchangeFilesOffered
-    ? signingIdentityDivergence(receipts, termsIdentity)
+    ? receiptsHeldOn === "making-key"
+      ? MAKING_SIGNING_KEY
+      : signingIdentityDivergence(receipts, termsIdentity)
     : offeredSigning !== undefined
-      ? browserSigningProblem(offeredSigning, termsIdentity)
+      ? browserSigningProblem(offeredSigning, termsIdentity, makingSigningKey)
       : undefined;
   const tuningCapabilities = connectionTuningCapabilitiesFor(transport);
   const connectionTuningBlocked =
@@ -620,7 +620,7 @@ export function ReviewCreateSection({
       exchangeFilesBlocked,
       connectionTuningBlocked,
       runDiagnosticsBlocked,
-      receiptsBlocked,
+      receiptsBlocked: receiptsHeldOn === "settings",
       signingIdentityDivergence: identityDivergence,
       problemCount: problems.length,
     },
@@ -938,11 +938,17 @@ export function ReviewCreateSection({
           <ReceiptsCard
             draft={receipts}
             identity={termsIdentity}
+            runSyncsSharedFolder={transport === "filedrop"}
             rendezvous={rendezvous}
-            sharedFoldersFromFile={runsOpenedSharedFolders}
+            openedFolderHoldsWorkingFolder={
+              runsOpenedSharedFolders
+                ? openedSharedFolderHoldsWorkingFolder
+                : undefined
+            }
             maxAgeOffered={connectionSettingsEditable}
             inPlaceSigningIdentity={inPlaceSigningIdentity}
             partnerFingerprint={partnerFingerprint}
+            onMakingKey={setMakingSigningKey}
             onChange={onReceipts}
           />
         </>
@@ -961,6 +967,7 @@ export function ReviewCreateSection({
           choice={offeredSigning}
           fixed={browserSigningFixed}
           partyName={termsIdentity}
+          onMakingKey={setMakingSigningKey}
           onChoice={(choice) => onBrowserSigning?.(choice)}
         />
       )}

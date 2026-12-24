@@ -184,7 +184,7 @@ export function receiptsWithResolvedIdentity(
 /** The heading of the receipts card's control for where the signing identity
  * is kept, as labelled. */
 export const SIGNING_IDENTITY_LOCATION_HEADING =
-  "Where your signing identity is kept";
+  "Where your signing key is kept";
 
 /**
  * The signing identity's location as the console names it to the operator: the
@@ -276,8 +276,8 @@ export function partnerFingerprintStatement(
   if (draft.mode !== "certificate") return undefined;
   if (partner === undefined)
     return (
-      "None yet. The first exchange accepts the signing certificate your " +
-      "partner presents and shows you its fingerprint."
+      "None yet. The first exchange accepts the signing key your " +
+      "partner signs with and shows you its fingerprint."
     );
   const where =
     partner.source === "invitation"
@@ -285,7 +285,7 @@ export function partnerFingerprintStatement(
       : "From alcove.yaml (signing.partner_fingerprint)";
   return (
     `${where}: ${sanitizeForDisplay(partner.fingerprint)}. The exchange ` +
-    "accepts only this signing certificate from your partner."
+    "accepts only this signing key from your partner."
   );
 }
 
@@ -379,7 +379,7 @@ const NEW_IDENTITY_ARGS = ["--identity", IDENTITY_NAME_PLACEHOLDER];
  * commands has no room.
  */
 const REKEY_COMMAND_POINTER =
-  "with the command under 'About your signing identity' in Receipts and " +
+  "with the command under 'About your signing key' in Receipts and " +
   "record keeping, NAME being that name";
 
 /** What a new identity costs: each partner who pinned the old one trusts the
@@ -397,7 +397,7 @@ const PARTNERS_REFUSE_UNTIL_REPINNED =
  */
 const DIVERGENCE_RECONCILE_GUIDANCE =
   "Make the two match: set 'Your name or agency' for this exchange to the " +
-  "name the identity is bound to, or create a new signing identity under " +
+  "name the key is bound to, or create a new signing key under " +
   `the name these terms state at the command line, ${REKEY_COMMAND_POINTER}. ` +
   `That gives you a new fingerprint, and ${PARTNERS_REFUSE_UNTIL_REPINNED}.`;
 
@@ -408,7 +408,7 @@ const DIVERGENCE_RECONCILE_GUIDANCE =
  */
 function rekeyGuidance(boundTo: string): string {
   return (
-    `Create a new signing identity ${boundTo} at the command line, ` +
+    `Create a new signing key ${boundTo} at the command line, ` +
     `${REKEY_COMMAND_POINTER}. Then send every partner who pinned the old ` +
     "fingerprint the new one before their verification works again."
   );
@@ -456,7 +456,7 @@ function reasonNameFieldCannotStateIdentity(bound: string): string | undefined {
  * refusal applies to them ({@link signingIdentityDivergence}).
  */
 export const SIGNING_IDENTITY_DIVERGENCE_POINTER =
-  "This signing identity is bound to a different name than the one this " +
+  "This signing key is bound to a different name than the one this " +
   "exchange names you by, so the run is refused: both names and the two ways " +
   "to fix it are stated with the control that starts this exchange.";
 
@@ -512,7 +512,7 @@ export function signingIdentityDivergence(
   const unstatable = reasonTermsCannotStateIdentity(bound);
   if (unstatable !== undefined)
     return (
-      "Your signing identity is bound to a name the agreed terms cannot " +
+      "Your signing key is bound to a name the agreed terms cannot " +
       `state - ${unstatable} - so it differs from the "${termsName}" this ` +
       "exchange names you by, and no change to 'Your name or agency' can bring the two " +
       `into agreement. ${DIVERGENCE_CONSEQUENCE} ` +
@@ -521,13 +521,13 @@ export function signingIdentityDivergence(
   const fieldCannotState = reasonNameFieldCannotStateIdentity(bound);
   if (fieldCannotState !== undefined)
     return (
-      "Your signing identity is bound to a name 'Your name or agency' cannot be set " +
+      "Your signing key is bound to a name 'Your name or agency' cannot be set " +
       `to - ${fieldCannotState} - so it differs from the "${termsName}" ` +
       `this exchange names you by. ${DIVERGENCE_CONSEQUENCE} ` +
       rekeyGuidance(DIVERGENCE_REKEY_UNDER_TERMS_NAME)
     );
   return (
-    `Your signing identity is bound to "${redactAndDisplayPartyIdentity(
+    `Your signing key is bound to "${redactAndDisplayPartyIdentity(
       bound,
     )}", and this exchange names you "${termsName}". ` +
     `${DIVERGENCE_CONSEQUENCE} ${DIVERGENCE_RECONCILE_GUIDANCE}`
@@ -541,9 +541,9 @@ export function signingIdentityDivergence(
  * hard precondition on the card; everything else here only warns.
  */
 export const IDENTITY_LABEL_REQUIRED_REASON =
-  "Your signing identity is bound to who you are, and this exchange states no " +
-  "name yet. Fill in 'Your name or agency' for this exchange first: it is written into " +
-  "the certificate your partner checks, and a later change does not rebind the " +
+  "Your signing key is bound to who you are, and this exchange states no " +
+  "name yet. Fill in 'Your name or agency' for this exchange first: your " +
+  "partner checks the key against it, and a later change does not rebind the " +
   "key.";
 
 /**
@@ -572,7 +572,7 @@ export function fingerprintRequestProblem(
  */
 export const UNNAMED_PARTY_PROBLEM =
   "Fill in 'Your name or agency' for this exchange before signing receipts. A receipt " +
-  "names both parties, and the certificate you present is trusted by the name " +
+  "names both parties, and your partner trusts your signing key by the name " +
   "you used in the agreed terms - with none there, your partner has nothing " +
   "to check it against, and the exchange refuses to start. Name this party in " +
   "the terms above, or choose 'No receipt' to run unsigned, which asks for no " +
@@ -581,7 +581,7 @@ export const UNNAMED_PARTY_PROBLEM =
 /** The problem certificate mode reports before this party's identity exists. */
 export const IDENTITY_MISSING_PROBLEM =
   "Create or show your own fingerprint above before signing receipts. The " +
-  "exchange refuses to start without a signing identity to sign with.";
+  "exchange refuses to start without a signing key to sign with.";
 
 /** The problem an over-long retention note reports, stated in the ceiling core
  * puts on the record field the note is written into. */
@@ -642,6 +642,24 @@ export function receiptsProblems(
 }
 
 /**
+ * What a draft with {@link receiptsProblems} holds the run on: the signing key
+ * the card is making (`makingKey`), where its absence is the only problem, or
+ * the card's settings. Undefined where nothing does.
+ */
+export function receiptsHold(
+  draft: ReceiptsDraft,
+  identity: string,
+  makingKey: boolean,
+): "settings" | "making-key" | undefined {
+  const problems = receiptsProblems(draft, identity);
+  if (problems.length === 0) return undefined;
+  return makingKey &&
+    problems.every((problem) => problem === IDENTITY_MISSING_PROBLEM)
+    ? "making-key"
+    : "settings";
+}
+
+/**
  * What the console says about where the signing identity lands under the
  * DEFAULT location, before the operator asks for one: the console's one mounted
  * working directory, because the key must outlive the job.
@@ -658,7 +676,7 @@ export const IDENTITY_AT_REST_NOTICE =
   "exchange's other files, because it has to outlive the run and be a file you " +
   "still have afterwards. Treat that folder like the results themselves: keep " +
   "it readable only by you, and do not put it on shared storage. To keep it " +
-  "somewhere else, change where your signing identity is kept above and pick " +
+  "somewhere else, change where your signing key is kept above and pick " +
   "a file in your secrets folder.";
 
 /**
@@ -701,11 +719,11 @@ export const PICKED_IDENTITY_CREATE_COMMAND = fingerprintCommand(
  * syncs. The card is the only place the operator hears of it before such a run
  * refuses.
  *
- * Raised as a `warning` of its own where the rendezvous report says the folder
- * is shared or cannot rule it out ({@link receiptsAdvisories}) -- the weight the
- * identical disclosure takes with no location picked. Where the rendezvous has a
- * mount of its own the key is in no folder the partner reads, and this stays a
- * line inside {@link IDENTITY_PICKED_LOCATION_NOTICE}.
+ * Raised as a `warning` of its own where the console's shared folder counts for
+ * the run ({@link consoleSharedFolderCounts}) and its report says the folder is
+ * shared or cannot rule it out -- the weight the identical disclosure takes with
+ * no location picked -- and on a run over an opened file's own shared folders.
+ * Otherwise this stays a line inside {@link IDENTITY_PICKED_LOCATION_NOTICE}.
  */
 export const IDENTITY_DEFAULT_PATH_LEFTOVER_CAVEAT =
   "Picking a location does not move a key you already have: one created " +
@@ -718,8 +736,9 @@ export const IDENTITY_DEFAULT_PATH_LEFTOVER_CAVEAT =
 /**
  * The whole picked-location notice: what the console does at the picked file,
  * then the caveat about a key left at the default path. The `info` raised where
- * the rendezvous has a mount of its own; the other layouts take the read half
- * alone and the caveat as a warning ({@link receiptsAdvisories}).
+ * the caveat is not a warning of its own
+ * ({@link IDENTITY_DEFAULT_PATH_LEFTOVER_CAVEAT}); where it is, the read half is
+ * raised alone.
  */
 export const IDENTITY_PICKED_LOCATION_NOTICE = `${IDENTITY_PICKED_LOCATION_READ_NOTICE} ${IDENTITY_DEFAULT_PATH_LEFTOVER_CAVEAT}`;
 
@@ -735,21 +754,21 @@ export const IDENTITY_PICKED_LOCATION_NOTICE = `${IDENTITY_PICKED_LOCATION_READ_
  * chain, looking like two folders. This advisory is what the operator can act
  * on where the check cannot.
  *
- * Raised on a hedged or unread report (see {@link receiptsAdvisories}); the
- * established shared layout takes {@link IDENTITY_SHARED_MOUNT_REFUSAL_ADVISORY}
- * instead, and a rendezvous with a mount of its own raises neither.
+ * Raised on a hedged or unread report, where the console's shared folder counts
+ * for the run ({@link consoleSharedFolderCounts}); the established shared layout
+ * takes {@link IDENTITY_SHARED_MOUNT_REFUSAL_ADVISORY} instead, and a rendezvous
+ * apart from the working folder raises neither.
  */
 export const IDENTITY_SHARED_MOUNT_LIMIT_ADVISORY =
   "Before a shared-folder exchange runs, Alcove checks whether the folder " +
   "your partner writes into holds your signing key, and refuses the run if it " +
   "does: your long-lived private key there lets whoever reads it sign receipts " +
-  "in your name - for every exchange, with every partner. That check compares " +
-  "folder locations and identity, so one folder mounted twice under two names " +
+  "in your name - for every exchange, with every partner. That check compares folder locations and identity, so one folder mounted twice under two names " +
   "passes it. Keep the shared folder " +
   `(${CONSOLE_MOUNT_POINTS.sharedFolder}) separate from the ` +
   "folder holding your key, input, and results, and check that the two are not " +
   "one folder under two names. You can also move the key out of the way here: " +
-  "change where your signing identity is kept above and pick a file in your " +
+  "change where your signing key is kept above and pick a file in your " +
   "secrets folder, outside every folder your partner syncs.";
 
 /**
@@ -762,22 +781,42 @@ export const IDENTITY_SHARED_MOUNT_LIMIT_ADVISORY =
  * another name, and this folder mounted a second time under another container
  * path, are outside what it can see.
  *
- * Raised only on that layout (see {@link receiptsAdvisories}); a hedged or unread
- * report takes {@link IDENTITY_SHARED_MOUNT_LIMIT_ADVISORY}, and a rendezvous
- * with a mount of its own raises neither.
+ * Raised only on that layout, where the console's shared folder counts for the
+ * run ({@link consoleSharedFolderCounts}); a hedged or unread report takes
+ * {@link IDENTITY_SHARED_MOUNT_LIMIT_ADVISORY}, and a rendezvous apart from the
+ * working folder raises neither.
  */
-export const IDENTITY_SHARED_MOUNT_REFUSAL_ADVISORY =
-  "This console shares the folder your signing key is written into with your " +
-  "partner. While a file sits at your signing identity's path there it refuses " +
-  "a shared-folder exchange. It checks that one path and nothing else, so a " +
-  "copy of your key under another name, and this folder mounted a second time " +
-  "under another path, are not seen - and whoever reads your signing key can " +
-  "sign receipts in your name, for every exchange, with every partner. Give " +
-  "the shared folder a mount of its own at " +
-  `${CONSOLE_MOUNT_POINTS.sharedFolder}, separate from ` +
-  "the folder holding your key, input, and results, or change where your " +
-  "signing identity is kept above and pick a file in your secrets folder, " +
-  "outside every folder your partner syncs.";
+export const IDENTITY_SHARED_MOUNT_REFUSAL_ADVISORY = sharedMountRefusal(
+  "Give the shared folder a mount of its own at " +
+    `${CONSOLE_MOUNT_POINTS.sharedFolder}, separate from ` +
+    "the folder holding your key, input, and results",
+);
+
+/**
+ * {@link IDENTITY_SHARED_MOUNT_REFUSAL_ADVISORY} for a run of an opened
+ * configuration, whose shared folder is set in the file rather than by the
+ * console's mounts.
+ */
+export const IDENTITY_OPENED_SHARED_FOLDER_REFUSAL_ADVISORY =
+  sharedMountRefusal(
+    "Set the shared folder in alcove.yaml to a folder outside your working " +
+      "folder and open the file again",
+  );
+
+/** The shared-layout warning, with the `remedy` that separates the folders. */
+function sharedMountRefusal(remedy: string): string {
+  return (
+    "This console shares the folder your signing key is written into with your " +
+    "partner. While a file sits at your signing key's path there it refuses " +
+    "a shared-folder exchange. It checks that one path and nothing else, so a " +
+    "copy of your key under another name, and this folder mounted a second time " +
+    "under another path, are not seen - and whoever reads your signing key can " +
+    "sign receipts in your name, for every exchange, with every partner. " +
+    `${remedy}, or change where your ` +
+    "signing key is kept above and pick a file in your secrets folder, " +
+    "outside every folder your partner syncs."
+  );
+}
 
 /**
  * What the console says about re-keying, so the operator learns it before a
@@ -792,7 +831,7 @@ export function identityRegenerationNotice(
 ): IdentityCommandNotice {
   return {
     message:
-      "Your signing identity is long-lived: the same key signs every " +
+      "Your signing key is long-lived: the same key signs every " +
       "exchange with every partner. Replacing it is a command-line action, " +
       "with the command below " +
       "for your system and NAME your name" +
@@ -822,8 +861,8 @@ export function identityUpgradeNotice(
   command?: WorkingFolderCommandLines;
 } {
   const condition =
-    "Your signing identity has no ML-DSA-87 key. Upgrading it adds one and " +
-    "gives it a new fingerprint, which a partner who pinned the current one " +
+    "Your signing key does not sign with ML-DSA-87. Upgrading it " +
+    "adds that and gives it a new fingerprint, which a partner who pinned the current one " +
     "accepts on its next exchange with you.";
   if (pickedSubPath === undefined) return { message: condition };
   const named = pickedSubPath.every(
@@ -850,11 +889,11 @@ export function identityUpgradedStatement(
   newFingerprint: string,
 ): string {
   return (
-    "Your signing identity was upgraded and signs with ECDSA P-256 and " +
+    "Your signing key was upgraded and signs with ECDSA P-256 and " +
     `ML-DSA-87. Replaced fingerprint: ${replacedFingerprint}. New ` +
     `fingerprint: ${newFingerprint}. A partner who pinned the replaced ` +
     "fingerprint accepts the new one on its next exchange with you. Delete " +
-    "every other copy of the replaced identity file: its " +
+    "every other copy of the replaced signing key file: its " +
     "key can still move your partners' pins."
   );
 }
@@ -914,7 +953,7 @@ export const RECEIPT_LOCATION_NOTICE =
  * console writes to. */
 export const CERTIFICATE_EXPORT_NOTICE =
   "The export is the public certificate only - never your private key - and " +
-  "it lands in your working folder, there even when your signing identity " +
+  "it lands in your working folder, there even when your signing key " +
   "is kept elsewhere. Your partner needs only your fingerprint; the " +
   "certificate file is for an auditor who wants to check a " +
   "receipt without either party's help.";
@@ -983,6 +1022,45 @@ interface ReceiptsAdvisory {
 }
 
 /**
+ * Whether the console's shared folder counts for this run: whether a key inside
+ * it is warned of and not made on the choice. A `filedrop` run
+ * (`runSyncsSharedFolder`) always counts it. A run over any other channel counts
+ * it only where the report says one was set or mounted (`hasOwnSharedFolder`),
+ * since the operator syncs that folder whatever exchange runs; a working folder
+ * standing in for a shared folder is not known to be synced by anyone then, and
+ * neither is a folder the report does not answer for.
+ */
+function consoleSharedFolderCounts(
+  consoleRendezvous: JobRendezvousConfig | undefined,
+  runSyncsSharedFolder: boolean,
+): boolean {
+  return runSyncsSharedFolder || consoleRendezvous?.hasOwnSharedFolder === true;
+}
+
+/**
+ * Whether a synced shared folder holds the working folder, where a key made at
+ * the default location lands. A run over the shared folders an opened
+ * configuration names takes the console's judgment of those
+ * (`openedFolderHoldsWorkingFolder`). Any other takes the console's report on
+ * its own shared folder, where that counts for the run
+ * ({@link consoleSharedFolderCounts}) and a hedged, unread, or absent report
+ * establishes nothing.
+ */
+export function sharedFolderHoldsWorkingFolder(
+  consoleRendezvous: JobRendezvousConfig | undefined,
+  openedFolderHoldsWorkingFolder: boolean | undefined,
+  runSyncsSharedFolder = true,
+): boolean {
+  return (
+    openedFolderHoldsWorkingFolder ??
+    (consoleSharedFolderCounts(consoleRendezvous, runSyncsSharedFolder) &&
+      consoleRendezvous?.configured === true &&
+      consoleRendezvous.sharesDataRoot === true &&
+      consoleRendezvous.sharesDataRootUncertain === false)
+  );
+}
+
+/**
  * The non-blocking advisories the draft draws. Warn and guide, never a
  * block: every one is a legitimate run the command line accepts too.
  * Grouped by severity; the order here is the order within a group.
@@ -1003,11 +1081,17 @@ interface ReceiptsAdvisory {
  * default path is raised as a warning of its own on the same layouts the
  * shared-mount warnings cover ({@link IDENTITY_DEFAULT_PATH_LEFTOVER_CAVEAT}).
  *
- * `sharedFoldersFromFile` marks a run of an opened configuration over the
- * shared folders its own file names, which the console's report does not
- * describe and the browser is not shown: the run raises no shared-mount
- * warning, the start refusing a key in those folders, and a picked location
- * is advised as on a layout the report leaves unread.
+ * `openedFolderHoldsWorkingFolder` is stated for a run of an opened
+ * configuration over the shared folders its own file names, which the
+ * console's report does not describe. True takes
+ * {@link IDENTITY_OPENED_SHARED_FOLDER_REFUSAL_ADVISORY}, false raises no
+ * shared-mount warning, and under either a picked location is advised as on a
+ * layout the report leaves unread.
+ *
+ * `runSyncsSharedFolder` is false for a run over any channel but `filedrop`.
+ * Where the console's shared folder does not count for it
+ * ({@link consoleSharedFolderCounts}), it is advised as on a rendezvous apart
+ * from the working folder.
  *
  * A draft the run itself would refuse belongs in {@link receiptsProblems},
  * not here.
@@ -1015,23 +1099,26 @@ interface ReceiptsAdvisory {
 export function receiptsAdvisories(
   draft: ReceiptsDraft,
   consoleRendezvous: JobRendezvousConfig | undefined,
-  sharedFoldersFromFile = false,
+  openedFolderHoldsWorkingFolder?: boolean,
+  runSyncsSharedFolder = true,
 ): Array<ReceiptsAdvisory> {
   if (draft.mode !== "certificate") return [];
-  const rendezvous = sharedFoldersFromFile ? undefined : consoleRendezvous;
-  const separatelyMounted =
-    rendezvous?.configured === true && rendezvous.sharesDataRoot === false;
+  const sharedFoldersFromFile = openedFolderHoldsWorkingFolder !== undefined;
+  const keyApartFromSync =
+    !sharedFoldersFromFile &&
+    (!consoleSharedFolderCounts(consoleRendezvous, runSyncsSharedFolder) ||
+      (consoleRendezvous?.configured === true &&
+        consoleRendezvous.sharesDataRoot === false));
   // A picked location takes the key this run loads out of the mounted working
   // directory, so neither shared-mount warning is about it: both are about a key
   // in the folder the rendezvous falls back to. A pick inside a folder the
   // partner syncs is refused before the run starts, on the same comparison. What
-  // a pick leaves behind is the key at the default path, which is in the folder
-  // the partner reads on every layout but a separately mounted rendezvous -- so
-  // on those the caveat is raised at the weight that disclosure takes with no
-  // location picked, rather than as a line inside the notice.
+  // a pick leaves behind is the key at the default path: where the partner may
+  // read that folder, the caveat is raised at the weight that disclosure takes
+  // with no location picked, rather than as a line inside the notice.
   if (draft.identityLocation !== undefined)
     return [
-      ...(separatelyMounted
+      ...(keyApartFromSync
         ? []
         : [
             {
@@ -1040,7 +1127,7 @@ export function receiptsAdvisories(
             },
           ]),
       {
-        message: separatelyMounted
+        message: keyApartFromSync
           ? IDENTITY_PICKED_LOCATION_NOTICE
           : IDENTITY_PICKED_LOCATION_READ_NOTICE,
         severity: "info",
@@ -1048,18 +1135,21 @@ export function receiptsAdvisories(
       },
       { message: RECEIPT_LOCATION_NOTICE, severity: "info" },
     ];
-  const sharedLayoutEstablished =
-    rendezvous?.configured === true &&
-    rendezvous.sharesDataRoot === true &&
-    rendezvous.sharesDataRootUncertain === false;
+  const sharedLayoutEstablished = sharedFolderHoldsWorkingFolder(
+    consoleRendezvous,
+    openedFolderHoldsWorkingFolder,
+    runSyncsSharedFolder,
+  );
   return [
-    ...(separatelyMounted || sharedFoldersFromFile
+    ...(keyApartFromSync || (sharedFoldersFromFile && !sharedLayoutEstablished)
       ? []
       : [
           {
-            message: sharedLayoutEstablished
-              ? IDENTITY_SHARED_MOUNT_REFUSAL_ADVISORY
-              : IDENTITY_SHARED_MOUNT_LIMIT_ADVISORY,
+            message: !sharedLayoutEstablished
+              ? IDENTITY_SHARED_MOUNT_LIMIT_ADVISORY
+              : sharedFoldersFromFile
+                ? IDENTITY_OPENED_SHARED_FOLDER_REFUSAL_ADVISORY
+                : IDENTITY_SHARED_MOUNT_REFUSAL_ADVISORY,
             severity: "warning" as const,
           },
         ]),

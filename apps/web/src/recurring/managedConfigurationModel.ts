@@ -121,7 +121,7 @@ const UNRUNNABLE_PART_REASONS: Record<
     return (
       "this app signs receipts only for an exchange whose alcove.yaml is " +
       "imported together with its .alcove.key, where you choose the " +
-      "identity it signs with"
+      "key it signs with"
     );
   },
 };

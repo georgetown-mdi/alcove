@@ -35,7 +35,7 @@ const CONSOLE_WRITTEN_FILES: Readonly<Record<string, string>> = {
     "alcove.yaml.previous, a copy of the exchange configuration an earlier version of the console kept",
   [SIGNING_CERTIFICATE_FILE_NAME]: "your signing certificate",
   [SIGNING_IDENTITY_FILE_NAME]:
-    "your signing identity, which holds the private key that signs your receipts",
+    "your signing key file, which holds the private key that signs your receipts",
   [TERMS_PROPOSAL_FILE_NAME]:
     "alcove.proposed-terms, your partner's proposed terms change, which a run left beside alcove.yaml",
 };

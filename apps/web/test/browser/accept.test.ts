@@ -3164,12 +3164,12 @@ describe("acceptor screen: run and completion", () => {
       title: "Your partner has a different fingerprint for you",
       message:
         "The exchange stopped because your partner has a different signing " +
-        "fingerprint on file for you. If this browser holds the identity " +
+        "fingerprint on file for you. If this browser holds the key " +
         "they have on file, ask your partner for a new invitation, choose " +
         "Start over with a fresh invitation, and choose it under 'Sign as' " +
         "when you accept it. If it does not, ask your partner to check your " +
         "fingerprint with you ('Copy fingerprint' under 'Signing " +
-        "identities' on the home page) and to trust it on their side, then " +
+        "keys' on the home page) and to trust it on their side, then " +
         "ask your partner for a new invitation and choose Start over with a " +
         "fresh invitation to accept it.",
     },

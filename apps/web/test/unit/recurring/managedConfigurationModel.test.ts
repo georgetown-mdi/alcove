@@ -196,7 +196,7 @@ describe("a signing block this app cannot run", () => {
     expect(lead).toContain(
       "states signing, which this app cannot run: this app signs receipts " +
         "only for an exchange whose alcove.yaml is imported together with " +
-        "its .alcove.key, where you choose the identity it signs with.",
+        "its .alcove.key, where you choose the key it signs with.",
     );
     expect(lead).toContain("run the exchange with Alcove");
     expect(lead).not.toContain("was imported without its .alcove.key");

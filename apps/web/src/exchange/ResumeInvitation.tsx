@@ -156,7 +156,7 @@ export function ResumeInvitationOffer({
     resetIdentityChoice.current?.();
     if (file.size > MAX_SIGNING_IDENTITY_FILE_BYTES) {
       setIdentityRefusal({
-        title: "The identity was not added",
+        title: "The signing key was not added",
         message: `${OVERSIZE_IDENTITY_FILE_MESSAGE} ${RESUME_IDENTITY_FILE_STEP}`,
       });
       return;
@@ -169,7 +169,7 @@ export function ResumeInvitationOffer({
         source = await file.text();
       } catch {
         setIdentityRefusal({
-          title: "The identity was not added",
+          title: "The signing key was not added",
           message:
             "This browser could not read that file. Choose it again, or " +
             "discard the invitation.",
@@ -188,7 +188,7 @@ export function ResumeInvitationOffer({
       setLoadedIdentityName(loaded.identity.name);
     } catch (error) {
       setIdentityRefusal({
-        title: "The identity was not added",
+        title: "The signing key was not added",
         message: resumeIdentityFailureMessage(error),
       });
     } finally {
@@ -244,7 +244,7 @@ export function ResumeInvitationOffer({
           >
             {(props) => (
               <Button {...props} loading={loadingIdentity}>
-                Load identity file
+                Load signing key file
               </Button>
             )}
           </FileButton>

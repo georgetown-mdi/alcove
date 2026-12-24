@@ -25,6 +25,7 @@ import {
   IDENTITY_DEFAULT_PATH_LEFTOVER_CAVEAT,
   IDENTITY_LABEL_REQUIRED_REASON,
   IDENTITY_MISSING_PROBLEM,
+  IDENTITY_OPENED_SHARED_FOLDER_REFUSAL_ADVISORY,
   IDENTITY_PICKED_LOCATION_NOTICE,
   IDENTITY_SHARED_MOUNT_LIMIT_ADVISORY,
   IDENTITY_SHARED_MOUNT_REFUSAL_ADVISORY,
@@ -45,11 +46,13 @@ import {
   maxAgeCadenceNote,
   partnerFingerprintStatement,
   receiptsAdvisories,
+  receiptsHold,
   receiptsIntentFields,
   receiptsProblems,
   receiptsSummary,
   receiptsWithField,
   receiptsWithResolvedIdentity,
+  sharedFolderHoldsWorkingFolder,
   signingIdentityDivergence,
 } from "@psi/receiptsModel";
 import {
@@ -270,7 +273,7 @@ function withArgs(
 
 /** Where a divergence statement sends the operator for the re-key command. */
 const REKEY_POINTER =
-  "with the command under 'About your signing identity' in Receipts and " +
+  "with the command under 'About your signing key' in Receipts and " +
   "record keeping, NAME being that name";
 
 describe("the intent boundary admits only a mode an exchange honors", () => {
@@ -1499,16 +1502,14 @@ describe("the receipts card's model", () => {
       ownFingerprint: OWN_FINGERPRINT,
     });
     expect(partnerFingerprintStatement(signed, undefined)).toBe(
-      "None yet. The first exchange accepts the signing certificate your " +
-        "partner presents and shows you its fingerprint.",
+      "None yet. The first exchange accepts the signing key your partner signs with and shows you its fingerprint.",
     );
     expect(partnerFingerprintStatement(signed, FROM_INVITATION)).toBe(
-      `From the invitation: ${PARTNER_FINGERPRINT}. The exchange accepts ` +
-        "only this signing certificate from your partner.",
+      `From the invitation: ${PARTNER_FINGERPRINT}. The exchange accepts only this signing key from your partner.`,
     );
     expect(partnerFingerprintStatement(signed, FROM_CONFIGURATION)).toBe(
       `From alcove.yaml (signing.partner_fingerprint): ${PARTNER_FINGERPRINT}. ` +
-        "The exchange accepts only this signing certificate from your partner.",
+        "The exchange accepts only this signing key from your partner.",
     );
     expect(
       partnerFingerprintStatement(draft({ mode: "none" }), undefined),
@@ -1587,6 +1588,121 @@ describe("the receipts card's model", () => {
     expect(fingerprintRequestProblem("Agency A")).toBeUndefined();
   });
 
+  test("only a report that establishes the shared layout says the shared folder holds the working folder", () => {
+    expect(sharedFolderHoldsWorkingFolder(SHARED_RENDEZVOUS, undefined)).toBe(
+      true,
+    );
+    for (const rendezvous of [
+      UNCERTAIN_SHARED_RENDEZVOUS,
+      SEPARATE_RENDEZVOUS,
+      { configured: false },
+      undefined,
+    ])
+      expect(sharedFolderHoldsWorkingFolder(rendezvous, undefined)).toBe(false);
+  });
+
+  test("a run over an opened file's shared folders is judged on those, whatever the console's own", () => {
+    for (const rendezvous of [
+      SHARED_RENDEZVOUS,
+      SEPARATE_RENDEZVOUS,
+      { configured: false },
+      undefined,
+    ])
+      for (const holds of [true, false])
+        expect(sharedFolderHoldsWorkingFolder(rendezvous, holds)).toBe(holds);
+  });
+
+  test("a run over any channel but filedrop is warned of nothing where the console has no shared folder of its own", () => {
+    const signing = draft({ mode: "certificate" });
+    const located = draft({
+      mode: "certificate",
+      identityLocation: { mount: "secrets", subPath: ["identity.json"] },
+    });
+    for (const rendezvous of [
+      SHARED_RENDEZVOUS,
+      { ...SHARED_RENDEZVOUS, hasOwnSharedFolder: false },
+      UNCERTAIN_SHARED_RENDEZVOUS,
+      { ...UNCERTAIN_SHARED_RENDEZVOUS, hasOwnSharedFolder: false },
+      SEPARATE_RENDEZVOUS,
+      { configured: false },
+      undefined,
+    ]) {
+      expect(sharedFolderHoldsWorkingFolder(rendezvous, undefined, false)).toBe(
+        false,
+      );
+      for (const receipts of [signing, located])
+        expect(
+          receiptsAdvisories(receipts, rendezvous, undefined, false),
+        ).toEqual(receiptsAdvisories(receipts, SEPARATE_RENDEZVOUS));
+    }
+  });
+
+  test("a run over any channel but filedrop is advised as a filedrop one where the console has a shared folder of its own", () => {
+    const signing = draft({ mode: "certificate" });
+    const located = draft({
+      mode: "certificate",
+      identityLocation: { mount: "secrets", subPath: ["identity.json"] },
+    });
+    for (const [report, holds, warnings] of [
+      [
+        SHARED_RENDEZVOUS,
+        true,
+        [
+          IDENTITY_SHARED_MOUNT_REFUSAL_ADVISORY,
+          IDENTITY_DEFAULT_PATH_LEFTOVER_CAVEAT,
+        ],
+      ],
+      [
+        UNCERTAIN_SHARED_RENDEZVOUS,
+        false,
+        [
+          IDENTITY_SHARED_MOUNT_LIMIT_ADVISORY,
+          IDENTITY_DEFAULT_PATH_LEFTOVER_CAVEAT,
+        ],
+      ],
+      [SEPARATE_RENDEZVOUS, false, []],
+    ] as const) {
+      const rendezvous = { ...report, hasOwnSharedFolder: true };
+      expect(sharedFolderHoldsWorkingFolder(rendezvous, undefined, false)).toBe(
+        holds,
+      );
+      const advised = [signing, located].map((receipts) =>
+        receiptsAdvisories(receipts, rendezvous, undefined, false),
+      );
+      expect(advised).toEqual(
+        [signing, located].map((receipts) =>
+          receiptsAdvisories(receipts, rendezvous),
+        ),
+      );
+      expect(
+        advised
+          .flat()
+          .filter(({ severity }) => severity === "warning")
+          .map(({ message }) => message),
+      ).toEqual(warnings);
+    }
+  });
+
+  test("a key being made holds the run on itself only where its absence is the one problem", () => {
+    const signing: ReceiptsDraft = { ...RECEIPTS_DEFAULT, mode: "certificate" };
+    expect(receiptsHold(signing, "County Health", true)).toBe("making-key");
+    expect(receiptsHold(signing, "County Health", false)).toBe("settings");
+    expect(
+      receiptsHold(
+        { ...signing, retentionDisposition: "a".repeat(MAX_TEXT_LENGTH + 1) },
+        "County Health",
+        true,
+      ),
+    ).toBe("settings");
+    expect(
+      receiptsHold(
+        { ...signing, ownFingerprint: OWN_FINGERPRINT },
+        "County Health",
+        true,
+      ),
+    ).toBeUndefined();
+  });
+
   test("the shared-mount advisory raises above the notices", () => {
     // It names a key-disclosure hazard the pre-run check cannot see, so it has
     // warning weight. The two notices state only where a file lands and how to
@@ -1650,9 +1766,9 @@ describe("the receipts card's model", () => {
     ]);
   });
 
-  test("a run over the shared folders an opened file names raises no shared-mount warning", () => {
+  test("a run over the shared folders an opened file names is warned of only where they hold the working folder", () => {
     // The console's report describes its own mounts, not the folders the file
-    // names, which the browser is not shown; the start refuses a key in them.
+    // names.
     const pinned = draft({
       mode: "certificate",
       ownFingerprint: OWN_FINGERPRINT,
@@ -1663,9 +1779,17 @@ describe("the receipts card's model", () => {
       SEPARATE_RENDEZVOUS,
       undefined,
     ]) {
-      expect(receiptsAdvisories(pinned, rendezvous, true)).toEqual([
+      const notices = [
         { message: IDENTITY_AT_REST_NOTICE, severity: "info" },
         { message: RECEIPT_LOCATION_NOTICE, severity: "info" },
+      ];
+      expect(receiptsAdvisories(pinned, rendezvous, false)).toEqual(notices);
+      expect(receiptsAdvisories(pinned, rendezvous, true)).toEqual([
+        {
+          message: IDENTITY_OPENED_SHARED_FOLDER_REFUSAL_ADVISORY,
+          severity: "warning",
+        },
+        ...notices,
       ]);
     }
     expect(
@@ -1681,9 +1805,10 @@ describe("the receipts card's model", () => {
       ownFingerprint: OWN_FINGERPRINT,
       identityLocation: { mount: "secrets", subPath: ["identity.json"] },
     });
-    expect(receiptsAdvisories(located, SEPARATE_RENDEZVOUS, true)).toEqual(
-      receiptsAdvisories(located, undefined),
-    );
+    for (const holds of [true, false])
+      expect(receiptsAdvisories(located, SEPARATE_RENDEZVOUS, holds)).toEqual(
+        receiptsAdvisories(located, undefined),
+      );
   });
 
   test("the shared-mount advisory names the collision at the choice point", () => {
@@ -1782,6 +1907,15 @@ describe("the receipts card's model", () => {
     );
     expect(IDENTITY_SHARED_MOUNT_REFUSAL_ADVISORY).toMatch(
       /a mount of its own at \/rendezvous/,
+    );
+  });
+
+  test("the warning for an opened file's shared folder sends the operator to the file, not to a mount", () => {
+    expect(IDENTITY_OPENED_SHARED_FOLDER_REFUSAL_ADVISORY).toMatch(
+      /Set the shared folder in alcove\.yaml to a folder outside your working folder/,
+    );
+    expect(IDENTITY_OPENED_SHARED_FOLDER_REFUSAL_ADVISORY).not.toContain(
+      "/rendezvous",
     );
   });
 
@@ -1990,7 +2124,7 @@ describe("the receipts card's model", () => {
   test("the upgrade is offered at the default location and named as a command at a picked one", () => {
     const folder = identityUpgradeNotice(undefined);
     expect(folder.message).toContain(
-      "Your signing identity has no ML-DSA-87 key.",
+      "Your signing key does not sign with ML-DSA-87.",
     );
     expect(folder.command).toBeUndefined();
     const picked = identityUpgradeNotice(["keys", "alcove identity.json"]);
@@ -2049,7 +2183,7 @@ describe("the receipts card's model", () => {
       "A partner who pinned the replaced fingerprint accepts the new one",
     );
     expect(statement).toContain(
-      "Delete every other copy of the replaced identity file",
+      "Delete every other copy of the replaced signing key file",
     );
   });
 
@@ -2242,7 +2376,7 @@ describe("the signing identity's bound name against the agreed terms", () => {
     );
     expect(statement).toBeDefined();
     expect(statement).toContain("control or text-direction character");
-    expect(statement).toMatch(/Create a new signing identity/);
+    expect(statement).toMatch(/Create a new signing key/);
     expect(statement).not.toMatch(
       /set 'Your name or agency' for this exchange to/,
     );
@@ -2392,7 +2526,7 @@ describe("the signing identity's bound name against the agreed terms", () => {
       expect(statement).not.toMatch(
         /set 'Your name or agency' for this exchange to/,
       );
-      expect(statement).toMatch(/Create a new signing identity under the name/);
+      expect(statement).toMatch(/Create a new signing key under the name/);
       expect(statement).toMatch(/this run is refused before it connects/);
       // The two names differ invisibly, so only the one the run states is
       // quoted: a statement holding both would read as one name against itself.

@@ -14,6 +14,10 @@ import {
   termsApplyOutcomeMessage,
 } from "@console/termsChangeRecoveryModel";
 import {
+  IDENTITY_DEFAULT_PATH_LEFTOVER_CAVEAT,
+  IDENTITY_SHARED_MOUNT_REFUSAL_ADVISORY,
+} from "@psi/receiptsModel";
+import {
   OPEN_CONFIGURATION_LABEL,
   START_OPENED_EXCHANGE_LABEL,
 } from "@console/mountedConfiguration";
@@ -219,11 +223,24 @@ const TERMS_APPLY_OUTCOMES: ReadonlyArray<{
 
 const SIGNING_IDENTITY_FILE = "alcove-signing-identity-county-health.pem";
 
-/** The receipts card's two notices a signed run draws before it starts. */
-async function expectReceiptNotices(): Promise<void> {
+/** A console whose own shared folder holds its working folder, so the receipts
+ * card warns of the signing key there on a run over any channel. */
+const SHARED_FOLDER_HOLDS_WORKING_FOLDER = {
+  configured: true,
+  locator: "shared",
+  folderName: "shared",
+  sharesDataRoot: true,
+  sharesDataRootUncertain: false,
+  hasOwnSharedFolder: true,
+};
+
+/** The receipts card's two notices a signed run draws before it starts, the
+ * first stating `warning`. */
+async function expectReceiptNotices(warning: string): Promise<void> {
   await expect
     .element(page.getByText("Before you start this run"))
     .toBeInTheDocument();
+  await expect.element(page.getByText(warning)).toBeInTheDocument();
   await expect
     .element(page.getByText("Where your signing key and receipt are kept"))
     .toBeInTheDocument();
@@ -800,7 +817,10 @@ for (const scheme of ["light", "dark"] as const) {
   });
 
   test(`console invite: a signed receipt's setup, its notices and command lines, from the keyboard (${scheme})`, async () => {
-    stubConsoleJobApi({ sftp: AUTHORED_SFTP });
+    stubConsoleJobApi({
+      sftp: AUTHORED_SFTP,
+      rendezvous: SHARED_FOLDER_HOLDS_WORKING_FOLDER,
+    });
     await reachReviewByKeyboard({ scheme });
     await activate(control("button", /^Receipts and record keeping/));
     await typeInto(
@@ -808,15 +828,16 @@ for (const scheme of ["light", "dark"] as const) {
       "Signed",
     );
     await expect
-      .element(page.getByText("About your signing identity"))
+      .element(page.getByText("About your signing key"))
       .toBeInTheDocument();
-    await expectReceiptNotices();
+    await expectReceiptNotices(IDENTITY_SHARED_MOUNT_REFUSAL_ADVISORY);
     await expectStepClean(scheme, "a signed receipt's setup");
   });
 
   test(`console invite: a signed receipt's identity picked from the secrets folder, from the keyboard (${scheme})`, async () => {
     stubConsoleJobApi({
       sftp: AUTHORED_SFTP,
+      rendezvous: SHARED_FOLDER_HOLDS_WORKING_FOLDER,
       routes: {
         [`GET /api/jobs/mounts/secrets/entries?purpose=${SIGNING_IDENTITY_BROWSE_PURPOSE}`]:
           {
@@ -838,12 +859,12 @@ for (const scheme of ["light", "dark"] as const) {
     await expect
       .element(page.getByRole("button", { name: "Choose a different file" }))
       .toBeInTheDocument();
-    await expectReceiptNotices();
+    await expectReceiptNotices(IDENTITY_DEFAULT_PATH_LEFTOVER_CAVEAT);
     await expect
       .element(
         page
           .getByRole("button", {
-            name: "Copy command creating your signing identity",
+            name: "Copy command creating your signing key",
             exact: true,
           })
           .first(),

@@ -77,8 +77,8 @@ import {
 } from "@psi/transport/relayRestriction";
 import {
   invitationPartnerFingerprint,
+  receiptsHold,
   receiptsIntentFields,
-  receiptsProblems,
   signingIdentityDivergence,
 } from "@psi/receiptsModel";
 import {
@@ -121,8 +121,8 @@ import { usesSeparateFolders } from "@console/sftpConnectionChoice";
 
 import styles from "@styles/app.module.css";
 
+import { MAKING_SIGNING_KEY, browserSigningProblem } from "@psi/browserSigning";
 import { PASTE_INVITATION_FIELD_ID } from "@psi/invitation";
-import { browserSigningProblem } from "@psi/browserSigning";
 
 import {
   readSftpRelaySetting,
@@ -394,6 +394,7 @@ function AcceptorInvitationScreen({
   // Whether the invitation was taken into a saved exchange on the review
   // step, which then offers nothing more for it.
   const [takenIntoSaved, setTakenIntoSaved] = useState(false);
+  const [makingSigningKey, setMakingSigningKey] = useState(false);
   const delimiterResolution = resolveCsvDelimiter(delimiterChoice);
   const csvDelimiter = delimiterResolution.ok
     ? delimiterResolution.delimiter
@@ -964,6 +965,11 @@ function AcceptorInvitationScreen({
   // Whether this accept runs as a server job on the console (a console file-drop)
   // rather than in the browser: the one signal behind the "How it runs" ledger row
   // and the settled footer's "encrypted locally in your browser" claim.
+  const receiptsHeldOn = receiptsHold(
+    receipts,
+    committedName,
+    makingSigningKey,
+  );
   const acceptServerJob =
     ready && acceptorRunsAsServerJob(decode.invitation.endpoint, consoleBuild);
   // The ledger's "How it runs" phrasing, from the accepted endpoint's run mode: a
@@ -2228,10 +2234,12 @@ function AcceptorInvitationScreen({
                       <ReceiptsCard
                         draft={receipts}
                         identity={committedName}
+                        runSyncsSharedFolder={acceptChannel === "filedrop"}
                         rendezvous={rendezvous}
                         partnerFingerprint={invitationPartnerFingerprint(
                           terms?.inviterSigningFingerprint,
                         )}
+                        onMakingKey={setMakingSigningKey}
                         onChange={(draft) =>
                           dispatch({ type: "receipts-chosen", draft })
                         }
@@ -2242,6 +2250,7 @@ function AcceptorInvitationScreen({
                   <SignedReceiptCard
                     choice={browserSigning}
                     partyName={committedName}
+                    onMakingKey={setMakingSigningKey}
                     onChoice={(choice) =>
                       dispatch({ type: "browser-signing-chosen", choice })
                     }
@@ -2266,16 +2275,22 @@ function AcceptorInvitationScreen({
               receiptsBlocked={
                 acceptServerJob &&
                 offered?.receipts !== false &&
-                receiptsProblems(receipts, committedName).length > 0
+                receiptsHeldOn === "settings"
               }
               signingIdentityDivergence={
                 offered?.receipts === false
                   ? undefined
                   : acceptServerJob
-                    ? signingIdentityDivergence(receipts, committedName)
+                    ? receiptsHeldOn === "making-key"
+                      ? MAKING_SIGNING_KEY
+                      : signingIdentityDivergence(receipts, committedName)
                     : consoleBuild
                       ? undefined
-                      : browserSigningProblem(browserSigning, committedName)
+                      : browserSigningProblem(
+                          browserSigning,
+                          committedName,
+                          makingSigningKey,
+                        )
               }
               onMetadataChange={changeMetadata}
               onRemap={remapColumn}

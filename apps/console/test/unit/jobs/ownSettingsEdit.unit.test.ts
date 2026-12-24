@@ -86,7 +86,7 @@ const formatVersion = (number: number): string =>
 
 const REPLACE_STEP =
   "Under Receipts and record keeping, choose another file, or replace this " +
-  "one as 'About your signing identity' shows. Then try again.";
+  "one as 'About your signing key' shows. Then try again.";
 
 /** Each way no identity loads from a file: how to make one, why it did not
  * load, and the operator's next step. */
@@ -129,13 +129,13 @@ const UNLOADED: ReadonlyArray<{
   {
     kind: "a file that is not JSON",
     make: (file) => fs.writeFileSync(file, "not json", { mode: 0o600 }),
-    reason: "is damaged or is not a signing identity",
+    reason: "is damaged or is not one Alcove made",
     step: REPLACE_STEP,
   },
   {
     kind: "a file that is no identity",
     make: (file) => writeIdentity(file, { certificate: {} }),
-    reason: "is damaged or is not a signing identity",
+    reason: "is damaged or is not one Alcove made",
     step: REPLACE_STEP,
   },
 ];
@@ -154,7 +154,7 @@ describe("an identity file no identity loads from", () => {
       });
       expect(result).toEqual({
         kind: "refused",
-        reason: `the signing identity file at ${given} ${reason}. Nothing was written. ${step}`,
+        reason: `the signing key file at ${given} ${reason}. Nothing was written. ${step}`,
       });
       expect(JSON.stringify(result)).not.toMatch(NO_COMMAND);
       expect(fs.readFileSync(configPath, "utf8")).toBe(before);
@@ -171,7 +171,7 @@ describe("an identity file no identity loads from", () => {
       await editOwnSettings(configPath, { settings: {}, identityFile: given }),
     ).toEqual({
       kind: "refused",
-      reason: `the signing identity file at ${given} holds a key Alcove cannot sign with on this computer. Nothing was written. ${REPLACE_STEP}`,
+      reason: `the signing key file at ${given} holds a key Alcove cannot sign with on this computer. Nothing was written. ${REPLACE_STEP}`,
     });
   });
 
@@ -189,8 +189,8 @@ describe("an identity file no identity loads from", () => {
         kind: "set",
         warnings: expect.arrayContaining([
           expect.stringContaining(
-            `The identity it named before, at ${stated}, ${reason}, so the ` +
-              "two cannot be shown to be the same identity.",
+            `The key it named before, at ${stated}, ${reason}, so the ` +
+              "two cannot be shown to be the same key.",
           ),
         ]),
       });
@@ -209,11 +209,28 @@ test("an identity bound to another name is warned about with steps on the page",
     kind: "set",
     warnings: expect.arrayContaining([
       expect.stringMatching(
-        /bound to "Another Agency".*Set 'Your name or agency' to the name the identity is bound to, or replace the identity as 'About your signing identity' shows\./,
+        /bound to "Another Agency".*Set 'Your name or agency' to the name the key is bound to, or replace the key as 'About your signing key' shows\./,
       ),
     ]),
   });
   expect(JSON.stringify(result)).not.toMatch(/'alcove |--[a-z]/);
+});
+
+test("a replaced key and one bound to another name are called a signing key throughout", async () => {
+  await writeIdentity(stated);
+  saveSigningIdentity(given, await generateSigningIdentity("Another Agency"));
+  const result = await editOwnSettings(configPath, {
+    settings: {},
+    identityFile: given,
+  });
+  expect(result).toEqual({
+    kind: "set",
+    warnings: [
+      expect.stringContaining("a different signing key from the one at"),
+      expect.stringContaining('the signing key is bound to "Another Agency"'),
+    ],
+  });
+  expect(JSON.stringify(result)).not.toMatch(/signing identity/i);
 });
 
 test("a file that does not load asks to try again, the step every caller offers", async () => {

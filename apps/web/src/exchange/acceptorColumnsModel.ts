@@ -635,7 +635,8 @@ interface AcceptorLaunchStepBlocks {
    * console's own words, or undefined when they agree or nothing signs. Held as
    * its own SENTENCE rather than a flag, because neither remedy is a control on
    * this screen -- one is the name committed at the consent gate, the other a
-   * re-key at the command line. */
+   * re-key at the command line. While the missing key is being made, the line
+   * saying so (`MAKING_SIGNING_KEY`). */
   signingIdentityDivergence?: string;
 }
 

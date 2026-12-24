@@ -20,31 +20,37 @@ export const BROWSER_SIGNING_OFF: BrowserSigningChoice = { kind: "off" };
 
 /** Why a signing exchange cannot start: no identity chosen. */
 export const NO_SIGNING_IDENTITY_PROBLEM =
-  "Choose the identity that signs your receipt, or turn the signed receipt off.";
+  "Choose the key that signs your receipt, or turn the signed receipt off.";
+
+/** Why a signing exchange cannot start yet: its key is being made. */
+export const MAKING_SIGNING_KEY = "Making your signing key.";
 
 /** What the signed-receipt setting says when the identities stored in this
  * browser cannot be listed. */
 export const IDENTITY_LIST_FAILED_MESSAGE =
-  "The signing identities stored in this browser could not be read, so " +
+  "The signing keys stored in this browser could not be read, so " +
   "reload the page to try again.";
 
 /** Why a signing exchange cannot start: its party name is not the one the
  * chosen identity's certificate states. */
 export function signingNameProblem(identityName: string): string {
-  return `A different name needs a new identity: this one signs as "${identityName}".`;
+  return `A different name needs a new key: this one signs as "${identityName}".`;
 }
 
 /**
  * Why the exchange cannot start with this setting, as one sentence, or
  * `undefined` where it can. `partyName` is the name the exchange's terms
- * state, which the certificate must state exactly.
+ * state, which the certificate must state exactly. `makingKey` is whether the
+ * setting is making a key.
  */
 export function browserSigningProblem(
   choice: BrowserSigningChoice,
   partyName: string,
+  makingKey = false,
 ): string | undefined {
   if (choice.kind === "off") return undefined;
-  if (choice.identity === undefined) return NO_SIGNING_IDENTITY_PROBLEM;
+  if (choice.identity === undefined)
+    return makingKey ? MAKING_SIGNING_KEY : NO_SIGNING_IDENTITY_PROBLEM;
   if (choice.identity.name !== partyName)
     return signingNameProblem(choice.identity.name);
   return undefined;
@@ -62,14 +68,14 @@ export type ResumeSigning =
 /** What the resume offer says in place of the file choice when the signing
  * identity is missing. */
 export const RESUME_SIGNING_IDENTITY_MISSING_MESSAGE =
-  "This invitation signs with an identity that is no longer in this " +
-  "browser. Load its identity file to keep waiting, or discard the invitation.";
+  "This invitation signs with a signing key that is no longer in this " +
+  "browser. Load its signing key file to keep waiting, or discard the invitation.";
 
 /** What the resume offer says of an identity file that holds an identity
  * other than the one the invitation signs with. */
 export const RESUME_OTHER_IDENTITY_MESSAGE =
-  "This file holds a different identity from the one this invitation signs " +
-  "with, so load that identity's file or discard the invitation.";
+  "This file holds a different key from the one this invitation signs " +
+  "with, so load that key's file or discard the invitation.";
 
 /**
  * How a kept invitation created to sign with the identity whose fingerprint

@@ -151,7 +151,7 @@ describe("ReviewCreateSection: the name this console signs under", () => {
     );
     expect(app.container.textContent).toContain(
       "at the command line, with the command under 'About your signing " +
-        "identity' in Receipts and record keeping, NAME being that name. " +
+        "key' in Receipts and record keeping, NAME being that name. " +
         "Then send",
     );
   });

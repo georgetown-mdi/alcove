@@ -20,7 +20,7 @@ import type { ConfigurationSettingsSaveResult } from "@jobs/jobManager";
 /** The save's refusal where the identity location the receipts card holds
  * names no path in the secrets mount, so there is no identity path to write. */
 const SIGNING_IDENTITY_LOCATION_UNRESOLVED_MESSAGE =
-  "The console could not find the signing identity file chosen under " +
+  "The console could not find the signing key file chosen under " +
   "Receipts and record keeping in your secrets folder. Choose the file " +
   "again, then try again.";
 
