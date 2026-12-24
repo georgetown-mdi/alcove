@@ -17,8 +17,9 @@ import type { AppUpdateHolder } from "./appUpdateHolder";
  *   lost by it.
  *
  * Each hold names its `AppUpdateHolder` (`./appUpdateHolder.ts`), which the
- * update banner and a scheduled run's record state. Neither prompts anything; the banner's Reload
- * ignores both.
+ * update banner and a scheduled run's record state. Neither prompts anything, and
+ * neither holds back the banner's Reload, which only orders its steps by whether
+ * this window's own prompt is armed ({@link leavePagePromptArmedHere}).
  */
 
 /** The holders a leave-page prompt is armed for. */
@@ -57,6 +58,13 @@ export function appUpdateHolderOfHoldLock(
 }
 
 const heldHere = new Map<AppUpdateHolder, number>();
+let promptsArmedHere = 0;
+
+/** Whether this window's leave-page prompt is armed, so that the browser asks
+ * the user before a reload of this page. */
+export function leavePagePromptArmedHere(): boolean {
+  return promptsArmedHere > 0;
+}
 
 /** Whether a view in this window holds the update back. */
 export function appShellUpdateHeldHere(): boolean {
@@ -103,13 +111,28 @@ function lockManager(): LockManager | undefined {
 }
 
 /**
- * Hold the cross-window lock for `holder` until the returned function is
- * called. A browser without Web Locks holds nothing, and runs no scheduled
- * runner that could read it either: the run lock needs the same API.
+ * Record that this window's leave-page prompt is armed for `holder`, and hold
+ * the cross-window lock for it, until the returned function is called; a second
+ * call of it releases nothing more. A browser without Web Locks holds no lock,
+ * and runs no scheduled runner that could read it either: the run lock needs
+ * the same API.
  */
 export function holdAppShellUpdateAcrossWindows(
   holder: AppUpdateHolderAcrossWindows,
 ): () => void {
+  promptsArmedHere += 1;
+  const releaseLock = holdSharedLock(appShellUpdateHoldLockName(holder));
+  let disarmed = false;
+  return () => {
+    if (disarmed) return;
+    disarmed = true;
+    promptsArmedHere -= 1;
+    releaseLock();
+  };
+}
+
+/** Hold the lock `name` in shared mode until the returned function is called. */
+function holdSharedLock(name: string): () => void {
   const locks = lockManager();
   if (locks === undefined) return () => undefined;
   let release = (): void => undefined;
@@ -118,11 +141,7 @@ export function holdAppShellUpdateAcrossWindows(
   });
   const pending = new AbortController();
   locks
-    .request(
-      appShellUpdateHoldLockName(holder),
-      { mode: "shared", signal: pending.signal },
-      () => released,
-    )
+    .request(name, { mode: "shared", signal: pending.signal }, () => released)
     .catch(() => undefined);
   return () => {
     pending.abort();
@@ -133,4 +152,5 @@ export function holdAppShellUpdateAcrossWindows(
 /** @internal */
 export function resetAppShellUpdateHold(): void {
   heldHere.clear();
+  promptsArmedHere = 0;
 }

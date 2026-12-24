@@ -10,20 +10,18 @@
  * operator asks. A waiting worker that is never applied still takes over at the
  * next cold start; the prompt shortens that wait, it is not what bounds it.
  *
- * Applying is ordered so that the reload leads and the takeover follows it: the
- * message that ends the wait is posted as the page unloads, which is the first
- * moment the reload is known to be happening. A reload the operator declines at
- * the browser's own confirmation therefore costs nothing -- the page keeps its
- * code, the update keeps waiting, and the banner's Reload applies it whenever
- * the operator is ready.
+ * Applying has two orders. Where the operator can still decline the reload at the
+ * browser's own confirmation, the reload leads ({@link applyAppShellUpdate}):
+ * the message that ends the wait is posted as the page unloads, the first moment
+ * the reload is known to be happening, so a declined one costs nothing. Where
+ * nothing can stop the reload, the worker takes over first
+ * ({@link takeOverWaitingAppShell}) and the page reloads once that has landed,
+ * so the reloaded page loads under the new worker.
  *
- * The installed app's scheduled runner also applies a waiting update between
- * runs when nothing would be lost
- * (`apps/web/src/psi/managed/managedAppUpdate.ts`), in the other order: with
- * nobody there to decline a reload, it has the worker take over first
- * ({@link takeOverWaitingAppShell}) and reloads only once the takeover has
- * landed, so the reloaded page loads under the new worker. It asks the browser
- * to look for a new deployment through {@link checkForAppShellUpdate}.
+ * `apps/web/src/psi/managed/managedAppUpdate.ts` chooses between them, for the
+ * banner's Reload and for the installed app's scheduled runner, which applies a
+ * waiting update between runs when nothing would be lost. The runner asks the
+ * browser to look for a new deployment through {@link checkForAppShellUpdate}.
  */
 
 /** The worker's URL. It is served from `public/`, so its scope is the origin
@@ -78,12 +76,12 @@ let shellContainer: ShellContainer | undefined;
 let registration: ShellRegistration | undefined;
 /** The operator's Reload has armed the takeover for this page's unload. */
 let takeoverArmed = false;
-/** The scheduled runner has posted the takeover ahead of any reload. */
+/** This page has posted the takeover ahead of any reload. */
 let takeoverPosted = false;
 /** A takeover this page asked for has landed: the worker controlling the page
  * is a newer deployment than the page's own code. */
 let controllerAheadOfPage = false;
-/** The scheduled runner is waiting for the takeover it posted to land. */
+/** This page is waiting for the takeover it posted to land. */
 let takeoverWaiting = false;
 let publishedReady = false;
 let publishedApplying = false;
@@ -100,8 +98,8 @@ function publish(): void {
   for (const listener of listeners) listener();
 }
 
-/** Whether the scheduled runner is applying the update now: it has asked the
- * waiting worker to take over and is waiting for that to land. */
+/** Whether this page is applying the update now: it has asked the waiting
+ * worker to take over and is waiting for that to land. */
 export function appShellUpdateApplying(): boolean {
   return takeoverWaiting;
 }
@@ -320,8 +318,8 @@ export function takeOverWaitingAppShell(boundMs: number): Promise<boolean> {
  *
  * When no worker is waiting but a takeover this page asked for has landed --
  * the operator declined the reload and another tab applied the update, or the
- * scheduled runner's takeover landed after it stopped waiting -- the apply is
- * a plain reload onto the activated code.
+ * takeover this page posted ahead of the reload has landed -- the apply is a
+ * plain reload onto the activated code.
  *
  * Does nothing before `registerAppShell` has a registration, or when no update
  * is ready ({@link appShellUpdateReady}).

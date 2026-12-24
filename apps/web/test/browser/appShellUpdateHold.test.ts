@@ -18,15 +18,20 @@ import {
   buildManagedExchangeRecord,
   composeManagedExchangeFile,
 } from "@psi/managed/managedRecordBuild";
+import { registerAppShell, resetAppShellUpdate } from "@utils/appShellUpdate";
+import { AppShellStatus } from "@components/AppShellStatus";
 import { ManagedConnectionSettings } from "@recurring/ManagedConnectionSettings";
 import { useBeforeUnloadPrompt } from "@exchange/useUnloadGuard";
 
 import { createAppMount } from "./renderApp";
 
+import type { ShellContainer, ShellWorker } from "@utils/appShellUpdate";
+
 // What holds back the scheduled runner's apply of a waiting app update, in
 // Chromium, whose Web Locks are what another window reads: an armed leave-page
 // prompt holds it in every window, and an unsaved edit holds it in this one.
 // The apply's own decision over both is test/unit/psi/unattendedRuntimeBoundaries.test.ts.
+// The banner's Reload is held back by neither; the prompt decides its order.
 
 const app = createAppMount();
 
@@ -60,6 +65,71 @@ describe("an armed leave-page prompt", () => {
     await vi.waitFor(async () => {
       expect(await heldAcrossWindows()).toBe(false);
     });
+  });
+});
+
+describe("the update banner's Reload", () => {
+  afterEach(resetAppShellUpdate);
+
+  /** Register a page with an update waiting, recording in order what pressing
+   * Reload does: ask the waiting worker to take over, and reload. The page
+   * never unloads, as when the user answers the prompt with Stay. */
+  async function pageWithUpdateWaiting(): Promise<Array<string>> {
+    const steps: Array<string> = [];
+    const claims: Array<() => void> = [];
+    const worker = (onMessage: () => void): ShellWorker => ({
+      state: "installed",
+      postMessage: onMessage,
+      addEventListener: () => undefined,
+    });
+    const registration = {
+      installing: null,
+      waiting: worker(() => {
+        steps.push("take over");
+        setTimeout(() => {
+          steps.push("landed");
+          for (const claim of claims) claim();
+        });
+      }),
+      addEventListener: () => undefined,
+      update: () => Promise.resolve(),
+    };
+    const container: ShellContainer = {
+      controller: worker(() => undefined),
+      register: () => Promise.resolve(registration),
+      addEventListener: (_type, listener) => claims.push(listener),
+    };
+    await registerAppShell(container, {
+      reload: () => steps.push("reload"),
+      onPageUnloading: () => undefined,
+    });
+    return steps;
+  }
+
+  const reload = () => page.getByRole("button", { name: "Reload" });
+
+  test("has the new version take over before the reload", async () => {
+    const steps = await pageWithUpdateWaiting();
+    app.render(createElement(AppShellStatus));
+
+    await reload().click();
+
+    await vi.waitFor(() => {
+      expect(steps).toEqual(["take over", "landed", "reload"]);
+    });
+  });
+
+  test("reloads first while the leave-page prompt is armed", async () => {
+    const steps = await pageWithUpdateWaiting();
+    app.render([
+      createElement(AppShellStatus, { key: "status" }),
+      createElement(Prompt, { key: "prompt", armed: true }),
+    ]);
+
+    await reload().click();
+
+    expect(steps).toEqual(["reload"]);
+    await expect.element(reload()).toBeVisible();
   });
 });
 

@@ -17,6 +17,9 @@
  * takeover that has not landed within {@link APP_UPDATE_TAKEOVER_WAIT_MS}
  * leaves the window to make its attempt on the current version.
  *
+ * The update banner's Reload uses the same takeover and wait
+ * ({@link applyWaitingAppUpdateOnReload}) and none of the holds.
+ *
  * Normative rule: docs/spec/MANAGED_EXCHANGE_SCHEDULE.md, "Applying a waiting app
  * version between windows".
  */
@@ -24,6 +27,7 @@
 import {
   appShellUpdateHoldersHere,
   appUpdateHolderOfHoldLock,
+  leavePagePromptArmedHere,
 } from "@utils/appShellUpdateHold";
 import {
   appShellUpdateReady,
@@ -39,7 +43,8 @@ import type { AppUpdateHolder } from "@utils/appUpdateHolder";
 
 /**
  * How long the runner waits for a waiting worker's takeover to land before it
- * makes the window's attempt on the current version instead. The basis, a
+ * makes the window's attempt on the current version instead, and how long the
+ * banner's Reload waits before it reloads anyway. The basis, a
  * measured takeover time, is in docs/spec/MANAGED_EXCHANGE_SCHEDULE.md,
  * "Applying a waiting app version between windows".
  */
@@ -161,4 +166,18 @@ export async function applyWaitingAppUpdateBetweenRuns(
   if (after !== undefined) return after;
   seams.apply();
   return { kind: "applying" };
+}
+
+/**
+ * Apply a waiting app update because the operator pressed Reload, whatever
+ * holds the scheduled runner back. The takeover comes first, since Chromium can
+ * leave one asked for during the unload waiting, unless this window's
+ * leave-page prompt is armed: Stay must then find the waiting update as it was.
+ * Reloads even where the takeover has not landed within the wait.
+ */
+export async function applyWaitingAppUpdateOnReload(): Promise<void> {
+  if (!leavePagePromptArmedHere()) {
+    await takeOverWaitingAppShell(APP_UPDATE_TAKEOVER_WAIT_MS);
+  }
+  applyAppShellUpdate();
 }
