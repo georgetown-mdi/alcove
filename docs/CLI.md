@@ -848,7 +848,7 @@ Five settings do more than write a value:
 
 - **The key.** Where there is no signing key at the place the configuration resolves to ([Where the signing identity lives](#where-the-signing-identity-lives)), the command makes one there, readable by your account alone, as [`alcove identity fingerprint`](#signing-identity-fingerprint) does. It makes one also where the file already states `signing.mode: certificate` and the key is missing.
 - **A key already there** is the one that signs. The command never replaces or upgrades it, and warns where it was made for another name than `linkage_terms.identity`.
-- **What it prints**, on stderr: where the key is, its fingerprint, and that your partner will be asked to trust it. Send your partner the fingerprint, so they can check it.
+- **What it prints**, on stderr: where the key is, its fingerprint, and a reminder to send your partner the fingerprint, so they can check it.
 - **What it refuses** (exit 64), leaving `alcove.yaml` unchanged: a file at that place that cannot be read as a signing key; a configuration with no `linkage_terms.identity`, the name a new key is made for; and a place `alcove identity fingerprint` refuses to write a key to, such as a shared folder in the image with nothing mounted at `/run/signing`.
 
 The key is made once every other setting in the command has passed its checks, and before `alcove.yaml` is written. If that write fails, the command says where the key is, and the next try uses it.

@@ -723,7 +723,7 @@ describe("signing.mode=certificate", () => {
       .filter((line) => line.includes("[INFO] [config-set] "))
       .map((line) => line.replace(/^.*\[config-set\] /, ""));
 
-  test("makes the key once, owner-only, and says where it is, its fingerprint, and that the partner is asked to trust it", async () => {
+  test("makes the key once, owner-only, and says where it is, its fingerprint, and to send it to the partner", async () => {
     seed(FILEDROP);
     const { exit, stderr } = await turnOn();
     expect(exit).toBe("");
@@ -732,8 +732,7 @@ describe("signing.mode=certificate", () => {
     expect(infoLines(stderr).slice(1)).toEqual([
       `Made your signing key at ${keyPath} (in your signing folder).`,
       `Its fingerprint is ${fingerprint}.`,
-      "Your partner will be asked to trust this key: send them the " +
-        "fingerprint to check.",
+      "Send your partner the fingerprint, so they can check it.",
     ]);
     if (process.platform !== "win32") {
       expect(fs.statSync(keyPath).mode & 0o777).toBe(0o600);

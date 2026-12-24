@@ -284,12 +284,7 @@ function reportSigningKey(
       : `Your receipts are signed with the signing key already at ${signingKeyPlace(key)}.`,
   );
   log.info(`Its fingerprint is ${key.fingerprint}.`);
-  log.info(
-    (key.made
-      ? "Your partner will be asked to trust this key"
-      : "A partner who does not trust this key yet will be asked to") +
-      ": send them the fingerprint to check.",
-  );
+  log.info("Send your partner the fingerprint, so they can check it.");
 }
 
 export function builder(cmd: Argv): Argv {
