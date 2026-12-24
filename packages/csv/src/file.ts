@@ -277,6 +277,9 @@ const SHARED_CSV_PARSE_CONFIG = {
   skipEmptyLines: true,
 } as const;
 
+/** The line breaks PapaParse reads rows by. */
+type CSVNewline = Papa.ParseConfig["newline"];
+
 /**
  * The `delimiter` handed to PapaParse: {@link DEFAULT_CSV_DELIMITER} when none
  * was chosen, and `""` (PapaParse's detect value) only for
@@ -329,7 +332,7 @@ async function runSharedCSVParse(
     errors: Array<Papa.ParseError>,
     meta: Papa.ParseMeta,
   ) => void,
-  newline?: string,
+  newline?: CSVNewline,
 ): Promise<CSVParseMeta> {
   await assertLeadingLineWithinByteCeiling(file, byteCeiling);
   return new Promise((resolve, reject) => {
@@ -450,7 +453,7 @@ async function readWholeCSV(
   file: LocalFile,
   byteCeiling: number,
   delimiter: string | undefined,
-  newline?: string,
+  newline?: CSVNewline,
 ): Promise<WholeCSV> {
   const data: Array<CSVRow> = [];
   const errors: Array<Papa.ParseError> = [];
@@ -529,7 +532,7 @@ async function readCSVHead(
 ): Promise<{
   head: string;
   delimiter: string | undefined;
-  newline: string | undefined;
+  newline: CSVNewline | undefined;
 }> {
   await assertLeadingLineWithinByteCeiling(file, byteCeiling);
   return new Promise((resolve, reject) => {
@@ -544,7 +547,7 @@ async function readCSVHead(
     let rows = 0;
     let headEnd: number | undefined;
     let readDelimiter = delimiter;
-    let readNewline: string | undefined;
+    let readNewline: CSVNewline | undefined;
     // Registered before PapaParse's listener, so a row's text is held by the
     // time the row is stepped.
     text.on("data", (chunk) => chunks.push(chunk as string));
@@ -555,7 +558,7 @@ async function readCSVHead(
       delimiter: papaParseDelimiter(delimiter),
       step: (results, parser) => {
         readDelimiter = results.meta.delimiter;
-        readNewline = results.meta.linebreak;
+        readNewline = results.meta.linebreak as CSVNewline;
         rows += 1;
         if (rows < rowCount) return;
         headEnd = results.meta.cursor;
