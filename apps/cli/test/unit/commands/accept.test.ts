@@ -5178,17 +5178,21 @@ describe("handler: the matched on line names the column a common ID reads", () =
 
   test("handler: names the one column bound", async () => {
     expect(await matchedOnLines({ header: "last_name,Medicaid ID" })).toEqual([
-      "  matched on (enforced): common ID (Medicaid ID), last name",
+      '  matched on (enforced): common ID "partner case number" (Medicaid ID), last name',
     ]);
   });
 
   test("handler: names the first of two candidate columns", async () => {
     expect(
       await matchedOnLines({ header: "CIN,last_name,Medicaid ID" }),
-    ).toEqual(["  matched on (enforced): common ID (CIN), last name"]);
+    ).toEqual([
+      '  matched on (enforced): common ID "partner case number" (CIN), last name',
+    ]);
     expect(
       await matchedOnLines({ header: "Medicaid ID,last_name,CIN" }),
-    ).toEqual(["  matched on (enforced): common ID (Medicaid ID), last name"]);
+    ).toEqual([
+      '  matched on (enforced): common ID "partner case number" (Medicaid ID), last name',
+    ]);
   });
 
   test("handler: names the column a kept configuration's standardization binds", async () => {
@@ -5204,7 +5208,9 @@ describe("handler: the matched on line names the column a common ID reads", () =
             ],
           }),
       }),
-    ).toEqual(["  matched on (enforced): common ID (plan code), last name"]);
+    ).toEqual([
+      '  matched on (enforced): common ID "partner case number" (plan code), last name',
+    ]);
   });
 
   describe("a kept standardization with no metadata block", () => {
@@ -5299,7 +5305,7 @@ describe("handler: the matched on line names the column a common ID reads", () =
     }
 
     const PLAN_CODE_LINE =
-      "  matched on (enforced): common ID (plan code), last name";
+      '  matched on (enforced): common ID "partner case number" (plan code), last name';
 
     test("handler: an online acceptance runs on the column it names and displays it", async () => {
       const { matchedOn, run } = await acceptAndPrepare({
@@ -5344,7 +5350,9 @@ describe("handler: the matched on line names the column a common ID reads", () =
   });
 
   test("handler: names no column where no input file is given, whatever a kept configuration declares", async () => {
-    const unnamed = ["  matched on (enforced): common ID, last name"];
+    const unnamed = [
+      '  matched on (enforced): common ID "partner case number", last name',
+    ];
     const header = "Medicaid ID,last_name";
     expect(await matchedOnLines({ header, positionals: [] })).toEqual(unnamed);
     expect(

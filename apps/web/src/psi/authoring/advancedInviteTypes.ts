@@ -130,6 +130,12 @@ export interface AdvancedInviteDraft {
   includeMatchingKey?: true;
   keys: Array<DraftKey>;
   /**
+   * The text typed as a common ID field's name that the terms schema refuses,
+   * by the name the field keeps meanwhile. Blocks generation
+   * ({@link validateAdvancedInvite}).
+   */
+  refusedFieldNames?: ReadonlyMap<string, string>;
+  /**
    * The built-in rule choice the guided keys were drawn from the
    * built-in catalog with. Set by {@link seedAdvancedInvite} and
    * {@link draftWithPrecisionFloorSelection}; absent on a draft built from a
@@ -178,6 +184,7 @@ export type AdvancedField =
   | "legalExpiration"
   | "output"
   | "payload"
+  | "fieldName"
   | "keys"
   | "standardization";
 

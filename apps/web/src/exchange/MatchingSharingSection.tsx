@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 
 import { Button, NativeSelect, VisuallyHidden } from "@mantine/core";
 
@@ -16,15 +16,19 @@ import { disclosedColumnNames } from "@alcove/linkage-terms/metadata";
 
 import styles from "@styles/app.module.css";
 
+import { CommonIdNameInput } from "./CommonIdNameInput";
 import { ExchangeProducesField } from "./ExchangeProducesField";
 import { MatchingKeyField } from "./MatchingKeyField";
 import { OwnColumnsChoiceField } from "./OwnColumnsChoiceField";
 
+import type {
+  CommonIdField,
+  OutputDirection,
+} from "@psi/authoring/advancedInvite";
 import type { Algorithm } from "@alcove/linkage-terms/algorithm";
 import type { DisclosureChoice } from "@psi/metadataEditing";
 import type { MatchingKeyUnavailableReason } from "@alcove/linkage-terms/matchingKeyAvailability";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
-import type { OutputDirection } from "@psi/authoring/advancedInvite";
 import type { OwnColumnsChoice } from "@psi/ownColumnsModel";
 import type { SemanticType } from "@alcove/linkage-terms/semanticType";
 
@@ -67,6 +71,8 @@ export function MatchingSharingSection({
   metadata,
   onColumnType,
   onColumnDisclosure,
+  commonIds,
+  onCommonIdName,
   ownColumns,
   ownColumnsMetadata = metadata,
   onOwnColumns,
@@ -82,6 +88,10 @@ export function MatchingSharingSection({
   metadata: Metadata;
   onColumnType: (columnName: string, type: SemanticType) => void;
   onColumnDisclosure: (columnName: string, choice: DisclosureChoice) => void;
+  /** The common ID fields the columns declare, each named in a row under the
+   * column it reads ({@link CommonIdNameInput}). */
+  commonIds: ReadonlyArray<CommonIdField>;
+  onCommonIdName: (name: string, typed: string) => void;
   /** Which of this party's own columns its result file holds beside the
    * partner's values, or undefined where these terms give it no result table to
    * write into -- a count-only exchange, or one handing the result to the
@@ -163,46 +173,62 @@ export function MatchingSharingSection({
           </thead>
           <tbody>
             {metadata.map((column) => (
-              <tr key={column.name}>
-                <th
-                  scope="row"
-                  className={`${styles.mono} ${styles.rowHeader}`}
-                >
-                  <ColumnName name={column.name} />
-                </th>
-                <td>
-                  <NativeSelect
-                    aria-label={`Type for ${isolatedColumnName(column.name)}`}
-                    value={column.type}
-                    data={SEMANTIC_TYPES.map((type) => ({
-                      value: type,
-                      label: SEMANTIC_TYPE_LABELS[type],
-                    }))}
-                    onChange={(event) =>
-                      onColumnType(
-                        column.name,
-                        event.currentTarget.value as SemanticType,
-                      )
-                    }
-                  />
-                </td>
-                <td>
-                  <NativeSelect
-                    aria-label={`How ${isolatedColumnName(column.name)} is used`}
-                    value={disclosureOf(column)}
-                    data={disclosureOptions(
-                      column,
-                      column.name === rowLabelColumn,
-                    )}
-                    onChange={(event) =>
-                      onColumnDisclosure(
-                        column.name,
-                        event.currentTarget.value as DisclosureChoice,
-                      )
-                    }
-                  />
-                </td>
-              </tr>
+              <Fragment key={column.name}>
+                <tr>
+                  <th
+                    scope="row"
+                    className={`${styles.mono} ${styles.rowHeader}`}
+                  >
+                    <ColumnName name={column.name} />
+                  </th>
+                  <td>
+                    <NativeSelect
+                      aria-label={`Type for ${isolatedColumnName(column.name)}`}
+                      value={column.type}
+                      data={SEMANTIC_TYPES.map((type) => ({
+                        value: type,
+                        label: SEMANTIC_TYPE_LABELS[type],
+                      }))}
+                      onChange={(event) =>
+                        onColumnType(
+                          column.name,
+                          event.currentTarget.value as SemanticType,
+                        )
+                      }
+                    />
+                  </td>
+                  <td>
+                    <NativeSelect
+                      aria-label={`How ${isolatedColumnName(column.name)} is used`}
+                      value={disclosureOf(column)}
+                      data={disclosureOptions(
+                        column,
+                        column.name === rowLabelColumn,
+                      )}
+                      onChange={(event) =>
+                        onColumnDisclosure(
+                          column.name,
+                          event.currentTarget.value as DisclosureChoice,
+                        )
+                      }
+                    />
+                  </td>
+                </tr>
+                {commonIds
+                  .filter((field) => field.column === column.name)
+                  .map((field, at) => (
+                    <tr key={at}>
+                      <td colSpan={3}>
+                        <CommonIdNameInput
+                          field={field}
+                          onChange={(typed) =>
+                            onCommonIdName(field.name, typed)
+                          }
+                        />
+                      </td>
+                    </tr>
+                  ))}
+              </Fragment>
             ))}
           </tbody>
         </table>

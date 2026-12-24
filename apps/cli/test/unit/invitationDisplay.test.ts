@@ -2103,9 +2103,13 @@ describe("displayInvitation: linkage-key detail, heading order, and the repeated
     expect(lines[keyIndex + 2]).toBe("      elements:");
   });
 
-  test("displayInvitation: names a common ID's own column escaped, and no other field's", () => {
+  test("displayInvitation: names a common ID and its own column, both escaped, and no other field", () => {
     const base = sampleToken(FUTURE());
-    const partnerFieldName = "partner case number";
+    const partnerFieldName = `case "number"${ESC}[2J${RLO}`;
+    const shownName = sanitizeForDisplay(partnerFieldName).replaceAll(
+      '"',
+      '\\"',
+    );
     const token = {
       ...base,
       linkageTerms: {
@@ -2131,7 +2135,7 @@ describe("displayInvitation: linkage-key detail, heading order, and the repeated
         promptFollows: true,
         ...(ownColumnByField !== undefined && { ownColumnByField }),
       });
-      expect(lines.join("\n")).not.toContain(partnerFieldName);
+      expect(lines.join("\n")).not.toContain("surname");
       return lines.filter((line) => line.startsWith("  matched on ("));
     };
 
@@ -2145,11 +2149,11 @@ describe("displayInvitation: linkage-key detail, heading order, and the repeated
     expect(others).toEqual([]);
     expect(line).toBe(
       "  matched on (enforced): " +
-        `common ID (${sanitizeForDisplay(hostileColumn)}), last name`,
+        `common ID "${shownName}" (${sanitizeForDisplay(hostileColumn)}), last name`,
     );
     expect(line).toMatch(PRINTABLE_ASCII);
     expect(matchedOn()).toEqual([
-      "  matched on (enforced): common ID, last name",
+      `  matched on (enforced): common ID "${shownName}", last name`,
     ]);
   });
 

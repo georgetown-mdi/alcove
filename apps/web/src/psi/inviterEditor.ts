@@ -25,6 +25,7 @@ import {
   draftHasOfferedKeys,
   draftOffersBuiltInKeys,
   draftWithBuiltInKeys,
+  draftWithCommonIdName,
   draftWithConfigurationCleaning,
   draftWithFieldAdded,
   draftWithKeyEnabled,
@@ -35,6 +36,7 @@ import {
   setDraftMetadata,
   setDraftMetadataKeepingKeys,
   validateAdvancedInvite,
+  withRefusedNamesRetried,
 } from "./authoring/advancedInvite";
 
 import {
@@ -676,12 +678,12 @@ export function editorWithFieldRemoved(
   if (editor.sealed === true) return editor;
   return {
     ...editor,
-    draft: {
+    draft: withRefusedNamesRetried({
       ...editor.draft,
       standardization: editor.draft.standardization.filter(
         (transformation) => transformation.output !== output,
       ),
-    },
+    }),
   };
 }
 
@@ -879,20 +881,16 @@ function withMetadata(
       // a name/type-mismatched field into the agreed terms. The keysAuthored guard
       // protects only the authored/imported KEY set from the template-driven key
       // reconciliation (setDraftMetadata), never the standardization.
-      draft:
-        editor.keysAuthored === true
-          ? setDraftMetadataKeepingKeys(
-              editor.draft,
-              metadata,
-              seedRows(csv),
-              csv.dateInputFormats,
-            )
-          : setDraftMetadata(
-              editor.draft,
-              metadata,
-              seedRows(csv),
-              csv.dateInputFormats,
-            ),
+      draft: withRefusedNamesRetried(
+        (editor.keysAuthored === true
+          ? setDraftMetadataKeepingKeys
+          : setDraftMetadata)(
+          editor.draft,
+          metadata,
+          seedRows(csv),
+          csv.dateInputFormats,
+        ),
+      ),
     },
     demotedIdentifiers,
   };
@@ -929,6 +927,17 @@ export function editorWithColumnDisclosure(
     choice,
   );
   return withMetadata(editor, csv, metadata, demotedIdentifiers);
+}
+
+/** Name the common ID field `name` as its control in the column grid now reads
+ * ({@link draftWithCommonIdName}). */
+export function editorWithCommonIdName(
+  editor: InviterEditor,
+  name: string,
+  typed: string,
+): InviterEditor {
+  if (editor.sealed === true) return editor;
+  return { ...editor, draft: draftWithCommonIdName(editor.draft, name, typed) };
 }
 
 /**

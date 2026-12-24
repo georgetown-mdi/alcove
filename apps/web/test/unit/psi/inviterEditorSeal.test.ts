@@ -12,6 +12,7 @@ const {
   editorWithBuiltInKeys,
   editorWithColumnDisclosure,
   editorWithColumnType,
+  editorWithCommonIdName,
   editorWithConfigurationCleaning,
   editorWithDeduplicate,
   editorWithFieldAdded,
@@ -46,6 +47,7 @@ const csv: AcquiredCsv = {
       last_name: "Lee",
       dob: "01/02/1990",
       ssn4: "1234",
+      common_id: "M1",
       program_code: "A",
     },
   ],
@@ -55,6 +57,7 @@ const csv: AcquiredCsv = {
     "last_name",
     "dob",
     "ssn4",
+    "common_id",
     "program_code",
   ],
   rowCount: 1,
@@ -117,6 +120,8 @@ const CALLS: Record<string, (editor: InviterEditor) => MutatorResult> = {
     editorWithColumnType(editor, csv, "ssn4", "other"),
   editorWithColumnDisclosure: (editor) =>
     editorWithColumnDisclosure(editor, csv, "program_code", "payload"),
+  editorWithCommonIdName: (editor) =>
+    editorWithCommonIdName(editor, "common_id", "Member number"),
 };
 
 const MUTATOR_NAMES = Object.keys(inviterEditorModule)

@@ -2,9 +2,9 @@
 
 import { afterEach, describe, expect, test } from "vitest";
 
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 
-import { createElement } from "react";
+import { createElement, useState } from "react";
 
 // Load Mantine's stylesheet so the section renders with its real geometry and
 // the isolation below is measured on the styles that ship.
@@ -17,9 +17,11 @@ import {
   editorFromCsv,
   editorWithColumnDisclosure,
   editorWithColumnType,
+  editorWithCommonIdName,
   editorWithImportedTerms,
   metadataLabelingRows,
 } from "@psi/inviterEditor";
+import { commonIdFields } from "@psi/authoring/advancedInvite";
 import { inviterLedgerRows } from "@psi/ledger";
 
 import { Ledger } from "@exchange/Ledger";
@@ -92,6 +94,8 @@ function mountMetadata(
       metadata,
       onColumnType: noop,
       onColumnDisclosure: noop,
+      commonIds: [],
+      onCommonIdName: noop,
       ownColumns: "none" as const,
       ownColumnsMetadata,
       onOwnColumns: noop,
@@ -222,6 +226,69 @@ describe("a common ID in the column table", () => {
     expect(shownUse("Medicaid ID")).toBe(
       "Unique record identifier - sent to your partner",
     );
+  });
+});
+
+describe("a common ID's name in the column table", () => {
+  const NAME_LABEL = "Common ID name for Medicaid ID";
+
+  /** The step over a live draft, so an edit reads back what the draft holds. */
+  function LiveSection() {
+    const [editor, setEditor] = useState(() =>
+      editorFromCsv(
+        "Dana Okafor",
+        csvOf(["Medicaid ID", "first_name", "last_name", "dob"]),
+      ),
+    );
+    const noop = () => undefined;
+    return createElement(MatchingSharingSection, {
+      algorithm: "psi",
+      onAlgorithm: noop,
+      direction: "both",
+      onDirection: noop,
+      metadata: editor.draft.metadata,
+      onColumnType: noop,
+      onColumnDisclosure: noop,
+      commonIds: commonIdFields(editor.draft),
+      onCommonIdName: (name, typed) =>
+        setEditor((current) => editorWithCommonIdName(current, name, typed)),
+      ownColumns: "none",
+      onOwnColumns: noop,
+      matchingKey: { chosen: false, withheld: undefined },
+      onMatchingKey: noop,
+      announcement: "",
+      onContinue: noop,
+    });
+  }
+
+  test("is typed under its column, and no other column has one", async () => {
+    app.render(createElement(LiveSection));
+    const input = page.getByLabelText(NAME_LABEL);
+    await expect.element(input).toHaveValue("common_id");
+    expect(app.container.querySelectorAll("input[maxlength]")).toHaveLength(1);
+    await userEvent.fill(input, "");
+    await userEvent.type(input, "Member number");
+    await expect.element(input).toHaveValue("Member number");
+    await expect.element(input).toHaveFocus();
+  });
+
+  test("a refused name stays as typed, with what to do about it", async () => {
+    app.render(createElement(LiveSection));
+    const input = page.getByLabelText(NAME_LABEL);
+    await userEvent.fill(input, "");
+    await expect.element(input).toHaveValue("");
+    await expect
+      .element(page.getByRole("alert"))
+      .toHaveTextContent("Enter a Common ID name.");
+    await userEvent.fill(input, "last_name");
+    await expect.element(input).toHaveValue("last_name");
+    await expect
+      .element(page.getByRole("alert"))
+      .toHaveTextContent(
+        "Another field already has this Common ID name. Enter a different one.",
+      );
+    await userEvent.fill(input, "Plan code");
+    await expect.element(page.getByRole("alert")).not.toBeInTheDocument();
   });
 });
 

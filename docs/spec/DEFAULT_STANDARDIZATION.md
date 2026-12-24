@@ -959,11 +959,14 @@ A step for one ID's own format, such as extracting a fixed pattern or padding
 to a fixed width, is not part of the default; a party adds it in its own
 standardization, and both parties must add the same step.
 
-Review and consent show a `common_id` field as Common ID, without its name, and
-list the fields of one type once.
-Two `common_id` fields in a partner's terms therefore show as one, and each
-binds to the accepting party's first `common_id` column unless that party's own
-standardization binds it to another.
+Review and consent show each `common_id` field as Common ID followed by its
+name in quotes, escaped as the partner's text.
+A name that is only the words "Common ID", such as `common_id`, is left out
+where no other field's is.
+Two `common_id` fields in a partner's terms show as two entries, each with its
+name.
+Each binds to the accepting party's first `common_id` column unless that
+party's own standardization binds it to another.
 
 Only the column names the `common_id` row lists infer this type
 ([Type inference from column names](#type-inference-from-column-names)).

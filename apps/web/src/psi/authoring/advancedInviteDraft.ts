@@ -804,7 +804,7 @@ export function declarableFieldNames(
  * as well as a default one. `undefined` when these columns supply no
  * `role: linkage` column of the type. The date-of-birth format is the
  * `MM/DD/YYYY` default (no rows are threaded here). */
-function recommendedCleaningForType(
+export function recommendedCleaningForType(
   metadata: Metadata,
   identity: string,
   type: LinkageField["type"],

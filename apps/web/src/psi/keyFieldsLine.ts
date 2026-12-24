@@ -4,7 +4,8 @@ import type { InvitationKeySummary } from "@alcove/core/consent/invitationSummar
  * A linkage key's fields in plain words, with any either-order and
  * less-certain marks: the line the terms panel shows under each key and the
  * acceptor's ledger shows in place of the key's name. Read from core's field
- * labels, never from the partner-authored key name.
+ * labels, which quote a common ID's name, never from the partner-authored key
+ * name.
  */
 export function keyFieldsLine(key: InvitationKeySummary): string {
   return [

@@ -41,6 +41,7 @@ import {
 } from "@alcove/standardization/builtInStandardization";
 import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLinkageTerms";
 import { runPipeline } from "@alcove/standardization/standardization";
+import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
 
 const SECRET = "A".repeat(43);
@@ -306,16 +307,90 @@ describe("reading common_id in a partner's terms", () => {
     expect(accepted.linkageFields).toEqual(termsWithCommonId.linkageFields);
     expect(accepted.linkageKeys).toEqual(termsWithCommonId.linkageKeys);
   });
+});
 
-  test("the consent summary names it as an ID", () => {
+describe("the consent summary shows each common ID field's name", () => {
+  /** What the summary says of common ID fields of these names, all of which one
+   * key reads. */
+  function shownFor(...names: Array<string>) {
+    const summary = summarizeInvitation({
+      linkageTerms: {
+        ...termsWithCommonId,
+        linkageFields: names.map((name) => ({ name, type: "common_id" })),
+        linkageKeys: [
+          { name: "IDs", elements: names.map((field) => ({ field })) },
+        ],
+      },
+    });
+    return {
+      fields: summary.linkageFields.map(({ label }) => label),
+      matched: summary.matchedFields,
+      header: summary.linkageKeys[0]?.headerFields,
+      elements: summary.linkageKeys[0]?.elements.map(
+        ({ fieldLabel }) => fieldLabel,
+      ),
+    };
+  }
+
+  test("beside its type, and no other field's", () => {
     const summary = summarizeInvitation({ linkageTerms: termsWithCommonId });
-    expect(summary.linkageFields.map((field) => field.label)).toContain(
-      "Common ID",
-    );
-    expect(summary.linkageKeys[0]?.headerFields).toEqual([
-      "common ID",
+    expect(summary.linkageFields.map(({ label }) => label)).toEqual([
+      "Last name",
+      'Common ID "member_number"',
+    ]);
+    expect(summary.matchedFields).toEqual([
+      'common ID "member_number"',
       "last name",
     ]);
+    expect(summary.linkageKeys[0]?.headerFields).toEqual([
+      'common ID "member_number"',
+      "last name",
+    ]);
+  });
+
+  test("two fields are two entries, each with its name", () => {
+    expect(shownFor("member number", "plan code")).toEqual({
+      fields: ['Common ID "member number"', 'Common ID "plan code"'],
+      matched: ['common ID "member number"', 'common ID "plan code"'],
+      header: ['common ID "member number"', 'common ID "plan code"'],
+      elements: ['Common ID "member number"', 'Common ID "plan code"'],
+    });
+  });
+
+  test.each(["common_id", "Common ID", "COMMON-ID", "commonid"])(
+    "a name that is the label's own words is shown once: %s",
+    (name) => {
+      expect(shownFor(name)).toEqual({
+        fields: ["Common ID"],
+        matched: ["common ID"],
+        header: ["common ID"],
+        elements: ["Common ID"],
+      });
+    },
+  );
+
+  test("two names that both repeat the label are both shown", () => {
+    expect(shownFor("common_id", "Common ID").matched).toEqual([
+      'common ID "common_id"',
+      'common ID "Common ID"',
+    ]);
+  });
+
+  test("two long names that display alike stay two entries", () => {
+    const long = "m".repeat(250);
+    const shown = shownFor(`${long}1`, `${long}2`);
+    for (const entries of [shown.fields, shown.matched, shown.header])
+      expect(entries).toHaveLength(2);
+  });
+
+  test("a name is escaped, and cannot close its own quotes", () => {
+    const [entry, ...others] = shownFor('x", last name\u001b[2J\u202e').matched;
+    expect(others).toEqual([]);
+    expect(entry).toBe(
+      `common ID "${sanitizeForDisplay('x", last name\u001b[2J\u202e').replaceAll('"', '\\"')}"`,
+    );
+    expect(entry).toMatch(/^[\x20-\x7e]*$/);
+    expect(entry).toContain('x\\", last name');
   });
 });
 

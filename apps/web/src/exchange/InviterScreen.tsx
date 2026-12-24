@@ -78,6 +78,7 @@ import {
   editorWithBuiltInKeys,
   editorWithColumnDisclosure,
   editorWithColumnType,
+  editorWithCommonIdName,
   editorWithDeduplicate,
   editorWithFieldAdded,
   editorWithFieldCleaningSettings,
@@ -111,9 +112,12 @@ import {
   reviewValidation,
   spineProblems,
 } from "@psi/inviterModel";
+import {
+  commonIdFields,
+  outputForDirection,
+} from "@psi/authoring/advancedInvite";
 import { inviterLedgerRows, ledgerOutcomeOf } from "@psi/ledger";
 import { matchingKeyWithheldReason } from "@psi/matchingKeyModel";
-import { outputForDirection } from "@psi/authoring/advancedInvite";
 import { ownColumnsActionable } from "@psi/ownColumnsModel";
 
 import {
@@ -2818,6 +2822,10 @@ export function InviterScreen() {
                     choice,
                   ),
                 )
+              }
+              commonIds={commonIdFields(editor.draft)}
+              onCommonIdName={(fieldName, typed) =>
+                applyEditor(editorWithCommonIdName(editor, fieldName, typed))
               }
               ownColumns={
                 ownColumnsActionable({

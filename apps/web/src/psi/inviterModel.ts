@@ -218,6 +218,7 @@ const FIELD_TARGETS: Record<AdvancedField, SpineTarget> = {
   identity: "file",
   output: "columns",
   payload: "columns",
+  fieldName: "columns",
   keys: "keys",
   standardization: "cleaning",
   lifetime: "review",

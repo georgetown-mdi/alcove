@@ -60,6 +60,7 @@ import {
 } from "./keyCondition";
 import { declarableFieldNames, keyIsSupplyable } from "./advancedInviteDraft";
 import { buildAdvancedTerms } from "./advancedInviteTerms";
+import { commonIdFields } from "./commonIdFieldName";
 import { outputForDirection } from "./advancedInviteTypes";
 
 import type { CountOnlyShapeViolation } from "@alcove/linkage-terms/linkageTermsPolicy";
@@ -430,6 +431,14 @@ export function validateAdvancedInvite(
       "Choose an invitation duration between 1 second and one year.";
   }
 
+  // The schema's answer on each common ID name (fieldNameProblem), which the
+  // terms alone do not give: the draft holds a refused name outside them.
+  const refusedName = commonIdFields(draft).find(
+    ({ problem }) => problem !== undefined,
+  );
+  if (refusedName?.problem !== undefined)
+    errors.fieldName = refusedName.problem;
+
   // A key is supplyable when every field it references can be declared
   // (keyIsSupplyable); one that is not dangles the built terms (the referential-integrity
   // refine rejects the undeclared field) and blocks generation. The two checks below
@@ -584,7 +593,11 @@ export function validateAdvancedInvite(
     // generation.
     const schemaFields = new Map<AdvancedField, Set<string>>();
     for (const issue of parsed.error.issues) {
-      const field = fieldForIssuePath(issue.path);
+      // A name two fields hold is the name control's to fix, not the key list's.
+      const field =
+        errors.fieldName !== undefined && issue.path[0] === "linkageFields"
+          ? "fieldName"
+          : fieldForIssuePath(issue.path);
       const seen = schemaFields.get(field);
       if (seen === undefined) schemaFields.set(field, new Set([issue.message]));
       else seen.add(issue.message);
@@ -932,6 +945,9 @@ function messageForField(field: AdvancedField): string {
       // own message in validateAdvancedInvite; this covers a schema failure on a
       // sent column (e.g. an over-long column name from the CSV).
       return "One or more columns you are sending cannot be used; adjust which columns are sent.";
+    case "fieldName":
+      // Set directly in validateAdvancedInvite, as "standardization" is.
+      return "Enter a Common ID name.";
     case "keys":
       return "Enable at least one linkage key.";
     case "standardization":
