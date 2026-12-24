@@ -89,6 +89,11 @@ export type DoctorCheck = {
    * `alcove check --relay` reports for the same answer.
    */
   remedy?: CheckRemedy;
+  /**
+   * Beside each `remedy`: whether the partner's invitation names the relay or
+   * registrar, so the partner is asked about it.
+   */
+  partner_runs_relay?: boolean;
 };
 
 /**
@@ -256,6 +261,9 @@ export function verdictOf(report: DoctorReport): DoctorVerdict {
             ? { close_code: check.close_code }
             : {}),
           ...(check.remedy !== undefined ? { remedy: check.remedy } : {}),
+          ...(check.partner_runs_relay !== undefined
+            ? { partner_runs_relay: check.partner_runs_relay }
+            : {}),
         }) satisfies DoctorCheck,
     ),
   } satisfies DoctorVerdict;

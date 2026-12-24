@@ -12,7 +12,6 @@ import {
   selectRunRelay,
   turnServerEnrollsAtInvitationRegistrar,
   webSocketRelayEnrollsAtInvitationRegistrar,
-  webSocketRelayIsPartnersUnderInvitationExchangeId,
 } from "./relayCredential.ts";
 import { WebSocketRelayCloseCode } from "@alcove/relay-protocol/websocketRelayCloseCodes";
 import type {
@@ -82,6 +81,8 @@ export interface RelayCheckContact {
   transport: RelayTransport;
   /** `turnServerEnrollsAtInvitationRegistrar` for this url. */
   enrollsAtInvitationRegistrar: boolean;
+  /** {@link partnerRunsRelay} for this url. */
+  partnerRunsRelay: boolean;
 }
 
 /** The registrar `invitation_relay` names, and whether a run enrolls there. */
@@ -97,8 +98,8 @@ export interface RelayCheckRegistrar {
 export interface RelayCheckWebSocketRelay extends RunWebSocketRelay {
   /** `webSocketRelayEnrollsAtInvitationRegistrar` for this relay. */
   enrollsAtInvitationRegistrar: boolean;
-  /** `webSocketRelayIsPartnersUnderInvitationExchangeId` for this relay. */
-  partnersUnderInvitationExchangeId: boolean;
+  /** {@link partnerRunsRelay} for this url. */
+  partnerRunsRelay: boolean;
 }
 
 /** What the check contacts, and what a run lists that it does not. */
@@ -163,6 +164,22 @@ function notEnrollingReason(connection: RunRelayConnection): string {
 }
 
 /**
+ * Whether the partner is the one to ask about the relay at `url`: their
+ * invitation names it. Decided by the url, so an own entry repeating the
+ * invitation's url is the partner's relay too.
+ */
+function partnerRunsRelay(
+  url: string,
+  { invitationRelay }: Pick<RunRelayConnection, "invitationRelay">,
+): boolean {
+  return (
+    invitationRelay !== undefined &&
+    (invitationRelay.websocket === url ||
+      (invitationRelay.turn ?? []).includes(url))
+  );
+}
+
+/**
  * What the check contacts for `connection`, as a run of it does: the first
  * TURN url the run lists, every WebSocket relay it dials, and the
  * invitation's registrar where the run enrolls there.
@@ -190,6 +207,7 @@ export function relayCheckPlan(connection: RunRelayConnection): RelayCheckPlan {
           first,
           connection,
         ),
+        partnerRunsRelay: partnerRunsRelay(first.url, connection),
       },
     }),
     notContacted: rest,
@@ -200,8 +218,7 @@ export function relayCheckPlan(connection: RunRelayConnection): RelayCheckPlan {
         relay,
         connection,
       ),
-      partnersUnderInvitationExchangeId:
-        webSocketRelayIsPartnersUnderInvitationExchangeId(relay, connection),
+      partnerRunsRelay: partnerRunsRelay(relay.url, connection),
     })),
     websocketLeftOut: websocketLeftOut ?? [],
     ...(registrar !== undefined && {

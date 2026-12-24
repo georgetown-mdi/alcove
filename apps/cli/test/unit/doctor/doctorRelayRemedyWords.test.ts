@@ -3,11 +3,19 @@ import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import YAML from "yaml";
-import type { CheckRemedy, CheckRemedyKind } from "@alcove/cli-contract";
+import type {
+  CheckProblem,
+  CheckRemedy,
+  CheckRemedyKind,
+} from "@alcove/cli-contract";
 import { isWebSocketRelayRefusal } from "@alcove/core/relayCheck";
 import { webSocketRelayRefusalWords } from "@alcove/core/relayCheckWords";
 import { WebSocketRelayCloseCode } from "@alcove/relay-protocol/websocketRelayCloseCodes";
 
+import {
+  configurationProblems,
+  problemsReport,
+} from "../../../src/commands/check";
 import { checkRelay } from "../../../src/commands/relayCheck";
 import {
   TURN_CREDENTIAL_REFUSED_CODES,
@@ -28,7 +36,8 @@ import {
 // Every relay answer `alcove relay check` gives a remedy for, at a relay of
 // one's own and at the invitation's, built through the records the check
 // builds: the `remedy` it reports as data is the step its `action` names in
-// words.
+// words, and `alcove check --relay` gives the same answer the same remedy, and
+// names the same person to ask.
 
 vi.mock("werift", () => ({
   RTCPeerConnection: class {
@@ -124,7 +133,7 @@ function agrees(remedy: CheckRemedy, action: string): boolean {
 /** A configuration's relays, and what the registrar and a provider answer. */
 interface Side {
   label: string;
-  /** The partner runs the relay: the invitation's, or an own entry at its url. */
+  /** The partner runs the relay: the invitation names its url. */
   partners?: true;
   connection: Record<string, unknown>;
   fetchAnswers?: () => Response[];
@@ -199,6 +208,22 @@ const TURN_SIDES: ReadonlyArray<Side> = [
     },
     fetchAnswers: enrolled,
   },
+  {
+    label: "own relay at the invitation's url, no registrar named",
+    partners: true,
+    connection: {
+      turn: [{ url: INVITATION_TURN }],
+      invitation_relay: { turn: [INVITATION_TURN] },
+    },
+  },
+  {
+    label: "own relay at the invitation's url, its own username and credential",
+    partners: true,
+    connection: {
+      turn: [{ url: INVITATION_TURN, ...STATIC_PAIR }],
+      invitation_relay: { turn: [INVITATION_TURN] },
+    },
+  },
 ];
 
 const TURN_ANSWERS: ReadonlyArray<[string, RelayCandidateAnswer]> = [
@@ -267,12 +292,19 @@ const WEBSOCKET_SIDES: ReadonlyArray<Side> = [
       },
     },
   },
+  {
+    label: "own relay at the invitation's url, no registrar or exchange id",
+    partners: true,
+    connection: {
+      websocket_relay: INVITATION_WEBSOCKET,
+      invitation_relay: { websocket: INVITATION_WEBSOCKET },
+    },
+  },
 ];
 
 const WORDS_CONTEXT = {
-  fromInvitation: false,
+  partnerRunsRelay: false,
   enrollsAtInvitationRegistrar: false,
-  partnersUnderInvitationExchangeId: false,
   enrollmentFailed: false,
 };
 
@@ -389,8 +421,23 @@ afterAll(() => {
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
-/** The `--json` check of `walkCase`, built by the relay check itself. */
-async function buildCheck(walkCase: WalkCase) {
+/** The configuration setting `walkCase`'s relay or registrar is named at. */
+function settingOf({ side, checkId }: WalkCase): string {
+  if (checkId === "enrollment") return "connection.invitation_relay.registrar";
+  if (checkId === "turn_1")
+    return "turn" in side.connection
+      ? "connection.turn[0]"
+      : "connection.invitation_relay.turn[0]";
+  return "websocket_relay" in side.connection
+    ? "connection.websocket_relay"
+    : "connection.invitation_relay.websocket";
+}
+
+/**
+ * What each command says of `walkCase`: the `--json` check of `alcove relay
+ * check`, and the problem and "To fix" line of `alcove check --relay`.
+ */
+async function askBoth(walkCase: WalkCase) {
   const { side, turn, websocket } = walkCase;
   fs.writeFileSync(
     configFile,
@@ -404,9 +451,7 @@ async function buildCheck(walkCase: WalkCase) {
       linkage_terms: linkageTerms,
     }),
   );
-  const report = await checkRelay({
-    configFile,
-    keyFile,
+  const asking = () => ({
     writeStatementLine: () => undefined,
     fetch:
       walkCase.fetch?.() ?? fakeRegistrar(side.fetchAnswers?.() ?? []).fetch,
@@ -418,20 +463,45 @@ async function buildCheck(walkCase: WalkCase) {
     },
     now: new Date("2026-01-01T00:00:00Z"),
   });
+  const report = await checkRelay({ configFile, keyFile, ...asking() });
   const check = verdictOf(report).checks.find(
     (entry) => entry.id === walkCase.checkId,
   );
   if (check === undefined) throw new Error(`no ${walkCase.checkId} check`);
-  return check;
+  const { problems } = await configurationProblems(configFile, {
+    keyFile,
+    relay: asking(),
+  });
+  const setting = settingOf(walkCase);
+  const problem = problems.find((entry) => entry.setting === setting);
+  if (problem === undefined) throw new Error(`no problem at ${setting}`);
+  return { check, problem, toFix: toFixLine(problem) };
 }
 
-const builtChecks = new Map<WalkCase, Awaited<ReturnType<typeof buildCheck>>>();
+/** The line of `alcove check`'s report saying what to do about `problem`. */
+function toFixLine(problem: CheckProblem): string {
+  const line = problemsReport(configFile, [problem])
+    .split("\n")
+    .find((entry) => entry.trimStart().startsWith("To fix, "));
+  if (line === undefined) throw new Error("the report has no To fix line");
+  return line;
+}
 
-/** `walkCase`'s check, built once for its own test and the walk over all. */
-async function checkOf(walkCase: WalkCase) {
-  const check = builtChecks.get(walkCase) ?? (await buildCheck(walkCase));
-  builtChecks.set(walkCase, check);
-  return check;
+/** Whom `text` says to ask about the relay. */
+function peopleAsked(text: string): { partner: boolean; operator: boolean } {
+  return {
+    partner: /\bask your partner\b/i.test(text),
+    operator: /\bask the relay's operator\b/i.test(text),
+  };
+}
+
+const built = new Map<WalkCase, Awaited<ReturnType<typeof askBoth>>>();
+
+/** Both commands' answers, built once for each walk over the cases. */
+async function answersOf(walkCase: WalkCase) {
+  const answers = built.get(walkCase) ?? (await askBoth(walkCase));
+  built.set(walkCase, answers);
+  return answers;
 }
 
 describe("every relay answer's remedy is the step its action names", () => {
@@ -445,7 +515,7 @@ describe("every relay answer's remedy is the step its action names", () => {
   test.each(CASES.map((walkCase) => [walkCase.label, walkCase] as const))(
     "%s",
     async (label, walkCase) => {
-      const check = await checkOf(walkCase);
+      const { check } = await answersOf(walkCase);
       expect(check.status).not.toBe("ok");
       const { remedy, action } = check;
       if (remedy === undefined || action === undefined)
@@ -462,13 +532,27 @@ describe("every relay answer's remedy is the step its action names", () => {
     },
   );
 
+  test.each(CASES.map((walkCase) => [walkCase.label, walkCase] as const))(
+    "both commands name the same person to ask: %s",
+    async (_label, walkCase) => {
+      const { check, problem, toFix } = await answersOf(walkCase);
+      const partners = walkCase.side.partners === true;
+      expect(check.partner_runs_relay).toBe(partners);
+      expect(problem.cause).toMatchObject({ partnerRunsRelay: partners });
+      expect(problem.remedy).toEqual(check.remedy);
+      const asked = peopleAsked(check.action ?? "");
+      expect(peopleAsked(toFix), `${toFix}\n${check.action}`).toEqual(asked);
+      expect(partners ? asked.operator : asked.partner).toBe(false);
+    },
+  );
+
   test("the walk gives every remedy kind the relay check can give", async () => {
     const given = (Object.keys(KIND_WORDS) as CheckRemedyKind[]).filter(
       (kind) => KIND_WORDS[kind] !== null,
     );
     const seen = new Set<CheckRemedyKind>();
     for (const walkCase of CASES) {
-      const { remedy } = await checkOf(walkCase);
+      const { remedy } = (await answersOf(walkCase)).check;
       if (remedy !== undefined) seen.add(remedy.kind);
     }
     expect([...seen].sort()).toEqual(given.sort());

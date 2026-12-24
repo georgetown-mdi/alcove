@@ -143,11 +143,13 @@ export type CheckCauseKind = (typeof CHECK_CAUSE_KINDS)[number];
 /**
  * A problem's cause: one of {@link CHECK_PATH_CAUSE_KINDS} with the absolute
  * `path` of the file or folder this process checked, or one of
- * {@link CHECK_RELAY_CAUSE_KINDS} with the `url` of the relay it asked.
+ * {@link CHECK_RELAY_CAUSE_KINDS} with the `url` of the relay or registrar it
+ * asked, and in `partnerRunsRelay` whether the partner's invitation names that
+ * url, so the partner is asked about it.
  */
 export type CheckCause =
   | { kind: CheckPathCauseKind; path: string }
-  | { kind: CheckRelayCauseKind; url: string };
+  | { kind: CheckRelayCauseKind; url: string; partnerRunsRelay: boolean };
 
 /**
  * One problem the check found: the `setting` it is in, as the configuration

@@ -81,6 +81,7 @@ import type {
   RelayRemedyContext,
 } from "../doctor/relayRemedy";
 import {
+  accessAlreadyOpenStep,
   askAboutRelayCertificate,
   outboundAccessStep,
   TRUST_THE_NETWORK_CA,
@@ -695,6 +696,7 @@ function registrarProblem(
     cause: {
       kind: outcome.answer === undefined ? "relayNotReached" : "relayRefused",
       url: registrar,
+      partnerRunsRelay: true,
     },
     remedy: registrarRemedy(outcome),
   };
@@ -742,7 +744,11 @@ async function relayProblems(
   )
     problems.push({
       setting: contacted.setting,
-      cause: { kind: TURN_CAUSES[turnCause], url: contacted.server.url },
+      cause: {
+        kind: TURN_CAUSES[turnCause],
+        url: contacted.server.url,
+        partnerRunsRelay: contacted.partnerRunsRelay,
+      },
       remedy: turnRelayRemedy(contacted, turnCause, context),
     });
   plan.websocket.forEach((relay, index) => {
@@ -750,7 +756,11 @@ async function relayProblems(
     if (answer === undefined || answer.outcome === "admitted") return;
     problems.push({
       setting: webSocketRelaySetting(relay),
-      cause: { kind: WEBSOCKET_CAUSES[answer.outcome], url: relay.url },
+      cause: {
+        kind: WEBSOCKET_CAUSES[answer.outcome],
+        url: relay.url,
+        partnerRunsRelay: relay.partnerRunsRelay,
+      },
       remedy: webSocketRelayRemedy(relay, answer, context),
     });
   });
@@ -928,6 +938,9 @@ function newInvitationText(cause: CheckCauseKind): string {
   );
 }
 
+/** The configuration block an acceptance writes from the invitation's relay. */
+const INVITATION_RELAY_BLOCK = "connection.invitation_relay.";
+
 /**
  * What each remedy tells the operator to do about a problem of `cause` in the
  * configuration at `configFile`.
@@ -938,6 +951,7 @@ function remedyText(
   cause: CheckProblem["cause"],
   configFile: string,
 ): string {
+  const partnerRunsRelay = "url" in cause && cause.partnerRunsRelay;
   switch (remedy.kind) {
     case "nameIdentity":
       return (
@@ -953,7 +967,9 @@ function remedyText(
     case "askPartner":
       return (
         `ask your partner about ${sanitizeForDisplay(remedy.setting)}, ` +
-        "which their invitation set."
+        (remedy.setting.startsWith(INVITATION_RELAY_BLOCK)
+          ? "which their invitation set."
+          : "which names the same relay as their invitation.")
       );
     case "mountFolder":
       if (cause.kind === "keyFileMounted")
@@ -983,6 +999,9 @@ function remedyText(
           ...remedy,
           host: sanitizeForDisplay(remedy.host),
         })}.` +
+        (setting === REGISTRAR_SETTING
+          ? ""
+          : ` ${accessAlreadyOpenStep(partnerRunsRelay)}.`) +
         (cause.kind === "relayNotReached" && cause.url.startsWith("turns:")
           ? ` If this network intercepts TLS, ${TRUST_THE_NETWORK_CA}.`
           : "")
@@ -990,7 +1009,13 @@ function remedyText(
     case "newInvitation":
       return newInvitationText(cause.kind);
     case "fixClock":
-      return "correct this computer's clock, then run the check again.";
+      return (
+        "correct this computer's clock, then run the check again. If the " +
+        "relay still refuses, ask " +
+        (partnerRunsRelay
+          ? "your partner to have the relay's operator check its clock."
+          : "the relay's operator to check its clock.")
+      );
     case "runAgainLater":
       return "run the check again later.";
     case "checkNetworkPath":
@@ -1002,16 +1027,14 @@ function remedyText(
       return (
         (cause.kind === "relayNoAddress"
           ? "ask the relay's operator to fix the relay, "
-          : "ask the relay's operator to check its key table, ") +
-        "then run the check again."
+          : "ask the relay's operator to check the relay and its key " +
+            "table, ") + "then run the check again."
       );
     case "trustCertificateAuthority":
       return (
         `if this network intercepts TLS, ${TRUST_THE_NETWORK_CA}, then run ` +
         "the check again. Otherwise " +
-        askAboutRelayCertificate(
-          setting === webSocketRelaySetting({ source: "invitation" }),
-        )
+        askAboutRelayCertificate(partnerRunsRelay)
       );
   }
 }

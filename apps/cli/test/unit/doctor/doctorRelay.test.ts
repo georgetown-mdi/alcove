@@ -1031,6 +1031,7 @@ test("a refused enrollment is a WARN line that, with the first url reached and a
       kind: "askPartner",
       setting: "connection.invitation_relay.registrar",
     },
+    partner_runs_relay: true,
   });
   expect(verdictLines(report)[0]).toBe(
     `WARN: the relay registrar at ${REGISTRAR} that your partner's ` +

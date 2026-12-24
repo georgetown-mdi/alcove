@@ -376,7 +376,11 @@ describe("alcove check --relay", () => {
     expect((JSON.parse(stdout) as CheckOutput).problems).toEqual([
       {
         setting: "connection.turn[0]",
-        cause: { kind: "relayNotReached", url: OWN_TURN },
+        cause: {
+          kind: "relayNotReached",
+          url: OWN_TURN,
+          partnerRunsRelay: false,
+        },
         remedy: {
           kind: "openOutboundAccess",
           host: "own-relay.example.org",
@@ -386,7 +390,11 @@ describe("alcove check --relay", () => {
       },
       {
         setting: "connection.websocket_relay",
-        cause: { kind: "relayNotReached", url: OWN_WEBSOCKET },
+        cause: {
+          kind: "relayNotReached",
+          url: OWN_WEBSOCKET,
+          partnerRunsRelay: false,
+        },
         remedy: {
           kind: "openOutboundAccess",
           host: "own-relay.example.org",
@@ -401,11 +409,15 @@ describe("alcove check --relay", () => {
       `  connection.turn[0]: Nothing on this host reached the relay at ${OWN_TURN}.`,
       "    To fix, give this host outbound access to own-relay.example.org " +
         "on TCP port 3478: have that port opened in this network's firewall " +
-        "or proxy, or run from a network that allows it.",
+        "or proxy, or run from a network that allows it. If this host " +
+        "already has that access, check that the url names the relay's " +
+        "address and port.",
       `  connection.websocket_relay: Nothing on this host reached the relay at ${OWN_WEBSOCKET}.`,
       "    To fix, give this host outbound access to own-relay.example.org " +
         "on TCP port 443: have that port opened in this network's firewall " +
-        "or proxy, or run from a network that allows it.",
+        "or proxy, or run from a network that allows it. If this host " +
+        "already has that access, check that the url names the relay's " +
+        "address and port.",
       "",
     ]);
   });
@@ -428,7 +440,11 @@ describe("alcove check --relay", () => {
       expect(await relayProblems()).toEqual([
         {
           setting: "connection.websocket_relay",
-          cause: { kind: "relayNotReached", url: OWN_WEBSOCKET },
+          cause: {
+            kind: "relayNotReached",
+            url: OWN_WEBSOCKET,
+            partnerRunsRelay: false,
+          },
           remedy: {
             kind: "changeSetting",
             setting: "connection.websocket_relay",
@@ -452,7 +468,11 @@ describe("alcove check --relay", () => {
       expect(await relayProblems()).toEqual([
         {
           setting: "connection.websocket_relay",
-          cause: { kind: "relayRefused", url: OWN_WEBSOCKET },
+          cause: {
+            kind: "relayRefused",
+            url: OWN_WEBSOCKET,
+            partnerRunsRelay: false,
+          },
           remedy: {
             kind: "runCommand",
             command: [
@@ -480,7 +500,11 @@ describe("alcove check --relay", () => {
       expect(await relayProblems()).toEqual([
         {
           setting: "connection.websocket_relay",
-          cause: { kind: "relayRefused", url: OWN_WEBSOCKET },
+          cause: {
+            kind: "relayRefused",
+            url: OWN_WEBSOCKET,
+            partnerRunsRelay: false,
+          },
           remedy: {
             kind: "changeSetting",
             setting: "connection.relay_registrar",
@@ -491,6 +515,7 @@ describe("alcove check --relay", () => {
   );
 
   test.each<[string, Record<string, unknown>]>([
+    ["where the invitation names no registrar and no exchange id", {}],
     [
       "dialed under the exchange id the invitation names",
       { websocket_exchange_id: "named-exchange" },
@@ -514,9 +539,17 @@ describe("alcove check --relay", () => {
       });
       expect((await relayProblems()).at(-1)).toEqual({
         setting: "connection.websocket_relay",
-        cause: { kind: "relayRefused", url: INVITATION_WEBSOCKET },
+        cause: {
+          kind: "relayRefused",
+          url: INVITATION_WEBSOCKET,
+          partnerRunsRelay: true,
+        },
         remedy: { kind: "askPartner", setting: "connection.websocket_relay" },
       });
+      expect((await check("--relay")).stdout.split("\n")).toContain(
+        "    To fix, ask your partner about connection.websocket_relay, " +
+          "which names the same relay as their invitation.",
+      );
     },
   );
 
@@ -536,7 +569,8 @@ describe("alcove check --relay", () => {
     [
       { outcome: "not_admitted", closeCode: 4005 },
       { kind: "fixClock" },
-      "correct this computer's clock, then run the check again.",
+      "correct this computer's clock, then run the check again. If the " +
+        "relay still refuses, ask the relay's operator to check its clock.",
     ],
     [
       {
@@ -544,8 +578,9 @@ describe("alcove check --relay", () => {
         closeCode: 4005,
         proofRemadeOnRelayClock: true,
       },
-      { kind: "runAgainLater" },
-      "run the check again later.",
+      { kind: "askRelayOperator" },
+      "ask the relay's operator to check the relay and its key table, then " +
+        "run the check again.",
     ],
     [
       { outcome: "not_admitted", closeCode: 4007 },
@@ -566,8 +601,8 @@ describe("alcove check --relay", () => {
     [
       { outcome: "not_admitted", closeCode: 1011 },
       { kind: "askRelayOperator" },
-      "ask the relay's operator to check its key table, then run the check " +
-        "again.",
+      "ask the relay's operator to check the relay and its key table, then " +
+        "run the check again.",
     ],
   ])(
     "remedies an own WebSocket relay answering %o with %o, and says what to do",
@@ -577,7 +612,11 @@ describe("alcove check --relay", () => {
       expect(await relayProblems()).toEqual([
         {
           setting: "connection.websocket_relay",
-          cause: { kind: "relayRefused", url: OWN_WEBSOCKET },
+          cause: {
+            kind: "relayRefused",
+            url: OWN_WEBSOCKET,
+            partnerRunsRelay: false,
+          },
           remedy,
         },
       ]);
@@ -637,7 +676,7 @@ describe("alcove check --relay", () => {
       expect(await relayProblems()).toEqual([
         {
           setting: "connection.invitation_relay.turn[0]",
-          cause: { kind, url: INVITATION_TURN },
+          cause: { kind, url: INVITATION_TURN, partnerRunsRelay: true },
           remedy,
         },
       ]);
@@ -665,7 +704,8 @@ describe("alcove check --relay", () => {
         "    To fix, give this host outbound access to relay.example.org on " +
           `${protocol.toUpperCase()} port ${port}: have that port opened in ` +
           "this network's firewall or proxy, or run from a network that " +
-          "allows it." +
+          "allows it. If this host already has that access, ask your " +
+          "partner whether the relay is up." +
           (url.startsWith("turns:")
             ? " If this network intercepts TLS, set the " +
               "NODE_EXTRA_CA_CERTS environment variable to the path of its " +
@@ -697,6 +737,7 @@ describe("alcove check --relay", () => {
     expect((JSON.parse(json) as CheckOutput).problems[0]?.cause).toEqual({
       kind: "relayNotReached",
       url: hostile,
+      partnerRunsRelay: true,
     });
   });
 
@@ -711,7 +752,7 @@ describe("alcove check --relay", () => {
       expect(await relayProblems()).toEqual([
         {
           setting: "connection.invitation_relay.websocket",
-          cause: { kind, url: INVITATION_WEBSOCKET },
+          cause: { kind, url: INVITATION_WEBSOCKET, partnerRunsRelay: true },
           remedy: {
             kind: "askPartner",
             setting: "connection.invitation_relay.websocket",
@@ -722,12 +763,17 @@ describe("alcove check --relay", () => {
   );
 
   test.each<[string, object, string, string]>([
-    ["an own", OWN_RELAYS, OWN_WEBSOCKET, "the relay's operator"],
+    [
+      "an own",
+      OWN_RELAYS,
+      OWN_WEBSOCKET,
+      "the relay's operator whether its certificate",
+    ],
     [
       "the invitation's",
       INVITATION_RELAYS,
       INVITATION_WEBSOCKET,
-      "your partner",
+      "your partner whether the relay's certificate",
     ],
   ])(
     "remedies %s WebSocket relay whose certificate does not verify by trusting the network's certificate authority, else asking who runs it",
@@ -740,7 +786,11 @@ describe("alcove check --relay", () => {
             url === OWN_WEBSOCKET
               ? "connection.websocket_relay"
               : "connection.invitation_relay.websocket",
-          cause: { kind: "relayCertificateNotVerified", url },
+          cause: {
+            kind: "relayCertificateNotVerified",
+            url,
+            partnerRunsRelay: url === INVITATION_WEBSOCKET,
+          },
           remedy: { kind: "trustCertificateAuthority" },
         },
       ]);
@@ -749,7 +799,7 @@ describe("alcove check --relay", () => {
           "NODE_EXTRA_CA_CERTS environment variable to the path of its " +
           "certificate authority's file (in a container, mount the file " +
           "read-only and use its path there), then run the check again. Otherwise " +
-          `ask ${asked} whether its certificate is current and ` +
+          `ask ${asked} is current and ` +
           "issued for its host.",
       );
     },
@@ -761,7 +811,11 @@ describe("alcove check --relay", () => {
     expect(await relayProblems()).toEqual([
       {
         setting: "connection.turn[0]",
-        cause: { kind: "relayNoAddress", url: OWN_TURN },
+        cause: {
+          kind: "relayNoAddress",
+          url: OWN_TURN,
+          partnerRunsRelay: false,
+        },
         remedy: { kind: "askRelayOperator" },
       },
     ]);
@@ -786,7 +840,7 @@ describe("alcove check --relay", () => {
       expect(await relayProblems()).toEqual([
         {
           setting: "connection.invitation_relay.websocket",
-          cause: { kind: "relayNotReached", url },
+          cause: { kind: "relayNotReached", url, partnerRunsRelay: true },
           remedy: {
             kind: "openOutboundAccess",
             host: "relay.example.org",
@@ -816,7 +870,11 @@ describe("alcove check --relay", () => {
       expect(await relayProblems()).toEqual([
         {
           setting: "connection.invitation_relay.websocket",
-          cause: { kind: "relayNotReached", url: INVITATION_WEBSOCKET },
+          cause: {
+            kind: "relayNotReached",
+            url: INVITATION_WEBSOCKET,
+            partnerRunsRelay: true,
+          },
           remedy: {
             kind: "askPartner",
             setting: "connection.invitation_relay.websocket",
@@ -860,7 +918,11 @@ describe("alcove check --relay", () => {
       expect((JSON.parse(stdout) as CheckOutput).problems).toEqual([
         {
           setting: REGISTRAR_SETTING,
-          cause: { kind: "relayNotReached", url: REGISTRAR },
+          cause: {
+            kind: "relayNotReached",
+            url: REGISTRAR,
+            partnerRunsRelay: true,
+          },
           remedy: {
             kind: "openOutboundAccess",
             host: "registrar.example.org",
@@ -870,7 +932,11 @@ describe("alcove check --relay", () => {
         },
         {
           setting: "connection.invitation_relay.websocket",
-          cause: { kind: "relayRefused", url: INVITATION_WEBSOCKET },
+          cause: {
+            kind: "relayRefused",
+            url: INVITATION_WEBSOCKET,
+            partnerRunsRelay: true,
+          },
           remedy: {
             kind: "askPartner",
             setting: "connection.invitation_relay.websocket",
@@ -893,7 +959,11 @@ describe("alcove check --relay", () => {
         expect(await relayProblems()).toEqual([
           {
             setting: REGISTRAR_SETTING,
-            cause: { kind: "relayNotReached", url: REGISTRAR },
+            cause: {
+              kind: "relayNotReached",
+              url: REGISTRAR,
+              partnerRunsRelay: true,
+            },
             remedy: { kind: "askPartner", setting: REGISTRAR_SETTING },
           },
         ]);
@@ -909,7 +979,11 @@ describe("alcove check --relay", () => {
       expect(await relayProblems()).toEqual([
         {
           setting: REGISTRAR_SETTING,
-          cause: { kind: "relayRefused", url: REGISTRAR },
+          cause: {
+            kind: "relayRefused",
+            url: REGISTRAR,
+            partnerRunsRelay: true,
+          },
           remedy: { kind: "askPartner", setting: REGISTRAR_SETTING },
         },
       ]);
@@ -949,7 +1023,7 @@ describe("alcove check --relay", () => {
     expect(await relayProblems()).toEqual([
       {
         setting: "connection.turn[0]",
-        cause: { kind: "relayRefused", url: OWN_TURN },
+        cause: { kind: "relayRefused", url: OWN_TURN, partnerRunsRelay: false },
         remedy: {
           kind: "runCommand",
           command: [
@@ -1023,7 +1097,11 @@ describe("alcove check --relay", () => {
     expect((JSON.parse(stdout) as CheckOutput).problems).toEqual([
       {
         setting: "connection.turn[0]",
-        cause: { kind: "relayRefused", url: STATIC_TURN },
+        cause: {
+          kind: "relayRefused",
+          url: STATIC_TURN,
+          partnerRunsRelay: false,
+        },
         remedy: { kind: "changeSetting", setting: "connection.turn[0]" },
       },
     ]);

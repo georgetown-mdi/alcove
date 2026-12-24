@@ -23,9 +23,9 @@ const RELAY_NOT_REACHED_STEPS =
  * partner runs it, or a direct path is arranged.
  */
 export function turnRelayCauseNotReportedAction(
-  partnersRelay: boolean,
+  partnerRunsRelay: boolean,
 ): string {
-  return `Ask ${partnersRelay ? "your partner" : "the relay's operator"} to fix ${RELAY_NOT_REACHED_STEPS}`;
+  return `Ask ${partnerRunsRelay ? "your partner" : "the relay's operator"} to fix ${RELAY_NOT_REACHED_STEPS}`;
 }
 
 /**
@@ -135,8 +135,8 @@ export const WEBSOCKET_RELAY_NOT_REACHED_ACTION =
  * What to do about a url that may not name an Alcove WebSocket relay: check
  * it, or ask the partner whose invitation names it.
  */
-function checkUrlNamesWebSocketRelayAction(fromInvitation: boolean): string {
-  return fromInvitation
+function checkUrlNamesWebSocketRelayAction(partnerRunsRelay: boolean): string {
+  return partnerRunsRelay
     ? "Ask your partner whether the url their invitation names is an " +
         `Alcove WebSocket relay, ${WEBSOCKET_RELAY_RETRY}`
     : `Check that the url names an Alcove WebSocket relay, ${WEBSOCKET_RELAY_RETRY}`;
@@ -144,25 +144,23 @@ function checkUrlNamesWebSocketRelayAction(fromInvitation: boolean): string {
 
 /** A WebSocket relay that answered the proof with a message it does not send. */
 export function webSocketRelayUnexpectedMessageWords(
-  fromInvitation: boolean,
+  partnerRunsRelay: boolean,
 ): RelayCheckWords {
   return {
     meaning:
       "the relay answered the proof with a message an Alcove WebSocket " +
       "relay does not send at that point, so the url may not name an " +
       "Alcove WebSocket relay.",
-    action: checkUrlNamesWebSocketRelayAction(fromInvitation),
+    action: checkUrlNamesWebSocketRelayAction(partnerRunsRelay),
   };
 }
 
 /** What a WebSocket relay's refusal of the proof is read against. */
 export interface WebSocketRelayRefusalContext {
-  /** The relay is the one the partner's invitation names, not one's own. */
-  fromInvitation: boolean;
+  /** The partner runs the relay, as the relay check's plan states. */
+  partnerRunsRelay: boolean;
   /** A run enrolls at the invitation's registrar on this relay's account. */
   enrollsAtInvitationRegistrar: boolean;
-  /** The relay is the invitation's, dialed under the exchange id it names. */
-  partnersUnderInvitationExchangeId: boolean;
   /** The enrollment made before the check failed, and a run enrolls there on
    * this relay's account. */
   enrollmentFailed: boolean;
@@ -175,15 +173,6 @@ export interface WebSocketRelayRefusalContext {
   enrollNeeds?: string;
 }
 
-/** Whether the partner runs the relay `context` describes, so is the one asked. */
-function partnersRelay(context: WebSocketRelayRefusalContext): boolean {
-  return (
-    context.fromInvitation ||
-    context.enrollsAtInvitationRegistrar ||
-    context.partnersUnderInvitationExchangeId
-  );
-}
-
 /**
  * What a WebSocket relay's refusal of the hello with `closeCode` means, and
  * what to do (docs/spec/CLI_DOCTOR.md, The relay check, the WebSocket relay
@@ -193,6 +182,7 @@ export function webSocketRelayRefusalWords(
   closeCode: number,
   context: WebSocketRelayRefusalContext,
 ): RelayCheckWords {
+  const { partnerRunsRelay } = context;
   switch (closeCode) {
     case 4003: {
       const meaning =
@@ -205,13 +195,16 @@ export function webSocketRelayRefusalWords(
       if (context.enrollsAtInvitationRegistrar)
         return {
           meaning,
-          action:
-            "Run this check again. If the relay still holds no key, ask " +
-            "your partner whether the relay registrar their invitation " +
-            "names is up, since either of you enrolling the exchange there " +
-            "lets the relay admit it.",
+          action: context.enrollmentFailed
+            ? "Run this check again. If the relay still holds no key, ask " +
+              "your partner whether the relay registrar their invitation " +
+              "names is up, since either of you enrolling the exchange there " +
+              "lets the relay admit it."
+            : "Run this check again. If the relay still holds no key, ask " +
+              "your partner whether the relay their invitation names is " +
+              "working.",
         };
-      if (context.fromInvitation || context.partnersUnderInvitationExchangeId)
+      if (partnerRunsRelay)
         return partnerEnrollRelayKeyWords(meaning, "run this check again.");
       return { meaning, action: ownRelayEnrollAction(context.enrollNeeds) };
     }
@@ -228,7 +221,7 @@ export function webSocketRelayRefusalWords(
             "their invitation names replace the key it holds for this " +
             "exchange with the current one, then run this check again.",
         };
-      if (context.fromInvitation || context.partnersUnderInvitationExchangeId) {
+      if (partnerRunsRelay) {
         const partnerStep: PartnerCommandStep = {
           ask:
             "Ask your partner to replace the key their relay holds for this " +
@@ -258,13 +251,10 @@ export function webSocketRelayRefusalWords(
               "this computer's clock is not the cause.",
             action:
               "Run this check again. If the relay refuses the proof the " +
-              `same way, ${
-                partnersRelay(context)
-                  ? "ask your partner to check the relay and the exchange's " +
-                    "enrollment at its registrar."
-                  : "check the relay and the exchange's enrollment at its " +
-                    "registrar."
-              }`,
+              `same way, ask ${
+                partnerRunsRelay ? "your partner" : "the relay's operator"
+              } to check the relay and the exchange's enrollment at its ` +
+              "registrar.",
           }
         : {
             meaning:
@@ -275,7 +265,7 @@ export function webSocketRelayRefusalWords(
             action:
               `Correct this computer's clock, ${WEBSOCKET_RELAY_RETRY} If ` +
               "the relay refuses the proof the same way, ask " +
-              (partnersRelay(context)
+              (partnerRunsRelay
                 ? "your partner to have the relay's operator check its clock."
                 : "the relay's operator to check its clock."),
           };
@@ -299,7 +289,7 @@ export function webSocketRelayRefusalWords(
     case 1011:
       return {
         meaning: "the relay could not check the proof a run presents.",
-        action: partnersRelay(context)
+        action: partnerRunsRelay
           ? "Ask your partner to have the relay's operator check its key " +
             `table, ${WEBSOCKET_RELAY_RETRY}`
           : "Ask the relay's operator to check its key table, " +
@@ -315,7 +305,7 @@ export function webSocketRelayRefusalWords(
         meaning:
           "the relay refused a message this side sent before it admitted " +
           "the proof, so it may not be an Alcove WebSocket relay.",
-        action: checkUrlNamesWebSocketRelayAction(context.fromInvitation),
+        action: checkUrlNamesWebSocketRelayAction(partnerRunsRelay),
       };
   }
 }
