@@ -183,7 +183,8 @@ export function termsDifferencesTheRunRefuses(
  * under them refuses `partnerTerms` over the output, as core's comparison
  * finds it: its value and the one `requiredOutput`, the output this party's
  * terms derived from the partner's state, has. Empty where the run would take
- * the two.
+ * the two, and where `ownTerms` already have the required output and the run
+ * still refuses, which {@link refuseOutputNoEditFixes} answers.
  */
 export function outputDifferencesTheRunRefuses(
   ownTerms: LinkageTerms,
@@ -209,6 +210,63 @@ export function outputDifferencesTheRunRefuses(
       existing: shown(ownTerms.output[key]),
       incoming: shown(requiredOutput[key]),
     }));
+}
+
+/**
+ * Refuse an invitation whose output no kept file can take: core's comparison
+ * refuses it over the output even against `requiredTerms`, this party's terms
+ * derived from the partner's.
+ *
+ * @throws {UsageError} with core's reason.
+ */
+export function refuseOutputNoEditFixes(
+  requiredTerms: LinkageTerms,
+  partnerTerms: LinkageTerms,
+  configPath: string,
+): void {
+  const reasons = compareTerms(requiredTerms, partnerTerms)
+    .otherTermDifferences.filter(({ kind }) => kind === "output")
+    .map(({ message }) => message);
+  if (reasons.length === 0) return;
+  const message = messageWithOperatorText`every exchange under this invitation would be refused: ${reasons.join("; ")}. No edit to the configuration at ${operatorSuppliedText(
+    configPath,
+  )} changes that, so nothing was changed. Ask your partner for a new invitation in which at least one of you receives the result.`;
+  throw keepOperatorSuppliedText(new UsageError(message.text), message);
+}
+
+/**
+ * Core's message for each difference a run from `kept` refuses against
+ * `partnerTerms` that no line of `listed` states. Output differences are all
+ * taken as stated: {@link refuseOutputNoEditFixes} and {@link
+ * outputDifferencesTheRunRefuses} answer them.
+ */
+export function termsRefusalsNotListed(
+  kept: ExchangeSpec,
+  partnerTerms: LinkageTerms,
+  listed: ReadonlyArray<ReconcileDiff>,
+): string[] {
+  const fields = new Set(listed.map(({ field }) => field));
+  const comparison = compareTerms(
+    kept.linkageTerms,
+    partnerTerms,
+    kept.expectedPartnerDeduplicate !== undefined
+      ? { partnerDeduplicate: kept.expectedPartnerDeduplicate }
+      : {},
+  );
+  const payload = fields.has("payload")
+    ? []
+    : [comparison.sentMessage, comparison.receivedMessage];
+  return [
+    ...comparison.otherTermDifferences
+      .filter(
+        ({ kind }) =>
+          kind !== "output" && !fields.has(kind.replaceAll("-", "_")),
+      )
+      .map(({ message }) => message),
+    ...[comparison.partnerDeduplicateMessage, ...payload].filter(
+      (message): message is string => message !== undefined,
+    ),
+  ];
 }
 
 /**

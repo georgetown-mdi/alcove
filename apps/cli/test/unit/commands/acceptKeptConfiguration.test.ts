@@ -2961,6 +2961,164 @@ describe("alcove accept over a kept configuration every run would refuse", () =>
     );
     expectNothingWrittenOrAsked(files);
   });
+
+  test.each(FORMS)(
+    "$form, $stored: one refusal names a conflicting output and every other difference the run refuses",
+    async (form) => {
+      const kept = (output: LinkageTerms["output"]): KeptFiles =>
+        keptFiles({
+          extra: {
+            linkageTerms: { ...sampleTerms("Agency B"), output },
+            expectedPartnerDeduplicate: true,
+          },
+          webrtc: form.webrtc,
+          keyFile: form.keyFile,
+        });
+      const files = kept(RECEIVES);
+      const { exitCalls, stderr } = await acceptAs(form, files, RECEIVES);
+      expect(exitCalls).toEqual([[64]]);
+      const retry =
+        form.url === undefined
+          ? "the same invitation"
+          : "the same URL and invitation";
+      const dedup =
+        "  - deduplicate mismatch: you expect your partner's to be true, " +
+        "your partner's is false";
+      // Without a stored key the acceptance rewrites the record, so the output
+      // is the only difference and its edit the whole remedy.
+      expect(stderr.includes(dedup)).toBe(form.keyFile);
+      expect(stderr).toContain(
+        form.keyFile
+          ? "To take it into this file instead, change each " +
+              "linkage_terms.output setting below in the file to the value " +
+              "required and resolve the other differences too, then retry " +
+              `with ${retry}.`
+          : "To fix it, change each setting below in the file to the value " +
+              `required, then retry with ${retry}.`,
+      );
+      expect(stderr).toContain(
+        "  - linkage_terms.output.share_with_partner: existing false vs " +
+          "required true",
+      );
+      expectNothingWrittenOrAsked(files);
+
+      if (form.keyFile) return;
+      const edited = await acceptAs(form, kept(SHARES), RECEIVES);
+      expect(edited.exitCalls, edited.stderr).toEqual([]);
+    },
+  );
+
+  const BASE = sampleTerms("Agency B");
+  const AGREEMENT = { reference: "DSA-1", expirationDate: "2999-01-01" };
+
+  test.each<{ field: string; kept: Partial<LinkageTerms> }>([
+    { field: "algorithm", kept: { algorithm: "psi-c" } },
+    { field: "linkage_strategy", kept: { linkageStrategy: "single-pass" } },
+    {
+      field: "linkage_fields",
+      kept: {
+        linkageFields: [
+          ...BASE.linkageFields,
+          { name: "extra_field", type: "phone_number" },
+        ],
+      },
+    },
+    { field: "linkage_keys", kept: { linkageKeys: BASE.linkageKeys.slice(1) } },
+    { field: "legal_agreement", kept: { legalAgreement: AGREEMENT } },
+    { field: "payload", kept: { payload: { send: [{ name: "notes" }] } } },
+  ])(
+    "a take states a $field difference once, beside the partner deduplicate",
+    async ({ field, kept }) => {
+      const files = keptFiles({
+        extra: {
+          linkageTerms: { ...BASE, ...kept },
+          expectedPartnerDeduplicate: true,
+        },
+      });
+      const { exitCalls, stderr } = await accept(files, {
+        ...takeToken(),
+        ...(field === "payload" && {
+          linkageTerms: {
+            ...sampleTerms("Inviter Org"),
+            payload: { receive: [{ name: "other" }] },
+          },
+        }),
+      });
+      expect(exitCalls).toEqual([[64]]);
+      const lines = stderr
+        .split("\n")
+        .filter((line) => line.startsWith("  - "));
+      expect(lines, stderr).toEqual([
+        expect.stringContaining(`  - ${field}: existing`),
+        "  - deduplicate mismatch: you expect your partner's to be true, " +
+          "your partner's is false",
+      ]);
+      expectUnchanged(files);
+    },
+  );
+
+  test("a take names an agreement expired on both sides beside a conflicting output", async () => {
+    const legalAgreement = {
+      reference: "DSA-1",
+      expirationDate: "2000-01-01",
+    };
+    const files = keptFiles({
+      extra: {
+        linkageTerms: { ...BASE, output: RECEIVES, legalAgreement },
+      },
+    });
+    const token = takeToken();
+    const { exitCalls, stderr } = await accept(files, {
+      ...token,
+      linkageTerms: {
+        ...token.linkageTerms,
+        output: RECEIVES,
+        legalAgreement,
+      },
+    });
+    expect(exitCalls).toEqual([[64]]);
+    expect(stderr).toContain(
+      "  - linkage_terms.output.share_with_partner: existing false vs " +
+        "required true",
+    );
+    expect(stderr).toContain("  - legal agreement expired on 2000-01-01");
+    expect(stderr).toContain("resolve the other differences too");
+    expectUnchanged(files);
+  });
+
+  const NEITHER: LinkageTerms["output"] = {
+    expectsOutput: false,
+    shareWithPartner: false,
+  };
+
+  test.each(
+    FORMS.flatMap((form) => [
+      { ...form, keptOutput: "mirrors it", output: NEITHER },
+      { ...form, keptOutput: "differs from it", output: RECEIVES },
+    ]),
+  )(
+    "$form, $stored: an invitation under which neither party expects output is refused where the kept output $keptOutput",
+    async (form) => {
+      const files = keptFiles({
+        extra: {
+          linkageTerms: { ...sampleTerms("Agency B"), output: form.output },
+        },
+        webrtc: form.webrtc,
+        keyFile: form.keyFile,
+      });
+      const { exitCalls, stderr } = await acceptAs(form, files, NEITHER);
+      expect(exitCalls).toEqual([[64]]);
+      expect(stderr).toContain(
+        "every exchange under this invitation would be refused: neither you " +
+          "nor your partner expects output. No edit to the configuration at " +
+          `${pathAsDisplayed(files.configFile)} changes that, so nothing was ` +
+          "changed. Ask your partner for a new invitation in which at least " +
+          "one of you receives the result.",
+      );
+      expect(stderr).not.toContain("linkage_terms.output");
+      expectNothingWrittenOrAsked(files);
+    },
+  );
 });
 
 describe("alcove accept over a kept configuration naming a key_store", () => {

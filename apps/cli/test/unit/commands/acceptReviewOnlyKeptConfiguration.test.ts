@@ -424,6 +424,37 @@ describe("accept --review-only over a kept configuration", () => {
     },
   );
 
+  test.each([
+    { stored: "no key stored", keyFile: false },
+    { stored: "a key stored", keyFile: true },
+  ])(
+    "with $stored, an invitation under which neither party expects output is refused",
+    async ({ keyFile }) => {
+      const output = { expectsOutput: false, shareWithPartner: false };
+      const base = sampleToken(FUTURE(), SFTP_ENDPOINT);
+      const folder = keptFolder({
+        extra: { linkageTerms: { ...sampleTerms("Agency B"), output } },
+        keyFile,
+      });
+      const before = snapshot();
+      const reviewed = await review(folder, {
+        ...base,
+        linkageTerms: { ...base.linkageTerms, output },
+      });
+
+      expect(reviewed.exitCodes).toEqual([64]);
+      expect(outputOf(reviewed)).toMatchObject({
+        status: "refused",
+        reason: "keptConfiguration",
+      });
+      expect(reviewed.stderr).toContain(
+        "neither you nor your partner expects output",
+      );
+      expect(snapshot()).toEqual(before);
+      expectNothingAskedOrDialed();
+    },
+  );
+
   test("a kept session-derived signing mode is refused, and reviewed where accepting turns signing on", async () => {
     const identityFile = path.join(dir, "signing-identity.json");
     saveSigningIdentity(

@@ -115,10 +115,12 @@ import {
   openKeptKey,
   outputDifferencesTheRunRefuses,
   refuseInvitationNotTakenInPlace,
+  refuseOutputNoEditFixes,
   refuseTermsTheRunWouldNotTake,
   refuseUsedSecret,
   retainModeSettingsTaken,
   takenKeyContents,
+  termsRefusalsNotListed,
   takenSecretExpires,
   writeKeptConfigurationTake,
   type KeptConfigurationTake,
@@ -2721,17 +2723,25 @@ function withKeptDeduplicate(
 const KEPT_TERMS_DIFFER_REMEDY = `This invitation is not taken into it or its key. ${NEW_EXCHANGE_STEPS}`;
 
 /**
- * What a kept configuration refused on its `linkage_terms.output` alone tells
- * the operator. A take names the new-exchange steps first, as for any other
- * terms difference.
+ * What a kept configuration refused on its `linkage_terms.output` tells the
+ * operator. A take names the new-exchange steps first, as for any other terms
+ * difference. `othersRefused` says the refusal lists differences the output
+ * edit does not resolve.
  */
-function keptOutputRemedy(takesInvitation: boolean, retryWith: string): string {
+function keptOutputRemedy(
+  takesInvitation: boolean,
+  retryWith: string,
+  othersRefused: boolean,
+): string {
   const why =
     "They do not agree on who gets the result, so every exchange from this " +
     "file would be refused.";
-  const edit =
-    `change each setting below in the file to the value required, then ` +
-    `retry with ${retryWith}.`;
+  const edit = othersRefused
+    ? "change each linkage_terms.output setting below in the file to the " +
+      "value required and resolve the other differences too, then retry " +
+      `with ${retryWith}.`
+    : `change each setting below in the file to the value required, then ` +
+      `retry with ${retryWith}.`;
   return takesInvitation
     ? `${why} ${KEPT_TERMS_DIFFER_REMEDY} To take it into this file ` +
         `instead, ${edit}`
@@ -2747,8 +2757,9 @@ function keptOutputRemedy(takesInvitation: boolean, retryWith: string): string {
  * @throws {UsageError} before the prompt and any network activity, when the
  *   configuration disagrees, showing what to resolve; when its own
  *   `linkage_terms.deduplicate` is one the invitation's terms cannot hold; or
- *   when every run from it would be refused, over its `linkage_terms.output`
- *   or its `signing.mode`.
+ *   when every run from it would be refused, over its `linkage_terms.output`,
+ *   its `signing.mode`, or an invitation under which neither party expects
+ *   output.
  */
 function reconcileAcceptConfig(params: {
   configPath: string;
@@ -2778,6 +2789,8 @@ function reconcileAcceptConfig(params: {
   const { configPath, existing, myTerms, target, takenInvitation, log } =
     params;
   if (existing === undefined) return;
+  // Ahead of the comparisons, whose remedies are edits to the file.
+  refuseOutputNoEditFixes(myTerms, params.token.linkageTerms, configPath);
   // A `target` connection is present only online, which is what decides the
   // source(s) every message here names.
   const { against, retryWith } = reconciliationSources(target !== undefined);
@@ -2798,12 +2811,18 @@ function reconcileAcceptConfig(params: {
     params.token.linkageTerms,
     myTerms.output,
   );
+  const listed = [...conflicts, ...outputDifferences];
+  const alsoRefused =
+    takenInvitation === undefined
+      ? []
+      : termsRefusalsNotListed(existing, takenInvitation.linkageTerms, listed);
   if (conflicts.length + conn.conflicts.length > 0)
     throw reconcileConflictError({
       configPath,
       against,
       retryWith,
-      diffs: [...conflicts, ...outputDifferences, ...conn.conflicts],
+      diffs: [...listed, ...conn.conflicts],
+      alsoRefused,
       ...(takenInvitation !== undefined && conn.conflicts.length === 0
         ? { remedy: KEPT_TERMS_DIFFER_REMEDY }
         : {}),
@@ -2822,7 +2841,12 @@ function reconcileAcceptConfig(params: {
       against: reconciliationSources(false).against,
       retryWith,
       diffs: outputDifferences,
-      remedy: keptOutputRemedy(takenInvitation !== undefined, retryWith),
+      alsoRefused,
+      remedy: keptOutputRemedy(
+        takenInvitation !== undefined,
+        retryWith,
+        alsoRefused.length > 0,
+      ),
     });
   if (takenInvitation !== undefined)
     refuseTermsTheRunWouldNotTake(takenInvitation, existing, configPath);
