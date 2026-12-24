@@ -539,8 +539,9 @@ function launchSigner(
   return signer === undefined ? {} : { signer };
 }
 
-/** `overrides` less each chosen column retyped to one its field cannot read, so
- * that choosing the column for another field does not bring the choice back. */
+/** `overrides` less each chosen column no longer used to match or retyped to
+ * one its field cannot read, so that choosing the column for another field does
+ * not bring the choice back. */
 function overridesStillFitting(
   overrides: ReadonlyMap<string, string>,
   metadata: Metadata,
@@ -553,11 +554,12 @@ function overridesStillFitting(
   return new Map(
     [...overrides].filter(([output, column]) => {
       const field = fields.find(({ name }) => name === output);
-      const type = metadata.find(({ name }) => name === column)?.type;
+      const chosen = metadata.find(({ name }) => name === column);
       return (
         field === undefined ||
-        type === undefined ||
-        fieldSourceColumnTypes(field.type).includes(type)
+        chosen === undefined ||
+        (chosen.role === "linkage" &&
+          fieldSourceColumnTypes(field.type).includes(chosen.type))
       );
     }),
   );

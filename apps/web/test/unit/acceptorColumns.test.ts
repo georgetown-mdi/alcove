@@ -780,6 +780,29 @@ describe("several Common ID fields in the partner's terms", () => {
     ).toBeDefined();
   });
 
+  test("a choice does not come back after its column is set to ignored", () => {
+    const invitation = {
+      terms: { linkageTerms: twoIdTerms },
+    } as AcceptableInvitation;
+    const chosen = picked([["Medicaid number", "program_id"]]);
+    const ignored = acceptorScreenReducer(
+      {
+        ...ACCEPTOR_SCREEN_INITIAL,
+        decode: { status: "ready", invitation },
+        columnsState: chosen,
+      },
+      {
+        type: "metadata-changed",
+        metadata: setColumnDisclosure(chosen.metadata, "program_id", "ignored")
+          .metadata,
+      },
+    ).columnsState!;
+    const editor = editorOf(picked([["case number", "program_id"]], ignored));
+
+    expect(bindings(editor)).toEqual([["case number", "program_id"]]);
+    expect(labels(editor)).toEqual(['Common ID "Medicaid number"']);
+  });
+
   test("a column already sent stays sent once chosen", () => {
     const sent = setColumnDisclosure(
       acceptorInitialColumnsState(columns).metadata,
