@@ -192,6 +192,7 @@ function managedDetail({
       runHolder: undefined,
       runLockRefused: () => undefined,
       reinviting: false,
+      invitationTaken: () => undefined,
       ...host,
     },
   });

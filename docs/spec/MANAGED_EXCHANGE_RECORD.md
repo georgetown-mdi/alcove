@@ -1271,7 +1271,9 @@ The two-outcome gate's "something does not add up" reply (see [Telling a desync
 from an attack](../MANAGED_EXCHANGE.md#telling-a-desync-from-an-attack)) turns
 the exchange's schedule off: one write removes the record's `schedule`, and
 nothing else of the answer is stored. The page then states that the schedule is
-off and shows the advice for a possible compromise.
+off and shows the advice for a possible compromise, until the partner's new
+invitation is taken on the page, a run starts, the operator gives the partner's
+confirmation or clears the condition, or the page is left.
 
 - **The condition stands.** The answer neither raises, alters, nor clears one,
   so the gate is asked again at a later visit. While a failure with no local

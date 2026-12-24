@@ -199,6 +199,8 @@ export interface ManagedRunSurfaceHost {
   settleTermsProposal: (apply: boolean) => Promise<void>;
   /** Load the record again after a change elsewhere on the page wrote it. */
   rereadRecord: () => void;
+  /** Drop the compromise advice once the partner's new invitation is taken. */
+  invitationTaken: () => void;
   /** Adopt the record the configuration surface saved. */
   editConfiguration: (configuration: ManagedExchangeRecord) => void;
 }
@@ -931,6 +933,7 @@ export function useManagedRunSurface(
     dropUnrecordedRunFlag,
     settleTermsProposal,
     rereadRecord: () => dispatchSurface({ type: "record-read-requested" }),
+    invitationTaken: () => dispatchSurface({ type: "invitation-taken" }),
     editConfiguration: (configuration) =>
       dispatchSurface({ type: "configuration-edited", configuration }),
   };

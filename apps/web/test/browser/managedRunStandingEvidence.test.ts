@@ -556,13 +556,10 @@ describe("the answer that something does not add up", () => {
     const reinvited = await getManagedExchange(failed.id);
     expect(reinvited?.sharedSecret).not.toBe(failed.sharedSecret);
     expect(reinvited?.schedule).toBeUndefined();
-    // The advice was about the secret the invitation replaced.
-    expect(page.getByText(COMPROMISE_RESPONSE_TITLE).elements()).toHaveLength(
-      0,
-    );
-    expect(app.container.textContent).not.toContain(
-      COMPROMISE_RESPONSE_MESSAGE,
-    );
+    // The advice stays beside the invitation it warns about.
+    await expect
+      .element(page.getByText(COMPROMISE_RESPONSE_TITLE))
+      .toBeInTheDocument();
   });
 
   test("drops the advice once the partner's invitation is taken on the same visit", async () => {

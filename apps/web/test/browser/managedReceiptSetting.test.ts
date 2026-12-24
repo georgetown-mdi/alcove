@@ -119,6 +119,7 @@ function detail(
       runHolder: undefined,
       runLockRefused: () => undefined,
       reinviting: false,
+      invitationTaken: () => undefined,
     } satisfies DetailProps["host"],
   });
 }

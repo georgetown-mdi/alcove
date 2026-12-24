@@ -109,8 +109,9 @@ function reinviteFailureAlert(
 }
 
 /** The operator's answer that something does not add up, by the write that turns
- * the schedule off for it; `"none"` where none was given since the last run or
- * the last replacement of the secret. */
+ * the schedule off for it; `"none"` where none was given, or where a run, the
+ * partner's confirmation or the partner's new invitation has since dropped
+ * it. */
 export type ManagedCompromiseAnswer = "none" | "writing" | "written" | "failed";
 
 /** The standing condition's clear request. */
@@ -161,6 +162,8 @@ export type ManagedRecoveryAction =
   | { type: "standing-clear-started" }
   | { type: "standing-cleared" }
   | { type: "standing-clear-failed" }
+  /** The partner's new invitation was taken on this page. */
+  | { type: "invitation-taken" }
   | { type: "reinvite-started"; site: ManagedReinviteSite }
   | { type: "reinvite-composed"; reinvite: ManagedReinvite }
   /** The recheck before the mint, or the lock the mint takes, found a run; the
@@ -170,8 +173,9 @@ export type ManagedRecoveryAction =
 
 /** The recovery's reducer. A run start drops the last run's grant, its composed
  * re-invite, a failed mint and the compromise answer; it keeps the standing
- * condition's clearance. A partner's confirmation, at either gate, drops the
- * answer too. */
+ * condition's clearance. A partner's confirmation, at either gate, and taking
+ * the partner's new invitation drop the answer too, and a schedule write that
+ * ends after the answer was dropped does not bring it back. */
 export function managedRecoveryReducer(
   state: ManagedRecoveryState,
   action: ManagedRecoveryAction,
@@ -198,7 +202,11 @@ export function managedRecoveryReducer(
         compromiseAnswer: "none",
       };
     case "compromise-answered":
-      return { ...state, compromiseAnswer: action.answer };
+      return action.answer !== "writing" && state.compromiseAnswer === "none"
+        ? state
+        : { ...state, compromiseAnswer: action.answer };
+    case "invitation-taken":
+      return { ...state, compromiseAnswer: "none" };
     case "standing-clear-started":
       return {
         ...state,

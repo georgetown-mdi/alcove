@@ -202,6 +202,7 @@ export function ManagedExchangeDetail({
     | "runHolder"
     | "runLockRefused"
     | "reinviting"
+    | "invitationTaken"
   >;
   /** How reading this exchange's accounting of disclosures turned out;
    * `undefined` while the read is in flight. One classified outcome rather than an
@@ -258,6 +259,7 @@ export function ManagedExchangeDetail({
     runHolder,
     runLockRefused,
     reinviting,
+    invitationTaken,
   } = host;
   // The last run's own declared counts are what a projection of the next run's
   // result size is drawn from, and they are kept beside what that run left. The
@@ -309,7 +311,10 @@ export function ManagedExchangeDetail({
           runHolder={runHolder}
           onRunLockRefused={runLockRefused}
           onRecheckRunLock={onRecheckRunLock}
-          onChanged={recordChanged}
+          onChanged={() => {
+            invitationTaken();
+            recordChanged();
+          }}
         />
       )}
       {runnableManagedExchange(record) && (

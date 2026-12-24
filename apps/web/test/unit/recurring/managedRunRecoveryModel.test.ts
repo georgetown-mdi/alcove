@@ -118,6 +118,31 @@ describe("the answer that something does not add up", () => {
     ] satisfies ReadonlyArray<ManagedRecoveryAction>)
       expect(fold([action], answered).compromiseAnswer).toBe("none");
   });
+
+  test("is dropped by taking the partner's invitation, for a late write too", () => {
+    const writing = fold([{ type: "compromise-answered", answer: "writing" }]);
+    for (const held of [writing, answered]) {
+      const taken = fold([{ type: "invitation-taken" }], held);
+      expect(taken.compromiseAnswer).toBe("none");
+      for (const answer of ["written", "failed"] as const)
+        expect(
+          fold([{ type: "compromise-answered", answer }], taken)
+            .compromiseAnswer,
+        ).toBe("none");
+    }
+  });
+
+  test("stays beside an invitation created after it", () => {
+    const composed = fold(
+      [
+        { type: "reinvite-started", site: "detail" },
+        { type: "reinvite-composed", reinvite: REINVITE },
+      ],
+      answered,
+    );
+    expect(composed.reinvite.composed).toBe(REINVITE);
+    expect(composed.compromiseAnswer).toBe("written");
+  });
 });
 
 describe("clearing the standing condition", () => {
