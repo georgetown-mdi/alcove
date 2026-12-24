@@ -66,3 +66,6 @@
 - - -> With no connection authored, or an unchanged one, the file's `connection.server` stays as it is.
 - - -> The edit does not turn retain mode on, so a directory pair on a file without it is refused.
 - - -> A retry over the pair makes the edit again, for its own choices and, on sftp, for a connection changed on the console since ([The working folder's configuration and key file](SERVER_JOB_CONFIGURATION.md#the-working-folders-configuration-and-key-file)).
+- So a pair swapped into the folder is never run over as the held pair and keeps its bytes, and after a restart every retry refuses. -> So a pair swapped into the folder is never run over as the held pair, and after a restart every retry refuses.
+- - -> While the console holds the invitation, `alcove accept` can then rewrite the swapped-in files, as it does on the command line.
+- - -> The bytes are compared before a certificate signing identity is read, so a file replaced while that identity is being read is edited and recorded.
