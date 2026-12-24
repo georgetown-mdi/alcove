@@ -109,7 +109,8 @@ function reinviteFailureAlert(
 }
 
 /** The operator's answer that something does not add up, by the write that turns
- * the schedule off for it; `"none"` where none was given since the last run. */
+ * the schedule off for it; `"none"` where none was given since the last run or
+ * the last replacement of the secret. */
 export type ManagedCompromiseAnswer = "none" | "writing" | "written" | "failed";
 
 /** The standing condition's clear request. */

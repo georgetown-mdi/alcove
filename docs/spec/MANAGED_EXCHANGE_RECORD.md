@@ -868,7 +868,7 @@ A step carries the standing condition over,
 since a migration that dropped it would be a fourth way to clear a
 condition, and only the three clearers may. After the steps, the read drops the
 answer [an earlier build's hold](#a-record-an-earlier-build-put-on-hold) stored
-on it. A version no step can carry them
+on it. A version no step can carry the condition
 from has no step, so its record is refused whole, no surface renders an
 invitation control over a record that does not load, and re-establishing the
 exchange is the delete-and-re-invite. A page running older code than the record

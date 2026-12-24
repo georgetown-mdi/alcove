@@ -648,6 +648,49 @@ const MARKER: ManagedBackupMarker = {
   savedAs: { kind: "downloaded", fileName: "riverbend.alcove" },
 };
 
+describe("the surface's reducer and the compromise answer", () => {
+  const answered = foldSurface(
+    [{ type: "compromise-answered", answer: "written" }],
+    { ...failedVisit, load: RUNNABLE_LOAD },
+  );
+
+  const readOf = (record: RunnableManagedExchangeRecord) =>
+    [
+      { type: "record-read-requested" },
+      { type: "record-read", record, localState: undefined },
+    ] satisfies ReadonlyArray<ManagedRunSurfaceAction>;
+
+  test("is dropped by a created invitation, which replaces the secret", () => {
+    const composed = foldSurface(
+      [
+        { type: "reinvite-started", site: "detail" },
+        { type: "reinvite-composed", reinvite: REINVITE, record: ROTATED },
+      ],
+      answered,
+    );
+    expect(composed.recovery.compromiseAnswer).toBe("none");
+    expect(composed.recovery.reinvite.composed).toBe(REINVITE);
+  });
+
+  test("is dropped by a read that finds the secret replaced", () => {
+    expect(
+      foldSurface(readOf(ROTATED), answered).recovery.compromiseAnswer,
+    ).toBe("none");
+  });
+
+  test("stays through a read or a write that keeps the secret", () => {
+    const sameSecret = runnableRecord(RUNNABLE_LOAD.record.sharedSecret);
+    for (const actions of [
+      readOf(sameSecret),
+      [{ type: "record-adopted", record: sameSecret }],
+      [{ type: "backup-exported", marker: MARKER }],
+    ] satisfies ReadonlyArray<ReadonlyArray<ManagedRunSurfaceAction>>)
+      expect(foldSurface(actions, answered).recovery.compromiseAnswer).toBe(
+        "written",
+      );
+  });
+});
+
 describe("the surface's reducer and the exports", () => {
   const loadedVisit: ManagedRunSurfaceState = {
     ...MANAGED_RUN_SURFACE_INITIAL,

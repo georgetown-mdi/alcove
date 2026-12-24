@@ -3,6 +3,8 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
+import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLinkageTerms";
+import { encodeInvitation } from "@alcove/core/config/invitation";
 
 import { page } from "vitest/browser";
 
@@ -37,6 +39,7 @@ import { enterManagedWindowRun } from "@psi/managed/managedWindowRuns";
 import { withManagedExchangeLock } from "@psi/managed/managedExchangeLock";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
+import { acceptorTerms } from "./acceptFixtures";
 import {
   filterLockFromReadings,
   holdRunLockElsewhere,
@@ -553,10 +556,68 @@ describe("the answer that something does not add up", () => {
     const reinvited = await getManagedExchange(failed.id);
     expect(reinvited?.sharedSecret).not.toBe(failed.sharedSecret);
     expect(reinvited?.schedule).toBeUndefined();
-    // The advice stays beside the invitation it warns about.
+    // The advice was about the secret the invitation replaced.
+    expect(page.getByText(COMPROMISE_RESPONSE_TITLE).elements()).toHaveLength(
+      0,
+    );
+    expect(app.container.textContent).not.toContain(COMPROMISE_RESPONSE_MESSAGE);
+  });
+
+  test("drops the advice once the partner's invitation is taken on the same visit", async () => {
+    const connection = {
+      host: "sftp.riverbend.example.gov",
+      port: 22,
+      path: "/exchanges/alcove",
+    };
+    const relayUrl = "wss://sftp-relay.riverbend.example.gov/sftp";
+    const created = await createManagedExchange(
+      newExchange({
+        exchangeFile: composeManagedExchangeFile({
+          connection: {
+            channel: "sftp",
+            server: {
+              ...connection,
+              username: "riverbend",
+              hostKeyFingerprint: `SHA256:${"k".repeat(43)}`,
+            },
+          },
+          linkageTerms: deriveAcceptedLinkageTerms(
+            acceptorTerms,
+            "Riverbend Clinic",
+          ),
+        }),
+        side: "acceptor",
+        sftpRelayUrl: relayUrl,
+      }),
+    );
+    const failedAt = Date.now() - 120_000;
+    await recordManagedExchangeLastRun(
+      created.id,
+      failedRun(failedAt, "failed", "auth"),
+      failedAt,
+    );
+    const secret = generateSharedSecret();
+    const invitation = await encodeInvitation({
+      version: "2",
+      linkageTerms: acceptorTerms,
+      sharedSecret: secret,
+      expires: new Date(Date.now() + 3_600_000).toISOString(),
+      connectionEndpoint: { channel: "sftp", ...connection, relayUrl },
+    });
+
+    app.render(createElement(ManagedRunSurface, { id: created.id }));
+    await doesNotAddUp().click();
     await expect
       .element(page.getByText(COMPROMISE_RESPONSE_TITLE))
       .toBeInTheDocument();
+    await page.getByLabelText("Invitation link or text").fill(invitation);
+    await page.getByRole("button", { name: "Use this invitation" }).click();
+
+    await expect.element(page.getByText("Invitation used")).toBeInTheDocument();
+    await expect
+      .element(page.getByText(COMPROMISE_RESPONSE_TITLE))
+      .not.toBeInTheDocument();
+    expect((await getManagedExchange(created.id))?.sharedSecret).toBe(secret);
   });
 
   test("at a live failure's gate, leaves the partner's confirmation on offer", async () => {

@@ -118,18 +118,6 @@ describe("the answer that something does not add up", () => {
     ] satisfies ReadonlyArray<ManagedRecoveryAction>)
       expect(fold([action], answered).compromiseAnswer).toBe("none");
   });
-
-  test("stays beside an invitation created after it", () => {
-    const composed = fold(
-      [
-        { type: "reinvite-started", site: "detail" },
-        { type: "reinvite-composed", reinvite: REINVITE },
-      ],
-      answered,
-    );
-    expect(composed.reinvite.composed).toBe(REINVITE);
-    expect(composed.compromiseAnswer).toBe("written");
-  });
 });
 
 describe("clearing the standing condition", () => {

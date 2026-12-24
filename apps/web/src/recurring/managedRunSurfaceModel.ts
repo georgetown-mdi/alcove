@@ -307,13 +307,36 @@ function adopted(
   return managedLoadReducer(load, { type: "record-adopted", record });
 }
 
+function loadedSecret(load: ManagedLoadState): string | undefined {
+  return load.kind === "runnable" ? load.record.sharedSecret : undefined;
+}
+
 /** The surface's reducer. A run start moves both the run and the recovery; a
  * composed re-invite adopts the rotated record and replaces the failure it
  * recovers from; a standing clear adopts the record it wrote; an export that
  * marked the record backed up
  * lands the marker with its outcome; a settled terms proposal clears the failure
- * and reads the record again. */
+ * and reads the record again. The compromise answer is about the secret it was
+ * given over, so an event that loads a record holding another drops it. */
 export function managedRunSurfaceReducer(
+  state: ManagedRunSurfaceState,
+  action: ManagedRunSurfaceAction,
+): ManagedRunSurfaceState {
+  const next = routedSurfaceAction(state, action);
+  const secret = loadedSecret(state.load);
+  if (
+    secret === undefined ||
+    secret === loadedSecret(next.load) ||
+    next.recovery.compromiseAnswer === "none"
+  )
+    return next;
+  return {
+    ...next,
+    recovery: { ...next.recovery, compromiseAnswer: "none" },
+  };
+}
+
+function routedSurfaceAction(
   state: ManagedRunSurfaceState,
   action: ManagedRunSurfaceAction,
 ): ManagedRunSurfaceState {
