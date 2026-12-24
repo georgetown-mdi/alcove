@@ -5,9 +5,12 @@ import path from "node:path";
 
 import { afterEach, describe, expect, test, vi } from "vitest";
 
+import { SIGNING_IDENTITY_FILE_NAME } from "@alcove/console-job-api/intentSchemas";
 import { MAX_TRANSFORM_PATTERN_LENGTH } from "@alcove/linkage-terms/linkageTermsSchema";
 
 import { MAX_COVERAGE_BODY_BYTES } from "@jobs/workInputs";
+import { readJobApiConfig } from "@jobs/gate";
+import { useJobManager } from "@jobs/index";
 
 import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
 
@@ -17,8 +20,12 @@ import { route as InputsRoute } from "../../../src/server/routes/inputs/index";
 import { route as ProfileRoute } from "../../../src/server/routes/inputs/profile";
 import { route as SamplesRoute } from "../../../src/server/routes/inputs/samples";
 
-import { STUB_CLI_PATH } from "../../utils/jobFixtures";
+import {
+  STUB_CLI_PATH,
+  TEST_HOST_KEY_FINGERPRINT,
+} from "../../utils/jobFixtures";
 
+import type { JobManager } from "@jobs/jobManager";
 import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 
 const { scratchDir, cleanup: removeScratchDirs } = trackScratchDirs();
@@ -54,7 +61,10 @@ const STANDARDIZATION: Standardization = [
   },
 ];
 
-afterEach(() => {
+afterEach(async () => {
+  const globals = globalThis as { jobManagerInstance?: JobManager };
+  await globals.jobManagerInstance?.shutdown();
+  globals.jobManagerInstance = undefined;
   vi.restoreAllMocks();
   vi.unstubAllEnvs();
   removeScratchDirs();
@@ -368,6 +378,32 @@ describe("GET /api/jobs/inputs/first-rows", () => {
     const refused = await firstRows("empty.csv");
     expect(refused.status).toBe(400);
     expect(await refused.json()).toEqual({ error: "not_a_csv" });
+  });
+
+  test("answers for a file the listing hides as for a missing one", async () => {
+    const { dir } = inputDirWithFixture();
+    enable({ inputDir: dir });
+    const keyFile = path.join(dir, "id_ed25519");
+    fs.writeFileSync(keyFile, "-----BEGIN KEY-----\nsecret\n");
+    const manager = useJobManager(readJobApiConfig());
+    if (manager === null) throw new Error("the job API is not enabled");
+    manager.authorSftpServer({
+      host: "partner.example",
+      username: "linkage",
+      hostKeyFingerprint: TEST_HOST_KEY_FINGERPRINT,
+      credential: { kind: "ref", ref: `@${keyFile}`, credType: "private_key" },
+    });
+    fs.writeFileSync(path.join(dir, SIGNING_IDENTITY_FILE_NAME), FIXTURE_CSV);
+
+    const missing = await firstRows("missing.csv");
+    const missingBody = await missing.text();
+    for (const name of ["id_ed25519", SIGNING_IDENTITY_FILE_NAME]) {
+      const hidden = await firstRows(name);
+      expect(hidden.status).toBe(missing.status);
+      expect(await hidden.text()).toBe(missingBody);
+    }
+    expect(missing.status).toBe(404);
+    expect((await firstRows("input.csv")).status).toBe(200);
   });
 });
 

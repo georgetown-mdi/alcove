@@ -226,7 +226,7 @@ export function keptTermsBeforeMint({
 export const KEPT_SHARED_FOLDER_UNMOUNTED =
   "Your alcove.yaml runs over a shared folder, and none is mounted on this " +
   "console. Start the console again with the shared folder mounted at " +
-  `${CONSOLE_MOUNT_POINTS.sharedFolder}, then run it.`;
+  `${CONSOLE_MOUNT_POINTS.sharedFolder}, then create the invitation.`;
 
 /** Why Run is held over a kept file on a shared folder while the console's
  * report of its mount has not arrived. */

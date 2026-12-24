@@ -1098,7 +1098,7 @@ describe("console inviter file-handling gate", () => {
     await expect
       .element(
         page.getByText(
-          "Resolve the file-handling settings above before you can run it.",
+          "Resolve the file-handling settings above before you can create.",
         ),
       )
       .toBeInTheDocument();
@@ -1117,7 +1117,9 @@ describe("console inviter file-handling gate", () => {
         page.getByRole("button", { name: "Create invitation", exact: true }),
       )
       .toBeEnabled();
-    await expect.element(page.getByText("Ready to run.")).toBeInTheDocument();
+    await expect
+      .element(page.getByText("Ready to create."))
+      .toBeInTheDocument();
   });
 });
 
@@ -1158,7 +1160,7 @@ describe("console inviter diagnostics gate", () => {
     await expect
       .element(
         page.getByText(
-          "Resolve the diagnostics-and-recovery settings above before you can run it.",
+          "Resolve the diagnostics-and-recovery settings above before you can create.",
         ),
       )
       .toBeInTheDocument();
@@ -1170,7 +1172,9 @@ describe("console inviter diagnostics gate", () => {
         page.getByRole("button", { name: "Create invitation", exact: true }),
       )
       .toBeEnabled();
-    await expect.element(page.getByText("Ready to run.")).toBeInTheDocument();
+    await expect
+      .element(page.getByText("Ready to create."))
+      .toBeInTheDocument();
   });
 });
 
@@ -3584,7 +3588,9 @@ describe("console inviter reads the working folder's alcove.yaml again on return
     await expect.element(page.getByText(KEPT_LINE)).toBeInTheDocument();
     await expect.element(run).toBeEnabled();
     expect(problems()).toBeNull();
-    await expect.element(page.getByText("Ready to run.")).toBeInTheDocument();
+    await expect
+      .element(page.getByText("Ready to create."))
+      .toBeInTheDocument();
 
     await run.click();
     await vi.waitFor(() =>

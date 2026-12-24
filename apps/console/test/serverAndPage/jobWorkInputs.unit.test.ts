@@ -376,7 +376,7 @@ describe("firstRowsOfJobInput", () => {
   test("sends the columns and the file's first five rows, blanks included", async () => {
     const dir = tempDir("input");
     writeFixture(dir);
-    const read = await firstRowsOfJobInput(dir, "input.csv");
+    const read = await firstRowsOfJobInput(dir, "input.csv", new Set());
     const lines = FIXTURE_CSV.split("\n").map((line) => line.split(","));
     expect(read).toEqual({
       columns: lines[0],
@@ -388,7 +388,9 @@ describe("firstRowsOfJobInput", () => {
   test("reads by the delimiter the party named", async () => {
     const dir = tempDir("input");
     fs.writeFileSync(path.join(dir, "tabbed.csv"), "a\tb\n1\t2\n");
-    expect(await firstRowsOfJobInput(dir, "tabbed.csv", "\t")).toEqual({
+    expect(
+      await firstRowsOfJobInput(dir, "tabbed.csv", new Set(), "\t"),
+    ).toEqual({
       columns: ["a", "b"],
       rows: [["1", "2"]],
     });
@@ -397,19 +399,21 @@ describe("firstRowsOfJobInput", () => {
   test("refuses a missing name and one outside the folder", async () => {
     const dir = tempDir("input");
     for (const name of ["missing.csv", "../escape"])
-      await expect(firstRowsOfJobInput(dir, name)).rejects.toBeInstanceOf(
-        JobInputNotFoundError,
-      );
+      await expect(
+        firstRowsOfJobInput(dir, name, new Set()),
+      ).rejects.toBeInstanceOf(JobInputNotFoundError);
   });
 
   test("classifies an empty file and a faulted row, naming no cell", async () => {
     const dir = tempDir("input");
     fs.writeFileSync(path.join(dir, "empty.csv"), "");
     fs.writeFileSync(path.join(dir, "torn.csv"), "a,b\n111223333\n");
-    await expect(firstRowsOfJobInput(dir, "empty.csv")).rejects.toMatchObject({
+    await expect(
+      firstRowsOfJobInput(dir, "empty.csv", new Set()),
+    ).rejects.toMatchObject({
       code: "not_a_csv",
     });
-    const error = await firstRowsOfJobInput(dir, "torn.csv").catch(
+    const error = await firstRowsOfJobInput(dir, "torn.csv", new Set()).catch(
       (thrown: unknown) => thrown,
     );
     expect(error).toMatchObject({ code: "parse_failed" });

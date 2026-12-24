@@ -30,6 +30,7 @@ export async function answerInputRead(
     resolvedDir: string,
     name: string,
     csvDelimiter: string | undefined,
+    credentialPaths: () => ReadonlySet<string>,
   ) => Promise<unknown>,
 ): Promise<Response> {
   const gate = gateJobRoute(request);
@@ -49,7 +50,11 @@ export async function answerInputRead(
     return jobEmptyResponse(400);
 
   try {
-    return jobJsonResponse(await read(resolvedDir, name, delimiter?.data));
+    return jobJsonResponse(
+      await read(resolvedDir, name, delimiter?.data, () =>
+        gate.manager.referencedCredentialPaths(),
+      ),
+    );
   } catch (error) {
     if (error instanceof JobInputNotFoundError) return jobEmptyResponse(404);
     if (error instanceof JobInputProfileError)

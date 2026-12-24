@@ -247,15 +247,17 @@ function csvReadFault(error: unknown): JobInputProfileError {
 
 /**
  * Read a mounted input's header and its first {@link FIRST_ROWS_LIMIT} rows,
- * stopping there. The file is resolved, read by `csvDelimiter`, and refused as
- * {@link profileJobInput} does.
+ * stopping there. Only a file the input listing offers under `credentialPaths`
+ * is read ({@link listedJobInputFilePath}). The file is read by `csvDelimiter`,
+ * and refused as {@link profileJobInput} does.
  */
 export async function firstRowsOfJobInput(
   resolvedDir: string,
   name: string,
+  credentialPaths: ReadonlySet<string>,
   csvDelimiter?: string,
 ): Promise<CSVFirstRows> {
-  const { filePath } = resolveJobInputFile(resolvedDir, name);
+  const filePath = listedJobInputFilePath(resolvedDir, name, credentialPaths);
   let read: CSVFirstRows;
   try {
     read = await loadCSVFirstRows(

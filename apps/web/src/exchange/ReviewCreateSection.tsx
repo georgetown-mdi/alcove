@@ -391,8 +391,6 @@ export function ReviewCreateSection({
   keptConfiguration?: KeptConfigurationView;
 }) {
   const consoleBuild = isConsoleBuild();
-  // The console's one action creates the invitation and runs it.
-  const consoleRunsIt = consoleBuild && !continuesOpenedExchange;
   const online = useOnlineStatus();
   // Derived from the draft here rather than passed in: the signing name is a
   // function of the terms this step is restating.
@@ -613,7 +611,7 @@ export function ReviewCreateSection({
       signingIdentityDivergence: identityDivergence,
       problemCount: problems.length,
     },
-    consoleBuild ? "run" : "create",
+    continuesOpenedExchange ? "start" : "create",
   );
   // A mint already under way is the one hold with nothing to say: the button
   // holds it as its own loading state.
@@ -950,8 +948,8 @@ export function ReviewCreateSection({
         <>
           <h2>Exchange proposal</h2>
           <p className={`${styles.small} ${styles.sub}`}>
-            {consoleRunsIt
-              ? "Check every term before you run it. Once it runs, you cannot change its terms."
+            {continuesOpenedExchange
+              ? "Check every term before you start the exchange. Once it starts, you cannot change its terms."
               : "Check every term before you create the invitation. After you create it, you cannot change its terms."}
           </p>
           <div className={styles.tableScroll}>
@@ -960,9 +958,7 @@ export function ReviewCreateSection({
                 {continuesOpenedExchange
                   ? "Check your answers before starting the exchange"
                   : makesInvitation
-                    ? consoleRunsIt
-                      ? "Check your answers before running the exchange"
-                      : "Check your answers before creating the invitation"
+                    ? "Check your answers before creating the invitation"
                     : "Check your answers before saving your changes"}
               </caption>
               <tbody>

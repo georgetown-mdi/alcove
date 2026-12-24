@@ -64,7 +64,7 @@ import type { ProfiledJobInput } from "@psi/jobClient/workInputClient";
  * The direct-exchange confirm screen: the committed file's identity and shape, the
  * optional identity field, the linkage-strategy and deduplicate choices, the
  * browser-side preview of the terms the file is EXPECTED to produce, the two fixed
- * symmetry notices, and the trust-model affirmation that gates Run.
+ * symmetry notices, and the trust-model affirmation that gates the start.
  *
  * The strategy and this party's `deduplicate` are authored here rather than on the
  * server step because they are terms rather than connection settings: each
@@ -83,7 +83,7 @@ import type { ProfiledJobInput } from "@psi/jobClient/workInputClient";
  * authoritative.
  *
  * The affirmation mirrors the CLI's transport-only-trust warning in a non-alarm
- * tone and gates Run behind a single unchecked-by-default checkbox. The host-key
+ * tone and gates the start behind a single unchecked-by-default checkbox. The host-key
  * fingerprint confirmation stays in the server-authoring step, where the real
  * defense lives; this affirmation is the trust acknowledgement, not a second pin.
  */
@@ -116,12 +116,12 @@ export function DirectConfirmSection({
    * `--deduplicate` and applied over the previewed terms. */
   deduplicate: boolean;
   onDeduplicate: (value: boolean) => void;
-  /** Whether the trust affirmation is checked -- the Run gate. */
+  /** Whether the trust affirmation is checked -- the start gate. */
   affirmed: boolean;
   onAffirm: (checked: boolean) => void;
   onRun: () => void;
   onBack: () => void;
-  /** Whether a run has already started (disables Run so a second press cannot
+  /** Whether a run has already started (disables Start exchange so a second press cannot
    * race the first). */
   running: boolean;
 }) {
@@ -145,7 +145,7 @@ export function DirectConfirmSection({
   // What the run refuses if the partner declares the term too: the
   // both-sided deduplicate refusal, read from the same boundary the run
   // resolves the joint cardinality at. It states a consequence rather than
-  // holding Run: this spine reads no partner declaration, so a one-sided
+  // holding the start: this spine reads no partner declaration, so a one-sided
   // pair -- which runs under either strategy -- is the operator's to choose.
   const bothSidedNotice = directBothSidedDeduplicateNotice(
     preview.linkageTerms,
@@ -153,7 +153,7 @@ export function DirectConfirmSection({
 
   // A direct run is a live two-party session against the agreed server, dialled
   // by the console sharing this machine, so a device reporting no network
-  // cannot conduct it. Naming that here beats pressing Run into an opaque
+  // cannot conduct it. Naming that here beats pressing Start exchange into an opaque
   // connection failure. Only the offline direction is gated -- being online is no
   // promise the partner is there (see @utils/networkStatus).
   const online = useOnlineStatus();
@@ -406,7 +406,7 @@ export function DirectConfirmSection({
               !online
             }
           >
-            Run exchange
+            Start exchange
           </Button>
           <Button variant="default" onClick={onBack}>
             Back

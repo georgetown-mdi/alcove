@@ -1004,23 +1004,25 @@ describe("the create gate and the two sentences that state it", () => {
   });
 
   test("the console's Run speaks of running, in both places", () => {
-    const ready = inviterCreateStatus(clearGates, "run");
-    expect(ready.statusLine).toBe("Ready to run.");
-    expect(ready.announcement).toBe("Ready to run the exchange.");
+    const ready = inviterCreateStatus(clearGates, "start");
+    expect(ready.statusLine).toBe("Ready to start.");
+    expect(ready.announcement).toBe("Ready to start the exchange.");
     expect(
-      inviterCreateStatus({ ...clearGates, receiptsBlocked: true }, "run")
+      inviterCreateStatus({ ...clearGates, receiptsBlocked: true }, "start")
         .announcement,
     ).toBe(
-      "Resolve the receipts-and-record-keeping settings above before you can run it.",
+      "Resolve the receipts-and-record-keeping settings above before you can start the exchange.",
     );
     expect(
-      inviterCreateStatus({ ...clearGates, problemCount: 2 }, "run")
+      inviterCreateStatus({ ...clearGates, problemCount: 2 }, "start")
         .announcement,
-    ).toBe("2 problems above must be resolved before you can run it.");
+    ).toBe(
+      "2 problems above must be resolved before you can start the exchange.",
+    );
     for (const { gates, announcement } of cases)
       if (announcement.endsWith(" before you can create."))
-        expect(inviterCreateStatus(gates, "run").announcement).toBe(
-          announcement.replace(/create\.$/, "run it."),
+        expect(inviterCreateStatus(gates, "start").announcement).toBe(
+          announcement.replace(/create\.$/, "start the exchange."),
         );
   });
 

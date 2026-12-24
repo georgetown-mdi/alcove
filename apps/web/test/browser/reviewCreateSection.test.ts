@@ -340,6 +340,9 @@ describe("ReviewCreateSection: a run of an opened configuration", () => {
         }),
       )
       .toBeInTheDocument();
+    expect(app.container.textContent).toContain(
+      "Check every term before you create the invitation.",
+    );
   });
 
   test("a run that makes no invitation offers no duration", async () => {
@@ -362,6 +365,10 @@ describe("ReviewCreateSection: a run of an opened configuration", () => {
         }),
       )
       .toBeInTheDocument();
+    expect(app.container.textContent).toContain(
+      "Check every term before you start the exchange.",
+    );
+    expect(app.container.textContent).toContain("Ready to start.");
   });
 
   test("a configuration saved back rather than run offers no duration", async () => {
