@@ -60,9 +60,9 @@ import {
 } from "./keyCondition";
 import { commonIdFields, draftUnderBuiltNames } from "./commonIdFieldName";
 import {
-  declarableFieldNames,
   keyIsSupplyable,
   suppliableFieldNames,
+  suppliedFieldNames,
 } from "./advancedInviteDraft";
 import { buildAdvancedTerms } from "./advancedInviteTerms";
 import { outputForDirection } from "./advancedInviteTypes";
@@ -463,9 +463,7 @@ export function validateAdvancedInvite(
     (names: ReadonlySet<string>) =>
     ({ key }: DraftKey): boolean =>
       keyIsSupplyable(key, names, draft.importedLinkageFields, draft.metadata);
-  const suppliedNow = suppliedWith(
-    declarableFieldNames(draft.metadata, draft.standardization),
-  );
+  const suppliedNow = suppliedWith(suppliedFieldNames(draft));
   const suppliedOnceChosen = suppliedWith(suppliableFieldNames(draft));
   const conditionRefusal = keyConditionRefusal(terms);
   // At least one key must be active. The schema's linkageKeys .min(1) also

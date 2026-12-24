@@ -1039,6 +1039,26 @@ describe("loading terms over several common ID fields or columns", () => {
     },
   );
 
+  test("a field named last_name blocks creating until its column is chosen", () => {
+    const { editor } = pasted(["A", "B"], ["last_name"]);
+    expect(reviewValidation(editor)).toMatchObject({
+      canGenerate: false,
+      errors: { keys: CHOOSE_COLUMN },
+    });
+
+    const chosen = editorWithFieldInput(editor, "last_name", "A");
+    expect(reviewValidation(chosen).errors.keys).toBeUndefined();
+    // The last name column still has a field of that name, refused at the name.
+    const freed = editorWithColumnType(
+      chosen,
+      file,
+      "last_name",
+      "other",
+    ).editor;
+    expect(reviewValidation(freed).canGenerate).toBe(true);
+    expect(builtNames(freed)).toContainEqual(["A", "last_name"]);
+  });
+
   test("one field over one column takes it", () => {
     const { editor, notLoaded } = pasted(["A"], ["one"]);
     expect(bound(editor)).toEqual({ one: "A" });

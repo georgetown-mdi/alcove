@@ -1068,13 +1068,30 @@ export function keyIsSupplyable(
   );
 }
 
+/** The declarable fields of `draft`, less each loaded common ID no Common ID
+ * column is chosen for: another column's field can have its name. */
+export function suppliedFieldNames(draft: AdvancedInviteDraft): Set<string> {
+  const names = declarableFieldNames(draft.metadata, draft.standardization);
+  const columns = new Set(
+    draft.metadata.filter(isCommonIdColumn).map(({ name }) => name),
+  );
+  const chosen = new Set(
+    draft.standardization
+      .filter(({ input }) => columns.has(input))
+      .map(({ output }) => output),
+  );
+  for (const { name, type } of draft.importedLinkageFields ?? [])
+    if (type === "common_id" && !chosen.has(name)) names.delete(name);
+  return names;
+}
+
 /** The fields the keys of `draft` can read: those its columns declare, and each
  * common ID a key reads, on or off, that there is a column to choose for
  * ({@link commonIdsToBind}). */
 export function suppliableFieldNames(draft: AdvancedInviteDraft): Set<string> {
   const keys = draft.keys.map(({ key }) => ({ key, enabled: true }));
   return new Set([
-    ...declarableFieldNames(draft.metadata, draft.standardization),
+    ...suppliedFieldNames(draft),
     ...commonIdsToBind({ ...draft, keys }).fields.map(({ name }) => name),
   ]);
 }
