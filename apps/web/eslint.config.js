@@ -48,19 +48,19 @@ const rootLoglevelImportBan = {
 
 // Hold the draft-side key compare at the one chokepoint that prunes
 // explicitly-`undefined` optional properties first, src/psi/linkageComparison.ts
-// (exempted below, since it is the module that calls core). Core answers it by
-// byte equality under the canonical encoding, which rejects an explicit
-// `undefined` where it accepts an absent property -- and a draft is live objects
-// the editor rebuilds, where a spread restates an unset property as `undefined`.
-// So a direct import of core's encoder reads a key that says exactly what an
-// offered key says as a non-match, and the guided list loses the key's place and
-// flag. The failure is silent at the call site, which is why the routing is a
+// (exempted below, since it is the module that calls the encoder). The encoder
+// answers it by byte equality under the canonical encoding, which rejects an
+// explicit `undefined` where it accepts an absent property -- and a draft is live
+// objects the editor rebuilds, where a spread restates an unset property as
+// `undefined`. So a direct import of the encoder reads a key that says exactly
+// what an offered key says as a non-match, and the guided list loses the key's
+// place and flag. The failure is silent at the call site, which is why the routing is a
 // rule rather than a note in the module.
 const linkageComparisonChokepointBan = {
   name: "@alcove/standardization/builtInLinkageTerms",
   importNames: ["encodeForComparison"],
   message:
-    "Compare a draft's keys through src/psi/linkageComparison.ts (encodeKeyForComparison, re-exported from @psi/authoring/advancedInvite), not core's strict encoder: it compares by canonical byte equality, which reads an explicitly-`undefined` optional property -- what a draft rebuild spreads in -- as a difference and silently drops the key's match.",
+    "Compare a draft's keys through src/psi/linkageComparison.ts (encodeKeyForComparison, re-exported from @psi/authoring/advancedInvite), not @alcove/standardization's strict encoder: it compares by canonical byte equality, which reads an explicitly-`undefined` optional property -- what a draft rebuild spreads in -- as a difference and silently drops the key's match.",
 };
 
 // The one message both halves of the fetched-body ban report: the `.json` property

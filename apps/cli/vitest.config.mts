@@ -10,9 +10,9 @@ import { configDefaults, defineConfig } from "vitest/config";
 // The console sentinel and its captured-log prerequisite, shared by every
 // project that runs a file under test/integration. Order is load-bearing:
 // capturedLogs MUST precede consoleSentinel. consoleSentinel's import chain pulls
-// in @alcove/core, whose module-load loggers (e.g. getLogger("cleaning") in
-// standardization.ts) are materialized on that first import; if the sentinel
-// setup ran first, those loggers would bind to the bare factory before the
+// in the library packages, whose module-load loggers (e.g. getLogger("cleaning")
+// in @alcove/standardization) are materialized on that first import; if the
+// sentinel setup ran first, those loggers would bind to the bare factory before the
 // interceptor exists and bypass capture for the rest of the run.
 //
 // capturedLogs installs the withCapturedLogs interceptor eagerly, before any test

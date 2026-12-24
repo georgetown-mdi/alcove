@@ -13,9 +13,9 @@
  *   messages, and the notice that refuses nothing: a declared default value
  *   the run will not substitute.
  * - {@link ./linkageComparison} -- the key compare taken over draft-side
- *   values, pruning the explicitly-`undefined` optional properties core's
+ *   values, pruning the explicitly-`undefined` optional properties the
  *   strict canonical equality cannot read. A lint ban keeps the rest of
- *   `apps/web/src` off core's own encoder, so it is the whole surface for that
+ *   `apps/web/src` off the strict encoder, so it is the whole surface for that
  *   question.
  */
 
