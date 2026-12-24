@@ -903,7 +903,12 @@ export async function handler(argv: Arguments): Promise<void> {
         // Decided from the input alone, so settled before the host-key step
         // too.
         await withFirstRoundCountDisplay(
-          { verbosity, logFile, log },
+          {
+            verbosity,
+            logFile,
+            log,
+            onOwnProgress: (shown) => eventStreamEmitter?.ownProgress(shown),
+          },
           (report) => assertFirstRoundFits(prepared, report),
         );
         if (output !== undefined) preflightOutputFolder(output, log);

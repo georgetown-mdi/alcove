@@ -2382,6 +2382,7 @@ export async function runProtocol(
     statusLine: terminalPsiStatusLine({ verbosity, logFile }),
     clearBeforeLogLine: runBeforeEachLogLine,
     milestone: (line) => log.info(line),
+    onOwnProgress: (shown) => emit((e) => e.ownProgress(shown)),
   });
 
   // The one operational-counter summary, emitted immediately before each

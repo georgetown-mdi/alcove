@@ -8,6 +8,9 @@
 // progress through its own operation instead (onPartnerProgress), or only that
 // this party is waiting where the partner sends none (onPartnerWait).
 //
+// The same step and time go to `onOwnProgress`, terminal or not, which the
+// callers wire to the event stream (docs/spec/CLI_EVENTS.md, ownProgress).
+//
 // Every line is composed from fixed literals, an element count, a duration,
 // the key numbers of a stage id core composed and an integer from 0 to 100
 // that core parsed from the partner's frame, so no partner-supplied text
@@ -18,9 +21,12 @@ import logLibrary from "loglevel";
 import {
   partnerProgressText,
   settledPartnerWait,
+  shownStepProgress,
+  shownStepProgressText,
   stepProgressText,
   WAITING_FOR_PARTNER_TEXT,
   withStepReport,
+  type ShownStepProgress,
   type StepReports,
 } from "@alcove/core/exchange/stepTimeLeft";
 import { SINGLE_PASS_STAGE_IDS } from "@alcove/core/psi/link";
@@ -102,6 +108,12 @@ export interface PsiProgressDisplayOptions {
   milestone: (line: string) => void;
   /** The terminal's live line, when this run has one. */
   statusLine?: PsiStatusLine;
+  /**
+   * Takes what the live line states of this party's own step, whether or not
+   * the run has a line: at a redraw where the words change, once the step has a
+   * time left, and `undefined` as a step it was given ends.
+   */
+  onOwnProgress?: (shown: ShownStepProgress | undefined) => void;
   /**
    * Installs `clearLine` to run immediately before each diagnostic log line
    * reaches its sink and returns the removal, as `runBeforeEachLogLine`
@@ -190,6 +202,7 @@ export function createPsiProgressDisplay(
   let waiting = false;
   let ticker: ReturnType<typeof setInterval> | undefined;
   let drawn = false;
+  let reportedText: string | undefined;
   let closed = false;
 
   const stopTicker = (): void => {
@@ -198,13 +211,17 @@ export function createPsiProgressDisplay(
     ticker = undefined;
   };
 
-  // Redraws while there is a line to draw, so the row a log line clears is
-  // put back at the next tick.
-  const startTickerIfDrawing = (): void => {
-    if (statusLine === undefined || ticker !== undefined) return;
-    if (running === undefined && partnerPercent === undefined && !waiting)
-      return;
-    ticker = setInterval(draw, tickMs);
+  // Ticks while there is a line to draw, so the row a log line clears is put
+  // back at the next tick, or a step of this party's to report.
+  const startTickerIfNeeded = (): void => {
+    if (ticker !== undefined) return;
+    const draws =
+      statusLine !== undefined &&
+      (running !== undefined || partnerPercent !== undefined || waiting);
+    const reports =
+      options.onOwnProgress !== undefined && running !== undefined;
+    if (!draws && !reports) return;
+    ticker = setInterval(tick, tickMs);
     // An operation holds the process open on its own (the PSI worker is
     // ref'd while it runs), so the redraw timer must not: a report that
     // never settles leaves it the only thing keeping the process alive.
@@ -236,12 +253,25 @@ export function createPsiProgressDisplay(
     }
   };
 
+  const reportOwnProgress = (shown: ShownStepProgress | undefined): void => {
+    const text = shown === undefined ? undefined : shownStepProgressText(shown);
+    if (text === reportedText) return;
+    reportedText = text;
+    options.onOwnProgress?.(shown);
+  };
+
+  const tick = (): void => {
+    draw();
+    if (running !== undefined)
+      reportOwnProgress(shownStepProgress(running, stageId, now()));
+  };
+
   const partnerWaitLine = settledPartnerWait((settled) => {
     waiting = settled;
     if (running !== undefined || partnerPercent !== undefined) return;
     if (waiting) {
       draw();
-      startTickerIfDrawing();
+      startTickerIfNeeded();
       return;
     }
     stopTicker();
@@ -256,7 +286,8 @@ export function createPsiProgressDisplay(
         partnerWaitLine.end();
         stopTicker();
         clearLine();
-        startTickerIfDrawing();
+        reportOwnProgress(undefined);
+        startTickerIfNeeded();
         return;
       }
       // Shown at the next redraw rather than drawn here: an operation that
@@ -265,9 +296,10 @@ export function createPsiProgressDisplay(
       if (progress.state === "progress") return;
       stopTicker();
       clearLine();
+      reportOwnProgress(undefined);
       const line = psiMilestoneText(progress);
       if (line !== undefined) options.milestone(line);
-      startTickerIfDrawing();
+      startTickerIfNeeded();
     },
     partnerProgress(percent: number | undefined): void {
       if (closed) return;
@@ -279,7 +311,7 @@ export function createPsiProgressDisplay(
         return;
       }
       draw();
-      startTickerIfDrawing();
+      startTickerIfNeeded();
     },
     partnerWait(partnerWaiting: boolean): void {
       if (closed) return;
@@ -362,6 +394,7 @@ export async function withFirstRoundCountDisplay(
     verbosity: number;
     logFile: string | undefined;
     log: { info: (line: string) => void };
+    onOwnProgress: PsiProgressDisplayOptions["onOwnProgress"];
   },
   check: (onProgress: PsiProgressReporter) => Promise<void>,
 ): Promise<void> {
@@ -369,6 +402,7 @@ export async function withFirstRoundCountDisplay(
     statusLine: terminalPsiStatusLine(params),
     clearBeforeLogLine: runBeforeEachLogLine,
     milestone: (line) => params.log.info(line),
+    onOwnProgress: params.onOwnProgress,
   });
   let announced = false;
   try {

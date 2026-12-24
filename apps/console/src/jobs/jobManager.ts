@@ -447,11 +447,18 @@ function withRequestSignal(
       };
 }
 
+/** The event types whose new event replaces the buffered one. */
+const LATEST_ONLY_EVENT_TYPES: ReadonlySet<RelayEvent["type"]> = new Set([
+  "partnerProgress",
+  "ownProgress",
+]);
+
 /**
  * A single buffered event with its monotonic id. The event list is retained
- * for the job's lifetime, bar superseded `partnerProgress` events, so every
- * SSE connect can replay from the start (or from a Last-Event-ID offset). Ids
- * rise but can skip the ones of superseded progress events.
+ * for the job's lifetime, bar superseded progress events
+ * ({@link LATEST_ONLY_EVENT_TYPES}), so every SSE connect can replay from the
+ * start (or from a Last-Event-ID offset). Ids rise but can skip the ones of
+ * superseded progress events.
  */
 export interface BufferedEvent {
   id: number;
@@ -3464,14 +3471,15 @@ export class JobManager {
    * Append an event to a job's buffer with the next monotonic id, notify SSE
    * listeners, and enforce the cap. On overflow the job is failed with a
    * synthesized error terminal so a supervisor always sees a terminal event.
-   * A `partnerProgress` event first removes the buffered one, then appends
-   * under a new id: a reader past the old id still receives the new figure.
+   * A {@link LATEST_ONLY_EVENT_TYPES} event first removes the buffered one of
+   * its type, then appends under a new id: a reader past the old id still
+   * receives the new one.
    */
   private appendEvent(record: JobRecord, event: RelayEvent): void {
     if (record.terminalEmitted) return;
-    if (event.type === "partnerProgress")
+    if (LATEST_ONLY_EVENT_TYPES.has(event.type))
       record.events = record.events.filter(
-        (entry) => entry.event.type !== "partnerProgress",
+        (entry) => entry.event.type !== event.type,
       );
     if (record.events.length >= this.eventBufferCap) {
       this.failOnOverflow(record);

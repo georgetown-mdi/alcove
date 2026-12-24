@@ -5,6 +5,8 @@ import { PARTNER_SILENCE_BOUND_MS } from "@alcove/connection-settings/waitDefaul
 import {
   partnerProgressText,
   settledPartnerWait,
+  shownStepProgress,
+  shownStepProgressText,
   stepProgressText,
   withStepReport,
   type StepReports,
@@ -166,6 +168,51 @@ describe("the time left", () => {
     ];
     for (const reports of [atStart, nothingDone])
       expect(textAt(stepAfter(100, reports), 2)).toBe("Step 1 of 2, working");
+  });
+});
+
+describe("what is shown, as data", () => {
+  const shownAt = (step: StepReports, minutes: number, stageId?: string) =>
+    shownStepProgress(step, stageId, START_MS + minutes * MINUTE_MS);
+  const reports = [
+    [1, 10],
+    [2, 20],
+  ] as const;
+
+  test("nothing before there is a time left", () => {
+    expect(shownAt(stepAfter(100, [[1, 10]]), 1)).toBeUndefined();
+  });
+
+  test.each([
+    ["createServerSetup", undefined, { step: "first" }],
+    ["processClientRequest", "stage 1 / 1", { step: "second" }],
+    [
+      "computeAssociationTable",
+      "stage 2 / 3",
+      { step: "second", key: 2, keys: 3 },
+    ],
+    ["countFirstRoundValues", "stage 2 / 3", { step: "count" }],
+  ] as const)("%s under stage %s", (operation, stageId, expected) => {
+    const step = stepAfter(100, reports, operation);
+    expect(shownAt(step, 2, stageId)).toStrictEqual({
+      ...expected,
+      minutesLeft: 8,
+    });
+    expect(shownAt(step, 5000, stageId)).toStrictEqual(expected);
+  });
+
+  test("the minutes are rounded as the words are, and give the live line's words", () => {
+    for (const [elements, minutesLeft] of [
+      [21, 0],
+      [610, 59],
+      [616, 60],
+      [1360, 130],
+    ] as const) {
+      const step = stepAfter(elements, reports);
+      const shown = shownAt(step, 2, "stage 2 / 3")!;
+      expect(shown.minutesLeft).toBe(minutesLeft);
+      expect(shownStepProgressText(shown)).toBe(textAt(step, 2, "stage 2 / 3"));
+    }
   });
 });
 

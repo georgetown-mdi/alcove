@@ -27,6 +27,7 @@ import {
 import type { HandshakeSecretKind } from "@alcove/core/auth";
 import type { ExchangeStageDefinition } from "@alcove/core/exchange";
 import type { PinnedCertificateSelfSignature } from "@alcove/core/exchange/signingChecks";
+import type { ShownStepProgress } from "@alcove/core/exchange/stepTimeLeft";
 import type { ImplementedKexSuite } from "@alcove/core/kex";
 import type {
   PayloadColumnsChange,
@@ -45,6 +46,7 @@ import {
   WARNING_EVENT_ML_DSA_87_NOT_CHECKED,
   failureCauseStreamField,
   isProgressPercent,
+  ownProgressStep,
   toStreamCount,
 } from "@alcove/cli-contract";
 import type {
@@ -54,6 +56,7 @@ import type {
   ErrorPhase,
   ExchangeErrorCategory,
   MetricsEvent,
+  OwnProgressEvent,
   PartnerProgressEvent,
   ResultEvent,
   StageEndEvent,
@@ -173,6 +176,20 @@ export function buildPartnerProgressEvent(
     v: EVENT_STREAM_VERSION,
     type: "partnerProgress",
     ...(isProgressPercent(percent) && { percent }),
+  };
+}
+
+/**
+ * Build an own-progress event: what this party's live line shows of its step,
+ * or with `undefined` the event that clears it.
+ */
+export function buildOwnProgressEvent(
+  shown: ShownStepProgress | undefined,
+): OwnProgressEvent {
+  return {
+    v: EVENT_STREAM_VERSION,
+    type: "ownProgress",
+    ...(shown !== undefined && ownProgressStep({ ...shown })),
   };
 }
 
@@ -635,6 +652,8 @@ export interface EventStreamEmitter {
   stageEnd(id: string, durationMs: number): void;
   /** The partner's progress figure, or `undefined` to clear it. */
   partnerProgress(percent: number | undefined): void;
+  /** What is shown of this party's own step, or `undefined` to clear it. */
+  ownProgress(shown: ShownStepProgress | undefined): void;
   warning(source: WarningSource, message: string): void;
   payloadReceiveTaken(
     message: Displayable,
@@ -703,6 +722,7 @@ function createEventStreamEmitter(
       writer.emit(buildStageEndEvent(id, durationMs)),
     partnerProgress: (percent) =>
       writer.emit(buildPartnerProgressEvent(percent)),
+    ownProgress: (shown) => writer.emit(buildOwnProgressEvent(shown)),
     warning: (source, message) =>
       writer.emit(buildWarningEvent(source, message)),
     payloadReceiveTaken: (message, shownColumns, columnCount) =>

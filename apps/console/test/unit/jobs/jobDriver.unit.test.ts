@@ -138,6 +138,31 @@ describe("validateAndSanitizeEvent enforces the v1 vocabulary and sanitizes", ()
     },
   );
 
+  test("relays an ownProgress event's known fields, and its clear", () => {
+    const step = { step: "second", key: 2, keys: 3, minutesLeft: 40 };
+    expect(
+      validateAndSanitizeEvent({
+        v: 1,
+        type: "ownProgress",
+        ...step,
+        note: "x",
+      }),
+    ).toStrictEqual({ v: 1, type: "ownProgress", ...step });
+    expect(
+      validateAndSanitizeEvent({ v: 1, type: "ownProgress" }),
+    ).toStrictEqual({ v: 1, type: "ownProgress" });
+  });
+
+  test.each([
+    { step: "\u202ethird", minutesLeft: 5 },
+    { step: "first", minutesLeft: "5" },
+    { step: "first", key: 4, keys: 3 },
+  ])("relays an ownProgress step of %o as the clear", (fields) => {
+    expect(
+      validateAndSanitizeEvent({ v: 1, type: "ownProgress", ...fields }),
+    ).toStrictEqual({ v: 1, type: "ownProgress" });
+  });
+
   test("accepts a metrics event (recognized, not degraded)", () => {
     const event = validateAndSanitizeEvent({
       v: 1,

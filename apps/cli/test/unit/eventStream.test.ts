@@ -32,6 +32,7 @@ import {
   EVENT_STREAM_VERSION,
   PERSISTENCE_LOSS_EXIT_CODE,
   WARNING_SOURCES,
+  ownProgressStep,
   type ErrorPhase,
   type StreamEvent,
 } from "@alcove/cli-contract";
@@ -41,6 +42,7 @@ import {
   buildErrorEvent,
   buildMetricsEvent,
   buildResultEvent,
+  buildOwnProgressEvent,
   buildStageEndEvent,
   buildPartnerProgressEvent,
   buildStageEvent,
@@ -141,6 +143,8 @@ function validateEvent(event: unknown): event is StreamEvent {
           event.percent >= 0 &&
           event.percent <= 100)
       );
+    case "ownProgress":
+      return event.step === undefined || ownProgressStep(event) !== undefined;
     case "result":
       return (
         typeof event.resultWritten === "boolean" &&
@@ -519,6 +523,28 @@ test.each([101, -1, 4.5, Number.NaN, "42" as unknown as number])(
     expect(event).toStrictEqual({ v: 1, type: "partnerProgress" });
   },
 );
+
+test("an ownProgress event states the step and its time as data, and nothing to clear them", () => {
+  const event = buildOwnProgressEvent({
+    step: "second",
+    key: 2,
+    keys: 3,
+    minutesLeft: 40,
+  });
+  expect(validateEvent(event)).toBe(true);
+  expect(event).toStrictEqual({
+    v: 1,
+    type: "ownProgress",
+    step: "second",
+    key: 2,
+    keys: 3,
+    minutesLeft: 40,
+  });
+  expect(buildOwnProgressEvent(undefined)).toStrictEqual({
+    v: 1,
+    type: "ownProgress",
+  });
+});
 
 test("sanitizes a hostile stageEnd id (partner-authored linkage-key name)", () => {
   const event = buildStageEndEvent(RLO_INJECTION, 10);

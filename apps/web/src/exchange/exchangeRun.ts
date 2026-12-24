@@ -6,6 +6,7 @@ import {
   KEY_STAGE_ID,
   WAITING_FOR_PARTNER_TEXT,
   partnerProgressText,
+  shownStepProgressText,
   stepProgressText,
   withStepReport,
 } from "@alcove/core/exchange/stepTimeLeft";
@@ -13,12 +14,15 @@ import { ProcessState } from "@alcove/core/psi/participant";
 import { SINGLE_PASS_STAGE_IDS } from "@alcove/core/psi/link";
 import { isProgressPercent } from "@alcove/cli-contract";
 
+import type {
+  ShownStepProgress,
+  StepReports,
+} from "@alcove/core/exchange/stepTimeLeft";
 import type { PreparedExchange } from "@alcove/core/exchange";
 import type { PsiProgress } from "@alcove/core/psi/participant";
 import type { ResolvedMatching } from "@alcove/linkage-terms/linkageTermsPolicy";
 import type { SinglePassStageId } from "@alcove/core/psi/link";
 import type { StageDefinition } from "@psi/exchangeLifecycle";
-import type { StepReports } from "@alcove/core/exchange/stepTimeLeft";
 
 /**
  * The pure model behind the console's post-create flow: the run's stage tree and
@@ -143,8 +147,12 @@ export interface ExchangeRun {
    * driver's progress reports. Unset whenever none is -- before the first
    * report, between two operations, and once the run ends -- which is what
    * leaves the status panel showing its stage label alone. A console-conducted
-   * run reports none, so it shows that static state throughout. */
+   * run sets {@link ownProgress} instead. */
   psiOperation?: StepReports;
+  /** What the CLI last stated of this party's step on a console-conducted run.
+   * Unset before the step has a time left, between two steps, and once the run
+   * ends. */
+  ownProgress?: ShownStepProgress;
   /** The partner's progress through its current crypto operation, an integer
    * from 0 to 100, while this party waits for it. Unset when the driver clears
    * it, at each stage change, and once the run ends. */
@@ -283,6 +291,22 @@ function withoutPsiOperation(run: ExchangeRun): ExchangeRun {
   return rest;
 }
 
+/** Take what the CLI states of this party's own step, or its clear. */
+export function runWithOwnProgress(
+  run: ExchangeRun,
+  shown: ShownStepProgress | undefined,
+): ExchangeRun {
+  return shown === undefined
+    ? withoutOwnProgress(run)
+    : { ...run, ownProgress: shown };
+}
+
+function withoutOwnProgress(run: ExchangeRun): ExchangeRun {
+  if (run.ownProgress === undefined) return run;
+  const { ownProgress: _cleared, ...rest } = run;
+  return rest;
+}
+
 /** Take the partner's progress figure, or its clear. A value that is not an
  * integer from 0 to 100 clears the figure, so nothing else reaches the
  * screen. Returns the run unchanged where nothing moves. */
@@ -320,7 +344,9 @@ function withoutPartnerWait(run: ExchangeRun): ExchangeRun {
 
 /** The run with no line of its own or its partner's showing, as it ends. */
 function withoutProgressLines(run: ExchangeRun): ExchangeRun {
-  return withoutPartnerWait(withoutPartnerPercent(withoutPsiOperation(run)));
+  return withoutPartnerWait(
+    withoutPartnerPercent(withoutOwnProgress(withoutPsiOperation(run))),
+  );
 }
 
 /** Mark the run failed: the timeline and history freeze where they stand, the
@@ -434,15 +460,18 @@ export function currentStageLabel(run: ExchangeRun): string {
 }
 
 /** The status panel's live PSI line as of `now`: the step running and about
- * how long it has left. Undefined when no operation is running, which leaves
- * the stage label on its own. */
+ * how long it has left. Undefined when no operation is running, and on a
+ * console-conducted run until the step has a time left, which leaves the stage
+ * label on its own. */
 export function psiProgressLabel(
   run: ExchangeRun,
   now: Date,
 ): string | undefined {
-  return run.psiOperation === undefined
+  if (run.psiOperation !== undefined)
+    return stepProgressText(run.psiOperation, run.stageId, now.getTime());
+  return run.ownProgress === undefined
     ? undefined
-    : stepProgressText(run.psiOperation, run.stageId, now.getTime());
+    : shownStepProgressText(run.ownProgress);
 }
 
 /** The status panel's line while this party waits on its partner: the
@@ -450,7 +479,8 @@ export function psiProgressLabel(
  * Undefined while this party's own operation has the line, and when it is not
  * waiting. */
 export function partnerProgressLabel(run: ExchangeRun): string | undefined {
-  if (run.psiOperation !== undefined) return undefined;
+  if (run.psiOperation !== undefined || run.ownProgress !== undefined)
+    return undefined;
   const percent = run.partnerPercent;
   if (!isProgressPercent(percent))
     return run.waitingForPartner ? WAITING_FOR_PARTNER_TEXT : undefined;

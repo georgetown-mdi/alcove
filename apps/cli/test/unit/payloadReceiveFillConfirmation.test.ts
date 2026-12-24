@@ -379,6 +379,7 @@ function recordingEmitter(): {
     stage: unexpected,
     stageEnd: unexpected,
     partnerProgress: unexpected,
+    ownProgress: unexpected,
     warning: unexpected,
     payloadReceiveTaken: (message, shownColumns, columnCount) =>
       emitted.push(

@@ -1908,6 +1908,7 @@ test("a registrar repeating one enrollment's exchange id and relay key in the ot
     stage: ignored,
     stageEnd: ignored,
     partnerProgress: ignored,
+    ownProgress: ignored,
     warning: ignored,
     payloadReceiveTaken: ignored,
     logFileLoss: ignored,

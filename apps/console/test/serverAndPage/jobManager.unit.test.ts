@@ -834,7 +834,7 @@ describe("event cap fails the job", () => {
   });
 });
 
-describe("partner progress in the event buffer", () => {
+describe("progress in the event buffer", () => {
   async function startedJob(
     eventBufferCap?: number,
   ): Promise<{ record: JobRecord; manager: JobManager; emit: EmitEvent }> {
@@ -882,6 +882,25 @@ describe("partner progress in the event buffer", () => {
     expect(progress).toHaveLength(1);
     expect(progress[0].event.percent).toBe(60);
     expect(record.status).toBe("running");
+  });
+
+  test("only the latest of this party's own progress is kept, apart from the partner's", async () => {
+    const { record, emit } = await startedJob();
+    emit({ type: "partnerProgress", percent: 10 });
+    for (let minutesLeft = 50; minutesLeft >= 1; minutesLeft--)
+      emit({ type: "ownProgress", step: "first", minutesLeft });
+    emit({ type: "partnerProgress", percent: 20 });
+
+    expect(record.events.map((entry) => entry.event)).toEqual([
+      { v: 1, type: "ownProgress", step: "first", minutesLeft: 1 },
+      { v: 1, type: "partnerProgress", percent: 20 },
+    ]);
+
+    emit({ type: "ownProgress" });
+    expect(record.events.map((entry) => entry.event)).toEqual([
+      { v: 1, type: "partnerProgress", percent: 20 },
+      { v: 1, type: "ownProgress" },
+    ]);
   });
 
   test("a replaying reader sees the latest figure", async () => {

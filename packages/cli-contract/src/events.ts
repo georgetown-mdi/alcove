@@ -4,6 +4,7 @@
 import { FINGERPRINT_REGEX } from "@alcove/core/config/signing";
 
 import type { HandshakeSecretKind } from "@alcove/core/auth";
+import type { ShownStepProgress } from "@alcove/core/exchange/stepTimeLeft";
 import type { OlderVersionSide } from "@alcove/errors/errors";
 import type { FailureCause } from "@alcove/failure-causes/failureCause";
 import type { ImplementedKexSuite } from "@alcove/core/kex";
@@ -47,6 +48,7 @@ export const EVENT_TYPES = [
   "warning",
   "metrics",
   "partnerProgress",
+  "ownProgress",
   "result",
   "error",
 ] as const;
@@ -238,6 +240,39 @@ export function isProgressPercent(value: unknown): value is number {
   );
 }
 
+/**
+ * This party's own step in flight and the time it has left, as the CLI's live
+ * line states them. See docs/spec/CLI_EVENTS.md#ownprogress. An event with no
+ * `step` clears what a supervisor shows, and holds no other field.
+ */
+export interface OwnProgressEvent
+  extends EventBase, Partial<ShownStepProgress> {
+  type: "ownProgress";
+}
+
+/**
+ * The step an {@link OwnProgressEvent} states, rebuilt from its known fields,
+ * or `undefined` where it states none or a field is of the wrong form.
+ */
+export function ownProgressStep(
+  fields: Readonly<Record<string, unknown>>,
+): ShownStepProgress | undefined {
+  const { step, key, keys, minutesLeft } = fields;
+  if (step !== "count" && step !== "first" && step !== "second")
+    return undefined;
+  if (minutesLeft !== undefined && !isWholeNumberFrom(0, minutesLeft))
+    return undefined;
+  const time = minutesLeft === undefined ? {} : { minutesLeft };
+  if (key === undefined && keys === undefined) return { step, ...time };
+  if (!isWholeNumberFrom(1, key) || !isWholeNumberFrom(key, keys))
+    return undefined;
+  return { step, key, keys, ...time };
+}
+
+function isWholeNumberFrom(least: number, value: unknown): value is number {
+  return Number.isSafeInteger(value) && (value as number) >= least;
+}
+
 /** The success terminal event. See docs/spec/CLI_EVENTS.md#result. */
 export interface ResultEvent extends EventBase {
   type: "result";
@@ -391,5 +426,6 @@ export type StreamEvent =
   | WarningEvent
   | MetricsEvent
   | PartnerProgressEvent
+  | OwnProgressEvent
   | ResultEvent
   | ErrorEvent;

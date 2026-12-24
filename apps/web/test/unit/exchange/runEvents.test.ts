@@ -207,6 +207,17 @@ describe("buildRunEvents", () => {
     expect(partnerProgressLabel(state.run)).toBeUndefined();
   });
 
+  test("folds this party's own step from the CLI, and its clear, onto the run model", () => {
+    const { state, events } = seat();
+
+    events.onOwnProgress?.({ step: "second", minutesLeft: 0 });
+    expect(psiProgressLabel(state.run, new Date())).toBe(
+      "Step 2 of 2, less than a minute left",
+    );
+    events.onOwnProgress?.(undefined);
+    expect(psiProgressLabel(state.run, new Date())).toBeUndefined();
+  });
+
   test("folds a wait on the partner, and its end, onto the run model", () => {
     const { state, events } = seat();
 
