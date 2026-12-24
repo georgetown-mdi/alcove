@@ -1279,7 +1279,7 @@ export function warnLowPollingFrequency(
   )
     return;
   log.info(
-    `--polling-frequency ${pollingFrequencyMs}ms is below ` +
+    `a poll interval of ${pollingFrequencyMs}ms is below ` +
       `${LOW_POLLING_FREQUENCY_WARN_MS}ms; polling this aggressively may trip ` +
       "an SFTP server's anti-flood/DoS protection and drop the connection. Use " +
       "a sub-second interval only against a controlled server (for example a demo).",
@@ -1293,7 +1293,7 @@ export function warnLowPollingFrequency(
  * session each cycle to survive a server's session-lifetime cap across long idle
  * gaps; that only pays off at a long interval, so a sub-minute effective interval
  * -- including the {@link DEFAULT_SFTP_POLLING_FREQUENCY_MS} default when none is set --
- * draws this advisory pointing at a longer `--polling-frequency`. Warn-not-block,
+ * draws this advisory pointing at a longer interval. Warn-not-block,
  * per the trusted-operator posture: a controlled test may legitimately want it.
  *
  * A no-op unless the mode is effectively on and the channel is `sftp` (it is
@@ -1317,9 +1317,8 @@ export function warnConnectionPerPollShortInterval(
     pollIntervalMs ?? DEFAULT_SFTP_POLLING_FREQUENCY_MS;
   if (effectiveIntervalMs >= CONNECTION_PER_POLL_SHORT_INTERVAL_WARN_MS) return;
   log.info(
-    `--connection-per-poll with a ${effectiveIntervalMs}ms poll interval opens ` +
-      "a new SFTP session every cycle. Pair it with a --polling-frequency of " +
-      "minutes.",
+    `connecting for each poll with a ${effectiveIntervalMs}ms poll interval ` +
+      "opens a new SFTP session every cycle. Use a poll interval of minutes.",
   );
 }
 

@@ -54,19 +54,19 @@ test("a removal with no default location says a signed exchange cannot run until
   ).toBe(
     "signing.identity_file is removed, and there is no default location " +
       "for a signing identity, so a signed exchange cannot run until you " +
-      "name an identity file with alcove config set --config-file=" +
-      `${configPath} --identity-file PATH. A partner who ` +
+      "name an identity file with 'alcove config set --config-file=" +
+      `${configPath} signing.identity_file=PATH'. A partner who ` +
       `pinned ${fingerprint} refuses your signed exchanges until they ` +
       "check your new fingerprint with you and trust it on their side with " +
-      "alcove config set --partner-fingerprint, or accept a new invitation " +
-      "you create with alcove invite.",
+      "'alcove config set signing.partner_fingerprint=FINGERPRINT', or accept " +
+      "a new invitation you create with 'alcove invite'.",
   );
 });
 
 const throughMissingFolder = (file: string): string =>
   `${path.dirname(file)}${path.sep}gone${path.sep}..${path.sep}${path.basename(file)}`;
 
-test("an --identity-file named with a .. through a missing folder is read where it resolves", async () => {
+test("an identity file given with a .. through a missing folder is read where it resolves", async () => {
   const identity = await generateSigningIdentity("Test Party");
   const file = path.join(dir, "id.json");
   saveSigningIdentity(file, identity);
@@ -80,7 +80,7 @@ test("an --identity-file named with a .. through a missing folder is read where 
   expect(fs.existsSync(path.join(dir, "gone"))).toBe(false);
 });
 
-test("a missing --identity-file named through a missing folder is refused naming where it resolves", () => {
+test("a missing identity file given through a missing folder is refused naming where it resolves", () => {
   const given = `${dir}${path.sep}gone${path.sep}..${path.sep}absent.json`;
   expect(() =>
     refuseUnloadedReplacement({

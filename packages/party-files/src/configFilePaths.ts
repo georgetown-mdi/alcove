@@ -39,6 +39,7 @@ import { CONFIG_SET_WORDS, type EditWords } from "./editWords.ts";
 // into a file rebases it there.
 
 const PROVISION_AUTH_SETTING = "connection.server.provision.auth";
+const HOST_KEY_PIN_SETTING = "connection.server.host_key_fingerprint";
 
 /** The setting each SFTP credential field is written at. */
 export const SFTP_CREDENTIAL_SETTING_NAMES = {
@@ -166,13 +167,18 @@ function mapConnectionPaths(
       ) as Array<[keyof typeof SFTP_CREDENTIAL_SETTING_NAMES, string]>)
         server[field] = mappedReference(map, setting, server[field]);
       const pin = server.hostKeyFingerprint;
-      const pinSetting = "connection.server.host_key_fingerprint";
       if (Array.isArray(pin))
         server.hostKeyFingerprint = pin.map(
           (entry, index) =>
-            mappedReference(map, `${pinSetting}[${index}]`, entry) ?? entry,
+            mappedReference(map, `${HOST_KEY_PIN_SETTING}[${index}]`, entry) ??
+            entry,
         );
-      else server.hostKeyFingerprint = mappedReference(map, pinSetting, pin);
+      else
+        server.hostKeyFingerprint = mappedReference(
+          map,
+          HOST_KEY_PIN_SETTING,
+          pin,
+        );
       mapHttpAuth(map, PROVISION_AUTH_SETTING, server.provision?.auth);
       break;
     }
@@ -486,6 +492,15 @@ const SAVED_PATH_FLAGS: Readonly<Record<string, string>> = {
   "signing.identity_file": "--identity-file",
   "key_store.auth.service_account_token": "--vault-service-account-token",
 };
+
+/** Whether the setting at `name` takes an `@path` reference, or a list that
+ * may hold them. */
+export function takesPathReference(name: string): boolean {
+  return (
+    name === HOST_KEY_PIN_SETTING ||
+    (name !== "signing.identity_file" && Object.hasOwn(SAVED_PATH_FLAGS, name))
+  );
+}
 
 /** What a refusal of a path to save calls the setting: its flag, else its key. */
 function savedPathLabel(setting: string): string {

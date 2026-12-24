@@ -516,7 +516,7 @@ export function divergentPartnerCertificateMessage({
     "presented one. " +
     "If they changed signing identity and the presented fingerprint is " +
     "theirs, trust it with " +
-    `'alcove config set --partner-fingerprint=${presented}', giving it the ` +
+    `'alcove config set signing.partner_fingerprint=${presented}', giving it the ` +
     "same --config-file if this run was given one, and run the exchange " +
     "again. If they did not change it, keep the pin and ask them to sign " +
     "with the identity whose fingerprint is pinned, then run the exchange again."
@@ -554,7 +554,7 @@ export function replacedPartnerCertificateMessage(
     "signing identity, the one whose fingerprint is pinned, then run the " +
     "exchange again. The replaced identity's signatures are only as strong as P-256. If they tell you they went back to the replaced identity on " +
     "purpose, trust it with " +
-    `'alcove config set --partner-fingerprint=${presented}', giving it the ` +
+    `'alcove config set signing.partner_fingerprint=${presented}', giving it the ` +
     "same --config-file if this run was given one."
   );
 }
@@ -702,7 +702,7 @@ export function partnerCertificateMoveUnrecordedMessage({
     "continues with it. The pin on file is unchanged. " +
     `Pinned fingerprint: ${predecessor}. New ` +
     `fingerprint: ${successor}. To record the change, run 'alcove config ` +
-    `set --partner-fingerprint=${successor}', giving it the same ` +
+    `set signing.partner_fingerprint=${successor}', giving it the same ` +
     "--config-file if this run was given one."
   );
 }

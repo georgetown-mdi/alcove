@@ -294,8 +294,7 @@ test("warnConnectionPerPollShortInterval: warns below the threshold on sftp", ()
     log,
   );
   expect(log.messages).toHaveLength(1);
-  expect(log.messages[0]).toContain("--connection-per-poll");
-  expect(log.messages[0]).toContain("--polling-frequency");
+  expect(log.messages[0]).toContain("Use a poll interval of minutes.");
 });
 
 test("warnConnectionPerPollShortInterval: warns at the default interval when none is set", () => {
@@ -304,8 +303,8 @@ test("warnConnectionPerPollShortInterval: warns at the default interval when non
   const log = infoCollector();
   warnConnectionPerPollShortInterval("sftp", true, undefined, log);
   expect(log.messages).toEqual([
-    "--connection-per-poll with a 5000ms poll interval opens a new SFTP " +
-      "session every cycle. Pair it with a --polling-frequency of minutes.",
+    "connecting for each poll with a 5000ms poll interval opens a new SFTP " +
+      "session every cycle. Use a poll interval of minutes.",
   ]);
 });
 

@@ -22,6 +22,7 @@ import { loadConfigKeyStore } from "../config/loaders";
 import { KEY_MOVE_DOC_URL } from "../docLinks";
 import { DEFAULT_KEY_FILE_HELP, loadKeyFile, type KeyFile } from "../keyFile";
 import { KeyStoreWriteConflictError } from "../keyStore";
+import { SET_KEY_STORE_COMMAND } from "../keyStoreOptions";
 import {
   keyStoreFailureOf,
   locationBesideFailure,
@@ -177,8 +178,7 @@ export async function moveKeyFileToStore(
     throw configFileRefusal(
       configPath,
       "names no key store, so there is nowhere to move the key file. Set " +
-        "one with 'alcove config set --vault-address URL --vault-path PATH " +
-        "--vault-role ROLE', then run this command again.",
+        `one with '${SET_KEY_STORE_COMMAND}', then run this command again.`,
     );
   const keyFile = loadKeyFile(keyFilePath);
   if (keyFile === undefined) {
@@ -200,7 +200,7 @@ export async function moveKeyFileToStore(
       `${store.location} already holds another key, so nothing was written`,
       keyFilePath,
       "Name a secret that holds no key with 'alcove config set " +
-        "--vault-path PATH', or delete the secret's current version in " +
+        "key_store.path=PATH', or delete the secret's current version in " +
         "Vault, then run this command again.",
     );
   if (held === undefined)
@@ -260,8 +260,8 @@ export function builder(cmd: Argv): Argv {
           "Move the key file into the Vault secret the configuration's\n" +
           "key_store names: write it there, read it back, and only then\n" +
           "remove the key file. Any failure leaves the key file in place.\n" +
-          "Name the secret first with 'alcove config set --vault-address\n" +
-          "URL --vault-path PATH --vault-role ROLE'.",
+          "Name the secret first with:\n\n" +
+          `  ${SET_KEY_STORE_COMMAND}`,
       )
       .epilog(`See ${KEY_MOVE_DOC_URL}`)
       .option("config-file", {

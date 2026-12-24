@@ -12,8 +12,9 @@ const CREDENTIAL_KEYS = new Set([
  * Whether the setting at `keyPath`, as the configuration file spells it, is a
  * credential of the connection: a server password, private key or its
  * passphrase, a coordination server key, the `server.provision` sign-in, a
- * TURN credential, or a TURN provider's API token. `alcove config set` refuses
- * to write one, and `alcove config show` shows only whether it is present.
+ * TURN credential, or a TURN provider's API token. `alcove config set` takes one
+ * only by the file that holds it, and neither it nor `alcove config show`
+ * shows its value.
  */
 export function isCredentialSetting(keyPath: readonly string[]): boolean {
   if (keyPath[0] !== "connection") return false;

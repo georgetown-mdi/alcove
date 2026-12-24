@@ -308,7 +308,7 @@ The failure **terminal event**. Emitted exactly once, for every failure that end
 
 ### A partner certificate other than the pin
 
-A run that meets a changed partner certificate, one other than the one `signing.partner_fingerprint` pins, that passes its self-signature and identity checks stops at the terms exchange, before any linkage key or payload row is sent, and its `error` event states both fingerprints in `partnerCertificate`. The `message` holds the same two values and the CLI's trust step, `alcove config set --partner-fingerprint=PRESENTED`. A changed certificate that fails either check is refused for that check: its `error` event has no `partnerCertificate`, and its `message` states that the pin on file is unchanged and holds no fingerprint and no trust step. A consumer that offers its own trust step binds it to `presented`. It treats an event without the field, or with a value that is not two distinct canonical fingerprints and nothing else, as stating no fingerprints (`isErrorEventPartnerCertificate`, `packages/cli-contract/src/events.ts`). The field is additive under `v: 1`.
+A run that meets a changed partner certificate, one other than the one `signing.partner_fingerprint` pins, that passes its self-signature and identity checks stops at the terms exchange, before any linkage key or payload row is sent, and its `error` event states both fingerprints in `partnerCertificate`. The `message` holds the same two values and the CLI's trust step, `alcove config set signing.partner_fingerprint=PRESENTED`. A changed certificate that fails either check is refused for that check: its `error` event has no `partnerCertificate`, and its `message` states that the pin on file is unchanged and holds no fingerprint and no trust step. A consumer that offers its own trust step binds it to `presented`. It treats an event without the field, or with a value that is not two distinct canonical fingerprints and nothing else, as stating no fingerprints (`isErrorEventPartnerCertificate`, `packages/cli-contract/src/events.ts`). The field is additive under `v: 1`.
 
 ### The next step
 
@@ -585,7 +585,7 @@ A configuration that is missing, cannot be read or parsed, or is not a valid con
 ### A setting
 
 `settings` lists each setting the file states, in the order the configuration schema reads them, the shared secret and its expiry in the `authentication` block among them.
-It lists after them, as not stated, each credential of an `sftp` connection's `server` block and each setting `alcove config set` writes on the file's channel, but the fields of `key_store`, where the file does not state it.
+It lists after them, as not stated, each credential of an `sftp` connection's `server` block and each of this party's own settings the file's channel takes (`ownSettingNames`, `packages/party-files/src/ownSettings.ts`), where the file does not state it.
 A mapping is entered key by key, and so is each entry of a list holding a mapping or a list.
 A list of plain values is one setting, and so is a transform's `params` and the connection's `provider_options`.
 
@@ -597,7 +597,7 @@ A list of plain values is one setting, and so is a transform's `params` and the 
 | `secret` | optional string | Present only for a credential, in place of `value`: `present` or `absent`. |
 | `problems` | optional array of strings | The [problems](#setting-problems) of a setting the file states, each once. Absent where it has none, and on every setting whose source is `default`. |
 
-A credential is a setting `alcove config set` refuses as one, under `connection`: a key named `password`, `private_key`, `private_key_passphrase`, `credential`, `bearer`, or `api_token`, `connection.server.key`, and anything under `connection.server.provision.auth`.
+A credential is one of these settings under `connection` (`isCredentialSetting`, `apps/cli/src/config/credentialSettings.ts`): a key named `password`, `private_key`, `private_key_passphrase`, `credential`, `bearer`, or `api_token`, `connection.server.key`, and anything under `connection.server.provision.auth`.
 The connection's `provider_options` and `authentication.shared_secret` are credentials too.
 No value of a credential is in the line, in any form.
 

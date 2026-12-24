@@ -1104,8 +1104,10 @@ On the Vault side, with the Kubernetes auth method enabled and configured for yo
 
      ```sh
      alcove config set --config-file /config/alcove.yaml \
-       --vault-address https://vault.example.org:8200 \
-       --vault-path alcove/agency-b --vault-role alcove-agency-b
+       key_store.backend=vault \
+       key_store.address=https://vault.example.org:8200 \
+       key_store.path=alcove/agency-b \
+       key_store.auth.method=kubernetes key_store.auth.role=alcove-agency-b
      alcove config move-key --config-file /config/alcove.yaml \
        --key-file /key/.alcove.key
      ```

@@ -1,35 +1,26 @@
 import type { Argv, Arguments } from "yargs";
 
 import {
-  IGNORE_FILES_OLDER_THAN_INFINITE,
-  MAX_RECONNECT_ATTEMPTS,
-} from "@alcove/connection-settings/connection";
-import { InternalConsistencyError, UsageError } from "@alcove/errors/errors";
+  settingKinds,
+  type SettingKind,
+} from "@alcove/core/config/settingKinds";
 import { snakeizeKey } from "@alcove/document-schema/camelizeKeys";
+import { parseSensitiveYaml } from "@alcove/document-schema/sensitiveFile";
+import { UsageError } from "@alcove/errors/errors";
+import {
+  changeOwnSettings,
+  settingToChange,
+  warnOfIdentityChange,
+  type OwnSettingRequest,
+} from "@alcove/party-files/ownSettings";
 import { operatorSuppliedText } from "@alcove/untrusted-text/operatorSuppliedText";
 import { redactAndRenderOperatorSuppliedText } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
-import type {
-  ConnectionConfig,
-  FileSyncOptions,
-} from "@alcove/connection-settings/connection";
+import type { FileSyncOptions } from "@alcove/connection-settings/connection";
 import type { KeyStoreConfig } from "@alcove/core/config/keyStore";
-import {
-  changeOwnSettings,
-  EVERY_CHANNEL,
-  ownSetting,
-  ownSettingEdit,
-  warnOfIdentityChange,
-  type OwnSettingKey,
-  type OwnSettingName,
-} from "@alcove/party-files/ownSettings";
-import {
-  changesPartnerTerms,
-  readTermsFile,
-  TERMS_BLOCK_NAMES,
-  type SettingChange,
-  type SettingEdit,
-  type SettingValue,
+import type {
+  SettingChange,
+  SettingValue,
 } from "@alcove/party-files/settingsEdit";
 
 import { DEFAULT_CONFIG_PATH } from "../config";
@@ -37,291 +28,21 @@ import { isCredentialSetting } from "../config/credentialSettings";
 import { OWN_SETTINGS_DOC_URL, TERMS_CHANGE_DOC_URL } from "../docLinks";
 import { DEFAULT_KEY_FILE_HELP } from "../keyFile";
 import {
-  addKeyStoreOptions,
-  KEY_STORE_FLAGS,
-  KEY_STORE_IMPLIED_FIELDS,
-  keyStoreFromFlags,
-} from "../keyStoreOptions";
-import {
-  addConnectionTuningOptions,
-  addCsvDelimiterOption,
-  addFileHandlingOptions,
   addLoggingOptions,
   configFileFlag,
   warnConnectionPerPollShortInterval,
   warnLowPollingFrequency,
 } from "../optionDefinitions";
 import { runOrExit } from "../util/exit";
-import {
-  csvDelimiterFlag,
-  durationFlagMs,
-  durationFlagSeconds,
-  MAX_TIMEOUT_SECONDS,
-  nonNegativeIntFlag,
-  singleValue,
-  windowFlagSeconds,
-} from "../util/flags";
+import { singleValue } from "../util/flags";
 import { configureLogging, logLevelFlag } from "../util/logging";
 import { declarePositionals } from "../util/positionals";
 import { vaultKeyStore } from "../vaultKeyStore";
 
-/** The command as an operator types it. */
-const CONFIG_SET_INVOCATION = "alcove config set";
-
-type Channel = ConnectionConfig["channel"];
-
-/** One of this party's own settings that `alcove config set` writes. */
-interface OwnSetting extends OwnSettingKey {
-  /**
-   * The name `--unset` takes: the flag without its dashes for a setting that
-   * has a flag, otherwise the key path.
-   */
-  name: string;
-  /** A flagged setting's value from the command line, in the file's units. */
-  fromFlag?: (argv: Arguments) => SettingValue | undefined;
-  /** A setting with no flag: its value from the text after `KEY=`. */
-  fromText?: (text: string) => SettingValue;
-  /** What a setting with no flag takes, for the help. */
-  textHelp?: string;
-}
-
-function flagged(
-  flag: string,
-  key: OwnSettingName,
-  fromFlag: (argv: Arguments) => SettingValue | undefined,
-): OwnSetting {
-  return { name: flag, ...ownSetting(key), fromFlag };
-}
-
-function keyed(
-  key: OwnSettingName,
-  textHelp: string,
-  fromText: (text: string) => SettingValue = (text) => text,
-): OwnSetting {
-  return { name: key, ...ownSetting(key), fromText, textHelp };
-}
-
-const toggle =
-  (flag: string) =>
-  (argv: Arguments): boolean | undefined =>
-    argv[flag] as boolean | undefined;
-
-const text =
-  (flag: string) =>
-  (argv: Arguments): string | undefined =>
-    singleValue(argv, flag) as string | undefined;
-
-const timeoutMs =
-  (flag: string) =>
-  (argv: Arguments): number | undefined => {
-    const seconds = durationFlagSeconds(argv, flag, MAX_TIMEOUT_SECONDS);
-    return seconds === undefined ? undefined : seconds * 1000;
-  };
-
-function wholeDays(value: string): number {
-  if (!/^\d+$/.test(value.trim()))
-    throw new UsageError(
-      "authentication.token_max_age_days takes a whole number of days, " +
-        "for example authentication.token_max_age_days=90.",
-    );
-  return Number(value.trim());
-}
-
-function trueOrFalse(key: string): (value: string) => boolean {
-  return (value) => {
-    const word = value.trim();
-    if (word === "true" || word === "false") return word === "true";
-    throw new UsageError(
-      `${key} takes true or false, for example ${key}=false.`,
-    );
-  };
-}
-
-/** A list given as its entries separated by commas; empty is an empty list. */
-function commaList(value: string): string[] {
-  return value
-    .split(",")
-    .map((entry) => entry.trim())
-    .filter((entry) => entry !== "");
-}
-
-/** The fields of the `key_store` block, one per Vault flag. */
-const KEY_STORE_SETTINGS: readonly OwnSetting[] = KEY_STORE_FLAGS.map(
-  ({ flag, keyPath }) => ({
-    name: flag,
-    keyPath: ["key_store", ...keyPath],
-    channels: EVERY_CHANNEL,
-    fromFlag: text(flag),
-    ...(keyPath.at(-1) === "service_account_token" && {
-      localPath: "reference" as const,
-    }),
-  }),
-);
-
-/** The whole `key_store` block, which only `--unset key_store` names. */
-const KEY_STORE_BLOCK: OwnSetting = {
-  name: "key_store",
-  keyPath: ["key_store"],
-  channels: EVERY_CHANNEL,
-};
-
-const isKeyStoreField = (setting: OwnSetting): boolean =>
-  KEY_STORE_SETTINGS.includes(setting);
-
-/**
- * Every setting `alcove config set` writes. An allowlist: a key not here is
- * refused, by the category {@link refusalFor} names.
- */
-const OWN_SETTINGS: readonly OwnSetting[] = [
-  flagged(
-    "connection-timeout",
-    "connection.options.server_connect_timeout_ms",
-    timeoutMs("connection-timeout"),
-  ),
-  flagged(
-    "peer-timeout",
-    "connection.options.peer_timeout_ms",
-    timeoutMs("peer-timeout"),
-  ),
-  flagged(
-    "inactivity-timeout",
-    "connection.options.inactivity_timeout_ms",
-    timeoutMs("inactivity-timeout"),
-  ),
-  flagged("polling-frequency", "connection.options.poll_interval_ms", (argv) =>
-    durationFlagMs(argv, "polling-frequency"),
-  ),
-  flagged(
-    "max-reconnect-attempts",
-    "connection.options.max_reconnect_attempts",
-    (argv) =>
-      nonNegativeIntFlag(
-        argv,
-        "max-reconnect-attempts",
-        MAX_RECONNECT_ATTEMPTS,
-      ),
-  ),
-  flagged(
-    "retain-files",
-    "connection.options.retain_files",
-    toggle("retain-files"),
-  ),
-  flagged(
-    "timestamp-in-filename",
-    "connection.options.timestamp_in_filename",
-    toggle("timestamp-in-filename"),
-  ),
-  flagged(
-    "lockless-rendezvous",
-    "connection.options.lockless_rendezvous",
-    toggle("lockless-rendezvous"),
-  ),
-  flagged("peer-id", "connection.options.peer_id", text("peer-id")),
-  flagged(
-    "ignore-files-older-than",
-    "connection.options.ignore_files_older_than_ms",
-    (argv) => {
-      const window = windowFlagSeconds(
-        argv,
-        "ignore-files-older-than",
-        MAX_TIMEOUT_SECONDS,
-      );
-      return window === undefined || window === IGNORE_FILES_OLDER_THAN_INFINITE
-        ? window
-        : window * 1000;
-    },
-  ),
-  flagged(
-    "write-without-renaming",
-    "connection.options.write_without_renaming",
-    toggle("write-without-renaming"),
-  ),
-  flagged(
-    "connection-per-poll",
-    "connection.options.connection_per_poll",
-    toggle("connection-per-poll"),
-  ),
-  keyed("connection.options.unexpected_files", "error, warn, or ignore"),
-  keyed(
-    "connection.allowed_relays",
-    "relay hosts separated by commas, such as " +
-      "relay.example.org,relay.example.org:443; an empty value keeps no relay",
-    commaList,
-  ),
-  keyed(
-    "connection.server.secure",
-    "false for a coordination server reached without TLS, or true",
-    trueOrFalse("connection.server.secure"),
-  ),
-  flagged("csv-delimiter", "csv_delimiter", (argv) =>
-    csvDelimiterFlag(argv) === undefined
-      ? undefined
-      : String(argv["csv-delimiter"]),
-  ),
-  flagged(
-    "include-matching-key",
-    "include_matching_key",
-    toggle("include-matching-key"),
-  ),
-  keyed("include_own_columns", "disclosed or all"),
-  keyed(
-    "retention_disposition",
-    "where you file your copy of each exchange record",
-  ),
-  keyed(
-    "authentication.token_max_age_days",
-    "a whole number of days",
-    wholeDays,
-  ),
-  keyed("signing.mode", "none, session-derived, or certificate"),
-  flagged(
-    "partner-fingerprint",
-    "signing.partner_fingerprint",
-    text("partner-fingerprint"),
-  ),
-  flagged("identity-file", "signing.identity_file", text("identity-file")),
-  ...KEY_STORE_SETTINGS,
-  KEY_STORE_BLOCK,
-];
-
-/**
- * The key of each setting `alcove config set` writes on `channel`, but the
- * fields of the optional `key_store` block.
- */
-export function ownSettingKeys(channel: Channel): string[] {
-  return OWN_SETTINGS.filter(
-    (setting) =>
-      setting.channels.includes(channel) &&
-      setting !== KEY_STORE_BLOCK &&
-      !isKeyStoreField(setting),
-  ).map((setting) => setting.keyPath.join("."));
-}
-
-type RefusalCategory =
-  "credential" | "secret" | "terms" | "path" | "key-store" | "other";
-
-/**
- * The flags other commands take that name a setting this command refuses by
- * category. Declared hidden, so each is refused with its category's reason
- * rather than as an unknown option.
- */
-const REFUSED_FLAGS: Readonly<Record<string, RefusalCategory>> = {
-  "server-password": "credential",
-  "server-private-key": "credential",
-  "server-private-key-passphrase": "credential",
-  "server-provision-bearer": "credential",
-  "server-provision-username": "credential",
-  "server-provision-password": "credential",
-  identity: "terms",
-  "linkage-strategy": "terms",
-  "outbound-path": "path",
-};
-
-/** The block of the terms each flag in {@link REFUSED_FLAGS} refused as terms sets. */
-const TERMS_FLAG_BLOCKS: Readonly<Record<string, string>> = {
-  identity: "linkage_terms",
-  "linkage-strategy": "linkage_terms",
-};
+const KEY_FILE_SETTINGS = new Set([
+  "authentication.shared_secret",
+  "authentication.expires",
+]);
 
 const TERMS_BLOCKS = new Set([
   "linkage_terms",
@@ -330,141 +51,81 @@ const TERMS_BLOCKS = new Set([
   "expected_partner_deduplicate",
 ]);
 
-const FOLDER_PATH_KEYS = new Set([
-  "connection.path",
-  "connection.inbound_path",
-  "connection.outbound_path",
-  "connection.server.path",
-  "connection.server.inbound_path",
-  "connection.server.outbound_path",
-]);
+const POLL_INTERVAL = "connection.options.poll_interval_ms";
+const CONNECTION_PER_POLL = "connection.options.connection_per_poll";
 
-/** The category a key this command does not write is refused by. */
-function keyCategory(keyPath: readonly string[]): RefusalCategory {
-  const [top, second] = keyPath;
-  if (top === "key_store") return "key-store";
+/** `text` as the file holds it at `name`, where the schema takes `kinds`. */
+function valueOf(
+  name: string,
+  text: string,
+  kinds: ReadonlySet<SettingKind>,
+): SettingValue {
+  const word = text.trim();
+  if (kinds.has("boolean") && (word === "true" || word === "false"))
+    return word === "true";
+  if (kinds.has("number") && /^-?\d+(\.\d+)?$/.test(word)) return Number(word);
+  if (kinds.has("list") && word.startsWith("["))
+    return parseSensitiveYaml(word, `the value of ${name}`) as string[];
+  return text;
+}
+
+/**
+ * The change of the setting `given` to `text`, or its removal where `text` is
+ * `undefined`.
+ *
+ * @throws {UsageError} for a setting this command does not change, and for a
+ *   credential given as itself rather than as the file that holds it.
+ */
+function requestOf(given: string, text: string | undefined): OwnSettingRequest {
+  const keyPath = given.split(".").map((segment) => snakeizeKey(segment));
+  const name = keyPath.join(".");
+  if (KEY_FILE_SETTINGS.has(name))
+    throw new UsageError(
+      `${name} is kept in the key file, not in alcove.yaml. To replace the ` +
+        "shared secret, run 'alcove invite', or 'alcove accept' with a new " +
+        "invitation from your partner.",
+    );
+  if (TERMS_BLOCKS.has(keyPath[0]))
+    throw new UsageError(
+      `${name} is part of the terms you agree with your partner: edit the ` +
+        `terms in alcove.yaml, then run 'alcove terms update' (${TERMS_CHANGE_DOC_URL}).`,
+    );
+  const kinds = settingKinds(keyPath);
   if (
-    top === "authentication" &&
-    (second === "shared_secret" || second === "expires")
+    name.includes("[") ||
+    kinds.has("entry") ||
+    (text !== undefined && kinds.has("entries"))
   )
-    return "secret";
-  if (TERMS_BLOCKS.has(top)) return "terms";
-  if (top !== "connection") return "other";
-  if (isCredentialSetting(keyPath)) return "credential";
-  return FOLDER_PATH_KEYS.has(keyPath.join(".")) ? "path" : "other";
-}
-
-/** The block of the terms `name`, a key or a `--` flag, belongs to. */
-function termsBlockOf(name: string): string {
-  if (name.startsWith("--")) {
-    const flag = name.slice(2);
-    return Object.hasOwn(TERMS_FLAG_BLOCKS, flag)
-      ? TERMS_FLAG_BLOCKS[flag]
-      : flag;
-  }
-  return keyPathOf(name)[0];
-}
-
-/** The refusal of `name`, a key or a flag, by its category. */
-function refusalFor(category: RefusalCategory, name: string): UsageError {
-  switch (category) {
-    case "credential":
-      return new UsageError(
-        `${name} is a credential, which ${CONFIG_SET_INVOCATION} does not ` +
-          "write. Put the credential in a file and name it in alcove.yaml " +
-          "as an @path reference.",
-      );
-    case "secret":
-      return new UsageError(
-        `${name} is not set in alcove.yaml: the shared secret and its ` +
-          "expiry are kept in the key file, and Alcove rotates them.",
-      );
-    case "terms": {
-      const block = termsBlockOf(name);
-      return new UsageError(
-        `${name} is part of the terms you agree with your partner, which ` +
-          ((TERMS_BLOCK_NAMES as ReadonlyArray<string>).includes(block)
-            ? `${CONFIG_SET_INVOCATION} changes only as a whole block. ` +
-              `Change the terms in alcove.yaml, or give the ${block} block ` +
-              "with --terms-file"
-            : `${CONFIG_SET_INVOCATION} does not change. Change the terms ` +
-              "in alcove.yaml") +
-          `, then run alcove terms update: ${TERMS_CHANGE_DOC_URL}`,
-      );
-    }
-    case "path":
-      return new UsageError(
-        `${name} names a path, which ${CONFIG_SET_INVOCATION} does not ` +
-          "change. Edit it in alcove.yaml.",
-      );
-    case "key-store":
-      return new UsageError(
-        `${name} is part of the key_store block, which ` +
-          `${CONFIG_SET_INVOCATION} writes only from the Vault flags, such ` +
-          "as --vault-address URL. Give those flags, or --unset key_store " +
-          "to remove the block.",
-      );
-    case "other":
-      return new UsageError(
-        `${name} is not a setting ${CONFIG_SET_INVOCATION} changes. Edit it ` +
-          `in alcove.yaml, or run ${CONFIG_SET_INVOCATION} --help for the ` +
-          "settings it changes.",
-      );
-  }
-}
-
-function keyPathOf(key: string): string[] {
-  return key.split(".").map((segment) => snakeizeKey(segment));
-}
-
-function settingAt(keyPath: readonly string[]): OwnSetting | undefined {
-  const joined = keyPath.join(".");
-  return OWN_SETTINGS.find((setting) => setting.keyPath.join(".") === joined);
-}
-
-/** A setting given as `KEY=VALUE`, or the refusal of it. */
-function keyedRequest(token: string): {
-  setting: OwnSetting;
-  value: SettingValue;
-} {
-  const equals = token.indexOf("=");
-  // The token is not echoed: it may be a value pasted on its own.
-  if (equals <= 0)
     throw new UsageError(
-      "An argument you gave is not a KEY=VALUE setting. Give KEY=VALUE, " +
-        "such as retention_disposition=TEXT, or a setting flag, such as " +
-        "--polling-frequency 5s.",
+      `${name} is in a list, which 'alcove config set' does not change. ` +
+        "Edit it in alcove.yaml.",
     );
-  const key = token.slice(0, equals);
-  const setting = settingAt(keyPathOf(key));
-  if (setting === undefined) throw refusalFor(keyCategory(keyPathOf(key)), key);
-  if (setting.fromText === undefined && setting.fromFlag === undefined)
-    throw refusalFor(keyCategory(setting.keyPath), key);
-  if (setting.fromText === undefined)
+  if (kinds.size === 0)
     throw new UsageError(
-      `${key} is set with --${setting.name}, not as KEY=VALUE: for ` +
-        `example, ${CONFIG_SET_INVOCATION} --${setting.name} VALUE.`,
+      `${name} is not a setting 'alcove config set' changes. Run 'alcove ` +
+        "config show' for the names of the settings, or edit alcove.yaml.",
     );
-  return { setting, value: setting.fromText(token.slice(equals + 1)) };
-}
-
-/** The setting `--unset NAME` removes, or the refusal of NAME. */
-function unsetRequest(given: string): OwnSetting {
-  const name = given.replace(/^--/, "");
-  const byName = OWN_SETTINGS.find((setting) => setting.name === name);
-  if (byName !== undefined) return byName;
-  const category = Object.hasOwn(REFUSED_FLAGS, name)
-    ? REFUSED_FLAGS[name]
-    : undefined;
-  if (category !== undefined) throw refusalFor(category, `--${name}`);
-  const keyPath = keyPathOf(name);
-  const byKey = settingAt(keyPath);
-  if (byKey !== undefined)
+  if (name === "connection.server.key")
     throw new UsageError(
-      `--unset takes ${byKey.name} for ${byKey.keyPath.join(".")}: ` +
-        `${CONFIG_SET_INVOCATION} --unset ${byKey.name}.`,
+      `${name} is a credential, which 'alcove config set' does not change. ` +
+        "Edit it in alcove.yaml.",
     );
-  throw refusalFor(keyCategory(keyPath), name);
+  const setting = settingToChange(name);
+  if (
+    text !== undefined &&
+    setting.localPath === "reference" &&
+    isCredentialSetting(keyPath) &&
+    !/^@./.test(text)
+  )
+    throw new UsageError(
+      `${name} is a credential. Put it in a file and give that file: ` +
+        `${name}=@path.`,
+    );
+  return {
+    setting,
+    label: name,
+    value: text === undefined ? undefined : valueOf(name, text, kinds),
+  };
 }
 
 function listOf(value: unknown): string[] {
@@ -472,90 +133,27 @@ function listOf(value: unknown): string[] {
   return (Array.isArray(value) ? value : [value]).map(String);
 }
 
-interface SettingRequest {
-  setting: OwnSetting;
-  value: SettingValue | undefined;
-}
-
-/**
- * The settings the command line asks to set or remove, after every refusal
- * that needs no file: a refused flag or key, a key given in place of its
- * flag, a setting given twice, and no setting at all.
- */
-function requestedSettings(
-  argv: Arguments,
-  { termsGiven }: { termsGiven: boolean },
-): SettingRequest[] {
-  for (const [flag, category] of Object.entries(REFUSED_FLAGS))
-    if (argv[flag] !== undefined) throw refusalFor(category, `--${flag}`);
-  const requests: SettingRequest[] = [];
-  for (const setting of OWN_SETTINGS) {
-    const value = setting.fromFlag?.(argv);
-    if (value !== undefined) requests.push({ setting, value });
-  }
-  for (const token of listOf(argv["settings"]))
-    requests.push(keyedRequest(token));
-  for (const name of listOf(argv["unset"]))
-    requests.push({ setting: unsetRequest(name), value: undefined });
-  const seen = new Set<string>();
-  for (const { setting } of requests) {
-    if (seen.has(setting.name))
-      throw new UsageError(
-        `${setting.name} is given more than once; give each setting once.`,
-      );
-    seen.add(setting.name);
-  }
-  if (
-    seen.has(KEY_STORE_BLOCK.name) &&
-    requests.some(({ setting }) => isKeyStoreField(setting))
-  )
+/** The changes asked for, removals first, so a block can be replaced whole. */
+function requestsOf(argv: Arguments): OwnSettingRequest[] {
+  const requests = [
+    ...listOf(argv["unset"]).map((name) => requestOf(name, undefined)),
+    ...listOf(argv["settings"]).map((token) => {
+      const equals = token.indexOf("=");
+      // The token is not echoed: it may be a value pasted on its own.
+      if (equals <= 0)
+        throw new UsageError(
+          "An argument you gave is not NAME=VALUE. Give each setting as " +
+            `NAME=VALUE, such as ${POLL_INTERVAL}=5000.`,
+        );
+      return requestOf(token.slice(0, equals), token.slice(equals + 1));
+    }),
+  ];
+  if (requests.length === 0)
     throw new UsageError(
-      "--unset key_store removes the block the Vault flags write, so the " +
-        "two cannot be given together. Give one or the other.",
-    );
-  if (requests.length === 0 && !termsGiven)
-    throw new UsageError(
-      `${CONFIG_SET_INVOCATION} was given no setting to change. Give a ` +
-        "setting flag, such as --polling-frequency 5s, a KEY=VALUE for a " +
-        "setting with no flag, --unset NAME, or --terms-file FILE.",
+      "'alcove config set' was given no setting to change. Give NAME=VALUE, " +
+        `such as ${POLL_INTERVAL}=5000, or --unset NAME.`,
     );
   return requests;
-}
-
-function settingLabel(setting: OwnSetting): string {
-  return setting.fromFlag === undefined ? setting.name : `--${setting.name}`;
-}
-
-/**
- * The edits `alcove config set --identity-file IDENTITY_FILE
- * signing.mode=certificate` makes, for another command that turns signing on
- * through the same write ({@link persistOwnSettings}) to the configuration file
- * `configPath`; with no `identityFile`, those of `alcove config set
- * signing.mode=certificate`, which keeps the identity file the file names.
- */
-export function signingIdentityEdits(
-  configPath: string,
-  identityFile: string | undefined,
-): SettingEdit[] {
-  const edit = (keyPath: readonly string[], value: string): SettingEdit => {
-    const setting = settingAt(keyPath);
-    if (setting === undefined)
-      throw new InternalConsistencyError(
-        `internal error: ${CONFIG_SET_INVOCATION} has no setting at ` +
-          keyPath.join("."),
-      );
-    return ownSettingEdit(configPath, {
-      setting,
-      label: settingLabel(setting),
-      value,
-    });
-  };
-  return [
-    ...(identityFile !== undefined
-      ? [edit(["signing", "identity_file"], identityFile)]
-      : []),
-    edit(["signing", "mode"], "certificate"),
-  ];
 }
 
 function shownValue(value: unknown): string {
@@ -565,49 +163,25 @@ function shownValue(value: unknown): string {
     : String(value);
 }
 
-function changeLine(change: SettingChange): string {
-  const removesBlock =
-    change.after === undefined &&
-    typeof change.before === "object" &&
-    change.before !== null &&
-    !Array.isArray(change.before);
-  if (removesBlock)
-    return sanitizeForDisplay(`  ${change.keyPath.join(".")}: removed`);
-  const after =
-    change.after === undefined
-      ? "(not set; the default applies)"
-      : shownValue(change.after);
-  return sanitizeForDisplay(
-    `  ${change.keyPath.join(".")}: ${shownValue(change.before)} -> ${after}`,
-  );
+/** Whether `value` is a block or a list of them, which may hold a credential. */
+function holdsSettings(value: unknown): boolean {
+  if (Array.isArray(value)) return value.some(holdsSettings);
+  return typeof value === "object" && value !== null;
 }
 
-const KEY_FORM_HELP = OWN_SETTINGS.filter(
-  (setting) => setting.textHelp !== undefined,
-)
-  .map((setting) => `${setting.name} (${setting.textHelp ?? ""})`)
-  .join("; ");
-
-/**
- * The edits writing `backend` and `auth.method` beside the Vault flags.
- * Where the file states no block yet, flags that do not name a whole one
- * are refused first, by flag.
- */
-function impliedKeyStoreEdits(
-  argv: Arguments,
-  requests: readonly SettingRequest[],
-  stated: KeyStoreConfig | undefined,
-): SettingEdit[] {
-  const setsField = requests.some(
-    ({ setting, value }) => isKeyStoreField(setting) && value !== undefined,
-  );
-  if (!setsField) return [];
-  if (stated === undefined) keyStoreFromFlags(argv);
-  return KEY_STORE_IMPLIED_FIELDS.map(({ keyPath, value }) => ({
-    keyPath: ["key_store", ...keyPath],
-    label: ["key_store", ...keyPath].join("."),
-    value,
-  }));
+function changeLine({ keyPath, before, after }: SettingChange): string {
+  const name = keyPath.join(".");
+  const change =
+    isCredentialSetting(keyPath) || holdsSettings(before)
+      ? after === undefined
+        ? "removed"
+        : "set (value not shown)"
+      : `${shownValue(before)} -> ${
+          after === undefined
+            ? "(not set; the default applies)"
+            : shownValue(after)
+        }`;
+  return sanitizeForDisplay(`  ${name}: ${change}`);
 }
 
 function shownLocation(keyStore: KeyStoreConfig): string {
@@ -617,130 +191,71 @@ function shownLocation(keyStore: KeyStoreConfig): string {
 }
 
 /**
- * What the operator is told where the edit sets, removes, or points the
- * `key_store` block at another secret. A removal or a new secret reads no
- * store, so it names where the secret was kept.
+ * Tell the operator where the shared secret is once the edit sets, removes, or
+ * points the `key_store` block at another secret. The edit reads no store.
  */
-function keyStoreChangeNotice(
+function reportKeyStoreChange(
   before: KeyStoreConfig | undefined,
   after: KeyStoreConfig | undefined,
-): { level: "info" | "warn"; text: string } | undefined {
-  if (
-    before !== undefined &&
-    after !== undefined &&
-    vaultKeyStore(before).location !== vaultKeyStore(after).location
-  )
-    return {
-      level: "warn",
-      text:
-        `the configuration names ${shownLocation(after)}, so its runs read ` +
-        "the key from there, and the shared secret is still in " +
-        `${shownLocation(before)}. To run from that secret again, set the ` +
-        "key store back with the Vault flags; to start over, run 'alcove " +
-        "accept INVITATION' with a new invitation from your partner, which " +
-        `writes the key to ${shownLocation(after)}.`,
-    };
-  if (before !== undefined && after === undefined)
-    return {
-      level: "warn",
-      text:
-        "the configuration names no key store, so its runs read the key " +
+  log: { info: (text: string) => void; warn: (text: string) => void },
+): void {
+  if (before === undefined) {
+    if (after !== undefined)
+      log.info(
+        "Runs with this configuration keep the shared secret in " +
+          `${shownLocation(after)}. If they used a key file, move it there ` +
+          "with 'alcove config move-key'.",
+      );
+    return;
+  }
+  const startOver =
+    "set key_store back to it with 'alcove config set'; to start over, run " +
+    "'alcove accept INVITATION' with a new invitation from your partner";
+  if (after === undefined)
+    log.warn(
+      "the configuration names no key store, so its runs read the key " +
         `file (--key-file, ${DEFAULT_KEY_FILE_HELP} by default), and the shared ` +
         `secret is still in ${shownLocation(before)}. To run from that ` +
-        "secret again, set the key store again with the Vault flags; to " +
-        "start over, run 'alcove accept INVITATION' with a new invitation " +
-        "from your partner.",
-    };
-  if (before === undefined && after !== undefined)
-    return {
-      level: "info",
-      text:
-        "Runs with this configuration keep the shared secret in " +
-        `${shownLocation(after)}. If they used a key file, move it there ` +
-        "with 'alcove config move-key'.",
-    };
-  return undefined;
+        `secret again, ${startOver}.`,
+    );
+  else if (vaultKeyStore(before).location !== vaultKeyStore(after).location)
+    log.warn(
+      `the configuration names ${shownLocation(after)}, so its runs read ` +
+        "the key from there, and the shared secret is still in " +
+        `${shownLocation(before)}. To run from that secret again, ` +
+        `${startOver}, which writes the key to ${shownLocation(after)}.`,
+    );
 }
 
 export function builder(cmd: Argv): Argv {
-  const withSettings = addFileHandlingOptions(
-    addConnectionTuningOptions(
-      declarePositionals(cmd, {
-        command: "config set",
-        usage:
-          "[SETTING FLAGS] [KEY=VALUE ...] [--unset NAME ...] [--terms-file FILE]",
-        optional: ["settings"],
+  return addLoggingOptions(
+    declarePositionals(cmd, {
+      command: "config set",
+      usage: "NAME=VALUE [NAME=VALUE ...] [--unset NAME ...]",
+      optional: ["settings"],
+    })
+      .usage(
+        "Usage: $0 config set NAME=VALUE [NAME=VALUE ...] [--unset NAME ...]\n\n" +
+          "Change settings in alcove.yaml, keeping every line not changed,\n" +
+          "comments included. VALUE is written as the file holds it, so a\n" +
+          "wait is in milliseconds. Every change is checked first, and if\n" +
+          "one is refused nothing is written. Give a credential as the file\n" +
+          "that holds it: NAME=@path. 'alcove config show' prints the names.",
+      )
+      .epilog(`See ${OWN_SETTINGS_DOC_URL}`)
+      .positional("settings", {
+        type: "string",
+        array: true,
+        describe: `a setting and its value, such as ${POLL_INTERVAL}=5000`,
       })
-        .usage(
-          "Usage: $0 config set [SETTING FLAGS] [KEY=VALUE ...] " +
-            "[--unset NAME ...] [--terms-file FILE] [options]\n\n" +
-            "Change this party's own settings in alcove.yaml, keeping every\n" +
-            "line it does not change, comments included. A setting flag takes\n" +
-            "the value 'alcove exchange' takes for one run and writes it for\n" +
-            "every run. A setting with no flag is given as KEY=VALUE.\n" +
-            "--unset NAME removes a setting so its default applies; NAME is\n" +
-            "the flag without its dashes, or the KEY. --identity-file in\n" +
-            "place of a stated signing identity file must name an identity\n" +
-            "that loads, and a different identity is warned of: a partner\n" +
-            "who pinned the old one refuses your signed exchanges until\n" +
-            "they trust the new fingerprint with 'alcove config set\n" +
-            "--partner-fingerprint'.\n" +
-            "--terms-file replaces whole terms blocks. The --vault flags\n" +
-            "write the key_store block, which keeps the shared secret in\n" +
-            "Vault, and --unset key_store removes it; 'alcove config\n" +
-            "move-key' moves the key file there. Credentials, the shared\n" +
-            "secret, single terms settings, and folder paths are not\n" +
-            "changed here: edit them in alcove.yaml.",
-        )
-        .epilog(`See ${OWN_SETTINGS_DOC_URL}`)
-        .positional("settings", {
-          type: "string",
-          array: true,
-          describe: `a setting with no flag, as KEY=VALUE: ${KEY_FORM_HELP}`,
-        })
-        .option("config-file", {
-          type: "string",
-          describe: `the configuration to change (default: ${DEFAULT_CONFIG_PATH})`,
-        })
-        .option("unset", {
-          type: "string",
-          describe:
-            "remove a setting so its default applies: the flag without its " +
-            "dashes, or the KEY; repeat it for each setting",
-        })
-        .option("terms-file", {
-          type: "string",
-          describe:
-            "a YAML file holding any of linkage_terms, metadata, and " +
-            "standardization, as alcove.yaml spells them: each replaces the " +
-            "configuration's block where the two differ, and null removes it",
-        }),
-    ),
-  );
-  return Object.keys(REFUSED_FLAGS).reduce(
-    (built, flag) => built.option(flag, { type: "string", hidden: true }),
-    addKeyStoreOptions(
-      addLoggingOptions(addCsvDelimiterOption(withSettings)),
-      "keep the shared secret in Vault",
-    )
-      .option("include-matching-key", {
-        type: "boolean",
-        describe:
-          "end your result file with a matched_on_key column naming the " +
-          "linkage key each pair matched on; --no-include-matching-key " +
-          "writes false",
+      .option("config-file", {
+        type: "string",
+        describe: `the configuration to change (default: ${DEFAULT_CONFIG_PATH})`,
       })
-      .option("partner-fingerprint", {
+      .option("unset", {
         type: "string",
         describe:
-          "your partner's signing certificate fingerprint, written to " +
-          "signing.partner_fingerprint",
-      })
-      .option("identity-file", {
-        type: "string",
-        describe:
-          "your signing identity file, written to signing.identity_file; " +
-          "in place of another, the identity there must load",
+          "remove a setting so its default applies; repeat it for each setting",
       }),
   );
 }
@@ -756,28 +271,12 @@ export async function handler(argv: Arguments): Promise<void> {
       });
       closeLogging = close;
       const configPath = configFileFlag(argv);
-      const termsPath = singleValue(argv, "terms-file") as string | undefined;
-      const requests = requestedSettings(argv, {
-        termsGiven: termsPath !== undefined,
-      });
-      const blocks =
-        termsPath === undefined ? undefined : readTermsFile(termsPath);
-      const change = await changeOwnSettings({
-        configPath,
-        requests: requests.map(({ setting, value }) => ({
-          setting,
-          label: settingLabel(setting),
-          value,
-        })),
-        blocks,
-        alsoEdit: (loaded) =>
-          impliedKeyStoreEdits(argv, requests, loaded.keyStore),
-      });
-      const { changes, blockChanges, before, spec } = change;
+      const requests = requestsOf(argv);
+      const change = await changeOwnSettings({ configPath, requests });
       const shownConfig = redactAndRenderOperatorSuppliedText(
         operatorSuppliedText(configPath),
       );
-      if (changes.length === 0 && blockChanges.length === 0) {
+      if (change.changes.length === 0) {
         log.info(
           `config file ${shownConfig} already states these settings; ` +
             "nothing was written.",
@@ -787,33 +286,19 @@ export async function handler(argv: Arguments): Promise<void> {
       log.info(
         [
           `Changed config file ${shownConfig}:`,
-          ...blockChanges.map(
-            ({ name, removed }) =>
-              `  ${name}: ${removed ? "removed" : "replaced"}`,
-          ),
-          ...changes.map(changeLine),
+          ...change.changes.map(changeLine),
         ].join("\n"),
       );
       await warnOfIdentityChange(configPath, change, log);
-      const keyStoreNotice = keyStoreChangeNotice(
-        before.keyStore,
-        spec.keyStore,
-      );
-      if (keyStoreNotice?.level === "warn") log.warn(keyStoreNotice.text);
-      if (keyStoreNotice?.level === "info") log.info(keyStoreNotice.text);
-      if (changesPartnerTerms(before, spec))
-        log.info(
-          "The terms you agree with your partner changed. Run alcove terms update " +
-            "and send your partner what it prints, so their next exchange " +
-            `takes these terms: ${TERMS_CHANGE_DOC_URL}`,
-        );
+      reportKeyStoreChange(change.before.keyStore, change.spec.keyStore, log);
       const requested = (name: string): boolean =>
-        requests.some(({ setting }) => setting.name === name);
-      const channel = spec.connection.channel;
-      const options = spec.connection.options as FileSyncOptions | undefined;
-      if (requested("polling-frequency"))
+        requests.some(({ label }) => label === name);
+      const { channel } = change.spec.connection;
+      const options = change.spec.connection.options as
+        FileSyncOptions | undefined;
+      if (requested(POLL_INTERVAL))
         warnLowPollingFrequency(channel, options?.pollIntervalMs, log);
-      if (requested("polling-frequency") || requested("connection-per-poll"))
+      if (requested(POLL_INTERVAL) || requested(CONNECTION_PER_POLL))
         warnConnectionPerPollShortInterval(
           channel,
           options?.connectionPerPoll,

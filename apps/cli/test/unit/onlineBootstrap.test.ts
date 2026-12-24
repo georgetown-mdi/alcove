@@ -768,8 +768,8 @@ describe("warnLowPollingFrequency", () => {
     const warnings: string[] = [];
     warnLowPollingFrequency("sftp", 100, { info: (m) => warnings.push(m) });
     expect(warnings).toHaveLength(1);
-    // Names the flag, echoes the operator's own value, and states the anti-flood risk.
-    expect(warnings[0]).toContain("--polling-frequency");
+    // Names the setting, echoes the operator's own value, and states the anti-flood risk.
+    expect(warnings[0]).toContain("poll interval");
     expect(warnings[0]).toContain("100ms");
     expect(warnings[0]).toContain("anti-flood");
   });

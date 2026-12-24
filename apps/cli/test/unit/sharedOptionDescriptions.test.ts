@@ -69,7 +69,6 @@ const WORDED_PER_COMMAND = new Set([
   "identity",
   "identity-file",
   "include-matching-key",
-  "partner-fingerprint",
   "json",
   "consent-to-terms",
   "linkage-strategy",

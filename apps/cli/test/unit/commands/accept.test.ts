@@ -7608,7 +7608,7 @@ describe("online accept runs its own pre-flight checks", () => {
         infoSpy.mock.calls.some(
           (c) =>
             typeof c[0] === "string" &&
-            c[0].startsWith("--polling-frequency 100ms is below"),
+            c[0].startsWith("a poll interval of 100ms is below"),
         ),
       ).toBe(true);
     } finally {

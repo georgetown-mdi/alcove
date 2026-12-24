@@ -52,8 +52,7 @@ export function partnerPinReplacement(
  * until the operator turns signing on, so the first signed run already
  * verifies against it. Given `ownSigning`, the identity this acceptance signs
  * with, the block signs: with its `identityFile` (`accept --identity-file`),
- * as `alcove config set --identity-file IDENTITY_FILE signing.mode=certificate`
- * would set it, or with no path for an identity at the default location.
+ * or with no path for an identity at the default location.
  */
 export function acceptedSigningBlock(
   inviterSigningFingerprint: string,

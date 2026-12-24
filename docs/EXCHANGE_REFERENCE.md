@@ -1405,7 +1405,7 @@ The partner's pinned certificate fingerprint. A presented partner certificate is
 What each pin is anchored to: [SECURITY_DESIGN.md](SECURITY_DESIGN.md#pinned-self-signed-trust-model). Which commands write this field:
 
 - `alcove accept` writes the value its invitation states.
-- `alcove config set --partner-fingerprint=VALUE` writes the value you give it.
+- `alcove config set signing.partner_fingerprint=VALUE` writes the value you give it.
 - `alcove exchange` writes it only into the configuration file named on its command line, and only when the file holds none, or when a succession verified against the pin on file moves it (below). A run whose partner presents a different certificate that passes its self-signature and identity checks is otherwise refused, states both fingerprints, and leaves the file unchanged; the refusal asks you to check with your partner first, names the `alcove config set` command that trusts the presented one if they changed signing identity, and asks them to sign with the pinned identity if they did not. One that fails either check is refused for that check instead, states no fingerprints and no trust step, and leaves the file unchanged.
 
 **When your partner's certificate moves.** A partner that upgrades its signing identity, as `alcove identity fingerprint --upgrade` does, presents a new certificate with a statement its pinned certificate's key signed, naming the new one ([SIGNED_RECEIPT.md](spec/SIGNED_RECEIPT.md#the-succession-statement)). A run that verifies the statement against this value continues with the new certificate. `alcove exchange` then writes the new fingerprint here and the replaced one into [`signing.partner_predecessor`](#signingpartner_predecessor), in one write, and states both on stderr and on the warning stream. It writes nothing where the file cannot be written or its signing settings no longer name the replaced fingerprint as the pin; the run still continues, and its warning names the two values to set by hand.
@@ -1428,7 +1428,7 @@ The partner's replaced fingerprint: the pin a verified succession moved off, wit
 - `alcove receipt verify --config-file` reads it beside the pin, so a receipt signed before the move still has your partner's certificate anchored. It names that certificate as your partner's replaced, P-256-only certificate, with this date. `--partner-fingerprint` leaves it unread ([CLI.md](CLI.md#a-verified-verdict-needs-both-certificates-anchored)).
 - An exchange never accepts it in the pin's place. Where your partner presents the certificate it names, the run is refused as for any changed certificate that passes its two checks, and the refusal says your partner presented the certificate they replaced, with this date, and asks them to sign with their current one.
 - It is written only together with a moved [`signing.partner_fingerprint`](#signingpartner_fingerprint), and a later move replaces it; the run states the value it drops.
-- No other command changes or removes it, whatever later happens to the pin.
+- Nothing else changes or removes it, whatever later happens to the pin, unless you name it to `alcove config set`.
 - A malformed value, or a member missing or beyond the two, is refused, with exit 64 naming the key, by `alcove exchange`, `alcove config set`, `alcove accept` into a kept configuration, `alcove invite`, `alcove terms apply`, `alcove relay enroll`, `alcove relay check`, and `alcove receipt verify --config-file` where it reads it. `alcove identity fingerprint --config-file` does not read it.
 - If the partner's replaced key is known to be compromised, delete this setting. A receipt whose partner certificate only it anchored then verifies as `VERIFICATION FAILED`, since the pinned fingerprint is still checked.
 
@@ -1472,15 +1472,17 @@ key_store:
     role: alcove-agency-b
 ```
 
-The commands write this block from the Vault flags, one per field (the table's Flag column), and write `backend` and `auth.method` with them. On an existing configuration, followed by moving its key file into the secret ([Moving a key file into Vault](CLI.md#moving-a-key-file-into-vault)):
+On an existing configuration, `alcove config set` writes the block, followed by moving its key file into the secret ([Moving a key file into Vault](CLI.md#moving-a-key-file-into-vault)):
 
 ```sh
-alcove config set --vault-address https://vault.example.org:8200 \
-  --vault-path alcove/agency-b --vault-role alcove-agency-b
+alcove config set key_store.backend=vault \
+  key_store.address=https://vault.example.org:8200 \
+  key_store.path=alcove/agency-b \
+  key_store.auth.method=kubernetes key_store.auth.role=alcove-agency-b
 alcove config move-key
 ```
 
-For a new exchange, `alcove invite` and `alcove accept` take the same flags and write the block and the key, with no key file (the list below).
+For a new exchange, `alcove invite` and `alcove accept` take the Vault flags, one per field (the table's Flag column), and write the block, `backend` and `auth.method` included, and the key, with no key file (the list below).
 
 | Field | Flag | Type | Required | Description |
 |-------|------|------|----------|-------------|
@@ -1953,7 +1955,7 @@ What each application does with each setting when it opens a configuration. On t
 
 The columns:
 
-- **Command line** -- whether an `alcove` command, flag, or prompt sets the value. Anything the command line does not set, you set by editing `alcove.yaml`. `alcove config set --terms-file` also replaces a whole `linkage_terms`, `metadata`, or `standardization` block from a file you write ([Changing your own settings](CLI.md#changing-your-own-settings)); the cells below do not count that as setting a single value. The console saves an opened `webrtc` configuration's terms that way.
+- **Command line** -- whether an `alcove` command, flag, or prompt sets the value. Anything the command line does not set, you set by editing `alcove.yaml`.
 - **Console** -- what opening an `alcove.yaml` from the working folder does with the value, and whether a console control changes it afterwards.
 - **Web application** -- what importing an `alcove.yaml` as a stored exchange does with the value, and whether that exchange's settings change it afterwards.
 
@@ -2002,18 +2004,18 @@ The cells:
 | `connection.server.host_key_fingerprint` | authored | carried | carried |
 | `connection.server.certificate` | refused | refused | refused |
 | `connection.server.known_hosts` | refused | refused | refused |
-| `connection.server.provision` (sftp) | carried | carried (refused while the server has no `host` yet) | carried |
-| `connection.server.provision` (webrtc) | carried | carried (refused while the server has no `host` yet) | refused |
+| `connection.server.provision` (sftp) | authored (`alcove config set`) | carried (refused while the server has no `host` yet) | carried |
+| `connection.server.provision` (webrtc) | authored (`alcove config set`) | carried (refused while the server has no `host` yet) | refused |
 | `connection.server.host`, `port`, `path` (webrtc) | authored | carried (shown on the review step) | carried |
 | `connection.server.secure` (webrtc) | authored | carried (shown on the review step as the address's scheme) | refused |
 | `connection.server.key` (webrtc) | carried | carried | refused |
 | `connection.server.username` (webrtc) | not applicable | not applicable | refused |
 | `connection.sftp_relay` (sftp) | authored (an online `alcove invite --sftp-relay` saves it, and `alcove accept` saves an SFTP invitation's) | refused | authored (an import with the key file asks for the relay, filled in from this value) |
 | `connection.role` | authored | carried | carried |
-| `connection.stun` | carried | carried | refused |
+| `connection.stun` | authored (`alcove config set`) | carried | refused |
 | `connection.turn` | carried | carried (its urls shown on the review step) | refused, except beside `connection.relay_registrar` (see that row and [MANAGED_EXCHANGE_RECORD.md](spec/MANAGED_EXCHANGE_RECORD.md#what-the-exports-write)) |
 | `connection.invitation_relay` | authored (recorded on accept) | carried (its turn urls shown on the review step) | carried (recorded on accept; the browser relays through it on each re-run) |
-| `connection.relay_registrar` | carried | carried with a notice (the enrollment step) | authored (enrolled under Relay registration; read from a file imported with its key file, refused in one imported alone) |
+| `connection.relay_registrar` | authored (`alcove config set`) | carried with a notice (the enrollment step) | authored (enrolled under Relay registration; read from a file imported with its key file, refused in one imported alone) |
 | `connection.allowed_relays` | authored (`alcove config set`) | authored (Allowed relays when accepting an invitation; the console writes it on acceptance and on a retry) | authored (Allowed relays on a saved exchange's page) |
 | `connection.options.peer_timeout_ms` | authored | authored | refused |
 | `connection.options.inactivity_timeout_ms` | authored | authored | refused |
@@ -2036,10 +2038,10 @@ The cells:
 | **[Signing](#signing)** | | | |
 | `signing.mode` | authored (`alcove config set`) | authored | carried with a notice (a mode of `none` asks for no receipt and runs; `certificate` runs once imported with its key file and the identity you choose for it; `session-derived` is refused with the key file and does not run) |
 | `signing.identity_file` | authored (`alcove config set`, which warns where a replacement holds another identity) | carried with a notice (an opened file's signed run starts only where it names the console's own identity) | carried (the browser opens no file it names; imported with its key file, you load the identity yourself or choose one already in the browser; the export names the file this browser offered where the configuration named none) |
-| `signing.partner_fingerprint` | authored (recorded on accept, pinned on first contact, moved by a verified succession, or written by `alcove config set --partner-fingerprint`) | authored (recorded on accept, or pinned on first contact or moved by a verified succession by any run; shown on the receipts card, with no control) | carried (the fingerprint a run checks the partner against, once imported with its key file), and authored where none is set (pinned on first contact) or where a run meets a verified succession (moved, with the replaced one kept) |
+| `signing.partner_fingerprint` | authored (recorded on accept, pinned on first contact, moved by a verified succession, or written by `alcove config set`) | authored (recorded on accept, or pinned on first contact or moved by a verified succession by any run; shown on the receipts card, with no control) | carried (the fingerprint a run checks the partner against, once imported with its key file), and authored where none is set (pinned on first contact) or where a run meets a verified succession (moved, with the replaced one kept) |
 | `signing.partner_predecessor` | authored (written by `alcove exchange` with a pin a verified succession moves) | authored (written with a moved pin by the same runs that write `signing.partner_fingerprint`; held unchanged in the hand-off) | authored (written with a moved pin by a run of the saved exchange; kept by its imports and written back by its export) |
 | **Other top-level settings** | | | |
-| `key_store` | carried | carried with a notice | refused |
+| `key_store` | authored (`alcove config set`, or the Vault flags for a new configuration) | carried with a notice | refused |
 | `retention_disposition` | authored (`alcove config set`) | authored | authored |
 | `include_own_columns` | authored (`alcove config set`) | authored | authored |
 | `include_matching_key` | authored (`--include-matching-key` overrides it for one run) | authored | carried |
