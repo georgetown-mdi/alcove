@@ -309,7 +309,8 @@ export function partnerFingerprintStatement(
  * What a divergence costs this run, stated the same way on both branches of
  * {@link signingIdentityDivergence} so the remedy is the only thing that
  * differs between them. The CLI's own refusal states the same fact
- * (`assertIdentityMatchesAgreedTerms`, `apps/cli/src/signingIdentityDivergence.ts`).
+ * (`assertIdentityMatchesAgreedTerms`,
+ * `packages/party-files/src/signingIdentityDivergence.ts`).
  */
 const DIVERGENCE_CONSEQUENCE =
   "Your partner checks a receipt against the name in the agreed terms and " +

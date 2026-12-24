@@ -10,10 +10,11 @@ const COMMANDS_TO_COPY = annotationKey<readonly string[]>(
 
 /**
  * `err`, with the command lines its message tells the operator to run, each
- * shown on a line of its own beneath the rendered message. They are outside the per-link budget
- * `sanitizeErrorForDisplay` cuts a message at, so no cut falls inside one.
- * Each line is display-safe as given: every operator-supplied argument
- * rendered, then quoted for a shell, and nothing renders it again.
+ * shown on a line of its own beneath the rendered message. They are outside
+ * the per-link budget `sanitizeErrorForDisplay` cuts a message at, so no cut
+ * falls inside one. Each line is display-safe as given: every
+ * operator-supplied argument rendered, then quoted for a shell, and nothing
+ * renders it again.
  */
 export function withCommandsToCopy<E extends object>(
   err: E,

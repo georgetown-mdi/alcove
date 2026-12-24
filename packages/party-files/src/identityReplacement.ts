@@ -21,8 +21,7 @@ import {
 } from "./signingIdentityLocation.ts";
 
 // What a change of a party's own settings checks and says where it replaces or
-// removes the
-// signing identity file a configuration states: a partner pins the
+// removes the signing identity file a configuration states: a partner pins the
 // fingerprint of the identity there, so a different one breaks their pin.
 
 const IDENTITY_FILE_SETTING = "signing.identity_file";

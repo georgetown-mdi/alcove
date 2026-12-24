@@ -109,7 +109,7 @@ const BOUNDARIES = [
       "apps/cli/src/protocol.ts",
       "apps/cli/src/invitationDecode.ts",
       "apps/cli/src/partyIdentity.ts",
-      "apps/cli/src/signingIdentity*.ts",
+      "packages/party-files/src/signingIdentity*.ts",
       "apps/cli/src/receiptFile.ts",
       "apps/cli/src/commands/verifyReceipt.ts",
       "apps/cli/src/psiWorker*.ts",

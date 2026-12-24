@@ -5,8 +5,8 @@
  * holds, for an SFTP or shared-folder acceptance, and the offline form for
  * WebRTC. The CLI decodes and checks the invitation, writes `alcove.yaml`
  * and `.alcove.key` there, and stops; the console then writes this party's
- * other choices into that `alcove.yaml` ({@link acceptanceEdit}),
- * and the console's exchange child runs the pair. Contract:
+ * other choices into that `alcove.yaml` ({@link acceptanceEdit}), and the
+ * console's exchange child runs the pair. Contract:
  * docs/spec/SERVER_JOB_SUBPROCESS.md, "Accept invocation".
  */
 
@@ -104,16 +104,16 @@ export function acceptArgv(args: AcceptChildArgs): Array<string> {
  * The connection the console holds as `alcove accept` takes it, whatever
  * the invitation names: on sftp the authored entry's username, credential
  * `@path` references, keyboard-interactive toggle and each host-key
- * fingerprint, then its `sftp://` URL (@alcove/connection-settings's `formatSftpUrl`); on filedrop
- * the mounted folder's `file://` URL. A split pair's URL names its inbound
- * leg, and `--retain-files --outbound-path` its outbound one; one folder
- * takes `--keep-url-folder`, so the written folders are always the held
- * ones and never a pair the invitation names. A webrtc
+ * fingerprint, then its `sftp://` URL (@alcove/connection-settings's
+ * `formatSftpUrl`); on filedrop the mounted folder's `file://` URL. A split
+ * pair's URL names its inbound leg, and `--retain-files --outbound-path` its
+ * outbound one; one folder takes `--keep-url-folder`, so the written folders
+ * are always the held ones and never a pair the invitation names. A webrtc
  * acceptance takes the offline form, so none: what the console adds to that
  * connection it writes into the file itself ({@link acceptanceEdit}).
  *
- * @throws {Error} @alcove/connection-settings's refusal of an authored host, port, or directory
- *   with no `sftp://` URL form.
+ * @throws {Error} @alcove/connection-settings's refusal of an authored host,
+ *   port, or directory with no `sftp://` URL form.
  */
 export function acceptConnectionArgv(
   connection: AcceptedConnection,
@@ -171,10 +171,10 @@ function heldFoldersArgv(outboundPath: string | undefined): Array<string> {
  * setting of its own, so the inviter's fingerprint `alcove accept` pinned is
  * kept; the metadata and standardization blocks; and on webrtc the intent's
  * allowed relays and, for a coordination server reached without TLS,
- * `connection.server.secure: false`, which an invitation cannot state. A choice the intent leaves unset is not written,
- * so the file keeps what the CLI wrote. `identityFile` is the console's
- * path for this party's signing identity, read only under `certificate`
- * mode.
+ * `connection.server.secure: false`, which an invitation cannot state. A
+ * choice the intent leaves unset is not written, so the file keeps what the
+ * CLI wrote. `identityFile` is the console's path for this party's signing
+ * identity, read only under `certificate` mode.
  */
 export function acceptanceEdit(
   intent: JobAcceptanceIntent,
