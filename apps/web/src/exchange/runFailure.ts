@@ -732,20 +732,33 @@ function workingFolderHoldsExchangeFailure(
   };
 }
 
-function failureContentFor(
+/** A failure's alert before its retry is decided. */
+type FailureContent = Omit<RunFailure, "retry">;
+
+/** {@link FailureContext} with its defaults filled in. */
+type ResolvedFailureContext = Pick<FailureContext, "inputSource" | "channel"> &
+  Required<Omit<FailureContext, "inputSource" | "channel">>;
+
+/** The alert of one family of failures, or undefined for a failure outside
+ * it. */
+type FailureFamily = (
+  category: ExchangeErrorCategory,
+  error: unknown,
+  context: ResolvedFailureContext,
+) => FailureContent | undefined;
+
+/** A run the console's job API, or this browser composing its request, refused
+ * before the run started. */
+function consoleApiRefusalContent(
   category: ExchangeErrorCategory,
   error: unknown,
   {
     inputSource,
     channel,
-    seat = "inviter",
-    identityLocationPicked = false,
-    singleColumnInput = false,
-    thisSideNamed = false,
-    sweepExchangeFiles = false,
-    retainFiles = false,
-  }: FailureContext = {},
-): Omit<RunFailure, "retry"> {
+    seat,
+    identityLocationPicked,
+  }: ResolvedFailureContext,
+): FailureContent | undefined {
   // The console already holds an exchange (its single slot is occupied), so the
   // create was rejected 409 -- the driver categorizes it retryable `exchange`. The
   // copy is accurate about the one-slot model: the run is not lost, it is
@@ -836,37 +849,53 @@ function failureContentFor(
             : fileGone + "Start over and select it again.",
     };
   }
-  if (category === "output") {
-    // The exchange succeeded; only a local write failed, so this alert must not
-    // invite a re-run of a privacy-sensitive exchange -- unlike the other
-    // categories it offers no retry control, and says so explicitly. Those
-    // sentences are this application's own, so only an account of a write this
-    // browser did not make stands on the labelled block beside them
-    // (docs/notes/reported-failure-cause.md). The class tells the two apart:
-    // the job client alone builds a relayed terminal, rebuilding the chain the
-    // console reported, while a failure of this browser's own results-file
-    // build is this application's account of its own write and finishes the
-    // sentence rather than standing under a label attributing it elsewhere.
-    const doNotRepeat =
-      "The linkage completed, so do not run this exchange again - a second " +
-      "run would send your data for an exchange that already happened. On " +
-      "this machine, a local write failed";
-    // A rejection that is not an `Error` is shown here in the text it has,
-    // where the retryable category below withholds it: this copy accounts for
-    // nothing beyond a local write and the alert offers no retry, so the cause
-    // is the whole of what the operator has to act on.
-    const cause = sanitizedFailureMessage(error);
-    const consoleReported = error instanceof RelayedTerminalError;
-    return {
-      category,
-      title: "Results unavailable",
-      message:
-        consoleReported || cause.trim() === ""
-          ? `${doNotRepeat}.`
-          : `${doNotRepeat}: ${cause}`,
-      ...(consoleReported ? reportedCauseFields(cause) : {}),
-    };
-  }
+  return undefined;
+}
+
+/** A write of the results that failed after the linkage completed. */
+function lostWriteContent(
+  category: ExchangeErrorCategory,
+  error: unknown,
+): FailureContent | undefined {
+  if (category !== "output") return undefined;
+  // The exchange succeeded; only a local write failed, so this alert must not
+  // invite a re-run of a privacy-sensitive exchange -- unlike the other
+  // categories it offers no retry control, and says so explicitly. Those
+  // sentences are this application's own, so only an account of a write this
+  // browser did not make stands on the labelled block beside them
+  // (docs/notes/reported-failure-cause.md). The class tells the two apart:
+  // the job client alone builds a relayed terminal, rebuilding the chain the
+  // console reported, while a failure of this browser's own results-file
+  // build is this application's account of its own write and finishes the
+  // sentence rather than standing under a label attributing it elsewhere.
+  const doNotRepeat =
+    "The linkage completed, so do not run this exchange again - a second " +
+    "run would send your data for an exchange that already happened. On " +
+    "this machine, a local write failed";
+  // A rejection that is not an `Error` is shown here in the text it has,
+  // where the retryable category below withholds it: this copy accounts for
+  // nothing beyond a local write and the alert offers no retry, so the cause
+  // is the whole of what the operator has to act on.
+  const cause = sanitizedFailureMessage(error);
+  const consoleReported = error instanceof RelayedTerminalError;
+  return {
+    category,
+    title: "Results unavailable",
+    message:
+      consoleReported || cause.trim() === ""
+        ? `${doNotRepeat}.`
+        : `${doNotRepeat}: ${cause}`,
+    ...(consoleReported ? reportedCauseFields(cause) : {}),
+  };
+}
+
+/** A refusal by either party, raised in this browser, over the terms, the data,
+ * or the protocol. */
+function browserRunRefusalContent(
+  _category: ExchangeErrorCategory,
+  error: unknown,
+  { seat, singleColumnInput }: ResolvedFailureContext,
+): FailureContent | undefined {
   // A partner's set for a linkage key over this browser's ceiling, refused at
   // its first part. The message is fixed copy with counts. Classified
   // `config`: the same partner input refuses identically however many times it
@@ -989,6 +1018,22 @@ function failureContentFor(
         (singleColumnInput ? ` ${CSV_DELIMITER_SINGLE_COLUMN_REMEDY}` : ""),
     };
   }
+  return undefined;
+}
+
+/** A console run's terminal failure that the relayed event states as data: a
+ * terms change, a catalog cause, the older version, or the exit code. */
+function relayedTerminalContent(
+  category: ExchangeErrorCategory,
+  error: unknown,
+  {
+    channel,
+    seat,
+    thisSideNamed,
+    sweepExchangeFiles,
+    retainFiles,
+  }: ResolvedFailureContext,
+): FailureContent | undefined {
   // A run the partner's changed linkage terms stopped before any key moved.
   // The console's own account (the relay replaced the CLI's, which names
   // container paths), with the change beside it. Classified `config` whatever
@@ -1111,6 +1156,15 @@ function failureContentFor(
       settingsCannotResolve: true,
       ...reportedCauseFields(relayedReport(error)),
     };
+  return undefined;
+}
+
+/** A browser SFTP run stopped at sign-in or over the partner's file handling. */
+function browserSftpSignInContent(
+  category: ExchangeErrorCategory,
+  error: unknown,
+  { seat }: ResolvedFailureContext,
+): FailureContent | undefined {
   // The partner's hello states a file handling this browser does not run.
   // Try again runs once the partner changes it.
   if (error instanceof BrowserSftpFileHandlingMismatchError)
@@ -1154,109 +1208,132 @@ function failureContentFor(
       }),
       ...(signInRecovery === "none" && { stepOutsideApp: true as const }),
     };
-  if (category === "config") {
-    // A prepare-time fault in the operator's OWN config, safe to show because
-    // an OperatorConfigError's message names only local content (the
-    // lifecycle scopes "config" to that type). Not a transport drop -- retrying
-    // as-is fails identically -- so the alert offers start-over (back to
-    // Review & create with every input intact, where the work column's
-    // Problems block routes to the fix) rather than a retry.
+  return undefined;
+}
+
+/** Any other fault in this party's own configuration. */
+function ownConfigurationContent(
+  category: ExchangeErrorCategory,
+  error: unknown,
+): FailureContent | undefined {
+  if (category !== "config") return undefined;
+  // A prepare-time fault in the operator's OWN config, safe to show because
+  // an OperatorConfigError's message names only local content (the
+  // lifecycle scopes "config" to that type). Not a transport drop -- retrying
+  // as-is fails identically -- so the alert offers start-over (back to
+  // Review & create with every input intact, where the work column's
+  // Problems block routes to the fix) rather than a retry.
+  return {
+    category,
+    title: "Could not prepare the exchange",
+    message: sanitizedFailureMessage(error),
+  };
+}
+
+/** Every failure of the security category that no family above it states. */
+function securityContent(
+  category: ExchangeErrorCategory,
+  error: unknown,
+  { seat }: ResolvedFailureContext,
+): FailureContent | undefined {
+  if (category !== "security") return undefined;
+  // A refusal the console relayed whose own message states the cause and the
+  // next step (docs/spec/CLI_EVENTS.md, The self-explaining marker): a
+  // partner certificate that does not match the pinned fingerprint is the
+  // case this exists for, and the fixed copy below would report it as a
+  // failed invitation check and send the operator to re-invite, which fixes
+  // nothing. Checked before the invitation branch, whose title is wrong
+  // here. Still the security category, so the alert offers no retry -- the
+  // same partner certificate is refused however many times it runs.
+  //
+  // One of core's five terms-time pin refusals takes the console's own
+  // remedy copy instead of the refusal's, whose next step is a
+  // configuration-file edit ({@link consolePartnerCertificateRefusal}); every
+  // other self-explaining refusal states a step that holds here and is shown
+  // as it arrived.
+  if (error instanceof RelayedSelfExplainingError) {
+    const relayed = sanitizedFailureMessage(error);
+    const divergence = error.partnerCertificate;
+    const copy = consolePartnerCertificateRefusal(relayed, seat, divergence);
+    if (copy !== undefined && divergence !== undefined)
+      return {
+        category,
+        title: DIVERGENT_CERTIFICATE_TITLE,
+        message: copy,
+        partnerCertificate: divergence,
+      };
     return {
       category,
-      title: "Could not prepare the exchange",
+      title: "The exchange stopped on a trust check",
+      message: copy ?? relayed,
+    };
+  }
+  // The same refusals raised in this browser take its own copy, which names
+  // the signed-receipt card's controls.
+  const ownCertificateRefusal =
+    error instanceof RelayedTerminalError
+      ? undefined
+      : ownCertificateRefusalCopy(
+          sanitizedFailureMessage(error),
+          seat,
+          divergentPartnerCertificate(error),
+        );
+  if (ownCertificateRefusal !== undefined)
+    return {
+      category,
+      title: "The exchange stopped on a trust check",
+      message: ownCertificateRefusal,
+    };
+  // A browser SFTP run's server key matched no pin: the invitation is
+  // still good, and the refusal states the browser's own next step.
+  if (isBrowserHostKeyMismatch(error))
+    return {
+      category,
+      title: HOST_KEY_MISMATCH_TITLE,
+      message: sanitizedFailureMessage(error),
+      changeSftpConnection: true,
+    };
+  // A tagged credential/expiry error's message is composed only from local
+  // values and holds its own recovery guidance (core's recovery-hint
+  // contract, preserved across authenticateExchange's re-wrap), so it is
+  // safe and more accurate to show than partner-blame copy: an expired
+  // invitation is not a failed partner check. Still the security category,
+  // so the alert offers only a fresh invitation -- correct for expiry too.
+  if (hasRecoveryHint(error)) {
+    return {
+      category,
+      title: "This invitation can no longer be used",
       message: sanitizedFailureMessage(error),
     };
   }
-  if (category === "security") {
-    // A refusal the console relayed whose own message states the cause and the
-    // next step (docs/spec/CLI_EVENTS.md, The self-explaining marker): a
-    // partner certificate that does not match the pinned fingerprint is the
-    // case this exists for, and the fixed copy below would report it as a
-    // failed invitation check and send the operator to re-invite, which fixes
-    // nothing. Checked before the invitation branch, whose title is wrong
-    // here. Still the security category, so the alert offers no retry -- the
-    // same partner certificate is refused however many times it runs.
-    //
-    // One of core's five terms-time pin refusals takes the console's own
-    // remedy copy instead of the refusal's, whose next step is a
-    // configuration-file edit ({@link consolePartnerCertificateRefusal}); every
-    // other self-explaining refusal states a step that holds here and is shown
-    // as it arrived.
-    if (error instanceof RelayedSelfExplainingError) {
-      const relayed = sanitizedFailureMessage(error);
-      const divergence = error.partnerCertificate;
-      const copy = consolePartnerCertificateRefusal(relayed, seat, divergence);
-      if (copy !== undefined && divergence !== undefined)
-        return {
-          category,
-          title: DIVERGENT_CERTIFICATE_TITLE,
-          message: copy,
-          partnerCertificate: divergence,
-        };
-      return {
-        category,
-        title: "The exchange stopped on a trust check",
-        message: copy ?? relayed,
-      };
-    }
-    // The same refusals raised in this browser take its own copy, which names
-    // the signed-receipt card's controls.
-    const ownCertificateRefusal =
-      error instanceof RelayedTerminalError
-        ? undefined
-        : ownCertificateRefusalCopy(
-            sanitizedFailureMessage(error),
-            seat,
-            divergentPartnerCertificate(error),
-          );
-    if (ownCertificateRefusal !== undefined)
-      return {
-        category,
-        title: "The exchange stopped on a trust check",
-        message: ownCertificateRefusal,
-      };
-    // A browser SFTP run's server key matched no pin: the invitation is
-    // still good, and the refusal states the browser's own next step.
-    if (isBrowserHostKeyMismatch(error))
-      return {
-        category,
-        title: HOST_KEY_MISMATCH_TITLE,
-        message: sanitizedFailureMessage(error),
-        changeSftpConnection: true,
-      };
-    // A tagged credential/expiry error's message is composed only from local
-    // values and holds its own recovery guidance (core's recovery-hint
-    // contract, preserved across authenticateExchange's re-wrap), so it is
-    // safe and more accurate to show than partner-blame copy: an expired
-    // invitation is not a failed partner check. Still the security category,
-    // so the alert offers only a fresh invitation -- correct for expiry too.
-    if (hasRecoveryHint(error)) {
-      return {
-        category,
-        title: "This invitation can no longer be used",
-        message: sanitizedFailureMessage(error),
-      };
-    }
-    // The authenticated key exchange failed closed: this connection could not
-    // be confirmed as the invited partner. Not retryable -- a silent retry
-    // would re-run into the same wrong secret, or into a peer that is
-    // tampering -- so the copy forbids it and steers to a fresh invitation.
-    // The underlying error is dev-gated to the console (below) and kept out
-    // of the alert: the kex failure message is non-oracular by design.
-    // A console inviter's earlier pair stays in the working folder, where
-    // alcove invite refuses to create the next invitation over it.
-    return {
-      category,
-      title: "Could not verify your partner",
-      message:
-        "The check that proves the other side holds this invitation's " +
-        "secret did not pass. " +
-        (isConsoleBuild() && seat === "inviter"
-          ? `Do not retry; start over, ${moveOutOfWorkingFolderStep()}, ` +
-            "and create a fresh invitation."
-          : "Do not retry; start over with a fresh invitation."),
-    };
-  }
+  // The authenticated key exchange failed closed: this connection could not
+  // be confirmed as the invited partner. Not retryable -- a silent retry
+  // would re-run into the same wrong secret, or into a peer that is
+  // tampering -- so the copy forbids it and steers to a fresh invitation.
+  // The underlying error is dev-gated to the console (below) and kept out
+  // of the alert: the kex failure message is non-oracular by design.
+  // A console inviter's earlier pair stays in the working folder, where
+  // alcove invite refuses to create the next invitation over it.
+  return {
+    category,
+    title: "Could not verify your partner",
+    message:
+      "The check that proves the other side holds this invitation's " +
+      "secret did not pass. " +
+      (isConsoleBuild() && seat === "inviter"
+        ? `Do not retry; start over, ${moveOutOfWorkingFolderStep()}, ` +
+          "and create a fresh invitation."
+        : "Do not retry; start over with a fresh invitation."),
+  };
+}
+
+/** A partner who never connected, or a connection that failed or stopped for a
+ * cause this browser can name. */
+function connectionContent(
+  category: ExchangeErrorCategory,
+  error: unknown,
+  { seat }: ResolvedFailureContext,
+): FailureContent | undefined {
   // The partner never arrived in the time this page waited: nothing connected,
   // so nothing was sent, and the same invitation can be waited on again. The
   // inviter's SFTP run states it as core's file-sync cause.
@@ -1383,6 +1460,15 @@ function failureContentFor(
       ...reportedCauseFields(reported),
     };
   }
+  return undefined;
+}
+
+/** The alert of a failure no family states. */
+function unattributedFailureContent(
+  category: ExchangeErrorCategory,
+  error: unknown,
+  { channel, seat }: ResolvedFailureContext,
+): FailureContent {
   // Generic, retryable transport/exchange failure, a mid-run drop among them --
   // agreed payload columns may already have flowed to the authenticated partner,
   // so the copy must not claim the data stayed local. The error's own text can be
@@ -1416,6 +1502,54 @@ function failureContentFor(
       error instanceof Error ? sanitizedFailureMessage(error) : "",
     ),
   };
+}
+
+/**
+ * The families in the order they are tried: the first to return content states
+ * the failure. The order decides the copy where two can state one failure, as
+ * for a relayed terms change of the `config` category, which
+ * {@link ownConfigurationContent} would state too.
+ */
+const FAILURE_FAMILIES: ReadonlyArray<FailureFamily> = [
+  consoleApiRefusalContent,
+  lostWriteContent,
+  browserRunRefusalContent,
+  relayedTerminalContent,
+  browserSftpSignInContent,
+  ownConfigurationContent,
+  securityContent,
+  connectionContent,
+];
+
+function failureContentFor(
+  category: ExchangeErrorCategory,
+  error: unknown,
+  {
+    inputSource,
+    channel,
+    seat = "inviter",
+    identityLocationPicked = false,
+    singleColumnInput = false,
+    thisSideNamed = false,
+    sweepExchangeFiles = false,
+    retainFiles = false,
+  }: FailureContext = {},
+): FailureContent {
+  const context: ResolvedFailureContext = {
+    inputSource,
+    channel,
+    seat,
+    identityLocationPicked,
+    singleColumnInput,
+    thisSideNamed,
+    sweepExchangeFiles,
+    retainFiles,
+  };
+  for (const familyContent of FAILURE_FAMILIES) {
+    const content = familyContent(category, error, context);
+    if (content !== undefined) return content;
+  }
+  return unattributedFailureContent(category, error, context);
 }
 
 /** The alert's title when the SFTP server's host key matched no pin. */
