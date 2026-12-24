@@ -899,7 +899,7 @@ describe("acceptor screen: consent-step legal-agreement display", () => {
     legalAgreement: {
       reference: "MOU-2025-0042",
       purpose: "Program evaluation",
-      expirationDate: "2026-12-31",
+      expirationDate: "2099-12-31",
     },
   };
 
@@ -933,7 +933,7 @@ describe("acceptor screen: consent-step legal-agreement display", () => {
     expect(fieldset?.textContent).toContain(
       "Stated purpose of the disclosure: Program evaluation",
     );
-    expect(fieldset?.textContent).toContain("2026-12-31");
+    expect(fieldset?.textContent).toContain("2099-12-31");
     // Display only: nothing to type, so the fieldset holds no inputs.
     expect(fieldset?.querySelector("input")).toBeNull();
     // Plain-ASCII values read exactly as authored, so no escaping caveat.
@@ -955,7 +955,7 @@ describe("acceptor screen: consent-step legal-agreement display", () => {
       legalAgreement: {
         reference: "MOU-2025-0042",
         purpose: "Evaluaci\u00f3n del programa",
-        expirationDate: "2026-12-31",
+        expirationDate: "2099-12-31",
       },
     });
     const fieldset = document.querySelector("fieldset");
