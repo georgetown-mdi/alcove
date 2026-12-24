@@ -7,6 +7,12 @@ import {
   PARTNER_FOLDER_LABEL,
 } from "@recurring/managedDetailModel";
 
+import {
+  INBOUND_DIRECTORY_DESCRIPTION,
+  INBOUND_DIRECTORY_LABEL,
+  SplitDirectoryField,
+} from "@console/SplitDirectoryField";
+
 import type { EndpointDirectories } from "@alcove/core/config/invitationFileHandling";
 
 import type {
@@ -60,6 +66,7 @@ export function HostedSftpConnectionFields({
    * directory, where an invitation names separate ones. */
   directories?: EndpointDirectories;
 }) {
+  const splits = values.outboundPath.trim() !== "";
   return (
     <Stack gap="sm">
       <TextInput
@@ -91,13 +98,15 @@ export function HostedSftpConnectionFields({
       />
       {directories === undefined ? (
         <TextInput
-          label="Directory"
+          label={splits ? INBOUND_DIRECTORY_LABEL : "Directory"}
           description={
             locatorFixed
               ? values.path === ""
                 ? "From your partner's invitation: the account's home directory."
                 : FROM_INVITATION_DESCRIPTION
-              : "Optional. The account's home directory when blank."
+              : splits
+                ? INBOUND_DIRECTORY_DESCRIPTION
+                : "Optional. The account's home directory when blank."
           }
           value={locatorFixed ? sanitizeForDisplay(values.path) : values.path}
           error={errors.path}
@@ -120,6 +129,14 @@ export function HostedSftpConnectionFields({
             readOnly
           />
         </>
+      )}
+      {!locatorFixed && (
+        <SplitDirectoryField
+          value={values.outboundPath}
+          error={errors.outboundPath}
+          fixed={fixed}
+          onChange={(outboundPath) => onChange({ outboundPath })}
+        />
       )}
       <TextInput
         label="Username"

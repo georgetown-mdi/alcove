@@ -31,6 +31,11 @@ import {
 import styles from "@styles/app.module.css";
 
 import {
+  INBOUND_DIRECTORY_DESCRIPTION,
+  INBOUND_DIRECTORY_LABEL,
+  SplitDirectoryField,
+} from "./SplitDirectoryField";
+import {
   buildAuthoringRequest,
   hostPasted,
   hostTyped,
@@ -236,12 +241,12 @@ export function SftpAuthoringForm({
         label={
           values.outboundDirectory.trim() === ""
             ? "Remote directory"
-            : "Inbound directory"
+            : INBOUND_DIRECTORY_LABEL
         }
         description={
           values.outboundDirectory.trim() === ""
             ? "Optional. The directory on the server both parties exchange through."
-            : "The directory on the server your partner writes to and you read from."
+            : INBOUND_DIRECTORY_DESCRIPTION
         }
         classNames={{ input: styles.mono }}
         value={values.remoteDirectory}
@@ -255,6 +260,7 @@ export function SftpAuthoringForm({
         key={directoriesSet}
         value={values.outboundDirectory}
         error={fieldError("outboundDirectory")}
+        classNames={{ input: styles.mono }}
         onChange={(outboundDirectory) => update({ outboundDirectory })}
       />
       {invitation !== undefined && directoriesMismatch !== undefined && (
@@ -419,58 +425,6 @@ export function DirectoriesMismatchWarning({
         </Button>
       )}
     </Alert>
-  );
-}
-
-/**
- * The optional outbound-directory field, behind a disclosure so the ordinary
- * single-directory connection stays a one-field decision. Opening it splits the
- * remote directory into the inbound (peer-written) half above and the outbound
- * (self-written) half here.
- *
- * Closing it CLEARS the value: a collapsed control never holds a directory the
- * operator can no longer see, and this field's blocking errors are only
- * reachable while it is open.
- */
-function SplitDirectoryField({
-  value,
-  error,
-  onChange,
-}: {
-  value: string;
-  error: string | undefined;
-  onChange: (value: string) => void;
-}) {
-  const [open, setOpen] = useState(value !== "");
-  return (
-    <div>
-      <Button
-        variant="subtle"
-        size="compact-sm"
-        className={styles.wrapLabel}
-        aria-expanded={open}
-        onClick={() => {
-          setOpen((current) => !current);
-          if (open) onChange("");
-        }}
-      >
-        {open
-          ? "Use one shared folder instead"
-          : "Use separate inbound and outbound directories"}
-      </Button>
-      <Collapse expanded={open}>
-        <TextInput
-          label="Outbound directory"
-          description="The directory on the server you write to and your partner reads from. It must differ from the inbound directory, and it needs retain mode."
-          classNames={{ input: styles.mono }}
-          value={value}
-          error={error}
-          errorProps={{ role: "alert" }}
-          onChange={(event) => onChange(event.currentTarget.value)}
-          mt="xs"
-        />
-      </Collapse>
-    </div>
   );
 }
 

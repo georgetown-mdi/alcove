@@ -117,6 +117,15 @@ If you agreed to name your data sharing agreement in the invitation, choose **Le
 | **Over SFTP, in this browser** | Runs the exchange in this tab, through your organization's SFTP relay to your SFTP server, signing in with your account's password. **Run it in my own command-line tool instead** saves an exchange file for the command line | Your partner accepts in their own browser or with the command line app ([Your partner uses a different app](./index.md#your-partner-uses-a-different-app)) |
 | **Over a shared folder, run by the command-line tool** | Saves an exchange file for the command line | The same, through a shared folder |
 
+**Over SFTP, in this browser** has two more choices. The defaults are one shared directory, with each exchange file deleted once it is read:
+
+| Option | What it does | Pick it when |
+| --- | --- | --- |
+| **Use separate inbound and outbound directories** | Your partner writes to the **Inbound directory** and you write to the **Outbound directory**. Also turn on **Keep every exchange file** | Your server gives each of you a folder of your own to write to |
+| **Keep every exchange file**, under **How files are handled** | Leaves the exchange's files on the server | You need a permanent record of the exchange, or use separate directories |
+
+The invitation states both, so your partner sets neither.
+
 Check each line under **Exchange proposal**, then choose **Create invitation**.
 
 > [!WARNING]

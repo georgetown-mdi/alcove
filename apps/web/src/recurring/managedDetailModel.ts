@@ -51,6 +51,7 @@ import type {
 import type { AppUpdateHolder } from "@utils/appUpdateHolder";
 import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { FileSyncOptions } from "@alcove/connection-settings/connection";
 import type { PartnerPredecessor } from "@alcove/core/config/signing";
 import type { RepeatedMissCoordination } from "./scheduleSurfacingModel";
 
@@ -168,9 +169,26 @@ function folderRows(folders: {
   ];
 }
 
+/** The label of the row a file-sync exchange that keeps its files shows. */
+export const EXCHANGE_FILES_ROW_LABEL = "Exchange files";
+
+/** Whether a file-sync connection keeps the exchange files, stated only where
+ * it does. */
+function keptFilesRows(options: FileSyncOptions | undefined): Array<ConfigRow> {
+  return options?.retainFiles === true
+    ? [
+        {
+          label: EXCHANGE_FILES_ROW_LABEL,
+          value: displayText`Kept after each run`,
+        },
+      ]
+    : [];
+}
+
 /**
  * The read-only connection rows for the configuration view: the channel and
- * where the exchange meets the partner: the fields of a credential-free
+ * where the exchange meets the partner, and whether it keeps the exchange
+ * files: the fields of a credential-free
  * locator on its channel (see docs/spec/MANAGED_EXCHANGE_RECORD.md, "The
  * connection block"), so what is shown is an address and its folders, never a
  * credential. An sftp record's other connection settings -- credential
@@ -211,9 +229,9 @@ export function connectionRows(exchangeFile: ExchangeSpec): Array<ConfigRow> {
         label: "Username",
         value: sanitizeForDisplay(server.username),
       });
-    rows.push(...folderRows(server));
+    rows.push(...folderRows(server), ...keptFilesRows(connection.options));
   } else {
-    rows.push(...folderRows(connection));
+    rows.push(...folderRows(connection), ...keptFilesRows(connection.options));
   }
   return rows;
 }

@@ -303,6 +303,11 @@ interface SftpFormError {
   message: string;
 }
 
+/** A blocking error over a split directory pair, on one of its two fields. */
+interface SftpDirectoryError extends SftpFormError {
+  field: "remoteDirectory" | "outboundDirectory";
+}
+
 // The shape of a signing partner_fingerprint (43 base64url characters, no
 // prefix): a UX heuristic used only to name the "you pasted a signing
 // fingerprint" confusion. It is NOT the security control -- the authoritative
@@ -514,7 +519,7 @@ export const SPLIT_DIRECTORY_DISTINCT_REQUIREMENT =
  * swallowed; the form-model tests drive every pair shape this form can compose
  * and hold each one to a mapped message.
  */
-const SPLIT_DIRECTORY_CONSOLE_ERRORS = new Map<string, SftpFormError>([
+const SPLIT_DIRECTORY_CONSOLE_ERRORS = new Map<string, SftpDirectoryError>([
   [
     "inbound_path and outbound_path must be set together; a split " +
       "directory needs both halves",
@@ -544,17 +549,17 @@ const SPLIT_DIRECTORY_CONSOLE_ERRORS = new Map<string, SftpFormError>([
  * refine as a second, differently-worded copy of that same message. A blank
  * inbound half is OMITTED rather than sent as an empty string, so an outbound
  * directory named without an inbound one meets the both-halves-together rule
- * instead of a min-length complaint.
+ * instead of a min-length complaint. The host is a stand-in, as each form
+ * checks its own.
  */
-function splitDirectoryError(
-  host: string,
+export function splitDirectoryError(
   inbound: string,
   outbound: string,
-): SftpFormError | undefined {
+): SftpDirectoryError | undefined {
   const parsed = ConnectionConfigSchema.safeParse({
     channel: "sftp",
     server: {
-      host,
+      host: "sftp.example.org",
       ...(inbound === "" ? {} : { inboundPath: inbound }),
       outboundPath: outbound,
     },
@@ -713,7 +718,6 @@ export function sftpFormError(
         message: SPLIT_DIRECTORY_RETAIN_REQUIREMENT,
       };
     const splitError = splitDirectoryError(
-      values.host.trim(),
       values.remoteDirectory.trim(),
       outboundDirectory,
     );

@@ -3754,7 +3754,10 @@ describe("a hosted SFTP invite run in this tab", () => {
       page.getByLabelText("SFTP server", { exact: true }),
       "sftp.riverbend.example.gov",
     );
-    await userEvent.fill(page.getByLabelText("Directory"), "/exchanges/alcove");
+    await userEvent.fill(
+      page.getByLabelText("Directory", { exact: true }),
+      "/exchanges/alcove",
+    );
     await userEvent.fill(page.getByLabelText("Username"), "ana");
     await expect.element(create).toBeDisabled();
     await expect

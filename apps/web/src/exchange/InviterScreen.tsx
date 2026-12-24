@@ -305,6 +305,7 @@ import {
   hostedSftpConnection,
   hostedSftpConnectionErrors,
   hostedSftpCreateHeld,
+  invitingHostedSftpConnection,
 } from "./hostedSftpConnection";
 
 import {
@@ -388,14 +389,11 @@ import type {
 } from "./hostedSftpConnection";
 
 import type { CSVFirstRows, CSVRow } from "@alcove/csv/file";
-import type {
-  SFTPEndpoint,
-  WebRTCEndpoint,
-} from "@alcove/core/config/invitation";
 import type { SFTPConnectionConfig } from "@alcove/connection-settings/connection";
 import type { SemanticType } from "@alcove/linkage-terms/semanticType";
 import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 import type { TransformRefusal } from "@alcove/standardization/linkageSatisfiability";
+import type { WebRTCEndpoint } from "@alcove/core/config/invitation";
 
 /** Stable empty inputs for {@link useNonEmptyRates} before a file is acquired,
  * so the hook's controller is not rebuilt every render on a fresh `[]` identity
@@ -504,7 +502,8 @@ function transformRefusalAlert(refusal: TransformRefusal): AlertContent {
 }
 
 /** The SFTP connection fields' errors, for the fields typed in so far: an
- * empty required field holds the create without an error under it. */
+ * empty required field holds the create without an error under it. The
+ * directory is optional, so its error comes from an outbound one typed. */
 function typedFieldErrors(
   values: HostedSftpConnectionValues,
 ): HostedSftpConnectionErrors {
@@ -512,6 +511,7 @@ function typedFieldErrors(
   return Object.fromEntries(
     Object.entries(errors).filter(
       ([field]) =>
+        field === "path" ||
         values[field as keyof HostedSftpConnectionValues].trim() !== "",
     ),
   );
@@ -1337,6 +1337,10 @@ export function InviterScreen() {
     hostedSftpValues,
     sftpPassword,
     sftpRelay.kind === "set",
+  );
+  const hostedSplitProblem = splitDirectoryRetainProblem(
+    hostedSftpConnection(hostedSftpValues)?.server,
+    exchangeFiles.retainFiles,
   );
   const { confirmPresentedKey, dialog: hostKeyDialog } =
     useHostKeyConfirmation();
@@ -2249,16 +2253,13 @@ export function InviterScreen() {
         location = { ...location, origin: current.webAppOrigin };
       consoleMint = consoleInvitationMint("webrtc", recordMint, shownEndpoint);
     } else if (transport === "sftp" && hostedSftpOffered) {
-      const sftp = hostedSftpConnection(hostedSftpValues);
+      const sftp = invitingHostedSftpConnection(
+        hostedSftpValues,
+        exchangeFiles.retainFiles,
+      );
       if (sftp === undefined || sftpRelay.kind !== "set" || sftpPassword === "")
         return;
-      const { host, port, path } = sftp.server;
-      const located: SFTPEndpoint = {
-        channel: "sftp",
-        host,
-        ...(port !== undefined && { port }),
-        ...(path !== undefined && { path }),
-      };
+      const located = sftpEndpointForConnection(sftp.server);
       connectionEndpoint = { ...located, relayUrl: sftpRelay.url };
       kitEndpoint = located;
       setCommittedHostedSftp({ connection: sftp, relayUrl: sftpRelay.url });
@@ -3085,6 +3086,7 @@ export function InviterScreen() {
                         errors: typedFieldErrors(hostedSftpValues),
                         password: sftpPassword,
                         held: hostedSftpHeld,
+                        splitDirectoryProblem: hostedSplitProblem,
                         fixed: minting || invitation !== undefined,
                         onChange: (
                           change: Partial<HostedSftpConnectionValues>,

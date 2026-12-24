@@ -194,7 +194,10 @@ describe("a hosted SFTP page while its run waits for the partner", () => {
       page.getByLabelText("SFTP server", { exact: true }),
       "sftp.example.org",
     );
-    await userEvent.fill(page.getByLabelText("Directory"), "/exchange");
+    await userEvent.fill(
+      page.getByLabelText("Directory", { exact: true }),
+      "/exchange",
+    );
     await typeAccount();
     await page.getByRole("button", { name: "Create invitation" }).click();
 

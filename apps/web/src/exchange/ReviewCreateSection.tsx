@@ -283,8 +283,9 @@ export function ReviewCreateSection({
    * brings the retain-mode precondition into this step's create gate. Off a console
    * build it is unused (filedrop saves a file). */
   rendezvous: JobRendezvousConfig | undefined;
-  /** The operator's file-handling choices for a run the console conducts. Only
-   * the console's file-sync transports have them, so the card renders there. */
+  /** The operator's file-handling choices for a file-sync run the console
+   * conducts, or an SFTP run in this tab, which takes keeping the files
+   * alone. */
   exchangeFiles: ExchangeFilesDraft;
   onExchangeFiles: (draft: ExchangeFilesDraft) => void;
   /** The operator's connection-tuning choices for the same run, offered on the
@@ -332,6 +333,8 @@ export function ReviewCreateSection({
     /** Why Create holds the run, naming the relay or the first field to
      * fill in or correct; undefined once all are set. */
     held: string | undefined;
+    /** Why the directories and the choice to keep the files disagree. */
+    splitDirectoryProblem: string | undefined;
     fixed: boolean;
     onChange: (change: Partial<HostedSftpConnectionValues>) => void;
     onPasswordChange: (password: string) => void;
@@ -464,7 +467,8 @@ export function ReviewCreateSection({
   // rendezvous.
   const connectionAuthoringIncomplete =
     transport === "sftp" && sftpAuthoringRequired;
-  const hostedSftpHeld = transport === "sftp" ? hostedSftp?.held : undefined;
+  const hostedSftpShown = transport === "sftp" ? hostedSftp : undefined;
+  const hostedSftpHeld = hostedSftpShown?.held;
   // Likewise a WebRTC exchange with no coordination server to name.
   // A run of an opened configuration in place dials the server its file names,
   // whatever the console holds.
@@ -567,14 +571,16 @@ export function ReviewCreateSection({
   // is the file's, which the save refuses to leave without retain
   // mode.
   const splitDirectoryProblem =
-    !fileSyncRun || runsOpenedSharedFolders
-      ? undefined
-      : transport === "sftp"
-        ? splitDirectoryRetainProblem(
-            shownSftpServer ?? sftpConnection,
-            exchangeFiles.retainFiles,
-          )
-        : splitRendezvousRetainProblem(rendezvous, exchangeFiles.retainFiles);
+    hostedSftpShown !== undefined
+      ? hostedSftpShown.splitDirectoryProblem
+      : !fileSyncRun || runsOpenedSharedFolders
+        ? undefined
+        : transport === "sftp"
+          ? splitDirectoryRetainProblem(
+              shownSftpServer ?? sftpConnection,
+              exchangeFiles.retainFiles,
+            )
+          : splitRendezvousRetainProblem(rendezvous, exchangeFiles.retainFiles);
   // A create that begins a live run cannot succeed with no network: this browser
   // listens for the partner from the mint onward, and a console server-job run
   // dials from the console. A save-a-file create connects to nothing -- it
@@ -933,6 +939,14 @@ export function ReviewCreateSection({
             onChange={onReceipts}
           />
         </>
+      )}
+      {hostedSftpShown !== undefined && (
+        <ExchangeFilesCard
+          draft={exchangeFiles}
+          retainOnly
+          fixed={hostedSftpShown.fixed}
+          onChange={onExchangeFiles}
+        />
       )}
       {offeredSigning !== undefined && (
         <SignedReceiptCard

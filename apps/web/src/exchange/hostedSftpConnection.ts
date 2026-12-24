@@ -7,6 +7,7 @@
  */
 
 import {
+  RETAIN_MODE_OPTIONS,
   acceptorDirectories,
   withInvitationRetainMode,
 } from "@alcove/core/config/invitationFileHandling";
@@ -19,6 +20,7 @@ import {
   BARE_HOST_REQUIREMENT,
   fingerprintErrorFor,
   hostKeyFingerprintEntries,
+  splitDirectoryError,
 } from "@console/sftpConnectionForm";
 
 import type { InvitationToken } from "@alcove/core/config/invitation";
@@ -30,8 +32,12 @@ export interface HostedSftpConnectionValues {
   host: string;
   port: string;
   /** The directory both parties exchange through; blank is the account's
-   * home directory. */
+   * home directory. With an {@link outboundPath} it is the one this party
+   * reads from and the partner writes to. */
   path: string;
+  /** The directory this party writes to and the partner reads from; blank
+   * for one shared directory. */
+  outboundPath: string;
   username: string;
   /** One fingerprint, or several separated by commas or spaces; blank to
    * check the server's key at the run. */
@@ -43,6 +49,7 @@ export const EMPTY_HOSTED_SFTP_CONNECTION: HostedSftpConnectionValues = {
   host: "",
   port: "",
   path: "",
+  outboundPath: "",
   username: "",
   hostKeyFingerprint: "",
 };
@@ -66,6 +73,14 @@ export function hostedSftpConnectionErrors(
   const port = values.port.trim();
   if (port !== "" && !(DECIMAL_DIGITS.test(port) && isSftpPort(Number(port))))
     errors.port = "Enter a port number between 1 and 65535.";
+  const outboundPath = values.outboundPath.trim();
+  const splitError =
+    outboundPath === ""
+      ? undefined
+      : splitDirectoryError(values.path.trim(), outboundPath);
+  if (splitError !== undefined)
+    errors[splitError.field === "remoteDirectory" ? "path" : "outboundPath"] =
+      splitError.message;
   if (values.username.trim() === "")
     errors.username = "Enter the username for the SFTP account.";
   if (hostKeyFingerprintEntries(values.hostKeyFingerprint).length > 0) {
@@ -89,17 +104,36 @@ export function hostedSftpConnection(
     return undefined;
   const port = values.port.trim();
   const path = values.path.trim();
+  const outboundPath = values.outboundPath.trim();
   const fingerprints = hostKeyFingerprintEntries(values.hostKeyFingerprint);
   return {
     channel: "sftp",
     server: {
       host: values.host.trim(),
       ...(port !== "" && { port: Number(port) }),
-      ...(path !== "" && { path }),
+      ...(outboundPath !== ""
+        ? { inboundPath: path, outboundPath }
+        : path !== "" && { path }),
       username: values.username.trim(),
       ...(fingerprints.length > 0 && { hostKeyFingerprint: fingerprints }),
     },
   };
+}
+
+/**
+ * The SFTP connection a new invitation's run uses: the one `values` describe,
+ * with retain mode on where the inviter keeps the exchange files. Undefined
+ * while a field has an error, or while separate directories are named without
+ * keeping the files, which the connection schema refuses.
+ */
+export function invitingHostedSftpConnection(
+  values: HostedSftpConnectionValues,
+  retainFiles: boolean,
+): SFTPConnectionConfig | undefined {
+  const connection = hostedSftpConnection(values);
+  if (connection === undefined) return undefined;
+  if (retainFiles) return { ...connection, options: RETAIN_MODE_OPTIONS };
+  return connection.server.outboundPath === undefined ? connection : undefined;
 }
 
 /**
@@ -147,7 +181,13 @@ export function hostedSftpCreateHeld(
   const correct = "Correct the SFTP connection above to create the invitation.";
   if (values.host.trim() === "")
     return "Enter the SFTP server above to create the invitation.";
-  if (errors.host !== undefined || errors.port !== undefined) return correct;
+  if (
+    errors.host !== undefined ||
+    errors.port !== undefined ||
+    errors.path !== undefined ||
+    errors.outboundPath !== undefined
+  )
+    return correct;
   if (errors.username !== undefined)
     return "Enter the username above to create the invitation.";
   if (password === "")
