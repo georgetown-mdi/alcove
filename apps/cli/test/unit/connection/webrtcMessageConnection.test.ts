@@ -275,9 +275,7 @@ test("a send held by a full window is cancelled by a close, and sends no more of
   const connection = webRtcMessageConnection(session, {
     sendWindowBytes: WINDOW,
   });
-  const sending = connection.send({
-    body: new Uint8Array(PEERJS_CHUNK_MTU * 10),
-  });
+  const sending = connection.send(new Uint8Array(PEERJS_CHUNK_MTU * 10));
   await nextTurn();
   expect(channel.sent).toHaveLength(3);
   await connection.close();
@@ -487,9 +485,7 @@ test("a partial frame followed by the close sentinel is discarded and the close 
   const { channel, session, closed } = harness();
   const connection = webRtcMessageConnection(session);
   const encoder = new PeerJsFrameEncoder();
-  const datagrams = [
-    ...encoder.encode({ body: new Uint8Array(PEERJS_CHUNK_MTU * 5) }),
-  ];
+  const datagrams = [...encoder.encode(new Uint8Array(PEERJS_CHUNK_MTU * 5))];
   expect(datagrams.length).toBeGreaterThan(3);
   for (const datagram of datagrams.slice(0, 3)) channel.deliver(datagram);
   channel.deliver(packCloseSentinel());

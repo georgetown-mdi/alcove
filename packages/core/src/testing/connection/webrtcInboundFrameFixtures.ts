@@ -561,7 +561,12 @@ const chunkEnvelopes: Array<{
   },
   {
     label: "a declared count exactly at the reassembly limit",
-    fields: { total: MAX_CHUNKS_PER_REASSEMBLY },
+    // The slice starts a binary value: any other first slice holds a stream of
+    // this many chunks to the key-exchange message size.
+    fields: {
+      total: MAX_CHUNKS_PER_REASSEMBLY,
+      data: new Uint8Array([0xdb, 0, 0, 0]),
+    },
     message: undefined,
   },
   {
@@ -683,8 +688,8 @@ const overKeyExchangeSizeFrame = packWithLibrary(
 );
 
 /** {@link overKeyExchangeSizeFrame} as the one chunk of a chunk envelope
- * declaring one chunk: the envelope holds a binary slice, so only the frame its
- * reassembly completes into is over the size. */
+ * declaring one chunk: the envelope holds a binary slice, so the datagram is
+ * admitted and the chunk stream is refused on the size of its slice. */
 const overKeyExchangeSizeReassembled = packWithLibrary({
   __peerData: 1,
   n: 0,
@@ -729,8 +734,8 @@ const malformedEnvelopeInsideEnvelope = packWithLibrary({
 /** The malformed datagrams both transports are held to: a text message, an empty
  * text message, an empty binary message, a binary message whose string declares
  * more bytes than the message holds, which the real unpacker throws on, a
- * datagram over the frame-size cap, a datagram and a reassembled frame that are
- * not binary and a byte over the key-exchange message size, a chunk stream that
+ * datagram over the frame-size cap, a datagram and a chunk stream that are not
+ * binary and a byte over the key-exchange message size, a chunk stream that
  * reassembles into another envelope, one that reassembles into a malformed
  * envelope, and a map whose `__proto__` key holds a byte slice. */
 export const WEBRTC_MALFORMED_DATAGRAM_FIXTURES: Array<WebrtcMalformedDatagramFixture> =
@@ -769,7 +774,7 @@ export const WEBRTC_MALFORMED_DATAGRAM_FIXTURES: Array<WebrtcMalformedDatagramFi
     },
     {
       label:
-        "a chunk stream that reassembles into a frame that is not binary one byte over the key-exchange message size",
+        "a chunk stream of a frame that is not binary one byte over the key-exchange message size",
       datagram: overKeyExchangeSizeReassembled,
       message: OVER_KEY_EXCHANGE_SIZE,
     },

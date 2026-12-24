@@ -393,19 +393,81 @@ test("before binary frames are required, a structure of the key-exchange message
   ).toEqual(OVER_KEY_EXCHANGE_SIZE);
 });
 
-test("before binary frames are required, a structure a byte over the key-exchange message size is refused when it arrives in chunks", () => {
+test("before binary frames are required, a chunked structure of the key-exchange message size is delivered", () => {
+  const bounds = new BoundedInboundFrames();
+  const datagrams = chunkPacked(structureOf(KEX_MESSAGE_MAX_BYTES), 1, 1024);
+  expect(datagrams.length).toBeGreaterThan(2);
+  for (const datagram of datagrams.slice(0, -1))
+    expect(bounds.accept(datagram)).toEqual({ kind: "pending" });
+  expect(bounds.accept(datagrams[datagrams.length - 1]).kind).toBe("frame");
+});
+
+test("before binary frames are required, a chunked structure a byte over the key-exchange message size is refused before its last chunk", () => {
   const bounds = new BoundedInboundFrames();
   const datagrams = chunkPacked(
     structureOf(KEX_MESSAGE_MAX_BYTES + 1),
     1,
     1024,
   );
-  expect(datagrams.length).toBeGreaterThan(2);
-  for (const datagram of datagrams.slice(0, -1))
+  expect(datagrams.length).toBe(5);
+  for (const datagram of datagrams.slice(0, 3))
     expect(bounds.accept(datagram)).toEqual({ kind: "pending" });
-  expect(refusal(() => bounds.accept(datagrams[datagrams.length - 1]))).toEqual(
+  expect(refusal(() => bounds.accept(datagrams[3]))).toEqual(
     OVER_KEY_EXCHANGE_SIZE,
   );
+});
+
+test("before binary frames are required, a structure chunked at the PeerJS MTU is refused on its first chunk", () => {
+  const datagrams = chunkPacked(structureOf(PEERJS_CHUNK_MTU * 3), 1);
+  expect(
+    refusal(() => new BoundedInboundFrames().accept(datagrams[0])),
+  ).toEqual(OVER_KEY_EXCHANGE_SIZE);
+});
+
+test("before binary frames are required, a chunk count no frame of the key-exchange message size could fill is refused on the first chunk", () => {
+  const slice = new Uint8Array([0x81]);
+  const atSize = chunk(1, 0, KEX_MESSAGE_MAX_BYTES, slice);
+  expect(new BoundedInboundFrames().accept(atSize)).toEqual({
+    kind: "pending",
+  });
+  expect(
+    refusal(() =>
+      new BoundedInboundFrames().accept(
+        chunk(1, 0, KEX_MESSAGE_MAX_BYTES + 1, slice),
+      ),
+    ),
+  ).toEqual(OVER_KEY_EXCHANGE_SIZE);
+});
+
+test("before binary frames are required, an oversized structure whose first slice arrives last is refused when it arrives", () => {
+  const bounds = new BoundedInboundFrames();
+  const [first, ...rest] = chunkPacked(structureOf(PEERJS_CHUNK_MTU * 3), 1);
+  for (const datagram of rest.slice(0, -1))
+    expect(bounds.accept(datagram)).toEqual({ kind: "pending" });
+  expect(refusal(() => bounds.accept(first))).toEqual(OVER_KEY_EXCHANGE_SIZE);
+});
+
+test("before binary frames are required, a binary frame whose first slice arrives last is delivered", () => {
+  const bounds = new BoundedInboundFrames();
+  const [first, ...rest] = chunkPacked(
+    packValue(new Uint8Array(PEERJS_CHUNK_MTU * 3).fill(4)),
+    1,
+  );
+  for (const datagram of rest)
+    expect(bounds.accept(datagram)).toEqual({ kind: "pending" });
+  expect(bounds.accept(first).kind).toBe("frame");
+});
+
+test("an empty chunk slice is refused as an empty chunk payload", () => {
+  expect(
+    refusal(() =>
+      new BoundedInboundFrames().accept(chunk(1, 0, 2, new Uint8Array(0))),
+    ),
+  ).toEqual({
+    kind: "protocol",
+    message:
+      "the peer sent a malformed WebRTC frame: its chunk payload is empty",
+  });
 });
 
 test("before binary frames are required, the key-exchange message size refuses a frame before the structural scan", () => {
