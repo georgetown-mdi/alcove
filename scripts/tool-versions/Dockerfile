@@ -13,7 +13,7 @@ FROM ghcr.io/sigstore/cosign/cosign:v3.1.6 AS cosign
 FROM docker.io/library/python:3.12.16 AS python
 # aws-cli: AWSCLI_VERSION in .devcontainer/Dockerfile. Its two archive digests
 # move by hand, re-verified as .devcontainer/README.md describes.
-FROM docker.io/amazon/aws-cli:2.36.38 AS aws-cli
+FROM docker.io/amazon/aws-cli:2.44.2 AS aws-cli
 # opentofu: the tofu_version input of tofu_root.yaml's setup-opentofu step.
 FROM ghcr.io/opentofu/opentofu:1.13.11 AS opentofu
 # buildx: BUILDX_VERSION of the "Install buildx" steps in the release.yaml jobs
