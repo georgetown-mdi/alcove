@@ -18,8 +18,8 @@ import {
   downloadNodeZip,
   nodeZipUrl,
   readNodeRuntimePin,
-  verifySha256,
 } from "./assemble-native-windows-tree.mjs";
+import { verifySha256 } from "./lib/pinnedDownload.mjs";
 import { productionInstallCommand } from "./stage-runtime.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -51,19 +51,24 @@ function fakeFetch(status, body) {
 }
 
 describe("the Node.js zip hash check", () => {
+  const PIN = {
+    pinPath: NODE_RUNTIME_PIN_PATH,
+    hashSource: "the release's list of hashes",
+  };
+
   it("passes bytes with the pinned hash", () => {
     expect(() =>
-      verifySha256(Buffer.from("abc"), ABC_SHA256, "zip"),
+      verifySha256(Buffer.from("abc"), ABC_SHA256, "zip", PIN),
     ).not.toThrow();
     expect(() =>
-      verifySha256(Buffer.from("abc"), ABC_SHA256.toUpperCase(), "zip"),
+      verifySha256(Buffer.from("abc"), ABC_SHA256.toUpperCase(), "zip", PIN),
     ).not.toThrow();
   });
 
   it("fails bytes with any other hash", () => {
-    expect(() => verifySha256(Buffer.from("abd"), ABC_SHA256, "zip")).toThrow(
-      new RegExp(`expects ${ABC_SHA256}`),
-    );
+    expect(() =>
+      verifySha256(Buffer.from("abd"), ABC_SHA256, "zip", PIN),
+    ).toThrow(new RegExp(`expects ${ABC_SHA256}`));
   });
 
   it("writes a downloaded zip only once its hash matches", async () => {

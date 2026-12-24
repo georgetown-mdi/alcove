@@ -24,7 +24,6 @@
 // any failure, which can leave the output directory partly written.
 
 import { spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
 import {
   copyFileSync,
   existsSync,
@@ -33,12 +32,12 @@ import {
   readFileSync,
   realpathSync,
   rmSync,
-  writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { downloadPinned } from "./lib/pinnedDownload.mjs";
 import { stageRuntime } from "./stage-runtime.mjs";
 
 /** The repository-relative path of the Node.js runtime pin. */
@@ -96,31 +95,22 @@ export function nodeZipUrl(version) {
   return `https://nodejs.org/dist/v${version}/${nodeZipFolder(version)}.zip`;
 }
 
-/** Throws unless `bytes` have the SHA-256 `expected`, a hex string. */
-export function verifySha256(bytes, expected, name) {
-  const actual = createHash("sha256").update(bytes).digest("hex");
-  if (actual !== expected.toLowerCase()) {
-    throw new Error(
-      `${name} has SHA-256 ${actual}, but ${NODE_RUNTIME_PIN_PATH} expects ${expected}. Run the step again, and if the hash still differs, compare the pin with the release's SHASUMS256.txt on nodejs.org.`,
-    );
-  }
-}
-
 /**
  * Downloads the pinned release's zip and writes it to `destination` only once
  * its SHA-256 matches the pin, so a zip with any other hash is never on disk.
  */
-export async function downloadNodeZip(pin, destination, fetchZip = fetch) {
-  const url = nodeZipUrl(pin.version);
-  const response = await fetchZip(url);
-  if (!response.ok) {
-    throw new Error(
-      `downloading ${url} failed with HTTP ${response.status}. For a 404, check that the version in ${NODE_RUNTIME_PIN_PATH} names a release on nodejs.org. Otherwise run the step again.`,
-    );
-  }
-  const bytes = Buffer.from(await response.arrayBuffer());
-  verifySha256(bytes, pin.zipSha256, url);
-  writeFileSync(destination, bytes);
+export async function downloadNodeZip(pin, destination, fetchZip) {
+  await downloadPinned(
+    {
+      url: nodeZipUrl(pin.version),
+      sha256: pin.zipSha256,
+      destination,
+      pinPath: NODE_RUNTIME_PIN_PATH,
+      hashSource: "the release's SHASUMS256.txt on nodejs.org",
+      releaseSite: "nodejs.org",
+    },
+    fetchZip,
+  );
 }
 
 /**

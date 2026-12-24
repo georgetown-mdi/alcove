@@ -8,7 +8,7 @@ _Status: open. This note designs a native installable Alcove, the full CLI and t
 It chooses a packaging route, names the platforms, lists what the container does that a native install must do itself, and splits the build into items.
 The owner asked for the install and ruled its open decisions on 2026-12-21, the code-signing route excepted, which stays open under [The code-signing route](#the-code-signing-route).
 The resolutions those rulings do not cover, and the build split, are agent-written and are proposals until the owner ratifies them.
-Items 1 to 3 of [The build split](#the-build-split) are built: the launcher's dispatch and heap ceiling, built and smoke-tested on the Windows runner; the Windows tree, staged by the script that stages the image's `/app` and assembled with a `node.exe` from a release zip pinned by SHA-256, zipped as a workflow artifact and run once from the unzipped copy on the runner ([How the Windows tree is assembled](#how-the-windows-tree-is-assembled)); and the job that runs three two-party exchanges from the unzipped copy ([The CI job on the packaged artifact](#the-ci-job-on-the-packaged-artifact)), whose exchanges have been run on Linux and on the Windows runner. Nothing else is.
+Items 1 to 3 and 5 of [The build split](#the-build-split) are built: the launcher's dispatch and heap ceiling, built and smoke-tested on the Windows runner; the Windows tree, staged by the script that stages the image's `/app` and assembled with a `node.exe` from a release zip pinned by SHA-256 ([How the Windows tree is assembled](#how-the-windows-tree-is-assembled)); the MSI built from that tree, not yet run on the runner ([How the MSI is built](#how-the-msi-is-built)); and the job that runs three two-party exchanges from the installed copy ([The CI job on the packaged artifact](#the-ci-job-on-the-packaged-artifact)), whose exchanges have been run on Linux and, from an unzipped copy of the tree, on the Windows runner. Nothing else is.
 See [docs/notes/README.md](README.md)._
 
 ## The request
@@ -155,7 +155,7 @@ How `node.exe` is pinned:
 - From the verified zip the script takes `node.exe` and the release's `LICENSE` into the tree's `node` folder, with Windows' own `tar.exe`.
 - The version and the hash move together, by hand.
 
-`native_package.yaml` builds the CLI and console bundles on Linux, as the `Dockerfile` does, since the console's build scripts set a variable in a form npm's Windows script shell does not run. The job "Assemble the native Windows tree" then builds `alcove.exe`, assembles and zips the tree, unzips it into a folder whose name holds a space, runs `alcove.exe --help` and loads the engine addon with the shipped `node.exe`, and uploads the zip as the artifact `alcove-windows-x64.zip`. No CLI command loads the addon without a partner, so the job loads it directly.
+`native_package.yaml` builds the CLI and console bundles on Linux, as the `Dockerfile` does, since the console's build scripts set a variable in a form npm's Windows script shell does not run. The job "Assemble the native Windows tree and build its MSI" then builds `alcove.exe`, assembles the tree in a folder whose name holds a space, runs `alcove.exe --help`, loads the engine addon with the shipped `node.exe`, builds the MSI, and uploads it as the artifact `alcove-windows-x64.msi`. No CLI command loads the addon without a partner, so the job loads it directly.
 
 What the image has that the tree leaves out:
 
@@ -165,9 +165,33 @@ What the image has that the tree leaves out:
 
 The tree ships the image's `NOTICE` files unchanged, the OS-package lists among them, though they describe the images' Linux packages rather than anything in the tree.
 
+### How the MSI is built
+
+`scripts/build-native-windows-msi.mjs` (item 5) builds the MSI on the Windows runner from the assembled tree, every file of it, with the definition `native/windows/installer/alcove.wxs`.
+
+What the MSI does:
+
+- **Scope.** `msiexec /i alcove-windows-x64.msi`, or a double click, installs for the current user into `%LOCALAPPDATA%\Programs\Alcove`. `msiexec /i alcove-windows-x64.msi ALLUSERS=1`, from an elevated prompt, installs for every user into `%ProgramFiles%\Alcove`. The MSI has no dialog that offers the choice: a double click shows Windows' own progress window. `/qn` makes either install silent.
+- **PATH.** It adds the install folder to the end of the user's PATH or the machine's, by the scope. A terminal opened afterwards finds `alcove`.
+- **Uninstall.** It removes the files it installed, their folders and its PATH entry. A file a person added to the install folder stays, and so does the folder then. It leaves `%LOCALAPPDATA%\alcove`, which holds the account's signing key, and every working folder.
+- **Upgrade.** A newer MSI removes the earlier version in the same transaction, so a failed upgrade puts the earlier version back (advisory). An older MSI is refused with a message to uninstall the newer version first.
+- **The version** is the CLI's without its prerelease suffix, which Windows Installer has no field for. Two MSIs that differ only in the suffix therefore have equal versions, and either replaces the other.
+
+Windows Installer looks for an earlier version only in the scope it is installing for (advisory). A user who changes from one scope to the other uninstalls the first install, or has both.
+
+How the builder is pinned:
+
+- It is the WiX Toolset 5.0.2, by its exact version and the SHA-256 of its command-line tools' installer, in `native/windows/installer/wix-toolset.json`. The hash is the one the release's own metadata file states, matched against a download on 2026-12-24.
+- The script checks the hash, then unpacks the tools into a scratch folder with `msiexec /a`, which installs nothing on the runner.
+- WiX 5 is under the Microsoft Reciprocal License with no fee. From version 6 the project asks a maintenance fee of users who generate revenue with it, so the pin stays on 5 ([DEPENDENCY_PINS.md](../spec/DEPENDENCY_PINS.md#every-pins-update-route)). WiX 5.0.2 is the last release of version 5, from October 2024.
+
+The probe, WiX on the runner: not yet run on the runner. Until it has, what the MSI does is what its definition asks for, not a measurement.
+
+Windows Installer does not take a path longer than 260 characters (advisory). The longest path in the production install's `node_modules` is 102 characters below the install folder, measured on Linux on 2026-12-24.
+
 ### Set aside
 
-- **Bundled Node plus the app tree as a bare zip.** It is the chosen route without the installer. It is the first build step, because the CI job tests it, but users get the installer: a zip puts nothing on the PATH and adds no Start-menu entry, so it falls short of the convenience target.
+- **Bundled Node plus the app tree as a bare zip.** It is the chosen route without the installer. The CI job tested it until the MSI was built, but users get the installer: a zip puts nothing on the PATH and adds no Start-menu entry, so it falls short of the convenience target.
 - **A Node single-executable application.** The CLI's Rollup build keeps the third-party dependencies external, apart from `INLINED_PACKAGES` (`scripts/lib/cliBundle.mjs`), so the addon's prebuilds resolve relative to the installed package (`apps/cli/rollup.config.mjs`). A single executable would still need the `.node` addon, the worker file and the console's client files on disk, so it becomes a folder anyway. In it, `process.execPath` is the application itself (advisory), so the console's `spawn(process.execPath, ["--expose-gc", <cli>, ...])` (`apps/console/src/jobs/cliDriver.ts`) needs rework. Injecting the application into `node.exe` voids Node's signature, so the whole runtime must be re-signed. Whether the current single-executable configuration accepts `execArgv` and an ESM entry is unverified. It costs more than the chosen route and gives nothing a user sees.
 - **`npm install -g`.** `apps/cli` is `"private": true` and depends on `file:` packages (`apps/cli/package.json`), which would all have to be published. The console is not part of `apps/cli`, so the install would have no console. The user needs Node 26 already, and their install runs ssh2's install script under their own npm policy, not the repository's `allowScripts` ([THIRD_PARTY_CODE.md](../spec/THIRD_PARTY_CODE.md#the-install-script-policy-allowscripts)). It suits developers; an agency that finds running a container inconvenient finds installing and maintaining Node no easier.
 - **Electron or Tauri.** A window gives nothing over the default browser at `127.0.0.1`. Electron's `process.execPath` starts Electron again, and the console's child environment forwards only nine variables (`sanitizedChildEnv`, `apps/console/src/jobs/cliDriver.ts`), so `ELECTRON_RUN_AS_NODE` would not reach the child. Tauri still needs a Node sidecar for the console server, which is the chosen route plus a window and a Rust toolchain. Either adds a browser engine to sign, update and support.
@@ -335,13 +359,16 @@ A workflow of its own, `native_package.yaml`, with a job named "Packaged exchang
 It covers all three channels the CLI conducts, as the owner chose on 2026-12-21 ("Option 1"), as far as a runner can stand in.
 It:
 
-- installs the built artifact (the zip first, the MSI once it exists) as a user would, and runs `alcove check` for each party of each exchange;
+- installs the MSI silently for the current user, finds `alcove` by the PATH entry the MSI wrote, and runs `alcove check` for each party of each exchange;
 - runs a two-party shared-folder exchange between two installed `alcove` processes on `test_data/`;
 - runs a two-party SFTP exchange between two installed `alcove` processes through an SFTP server the job starts on the runner, the in-process one the CLI's integration tests use (`apps/cli/test/sftpServer/inProcessServer.ts`);
 - runs a two-party WebRTC exchange between two installed `alcove` processes through a coordination server it starts from `packages/peerjs-broker`, with no relay;
+- uninstalls the MSI, and fails when the install folder, the PATH entry or the uninstall entry is left;
+- installs it per machine, runs `alcove --help` and uninstalls it, with the same checks;
 - once the console is native, starts `alcove serve`, drives the job API, runs one exchange between a console-started CLI and a terminal `alcove`, starts a second console on another folder, and changes folder through the paste box.
 
 All but the console part is built.
+`native/windows/installer/smoke.ps1` does each install and uninstall with its checks. The steps that use the MSI have not yet run on the runner.
 `scripts/packaged-exchange-smoke.mjs` drives the three exchanges. In each, one party invites and the other accepts, each fills in its connection, and the matched rows in both result files are compared with the ten records the two `test_data/` files share.
 The parties run in folders outside the checkout, and the SFTP and coordination servers run from the checkout, on loopback.
 
@@ -350,7 +377,7 @@ What has been measured, on 2026-12-24, in the dev container (Linux) on a runtime
 - All three exchanges complete with the ten expected pairs in both results, on `test_data/` as committed and with the CRLF line endings Git for Windows gives it. The two runs took 44 and 58 seconds for the shared folder, 47 and 48 for SFTP, and 14 each for WebRTC.
 - The two WebRTC parties connect on one machine without a relay or a STUN server.
 
-The same day, on GitHub's `windows-latest` runner, through `alcove.exe` from the unzipped package:
+The same day, on GitHub's `windows-latest` runner, through `alcove.exe` from an unzipped copy of the tree, before the MSI was built:
 
 - All three exchanges complete with the ten expected pairs in both results. The shared folder took 47 seconds, SFTP 53, and WebRTC 17, and the whole job took about 3 minutes.
 - The two WebRTC parties connect on the runner without a relay.
@@ -379,10 +406,10 @@ Sizes are estimates of changed lines.
 | # | Item | Size | Depends on |
 | --- | --- | --- | --- |
 | 1 | Build the native launcher: `alcove.exe` in C, the entrypoint's dispatch and heap ceiling, built on `windows-latest`, with a test holding its heap ceiling equal to the image's. Probe: building it on the runner. Built: the source, its build script and its smoke test are in `native/windows/launcher/`, and `native_launcher.yaml` builds it with the runner's Visual Studio C compiler and runs the smoke test against the runner's own `node.exe` and stub bundles, on pull requests that change the launcher or the workflow. Ctrl+C is not driven on the runner | 300-500 | none |
-| 2 | Assemble the native Windows tree: the image's production tree with its links copied, the pinned `node.exe` by SHA-256, the launcher, as a zip workflow artifact. Built: `scripts/assemble-native-windows-tree.mjs` assembles it around the runtime `scripts/stage-runtime.mjs` stages, the script the image's builder stages run, and the job "Assemble the native Windows tree" in `native_package.yaml` zips it, runs `alcove.exe --help` and loads the engine addon from the unzipped copy, and uploads it as the artifact `alcove-windows-x64.zip`, on pull requests that change the packaging or what the staging reads. `node.exe` and its license come from the release zip pinned by its exact version and SHA-256 in `native/windows/node-runtime.json` ([How the Windows tree is assembled](#how-the-windows-tree-is-assembled)) | 300-600 | 1 |
-| 3 | Add the packaged-exchange job: install the zip, `alcove check`, and two-party shared-folder, SFTP and WebRTC exchanges from the installed copy, with the SFTP server and coordination server the job needs; nightly and on packaging changes. Built: the job "Packaged exchange (Windows)" in `native_package.yaml`, which unzips the artifact into `%LOCALAPPDATA%\Programs\Alcove` and runs `scripts/packaged-exchange-smoke.mjs` on its `alcove.exe`. Measured on Linux and on the Windows runner ([The CI job on the packaged artifact](#the-ci-job-on-the-packaged-artifact)) | 500-900 | 2 |
+| 2 | Assemble the native Windows tree: the image's production tree with its links copied, the pinned `node.exe` by SHA-256, the launcher, as a zip workflow artifact. Built: `scripts/assemble-native-windows-tree.mjs` assembles it around the runtime `scripts/stage-runtime.mjs` stages, the script the image's builder stages run, and the job "Assemble the native Windows tree and build its MSI" in `native_package.yaml` runs `alcove.exe --help` and loads the engine addon from it, on pull requests that change the packaging or what the staging reads. `node.exe` and its license come from the release zip pinned by its exact version and SHA-256 in `native/windows/node-runtime.json` ([How the Windows tree is assembled](#how-the-windows-tree-is-assembled)) | 300-600 | 1 |
+| 3 | Add the packaged-exchange job: install the zip, `alcove check`, and two-party shared-folder, SFTP and WebRTC exchanges from the installed copy, with the SFTP server and coordination server the job needs; nightly and on packaging changes. Built: the job "Packaged exchange (Windows)" in `native_package.yaml`, which installs the artifact and runs `scripts/packaged-exchange-smoke.mjs` on the installed `alcove`. Measured on Linux and on the Windows runner ([The CI job on the packaged artifact](#the-ci-job-on-the-packaged-artifact)) | 500-900 | 2 |
 | 4 | Apply the ratified product wording, and point `doctor probe` at `doctor mount` on a native install | 150-250 | none |
-| 5 | Build the MSI: per-user default with per-machine option, PATH entry, uninstall; the job installs the MSI silently. Probe: WiX on the runner | 400-700 | 2, 3 |
+| 5 | Build the MSI: per-user default with per-machine option, PATH entry, uninstall; the job installs the MSI silently. Probe: WiX on the runner. Built: `native/windows/installer/` holds the definition, the WiX pin and the install test, `scripts/build-native-windows-msi.mjs` builds the MSI, and "Packaged exchange (Windows)" installs it in both scopes ([How the MSI is built](#how-the-msi-is-built)). The probe: not yet run on the runner | 400-700 | 2, 3 |
 | 6 | Run the console natively, part 1: secrets written by the CLI with a restricted access list, the Windows child environment, a stop request the CLI acts on, the signing key in `%LOCALAPPDATA%\alcove`; in the launcher, the default and remembered working folder with its fallback, the terminal's home-folder and drive-root rule, port handling and the per-user console record; the server's plain refusal of a home folder; the "Alcove console" Start-menu entry in the MSI | 600-1000 | console-cli-view steps 1-2, 1, 5 |
 | 7 | Run the console natively, part 2: the Change folder control, the launcher's Windows folder dialog, the paste-a-path fallback, and the restart that moves the running console | 300-500 | 6 |
 | 8 | Run the console natively, part 3: native hand-off and graduation lines (`alcove exchange` and Task Scheduler), remedy copy naming folders, not mounts | 400-800 | 6, console-cli-view step 3 |
