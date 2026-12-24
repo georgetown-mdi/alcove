@@ -1974,6 +1974,35 @@ describe("alcove accept over a kept configuration and its key file", () => {
       },
     );
 
+    test("a kept credential file holding a placeholder is refused where the acceptance would run it, without its content, and nothing is written", async () => {
+      const passwordFile = path.join(dir, "sftp-password");
+      fs.writeFileSync(passwordFile, "REPLACE_WITH_SFTP_PASSWORD\n", {
+        mode: 0o600,
+      });
+      const files = keptFiles({
+        extra: {
+          connection: {
+            channel: "sftp",
+            server: { ...KEPT_SERVER, password: `@${passwordFile}` },
+          },
+        },
+      });
+      const { exitCalls, stderr } = await accept(files, takeToken(), "yes", {
+        url: "sftp://sftp.example.org/drop",
+        input: inputFile(),
+      });
+      expect(exitCalls).toEqual([[64]]);
+      expect(stderr).toContain(
+        `config file ${files.configFile} still has a REPLACE_WITH_... ` +
+          "placeholder as connection.server.password.",
+      );
+      expect(stderr).not.toContain("REPLACE_WITH_SFTP_PASSWORD");
+      expect(promptConfirmMock).not.toHaveBeenCalled();
+      expect(runOnlineBootstrapMock).not.toHaveBeenCalled();
+      expect(runExchangeMock).not.toHaveBeenCalled();
+      expectUnchanged(files);
+    });
+
     test.each([
       { form: "an online acceptance", webrtc: false, keyFile: false },
       {

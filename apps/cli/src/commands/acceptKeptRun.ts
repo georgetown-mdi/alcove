@@ -144,7 +144,11 @@ export function keptRunFor(params: {
   const kept = resolveConfigFilePaths(params.kept, options.configFile, unread);
   // The run reads these references once the take is written; reading them
   // here stops the take, with nothing written, on one it cannot read.
-  resolveExchangeSpecRefsReadBy(kept, unread, pathsAsWritten(params.kept));
+  const resolved = resolveExchangeSpecRefsReadBy(
+    kept,
+    unread,
+    pathsAsWritten(params.kept),
+  );
   const webrtc = kept.connection.channel === "webrtc";
   const args: ExchangeArgs = {
     ...options,
@@ -178,7 +182,13 @@ export function keptRunFor(params: {
       "--outbound-path has no effect on the webrtc channel and will be " +
         "ignored; it is only supported on sftp and filedrop",
     );
-  assertNoConnectionPlaceholder(connection, options.configFile);
+  assertNoConnectionPlaceholder(
+    applyConnectionOverrides(
+      withInvitationRetainMode(resolved.connection, token),
+      connectionOverridesFrom(args),
+    ),
+    options.configFile,
+  );
   assertHostKeyTrustCanBeEstablished(connection, {
     mode: "write-now",
     configPath: options.configFile,
