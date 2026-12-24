@@ -951,22 +951,23 @@ function sanitizeValue(value: unknown): unknown {
  *
  * Both diagnostics come off one read of the window.
  */
-function attachStderrTail(child: ChildProcess): {
+export function attachStderrTail(child: ChildProcess): {
   read: () => CliRunDiagnostics;
 } {
   // One unit past the cap, so a window cut at its front is told from one
   // holding all the run wrote.
   const tail = retainRedactedTail(child.stderr, STDERR_TAIL_CAP + 1, "end");
-  // Cut to its last message, tested for emptiness and searched for the
-  // teardown clause HERE, the last place the bytes are a plain string: past the
-  // brand nothing can read a length, a boundary or a substring off them, and a
-  // run whose child wrote nothing must carry no cause link rather than an empty
+  // Cut to its last message, tested for emptiness and read for the teardown
+  // notice HERE, the last place the bytes are a plain string: past the brand
+  // nothing can read a length, a boundary or a substring off them, and a run
+  // whose child wrote nothing must carry no cause link rather than an empty
   // one.
   return {
     read: () => {
       const retained = tail();
       const written = retained.slice(-STDERR_TAIL_CAP);
-      const { message, startsWithWindow } = lastStderrMessage(written);
+      const { message, startsWithWindow, transportTeardownOverran } =
+        lastStderrMessage(written);
       const trimmed = message.trim();
       const cutFront = startsWithWindow && retained.length > written.length;
       return {
@@ -976,9 +977,7 @@ function attachStderrTail(child: ChildProcess): {
             : partnerOriginText(
                 cutFront ? DISPLAY_TRUNCATION_MARKER + trimmed : trimmed,
               ),
-        transportTeardownOverran: written.includes(
-          TEARDOWN_LEFTOVER_FILES_CLAUSE,
-        ),
+        transportTeardownOverran,
       };
     },
   };
@@ -1001,10 +1000,14 @@ export function withoutLogPrefixes(written: string): string {
  * the last line logged at any level and everything after it; and all of
  * `written` where it holds no logged line, which alone sets `startsWithWindow`.
  * The lines before it are the run's progress.
+ *
+ * `transportTeardownOverran` is true where one of those notices, each a single
+ * line, holds {@link TEARDOWN_LEFTOVER_FILES_CLAUSE}.
  */
 function lastStderrMessage(written: string): {
   message: string;
   startsWithWindow: boolean;
+  transportTeardownOverran: boolean;
 } {
   const lines = written.split("\n");
   const levels = lines.map((line) => LOG_LINE_PREFIX.exec(line)?.[1]);
@@ -1029,6 +1032,10 @@ function lastStderrMessage(written: string): {
   return {
     message: withoutLogPrefixes(kept.join("\n")),
     startsWithWindow: from === -1,
+    transportTeardownOverran: lines.some(
+      (line, index) =>
+        notices[index] && line.includes(TEARDOWN_LEFTOVER_FILES_CLAUSE),
+    ),
   };
 }
 

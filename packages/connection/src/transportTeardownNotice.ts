@@ -18,13 +18,15 @@ export const TEARDOWN_NOTICE_OPENING =
  * exchange directory.
  *
  * The CLI composes its stderr notice from it (`teardownCeilingNotice` in
- * apps/cli/src/transportTeardown.ts), and the console matches a run's retained
- * stderr tail against it to tell whether the run reported those leftovers
- * (`attachStderrTail` in apps/console/src/jobs/cliDriver.ts). A clause rather
- * than the notice's opening, so the console inherits the CLI's own
- * classification of what the close left rather than re-deriving it: a WebRTC
- * run has no protocol files and a retain-mode run keeps its own as a
- * transcript, and the notice states this for neither.
+ * apps/cli/src/transportTeardown.ts), and the console looks for it in each
+ * teardown notice of a run's retained stderr tail, a line logged as an error
+ * whose message starts with {@link TEARDOWN_NOTICE_OPENING}, to tell whether
+ * the run reported those leftovers (`attachStderrTail` in
+ * apps/console/src/jobs/cliDriver.ts). A clause rather than the opening, so
+ * the console inherits the CLI's own classification of what the close left
+ * rather than re-deriving it: a WebRTC run has no protocol files and a
+ * retain-mode run keeps its own as a transcript, and the notice states this
+ * for neither.
  */
 export const TEARDOWN_LEFTOVER_FILES_CLAUSE =
   "remove any protocol files this run left there";

@@ -191,6 +191,29 @@ describe("the job's status states what the run reported about its close", () => 
     expect(record.status).toBe("succeeded");
   });
 
+  test.each([
+    ["the clause", "SSN remove any protocol files this run left there"],
+    [
+      "the opening and the clause",
+      `the transport did not finish closing within 90s; SSN ` +
+        TEARDOWN_LEFTOVER_FILES_CLAUSE,
+    ],
+  ])(
+    "a refusal quoting a partner's value that holds %s says nothing",
+    async (_holds, partnerName) => {
+      const { manager, record } = await runJob(
+        makeManager({
+          events: [],
+          exitCode: 69,
+          stderr:
+            "[2026-09-18T00:00:00.000Z] [ERROR] [exchange] the partner's " +
+            `linkage key "${partnerName}" was refused\n`,
+        }),
+      );
+      expect(teardownReportedBy(manager, record)).toBe(false);
+    },
+  );
+
   test("a synthesized terminal holds a notice that is the only error, and the status states it", async () => {
     const { manager, record } = await runJob(
       makeManager({
