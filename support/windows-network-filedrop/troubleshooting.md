@@ -16,8 +16,9 @@ does not match what you are seeing, trust what is on your screen.
 To send the whole run to whoever is helping you, copy it straight out of the
 window: right-click the title bar, then **Edit > Select All** and **Edit >
 Copy**. In Command Prompt your password is on that screen, so drag-select from
-just below the last `Password:` line instead of using Select All - everything
-the checks printed comes after it.
+just below the last `Password:` line instead of using Select All. Checks that
+ran before that prompt, for an earlier folder or attempt, are above it: copy
+those separately, leaving out every `Password:` line.
 
 In PowerShell you can also log the next attempt to a file as it runs. The
 questions still appear on screen, because PowerShell writes them to the window
