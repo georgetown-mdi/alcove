@@ -453,6 +453,17 @@ describe("what the review step says of a written save", () => {
   });
 });
 
+test("a saved file that does not open again gives the whole reason", () => {
+  const reopenRefusal = `Set metadata[0].type to ${"first_name or ".repeat(30)}ssn.`;
+  for (const savesOwnSettings of [true, false])
+    expect(
+      configurationSavedLine(
+        { status: "saved", handBack: "{}", reopenRefusal },
+        savesOwnSettings,
+      ),
+    ).toContain(reopenRefusal);
+});
+
 describe("a save waits for a field the steps report as a problem", () => {
   const drafts = draftsOf(authoringStateFromDocument(filedropDocument()));
 
