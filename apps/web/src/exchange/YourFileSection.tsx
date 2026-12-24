@@ -61,6 +61,7 @@ export function YourFileSection({
   reading,
   acquired,
   linkable,
+  keptConfiguration,
   alert,
   notice,
   committed,
@@ -80,8 +81,11 @@ export function YourFileSection({
   onDelimiterChange: (choice: CsvDelimiterChoice) => void;
   reading: boolean;
   acquired: AcquiredCsv | undefined;
-  /** Whether the read file can back at least one matching key. */
+  /** Whether the step can be left: the read file can back at least one matching
+   * key, or a kept alcove.yaml states the keys. */
   linkable: boolean;
+  /** Whether a kept alcove.yaml states the terms, so no default is used. */
+  keptConfiguration: boolean;
   alert: AlertContent | undefined;
   /** An advisory about the read file the operator should see but need not act on
    * before continuing -- the boundary's column-name sanitation. Rendered beside
@@ -263,7 +267,7 @@ export function YourFileSection({
           <span style={{ whiteSpace: "pre-line" }}>{notice.message}</span>
         </Alert>
       )}
-      {acquired !== undefined && linkable && (
+      {acquired !== undefined && linkable && !keptConfiguration && (
         <div className={styles.callout}>
           <p className={styles.calloutLead}>Using defaults</p>
           <p className={styles.small}>

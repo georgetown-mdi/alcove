@@ -430,6 +430,58 @@ describe("consoleInvitationMintAlert", () => {
     });
   });
 
+  test("a refusal over a kept alcove.yaml alone says to follow the CLI's message and run again", () => {
+    expect(
+      consoleInvitationMintAlert({
+        kind: "cli-refused",
+        cliMessage: "this CSV has no column member_id",
+        filesLeft: [],
+        filesKept: ["alcove.yaml"],
+      }).message,
+    ).toBe(
+      "The CLI refused to create the invitation. This CSV has no column " +
+        "member_id. The CLI used the alcove.yaml in your working folder, " +
+        "and the console left that file as it is. Follow the CLI's " +
+        "message, then choose Run it again.",
+    );
+  });
+
+  test("a refusal from a kept file's key store is followed by the same step", () => {
+    const held =
+      "secret/alcove already holds a key, so nothing was written. To start " +
+      "this exchange over with a new invitation, delete the secret's " +
+      "current version in Vault, then run the command again.";
+    expect(
+      consoleInvitationMintAlert({
+        kind: "cli-refused",
+        cliMessage: `the Vault secret ${held}`,
+        filesLeft: [],
+        filesKept: ["alcove.yaml"],
+      }).message,
+    ).toBe(
+      `The CLI refused to create the invitation. The Vault secret ${held} ` +
+        "The CLI used the alcove.yaml in your working folder, and the " +
+        "console left that file as it is. Follow the CLI's message, then " +
+        "choose Run it again.",
+    );
+  });
+
+  test("a refusal over a kept alcove.yaml with no CLI message says what to check", () => {
+    expect(
+      consoleInvitationMintAlert({
+        kind: "cli-refused",
+        cliMessage: null,
+        filesLeft: [],
+        filesKept: ["alcove.yaml"],
+      }).message,
+    ).toBe(
+      "The CLI refused to create the invitation. It gave no reason. The CLI " +
+        "used the alcove.yaml in your working folder, and the console left " +
+        "that file as it is. Check that file and your input file, then " +
+        "choose Run it again.",
+    );
+  });
+
   test("a refusal over both kept files points to opening the configuration, and names what it wrote and could not remove", () => {
     const { message } = consoleInvitationMintAlert({
       kind: "cli-refused",

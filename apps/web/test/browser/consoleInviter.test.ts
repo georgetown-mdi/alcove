@@ -51,6 +51,7 @@ import {
   writePendingInvitation,
 } from "@exchange/pendingInvitation";
 import { CONFIG_SHOW_OUTPUT_VERSION } from "@alcove/cli-contract";
+import { INVITATION_REFUSED_REASON } from "@alcove/console-job-api/consoleInvitation";
 import { InviterScreen } from "@exchange/InviterScreen";
 import { KEPT_SHARED_FOLDER_UNMOUNTED } from "@exchange/keptConfigurationSettingsModel";
 import { RECEIPT_MISSING_LEAD } from "@exchange/ReceiptDownload";
@@ -136,6 +137,9 @@ interface StubOptions {
   /** The `GET /api/jobs/config/show` body; unset, the working folder holds no
    * alcove.yaml. */
   configShow?: unknown;
+  /** When set, `POST /api/jobs/invitation` is refused as an `alcove invite`
+   * run over a kept alcove.yaml that exited non-zero, writing this. */
+  invitationRefusal?: string;
   coverageStatus?: number;
   /** When true, the coverage sweep reports every field it is asked about as
    * producing no value in any row. */
@@ -337,11 +341,24 @@ function stubJobApi(options: StubOptions = {}): {
           ? configShowHold.then(answer)
           : Promise.resolve(answer());
       }
-      if (url === "/api/jobs/invitation" && init?.method === "POST")
+      if (url === "/api/jobs/invitation" && init?.method === "POST") {
+        if (options.invitationRefusal !== undefined)
+          return Promise.resolve(
+            jsonResponse(
+              {
+                reason: INVITATION_REFUSED_REASON,
+                cliMessage: options.invitationRefusal,
+                filesLeft: [],
+                filesKept: ["alcove.yaml"],
+              },
+              400,
+            ),
+          );
         return mintedInvitationResponse(
           typeof init.body === "string" ? init.body : undefined,
           { sftp: options.sftp, rendezvous: options.rendezvous },
         );
+      }
       if (url === "/api/jobs")
         return Promise.resolve(
           options.conflict !== undefined
@@ -3496,6 +3513,116 @@ describe("console inviter reads the working folder's alcove.yaml again on return
         ),
       ).toBe(true),
     );
+  });
+
+  // An input whose column names no default key reads.
+  const UNCOVERED_PROFILE = {
+    ...CLIENTS_PROFILE,
+    columns: ["member_code", "enrollment_ref"],
+    columnSamples: [
+      { column: "member_code", values: ["1", "2"] },
+      { column: "enrollment_ref", values: ["A", "B"] },
+    ],
+  };
+  const mints = (api: ReturnType<typeof stubJobApi>) =>
+    api.captured.filter((r) => r.url === "/api/jobs/invitation");
+  const run = () => page.getByRole("button", { name: "Run it", exact: true });
+  async function reachRunOverUncoveredInput() {
+    await userEvent.fill(page.getByLabelText("Your name"), "Dana Okafor");
+    await page.getByRole("button", { name: "Select clients.csv" }).click();
+    await page.getByRole("button", { name: "Use this file" }).click();
+    await page
+      .getByRole("button", { name: "Continue to matching & sharing" })
+      .click();
+    await page
+      .getByRole("button", { name: "Continue to review & create" })
+      .click();
+  }
+
+  test("with no kept file an input no default key covers is stopped on the file step", async () => {
+    stubJobApi({ profile: UNCOVERED_PROFILE });
+    app.render(createElement(InviterScreen));
+    await userEvent.fill(page.getByLabelText("Your name"), "Dana Okafor");
+    await page.getByRole("button", { name: "Select clients.csv" }).click();
+    await page.getByRole("button", { name: "Use this file" }).click();
+    await expect
+      .element(page.getByText("This file cannot be matched"))
+      .toBeInTheDocument();
+    await expect
+      .element(
+        page.getByRole("button", { name: "Continue to matching & sharing" }),
+      )
+      .toBeDisabled();
+  });
+
+  test("a kept file is not refused by the page over an input no default key covers, and Run sends the input and lifetime alone", async () => {
+    const api = stubJobApi({
+      profile: UNCOVERED_PROFILE,
+      configShow: KEPT_FILE,
+    });
+    app.render(createElement(InviterScreen));
+    await reachRunOverUncoveredInput();
+    expect(page.getByText("This file cannot be matched").query()).toBeNull();
+    await run().click();
+
+    await expect
+      .element(page.getByRole("heading", { name: "Share this invitation" }))
+      .toBeInTheDocument();
+    expect(mints(api).map((r) => JSON.parse(r.body ?? ""))).toEqual([
+      {
+        channel: "sftp",
+        side: "inviter",
+        inputFile: { name: "clients.csv" },
+        lifetimeSeconds: 3600,
+      },
+    ]);
+  });
+
+  test("Back to the file step after creating over a kept file raises no refusal of the input", async () => {
+    stubJobApi({ profile: UNCOVERED_PROFILE, configShow: KEPT_FILE });
+    app.render(createElement(InviterScreen));
+    await reachRunOverUncoveredInput();
+    await run().click();
+    await expect
+      .element(page.getByRole("heading", { name: "Share this invitation" }))
+      .toBeInTheDocument();
+
+    for (const title of [
+      "Review & create",
+      "Matching & sharing",
+      "Your file",
+    ]) {
+      window.history.back();
+      await expect
+        .element(page.getByRole("heading", { level: 1 }))
+        .toMatchTextContent(title);
+    }
+
+    expect(page.getByText("This file cannot be matched").query()).toBeNull();
+    await expect
+      .element(
+        page.getByRole("button", { name: "Continue to matching & sharing" }),
+      )
+      .toBeEnabled();
+  });
+
+  test("a kept file the CLI refuses shows the CLI's message under Run, which stays available", async () => {
+    const api = stubJobApi({
+      profile: UNCOVERED_PROFILE,
+      configShow: KEPT_FILE,
+      invitationRefusal: "this CSV has no column member_id",
+    });
+    app.render(createElement(InviterScreen));
+    await reachRunOverUncoveredInput();
+    await run().click();
+
+    await expect
+      .element(page.getByText(/This CSV has no column member_id\./))
+      .toMatchTextContent(
+        "Follow the CLI's message, then choose Run it again.",
+      );
+    await run().click();
+    await vi.waitFor(() => expect(mints(api)).toHaveLength(2));
   });
 
   test("a read that does not answer keeps what the step shows", async () => {

@@ -224,6 +224,58 @@ export type ConsoleInvitationMint = (
   request: ConsoleInvitationMintRequest,
 ) => Promise<{ token: string }>;
 
+/** A mint by the console's `alcove invite` over an `alcove.yaml` kept in the
+ * working folder, which decides every setting but the lifetime. */
+export type KeptConfigurationMint = (
+  lifetimeSeconds: number,
+) => Promise<{ token: string }>;
+
+/** What an invitation the console's `alcove invite` minted takes from its
+ * token. */
+async function consoleMintedToken(
+  encoded: string,
+  location: InvitationLocation,
+) {
+  const token = await decodeInvitation(encoded);
+  if (token.expires === undefined)
+    throw new Error("the console minted an invitation with no expiry");
+  return {
+    encoded,
+    deepLink: deepLinkFor(location.origin, encoded),
+    sharedSecret: token.sharedSecret,
+    expires: token.expires,
+    linkageTerms: token.linkageTerms,
+    ...(token.connectionEndpoint !== undefined
+      ? { connectionEndpoint: token.connectionEndpoint }
+      : {}),
+  };
+}
+
+/**
+ * The invitation the console mints over a kept `alcove.yaml`. The file states
+ * the terms and `alcove invite` checks the input against them, so neither is
+ * derived or checked here. `columns` are the input's, as the console read them.
+ */
+export async function generateInvitationOverKeptConfiguration({
+  mint,
+  location,
+  lifetimeSeconds,
+  columns,
+}: {
+  mint: KeptConfigurationMint;
+  location: InvitationLocation;
+  lifetimeSeconds: number;
+  columns: Array<string>;
+}): Promise<GeneratedInvitation> {
+  assertInvitationLifetimeSeconds(lifetimeSeconds);
+  const { token } = await mint(lifetimeSeconds);
+  return {
+    rawRows: [],
+    columns,
+    ...(await consoleMintedToken(token, location)),
+  };
+}
+
 /** Why {@link generateInvitation} refused the inviter's file. Each is
  * user-actionable and thrown before any secret is generated; anything else it
  * throws is an internal fault. */
@@ -513,19 +565,9 @@ export async function generateInvitation(
         : {}),
       lifetimeSeconds,
     });
-    const token = await decodeInvitation(minted.token);
-    if (token.expires === undefined)
-      throw new Error("the console minted an invitation with no expiry");
     return {
       ...settings,
-      encoded: minted.token,
-      deepLink: deepLinkFor(location.origin, minted.token),
-      sharedSecret: token.sharedSecret,
-      expires: token.expires,
-      linkageTerms: token.linkageTerms,
-      ...(token.connectionEndpoint !== undefined
-        ? { connectionEndpoint: token.connectionEndpoint }
-        : {}),
+      ...(await consoleMintedToken(minted.token, location)),
     };
   }
 

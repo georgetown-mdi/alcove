@@ -186,6 +186,22 @@ export function consoleInvitationMintAlert(refusal: ConsoleInvitationRefusal): {
   switch (refusal.kind) {
     case "cli-refused": {
       const cli = cliMessageSentence(refusal.cliMessage);
+      if (
+        refusal.filesKept.length > 0 &&
+        !refusal.filesKept.includes(JOB_FILE_NAMES.key)
+      )
+        return {
+          title: "The invitation was not created",
+          message:
+            `The CLI refused to create the invitation. ${cli} ` +
+            couldNotRemoveSentence(refusal.filesLeft) +
+            `The CLI used the ${JOB_FILE_NAMES.config} in your working ` +
+            "folder, and the console left that file as it is. " +
+            (refusal.cliMessage === null
+              ? "Check that file and your input file, "
+              : "Follow the CLI's message, ") +
+            RUN_AGAIN,
+        };
       if (refusal.filesKept.length > 0)
         return {
           title: "The invitation was not created",
