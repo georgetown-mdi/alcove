@@ -508,8 +508,8 @@ function metadataWithLoadedColumns(
  * (a second field of a type, cleaned from the same column), to its `input`
  * column and steps. The column must be `role: linkage` and of a type the field
  * may read, so a configuration cannot clean a column into a matching key that this
- * party's roles do not offer for matching. A field the block does not name is
- * cleaned with no steps, limit or last-name rule, not with the
+ * party's roles do not offer for matching. A declared field the block does not
+ * name is cleaned with no steps, limit or last-name rule, not with the
  * reconstruction's default ones.
  *
  * A setting the operator's file cannot supply whole is named rather than

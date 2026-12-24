@@ -180,7 +180,9 @@ function withCommonIdColumnsBound(
   if (
     imported.length === 1 &&
     columns.length === 1 &&
-    !given.some(({ output }) => output === imported[0])
+    !given.some(
+      ({ output, input }) => output === imported[0] && columns.includes(input),
+    )
   )
     given.push({ output: imported[0], input: columns[0], steps });
   const read = columns.filter((column) =>
@@ -216,8 +218,13 @@ export function commonIdsToBind({
   const imported = importedLinkageFields.filter(
     ({ type }) => type === "common_id",
   );
+  const commonIdColumns = new Set(
+    metadata.filter(isCommonIdColumn).map(({ name }) => name),
+  );
   const columnOf = new Map(
-    standardization.map(({ output, input }) => [output, input]),
+    standardization
+      .filter(({ input }) => commonIdColumns.has(input))
+      .map(({ output, input }) => [output, input]),
   );
   const read = new Set(imported.map(({ name }) => columnOf.get(name)));
   const columns = metadata
@@ -1546,8 +1553,8 @@ function builtFieldType(
 /**
  * Load a configuration's `standardization` block onto a draft just built by
  * {@link draftFromTerms}: a transformation binds its declared field to its
- * `input` column with its steps, and a field the block does not name is cleaned
- * with no steps, shared-value limit or last-name rule.
+ * `input` column with its steps, and a declared field the block does not name
+ * is cleaned with no steps, shared-value limit or last-name rule.
  *
  * A transformation binds only a `role: linkage` column from which the built
  * terms keep the type the document declares for its field
@@ -1600,10 +1607,16 @@ export function draftWithConfigurationCleaning(
   }
 
   const named = new Set(standardization.map(({ output }) => output));
+  const declared = new Set(fields.map(({ name }) => name));
+  const commonIdColumnNames = new Set(
+    draft.metadata.filter(isCommonIdColumn).map(({ name }) => name),
+  );
   const cleaned = draft.standardization.map(
     (transformation) =>
       loaded.get(transformation.output) ??
-      (named.has(transformation.output)
+      (named.has(transformation.output) ||
+      (!declared.has(transformation.output) &&
+        commonIdColumnNames.has(transformation.input))
         ? transformation
         : transformationWithCleaningSettings(
             { ...transformation, steps: [] },

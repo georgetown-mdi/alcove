@@ -979,6 +979,12 @@ too while a `common_id` column is left that no field reads.
 Where another column already has a field of a loaded `common_id` field's name,
 such as `last_name`, the web app does not create the invitation until a column
 is chosen for the `common_id` field and that other column's type changes.
+Choosing a column for a loaded `common_id` field removes the field the web app
+had made for that column, so a key the operator built on it needs a new field.
+Loaded keys all load on even where together they need more `common_id` columns
+than the input has, and the operator turns off the ones not wanted.
+Moving a `common_id` field to the column another one reads does not move that
+other field, and the column left behind has no field.
 While the page refuses one typed name, the keys it shows and the terms it
 downloads use the default name for every common ID.
 

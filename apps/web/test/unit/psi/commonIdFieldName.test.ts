@@ -952,6 +952,19 @@ describe("loading terms over several common ID fields or columns", () => {
     expect(keysOn(editor)).toEqual([true, true]);
   });
 
+  test("a block leaves a generated common ID field its default steps", () => {
+    const { editor } = pasted(
+      ["A", "B"],
+      ["two"],
+      [{ output: "two", input: "A", steps: [] }],
+    );
+    expect(editor.draft.standardization).toContainEqual({
+      output: "common_id_2",
+      input: "B",
+      steps: defaultStepsForType("common_id"),
+    });
+  });
+
   test("a block naming one of three fields leaves the other two to choose", () => {
     const { editor } = pasted(
       ["A", "B", "C"],
@@ -990,6 +1003,37 @@ describe("loading terms over several common ID fields or columns", () => {
       expect(keysOn(chosen)).toEqual([true]);
     },
   );
+
+  test("a key also lacking a field no column supplies is badged with that field", () => {
+    const file = csvOf(["A", "B", "last_name"]);
+    const typed = ["A", "B"].reduce(
+      (from, column) =>
+        editorWithColumnType(from, file, column, "common_id").editor,
+      editorFromCsv("Dana", file),
+    );
+    const { editor } = editorWithPastedConfiguration(
+      typed,
+      file,
+      {
+        ...termsOver("one"),
+        linkageFields: [
+          { name: "one", type: "common_id" },
+          { name: "ssn", type: "ssn" },
+        ],
+        linkageKeys: [
+          {
+            name: "ID and SSN",
+            elements: [{ field: "one" }, { field: "ssn" }],
+          },
+        ],
+      },
+      undefined,
+    );
+    expect(keySatisfiabilityFor(editor)(0)).toEqual({
+      fitness: "unsatisfiable",
+      missingField: "ssn",
+    });
+  });
 
   test("a loaded key is on, and blocks creating until its column is chosen", () => {
     const { editor } = pasted(["A", "B"], ["one"]);
@@ -1058,6 +1102,30 @@ describe("loading terms over several common ID fields or columns", () => {
     expect(reviewValidation(freed).canGenerate).toBe(true);
     expect(builtNames(freed)).toContainEqual(["A", "last_name"]);
   });
+
+  test.each([{ columns: ["A"] }, { columns: ["A", "B"] }])(
+    "a field named last_name beside the default last name cleaning can take one of $columns",
+    ({ columns }) => {
+      const file = csvOf([...columns, "first_name", "last_name", "dob"]);
+      const typed = columns.reduce(
+        (from, column) =>
+          editorWithColumnType(from, file, column, "common_id").editor,
+        editorFromCsv("Dana", file),
+      );
+      const { editor } = editorWithPastedConfiguration(
+        typed,
+        file,
+        {
+          ...termsOver("one"),
+          linkageFields: [{ name: "last_name", type: "common_id" }],
+          linkageKeys: [{ name: "ID", elements: [{ field: "last_name" }] }],
+        },
+        undefined,
+      );
+      expect(keysOn(editor)).toEqual([true]);
+      expect(open(editor)).toEqual(columns.length === 1 ? [] : ["last_name"]);
+    },
+  );
 
   test("one field over one column takes it", () => {
     const { editor, notLoaded } = pasted(["A"], ["one"]);

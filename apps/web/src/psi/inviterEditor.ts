@@ -33,6 +33,7 @@ import {
   draftWithPrecisionFloorSelection,
   draftWithRecommendedCleaning,
   gradeAuthoredKeys,
+  keyIsSupplyable,
   seedAdvancedInvite,
   setDraftMetadata,
   setDraftMetadataKeepingKeys,
@@ -819,8 +820,9 @@ export type KeyVerdict = AuthoredKeyGrade;
 
 /** The per-key verdict function behind the expert editor's badges
  * ({@link KeyVerdict}). Grades every draft key at once, in declaration order, so
- * the badge index is the draft index. No verdict for a key whose missing
- * field is a common ID with a column to choose: the Cleaning tab asks for it. */
+ * the badge index is the draft index. No verdict for a key that lacks only
+ * common IDs with a column to choose: the Cleaning tab asks for them. A key
+ * lacking more names the first field no choice supplies. */
 export function keySatisfiabilityFor(
   editor: InviterEditor,
 ): (index: number) => KeyVerdict | undefined {
@@ -831,11 +833,18 @@ export function keySatisfiabilityFor(
     editor.draft.keys.map((entry) => entry.key),
   );
   const names = suppliableFieldNames(editor.draft);
+  const { keys, importedLinkageFields, metadata } = editor.draft;
   return (index) => {
     const grade = grades[index];
-    return grade.fitness === "unsatisfiable" && names.has(grade.missingField)
-      ? undefined
-      : grade;
+    if (grade.fitness !== "unsatisfiable") return grade;
+    const { key } = keys[index];
+    if (keyIsSupplyable(key, names, importedLinkageFields, metadata))
+      return undefined;
+    const missingField =
+      key.elements.find(({ field }) => !names.has(field))?.field ??
+      key.condition?.missingField ??
+      grade.missingField;
+    return { ...grade, missingField };
   };
 }
 

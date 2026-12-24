@@ -53,6 +53,7 @@ export {
   draftWithRecommendedCleaning,
   inferDateInputFormat,
   inviterDefaultStandardization,
+  keyIsSupplyable,
   moveElement,
   removeAllKeys,
   removeElement,
