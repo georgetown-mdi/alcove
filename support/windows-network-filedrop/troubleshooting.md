@@ -16,8 +16,8 @@ does not match what you are seeing, trust what is on your screen.
 To send the whole run to whoever is helping you, copy it straight out of the
 window: right-click the title bar, then **Edit > Select All** and **Edit >
 Copy**. In Command Prompt your password is on that screen, so drag-select from
-just below the `Password:` line instead of using Select All - everything the
-checks printed comes after it.
+just below the last `Password:` line instead of using Select All - everything
+the checks printed comes after it.
 
 In PowerShell you can also log the next attempt to a file as it runs. The
 questions still appear on screen, because PowerShell writes them to the window
@@ -592,14 +592,14 @@ check the script runs, one at a time, with what each one establishes -
 docker volume create --driver local `
   --opt type=cifs `
   --opt 'device=//fs-04.agency.gov/exchange$/dropbox' `
-  --opt 'o=username=USER,password=PASS,uid=1000,gid=1000,domain=AGENCY' `
+  --opt 'o=username=USER,password=PASS,domain=AGENCY,uid=1000,gid=1000' `
   alcove-sync
 ```
 
 **Command Prompt:**
 
 ```text
-docker volume create --driver local --opt type=cifs --opt "device=//fs-04.agency.gov/exchange$/dropbox" --opt "o=username=USER,password=PASS,uid=1000,gid=1000,domain=AGENCY" alcove-sync
+docker volume create --driver local --opt type=cifs --opt "device=//fs-04.agency.gov/exchange$/dropbox" --opt "o=username=USER,password=PASS,domain=AGENCY,uid=1000,gid=1000" alcove-sync
 ```
 
 Note the forward slashes in `device`, and that `\\fs-04\exchange$\dropbox`

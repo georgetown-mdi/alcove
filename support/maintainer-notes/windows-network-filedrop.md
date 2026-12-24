@@ -1231,7 +1231,7 @@ out of the console window replaces both: no second run, and no prompt swallowed
 into a file.
 Its one cost falls only on Command Prompt, which cannot hide typing, so the
 password sits in that scrollback -- which is why both the page and the script
-say to start the selection below the `Password:` line.
+say to start the selection below the last `Password:` line.
 
 **The local-folder fallback was cut.** It was forty-three lines showing the
 operator how to build a two-way `robocopy` mirror on a Scheduled Task and point

@@ -17,7 +17,9 @@
     and ALCOVE_STANDIN_PULL_MISMATCH take the image away and refuse its
     download; ALCOVE_STANDIN_VOLUMES, _DEVICE, _OPTIONS and _LIST_REFUSED say
     what volumes the PC has; ALCOVE_STANDIN_PROBE_REFUSED and _MOUNT_EXIT fail
-    a check. What the containers get in their environment goes to a second log.
+    a check; ALCOVE_STANDIN_VERSION replaces the line that answers `version`.
+    What the containers get in their environment goes to a second log, with the
+    arguments of `volume create`, each in brackets.
     The volume names the real helper makes are cmd-credcheck.test.mjs's to
     check; the stand-in gives fixed ones. It is a program rather than a .cmd because the script calls its
     engine without "call", and cmd does not return from a batch file reached
@@ -77,7 +79,8 @@ public static class AlcoveCmdEngineStandIn {
             return 1;
         }
         if (args.Length > 0 && args[0] == "version") {
-            System.Console.WriteLine("linux 27.1.1");
+            string answer = Env("ALCOVE_STANDIN_VERSION");
+            System.Console.WriteLine(answer == "" ? "linux 27.1.1" : answer);
             return 0;
         }
         if (args.Length > 1 && args[0] == "volume") {
@@ -141,6 +144,9 @@ public static class AlcoveCmdEngineStandIn {
                 return 1;
             }
             foreach (string held in Env("ALCOVE_STANDIN_VOLUMES").Split(',')) System.Console.WriteLine(held);
+        }
+        if (args[1] == "create") {
+            Record(Env("ALCOVE_STUB_LOG"), "[" + string.Join("] [", args) + "]");
         }
         if (args[1] == "inspect") {
             bool options = string.Join(" ", args).Contains(".Options.o}");
@@ -226,7 +232,7 @@ public static class AlcoveCmdEngineStandIn {
         $optional = @('ALCOVE_STANDIN_IMAGE_ABSENT', 'ALCOVE_STANDIN_PULL_REFUSED',
             'ALCOVE_STANDIN_PULL_MISMATCH', 'ALCOVE_IMAGE_REGISTRY', 'ALCOVE_STANDIN_VOLUMES',
             'ALCOVE_STANDIN_DEVICE', 'ALCOVE_STANDIN_OPTIONS', 'ALCOVE_STANDIN_LIST_REFUSED',
-            'ALCOVE_STANDIN_PROBE_REFUSED', 'ALCOVE_STANDIN_MOUNT_EXIT')
+            'ALCOVE_STANDIN_PROBE_REFUSED', 'ALCOVE_STANDIN_MOUNT_EXIT', 'ALCOVE_STANDIN_VERSION')
         foreach ($name in $Environment.Keys) {
             if ($optional -notcontains $name) { throw "Invoke-CmdSetup does not set $name" }
         }
@@ -526,7 +532,7 @@ Describe 'The Command Prompt setup script given a DOMAIN\user username' {
         $run.Exit | Should -Be 0 -Because $shape
         $run.Lines | Should -Match ([regex]::Escape("Using domain '$Domain' and username 'alcoveci'."))
         @($run.Calls | Where-Object { $_ -like 'docker volume create *' }) |
-            Should -BeLike "* --opt o=username=alcoveci,password=hunter2,uid=1000,gid=1000,domain=$Domain alcove-one-00000001" -Because $shape
+            Should -BeLike "* --opt o=username=alcoveci,password=hunter2,domain=$Domain,uid=1000,gid=1000 alcove-one-00000001" -Because $shape
     }
 }
 
@@ -542,11 +548,11 @@ Describe 'The Command Prompt setup script showing and asking' {
         $lines | Should -Contain "  > docker image inspect $script:DockerHubImage" -Because $run.Lines
         $lines | Should -Contain '  > docker volume ls --quiet' -Because $run.Lines
         $lines | Should -Contain ("  > docker $create --opt `"o=username=alcoveci,password=<password removed>," +
-            'uid=1000,gid=1000,domain=AGENCY" "alcove-one-00000001"') -Because $run.Lines
+            'domain=AGENCY,uid=1000,gid=1000" "alcove-one-00000001"') -Because $run.Lines
         $run.Output.Contains($password) | Should -BeFalse -Because $run.Lines
         @($run.Calls | Where-Object { $_ -like '*volume create*' }) | Should -BeExactly (
             'docker volume create --driver local --opt type=cifs --opt device=//fs-04.agency.gov/exchange/dropbox ' +
-            "--opt o=username=alcoveci,password=$password,uid=1000,gid=1000,domain=AGENCY alcove-one-00000001")
+            "--opt o=username=alcoveci,password=$password,domain=AGENCY,uid=1000,gid=1000 alcove-one-00000001")
         @($lines | Where-Object { $_ -like '  > docker *' }).Count | Should -Be $run.Calls.Count -Because $run.Lines
     }
 
@@ -554,7 +560,7 @@ Describe 'The Command Prompt setup script showing and asking' {
         $run = Invoke-CmdSetup -Installed @('docker') -Arguments '-Server fs-04.agency.gov -Share exchange -Username exchange -Domain AGENCY' -Answers @('exchange')
 
         $run.Lines | Should -Match ([regex]::Escape(
-                '"device=//fs-04.agency.gov/exchange" --opt "o=username=exchange,password=<password removed>,uid=1000')) -Because $run.Lines
+                '"device=//fs-04.agency.gov/exchange" --opt "o=username=exchange,password=<password removed>,domain=AGENCY,uid=1000')) -Because $run.Lines
     }
 
     It 'asks before it downloads the image, and stops on a no with nothing downloaded' {
@@ -627,7 +633,7 @@ Describe 'The Command Prompt setup script''s volume' {
         $run = Invoke-CmdSetup -Installed @('docker') -Answers $Answers `
             -Arguments "-Server fs-04.agency.gov -Share exchange -SubPath dropbox -Username alcoveci -Domain AGENCY$Extra" `
             -Environment @{ ALCOVE_STANDIN_VOLUMES = $Volumes; ALCOVE_STANDIN_DEVICE = $device
-                ALCOVE_STANDIN_OPTIONS = 'username=alcoveci,password=an-older-one,uid=1000,gid=1000,vers=2.1' }
+                ALCOVE_STANDIN_OPTIONS = 'username=alcoveci,password=an-older-one,vers=2.1,uid=1000,gid=1000' }
 
         $run.Exit | Should -Be $Exit -Because $run.Lines
         Get-VolumeChange -Run $run | Should -Be $Changes -Because $run.Lines
@@ -636,6 +642,37 @@ Describe 'The Command Prompt setup script''s volume' {
         else { $run.Lines | Should -Not -Match 'Replace the volume' }
         if ($Used) { $run.Lines | Should -Match ([regex]::Escape("    -v `"${Used}:/rendezvous`" ^")) -Because $run.Lines }
         else { $run.Lines | Should -Match ([regex]::Escape('was made for the share //fs-02/exchange/clinic-b.')) }
+    }
+
+    It 'gives the options as one argument when the domain is typed with a backslash after it' {
+        $run = Invoke-CmdSetup -Installed @('docker') -Answers @('AGENCY\', 'hunter2') `
+            -Arguments '-Server fs-04.agency.gov -Share exchange -SubPath dropbox -Username alcoveci -Dialect SMB3'
+
+        $run.Exit | Should -Be 0 -Because $run.Lines
+        $run.Given | Should -Contain ('[volume] [create] [--driver] [local] [--opt] [type=cifs] ' +
+            '[--opt] [device=//fs-04.agency.gov/exchange/dropbox] ' +
+            '[--opt] [o=username=alcoveci,password=hunter2,domain=AGENCY\,vers=3.1.1,uid=1000,gid=1000] ' +
+            '[alcove-one-00000001]') -Because $run.Shape
+    }
+
+    It 'goes on past <Case>, running nothing from it' -ForEach @(
+        @{ Case = 'an engine version that holds quotes and ampersands'; Extra = ''; Answers = @('hunter2'); Exit = 0
+            Environment = @{ ALCOVE_STANDIN_VERSION = 'linux"&docker&" 27.1.1&docker' }
+            Says = '  OK    Docker engine 27.1.1&docker is running.' }
+        @{ Case = 'an alcove-sync whose share holds quotes and ampersands'; Extra = ''; Answers = @('hunter2'); Exit = 0
+            Environment = @{ ALCOVE_STANDIN_VOLUMES = 'alcove-sync'; ALCOVE_STANDIN_DEVICE = 'local cifs //fs-02/exchange"&docker held&"b' }
+            Says = "Creating volume 'alcove-one-00000001' for //fs-04.agency.gov/exchange/dropbox" }
+        @{ Case = 'a volume under -VolumeName whose share holds quotes and ampersands'; Extra = ' -VolumeName mine'; Answers = @('hunter2', 'y', ''); Exit = 1
+            Environment = @{ ALCOVE_STANDIN_VOLUMES = 'mine'; ALCOVE_STANDIN_DEVICE = 'local cifs //fs-02/exchange"&docker held&"b' }
+            Says = "  WARN  The volume 'mine' was made for the share //fs-02/exchange&docker held&b." }
+    ) {
+        $run = Invoke-CmdSetup -Installed @('docker') -Answers $Answers -Environment $Environment `
+            -Arguments "-Server fs-04.agency.gov -Share exchange -SubPath dropbox -Username alcoveci -Domain AGENCY$Extra"
+        $lines = @($run.Lines -split "`n")
+
+        $run.Exit | Should -Be $Exit -Because $run.Lines
+        $lines | Should -Contain $Says -Because $run.Lines
+        @($lines | Where-Object { $_ -like '  > docker *' }).Count | Should -Be $run.Calls.Count -Because $run.Shape
     }
 
     It 'makes and removes nothing when the volumes cannot be listed, showing the engine''s message first' {
@@ -719,8 +756,8 @@ Describe 'The Command Prompt setup script given a pair of folders' {
                 'probe //127.0.0.1/other/to-partner TWO\second pass-two') -join "`n") -Because $run.Lines
         $created = @($run.Calls | Where-Object { $_ -like '*volume create*' })
         $created.Count | Should -Be 2 -Because $run.Lines
-        $created[0] | Should -BeLike '*device=//127.0.0.1/exchange/from-partner --opt o=username=first,password=pass-one,*domain=ONE alcove-one-00000001'
-        $created[1] | Should -BeLike '*device=//127.0.0.1/other/to-partner --opt o=username=second,password=pass-two,*domain=TWO alcove-two-00000002'
+        $created[0] | Should -BeLike '*device=//127.0.0.1/exchange/from-partner --opt o=username=first,password=pass-one,domain=ONE,uid=1000,gid=1000 alcove-one-00000001'
+        $created[1] | Should -BeLike '*device=//127.0.0.1/other/to-partner --opt o=username=second,password=pass-two,domain=TWO,uid=1000,gid=1000 alcove-two-00000002'
         (Get-PrintedCommand -Run $run -Start 'docker run --rm --network none') -join "`n" | Should -BeExactly (@(
                 '  docker run --rm --network none ^',
                 "    -v `"$env:USERPROFILE\alcove\alcove-both-00000003\work:/work`" ^",

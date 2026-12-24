@@ -164,8 +164,9 @@ for /f "usebackq tokens=1,2" %%a in ("%WORK%") do (
   set "DOCKER_VER=%%b"
 )
 if not defined DOCKER_OS goto no_engine
+set "DOCKER_OS=%DOCKER_OS:"=%"
 if /i "%DOCKER_OS%"=="windows" goto windows_containers
-call :good "Docker engine %DOCKER_VER% is running."
+call :value "  OK    Docker engine " DOCKER_VER " is running."
 goto engine_ready
 
 :find_podman
@@ -455,8 +456,8 @@ echo(        To send this output to whoever is helping you, copy it out of this
 echo(        window: right-click the title bar, then Edit ^> Select All, Edit ^>
 echo(        Copy.
 if not defined VOLUMES goto printed
-echo(        Start the selection below the Password: line. Command Prompt cannot
-echo(        hide typing, so what you typed there is still on screen.
+echo(        Start the selection below the last Password: line. Command Prompt cannot
+echo(        hide typing, so what you typed is still on screen.
 :printed
 endlocal
 
@@ -1290,6 +1291,10 @@ for /f "usebackq tokens=1,2,*" %%a in ("%WORK%") do if "%%a %%b"=="local cifs" (
   set "HELD=share"
   set "HELD_DEVICE=%%c"
 )
+if not defined HELD_DEVICE goto volume_looked_up
+rem A double quote would unbalance the ones around it where it is compared.
+set "HELD_DEVICE=%HELD_DEVICE:"=%"
+:volume_looked_up
 exit /b 0
 
 :volume_list_failed
@@ -1384,14 +1389,16 @@ rem
 rem The options are one quoted argument. Measured against docker: quoting
 rem carries "&", "|", ">", "%%", "^", ";", "(" and a space through intact. A
 rem double quote is the one character that cannot be carried, which is why the
-rem password check refuses it.
+rem password check refuses it. uid and gid come last, because a backslash at
+rem the end of the domain would otherwise escape the closing quote.
 call set "CREATE_USER=%%USER%~1%%"
 call set "CREATE_DOMAIN=%%DOMAIN%~1%%"
 if "%~1"=="1" set "SMB_PASS=%PASS1%"
 if "%~1"=="2" set "SMB_PASS=%PASS2%"
-set "AFTER_PASSWORD=,uid=1000,gid=1000"
-if defined CREATE_DOMAIN set "AFTER_PASSWORD=%AFTER_PASSWORD%,domain=%CREATE_DOMAIN%"
+set "AFTER_PASSWORD="
+if defined CREATE_DOMAIN set "AFTER_PASSWORD=,domain=%CREATE_DOMAIN%"
 if defined VERS set "AFTER_PASSWORD=%AFTER_PASSWORD%,vers=%VERS%"
+set "AFTER_PASSWORD=%AFTER_PASSWORD%,uid=1000,gid=1000"
 set CREATE=volume create --driver local --opt type=cifs --opt "device=%DEVICE%"
 set WORDS=%CREATE% --opt "o=username=%CREATE_USER%,password=<password removed>%AFTER_PASSWORD%" "%VOLUME%"
 call :show_command

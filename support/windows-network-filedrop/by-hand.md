@@ -340,14 +340,14 @@ quoting is load-bearing in both.
 docker volume create --driver local `
   --opt type=cifs `
   --opt 'device=//fs-04.agency.gov/exchange$/dropbox' `
-  --opt 'o=username=yourname,password=YOURPASSWORD,uid=1000,gid=1000,domain=AGENCY' `
+  --opt 'o=username=yourname,password=YOURPASSWORD,domain=AGENCY,uid=1000,gid=1000' `
   alcove-sync
 ```
 
 **Command Prompt:**
 
 ```text
-docker volume create --driver local --opt type=cifs --opt "device=//fs-04.agency.gov/exchange$/dropbox" --opt "o=username=yourname,password=YOURPASSWORD,uid=1000,gid=1000,domain=AGENCY" alcove-sync
+docker volume create --driver local --opt type=cifs --opt "device=//fs-04.agency.gov/exchange$/dropbox" --opt "o=username=yourname,password=YOURPASSWORD,domain=AGENCY,uid=1000,gid=1000" alcove-sync
 ```
 
 Things to get right:
@@ -402,8 +402,8 @@ end of part 3.
   `operation not supported`. The volume did not mount at all.
   The volume asks the server for a different version of the file-sharing
   protocol than smbclient did, and is the fussier of the two. Remove the volume
-  and create it again with `,vers=3.1.1` added to the end of the `o=` option;
-  if that fails, `,vers=2.1`. See
+  and create it again with `,vers=3.1.1` added just before `,uid=1000` in the
+  `o=` option; if that fails, `,vers=2.1`. See
   [the volume will not mount](troubleshooting.md#the-volume-will-not-mount).
 - **`required key not available`.** The server is refusing password
   authentication and wants a Kerberos ticket the container cannot have. See

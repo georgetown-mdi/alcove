@@ -171,7 +171,7 @@ function Show-SetupCommand {
     if (-not $script:ShowSetupCommands) { return }
     $shown = foreach ($word in $Words) {
         if ($word.StartsWith('o=')) {
-            $word = $word -replace '(?<=,password=).*?(?=,uid=|$)', '<password removed>'
+            $word = $word -replace '(?<=,password=).*?(?=,(?:domain|vers|uid)=|$)', '<password removed>'
         }
         if ($word -match '^[A-Za-z0-9_./:=@\\-]+$') { $word } else { ConvertTo-PastedArgument -Value $word }
     }
@@ -666,9 +666,12 @@ function New-ShareVolume {
 
     # Alcove runs in the container as uid 1000, and a Windows file server gives
     # the mount no owner to read. Without uid and gid, every write is refused.
-    $opts = "username=$Username,password=$Password,uid=1000,gid=1000"
+    # They come last, so that a backslash at the end of the domain does not
+    # meet the quote Windows PowerShell may put after the options.
+    $opts = "username=$Username,password=$Password"
     if ($Domain)       { $opts = "$opts,domain=$Domain" }
     if ($MountVersion) { $opts = "$opts,vers=$MountVersion" }
+    $opts = "$opts,uid=1000,gid=1000"
 
     $held = Get-VolumeOnPc -VolumeName $VolumeName -Engine $Engine
     if (-not $held) { return $false }
