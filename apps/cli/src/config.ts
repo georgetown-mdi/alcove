@@ -88,20 +88,20 @@ export {
   configSigningFields,
   csvDelimiterForRun,
   describeConfigSchemaError,
-  loadConfigCompleteFileSyncConnection,
   loadConfigLinkageSource,
-  loadConfigProvisionedSFTPConnection,
   loadConfigSigning,
   loadConfigWebRTCConnection,
   persistProvisionedServerAddress,
   PROVISIONED_SERVER_ADDRESS_WRITES,
   readConfigDocument,
   readConfigLinkageSource,
+  readInviteConfigSource,
 } from "./config/loaders";
 export type {
   ConfigLinkageSource,
   ConfigLinkageSourceResult,
   FileSyncConnectionAwaitingAddress,
+  InviteConfigSource,
   SFTPConnectionAwaitingAddress,
   WebRTCConnectionAwaitingAddress,
 } from "./config/loaders";
