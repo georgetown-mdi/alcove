@@ -1508,6 +1508,46 @@ test("handler: the memory check is decided before the first-round count", async 
   }
 });
 
+test.each([
+  { given: "given", flag: { "allow-memory-shortfall": true }, allowed: true },
+  { given: "absent", flag: {}, allowed: false },
+])(
+  "handler: --allow-memory-shortfall $given reaches the exchange's own memory checks",
+  async ({ flag, allowed }) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-zeroshortfall-"));
+    try {
+      const input = path.join(dir, "input.csv");
+      fs.writeFileSync(
+        input,
+        "first_name,last_name,date_of_birth\nBob,Jones,1990-01-02\n",
+      );
+      vi.mocked(runProtocol).mockClear();
+      vi.mocked(runProtocol).mockImplementationOnce((async (
+        ...callArgs: unknown[]
+      ) =>
+        driveCompletedExchange(callArgs, {
+          partnerSaveIntent: false,
+        })) as never);
+      await handler({
+        _: ["sftp://userb@localhost:2222/drop", input],
+        $0: "alcove",
+        "config-file": path.join(dir, "alcove.yaml"),
+        "key-file": path.join(dir, ".alcove.key"),
+        identity: "Tester",
+        record: false,
+        "log-level": "silent",
+        ...flag,
+      } as unknown as Arguments);
+      expect(vi.mocked(runProtocol)).toHaveBeenCalledOnce();
+      expect(
+        optionsArg(vi.mocked(runProtocol).mock.calls[0]).allowMemoryShortfall,
+      ).toBe(allowed);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  },
+);
+
 test("handler: an input the prepare refuses exits 64 with no host-key probe", async () => {
   // The ordering above is a call order, which a handler that STARTED host-key
   // trust without awaiting it would satisfy just as well -- and then the probe

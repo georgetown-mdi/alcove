@@ -2148,7 +2148,9 @@ export interface RunProtocolOptions {
   /**
    * `--allow-memory-shortfall`: warn rather than refuse a run whose matching
    * and input need more memory than the process has
-   * ({@link checkRunMemoryBudget}).
+   * ({@link checkRunMemoryBudget}). The checks from the terms exchange on
+   * read it too, so a caller that sets {@link memoryBudgetReported} still
+   * passes it.
    */
   allowMemoryShortfall?: boolean;
   /**

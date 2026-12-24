@@ -1498,6 +1498,7 @@ export async function runOnlineBootstrap(params: {
       signing,
       signingWithoutRecordWarned,
       undeclaredColumnsWarned,
+      allowMemoryShortfall: params.allowMemoryShortfall,
       memoryBudgetReported,
       arrivalWait:
         params.runOnlyPeerTimeoutSeconds === undefined
