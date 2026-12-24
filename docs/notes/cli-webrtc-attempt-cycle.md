@@ -105,7 +105,7 @@ also included an inviter that had answered and was torn down anyway, the
 failure then naming a partner who "did not offer". An attempt that reaches its
 bound with the partner's description in hand gets the channel-open budget
 instead. A channel that does not open within that budget ends only the
-attempt, unless it is the last: a seven-day wait should not end on one
+attempt, unless it is the last: a wait of days should not end on one
 negotiation that found no path.
 
 **An inviter offered a new connection id after answering starts a new

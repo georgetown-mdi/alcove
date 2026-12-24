@@ -458,7 +458,7 @@ describe("both routes hold the producer's excerpt as it stands", () => {
 });
 
 describe("--connect-timeout is capped", () => {
-  test("a value above 7d is refused with exit 64 naming the flag and the maximum", async () => {
+  test("a value above 2147483s is refused with exit 64 naming the flag and the maximum", async () => {
     const stdio = captureStdio();
     const exit = captureProcessExit();
     try {
@@ -467,13 +467,13 @@ describe("--connect-timeout is capped", () => {
           _: [],
           $0: "alcove",
           "sftp-url": "sftp://sftp.example.org",
-          "connect-timeout": "8d",
+          "connect-timeout": "2147484s",
           "log-level": "info",
         } as unknown as Arguments),
       ).rejects.toThrow("exit:64");
       expect(exit).toHaveBeenCalledWith(64);
       expect(stdio.stderrWrites.join("")).toContain(
-        "--connect-timeout must not exceed 7d; got 8d",
+        "--connect-timeout must not exceed 2147483s (about 24 days); got 2147484s",
       );
     } finally {
       stdio.restore();
