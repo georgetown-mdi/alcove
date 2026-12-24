@@ -273,6 +273,12 @@ test.skipIf(process.getuid?.() === 0)(
     expect(kept.previousSharedSecret).toBe(before);
     expect(kept.sharedSecret).toBe(keyFileOf("inviter").sharedSecret);
 
+    // `runProtocol` can return before its broker socket has closed, which a
+    // command-line process waits out before it exits. The next run registers
+    // the same acceptor id again, so it starts on a broker holding none.
+    await broker.stop();
+    broker = await startBrokerProcess();
+
     const next = await runBoth({
       acceptor: kept,
       inviter: keyFileOf("inviter"),
