@@ -38,3 +38,4 @@
 - - -> Raising a number's maximum is the exception: it moves no version, and an older page refuses a record holding a value above its own maximum as one it cannot read: it offers that record's remove, not the reload, and does not name the setting.
 - - -> A `signing.mode` of `session-derived` in it, or in a backup's embedded document, is read as `none` with the rest of the document unchanged, since no run signed in that mode.
 - - -> An imported `alcove.yaml` stating the mode is refused.
+- `pollIntervalMs` has no ceiling, exactly as `--polling-frequency` has none: a long interval is merely slow. -> `pollIntervalMs` is refused past the same longest wait, 2147483647 ms, as `--polling-frequency` is.
