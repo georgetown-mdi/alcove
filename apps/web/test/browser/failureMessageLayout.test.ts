@@ -8,15 +8,11 @@ import { createElement } from "react";
 import "@mantine/core/styles.css";
 
 import {
-  DEFAULT_MAX_DISPLAY_LENGTH,
-  DISPLAY_TRUNCATION_MARKER,
-  replaceControlCharactersForDisplay,
-} from "@alcove/untrusted-text/sanitizeForDisplay";
-import {
   errorWithPartnerCauseLinks,
   partnerOriginText,
 } from "@alcove/untrusted-text/partnerOriginText";
 import { joinErrorCauseChain } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import { replaceControlCharactersForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import {
   FailureAlert,
@@ -31,6 +27,8 @@ import { failureFor } from "@exchange/runFailure";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 
+import type { PartnerCauseLinkOptions } from "@alcove/untrusted-text/partnerOriginText";
+
 vi.mock("@psi/transport/rendezvous", async () =>
   (await import("./moduleMocks")).rendezvousMock(),
 );
@@ -44,18 +42,17 @@ vi.mock("@psi/transport/rendezvous", async () =>
 // browser lays the message out on rather than the style property that produced
 // them.
 
-// A value composed onto one of those links holds line breaks of its own -- a
-// driven CLI child's stderr diagnosis is a rendered cause chain itself -- and
-// they arrive replaced by the printable marker rather than as breaks, which is
-// what keeps the child from spelling a link boundary of the seat's chain. So the
+// A partner's value composed onto one of those links can hold line breaks of its
+// own, and they arrive replaced by the printable marker rather than as breaks,
+// which is what keeps it from spelling a link boundary of the seat's chain. So the
 // seat lays a break in front of each marker, and the measurements below are
 // over that: how many line boxes those markers produce, and what opens each of
 // them.
 //
 // Which element holds that chain is the category's choice -- the message span
 // where the category has no copy of its own, the labeled report block where it
-// does -- and a retained stderr tail reaches the operator through either, so
-// both are measured.
+// does -- so both are measured. What the CLI itself wrote on stderr keeps its
+// line breaks, and is measured last.
 
 const REFUSAL = "The appliance refused the run.";
 const RECOVERY = "Fix the mounted config, then run it again.";
@@ -67,47 +64,11 @@ const CAUSE_LINK_OPENING = "caused by: ";
  * writes it rather than restated, as the component reads it. */
 const VALUE_LINE_BREAK_MARKER = replaceControlCharactersForDisplay("\n");
 
-/** A label of the shape the console's synthesized terminal introduces the
- * child's stderr with. Its wording is not what these measure. */
-const STDERR_LABEL = "the CLI last wrote on stderr: ";
+/** The label ahead of the value. Its wording is not what these measure. */
+const VALUE_LABEL = "the partner sent: ";
 
-/** Two lines of a CLI diagnosis: its own refusal and its own cause chain, which
- * spells the renderer's framing where the child chose it. */
-const CHILD_TAIL = "The run stopped.\ncaused by: the server refused the key.";
-
-/**
- * A diagnosis of several lines, for the over-budget delivery the fit truncates.
- * Each line is short enough that the wide desktop viewport lays it out on one
- * line box, and each opens on a word of its own, so a line the cut kept whole is
- * told from one the cut landed inside. The last spells the renderer's framing
- * where the child chose it, away from the head of its line.
- */
-const TRUNCATED_CHILD_LINES = [
-  "alpha: the run stopped in step one",
-  "bravo: the key file was unreadable",
-  "charlie: the server closed the link",
-  "delta: no results were written out",
-  "echo: the retry window has expired",
-  "foxtrot: caused by: the key refused",
-];
-
-/** The line the cut drops, wide enough that the tail runs past the value's
- * budget whatever the padding below adds. */
-const DROPPED_CHILD_LINE =
-  "the run wrote this line first, and the fit drops it";
-
-/**
- * The room the value's budget leaves its text, once the fit has paid for the
- * truncation notice out of that same budget. The budget is core's default
- * display bound, which the one elimination fits each value to and exports under
- * no name of its own.
- *
- * A cut that fell on either EDGE of a control-character marker fills this room;
- * a cut that fell INSIDE one leaves it short by the marker fragment the fit
- * trimmed off the head of what it kept.
- */
-const TRUNCATED_VALUE_ROOM =
-  DEFAULT_MAX_DISPLAY_LENGTH - DISPLAY_TRUNCATION_MARKER.length;
+/** Two lines, the second spelling the renderer's framing. */
+const TWO_LINES = "The run stopped.\ncaused by: the server refused the key.";
 
 const app = createAppMount();
 
@@ -183,17 +144,19 @@ function renderedLines(element: HTMLElement): Array<string> {
 }
 
 /**
- * The chain a seat is handed for a run whose stderr link holds `tail`, built
- * through the real composition: the one elimination for partner-origin text
- * labels, redacts and control-replaces the tail, and the relay hands the
- * rendered links on as one message.
+ * The chain a seat is handed for a link holding `value`, built through the real
+ * composition: the one elimination for partner-origin text labels, redacts and
+ * control-replaces it, and the relay hands the rendered links on as one message.
  */
-function relayedChainForStderrTail(tail: string): string {
+function relayedChainFor(
+  value: string,
+  options?: PartnerCauseLinkOptions,
+): string {
   const error = errorWithPartnerCauseLinks(
     REFUSAL,
-    STDERR_LABEL,
-    partnerOriginText(tail),
-    { keep: "end" },
+    VALUE_LABEL,
+    partnerOriginText(value),
+    options,
   );
   const links: Array<string> = [];
   let link: unknown = error;
@@ -205,8 +168,8 @@ function relayedChainForStderrTail(tail: string): string {
 }
 
 /** That chain as the terminal error a seat whose copy is its own is handed. */
-function relayedTerminalForStderrTail(tail: string): RelayedTerminalError {
-  return new RelayedTerminalError(relayedChainForStderrTail(tail));
+function relayedTerminalFor(value: string): RelayedTerminalError {
+  return new RelayedTerminalError(relayedChainFor(value));
 }
 
 /**
@@ -214,47 +177,8 @@ function relayedTerminalForStderrTail(tail: string): RelayedTerminalError {
  * pass. `config` is the category that shows the relayed chain with no copy of
  * its own in front of it, so the lines measured are the chain's.
  */
-function seatMessageForStderrTail(tail: string): string {
-  return failureFor("config", relayedTerminalForStderrTail(tail)).message;
-}
-
-/**
- * A seat message for a tail too wide for its budget, whose cut fell INSIDE one
- * of the tail's own line-break markers: the fit trims the fragment that leaves
- * behind (`trimPartialControlCharacterMarkerAtStart`), so the child's next line
- * opens what the cut kept with nothing marking its head.
- *
- * Reached by composing rather than by arithmetic over the budgets. The fit keeps
- * the END of the value, so what a marker's distance from the cut depends on is
- * the text AFTER it: one padding character on the tail's last line moves the cut
- * one place, and a short search over that padding reaches every offset the cut
- * can take inside a marker. The kept text being short of
- * {@link TRUNCATED_VALUE_ROOM} is what tells such a cut from one that fell on
- * the marker's edge, which keeps the same line whole and trims nothing.
- */
-function messageCutInsideAValueLineBreak(): {
-  message: string;
-  firstKeptLine: string;
-  kept: string;
-} {
-  for (let padding = 0; padding <= 64; padding += 1) {
-    const message = seatMessageForStderrTail(
-      [
-        DROPPED_CHILD_LINE,
-        ...TRUNCATED_CHILD_LINES.slice(0, -1),
-        `${TRUNCATED_CHILD_LINES.at(-1)}${".".repeat(padding)}`,
-      ].join("\n"),
-    );
-    const truncatedAt = message.indexOf(DISPLAY_TRUNCATION_MARKER);
-    if (truncatedAt === -1) continue;
-    const kept = message.slice(truncatedAt + DISPLAY_TRUNCATION_MARKER.length);
-    const firstKeptLine = TRUNCATED_CHILD_LINES.find((line) =>
-      kept.startsWith(line),
-    );
-    if (firstKeptLine !== undefined && kept.length < TRUNCATED_VALUE_ROOM)
-      return { message, firstKeptLine, kept };
-  }
-  throw new Error("no padding length cut the tail inside a line-break marker");
+function seatMessageFor(value: string): string {
+  return failureFor("config", relayedTerminalFor(value)).message;
 }
 
 test("a relayed two-link failure lays its links out on separate lines", async () => {
@@ -277,9 +201,9 @@ test("a relayed two-link failure lays its links out on separate lines", async ()
   expect(lineOffsets(span)).toHaveLength(2);
 });
 
-test("a stderr link's own breaks lay its diagnosis out on separate lines", async () => {
-  const message = seatMessageForStderrTail(CHILD_TAIL);
-  // The tail's break arrives as the marker and the chain holds one framing
+test("a value's own breaks lay it out on separate lines", async () => {
+  const message = seatMessageFor(TWO_LINES);
+  // The value's break arrives as the marker and the chain holds one framing
   // newline, so a message that broke the line by itself would pass the
   // line-count assertion below without the display pass doing anything.
   expect(message).toContain(VALUE_LINE_BREAK_MARKER);
@@ -291,35 +215,31 @@ test("a stderr link's own breaks lay its diagnosis out on separate lines", async
   expect(lineOffsets(span)).toHaveLength(3);
   expect(renderedLines(span)).toEqual([
     REFUSAL,
-    `${CAUSE_LINK_OPENING}${STDERR_LABEL}The run stopped.`,
+    `${CAUSE_LINK_OPENING}${VALUE_LABEL}The run stopped.`,
     `${VALUE_LINE_BREAK_MARKER}${CAUSE_LINK_OPENING}the server refused the key.`,
   ]);
 });
 
-test("a line a stderr link's own break opened is not a cause-link boundary", async () => {
-  const span = await mountedMessage(seatMessageForStderrTail(CHILD_TAIL));
+test("a line a value's own break opened is not a cause-link boundary", async () => {
+  const span = await mountedMessage(seatMessageFor(TWO_LINES));
   const lines = renderedLines(span);
 
-  // The child spelled the renderer's framing text in its own diagnosis, and the
-  // line it opens leads with the marker, so the one line that opens as a link
+  // The value spells the renderer's framing text, and the line it opens leads with the marker, so the one line that opens as a link
   // boundary is the one the renderer framed.
   expect(lines.filter((line) => line.startsWith(CAUSE_LINK_OPENING))).toEqual([
-    `${CAUSE_LINK_OPENING}${STDERR_LABEL}The run stopped.`,
+    `${CAUSE_LINK_OPENING}${VALUE_LABEL}The run stopped.`,
   ]);
   expect(
     lines.filter((line) => line.startsWith(VALUE_LINE_BREAK_MARKER)),
   ).toHaveLength(1);
 });
 
-test("the reported cause block lays the same diagnosis out on those lines", async () => {
-  // The route a retained tail takes on a dropped exchange: the generic failure
+test("the reported cause block lays the same value out on those lines", async () => {
+  // The generic failure of a dropped exchange
   // states fixed copy of its own, so the relayed chain renders in the labeled
   // block instead of the message span (`failureFor` in
   // `@exchange/runFailure`).
-  const failure = failureFor(
-    "exchange",
-    relayedTerminalForStderrTail(CHILD_TAIL),
-  );
+  const failure = failureFor("exchange", relayedTerminalFor(TWO_LINES));
   const reportedCause = failure.reportedCause;
   if (reportedCause === undefined)
     throw new Error("the exchange failure reports no cause");
@@ -331,7 +251,7 @@ test("the reported cause block lays the same diagnosis out on those lines", asyn
   const report = await mountedReport(failure);
   expect(renderedLines(report)).toEqual([
     REFUSAL,
-    `${CAUSE_LINK_OPENING}${STDERR_LABEL}The run stopped.`,
+    `${CAUSE_LINK_OPENING}${VALUE_LABEL}The run stopped.`,
     `${VALUE_LINE_BREAK_MARKER}${CAUSE_LINK_OPENING}the server refused the key.`,
   ]);
   // Layout alone here as in the span: taking the inserted breaks back out
@@ -351,7 +271,7 @@ test("a self-explaining refusal breaks on those lines in the span", async () => 
   // `@exchange/runFailure`).
   const failure = failureFor(
     "security",
-    new RelayedSelfExplainingError(relayedChainForStderrTail(CHILD_TAIL)),
+    new RelayedSelfExplainingError(relayedChainFor(TWO_LINES)),
   );
   expect(failure.reportedCause).toBeUndefined();
   expect(failure.message).toContain(VALUE_LINE_BREAK_MARKER);
@@ -359,7 +279,7 @@ test("a self-explaining refusal breaks on those lines in the span", async () => 
   const span = await mountedMessage(failure.message);
   expect(renderedLines(span)).toEqual([
     REFUSAL,
-    `${CAUSE_LINK_OPENING}${STDERR_LABEL}The run stopped.`,
+    `${CAUSE_LINK_OPENING}${VALUE_LABEL}The run stopped.`,
     `${VALUE_LINE_BREAK_MARKER}${CAUSE_LINK_OPENING}the server refused the key.`,
   ]);
 });
@@ -368,10 +288,7 @@ test("the lost-write report breaks on those lines in the block", async () => {
   // The do-not-repeat copy is this application's own, so the console's report
   // of a write this browser did not make is laid out in the labeled block and
   // the seat's sentence holds none of it.
-  const failure = failureFor(
-    "output",
-    relayedTerminalForStderrTail(CHILD_TAIL),
-  );
+  const failure = failureFor("output", relayedTerminalFor(TWO_LINES));
   expect(failure.message).not.toContain(VALUE_LINE_BREAK_MARKER);
   expect(failure.reportedCause).toContain(VALUE_LINE_BREAK_MARKER);
 
@@ -385,39 +302,8 @@ test("the lost-write report breaks on those lines in the block", async () => {
   ]);
 });
 
-test("a truncated delivery opens no line on the child's own text", async () => {
-  const { message, firstKeptLine, kept } = messageCutInsideAValueLineBreak();
-  // The cut fell inside the marker in front of this line: the line arrives
-  // whole, the marker is gone, and what the trimmed fragment cost is what the
-  // kept text is short by.
-  expect(message).toContain(`${DISPLAY_TRUNCATION_MARKER}${firstKeptLine}`);
-  expect(kept.length).toBeLessThan(TRUNCATED_VALUE_ROOM);
-
-  const span = await mountedMessage(message);
-  const lines = renderedLines(span);
-  expect(lines[0]).toBe(REFUSAL);
-  // The kept text continues the line the label and the truncation notice
-  // opened rather than opening one of its own, which is the case no marker
-  // stands in front of.
-  expect(lines[1]).toBe(
-    `${CAUSE_LINK_OPENING}${STDERR_LABEL}${DISPLAY_TRUNCATION_MARKER}${firstKeptLine}`,
-  );
-  expect(lines.filter((line) => line.startsWith(firstKeptLine))).toEqual([]);
-  // Every other line is one of the tail's own breaks, with the marker at its
-  // head, so no line the child's text opened reads as a link boundary -- the
-  // last of them spells `caused by: ` behind that marker.
-  expect(
-    lines.slice(2).filter((line) => !line.startsWith(VALUE_LINE_BREAK_MARKER)),
-  ).toEqual([]);
-  // One line per break the tail holds, plus the two the renderer framed: a line
-  // that wrapped for width would leave a line more than the breaks account for.
-  expect(lines).toHaveLength(
-    message.split(VALUE_LINE_BREAK_MARKER).length - 1 + 2,
-  );
-});
-
 test("the seat breaks the line without changing the message it was handed", async () => {
-  const message = seatMessageForStderrTail(CHILD_TAIL);
+  const message = seatMessageFor(TWO_LINES);
   const span = await mountedMessage(message);
   // Layout alone: the break is inserted in front of the marker, which stands in
   // the text where the escape left it, so taking the inserted breaks back out
@@ -428,6 +314,23 @@ test("the seat breaks the line without changing the message it was handed", asyn
       VALUE_LINE_BREAK_MARKER,
     ),
   ).toBe(message);
+});
+
+test("what the CLI wrote is laid out on its own lines, with no marker", async () => {
+  const { message } = failureFor(
+    "config",
+    new RelayedTerminalError(
+      relayedChainFor(TWO_LINES, { processOutput: true }),
+    ),
+  );
+  expect(message).not.toContain(VALUE_LINE_BREAK_MARKER);
+
+  const span = await mountedMessage(message);
+  expect(renderedLines(span)).toEqual([
+    REFUSAL,
+    `${CAUSE_LINK_OPENING}${VALUE_LABEL}The run stopped.`,
+    `${CAUSE_LINK_OPENING}the server refused the key.`,
+  ]);
 });
 
 test("a single-link failure occupies one line", async () => {

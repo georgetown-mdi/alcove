@@ -15,10 +15,6 @@ import {
   credentialFileReference,
 } from "@alcove/printed-run-commands/connectionPathFields";
 import {
-  IdentityFormatVersionError,
-  signingIdentityRefusalReason,
-} from "@alcove/party-files/signingIdentityFile";
-import {
   camelizeKey,
   snakeizeKey,
   snakeizeKeys,
@@ -40,12 +36,13 @@ import {
 import { DEFAULT_MAX_DISPLAY_LENGTH } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { UsageError } from "@alcove/errors/errors";
 import { pathToWriteInConfigFile } from "@alcove/party-files/configFilePaths";
+import { unloadedIdentityReason } from "@alcove/party-files/editWords";
 
 import { rawChainLinks } from "./consoleRelayRewrite";
 
 import type {
   EditWords,
-  UnloadedIdentity,
+  UnloadedIdentityKind,
 } from "@alcove/party-files/editWords";
 import type {
   OwnSettingName,
@@ -203,48 +200,18 @@ const REPLACE_IDENTITY_STEP =
   "Under Receipts and record keeping, choose another file, or replace this " +
   "one as 'About your signing identity' shows. Then try again.";
 
-/** Why no identity loaded from a signing identity file, as what follows "the
- * signing identity", and the operator's next step on the console's screens. */
-function unloadedIdentityWords(read: UnloadedIdentity): {
-  reason: string;
-  step: string;
-} {
-  if (read.kind === "missing")
-    return {
-      reason: "is not there",
-      step: "Create or show your fingerprint under Receipts and record keeping, then try again.",
-    };
-  const { error } = read;
-  if (error instanceof IdentityFormatVersionError && error.age === "newer")
-    return {
-      reason: "was made by a newer version of Alcove",
-      step: "Update Alcove, then try again.",
-    };
-  const reason =
-    error instanceof IdentityFormatVersionError
-      ? "unmovable"
-      : signingIdentityRefusalReason(error);
-  switch (reason) {
-    case "unmovable":
-      return { reason: "is in an older format", step: REPLACE_IDENTITY_STEP };
-    case "malformed":
-      return {
-        reason: "is damaged or is not a signing identity",
-        step: REPLACE_IDENTITY_STEP,
-      };
-    case "unsignable":
-      return {
-        reason: "holds a key Alcove cannot sign with on this computer",
-        step: REPLACE_IDENTITY_STEP,
-      };
-    case "unreadable":
-    case undefined:
-      return {
-        reason: "cannot be read",
-        step: "Check that it is a file Alcove is allowed to read, then try again.",
-      };
-  }
-}
+/** The operator's next step on the console's screens, by why no identity loaded
+ * from a signing identity file. */
+const UNLOADED_IDENTITY_STEPS: Record<UnloadedIdentityKind, string> = {
+  missing:
+    "Create or show your fingerprint under Receipts and record keeping, then try again.",
+  newer: "Update Alcove, then try again.",
+  unmovable: REPLACE_IDENTITY_STEP,
+  malformed: REPLACE_IDENTITY_STEP,
+  unsignable: REPLACE_IDENTITY_STEP,
+  unreadable:
+    "Check that it is a file Alcove is allowed to read, then try again.",
+};
 
 /** `text` redacted, cut where its escape on the screen would run past the
  * length one fragment is shown at, and not escaped. */
@@ -258,12 +225,18 @@ const CONSOLE_EDIT_WORDS: EditWords = {
   editor: "Alcove",
   again: "try again",
   unloadedIdentity: ({ named, read }) => {
-    const { reason, step } = unloadedIdentityWords(read);
-    const message = messageWithOperatorText`the signing identity file at ${named} ${reason}. Nothing was written. ${step}`;
+    const { kind, reason } = unloadedIdentityReason(read);
+    const message = messageWithOperatorText`the signing identity file at ${named} ${reason}. Nothing was written. ${UNLOADED_IDENTITY_STEPS[kind]}`;
     // eslint-disable-next-line no-restricted-syntax -- the text of a message composed here, not a response body
     return keepOperatorSuppliedText(new UsageError(message.text), message);
   },
-  unloadedReason: (read) => unloadedIdentityWords(read).reason,
+  reconcileIdentity:
+    "Set 'Your name or agency' to the name the identity is bound to, or " +
+    "replace the identity as 'About your signing identity' shows. A new " +
+    "identity changes your fingerprint, so your partner must pin the new one.",
+  rekeyIdentity:
+    "Replace the identity as 'About your signing identity' shows, then have " +
+    "every partner pin the new fingerprint.",
   partnerTrusts:
     "trust it on their side, or accept a new invitation you create",
   shownPath: unescapedFragment,

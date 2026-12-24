@@ -3,15 +3,12 @@ import { Readable } from "node:stream";
 import { describe, expect, test, vi } from "vitest";
 
 import {
-  DISPLAY_TRUNCATION_MARKER,
-  sanitizeForDisplay,
-} from "@alcove/untrusted-text/sanitizeForDisplay";
-import {
   decodeInvitation,
   encodeInvitation,
 } from "@alcove/core/config/invitation";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { inferMetadata } from "@alcove/linkage-terms/metadata";
+import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import {
   ConsoleInvitationMintError,
@@ -259,12 +256,12 @@ describe("mintConsoleInvitation", () => {
       400,
       {
         reason: "invitation-refused",
-        cliMessage: "the CLI last wrote on stderr: no",
+        cliMessage: "the CLI wrote on stderr: no",
         filesLeft: [".alcove.key", "secrets.txt", "alcove.yaml"],
       },
       {
         kind: "cli-refused",
-        cliMessage: "the CLI last wrote on stderr: no",
+        cliMessage: "the CLI wrote on stderr: no",
         filesLeft: ["alcove.yaml", ".alcove.key"],
         filesKept: [],
       },
@@ -340,7 +337,7 @@ describe("consoleInvitationMintAlert", () => {
       consoleInvitationMintAlert({
         kind: "cli-refused",
         cliMessage:
-          "the CLI last wrote on stderr: error: the terms need an ssn column",
+          "the CLI wrote on stderr: error: the terms need an ssn column",
         filesLeft: [],
         filesKept: [],
       }),
@@ -348,7 +345,7 @@ describe("consoleInvitationMintAlert", () => {
       title: "The invitation was not created",
       message:
         "The CLI refused to create the invitation, and nothing was left in " +
-        "your working folder. The CLI last wrote on stderr: error: the terms " +
+        "your working folder. The CLI wrote on stderr: error: the terms " +
         "need an ssn column. Check the terms, the columns, and your input " +
         "file, then choose Run it again.",
     });
@@ -370,7 +367,7 @@ describe("consoleInvitationMintAlert", () => {
   });
 
   test("escapes the CLI's message once", () => {
-    const cliMessage = "the CLI last wrote on stderr: bad \u0007 input.";
+    const cliMessage = "the CLI wrote on stderr: bad \u0007 input.";
     const { message } = consoleInvitationMintAlert({
       kind: "cli-refused",
       cliMessage,
@@ -381,17 +378,17 @@ describe("consoleInvitationMintAlert", () => {
     expect(message).toContain(sanitizeForDisplay("bad \u0007 input."));
   });
 
-  test("keeps the end of a message longer than the bound and drops its beginning", () => {
-    const reason = "error: the terms need an ssn column";
+  test("shows a long message whole, its line breaks kept and nothing else raw", () => {
+    const cliMessage = `the CLI wrote on stderr: ${"the reason ".repeat(100)}\ncaused by: a \u001b bad date`;
     const { message } = consoleInvitationMintAlert({
       kind: "cli-refused",
-      cliMessage: `the CLI last wrote on stderr: ${"info: reading input ".repeat(100)}${reason}`,
+      cliMessage,
       filesLeft: [],
       filesKept: [],
     });
-    expect(message).toContain(`${DISPLAY_TRUNCATION_MARKER}`);
-    expect(message).toContain(`${reason}. Check the terms`);
-    expect(message.split(DISPLAY_TRUNCATION_MARKER)).toHaveLength(2);
+    expect(message).toContain(
+      `${cliMessage.slice(1).replace("\u001b", "\\x1b")}. Check the terms`,
+    );
   });
 
   test("names the files the console could not remove after a refusal", () => {
@@ -415,14 +412,14 @@ describe("consoleInvitationMintAlert", () => {
       consoleInvitationMintAlert({
         kind: "cli-refused",
         cliMessage:
-          "the CLI last wrote on stderr: refusing to overwrite existing file: /data/.alcove.key",
+          "the CLI wrote on stderr: refusing to overwrite existing file: /data/.alcove.key",
         filesLeft: [],
         filesKept: [".alcove.key"],
       }),
     ).toEqual({
       title: "The invitation was not created",
       message:
-        "The CLI refused to create the invitation. The CLI last wrote on " +
+        "The CLI refused to create the invitation. The CLI wrote on " +
         "stderr: refusing to overwrite existing file: /data/.alcove.key. " +
         "Your working folder already has .alcove.key, and the console left " +
         "it as it is. To start a new exchange instead, move .alcove.key out " +
@@ -563,6 +560,15 @@ describe("consoleInvitationMintAlert", () => {
     });
   });
 
+  test("names an alcove.yaml that is gone as the cause", () => {
+    const { title, message } = consoleInvitationMintAlert({
+      kind: "console-state",
+      reason: "opened-configuration-not-runnable",
+    });
+    expect(title).toBe("alcove.yaml is no longer in your working folder");
+    expect(message).toContain("Put alcove.yaml back");
+  });
+
   test("answers separate folders without retain mode with the run's own message", () => {
     expect(
       consoleInvitationMintAlert({
@@ -585,12 +591,12 @@ describe("the console acceptance's alerts", () => {
   test("a refusal states the CLI's message and nothing after it", () => {
     expect(
       consoleAcceptanceRefusedAlert(
-        "the CLI last wrote on stderr: invitation expired at 2020-01-01T00:00:00.000Z; ask your partner for a new invitation",
+        "the CLI wrote on stderr: invitation expired at 2020-01-01T00:00:00.000Z; ask your partner for a new invitation",
       ),
     ).toEqual({
       title: "The invitation was not accepted",
       message:
-        "Alcove refused to accept the invitation. The CLI last wrote on " +
+        "Alcove refused to accept the invitation. The CLI wrote on " +
         "stderr: invitation expired at 2020-01-01T00:00:00.000Z; ask your " +
         "partner for a new invitation.",
     });
@@ -599,13 +605,13 @@ describe("the console acceptance's alerts", () => {
   test("a refusal over a kept key file with no configuration says what to do with it", () => {
     expect(
       consoleAcceptanceRefusedAlert(
-        "the CLI last wrote on stderr: refusing to overwrite existing file: /data/.alcove.key",
+        "the CLI wrote on stderr: refusing to overwrite existing file: /data/.alcove.key",
         [".alcove.key"],
       ),
     ).toEqual({
       title: "The invitation was not accepted",
       message:
-        "Alcove refused to accept the invitation. The CLI last wrote on " +
+        "Alcove refused to accept the invitation. The CLI wrote on " +
         "stderr: refusing to overwrite existing file: /data/.alcove.key. " +
         "Your working folder already has .alcove.key, and the console left " +
         "it as it is. To start a new exchange instead, move .alcove.key out " +
@@ -632,7 +638,7 @@ describe("the console acceptance's alerts", () => {
 
   test("a refusal escapes the CLI's message once", () => {
     const { message } = consoleAcceptanceRefusedAlert(
-      "the CLI last wrote on stderr: bad \u0007 input.",
+      "the CLI wrote on stderr: bad \u0007 input.",
     );
     expect(message).not.toContain("\u0007");
     expect(message).toContain(sanitizeForDisplay("bad \u0007 input."));

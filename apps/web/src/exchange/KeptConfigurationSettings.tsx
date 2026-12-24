@@ -81,7 +81,7 @@ export function KeptConfigurationSettings({
         </>
       )}
       {view.kind === "refused" && (
-        <Text size="sm" mt="sm">
+        <Text size="sm" mt="sm" style={{ whiteSpace: "pre-line" }}>
           {keptConfigurationRefusal(view)}
         </Text>
       )}

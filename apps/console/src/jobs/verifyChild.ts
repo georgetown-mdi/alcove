@@ -40,8 +40,6 @@ const VERIFY_SIGKILL_GRACE_MS = 5_000;
  * above that. */
 const VERIFY_STDOUT_CAP = 65_536;
 
-const VERIFY_STDERR_TAIL_CAP = 8192;
-
 const VERDICT_BY_EXIT_CODE: ReadonlyMap<number, VerifyVerdict> = new Map([
   [0, "verified"],
   [RECEIPT_VERIFICATION_FAILED_EXIT_CODE, "failed"],
@@ -50,7 +48,7 @@ const VERDICT_BY_EXIT_CODE: ReadonlyMap<number, VerifyVerdict> = new Map([
 
 /**
  * How the child ended: `verdict` when it exited with a verdict's code and
- * printed a report; `refused` on any other exit, with what it last wrote on
+ * printed a report; `refused` on any other exit, with what it wrote on
  * stderr; `failed` when it could not be spawned or was killed.
  */
 export type VerifyChildResult =
@@ -167,7 +165,7 @@ export async function runVerifyChild(
     sigtermMs: VERIFY_SIGTERM_MS,
     sigkillGraceMs: VERIFY_SIGKILL_GRACE_MS,
     stdoutCap: VERIFY_STDOUT_CAP,
-    stderrTailCap: VERIFY_STDERR_TAIL_CAP,
+    keepStderr: true,
     ...(args.stop !== undefined ? { stop: args.stop } : {}),
   });
   if (outcome.kind !== "exited" || outcome.code === null)

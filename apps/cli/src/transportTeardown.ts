@@ -1,7 +1,10 @@
 // The ceiling on closing a run's transport, and the notice when it is reached:
 // docs/spec/WEBRTC_TRANSPORT.md#budgets.
 
-import { TEARDOWN_LEFTOVER_FILES_CLAUSE } from "@alcove/connection/transportTeardownNotice";
+import {
+  TEARDOWN_LEFTOVER_FILES_CLAUSE,
+  TEARDOWN_NOTICE_OPENING,
+} from "@alcove/connection/transportTeardownNotice";
 
 import type { ConnectionConfig } from "@alcove/connection-settings/connection";
 
@@ -117,7 +120,7 @@ export function teardownCeilingNotice(
     ? `, and everything it writes is already on disk`
     : "";
   return (
-    `the transport did not finish closing within ` +
+    TEARDOWN_NOTICE_OPENING +
     `${Math.round(outcome.elapsedMs / 1000)}s, so this run stopped waiting ` +
     `on it; still held by: ${held}. The exchange's own outcome and exit ` +
     `status are unchanged${onDisk}.` +

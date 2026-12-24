@@ -338,15 +338,22 @@ export function InviterExchangeSection({
     reattachedRun,
   });
 
+  const invitationShown =
+    phase === "share" &&
+    minted !== undefined &&
+    (failure === undefined || retryable) &&
+    !recovering;
   const title =
     reattachHeading(reattach) ??
     (phase === "done"
       ? "Exchange complete"
-      : phase === "running"
-        ? "Exchange in progress"
-        : continuesOpenedExchange || resumed
-          ? "Waiting for your partner"
-          : "Your invitation is ready");
+      : failure !== undefined && !invitationShown
+        ? "Exchange stopped"
+        : phase === "running"
+          ? "Exchange in progress"
+          : continuesOpenedExchange || resumed
+            ? "Waiting for your partner"
+            : "Your invitation is ready");
 
   return (
     <>
@@ -479,130 +486,125 @@ export function InviterExchangeSection({
         failure === undefined &&
         !recovering && <p>{OPENED_EXCHANGE_CONTINUES}</p>}
       <ConfigurationSaveWarnings warnings={startSaveWarnings} />
-      {phase === "share" &&
-        minted !== undefined &&
-        (failure === undefined || retryable) &&
-        !recovering && (
-          <>
-            <h2>Share this invitation</h2>
-            {keptFilesNotice !== undefined && <p>{keptFilesNotice}</p>}
-            {shareLink && (
-              <LimitedReachAlert
-                link={minted.deepLink}
-                partnerAcceptsByCli={partnerAcceptsByCli}
-              />
-            )}
-            {partnerAcceptsByCli ? (
-              <p>
-                {shareLink
-                  ? "Send one of these to your partner over a trusted channel (for example, secure email)."
-                  : "Send this invitation to your partner over a trusted channel (for example, secure email)."}{" "}
-                It contains a one-time secret, so treat it as confidential. Keep
-                this tab open while your partner accepts.
-              </p>
-            ) : (
-              <p>
-                Send this link to your partner over a trusted channel (for
-                example, secure email). It contains a one-time secret, so treat
-                it as confidential. If the link arrives broken, your partner can
-                paste the whole link into the accept form. Keep this tab open
-                while your partner accepts.
-              </p>
-            )}
-            {shareLink && (
-              <CopyRow label="Invitation as a link" value={minted.deepLink} />
-            )}
-            {!partnerAcceptsByCli && (
-              <CopyRow
-                label="A message to send"
-                hint="The link with a note on what it is and when it expires"
-                value={invitationMessage({
-                  inviterName,
-                  deepLink: minted.deepLink,
-                  expires: minted.expires,
-                  practiceOrigin: practiceOriginFor(minted.deepLink),
-                })}
-                previewOf={minted.deepLink}
-                noun="message"
-              />
-            )}
-            {partnerAcceptsByCli && (
-              <CopyRow
-                label="Invitation as text"
-                noun="invitation"
-                hint="Your partner accepts with this same text, whichever transport they run"
-                value={minted.encoded}
-              />
-            )}
-            <InvitationFileDownload
-              invitation={
-                shareLink && !isConsoleBuild()
-                  ? minted.deepLink
-                  : minted.encoded
-              }
+      {invitationShown && (
+        <>
+          <h2>Share this invitation</h2>
+          {keptFilesNotice !== undefined && <p>{keptFilesNotice}</p>}
+          {shareLink && (
+            <LimitedReachAlert
+              link={minted.deepLink}
+              partnerAcceptsByCli={partnerAcceptsByCli}
             />
-            {shareLink && (
-              <p className={styles.small}>{LINK_REWRITING_MAIL_NOTE}</p>
-            )}
-            {webAppPartner && (
-              <p className={styles.small}>
-                {shareLink
-                  ? "Your partner opens the link in the Alcove web app, or "
-                  : 'Your partner pastes the invitation under "Have an invitation? Paste it here" on the Alcove web app\'s start page, or '}
-                accepts with <span className={styles.mono}>alcove accept</span>{" "}
-                on the command line, while this exchange is still waiting.
-              </p>
-            )}
-            {onDownloadAcceptKit !== undefined && (
-              <>
-                <p className={styles.small}>
-                  Your partner accepts from the command line. Send them the
-                  invitation as text, with these instructions alongside it. The
-                  sheet takes them from nothing to accepting and contains no
-                  secret, so you can send it any way that suits them.
-                </p>
-                <Button
-                  variant="default"
-                  className={styles.wrapLabel}
-                  onClick={onDownloadAcceptKit}
-                >
-                  Download instructions for your partner
-                </Button>
-              </>
-            )}
-            <p className={styles.small}>
-              <strong>
-                This invitation expires{" "}
-                <span className={styles.mono}>
-                  {dateTimeLabel(new Date(minted.expires))}
-                </span>
-                .
-              </strong>
+          )}
+          {partnerAcceptsByCli ? (
+            <p>
+              {shareLink
+                ? "Send one of these to your partner over a trusted channel (for example, secure email)."
+                : "Send this invitation to your partner over a trusted channel (for example, secure email)."}{" "}
+              It contains a one-time secret, so treat it as confidential. Keep
+              this tab open while your partner accepts.
             </p>
-            {relayWatch !== undefined &&
-              inviterRelayCheckShown({
-                phase,
-                failed: failure !== undefined,
-                hosts: relayWatch.hosts,
-              }) && <InviterRelayCheck watch={relayWatch} />}
-            {onReplaceInvitation !== undefined && failure === undefined && (
-              <>
-                <p className={styles.small}>
-                  {isConsoleBuild()
-                    ? CONSOLE_REPLACE_INVITATION_BODY
-                    : REPLACE_INVITATION_BODY}
-                </p>
-                <Button
-                  variant="default"
-                  className={styles.wrapLabel}
-                  onClick={onReplaceInvitation}
-                >
-                  {REPLACE_INVITATION_LABEL}
-                </Button>
-              </>
-            )}
-          </>
-        )}
+          ) : (
+            <p>
+              Send this link to your partner over a trusted channel (for
+              example, secure email). It contains a one-time secret, so treat it
+              as confidential. If the link arrives broken, your partner can
+              paste the whole link into the accept form. Keep this tab open
+              while your partner accepts.
+            </p>
+          )}
+          {shareLink && (
+            <CopyRow label="Invitation as a link" value={minted.deepLink} />
+          )}
+          {!partnerAcceptsByCli && (
+            <CopyRow
+              label="A message to send"
+              hint="The link with a note on what it is and when it expires"
+              value={invitationMessage({
+                inviterName,
+                deepLink: minted.deepLink,
+                expires: minted.expires,
+                practiceOrigin: practiceOriginFor(minted.deepLink),
+              })}
+              previewOf={minted.deepLink}
+              noun="message"
+            />
+          )}
+          {partnerAcceptsByCli && (
+            <CopyRow
+              label="Invitation as text"
+              noun="invitation"
+              hint="Your partner accepts with this same text, whichever transport they run"
+              value={minted.encoded}
+            />
+          )}
+          <InvitationFileDownload
+            invitation={
+              shareLink && !isConsoleBuild() ? minted.deepLink : minted.encoded
+            }
+          />
+          {shareLink && (
+            <p className={styles.small}>{LINK_REWRITING_MAIL_NOTE}</p>
+          )}
+          {webAppPartner && (
+            <p className={styles.small}>
+              {shareLink
+                ? "Your partner opens the link in the Alcove web app, or "
+                : 'Your partner pastes the invitation under "Have an invitation? Paste it here" on the Alcove web app\'s start page, or '}
+              accepts with <span className={styles.mono}>alcove accept</span> on
+              the command line, while this exchange is still waiting.
+            </p>
+          )}
+          {onDownloadAcceptKit !== undefined && (
+            <>
+              <p className={styles.small}>
+                Your partner accepts from the command line. Send them the
+                invitation as text, with these instructions alongside it. The
+                sheet takes them from nothing to accepting and contains no
+                secret, so you can send it any way that suits them.
+              </p>
+              <Button
+                variant="default"
+                className={styles.wrapLabel}
+                onClick={onDownloadAcceptKit}
+              >
+                Download instructions for your partner
+              </Button>
+            </>
+          )}
+          <p className={styles.small}>
+            <strong>
+              This invitation expires{" "}
+              <span className={styles.mono}>
+                {dateTimeLabel(new Date(minted.expires))}
+              </span>
+              .
+            </strong>
+          </p>
+          {relayWatch !== undefined &&
+            inviterRelayCheckShown({
+              phase,
+              failed: failure !== undefined,
+              hosts: relayWatch.hosts,
+            }) && <InviterRelayCheck watch={relayWatch} />}
+          {onReplaceInvitation !== undefined && failure === undefined && (
+            <>
+              <p className={styles.small}>
+                {isConsoleBuild()
+                  ? CONSOLE_REPLACE_INVITATION_BODY
+                  : REPLACE_INVITATION_BODY}
+              </p>
+              <Button
+                variant="default"
+                className={styles.wrapLabel}
+                onClick={onReplaceInvitation}
+              >
+                {REPLACE_INVITATION_LABEL}
+              </Button>
+            </>
+          )}
+        </>
+      )}
       {/* The keep-open callout drops the moment any failure lands: the run it
           describes has torn down, so it outlives no failure, not even a retryable
           one. On a server-job run the console conducts the exchange and this tab

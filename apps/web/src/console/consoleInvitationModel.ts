@@ -1,11 +1,8 @@
-import {
-  clipToRenderedCostKeepingEnd,
-  sanitizeForDisplay,
-} from "@alcove/untrusted-text/sanitizeForDisplay";
-import { PARTNER_LABELLED_VALUE_BUDGET } from "@alcove/untrusted-text/partnerOriginText";
+import { sanitizeKeepingLineBreaks } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 import {
   COORDINATION_SERVER_CHANGED_REFUSAL,
+  OPENED_CONFIGURATION_NOT_RUNNABLE_REFUSAL,
   RENDEZVOUS_RETAIN_REQUIRED_REFUSAL,
   SFTP_CREDENTIAL_CONSOLE_FILE_REFUSAL,
   WORKING_FOLDER_UNWRITABLE_REFUSAL,
@@ -142,23 +139,15 @@ export function keptFilesAcceptanceNotice(
   );
 }
 
-/** `message` escaped and ended with a full stop, its case as the CLI wrote
- * it. A message past {@link PARTNER_LABELLED_VALUE_BUDGET} loses its beginning
- * and keeps its end. */
+/** `message` escaped with its line breaks kept, and ended with a full stop, its
+ * case as the CLI wrote it. The console server bounds its length. */
 function escapedCliMessage(message: string): string {
-  const shown = sanitizeForDisplay(
-    clipToRenderedCostKeepingEnd(message, PARTNER_LABELLED_VALUE_BUDGET),
-    { maxLength: PARTNER_LABELLED_VALUE_BUDGET },
-  ).trim();
+  const shown = sanitizeKeepingLineBreaks(message, Infinity).trim();
   return /[.!?]$/.test(shown) ? shown : `${shown}.`;
 }
 
-/**
- * The CLI's message, escaped, as a sentence of its own. The server fits the
- * message to {@link PARTNER_LABELLED_VALUE_BUDGET} keeping its end, and the
- * alert shows that much: a longer message loses its beginning and keeps its
- * end.
- */
+/** The CLI's message, escaped, as a sentence of its own. Its line breaks are
+ * kept, so the element showing it takes `white-space: pre-line`. */
 export function cliMessageSentence(cliMessage: string | null): string {
   if (cliMessage === null) return "It gave no reason.";
   return upperFirst(escapedCliMessage(cliMessage));
@@ -260,6 +249,14 @@ export function consoleInvitationMintAlert(refusal: ConsoleInvitationRefusal): {
               "The console could not write alcove.yaml into the working " +
               "folder. Check that the folder is mounted writable, " +
               RUN_AGAIN,
+          };
+        case OPENED_CONFIGURATION_NOT_RUNNABLE_REFUSAL:
+          return {
+            title: `${JOB_FILE_NAMES.config} is no longer in your working folder`,
+            message:
+              "No invitation was created. This page was using the terms in " +
+              `that file. Put ${JOB_FILE_NAMES.config} back, ${RUN_AGAIN} ` +
+              "Or start a new exchange.",
           };
         case COORDINATION_SERVER_CHANGED_REFUSAL:
           return SIGNALING_SERVER_CHANGED_ALERT;

@@ -45,9 +45,6 @@ const REVIEW_SIGTERM_MS = 15_000;
 
 const REVIEW_SIGKILL_GRACE_MS = 5_000;
 
-/** The stderr kept for a refusal, whose reason the CLI writes last. */
-const REVIEW_STDERR_TAIL_CAP = 8192;
-
 /** The name of the file the text is written to, in a directory of its own. */
 const REVIEWED_FILE_NAME = "invitation";
 
@@ -220,7 +217,7 @@ export async function runInvitationReview(args: {
       stdoutCap: MAX_INVITATION_REVIEW_LINE_BYTES,
       sigtermMs: REVIEW_SIGTERM_MS,
       sigkillGraceMs: REVIEW_SIGKILL_GRACE_MS,
-      stderrTailCap: REVIEW_STDERR_TAIL_CAP,
+      keepStderr: true,
       ...(args.stop !== undefined ? { stop: args.stop } : {}),
     });
     if (outcome.kind === "timedOut") return { kind: "timeout" };

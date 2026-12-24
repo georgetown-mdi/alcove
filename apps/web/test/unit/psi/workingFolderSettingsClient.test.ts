@@ -67,12 +67,12 @@ describe("fetchWorkingFolderSettings", () => {
   test("a refusal keeps the console's sentence and the CLI's reason", async () => {
     const { fetchImpl } = answering(400, {
       error: "alcove config show could not read it.",
-      cliMessage: "the CLI last wrote on stderr: bad key",
+      cliMessage: "the CLI wrote on stderr: bad key",
     });
     expect(await fetchWorkingFolderSettings(fetchImpl)).toEqual({
       kind: "refused",
       error: "alcove config show could not read it.",
-      cliMessage: "the CLI last wrote on stderr: bad key",
+      cliMessage: "the CLI wrote on stderr: bad key",
     });
   });
 

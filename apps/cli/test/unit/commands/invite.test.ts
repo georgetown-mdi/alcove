@@ -1049,7 +1049,7 @@ test("persistedPeerBudgetNotice: cites the reference for a channel with no named
 
 test("persistedPeerBudgetNotice: names the recorded budget when one was written", () => {
   const notice = persistedPeerBudgetNotice(60, 900, "sftp");
-  expect(notice).toContain("connection.options.peer_timeout_ms as 60s");
+  expect(notice).toContain("connection.options.peer_timeout_ms as 60000 (60s)");
   expect(notice).toContain("--accept-timeout (900s) bounded this run alone");
   // The value that was written, not the accept window, is what a later run gets.
   expect(notice).not.toContain(`${DEFAULT_PEER_TIMEOUT_MS / 1000}s`);

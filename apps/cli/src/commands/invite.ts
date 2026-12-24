@@ -2095,7 +2095,8 @@ export function persistedPeerBudgetNotice(
   if (persistedPeerTimeoutSeconds !== undefined)
     return (
       "the saved configuration records connection.options.peer_timeout_ms as " +
-      `${persistedPeerTimeoutSeconds}s, from --peer-timeout: that is how long ` +
+      `${persistedPeerTimeoutSeconds * 1000} (${persistedPeerTimeoutSeconds}s), ` +
+      "from --peer-timeout: that is how long " +
       "a later 'alcove exchange' waits for the partner to arrive. " +
       `--accept-timeout (${acceptTimeoutSeconds}s) bounded this run alone.`
     );

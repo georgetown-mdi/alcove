@@ -9,11 +9,7 @@ import { waitFor } from "@alcove/testkit/waitFor";
 
 import { stringify as stringifyYaml } from "yaml";
 
-import {
-  DISPLAY_TRUNCATION_MARKER,
-  renderedDisplayCost,
-} from "@alcove/untrusted-text/sanitizeForDisplay";
-import { PARTNER_LABELLED_VALUE_BUDGET } from "@alcove/untrusted-text/partnerOriginText";
+import { formatLogPrefix } from "@alcove/untrusted-text/logger";
 import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import { parseSensitiveYaml } from "@alcove/document-schema/sensitiveFile";
 import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
@@ -237,6 +233,15 @@ const ERROR_EVENT = {
   message: "key exchange authentication failed",
 };
 
+/** One line a run logs on stderr. */
+function line(level: "INFO" | "WARN" | "ERROR", message: string): string {
+  const method = level.toLowerCase() as "info" | "warn" | "error";
+  return `${formatLogPrefix(new Date(0).toISOString(), method, "exchange")} ${message}\n`;
+}
+
+/** More progress than the console keeps of a run's stderr. */
+const PROGRESS_LINES = line("INFO", "waiting for the partner").repeat(400);
+
 describe("JobManager end-to-end via the stub CLI", () => {
   test("a successful run buffers the terminal result and marks succeeded", async ({
     signal,
@@ -300,7 +305,7 @@ describe("JobManager end-to-end via the stub CLI", () => {
     const chain = terminal[ERROR_MESSAGE_CHAIN_FIELD] as Array<string>;
     expect(chain[0]).toBe(terminal.message);
     expect(chain[1]).toBe(
-      "the CLI last wrote on stderr: no linkage key satisfied the " +
+      "the CLI wrote on stderr: no linkage key satisfied the " +
         "configured terms",
     );
   });
@@ -336,14 +341,10 @@ describe("JobManager end-to-end via the stub CLI", () => {
     ).toBe(true);
   });
 
-  test("a hostile stderr tail crosses on its own link, fitted to one value's budget", async () => {
-    // The tail is child output, not first-party copy. Its control characters
-    // are REPLACED where the link is composed -- the treatment the branded
-    // type's elimination applies, which is not an escape and so does not double
-    // at the seat that renders the chain (the end-to-end escape count is pinned
-    // by stderrTailBudget.test.ts). Everything else stays raw, and what this
-    // holds is that the tail rides its own link and costs the seat no more than
-    // one labelled value's budget.
+  test("a hostile stderr message crosses on its own link, its control characters replaced", async () => {
+    // Its control characters bar the line break are REPLACED where the link is
+    // composed, which is not an escape and so does not double at the seat that
+    // renders the chain (stderrTailBudget.test.ts pins the escape count).
     const manager = makeManager({
       exitCode: 64,
       stderr: "\u001b[2J\u0007\u202eevil\r\nconfig load failed",
@@ -354,36 +355,40 @@ describe("JobManager end-to-end via the stub CLI", () => {
     const terminal = record.events[record.events.length - 1].event;
     const chain = terminal[ERROR_MESSAGE_CHAIN_FIELD] as Array<string>;
     expect(chain[1]).toBe(
-      "the CLI last wrote on stderr: <1b>[2J<07>\u202eevil<0d><0a>" +
+      "the CLI wrote on stderr: <1b>[2J<07>\u202eevil<0d>\n" +
         "config load failed",
-    );
-    expect(renderedDisplayCost(chain[1])).toBeLessThanOrEqual(
-      PARTNER_LABELLED_VALUE_BUDGET,
     );
   });
 
-  test("a flooding stderr tail is cut back to the END of what the CLI wrote", async () => {
-    // A verbose run writes its diagnosis LAST, so a cut taken from the front
-    // deletes the cause this terminal exists to deliver.
-    const manager = makeManager({
-      exitCode: 64,
-      stderr: `HEADMARKER${"Z".repeat(20000)}TAILMARKER`,
-    });
-    const id = await manager.createJob(validIntent());
-    const record = manager.getJob(id)!;
-    await awaitTerminalEmitted(record);
-    const terminal = record.events[record.events.length - 1].event;
-    const link = (terminal[ERROR_MESSAGE_CHAIN_FIELD] as Array<string>)[1];
-    expect(link.endsWith("TAILMARKER")).toBe(true);
-    expect(link).not.toContain("HEADMARKER");
-    expect(link).toContain(DISPLAY_TRUNCATION_MARKER);
-    expect(link.indexOf(DISPLAY_TRUNCATION_MARKER)).toBe(
-      "the CLI last wrote on stderr: ".length,
-    );
-    expect(renderedDisplayCost(link)).toBeLessThanOrEqual(
-      PARTNER_LABELLED_VALUE_BUDGET,
-    );
-  });
+  test.for([
+    {
+      what: "its last error, whole and with what follows it",
+      after:
+        line("ERROR", "the terms changed\ncaused by: a new column") +
+        line("WARN", "files were left"),
+      shown: "the terms changed\ncaused by: a new column\nfiles were left",
+    },
+    {
+      what: "its last line where it logged no error, with the crash after it",
+      after: line("INFO", "matching") + "FATAL ERROR: out of memory\n",
+      shown: "matching\nFATAL ERROR: out of memory",
+    },
+  ])(
+    "a run's stderr shows $what, without the log prefixes",
+    async ({ after, shown }) => {
+      const manager = makeManager({
+        exitCode: 64,
+        stderr: line("ERROR", "an early one") + PROGRESS_LINES + after,
+      });
+      const id = await manager.createJob(validIntent());
+      const record = manager.getJob(id)!;
+      await awaitTerminalEmitted(record);
+      const terminal = record.events[record.events.length - 1].event;
+      expect((terminal[ERROR_MESSAGE_CHAIN_FIELD] as Array<string>)[1]).toBe(
+        `the CLI wrote on stderr: ${shown}`,
+      );
+    },
+  );
 
   test("exit 73 beside the CLI's result terminal completes with a persistence loss", async ({
     signal,
@@ -478,7 +483,7 @@ describe("JobManager end-to-end via the stub CLI", () => {
     expect(String(terminal.message)).not.toContain("ENOSPC");
     expect(terminal[ERROR_MESSAGE_CHAIN_FIELD]).toEqual([
       terminal.message,
-      "the CLI last wrote on stderr: ENOSPC: no space left on device",
+      "the CLI wrote on stderr: ENOSPC: no space left on device",
     ]);
   });
 
@@ -614,7 +619,7 @@ describe("a run that exits with no terminal event, by the CLI's exit-code table"
     expect(terminal.recoveryHint).toBe(true);
     expect(terminal[ERROR_MESSAGE_CHAIN_FIELD]).toEqual([
       terminal.message,
-      "the CLI last wrote on stderr: a check on the run's own state failed",
+      "the CLI wrote on stderr: a check on the run's own state failed",
     ]);
 
     const alert = await alertForRelayedRun(id, record);
@@ -625,7 +630,7 @@ describe("a run that exits with no terminal event, by the CLI's exit-code table"
       "stopped on a fault in Alcove itself before reporting it",
     );
     expect(alert.reportedCause).toContain(
-      "report the fault with what the CLI last wrote on stderr, below",
+      "report the fault with what the CLI wrote on stderr, below",
     );
     expect(alert.reportedCause).toContain("a check on the run's own state");
   });

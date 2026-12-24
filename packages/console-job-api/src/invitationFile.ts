@@ -31,7 +31,7 @@ export const MAX_INVITATION_REVIEW_LINE_BYTES = 16 * MAX_RAW_INVITATION_LENGTH;
 /** The cap on each route's answer: the review copied from a line under
  * {@link MAX_INVITATION_REVIEW_LINE_BYTES}, which written again as JSON is
  * no longer, and the object around it. A refusal's `cliMessage` is the
- * CLI's bounded stderr tail, far shorter. */
+ * CLI's bounded stderr, far shorter. */
 export const MAX_INVITATION_FILE_RESPONSE_BYTES =
   MAX_INVITATION_REVIEW_LINE_BYTES + 1024;
 

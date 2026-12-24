@@ -74,7 +74,7 @@ async function stderrLinkFromRun(stderr: string): Promise<string> {
 }
 
 test("a key wider than the retained window reaches the tail as one replacement", async () => {
-  // 120 KiB of body: wider than the 8 KiB retention cap AND wider than one
+  // 120 KiB of body: wider than the 16 KiB retention cap AND wider than one
   // pipe delivery, so the window would have evicted the BEGIN marker long
   // before the child exited and nothing downstream could tell the body from
   // any other bytes.
@@ -159,7 +159,7 @@ test("the child's stderr reaches a retained tail through no other reader", () =>
   expect(
     [...driver.matchAll(/\b(?:stderr|stream)\.on\("(\w+)"/g)].map((m) => m[1]),
   ).toEqual(["data", "end"]);
-  expect(driver.match(/\btail = \(tail \+ /g)).toHaveLength(1);
+  expect(driver.match(/\btail = tail \+ /g)).toHaveLength(1);
   expect(driver).toContain("retain(redactor.push(chunk));");
   expect(driver).toContain("retain(redactor.close());");
 

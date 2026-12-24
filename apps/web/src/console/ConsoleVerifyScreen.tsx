@@ -290,7 +290,9 @@ export function ConsoleVerifyScreen() {
               title={view.title}
               mt="md"
             >
-              <Text size="sm">{view.message}</Text>
+              <Text size="sm" style={{ whiteSpace: "pre-line" }}>
+                {view.message}
+              </Text>
             </Alert>
             {view.report !== undefined && (
               <pre className={styles.mono} style={{ whiteSpace: "pre-wrap" }}>

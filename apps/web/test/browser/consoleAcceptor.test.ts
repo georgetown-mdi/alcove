@@ -701,7 +701,7 @@ describe("console acceptor of a webrtc invitation", () => {
       createRefusalOnce: {
         reason: "acceptance-refused",
         cliMessage:
-          "the CLI last wrote on stderr: this CSV has no column of type \u001b[31mssn",
+          "the CLI wrote on stderr: this CSV has no column of type \u001b[31mssn",
         filesKept: [],
       },
     });
@@ -1918,6 +1918,11 @@ describe("console acceptor run warnings", () => {
       .element(page.getByTestId("run-warnings-announcement"))
       .toMatchTextContent("The exchange reported a warning");
     await expect.element(page.getByText(NOT_EMPTY_LEAD)).toBeInTheDocument();
+    // The run failed before the partner connected.
+    await expect
+      .element(page.getByRole("heading", { level: 1 }))
+      .toMatchTextContent("Exchange stopped");
+    expect(page.getByRole("region", { name: "Status" }).query()).toBeNull();
   });
 });
 

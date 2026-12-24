@@ -6,6 +6,7 @@ import {
   CLI_CHILD_NODE_FLAG,
   retainRedactedTail,
   sanitizedChildEnv,
+  withoutLogPrefixes,
 } from "./cliDriver";
 
 import type { ChildProcess } from "node:child_process";
@@ -36,10 +37,10 @@ import type { PartnerOriginText } from "@alcove/untrusted-text/partnerOriginText
  * `spawn` with an argv ARRAY and `shell: false` is the same allowlisted-argv
  * discipline `runCliChild` uses, so no value a caller composes is ever an
  * interpretable token. stderr is drained and DISCARDED unless a caller passes
- * `stderrTailCap`: it can name filesystem paths inside the container and can
- * contain bytes an untrusted server chose, so a caller that shows it takes a
- * bounded, redacted tail branded {@link PartnerOriginText}, whose one way to an
- * operator labels, control-replaces and fits it. Draining keeps a chatty child's
+ * `keepStderr`: it can name filesystem paths inside the container and can
+ * contain bytes an untrusted server chose, so a caller that shows it takes it
+ * bounded, redacted and branded {@link PartnerOriginText}, whose one way to an
+ * operator labels and control-replaces it. Draining keeps a chatty child's
  * pipe from filling and blocking it.
  */
 
@@ -55,13 +56,25 @@ import type { PartnerOriginText } from "@alcove/untrusted-text/partnerOriginText
 const CAPTURED_STDOUT_CAP = 4096;
 
 /**
+ * The most stderr kept, from its beginning, in UTF-16 code units: more than
+ * the longest cause chain the CLI prints. It bounds the server's memory and
+ * keeps a refusal, once written as JSON, under the byte cap the page reads it
+ * under (`MAX_CLI_MESSAGE_RESPONSE_BYTES` in
+ * `apps/web/src/psi/jobClient/jobApiBody.ts`).
+ *
+ * @internal exported for testing
+ */
+export const CAPTURED_STDERR_CAP = 16_384;
+
+/**
  * How a captured child ended:
  * - `spawnFailed`: the child could not be spawned, or died before running.
  * - `timedOut`: the watchdog killed it (it outlived the caller's budget).
  * - `exited`: it ended on its own. `code` is its exit code, or null when a signal
  *   ended it; `stdout` is the captured text, or undefined when the read
  *   overflowed the cap. `stderrTail` is present only for a caller that passed
- *   `stderrTailCap`: the trimmed tail, or null when the child wrote none.
+ *   `keepStderr`: what the child wrote, without its log prefixes, or null when
+ *   it wrote none.
  */
 type CapturedChildOutcome =
   | { kind: "spawnFailed" }
@@ -108,9 +121,9 @@ export function runCapturedCliChild(args: {
   sigtermMs: number;
   sigkillGraceMs: number;
   stdoutCap?: number;
-  /** Retain the last this-many code units of stderr, redacted, for the
-   * outcome's `stderrTail`; absent discards stderr. */
-  stderrTailCap?: number;
+  /** Keep stderr, redacted and up to {@link CAPTURED_STDERR_CAP}, for the
+   * outcome's `stderrTail`; absent discards it. */
+  keepStderr?: true;
   stop?: CapturedChildStop;
 }): Promise<CapturedChildOutcome> {
   const stdoutCap = args.stdoutCap ?? CAPTURED_STDOUT_CAP;
@@ -141,16 +154,15 @@ export function runCapturedCliChild(args: {
         }
       });
     }
-    const stderrTailCap = args.stderrTailCap;
     const stderrTail =
-      stderrTailCap === undefined
+      args.keepStderr === undefined
         ? undefined
-        : retainRedactedTail(child.stderr, stderrTailCap);
+        : retainRedactedTail(child.stderr, CAPTURED_STDERR_CAP, "start");
     if (stderrTail === undefined) child.stderr?.resume();
     const stderrTailField = ():
       { stderrTail: PartnerOriginText | null } | Record<never, never> => {
       if (stderrTail === undefined) return {};
-      const trimmed = stderrTail().trim();
+      const trimmed = withoutLogPrefixes(stderrTail()).trim();
       return {
         stderrTail: trimmed.length === 0 ? null : partnerOriginText(trimmed),
       };

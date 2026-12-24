@@ -302,29 +302,6 @@ const LONGEST_PARTIAL_OPERATOR_DISPLAY_MARKER = Math.max(
 );
 
 /**
- * Every proper, non-empty suffix of a control-character marker, what a cut that
- * keeps the end of a value leaves in front.
- */
-const PARTIAL_CONTROL_CHARACTER_MARKER_SUFFIXES: ReadonlySet<string> = new Set(
-  Array.from({ length: 0xa0 }, (_unused, codePoint) =>
-    String.fromCodePoint(codePoint),
-  ).flatMap((character) => {
-    const treated = replaceControlCharactersForDisplay(character);
-    if (treated === character) return [];
-    return Array.from({ length: treated.length - 1 }, (_unused, index) =>
-      treated.slice(index + 1),
-    );
-  }),
-);
-
-const LONGEST_PARTIAL_CONTROL_CHARACTER_MARKER_SUFFIX = Math.max(
-  ...Array.from(
-    PARTIAL_CONTROL_CHARACTER_MARKER_SUFFIXES,
-    (partial) => partial.length,
-  ),
-);
-
-/**
  * `text` with one trailing fragment of a control-character marker removed, so a
  * cut hands on whole markers or none; undershoots the budget by up to three
  * characters. A single back-off, not a loop: a whole marker ends in `>`, which no
@@ -360,26 +337,6 @@ function trimLongestTrailingPartial(
   for (let length = Math.min(longest, text.length); length > 0; length -= 1)
     if (partials.has(text.slice(-length)))
       return text.slice(0, text.length - length);
-  return text;
-}
-
-/**
- * `text` with one leading fragment of a control-character marker removed, the
- * mirror of {@link trimPartialControlCharacterMarker} for a cut that kept the
- * end ({@link clipToRenderedCostKeepingEnd}). No proper suffix holds the opening
- * `<`, so one back-off suffices.
- */
-export function trimPartialControlCharacterMarkerAtStart(text: string): string {
-  for (
-    let length = Math.min(
-      LONGEST_PARTIAL_CONTROL_CHARACTER_MARKER_SUFFIX,
-      text.length,
-    );
-    length > 0;
-    length -= 1
-  )
-    if (PARTIAL_CONTROL_CHARACTER_MARKER_SUFFIXES.has(text.slice(0, length)))
-      return text.slice(length);
   return text;
 }
 
@@ -434,30 +391,6 @@ export function clipToRenderedCost(value: string, budget: number): string {
     cost = next;
   }
   return `${trimPartialControlCharacterMarker(kept)}${DISPLAY_TRUNCATION_MARKER}`;
-}
-
-/**
- * The mirror of {@link clipToRenderedCost}: the longest suffix that fits, the
- * marker in front, for a fragment whose last bytes matter (a failing run writes
- * its diagnosis last). The same constraints apply, with the back-off at the start
- * ({@link trimPartialControlCharacterMarkerAtStart}).
- */
-export function clipToRenderedCostKeepingEnd(
-  value: string,
-  budget: number,
-): string {
-  if (renderedDisplayCost(value) <= budget) return value;
-  const room = budget - DISPLAY_TRUNCATION_MARKER.length;
-  const points = Array.from(value);
-  let kept = "";
-  let cost = 0;
-  for (let index = points.length - 1; index >= 0; index -= 1) {
-    const next = cost + renderedDisplayCost(points[index]!);
-    if (next > room) break;
-    kept = `${points[index]!}${kept}`;
-    cost = next;
-  }
-  return `${DISPLAY_TRUNCATION_MARKER}${trimPartialControlCharacterMarkerAtStart(kept)}`;
 }
 
 /**

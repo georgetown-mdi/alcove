@@ -21,11 +21,11 @@ export const WORKING_FOLDER_EXCHANGE_FILE_NAMES = [
 export type WorkingFolderExchangeFileName =
   (typeof WORKING_FOLDER_EXCHANGE_FILE_NAMES)[number];
 
-/** A refused mint's body: the reason, the cause link naming what the CLI last
- * wrote on stderr, raw apart from its control characters, or null where it
- * wrote nothing, the exchange files the console could not remove after it,
- * and those already in the working folder before it ran, which the console
- * left as they are. */
+/** A refused mint's body: the reason, the cause link naming what the CLI wrote
+ * on stderr, raw apart from its control characters, or null where it wrote
+ * nothing, the exchange files the console could not remove after it, and those
+ * already in the working folder before it ran, which the console left as they
+ * are. */
 export interface InvitationRefusedBody {
   reason: typeof INVITATION_REFUSED_REASON;
   cliMessage: string | null;

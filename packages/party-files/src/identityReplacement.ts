@@ -8,6 +8,7 @@ import { configFileArgument } from "./commandLine.ts";
 import { pathsNameOneFile, resolveConfigFilePath } from "./configFilePaths.ts";
 import {
   CONFIG_SET_WORDS,
+  unloadedIdentityReason,
   type EditWords,
   type UnloadedIdentity,
 } from "./editWords.ts";
@@ -202,12 +203,12 @@ export async function identityFileChangeNotice(params: {
       ? `${now}, fingerprint ${afterRead.fingerprints.certificate}.`
       : afterRead.kind === "missing"
         ? `${now}, where there is no signing identity yet.`
-        : `${now}, where the signing identity ${words.unloadedReason(afterRead)}.`);
+        : `${now}, where the signing identity ${unloadedIdentityReason(afterRead).reason}.`);
   const beforeLost =
     beforeRead.kind === "found"
       ? ""
       : ` The identity it named before, at ${shownPath(before)}, ` +
-        `${words.unloadedReason(beforeRead)}, so the two cannot be shown to be the ` +
+        `${unloadedIdentityReason(beforeRead).reason}, so the two cannot be shown to be the ` +
         "same identity.";
   return `${nowFound}${beforeLost} ${consequence}`;
 }

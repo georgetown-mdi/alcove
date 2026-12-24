@@ -6,6 +6,7 @@ import {
   TERMINAL_FRAME_DRAIN_TIMEOUT_MS,
 } from "@alcove/core/connection/fileSyncConnection";
 import type { ConnectionConfig } from "@alcove/connection-settings/connection";
+import { TEARDOWN_NOTICE_OPENING } from "@alcove/connection/transportTeardownNotice";
 
 import { DEFAULT_CLOSE_FLUSH_TIMEOUT_MS } from "../../src/connection/webrtc/webrtcMessageConnection";
 import {
@@ -124,6 +125,20 @@ const EXPIRED: TeardownOutcome = {
   elapsedMs: 180_000,
   heldBy: ["TCPSocketWrap"],
 };
+
+test.each(CHANNEL_CEILINGS)(
+  "a $channel run's notice opens as the console recognizes it",
+  ({ channel }) => {
+    for (const retainFiles of [false, true])
+      expect(
+        teardownCeilingNotice(EXPIRED, {
+          channel,
+          retainFiles,
+          outputsWritten: true,
+        }).startsWith(TEARDOWN_NOTICE_OPENING),
+      ).toBe(true);
+  },
+);
 
 test("the expiry notice states the wait, what held it, and that the status stands", () => {
   const notice = teardownCeilingNotice(EXPIRED, {

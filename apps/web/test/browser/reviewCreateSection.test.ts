@@ -543,7 +543,7 @@ describe("ReviewCreateSection: a run of an opened configuration", () => {
             update: "eyJraW5kIjoidCJ9.bWFj",
             file: WRITTEN,
             cliWarning:
-              "the CLI last wrote on stderr: linkage_terms.payload.send " +
+              "the CLI wrote on stderr: linkage_terms.payload.send " +
               "is rewritten to match",
           },
         },
@@ -556,7 +556,7 @@ describe("ReviewCreateSection: a run of an opened configuration", () => {
       .element(page.getByText(termsUpdateNextStep(WRITTEN)))
       .toBeInTheDocument();
     const notice = page.getByText(
-      "The command line warned while making the update. The CLI last " +
+      "The command line warned while making the update. The CLI " +
         "wrote on stderr: linkage_terms.payload.send is rewritten to " +
         "match.",
     );

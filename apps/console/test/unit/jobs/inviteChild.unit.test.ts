@@ -11,10 +11,10 @@ import {
 
 import {
   InvitationRefusedError,
-  JobIntentUncomposableError,
   JobRendezvousRetainRequiredError,
   JobRendezvousUnavailableError,
   JobSftpCredentialConsoleOwnedError,
+  OpenedConfigurationNotRunnableError,
   SftpUnavailableError,
 } from "@jobs/jobErrors";
 import {
@@ -22,10 +22,12 @@ import {
   jobInvitationRequestSchema,
 } from "@alcove/console-job-api/intentSchemas";
 import { invitationTokenOf, inviteArgv } from "@jobs/inviteChild";
+import { CAPTURED_STDERR_CAP } from "@jobs/capturedCliChild";
 import { HANDOFF_CREDENTIAL_PATH_PLACEHOLDER } from "@jobs/handoff";
 import { JobManager } from "@jobs/jobManager";
 import { WorkingFolderFilesRefusedError } from "@jobs/workingFolderExchangeFiles";
 
+import { formatLogPrefix } from "@alcove/untrusted-text/logger";
 import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
 
 import {
@@ -91,6 +93,7 @@ describe("the alcove invite argv", () => {
       expect(inviteArgv({ ...paths, lifetimeSeconds })).toEqual([
         "/app/cli.js",
         "invite",
+        "--log-level=warn",
         "--config-file=/data/alcove.yaml",
         "--key-file=/data/.alcove.key",
         `--expires-in=${lifetimeSeconds}s`,
@@ -116,6 +119,7 @@ describe("the alcove invite argv", () => {
     ).toEqual([
       "/app/cli.js",
       "invite",
+      "--log-level=warn",
       "--config-file=/data/alcove.yaml",
       "--key-file=/data/.alcove.key",
       "--expires-in=60s",
@@ -231,6 +235,7 @@ describe("a card setting reaches alcove invite through alcove.yaml, never argv",
     const argv = JSON.parse(fs.readFileSync(argvFile, "utf8")) as Array<string>;
     expect(argv.slice(2)).toEqual([
       "invite",
+      "--log-level=warn",
       `--config-file=${path.join(dataRoot, JOB_FILE_NAMES.config)}`,
       `--key-file=${path.join(dataRoot, JOB_FILE_NAMES.key)}`,
       "--expires-in=7200s",
@@ -240,7 +245,7 @@ describe("a card setting reaches alcove invite through alcove.yaml, never argv",
 });
 
 describe("an alcove invite that exits non-zero", () => {
-  test("is refused with what it last wrote, redacted, and nothing is left in the working folder", async () => {
+  test("is refused with what it wrote, redacted, and nothing is left in the working folder", async () => {
     const { manager, dataRoot } = await mintingManager({
       ...(await inviteStubEnv()),
       STUB_EXIT_CODE: "64",
@@ -260,17 +265,23 @@ describe("an alcove invite that exits non-zero", () => {
     expect(fs.readdirSync(dataRoot)).toEqual([]);
   });
 
-  test("keeps only the end of a long message", async () => {
+  test("keeps the message from its beginning, without the log prefixes, and marks a cut", async () => {
+    const prefix = formatLogPrefix(
+      new Date(0).toISOString(),
+      "error",
+      "invite",
+    );
     const { manager } = await mintingManager({
       ...(await inviteStubEnv()),
       STUB_EXIT_CODE: "64",
-      STUB_STDERR: `${"info: reading\n".repeat(4000)}error: the reason\n`,
+      STUB_STDERR: `${prefix} the reason\ncaused by: a date\n${prefix} ${"x".repeat(CAPTURED_STDERR_CAP)}`,
     });
     const refused = (await manager
       .mintInvitation(validWebrtcInvitationRequest())
       .catch((error: unknown) => error)) as InvitationRefusedError;
-    expect(refused.cliMessage).toContain("error: the reason");
-    expect(refused.cliMessage!.length).toBeLessThan(8192);
+    expect(refused.cliMessage).toMatch(
+      /^the CLI wrote on stderr: the reason\ncaused by: a date\nx+\.\.\.\[truncated\]$/,
+    );
   });
 
   test("leaves nothing in the working folder after an sftp mint", async () => {
@@ -387,7 +398,7 @@ describe("an sftp invitation", () => {
     authorSftp(manager);
     const { linkageTerms: _terms, ...request } = sftpInvitationRequest();
     await expect(manager.mintInvitation(request)).rejects.toBeInstanceOf(
-      JobIntentUncomposableError,
+      OpenedConfigurationNotRunnableError,
     );
     expect(fs.readdirSync(dataRoot)).toEqual([]);
   });

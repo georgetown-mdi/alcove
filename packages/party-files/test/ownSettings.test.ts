@@ -54,7 +54,8 @@ const WORDS: EditWords = {
   editor: "The test",
   again: "try again",
   unloadedIdentity: () => new UsageError("no identity file"),
-  unloadedReason: () => "did not load",
+  reconcileIdentity: "make the names match",
+  rekeyIdentity: "make a new identity",
   partnerTrusts: "trust it",
   shownPath: (filePath) => filePath,
   shownName: (name) => name,
@@ -210,7 +211,8 @@ test("an identity file replacing the stated one warns of the partner's pin in th
   );
   expect(said).toContain("trust it");
   expect(said).toContain("Another Name");
-  expect(said).not.toContain("alcove config set");
+  expect(said).toContain("make the names match");
+  expect(said).not.toContain("alcove ");
 });
 
 test("an identity file that is not there does not replace a stated one", async () => {

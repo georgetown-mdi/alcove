@@ -202,6 +202,7 @@ describe("the alcove accept connection argv", () => {
     ).toEqual([
       "/app/cli.js",
       "accept",
+      "--log-level=warn",
       "--consent-to-terms",
       "--no-run",
       "--config-file=/data/alcove.yaml",
@@ -302,6 +303,7 @@ describe("the alcove accept argv", () => {
     expect(acceptArgv({ ...paths, identity: "Accepting Org" })).toEqual([
       "/app/cli.js",
       "accept",
+      "--log-level=warn",
       "--consent-to-terms",
       "--no-run",
       "--config-file=/data/alcove.yaml",
@@ -316,6 +318,7 @@ describe("the alcove accept argv", () => {
     expect(acceptArgv(paths)).toEqual([
       "/app/cli.js",
       "accept",
+      "--log-level=warn",
       "--consent-to-terms",
       "--no-run",
       "--config-file=/data/alcove.yaml",
@@ -331,6 +334,7 @@ describe("the alcove accept argv", () => {
     ).toEqual([
       "/app/cli.js",
       "accept",
+      "--log-level=warn",
       "--consent-to-terms",
       "--no-run",
       "--config-file=/data/alcove.yaml",
@@ -347,7 +351,7 @@ describe("the alcove accept argv", () => {
     (identity) => {
       const argv = acceptArgv({ ...paths, identity });
       expect(argv).toContain(`--identity=${identity}`);
-      expect(argv).toHaveLength(9);
+      expect(argv).toHaveLength(10);
       expect(argv.at(-2)).toBe("@/tmp/alcove-accept-x/invitation");
     },
   );
@@ -381,7 +385,7 @@ describe("runAcceptChild", () => {
     expect(fs.existsSync(args.keyPath)).toBe(true);
   });
 
-  test("is refused on a non-zero exit, with what it last wrote on stderr", async () => {
+  test("is refused on a non-zero exit, with what it wrote on stderr", async () => {
     const result = await runAcceptChild({
       ...childPaths(),
       childEnv: {

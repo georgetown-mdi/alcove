@@ -109,6 +109,13 @@ export const formatLogPrefix = (
   context: string,
 ): string => `[${timestamp}] [${methodName.toUpperCase()}] [${context}]`;
 
+/**
+ * {@link formatLogPrefix}'s prefix and the space after it at the start of a
+ * line, its level in the first group.
+ */
+export const LOG_LINE_PREFIX =
+  /^\[\d{4}-\d{2}-\d{2}T[\d:.]+Z\] \[([A-Z]+)\] \[[^\]]*\] /;
+
 const setLogPrefixer = (logger: logLibrary.Logger) => {
   if ((logger as unknown as Record<symbol, boolean>)[PREFIXED]) return;
   (logger as unknown as Record<symbol, boolean>)[PREFIXED] = true;

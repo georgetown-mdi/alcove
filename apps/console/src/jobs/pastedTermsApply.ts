@@ -35,16 +35,13 @@ const PASTED_APPLY_SIGTERM_MS = 15_000;
 
 const PASTED_APPLY_SIGKILL_GRACE_MS = 5_000;
 
-/** The stderr kept for a refusal, whose reason the CLI writes last. */
-const PASTED_APPLY_STDERR_TAIL_CAP = 8192;
-
 /** The name of the file the pasted update is written to, in a directory of
  * its own. */
 const PASTED_UPDATE_FILE_NAME = "update";
 
 /**
  * How the child ended: `applied` when it exited 0, having written the
- * configuration; `refused` when it exited non-zero, with what it last wrote
+ * configuration; `refused` when it exited non-zero, with what it wrote
  * on stderr; `timeout` when the watchdog killed it; `failed` when the update
  * could not be written for it, it could not be spawned, or a signal ended it.
  */
@@ -211,7 +208,7 @@ async function runOnPastedUpdate<TResult>(
       ...(stdoutCap !== undefined ? { stdoutCap } : {}),
       sigtermMs: PASTED_APPLY_SIGTERM_MS,
       sigkillGraceMs: PASTED_APPLY_SIGKILL_GRACE_MS,
-      stderrTailCap: PASTED_APPLY_STDERR_TAIL_CAP,
+      keepStderr: true,
       ...(args.stop !== undefined ? { stop: args.stop } : {}),
     });
     if (outcome.kind === "timedOut") return { kind: "timeout" };

@@ -6,16 +6,21 @@ import { spawn } from "node:child_process";
 import {
   COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
   DEFAULT_MAX_DISPLAY_LENGTH,
+  DISPLAY_TRUNCATION_MARKER,
   WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
   sanitizeForDisplay,
 } from "@alcove/untrusted-text/sanitizeForDisplay";
+import {
+  TEARDOWN_LEFTOVER_FILES_CLAUSE,
+  TEARDOWN_NOTICE_OPENING,
+} from "@alcove/connection/transportTeardownNotice";
 import {
   createPrivateKeyStreamRedactor,
   redactAndFitUnescaped,
   sanitizeErrorChainLinks,
   sanitizeKeepingLineBreaks,
 } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
-import { TEARDOWN_LEFTOVER_FILES_CLAUSE } from "@alcove/connection/transportTeardownNotice";
+import { LOG_LINE_PREFIX } from "@alcove/untrusted-text/logger";
 import { failureCauseFromUntrusted } from "@alcove/failure-causes/failureCause";
 import { parseBoundedJson } from "@alcove/untrusted-text/boundedJson";
 import { partnerOriginText } from "@alcove/untrusted-text/partnerOriginText";
@@ -129,9 +134,10 @@ export interface JobTerminalState {
  */
 export interface CliRunDiagnostics {
   /**
-   * The child's retained stderr tail, bounded to the retention cap and with
-   * private-key material already redacted out of the stream it was clipped
-   * from ({@link attachStderrTail}); null when the child wrote none.
+   * The message the child's stderr ends on ({@link lastStderrMessage}),
+   * read off a tail bounded to the retention cap, with private-key material
+   * already redacted out of the stream it was clipped from
+   * ({@link attachStderrTail}); null when the child wrote none.
    *
    * BRANDED at that read, which is this console's decode chokepoint for the
    * child's output: the bytes are whatever the run wrote, a partner fragment
@@ -220,10 +226,9 @@ export function resolveCliBinaryPath(
 /**
  * The maximum length of child stderr retained as a diagnostic tail, in UTF-16
  * code units. Bounded so a chatty or hostile child cannot grow server memory
- * without limit, and bounded again -- to a display budget, from its END -- where
- * the manager composes what it shows.
+ * without limit.
  */
-const STDERR_TAIL_CAP = 8192;
+const STDERR_TAIL_CAP = 16_384;
 
 /**
  * The maximum length of one fd-3 line, in UTF-16 code units. A longer line is
@@ -944,44 +949,119 @@ function sanitizeValue(value: unknown): unknown {
  * so `end` flushes the remainder into the window rather than leaving the
  * child's last line short of what it wrote.
  *
- * Both diagnostics come off one read of the window, so the tail an operator is
- * shown and the teardown report read out of it are the same bytes.
+ * Both diagnostics come off one read of the window.
  */
-function attachStderrTail(child: ChildProcess): {
+export function attachStderrTail(child: ChildProcess): {
   read: () => CliRunDiagnostics;
 } {
-  const tail = retainRedactedTail(child.stderr, STDERR_TAIL_CAP);
-  // Trimmed, tested for emptiness and searched for the teardown clause HERE,
-  // the last place the bytes are a plain string: past the brand nothing can
-  // read a length, a boundary or a substring off them, and a run whose child
-  // wrote nothing must carry no cause link rather than an empty one.
+  // One unit past the cap, so a window cut at its front is told from one
+  // holding all the run wrote.
+  const tail = retainRedactedTail(child.stderr, STDERR_TAIL_CAP + 1, "end");
+  // Cut to its last message, tested for emptiness and read for the teardown
+  // notice HERE, the last place the bytes are a plain string: past the brand
+  // nothing can read a length, a boundary or a substring off them, and a run
+  // whose child wrote nothing must carry no cause link rather than an empty
+  // one.
   return {
     read: () => {
-      const trimmed = tail().trim();
+      const retained = tail();
+      const written = retained.slice(-STDERR_TAIL_CAP);
+      const { message, startsWithWindow, transportTeardownOverran } =
+        lastStderrMessage(written);
+      const trimmed = message.trim();
+      const cutFront = startsWithWindow && retained.length > written.length;
       return {
-        stderrTail: trimmed.length === 0 ? null : partnerOriginText(trimmed),
-        transportTeardownOverran: trimmed.includes(
-          TEARDOWN_LEFTOVER_FILES_CLAUSE,
-        ),
+        stderrTail:
+          trimmed.length === 0
+            ? null
+            : partnerOriginText(
+                cutFront ? DISPLAY_TRUNCATION_MARKER + trimmed : trimmed,
+              ),
+        transportTeardownOverran,
       };
     },
   };
 }
 
+/** `written`, a child's stderr, without the time, level and context
+ * {@link LOG_LINE_PREFIX} matches at the start of each line. */
+export function withoutLogPrefixes(written: string): string {
+  return written
+    .split("\n")
+    .map((line) => line.replace(LOG_LINE_PREFIX, ""))
+    .join("\n");
+}
+
 /**
- * Retain the last `cap` code units `stream` delivers, private-key material
- * redacted from the stream before the window clips it
- * ({@link attachStderrTail} states why that order). The read is untrimmed and
- * RAW: escaping is the display sink's.
+ * The message `written`, a run's kept stderr, ends on, without the log
+ * prefixes: the last error logged that is not a transport-teardown notice and
+ * everything after it, those notices left out; where every logged error is such
+ * a notice, the last of them and everything after it; where no error is logged,
+ * the last line logged at any level and everything after it; and all of
+ * `written` where it holds no logged line, which alone sets `startsWithWindow`.
+ * The lines before it are the run's progress.
+ *
+ * `transportTeardownOverran` is true where one of those notices, each a single
+ * line, holds {@link TEARDOWN_LEFTOVER_FILES_CLAUSE}.
+ */
+function lastStderrMessage(written: string): {
+  message: string;
+  startsWithWindow: boolean;
+  transportTeardownOverran: boolean;
+} {
+  const lines = written.split("\n");
+  const levels = lines.map((line) => LOG_LINE_PREFIX.exec(line)?.[1]);
+  const notices = lines.map(
+    (line, index) =>
+      levels[index] === "ERROR" &&
+      line.replace(LOG_LINE_PREFIX, "").startsWith(TEARDOWN_NOTICE_OPENING),
+  );
+  const ownError = levels
+    .map((level, index) => level === "ERROR" && !notices[index])
+    .lastIndexOf(true);
+  const anyError = levels.lastIndexOf("ERROR");
+  const from =
+    ownError !== -1
+      ? ownError
+      : anyError !== -1
+        ? anyError
+        : levels.map((level) => level !== undefined).lastIndexOf(true);
+  const kept = lines.filter(
+    (_line, index) => index >= from && (ownError === -1 || !notices[index]),
+  );
+  return {
+    message: withoutLogPrefixes(kept.join("\n")),
+    startsWithWindow: from === -1,
+    transportTeardownOverran: lines.some(
+      (line, index) =>
+        notices[index] && line.includes(TEARDOWN_LEFTOVER_FILES_CLAUSE),
+    ),
+  };
+}
+
+/**
+ * Retain `cap` code units of what `stream` delivers, the first or the last as
+ * `keep` says, private-key material redacted from the stream before the window
+ * clips it ({@link attachStderrTail} states why that order). A cut at the end
+ * is marked. The read is untrimmed and RAW: escaping is the display sink's.
  */
 export function retainRedactedTail(
   stream: Readable | null,
   cap: number,
+  keep: "start" | "end",
 ): () => string {
   let tail = "";
+  let cut = false;
   const redactor = createPrivateKeyStreamRedactor();
   const retain = (text: string): void => {
-    if (text.length > 0) tail = (tail + text).slice(-cap);
+    if (text.length === 0 || cut) return;
+    tail = tail + text;
+    if (tail.length <= cap) return;
+    if (keep === "end") tail = tail.slice(-cap);
+    else {
+      tail = tail.slice(0, cap) + DISPLAY_TRUNCATION_MARKER;
+      cut = true;
+    }
   };
   if (stream !== null) {
     stream.setEncoding("utf8");

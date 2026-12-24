@@ -20,6 +20,7 @@ import { parseBoundedJson } from "@alcove/untrusted-text/boundedJson";
 import { recordFileStamp } from "@alcove/core/records/recordFileStamp";
 
 import {
+  MAX_CLI_MESSAGE_RESPONSE_BYTES,
   MAX_JOB_STATUS_RESPONSE_BYTES,
   MAX_SFTP_CONNECTION_RESPONSE_BYTES,
   isRecord,
@@ -585,7 +586,7 @@ export function createFetchJobApiClient(
         // each of which its one sink escapes.
         const body = await readJsonOrNull(
           response,
-          MAX_JOB_STATUS_RESPONSE_BYTES,
+          MAX_CLI_MESSAGE_RESPONSE_BYTES,
         );
         const acceptance =
           response.status === 400 ? acceptanceRefusalOf(body) : undefined;

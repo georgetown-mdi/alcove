@@ -7,7 +7,9 @@ import {
 } from "../src/sanitizeErrorForDisplay.ts";
 import { operatorSuppliedText } from "../src/operatorSuppliedText.ts";
 import {
+  formatLogPrefix,
   getLogger,
+  LOG_LINE_PREFIX,
   getLoggerForVerbosity,
   setDiagnosticSink,
   setLogLevel,
@@ -277,3 +279,13 @@ test("the strip on an operator path leaves the guidance behind it", () => {
   expect(line).toContain("C:\\keys\\[redacted private key]");
   expect(line).toContain("set input_file and run again");
 });
+
+test.each(["trace", "debug", "info", "warn", "error"] as const)(
+  "the line pattern matches the prefix of a %s line, and gives its level",
+  (method) => {
+    const line = `${formatLogPrefix(new Date().toISOString(), method, "alcove:exchange")} [a] message`;
+    expect(line.replace(LOG_LINE_PREFIX, "")).toBe("[a] message");
+    expect(LOG_LINE_PREFIX.exec(line)?.[1]).toBe(method.toUpperCase());
+    expect(LOG_LINE_PREFIX.test(`x ${line}`)).toBe(false);
+  },
+);

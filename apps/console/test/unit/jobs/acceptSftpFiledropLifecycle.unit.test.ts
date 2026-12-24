@@ -419,6 +419,7 @@ describe("an SFTP acceptance", () => {
     };
     expect(accepted.argv).toEqual([
       "accept",
+      "--log-level=warn",
       "--consent-to-terms",
       "--no-run",
       `--config-file=${path.join(dataRoot, JOB_FILE_NAMES.config)}`,

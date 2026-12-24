@@ -23,15 +23,12 @@ const INVITE_SIGKILL_GRACE_MS = 5_000;
 /** The token and the line break `alcove invite` prints after it. */
 const INVITE_STDOUT_CAP = MAX_ENCODED_INVITATION_LENGTH + 2;
 
-/** The stderr kept for a refusal: the CLI writes its reason last. */
-const INVITE_STDERR_TAIL_CAP = 8192;
-
 /** An encoded invitation is unpadded base64url. */
 const ENCODED_INVITATION_PATTERN = /^[A-Za-z0-9_-]+$/;
 
 /**
  * How the child ended: `minted` with the token it printed; `refused` when it
- * exited non-zero, with what it last wrote on stderr; `failed` when it could
+ * exited non-zero, with what it wrote on stderr; `failed` when it could
  * not be spawned, was killed, or printed something other than one token.
  */
 export type InviteChildResult =
@@ -73,6 +70,7 @@ export function inviteArgv(args: InviteChildArgs): Array<string> {
   return [
     args.binaryPath,
     "invite",
+    "--log-level=warn",
     `--config-file=${args.configPath}`,
     `--key-file=${args.keyPath}`,
     `--expires-in=${args.lifetimeSeconds}s`,
@@ -117,7 +115,7 @@ export async function runInviteChild(
     sigtermMs: INVITE_SIGTERM_MS,
     sigkillGraceMs: INVITE_SIGKILL_GRACE_MS,
     stdoutCap: INVITE_STDOUT_CAP,
-    stderrTailCap: INVITE_STDERR_TAIL_CAP,
+    keepStderr: true,
     ...(args.stop !== undefined ? { stop: args.stop } : {}),
   });
   if (outcome.kind !== "exited" || outcome.code === null)
