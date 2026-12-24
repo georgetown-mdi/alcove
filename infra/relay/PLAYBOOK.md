@@ -188,7 +188,7 @@ Traffic out costs $0.09 a GB.
 | Short bursts, about 3 bytes out for each byte in, many registrar 401s, no new keys | Web scanning | [Nothing](#1-nothing) |
 | Keys held or new keys, and bytes in about equal to bytes out | Ordinary heavy use | Do not block it. The largest measured exchange moves 4.5 GB, about $0.41. If it runs an hour, the cost line projects about $10 a day. Look again in an hour before you act |
 | The same shape, with new keys rising hour after hour and no matching use of the web application | Strangers using the relay | [Turn enrollment without a token off](#4-turn-enrollment-without-a-token-off). Block an address that stands out |
-| Traffic far above normal, with one address far ahead in the connection table | A flood from one address | [Block it](#2-block-an-address) |
+| Traffic far above normal, with one address far ahead in the connection table | A flood from one address | [Block it](#3-block-an-address) |
 | The same, with many addresses | A flood from many | [Stop the relays](#5-stop-the-relays-keep-the-coordination-service). If it goes on, [stop the server](#6-stop-the-server) |
 | The same, with few or no connections listed | Possibly a UDP flood. The table lists TCP connections only | [Find the senders](#finding-udp-senders), then treat it as one address or many |
 | Failed relay logins, 93 in all, between 09:00 and 11:00 UTC or just after a restart | The daily `verify.sh` testing the relay | Nothing |
@@ -259,11 +259,13 @@ unless they say otherwise.
   `rate-limit`, `client-cap` and `tokenless-ceiling`.** Many new keys, or a
   client past a registrar limit. The registrar logs no address. An address that
   stays in the connection table while the counts rise is the likeliest source:
-  block it. If the enrollments come from many addresses, or the ceiling refused
-  any, turn enrollment without a token off.
+  block it. An office or a campus can share an address. If the enrollments come
+  from many addresses, or the ceiling refused any, turn enrollment without a
+  token off.
 - **`alcove-relay-busy-refusals`.** Every registrar connection slot was taken.
   Each connection lasts at most 3 seconds, so the source shows only while it
-  goes on. Block the address holding the most connections.
+  goes on. Block the address holding the most connections. An office or a campus
+  can share an address.
 - **`alcove-relay-websocket-pairing-cap-refusals` and
   `alcove-relay-websocket-upgrade-cap-refusals`.** The WebSocket relay was
   full. Its counts are under `-- the WebSocket relay` in the diagnosis, and the
@@ -277,9 +279,10 @@ unless they say otherwise.
   journalctl -u alcove-relay-front.service --since -1h | grep 'limiting connections by zone'
   ```
 
-  Block an address that holds many connections. If none stands out, it is use
-  by many people past the cap. A higher `RELAY_MAX_PAIRINGS` and a larger
-  server answer that, and it can wait until morning.
+  Block an address that holds many connections. An office or a campus can share
+  an address. If none stands out, it is use by many people past the cap. A
+  higher `RELAY_MAX_PAIRINGS` and a larger server answer that, and it can wait
+  until morning.
 - **`alcove-account-estimated-charges`.** The account's bill, not only the
   relay's. From your own machine, list the month by type of use:
 
@@ -311,7 +314,7 @@ Least disruptive first. Commands run
 
 **Where these have been run.** None has been run on the production host.
 
-- **In a container** with the relay's real install: 2 for an IPv4 address, 3,
+- **In a container** with the relay's real install: 2, 3 for an IPv4 address,
   4, 5, and their undo commands.
 - **On AWS, on a throwaway server:** the steps `turn-on.sh` takes. The script
   itself, with `--restore`, has run only against a stand-in for AWS.
@@ -325,7 +328,27 @@ Scanning and ordinary use cost cents, and the shutoff limits the rest. Blocking
 a scanner achieves nothing, because another takes its place. Blocking a user
 breaks their exchange. Write down what you saw and when you will look again.
 
-### 2. Block an address
+### 2. Revoke an exchange
+
+Only when you know which exchange it is. The registrar's journal names each one
+as it enrolls:
+
+```sh
+journalctl -u alcove-relay-registrar.service --since -1h | grep 'credential issuance:'
+/opt/alcove-relay/revoke-exchange.sh <exchange-id>
+```
+
+- **Users lose:** new relayed connections for that one exchange. A relayed
+  connection already open is not cut, so block its address as well.
+- **Check:** it prints `revoked exchange`. A second run says the id is not
+  registered.
+- **Undo:** none to run. A browser enrolls its key again at its next run, so
+  this alone does not keep anyone out. A key registered by hand is registered
+  again with `register-exchange.sh`.
+- **Lasts:** through a reboot and the daily jobs, until the key is enrolled
+  again.
+
+### 3. Block an address
 
 ```sh
 iptables -I INPUT -s <address> -j DROP
@@ -352,26 +375,6 @@ reach each other there, so a block can take all of them down.
   `iptables -S` no longer lists the address.
 - **Lasts:** through a docker restart, which the daily OS update can cause.
   Assume a reboot or a stop of the server clears it.
-
-### 3. Revoke an exchange
-
-Only when you know which exchange it is. The registrar's journal names each one
-as it enrolls:
-
-```sh
-journalctl -u alcove-relay-registrar.service --since -1h | grep 'credential issuance:'
-/opt/alcove-relay/revoke-exchange.sh <exchange-id>
-```
-
-- **Users lose:** new relayed connections for that one exchange. A relayed
-  connection already open is not cut, so block its address as well.
-- **Check:** it prints `revoked exchange`. A second run says the id is not
-  registered.
-- **Undo:** none to run. A browser enrolls its key again at its next run, so
-  this alone does not keep anyone out. A key registered by hand is registered
-  again with `register-exchange.sh`.
-- **Lasts:** through a reboot and the daily jobs, until the key is enrolled
-  again.
 
 ### 4. Turn enrollment without a token off
 
@@ -478,7 +481,8 @@ More on this: [Google's chapter on incident response](https://sre.google/sre-boo
   matter, not the lines.
 - **Addresses are personal to users.** Keep them out of this repository, its
   issues and its pull requests. Keep the saved diagnosis and your log private.
-- **Delete what you saved** when the matter is closed.
+- **Delete what you saved** when the matter is closed or within 90 days,
+  whichever comes first.
 - **Do not turn on coturn's `verbose` setting.** It logs each session's address
   and byte counts, which
   [the README](README.md#what-a-relay-from-this-template-logs-keeps-and-does)
@@ -517,4 +521,5 @@ back early, which can stop the server.
    been run.
 6. Raise a threshold only by [the README's rule](README.md#the-alarms) for it,
    never to quiet an alarm.
-7. Delete the evidence you saved.
+7. Delete the evidence you saved when the matter is closed or within 90 days,
+   whichever comes first.
