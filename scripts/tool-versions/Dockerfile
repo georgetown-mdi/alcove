@@ -8,7 +8,7 @@
 # pull request moves the consumer to that release.
 #
 # cosign: the cosign-release input of the sigstore/cosign-installer steps.
-FROM ghcr.io/sigstore/cosign/cosign:v3.1.6 AS cosign
+FROM ghcr.io/sigstore/cosign/cosign:v3.1.7 AS cosign
 # python: the python-version input of re2js_reference.yaml's setup-python step.
 FROM docker.io/library/python:3.12.16 AS python
 # aws-cli: AWSCLI_VERSION in .devcontainer/Dockerfile. Its two archive digests
