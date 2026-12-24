@@ -4,6 +4,7 @@ import { v4 as uuidv4 } from "uuid";
 import {
   LOCK_SUFFIX,
   ackMarkerName,
+  isHelloOrJoiningNameOf,
   isMessageName,
   isProtocolGrammarName,
   parseMessageByteCount,
@@ -59,6 +60,15 @@ describe("peerIdFromControlName", () => {
     expect(
       peerIdFromControlName("alice-hello-48.json.tmp", "hello"),
     ).toBeUndefined();
+  });
+});
+
+describe("isHelloOrJoiningNameOf", () => {
+  test("is true for the party's own hello or joining sentinel only", () => {
+    expect(isHelloOrJoiningNameOf("alice-joining-48.json", "alice")).toBe(true);
+    expect(isHelloOrJoiningNameOf("alice-hello-48.json", "alice")).toBe(true);
+    expect(isHelloOrJoiningNameOf("bob-joining-48.json", "alice")).toBe(false);
+    expect(isHelloOrJoiningNameOf("alice-abort-67.json", "alice")).toBe(false);
   });
 });
 

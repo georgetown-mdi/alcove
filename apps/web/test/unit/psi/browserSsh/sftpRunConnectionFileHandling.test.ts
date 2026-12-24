@@ -439,6 +439,36 @@ describe("a browser SFTP run whose folder cannot be used", () => {
     expect(failure).toMatchObject({ problem: "not-writable", folder });
   });
 
+  test("a refused joining sentinel names the folder, writing without renaming", async () => {
+    const hello = Buffer.from(
+      JSON.stringify({ locklessRendezvous: false, retainFiles: false }),
+    );
+    const files = new Map([
+      [`${DIRECTORY}/${PARTNER_ID}-hello-${hello.length}.json`, hello],
+    ]);
+    const transport = transportHolding(files);
+    transport.put = (_source, destination) =>
+      Promise.reject(
+        new SftpPermissionDeniedError("Permission denied", {
+          name: "open",
+          path: destination,
+        }),
+      );
+    const failure = await failureOf(
+      openOver(
+        files,
+        { path: DIRECTORY },
+        { writeWithoutRenaming: true },
+        transport,
+      ),
+    );
+    expect(failure).toBeInstanceOf(BrowserSftpFolderError);
+    expect(failure).toMatchObject({
+      problem: "not-writable",
+      folder: DIRECTORY,
+    });
+  });
+
   test("a partner file the account cannot read is not reported as the folder", async () => {
     // The partner's hello has the same shape of name as this run's own.
 

@@ -12,7 +12,7 @@ import {
   markStatesItsOwnNextStep,
 } from "@alcove/errors/errors";
 import {
-  isHelloNameOf,
+  isHelloOrJoiningNameOf,
   isProtocolTempName,
 } from "@alcove/core/connection/fileSyncNames";
 import { DEFAULT_PEER_INACTIVITY_TIMEOUT_MS } from "@alcove/connection-settings/waitDefaults";
@@ -96,9 +96,9 @@ function transportFor(endpoint: BrowserSftpEndpoint): FileTransportClient {
  * The folder a run stopped at, where the server answered its listing or the
  * first write into it with no such file or permission denied, else undefined.
  * A refused open is the folder's refusal where it names a file this run
- * writes: a temporary name, or the hello of `ownId`, which
- * `write_without_renaming` writes at its final name. A refused open of a
- * partner's file is not.
+ * writes: a temporary name, or the hello or joining sentinel of `ownId`,
+ * which `write_without_renaming` writes at their final names. A refused open
+ * of a partner's file is not.
  */
 function folderErrorFor(
   error: unknown,
@@ -118,7 +118,7 @@ function folderErrorFor(
   const file = path.slice(slash + 1);
   if (
     name !== "open" ||
-    !(isProtocolTempName(file) || isHelloNameOf(file, ownId))
+    !(isProtocolTempName(file) || isHelloOrJoiningNameOf(file, ownId))
   )
     return undefined;
   return new BrowserSftpFolderError(
