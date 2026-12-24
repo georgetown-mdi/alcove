@@ -812,9 +812,7 @@ function classifyLaunchState(
   const tier = deriveManagedFailureTier(afterRun, local, now);
   // Where this run's stamp was not taken, the tier is an earlier run's.
   if (
-    !(
-      isTrustBoundaryFailure(classifyFailure(error)) && !dataExchangeStarted
-    ) &&
+    !(isTrustBoundaryFailure(classifyFailure(error)) && !dataExchangeStarted) &&
     failureCauseOf(error)?.kind === "message-write-unconfirmed" &&
     tier !== "expired"
   )
