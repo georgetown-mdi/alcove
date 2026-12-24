@@ -789,8 +789,8 @@ weigh the PSI round, `358,000,000 + 307 * n` bytes, and this party's input,
 1,060 bytes a record, a figure measured on a file-sync run
 ([FILE_SYNC_MEMORY.md, The input beside the round](FILE_SYNC_MEMORY.md#the-input-beside-the-round)).
 No WebRTC peak has been fitted on the P-384 suite. The channel's own buffers,
-above, are outside the check, so a WebRTC party it admits can still run out of
-memory. The round's figure alone sizes the PSI worker's heap ceiling.
+above, are outside the check, so a WebRTC party can run out of memory with no
+warning. The round's figure alone sizes the PSI worker's heap ceiling.
 
 ### A connection that ends during a round
 

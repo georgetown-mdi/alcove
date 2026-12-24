@@ -121,7 +121,7 @@ podSecurityContext:
     type: RuntimeDefault
 
 # Requests and limits for the container. The CLI reads the memory limit and
-# refuses a run that needs more before it connects.
+# warns, before it connects, of a run that may need more.
 resources: {}
 
 # Environment variables for the container that runs the CLI, as Kubernetes env

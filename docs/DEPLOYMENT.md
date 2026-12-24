@@ -548,7 +548,7 @@ What the container needs to reach while it runs is in [Network requirements](#ne
 
 #### Giving a run more memory
 
-The image starts the CLI with `NODE_OPTIONS=--max-old-space-size=19075`, the heap limit [FILE_SYNC_MEMORY.md](spec/FILE_SYNC_MEMORY.md#memory-a-psi-round-needs) sizes, along with the memory a run needs. Before it connects, each exchange logs the memory its matching and its input need and the memory it has, the lesser of the host's memory and the container's `--memory` limit, and stops with exit 64 when the need is over it.
+The image starts the CLI with `NODE_OPTIONS=--max-old-space-size=19075`, the heap limit [FILE_SYNC_MEMORY.md](spec/FILE_SYNC_MEMORY.md#memory-a-psi-round-needs) sizes, along with the memory a run needs. Before it connects, each exchange logs the memory its matching and its input need and the memory it has, the lesser of the host's memory and the container's `--memory` limit, and warns when the need is over it. A run that then runs out of memory is killed: exit 137 under a `--memory` limit, 134 when the heap limit is reached.
 
 - **Raise or remove `--memory`** to give the run what it needs:
 
@@ -557,7 +557,6 @@ The image starts the CLI with `NODE_OPTIONS=--max-old-space-size=19075`, the hea
   ```
 
 - **Raise the heap limit** with your own `NODE_OPTIONS`, which the image places after its own and so takes precedence: `--env NODE_OPTIONS=--max-old-space-size=30000`. The same flag works for `serve`: the console passes it to each exchange it runs.
-- **Run anyway** with `--allow-memory-shortfall`, which turns the refusal into a warning; a run that then runs out of memory is killed (exit 137 under a `--memory` limit, 134 when the heap limit is reached).
 
 The details are in [CLI.md](CLI.md#memory-for-a-large-exchange).
 
@@ -858,7 +857,7 @@ If the key volume is lost, the next scheduled run stops at the missing key file 
 - **`podFailurePolicy`** marks the Job failed by rule on exit 65 and 77, the two codes whose remedy is to re-invite ([Exit codes](CLI.md#exit-codes)), so an alert can tell them from a failure the next run may clear. It requires `restartPolicy: Never`.
 - **`activeDeadlineSeconds`** bounds the run. Set it above the time the run may wait for its partner, `--peer-timeout` plus `inactivity_timeout_ms` ([Shared options](EXCHANGE_REFERENCE.md#shared-options)) -- two hours by default on `sftp` and `filedrop` -- plus the matching time on your data. The example's three hours fits the defaults on a small exchange. On a large one, a run on `sftp` or `filedrop` that sets no `inactivity_timeout_ms` waits longer for each of its partner's matching steps: 1 hour 49 minutes where the larger party has 1,000,000 values to match, and 8 hours at 8,388,608 ([FILE_SYNC.md](spec/FILE_SYNC.md#the-wait-through-a-partners-psi-step)). An `alcove init` configuration that holds the line `inactivity_timeout_ms: 3600000` sets that value and keeps the one-hour wait: remove the line to get the longer wait. Set the deadline above that wait too, or set `inactivity_timeout_ms` to end a silent partner's run sooner. A run the deadline stops ends the Job with the reason `DeadlineExceeded`; read that rather than a container exit code.
 - **Logs**: every diagnostic, the outcome line included, is on `stderr`; with a results folder named, `stdout` is empty. Point your log collector at the container's `stderr` and leave out `--log-file`. Act on the exit code, which the pod reports as its container's `terminated.exitCode` ([Exit codes](CLI.md#exit-codes)).
-- **Memory**: the CLI reads the container's memory limit and refuses a run that needs more before it connects ([Giving a run more memory](#giving-a-run-more-memory)), so set `resources.limits.memory` for the size of your exchange.
+- **Memory**: the CLI reads the container's memory limit and warns, before it connects, of a run that may need more ([Giving a run more memory](#giving-a-run-more-memory)), so set `resources.limits.memory` for the size of your exchange.
 
 #### Egress
 

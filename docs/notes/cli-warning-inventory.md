@@ -8,6 +8,7 @@ _Status: built.
 The rows listed under [Applied](#applied) are in effect.
 Every disposition below is decided: the owner ruled the 18 rows a two-lens review flagged on 2026-12-11, and their cells state the ruled outcome; every other row goes ahead as proposed.
 L110 to L119 are sites added after the first sweep.
+There is no L12: L11 covers its site, since one helper composes both messages.
 The test is the one [warning-inventory.md](warning-inventory.md) applies to the web app, read for a terminal ([The test this inventory applies](#the-test-this-inventory-applies)).
 The console's frame around a relayed line, row E5a of that note, is audited here ([The console's relayed-warning frame](#the-consoles-relayed-warning-frame-row-e5a)).
 See [docs/notes/README.md](README.md)._
@@ -22,21 +23,21 @@ Line numbers are as of staging `9c5213f3d` and move with any edit above them.
 | --- | --- |
 | keep | 52 |
 | shorten or reword, stays a warning | 10 |
-| information | 44 |
+| information | 43 |
 | shorten or reword, becomes information | 10 |
 | debug | 3 |
 | warns with L89's text (L114) | 1 |
-| Total | 120 |
+| Total | 119 |
 
-- L64 is split by its two variants, each counted under its own disposition, so the table counts 120 for 119 rows.
+- L64 is split by its two variants, each counted under its own disposition, so the table counts 119 for 118 rows.
 - Four rows are held as warnings by the acceptance criteria, whatever the test says: L2 and L34 (checking the SFTP host-key fingerprint against an independent source), L35 (a quick exchange has no shared secret), and L33 (a credential file inside a folder the partner syncs).
   L2 is counted under shorten, stays a warning; the rest under keep.
 - 62 still raise a warning after the dispositions: the 52 kept and the 10 shortened or reworded that stay warnings, L64's `shared_secret` variant among them.
-- **Rows the console relays.** A console run raises 20 rows as fd-3 `warning` events, which the console shows in its run view: L1, L2, L3, L4, L5, L6, L8, L9, L10, L13, L14, L15, L16, L17, L20, L21, L22, L116, L118 and L119.
-  Of these, 12 stay warnings (L2, L4, L9, L13, L15, L16, L17, L20, L21, L22, L116 and L119) and 8 become information (L1, L3, L5, L6, L8, L10, L14 and L118).
-  Two more, L7 and L11, are fd-3 warnings the relay would pass through, but no console run sets the flag that raises them.
+- **Rows the console relays.** A console run raises 21 rows as fd-3 `warning` events, which the console shows in its run view: L1, L2, L3, L4, L5, L6, L8, L9, L10, L11, L13, L14, L15, L16, L17, L20, L21, L22, L116, L118 and L119.
+  Of these, 13 stay warnings (L2, L4, L9, L11, L13, L15, L16, L17, L20, L21, L22, L116 and L119) and 8 become information (L1, L3, L5, L6, L8, L10, L14 and L118).
+  One more, L7, is an fd-3 warning the relay would pass through, but no console run sets the flag that raises it.
   L109 shows in the console's relay check, not in the run view.
-- **Rows the console shows from a child's stderr.** L76, L77 and L78 show in the console's verify view, and L60, L65, L112 and L113 in its terms update notice, from `alcove receipt verify` and `alcove terms update` ([How the sites were found](#how-the-sites-were-found)).
+- **Rows the console shows from a child's stderr.** L11, L76, L77 and L78 show in the console's verify view, and L60, L65, L112 and L113 in its terms update notice, from `alcove receipt verify` and `alcove terms update` ([How the sites were found](#how-the-sites-were-found)).
   Every other row shows on the terminal only.
 - The four default flows measured for the web note ([The default flows, measured](warning-inventory.md#the-default-flows-measured)) relayed no CLI warning event: the two warnings the console flows showed, E22 and E5c, are the console's own.
   No CLI flow was measured for this note.
@@ -57,7 +58,7 @@ The 18 rows the owner ruled are in effect as their cells state:
 - Unchanged: L23, whose warn level is a storage rule for the log copy.
 - Kept as warnings, unchanged: L69, L77, L78, L103 and L108.
 - Shortened or reworded, still warnings: L7, L36, L89, L99 and L101, and L64's `shared_secret` variant.
-- Information: L12, and L64's `expires` variant.
+- Information: L64's `expires` variant.
 - Shortened or reworded, now information: L10, L41, L44, L52 and L84.
   L10 is a relayed row: the CLI logs it at info and still emits its fd-3 `warning` event, and the console shows its `source` as information ([What information means for a relayed row](#what-information-means-for-a-relayed-row)).
 
@@ -143,7 +144,7 @@ Whether the event itself changes, by a new event type or a field on `warning`, i
 2. L4, an unnamed partner: kept, since the record of a disclosure lacks its recipient; information is the alternative, since the record is still written.
 3. L5, the resolved cardinality: information, since both parties agreed the terms it follows from; keep is the alternative, since the resolved disclosure is decided only at this point.
 4. L7, signing without a record: kept, shortened, since the receipt this run writes can never verify above INCOMPLETE; information is the alternative, a choice just made.
-5. L11 and L12, running under `--allow-memory-shortfall`: kept, since the run may fail for both parties; information is the alternative, a choice just made. Ruled: L11 kept; L12 information, since it fails while this side reads its own input, before anything is sent, and stops this side only.
+5. L11, a run that may run out of memory: kept, since the run may fail for both parties; information is the alternative, since the need is an estimate.
 6. L13, a healed rotation: kept, since a second copy of the exchange makes later runs fail; information is the alternative, since this run heals and the step applies only if no run stopped partway.
 7. L14, a registrar that did not enroll the exchange: information, since the text names no step and the run goes on; keep is the alternative, since the run may then fail to connect.
 8. L21, log-file loss: kept, shortened, since it is the one report of a lost log on an unattended run; information is the alternative, since the log is not an artifact the run must produce.
@@ -189,8 +190,7 @@ Recorded for the CLI rewording stage; nothing here changes in this inventory:
 | L8 | `run/prepare.ts:348`; `run/notices.ts:146` | `undeclaredColumnsNotice`: the input's columns the metadata does not declare, which are not sent, and how to declare one | Input has undeclared columns | Declare one to send it, or mark it ignored | Those columns are not sent | both (`undeclaredColumns`) | information: nothing is sent that the operator did not declare (as the web's C4f) |
 | L9 | `run/prepare.ts:769`; `run/notices.ts:161` | "This run tells your partner it sends N columns that payload.send does not list ..." | Metadata sends columns `payload.send` omits | Record them in `payload.send`, or change the metadata | Columns sent that the configuration does not list | both (`payloadSendBeyondConfiguration`) | keep: the run discloses columns the operator's `payload.send` does not list |
 | L10 | `run/prepare.ts:825`; `run/notices.ts:53` | `WRITE_WITHOUT_RENAMING_NOTICE`: "Writing without renaming: ... only safe if the shared folder never passes a file to your partner while it is still being written; ..." | `write_without_renaming` on an sftp or filedrop run | Turn it off | Partner may read a partial file | both (`writeWithoutRenaming`) | ruled: reword, becomes information (a choice just made), logged at info with its fd-3 `warning` event kept: "Writing without renaming is only safe if the shared folder never passes a file to your partner while it is still being written. Alcove cannot check this." |
-| L11 | `psiMemoryBudget.ts:288`, `:477`, `:559`, `:614`, `:658`; raised from `run/prepare.ts:378`, `:860` and `protocol.ts:478` | "running with --allow-memory-shortfall: .... The exchange may run out of memory partway through, which fails it for both parties." | `--allow-memory-shortfall` over a memory shortfall | Stop, and give the process more memory | Run may fail for both parties | terminal; no console run passes the flag (`memoryShortfall`) | keep (close call): the run may fail for both parties |
-| L12 | `inputHeapCheck.ts:179` | "running with --allow-memory-shortfall: .... The run may run out of heap partway through and end with exit 134." | The same flag over an input heap shortfall | Stop, and give the process more heap | Run may end with exit 134 | terminal | ruled: information, text unchanged: the failure comes while this side reads its own input, before anything is sent |
+| L11 | `inputHeapCheck.ts:195`; `run/prepare.ts:414`; `protocol.ts:648` | `memoryWarning`: "This run may run out of memory before it finishes: ... If it does, ..." | This party's input, the partner's declared size, or a single-pass run's distinct values may need more memory than the process has | Stop, and give the process more memory or split the input | Run may fail for both parties | both (`memoryShortfall`), and the console's verify view for the files a verify reads | keep (close call): the run may fail for both parties |
 | L13 | `protocol.ts:1409`; `protocol.ts:1206` | `rotationHealWarning`: "The last run stopped before your partner saved the new shared secret, ... ask your partner whether they ran this exchange from another copy." (and the partner's variant) | Key exchange used the previous secret | If no run stopped partway, look for a second copy of the exchange | A second copy makes later runs fail | both (`rotationHeal`) | keep (close call): a second copy of the exchange makes later runs fail |
 | L14 | `invitationRelayEnrollment.ts:118`; `core/relayCheck.ts:431` | "the relay registrar at ... that your partner's invitation names did not enroll this exchange (...). The run continues with its other relays, ..." | The invitation's registrar refused, or did not answer | Nothing named | Run goes on with its other relays | both (`invitationRelayEnrollment`) | information (close call): the text names no step, and the run goes on |
 | L15 | `run/outputs.ts:286`; `recordFile.ts:187`; `receiptFile.ts:63`; `core/internal/exchange/owedRecord.ts:98` | "the exchange and results succeeded but the exchange record could not be written (...); ... need not be re-run" (and the receipt's and the unbuilt record's) | A completed run's record or receipt was not written | Keep the result, do not re-run, record the disclosure elsewhere | No audit artifact for a disclosure | both (`persistenceLoss`, exit 73) | keep: a disclosure has no record |
@@ -356,7 +356,7 @@ Found by diffing `apps/cli/src` against the sweep's date; the table's columns ar
 ### Against the test
 
 - **The colour failed for information rows, and is fixed.** The frame painted every line `warn`, whatever its source.
-  8 of the 20 relayed rows became information (L1, L3, L5, L6, L8, L10, L14 and L118), and each now shows in the information notice instead ([The split, as applied](#the-split-as-applied)).
+  8 of the 21 relayed rows became information (L1, L3, L5, L6, L8, L10, L14 and L118), and each now shows in the information notice instead ([The split, as applied](#the-split-as-applied)).
   The warning frame passes the test while every line in it is a kept row.
 - **The title passes as a heading for kept rows only.** It names no condition or step, which the lines state; it adds nothing for an information line.
   It also says "the exchange" reported a notice the console composed before the exchange started (`relayRendezvousPreflight`) or a degradation of the relay itself.
@@ -372,7 +372,7 @@ Neither is row E5a:
 - **The terms update notice** (`console/TermsUpdateOffer.tsx:90`, row C16 of [warning-inventory.md](warning-inventory.md)): a `warn` Alert, `role="presentation"`, reading "The command line warned while making the update." and then every line `alcove terms update` wrote on stderr at `--log-level=warn`.
   The rows it can show, L60, L65, L112 and L113, are all kept, so the frame passes for them; it would fail for any line a later stage demotes, since it paints all of them `warn`.
 - **The verify view** (`console/consoleVerifyModel.ts:170`): "The report from alcove receipt verify follows. It also noted:" and then `alcove receipt verify`'s stderr, inside the verdict's own Alert: success, error, or the warning of an incomplete verdict (the web's C14).
-  It shows L76, L77 and L78, all kept, at the verdict's status, so it adds no warning of its own.
+  It shows L11, L76, L77 and L78, all kept, at the verdict's status, so it adds no warning of its own.
 
 ### The split, as applied
 
