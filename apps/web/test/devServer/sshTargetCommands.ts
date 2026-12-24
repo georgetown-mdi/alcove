@@ -350,6 +350,13 @@ export const sshTargetCommands = {
       mode: 0o500,
     });
   },
+  makeFolder: async (
+    _context: unknown,
+    id: number,
+    name: string,
+  ): Promise<void> => {
+    await mkdir(path.join(running(id).sshd.handle.backingDir, name));
+  },
   sharedDirectoryFiles: (
     _context: unknown,
     id: number,

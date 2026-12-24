@@ -16,9 +16,10 @@ import type { SftpConnectionProjection } from "@alcove/console-job-api/sftpConne
 // prints for the request's terms and lifetime, naming the endpoint the
 // console's alcove.yaml gives it -- the coordination server the request
 // names, the SFTP server a command-line run names, or else the console's
-// own SFTP connection or shared folder, as the console reported them. A request
-// stating no terms is over a kept alcove.yaml, whose terms the token takes and
-// which the answer reports as kept.
+// own SFTP connection or shared folder, as the console reported them. The token
+// declares kept files where the request's options keep them. A request stating
+// no terms is over a kept alcove.yaml, whose terms the token takes and which
+// the answer reports as kept.
 
 /** The terms the stubbed working folder's alcove.yaml states. */
 const KEPT_FILE_TERMS = getDefaultLinkageTerms(
@@ -42,6 +43,7 @@ export async function mintedInvitationResponse(
     channel: ConnectionEndpoint["channel"];
     linkageTerms?: LinkageTerms;
     lifetimeSeconds: number;
+    options?: { retainFiles?: boolean };
     signalingServer?: Omit<
       Extract<ConnectionEndpoint, { channel: "webrtc" }>,
       "channel"
@@ -56,6 +58,9 @@ export async function mintedInvitationResponse(
       Date.now() + request.lifetimeSeconds * 1000,
     ).toISOString(),
     ...(endpoint !== undefined ? { connectionEndpoint: endpoint } : {}),
+    ...(endpoint !== undefined && request.options?.retainFiles === true
+      ? { inviterRetainsFiles: true }
+      : {}),
   });
   const filesKept = request.linkageTerms === undefined ? ["alcove.yaml"] : [];
   return new Response(JSON.stringify({ token, filesKept }), {

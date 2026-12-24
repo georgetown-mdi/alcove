@@ -386,7 +386,7 @@ export function transportChooserCopy(
       : (openedChannelDisables("filedrop") ??
         (filedropRunsHere
           ? rendezvousShape.split === true
-            ? "Runs the exchange here against the two shared folders mounted on this console: it reads your partner's files out of one and writes yours into the other. That needs retain mode, so choose to keep every exchange file in the settings below. Your file is read on this console, not uploaded from your browser. Your partner accepts with the same invitation and runs their half against the same two folders."
+            ? 'Runs the exchange here against the two shared folders mounted on this console: it reads your partner\'s files out of one and writes yours into the other. That needs "Keep every exchange file" turned on in the settings below. Your file is read on this console, not uploaded from your browser. Your partner accepts with the same invitation and runs their half against the same two folders.'
             : "Runs the exchange here against the shared folder mounted on this console. Your file is read on this console, not uploaded from your browser. Your partner accepts with the same invitation and runs their half against the same shared folder."
           : consoleBuild
             ? // The console's own reason wins where it has one: an incoherent pair

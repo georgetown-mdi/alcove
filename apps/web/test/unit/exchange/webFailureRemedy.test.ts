@@ -403,6 +403,19 @@ test("the SFTP host-key, server and file causes take the remedy this app can act
   ).toBe(
     "Ask your partner to run the exchange with Alcove's default file " +
       "handling, then try again, or run it with the Alcove command-line " +
+      "tool instead. If you made the invitation, you can instead make a new " +
+      'one with "Keep every exchange file" on.',
+  );
+  // An invitation made in this app does not set the lockless rendezvous.
+  expect(
+    webRemedyForCause({
+      kind: "file-handling-mismatch",
+      setting: "lockless-rendezvous",
+      thisSideOn: false,
+    }),
+  ).toBe(
+    "Ask your partner to run the exchange with Alcove's default file " +
+      "handling, then try again, or run it with the Alcove command-line " +
       "tool instead.",
   );
   for (const cause of [

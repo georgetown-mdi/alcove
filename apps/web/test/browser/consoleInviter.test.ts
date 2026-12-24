@@ -36,6 +36,7 @@ import {
 } from "@exchange/RecordDownload";
 import {
   RETAIN_MODE_BILATERAL_NOTICE,
+  SPLIT_PAIR_RETAIN_LOCKED_REASON,
   WRITE_WITHOUT_RENAMING_NOTICE,
 } from "@console/exchangeFilesModel";
 import {
@@ -136,6 +137,8 @@ interface StubOptions {
   profileStatus?: number;
   profileErrorCode?: string;
   sftp?: unknown;
+  /** What `PUT /api/jobs/sftp` answers; unset, the connection in `sftp`. */
+  sftpSet?: unknown;
   rendezvous?: unknown;
   /** The coordination server `GET /api/jobs/webrtc` reports until a `PUT`
    * answers `webrtcSet`, which it reports from then on; unset, none is set. */
@@ -324,7 +327,10 @@ function stubJobApi(options: StubOptions = {}): {
         );
       if (url === "/api/jobs/sftp")
         return Promise.resolve(
-          jsonResponse(options.sftp ?? { configured: false }),
+          jsonResponse(
+            (init?.method === "PUT" ? options.sftpSet : undefined) ??
+              options.sftp ?? { configured: false },
+          ),
         );
       if (url === "/api/jobs/rendezvous")
         return Promise.resolve(
@@ -1067,6 +1073,104 @@ describe("console inviter file-handling gate", () => {
     expect(intent.options?.writeWithoutRenaming).toBe(true);
     expect(intent.options?.retainFiles).toBeUndefined();
   });
+
+  const SEPARATE_FOLDERS_SFTP = {
+    configured: true,
+    host: "dr.example.gov",
+    port: 2222,
+    inboundPath: "/from-partner",
+    outboundPath: "/to-partner",
+  };
+
+  test("a connection over separate folders turns keeping every file on for the invitation and the run", async () => {
+    const api = stubJobApi({ sftp: SEPARATE_FOLDERS_SFTP });
+    app.render(createElement(InviterScreen));
+    await reachReviewCreate();
+    await expect.element(page.getByText("Ready to try")).toBeInTheDocument();
+    await openExchangeFiles();
+    const keep = page.getByLabelText("Keep every exchange file");
+    await expect.element(keep).toBeChecked();
+    await expect.element(keep).toBeDisabled();
+    await expect
+      .element(page.getByText(SPLIT_PAIR_RETAIN_LOCKED_REASON))
+      .toBeInTheDocument();
+
+    await page
+      .getByRole("button", { name: "Create invitation", exact: true })
+      .click();
+    await page.getByRole("button", { name: "Show full invitation" }).click();
+    const token = await decodeInvitation(
+      (document.querySelector(`.${styles.revealArea}`) as HTMLTextAreaElement)
+        .value,
+    );
+    expect(token.inviterRetainsFiles).toBe(true);
+    expect(token.connectionEndpoint).toMatchObject({
+      inboundPath: "/from-partner",
+      outboundPath: "/to-partner",
+    });
+    await vi.waitFor(() => {
+      const post = api.captured.find(
+        (request) => request.url === "/api/jobs" && request.method === "POST",
+      );
+      expect(JSON.parse(post?.body ?? "{}")).toMatchObject({
+        options: { retainFiles: true },
+      });
+    });
+  });
+
+  test.each([
+    ["off", false],
+    ["on", true],
+  ])(
+    "without separate folders keeping every file is %s, as the operator had it",
+    async (_label, chosen) => {
+      stubJobApi({
+        sftp: { configured: false },
+        sftpSet: SEPARATE_FOLDERS_SFTP,
+      });
+      app.render(createElement(InviterScreen));
+      await reachReviewCreate();
+      await page.getByLabelText("Over SFTP, run here").click();
+      await openExchangeFiles();
+      const keep = page.getByLabelText("Keep every exchange file");
+      if (chosen) await setRetainMode(true);
+
+      await page.getByRole("button", { name: "Add connection" }).click();
+      await userEvent.fill(
+        page.getByLabelText("SFTP server address"),
+        "dr.example.gov",
+      );
+      await userEvent.fill(page.getByLabelText("Username"), "linkage");
+      await userEvent.fill(
+        page.getByLabelText("Folder", { exact: true }),
+        "/from-partner",
+      );
+      await page.getByRole("button", { name: "Use separate folders" }).click();
+      await expect
+        .element(page.getByLabelText("Folder your partner writes to"))
+        .toHaveValue("/from-partner");
+      await userEvent.fill(
+        page.getByLabelText("Folder you write to"),
+        "/to-partner",
+      );
+      await userEvent.fill(
+        page.getByLabelText("Server identity fingerprint"),
+        `SHA256:${"A".repeat(43)}`,
+      );
+      await userEvent.fill(
+        page.getByLabelText("File reference"),
+        "@/run/secrets/partner-key",
+      );
+      await page.getByRole("button", { name: "Save connection" }).click();
+      await expect.element(page.getByText("Ready to try")).toBeInTheDocument();
+      await expect.element(keep).toBeDisabled();
+      await expect.element(keep).toBeChecked();
+
+      await page.getByRole("button", { name: "Clear connection" }).click();
+      await expect.element(keep).toBeEnabled();
+      expect((keep.element() as HTMLInputElement).checked).toBe(chosen);
+    },
+  );
 
   test("an inadmissible draft blocks the mint and says why", async () => {
     stubJobApi({ sftp: RUN_HERE_SFTP });

@@ -39,20 +39,20 @@ export const SWEEP_CONFIRMATION_NOTICE =
   "exchange runs here stops that exchange.";
 
 /** The acknowledgement the operator ticks to confirm the notice above. */
-export const SWEEP_CONFIRMATION_LABEL =
-  "No other session is using this directory";
+export const SWEEP_CONFIRMATION_LABEL = "No other session is using this folder";
 
 /** What the card says about the CLI's retain guard before the run: the console
  * never emits `--force-retain-sweep`, so the override is the command line's. */
 export const SWEEP_RETAIN_ESCALATION_NOTICE =
-  "If this directory holds a retain-mode transcript - yours, or your " +
-  "partner's - the sweep is refused, and only the command line can overrule " +
-  "that: run the exchange with --sweep-exchange-files --force-retain-sweep, " +
-  "which loses the prior transcript permanently.";
+  "If you or your partner kept the exchange files in this folder, clearing " +
+  "them is refused, and only the command line can overrule that: run the " +
+  "exchange with --sweep-exchange-files --force-retain-sweep, which deletes " +
+  "the kept files permanently.";
 
 /** The problem shown while the sweep is on and unconfirmed. */
 export const SWEEP_UNCONFIRMED_PROBLEM =
-  "Confirm that no other session is using this directory before sweeping it.";
+  "Confirm that no other session is using this folder before clearing its " +
+  "leftover files.";
 
 /** What the console says about a debug-level log before the operator asks for
  * one; the CLI creates the file owner-only for the same reason. */

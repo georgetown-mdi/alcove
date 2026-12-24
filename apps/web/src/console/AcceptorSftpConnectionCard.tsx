@@ -35,7 +35,7 @@ function formFromConnection(
     host: connection.host,
     port: connection.port !== undefined ? String(connection.port) : "",
     remoteDirectory: connection.inboundPath ?? connection.path ?? "",
-    outboundDirectory: connection.outboundPath ?? "",
+    outboundDirectory: connection.outboundPath,
   };
 }
 
@@ -86,7 +86,7 @@ export function AcceptorSftpConnectionCard({
 
   if (connection !== null && form === undefined) {
     const mismatch = sftpDirectoriesMismatch(
-      { outboundDirectory: connection.outboundPath ?? "" },
+      { outboundDirectory: connection.outboundPath },
       { locator, keepsFiles: invitationKeepsFiles },
     );
     return (
@@ -162,9 +162,6 @@ export function AcceptorSftpConnectionCard({
     <SftpAuthoringForm
       initial={form}
       isEdit={connection !== null}
-      // The console accepts a saved pair with `--retain-files`
-      // (acceptConnectionArgv), so the form's split rule is always met here.
-      retainFiles
       invitation={{ locator, keepsFiles: invitationKeepsFiles }}
       probeCeremony="exchange"
       onAuthored={(authored) => {

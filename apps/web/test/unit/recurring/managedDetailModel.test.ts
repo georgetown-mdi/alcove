@@ -132,6 +132,7 @@ describe("connectionRows", () => {
       ["Channel", "Shared folder"],
       ["Folder your partner writes to", "/srv/inbound"],
       ["Folder you write to", "/srv/outbound"],
+      ["Exchange files", "Kept after each run"],
     ]);
   });
 });

@@ -234,8 +234,10 @@ export const PREFLIGHT_INVENTORY: Record<PreflightId, PreflightRow> = {
     console: {
       kind: "authored",
       how:
-        "the connection form refuses the save at the point the second " +
-        "directory is named, and points at the retain control by its label",
+        "a connection naming a second folder turns on keeping every " +
+        "exchange file and fixes that control, with a line saying why; an " +
+        "opened configuration's own pair holds the start until the control " +
+        "is turned back on",
     },
   },
   jobAdmission: {

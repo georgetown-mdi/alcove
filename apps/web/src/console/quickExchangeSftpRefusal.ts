@@ -19,11 +19,11 @@ interface QuickExchangeSftpRefusalCopy {
  * exchange's `sftp://` URL cannot state. */
 export function quickExchangeSftpRefusalCopy(): QuickExchangeSftpRefusalCopy {
   return {
-    title: "The saved SFTP connection's remote directory cannot be used",
+    title: "The saved SFTP connection's folder cannot be used",
     problem:
-      "A quick exchange's remote directory must be a directory under / " +
-      "with no . or .. parts.",
-    change: "enter a directory like /exchange/in.",
+      "A quick exchange's folder must be a folder under / with no . or .. " +
+      "parts.",
+    change: "enter a folder like /exchange/in.",
   };
 }
 

@@ -7,6 +7,11 @@ import {
   PARTNER_FOLDER_LABEL,
 } from "@recurring/managedDetailModel";
 
+import {
+  SplitDirectoryField,
+  firstFolderLabel,
+} from "@console/SplitDirectoryField";
+
 import type { EndpointDirectories } from "@alcove/core/config/invitationFileHandling";
 
 import type {
@@ -23,7 +28,7 @@ export const SERVER_FINGERPRINT_DESCRIPTION =
   "Optional. It starts with SHA256:. Separate several with commas. Leave it " +
   "blank to check the server's key when the exchange runs.";
 
-/** The server, port and directory fields' description where an invitation
+/** The server, port and folder fields' description where an invitation
  * names them. */
 const FROM_INVITATION_DESCRIPTION = "From your partner's invitation.";
 
@@ -60,6 +65,7 @@ export function HostedSftpConnectionFields({
    * directory, where an invitation names separate ones. */
   directories?: EndpointDirectories;
 }) {
+  const separate = values.outboundPath !== undefined;
   return (
     <Stack gap="sm">
       <TextInput
@@ -91,13 +97,15 @@ export function HostedSftpConnectionFields({
       />
       {directories === undefined ? (
         <TextInput
-          label="Directory"
+          label={firstFolderLabel(separate)}
           description={
             locatorFixed
               ? values.path === ""
-                ? "From your partner's invitation: the account's home directory."
+                ? "From your partner's invitation: the account's home folder."
                 : FROM_INVITATION_DESCRIPTION
-              : "Optional. The account's home directory when blank."
+              : separate
+                ? undefined
+                : "Optional. The account's home folder when blank."
           }
           value={locatorFixed ? sanitizeForDisplay(values.path) : values.path}
           error={errors.path}
@@ -120,6 +128,14 @@ export function HostedSftpConnectionFields({
             readOnly
           />
         </>
+      )}
+      {!locatorFixed && (
+        <SplitDirectoryField
+          value={values.outboundPath}
+          error={errors.outboundPath}
+          fixed={fixed}
+          onChange={(outboundPath) => onChange({ outboundPath })}
+        />
       )}
       <TextInput
         label="Username"

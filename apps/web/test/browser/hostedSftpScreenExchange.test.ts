@@ -14,6 +14,7 @@ import { decodeInvitation } from "@alcove/core/config/invitation";
 import { AcceptorScreen } from "@exchange/AcceptorScreen";
 import { HOST_KEY_CONFIRM_TITLE } from "@exchange/HostKeyConfirmDialog";
 import { InviterScreen } from "@exchange/InviterScreen";
+import { LOCKLESS_RENDEZVOUS_LABEL } from "@console/exchangeFilesModel";
 import styles from "@styles/app.module.css";
 import { writeSftpRelaySetting } from "@psi/transport/sftpRelaySetting";
 
@@ -23,6 +24,7 @@ import {
   listManagedExchanges,
 } from "@psi/managed/managedExchangeStore";
 import { PARTNER_FILE_TOO_OLD_RUN_NOTICE } from "@psi/runWarnings";
+import { connectionRows } from "@recurring/managedDetailModel";
 import { runManagedExchangeInBrowser } from "@psi/managed/managedRunDriver";
 import { runnableManagedExchangeOrRefuse } from "@psi/managed/managedExchangeRecord";
 
@@ -31,9 +33,14 @@ import { createAppMount } from "./renderApp";
 
 import type * as ManagedExchangeStore from "@psi/managed/managedExchangeStore";
 import type * as SftpRunConnection from "@psi/transport/sftpRunConnection";
-import type { CliSftpPartyRerunOptions } from "../devServer/sftpCliParty";
+import type {
+  CliSftpFileHandling,
+  CliSftpPartyRerunOptions,
+} from "../devServer/sftpCliParty";
+import type { AppMount } from "./renderApp";
 import type { HandshakeRole } from "@alcove/connection/handshakeRole";
 import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
+import type { SshTarget } from "../devServer/sshTargetCommands";
 
 declare module "vitest/internal/browser" {
   interface BrowserCommands {
@@ -43,6 +50,7 @@ declare module "vitest/internal/browser" {
     ) => Promise<void>;
     waitForSharedDirectoryHello: (targetId: number) => Promise<string>;
     ageSharedDirectoryHello: (targetId: number, ageMs: number) => Promise<void>;
+    makeFolder: (targetId: number, name: string) => Promise<void>;
     sharedDirectoryFiles: (targetId: number) => Promise<Record<string, string>>;
   }
 }
@@ -126,6 +134,8 @@ const CUT_RUN_INACTIVITY_TIMEOUT_SECONDS = 30;
 const TEST_PASSWORD = "example-test-password";
 
 const app = createAppMount();
+/** The other party's page, where both parties are in this browser. */
+const partnerApp = createAppMount();
 const cleanups: Array<() => Promise<void>> = [];
 
 beforeAll(() => commands.requireFreshCliBuild());
@@ -253,36 +263,128 @@ async function cutAfterStoringIn(
   expect(outcome.exitCode, outcome.output).not.toBe(0);
 }
 
+const RETAIN = {
+  retainFiles: true,
+  locklessRendezvous: true,
+  timestampInFilename: true,
+};
+
+/** The folders a web inviter's own side names in the CLI party's separate
+ * folders: it reads what the CLI writes, and writes what the CLI reads. */
+const inviterFolders = (root: string) => ({
+  inboundPath: `${root}/from-cli`,
+  outboundPath: `${root}/to-cli`,
+});
+
+/** Turn on "Keep every exchange file" under "How files are handled", the one
+ * setting the web app offers there. */
+async function keepEveryFile(): Promise<void> {
+  await page.getByRole("button", { name: "How files are handled" }).click();
+  await page.getByLabelText("Keep every exchange file").click();
+  for (const absent of [LOCKLESS_RENDEZVOUS_LABEL, "Both sides must set this"])
+    expect(page.getByText(absent).query()).toBeNull();
+}
+
+/** Create an invitation on the invite page over SFTP to `target`, in the file
+ * handling given, trust the server's key, and return the invitation. */
+async function createInScreen(
+  target: SshTarget,
+  fileHandling?: CliSftpFileHandling,
+): Promise<string> {
+  app.render(createElement(InviterScreen));
+  await userEvent.fill(page.getByLabelText("Your name"), "Dana Okafor");
+  const fileInput = document.querySelector('input[type="file"]');
+  await userEvent.upload(
+    page.elementLocator(fileInput as HTMLElement),
+    new File([BROWSER_CSV], "input.csv", { type: "text/csv" }),
+  );
+  await expect.element(page.getByText("input.csv")).toBeInTheDocument();
+  await page
+    .getByRole("button", { name: "Continue to matching & sharing" })
+    .click();
+  await page
+    .getByRole("button", { name: "Continue to review & create" })
+    .click();
+
+  await page.getByLabelText("Over SFTP, in this browser").click();
+  await page.getByRole("button", { name: "Set SFTP relay" }).click();
+  await userEvent.fill(page.getByLabelText("SFTP relay url"), target.relayUrl);
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await userEvent.fill(
+    page.getByLabelText("SFTP server", { exact: true }),
+    target.serverHost,
+  );
+  await userEvent.fill(page.getByLabelText("Port"), String(target.serverPort));
+  if (fileHandling === "separate-folders") {
+    const { inboundPath, outboundPath } = inviterFolders(target.remoteRoot);
+    await page.getByRole("button", { name: "Use separate folders" }).click();
+    await userEvent.fill(
+      page.getByLabelText("Folder your partner writes to"),
+      inboundPath,
+    );
+    await userEvent.fill(
+      page.getByLabelText("Folder you write to"),
+      outboundPath,
+    );
+  } else {
+    await userEvent.fill(
+      page.getByLabelText("Folder", { exact: true }),
+      target.remoteRoot,
+    );
+  }
+  await userEvent.fill(page.getByLabelText("Username"), target.username);
+  await userEvent.fill(
+    page.getByLabelText("Password", { exact: true }),
+    TEST_PASSWORD,
+  );
+  if (fileHandling === "kept-files") await keepEveryFile();
+  await page.getByRole("button", { name: "Create invitation" }).click();
+
+  const dialog = page.getByRole("dialog", { name: HOST_KEY_CONFIRM_TITLE });
+  await expect
+    .element(dialog)
+    .toMatchTextContent(target.hostKeyFingerprints.ed25519 ?? "");
+  await page.getByRole("button", { name: "Trust this key" }).click();
+
+  await page.getByRole("button", { name: "Show full invitation" }).click();
+  return (
+    document.querySelector(`.${styles.revealArea}`) as HTMLTextAreaElement
+  ).value;
+}
+
 /** Accept `encoded` on the accept page, type the account, start the exchange
  * and trust the server's key. */
 async function acceptInScreen(
   encoded: string,
   username: string,
   fingerprint: string,
+  mount: AppMount = app,
 ): Promise<void> {
   window.location.hash = encoded;
-  app.render(createElement(AcceptorScreen));
-  await page
+  mount.render(createElement(AcceptorScreen));
+  mount.container.dataset.testid = "accepting-party";
+  const screen = page.getByTestId("accepting-party");
+  await screen
     .getByRole("button", { name: "Continue: consent & your file" })
     .click();
-  await page.getByRole("checkbox").click();
-  await userEvent.fill(page.getByLabelText("Your name"), "Sam Alvarez");
-  const fileInput = document.querySelector('input[type="file"]');
+  await screen.getByRole("checkbox").click();
+  await userEvent.fill(screen.getByLabelText("Your name"), "Sam Alvarez");
+  const fileInput = mount.container.querySelector('input[type="file"]');
   await userEvent.upload(
     page.elementLocator(fileInput as HTMLElement),
     new File([BROWSER_CSV], "input.csv", { type: "text/csv" }),
   );
-  await page.getByRole("button", { name: "Accept and continue" }).click();
+  await screen.getByRole("button", { name: "Accept and continue" }).click();
   await expect
-    .element(page.getByRole("heading", { name: "Confirm your columns" }))
+    .element(screen.getByRole("heading", { name: "Confirm your columns" }))
     .toBeInTheDocument();
 
-  await userEvent.fill(page.getByLabelText("Username"), username);
+  await userEvent.fill(screen.getByLabelText("Username"), username);
   await userEvent.fill(
-    page.getByLabelText("Password", { exact: true }),
+    screen.getByLabelText("Password", { exact: true }),
     TEST_PASSWORD,
   );
-  await page.getByRole("button", { name: "Start exchange" }).click();
+  await screen.getByRole("button", { name: "Start exchange" }).click();
 
   const dialog = page.getByRole("dialog", { name: HOST_KEY_CONFIRM_TITLE });
   await expect.element(dialog).toMatchTextContent(fingerprint);
@@ -291,6 +393,7 @@ async function acceptInScreen(
 
 afterEach(async () => {
   cutAfterStore.controller = undefined;
+  partnerApp.unmount();
   app.unmount();
   window.location.hash = "";
   writeSftpRelaySetting(undefined);
@@ -309,59 +412,14 @@ describe("the hosted inviter screen against a real SFTP server", () => {
       });
       cleanups.push(() => commands.stopSshTarget(target.id));
       expect(target.relayUrl).toMatch(/^wss:\/\/127\.0\.0\.1:\d+\//);
-      const fingerprint = target.hostKeyFingerprints.ed25519 ?? "";
 
-      app.render(createElement(InviterScreen));
-      await userEvent.fill(page.getByLabelText("Your name"), "Dana Okafor");
-      const fileInput = document.querySelector('input[type="file"]');
-      await userEvent.upload(
-        page.elementLocator(fileInput as HTMLElement),
-        new File([BROWSER_CSV], "input.csv", { type: "text/csv" }),
-      );
-      await expect.element(page.getByText("input.csv")).toBeInTheDocument();
-      await page
-        .getByRole("button", { name: "Continue to matching & sharing" })
-        .click();
-      await page
-        .getByRole("button", { name: "Continue to review & create" })
-        .click();
-
-      await page.getByLabelText("Over SFTP, in this browser").click();
-      await page.getByRole("button", { name: "Set SFTP relay" }).click();
-      await userEvent.fill(
-        page.getByLabelText("SFTP relay url"),
-        target.relayUrl,
-      );
-      await page.getByRole("button", { name: "Save", exact: true }).click();
-      await userEvent.fill(
-        page.getByLabelText("SFTP server", { exact: true }),
-        target.serverHost,
-      );
-      await userEvent.fill(
-        page.getByLabelText("Port"),
-        String(target.serverPort),
-      );
-      await userEvent.fill(page.getByLabelText("Directory"), target.remoteRoot);
-      await userEvent.fill(page.getByLabelText("Username"), target.username);
-      await userEvent.fill(
-        page.getByLabelText("Password", { exact: true }),
-        TEST_PASSWORD,
-      );
-      await page.getByRole("button", { name: "Create invitation" }).click();
-
-      const dialog = page.getByRole("dialog", { name: HOST_KEY_CONFIRM_TITLE });
-      await expect.element(dialog).toMatchTextContent(fingerprint);
-      await page.getByRole("button", { name: "Trust this key" }).click();
-
-      await page.getByRole("button", { name: "Show full invitation" }).click();
-      const encoded = (
-        document.querySelector(`.${styles.revealArea}`) as HTMLTextAreaElement
-      ).value;
+      const encoded = await createInScreen(target);
       const token = await decodeInvitation(encoded);
       expect(token.connectionEndpoint).toMatchObject({
         channel: "sftp",
         relayUrl: target.relayUrl,
       });
+      expect(token.inviterRetainsFiles).toBeUndefined();
 
       const cli = await commands.startCliSftpParty(target.id, {
         seat: "acceptor",
@@ -381,6 +439,130 @@ describe("the hosted inviter screen against a real SFTP server", () => {
     },
     4 * EXCHANGE_TEST_TIMEOUT_MS,
   );
+
+  for (const [name, fileHandling, ownFolders, acceptedFolders] of [
+    [
+      "keeps the exchange files in one folder",
+      "kept-files",
+      (root: string) => ({ path: root }),
+      (root: string) => [`path: ${root}`],
+    ],
+    [
+      "uses separate inbound and outbound folders",
+      "separate-folders",
+      inviterFolders,
+      (root: string) => [
+        `inbound_path: ${root}/to-cli`,
+        `outbound_path: ${root}/from-cli`,
+      ],
+    ],
+  ] as const)
+    passwordTest(
+      `creates an invitation that ${name}, which the CLI's accept takes, completes the exchange, and saved, shows both settings and runs it again with the first run's files left as they were`,
+      async () => {
+        const target = await commands.startSshTarget({
+          origin: location.origin,
+          password: TEST_PASSWORD,
+          tls: true,
+        });
+        cleanups.push(() => commands.stopSshTarget(target.id));
+        if (fileHandling === "separate-folders")
+          for (const folder of ["from-cli", "to-cli"])
+            await commands.makeFolder(target.id, folder);
+
+        const encoded = await createInScreen(target, fileHandling);
+        const token = await decodeInvitation(encoded);
+        expect(token.inviterRetainsFiles).toBe(true);
+        expect(token.connectionEndpoint).toEqual({
+          channel: "sftp",
+          host: target.serverHost,
+          port: target.serverPort,
+          ...ownFolders(target.remoteRoot),
+          relayUrl: target.relayUrl,
+        });
+
+        const cli = await commands.startCliSftpParty(target.id, {
+          seat: "acceptor",
+          invitation: encoded,
+          remotePath: target.remoteRoot,
+          fileHandling,
+        });
+        cleanups.push(() => commands.stopCliSftpParty(cli.id));
+        for (const line of [
+          ...acceptedFolders(target.remoteRoot),
+          "retain_files: true",
+          "lockless_rendezvous: true",
+          "timestamp_in_filename: true",
+        ])
+          expect(cli.acceptedConnection).toContain(line);
+
+        await expectCompletedWith(cli.id);
+        const saved = await saveAndAuthorize(target.id);
+        expect(saved.exchangeFile.connection).toMatchObject({
+          channel: "sftp",
+          server: ownFolders(target.remoteRoot),
+          options: RETAIN,
+        });
+        const shown = connectionRows(saved.exchangeFile).map(
+          (row) => row.value,
+        );
+        for (const value of [
+          ...Object.values(ownFolders(target.remoteRoot)),
+          "Kept after each run",
+        ])
+          expect(shown).toContain(value);
+
+        const firstRun = await commands.sharedDirectoryFiles(target.id);
+        expect(Object.keys(firstRun).length).toBeGreaterThan(0);
+        await expectRerunCompletes(saved.id, cli.id);
+        expect(await commands.sharedDirectoryFiles(target.id)).toMatchObject(
+          firstRun,
+        );
+      },
+      3 * EXCHANGE_TEST_TIMEOUT_MS,
+    );
+
+  for (const [name, fileHandling] of [
+    ["in one folder, its files removed", undefined],
+    ["in one folder, its files kept", "kept-files"],
+    ["in separate folders", "separate-folders"],
+  ] as const)
+    passwordTest(
+      `completes an exchange with a web partner ${name}`,
+      async () => {
+        const target = await commands.startSshTarget({
+          origin: location.origin,
+          password: TEST_PASSWORD,
+          tls: true,
+        });
+        cleanups.push(() => commands.stopSshTarget(target.id));
+        if (fileHandling === "separate-folders")
+          for (const folder of ["from-cli", "to-cli"])
+            await commands.makeFolder(target.id, folder);
+
+        const encoded = await createInScreen(target, fileHandling);
+        await acceptInScreen(
+          encoded,
+          target.username,
+          target.hostKeyFingerprints.ed25519 ?? "",
+          partnerApp,
+        );
+        for (const mount of [app, partnerApp])
+          await expect
+            .poll(() => mount.container.querySelector("h1")?.textContent, {
+              timeout: EXCHANGE_TEST_TIMEOUT_MS - 30_000,
+              interval: 1_000,
+            })
+            .toBe("Exchange complete");
+
+        const left = Object.keys(
+          await commands.sharedDirectoryFiles(target.id),
+        );
+        if (fileHandling === undefined) expect(left).toEqual([]);
+        else expect(left.length).toBeGreaterThan(0);
+      },
+      2 * EXCHANGE_TEST_TIMEOUT_MS,
+    );
 });
 
 describe("the hosted acceptor screen against a real SFTP server", () => {
@@ -431,13 +613,7 @@ describe("the hosted acceptor screen against a real SFTP server", () => {
     4 * EXCHANGE_TEST_TIMEOUT_MS,
   );
 
-  const RETAIN = {
-    retainFiles: true,
-    locklessRendezvous: true,
-    timestampInFilename: true,
-  };
-
-  for (const [name, fileHandling, inviterFolders, ownFolders] of [
+  for (const [name, fileHandling, cliFolders, ownFolders] of [
     [
       "keeps the exchange files in one folder",
       "kept-files",
@@ -480,7 +656,7 @@ describe("the hosted acceptor screen against a real SFTP server", () => {
           channel: "sftp",
           host: target.serverHost,
           port: target.serverPort,
-          ...inviterFolders(target.remoteRoot),
+          ...cliFolders(target.remoteRoot),
           relayUrl: target.relayUrl,
         });
 

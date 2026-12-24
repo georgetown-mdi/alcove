@@ -94,10 +94,22 @@ export function liveRunLedgerFooter(
 
 /** The explicit channel-capability statement: the file runs in the
  * command-line tool. A hosted browser runs SFTP itself, so an SFTP file is the
- * operator's choice rather than the browser's limit. */
-export function saveCapabilityCopy(transport: CliTransport): string {
+ * operator's choice rather than the browser's limit; the file holds no second
+ * folder and no choice to keep the files, which `fileChoicesLeftOut` states
+ * where the operator had set either for the browser run. */
+export function saveCapabilityCopy(
+  transport: CliTransport,
+  fileChoicesLeftOut: boolean,
+): string {
   if (transport === "sftp")
-    return "This file runs the SFTP exchange in the Alcove command-line tool, not in this browser.";
+    return (
+      "This file runs the SFTP exchange in the Alcove command-line tool, " +
+      "not in this browser." +
+      (fileChoicesLeftOut
+        ? " It uses one shared folder and deletes each exchange file once it " +
+          "is read."
+        : "")
+    );
   return (
     "This browser does not run shared-folder exchanges; this file runs in " +
     "the Alcove command-line tool."

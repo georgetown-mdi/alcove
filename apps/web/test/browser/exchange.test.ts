@@ -47,6 +47,8 @@ import { BrowserHostKeyFirstUseRefusedError } from "@psi/transport/browserSsh/br
 import { BrowserSshPasswordRefusedError } from "@psi/transport/browserSsh/browserSshErrors";
 import { RETRY_PASSWORD_LABEL } from "@exchange/InviterExchangeSection";
 import { SFTP_SIGN_IN_REFUSED_TITLE } from "@exchange/runFailure";
+import { SPLIT_DIRECTORY_OUTBOUND_REQUIREMENT } from "@console/sftpConnectionForm";
+import { SPLIT_PAIR_RETAIN_LOCKED_REASON } from "@console/exchangeFilesModel";
 import { runPasswordError } from "@exchange/hostedSftpConnection";
 import { writeSftpRelaySetting } from "@psi/transport/sftpRelaySetting";
 
@@ -251,6 +253,11 @@ async function reachReviewCreate() {
   app.render(createElement(InviterScreen));
   await reachSharedReviewCreate({ console: false });
 }
+
+/** What the save surface adds where the file leaves out a second folder or the
+ * choice to keep the exchange files. */
+const FILE_CHOICES_LEFT_OUT =
+  "It uses one shared folder and deletes each exchange file once it is read.";
 
 // A hosted build runs SFTP in this tab unless the operator saves a file for
 // their own command-line tool, which reaches the save surface.
@@ -3201,6 +3208,9 @@ describe("inviter screen", () => {
         ),
       )
       .toBeInTheDocument();
+    expect(
+      page.getByText(FILE_CHOICES_LEFT_OUT, { exact: false }).query(),
+    ).toBeNull();
     expect(ledger.textContent).toContain(
       'The fields you match on are encrypted before they leave your machine. Your partner gets only what is listed under "You will send", and only for records you both hold.',
     );
@@ -3237,7 +3247,7 @@ describe("inviter screen", () => {
         "sftp.riverbend.example.gov",
       );
       await userEvent.fill(
-        page.getByLabelText("Remote directory"),
+        page.getByLabelText("Folder", { exact: true }),
         "/exchanges/alcove",
       );
       await expect.element(save).toBeEnabled();
@@ -3754,7 +3764,10 @@ describe("a hosted SFTP invite run in this tab", () => {
       page.getByLabelText("SFTP server", { exact: true }),
       "sftp.riverbend.example.gov",
     );
-    await userEvent.fill(page.getByLabelText("Directory"), "/exchanges/alcove");
+    await userEvent.fill(
+      page.getByLabelText("Folder", { exact: true }),
+      "/exchanges/alcove",
+    );
     await userEvent.fill(page.getByLabelText("Username"), "ana");
     await expect.element(create).toBeDisabled();
     await expect
@@ -3970,6 +3983,166 @@ describe("a hosted SFTP invite run in this tab", () => {
       expect(lifecycleCall(1).sharedSecret).toBe(first.sharedSecret);
       expect(await acquireUpToTheOpen(1)).toMatchObject({ password: RETYPED });
     });
+
+  /** Reach the SFTP card with this browser's relay set and every field of a
+   * single shared folder filled in. */
+  async function fillHostedSftpCard() {
+    writeSftpRelaySetting(RELAY_URL);
+    await reachReviewCreate();
+    await page.getByLabelText("Over SFTP, in this browser").click();
+    await userEvent.fill(
+      page.getByLabelText("SFTP server", { exact: true }),
+      "sftp.riverbend.example.gov",
+    );
+    await userEvent.fill(
+      page.getByLabelText("Folder", { exact: true }),
+      "/exchanges/from-partner",
+    );
+    await userEvent.fill(page.getByLabelText("Username"), "ana");
+    await userEvent.fill(
+      page.getByLabelText("Password", { exact: true }),
+      PASSWORD,
+    );
+    await page.getByRole("button", { name: "How files are handled" }).click();
+  }
+
+  const keep = () => page.getByLabelText("Keep every exchange file");
+
+  test("separate folders turn keeping every file on for the invitation and the run", async () => {
+    await fillHostedSftpCard();
+    await expect.element(keep()).not.toBeChecked();
+    await page.getByRole("button", { name: "Use separate folders" }).click();
+
+    await expect
+      .element(page.getByLabelText("Folder your partner writes to"))
+      .toHaveValue("/exchanges/from-partner");
+    expect(page.getByLabelText("Folder", { exact: true }).query()).toBeNull();
+    await userEvent.fill(
+      page.getByLabelText("Folder you write to"),
+      "/exchanges/to-partner",
+    );
+    await expect.element(keep()).toBeChecked();
+    await expect.element(keep()).toBeDisabled();
+    await expect
+      .element(page.getByText(SPLIT_PAIR_RETAIN_LOCKED_REASON))
+      .toBeInTheDocument();
+
+    await page.getByRole("button", { name: "Create invitation" }).click();
+    await page.getByRole("button", { name: "Show full invitation" }).click();
+    const token = await decodeInvitation(
+      (document.querySelector(`.${styles.revealArea}`) as HTMLTextAreaElement)
+        .value,
+    );
+    expect(token.inviterRetainsFiles).toBe(true);
+    expect(token.connectionEndpoint).toEqual({
+      channel: "sftp",
+      host: "sftp.riverbend.example.gov",
+      inboundPath: "/exchanges/from-partner",
+      outboundPath: "/exchanges/to-partner",
+      relayUrl: RELAY_URL,
+    });
+    await vi.waitFor(() => expect(lifecycleCalls).toHaveLength(1));
+    expect(await acquireUpToTheOpen(0)).toMatchObject({
+      connection: {
+        server: {
+          inboundPath: "/exchanges/from-partner",
+          outboundPath: "/exchanges/to-partner",
+        },
+        options: {
+          retainFiles: true,
+          locklessRendezvous: true,
+          timestampInFilename: true,
+        },
+      },
+    });
+  });
+
+  test("separate folders hold Create until the folder to write to is entered", async () => {
+    await fillHostedSftpCard();
+    const create = page.getByRole("button", { name: "Create invitation" });
+    const missing = page
+      .getByRole("alert")
+      .filter({ hasText: SPLIT_DIRECTORY_OUTBOUND_REQUIREMENT });
+    await expect.element(create).toBeEnabled();
+
+    await page.getByRole("button", { name: "Use separate folders" }).click();
+    await expect.element(missing).toBeVisible();
+    await expect.element(create).toBeDisabled();
+    await expect.element(keep()).toBeChecked();
+    await expect.element(keep()).toBeDisabled();
+
+    await page.getByRole("button", { name: "Use one folder" }).click();
+    await expect.element(create).toBeEnabled();
+    expect(missing.query()).toBeNull();
+
+    await page.getByRole("button", { name: "Use separate folders" }).click();
+    await expect.element(create).toBeDisabled();
+    await userEvent.fill(
+      page.getByLabelText("Folder you write to"),
+      "/exchanges/to-partner",
+    );
+    await expect.element(create).toBeEnabled();
+    expect(missing.query()).toBeNull();
+  });
+
+  test.each([
+    ["off", false],
+    ["on", true],
+  ])(
+    "going back to one folder restores keeping every file %s, as the person had it",
+    async (_label, chosen) => {
+      await fillHostedSftpCard();
+      if (chosen) await keep().click();
+      await page.getByRole("button", { name: "Use separate folders" }).click();
+      await userEvent.fill(
+        page.getByLabelText("Folder you write to"),
+        "/exchanges/to-partner",
+      );
+      await expect.element(keep()).toBeDisabled();
+      await expect.element(keep()).toBeChecked();
+
+      await page.getByRole("button", { name: "Use one folder" }).click();
+      await expect
+        .element(page.getByLabelText("Folder", { exact: true }))
+        .toHaveValue("/exchanges/from-partner");
+      await expect.element(keep()).toBeEnabled();
+      expect((keep().element() as HTMLInputElement).checked).toBe(chosen);
+      expect(
+        page.getByText(SPLIT_PAIR_RETAIN_LOCKED_REASON).query(),
+      ).toBeNull();
+    },
+  );
+
+  test.each([
+    [
+      "a second folder",
+      async () => {
+        await page
+          .getByRole("button", { name: "Use separate folders" })
+          .click();
+        await userEvent.fill(
+          page.getByLabelText("Folder you write to"),
+          "/exchanges/to-partner",
+        );
+      },
+    ],
+    ["keeping every file", () => keep().click()],
+  ])(
+    "the exchange file's page says the file leaves out %s chosen for this browser",
+    async (_label, choose) => {
+      await fillHostedSftpCard();
+      await choose();
+      await page
+        .getByRole("button", {
+          name: "Run it in my own command-line tool instead",
+        })
+        .click();
+      await page.getByRole("button", { name: "Create invitation" }).click();
+      await expect
+        .element(page.getByText(FILE_CHOICES_LEFT_OUT, { exact: false }))
+        .toBeInTheDocument();
+    },
+  );
 
   test("saves an SFTP exchange file instead when the operator chooses their own command-line tool", async () => {
     await reachReviewCreate();

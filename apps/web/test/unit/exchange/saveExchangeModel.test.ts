@@ -109,10 +109,24 @@ describe("copy is transport-specific", () => {
   test("lead names the transport and the capability statement is explicit", () => {
     expect(saveLeadCopy("sftp")).toContain("over SFTP");
     expect(saveLeadCopy("filedrop")).toContain("over a shared folder");
-    expect(saveCapabilityCopy("sftp")).toContain("Alcove command-line tool");
-    expect(saveCapabilityCopy("sftp")).toContain("not in this browser");
-    expect(saveCapabilityCopy("filedrop")).toContain(
+    expect(saveCapabilityCopy("sftp", false)).toBe(
+      "This file runs the SFTP exchange in the Alcove command-line tool, " +
+        "not in this browser.",
+    );
+    expect(saveCapabilityCopy("filedrop", false)).toContain(
       "does not run shared-folder",
+    );
+  });
+
+  test("the SFTP file says it holds no second folder and keeps no files, where either was set", () => {
+    const leftOut =
+      " It uses one shared folder and deletes each exchange file once it is " +
+      "read.";
+    expect(saveCapabilityCopy("sftp", true)).toBe(
+      saveCapabilityCopy("sftp", false) + leftOut,
+    );
+    expect(saveCapabilityCopy("filedrop", true)).toBe(
+      saveCapabilityCopy("filedrop", false),
     );
   });
 

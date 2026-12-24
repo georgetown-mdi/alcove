@@ -4,7 +4,9 @@ import {
   sftpConnectionLabel,
   sftpEndpointForConnection,
   splitDirectoryRetainProblem,
+  usesSeparateFolders,
 } from "@console/sftpConnectionChoice";
+import { RETAIN_FILES_LABEL } from "@console/exchangeFilesModel";
 import { SPLIT_DIRECTORY_RETAIN_REQUIREMENT } from "@console/sftpConnectionForm";
 
 describe("sftpEndpointForConnection", () => {
@@ -68,6 +70,22 @@ describe("sftpEndpointForConnection", () => {
   });
 });
 
+describe("usesSeparateFolders", () => {
+  const host = "sftp.example.gov";
+
+  test.each([
+    ["both folders", { host, inboundPath: "/in", outboundPath: "/out" }, true],
+    ["one shared folder", { host, path: "/exchange" }, false],
+    ["no folder", { host }, false],
+    ["only the inbound folder", { host, inboundPath: "/in" }, false],
+    ["only the outbound folder", { host, outboundPath: "/out" }, false],
+    ["no connection", null, false],
+    ["a connection not read yet", undefined, false],
+  ])("a connection naming %s", (_label, connection, separate) => {
+    expect(usesSeparateFolders(connection)).toBe(separate);
+  });
+});
+
 describe("splitDirectoryRetainProblem", () => {
   const split = {
     host: "sftp.example.gov",
@@ -75,13 +93,10 @@ describe("splitDirectoryRetainProblem", () => {
     outboundPath: "/exchange/out",
   };
 
-  test("blocks a split connection once retain mode is turned back off", () => {
-    // The state the authoring form cannot catch: the connection was authored
-    // under retain mode, and the toggle on the other card was flipped after. The
-    // block holds the form's own requirement, so both name the same control.
+  test("blocks separate folders with retain mode off, naming the control", () => {
     const problem = splitDirectoryRetainProblem(split, false);
     expect(problem).toBe(SPLIT_DIRECTORY_RETAIN_REQUIREMENT);
-    expect(problem).toContain("keep every exchange file");
+    expect(problem).toContain(RETAIN_FILES_LABEL);
   });
 
   test("retain mode back on clears the block", () => {

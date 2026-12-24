@@ -630,7 +630,7 @@ describe("the agreed-server step's continue gate", () => {
     // at it rather than restating a paragraph the operator is already looking at.
     expect(
       directServerBlockedReason(gates({ splitDirectoryBlocked: true })),
-    ).toBe("Resolve the retain-mode requirement above to continue.");
+    ).toBe('Turn on "Keep every exchange file" above to continue.');
   });
 });
 

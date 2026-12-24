@@ -98,17 +98,11 @@ export const RETAIN_MODE_BILATERAL_NOTICE =
   "or give peer_id date and time fields in a configuration file, for " +
   "example site-%Y%m%d%H%M%S.";
 
-/**
- * Why the card shows keeping every exchange file on and locked on a console
- * accept over separate inbound and outbound folders: the console passes that
- * pair's outbound folder to `alcove accept` with `--retain-files`, since the
- * CLI takes a separate outbound folder only in retain mode
- * (`acceptConnectionArgv`).
- */
+/** Why the card shows keeping every exchange file on and locked where this
+ * party reads from one folder and writes to another: a run takes separate
+ * folders only in retain mode. */
 export const SPLIT_PAIR_RETAIN_LOCKED_REASON =
-  "Always on for this connection: it has separate inbound and outbound " +
-  "paths, and Alcove writes to a separate outbound path only when it " +
-  "keeps every exchange file.";
+  "Always on with separate folders.";
 
 /** The draft a run takes: the operator's own, with retain mode on where the
  * connection requires it. Applied at each read, never written back, so a

@@ -39,10 +39,11 @@ import {
 } from "@exchange/directExchangeModel";
 import {
   RETAIN_MODE_BILATERAL_NOTICE,
+  SPLIT_PAIR_RETAIN_LOCKED_REASON,
   WRITE_WITHOUT_RENAMING_NOTICE,
 } from "@console/exchangeFilesModel";
 import { DirectExchangeScreen } from "@exchange/DirectExchangeScreen";
-import { SPLIT_DIRECTORY_RETAIN_SUMMARY } from "@console/sftpConnectionForm";
+import { SPLIT_DIRECTORY_OUTBOUND_REQUIREMENT } from "@console/sftpConnectionForm";
 import { SPLIT_RENDEZVOUS_RETAIN_REQUIREMENT } from "@console/filedropRendezvousChoice";
 import { UNDESCRIBABLE_RECORD_LEAD } from "@exchange/RecordDownload";
 import { useDirectExchange } from "@exchange/useDirectExchange";
@@ -1564,9 +1565,7 @@ describe("direct exchange transport step", () => {
     );
     await expect
       .element(
-        page.getByText(
-          "Resolve the retain-mode requirement above to continue.",
-        ),
+        page.getByText('Turn on "Keep every exchange file" above to continue.'),
       )
       .toBeInTheDocument();
 
@@ -1701,16 +1700,19 @@ async function openDirectServerForm() {
 
 describe("direct exchange remote directory", () => {
   test.each([
-    ["a . segment", "/exchange/./in", "cannot use . or .. in this directory"],
-    ["a .. segment", "exchange/../in", "cannot use . or .. in this directory"],
-    ["the root /", "/", "cannot use / as this directory"],
+    ["a . segment", "/exchange/./in", "cannot use . or .. in this folder"],
+    ["a .. segment", "exchange/../in", "cannot use . or .. in this folder"],
+    ["the root /", "/", "cannot use / as this folder"],
   ])(
     "%s is refused at the field and saves nothing",
     async (_label, directory, message) => {
       const api = stubJobApi({ sftp: { configured: false } });
       app.render(createElement(DirectExchangeScreen));
       await openDirectServerForm();
-      await userEvent.fill(page.getByLabelText("Remote directory"), directory);
+      await userEvent.fill(
+        page.getByLabelText("Folder", { exact: true }),
+        directory,
+      );
       await page.getByRole("button", { name: "Save connection" }).click();
       await expect
         .element(page.getByRole("alert").filter({ hasText: message }))
@@ -1723,6 +1725,30 @@ describe("direct exchange remote directory", () => {
       ).toBe(false);
     },
   );
+});
+
+test("a quick exchange's separate folders are not saved until the folder to write to is entered", async () => {
+  const api = stubJobApi({ sftp: { configured: false } });
+  app.render(createElement(DirectExchangeScreen));
+  await openDirectServerForm();
+  await userEvent.fill(
+    page.getByLabelText("Folder", { exact: true }),
+    "/exchange/in",
+  );
+  const missing = page
+    .getByRole("alert")
+    .filter({ hasText: SPLIT_DIRECTORY_OUTBOUND_REQUIREMENT });
+  await page.getByRole("button", { name: "Use separate folders" }).click();
+  await page.getByRole("button", { name: "Save connection" }).click();
+  await expect.element(missing).toBeVisible();
+  expect(
+    api.captured.some(
+      (request) => request.url === "/api/jobs/sftp" && request.method === "PUT",
+    ),
+  ).toBe(false);
+
+  await page.getByRole("button", { name: "Use one folder" }).click();
+  await expect.element(missing).not.toBeInTheDocument();
 });
 
 describe("direct exchange saved connection a quick exchange refuses", () => {
@@ -1741,8 +1767,8 @@ describe("direct exchange saved connection a quick exchange refuses", () => {
     [
       "a dot-segment directory",
       { path: "/exchange/../in", zeroSetupRefusal: "sftp-url-directory" },
-      "The saved SFTP connection's remote directory cannot be used",
-      "A quick exchange's remote directory must be a directory under / with no . or .. parts. Choose Edit connection and enter a directory like /exchange/in.",
+      "The saved SFTP connection's folder cannot be used",
+      "A quick exchange's folder must be a folder under / with no . or .. parts. Choose Edit connection and enter a folder like /exchange/in.",
     ],
   ])(
     "%s shows job create's refusal and withholds Continue",
@@ -1774,40 +1800,39 @@ describe("direct exchange saved connection a quick exchange refuses", () => {
     },
   );
 
-  test("a refused split connection keeps its retain-mode guidance", async () => {
-    stubJobApi({
+  test("a connection over separate folders turns keeping every file on for the run", async () => {
+    const api = stubJobApi({
       sftp: {
         ...CONFIGURED_SFTP,
-        inboundPath: "/exchange/../in",
+        inboundPath: "/exchange/in",
         outboundPath: "/exchange/out",
-        zeroSetupRefusal: "sftp-url-directory",
       },
     });
     app.render(createElement(DirectExchangeScreen));
     await reachServerStep();
 
+    await expect.element(page.getByText("Ready to try")).toBeInTheDocument();
+    await page.getByRole("button", { name: /How files are handled/ }).click();
+    const keep = page.getByLabelText("Keep every exchange file");
+    await expect.element(keep).toBeChecked();
+    await expect.element(keep).toBeDisabled();
     await expect
-      .element(
-        page.getByRole("alert").filter({
-          hasText:
-            "The saved SFTP connection's remote directory cannot be used",
-        }),
-      )
+      .element(page.getByText(SPLIT_PAIR_RETAIN_LOCKED_REASON))
       .toBeInTheDocument();
-    await expect
-      .element(page.getByText(SPLIT_DIRECTORY_RETAIN_SUMMARY))
-      .toBeInTheDocument();
-    await expect
-      .element(
-        page.getByText(
-          "The connection is not verified until the exchange runs",
-          {
-            exact: false,
-          },
-        ),
-      )
-      .toBeInTheDocument();
-    await expect.element(page.getByText("Needs a change")).toBeInTheDocument();
+
+    await page
+      .getByRole("button", { name: "Continue to confirm and start" })
+      .click();
+    await trustAffirmation().click();
+    await page.getByRole("button", { name: "Start exchange" }).click();
+    await vi.waitFor(() => {
+      const post = api.captured.find(
+        (request) => request.url === "/api/jobs" && request.method === "POST",
+      );
+      expect(JSON.parse(post?.body ?? "{}")).toMatchObject({
+        options: { retainFiles: true },
+      });
+    });
   });
 
   test("a connection a quick exchange runs stays ready to try", async () => {

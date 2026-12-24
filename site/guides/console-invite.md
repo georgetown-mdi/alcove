@@ -72,12 +72,12 @@ Choose **Over SFTP, run here**, then **Add connection**, and fill in your own ac
 
 - **SFTP server address**: the host only, such as `sftp.example.org`. For a port other than 22, choose **Advanced** and fill in **Port**.
 - **Username**: your account on the server.
-- **Remote directory**: the folder on the server both of you use, such as `/exchanges/state-county`.
+- **Folder**: the one on the server both of you use, such as `/exchanges/state-county`.
 - **Server identity fingerprint**: ask whoever runs the server. It starts with `SHA256:`. Or choose **Read fingerprint from server**, compare what it shows with theirs, and choose **Use this fingerprint**.
 - **How Alcove signs in**: **Password** or **Private key**. Choose **Choose credential file**, then **Use this file** beside your password or key file.
 
 Choose **Save connection**. The card shows **READY TO TRY**.
-The invitation holds the server and directory, never your credentials. Your partner signs in with their own account.
+The invitation holds the server and folder, never your credentials. Your partner signs in with their own account.
 
 == Shared folder
 

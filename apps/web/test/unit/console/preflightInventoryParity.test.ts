@@ -17,13 +17,21 @@ import {
   KEYBOARD_INTERACTIVE_REQUIRES_PASSWORD,
   PASSPHRASE_REQUIRES_PRIVATE_KEY,
   SPLIT_DIRECTORY_RETAIN_REQUIREMENT,
+  buildAuthoringRequest,
   sftpFormError,
 } from "@console/sftpConnectionForm";
+import {
+  EXCHANGE_FILES_DEFAULT,
+  SPLIT_PAIR_RETAIN_LOCKED_REASON,
+  exchangeFilesOptions,
+  withRequiredRetain,
+} from "@console/exchangeFilesModel";
 import { StandardizationPreview } from "@components/StandardizationPreview";
 import { acceptorPayloadDeclarationConflict } from "@exchange/acceptorColumnsModel";
 import { linkageRefusalFor } from "@psi/linkageRefusal";
 import { probePeerAnswerCopy } from "@console/SftpAuthoringForm";
 import { signingIdentityDivergence } from "@psi/receiptsModel";
+import { usesSeparateFolders } from "@console/sftpConnectionChoice";
 
 import type { PreflightId } from "@alcove/testkit/preflightInventory";
 import type { SftpConnectionFormValues } from "@console/sftpConnectionForm";
@@ -76,8 +84,8 @@ const CONSOLE_SURFACES: Record<PreflightId, ConsoleSurface> = {
   hostKeyTrust: ["@console/SftpAuthoringForm", probePeerAnswerCopy],
   identityDivergence: ["@psi/receiptsModel", signingIdentityDivergence],
   splitDirectoryRequiresRetain: [
-    "@console/sftpConnectionForm",
-    SPLIT_DIRECTORY_RETAIN_REQUIREMENT,
+    "@console/exchangeFilesModel",
+    SPLIT_PAIR_RETAIN_LOCKED_REASON,
   ],
   jobAdmission: null,
 };
@@ -165,7 +173,6 @@ describe("the credential rules the CLI refuses are refused at the controls", () 
         method: "password",
         passphrasePath: "@/run/secrets/key.pass",
       }),
-      true,
     );
     expect(error).toEqual({
       field: "passphrase",
@@ -176,7 +183,6 @@ describe("the credential rules the CLI refuses are refused at the controls", () 
   test("keyboard-interactive with no password blocks the save on the toggle", () => {
     const error = sftpFormError(
       connectionForm({ method: "private_key", keyboardInteractive: true }),
-      true,
     );
     expect(error).toEqual({
       field: "keyboardInteractive",
@@ -184,18 +190,19 @@ describe("the credential rules the CLI refuses are refused at the controls", () 
     });
   });
 
-  test("an outbound directory without retain mode blocks the save", () => {
-    const error = sftpFormError(
+  test("a separate outbound directory saves, and turns keeping every file on", () => {
+    const saved = buildAuthoringRequest(
       connectionForm({
         remoteDirectory: "/exchange/in",
         outboundDirectory: "/exchange/out",
       }),
-      false,
     );
-    expect(error).toEqual({
-      field: "outboundDirectory",
-      message: SPLIT_DIRECTORY_RETAIN_REQUIREMENT,
-    });
+    expect(usesSeparateFolders(saved)).toBe(true);
+    expect(
+      exchangeFilesOptions(
+        withRequiredRetain(EXCHANGE_FILES_DEFAULT, usesSeparateFolders(saved)),
+      )?.retainFiles,
+    ).toBe(true);
   });
 
   test("no refusal is worded in the configuration keys core states them in", () => {
@@ -206,6 +213,7 @@ describe("the credential rules the CLI refuses are refused at the controls", () 
       PASSPHRASE_REQUIRES_PRIVATE_KEY,
       KEYBOARD_INTERACTIVE_REQUIRES_PASSWORD,
       SPLIT_DIRECTORY_RETAIN_REQUIREMENT,
+      SPLIT_PAIR_RETAIN_LOCKED_REASON,
     ]) {
       expect(message).not.toContain("--server-");
       expect(message).not.toContain("privateKeyPassphrase");

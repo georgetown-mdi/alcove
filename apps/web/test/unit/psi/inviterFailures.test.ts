@@ -571,7 +571,7 @@ describe("failureFor", () => {
     );
     expect(failure.category).toBe("config");
     expect(failure.title).toBe(
-      "The saved SFTP connection's remote directory cannot be used",
+      "The saved SFTP connection's folder cannot be used",
     );
     expect(failure.message).toContain("Edit connection");
     expect(failure.message).toContain(". or ..");

@@ -110,10 +110,10 @@ describe("the connection form a loaded server block seeds", () => {
     try {
       const secretPath = path.join(secretsDir, "server-password");
       fs.writeFileSync(secretPath, "not-read-by-validation\n");
-      const request = buildAuthoringRequest(
-        { ...form, source: { kind: "path", ref: `@${secretPath}` } },
-        false,
-      );
+      const request = buildAuthoringRequest({
+        ...form,
+        source: { kind: "path", ref: `@${secretPath}` },
+      });
       expect(request?.hostKeyFingerprint).toEqual(rotation);
       const { entry } = validateAuthoredSftpServer(
         request,

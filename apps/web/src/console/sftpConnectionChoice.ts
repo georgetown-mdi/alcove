@@ -39,24 +39,30 @@ export function sftpEndpointForConnection(
   };
 }
 
+/** Whether a connection reads from one folder and writes to another, which
+ * runs only in retain mode. */
+export function usesSeparateFolders(
+  connection: SftpConnectionProjection | null | undefined,
+): boolean {
+  return (
+    connection?.inboundPath !== undefined &&
+    connection.outboundPath !== undefined
+  );
+}
+
 /**
- * Why the authored connection cannot run with the exchange's current
- * file-handling choice -- a split-directory connection needs retain mode --
- * or undefined when the two agree.
- *
- * The connection and the retain choice are authored on separate cards and
- * change independently, so this precondition is re-checked wherever both are
- * known together.
+ * Why the server an opened configuration names cannot run with the exchange's
+ * current file-handling choice -- separate folders need retain mode -- or
+ * undefined when the two agree. A connection set up on the page turns retain
+ * mode on itself (`withRequiredRetain`).
  */
 export function splitDirectoryRetainProblem(
   connection: SftpConnectionProjection | null | undefined,
   retainFiles: boolean,
 ): string | undefined {
-  if (connection == null || retainFiles) return undefined;
-  const split =
-    connection.inboundPath !== undefined &&
-    connection.outboundPath !== undefined;
-  return split ? SPLIT_DIRECTORY_RETAIN_REQUIREMENT : undefined;
+  return usesSeparateFolders(connection) && !retainFiles
+    ? SPLIT_DIRECTORY_RETAIN_REQUIREMENT
+    : undefined;
 }
 
 /** The connection's display label: its locator (`host[:port] [directories]`), so

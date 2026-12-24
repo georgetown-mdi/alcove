@@ -7,7 +7,7 @@ import {
   PASSPHRASE_REQUIRES_PRIVATE_KEY,
   SPLIT_DIRECTORY_BOTH_HALVES_REQUIREMENT,
   SPLIT_DIRECTORY_DISTINCT_REQUIREMENT,
-  SPLIT_DIRECTORY_RETAIN_REQUIREMENT,
+  SPLIT_DIRECTORY_OUTBOUND_REQUIREMENT,
   UNREADABLE_HOST_PASTE,
   acceptorSftpLocator,
   buildAuthoringRequest,
@@ -46,13 +46,9 @@ function validForm(
   };
 }
 
-// Retain mode is read only for the split-directory precondition, so every case
-// that does not author a split is unaffected by it. These two run with it on;
-// the split cases call the exported functions directly with their own value.
-const formError = (values: SftpConnectionFormValues) =>
-  sftpFormError(values, true);
+const formError = (values: SftpConnectionFormValues) => sftpFormError(values);
 const authoringRequest = (values: SftpConnectionFormValues) =>
-  buildAuthoringRequest(values, true);
+  buildAuthoringRequest(values);
 
 describe("hostTyped", () => {
   test("keeps a partly typed sftp:// address as typed", () => {
@@ -261,10 +257,11 @@ describe("sftpFormError", () => {
       const values = validForm({
         hostKeyFingerprint: `${FINGERPRINT}, ${next}`,
       });
-      expect(sftpFormError(values, true, true)).toBeUndefined();
-      expect(
-        buildAuthoringRequest(values, true, true)?.hostKeyFingerprint,
-      ).toEqual([FINGERPRINT, next]);
+      expect(sftpFormError(values, true)).toBeUndefined();
+      expect(buildAuthoringRequest(values, true)?.hostKeyFingerprint).toEqual([
+        FINGERPRINT,
+        next,
+      ]);
     });
   });
 
@@ -419,22 +416,11 @@ describe("sftpFormError (split inbound/outbound directories)", () => {
       ...overrides,
     });
 
-  test("accepts a split pair under retain mode", () => {
-    expect(sftpFormError(splitForm(), true)).toBeUndefined();
-  });
-
-  test("refuses a split without retain mode, naming the control to turn on", () => {
-    const error = sftpFormError(splitForm(), false);
-    expect(error?.field).toBe("outboundDirectory");
-    expect(error?.message).toBe(SPLIT_DIRECTORY_RETAIN_REQUIREMENT);
-    expect(error?.message).toContain("keep every exchange file");
-  });
-
-  test("retain mode is read ONLY for a split; a shared directory is unaffected", () => {
+  test("accepts a split pair and one shared directory", () => {
+    expect(formError(splitForm())).toBeUndefined();
     expect(
-      sftpFormError(validForm({ remoteDirectory: "/exchange" }), false),
+      formError(validForm({ remoteDirectory: "/exchange" })),
     ).toBeUndefined();
-    expect(sftpFormError(validForm(), false)).toBeUndefined();
   });
 
   test("rejects two directories that resolve to the same one, in the console's words", () => {
@@ -444,23 +430,39 @@ describe("sftpFormError (split inbound/outbound directories)", () => {
       "/exchange/./in",
       "/exchange//in",
     ]) {
-      const error = sftpFormError(splitForm({ outboundDirectory }), true);
+      const error = formError(splitForm({ outboundDirectory }));
       expect(error?.field).toBe("outboundDirectory");
       expect(error?.message).toBe(SPLIT_DIRECTORY_DISTINCT_REQUIREMENT);
     }
   });
 
   test("an outbound directory with no inbound one lands on the empty inbound field", () => {
-    // The empty half is the one to fill, and it is labelled "Inbound directory"
-    // while the outbound one is set -- so the error attaches there rather than to
-    // the field the operator already filled.
-    const error = sftpFormError(
+    // The empty half is the one to fill, so the error attaches there rather than
+    // to the field the operator already filled.
+    const error = formError(
       validForm({ remoteDirectory: "", outboundDirectory: "/exchange/out" }),
-      true,
     );
     expect(error?.field).toBe("remoteDirectory");
     expect(error?.message).toBe(SPLIT_DIRECTORY_BOTH_HALVES_REQUIREMENT);
   });
+
+  test.each([
+    ["an exchange", false],
+    ["a quick exchange", true],
+  ])(
+    "separate folders with a blank outbound one block the save of %s",
+    (_label, directExchange) => {
+      for (const remoteDirectory of ["", "/exchange"])
+        for (const outboundDirectory of ["", "  "]) {
+          const values = validForm({ remoteDirectory, outboundDirectory });
+          expect(sftpFormError(values, directExchange)).toEqual({
+            field: "outboundDirectory",
+            message: SPLIT_DIRECTORY_OUTBOUND_REQUIREMENT,
+          });
+          expect(buildAuthoringRequest(values, directExchange)).toBeUndefined();
+        }
+    },
+  );
 
   test("no split-directory message shows a configuration key the form never names", () => {
     // Core decides WHEN a pair is wrong and words its rules over `inbound_path`
@@ -469,6 +471,7 @@ describe("sftpFormError (split inbound/outbound directories)", () => {
     // form can compose holds that mapping complete: a core rewording lands here
     // as a snake_case key in front of an operator.
     const shapes: Array<Partial<SftpConnectionFormValues>> = [
+      { remoteDirectory: "/exchange/in", outboundDirectory: "" },
       { remoteDirectory: "", outboundDirectory: "/exchange/out" },
       { remoteDirectory: "/exchange/in", outboundDirectory: "/exchange/in" },
       { remoteDirectory: "/exchange/in", outboundDirectory: "/exchange/./in" },
@@ -476,7 +479,7 @@ describe("sftpFormError (split inbound/outbound directories)", () => {
       { remoteDirectory: "/exchange/in", outboundDirectory: "/exchange/out" },
     ];
     for (const shape of shapes) {
-      const message = sftpFormError(validForm(shape), true)?.message;
+      const message = formError(validForm(shape))?.message;
       if (message === undefined) continue;
       expect(message).not.toContain("inbound_path");
       expect(message).not.toContain("outbound_path");
@@ -498,11 +501,11 @@ describe("sftpFormError (a direct exchange's remote directory)", () => {
     "refuses %s on the remote-directory field and builds no request",
     (_label, remoteDirectory, message) => {
       const values = validForm({ remoteDirectory });
-      expect(sftpFormError(values, true, true)).toEqual({
+      expect(sftpFormError(values, true)).toEqual({
         field: "remoteDirectory",
         message,
       });
-      expect(buildAuthoringRequest(values, true, true)).toBeUndefined();
+      expect(buildAuthoringRequest(values, true)).toBeUndefined();
     },
   );
 
@@ -514,7 +517,7 @@ describe("sftpFormError (a direct exchange's remote directory)", () => {
   test("accepts a blank, relative, or absolute directory", () => {
     for (const remoteDirectory of ["", "exchange/in", "/exchange/in", "..."])
       expect(
-        sftpFormError(validForm({ remoteDirectory }), true, true),
+        sftpFormError(validForm({ remoteDirectory }), true),
       ).toBeUndefined();
   });
 
@@ -523,7 +526,7 @@ describe("sftpFormError (a direct exchange's remote directory)", () => {
       remoteDirectory: "/",
       outboundDirectory: "/exchange/out",
     });
-    expect(sftpFormError(values, true, true)).toEqual({
+    expect(sftpFormError(values, true)).toEqual({
       field: "remoteDirectory",
       message: directDirectoryRootRequirement(true),
     });
@@ -534,7 +537,7 @@ describe("sftpFormError (a direct exchange's remote directory)", () => {
       remoteDirectory: "/exchange/in",
       outboundDirectory: "/exchange/./out",
     });
-    expect(sftpFormError(values, true, true)).toBeUndefined();
+    expect(sftpFormError(values, true)).toBeUndefined();
   });
 });
 
@@ -636,38 +639,27 @@ describe("buildAuthoringRequest", () => {
   });
 
   test("a named outbound directory sends the pair, never the single path", () => {
-    const body = buildAuthoringRequest(
+    const body = authoringRequest(
       validForm({
         remoteDirectory: "/exchange/in",
         outboundDirectory: "/exchange/out",
       }),
-      true,
     );
     expect(body?.inboundPath).toBe("/exchange/in");
     expect(body?.outboundPath).toBe("/exchange/out");
     expect(body?.path).toBeUndefined();
   });
 
-  test("a blank outbound directory sends the single shared path", () => {
-    const body = buildAuthoringRequest(
-      validForm({ remoteDirectory: "/exchange", outboundDirectory: "  " }),
-      true,
+  test("one folder sends the single shared path", () => {
+    const body = authoringRequest(
+      validForm({
+        remoteDirectory: "/exchange",
+        outboundDirectory: undefined,
+      }),
     );
     expect(body?.path).toBe("/exchange");
     expect(body?.inboundPath).toBeUndefined();
     expect(body?.outboundPath).toBeUndefined();
-  });
-
-  test("a split form without retain mode builds no request", () => {
-    expect(
-      buildAuthoringRequest(
-        validForm({
-          remoteDirectory: "/exchange/in",
-          outboundDirectory: "/exchange/out",
-        }),
-        false,
-      ),
-    ).toBeUndefined();
   });
 
   test("a probe-filled fingerprint flows through identically to a typed one", () => {
@@ -815,14 +807,21 @@ describe("sftpFormFromLocator (accept-side pre-fill)", () => {
   });
 
   const SAVE_CASES: Array<
-    [string, SftpEndpointLocator, string, string, string, Array<string>]
+    [
+      string,
+      SftpEndpointLocator,
+      string,
+      string,
+      string | undefined,
+      Array<string>,
+    ]
   > = [
     [
       "a plain host and directory",
       { host: "sftp.partner.example", path: "/drop" },
       "sftp.partner.example",
       "/drop",
-      "",
+      undefined,
       [],
     ],
     [
@@ -842,7 +841,7 @@ describe("sftpFormFromLocator (accept-side pre-fill)", () => {
       { host: "sftp.partner.example ", path: "/drop" },
       "sftp.partner.example",
       "/drop",
-      "",
+      undefined,
       [],
     ],
     [
@@ -850,7 +849,7 @@ describe("sftpFormFromLocator (accept-side pre-fill)", () => {
       { host: "sftp.partner.example", path: "/data " },
       "sftp.partner.example",
       "",
-      "",
+      undefined,
       ["remoteDirectory"],
     ],
     [
@@ -858,7 +857,7 @@ describe("sftpFormFromLocator (accept-side pre-fill)", () => {
       { host: "sftp.partner.example", path: "/data\u00a0" },
       "sftp.partner.example",
       "",
-      "",
+      undefined,
       ["remoteDirectory"],
     ],
     [
@@ -866,7 +865,7 @@ describe("sftpFormFromLocator (accept-side pre-fill)", () => {
       { host: "sftp.partner.example", path: "/dr\uD800op" },
       "sftp.partner.example",
       "",
-      "",
+      undefined,
       ["remoteDirectory"],
     ],
     [
@@ -886,7 +885,7 @@ describe("sftpFormFromLocator (accept-side pre-fill)", () => {
       { host: "sftp.p\u0430rtner.example", path: "/drop" },
       "",
       "/drop",
-      "",
+      undefined,
       ["host"],
     ],
   ];
@@ -910,13 +909,13 @@ describe("sftpFormFromLocator (accept-side pre-fill)", () => {
           subPath: ["partner-password"],
         },
       });
-      if (host === "") {
+      if (host === "" || outboundDirectory === "") {
         expect(request).toBeUndefined();
         return;
       }
       expect(request?.host).toBe(host);
       expect(request?.path ?? request?.inboundPath ?? "").toBe(remoteDirectory);
-      expect(request?.outboundPath ?? "").toBe(outboundDirectory);
+      expect(request?.outboundPath).toBe(outboundDirectory);
     },
   );
 
@@ -976,7 +975,7 @@ describe("sftpDirectoriesMismatch and withLocatorDirectories", () => {
 
   test("compares the kind of directories, never their paths", () => {
     expect(
-      sftpDirectoriesMismatch({ outboundDirectory: "" }, keeping(ONE)),
+      sftpDirectoriesMismatch({ outboundDirectory: undefined }, keeping(ONE)),
     ).toBeUndefined();
     expect(
       sftpDirectoriesMismatch(
@@ -986,12 +985,12 @@ describe("sftpDirectoriesMismatch and withLocatorDirectories", () => {
     ).toBeUndefined();
     expect(
       sftpDirectoriesMismatch(
-        { outboundDirectory: "" },
+        { outboundDirectory: undefined },
         keeping({ host: "sftp.partner.example" }),
       ),
     ).toBeUndefined();
     expect(
-      sftpDirectoriesMismatch({ outboundDirectory: "  " }, keeping(PAIR)),
+      sftpDirectoriesMismatch({ outboundDirectory: undefined }, keeping(PAIR)),
     ).toEqual({ kind: "one-against-pair", refused: false, unfillable: false });
     expect(
       sftpDirectoriesMismatch({ outboundDirectory: "/out" }, keeping(ONE)),
@@ -1007,7 +1006,7 @@ describe("sftpDirectoriesMismatch and withLocatorDirectories", () => {
     ).toEqual({ kind: "pair-against-one", refused: true, unfillable: false });
     expect(
       sftpDirectoriesMismatch(
-        { outboundDirectory: "" },
+        { outboundDirectory: undefined },
         { locator: PAIR, keepsFiles: false },
       )?.refused,
     ).toBe(false);
@@ -1016,7 +1015,7 @@ describe("sftpDirectoriesMismatch and withLocatorDirectories", () => {
   test("a directory the pre-fill leaves blank cannot be filled in one click", () => {
     const blanked = { ...PAIR, outboundPath: "/exchange/to\u200b-a" };
     const mismatch = sftpDirectoriesMismatch(
-      { outboundDirectory: "" },
+      { outboundDirectory: undefined },
       keeping(blanked),
     );
     expect(mismatch).toEqual({
@@ -1024,13 +1023,11 @@ describe("sftpDirectoriesMismatch and withLocatorDirectories", () => {
       refused: false,
       unfillable: true,
     });
-    // The fill would leave the outbound field blank, so the warning stays.
-    expect(
-      sftpDirectoriesMismatch(
-        withLocatorDirectories(validForm({ outboundDirectory: "" }), blanked),
-        keeping(blanked),
-      ),
-    ).toEqual(mismatch);
+    // The form opened on it keeps the pair, with the outbound half to type.
+    expect(formError(withLocatorDirectories(validForm(), blanked))).toEqual({
+      field: "outboundDirectory",
+      message: SPLIT_DIRECTORY_OUTBOUND_REQUIREMENT,
+    });
     expect(
       sftpDirectoriesMismatch(
         { outboundDirectory: "/out" },
@@ -1044,7 +1041,7 @@ describe("sftpDirectoriesMismatch and withLocatorDirectories", () => {
       host: "own.example",
       port: "2200",
       remoteDirectory: "/mine",
-      outboundDirectory: "",
+      outboundDirectory: undefined,
     });
     const paired = withLocatorDirectories(own, PAIR);
     expect(paired).toEqual({
@@ -1058,7 +1055,7 @@ describe("sftpDirectoriesMismatch and withLocatorDirectories", () => {
       ONE,
     );
     expect(single.remoteDirectory).toBe("/drop");
-    expect(single.outboundDirectory).toBe("");
+    expect(single.outboundDirectory).toBeUndefined();
   });
 
   test("a form built from the locator alone is unsubmittable", () => {
@@ -1124,8 +1121,8 @@ describe("sftpDirectoriesMismatchMessage", () => {
         unfillable: false,
       }),
     ).toBe(
-      "Your partner uses one directory for both directions, so separate " +
-        "inbound and outbound directories cannot meet theirs.",
+      "Your partner uses one folder for both directions, so separate " +
+        "folders cannot meet theirs.",
     );
   });
 
@@ -1137,10 +1134,9 @@ describe("sftpDirectoriesMismatchMessage", () => {
         unfillable: false,
       }),
     ).toBe(
-      "Your partner uses one directory for both directions and does not keep " +
-        "its exchange files, so starting with separate inbound and outbound " +
-        "directories will be refused. Use the invitation's directory, or one " +
-        "directory of yours for both.",
+      "Your partner uses one folder for both directions and does not keep " +
+        "its exchange files, so starting with separate folders will be " +
+        "refused. Use the invitation's folder, or one folder of yours for both.",
     );
   });
 
@@ -1152,10 +1148,10 @@ describe("sftpDirectoriesMismatchMessage", () => {
         unfillable: true,
       }),
     ).toBe(
-      "Your partner reads from one directory and writes to another, so one " +
-        "directory for both cannot meet theirs. A directory in the invitation " +
-        "has a character this form does not fill in, so type your inbound and " +
-        "outbound directories yourself.",
+      "Your partner reads from one folder and writes to another, so one " +
+        "folder for both cannot meet theirs. A folder in the invitation has a " +
+        "character this form does not fill in, so type the folder your " +
+        "partner writes to and the folder you write to yourself.",
     );
     expect(
       sftpDirectoriesMismatchMessage({
@@ -1164,11 +1160,10 @@ describe("sftpDirectoriesMismatchMessage", () => {
         unfillable: true,
       }),
     ).toBe(
-      "Your partner uses one directory for both directions and does not keep " +
-        "its exchange files, so starting with separate inbound and outbound " +
-        "directories will be refused. Use one directory for both. The " +
-        "invitation's directory has a character this form does not fill in, " +
-        "so type it yourself.",
+      "Your partner uses one folder for both directions and does not keep " +
+        "its exchange files, so starting with separate folders will be " +
+        "refused. Use one folder for both. The invitation's folder has a " +
+        "character this form does not fill in, so type it yourself.",
     );
     expect(
       sftpDirectoriesMismatchMessage({

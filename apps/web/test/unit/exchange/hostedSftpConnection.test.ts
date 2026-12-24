@@ -9,8 +9,14 @@ import {
   hostedSftpConnectionErrors,
   hostedSftpCreateHeld,
   hostedSftpStartHeld,
+  invitingHostedSftpConnection,
   runPasswordError,
 } from "@exchange/hostedSftpConnection";
+import {
+  SPLIT_DIRECTORY_BOTH_HALVES_REQUIREMENT,
+  SPLIT_DIRECTORY_DISTINCT_REQUIREMENT,
+  SPLIT_DIRECTORY_OUTBOUND_REQUIREMENT,
+} from "@console/sftpConnectionForm";
 import { acceptorHostedSftpValues } from "@exchange/AcceptorHostedSftpCard";
 
 import type { SFTPEndpoint } from "@alcove/core/config/invitation";
@@ -55,6 +61,90 @@ describe("hostedSftpConnectionErrors", () => {
     expect(hostedSftpConnectionErrors({ ...FILLED, port: " 2222 " })).toEqual(
       {},
     );
+  });
+});
+
+describe("a separate outbound directory", () => {
+  const SPLIT = { ...FILLED, path: " /in ", outboundPath: " /out " };
+  const RETAIN = {
+    retainFiles: true,
+    locklessRendezvous: true,
+    timestampInFilename: true,
+  };
+
+  test("asks for the inbound half under the first directory", () => {
+    const values = { ...FILLED, outboundPath: "/out" };
+    expect(hostedSftpConnectionErrors(values)).toEqual({
+      path: SPLIT_DIRECTORY_BOTH_HALVES_REQUIREMENT,
+    });
+    expect(hostedSftpCreateHeld(values, "pw", true)).toBe(
+      "Correct the SFTP connection above to create the invitation.",
+    );
+  });
+
+  test("requires the outbound half once separate folders are chosen", () => {
+    for (const path of ["", "/in"])
+      for (const outboundPath of ["", "  "]) {
+        const values = { ...FILLED, path, outboundPath };
+        expect(hostedSftpConnectionErrors(values)).toEqual({
+          ...(path === ""
+            ? { path: SPLIT_DIRECTORY_BOTH_HALVES_REQUIREMENT }
+            : {}),
+          outboundPath: SPLIT_DIRECTORY_OUTBOUND_REQUIREMENT,
+        });
+        expect(hostedSftpCreateHeld(values, "pw", true)).toBe(
+          "Correct the SFTP connection above to create the invitation.",
+        );
+        expect(invitingHostedSftpConnection(values, true)).toBeUndefined();
+      }
+  });
+
+  test("refuses one directory named twice", () => {
+    const values = { ...FILLED, path: "/one", outboundPath: "/one/" };
+    expect(hostedSftpConnectionErrors(values)).toEqual({
+      outboundPath: SPLIT_DIRECTORY_DISTINCT_REQUIREMENT,
+    });
+    expect(hostedSftpCreateHeld(values, "pw", true)).toBe(
+      "Correct the SFTP connection above to create the invitation.",
+    );
+  });
+
+  test.each([
+    ["chose to", true],
+    ["did not choose to", false],
+  ])(
+    "separate folders keep the files where the inviter %s",
+    (_label, keeps) => {
+      const connection = invitingHostedSftpConnection(SPLIT, keeps);
+      expect(connection).toEqual({
+        channel: "sftp",
+        server: {
+          host: "sftp.example.org",
+          inboundPath: "/in",
+          outboundPath: "/out",
+          username: "ana",
+        },
+        options: RETAIN,
+      });
+      expect(ConnectionConfigSchema.safeParse(connection).success).toBe(true);
+    },
+  );
+
+  test("keeps the files in one directory where the inviter chose to", () => {
+    expect(
+      invitingHostedSftpConnection({ ...FILLED, path: "/exchange" }, true),
+    ).toEqual({
+      channel: "sftp",
+      server: { host: "sftp.example.org", path: "/exchange", username: "ana" },
+      options: RETAIN,
+    });
+  });
+
+  test("states no file handling by default", () => {
+    expect(invitingHostedSftpConnection(FILLED, false)).toEqual({
+      channel: "sftp",
+      server: { host: "sftp.example.org", username: "ana" },
+    });
   });
 });
 

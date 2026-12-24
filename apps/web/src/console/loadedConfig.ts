@@ -214,7 +214,7 @@ export function sftpFormFromServerBlock(
     port: server.port === undefined ? "" : String(server.port),
     username: server.username ?? "",
     remoteDirectory: server.path ?? server.inboundPath ?? "",
-    outboundDirectory: server.outboundPath ?? "",
+    outboundDirectory: server.outboundPath,
     hostKeyFingerprint: hostKeyFingerprintField(server.hostKeyFingerprint),
     method:
       server.credentialMethod === "private_key" ? "private_key" : "password",

@@ -45,6 +45,7 @@ export function SaveExchangeSection({
   saved,
   saving,
   alert,
+  fileChoicesLeftOut,
   onFields,
   onSave,
   onBack,
@@ -54,6 +55,9 @@ export function SaveExchangeSection({
   saved: SavedExchange | undefined;
   saving: boolean;
   alert: AlertContent | undefined;
+  /** Whether the operator had named a second folder or chosen to keep the
+   * exchange files for the run in the browser, which the file does not hold. */
+  fileChoicesLeftOut: boolean;
   onFields: (fields: SaveExchangeFields) => void;
   onSave: () => void;
   onBack: () => void;
@@ -82,7 +86,7 @@ export function SaveExchangeSection({
             mt="md"
           />
           <TextInput
-            label="Remote directory"
+            label="Folder"
             classNames={{ input: styles.mono }}
             value={fields.remoteDirectory}
             onChange={(event) =>
@@ -114,7 +118,7 @@ export function SaveExchangeSection({
       </Alert>
 
       <p className={`${styles.small} ${styles.sub}`}>
-        {saveCapabilityCopy(transport)}
+        {saveCapabilityCopy(transport, fileChoicesLeftOut)}
       </p>
 
       {saved !== undefined && (

@@ -202,7 +202,9 @@ describe("a browser SFTP partner that handles the files differently", () => {
       expect(failure.message).toBe(
         `${failureCauseSentence(cause)} Ask your partner to run the ` +
           "exchange with Alcove's default file handling, then try again, " +
-          "or run it with the Alcove command-line tool instead.",
+          "or run it with the Alcove command-line tool instead. If you made " +
+          "the invitation, you can instead make a new one with " +
+          '"Keep every exchange file" on.',
       );
       expect(failure.message).not.toMatch(/retain_files|lockless_rendezvous/);
       expect(failure.message).not.toContain(TEMPORARY_CONNECTION_PROBLEM);
