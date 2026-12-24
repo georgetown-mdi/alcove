@@ -449,6 +449,16 @@ Describe 'The default volume name' {
         $hidden | Should -Not -Be $plain
     }
 
+    It 'gives the names volume-names.txt holds, which the Command Prompt script gives too' {
+        $rows = @(Get-Content -LiteralPath (Join-Path $PSScriptRoot 'volume-names.txt') -Encoding UTF8)
+
+        $rows.Count | Should -BeGreaterThan 0
+        foreach ($row in $rows) {
+            $name, $locations = $row -split "`t"
+            Get-ShareVolumeName -Location ($locations -join "`n") | Should -BeExactly $name -Because $row
+        }
+    }
+
     It 'gives a name docker takes for <Location>' -ForEach @(
         @{ Location = '//fs-01/my share/drop' },
         @{ Location = '//fs-01/$$$' },

@@ -554,22 +554,29 @@ function Invoke-LapLauncherPair {
 
 function Invoke-LapCommandPrompt {
     <#  V1.7: the Command Prompt script typed at its own console, then the
-        console line it prints run with a work folder filled in. #>
+        console command it prints run over the pass's own folders. #>
     $drop = Get-DropFolder 'alcove-vm-3'
+    # One an earlier try left would bring up a question this lap does not answer.
+    Remove-Volumes @('alcove-vm-cmd')
     $console = Start-CmdScript -Name 'V1.7' -Arguments "-DropPath `"$drop`" -VolumeName alcove-vm-cmd"
     $reasons = @(
         Send-AtPrompt -Console $console -Prompt 'Are those correct?' -Text 'Y'
         Send-AtPrompt -Console $console -Prompt 'Username: ' -Text $script:Pass.ShareAccount
         Send-AtPrompt -Console $console -Prompt 'Domain (press Enter' -Text ''
-        Send-AtPrompt -Console $console -Prompt 'Password: ' -Secret)
+        Send-AtPrompt -Console $console -Prompt 'Password: ' -Secret
+        Send-AtPrompt -Console $console -Prompt 'Write test files to the shared folder?' -Text 'Y')
     $done = Complete-ConsoleCommand -Console $console
     if ($done.Exit -ne 0) { $reasons += "exit $($done.Exit)" }
     $reasons += @(Get-ScreenReasons -Screen $done.Screen -Has @('Ready to run an exchange', 'JOB_RENDEZVOUS_NAME=alcove-vm-3'))
 
-    $line = @($done.Screen -split '\r?\n' | Where-Object { $_ -match '^\s*docker run --rm -p 127\.0\.0\.1:3000:3000' }) | Select-Object -First 1
+    # Each line but the last ends in the caret that joins the next one to it.
+    $joined = $done.Screen -replace '\s\^\r?\n\s*', ' '
+    $line = @($joined -split '\r?\n' | Where-Object { $_ -match '^  docker run --rm -p 127\.0\.0\.1:3000:3000' }) | Select-Object -First 1
     if ($line) {
         $tokens = @([regex]::Matches($line.Trim(), '"[^"]*"|\S+') | ForEach-Object { $_.Value.Trim('"') })
-        $tokens = @($tokens | ForEach-Object { $_.Replace('C:\path\to\your\work', (Get-WorkFolder 'op')) })
+        $made = "$env:USERPROFILE\alcove\alcove-vm-cmd"
+        $tokens = @($tokens | ForEach-Object {
+                $_.Replace("$made\work", (Get-WorkFolder 'op')).Replace("$made\input", (Get-WorkFolder 'op-input')) })
         Invoke-Engine (@('run', '-d', '--name', 'alcove-vm-cmd-console') + $tokens[2..($tokens.Count - 1)]) | Out-Null
         $report = Wait-ConsoleReport -TimeoutSeconds 120
         if (-not $report -or $report.folderName -ne 'alcove-vm-3') { $reasons += "the console line's report has folderName '$($report.folderName)'" }

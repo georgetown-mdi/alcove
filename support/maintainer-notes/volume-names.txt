@@ -1,0 +1,10 @@
+alcove-fs-04.agency.gov-exchange-dropbox-43607301	//fs-04.agency.gov/exchange/dropbox
+alcove-fs-04.agency.gov-exchange-dropbox-43607301	//FS-04.agency.gov/Exchange/Dropbox
+alcove-fs-04.agency.gov-exchange-dropbox-7e30da50	//fs-04.agency.gov/exchange$/dropbox
+alcove-fs-01-my-share-r-d-100-done-365d5bed	//fs-01/my share/R&D 100% done
+alcove-fs-01-e3111b2b	//fs-01/$$$
+alcove-fs-01-changes-d-p-t-50fd62ab	//fs-01/Échanges/Dépôt
+alcove-county-health-exchange-2027-from-partner-e328396f	//fs-04.agency.gov/studies/agencies/county-health/exchange-2027/from-partner
+alcove-c-alcove-partner-b-78e7c98b	C:/Alcove/partner-b
+alcove-ner-fs-04.agency.gov-exchange-to-partner-43996f56	//fs-04.agency.gov/exchange/from-partner	//fs-04.agency.gov/exchange/to-partner
+alcove-xchange-from-partner-c-alcove-to-partner-ec72f8cf	//fs-04.agency.gov/exchange/from-partner	C:/Alcove/to-partner

@@ -84,6 +84,7 @@ on:
       - "support/maintainer-notes/DockerLines.Tests.ps1"
       - "support/maintainer-notes/DockerStandIn.ps1"
       - "support/maintainer-notes/docker-lines.txt"
+      - "support/maintainer-notes/volume-names.txt"
       - "support/maintainer-notes/windows-run-lines.txt"
       - "support/maintainer-notes/ScheduleLines.Tests.ps1"
       - "support/maintainer-notes/schedule-lines.txt"
