@@ -1015,7 +1015,7 @@ describe("console inviter browser signing identity", () => {
   });
 });
 
-describe("console inviter signed receipt where the console has one mounted folder", () => {
+describe("console inviter signed receipt where the shared folder holds the working folder", () => {
   const ONE_FOLDER_CONSOLE: StubOptions = {
     sftp: { configured: true, host: "sftp.example.gov", port: 2222 },
     rendezvous: {
@@ -1024,6 +1024,7 @@ describe("console inviter signed receipt where the console has one mounted folde
       folderName: "work",
       sharesDataRoot: true,
       sharesDataRootUncertain: false,
+      hasOwnSharedFolder: false,
     },
     webrtc: {
       configured: true,
@@ -1066,6 +1067,38 @@ describe("console inviter signed receipt where the console has one mounted folde
       await expect
         .element(page.getByText(IDENTITY_SHARED_MOUNT_REFUSAL_ADVISORY))
         .toBeInTheDocument();
+      await expect
+        .element(page.getByLabelText("Your signing key fingerprint"))
+        .toBeInTheDocument();
+      expect(keyRequests(captured)).toHaveLength(1);
+    },
+  );
+
+  test.each(["Over SFTP, run here", "Over WebRTC, run here"])(
+    "%s, with a shared folder mounted: the choice warns, and only the button makes the key",
+    async (transport) => {
+      const { captured } = stubJobApi({
+        ...ONE_FOLDER_CONSOLE,
+        rendezvous: {
+          configured: true,
+          locator: "shared",
+          folderName: "shared",
+          sharesDataRoot: true,
+          sharesDataRootUncertain: false,
+          hasOwnSharedFolder: true,
+        },
+      });
+      await chooseSignedReceipt(transport);
+
+      await expect
+        .element(page.getByText(IDENTITY_SHARED_MOUNT_REFUSAL_ADVISORY))
+        .toBeInTheDocument();
+      await flushPendingUpdates();
+      expect(keyRequests(captured)).toEqual([]);
+
+      await page
+        .getByRole("button", { name: "Create or show my fingerprint" })
+        .click();
       await expect
         .element(page.getByLabelText("Your signing key fingerprint"))
         .toBeInTheDocument();

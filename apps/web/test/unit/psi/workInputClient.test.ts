@@ -647,6 +647,32 @@ describe("fetchJobRendezvous", () => {
     });
   });
 
+  test("reads whether the console has a shared folder of its own, and leaves out a malformed answer", async () => {
+    const read = (hasOwnSharedFolder: unknown) =>
+      fetchJobRendezvous(
+        vi.fn(() =>
+          Promise.resolve(
+            jsonResponse({
+              configured: true,
+              locator: "study-a",
+              sharesDataRoot: false,
+              hasOwnSharedFolder,
+            }),
+          ),
+        ),
+        3,
+        noDelay,
+      );
+    for (const answered of [true, false])
+      expect((await read(answered)).hasOwnSharedFolder).toBe(answered);
+    for (const malformed of [undefined, null, "true", 1])
+      expect(await read(malformed)).toEqual({
+        configured: true,
+        locator: "study-a",
+        sharesDataRoot: false,
+      });
+  });
+
   test("treats a configured body naming no locator as unavailable", async () => {
     const fetchImpl = vi.fn(() =>
       Promise.resolve(jsonResponse({ configured: true })),

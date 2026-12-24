@@ -1612,7 +1612,7 @@ describe("the receipts card's model", () => {
         expect(sharedFolderHoldsWorkingFolder(rendezvous, holds)).toBe(holds);
   });
 
-  test("a run over any channel but filedrop syncs no folder, whatever the console mounts", () => {
+  test("a run over any channel but filedrop is warned of nothing where the console has no shared folder of its own", () => {
     const signing = draft({ mode: "certificate" });
     const located = draft({
       mode: "certificate",
@@ -1620,7 +1620,9 @@ describe("the receipts card's model", () => {
     });
     for (const rendezvous of [
       SHARED_RENDEZVOUS,
+      { ...SHARED_RENDEZVOUS, hasOwnSharedFolder: false },
       UNCERTAIN_SHARED_RENDEZVOUS,
+      { ...UNCERTAIN_SHARED_RENDEZVOUS, hasOwnSharedFolder: false },
       SEPARATE_RENDEZVOUS,
       { configured: false },
       undefined,
@@ -1632,6 +1634,52 @@ describe("the receipts card's model", () => {
         expect(
           receiptsAdvisories(receipts, rendezvous, undefined, false),
         ).toEqual(receiptsAdvisories(receipts, SEPARATE_RENDEZVOUS));
+    }
+  });
+
+  test("a run over any channel but filedrop is advised as a filedrop one where the console has a shared folder of its own", () => {
+    const signing = draft({ mode: "certificate" });
+    const located = draft({
+      mode: "certificate",
+      identityLocation: { mount: "secrets", subPath: ["identity.json"] },
+    });
+    for (const [report, holds, warnings] of [
+      [
+        SHARED_RENDEZVOUS,
+        true,
+        [
+          IDENTITY_SHARED_MOUNT_REFUSAL_ADVISORY,
+          IDENTITY_DEFAULT_PATH_LEFTOVER_CAVEAT,
+        ],
+      ],
+      [
+        UNCERTAIN_SHARED_RENDEZVOUS,
+        false,
+        [
+          IDENTITY_SHARED_MOUNT_LIMIT_ADVISORY,
+          IDENTITY_DEFAULT_PATH_LEFTOVER_CAVEAT,
+        ],
+      ],
+      [SEPARATE_RENDEZVOUS, false, []],
+    ] as const) {
+      const rendezvous = { ...report, hasOwnSharedFolder: true };
+      expect(sharedFolderHoldsWorkingFolder(rendezvous, undefined, false)).toBe(
+        holds,
+      );
+      const advised = [signing, located].map((receipts) =>
+        receiptsAdvisories(receipts, rendezvous, undefined, false),
+      );
+      expect(advised).toEqual(
+        [signing, located].map((receipts) =>
+          receiptsAdvisories(receipts, rendezvous),
+        ),
+      );
+      expect(
+        advised
+          .flat()
+          .filter(({ severity }) => severity === "warning")
+          .map(({ message }) => message),
+      ).toEqual(warnings);
     }
   });
 

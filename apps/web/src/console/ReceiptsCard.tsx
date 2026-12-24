@@ -247,9 +247,8 @@ interface RunningRequest {
  * create-or-reuse, so the button that sends it again shows the same value. A
  * draft that arrives with the mode on sends nothing until that button is
  * pressed, and neither does a choice where the exchange has no party name, the
- * file run in place names a signing key of its own, or the run is a
- * shared-folder one and the key would be made in a folder the console reports as
- * shared with the partner.
+ * file run in place names a signing key of its own, or the key would be made in
+ * a folder shared with the partner ({@link sharedFolderHoldsWorkingFolder}).
  */
 export function ReceiptsCard({
   draft,
@@ -272,9 +271,8 @@ export function ReceiptsCard({
    * request binds it verbatim: a label the terms do not state is bound to a key
    * the run then refuses. */
   identity: string;
-  /** Whether the run is a shared-folder (`filedrop`) one. A run over any other
-   * channel syncs no folder, so where this console's shared folder is neither
-   * warns nor withholds the key. */
+  /** Whether the run is a shared-folder (`filedrop`) one. On any other, only a
+   * shared folder set or mounted for this console warns or withholds the key. */
   runSyncsSharedFolder: boolean;
   /** The console's rendezvous report, or undefined before it resolves (or off a
    * console build). It decides whether the identity-location advisory applies to

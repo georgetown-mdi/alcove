@@ -719,11 +719,11 @@ export const PICKED_IDENTITY_CREATE_COMMAND = fingerprintCommand(
  * syncs. The card is the only place the operator hears of it before such a run
  * refuses.
  *
- * Raised as a `warning` of its own where the rendezvous report says the folder
- * is shared or cannot rule it out ({@link receiptsAdvisories}) -- the weight the
- * identical disclosure takes with no location picked. Where the rendezvous has a
- * mount of its own the key is in no folder the partner reads, and this stays a
- * line inside {@link IDENTITY_PICKED_LOCATION_NOTICE}.
+ * Raised as a `warning` of its own where the console's shared folder counts for
+ * the run ({@link consoleSharedFolderCounts}) and its report says the folder is
+ * shared or cannot rule it out -- the weight the identical disclosure takes with
+ * no location picked -- and on a run over an opened file's own shared folders.
+ * Otherwise this stays a line inside {@link IDENTITY_PICKED_LOCATION_NOTICE}.
  */
 export const IDENTITY_DEFAULT_PATH_LEFTOVER_CAVEAT =
   "Picking a location does not move a key you already have: one created " +
@@ -736,8 +736,9 @@ export const IDENTITY_DEFAULT_PATH_LEFTOVER_CAVEAT =
 /**
  * The whole picked-location notice: what the console does at the picked file,
  * then the caveat about a key left at the default path. The `info` raised where
- * the rendezvous has a mount of its own; the other layouts take the read half
- * alone and the caveat as a warning ({@link receiptsAdvisories}).
+ * the caveat is not a warning of its own
+ * ({@link IDENTITY_DEFAULT_PATH_LEFTOVER_CAVEAT}); where it is, the read half is
+ * raised alone.
  */
 export const IDENTITY_PICKED_LOCATION_NOTICE = `${IDENTITY_PICKED_LOCATION_READ_NOTICE} ${IDENTITY_DEFAULT_PATH_LEFTOVER_CAVEAT}`;
 
@@ -753,9 +754,10 @@ export const IDENTITY_PICKED_LOCATION_NOTICE = `${IDENTITY_PICKED_LOCATION_READ_
  * chain, looking like two folders. This advisory is what the operator can act
  * on where the check cannot.
  *
- * Raised on a hedged or unread report (see {@link receiptsAdvisories}); the
- * established shared layout takes {@link IDENTITY_SHARED_MOUNT_REFUSAL_ADVISORY}
- * instead, and a rendezvous with a mount of its own raises neither.
+ * Raised on a hedged or unread report, where the console's shared folder counts
+ * for the run ({@link consoleSharedFolderCounts}); the established shared layout
+ * takes {@link IDENTITY_SHARED_MOUNT_REFUSAL_ADVISORY} instead, and a rendezvous
+ * apart from the working folder raises neither.
  */
 export const IDENTITY_SHARED_MOUNT_LIMIT_ADVISORY =
   "Before a shared-folder exchange runs, Alcove checks whether the folder " +
@@ -779,9 +781,10 @@ export const IDENTITY_SHARED_MOUNT_LIMIT_ADVISORY =
  * another name, and this folder mounted a second time under another container
  * path, are outside what it can see.
  *
- * Raised only on that layout (see {@link receiptsAdvisories}); a hedged or unread
- * report takes {@link IDENTITY_SHARED_MOUNT_LIMIT_ADVISORY}, and a rendezvous
- * with a mount of its own raises neither.
+ * Raised only on that layout, where the console's shared folder counts for the
+ * run ({@link consoleSharedFolderCounts}); a hedged or unread report takes
+ * {@link IDENTITY_SHARED_MOUNT_LIMIT_ADVISORY}, and a rendezvous apart from the
+ * working folder raises neither.
  */
 export const IDENTITY_SHARED_MOUNT_REFUSAL_ADVISORY = sharedMountRefusal(
   "Give the shared folder a mount of its own at " +
@@ -1019,13 +1022,29 @@ interface ReceiptsAdvisory {
 }
 
 /**
- * Whether the run syncs a shared folder that holds the working folder, where
- * a key made at the default location lands. A run over any channel but
- * `filedrop` (`runSyncsSharedFolder` false) syncs none, whatever this console
- * mounts. A run over the shared folders an opened configuration names takes the
- * console's judgment of those (`openedFolderHoldsWorkingFolder`). Any other
- * takes the console's report on its own shared folder, where a hedged, unread,
- * or absent one establishes nothing.
+ * Whether the console's shared folder counts for this run: whether a key inside
+ * it is warned of and not made on the choice. A `filedrop` run
+ * (`runSyncsSharedFolder`) always counts it. A run over any other channel counts
+ * it only where the report says one was set or mounted (`hasOwnSharedFolder`),
+ * since the operator syncs that folder whatever exchange runs; a working folder
+ * standing in for a shared folder is not known to be synced by anyone then, and
+ * neither is a folder the report does not answer for.
+ */
+function consoleSharedFolderCounts(
+  consoleRendezvous: JobRendezvousConfig | undefined,
+  runSyncsSharedFolder: boolean,
+): boolean {
+  return runSyncsSharedFolder || consoleRendezvous?.hasOwnSharedFolder === true;
+}
+
+/**
+ * Whether a synced shared folder holds the working folder, where a key made at
+ * the default location lands. A run over the shared folders an opened
+ * configuration names takes the console's judgment of those
+ * (`openedFolderHoldsWorkingFolder`). Any other takes the console's report on
+ * its own shared folder, where that counts for the run
+ * ({@link consoleSharedFolderCounts}) and a hedged, unread, or absent report
+ * establishes nothing.
  */
 export function sharedFolderHoldsWorkingFolder(
   consoleRendezvous: JobRendezvousConfig | undefined,
@@ -1033,11 +1052,11 @@ export function sharedFolderHoldsWorkingFolder(
   runSyncsSharedFolder = true,
 ): boolean {
   return (
-    runSyncsSharedFolder &&
-    (openedFolderHoldsWorkingFolder ??
-      (consoleRendezvous?.configured === true &&
-        consoleRendezvous.sharesDataRoot === true &&
-        consoleRendezvous.sharesDataRootUncertain === false))
+    openedFolderHoldsWorkingFolder ??
+    (consoleSharedFolderCounts(consoleRendezvous, runSyncsSharedFolder) &&
+      consoleRendezvous?.configured === true &&
+      consoleRendezvous.sharesDataRoot === true &&
+      consoleRendezvous.sharesDataRootUncertain === false)
   );
 }
 
@@ -1069,9 +1088,10 @@ export function sharedFolderHoldsWorkingFolder(
  * shared-mount warning, and under either a picked location is advised as on a
  * layout the report leaves unread.
  *
- * `runSyncsSharedFolder` is false for a run over any channel but `filedrop`,
- * whose partner syncs no folder of this party's: it is advised as on a
- * rendezvous with a mount of its own, whatever the console mounts.
+ * `runSyncsSharedFolder` is false for a run over any channel but `filedrop`.
+ * Where the console's shared folder does not count for it
+ * ({@link consoleSharedFolderCounts}), it is advised as on a rendezvous apart
+ * from the working folder.
  *
  * A draft the run itself would refuse belongs in {@link receiptsProblems},
  * not here.
@@ -1084,18 +1104,18 @@ export function receiptsAdvisories(
 ): Array<ReceiptsAdvisory> {
   if (draft.mode !== "certificate") return [];
   const sharedFoldersFromFile = openedFolderHoldsWorkingFolder !== undefined;
-  const rendezvous = sharedFoldersFromFile ? undefined : consoleRendezvous;
   const keyApartFromSync =
-    !runSyncsSharedFolder ||
-    (rendezvous?.configured === true && rendezvous.sharesDataRoot === false);
+    !sharedFoldersFromFile &&
+    (!consoleSharedFolderCounts(consoleRendezvous, runSyncsSharedFolder) ||
+      (consoleRendezvous?.configured === true &&
+        consoleRendezvous.sharesDataRoot === false));
   // A picked location takes the key this run loads out of the mounted working
   // directory, so neither shared-mount warning is about it: both are about a key
   // in the folder the rendezvous falls back to. A pick inside a folder the
   // partner syncs is refused before the run starts, on the same comparison. What
-  // a pick leaves behind is the key at the default path, which is in the folder
-  // the partner reads on a shared-folder run with no separate mount -- so
-  // there the caveat is raised at the weight that disclosure takes with no
-  // location picked, rather than as a line inside the notice.
+  // a pick leaves behind is the key at the default path: where the partner may
+  // read that folder, the caveat is raised at the weight that disclosure takes
+  // with no location picked, rather than as a line inside the notice.
   if (draft.identityLocation !== undefined)
     return [
       ...(keyApartFromSync

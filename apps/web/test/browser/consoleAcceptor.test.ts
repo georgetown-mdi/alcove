@@ -1483,9 +1483,14 @@ describe("console acceptor browser signing identity", () => {
   });
 });
 
-describe("console acceptor signed receipt where the console has one mounted folder", () => {
-  /** Accept `endpoint`, then choose the signed receipt on the columns step. */
-  async function chooseSignedReceipt(endpoint: ConnectionEndpoint) {
+describe("console acceptor signed receipt where the shared folder holds the working folder", () => {
+  /** Accept `endpoint`, then choose the signed receipt on the columns step.
+   * `hasOwnSharedFolder` is whether that shared folder was mounted, rather than
+   * the working folder standing in for one. */
+  async function chooseSignedReceipt(
+    endpoint: ConnectionEndpoint,
+    hasOwnSharedFolder = false,
+  ) {
     const api = stubServerJobAccept({
       rendezvous: {
         configured: true,
@@ -1493,6 +1498,7 @@ describe("console acceptor signed receipt where the console has one mounted fold
         folderName: "work",
         sharesDataRoot: true,
         sharesDataRootUncertain: false,
+        hasOwnSharedFolder,
       },
     });
     window.location.hash = await encodeToken(endpoint);
@@ -1511,7 +1517,7 @@ describe("console acceptor signed receipt where the console has one mounted fold
     { channel: "sftp", endpoint: SFTP_ENDPOINT },
     { channel: "webrtc", endpoint: WEBRTC_ENDPOINT },
   ])(
-    "over $channel the choice makes the key, with no warning",
+    "over $channel with no shared folder mounted the choice makes the key, with no warning",
     async ({ endpoint }) => {
       const keyRequests = await chooseSignedReceipt(endpoint);
 
@@ -1523,23 +1529,38 @@ describe("console acceptor signed receipt where the console has one mounted fold
     },
   );
 
-  test("over a shared folder the choice warns, and only the button makes the key", async () => {
-    const keyRequests = await chooseSignedReceipt(FILEDROP_ENDPOINT);
+  test.each([
+    { run: "filedrop", endpoint: FILEDROP_ENDPOINT, mounted: false },
+    {
+      run: "sftp, shared folder mounted",
+      endpoint: SFTP_ENDPOINT,
+      mounted: true,
+    },
+    {
+      run: "webrtc, shared folder mounted",
+      endpoint: WEBRTC_ENDPOINT,
+      mounted: true,
+    },
+  ])(
+    "over $run, the choice warns, and only the button makes the key",
+    async ({ endpoint, mounted }) => {
+      const keyRequests = await chooseSignedReceipt(endpoint, mounted);
 
-    await expect
-      .element(page.getByText(IDENTITY_SHARED_MOUNT_REFUSAL_ADVISORY))
-      .toBeInTheDocument();
-    await flushPendingUpdates();
-    expect(keyRequests()).toEqual([]);
+      await expect
+        .element(page.getByText(IDENTITY_SHARED_MOUNT_REFUSAL_ADVISORY))
+        .toBeInTheDocument();
+      await flushPendingUpdates();
+      expect(keyRequests()).toEqual([]);
 
-    await page
-      .getByRole("button", { name: "Create or show my fingerprint" })
-      .click();
-    await expect
-      .element(page.getByLabelText("Your signing key fingerprint"))
-      .toBeInTheDocument();
-    expect(keyRequests()).toHaveLength(1);
-  });
+      await page
+        .getByRole("button", { name: "Create or show my fingerprint" })
+        .click();
+      await expect
+        .element(page.getByLabelText("Your signing key fingerprint"))
+        .toBeInTheDocument();
+      expect(keyRequests()).toHaveLength(1);
+    },
+  );
 });
 
 describe("console acceptor file-handling gate", () => {

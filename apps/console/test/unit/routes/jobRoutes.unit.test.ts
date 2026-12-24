@@ -2043,6 +2043,7 @@ describe("GET /api/jobs/rendezvous names the shared folder", () => {
       configured: true,
       sharesDataRoot: false,
       sharesDataRootUncertain: false,
+      hasOwnSharedFolder: true,
       locator: "agency-a-agency-b",
       folderName: "agency-a-agency-b",
     });
@@ -2059,6 +2060,7 @@ describe("GET /api/jobs/rendezvous names the shared folder", () => {
       // reaches this folder, not the signing key in the folder above it.
       sharesDataRoot: false,
       sharesDataRootUncertain: false,
+      hasOwnSharedFolder: true,
       locator: "agency-drop",
       folderName: "agency-drop",
     });
@@ -2078,6 +2080,7 @@ describe("GET /api/jobs/rendezvous names the shared folder", () => {
     expect(body.sharesDataRoot).toBe(true);
     // The data-root fallback IS the leg, a lexical match rather than a default.
     expect(body.sharesDataRootUncertain).toBe(false);
+    expect(body.hasOwnSharedFolder).toBe(false);
     expect(JSON.stringify(body)).not.toContain(root);
   });
 
@@ -2096,6 +2099,18 @@ describe("GET /api/jobs/rendezvous names the shared folder", () => {
     expect(body.sharesDataRoot).toBe(true);
     // A lexical containment match, not a default.
     expect(body.sharesDataRootUncertain).toBe(false);
+    expect(body.hasOwnSharedFolder).toBe(true);
+  });
+
+  test("reports a shared folder set to the data root itself as one of its own", async () => {
+    const root = enableJobApi();
+    vi.stubEnv("JOB_RENDEZVOUS_DIR", root);
+    expect(await (await getRendezvous()).json()).toMatchObject({
+      configured: true,
+      sharesDataRoot: true,
+      sharesDataRootUncertain: false,
+      hasOwnSharedFolder: true,
+    });
   });
 
   test("reports a locator with no name where it cannot name the folder", async () => {
@@ -2124,6 +2139,7 @@ describe("GET /api/jobs/rendezvous names the shared folder", () => {
       "configured",
       "sharesDataRoot",
       "sharesDataRootUncertain",
+      "hasOwnSharedFolder",
       "locator",
       "folderName",
     ]);
@@ -2142,6 +2158,7 @@ describe("GET /api/jobs/rendezvous names the shared folder", () => {
       configured: true,
       sharesDataRoot: false,
       sharesDataRootUncertain: false,
+      hasOwnSharedFolder: true,
       split: true,
       locator: "from-partner",
       folderName: "from-partner",
@@ -2164,6 +2181,7 @@ describe("GET /api/jobs/rendezvous names the shared folder", () => {
       configured: true,
       sharesDataRoot: false,
       sharesDataRootUncertain: false,
+      hasOwnSharedFolder: true,
       locator: "agency-drop",
       folderName: "agency-drop",
     });

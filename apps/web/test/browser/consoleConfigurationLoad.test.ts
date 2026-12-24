@@ -14,7 +14,10 @@ import {
 } from "@alcove/standardization/builtInLinkageTerms";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
-import { IDENTITY_OPENED_SHARED_FOLDER_REFUSAL_ADVISORY } from "@psi/receiptsModel";
+import {
+  IDENTITY_OPENED_SHARED_FOLDER_REFUSAL_ADVISORY,
+  IDENTITY_SHARED_MOUNT_REFUSAL_ADVISORY,
+} from "@psi/receiptsModel";
 import { USE_BUILT_IN_RULES_LABEL } from "@psi/authoring/advancedInvite";
 
 import {
@@ -1432,23 +1435,54 @@ describe("the open configuration over the files it is derived across", () => {
     ).toBeNull();
   });
 
+  /** Open a configuration on `channel` where the console's shared folder holds
+   * its working folder, mounted for it or standing in for one, then choose the
+   * signed receipt. */
+  async function chooseReceiptWithWorkingFolderShared(
+    channel: "sftp" | "webrtc",
+    hasOwnSharedFolder: boolean,
+  ): Promise<void> {
+    const rendezvous = {
+      configured: true,
+      locator: "work",
+      sharesDataRoot: true,
+      sharesDataRootUncertain: false,
+      hasOwnSharedFolder,
+    };
+    if (channel === "sftp")
+      await reviewOpenedRun("sftp", undefined, undefined, {}, rendezvous);
+    else await reviewInPlaceRun({ rendezvous });
+    await openDisclosure(/Receipts and record keeping/);
+    await userEvent.selectOptions(
+      page.getByLabelText("What this exchange produces"),
+      "certificate",
+    );
+  }
+
   test.each(["sftp", "webrtc"] as const)(
-    "choosing the signed receipt for an open %s configuration makes the key with no warning, though the console's shared folder is its working folder",
+    "choosing the signed receipt for an open %s configuration, with a shared folder mounted that holds the working folder, warns, and only the button makes the key",
     async (channel) => {
-      const rendezvous = {
-        configured: true,
-        locator: "work",
-        sharesDataRoot: true,
-        sharesDataRootUncertain: false,
-      };
-      if (channel === "sftp")
-        await reviewOpenedRun("sftp", undefined, undefined, {}, rendezvous);
-      else await reviewInPlaceRun({ rendezvous });
-      await openDisclosure(/Receipts and record keeping/);
-      await userEvent.selectOptions(
-        page.getByLabelText("What this exchange produces"),
-        "certificate",
-      );
+      await chooseReceiptWithWorkingFolderShared(channel, true);
+      await expect
+        .element(page.getByText(IDENTITY_SHARED_MOUNT_REFUSAL_ADVISORY))
+        .toBeInTheDocument();
+      await flushPendingUpdates();
+      expect(fingerprintRequests).toEqual([]);
+
+      await page
+        .getByRole("button", { name: "Create or show my fingerprint" })
+        .click();
+      await expect
+        .element(page.getByLabelText("Your signing key fingerprint"))
+        .toBeInTheDocument();
+      expect(fingerprintRequests).toHaveLength(1);
+    },
+  );
+
+  test.each(["sftp", "webrtc"] as const)(
+    "choosing the signed receipt for an open %s configuration makes the key with no warning, where the working folder stands in for a shared folder",
+    async (channel) => {
+      await chooseReceiptWithWorkingFolderShared(channel, false);
       await expect
         .element(page.getByLabelText("Your signing key fingerprint"))
         .toBeInTheDocument();

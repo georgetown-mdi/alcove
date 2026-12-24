@@ -448,6 +448,7 @@ describe("bootSftpCredentialScratchDir", () => {
       outboundFolderName: path.basename(outbound),
       locator: path.basename(inbound),
       outboundLocator: path.basename(outbound),
+      hasOwnSharedFolder: true,
     });
   });
 
