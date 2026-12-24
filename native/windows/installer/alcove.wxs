@@ -19,8 +19,8 @@
     <!--
       Windows Installer compares versions without a prerelease suffix, so two
       betas of one release have equal versions and must still replace each other.
-      An earlier version is removed inside the transaction, so a failed upgrade
-      puts it back.
+      An earlier version is removed inside the transaction, so that a failed
+      upgrade puts it back (unmeasured).
     -->
     <MajorUpgrade
       Schedule="afterInstallInitialize"

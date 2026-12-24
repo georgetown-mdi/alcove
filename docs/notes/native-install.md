@@ -90,7 +90,7 @@ The owner, 2026-12-21, took this route: "Ok, we can use your recommendation for 
 
 What the installer does:
 
-- It installs per user by default, so no administrator is needed, and per machine when IT deploys it (advisory: one MSI can offer both).
+- It installs per user by default, so no administrator is needed (advisory), and per machine when IT deploys it; one MSI offers both ([How the MSI is built](#how-the-msi-is-built)).
 - It puts `alcove` on the PATH, so `alcove exchange` works in PowerShell and Command Prompt.
 - It adds a Start-menu entry, "Alcove console", that starts the console on the remembered working folder and opens it in the default browser.
 - It registers an uninstall entry. It changes nothing else on the system: no firewall rule, no service, no stored credential, no scheduled task.
