@@ -7,7 +7,7 @@ import {
   CONSENT_FACTS,
   SELF_AUTHORED_EXCHANGE_FACTS,
 } from "../../src/consent/consentFacts.ts";
-import { getDefaultLinkageTerms } from "../../src/defaults/builtInLinkageTerms.ts";
+import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { inferMetadata } from "@alcove/linkage-terms/metadata";
 import {
   summarizeInvitation,

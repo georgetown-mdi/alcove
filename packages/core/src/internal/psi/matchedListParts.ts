@@ -17,19 +17,22 @@ import {
   UsageError,
   chainDetailCauses,
 } from "@alcove/errors/errors";
-import { failureCauseSentence, markFailureCause } from "../../failureCause.ts";
+import {
+  failureCauseSentence,
+  markFailureCause,
+} from "@alcove/failure-causes/failureCause";
 import {
   PSI_SET_REFUSED_ABORT_REASON,
   sendAbort,
-} from "../../partnerAbortFrame.ts";
+} from "@alcove/connection/partnerAbortFrame";
 import { receiveBinaryFrame } from "./psiBinaryFrame.ts";
 import {
   PSI_SET_PART_HEADER_BYTES,
   psiSetPartPayloadBytes,
 } from "../../psi/psiSetParts.ts";
 
-import type { MessageConnection } from "../../connection/messageConnection.ts";
-import type { FailureCauseOfKind } from "../../failureCause.ts";
+import type { MessageConnection } from "@alcove/connection/messageConnection";
+import type { FailureCauseOfKind } from "@alcove/failure-causes/failureCause";
 
 /**
  * Bytes of the header every part of a matched-record list begins with: the

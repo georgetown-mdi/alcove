@@ -4,7 +4,7 @@ import path from "node:path";
 import { describe, expect, test } from "vitest";
 
 import { MAX_TIMEOUT_SECONDS } from "@alcove/connection-settings/connection";
-import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 
 import { composeSftpConfigSpec } from "@jobs/intentConfig";
 import { validateAuthoredSftpServer } from "@jobs/sftpServer";

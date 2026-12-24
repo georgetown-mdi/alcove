@@ -8,9 +8,9 @@ import {
   PARTNER_STOPPED_RESPONDING_REMEDY,
   failureCauseSentence,
   markFailureCause,
-} from "@alcove/core/failureCause";
+} from "@alcove/failure-causes/failureCause";
 import { describe, expect, test, vi } from "vitest";
-import { LOCAL_FAULT_ABORT_REASON } from "@alcove/core/partnerAbortFrame";
+import { LOCAL_FAULT_ABORT_REASON } from "@alcove/connection/partnerAbortFrame";
 import { OLDER_PARTNER_AT_MATCHING_MESSAGE } from "@alcove/core/exchange/stillWorking";
 import { shardStalledError } from "@alcove/core/psi/shardedPsiEngine";
 
@@ -29,7 +29,7 @@ import { savedExchangeRow } from "@recurring/savedExchangesModel";
 
 import { managedRecordFixture as record } from "../../utils/managedRecordFixture";
 
-import type { FailureCause } from "@alcove/core/failureCause";
+import type { FailureCause } from "@alcove/failure-causes/failureCause";
 
 vi.mock("@utils/clientConfig", async (importOriginal) =>
   (await import("../../utils/clientConfigMock")).clientConfigMock(

@@ -3,7 +3,7 @@ import { useMemo, useState } from "react";
 import { Button, Group, Paper, Stack, Text } from "@mantine/core";
 import { IconAlertCircle, IconPlus } from "@tabler/icons-react";
 
-import { fieldSourceColumnTypes } from "@alcove/core/standardization";
+import { fieldSourceColumnTypes } from "@alcove/standardization/standardization";
 
 import {
   SEMANTIC_TYPE_LABELS,

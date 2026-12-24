@@ -8,7 +8,7 @@ import {
   MAX_INVITATION_LIFETIME_SECONDS,
   hasExpiryInstantPassed,
 } from "@alcove/core/config/invitation";
-import { formatCount } from "@alcove/core/utils/formatCount";
+import { formatCount } from "@alcove/failure-causes/formatCount";
 
 import type { Algorithm } from "@alcove/linkage-terms/algorithm";
 

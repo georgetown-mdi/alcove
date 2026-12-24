@@ -1,11 +1,11 @@
 import { FAN_OUT_CANDIDATES_PER_ELEMENT } from "@alcove/linkage-terms/fanOutFunctions";
-import { MAX_PSI_DECODE_ELEMENTS } from "../../connection/frameSize.ts";
+import { MAX_PSI_DECODE_ELEMENTS } from "@alcove/connection/frameSize";
 import {
   PSI_ENCODED_ELEMENT_BYTES,
   PSI_REQUEST_FRAMING_BYTES,
-} from "../../connection/webrtcOutboundBound.ts";
-import { valueSlots } from "../singlePassSize.ts";
-import type { SinglePassPartySize } from "../singlePassSize.ts";
+} from "@alcove/connection/webrtcOutboundBound";
+import { valueSlots } from "@alcove/failure-causes/singlePassSize";
+import type { SinglePassPartySize } from "@alcove/failure-causes/singlePassSize";
 
 /**
  * The single-pass ceiling on each party's value slots

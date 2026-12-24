@@ -14,7 +14,7 @@ import {
   disclosedColumnNames,
 } from "@alcove/linkage-terms/metadata";
 import { prepareForExchange } from "../src/exchange.ts";
-import { deriveAcceptedLinkageTerms } from "../src/config/acceptedLinkageTerms.ts";
+import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLinkageTerms";
 import { MAX_NAME_LENGTH } from "@alcove/linkage-terms/linkageTermsSchema";
 import {
   ProtocolRefusalError,
@@ -35,12 +35,12 @@ import type {
 import type { PartnerPayload } from "../src/payloadExchange.ts";
 import type { AssociationTable } from "../src/psi/associationTable.ts";
 
-import { createMessagePipe } from "../src/connection/messageConnection.ts";
-import type { MessageConnection } from "../src/connection/messageConnection.ts";
+import { createMessagePipe } from "@alcove/connection/messageConnection";
+import type { MessageConnection } from "@alcove/connection/messageConnection";
 import { partFrame, payloadBody } from "./utils/matchedListPartFrames.ts";
 import { plainPayload } from "./utils/plainPayload.ts";
 import { readPayloadPartBody } from "../src/internal/psi/payloadRowParts.ts";
-import { MESSAGE_HEADER_BYTES } from "../src/connection/fileSyncFraming.ts";
+import { MESSAGE_HEADER_BYTES } from "@alcove/connection/fileSyncFraming";
 import { MATCHED_LIST_PART_HEADER_BYTES } from "../src/internal/psi/matchedListParts.ts";
 
 // The most payload rows a test admits from its partner.

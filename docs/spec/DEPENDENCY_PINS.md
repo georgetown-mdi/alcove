@@ -151,7 +151,7 @@ request is held back with a range cap (`>=1.17.0 <1.18.0`) or a Dependabot
   `peerjs-js-binarypack` is reviewed with `peerjs` because both sides of an
   exchange decode its wire format, not because Alcove uses its internals: Alcove
   calls only its public `pack` and `unpack`, and the bound's marker scan
-  (`packages/core/src/connection/binaryPackBounds.ts`) reads the wire format
+  (`packages/connection/src/binaryPackBounds.ts`) reads the wire format
   itself. `packages/core` declares it too, with the same range, because core's
   PeerJS framing (`packages/core/src/connection/peerjsWire.ts`) unpacks the wire
   with it, and because the marker scan's differential test drives the real

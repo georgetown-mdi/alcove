@@ -17,7 +17,7 @@ import {
 import {
   createMessagePipe,
   type MessageConnection,
-} from "../src/connection/messageConnection.ts";
+} from "@alcove/connection/messageConnection";
 
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type {

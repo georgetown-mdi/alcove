@@ -12,9 +12,9 @@ import {
   exchangeTerms,
 } from "@alcove/core/protocolSetup";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
-import { createMessagePipe } from "@alcove/core/connection/messageConnection";
+import { createMessagePipe } from "@alcove/connection/messageConnection";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
-import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 
 import {
   ManagedExchangeLockUnavailableError,

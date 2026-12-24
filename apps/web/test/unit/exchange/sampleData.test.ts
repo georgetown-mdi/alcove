@@ -6,9 +6,12 @@ import {
   StandardizedField,
   buildKeyStrings,
   buildStandardizedDataset,
-} from "@alcove/core/standardization";
-import { lastNameColumn, personColumns } from "@alcove/core/personColumns";
-import { computeFieldCoverage } from "@alcove/core/fieldCoverage";
+} from "@alcove/standardization/standardization";
+import {
+  lastNameColumn,
+  personColumns,
+} from "@alcove/standardization/personColumns";
+import { computeFieldCoverage } from "@alcove/standardization/fieldCoverage";
 import { inferMetadata } from "@alcove/linkage-terms/metadata";
 import { loadCSVFile } from "@alcove/csv/file";
 

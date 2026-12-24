@@ -5,7 +5,7 @@ import { FileSyncConnection } from "@alcove/core/connection/fileSyncConnection";
 // @ts-ignore this is really there
 import PSI from "@openmined/psi.js/psi_wasm_web";
 import { decodeInvitation } from "@alcove/core/config/invitation";
-import { fromEventConnection } from "@alcove/core/connection/messageConnection";
+import { fromEventConnection } from "@alcove/connection/messageConnection";
 import { loadCSVFile } from "@alcove/csv/file";
 import { loadPsiBackend } from "@alcove/core/psi/psiBackend";
 
@@ -27,8 +27,8 @@ import { HarnessFileDropClient } from "./fileDropTransport";
 
 import type { ExchangeResult, PreparedExchange } from "@alcove/core/exchange";
 import type { CSVRow } from "@alcove/csv/file";
-import type { HandshakeRole } from "@alcove/core/connection/handshakeRole";
-import type { MessageConnection } from "@alcove/core/connection/messageConnection";
+import type { HandshakeRole } from "@alcove/connection/handshakeRole";
+import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type { PackedEngine } from "@openmined/psi.js/packed";
 import type { SigningKeyHandle } from "@alcove/core/records/signingIdentity";
 

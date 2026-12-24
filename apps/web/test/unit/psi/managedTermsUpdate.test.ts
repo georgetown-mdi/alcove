@@ -13,7 +13,7 @@ import {
 } from "@alcove/linkage-terms/metadata";
 import { PLACEHOLDER_IDENTITY } from "@alcove/linkage-terms/partyIdentityLabel";
 import { UsageError } from "@alcove/errors/errors";
-import { deriveAcceptedLinkageTerms } from "@alcove/core/config/acceptedLinkageTerms";
+import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLinkageTerms";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { validateCompatibility } from "@alcove/core/linkageTermsNegotiation";
 

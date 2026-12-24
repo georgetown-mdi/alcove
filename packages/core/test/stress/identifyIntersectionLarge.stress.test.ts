@@ -3,7 +3,7 @@ import { expect, test } from "vitest";
 import PSI from "@openmined/psi.js";
 
 import { PSIParticipant } from "../../src/psi/participant.ts";
-import { createMessagePipe } from "../../src/connection/messageConnection.ts";
+import { createMessagePipe } from "@alcove/connection/messageConnection";
 import { psiElementBounds } from "../../src/internal/psi/singlePassSizing.ts";
 
 // End-to-end stress: a full identifyIntersection round at large N,

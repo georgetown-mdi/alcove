@@ -11,9 +11,9 @@
 //   - Any other frame, which keeps the cause it failed with behind an Alcove
 //     protocol error naming the boundary.
 import { isPsiLibraryFailure, ConnectionError } from "@alcove/errors/errors";
-import { throwIfPartnerAbort } from "../../partnerAbortFrame.ts";
+import { throwIfPartnerAbort } from "@alcove/connection/partnerAbortFrame";
 
-import type { MessageConnection } from "../../connection/messageConnection.ts";
+import type { MessageConnection } from "@alcove/connection/messageConnection";
 
 /**
  * Reads the next frame where the protocol expects PSI binary, classifying

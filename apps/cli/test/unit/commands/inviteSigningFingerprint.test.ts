@@ -7,7 +7,7 @@ import logLibrary from "loglevel";
 import type { Arguments } from "yargs";
 import { decodeInvitation } from "@alcove/core/config/invitation";
 import { inferMetadata } from "@alcove/linkage-terms/metadata";
-import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { OperatorConfigError, UsageError } from "@alcove/errors/errors";
 import {
   computeCertificateFingerprint,

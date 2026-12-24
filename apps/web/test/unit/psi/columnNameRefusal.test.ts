@@ -5,7 +5,7 @@ import {
 import { describe, expect, test } from "vitest";
 import { MetadataSchema } from "@alcove/linkage-terms/metadata";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
-import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 
 import {
   COVERAGE_UNAVAILABLE_MESSAGE,

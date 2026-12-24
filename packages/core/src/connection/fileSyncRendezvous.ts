@@ -35,7 +35,7 @@ import {
   JsonStructureBoundError,
 } from "@alcove/untrusted-text/boundedJson";
 import type { getLoggerForVerbosity } from "@alcove/untrusted-text/logger";
-import type { HandshakeRole } from "./handshakeRole.ts";
+import type { HandshakeRole } from "@alcove/connection/handshakeRole";
 import {
   UsageError,
   BilateralModeMismatchError,
@@ -55,7 +55,7 @@ import {
   markFailureCause,
   type FailureCause,
   type FailureCauseOfKind,
-} from "../failureCause.ts";
+} from "@alcove/failure-causes/failureCause";
 import {
   IGNORE_FILES_OLDER_THAN_INFINITE,
   IGNORE_FILES_OLDER_THAN_KEY,
@@ -65,7 +65,7 @@ import {
   ADVERTISE_HELLO_RETRY_ATTEMPTS,
   cancellableDelay,
 } from "../internal/connection/fileSyncConstants.ts";
-import { MAX_FRAME_SIZE_BYTES } from "./frameSize.ts";
+import { MAX_FRAME_SIZE_BYTES } from "@alcove/connection/frameSize";
 import { joinFileSyncPath } from "../internal/connection/fileSyncPath.ts";
 import { renameOwnTemp } from "../internal/connection/fileSyncWrite.ts";
 import {
@@ -94,7 +94,10 @@ import {
   type HelloEnvelope,
   type HelloVersions,
 } from "../internal/connection/controlEnvelope.ts";
-import { OLDER_SIDE_MUST_UPDATE, selectLayerVersion } from "../versionHello.ts";
+import {
+  OLDER_SIDE_MUST_UPDATE,
+  selectLayerVersion,
+} from "@alcove/connection/versionHello";
 import type { FileInfo, FileTransportClient } from "./fileSyncConnection.ts";
 
 // The path/display scope a synchronize() call computes once at entry (from

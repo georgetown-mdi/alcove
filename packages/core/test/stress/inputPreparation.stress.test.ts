@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 
 import { expect, test } from "vitest";
 
-import { MAX_PSI_DECODE_ELEMENTS } from "../../src/connection/frameSize.ts";
+import { MAX_PSI_DECODE_ELEMENTS } from "@alcove/connection/frameSize";
 
 import type { PreparationProbeResult } from "./inputPreparation.probe.ts";
 import { stressMemory } from "./stressMemory.ts";

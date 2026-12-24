@@ -7,7 +7,7 @@ import YAML from "yaml";
 
 import { COMMAND_LINE_EXPORT_RELAY_CASES } from "@alcove/core/testing/config/commandLineExportRelayDocuments";
 
-import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 
 import { readExistingAcceptConfig } from "../../src/commands/accept";
 import {

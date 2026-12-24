@@ -5,7 +5,7 @@ import { DEFAULT_PEER_INACTIVITY_TIMEOUT_MS } from "@alcove/connection-settings/
 import {
   BROWSER_PSI_SET_MAX_ELEMENTS,
   MAX_SINGLE_PASS_SET_ELEMENTS,
-} from "../../connection/frameSize.ts";
+} from "@alcove/connection/frameSize";
 
 /** A recorded PSI step, whose rate a wait is sized by. */
 interface RecordedPsiStep {

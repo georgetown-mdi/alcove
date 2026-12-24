@@ -4,7 +4,7 @@ import { FileSyncConnection } from "../../src/connection/fileSyncConnection.ts";
 import {
   MESSAGE_TYPE_OBJECT,
   serializeFileSyncMessage,
-} from "../../src/connection/fileSyncFraming.ts";
+} from "@alcove/connection/fileSyncFraming";
 import { ackMarkerName } from "../../src/connection/fileSyncNames.ts";
 import { ConnectionError, UsageError } from "@alcove/errors/errors";
 import {

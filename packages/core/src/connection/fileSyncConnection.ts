@@ -30,7 +30,7 @@ import {
   parsePeerIdTemplate,
   type PeerIdFieldSource,
 } from "@alcove/connection-settings/peerIdTemplate";
-import type { HandshakeRole } from "./handshakeRole.ts";
+import type { HandshakeRole } from "@alcove/connection/handshakeRole";
 import {
   AuthenticationError,
   InternalConsistencyError,
@@ -47,10 +47,10 @@ import {
   type InboundFrameMemoryCheck,
   type PartnerWait,
 } from "./fileSyncMessageLoop.ts";
-import { MAX_FRAME_SIZE_BYTES } from "./frameSize.ts";
+import { MAX_FRAME_SIZE_BYTES } from "@alcove/connection/frameSize";
 import { joinFileSyncPath } from "../internal/connection/fileSyncPath.ts";
 import { renameOwnTemp } from "../internal/connection/fileSyncWrite.ts";
-import type { InactivityLimitSource } from "./messageConnection.ts";
+import type { InactivityLimitSource } from "@alcove/connection/messageConnection";
 import type { PresentedHostKey } from "../utils/sshHostKey.ts";
 import { AbortMarkerSubsystem } from "../internal/connection/abortMarker.ts";
 import { SftpSession } from "../internal/connection/sftpSession.ts";
@@ -64,7 +64,7 @@ import type { HelloVersions } from "../internal/connection/controlEnvelope.ts";
 import {
   OFFERED_ENVELOPE_VERSIONS,
   OFFERED_PROTOCOL_VERSIONS,
-} from "../versionHello.ts";
+} from "@alcove/connection/versionHello";
 
 /** The options of {@link FileSyncConnection.synchronize}. */
 export interface SynchronizeOptions {

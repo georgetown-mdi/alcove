@@ -3,7 +3,7 @@
 // render-boundary walk over the mounted consent screen. One copy,
 // so the two cannot drift apart on what a hostile invitation looks like.
 
-import { DEFAULT_LINKAGE_RULE_SET } from "../../defaults/builtInLinkageTerms.ts";
+import { DEFAULT_LINKAGE_RULE_SET } from "@alcove/standardization/builtInLinkageTerms";
 
 import type { InvitationToken } from "../../config/invitation.ts";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";

@@ -1,7 +1,7 @@
 // The labelled WebRTC inbound frames both transports are held to, and the pre-scan
 // verdict each one must draw.
 //
-// Core's structural pre-scan (packages/core/src/connection/binaryPackBounds.ts)
+// Core's structural pre-scan (packages/connection/src/binaryPackBounds.ts)
 // decides what a frame costs and which rule refuses it, and core's reassembler
 // (webrtcInboundBounds.ts) calls that scan on each datagram and on each frame its
 // chunks assemble into. Each transport reads its data channel through that
@@ -24,16 +24,16 @@
 
 import { pack, unpack } from "peerjs-js-binarypack";
 
-import { KEX_MESSAGE_MAX_BYTES } from "../../connection/frameSize.ts";
+import { KEX_MESSAGE_MAX_BYTES } from "@alcove/connection/frameSize";
 import {
   MAX_CHUNKS_PER_REASSEMBLY,
   MAX_WEBRTC_REASSEMBLY_DEPTH,
   MAX_WEBRTC_STRING_BYTES,
   describeFrameStructureRefusal,
   scanFrameStructure,
-} from "../../connection/binaryPackBounds.ts";
+} from "@alcove/connection/binaryPackBounds";
 
-import type { FrameStructureRefusal } from "../../connection/binaryPackBounds.ts";
+import type { FrameStructureRefusal } from "@alcove/connection/binaryPackBounds";
 import type { Unpackable } from "peerjs-js-binarypack";
 
 /** The two limits `scanFrameStructure` measures a frame against. A fixture has

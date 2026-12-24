@@ -5,7 +5,7 @@ import { default as EventEmitter } from "eventemitter3";
 import {
   failureCauseOf,
   failureCauseSentence,
-} from "@alcove/core/failureCause";
+} from "@alcove/failure-causes/failureCause";
 import { ConnectionError } from "@alcove/errors/errors";
 import { deriveRendezvousPeerId } from "@alcove/core/rendezvous";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
@@ -25,7 +25,7 @@ import { failureFor } from "../../../src/exchange/runFailure.js";
 import { webRemedyForCause } from "../../../src/exchange/webFailureRemedy.js";
 
 import type { DataConnection, PeerOptions } from "peerjs";
-import type { FailureCause } from "@alcove/core/failureCause";
+import type { FailureCause } from "@alcove/failure-causes/failureCause";
 import type Peer from "peerjs";
 import type { WebRTCEndpoint } from "@alcove/core/config/invitation";
 

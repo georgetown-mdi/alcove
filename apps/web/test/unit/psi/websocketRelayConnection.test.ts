@@ -12,9 +12,9 @@ import {
 import {
   failureCauseOf,
   failureCauseSentence,
-} from "@alcove/core/failureCause";
+} from "@alcove/failure-causes/failureCause";
 import { ConnectionError } from "@alcove/errors/errors";
-import { PEERJS_CHUNK_MTU } from "@alcove/core/connection/webrtcOutboundBound";
+import { PEERJS_CHUNK_MTU } from "@alcove/connection/webrtcOutboundBound";
 import { boundedInboundFramesWithBounds } from "@alcove/core/connection/webrtcInboundBounds";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
@@ -28,8 +28,8 @@ import type {
   ParkedWebSocketRelayConnection,
   WebSocketRelayConnectionOptions,
 } from "../../../src/psi/transport/websocketRelayConnection.js";
-import type { FailureCause } from "@alcove/core/failureCause";
-import type { MessageConnection } from "@alcove/core/connection/messageConnection";
+import type { FailureCause } from "@alcove/failure-causes/failureCause";
+import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type { PeerCloseOutcome } from "../../../src/psi/transport/waitForPeerClose.js";
 
 /** The relay key of the secret of bytes 0x00..0x1f (docs/spec/RELAY_CREDENTIALS.md). */

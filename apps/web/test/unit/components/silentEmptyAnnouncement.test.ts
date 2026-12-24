@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 
 import { silentEmptyAnnouncement } from "@components/FieldCoverage";
 
-import type { FieldValueCoverage } from "@alcove/core/fieldCoverage";
+import type { FieldValueCoverage } from "@alcove/standardization/fieldCoverage";
 import type { LinkageField } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 

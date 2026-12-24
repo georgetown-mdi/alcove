@@ -9,8 +9,8 @@ import { FileSyncConnection } from "../../src/connection/fileSyncConnection.ts";
 import {
   fromEventConnection,
   isReceiveDeadlineFailure,
-} from "../../src/connection/messageConnection.ts";
-import { MESSAGE_HEADER_BYTES } from "../../src/connection/fileSyncFraming.ts";
+} from "@alcove/connection/messageConnection";
+import { MESSAGE_HEADER_BYTES } from "@alcove/connection/fileSyncFraming";
 import { makeMockClient } from "../utils/support.ts";
 
 const ID_A = "00000000-0000-4000-8000-000000000001";

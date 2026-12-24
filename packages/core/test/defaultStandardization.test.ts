@@ -3,9 +3,9 @@ import { expect, test, describe, vi } from "vitest";
 import {
   dateOfBirthParseSteps,
   getDefaultStandardization,
-} from "../src/defaults/builtInStandardization.ts";
-import { getDefaultLinkageTerms } from "../src/defaults/builtInLinkageTerms.ts";
-import { SECONDARY_UNIT_DESIGNATORS } from "../src/internal/defaults/secondaryUnitDesignators.ts";
+} from "@alcove/standardization/builtInStandardization";
+import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
+import { SECONDARY_UNIT_DESIGNATORS } from "@alcove/standardization/secondaryUnitDesignators";
 import {
   createDateFormatInferrer,
   inferDateFormat,
@@ -13,14 +13,17 @@ import {
   columnValues,
   CANDIDATE_DATE_FORMATS,
   INFER_DATE_SCAN_CAP,
-} from "../src/utils/date.ts";
+} from "@alcove/standardization/date";
 import {
   buildKeyStrings,
   buildStandardizedDataset,
   runPipeline,
   titles,
-} from "../src/standardization.ts";
-import { lastNameColumn, personColumns } from "../src/personColumns.ts";
+} from "@alcove/standardization/standardization";
+import {
+  lastNameColumn,
+  personColumns,
+} from "@alcove/standardization/personColumns";
 import { safeParseStandardization } from "@alcove/linkage-terms/standardizationSchema";
 import { prepareForExchange } from "../src/exchange.ts";
 import {

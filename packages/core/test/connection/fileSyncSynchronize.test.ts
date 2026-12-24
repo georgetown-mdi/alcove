@@ -19,7 +19,7 @@ import {
 import { DISPLAY_TRUNCATION_MARKER } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { withCapturedLogs } from "@alcove/untrusted-text/testing/capturedLogs";
-import { failureCauseOf } from "../../src/failureCause.ts";
+import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import {
   makeConnectedConn,
   LOCK_HELLO_BODY,

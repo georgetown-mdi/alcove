@@ -12,9 +12,9 @@ import {
   markFailureCause,
   setOverLimitError,
   turnCredentialNotMintedRemedy,
-} from "@alcove/core/failureCause";
+} from "@alcove/failure-causes/failureCause";
 import { ConnectionError } from "@alcove/errors/errors";
-import { createMessagePipe } from "@alcove/core/connection/messageConnection";
+import { createMessagePipe } from "@alcove/connection/messageConnection";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 import {
@@ -26,7 +26,7 @@ import { BrowserSftpConnectTimeoutError } from "@psi/transport/browserSsh/browse
 import { TEMPORARY_CONNECTION_PROBLEM } from "@console/consoleFailureCause";
 import { failureFor } from "@exchange/runFailure";
 
-import type { FailureCause } from "@alcove/core/failureCause";
+import type { FailureCause } from "@alcove/failure-causes/failureCause";
 
 const SPLIT =
   "Split the input into smaller files and run one exchange for each.";

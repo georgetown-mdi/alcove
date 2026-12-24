@@ -6,8 +6,8 @@
 // text, so a surface may render it verbatim. Rationale:
 // docs/notes/shared-consent-summary.md.
 
-import { precisionFloorSelectionStatement } from "../defaults/builtInLinkageTerms.ts";
-import type { PrecisionFloor } from "../defaults/builtInLinkageTerms.ts";
+import { precisionFloorSelectionStatement } from "@alcove/standardization/builtInLinkageTerms";
+import type { PrecisionFloor } from "@alcove/standardization/builtInLinkageTerms";
 import type { OneFieldKeyMark } from "./oneFieldKey.ts";
 import type { Algorithm } from "@alcove/linkage-terms/algorithm";
 

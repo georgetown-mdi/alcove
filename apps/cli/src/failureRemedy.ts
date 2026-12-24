@@ -38,7 +38,7 @@ import {
   type FailureCause,
   type FailureCauseKind,
   type FailureCauseOfKind,
-} from "@alcove/core/failureCause";
+} from "@alcove/failure-causes/failureCause";
 import {
   keepOperatorSuppliedText,
   messageWithOperatorText,

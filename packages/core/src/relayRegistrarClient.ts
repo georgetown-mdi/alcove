@@ -12,7 +12,7 @@ import {
   RELAY_REGISTRAR_NO_CONNECTION_CODES,
   type FailureCauseOfKind,
   type RelayRegistrarUnreachableFailure,
-} from "./failureCause.ts";
+} from "@alcove/failure-causes/failureCause";
 import { deriveRelayExchangeId, deriveRelayKey } from "./relayCredential.ts";
 import { relayRegistrarAuthorization } from "@alcove/relay-protocol/relayRegistrarProof";
 import { parseBoundedJson } from "@alcove/untrusted-text/boundedJson";

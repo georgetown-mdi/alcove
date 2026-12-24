@@ -11,11 +11,11 @@ import {
   authoredLinkageFields,
   getDefaultLinkageTerms,
   precisionFloorLabel,
-} from "@alcove/core/defaults/builtInLinkageTerms";
+} from "@alcove/standardization/builtInLinkageTerms";
 import {
   derivedFieldSteps,
   withCommonIdAsRowLabel,
-} from "@alcove/core/standardization";
+} from "@alcove/standardization/standardization";
 
 import { isolatedColumnName } from "@components/ColumnName";
 
@@ -66,7 +66,7 @@ import type {
 } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { CSVRow } from "@alcove/csv/file";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
-import type { PrecisionFloorSelection } from "@alcove/core/defaults/builtInLinkageTerms";
+import type { PrecisionFloorSelection } from "@alcove/standardization/builtInLinkageTerms";
 import type { SemanticType } from "@alcove/linkage-terms/semanticType";
 import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 

@@ -1,6 +1,6 @@
 import { describe, expect, test, vi } from "vitest";
 
-import { computeFieldCoverage } from "@alcove/core/fieldCoverage";
+import { computeFieldCoverage } from "@alcove/standardization/fieldCoverage";
 
 import {
   NON_EMPTY_WORKER_CHAR_THRESHOLD,

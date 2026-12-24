@@ -2,7 +2,7 @@ import { ConnectionError, PeerAbortError } from "@alcove/errors/errors";
 import {
   NEXT_SECRET_STORE_FAILED_ABORT_REASON,
   PSI_SET_REFUSED_ABORT_REASON,
-} from "@alcove/core/partnerAbortFrame";
+} from "@alcove/connection/partnerAbortFrame";
 import { describe, expect, test } from "vitest";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 

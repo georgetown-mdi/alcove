@@ -10,13 +10,13 @@ import {
   divergentPartnerCertificateMessage,
   resolvePartnerCertificateOrAbort,
 } from "../../src/exchange/signingChecks.ts";
-import { createMessagePipe } from "../../src/connection/messageConnection.ts";
+import { createMessagePipe } from "@alcove/connection/messageConnection";
 import { ReceiptVerificationError } from "../../src/records/signedReceipt.ts";
 import {
   PARTNER_CERTIFICATE_DIVERGENT_ABORT_REASON,
   PARTNER_CERTIFICATE_UNAUTHORIZED_IDENTITY_ABORT_REASON,
   PARTNER_CERTIFICATE_UNVERIFIED_ABORT_REASON,
-} from "../../src/partnerAbortFrame.ts";
+} from "@alcove/connection/partnerAbortFrame";
 import {
   computeCertificateFingerprint,
   generateSigningIdentity,
@@ -24,7 +24,7 @@ import {
   signingKeyHandleFromIdentity,
 } from "../../src/records/signingIdentity.ts";
 
-import type { MessageConnection } from "../../src/connection/messageConnection.ts";
+import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type { SigningCertificate } from "../../src/records/signingIdentity.ts";
 import { prepared } from "../utils/support.ts";
 

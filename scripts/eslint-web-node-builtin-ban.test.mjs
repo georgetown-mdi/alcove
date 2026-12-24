@@ -89,7 +89,7 @@ describe("web node: import ban", () => {
     async (file) => {
       const hits = await importHits(
         file,
-        'import { encodeForComparison } from "@alcove/core/defaults/builtInLinkageTerms";\n\nvoid encodeForComparison;\n',
+        'import { encodeForComparison } from "@alcove/standardization/builtInLinkageTerms";\n\nvoid encodeForComparison;\n',
       );
       expect(hits).toHaveLength(1);
       expect(hits[0].message).toMatch(/linkageComparison/);

@@ -1,4 +1,4 @@
-import { fieldSourceColumnTypes } from "../standardization.ts";
+import { fieldSourceColumnTypes } from "@alcove/standardization/standardization";
 import type {
   LinkageField,
   LinkageKey,

@@ -21,7 +21,7 @@ It points at the spec for the rules themselves rather than restating them.
 ## How the inputs were driven
 
 Every driven figure below comes from real exchanges between two in-process parties:
-`prepareForExchange` and `runExchange` (`packages/core/src/exchange.ts`) over `createMessagePipe` (`packages/core/src/connection/messageConnection.ts`),
+`prepareForExchange` and `runExchange` (`packages/core/src/exchange.ts`) over `createMessagePipe` (`packages/connection/src/messageConnection.ts`),
 the path the suites under `packages/core/test/` drive.
 Where a section says a claim was read from code or is pinned by a suite, it was not driven here.
 Both parties expect output and, except where section 5 adds a row, hold equal declared counts,
@@ -133,7 +133,7 @@ at the cost of the sender's candidate count multiplied by the key's width on the
 On an element that both splits (`split_on`) and expands (`generate_fuzzy_comparisons`), the width bound is measured on the row's assembled candidate set,
 which includes the expansion on the receiver only.
 A row that splits into more parts than the per-element fan-out factor, but fewer than the declared width, fits as the sender and is dropped as the receiver.
-Code: `readRowUnderPlan` (`packages/core/src/standardization.ts`), the drop through `dropRowFromKeyRound`.
+Code: `readRowUnderPlan` (`packages/standardization/src/standardization.ts`), the drop through `dropRowFromKeyRound`.
 Spec: the stated limit "the width drop on a key that splits and expands can depend on the role" in [Which party expands](../spec/FAN_OUT_MATCHING.md#which-party-expands-full-variant-and-deletion-neighbourhood-expansions).
 
 **Driven input.**

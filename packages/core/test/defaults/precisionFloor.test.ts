@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import * as builtInLinkageTerms from "../../src/defaults/builtInLinkageTerms.ts";
+import * as builtInLinkageTerms from "@alcove/standardization/builtInLinkageTerms";
 import {
   CONTACT_AND_LOCATION_FIELD_TYPES,
   DEFAULT_LINKAGE_RULE_SET,
@@ -11,12 +11,12 @@ import {
   linkageTermsFromRuleSet,
   precisionFloorLabel,
   precisionFloorSelectionStatement,
-} from "../../src/defaults/builtInLinkageTerms.ts";
+} from "@alcove/standardization/builtInLinkageTerms";
 import { inferMetadata } from "@alcove/linkage-terms/metadata";
 import { linkageKeyIsLessCertain } from "../../src/consent/lessCertainKey.ts";
 
 import type { LinkageKey } from "@alcove/linkage-terms/linkageTermsSchema";
-import type { LinkageRuleBand } from "../../src/defaults/builtInLinkageTerms.ts";
+import type { LinkageRuleBand } from "@alcove/standardization/builtInLinkageTerms";
 
 const catalog = DEFAULT_LINKAGE_RULE_SET;
 const bands: ReadonlyArray<LinkageRuleBand> = catalog.ruleBands ?? [];

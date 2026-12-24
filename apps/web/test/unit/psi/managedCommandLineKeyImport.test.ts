@@ -8,7 +8,7 @@ import {
 } from "@alcove/core/config/keyFile";
 import { ROTATION_HISTORY_MAX_ENTRIES } from "@alcove/core/rotationHistory";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
-import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
 
 import { stringify as stringifyYaml } from "yaml";

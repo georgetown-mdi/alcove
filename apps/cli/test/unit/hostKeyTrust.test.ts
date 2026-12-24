@@ -12,7 +12,7 @@ import {
   failureCauseSentence,
   markFailureCause,
   SFTP_HOST_KEY_NOT_TRUSTED_REMEDY,
-} from "@alcove/core/failureCause";
+} from "@alcove/failure-causes/failureCause";
 import {
   getDiagnosticSink,
   setDiagnosticSink,

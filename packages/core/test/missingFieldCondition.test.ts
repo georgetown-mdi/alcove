@@ -6,7 +6,7 @@ import {
   runExchange,
   type ExchangeResult,
 } from "../src/exchange.ts";
-import { createMessagePipe } from "../src/connection/messageConnection.ts";
+import { createMessagePipe } from "@alcove/connection/messageConnection";
 import {
   LinkageTermsUnsatisfiableError,
   RoundSetLimitError,
@@ -27,14 +27,14 @@ import {
 } from "@alcove/linkage-terms/linkageKeyCondition";
 import { validateCompatibility } from "../src/linkageTermsNegotiation.ts";
 import { declaredEffectiveKeyCount } from "@alcove/linkage-terms/fanOutFunctions";
-import { decideLinkageTermsVerdict } from "../src/linkageSatisfiability.ts";
-import { isFillerDateOfBirth } from "../src/internal/defaults/dateOfBirthFiller.ts";
-import { getDefaultStandardization } from "../src/defaults/builtInStandardization.ts";
+import { decideLinkageTermsVerdict } from "@alcove/standardization/linkageSatisfiability";
+import { isFillerDateOfBirth } from "@alcove/standardization/dateOfBirthFiller";
+import { getDefaultStandardization } from "@alcove/standardization/builtInStandardization";
 import { inferMetadata } from "@alcove/linkage-terms/metadata";
 import {
   buildKeyStrings,
   buildStandardizedDataset,
-} from "../src/standardization.ts";
+} from "@alcove/standardization/standardization";
 import type {
   LinkageKey,
   LinkageTerms,

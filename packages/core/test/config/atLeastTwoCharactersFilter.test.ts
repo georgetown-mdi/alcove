@@ -6,8 +6,8 @@ import {
   AT_LEAST_TWO_CHARACTERS_LABEL,
   isAtLeastTwoCharactersFilter,
 } from "@alcove/linkage-terms/transformParamDisplay";
-import { defaultStepsForType } from "../../src/defaults/builtInStandardization.ts";
-import { getDefaultLinkageTerms } from "../../src/defaults/builtInLinkageTerms.ts";
+import { defaultStepsForType } from "@alcove/standardization/builtInStandardization";
+import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 
 import type {
   LinkageTerms,

@@ -34,7 +34,7 @@ vi.mock("../src/internal/exchange/psiPhase.ts", async (importOriginal) => {
 
 import { runExchange } from "../src/exchange.ts";
 import { ConnectionError } from "@alcove/errors/errors";
-import { createMessagePipe } from "../src/connection/messageConnection.ts";
+import { createMessagePipe } from "@alcove/connection/messageConnection";
 import { exchangeRecordFromFailure } from "../src/exchange/failureRecords.ts";
 import {
   assertPayloadRowsMatchPairedRows,

@@ -11,7 +11,7 @@ import {
   sanitizeForDisplay,
 } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { ProcessState } from "@alcove/core/psi/participant";
-import { failureCauseFromUntrusted } from "@alcove/core/failureCause";
+import { failureCauseFromUntrusted } from "@alcove/failure-causes/failureCause";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import { isImplementedKexSuite } from "@alcove/core/kex";
 import { joinErrorCauseChain } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
@@ -85,7 +85,7 @@ import type {
   TermsDelta,
 } from "@alcove/core/linkageTermsNegotiation";
 import type { DivergentPartnerCertificate } from "@alcove/core/exchange/signingChecks";
-import type { FailureCause } from "@alcove/core/failureCause";
+import type { FailureCause } from "@alcove/failure-causes/failureCause";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { OlderVersionSide } from "@alcove/errors/errors";
 import type { ReceiptsIntentFields } from "../receiptsModel";

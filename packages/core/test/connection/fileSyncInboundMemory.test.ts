@@ -6,13 +6,13 @@
 import { describe, expect, test } from "vitest";
 
 import { FileSyncConnection } from "../../src/connection/fileSyncConnection.ts";
-import { fromEventConnection } from "../../src/connection/messageConnection.ts";
-import { MESSAGE_HEADER_BYTES } from "../../src/connection/fileSyncFraming.ts";
+import { fromEventConnection } from "@alcove/connection/messageConnection";
+import { MESSAGE_HEADER_BYTES } from "@alcove/connection/fileSyncFraming";
 import {
   CHUNKED_OPEN_PEAK_BYTES,
   INBOUND_FRAME_MEMORY_MULTIPLES,
   inboundPsiFramePeakBytes,
-} from "../../src/connection/inboundFrameMemory.ts";
+} from "@alcove/connection/inboundFrameMemory";
 import {
   CHUNKED_ENVELOPE_VERSION,
   SINGLE_CALL_ENVELOPE_VERSION,

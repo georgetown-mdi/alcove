@@ -13,7 +13,7 @@ import {
 } from "@alcove/core/records/signingIdentity";
 import { describeResolvedRunShape } from "@alcove/core/pairTableProjection";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
-import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import { payloadReceiveFilledNotice } from "@alcove/linkage-terms/recurringTerms";
 import { verifyDualSignedRecord } from "@alcove/core/records/signedReceiptVerification";

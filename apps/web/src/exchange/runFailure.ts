@@ -8,7 +8,7 @@ import {
   UNREAD_MESSAGES_OVER_LIMIT_REMEDY,
   failureCauseOf,
   failureCauseSentence,
-} from "@alcove/core/failureCause";
+} from "@alcove/failure-causes/failureCause";
 import {
   InternalConsistencyError,
   LinkageTermsUnsatisfiableError,
@@ -19,7 +19,7 @@ import {
 import {
   PSI_SET_REFUSED_ABORT_REASON,
   PSI_SET_TOO_LARGE_ABORT_REASON,
-} from "@alcove/core/partnerAbortFrame";
+} from "@alcove/connection/partnerAbortFrame";
 import {
   joinErrorCauseChain,
   sanitizeErrorChainLinks,

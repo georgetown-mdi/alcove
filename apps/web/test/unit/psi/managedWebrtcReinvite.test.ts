@@ -4,10 +4,10 @@ import {
   decodeInvitation,
   encodeInvitation,
 } from "@alcove/core/config/invitation";
-import { deriveAcceptedLinkageTerms } from "@alcove/core/config/acceptedLinkageTerms";
+import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLinkageTerms";
 import { deriveHistoryVerifier } from "@alcove/core/rotationHistory";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
-import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 
 import {
   applyManagedExchangeAcceptedReinvite,

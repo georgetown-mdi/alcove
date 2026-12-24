@@ -7,7 +7,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import type { Arguments } from "yargs";
 import logLibrary from "loglevel";
 import YAML from "yaml";
-import { deriveAcceptedLinkageTerms } from "@alcove/core/config/acceptedLinkageTerms";
+import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLinkageTerms";
 import {
   CONNECTION_BLOCK_DOC_URL,
   CONNECTION_BLOCK_NOTICE,
@@ -22,7 +22,7 @@ import {
   DEFAULT_PEER_TIMEOUT_MS,
   DEFAULT_SFTP_POLLING_FREQUENCY_MS,
 } from "@alcove/connection-settings/waitDefaults";
-import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import {
   ConnectionError,
   LinkageTermsUnsatisfiableError,
@@ -30,7 +30,7 @@ import {
   UsageError,
   StandardizationTermsError,
 } from "@alcove/errors/errors";
-import { failureCauseOf } from "@alcove/core/failureCause";
+import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import { deriveHistoryVerifier } from "@alcove/core/rotationHistory";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";

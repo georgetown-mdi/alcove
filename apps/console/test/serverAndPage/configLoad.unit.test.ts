@@ -6,7 +6,7 @@ import { afterEach, describe, expect, test } from "vitest";
 import { stringify as stringifyYaml } from "yaml";
 
 import { editSensitiveYamlDocument } from "@alcove/document-schema/sensitiveFile";
-import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
 
 import {

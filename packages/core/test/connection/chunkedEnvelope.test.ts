@@ -17,36 +17,31 @@ import {
   chunkIv,
   chunkLayout,
   decryptChunkedInPlace,
-} from "../../src/internal/connection/chunkedAead.ts";
+} from "@alcove/connection/chunkedAead";
 import {
   createMessagePipe,
   type MessageConnection,
-} from "../../src/connection/messageConnection.ts";
+} from "@alcove/connection/messageConnection";
 import { ConnectionError } from "@alcove/errors/errors";
 import { authenticateConnection } from "../../src/auth.ts";
 import { supportedVersions } from "../../src/kex.ts";
 import { deriveAeadKey } from "../../src/auth.ts";
 import { toBase64Url } from "@alcove/crypto-primitives/crypto";
-import type { HandshakeRole } from "../../src/connection/handshakeRole.ts";
+import type { HandshakeRole } from "@alcove/connection/handshakeRole";
 
 // The chunk size, lowered per test so a frame of a few bytes spans several
 // chunks; a test that leaves it unset runs at the real size.
 const chunk = vi.hoisted(() => ({ bytes: undefined as number | undefined }));
-vi.mock(
-  "../../src/internal/connection/chunkedAead.ts",
-  async (importOriginal) => {
-    const actual =
-      await importOriginal<
-        typeof import("../../src/internal/connection/chunkedAead.ts")
-      >();
-    return {
-      ...actual,
-      get AEAD_CHUNK_PLAINTEXT_BYTES() {
-        return chunk.bytes ?? actual.AEAD_CHUNK_PLAINTEXT_BYTES;
-      },
-    };
-  },
-);
+vi.mock("@alcove/connection/chunkedAead", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("@alcove/connection/chunkedAead")>();
+  return {
+    ...actual,
+    get AEAD_CHUNK_PLAINTEXT_BYTES() {
+      return chunk.bytes ?? actual.AEAD_CHUNK_PLAINTEXT_BYTES;
+    },
+  };
+});
 
 afterEach(() => {
   chunk.bytes = undefined;

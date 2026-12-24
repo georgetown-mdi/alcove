@@ -14,13 +14,13 @@ import {
   UsageError,
   UnknownStandardizationFunctionError,
 } from "@alcove/errors/errors";
-import { failureCauseOf } from "@alcove/core/failureCause";
+import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import { loadCSVFile } from "@alcove/csv/file";
 import {
   StandardizedField,
   buildKeyStrings,
   StandardizedDataset,
-} from "@alcove/core/standardization";
+} from "@alcove/standardization/standardization";
 import { MAX_TIMER_MS } from "@alcove/connection-settings/promise";
 import type { ConnectionErrorKind } from "@alcove/errors/errors";
 

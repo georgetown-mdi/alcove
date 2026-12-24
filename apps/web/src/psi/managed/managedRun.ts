@@ -32,7 +32,7 @@ import {
 import {
   PSI_SET_REFUSED_ABORT_REASON,
   PSI_SET_TOO_LARGE_ABORT_REASON,
-} from "@alcove/core/partnerAbortFrame";
+} from "@alcove/connection/partnerAbortFrame";
 import {
   TermsChangeRefusedError,
   termsDifferenceRefusedBy,
@@ -45,7 +45,7 @@ import {
   isTrustBoundaryFailure,
 } from "@alcove/core/failureClass";
 import { ReceiptVerificationError } from "@alcove/core/records/signedReceipt";
-import { failureCauseOf } from "@alcove/core/failureCause";
+import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 
 import {
   PartnerSecretNotSavedError,
@@ -80,7 +80,7 @@ import { ManagedSigningIdentityMissingError } from "./managedSigningIdentity";
 import { ManagedTermsChangeTakenOnError } from "./managedTermsProposal";
 import { managedSftpRunTarget } from "./managedExchangeRecord";
 
-import type { HandshakeRole } from "@alcove/core/connection/handshakeRole";
+import type { HandshakeRole } from "@alcove/connection/handshakeRole";
 import type { RoundSetLimitError } from "@alcove/errors/errors";
 
 import type {

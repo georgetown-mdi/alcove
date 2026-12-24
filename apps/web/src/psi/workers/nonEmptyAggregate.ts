@@ -1,7 +1,7 @@
 import type { CSVRow } from "@alcove/csv/file";
 
 /**
- * When a CSV's value-coverage sweep (core's `computeFieldCoverage`) leaves the
+ * When a CSV's value-coverage sweep (@alcove/standardization's `computeFieldCoverage`) leaves the
  * main thread for the worker.
  */
 

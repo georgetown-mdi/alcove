@@ -8,7 +8,7 @@ import type {
   RunCompletion,
   StageDefinition,
 } from "./exchangeLifecycle";
-import type { HandshakeRole } from "@alcove/core/connection/handshakeRole";
+import type { HandshakeRole } from "@alcove/connection/handshakeRole";
 import type { PsiProgress } from "@alcove/core/psi/participant";
 import type { ResolvedMatching } from "@alcove/linkage-terms/linkageTermsPolicy";
 import type { SigningKeyHandle } from "@alcove/core/records/signingIdentity";

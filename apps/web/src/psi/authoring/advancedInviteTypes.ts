@@ -12,7 +12,7 @@ import type {
   OwnColumnSelection,
 } from "@alcove/linkage-terms/metadata";
 import type { Algorithm } from "@alcove/linkage-terms/algorithm";
-import type { PrecisionFloorSelection } from "@alcove/core/defaults/builtInLinkageTerms";
+import type { PrecisionFloorSelection } from "@alcove/standardization/builtInLinkageTerms";
 import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 
 /**

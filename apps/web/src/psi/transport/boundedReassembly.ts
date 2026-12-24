@@ -6,8 +6,8 @@
 
 import { ConnectionError, asConnectionError } from "@alcove/errors/errors";
 import { BoundedInboundFrames } from "@alcove/core/connection/webrtcInboundBounds";
-import { MAX_WEBRTC_FRAME_BYTES } from "@alcove/core/connection/binaryPackBounds";
-import { binaryByteLength } from "@alcove/core/connection/binaryValue";
+import { MAX_WEBRTC_FRAME_BYTES } from "@alcove/connection/binaryPackBounds";
+import { binaryByteLength } from "@alcove/connection/binaryValue";
 import { toFrameBytes } from "@alcove/core/connection/peerjsWire";
 
 import type { DataConnection } from "peerjs";

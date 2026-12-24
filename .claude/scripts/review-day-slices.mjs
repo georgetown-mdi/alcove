@@ -281,7 +281,7 @@ const BOUNDARIES = [
     id: "L2-input",
     paths: [
       "packages/core/src/records/",
-      "packages/core/src/standardization.ts",
+      "packages/standardization/src/standardization.ts",
       "packages/core/src/config/",
       "packages/document-schema/src/",
       "packages/linkage-terms/src/",

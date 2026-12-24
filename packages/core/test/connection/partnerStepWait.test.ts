@@ -6,11 +6,11 @@ import {
   MAX_PSI_DECODE_ELEMENTS,
   MAX_RECORD_COUNT,
   MAX_SINGLE_PASS_SET_ELEMENTS,
-} from "../../src/connection/frameSize.ts";
+} from "@alcove/connection/frameSize";
 import {
   QueuedMessageConnection,
   isReceiveDeadlineFailure,
-} from "../../src/connection/messageConnection.ts";
+} from "@alcove/connection/messageConnection";
 import {
   PSI_STEPS_BETWEEN_MESSAGES,
   PSI_STEP_RATE_MARGIN,
@@ -18,13 +18,13 @@ import {
   SLOWEST_RECORDED_PSI_STEP,
   partnerStepWaitMs,
 } from "../../src/internal/connection/partnerStepWait.ts";
-import { failureCauseOf } from "../../src/failureCause.ts";
+import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import { MAX_TIMER_MS } from "@alcove/connection-settings/promise";
 
 import type {
   InactivityLimitSource,
   TransportControls,
-} from "../../src/connection/messageConnection.ts";
+} from "@alcove/connection/messageConnection";
 
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;

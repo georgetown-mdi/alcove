@@ -6,7 +6,7 @@ import {
   MAX_WEBRTC_FRAME_BYTES,
   MAX_WEBRTC_STRING_BYTES,
   scanFrameStructure,
-} from "@alcove/core/connection/binaryPackBounds";
+} from "@alcove/connection/binaryPackBounds";
 
 import {
   normalizeBinary,

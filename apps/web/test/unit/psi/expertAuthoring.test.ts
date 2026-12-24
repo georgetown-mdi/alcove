@@ -3,12 +3,12 @@ import { Readable } from "node:stream";
 import { describe, expect, test } from "vitest";
 
 import { decodeInvitation } from "@alcove/core/config/invitation";
-import { deriveAcceptedLinkageTerms } from "@alcove/core/config/acceptedLinkageTerms";
-import { getDefaultStandardization } from "@alcove/core/defaults/builtInStandardization";
+import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLinkageTerms";
+import { getDefaultStandardization } from "@alcove/standardization/builtInStandardization";
 import { inferMetadata } from "@alcove/linkage-terms/metadata";
 import { prepareForExchange } from "@alcove/core/exchange";
 import { safeParseLinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
-import { validateStandardizationAgainstTerms } from "@alcove/core/linkageSatisfiability";
+import { validateStandardizationAgainstTerms } from "@alcove/standardization/linkageSatisfiability";
 
 import {
   addElement,

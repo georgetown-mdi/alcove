@@ -5,12 +5,12 @@ import { expect, test } from "vitest";
 import PSI from "@openmined/psi.js";
 
 import { MAX_AEAD_FRAME_BYTES } from "../../src/connection/encryptedMessageConnection.ts";
-import { MAX_FRAME_SIZE_BYTES } from "../../src/connection/frameSize.ts";
+import { MAX_FRAME_SIZE_BYTES } from "@alcove/connection/frameSize";
 import {
   createMessagePipe,
   type MessageConnection,
-} from "../../src/connection/messageConnection.ts";
-import { PSI_ELEMENT_BYTES } from "../../src/internal/connection/psiElementScan.ts";
+} from "@alcove/connection/messageConnection";
+import { PSI_ELEMENT_BYTES } from "@alcove/connection/psiElementScan";
 import { PartnerProtocolRefusalError } from "@alcove/errors/errors";
 import { linkViaSinglePassPSI } from "../../src/psi/link.ts";
 import { PSIParticipant } from "../../src/psi/participant.ts";

@@ -5,9 +5,9 @@
 
 import { ConnectionError, UsageError } from "@alcove/errors/errors";
 import { classifyFailure } from "../../src/failureClass.ts";
-import { mulberry32 } from "../utils/mulberry32.ts";
+import { mulberry32 } from "@alcove/testkit/mulberry32";
 
-import type { MessageConnection } from "../../src/connection/messageConnection.ts";
+import type { MessageConnection } from "@alcove/connection/messageConnection";
 
 /** A reader broke one of the rules the harness holds it to. */
 export class Finding extends Error {}

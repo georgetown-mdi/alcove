@@ -10,7 +10,7 @@ import {
   setOverLimitError,
   setOverLimitRemedy,
   turnCredentialNotMintedRemedy,
-} from "@alcove/core/failureCause";
+} from "@alcove/failure-causes/failureCause";
 import {
   PARTNER_REFUSED_EXIT_CODE,
   failureCauseStreamField,
@@ -25,7 +25,7 @@ import {
 } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { KEX_HANDSHAKE_TIMEOUT_MESSAGE } from "@alcove/core/kex";
 import { PeerAbortError } from "@alcove/errors/errors";
-import { REPRESENTATIVE_FAILURE_CAUSES } from "@alcove/core/testing/failureCauseSamples";
+import { REPRESENTATIVE_FAILURE_CAUSES } from "@alcove/failure-causes/testing/failureCauseSamples";
 
 import {
   CONNECTION_TUNING_HEADING,
@@ -54,7 +54,7 @@ import type {
   FailureCause,
   FailureCauseKind,
   FailureCauseOfKind,
-} from "@alcove/core/failureCause";
+} from "@alcove/failure-causes/failureCause";
 import type { FailureContext } from "@exchange/runFailure";
 
 // Every kind is a key, so a cause core adds fails to compile here until it

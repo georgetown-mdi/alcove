@@ -106,7 +106,7 @@ The docs state this limit where they describe what a receipt proves.
 - Browser storage is lost without warning: Safari deletes a site's IndexedDB after about seven days of Safari use without an interaction on the site, `navigator.storage.persist()` is best-effort, storage pressure evicts, and clearing site data removes it (`docs/MANAGED_EXCHANGE.md:1365-1392`).
   The app already asks for persistent storage (`apps/web/src/psi/managed/managedExchangeStore.ts:226-240`).
 - The managed-exchange backup restores records and never a key (`CREDENTIAL_STORAGE.md:610-617`).
-- A partner whose pin no longer matches refuses at the terms exchange with `PARTNER_CERTIFICATE_DIVERGENT_ABORT_REASON` (`packages/core/src/partnerAbortFrame.ts:167`), before any linkage key or payload row moves, and leaves its pin unchanged (`SIGNED_RECEIPT.md`, Certificate presentation and first-contact pinning).
+- A partner whose pin no longer matches refuses at the terms exchange with `PARTNER_CERTIFICATE_DIVERGENT_ABORT_REASON` (`packages/connection/src/partnerAbortFrame.ts:167`), before any linkage key or payload row moves, and leaves its pin unchanged (`SIGNED_RECEIPT.md`, Certificate presentation and first-contact pinning).
 - The browser maps no certificate abort reason to its own copy: `partnerRefusalCopy` knows two PSI reasons and nothing else (`apps/web/src/exchange/useInviterExchange.ts:356-376`).
 
 ### The options

@@ -2,11 +2,11 @@ import {
   DEFAULT_PRECISION_FLOOR_SELECTION,
   getDefaultLinkageTerms,
   precisionFloorSelectionStatement,
-} from "@alcove/core/defaults/builtInLinkageTerms";
+} from "@alcove/standardization/builtInLinkageTerms";
 import {
   assessLinkageSatisfiability,
   decideLinkageTermsVerdict,
-} from "@alcove/core/linkageSatisfiability";
+} from "@alcove/standardization/linkageSatisfiability";
 import {
   inferMetadata,
   inferredRecordIdentifierStatement,
@@ -14,7 +14,7 @@ import {
 } from "@alcove/linkage-terms/metadata";
 import { UsageError } from "@alcove/errors/errors";
 import { assertBothSidedDeduplicateImplemented } from "@alcove/linkage-terms/linkageTermsPolicy";
-import { withCommonIdAsRowLabel } from "@alcove/core/standardization";
+import { withCommonIdAsRowLabel } from "@alcove/standardization/standardization";
 
 import { payloadSendForMetadata } from "@psi/metadataEditing";
 

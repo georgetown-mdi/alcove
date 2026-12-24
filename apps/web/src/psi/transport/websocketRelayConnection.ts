@@ -1,7 +1,7 @@
 import {
   BROWSER_QUEUE_BYTE_CAPACITY,
   QueuedMessageConnection,
-} from "@alcove/core/connection/messageConnection";
+} from "@alcove/connection/messageConnection";
 import {
   ConnectionError,
   asConnectionError,
@@ -24,8 +24,8 @@ import {
 import {
   failureCauseSentence,
   markFailureCause,
-} from "@alcove/core/failureCause";
-import { BROWSER_PSI_SET_MAX_ELEMENTS } from "@alcove/core/connection/frameSize";
+} from "@alcove/failure-causes/failureCause";
+import { BROWSER_PSI_SET_MAX_ELEMENTS } from "@alcove/connection/frameSize";
 import { BoundedInboundFrames } from "@alcove/core/connection/webrtcInboundBounds";
 import { DEFAULT_WEBRTC_PEER_TIMEOUT_MS } from "@alcove/connection-settings/connection";
 import { parseBoundedJson } from "@alcove/untrusted-text/boundedJson";
@@ -35,8 +35,8 @@ import { DEFAULT_PEER_CLOSE_TIMEOUT_MS } from "./waitForPeerClose";
 import type {
   FailureCause,
   FailureCauseOfKind,
-} from "@alcove/core/failureCause";
-import type { MessageConnection } from "@alcove/core/connection/messageConnection";
+} from "@alcove/failure-causes/failureCause";
+import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type { ParkedRelay } from "@alcove/core/connection/relayFallback";
 import type { PeerCloseOutcome } from "./waitForPeerClose";
 import type { RendezvousRole } from "@alcove/relay-protocol/rendezvousRoles";

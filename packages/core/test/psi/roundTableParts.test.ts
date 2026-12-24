@@ -3,17 +3,17 @@ import { expect, test } from "vitest";
 import {
   createMessagePipe,
   type MessageConnection,
-} from "../../src/connection/messageConnection.ts";
+} from "@alcove/connection/messageConnection";
 import {
   MAX_FRAME_SIZE_BYTES,
   MAX_PSI_DECODE_ELEMENTS,
-} from "../../src/connection/frameSize.ts";
-import { MAX_WEBRTC_FRAME_BYTES } from "../../src/connection/binaryPackBounds.ts";
-import { webrtcFrameExceedsBound } from "../../src/connection/webrtcOutboundBound.ts";
-import { binaryPackByteStringLength } from "../../src/connection/webrtcOutboundBound.ts";
+} from "@alcove/connection/frameSize";
+import { MAX_WEBRTC_FRAME_BYTES } from "@alcove/connection/binaryPackBounds";
+import { webrtcFrameExceedsBound } from "@alcove/connection/webrtcOutboundBound";
+import { binaryPackByteStringLength } from "@alcove/connection/webrtcOutboundBound";
 import { ConnectionError, UsageError } from "@alcove/errors/errors";
-import { failureCauseOf } from "../../src/failureCause.ts";
-import { PSI_SET_REFUSED_ABORT_REASON } from "../../src/partnerAbortFrame.ts";
+import { failureCauseOf } from "@alcove/failure-causes/failureCause";
+import { PSI_SET_REFUSED_ABORT_REASON } from "@alcove/connection/partnerAbortFrame";
 import { matchedListParts } from "../../src/internal/psi/matchedListParts.ts";
 import { psiSetPartPayloadBytes } from "../../src/psi/psiSetParts.ts";
 import { readPartnerRoundGrouping } from "../../src/internal/psi/roundGrouping.ts";

@@ -4,7 +4,7 @@ import {
 } from "@alcove/core/exchange";
 import { ProcessState } from "@alcove/core/psi/participant";
 import { SINGLE_PASS_STAGE_IDS } from "@alcove/core/psi/link";
-import { formatCount } from "@alcove/core/utils/formatCount";
+import { formatCount } from "@alcove/failure-causes/formatCount";
 import { isProgressPercent } from "@alcove/cli-contract";
 
 import type { PsiOperation, PsiProgress } from "@alcove/core/psi/participant";

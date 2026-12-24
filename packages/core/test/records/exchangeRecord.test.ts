@@ -40,7 +40,7 @@ import {
   MAX_TEXT_LENGTH,
   parseLinkageTerms,
 } from "@alcove/linkage-terms/linkageTermsSchema";
-import { getDefaultLinkageTerms } from "../../src/defaults/builtInLinkageTerms.ts";
+import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { verifyExchangeRecord } from "../../src/records/recordVerification.ts";
 
 // --- Fixtures ----------------------------------------------------------------

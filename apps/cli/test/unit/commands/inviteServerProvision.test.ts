@@ -9,7 +9,7 @@ import YAML from "yaml";
 import { UNALLOCATED_SERVER_HOST_MESSAGE } from "@alcove/connection-settings/connection";
 import { decodeInvitation } from "@alcove/core/config/invitation";
 import { inferMetadata } from "@alcove/linkage-terms/metadata";
-import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { UsageError } from "@alcove/errors/errors";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";

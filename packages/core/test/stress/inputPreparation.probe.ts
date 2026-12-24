@@ -15,15 +15,15 @@ import { createReadStream, createWriteStream, existsSync } from "node:fs";
 import { once } from "node:events";
 import { performance } from "node:perf_hooks";
 
-import { MAX_PSI_DECODE_ELEMENTS } from "../../src/connection/frameSize.ts";
+import { MAX_PSI_DECODE_ELEMENTS } from "@alcove/connection/frameSize";
 import { RoundSetLimitError } from "@alcove/errors/errors";
 import { prepareForExchange } from "../../src/exchange.ts";
 import type { PreparedExchange } from "../../src/exchange.ts";
 import { assertFirstRoundWithinSetMaximum } from "../../src/exchange/firstRoundCapacity.ts";
 import { loadCSVFile } from "@alcove/csv/file";
 import { RoundSetCounter } from "../../src/psi/link.ts";
-import { StandardizedKeyIterable } from "../../src/standardization.ts";
-import { summarizeDatasetConstraintViolations } from "../../src/valueConstraints.ts";
+import { StandardizedKeyIterable } from "@alcove/standardization/standardization";
+import { summarizeDatasetConstraintViolations } from "@alcove/standardization/valueConstraints";
 
 export interface PreparationStage {
   readonly stage: string;

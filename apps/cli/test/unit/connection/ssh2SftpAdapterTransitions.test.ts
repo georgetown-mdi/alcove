@@ -5,7 +5,7 @@ import { EventEmitter } from "node:events";
 import { describe, expect, test, vi } from "vitest";
 import { SFTP_HEARTBEAT_INTERVAL_MS } from "@alcove/core/connection/transportOperationBounds";
 import { TransportOperationStalledError } from "@alcove/errors/errors";
-import { markFailureCause } from "@alcove/core/failureCause";
+import { markFailureCause } from "@alcove/failure-causes/failureCause";
 
 import { SSH2SFTPClientAdapter } from "../../../src/connection/ssh2SftpAdapter";
 import { SFTP_REDIAL_WARN_INTERVAL } from "../../../src/connection/sftpAdapterLedger";

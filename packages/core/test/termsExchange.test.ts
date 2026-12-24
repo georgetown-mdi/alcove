@@ -10,9 +10,9 @@ import {
   termsDifferenceLocalKeys,
   termsDifferenceRefusedBy,
 } from "../src/protocolSetup.ts";
-import { PROTOCOL_VERSION } from "../src/versionHello.ts";
+import { PROTOCOL_VERSION } from "@alcove/connection/versionHello";
 import { MAX_NAME_LENGTH } from "@alcove/linkage-terms/linkageTermsSchema";
-import { MAX_PSI_DECODE_ELEMENTS } from "../src/connection/frameSize.ts";
+import { MAX_PSI_DECODE_ELEMENTS } from "@alcove/connection/frameSize";
 import {
   PartnerProtocolRefusalError,
   ProtocolRefusalError,
@@ -32,7 +32,7 @@ import type { PsiRole } from "../src/internal/exchange/psiRole.ts";
 import {
   createMessagePipe,
   type MessageConnection,
-} from "../src/connection/messageConnection.ts";
+} from "@alcove/connection/messageConnection";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { randomBytes } from "@alcove/crypto-primitives/crypto";

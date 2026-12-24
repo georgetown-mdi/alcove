@@ -9,7 +9,7 @@ import { createElement } from "react";
 import {
   failureCauseSentence,
   markFailureCause,
-} from "@alcove/core/failureCause";
+} from "@alcove/failure-causes/failureCause";
 import { ConnectionError } from "@alcove/errors/errors";
 
 import "@mantine/core/styles.css";
@@ -22,7 +22,7 @@ import { initialRun } from "@exchange/exchangeRun";
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 
 import type { AcceptableInvitation } from "@psi/acceptInvitation";
-import type { FailureCause } from "@alcove/core/failureCause";
+import type { FailureCause } from "@alcove/failure-causes/failureCause";
 import type { GeneratedInvitation } from "@psi/invitation";
 import type { RunFailure } from "@exchange/runFailure";
 

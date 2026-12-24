@@ -7,9 +7,9 @@ import {
   divergentPartnerCertificate,
   partnerCertificateMoveUnrecordedMessage,
 } from "../../src/exchange/signingChecks.ts";
-import { createMessagePipe } from "../../src/connection/messageConnection.ts";
+import { createMessagePipe } from "@alcove/connection/messageConnection";
 import { ReceiptVerificationError } from "../../src/records/signedReceipt.ts";
-import { PARTNER_CERTIFICATE_DIVERGENT_ABORT_REASON } from "../../src/partnerAbortFrame.ts";
+import { PARTNER_CERTIFICATE_DIVERGENT_ABORT_REASON } from "@alcove/connection/partnerAbortFrame";
 import {
   computeCertificateFingerprint,
   createSuccessionStatement,
@@ -18,8 +18,8 @@ import {
   signingKeyHandleFromIdentity,
 } from "../../src/records/signingIdentity.ts";
 
-import type { HandshakeRole } from "../../src/connection/handshakeRole.ts";
-import type { MessageConnection } from "../../src/connection/messageConnection.ts";
+import type { HandshakeRole } from "@alcove/connection/handshakeRole";
+import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type { PartnerCertificateMoveRecorder } from "../../src/exchange/signingChecks.ts";
 import type { RunExchangeOptions } from "../../src/exchange.ts";
 import { prepared } from "../utils/support.ts";

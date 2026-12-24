@@ -4,7 +4,7 @@ import {
   DEFAULT_LINKAGE_RULE_SET,
   authoredLinkageFields,
   getDefaultLinkageTerms,
-} from "@alcove/core/defaults/builtInLinkageTerms";
+} from "@alcove/standardization/builtInLinkageTerms";
 import {
   MAX_NAME_LENGTH,
   safeParseLinkageTerms,
@@ -12,12 +12,12 @@ import {
 import {
   assessLinkageSatisfiability,
   validateStandardizationAgainstTerms,
-} from "@alcove/core/linkageSatisfiability";
+} from "@alcove/standardization/linkageSatisfiability";
 import { MAX_INVITATION_LIFETIME_SECONDS } from "@alcove/core/config/invitation";
 import { assertPayloadSendDisclosed } from "@alcove/core/payloadExchange";
 import { canonicalString } from "@alcove/document-schema/canonical";
-import { deriveAcceptedLinkageTerms } from "@alcove/core/config/acceptedLinkageTerms";
-import { getDefaultStandardization } from "@alcove/core/defaults/builtInStandardization";
+import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLinkageTerms";
+import { getDefaultStandardization } from "@alcove/standardization/builtInStandardization";
 import { inferMetadata } from "@alcove/linkage-terms/metadata";
 import { prepareForExchange } from "@alcove/core/exchange";
 import { validateCompatibility } from "@alcove/core/linkageTermsNegotiation";

@@ -85,7 +85,7 @@ import { runRotationPrevious } from "./managedRecordRotation";
 import { withManagedExchangeLock } from "./managedExchangeLock";
 
 import type { AuthResult } from "@alcove/core/auth";
-import type { HandshakeRole } from "@alcove/core/connection/handshakeRole";
+import type { HandshakeRole } from "@alcove/connection/handshakeRole";
 
 import type {
   ManagedExchangeLastRun,

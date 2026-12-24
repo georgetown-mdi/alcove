@@ -1,6 +1,6 @@
 import "../../utils/zodJitless";
 
-import { computeFieldCoverage } from "@alcove/core/fieldCoverage";
+import { computeFieldCoverage } from "@alcove/standardization/fieldCoverage";
 
 import type {
   AggregateRequest,

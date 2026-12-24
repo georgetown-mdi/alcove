@@ -11,7 +11,7 @@ import { startRefusingStunServer } from "./refusingStunServer";
 import type { WeriftPeerConfiguration } from "../../../src/connection/webrtc/weriftPeer";
 import type { BrokerProcess } from "../../signaling/brokerProcess";
 import type { RefusingStunServer } from "./refusingStunServer";
-import type { MessageConnection } from "@alcove/core/connection/messageConnection";
+import type { MessageConnection } from "@alcove/connection/messageConnection";
 
 /**
  * A CLI exchange whose path goes silent for longer than werift takes to report

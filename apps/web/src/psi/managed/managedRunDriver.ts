@@ -116,10 +116,10 @@ import type {
 } from "@alcove/core/exchange/signingChecks";
 import type { DataConnection } from "peerjs";
 import type { ExchangeResult } from "@alcove/core/exchange";
-import type { HandshakeRole } from "@alcove/core/connection/handshakeRole";
+import type { HandshakeRole } from "@alcove/connection/handshakeRole";
 import type { ImplementedKexSuite } from "@alcove/core/kex";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
-import type { MessageConnection } from "@alcove/core/connection/messageConnection";
+import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type { NextSecretInputs } from "@alcove/core/nextSecret";
 import type { PackedEngine } from "@openmined/psi.js/packed";
 import type Peer from "peerjs";
@@ -401,7 +401,7 @@ export function runManagedExchangeInBrowser(
     onWarning?.(message);
   };
 
-  // How the operator's cancel reaches the exchange itself: core's
+  // How the operator's cancel reaches the exchange itself: @alcove/connection's
   // MessageConnection takes no signal, so closing the connection is the only
   // lever that rejects a receive parked for a duration the partner chooses. The
   // run's single-writer lock spans the payload exchange, so a partner that

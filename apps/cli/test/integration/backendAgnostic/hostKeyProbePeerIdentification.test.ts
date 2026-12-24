@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { failureCauseSentence } from "@alcove/core/failureCause";
+import { failureCauseSentence } from "@alcove/failure-causes/failureCause";
 
 import {
   probeDiagnosisJsonLine,

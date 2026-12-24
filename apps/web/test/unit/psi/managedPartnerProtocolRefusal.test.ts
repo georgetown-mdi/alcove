@@ -9,8 +9,8 @@ import {
 import { runKex, supportedVersions } from "@alcove/core/kex";
 
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { PROTOCOL_VERSION } from "@alcove/core/versionHello";
-import { createMessagePipe } from "@alcove/core/connection/messageConnection";
+import { PROTOCOL_VERSION } from "@alcove/connection/versionHello";
+import { createMessagePipe } from "@alcove/connection/messageConnection";
 
 import {
   PARTNER_PROTOCOL_REFUSAL_TITLE,

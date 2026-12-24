@@ -21,7 +21,7 @@ import {
   setOverLimitRemedy,
   singlePassOverLimitRemedy,
   turnCredentialNotMintedRemedy,
-} from "@alcove/core/failureCause";
+} from "@alcove/failure-causes/failureCause";
 import {
   sanitizeErrorForDisplay,
   sanitizeErrorForDisplayWithStep,
@@ -44,7 +44,7 @@ import type {
   FailureCause,
   FailureCauseKind,
   FailureCauseOfKind,
-} from "@alcove/core/failureCause";
+} from "@alcove/failure-causes/failureCause";
 
 /** The title over a run whose partner's messages arrived faster than this
  * computer read them; shared by the one-shot exchange and the console. */

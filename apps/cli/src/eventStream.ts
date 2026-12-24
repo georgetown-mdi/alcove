@@ -9,7 +9,7 @@ import { divergentPartnerCertificate } from "@alcove/core/exchange/signingChecks
 import {
   FAILURE_CAUSE_PATH_MAX_LENGTH,
   failureCauseOf,
-} from "@alcove/core/failureCause";
+} from "@alcove/failure-causes/failureCause";
 import {
   classifyFailure,
   isTrustBoundaryFailure,

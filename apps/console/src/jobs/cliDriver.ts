@@ -15,8 +15,8 @@ import {
   sanitizeErrorChainLinks,
   sanitizeKeepingLineBreaks,
 } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
-import { TEARDOWN_LEFTOVER_FILES_CLAUSE } from "@alcove/core/transportTeardownNotice";
-import { failureCauseFromUntrusted } from "@alcove/core/failureCause";
+import { TEARDOWN_LEFTOVER_FILES_CLAUSE } from "@alcove/connection/transportTeardownNotice";
+import { failureCauseFromUntrusted } from "@alcove/failure-causes/failureCause";
 import { parseBoundedJson } from "@alcove/untrusted-text/boundedJson";
 import { partnerOriginText } from "@alcove/untrusted-text/partnerOriginText";
 
@@ -40,7 +40,7 @@ import {
 import { PAYLOAD_RECEIVE_TAKEN_SOURCE } from "./payloadReceiveTakenNotice";
 
 import type { ChildProcess } from "node:child_process";
-import type { FailureCause } from "@alcove/core/failureCause";
+import type { FailureCause } from "@alcove/failure-causes/failureCause";
 import type { PartnerOriginText } from "@alcove/untrusted-text/partnerOriginText";
 import type { Readable } from "node:stream";
 import type { RelayEvent } from "@alcove/console-job-api/relayEvent";
@@ -893,7 +893,7 @@ function relayedTermsChange(
 }
 
 /**
- * An `error` event's `cause` (docs/spec/CLI_EVENTS.md), rebuilt by core's
+ * An `error` event's `cause` (docs/spec/CLI_EVENTS.md), rebuilt by @alcove/failure-causes's
  * `failureCauseFromUntrusted` from the facts its kind holds, then by the
  * contract's `failureCauseStreamField`, which escapes its path or host again
  * at this boundary. Undefined -- the field dropped -- where the kind is not on

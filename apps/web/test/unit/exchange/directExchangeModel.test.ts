@@ -4,13 +4,13 @@ import {
   DEFAULT_PRECISION_FLOOR_SELECTION,
   getDefaultLinkageTerms,
   precisionFloorSelectionStatement,
-} from "@alcove/core/defaults/builtInLinkageTerms";
+} from "@alcove/standardization/builtInLinkageTerms";
 import {
   inferMetadata,
   inferredRecordIdentifierStatement,
 } from "@alcove/linkage-terms/metadata";
 import { MAX_NAME_LENGTH } from "@alcove/linkage-terms/linkageTermsSchema";
-import { decideLinkageTermsVerdict } from "@alcove/core/linkageSatisfiability";
+import { decideLinkageTermsVerdict } from "@alcove/standardization/linkageSatisfiability";
 
 import { disclosedColumnNames } from "@psi/metadataEditing";
 import { sanitizedColumnsAlert } from "@psi/columnNames";

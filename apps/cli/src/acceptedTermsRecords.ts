@@ -13,7 +13,7 @@
  * which sets the persistence-loss exit code.
  */
 
-import { deriveAcceptedLinkageTerms } from "@alcove/core/config/acceptedLinkageTerms";
+import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLinkageTerms";
 import {
   messageWithOperatorText,
   operatorSuppliedText,
@@ -46,7 +46,7 @@ export interface AcceptedInvitationTerms {
   /**
    * This party's linkage terms: the invitation's agreed fields, keys and
    * algorithm, under this party's own identity, with the output direction
-   * mirrored (see `deriveAcceptedLinkageTerms` in core).
+   * mirrored (see `deriveAcceptedLinkageTerms` in @alcove/standardization).
    */
   linkageTerms: LinkageTerms;
   /**

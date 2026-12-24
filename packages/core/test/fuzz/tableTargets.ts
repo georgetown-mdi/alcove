@@ -61,7 +61,7 @@ import {
 } from "./harness.ts";
 
 import type { RoundGroupingField } from "../../src/internal/psi/roundGrouping.ts";
-import type { MessageConnection } from "../../src/connection/messageConnection.ts";
+import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type { Ending, FuzzTarget, Random } from "./harness.ts";
 import type { ListRules, ReferenceList, WordEntry } from "./partFrames.ts";
 

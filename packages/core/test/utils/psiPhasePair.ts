@@ -4,12 +4,12 @@
 // test can drive what the run does with them past the agreed-terms boundary.
 import type { PackedEngine } from "@openmined/psi.js/packed";
 
-import { MAX_PSI_DECODE_ELEMENTS } from "../../src/connection/frameSize.ts";
+import { MAX_PSI_DECODE_ELEMENTS } from "@alcove/connection/frameSize";
 import { psiElementBounds } from "../../src/internal/psi/singlePassSizing.ts";
 import {
   createMessagePipe,
   type MessageConnection,
-} from "../../src/connection/messageConnection.ts";
+} from "@alcove/connection/messageConnection";
 import { runPsiPhase } from "../../src/internal/exchange/psiPhase.ts";
 import {
   declaredEffectiveKeyCount,
@@ -22,7 +22,7 @@ import {
   type PsiEngine,
   type PsiEngineMode,
 } from "../../src/psi/psiEngine.ts";
-import { roundKeyIterable } from "../../src/standardization.ts";
+import { roundKeyIterable } from "@alcove/standardization/standardization";
 
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { PreparedExchange } from "../../src/exchange.ts";

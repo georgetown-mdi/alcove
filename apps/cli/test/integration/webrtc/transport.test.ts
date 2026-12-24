@@ -8,13 +8,13 @@ import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
 import logLibrary from "loglevel";
 
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
-import { MAX_WEBRTC_FRAME_BYTES } from "@alcove/core/connection/binaryPackBounds";
+import { MAX_WEBRTC_FRAME_BYTES } from "@alcove/connection/binaryPackBounds";
 import { EncryptedMessageConnection } from "@alcove/core/connection/encryptedMessageConnection";
 import {
   packCloseSentinel,
   packValue,
 } from "@alcove/core/connection/peerjsWire";
-import { PEERJS_CHUNK_MTU } from "@alcove/core/connection/webrtcOutboundBound";
+import { PEERJS_CHUNK_MTU } from "@alcove/connection/webrtcOutboundBound";
 import { ConnectionError } from "@alcove/errors/errors";
 import { setDiagnosticSink, setLogLevel } from "@alcove/untrusted-text/logger";
 import { boundedInboundFramesWithBounds } from "@alcove/core/connection/webrtcInboundBounds";
@@ -43,7 +43,7 @@ import type { RTCIceServer } from "werift";
 import type { WebRtcPeerSession } from "../../../src/connection/webrtc/weriftPeer";
 import type { BrokerProcess } from "../../signaling/brokerProcess";
 import type { RefusingStunServer } from "./refusingStunServer";
-import type { MessageConnection } from "@alcove/core/connection/messageConnection";
+import type { MessageConnection } from "@alcove/connection/messageConnection";
 
 /**
  * The CLI WebRTC transport end to end: two real werift peers, real ICE, real

@@ -16,7 +16,7 @@ import { TimeoutError, withTimeout } from "@alcove/connection-settings/promise";
 import {
   failureCauseSentence,
   markFailureCause,
-} from "@alcove/core/failureCause";
+} from "@alcove/failure-causes/failureCause";
 import { DEFAULT_SERVER_CONNECT_TIMEOUT_MS } from "@alcove/connection-settings/connection";
 import { DISPLAY_TRUNCATION_MARKER } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { MAX_FILE_NAME_BYTES } from "@alcove/core/connection/fileSyncRendezvous";
@@ -43,7 +43,7 @@ import type {
 import type {
   FailureCause,
   FailureCauseOfKind,
-} from "@alcove/core/failureCause";
+} from "@alcove/failure-causes/failureCause";
 import type {
   FileInfo,
   FileTransportClient,

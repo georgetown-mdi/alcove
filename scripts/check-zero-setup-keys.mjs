@@ -3,7 +3,7 @@
 // [-- --root <tree>]`. Holds
 // docs/notes/default-linkage-rule-set.md's "What zero-setup rests on": every
 // built-in key is built from the guaranteed-minimum fields both parties bring.
-// Reads the built-in rule set packages/core/src/defaults/builtInLinkageTerms.ts
+// Reads the built-in rule set packages/standardization/src/builtInLinkageTerms.ts
 // declares, and fails unless, for each element of each key:
 //
 //   A. its `field` names a field the set declares; and

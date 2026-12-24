@@ -6,28 +6,28 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { Arguments } from "yargs";
 import YAML from "yaml";
 import PSI from "@openmined/psi.js";
-import { deriveAcceptedLinkageTerms } from "@alcove/core/config/acceptedLinkageTerms";
+import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLinkageTerms";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import {
   inferMetadata,
   termsStatingDeclaredPayloadSend,
 } from "@alcove/linkage-terms/metadata";
-import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { OperatorConfigError } from "@alcove/errors/errors";
 import { prepareForExchange, runExchange } from "@alcove/core/exchange";
-import { failureCauseOf } from "@alcove/core/failureCause";
+import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import {
   TermsChangeRefusedError,
   exchangeTerms,
 } from "@alcove/core/protocolSetup";
 import { getLogger } from "@alcove/untrusted-text/logger";
-import { createMessagePipe } from "@alcove/core/connection/messageConnection";
+import { createMessagePipe } from "@alcove/connection/messageConnection";
 import { validateCompatibility } from "@alcove/core/linkageTermsNegotiation";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
-import type { MessageConnection } from "@alcove/core/connection/messageConnection";
+import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type { TermsChange } from "@alcove/core/protocolSetup";
 
 vi.mock("../../src/util/prompt", async () => {

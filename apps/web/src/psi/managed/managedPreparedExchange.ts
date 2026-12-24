@@ -8,7 +8,7 @@
  * (docs/spec/EXCHANGE_FILE.md, "Terms-binding consent").
  */
 
-import { BROWSER_PSI_SET_MAX_ELEMENTS } from "@alcove/core/connection/frameSize";
+import { BROWSER_PSI_SET_MAX_ELEMENTS } from "@alcove/connection/frameSize";
 import { prepareForExchange } from "@alcove/core/exchange";
 
 import type { CSVRow } from "@alcove/csv/file";

@@ -15,7 +15,7 @@ import {
 } from "../../src/records/signingIdentity.ts";
 import { buildExchangeRecord } from "../../src/records/exchangeRecord.ts";
 import { assertNoPayloadReceived } from "../../src/payloadExchange.ts";
-import { createMessagePipe } from "../../src/connection/messageConnection.ts";
+import { createMessagePipe } from "@alcove/connection/messageConnection";
 
 import type { SignedReceiptExchangeInputs } from "../../src/records/signedReceipt.ts";
 import type {

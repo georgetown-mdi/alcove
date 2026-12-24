@@ -3,7 +3,7 @@ import { describe, expect, test, vi } from "vitest";
 import {
   failureCauseOf,
   failureCauseSentence,
-} from "@alcove/core/failureCause";
+} from "@alcove/failure-causes/failureCause";
 
 import { BrowserSftpFileHandlingMismatchError } from "@psi/transport/browserSftpFileHandlingMismatch";
 import { openSftpRunConnection } from "@psi/transport/sftpRunConnection";

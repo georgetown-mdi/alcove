@@ -1,7 +1,7 @@
 import * as z from "zod";
 import { maxCodeUnits } from "@alcove/document-schema/maxCodeUnits";
 
-import type { HandshakeRole } from "./connection/handshakeRole.ts";
+import type { HandshakeRole } from "@alcove/connection/handshakeRole";
 import type { PsiRole } from "./internal/exchange/psiRole.ts";
 import type {
   LinkageTerms,
@@ -34,7 +34,7 @@ import type { ConnectionConfig } from "@alcove/connection-settings/connection";
 import {
   MAX_PSI_DECODE_ELEMENTS,
   recordCountField,
-} from "./connection/frameSize.ts";
+} from "@alcove/connection/frameSize";
 import {
   fromBase64Url,
   randomBytes,
@@ -58,7 +58,7 @@ import {
 } from "@alcove/untrusted-text/partnerOriginText";
 import type { PartnerOriginTextList } from "@alcove/untrusted-text/partnerOriginText";
 import { boundedArray } from "@alcove/document-schema/boundedArray";
-import { PROTOCOL_VERSION } from "./versionHello.ts";
+import { PROTOCOL_VERSION } from "@alcove/connection/versionHello";
 import {
   ConnectionError,
   InternalConsistencyError,
@@ -75,7 +75,7 @@ import {
   receiveParsed,
   parseOrProtocolError,
   type MessageConnection,
-} from "./connection/messageConnection.ts";
+} from "@alcove/connection/messageConnection";
 import {
   boundedWireCertificateSchema,
   boundedWireSuccessionSchema,
@@ -86,7 +86,7 @@ import {
   receiveAfterTerms,
   sendAbort,
   sendAbortFrame,
-} from "./partnerAbortFrame.ts";
+} from "@alcove/connection/partnerAbortFrame";
 
 import type {
   SigningCertificate,

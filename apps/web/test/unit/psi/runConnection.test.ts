@@ -10,7 +10,7 @@ import type { PeerRunConnectionOptions } from "../../../src/psi/transport/runCon
 import type { DataConnection } from "peerjs";
 import type Peer from "peerjs";
 
-import type { MessageConnection } from "@alcove/core/connection/messageConnection";
+import type { MessageConnection } from "@alcove/connection/messageConnection";
 
 // The open itself is exercised in peerMessageConnection.test.ts; mocked here
 // so the test holds it pending and settles it around the abort and the first

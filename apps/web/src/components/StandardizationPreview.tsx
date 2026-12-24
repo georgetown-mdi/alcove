@@ -10,14 +10,14 @@ import {
   VisuallyHidden,
 } from "@mantine/core";
 
-import { checkValueConstraints } from "@alcove/core/valueConstraints";
-import { isStepValid } from "@alcove/core/standardizationStepParams";
-import { runPipeline } from "@alcove/core/standardization";
+import { checkValueConstraints } from "@alcove/standardization/valueConstraints";
+import { isStepValid } from "@alcove/standardization/standardizationStepParams";
+import { runPipeline } from "@alcove/standardization/standardization";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import type { ColumnSamples } from "@psi/columnSamples";
 
-import type { FieldValue } from "@alcove/core/standardization";
+import type { FieldValue } from "@alcove/standardization/standardization";
 import type { LinkageField } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { StandardizationStep } from "@alcove/linkage-terms/standardizationSchema";
 
@@ -141,7 +141,7 @@ function Outcome({
  *
  * The sample is passed in, not derived from rows, so the console (which never holds
  * the rows) can feed the same map from its server-side profile. Pure over its inputs:
- * it runs core's `runPipeline`, so reordering or editing a step re-runs the pipeline
+ * it runs @alcove/standardization's `runPipeline`, so reordering or editing a step re-runs the pipeline
  * and the preview tracks it.
  */
 export function StandardizationPreview({

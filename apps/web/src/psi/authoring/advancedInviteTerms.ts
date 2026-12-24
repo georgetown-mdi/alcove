@@ -2,8 +2,8 @@ import {
   DEFAULT_LINKAGE_RULE_SET,
   authoredLinkageFields,
   getDefaultLinkageTerms,
-} from "@alcove/core/defaults/builtInLinkageTerms";
-import { decideLinkageTermsVerdict } from "@alcove/core/linkageSatisfiability";
+} from "@alcove/standardization/builtInLinkageTerms";
+import { decideLinkageTermsVerdict } from "@alcove/standardization/linkageSatisfiability";
 import { referencedLinkageFieldNames } from "@alcove/linkage-terms/linkageTermsSchema";
 
 import { normalizeLinkageTermsText } from "../linkageTermsText";
@@ -22,7 +22,7 @@ import type {
   OwnColumnSelection,
 } from "@alcove/linkage-terms/metadata";
 import type { ExchangeDataSpec } from "@alcove/core/exchange";
-import type { LinkageKeyFitness } from "@alcove/core/linkageSatisfiability";
+import type { LinkageKeyFitness } from "@alcove/standardization/linkageSatisfiability";
 import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 
 import type { AdvancedInviteDraft, DraftKey } from "./advancedInviteTypes";
@@ -417,7 +417,7 @@ function authoringProbeTerms(
   };
 }
 
-/** One authored key's grade: core's `GradedLinkageKey` less the key,
+/** One authored key's grade: @alcove/standardization's `GradedLinkageKey` less the key,
  * so an `unsatisfiable` grade names the first field the columns cannot
  * produce. */
 export type AuthoredKeyGrade =

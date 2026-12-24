@@ -15,7 +15,7 @@ import { encodeInvitation } from "@alcove/core/config/invitation";
 import { serializeKeyFile } from "@alcove/core/config/keyFile";
 import { normalizeFiledropPath } from "@alcove/core/connection/fileSyncConnection";
 import { csvDelimiterRefusal } from "@alcove/csv/csvDelimiter";
-import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import {
   InternalConsistencyError,
   RoundSetLimitError,
@@ -23,7 +23,7 @@ import {
 } from "@alcove/errors/errors";
 import { prepareForExchange } from "@alcove/core/exchange";
 import { assertFirstRoundWithinSetMaximum } from "@alcove/core/exchange/firstRoundCapacity";
-import { failureCauseOf } from "@alcove/core/failureCause";
+import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import { termsAsTheRunStatedThem } from "@alcove/core/payloadExchange";
 import { generateSigningIdentity } from "@alcove/core/records/signingIdentity";
 import { deriveHistoryVerifier } from "@alcove/core/rotationHistory";
@@ -149,7 +149,8 @@ vi.mock("@alcove/core/auth", async (importActual) => {
 
 vi.mock("@alcove/core/exchange", async (importActual) => {
   const actual = await importActual<typeof import("@alcove/core/exchange")>();
-  const { StandardizedDataset } = await import("@alcove/core/standardization");
+  const { StandardizedDataset } =
+    await import("@alcove/standardization/standardization");
   return {
     ...actual,
     prepareForExchange: vi.fn(

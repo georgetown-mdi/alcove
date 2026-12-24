@@ -196,7 +196,7 @@ A single-pass exchange is left to the checks in [Memory an inbound frame takes](
 
 ### Memory an inbound frame takes
 
-A command-line party weighs each partner frame against `process.availableMemory()`, which follows the host's memory and a container's limit and falls as the process uses memory. It weighs a frame at measured multiples of its size (`INBOUND_FRAME_MEMORY_MULTIPLES`, `packages/core/src/connection/inboundFrameMemory.ts`), which a unit test holds to this table:
+A command-line party weighs each partner frame against `process.availableMemory()`, which follows the host's memory and a container's limit and falls as the process uses memory. It weighs a frame at measured multiples of its size (`INBOUND_FRAME_MEMORY_MULTIPLES`, `packages/connection/src/inboundFrameMemory.ts`), which a unit test holds to this table:
 
 | Step | Multiple | Measured |
 | --- | --- | --- |

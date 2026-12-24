@@ -15,7 +15,7 @@ import { linkageKeyIsLessCertain } from "@alcove/core/consent/lessCertainKey";
 import {
   DEFAULT_LINKAGE_RULE_SET,
   getDefaultLinkageTerms,
-} from "@alcove/core/defaults/builtInLinkageTerms";
+} from "@alcove/standardization/builtInLinkageTerms";
 import { UsageError } from "@alcove/errors/errors";
 import {
   getDiagnosticSink,

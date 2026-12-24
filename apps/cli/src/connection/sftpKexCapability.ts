@@ -13,11 +13,11 @@ import { UsageError } from "@alcove/errors/errors";
 import {
   failureCauseSentence,
   markFailureCause,
-} from "@alcove/core/failureCause";
+} from "@alcove/failure-causes/failureCause";
 import type {
   FailureCause,
   SshKeyExchangePrimitive,
-} from "@alcove/core/failureCause";
+} from "@alcove/failure-causes/failureCause";
 
 /**
  * A key-agreement primitive an SSH key-exchange algorithm can be built on,

@@ -18,19 +18,19 @@ import {
   STANDARDIZATION_FUNCTION_DESCRIPTORS,
   derivedFieldSteps,
   runPipeline,
-} from "@alcove/core/standardization";
+} from "@alcove/standardization/standardization";
 import {
   assertFanOutImplemented,
   coalesceSubstitutesConstant,
   stepCanEmptyRealizedValue,
-} from "@alcove/core/linkageSatisfiability";
+} from "@alcove/standardization/linkageSatisfiability";
 import {
   descriptorFor,
   isStepValid,
-} from "@alcove/core/standardizationStepParams";
+} from "@alcove/standardization/standardizationStepParams";
 import { FAN_OUT_FUNCTION_NAMES } from "@alcove/linkage-terms/fanOutFunctions";
 import { StandardizationSchema } from "@alcove/linkage-terms/standardizationSchema";
-import { lastNameColumn } from "@alcove/core/personColumns";
+import { lastNameColumn } from "@alcove/standardization/personColumns";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import type {
@@ -43,7 +43,7 @@ import type {
   StandardizationStep,
 } from "@alcove/linkage-terms/standardizationSchema";
 import type { ColumnMetadata } from "@alcove/linkage-terms/metadata";
-import type { FieldValue } from "@alcove/core/standardization";
+import type { FieldValue } from "@alcove/standardization/standardization";
 
 /**
  * The operator's per-field authored step list, paired with the input column it was

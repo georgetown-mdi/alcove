@@ -2,9 +2,9 @@ import { beforeAll, expect, test } from "vitest";
 
 import PSI from "@openmined/psi.js";
 
-import { getDefaultLinkageTerms } from "../../src/defaults/builtInLinkageTerms.ts";
+import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { runExchange } from "../../src/exchange.ts";
-import { createMessagePipe } from "../../src/connection/messageConnection.ts";
+import { createMessagePipe } from "@alcove/connection/messageConnection";
 
 import type { ExchangeResult } from "../../src/exchange.ts";
 import { prepared } from "../utils/support.ts";

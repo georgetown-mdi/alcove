@@ -11,13 +11,13 @@ import {
 import {
   assertTransformsCompile,
   pipelineAlwaysDrops,
-} from "@alcove/core/linkageSatisfiability";
+} from "@alcove/standardization/linkageSatisfiability";
 import { DEDUPLICATE_IMPLEMENTED_BY_STRATEGY } from "@alcove/linkage-terms/linkageTermsPolicy";
 import { FAN_OUT_FUNCTION_NAMES } from "@alcove/linkage-terms/fanOutFunctions";
 import { MAX_DISPLAYED_PARAMS } from "@alcove/linkage-terms/transformParamDisplay";
 import { MAX_INVITATION_LIFETIME_SECONDS } from "@alcove/core/config/invitation";
-import { StandardizedField } from "@alcove/core/standardization";
-import { isStepValid } from "@alcove/core/standardizationStepParams";
+import { StandardizedField } from "@alcove/standardization/standardization";
+import { isStepValid } from "@alcove/standardization/standardizationStepParams";
 
 import {
   draftFromTerms,
@@ -762,7 +762,7 @@ describe("a free-text value holding a character the terms refuse", () => {
 });
 
 describe("a key-element transform core cannot build", () => {
-  // The pass leaves the compile question to the mint (core's
+  // The pass leaves the compile question to the mint (@alcove/standardization's
   // `assertTransformsCompile`, driven in invitation.test.ts and core's own
   // suite): compiling a document's transforms costs seconds at the schema's caps
   // and this pass runs several times per render, so an imported document would

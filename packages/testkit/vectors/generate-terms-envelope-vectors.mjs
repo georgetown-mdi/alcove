@@ -38,13 +38,13 @@
 
 import { readFileSync } from "node:fs";
 
-import { createMessagePipe } from "@alcove/core/connection/messageConnection";
+import { createMessagePipe } from "@alcove/connection/messageConnection";
 import {
   TERMS_ENVELOPE_FIELDS,
   exchangeTerms,
   sendTermsAbort,
 } from "@alcove/core/protocolSetup";
-import { PROTOCOL_VERSION } from "@alcove/core/versionHello";
+import { PROTOCOL_VERSION } from "@alcove/connection/versionHello";
 
 // A compatible pair of minimal terms: two linkage keys, so the effective key
 // count the envelope holds is clearly the key count rather than colliding with

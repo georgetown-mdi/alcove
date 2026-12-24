@@ -1,9 +1,9 @@
 import { describe, expect, test } from "vitest";
 
-import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
-import { getDefaultStandardization } from "@alcove/core/defaults/builtInStandardization";
+import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
+import { getDefaultStandardization } from "@alcove/standardization/builtInStandardization";
 import { inferMetadata } from "@alcove/linkage-terms/metadata";
-import { validateStandardizationAgainstTerms } from "@alcove/core/linkageSatisfiability";
+import { validateStandardizationAgainstTerms } from "@alcove/standardization/linkageSatisfiability";
 
 import { composeManagedDocument } from "@exchange/manageOfferModel";
 

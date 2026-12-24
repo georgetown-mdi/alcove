@@ -17,7 +17,7 @@ import {
 import {
   failureCauseSentence,
   markFailureCause,
-} from "@alcove/core/failureCause";
+} from "@alcove/failure-causes/failureCause";
 import { TURN_PROVIDER_NAMES } from "@alcove/connection-settings/turnProviders";
 
 import type {

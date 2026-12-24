@@ -4,7 +4,7 @@ import { describe, expect, test } from "vitest";
 
 import { MATCHING_KEY_CONFIG_REFUSALS } from "@alcove/linkage-terms/matchingKeyAvailability";
 import { decodeInvitation } from "@alcove/core/config/invitation";
-import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { inferMetadata } from "@alcove/linkage-terms/metadata";
 
 import {

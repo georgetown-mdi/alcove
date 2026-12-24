@@ -12,11 +12,11 @@ import { afterEach, expect, test, vi } from "vitest";
 import PSI from "@openmined/psi.js";
 
 import { prepareForExchange, runExchange } from "../src/exchange.ts";
-import { createMessagePipe } from "../src/connection/messageConnection.ts";
+import { createMessagePipe } from "@alcove/connection/messageConnection";
 import {
   MAX_ROW_LINES_PER_KEY_ROUND,
   FAN_OUT_CANDIDATES_PER_ELEMENT,
-} from "../src/standardization.ts";
+} from "@alcove/standardization/standardization";
 import { getLogger } from "@alcove/untrusted-text/logger";
 
 import type { PsiEngine } from "../src/psi/psiEngine.ts";

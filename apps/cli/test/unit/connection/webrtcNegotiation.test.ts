@@ -8,7 +8,7 @@ import {
   ConnectionError,
   InternalConsistencyError,
 } from "@alcove/errors/errors";
-import { failureCauseOf } from "@alcove/core/failureCause";
+import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import { deriveRendezvousPeerId } from "@alcove/core/rendezvous";
 import { setDiagnosticSink, setLogLevel } from "@alcove/untrusted-text/logger";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";

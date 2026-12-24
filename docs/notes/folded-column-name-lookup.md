@@ -34,7 +34,7 @@ A name ending in `_id` after the fold, such as `Member ID`, is an identifier col
 
 ## Consequences for existing configurations
 
-Every header the lowercase-only lookup recognized is recognized as the same type after the fold: every listed name is its own lookup key, and a lowercased name ending in `_id` still ends in `_id` once folded (pinned by `packages/core/test/config/columnNameLookupKey.test.ts`).
+Every header the lowercase-only lookup recognized is recognized as the same type after the fold: every listed name is its own lookup key, and a lowercased name ending in `_id` still ends in `_id` once folded (pinned by `packages/standardization/test/columnNameLookupKey.test.ts`).
 The fold only adds recognized headers, and each added header changes what a run declares on the same input file:
 
 - **A quick exchange** keeps back a column the lowercase-only lookup sends.

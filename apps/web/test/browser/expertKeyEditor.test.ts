@@ -12,7 +12,7 @@ import { createElement, useState } from "react";
 import "@mantine/core/styles.css";
 
 import { ONE_FIELD_KEY_COPY } from "@alcove/core/consent/consentFacts";
-import { authoredLinkageFields } from "@alcove/core/defaults/builtInLinkageTerms";
+import { authoredLinkageFields } from "@alcove/standardization/builtInLinkageTerms";
 
 import {
   addKey,

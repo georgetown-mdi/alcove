@@ -8,7 +8,7 @@ import {
 import { endpointRequiresRetainedFiles } from "@alcove/core/config/invitation";
 import { normalizeFiledropPath } from "@alcove/core/connection/fileSyncConnection";
 import { InternalConsistencyError, UsageError } from "@alcove/errors/errors";
-import { failureCauseOf } from "@alcove/core/failureCause";
+import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import { withTimeout } from "@alcove/connection-settings/promise";
 import type {
   ConnectionConfig,
@@ -21,7 +21,7 @@ import type {
   ConnectionEndpoint,
   InvitationToken,
 } from "@alcove/core/config/invitation";
-import type { FolderMissingCode } from "@alcove/core/failureCause";
+import type { FolderMissingCode } from "@alcove/failure-causes/failureCause";
 
 import { checkFiledropDirectory } from "./connection/localFSClient";
 import type { RunnableConnectionConfig } from "./connectionFromUrl";

@@ -4,7 +4,7 @@ import PSI from "@openmined/psi.js";
 import type { PackedEngine } from "@openmined/psi.js/packed";
 
 import { PSIParticipant } from "../../src/psi/participant.ts";
-import { createMessagePipe } from "../../src/connection/messageConnection.ts";
+import { createMessagePipe } from "@alcove/connection/messageConnection";
 import { sortAssociationTable } from "../../src/testing/associationTableOrder.ts";
 import { loadNativeAddonOrSkip } from "../utils/nativeAddon.ts";
 import {

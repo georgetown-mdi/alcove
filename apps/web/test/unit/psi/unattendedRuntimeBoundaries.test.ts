@@ -22,7 +22,7 @@ import {
   resetAppShellUpdateHold,
 } from "@utils/appShellUpdateHold";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
-import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 
 import {
   APP_UPDATE_TAKEOVER_WAIT_MS,

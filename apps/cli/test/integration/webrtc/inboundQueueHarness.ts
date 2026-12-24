@@ -1,8 +1,8 @@
-import { deriveAcceptedLinkageTerms } from "@alcove/core/config/acceptedLinkageTerms";
+import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLinkageTerms";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { EncryptedMessageConnection } from "@alcove/core/connection/encryptedMessageConnection";
 import { prepareForExchange, runExchange } from "@alcove/core/exchange";
-import { createMessagePipe } from "@alcove/core/connection/messageConnection";
+import { createMessagePipe } from "@alcove/connection/messageConnection";
 import { boundedInboundFramesWithBounds } from "@alcove/core/connection/webrtcInboundBounds";
 import { psiSetPartPayloadBytes } from "@alcove/core/psi/psiSetParts";
 
@@ -12,7 +12,7 @@ import type { BrokerProcess } from "../../signaling/brokerProcess";
 import type { RefusingStunServer } from "./refusingStunServer";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
-import type { MessageConnection } from "@alcove/core/connection/messageConnection";
+import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type { BoundedInboundFrames } from "@alcove/core/connection/webrtcInboundBounds";
 import type { ExchangeResult } from "@alcove/core/exchange";
 

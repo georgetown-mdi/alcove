@@ -4,7 +4,7 @@ import { ConnectionError, UsageError } from "@alcove/errors/errors";
 import {
   failureCauseSentence,
   markFailureCause,
-} from "@alcove/core/failureCause";
+} from "@alcove/failure-causes/failureCause";
 import { mintRunRelayCredential } from "@alcove/core/relayCredential";
 import {
   mintProviderTurnCredential,

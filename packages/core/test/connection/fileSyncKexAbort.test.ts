@@ -17,7 +17,7 @@ import { ackMarkerName } from "../../src/connection/fileSyncNames.ts";
 import {
   fromEventConnection,
   type MessageConnection,
-} from "../../src/connection/messageConnection.ts";
+} from "@alcove/connection/messageConnection";
 import {
   AuthenticationError,
   ConnectionError,
@@ -25,7 +25,11 @@ import {
 } from "@alcove/errors/errors";
 import { runKex } from "../../src/kex.ts";
 import * as BoundedJson from "@alcove/untrusted-text/boundedJson";
-import { encodeHello, helloWire, readHello } from "../../src/versionHello.ts";
+import {
+  encodeHello,
+  helloWire,
+  readHello,
+} from "@alcove/connection/versionHello";
 import { makeMockClient } from "../utils/support.ts";
 
 vi.mock("@alcove/untrusted-text/boundedJson", async (importOriginal) => {

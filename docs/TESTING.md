@@ -1322,7 +1322,7 @@ changes), never an absolute whole-repo percentage -- and even that stays opt-in.
 
 A nightly leg mutates the four core security-bearing files --
 `packages/core/src/auth.ts`, `src/internal/connection/abortMarker.ts`,
-`src/internal/connection/chunkedAead.ts`, and
+`packages/connection/src/chunkedAead.ts`, and
 `src/connection/encryptedMessageConnection.ts` -- and runs against every mutant
 the tests of `packages/core`'s unit tier that reach it. It measures something
 the coverage report above cannot: a line can be executed by a test that passes

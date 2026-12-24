@@ -9,15 +9,18 @@ import {
   PeerAbortError,
 } from "@alcove/errors/errors";
 import { PARTNER_SILENCE_BOUND_MS } from "@alcove/connection-settings/waitDefaults";
-import { failureCauseSentence, markFailureCause } from "../failureCause.ts";
+import {
+  failureCauseSentence,
+  markFailureCause,
+} from "@alcove/failure-causes/failureCause";
 import {
   connectionLayer,
   isPartnerAbortFrame,
   LOCAL_FAULT_ABORT_REASON,
   throwIfPartnerAbort,
-} from "../partnerAbortFrame.ts";
+} from "@alcove/connection/partnerAbortFrame";
 
-import type { MessageConnection } from "../connection/messageConnection.ts";
+import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type { PsiProgressReporter } from "../psi/participant.ts";
 
 /**

@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import type { Arguments } from "yargs";
 
-import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { UsageError } from "@alcove/errors/errors";
 import {
   assertMatchingKeyAvailable,

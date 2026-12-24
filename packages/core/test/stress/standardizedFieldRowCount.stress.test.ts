@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { StandardizedField } from "../../src/standardization.ts";
+import { StandardizedField } from "@alcove/standardization/standardization";
 
 import type { CSVRow } from "@alcove/csv/file";
 

@@ -1,13 +1,13 @@
 /**
  * The console's one reading of core's linkage-terms verdict: whether a pre-launch
  * screen may proceed, and which refusal it states when it may not. Every
- * pre-launch gate grades through core's `decideLinkageTermsVerdict`, the rule
+ * pre-launch gate grades through @alcove/standardization's `decideLinkageTermsVerdict`, the rule
  * `prepareForExchange` enforces, so no gate can admit a file the run refuses. A
  * screen blocks exactly when {@link linkageRefusalFor} returns a refusal.
  */
 
 import type { LinkageField } from "@alcove/linkage-terms/linkageTermsSchema";
-import type { LinkageTermsVerdict } from "@alcove/core/linkageSatisfiability";
+import type { LinkageTermsVerdict } from "@alcove/standardization/linkageSatisfiability";
 
 /** Part of every refusal: a file read by the wrong delimiter parses as one column,
  * which satisfies no key. */

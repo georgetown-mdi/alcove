@@ -8,7 +8,7 @@ import type {
   RelayFallbackAdapter,
   WebRtcPathFailure,
 } from "../../src/connection/relayFallback.ts";
-import type { MessageConnection } from "../../src/connection/messageConnection.ts";
+import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type { RendezvousRole } from "@alcove/relay-protocol/rendezvousRoles";
 
 // The fallback race over fake transports: where each role sends its start,

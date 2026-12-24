@@ -8,7 +8,7 @@ import os from "node:os";
 import path from "node:path";
 
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import type { HandshakeRole } from "@alcove/core/connection/handshakeRole";
+import type { HandshakeRole } from "@alcove/connection/handshakeRole";
 import type { TermsRotation } from "@alcove/core/protocolSetup";
 
 const mockState = vi.hoisted(() => ({

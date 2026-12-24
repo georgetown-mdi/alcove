@@ -341,7 +341,7 @@ Neither the CLI nor the console reads an `sftp` endpoint's `relayUrl`: the CLI s
 The full rule is in [EXCHANGE_FILE.md](EXCHANGE_FILE.md#channel-binding-semantics).
 
 **Terms.**
-The accepting party's terms are derived from the inviter's by `deriveAcceptedLinkageTerms` (`packages/core/src/config/acceptedLinkageTerms.ts`), which refuses `psi-c` terms outside the count-only shape (`assertCountOnlyTermsShape`), a `deduplicate` under a strategy that matches no deduplicating cardinality (`assertDeduplicateImplemented`), and an element transform that does not compile (`assertTransformsCompile`).
+The accepting party's terms are derived from the inviter's by `deriveAcceptedLinkageTerms` (`packages/standardization/src/acceptedLinkageTerms.ts`), which refuses `psi-c` terms outside the count-only shape (`assertCountOnlyTermsShape`), a `deduplicate` under a strategy that matches no deduplicating cardinality (`assertDeduplicateImplemented`), and an element transform that does not compile (`assertTransformsCompile`).
 `alcove accept` derives the terms through it before its confirmation prompt.
 The web application runs `assertDeduplicateImplemented` and `assertTransformsCompile` in `prepareAcceptedInvitation` before its consent screen, and the derivation itself through `acceptorExchangeDataSpec`.
 `alcove exchange --invitation` writes no terms from the token.

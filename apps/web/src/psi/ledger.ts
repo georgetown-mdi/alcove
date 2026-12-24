@@ -6,7 +6,7 @@
  */
 
 import { disclosedColumnNames } from "@alcove/linkage-terms/metadata";
-import { formatCount } from "@alcove/core/utils/formatCount";
+import { formatCount } from "@alcove/failure-causes/formatCount";
 
 import { isolatedColumnName } from "@components/ColumnName";
 

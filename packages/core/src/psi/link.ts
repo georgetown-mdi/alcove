@@ -31,12 +31,12 @@ import type { AssociationTable } from "./associationTable.ts";
 import {
   connectionEndReader,
   type MessageConnection,
-} from "../connection/messageConnection.ts";
+} from "@alcove/connection/messageConnection";
 import {
   MAX_PSI_DECODE_ELEMENTS,
   MAX_SINGLE_PASS_SET_ELEMENTS,
   MAX_UINT32,
-} from "../connection/frameSize.ts";
+} from "@alcove/connection/frameSize";
 import {
   partyFansOut,
   singlePassReplyByteCap,
@@ -46,8 +46,11 @@ import {
   singlePassCeilingBreach,
   valueSlots,
   type SinglePassPartySize,
-} from "../internal/singlePassSize.ts";
-import { failureCauseSentence, markFailureCause } from "../failureCause.ts";
+} from "@alcove/failure-causes/singlePassSize";
+import {
+  failureCauseSentence,
+  markFailureCause,
+} from "@alcove/failure-causes/failureCause";
 import {
   assertRoundDiagonalClosure,
   type ClosureBlock,
@@ -88,7 +91,7 @@ import {
   MAX_ABORT_FRAME_AFTER_TERMS_BYTES,
   PSI_SET_TOO_LARGE_ABORT_REASON,
   sendAbort,
-} from "../partnerAbortFrame.ts";
+} from "@alcove/connection/partnerAbortFrame";
 import {
   WORD_LIST_BODY_PREFIX_BYTES,
   sendMatchedList,
@@ -127,7 +130,7 @@ import {
   receiveCountReport,
   sendCountReport,
 } from "../internal/psi/countReport.ts";
-import { fileSyncMessageFileBytes } from "../internal/connection/fileSyncOutboundBound.ts";
+import { fileSyncMessageFileBytes } from "@alcove/connection/fileSyncOutboundBound";
 import {
   runCountOnlyRounds,
   type CountOnlyDeclaredCounts,

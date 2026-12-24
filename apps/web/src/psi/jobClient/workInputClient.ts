@@ -11,7 +11,7 @@ import type {
   JobInputProfile,
   JobInputProfileErrorCode,
 } from "@alcove/console-job-api/workInputResponses";
-import type { FieldValueCoverage } from "@alcove/core/fieldCoverage";
+import type { FieldValueCoverage } from "@alcove/standardization/fieldCoverage";
 import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 
 /**

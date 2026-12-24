@@ -32,7 +32,7 @@ import {
   describeParamFields,
   descriptorFor,
   validateParamValue,
-} from "@alcove/core/standardizationStepParams";
+} from "@alcove/standardization/standardizationStepParams";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import {
@@ -47,8 +47,8 @@ import {
   stepLabel,
 } from "@psi/standardizationAuthoring";
 
-import type { ParamField } from "@alcove/core/standardizationStepParams";
-import type { StandardizationFunctionDescriptor } from "@alcove/core/standardization";
+import type { ParamField } from "@alcove/standardization/standardizationStepParams";
+import type { StandardizationFunctionDescriptor } from "@alcove/standardization/standardization";
 
 import type { ReactNode } from "react";
 import type { StandardizationFunctionGroup } from "@psi/standardizationAuthoring";

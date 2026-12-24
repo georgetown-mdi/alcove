@@ -8,7 +8,7 @@ import { dial } from "./wrappedRoundParty";
 import { partyValues } from "./partyValues";
 
 import type { PartyLog, PartyResult } from "./stillWorkingParty";
-import type { MessageConnection } from "@alcove/core/connection/messageConnection";
+import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type { PsiCryptoWorker } from "../../src/psi/workers/psiCryptoController";
 import type { PsiEngine } from "@alcove/core/psi/psiEngine";
 import type { RoundSide } from "./wrappedRoundParty";

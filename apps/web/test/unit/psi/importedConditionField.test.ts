@@ -2,8 +2,8 @@ import { describe, expect, test } from "vitest";
 import PSI from "@openmined/psi.js";
 
 import { prepareForExchange, runExchange } from "@alcove/core/exchange";
-import { createMessagePipe } from "@alcove/core/connection/messageConnection";
-import { deriveAcceptedLinkageTerms } from "@alcove/core/config/acceptedLinkageTerms";
+import { createMessagePipe } from "@alcove/connection/messageConnection";
+import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLinkageTerms";
 
 import {
   buildAdvancedTerms,

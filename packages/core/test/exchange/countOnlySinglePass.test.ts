@@ -1,7 +1,7 @@
 import { describe, expect, test, vi } from "vitest";
 import PSI from "@openmined/psi.js";
 
-import { BROWSER_PSI_SET_MAX_ELEMENTS } from "../../src/connection/frameSize.ts";
+import { BROWSER_PSI_SET_MAX_ELEMENTS } from "@alcove/connection/frameSize";
 import { RoundSetLimitError } from "@alcove/errors/errors";
 import {
   describeExchangeStages,
@@ -22,9 +22,9 @@ import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 
 // Every single-pass run here is over the single-pass dataset ceiling, so one
 // that reached the single-pass link would be refused.
-vi.mock("../../src/internal/singlePassSize.ts", async (importOriginal) => ({
+vi.mock("@alcove/failure-causes/singlePassSize", async (importOriginal) => ({
   ...(await importOriginal<
-    typeof import("../../src/internal/singlePassSize.ts")
+    typeof import("@alcove/failure-causes/singlePassSize")
   >()),
   singlePassCeilingBreach: () => "both",
 }));

@@ -26,7 +26,7 @@ import { summarizeInvitation } from "@alcove/core/consent/invitationSummary";
 import {
   DEFAULT_LINKAGE_RULE_SET,
   linkageKeysAtPrecisionFloor,
-} from "@alcove/core/defaults/builtInLinkageTerms";
+} from "@alcove/standardization/builtInLinkageTerms";
 import { UsageError } from "@alcove/errors/errors";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";

@@ -34,7 +34,7 @@ import {
   CanonicalEncodingError,
   canonicalString,
 } from "@alcove/document-schema/canonical";
-import { DEFAULT_LINKAGE_RULE_SET } from "@alcove/core/defaults/builtInLinkageTerms";
+import { DEFAULT_LINKAGE_RULE_SET } from "@alcove/standardization/builtInLinkageTerms";
 import { isDisclosedToPartner } from "@alcove/linkage-terms/metadata";
 import { partnerBoundTerms } from "@alcove/core/linkageTermsNegotiation";
 

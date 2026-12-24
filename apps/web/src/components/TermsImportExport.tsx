@@ -16,7 +16,7 @@ import {
   IconUpload,
 } from "@tabler/icons-react";
 
-import { fieldSourceColumnTypes } from "@alcove/core/standardization";
+import { fieldSourceColumnTypes } from "@alcove/standardization/standardization";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import {

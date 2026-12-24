@@ -1,5 +1,5 @@
 import { INACTIVITY_TIMEOUT_KEY } from "@alcove/connection-settings/connection";
-import { QueuedMessageConnection } from "@alcove/core/connection/messageConnection";
+import { QueuedMessageConnection } from "@alcove/connection/messageConnection";
 import { packCloseSentinel } from "@alcove/core/connection/peerjsWire";
 import { fittedCauseLink } from "@alcove/core/connection/transportOperationBounds";
 import {
@@ -11,7 +11,7 @@ import {
 import {
   failureCauseSentence,
   markFailureCause,
-} from "@alcove/core/failureCause";
+} from "@alcove/failure-causes/failureCause";
 import { parseBoundedJson } from "@alcove/untrusted-text/boundedJson";
 import {
   WEBSOCKET_RELAY_PROOF_MAX_TTL_SECONDS,
@@ -37,13 +37,13 @@ import {
   DEFAULT_RENDEZVOUS_TIMEOUT_MS,
 } from "./weriftPeer";
 
-import type { MessageConnection } from "@alcove/core/connection/messageConnection";
+import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type { ParkedRelay } from "@alcove/core/connection/relayFallback";
 import type { BoundedInboundFrames } from "@alcove/core/connection/webrtcInboundBounds";
 import type {
   FailureCause,
   FailureCauseOfKind,
-} from "@alcove/core/failureCause";
+} from "@alcove/failure-causes/failureCause";
 import type { RendezvousRole } from "@alcove/relay-protocol/rendezvousRoles";
 
 /**

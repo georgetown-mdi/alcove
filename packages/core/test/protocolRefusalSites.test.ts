@@ -154,7 +154,7 @@ const RECORDED_SITES: Readonly<Record<string, readonly string[]>> = {
     PLAIN,
   ],
   // The two hellos share no version in some layer.
-  "packages/core/src/versionHello.ts :: noCommonVersionError": [PARTNER],
+  "packages/connection/src/versionHello.ts :: noCommonVersionError": [PARTNER],
   // The two rendezvous hellos of a run with no key exchange share no version
   // in a layer.
   "packages/core/src/connection/fileSyncRendezvous.ts :: selectRendezvousVersions":

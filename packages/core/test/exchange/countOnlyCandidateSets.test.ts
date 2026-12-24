@@ -2,8 +2,8 @@ import { describe, expect, test } from "vitest";
 import PSI from "@openmined/psi.js";
 import type { PackedEngine } from "@openmined/psi.js/packed";
 
-import { PSI_ELEMENT_BYTES } from "../../src/internal/connection/psiElementScan.ts";
-import { DEFAULT_LINKAGE_RULE_SET } from "../../src/defaults/builtInLinkageTerms.ts";
+import { PSI_ELEMENT_BYTES } from "@alcove/connection/psiElementScan";
+import { DEFAULT_LINKAGE_RULE_SET } from "@alcove/standardization/builtInLinkageTerms";
 import { UsageError } from "@alcove/errors/errors";
 import { prepareForExchange } from "../../src/exchange.ts";
 import { assertFirstRoundWithinSetMaximum } from "../../src/exchange/firstRoundCapacity.ts";

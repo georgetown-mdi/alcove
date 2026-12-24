@@ -5,7 +5,7 @@ import {
   RoundValueParticipation,
   roundValueFirstRows,
 } from "../../src/psi/link.ts";
-import { mulberry32 } from "../utils/mulberry32.ts";
+import { mulberry32 } from "@alcove/testkit/mulberry32";
 
 // The single-pass replay asks the sender's side of each round one question --
 // does the row the sweep has reached take part with this value

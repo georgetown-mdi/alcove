@@ -4,9 +4,9 @@ import {
   PROVIDER_TURN_CREDENTIAL_TTL_SECONDS,
   turnProviderMintRequest,
 } from "@alcove/core/turnProvider";
-import { failureCauseOf } from "@alcove/core/failureCause";
+import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
-import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 

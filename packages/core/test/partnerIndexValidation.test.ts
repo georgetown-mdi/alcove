@@ -38,14 +38,14 @@ async function withCandidateSetGate<T>(
 import { linkViaSinglePassPSI } from "../src/psi/link.ts";
 import type { LinkageCardinality } from "@alcove/linkage-terms/linkageTermsPolicy";
 import { readPartnerRoundGrouping } from "../src/internal/psi/roundGrouping.ts";
-import { MAX_RECORD_COUNT } from "../src/connection/frameSize.ts";
+import { MAX_RECORD_COUNT } from "@alcove/connection/frameSize";
 import { psiElementBounds } from "../src/internal/psi/singlePassSizing.ts";
 import {
   assertPartnerIndices,
   resolveRunGroupedReturn,
 } from "../src/internal/utils/partnerIndices.ts";
 import { fanOutFreeBounds } from "./utils/singlePassBounds.ts";
-import { createMessagePipe } from "../src/connection/messageConnection.ts";
+import { createMessagePipe } from "@alcove/connection/messageConnection";
 import type { AssociationTable } from "../src/psi/associationTable.ts";
 import {
   deviatingInbound,

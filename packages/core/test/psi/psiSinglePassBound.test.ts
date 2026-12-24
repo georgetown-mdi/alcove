@@ -1,13 +1,13 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import PSI from "@openmined/psi.js";
 
-import { createMessagePipe } from "../../src/connection/messageConnection.ts";
+import { createMessagePipe } from "@alcove/connection/messageConnection";
 import { PartnerProtocolRefusalError } from "@alcove/errors/errors";
 import {
   PSIParticipant,
   type PsiSetCeilings,
 } from "../../src/psi/participant.ts";
-import { MAX_PSI_DECODE_ELEMENTS } from "../../src/connection/frameSize.ts";
+import { MAX_PSI_DECODE_ELEMENTS } from "@alcove/connection/frameSize";
 import { UNBOUNDED_PSI_ELEMENTS } from "../utils/psiElementBounds.ts";
 
 import type { PsiElementBounds } from "../../src/internal/psi/singlePassSizing.ts";

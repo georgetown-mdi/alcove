@@ -8,7 +8,7 @@
  *
  * The one partner-authored value here is the partner's declared record count,
  * admitted only as a schema-bounded integer from the terms-exchange envelope and
- * rendered through core's formatCount: the safety argument is that bound, not an
+ * rendered through @alcove/failure-causes's formatCount: the safety argument is that bound, not an
  * absence of partner input. Everything else a row states -- an instant, a count
  * this browser produced, the name of a folder the operator themselves chose, and
  * fixed first-party copy -- needs no such boundary. The results themselves are
@@ -16,7 +16,7 @@
  * written to the folder they granted.
  */
 
-import { formatCount } from "@alcove/core/utils/formatCount";
+import { formatCount } from "@alcove/failure-causes/formatCount";
 
 import {
   MAX_PARKED_RESULT_BYTES,

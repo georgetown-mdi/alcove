@@ -4,14 +4,14 @@ import PSI from "@openmined/psi.js";
 import {
   buildStandardizedDataset,
   StandardizedKeyIterable,
-} from "../../src/standardization.ts";
+} from "@alcove/standardization/standardization";
 import { makeParticipant } from "../utils/support.ts";
 import { linkViaPSI } from "../../src/psi/link.ts";
 import { fanOutFreeBounds } from "../utils/singlePassBounds.ts";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { ColumnMetadata } from "@alcove/linkage-terms/metadata";
 
-import { createMessagePipe } from "../../src/connection/messageConnection.ts";
+import { createMessagePipe } from "@alcove/connection/messageConnection";
 
 // --- Fixtures ----------------------------------------------------------------
 

@@ -1,6 +1,6 @@
 import { stringify as stringifyYaml } from "yaml";
 
-import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { inferMetadataForEveryColumn } from "@alcove/linkage-terms/metadata";
 import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
 

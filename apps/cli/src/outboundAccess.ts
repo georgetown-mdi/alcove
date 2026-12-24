@@ -6,7 +6,7 @@
 import type { CheckRemedy } from "@alcove/cli-contract";
 import { turnUrlRelay } from "@alcove/connection-settings/connection";
 import { turnUrlTransport } from "@alcove/core/relayCheck";
-import type { RelayRegistrarUnreachableFailure } from "@alcove/core/failureCause";
+import type { RelayRegistrarUnreachableFailure } from "@alcove/failure-causes/failureCause";
 
 /**
  * Why an invitation's relay or registrar was not reached, by class: no

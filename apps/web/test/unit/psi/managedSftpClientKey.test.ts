@@ -6,7 +6,7 @@ import {
 } from "@alcove/core/config/exchangeFile";
 import { UsageError } from "@alcove/errors/errors";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
-import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 
 import {
   MANAGED_EXCHANGE_DB_NAME,

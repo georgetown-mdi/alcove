@@ -24,7 +24,7 @@ import {
   annotationKey,
   annotationOf,
 } from "@alcove/errors/failureAnnotation";
-import { failureCauseOf } from "@alcove/core/failureCause";
+import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import {
   classifyFailure,
   firstLinkBehindTransportWraps,

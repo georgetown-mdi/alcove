@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 
 import { CONFIRMING_PROTOCOL_STAGE_ID } from "@alcove/core/exchange";
 import { SINGLE_PASS_STAGE_IDS } from "@alcove/core/psi/link";
-import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { minimalPreparedExchange } from "@alcove/core/testing/minimalExchange";
 
 import {

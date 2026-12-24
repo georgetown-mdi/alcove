@@ -16,7 +16,7 @@ import {
   MESSAGE_TYPE_OBJECT,
   MESSAGE_TYPE_BINARY,
   MESSAGE_HEADER_BYTES,
-} from "../../src/connection/fileSyncFraming.ts";
+} from "@alcove/connection/fileSyncFraming";
 import {
   ADVERTISE_HELLO_RETRY_ATTEMPTS,
   cancellableDelay,
@@ -44,7 +44,7 @@ import {
   TransportWriteIndeterminateError,
   ConnectionError,
 } from "@alcove/errors/errors";
-import { MAX_FRAME_SIZE_BYTES } from "../../src/connection/frameSize.ts";
+import { MAX_FRAME_SIZE_BYTES } from "@alcove/connection/frameSize";
 import {
   isHelloTempName,
   parseSizedControlName,
@@ -53,7 +53,7 @@ import { abortMarkerName } from "../../src/internal/connection/abortMarker.ts";
 import { computeHostKeyFingerprint } from "../../src/utils/sshHostKey.ts";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
-import { fromEventConnection } from "../../src/connection/messageConnection.ts";
+import { fromEventConnection } from "@alcove/connection/messageConnection";
 import { withCapturedLogs } from "@alcove/untrusted-text/testing/capturedLogs";
 import logLibrary from "loglevel";
 import {

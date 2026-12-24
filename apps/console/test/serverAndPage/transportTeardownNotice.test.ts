@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 
 import { waitFor } from "@alcove/testkit/waitFor";
 
-import { TEARDOWN_LEFTOVER_FILES_CLAUSE } from "@alcove/core/transportTeardownNotice";
+import { TEARDOWN_LEFTOVER_FILES_CLAUSE } from "@alcove/connection/transportTeardownNotice";
 import { WARNING_MESSAGE_MAX_DISPLAY_LENGTH } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import {

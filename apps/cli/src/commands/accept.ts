@@ -18,8 +18,8 @@ import {
   inferMetadata,
 } from "@alcove/linkage-terms/metadata";
 import { InternalConsistencyError, UsageError } from "@alcove/errors/errors";
-import { failureCauseOf } from "@alcove/core/failureCause";
-import { matchedFieldColumns } from "@alcove/core/standardization";
+import { failureCauseOf } from "@alcove/failure-causes/failureCause";
+import { matchedFieldColumns } from "@alcove/standardization/standardization";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import {
   keepOperatorSuppliedText,

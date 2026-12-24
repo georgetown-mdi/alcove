@@ -4,7 +4,7 @@ import {
   computeCertificateFingerprint,
   generateSigningIdentity,
 } from "@alcove/core/records/signingIdentity";
-import { createMessagePipe } from "@alcove/core/connection/messageConnection";
+import { createMessagePipe } from "@alcove/connection/messageConnection";
 import { resolvePartnerCertificateOrAbort } from "@alcove/core/exchange/signingChecks";
 
 import { classifyManagedRunFailure } from "@recurring/managedRunLaunchModel";

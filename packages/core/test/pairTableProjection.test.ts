@@ -7,9 +7,9 @@ import {
   describeResolvedRunShape,
   projectPairTable,
 } from "../src/pairTableProjection.ts";
-import { MAX_RECORD_COUNT } from "../src/connection/frameSize.ts";
+import { MAX_RECORD_COUNT } from "@alcove/connection/frameSize";
 import { runExchange } from "../src/exchange.ts";
-import { createMessagePipe } from "../src/connection/messageConnection.ts";
+import { createMessagePipe } from "@alcove/connection/messageConnection";
 import { parseLinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 
 import type { ResolvedRunShape } from "../src/pairTableProjection.ts";

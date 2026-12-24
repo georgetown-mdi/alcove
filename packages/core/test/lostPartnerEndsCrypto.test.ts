@@ -5,13 +5,13 @@ import PSI from "@openmined/psi.js";
 
 import { prepareForExchange, runExchange } from "../src/exchange.ts";
 import { EncryptedMessageConnection } from "../src/connection/encryptedMessageConnection.ts";
-import { createMessagePipe } from "../src/connection/messageConnection.ts";
+import { createMessagePipe } from "@alcove/connection/messageConnection";
 import { InProcessPsiEngine } from "../src/psi/psiEngine.ts";
 import { PsiOperationStoppedError } from "../src/psi/psiWorkerEngine.ts";
 import { getLogger } from "@alcove/untrusted-text/logger";
 
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
-import type { MessageConnection } from "../src/connection/messageConnection.ts";
+import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type { PsiEngine } from "../src/psi/psiEngine.ts";
 
 // A partner lost while this party's crypto step is in flight: the step runs to

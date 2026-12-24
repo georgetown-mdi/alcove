@@ -14,7 +14,7 @@ import {
 } from "@alcove/connection-settings/connection";
 import { decodeInvitation } from "@alcove/core/config/invitation";
 import { inferMetadata } from "@alcove/linkage-terms/metadata";
-import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { UsageError } from "@alcove/errors/errors";
 import {
   deriveRelayKey,

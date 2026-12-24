@@ -21,7 +21,7 @@
 export const scoreFloors = {
   "packages/core/src/auth.ts": 92,
   "packages/core/src/internal/connection/abortMarker.ts": 94,
-  "packages/core/src/internal/connection/chunkedAead.ts": 100,
+  "packages/connection/src/chunkedAead.ts": 100,
   "packages/core/src/connection/encryptedMessageConnection.ts": 99,
 };
 

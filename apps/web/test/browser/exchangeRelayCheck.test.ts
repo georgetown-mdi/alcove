@@ -31,7 +31,7 @@ import type {
   ExchangeRelayCheckSubject,
   WebSocketRelayParking,
 } from "@psi/transport/exchangeRelayCheck";
-import type { MessageConnection } from "@alcove/core/connection/messageConnection";
+import type { MessageConnection } from "@alcove/connection/messageConnection";
 
 // The web check of an exchange's relays in real Chromium: against the
 // browser project's loopback WebSocket relay, and a TURN url that never

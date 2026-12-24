@@ -22,11 +22,11 @@ import {
   StandardizationTermsError,
   UsageError,
 } from "@alcove/errors/errors";
-import { singlePassDatasetExceedsCap } from "../../src/internal/singlePassSize.ts";
+import { singlePassDatasetExceedsCap } from "@alcove/failure-causes/singlePassSize";
 import {
   failureCauseOf,
   singlePassOverLimitRemedy,
-} from "../../src/failureCause.ts";
+} from "@alcove/failure-causes/failureCause";
 import {
   declaredEffectiveKeyCount,
   FAN_OUT_CANDIDATES_PER_ELEMENT,
@@ -38,7 +38,7 @@ import { getLogger } from "@alcove/untrusted-text/logger";
 import type { PackedEngine } from "@openmined/psi.js/packed";
 
 import type { ExchangeDataSpec, PreparedExchange } from "../../src/exchange.ts";
-import type { MessageConnection } from "../../src/connection/messageConnection.ts";
+import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type { Algorithm } from "@alcove/linkage-terms/algorithm";
 import type {
   LinkageStrategy,

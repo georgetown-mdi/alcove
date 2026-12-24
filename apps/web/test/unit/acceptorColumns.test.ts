@@ -9,8 +9,8 @@ import {
   assertPayloadSendDisclosed,
 } from "@alcove/core/payloadExchange";
 import { MAX_DECLARED_NAMES_SHOWN } from "@alcove/core/consent/declaredNameBound";
-import { deriveAcceptedLinkageTerms } from "@alcove/core/config/acceptedLinkageTerms";
-import { runPipeline } from "@alcove/core/standardization";
+import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLinkageTerms";
+import { runPipeline } from "@alcove/standardization/standardization";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import {
@@ -64,7 +64,7 @@ import type { AcceptorColumnsState } from "@exchange/acceptorColumnsModel";
 import type { CSVRow } from "@alcove/csv/file";
 import type { CleaningSettings } from "@psi/standardizationAuthoring";
 import type { DisclosureChoice } from "@psi/metadataEditing";
-import type { FieldValueCoverage } from "@alcove/core/fieldCoverage";
+import type { FieldValueCoverage } from "@alcove/standardization/fieldCoverage";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";

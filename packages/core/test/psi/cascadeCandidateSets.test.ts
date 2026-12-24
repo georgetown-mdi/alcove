@@ -31,7 +31,7 @@ import {
   tablesOf,
   type CascadeRunOptions,
 } from "../utils/support.ts";
-import { mulberry32 } from "../utils/mulberry32.ts";
+import { mulberry32 } from "@alcove/testkit/mulberry32";
 
 const psiLibrary = await PSI();
 

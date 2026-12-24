@@ -5,12 +5,12 @@ import PSI from "@openmined/psi.js";
 import {
   MAX_FRAME_SIZE_BYTES,
   MAX_PSI_DECODE_ELEMENTS,
-} from "../src/connection/frameSize.ts";
+} from "@alcove/connection/frameSize";
 import {
   singlePassReplyByteCap,
   singlePassRequestByteCap,
 } from "../src/internal/psi/singlePassSizing.ts";
-import { createMessagePipe } from "../src/connection/messageConnection.ts";
+import { createMessagePipe } from "@alcove/connection/messageConnection";
 import { psiSetPartPayloadBytes } from "../src/psi/psiSetParts.ts";
 import {
   PeerAbortError,
@@ -24,7 +24,7 @@ import {
   failureCauseOf,
   failureCauseSentence,
   type RoundSetScope,
-} from "../src/failureCause.ts";
+} from "@alcove/failure-causes/failureCause";
 import {
   LOCAL_FAULT_ABORT_REASON,
   PARTNER_SET_OVER_CAPACITY_ABORT_REASON,
@@ -32,16 +32,16 @@ import {
   PSI_SET_TOO_LARGE_ABORT_REASON,
   sendAbort,
   sendLocalFaultAbort,
-} from "../src/partnerAbortFrame.ts";
+} from "@alcove/connection/partnerAbortFrame";
 
 import {
   buildKeyStrings,
   localFanOutFactor,
   StandardizedDataset,
   StandardizedField,
-} from "../src/standardization.ts";
+} from "@alcove/standardization/standardization";
 
-import type { MessageConnection } from "../src/connection/messageConnection.ts";
+import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type { CSVRow } from "@alcove/csv/file";
 import type {
   LinkageKey,
@@ -95,9 +95,9 @@ function roundOneSetOverMaximumAfterTermsMessage(
 const setMaximum = vi.hoisted(() => ({
   lowered: undefined as number | undefined,
 }));
-vi.mock("../src/connection/frameSize.ts", async (importOriginal) => {
+vi.mock("@alcove/connection/frameSize", async (importOriginal) => {
   const actual =
-    await importOriginal<typeof import("../src/connection/frameSize.ts")>();
+    await importOriginal<typeof import("@alcove/connection/frameSize")>();
   return {
     ...actual,
     get MAX_PSI_DECODE_ELEMENTS() {

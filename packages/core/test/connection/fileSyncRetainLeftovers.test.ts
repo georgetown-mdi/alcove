@@ -24,7 +24,7 @@ import { serializeEnvelope } from "../../src/internal/connection/controlEnvelope
 import { helloEnvelope } from "../../src/connection/fileSyncRendezvous.ts";
 import { UsageError, isPeerWaitTimeout } from "@alcove/errors/errors";
 import { DEFAULT_MAX_DISPLAY_LENGTH } from "@alcove/untrusted-text/sanitizeForDisplay";
-import { failureCauseOf } from "../../src/failureCause.ts";
+import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { withCapturedLogs } from "@alcove/untrusted-text/testing/capturedLogs";
 import { makeMockClient } from "../utils/support.ts";

@@ -8,12 +8,12 @@ import { ConnectionError } from "@alcove/errors/errors";
 import {
   failureCauseSentence,
   markFailureCause,
-} from "@alcove/core/failureCause";
+} from "@alcove/failure-causes/failureCause";
 import type {
   ConnectionConfig,
   RelayRegistrar,
 } from "@alcove/connection-settings/connection";
-import type { FailureCauseOfKind } from "@alcove/core/failureCause";
+import type { FailureCauseOfKind } from "@alcove/failure-causes/failureCause";
 
 export {
   enrollRelayKey,

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { deriveAcceptedLinkageTerms } from "@alcove/core/config/acceptedLinkageTerms";
+import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLinkageTerms";
 import { prepareForExchange } from "@alcove/core/exchange";
 
 import {

@@ -12,10 +12,10 @@ import {
 import {
   authoredLinkageFields,
   precisionFloorSelectionStatement,
-} from "@alcove/core/defaults/builtInLinkageTerms";
+} from "@alcove/standardization/builtInLinkageTerms";
 import { disclosedColumnNames } from "@alcove/linkage-terms/metadata";
-import { formatCount } from "@alcove/core/utils/formatCount";
-import { isSilentEmpty } from "@alcove/core/fieldCoverage";
+import { formatCount } from "@alcove/failure-causes/formatCount";
+import { isSilentEmpty } from "@alcove/standardization/fieldCoverage";
 import { runsSinglePassLink } from "@alcove/linkage-terms/linkageTermsPolicy";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { summarizeInvitation } from "@alcove/core/consent/invitationSummary";
@@ -67,7 +67,7 @@ import type {
   LinkageField,
   LinkageTerms,
 } from "@alcove/linkage-terms/linkageTermsSchema";
-import type { FieldValueCoverage } from "@alcove/core/fieldCoverage";
+import type { FieldValueCoverage } from "@alcove/standardization/fieldCoverage";
 
 import type { AcquiredCsv, InviterEditor } from "./inviterEditor";
 

@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 
-import { getDefaultStandardization } from "@alcove/core/defaults/builtInStandardization";
+import { getDefaultStandardization } from "@alcove/standardization/builtInStandardization";
 import { parseSensitiveYaml } from "@alcove/document-schema/sensitiveFile";
 
 import { JOB_FILE_NAMES } from "@alcove/console-job-api/intentSchemas";

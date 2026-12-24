@@ -7,10 +7,10 @@ import {
   INVITATION_DEDUPLICATE_DIVERGENCE_ABORT_REASON,
   PAYLOAD_DISCLOSURE_DIVERGENCE_ABORT_REASON,
   sendAbort,
-} from "../../partnerAbortFrame.ts";
+} from "@alcove/connection/partnerAbortFrame";
 
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
-import type { MessageConnection } from "../../connection/messageConnection.ts";
+import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type { PreparedExchange } from "../../exchange.ts";
 
 // The terms-time refusals one party can reach alone: the presented deduplicate

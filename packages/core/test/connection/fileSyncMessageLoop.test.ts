@@ -15,12 +15,12 @@ import {
 import { FileSyncConnection } from "../../src/connection/fileSyncConnection.ts";
 import type { FileTransportClient } from "../../src/connection/fileSyncConnection.ts";
 import { EncryptedMessageConnection } from "../../src/connection/encryptedMessageConnection.ts";
-import { fromEventConnection } from "../../src/connection/messageConnection.ts";
+import { fromEventConnection } from "@alcove/connection/messageConnection";
 import {
   serializeFileSyncMessage,
   MESSAGE_TYPE_BINARY,
   MESSAGE_TYPE_OBJECT,
-} from "../../src/connection/fileSyncFraming.ts";
+} from "@alcove/connection/fileSyncFraming";
 import {
   ackMarkerName,
   isMessageName,
@@ -32,7 +32,7 @@ import {
   MAX_DERIVED_FRAME_BYTES,
   MAX_FRAME_SIZE_BYTES,
   ABORT_TOKEN_BYTES,
-} from "../../src/connection/frameSize.ts";
+} from "@alcove/connection/frameSize";
 import { abortMarkerName } from "../../src/internal/connection/abortMarker.ts";
 import { cancellableDelay } from "../../src/internal/connection/fileSyncConstants.ts";
 import {
@@ -44,7 +44,7 @@ import {
   TransportWriteIndeterminateError,
   statesItsOwnNextStep,
 } from "@alcove/errors/errors";
-import { failureCauseOf } from "../../src/failureCause.ts";
+import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import { getLoggerForVerbosity } from "@alcove/untrusted-text/logger";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { DISPLAY_TRUNCATION_MARKER } from "@alcove/untrusted-text/sanitizeForDisplay";

@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { decodeInvitation } from "@alcove/core/config/invitation";
 import { deriveRelayKey } from "@alcove/core/relayCredential";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
-import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { relayRegistrarAuthorization } from "@alcove/relay-protocol/relayRegistrarProof";
 
 import {

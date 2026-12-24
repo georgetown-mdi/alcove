@@ -3,8 +3,8 @@ import { describe, expect, test, vi } from "vitest";
 import {
   createMessagePipe,
   type MessageConnection,
-} from "../../src/connection/messageConnection.ts";
-import { MESSAGE_HEADER_BYTES } from "../../src/connection/fileSyncFraming.ts";
+} from "@alcove/connection/messageConnection";
+import { MESSAGE_HEADER_BYTES } from "@alcove/connection/fileSyncFraming";
 import { PeerAbortError, ConnectionError } from "@alcove/errors/errors";
 import {
   MATCHED_LIST_PART_HEADER_BYTES,

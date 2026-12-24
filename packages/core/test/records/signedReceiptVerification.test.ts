@@ -49,7 +49,7 @@ import type {
   P256PrivateJwk,
   SigningKeyHandle,
 } from "../../src/records/signingIdentity.ts";
-import type { HandshakeRole } from "../../src/connection/handshakeRole.ts";
+import type { HandshakeRole } from "@alcove/connection/handshakeRole";
 
 // The verification consumer for the dual-signed record: what a party (or an
 // auditor) can establish from the stored artifact alone, and what it cannot. The

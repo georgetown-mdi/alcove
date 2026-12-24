@@ -9,7 +9,7 @@
  *
  * Re-invite is an INVITER-role act. The invitation holds the linkage terms in the
  * inviter's own namespace, which the partner's accept mirrors into its perspective
- * (core's `deriveAcceptedLinkageTerms`), its `payload.send` becoming the partner's
+ * (@alcove/standardization's `deriveAcceptedLinkageTerms`), its `payload.send` becoming the partner's
  * `payload.receive`. Only the
  * `side: "inviter"` party holds those terms verbatim; the acceptor's stored document
  * is its own MIRRORED perspective (identity replaced, payload mirrored) and cannot be

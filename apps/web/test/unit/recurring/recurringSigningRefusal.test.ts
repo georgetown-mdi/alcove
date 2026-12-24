@@ -7,8 +7,8 @@ import {
 import {
   failureCauseSentence,
   markFailureCause,
-} from "@alcove/core/failureCause";
-import { PARTNER_CERTIFICATE_DIVERGENT_ABORT_REASON } from "@alcove/core/partnerAbortFrame";
+} from "@alcove/failure-causes/failureCause";
+import { PARTNER_CERTIFICATE_DIVERGENT_ABORT_REASON } from "@alcove/connection/partnerAbortFrame";
 import { PeerAbortError } from "@alcove/errors/errors";
 import { ReceiptVerificationError } from "@alcove/core/records/signedReceipt";
 

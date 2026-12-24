@@ -57,7 +57,7 @@ const rootLoglevelImportBan = {
 // flag. The failure is silent at the call site, which is why the routing is a
 // rule rather than a note in the module.
 const linkageComparisonChokepointBan = {
-  name: "@alcove/core/defaults/builtInLinkageTerms",
+  name: "@alcove/standardization/builtInLinkageTerms",
   importNames: ["encodeForComparison"],
   message:
     "Compare a draft's keys through src/psi/linkageComparison.ts (encodeKeyForComparison, re-exported from @psi/authoring/advancedInvite), not core's strict encoder: it compares by canonical byte equality, which reads an explicitly-`undefined` optional property -- what a draft rebuild spreads in -- as a difference and silently drops the key's match.",

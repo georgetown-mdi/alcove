@@ -16,7 +16,7 @@ import type { OlderVersionSide } from "@alcove/errors/errors";
 import {
   LOCAL_FAULT_ABORT_REASON,
   NEXT_SECRET_STORE_FAILED_ABORT_REASON,
-} from "./partnerAbortFrame.ts";
+} from "@alcove/connection/partnerAbortFrame";
 import { ReceiptVerificationError } from "./records/signedReceipt.ts";
 import { MAX_ERROR_CAUSE_DEPTH } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 

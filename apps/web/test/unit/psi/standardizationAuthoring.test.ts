@@ -3,14 +3,14 @@ import { describe, expect, test } from "vitest";
 import {
   STANDARDIZATION_FUNCTION_DESCRIPTORS,
   runPipeline,
-} from "@alcove/core/standardization";
+} from "@alcove/standardization/standardization";
 import { FAN_OUT_FUNCTION_NAMES } from "@alcove/linkage-terms/fanOutFunctions";
-import { descriptorFor } from "@alcove/core/standardizationStepParams";
-import { getDefaultStandardization } from "@alcove/core/defaults/builtInStandardization";
-import { lastNameColumn } from "@alcove/core/personColumns";
+import { descriptorFor } from "@alcove/standardization/standardizationStepParams";
+import { getDefaultStandardization } from "@alcove/standardization/builtInStandardization";
+import { lastNameColumn } from "@alcove/standardization/personColumns";
 import { prepareForExchange } from "@alcove/core/exchange";
 import { safeParseStandardization } from "@alcove/linkage-terms/standardizationSchema";
-import { stepCanEmptyRealizedValue } from "@alcove/core/linkageSatisfiability";
+import { stepCanEmptyRealizedValue } from "@alcove/standardization/linkageSatisfiability";
 
 import {
   EXPERT_FUNCTION_GROUPS_FAN_OUT_ONLY,

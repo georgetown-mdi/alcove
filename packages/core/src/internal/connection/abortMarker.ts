@@ -32,7 +32,7 @@ import {
   TransportOperationStalledError,
   UsageError,
 } from "@alcove/errors/errors";
-import { ABORT_TOKEN_BYTES } from "../../connection/frameSize.ts";
+import { ABORT_TOKEN_BYTES } from "@alcove/connection/frameSize";
 import { sizedControlName } from "../../connection/fileSyncNames.ts";
 import { joinFileSyncPath } from "./fileSyncPath.ts";
 import type {

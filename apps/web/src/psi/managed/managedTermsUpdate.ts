@@ -121,7 +121,7 @@ export async function makeManagedTermsUpdate(
  *   identity check).
  * - `not-applicable`: the stored exchange cannot hold its terms.
  * - `not-runnable`: a run under its terms would refuse before it sends
- *   anything, as `alcove terms apply` checks: core's
+ *   anything, as `alcove terms apply` checks: @alcove/standardization's
  * `deriveAcceptedLinkageTerms`
  *   refuses the partner's terms (a count-only shape, a deduplicate no
  *   strategy matches, a transform that does not compile), or core's

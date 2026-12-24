@@ -19,7 +19,7 @@ import { startRefusingStunServer } from "./refusingStunServer";
 import type { WeriftPeerConfiguration } from "../../../src/connection/webrtc/weriftPeer";
 import type { BrokerProcess } from "../../signaling/brokerProcess";
 import type { RefusingStunServer } from "./refusingStunServer";
-import type { MessageConnection } from "@alcove/core/connection/messageConnection";
+import type { MessageConnection } from "@alcove/connection/messageConnection";
 
 /**
  * werift's check of an incoming ICE Binding request, which it makes only on a

@@ -9,8 +9,8 @@ import { openPeerMessageConnection } from "../../src/psi/transport/peerMessageCo
 
 import type { DataConnection, PeerOptions } from "peerjs";
 import type { PsiEngine, PsiEngineMode } from "@alcove/core/psi/psiEngine";
-import type { HandshakeRole } from "@alcove/core/connection/handshakeRole";
-import type { MessageConnection } from "@alcove/core/connection/messageConnection";
+import type { HandshakeRole } from "@alcove/connection/handshakeRole";
+import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type { PackedEngine } from "@openmined/psi.js/packed";
 
 // The page side both parties of browserWrappedRound.ts share, bundled into each

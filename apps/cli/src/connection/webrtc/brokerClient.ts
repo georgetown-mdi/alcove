@@ -11,10 +11,10 @@ import {
 import {
   failureCauseSentence,
   markFailureCause,
-} from "@alcove/core/failureCause";
+} from "@alcove/failure-causes/failureCause";
 import { bareSignalingAuthority } from "@alcove/core/rendezvous";
 import { parseBoundedJson } from "@alcove/untrusted-text/boundedJson";
-import type { FailureCause } from "@alcove/core/failureCause";
+import type { FailureCause } from "@alcove/failure-causes/failureCause";
 
 import {
   askSignalingCertificate,

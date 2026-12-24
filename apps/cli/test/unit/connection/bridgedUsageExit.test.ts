@@ -4,15 +4,15 @@ import path from "node:path";
 
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { FileSyncConnection } from "@alcove/core/connection/fileSyncConnection";
-import { fromEventConnection } from "@alcove/core/connection/messageConnection";
+import { fromEventConnection } from "@alcove/connection/messageConnection";
 import {
   ConnectionError,
   TransportWriteIndeterminateError,
   UsageError,
 } from "@alcove/errors/errors";
 import type { FileInfo } from "@alcove/core/connection/fileSyncConnection";
-import type { MessageConnection } from "@alcove/core/connection/messageConnection";
-import { MESSAGE_ENVELOPE_VERSION } from "@alcove/core/connection/fileSyncFraming";
+import type { MessageConnection } from "@alcove/connection/messageConnection";
+import { MESSAGE_ENVELOPE_VERSION } from "@alcove/connection/fileSyncFraming";
 
 import {
   directoryTooLargeError,

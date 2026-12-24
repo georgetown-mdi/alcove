@@ -7,7 +7,7 @@
 
 import { Buffer } from "node:buffer";
 
-import { createMessagePipe } from "../../src/connection/messageConnection.ts";
+import { createMessagePipe } from "@alcove/connection/messageConnection";
 import { linkViaPSI, linkViaSinglePassPSI } from "../../src/psi/link.ts";
 import { psiElementBounds } from "../../src/internal/psi/singlePassSizing.ts";
 import {
@@ -31,7 +31,7 @@ import { mutatedFrames, referenceList } from "./partFrames.ts";
 
 import type { PackedEngine } from "@openmined/psi.js/packed";
 import type { LinkageCardinality } from "@alcove/linkage-terms/linkageTermsPolicy";
-import type { MessageConnection } from "../../src/connection/messageConnection.ts";
+import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type { AssociationTable } from "../../src/psi/associationTable.ts";
 import type { Column } from "../utils/candidateSetBounds.ts";
 import type { Ending, FuzzTarget } from "./harness.ts";

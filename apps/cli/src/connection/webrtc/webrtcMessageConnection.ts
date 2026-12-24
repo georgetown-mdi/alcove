@@ -1,5 +1,5 @@
 import { INACTIVITY_TIMEOUT_KEY } from "@alcove/connection-settings/connection";
-import { QueuedMessageConnection } from "@alcove/core/connection/messageConnection";
+import { QueuedMessageConnection } from "@alcove/connection/messageConnection";
 import { packCloseSentinel } from "@alcove/core/connection/peerjsWire";
 import {
   ConnectionError,
@@ -9,16 +9,16 @@ import {
 import {
   failureCauseSentence,
   markFailureCause,
-} from "@alcove/core/failureCause";
+} from "@alcove/failure-causes/failureCause";
 
 import { inactivityTimeoutGuidance } from "../timeoutGuidance";
 import { framedTransport, sendCutError } from "./framedTransport";
 import { openWebRtcPeerSession } from "./weriftPeer";
 
 import type { WebRtcPeerOptions, WebRtcPeerSession } from "./weriftPeer";
-import type { MessageConnection } from "@alcove/core/connection/messageConnection";
+import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type { BoundedInboundFrames } from "@alcove/core/connection/webrtcInboundBounds";
-import type { FailureCauseOfKind } from "@alcove/core/failureCause";
+import type { FailureCauseOfKind } from "@alcove/failure-causes/failureCause";
 import type { RTCDataChannel } from "werift";
 
 /**

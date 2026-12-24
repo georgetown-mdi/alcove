@@ -3,13 +3,13 @@ import {
   DEFAULT_DATE_INPUT_FORMAT,
   DEFAULT_DATE_OUTPUT_FORMAT,
   FAN_OUT_FUNCTION_NAMES,
-} from "../standardization.ts";
+} from "@alcove/standardization/standardization";
 import {
   coalesceSubstitutesConstant,
   CONSENT_VERDICT_PARAM_NAMES,
   gradeElementPipeline,
   parseDateInputDropsEveryRecord,
-} from "../linkageSatisfiability.ts";
+} from "@alcove/standardization/linkageSatisfiability";
 import {
   DEFAULT_MAX_DISPLAY_LENGTH,
   displayText,
@@ -39,8 +39,8 @@ import {
 import { endpointRequiresRetainedFiles } from "../config/invitation.ts";
 import type { InvitationToken } from "../config/invitation.ts";
 import { linkageKeyFieldNames } from "@alcove/linkage-terms/linkageTermsSchema";
-import { builtInRuleChoiceOf } from "../defaults/builtInLinkageTerms.ts";
-import type { PrecisionFloor } from "../defaults/builtInLinkageTerms.ts";
+import { builtInRuleChoiceOf } from "@alcove/standardization/builtInLinkageTerms";
+import type { PrecisionFloor } from "@alcove/standardization/builtInLinkageTerms";
 import {
   bothSidedDeduplicateRefused,
   declaresNoPayloadColumn,
@@ -49,7 +49,7 @@ import {
   termsResolveCandidateSets,
   withholdsSenderAssociationTable,
 } from "@alcove/linkage-terms/linkageTermsPolicy";
-import { deriveAcceptedLinkageTerms } from "../config/acceptedLinkageTerms.ts";
+import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLinkageTerms";
 import { termsDeclareCandidateSet } from "@alcove/linkage-terms/fanOutFunctions";
 import type {
   LinkageField,
@@ -742,7 +742,7 @@ const DEFAULT_PARSE_DATE_INPUT = DEFAULT_DATE_INPUT_FORMAT;
  * A later `substring` run can also collapse every date;
  * {@link elementBreadthMarker} takes that from {@link gradeElementPipeline}. An
  * input format missing a required component drops every record, a narrowing the
- * dead-key advisory reports, so it gets no marker (core's
+ * dead-key advisory reports, so it gets no marker (@alcove/standardization's
  * `parseDateInputDropsEveryRecord`). The returned word is one of two fixed
  * literals.
  */

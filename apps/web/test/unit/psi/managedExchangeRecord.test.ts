@@ -12,7 +12,7 @@ import { ROTATION_HISTORY_MAX_ENTRIES } from "@alcove/core/rotationHistory";
 import { ZodError } from "zod";
 import { computeTermsHash } from "@alcove/core/records/exchangeRecord";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
-import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { handshakeRoleForRendezvousRole } from "@alcove/core/rendezvous";
 import { rotationHistoryPruneFixtures } from "@alcove/core/testing/rotationHistoryPruneFixtures";
 import { termsAsTheRunStatedThem } from "@alcove/core/payloadExchange";

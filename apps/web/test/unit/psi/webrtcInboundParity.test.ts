@@ -23,7 +23,7 @@ import type { DataConnection } from "peerjs";
 
 // This app's receive path (src/psi/transport/boundedReassembly.ts) reads every
 // datagram PeerJS's data channel delivers through core's reassembler, which calls
-// core's structural pre-scan (packages/core/src/connection/binaryPackBounds.ts) on
+// core's structural pre-scan (packages/connection/src/binaryPackBounds.ts) on
 // each datagram and on each frame its chunks assemble into. The fixture set
 // imported from core, also driven by the CLI's own parity suite, is driven
 // through that path here, and every divergence fails -- including a rule that

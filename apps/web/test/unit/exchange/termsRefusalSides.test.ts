@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { createMessagePipe } from "@alcove/core/connection/messageConnection";
+import { createMessagePipe } from "@alcove/connection/messageConnection";
 import { exchangeTerms } from "@alcove/core/protocolSetup";
 
 import { failureFor } from "@exchange/runFailure";

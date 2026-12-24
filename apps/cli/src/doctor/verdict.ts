@@ -8,9 +8,9 @@ import {
   UNAVAILABLE_EXIT_CODE,
 } from "@alcove/cli-contract";
 import type { CheckRemedy } from "@alcove/cli-contract";
-import { partnerCommandLead } from "@alcove/core/partnerCommands";
+import { partnerCommandLead } from "@alcove/failure-causes/partnerCommands";
 import { redactPrivateKeyMaterial } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
-import type { PartnerCommandStep } from "@alcove/core/partnerCommands";
+import type { PartnerCommandStep } from "@alcove/failure-causes/partnerCommands";
 import type {
   RelayTransport,
   WebSocketRelayCheckOutcome,

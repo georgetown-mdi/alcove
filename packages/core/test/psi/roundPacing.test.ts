@@ -5,7 +5,7 @@ import PSI from "@openmined/psi.js";
 import {
   connectionEndReader,
   createMessagePipe,
-} from "../../src/connection/messageConnection.ts";
+} from "@alcove/connection/messageConnection";
 import {
   buildRoundSet,
   groupDuplicatesAndRemoveUndefineds,

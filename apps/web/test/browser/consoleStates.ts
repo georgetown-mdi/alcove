@@ -9,7 +9,7 @@ import {
   endpointRequiresRetainedFiles,
 } from "@alcove/core/config/invitation";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
-import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 
 import { AcceptorScreen } from "@exchange/AcceptorScreen";
 import { ConsoleVerifyScreen } from "@console/ConsoleVerifyScreen";

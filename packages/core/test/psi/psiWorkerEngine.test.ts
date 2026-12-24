@@ -5,8 +5,8 @@ import type { PackedEngine } from "@openmined/psi.js/packed";
 
 import { PSIParticipant } from "../../src/psi/participant.ts";
 import { linkViaPSI, linkViaSinglePassPSI } from "../../src/psi/link.ts";
-import { createMessagePipe } from "../../src/connection/messageConnection.ts";
-import { PSI_ELEMENT_BYTES } from "../../src/internal/connection/psiElementScan.ts";
+import { createMessagePipe } from "@alcove/connection/messageConnection";
+import { PSI_ELEMENT_BYTES } from "@alcove/connection/psiElementScan";
 import { InProcessPsiEngine } from "../../src/psi/psiEngine.ts";
 import type {
   InProcessPsiEngineOptions,

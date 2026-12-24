@@ -166,7 +166,7 @@ describe("the console's import rule", { timeout: 60_000 }, () => {
 const LIBRARY_ACCEPTED = [
   ["packages/core/src", "@alcove/untrusted-text/boundedJson"],
   ["packages/core/src", "./file"],
-  ["packages/core/test", "@alcove/core/standardization"],
+  ["packages/core/test", "@alcove/standardization/standardization"],
   ["packages/untrusted-text/test", "zod"],
   ["packages/untrusted-text/test", "vitest"],
   ["packages/untrusted-text/src/testing", "vitest"],
@@ -219,7 +219,7 @@ describe("the library packages' import rule", { timeout: 60_000 }, () => {
         expect(
           await messagesFor(
             fixture(`${dir}/${tree}`),
-            FORMS.import("@alcove/core/standardization"),
+            FORMS.import("@alcove/standardization/standardization"),
           ),
         ).toHaveLength(1);
     });

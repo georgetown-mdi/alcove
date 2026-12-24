@@ -3,7 +3,7 @@ import { describe, expect, test } from "vitest";
 import { LESS_CERTAIN_KEY_COPY } from "../../src/consent/consentFacts.ts";
 import { linkageKeyIsLessCertain } from "../../src/consent/lessCertainKey.ts";
 import { summarizeInvitation } from "../../src/consent/invitationSummary.ts";
-import { getDefaultLinkageTerms } from "../../src/defaults/builtInLinkageTerms.ts";
+import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { inferMetadata } from "@alcove/linkage-terms/metadata";
 
 import type {

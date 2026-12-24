@@ -11,8 +11,8 @@ import {
   failureCauseSentence,
   markFailureCause,
   type FailureCause,
-} from "@alcove/core/failureCause";
-import { REPRESENTATIVE_FAILURE_CAUSES } from "@alcove/core/testing/failureCauseSamples";
+} from "@alcove/failure-causes/failureCause";
+import { REPRESENTATIVE_FAILURE_CAUSES } from "@alcove/failure-causes/testing/failureCauseSamples";
 
 import { buildErrorEvent } from "../../src/eventStream";
 import {

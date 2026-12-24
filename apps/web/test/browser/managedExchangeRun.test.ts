@@ -8,7 +8,7 @@ import { waitFor } from "@alcove/testkit/waitFor";
 import { InternalConsistencyError } from "@alcove/errors/errors";
 import { deriveHistoryVerifier } from "@alcove/core/rotationHistory";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
-import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 
 import {
   MANAGED_EXCHANGE_LOCAL_STORE_NAME,

@@ -7,7 +7,7 @@ import {
   failureCauseOf,
   failureCauseSentence,
   markFailureCause,
-} from "@alcove/core/failureCause";
+} from "@alcove/failure-causes/failureCause";
 import { setDiagnosticSink, setLogLevel } from "@alcove/untrusted-text/logger";
 import {
   redactAndSanitizeForDisplay,
@@ -17,7 +17,7 @@ import {
 import { failureRemedy } from "../../../src/failureRemedy";
 import { snapshotDiagnosticSinkAndLevel } from "../../loggingTestSupport";
 
-import type { MessageConnection } from "@alcove/core/connection/messageConnection";
+import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type {
   ParkedRelay,
   WebRtcPathFailure,

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { MAX_PSI_DECODE_ELEMENTS } from "../../src/connection/frameSize.ts";
+import { MAX_PSI_DECODE_ELEMENTS } from "@alcove/connection/frameSize";
 import {
   RoundSetLimitError,
   UsageError,
@@ -16,13 +16,13 @@ import {
   setOverLimitError,
   type FailureCauseOfKind,
   type RoundSetScope,
-} from "../../src/failureCause.ts";
+} from "@alcove/failure-causes/failureCause";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { DISPLAY_TRUNCATION_MARKER } from "@alcove/untrusted-text/sanitizeForDisplay";
 import {
   StandardizedDataset,
   StandardizedField,
-} from "../../src/standardization.ts";
+} from "@alcove/standardization/standardization";
 
 import type { PreparedExchange } from "../../src/exchange.ts";
 import type { CSVRow } from "@alcove/csv/file";

@@ -8,7 +8,7 @@ import {
   signingKeyHandleFromIdentity,
 } from "@alcove/core/records/signingIdentity";
 import { prepareForExchange, runExchange } from "@alcove/core/exchange";
-import { createMessagePipe } from "@alcove/core/connection/messageConnection";
+import { createMessagePipe } from "@alcove/connection/messageConnection";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
 import { verifyDualSignedRecord } from "@alcove/core/records/signedReceiptVerification";

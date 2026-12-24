@@ -117,7 +117,7 @@ The key establishment was then built to an approved scheme ([The build, 2026-10-
 - **Three labels take the place of `alcove-shared-secret-rotation-v2`** in the [label space](../spec/KEY_EXCHANGE.md#p-256-authenticated-key-exchange): `alcove-shared-secret-wrap-v2`, `alcove-shared-secret-wrap-responder-v2` and `alcove-shared-secret-next-v2`.
   They are single fixed labels that share `alcove-shared-secret-` and diverge after it, the two wrap labels after `alcove-shared-secret-wrap-`, so each is prefix-free against the others and the rest, which the label-space test checks.
 - **The rotation is a step of the terms exchange.** `authenticateConnection` derives no next secret; `exchangeTerms` takes the session key, `ka`, `N_I` and each app's store, and awaits the store at that side's point in the store order, because the initiator's write must land before it sends `proceed`.
-  The initiator's drop of the previous secret is a step on the first frame it receives after the terms exchange that is not an abort, outside `exchangeTerms` (`receiveAfterTerms` in `packages/core/src/partnerAbortFrame.ts` already tells an abort apart).
+  The initiator's drop of the previous secret is a step on the first frame it receives after the terms exchange that is not an abort, outside `exchangeTerms` (`receiveAfterTerms` in `packages/connection/src/partnerAbortFrame.ts` already tells an abort apart).
   Both apps' call sites change to pass the store and the drop.
 
 Why the stored secret mixes in `ka` rather than being derived from the two values alone:

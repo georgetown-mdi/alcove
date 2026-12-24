@@ -1,4 +1,4 @@
-import { encodeForComparison } from "@alcove/core/defaults/builtInLinkageTerms";
+import { encodeForComparison } from "@alcove/standardization/builtInLinkageTerms";
 
 import type { LinkageKey } from "@alcove/linkage-terms/linkageTermsSchema";
 

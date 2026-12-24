@@ -9,11 +9,11 @@ import {
 import {
   DEFAULT_LINKAGE_RULE_SET,
   linkageTermsFromRuleSet,
-} from "@alcove/core/defaults/builtInLinkageTerms";
-import { getDefaultStandardization } from "@alcove/core/defaults/builtInStandardization";
+} from "@alcove/standardization/builtInLinkageTerms";
+import { getDefaultStandardization } from "@alcove/standardization/builtInStandardization";
 import { InternalConsistencyError, UsageError } from "@alcove/errors/errors";
 import { prepareForExchange } from "@alcove/core/exchange";
-import { columnValues, inferDateFormat } from "@alcove/core/utils/date";
+import { columnValues, inferDateFormat } from "@alcove/standardization/date";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type {
   LinkageStrategy,
@@ -21,7 +21,7 @@ import type {
 } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
-import type { BuiltInLinkageRuleSet } from "@alcove/core/defaults/builtInLinkageTerms";
+import type { BuiltInLinkageRuleSet } from "@alcove/standardization/builtInLinkageTerms";
 import type { ExchangeDataSpec, PreparedExchange } from "@alcove/core/exchange";
 import type { CSVRow } from "@alcove/csv/file";
 

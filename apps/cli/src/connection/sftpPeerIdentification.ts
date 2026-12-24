@@ -11,9 +11,9 @@ import { causeChainSome, chainDetailCauses } from "@alcove/errors/errors";
 import {
   failureCauseSentence,
   markFailureCause,
-} from "@alcove/core/failureCause";
+} from "@alcove/failure-causes/failureCause";
 import { redactPrivateKeyMaterial } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
-import type { FailureCause } from "@alcove/core/failureCause";
+import type { FailureCause } from "@alcove/failure-causes/failureCause";
 
 /** The port ssh2 dials when connect options hold none. */
 const SSH2_DEFAULT_PORT = 22;

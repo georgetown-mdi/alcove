@@ -22,7 +22,7 @@ import {
   setOverLimitRemedy,
   singlePassOverLimitRemedy,
   turnCredentialNotMintedRemedy,
-} from "@alcove/core/failureCause";
+} from "@alcove/failure-causes/failureCause";
 import { TURN_PROVIDER_NAMES } from "@alcove/connection-settings/turnProviders";
 
 import {
@@ -67,7 +67,7 @@ import type {
   FailureCause,
   FailureCauseKind,
   FailureCauseOfKind,
-} from "@alcove/core/failureCause";
+} from "@alcove/failure-causes/failureCause";
 
 import type { ExchangeSeat } from "@exchange/exchangeRun";
 

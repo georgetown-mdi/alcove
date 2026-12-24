@@ -8,7 +8,7 @@ import {
   termsDeltaIsEmpty,
   validateCompatibility,
 } from "../src/linkageTermsNegotiation.ts";
-import { deriveAcceptedLinkageTerms } from "../src/config/acceptedLinkageTerms.ts";
+import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLinkageTerms";
 import type { PartnerBoundTerms } from "../src/linkageTermsNegotiation.ts";
 import { canonicalString } from "@alcove/document-schema/canonical";
 import {

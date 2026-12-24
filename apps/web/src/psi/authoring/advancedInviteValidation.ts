@@ -30,14 +30,14 @@ import {
 import {
   decideLinkageTermsVerdict,
   summarizeLinkageShortfall,
-} from "@alcove/core/linkageSatisfiability";
+} from "@alcove/standardization/linkageSatisfiability";
 import {
   descriptorFor,
   isStepValid,
-} from "@alcove/core/standardizationStepParams";
+} from "@alcove/standardization/standardizationStepParams";
 import { MAX_INVITATION_LIFETIME_SECONDS } from "@alcove/core/config/invitation";
 import { UsageError } from "@alcove/errors/errors";
-import { fieldSourceColumnTypes } from "@alcove/core/standardization";
+import { fieldSourceColumnTypes } from "@alcove/standardization/standardization";
 import { keyConditionRefusal } from "@alcove/linkage-terms/linkageKeyCondition";
 import { loneSurrogateIndex } from "@alcove/untrusted-text/wellFormedString";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
@@ -64,7 +64,7 @@ import { outputForDirection } from "./advancedInviteTypes";
 
 import type { CountOnlyShapeViolation } from "@alcove/linkage-terms/linkageTermsPolicy";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
-import type { LinkageTermsVerdict } from "@alcove/core/linkageSatisfiability";
+import type { LinkageTermsVerdict } from "@alcove/standardization/linkageSatisfiability";
 
 import type { RefusedCleaningFanOut } from "../standardizationAuthoring";
 
@@ -634,7 +634,7 @@ export function validateAdvancedInvite(
 
   // The linkage grading: an exchange runs every key its terms declare, so Generate
   // is refused unless the file can produce all of them and none declares cleaning
-  // that drops every record -- core's `decideLinkageTermsVerdict`, the same verdict
+  // that drops every record -- @alcove/standardization's `decideLinkageTermsVerdict`, the same verdict
   // the mint re-checks and the run boundary enforces, so an invitation this editor
   // hands out is never one the inviter's own run refuses.
   if (enabledKeys.length > 0 && errors.keys === undefined) {
@@ -949,7 +949,7 @@ function messageForField(field: AdvancedField): string {
  * field's own `constraints` (a non-default `exclude` denylist, `validOnly`,
  * `allowedCharacters`, or `affixesAllowed`) would be silently normalized away on
  * rebuild. Constraints are advisory (they govern the data-quality warning surface,
- * not which records match -- see core's `checkValueConstraints`), but they ARE
+ * not which records match -- see @alcove/standardization's `checkValueConstraints`), but they ARE
  * hashed into the cross-party agreement, so a silent normalization re-generates a
  * DIFFERENT agreement than the imported document declared, with no signal to the
  * operator.

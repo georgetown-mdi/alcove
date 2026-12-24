@@ -4,7 +4,7 @@ import { parse as parseYaml } from "yaml";
 
 import { assembleExchangeSpec } from "@alcove/core/config/exchangeFile";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
-import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { serializeExchangeDocument } from "@alcove/core/config/exchangeDocument";
 
 import {

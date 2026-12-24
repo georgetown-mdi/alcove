@@ -18,7 +18,7 @@ import {
   parseSensitiveJson,
   parseSensitiveYaml,
 } from "@alcove/document-schema/sensitiveFile";
-import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { recordFileStamp } from "@alcove/core/records/recordFileStamp";
 import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
 import { stringify as stringifyYaml } from "yaml";

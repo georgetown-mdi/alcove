@@ -259,7 +259,7 @@ function build() {
 describe("the source it names", () => {
   it("is the file the built-in set is declared in", () => {
     expect(RULE_SET_SOURCE).toBe(
-      "packages/core/src/defaults/builtInLinkageTerms.ts",
+      "packages/standardization/src/builtInLinkageTerms.ts",
     );
   });
 

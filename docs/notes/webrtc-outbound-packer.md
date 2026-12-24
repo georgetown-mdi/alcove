@@ -29,7 +29,7 @@ Past it, the exchange died on the sender with `Maximum call stack size
 exceeded`, after both parties had run the PSI compute. Nothing on the receiving
 side was near its own limits: the inbound bounds admit a frame of millions of
 elements under the cumulative declared-count rule in
-`packages/core/src/connection/binaryPackBounds.ts`, which bounds declared
+`packages/connection/src/binaryPackBounds.ts`, which bounds declared
 elements across the frame at one per wire byte under the 256 MiB wire cap --
 measured on this build at about 28 bytes per record for the mapped-element
 frame (84 MB for 3,000,000 records), which puts the headroom at the wire cap

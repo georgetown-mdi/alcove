@@ -13,7 +13,7 @@ import {
   minimalExchangeResult,
   minimalPreparedExchange,
 } from "@alcove/core/testing/minimalExchange";
-import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { serializeDualSignedRecord } from "@alcove/core/records/signedReceipt";
 
 import type { ExchangeResult, PreparedExchange } from "@alcove/core/exchange";

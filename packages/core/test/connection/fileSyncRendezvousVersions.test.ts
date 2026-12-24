@@ -17,7 +17,10 @@ import {
 } from "../../src/connection/fileSyncRendezvous.ts";
 import { serializeEnvelope } from "../../src/internal/connection/controlEnvelope.ts";
 import { PartnerProtocolRefusalError, UsageError } from "@alcove/errors/errors";
-import { ENVELOPE_VERSION, PROTOCOL_VERSION } from "../../src/versionHello.ts";
+import {
+  ENVELOPE_VERSION,
+  PROTOCOL_VERSION,
+} from "@alcove/connection/versionHello";
 import {
   LOCK_HELLO_BODY,
   helloBodyFor,

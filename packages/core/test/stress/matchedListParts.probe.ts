@@ -10,11 +10,11 @@
 import { performance } from "node:perf_hooks";
 
 import { EncryptedMessageConnection } from "../../src/connection/encryptedMessageConnection.ts";
-import { MAX_FRAME_SIZE_BYTES } from "../../src/connection/frameSize.ts";
+import { MAX_FRAME_SIZE_BYTES } from "@alcove/connection/frameSize";
 import {
   fromEventConnection,
   type MessageConnection,
-} from "../../src/connection/messageConnection.ts";
+} from "@alcove/connection/messageConnection";
 import { exchangePayloads } from "../../src/payloadExchange.ts";
 import {
   exchangeMappedElements,

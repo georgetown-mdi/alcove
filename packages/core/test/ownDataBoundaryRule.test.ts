@@ -1,8 +1,8 @@
 import { expect, test } from "vitest";
 
 import { prepareForExchange } from "../src/exchange.ts";
-import { deriveAcceptedLinkageTerms } from "../src/config/acceptedLinkageTerms.ts";
-import { assertLinkageTermsSatisfiable } from "../src/linkageSatisfiability.ts";
+import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLinkageTerms";
+import { assertLinkageTermsSatisfiable } from "@alcove/standardization/linkageSatisfiability";
 import { LinkageTermsUnsatisfiableError } from "@alcove/errors/errors";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Metadata } from "@alcove/linkage-terms/metadata";

@@ -31,7 +31,7 @@ import {
   signingKeyHandleFromIdentity,
 } from "../../src/records/signingIdentity.ts";
 import { verifyDualSignedRecord } from "../../src/records/signedReceiptVerification.ts";
-import { createMessagePipe } from "../../src/connection/messageConnection.ts";
+import { createMessagePipe } from "@alcove/connection/messageConnection";
 import { PeerAbortError, ConnectionError } from "@alcove/errors/errors";
 import { MAX_NODE_COUNT } from "@alcove/document-schema/camelizeKeys";
 

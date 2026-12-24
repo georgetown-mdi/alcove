@@ -16,9 +16,9 @@ import {
   MAX_TEXT_LENGTH,
   NAME_SHAPE_MESSAGE,
 } from "@alcove/linkage-terms/linkageTermsSchema";
-import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { OperatorConfigError, UsageError } from "@alcove/errors/errors";
-import { StandardizedField } from "@alcove/core/standardization";
+import { StandardizedField } from "@alcove/standardization/standardization";
 import {
   MAX_NESTING_DEPTH,
   NestingDepthExceededError,

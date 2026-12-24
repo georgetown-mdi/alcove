@@ -1,6 +1,9 @@
-import { MAX_PSI_DECODE_ELEMENTS } from "../connection/frameSize.ts";
+import { MAX_PSI_DECODE_ELEMENTS } from "@alcove/connection/frameSize";
 import { RoundSetLimitError, UsageError } from "@alcove/errors/errors";
-import { setOverLimitError, type RoundSetScope } from "../failureCause.ts";
+import {
+  setOverLimitError,
+  type RoundSetScope,
+} from "@alcove/failure-causes/failureCause";
 import {
   candidateSetIsImplementedForStrategy,
   runsSinglePassLink,
@@ -9,7 +12,7 @@ import {
   PSI_SET_REFUSED_ABORT_REASON,
   PSI_SET_TOO_LARGE_ABORT_REASON,
   sendAbort,
-} from "../partnerAbortFrame.ts";
+} from "@alcove/connection/partnerAbortFrame";
 import {
   candidatesWithinWidth,
   countOnlyWidthsOfRounds,
@@ -21,12 +24,12 @@ import {
   localFanOutFactor,
   roundKeyIterable,
   termsDeclareCandidateSet,
-} from "../standardization.ts";
+} from "@alcove/standardization/standardization";
 import { linkageRounds } from "@alcove/linkage-terms/linkageKeyCondition";
 import { yieldToEventLoop } from "@alcove/large-collections/eventLoop";
 
 import type { LinkageRound } from "@alcove/linkage-terms/linkageKeyCondition";
-import type { MessageConnection } from "../connection/messageConnection.ts";
+import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type { PreparedExchange } from "../exchange.ts";
 import type { PsiProgressReporter } from "../psi/participant.ts";
 

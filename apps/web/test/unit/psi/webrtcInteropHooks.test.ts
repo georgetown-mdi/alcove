@@ -25,9 +25,9 @@ import type {
 import type { AcceptorLaunch } from "../../../src/exchange/useAcceptorExchange.js";
 import type { DataConnection } from "peerjs";
 import type { GeneratedInvitation } from "../../../src/psi/invitation.js";
-import type { HandshakeRole } from "@alcove/core/connection/handshakeRole";
+import type { HandshakeRole } from "@alcove/connection/handshakeRole";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
-import type { MessageConnection } from "@alcove/core/connection/messageConnection";
+import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type { PackedEngine } from "@openmined/psi.js/packed";
 import type Peer from "peerjs";
 import type { PreparedExchange } from "@alcove/core/exchange";
@@ -166,7 +166,8 @@ vi.mock("@alcove/core/psi/psiBackend", async (importOriginal) => {
 
 vi.mock("@alcove/core/exchange", async (importOriginal) => {
   const actual = await importOriginal<typeof ExchangeModule>();
-  const { StandardizedDataset } = await import("@alcove/core/standardization");
+  const { StandardizedDataset } =
+    await import("@alcove/standardization/standardization");
   const stubLinkageTerms: LinkageTerms = {
     version: "1.0.0",
     date: "2026-01-01",

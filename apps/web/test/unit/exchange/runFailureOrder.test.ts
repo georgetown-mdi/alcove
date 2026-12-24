@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import { ConnectionError, RoundCapacityError } from "@alcove/errors/errors";
-import { markFailureCause } from "@alcove/core/failureCause";
+import { markFailureCause } from "@alcove/failure-causes/failureCause";
 
 import {
   JobApiRequestError,

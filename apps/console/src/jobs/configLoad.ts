@@ -62,7 +62,7 @@ import {
   parseExchangeSpec,
   safeParseExchangeSpec,
 } from "@alcove/core/config/exchangeSpec";
-import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { selectRunRelay } from "@alcove/core/relayCredential";
 import { snakeizeKey } from "@alcove/document-schema/camelizeKeys";
 

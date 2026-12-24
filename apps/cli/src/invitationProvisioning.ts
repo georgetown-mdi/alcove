@@ -8,7 +8,7 @@
  * stored makes neither.
  */
 
-import { deriveAcceptedLinkageTerms } from "@alcove/core/config/acceptedLinkageTerms";
+import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLinkageTerms";
 import { UsageError } from "@alcove/errors/errors";
 import { computeCertificateFingerprint } from "@alcove/core/records/signingIdentity";
 import {

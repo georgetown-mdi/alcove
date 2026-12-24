@@ -39,7 +39,7 @@ test("accepts a string at the ceiling in code units", () => {
 // What a `.max(4)` bound renders for the same refusal, measured by driving Zod
 // 4.4.3, whose `.max()` counted code units: the rendering this check stands in
 // for. Both forms are pinned because both reach a reader -- the issue array is
-// what a caller walks (`config/acceptedLinkageTerms.ts` renders each issue's
+// what a caller walks (`@alcove/standardization/acceptedLinkageTerms` renders each issue's
 // path and message), and the ZodError's own message is the indented JSON an
 // uncaught parse failure prints. Key order shows in both, so a refusal that
 // names its own message is pinned beside the default one.

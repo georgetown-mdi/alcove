@@ -14,15 +14,15 @@ import {
   olderVersionOf,
 } from "@alcove/core/failureClass";
 import { deriveHistoryVerifier } from "@alcove/core/rotationHistory";
-import { noCommonVersionMessage } from "@alcove/core/versionHello";
+import { noCommonVersionMessage } from "@alcove/connection/versionHello";
 
-import { createMessagePipe } from "@alcove/core/connection/messageConnection";
+import { createMessagePipe } from "@alcove/connection/messageConnection";
 import { runKex } from "@alcove/core/kex";
 
 import { authenticateExchange } from "../../../src/psi/authenticateExchange.js";
 
 import type * as AuthModule from "@alcove/core/auth";
-import type { MessageConnection } from "@alcove/core/connection/messageConnection";
+import type { MessageConnection } from "@alcove/connection/messageConnection";
 
 // Core's handshake runs for real; one test forces its result to carry no
 // encryption decision, which the OR of the two requests cannot produce.

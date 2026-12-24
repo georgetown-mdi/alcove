@@ -5,7 +5,7 @@
 import {
   FAILURE_CAUSE_PATH_MAX_LENGTH,
   INVALID_TERM_MAX_LENGTH,
-} from "@alcove/core/failureCause";
+} from "@alcove/failure-causes/failureCause";
 import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import type {
   FailureCause,
@@ -17,7 +17,7 @@ import type {
   SetOverLimitFailure,
   SinglePassOverLimitFailure,
   TurnCredentialNotMintedFailure,
-} from "@alcove/core/failureCause";
+} from "@alcove/failure-causes/failureCause";
 
 type SinglePassPartySizeField = Extract<
   SinglePassOverLimitFailure,

@@ -241,7 +241,7 @@ const RECORDED_SITES: readonly ConfigErrorSite[] = [
       "partner-supplied terms here without that parse would defeat it.",
   },
   {
-    file: "packages/core/src/linkageSatisfiability.ts",
+    file: "packages/standardization/src/linkageSatisfiability.ts",
     anchor: "assertStandardizationMatchesTerms",
     raises: "StandardizationTermsError",
     interpolates: ['inconsistencies.join("; ")'],
@@ -253,11 +253,11 @@ const RECORDED_SITES: readonly ConfigErrorSite[] = [
       "shape: callers gate the assertion on an authored standardization, and an " +
       "acceptor's is reconstructed from its adopted terms by " +
       "getDefaultStandardization and so cannot contradict them (pinned in " +
-      "packages/core/test/linkageSatisfiability.test.ts). A caller that fed a " +
+      "packages/standardization/test/linkageSatisfiability.test.ts). A caller that fed a " +
       "partner-supplied standardization here would defeat it.",
   },
   {
-    file: "packages/core/src/linkageSatisfiability.ts",
+    file: "packages/standardization/src/linkageSatisfiability.ts",
     anchor: "assertFanOutImplemented",
     raises: "OperatorConfigError",
     interpolates: [
@@ -273,13 +273,13 @@ const RECORDED_SITES: readonly ConfigErrorSite[] = [
       "assertStandardizationMatchesTerms's does: an acceptor's standardization " +
       "reconstructed from its adopted terms by getDefaultStandardization holds " +
       "no fan-out step, so the arm fires only on a standardization the operator " +
-      "authored (pinned in packages/core/test/linkageSatisfiability.test.ts). " +
+      "authored (pinned in packages/standardization/test/linkageSatisfiability.test.ts). " +
       "The sibling arm over the agreed terms' linkage keys, which the " +
       "accept path adopts wholesale, raises a plain UsageError instead and " +
       "is correctly absent from this ledger.",
   },
   {
-    file: "packages/core/src/linkageSatisfiability.ts",
+    file: "packages/standardization/src/linkageSatisfiability.ts",
     anchor: "stepCountRefusal",
     raises: "OperatorConfigError",
     interpolates: ["stepCountRefusalMessage(declaredSteps, maxSteps)"],
@@ -293,7 +293,7 @@ const RECORDED_SITES: readonly ConfigErrorSite[] = [
       "UsageError arm beside it, correctly absent from this ledger.",
   },
   {
-    file: "packages/core/src/linkageSatisfiability.ts",
+    file: "packages/standardization/src/linkageSatisfiability.ts",
     anchor: "assertTransformsCompile",
     raises: "OperatorConfigError",
     interpolates: ["stepCompileBudgetRefusalMessage(totalBudgetMs)"],
@@ -305,7 +305,7 @@ const RECORDED_SITES: readonly ConfigErrorSite[] = [
       "UsageError on the same exhaustion and is correctly absent here.",
   },
   {
-    file: "packages/core/src/linkageSatisfiability.ts",
+    file: "packages/standardization/src/linkageSatisfiability.ts",
     anchor: "assertTransformsCompile",
     raises: "OperatorConfigError",
     interpolates: ["stepCompileRefusalMessage(label)"],

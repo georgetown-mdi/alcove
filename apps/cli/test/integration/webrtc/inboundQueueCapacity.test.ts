@@ -1,11 +1,11 @@
 import PSI from "@openmined/psi.js";
 import { afterAll, afterEach, beforeAll, expect, test } from "vitest";
 
-import { failureCauseOf } from "@alcove/core/failureCause";
+import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import {
   MAX_PSI_SET_WEBRTC_FRAMES,
   countOnlyRunAheadBytes,
-} from "@alcove/core/connection/messageConnection";
+} from "@alcove/connection/messageConnection";
 import { psiSetByteBound } from "@alcove/core/psi/psiSetParts";
 
 import { startBrokerProcess } from "../../signaling/brokerProcess";
@@ -16,7 +16,7 @@ import {
 } from "./inboundQueueHarness";
 import { startRefusingStunServer } from "./refusingStunServer";
 
-import type { MessageConnection } from "@alcove/core/connection/messageConnection";
+import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type { BrokerProcess } from "../../signaling/brokerProcess";
 import type { QueueRun } from "./inboundQueueHarness";
 import type { RefusingStunServer } from "./refusingStunServer";

@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import {
   BROWSER_PSI_SET_MAX_ELEMENTS,
   MAX_PSI_DECODE_ELEMENTS,
-} from "@alcove/core/connection/frameSize";
+} from "@alcove/connection/frameSize";
 import { InProcessPsiEngine } from "@alcove/core/psi/psiEngine";
 import { PARTNER_SILENCE_BOUND_MS } from "@alcove/connection-settings/waitDefaults";
 import { STILL_WORKING_INTERVAL_MS } from "@alcove/core/exchange/stillWorking";

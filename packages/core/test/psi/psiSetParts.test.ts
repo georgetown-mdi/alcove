@@ -2,24 +2,24 @@ import { afterEach, expect, test, vi } from "vitest";
 
 import PSI from "@openmined/psi.js";
 
-import { MAX_WEBRTC_FRAME_BYTES } from "../../src/connection/binaryPackBounds.ts";
+import { MAX_WEBRTC_FRAME_BYTES } from "@alcove/connection/binaryPackBounds";
 import {
   AEAD_ENVELOPE_OVERHEAD_BYTES,
   CHUNKED_ENVELOPE_VERSION,
   aeadEnvelopeOverheadBytes,
   EncryptedMessageConnection,
 } from "../../src/connection/encryptedMessageConnection.ts";
-import { fileSyncMessageFileBytes } from "../../src/internal/connection/fileSyncOutboundBound.ts";
+import { fileSyncMessageFileBytes } from "@alcove/connection/fileSyncOutboundBound";
 import {
   MAX_FRAME_SIZE_BYTES,
   MAX_PSI_DECODE_ELEMENTS,
-} from "../../src/connection/frameSize.ts";
-import { createMessagePipe } from "../../src/connection/messageConnection.ts";
-import { PSI_ELEMENT_BYTES } from "../../src/internal/connection/psiElementScan.ts";
+} from "@alcove/connection/frameSize";
+import { createMessagePipe } from "@alcove/connection/messageConnection";
+import { PSI_ELEMENT_BYTES } from "@alcove/connection/psiElementScan";
 import {
   binaryPackByteStringLength,
   webrtcFrameExceedsBound,
-} from "../../src/connection/webrtcOutboundBound.ts";
+} from "@alcove/connection/webrtcOutboundBound";
 import {
   PartnerProtocolRefusalError,
   PeerAbortError,
@@ -31,12 +31,12 @@ import {
   PARTNER_SET_OVER_CAPACITY_ABORT_REASON,
   PSI_SET_TOO_LARGE_ABORT_REASON,
   sendAbort,
-} from "../../src/partnerAbortFrame.ts";
+} from "@alcove/connection/partnerAbortFrame";
 import { PSIParticipant } from "../../src/psi/participant.ts";
 import {
   failureCauseOf,
   failureCauseSentence,
-} from "../../src/failureCause.ts";
+} from "@alcove/failure-causes/failureCause";
 import { InProcessPsiEngine } from "../../src/psi/psiEngine.ts";
 import {
   partnerSetOverCeilingMessage,
@@ -55,7 +55,7 @@ import type {
   PackedKey,
   PackedMatch,
 } from "@openmined/psi.js/packed";
-import type { MessageConnection } from "../../src/connection/messageConnection.ts";
+import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type { PsiElementBounds } from "../../src/internal/psi/singlePassSizing.ts";
 
 const psiLibrary = await PSI();

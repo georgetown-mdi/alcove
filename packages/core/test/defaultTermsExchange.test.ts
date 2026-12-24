@@ -2,12 +2,12 @@ import { expect, test } from "vitest";
 
 import PSI from "@openmined/psi.js";
 
-import { getDefaultLinkageTerms } from "../src/defaults/builtInLinkageTerms.ts";
+import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { referencedLinkageFieldNames } from "@alcove/linkage-terms/linkageTermsSchema";
 import { termsDeclareCandidateSet } from "@alcove/linkage-terms/fanOutFunctions";
 import { entityClusters } from "../src/psi/entityClosure.ts";
 import { runExchange } from "../src/exchange.ts";
-import { createMessagePipe } from "../src/connection/messageConnection.ts";
+import { createMessagePipe } from "@alcove/connection/messageConnection";
 
 import type { ExchangeResult } from "../src/exchange.ts";
 import type {

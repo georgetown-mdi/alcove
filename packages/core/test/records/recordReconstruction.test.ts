@@ -26,7 +26,7 @@ import {
   toRetainedResult,
   verifyExchangeRecord,
 } from "../../src/records/recordVerification.ts";
-import { createMessagePipe } from "../../src/connection/messageConnection.ts";
+import { createMessagePipe } from "@alcove/connection/messageConnection";
 
 import type {
   LinkageTerms,

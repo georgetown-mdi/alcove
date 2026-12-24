@@ -1,6 +1,6 @@
 import * as z from "zod";
 
-import { versionList } from "../../versionHello.ts";
+import { versionList } from "@alcove/connection/versionHello";
 
 /**
  * The protocol and envelope versions a hello offers, by the value rules of the

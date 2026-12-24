@@ -1,0 +1,33 @@
+{
+  "name": "@alcove/standardization",
+  "version": "0.1.0",
+  "description": "Turning a party's columns into the values linkage keys compare: cleaning steps, the built-in terms and standardization, and whether a party's data can meet the terms",
+  "license": "Apache-2.0",
+  "author": "Vincent Dorie <vdorie@gmail.com>",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./*": "./src/*.ts",
+    "./internal/*": null
+  },
+  "scripts": {
+    "test": "vitest run --project unit",
+    "test:unit": "vitest run --project unit",
+    "coverage": "vitest run --project unit --coverage"
+  },
+  "dependencies": {
+    "@alcove/csv": "file:../../packages/csv",
+    "@alcove/document-schema": "file:../../packages/document-schema",
+    "@alcove/errors": "file:../../packages/errors",
+    "@alcove/large-collections": "file:../../packages/large-collections",
+    "@alcove/linkage-terms": "file:../../packages/linkage-terms",
+    "@alcove/untrusted-text": "file:../../packages/untrusted-text",
+    "papaparse": "^5.7.2",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@alcove/testkit": "file:../../packages/testkit",
+    "@types/papaparse": "^5.5.3",
+    "yaml": "^2.9.1"
+  }
+}

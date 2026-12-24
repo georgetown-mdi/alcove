@@ -6,7 +6,7 @@
  * file each run"). The file-reading half is {@link ./managedInputHandle.ts}.
  */
 
-import { decideLinkageTermsVerdict } from "@alcove/core/linkageSatisfiability";
+import { decideLinkageTermsVerdict } from "@alcove/standardization/linkageSatisfiability";
 
 import { failedRun } from "./managedRunRotate";
 
@@ -88,7 +88,7 @@ export function managedInputLastRun(
 
 /**
  * Grade a read input's `columns` against a record's standing terms through
- * core's {@link decideLinkageTermsVerdict}: refused unless the terms declare at
+ * @alcove/standardization's {@link decideLinkageTermsVerdict}: refused unless the terms declare at
  * least one linkage key and the input satisfies every one, the same rule
  * `prepareForExchange` enforces later, so this is advance notice of that
  * decision, never a looser pre-check. Graded on column shape, so it can

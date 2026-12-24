@@ -35,9 +35,9 @@ import type {
   FileTransportClient,
 } from "../../src/connection/fileSyncConnection.ts";
 import { messageFilename } from "../../src/connection/fileSyncMessageLoop.ts";
-import { failureCauseOf } from "../../src/failureCause.ts";
-import { MAX_FRAME_SIZE_BYTES } from "../../src/connection/frameSize.ts";
-import type { HandshakeRole } from "../../src/connection/handshakeRole.ts";
+import { failureCauseOf } from "@alcove/failure-causes/failureCause";
+import { MAX_FRAME_SIZE_BYTES } from "@alcove/connection/frameSize";
+import type { HandshakeRole } from "@alcove/connection/handshakeRole";
 import { getLoggerForVerbosity } from "@alcove/untrusted-text/logger";
 import {
   capReadsAtMaxBytes,

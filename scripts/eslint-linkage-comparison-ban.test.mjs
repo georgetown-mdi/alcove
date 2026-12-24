@@ -74,7 +74,7 @@ const WEB_TEST = resolve(
 const BANNED_NAMES = ["encodeForComparison"];
 
 /** The core module that declares it. */
-const ENCODER_MODULE = "@alcove/core/defaults/builtInLinkageTerms";
+const ENCODER_MODULE = "@alcove/standardization/builtInLinkageTerms";
 
 // Loading the flat config and the typescript-eslint parser for the first time is
 // the expensive part of a lintText call, independent of which file or how much

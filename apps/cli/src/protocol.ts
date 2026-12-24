@@ -22,7 +22,7 @@ import {
   annotationKey,
   annotationOf,
 } from "@alcove/errors/failureAnnotation";
-import { failureCauseOf } from "@alcove/core/failureCause";
+import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import {
   classifyFailure,
   isPartnerNextSecretStoreFailure,
@@ -34,7 +34,7 @@ import {
   describeResolvedMatching,
   describeResolvedRunShape,
 } from "@alcove/core/pairTableProjection";
-import { sendLocalFaultAbort } from "@alcove/core/partnerAbortFrame";
+import { sendLocalFaultAbort } from "@alcove/connection/partnerAbortFrame";
 import {
   releasableTermsRotation,
   breaksRoleTieOnIdentity,
@@ -65,8 +65,8 @@ import type {
   ConnectionConfig,
 } from "@alcove/connection-settings/connection";
 import type { PartnerPredecessor } from "@alcove/core/config/signing";
-import type { HandshakeRole } from "@alcove/core/connection/handshakeRole";
-import type { MessageConnection } from "@alcove/core/connection/messageConnection";
+import type { HandshakeRole } from "@alcove/connection/handshakeRole";
+import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type {
   PayloadReceiveFillAnswer,
   PreparedExchange,

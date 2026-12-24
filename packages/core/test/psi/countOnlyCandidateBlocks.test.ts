@@ -6,11 +6,11 @@ import type { PackedEngine } from "@openmined/psi.js/packed";
 import {
   createMessagePipe,
   type MessageConnection,
-} from "../../src/connection/messageConnection.ts";
+} from "@alcove/connection/messageConnection";
 import {
   PSI_ELEMENT_BYTES,
   psiSetElementCount,
-} from "../../src/internal/connection/psiElementScan.ts";
+} from "@alcove/connection/psiElementScan";
 import {
   InternalConsistencyError,
   PartnerProtocolRefusalError,

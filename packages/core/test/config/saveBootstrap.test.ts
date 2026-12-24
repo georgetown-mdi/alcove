@@ -8,14 +8,14 @@ import {
 } from "../../src/protocolSetup.ts";
 import { runExchange } from "../../src/exchange.ts";
 import { SHARED_SECRET_REGEX } from "@alcove/connection-settings/connection";
-import type { HandshakeRole } from "../../src/connection/handshakeRole.ts";
+import type { HandshakeRole } from "@alcove/connection/handshakeRole";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { ExchangeResult } from "../../src/exchange.ts";
 
 import {
   createMessagePipe,
   type MessageConnection,
-} from "../../src/connection/messageConnection.ts";
+} from "@alcove/connection/messageConnection";
 import { recordingConnection } from "../utils/recordingConnection.ts";
 import { prepared } from "../utils/support.ts";
 

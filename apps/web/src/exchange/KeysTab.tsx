@@ -18,7 +18,7 @@ import {
   DEFAULT_PRECISION_FLOOR_SELECTION,
   PRECISION_FLOORS,
   precisionFloorLabel,
-} from "@alcove/core/defaults/builtInLinkageTerms";
+} from "@alcove/standardization/builtInLinkageTerms";
 import {
   COUNT_ONLY_DECLARED_STRATEGY_STATEMENT,
   LESS_CERTAIN_KEY_COPY,
@@ -71,7 +71,7 @@ import { BUILT_IN_RULES_GUIDE_URL } from "./userGuide";
 import type { AcquiredCsv, InviterEditor } from "@psi/inviterEditor";
 import type { AdvancedInviteDraft } from "@psi/authoring/advancedInvite";
 import type { LinkageStrategy } from "@alcove/linkage-terms/linkageTermsSchema";
-import type { PrecisionFloorSelection } from "@alcove/core/defaults/builtInLinkageTerms";
+import type { PrecisionFloorSelection } from "@alcove/standardization/builtInLinkageTerms";
 
 /** The types the guided list states the shared-value caveat beside. */
 const SHARED_VALUE_CAVEAT_TYPES: ReadonlySet<string> = new Set([

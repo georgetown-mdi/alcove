@@ -8,7 +8,7 @@ import type {
 } from "../../src/connection/fileSyncConnection.ts";
 import { messageFilename } from "../../src/connection/fileSyncMessageLoop.ts";
 import { MAX_FILE_NAME_BYTES } from "../../src/connection/fileSyncRendezvous.ts";
-import { MAX_FRAME_SIZE_BYTES } from "../../src/connection/frameSize.ts";
+import { MAX_FRAME_SIZE_BYTES } from "@alcove/connection/frameSize";
 import {
   DirectoryListingBoundsError,
   FrameSizeExceededError,

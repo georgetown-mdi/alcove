@@ -11,7 +11,7 @@ import {
   failureCauseOf,
   markFailureCause,
   type FailureCause,
-} from "../src/failureCause.ts";
+} from "@alcove/failure-causes/failureCause";
 import {
   partnerCertificateCondition,
   withPartnerCertificateCondition,

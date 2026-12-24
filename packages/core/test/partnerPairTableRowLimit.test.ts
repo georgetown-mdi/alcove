@@ -8,7 +8,7 @@
 
 import { describe, expect, test } from "vitest";
 
-import { BROWSER_PSI_SET_MAX_ELEMENTS } from "../src/connection/frameSize.ts";
+import { BROWSER_PSI_SET_MAX_ELEMENTS } from "@alcove/connection/frameSize";
 import {
   ConnectionError,
   statesItsOwnNextStep,

@@ -13,9 +13,12 @@ import {
   deriveAeadKey,
   offerablePrevious,
 } from "../src/auth.ts";
-import { createMessagePipe } from "../src/connection/messageConnection.ts";
-import { failureCauseOf, failureCauseSentence } from "../src/failureCause.ts";
-import type { MessageConnection } from "../src/connection/messageConnection.ts";
+import { createMessagePipe } from "@alcove/connection/messageConnection";
+import {
+  failureCauseOf,
+  failureCauseSentence,
+} from "@alcove/failure-causes/failureCause";
+import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type { RotationState } from "../src/auth.ts";
 import { EncryptedMessageConnection } from "../src/connection/encryptedMessageConnection.ts";
 import type { Authentication } from "@alcove/connection-settings/connection";

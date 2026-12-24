@@ -19,7 +19,7 @@ import {
   peerIdPrefixRefusal,
 } from "../../src/connection/fileSyncRendezvous.ts";
 import { UsageError, isPeerWaitTimeout } from "@alcove/errors/errors";
-import { failureCauseOf } from "../../src/failureCause.ts";
+import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { helloName, joiningName } from "../utils/fileSyncConnectionFixture.ts";
 import { makeMockClient } from "../utils/support.ts";

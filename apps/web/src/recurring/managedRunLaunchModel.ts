@@ -13,7 +13,7 @@ import {
   PARTNER_CHANNEL_NOT_RELIABLE_REMEDY,
   failureCauseOf,
   failureCauseSentence,
-} from "@alcove/core/failureCause";
+} from "@alcove/failure-causes/failureCause";
 import { RoundCapacityError, isSetTooLargeError } from "@alcove/errors/errors";
 import {
   isPartnerStopAtMatchingStart,
@@ -141,7 +141,7 @@ import type {
 } from "@psi/managed/managedExchangeRecord";
 import type { BenignRerunOutcome } from "@psi/managed/managedRun";
 import type { DivergentPartnerCertificate } from "@alcove/core/exchange/signingChecks";
-import type { FailureCauseOfKind } from "@alcove/core/failureCause";
+import type { FailureCauseOfKind } from "@alcove/failure-causes/failureCause";
 import type { ManagedFailureTier } from "@psi/managed/managedFailureTiers";
 import type { ManagedLocalState } from "@psi/managed/managedLocalState";
 import type { MatchingKeyUnavailableReason } from "@alcove/linkage-terms/matchingKeyAvailability";

@@ -6,10 +6,10 @@ import {
 import {
   fieldSourceColumnTypes,
   withCommonIdAsRowLabel,
-} from "@alcove/core/standardization";
-import { decideLinkageTermsVerdict } from "@alcove/core/linkageSatisfiability";
-import { isSilentEmpty } from "@alcove/core/fieldCoverage";
-import { isStepValid } from "@alcove/core/standardizationStepParams";
+} from "@alcove/standardization/standardization";
+import { decideLinkageTermsVerdict } from "@alcove/standardization/linkageSatisfiability";
+import { isSilentEmpty } from "@alcove/standardization/fieldCoverage";
+import { isStepValid } from "@alcove/standardization/standardizationStepParams";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import { CSV_DELIMITER_SINGLE_COLUMN_REMEDY } from "@components/csvDelimiterChoice";
@@ -46,8 +46,8 @@ import type {
 } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { CSVRow } from "@alcove/csv/file";
 import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
-import type { FieldValueCoverage } from "@alcove/core/fieldCoverage";
-import type { LinkageKeyFitness } from "@alcove/core/linkageSatisfiability";
+import type { FieldValueCoverage } from "@alcove/standardization/fieldCoverage";
+import type { LinkageKeyFitness } from "@alcove/standardization/linkageSatisfiability";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 

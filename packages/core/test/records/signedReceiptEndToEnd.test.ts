@@ -12,7 +12,7 @@ import {
   exchangeRecordOwedButUnbuilt,
 } from "../../src/exchange/failureRecords.ts";
 import { prepareForExchange, runExchange } from "../../src/exchange.ts";
-import { createMessagePipe } from "../../src/connection/messageConnection.ts";
+import { createMessagePipe } from "@alcove/connection/messageConnection";
 import { withHostilePayload } from "../utils/hostilePayload.ts";
 import {
   OperatorConfigError,
@@ -46,7 +46,7 @@ import type {
   Output,
 } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { DualSignedRecord } from "../../src/records/signedReceipt.ts";
-import type { MessageConnection } from "../../src/connection/messageConnection.ts";
+import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type { ExchangeRecord } from "../../src/records/exchangeRecord.ts";
 import type { ExchangeResult } from "../../src/exchange.ts";
 import type { RunExchangeOptions } from "../../src/exchange.ts";

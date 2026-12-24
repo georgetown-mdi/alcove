@@ -19,9 +19,9 @@ import {
   MANY_TO_MANY_IMPLEMENTED_BY_STRATEGY,
   manyToManyIsImplementedForStrategy,
 } from "@alcove/linkage-terms/linkageTermsPolicy";
-import { createMessagePipe } from "../../src/connection/messageConnection.ts";
+import { createMessagePipe } from "@alcove/connection/messageConnection";
 import { validateCompatibility } from "../../src/linkageTermsNegotiation.ts";
-import { deriveAcceptedLinkageTerms } from "../../src/config/acceptedLinkageTerms.ts";
+import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLinkageTerms";
 import { parseLinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import { entityClusters } from "../../src/psi/entityClosure.ts";
 import { inferMetadata } from "@alcove/linkage-terms/metadata";
@@ -36,7 +36,7 @@ import {
 } from "@alcove/errors/errors";
 
 import type { PreparedExchange, ExchangeResult } from "../../src/exchange.ts";
-import type { MessageConnection } from "../../src/connection/messageConnection.ts";
+import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type {
   LinkageStrategy,
   LinkageTerms,

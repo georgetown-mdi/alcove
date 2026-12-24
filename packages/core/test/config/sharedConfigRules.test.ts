@@ -21,9 +21,9 @@ import {
   encodeTermsUpdate,
   TermsUpdateRefusedError,
 } from "../../src/config/termsUpdate.ts";
-import { getDefaultLinkageTerms } from "../../src/defaults/builtInLinkageTerms.ts";
-import { defaultStepsForType } from "../../src/defaults/builtInStandardization.ts";
-import { DEFAULT_DATE_INPUT_FORMAT } from "../../src/standardization.ts";
+import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
+import { defaultStepsForType } from "@alcove/standardization/builtInStandardization";
+import { DEFAULT_DATE_INPUT_FORMAT } from "@alcove/standardization/standardization";
 import { SEMANTIC_TYPES } from "@alcove/linkage-terms/semanticType";
 import {
   fromBase64Url,

@@ -27,7 +27,7 @@ import { GCProfiler, getHeapStatistics } from "node:v8";
 
 import type { PackedEngine } from "@openmined/psi.js/packed";
 
-import { MAX_FRAME_SIZE_BYTES } from "../../src/connection/frameSize.ts";
+import { MAX_FRAME_SIZE_BYTES } from "@alcove/connection/frameSize";
 import {
   PSI_ENGINE_SUITE,
   InProcessPsiEngine,

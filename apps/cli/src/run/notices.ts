@@ -5,7 +5,7 @@ import {
   termsStatingDeclaredPayloadSend,
 } from "@alcove/linkage-terms/metadata";
 import { redactPrivateKeyMaterial } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
-import type { InactivityLimitSource } from "@alcove/core/connection/messageConnection";
+import type { InactivityLimitSource } from "@alcove/connection/messageConnection";
 import type { PreparedExchange } from "@alcove/core/exchange";
 import type { PinnedCertificateSelfSignature } from "@alcove/core/exchange/signingChecks";
 

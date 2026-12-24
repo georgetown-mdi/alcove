@@ -2,7 +2,7 @@ import { unpack } from "peerjs-js-binarypack";
 import { expect, test } from "vitest";
 
 import { ConnectionError } from "@alcove/errors/errors";
-import { KEX_MESSAGE_MAX_BYTES } from "../../src/connection/frameSize.ts";
+import { KEX_MESSAGE_MAX_BYTES } from "@alcove/connection/frameSize";
 import {
   MAX_CHUNKS_PER_REASSEMBLY,
   MAX_CONCURRENT_REASSEMBLIES,
@@ -10,7 +10,7 @@ import {
   MAX_WEBRTC_REASSEMBLY_DEPTH,
   MAX_WEBRTC_STRING_BYTES,
   MIN_CHUNK_RESIDENT_BYTES,
-} from "../../src/connection/binaryPackBounds.ts";
+} from "@alcove/connection/binaryPackBounds";
 import {
   PEERJS_CHUNK_MTU,
   PeerJsFrameEncoder,

@@ -20,7 +20,7 @@ import {
 import {
   failureCauseSentence,
   markFailureCause,
-} from "@alcove/core/failureCause";
+} from "@alcove/failure-causes/failureCause";
 import { termsDeltaSections } from "@alcove/core/termsDeltaDisplay";
 import { operatorSuppliedText } from "@alcove/untrusted-text/operatorSuppliedText";
 import {
@@ -33,7 +33,7 @@ import {
   WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
 } from "@alcove/untrusted-text/sanitizeForDisplay";
 import type { PayloadReceiveFillAnswer } from "@alcove/core/exchange";
-import type { FailureCause } from "@alcove/core/failureCause";
+import type { FailureCause } from "@alcove/failure-causes/failureCause";
 import type { TermsDelta } from "@alcove/core/linkageTermsNegotiation";
 import type { TermsChange } from "@alcove/core/protocolSetup";
 import type { getLogger } from "@alcove/untrusted-text/logger";

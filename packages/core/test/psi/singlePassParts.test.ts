@@ -7,11 +7,11 @@ import {
   countOnlyRunAheadBytes,
   createMessagePipe,
   type MessageConnection,
-} from "../../src/connection/messageConnection.ts";
+} from "@alcove/connection/messageConnection";
 import {
   binaryPackByteStringLength,
   webrtcFrameExceedsBound,
-} from "../../src/connection/webrtcOutboundBound.ts";
+} from "@alcove/connection/webrtcOutboundBound";
 import {
   singlePassReplyByteCap,
   singlePassRequestByteCap,
@@ -20,7 +20,7 @@ import {
   ConnectionError,
   PartnerProtocolRefusalError,
 } from "@alcove/errors/errors";
-import { failureCauseOf } from "../../src/failureCause.ts";
+import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import {
   decodeSinglePassReply,
   decodeSinglePassReplyTail,

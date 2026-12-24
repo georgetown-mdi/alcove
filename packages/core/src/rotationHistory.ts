@@ -1,4 +1,4 @@
-import type { HandshakeRole } from "./connection/handshakeRole.ts";
+import type { HandshakeRole } from "@alcove/connection/handshakeRole";
 import {
   bytesEqual,
   fromBase64Url,

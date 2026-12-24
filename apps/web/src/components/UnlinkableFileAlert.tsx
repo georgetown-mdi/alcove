@@ -1,5 +1,5 @@
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
-import { summarizeLinkageShortfall } from "@alcove/core/linkageSatisfiability";
+import { summarizeLinkageShortfall } from "@alcove/standardization/linkageSatisfiability";
 
 import { CSV_DELIMITER_SINGLE_COLUMN_REMEDY } from "@components/csvDelimiterChoice";
 
@@ -36,7 +36,7 @@ function missingFieldsDetail(fields: ReadonlyArray<LinkageField>): string {
  * so a seat holding a refusal always has copy for it and a seat holding none shows
  * nothing.
  *
- * The shortfall sentence is core's {@link summarizeLinkageShortfall} -- the same
+ * The shortfall sentence is @alcove/standardization's {@link summarizeLinkageShortfall} -- the same
  * fragment the run-boundary refusal states -- so the advance notice and the refusal
  * that follows it cannot describe one fault in two ways. It holds fixed copy and
  * counts only: a linkage KEY's name is never shown. The unproducible FIELDS are,

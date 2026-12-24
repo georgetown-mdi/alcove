@@ -49,7 +49,7 @@ import { fanOutFreeBounds } from "../utils/singlePassBounds.ts";
 import {
   createMessagePipe,
   type MessageConnection,
-} from "../../src/connection/messageConnection.ts";
+} from "@alcove/connection/messageConnection";
 import { entityClusters } from "../../src/psi/entityClosure.ts";
 import type { EntityClusterSummary } from "../../src/psi/entityClosure.ts";
 import {
@@ -73,7 +73,7 @@ import { RETURNED_ELEMENT_LAYOUT } from "../../src/internal/psi/uint32ListParts.
 import {
   MAX_FRAME_SIZE_BYTES,
   MAX_RECORD_COUNT,
-} from "../../src/connection/frameSize.ts";
+} from "@alcove/connection/frameSize";
 import {
   deviatingInbound,
   makeParticipant,

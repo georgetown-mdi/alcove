@@ -33,7 +33,7 @@ vi.mock("@alcove/untrusted-text/logger", async (importActual) => {
   };
 });
 
-import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import {
   parseAgreedTerms,
   type AgreedTerms,

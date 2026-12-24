@@ -213,7 +213,7 @@ class SpanCountingValue {
 
 // The value handed to the engine. re2js asks for the text once at the start of
 // every search (and once to copy out text, which reads nothing), which is where
-// a search's span starts over; test/utils/linearRegex.test.ts holds the charge
+// a search's span starts over; packages/standardization/test/linearRegex.test.ts holds the charge
 // against searches whose span is known, so a release that asks less often fails
 // there rather than undercounting.
 class SpanCountingInput extends MatcherInputBase {
@@ -319,7 +319,7 @@ export interface CompiledLinearRegex {
    * resolves the first to group 1 and substitutes empty for the second.
    * Normative in docs/spec/TRANSFORM_REGEX_DIALECT.md (Transform regular-expression
    * dialect), applied here rather than left to the engine release; the cases
-   * are checks in test/utils/linearRegex.test.ts. With a `budget`, the search
+   * are checks in packages/standardization/test/linearRegex.test.ts. With a `budget`, the search
    * is charged to it ({@link ScanBudget}).
    */
   replaceAll(input: string, replacement: string, budget?: ScanBudget): string;

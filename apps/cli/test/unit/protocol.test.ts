@@ -5,7 +5,7 @@ import path from "node:path";
 
 import { vi, test, expect, beforeEach, afterEach } from "vitest";
 import YAML from "yaml";
-import type { HandshakeRole } from "@alcove/core/connection/handshakeRole";
+import type { HandshakeRole } from "@alcove/connection/handshakeRole";
 import type { PreparedExchange } from "@alcove/core/exchange";
 import type {
   ReleasableTermsRotation,
@@ -488,8 +488,8 @@ import {
 } from "@alcove/core/auth";
 import { DEFAULT_PEER_INACTIVITY_TIMEOUT_MS } from "@alcove/connection-settings/waitDefaults";
 import { FileSyncConnection } from "@alcove/core/connection/fileSyncConnection";
-import { fromEventConnection } from "@alcove/core/connection/messageConnection";
-import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { fromEventConnection } from "@alcove/connection/messageConnection";
+import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { describeEntityClusters } from "@alcove/core/entityClusterReport";
 import {
   AuthenticationError,
@@ -520,7 +520,7 @@ import {
   failureCauseOf,
   failureCauseSentence,
   markFailureCause,
-} from "@alcove/core/failureCause";
+} from "@alcove/failure-causes/failureCause";
 import { KEX_HANDSHAKE_TIMEOUT_MESSAGE } from "@alcove/core/kex";
 import {
   describeResolvedMatching,
@@ -531,7 +531,7 @@ import {
   PSI_SET_REFUSED_ABORT_REASON,
   LOCAL_FAULT_ABORT_REASON,
   PARTNER_CERTIFICATE_DIVERGENT_ABORT_REASON,
-} from "@alcove/core/partnerAbortFrame";
+} from "@alcove/connection/partnerAbortFrame";
 import { buildOutputTableRows } from "@alcove/core/payloadExchange";
 import {
   parseAgreedTerms,
@@ -559,14 +559,14 @@ import { AEAD_ENVELOPE_VERSION } from "@alcove/core/connection/encryptedMessageC
 import {
   MESSAGE_HEADER_BYTES,
   MESSAGE_TYPE_BINARY,
-} from "@alcove/core/connection/fileSyncFraming";
+} from "@alcove/connection/fileSyncFraming";
 import { minimalPreparedExchange } from "@alcove/core/testing/minimalExchange";
 import { operatorSuppliedSpans } from "@alcove/untrusted-text/operatorSuppliedText";
-import { PROTOCOL_VERSION } from "@alcove/core/versionHello";
+import { PROTOCOL_VERSION } from "@alcove/connection/versionHello";
 import type {
   InactivityLimitSource,
   MessageConnection,
-} from "@alcove/core/connection/messageConnection";
+} from "@alcove/connection/messageConnection";
 import type { ResolvedRunShape } from "@alcove/core/pairTableProjection";
 import type { PartnerPayload } from "@alcove/core/payloadExchange";
 import type { AssociationTable } from "@alcove/core/psi/associationTable";
@@ -3785,8 +3785,8 @@ test.each([
   ],
 ])("%s", async (_, keyed) => {
   const { KEX_MESSAGE_MAX_BYTES } = await vi.importActual<
-    typeof import("@alcove/core/connection/frameSize")
-  >("@alcove/core/connection/frameSize");
+    typeof import("@alcove/connection/frameSize")
+  >("@alcove/connection/frameSize");
   const keyFile = path.join(tmpDir, "a.key");
   if (keyed) saveKeyFile(keyFile, { sharedSecret: TOKEN_A });
   let options: { maxJsonMessageBytes?: number } | undefined;

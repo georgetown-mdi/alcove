@@ -27,7 +27,7 @@ import {
   summarizeInvitation,
 } from "@alcove/core/consent/invitationSummary";
 import { InternalConsistencyError } from "@alcove/errors/errors";
-import { partnerTermsApplyCommands } from "@alcove/core/partnerCommands";
+import { partnerTermsApplyCommands } from "@alcove/failure-causes/partnerCommands";
 import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import {
   displayText,

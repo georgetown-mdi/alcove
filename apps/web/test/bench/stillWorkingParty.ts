@@ -3,7 +3,7 @@ import {
   stillWorkingLayer,
 } from "@alcove/core/exchange/stillWorking";
 import { EncryptedMessageConnection } from "@alcove/core/connection/encryptedMessageConnection";
-import { failureCauseOf } from "@alcove/core/failureCause";
+import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 
 import { openPeerMessageConnection } from "../../src/psi/transport/peerMessageConnection";
 
@@ -11,8 +11,8 @@ import { runRound } from "./wrappedRoundParty";
 
 import type { RoundOutcome, RoundSide } from "./wrappedRoundParty";
 import type { DataConnection } from "peerjs";
-import type { HandshakeRole } from "@alcove/core/connection/handshakeRole";
-import type { MessageConnection } from "@alcove/core/connection/messageConnection";
+import type { HandshakeRole } from "@alcove/connection/handshakeRole";
+import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type { PsiEngine } from "@alcove/core/psi/psiEngine";
 
 // The page side both parties of browserStillWorking.ts share, bundled into each

@@ -16,14 +16,14 @@ import {
   wrapRotationValue,
 } from "../src/nextSecret.ts";
 import type { NextSecretInputs } from "../src/nextSecret.ts";
-import { PROTOCOL_VERSION } from "../src/versionHello.ts";
+import { PROTOCOL_VERSION } from "@alcove/connection/versionHello";
 import { SHARED_SECRET_REGEX } from "@alcove/connection-settings/connection";
-import { createMessagePipe } from "../src/connection/messageConnection.ts";
-import type { MessageConnection } from "../src/connection/messageConnection.ts";
+import { createMessagePipe } from "@alcove/connection/messageConnection";
+import type { MessageConnection } from "@alcove/connection/messageConnection";
 import {
   NEXT_SECRET_STORE_FAILED_ABORT_REASON,
   receiveAfterTerms,
-} from "../src/partnerAbortFrame.ts";
+} from "@alcove/connection/partnerAbortFrame";
 import { isPartnerNextSecretStoreFailure } from "../src/failureClass.ts";
 import {
   ConnectionError,

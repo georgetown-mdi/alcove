@@ -1,6 +1,6 @@
 import { getLogger } from "@alcove/untrusted-text/logger";
 import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
-import { summarizeDatasetConstraintViolations } from "@alcove/core/valueConstraints";
+import { summarizeDatasetConstraintViolations } from "@alcove/standardization/valueConstraints";
 import type { PreparedExchange } from "@alcove/core/exchange";
 
 /**

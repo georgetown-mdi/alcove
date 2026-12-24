@@ -5,10 +5,10 @@ import {
   INVALID_TERM_MAX_LENGTH,
   failureCauseFromUntrusted,
   FAILURE_CAUSE_KINDS,
-} from "@alcove/core/failureCause";
+} from "@alcove/failure-causes/failureCause";
 import { parseBoundedJson } from "@alcove/untrusted-text/boundedJson";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
-import type { FailureCause } from "@alcove/core/failureCause";
+import type { FailureCause } from "@alcove/failure-causes/failureCause";
 
 import {
   FAILURE_CAUSE_STREAM_FIELDS,

@@ -1,15 +1,18 @@
 import { hkdfDerive, fromBase64Url } from "@alcove/crypto-primitives/crypto";
 import { runKex, supportedVersions, type ImplementedKexSuite } from "./kex.ts";
-import type { NegotiatedVersions, SupportedVersions } from "./versionHello.ts";
+import type {
+  NegotiatedVersions,
+  SupportedVersions,
+} from "@alcove/connection/versionHello";
 
-import { ABORT_TOKEN_BYTES } from "./connection/frameSize.ts";
-import type { HandshakeRole } from "./connection/handshakeRole.ts";
+import { ABORT_TOKEN_BYTES } from "@alcove/connection/frameSize";
+import type { HandshakeRole } from "@alcove/connection/handshakeRole";
 import type { NextSecretInputs } from "./nextSecret.ts";
 import {
   ROTATION_HISTORY_MAX_ENTRIES,
   type RotationHistoryEntry,
 } from "./rotationHistory.ts";
-import type { MessageConnection } from "./connection/messageConnection.ts";
+import type { MessageConnection } from "@alcove/connection/messageConnection";
 import { SHARED_SECRET_REGEX } from "@alcove/connection-settings/connection";
 import type { Authentication } from "@alcove/connection-settings/connection";
 import {
@@ -20,8 +23,8 @@ import {
   failureCauseSentence,
   keyExchangeUnreadMessagesRefusal,
   markFailureCause,
-} from "./failureCause.ts";
-import type { FailureCauseOfKind } from "./failureCause.ts";
+} from "@alcove/failure-causes/failureCause";
+import type { FailureCauseOfKind } from "@alcove/failure-causes/failureCause";
 
 /**
  * The step for a shared secret no exchange can use: the CLI's remedy for the

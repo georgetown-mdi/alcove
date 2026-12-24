@@ -1,5 +1,5 @@
 import { ConnectionError } from "@alcove/errors/errors";
-import { KEX_MESSAGE_MAX_BYTES } from "./frameSize.ts";
+import { KEX_MESSAGE_MAX_BYTES } from "@alcove/connection/frameSize";
 import {
   MAX_CHUNKS_PER_REASSEMBLY,
   MAX_CONCURRENT_REASSEMBLIES,
@@ -9,9 +9,9 @@ import {
   MIN_CHUNK_RESIDENT_BYTES,
   describeFrameStructureRefusal,
   scanFrameStructure,
-} from "./binaryPackBounds.ts";
+} from "@alcove/connection/binaryPackBounds";
 
-import { binaryByteLength } from "./binaryValue.ts";
+import { binaryByteLength } from "@alcove/connection/binaryValue";
 import {
   admitsBinaryOnlyFrame,
   classifyInboundValue,

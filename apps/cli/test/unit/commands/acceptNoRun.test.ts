@@ -13,7 +13,7 @@ import { encodeInvitation } from "@alcove/core/config/invitation";
 import { KeyFileSchema } from "@alcove/core/config/keyFile";
 import { disclosedColumnNames } from "@alcove/linkage-terms/metadata";
 import { UsageError } from "@alcove/errors/errors";
-import { failureCauseOf } from "@alcove/core/failureCause";
+import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import {
   computeCertificateFingerprint,
   generateSigningIdentity,

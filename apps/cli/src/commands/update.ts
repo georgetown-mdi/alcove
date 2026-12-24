@@ -10,7 +10,7 @@ import {
   termsUpdateFor,
 } from "@alcove/core/config/termsUpdate";
 import { assertTermsRunnable } from "@alcove/core/exchange";
-import { partnerTermsApplyCommands } from "@alcove/core/partnerCommands";
+import { partnerTermsApplyCommands } from "@alcove/failure-causes/partnerCommands";
 import { operatorSuppliedText } from "@alcove/untrusted-text/operatorSuppliedText";
 import {
   redactAndRenderOperatorSuppliedText,

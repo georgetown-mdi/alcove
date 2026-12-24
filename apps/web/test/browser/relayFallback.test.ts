@@ -11,7 +11,7 @@ import {
 import {
   failureCauseOf,
   failureCauseSentence,
-} from "@alcove/core/failureCause";
+} from "@alcove/failure-causes/failureCause";
 import { AEAD_ENVELOPE_VERSION } from "@alcove/core/connection/encryptedMessageConnection";
 import { BoundedInboundFrames } from "@alcove/core/connection/webrtcInboundBounds";
 // @ts-ignore this is really there
@@ -46,7 +46,7 @@ import type {
   WebRtcPathHooks,
 } from "@psi/transport/relayFallback";
 import type { ExchangeErrorCategory } from "@psi/exchangeLifecycle";
-import type { FailureCause } from "@alcove/core/failureCause";
+import type { FailureCause } from "@alcove/failure-causes/failureCause";
 import type { ForwardedMessage } from "../devServer/websocketRelay.js";
 import type { PackedEngine } from "@openmined/psi.js/packed";
 import type { PeerCloseOutcome } from "@psi/transport/waitForPeerClose";

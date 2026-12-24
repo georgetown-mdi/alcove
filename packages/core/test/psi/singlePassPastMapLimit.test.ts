@@ -9,22 +9,22 @@ import {
   singlePassOwnSetMaximum,
   type KeyCells,
 } from "../../src/psi/link.ts";
-import { createMessagePipe } from "../../src/connection/messageConnection.ts";
+import { createMessagePipe } from "@alcove/connection/messageConnection";
 import {
   MAX_PSI_DECODE_ELEMENTS,
   MAX_SINGLE_PASS_SET_ELEMENTS,
   MAX_UINT32,
-} from "../../src/connection/frameSize.ts";
+} from "@alcove/connection/frameSize";
 import {
   PSI_ENCODED_ELEMENT_BYTES,
   PSI_SET_MAX_FRAMING_BYTES,
-} from "../../src/connection/webrtcOutboundBound.ts";
+} from "@alcove/connection/webrtcOutboundBound";
 import { MAX_MAP_SHARD_ENTRIES } from "@alcove/large-collections/shardedMap";
 import {
   InternalConsistencyError,
   RoundSetLimitError,
 } from "@alcove/errors/errors";
-import { mulberry32 } from "../utils/mulberry32.ts";
+import { mulberry32 } from "@alcove/testkit/mulberry32";
 
 // The single-pass structures past the 2^24 entries one V8 Map holds, and the
 // fixed widths of the reply that bound a set over file-sync instead

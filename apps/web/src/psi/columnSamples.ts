@@ -7,7 +7,7 @@ import type { CSVRow } from "@alcove/csv/file";
  * The before->after preview's value sampling. The preview samples a few non-empty
  * values of a field's input column so the operator can inspect a transform on real
  * data; the whole-file coverage question (does the transform collapse the field?)
- * is answered separately and exhaustively by core's `computeFieldCoverage`, not
+ * is answered separately and exhaustively by @alcove/standardization's `computeFieldCoverage`, not
  * by widening this sample.
  *
  * The sample is computed from the rows on the hosted build and read from the

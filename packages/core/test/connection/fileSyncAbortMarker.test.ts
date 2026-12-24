@@ -12,14 +12,14 @@ import {
 import {
   serializeFileSyncMessage,
   MESSAGE_TYPE_OBJECT,
-} from "../../src/connection/fileSyncFraming.ts";
+} from "@alcove/connection/fileSyncFraming";
 import {
   fromEventConnection,
   type MessageConnection,
-} from "../../src/connection/messageConnection.ts";
+} from "@alcove/connection/messageConnection";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import { exchangeTerms } from "../../src/protocolSetup.ts";
-import { PROTOCOL_VERSION } from "../../src/versionHello.ts";
+import { PROTOCOL_VERSION } from "@alcove/connection/versionHello";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { toBase64Url } from "@alcove/crypto-primitives/crypto";
 import {

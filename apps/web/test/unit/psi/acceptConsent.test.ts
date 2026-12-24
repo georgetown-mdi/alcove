@@ -6,7 +6,7 @@ import {
 } from "@alcove/core/consent/invitationSummary";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 
-import { STANDARDIZATION_FUNCTION_NAMES } from "@alcove/core/standardization";
+import { STANDARDIZATION_FUNCTION_NAMES } from "@alcove/standardization/standardization";
 
 import {
   RECEIPTS_DEFAULT,

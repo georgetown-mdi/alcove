@@ -1,4 +1,4 @@
-import { formatCount } from "./utils/formatCount.ts";
+import { formatCount } from "@alcove/failure-causes/formatCount";
 
 import type {
   EntityClusterShape,

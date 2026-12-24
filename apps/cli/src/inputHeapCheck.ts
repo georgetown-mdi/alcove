@@ -9,9 +9,9 @@ import {
   failureCauseSentence,
   markFailureCause,
   type FailureCauseOfKind,
-} from "@alcove/core/failureCause";
+} from "@alcove/failure-causes/failureCause";
 import { streamCSVRows } from "@alcove/csv/file";
-import { formatCount } from "@alcove/core/utils/formatCount";
+import { formatCount } from "@alcove/failure-causes/formatCount";
 import { getLogger } from "@alcove/untrusted-text/logger";
 
 import { remedyForCause } from "./failureRemedy";

@@ -7,7 +7,7 @@ import {
   encodeForComparison,
   getDefaultLinkageTerms,
   linkageKeysAtPrecisionFloor,
-} from "../../src/defaults/builtInLinkageTerms.ts";
+} from "@alcove/standardization/builtInLinkageTerms";
 import { builtInRuleChoiceStatement } from "../../src/consent/consentFacts.ts";
 import { summarizeInvitation } from "../../src/consent/invitationSummary.ts";
 import { inferMetadata } from "@alcove/linkage-terms/metadata";
@@ -17,7 +17,7 @@ import type {
   LinkageField,
   LinkageKey,
 } from "@alcove/linkage-terms/linkageTermsSchema";
-import type { PrecisionFloor } from "../../src/defaults/builtInLinkageTerms.ts";
+import type { PrecisionFloor } from "@alcove/standardization/builtInLinkageTerms";
 
 const keysOf = (floor: PrecisionFloor): Array<LinkageKey> =>
   structuredClone(

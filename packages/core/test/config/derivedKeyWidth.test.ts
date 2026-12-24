@@ -6,7 +6,7 @@ import { expect, test, describe } from "vitest";
 import PSI from "@openmined/psi.js";
 
 import { exchangeTerms, resolveRole } from "../../src/protocolSetup.ts";
-import { PROTOCOL_VERSION } from "../../src/versionHello.ts";
+import { PROTOCOL_VERSION } from "@alcove/connection/versionHello";
 import {
   declaredEffectiveKeyCount,
   declaredKeyWidth,
@@ -25,12 +25,12 @@ import {
   STANDARDIZATION_FUNCTION_NAMES,
   StandardizedDataset,
   StandardizedField,
-} from "../../src/standardization.ts";
+} from "@alcove/standardization/standardization";
 import { prepareForExchange, runExchange } from "../../src/exchange.ts";
 import type { ResolvedRunShape } from "../../src/pairTableProjection.ts";
 import { UsageError } from "@alcove/errors/errors";
-import { createMessagePipe } from "../../src/connection/messageConnection.ts";
-import { MAX_PSI_DECODE_ELEMENTS } from "../../src/connection/frameSize.ts";
+import { createMessagePipe } from "@alcove/connection/messageConnection";
+import { MAX_PSI_DECODE_ELEMENTS } from "@alcove/connection/frameSize";
 import { recordingConnection } from "../utils/recordingConnection.ts";
 import type {
   GenerateFuzzyComparisons,

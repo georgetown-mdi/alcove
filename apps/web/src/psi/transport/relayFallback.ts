@@ -3,7 +3,7 @@ import {
   InternalConsistencyError,
 } from "@alcove/errors/errors";
 import { deriveRelayKey } from "@alcove/core/relayCredential";
-import { failureCauseOf } from "@alcove/core/failureCause";
+import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import { raceWebRtcAgainstRelays } from "@alcove/core/connection/relayFallback";
 
