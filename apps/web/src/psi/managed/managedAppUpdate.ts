@@ -25,17 +25,17 @@
  */
 
 import {
-  appShellUpdateHoldersHere,
-  appUpdateHolderOfHoldLock,
-  leavePagePromptArmedHere,
-} from "@utils/appShellUpdateHold";
-import {
   announceAppShellReload,
   appShellUpdateReady,
   applyAppShellUpdate,
   noteAutomaticAppShellUpdate,
   takeOverWaitingAppShell,
 } from "@utils/appShellUpdate";
+import {
+  appShellUpdateHoldersHere,
+  appUpdateHolderOfHoldLock,
+  leavePagePromptArmedHere,
+} from "@utils/appShellUpdateHold";
 import { orderedAppUpdateHolders } from "@utils/appUpdateHolder";
 
 import { isManagedExchangeLockName } from "./managedExchangeLock";
