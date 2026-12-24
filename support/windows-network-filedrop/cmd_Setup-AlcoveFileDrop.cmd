@@ -1292,14 +1292,14 @@ rem The engine answers in UTF-8, and "for /f" reads a file in the window's code
 rem page, so that is changed for this one read and put back. It is left alone
 rem where chcp does not give a number to put back.
 set "CODE_PAGE="
-for /f "tokens=2 delims=:." %%c in ('"%SystemRoot%\System32\chcp.com"') do set "CODE_PAGE=%%c"
+for /f "tokens=2 delims=:." %%c in ('"%SystemRoot%\System32\chcp.com" ^<nul') do set "CODE_PAGE=%%c"
 for /f "delims=0123456789 " %%c in ("%CODE_PAGE%") do set "CODE_PAGE="
-if defined CODE_PAGE "%SystemRoot%\System32\chcp.com" 65001 >nul 2>&1
+if defined CODE_PAGE "%SystemRoot%\System32\chcp.com" 65001 <nul >nul 2>&1
 for /f "usebackq tokens=1,2,*" %%a in ("%WORK%") do if "%%a %%b"=="local cifs" (
   set "HELD=share"
   set "HELD_DEVICE=%%c"
 )
-if defined CODE_PAGE "%SystemRoot%\System32\chcp.com" %CODE_PAGE% >nul 2>&1
+if defined CODE_PAGE "%SystemRoot%\System32\chcp.com" %CODE_PAGE% <nul >nul 2>&1
 if not defined HELD_DEVICE goto volume_looked_up
 rem A double quote would unbalance the ones around it where it is compared.
 set "HELD_DEVICE=%HELD_DEVICE:"=%"

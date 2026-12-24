@@ -302,6 +302,8 @@ the text after the colon in `chcp`'s answer, whose words are translated. Where
 that is not a number the page is left alone, and a folder with accented letters
 is misread. Docker's other output is printed in the window's code page, so an
 accented name in it can still display wrongly.
+Each `chcp` call takes `<nul`: sharing the script's standard input is the likely
+cause of an answer redirected into the script being lost after this lookup.
 
 ## Two lookups that have no PowerShell equivalent here
 
