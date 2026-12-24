@@ -2,8 +2,8 @@
  * The wire shapes of `POST /api/jobs/invitation/file`,
  * `POST /api/jobs/invitation/paste` and `POST /api/jobs/invitation/held`,
  * shared by the routes and the browser's client. Contract:
- * docs/spec/SERVER_JOB_API.md, "Reading an invitation file", "Reviewing a
- * pasted invitation" and "An invitation the console holds".
+ * docs/spec/SERVER_JOB_CONFIGURATION.md, "Reading an invitation file",
+ * "Reviewing a pasted invitation" and "An invitation the console holds".
  */
 
 import { MAX_RAW_INVITATION_LENGTH } from "@alcove/core/config/invitation";

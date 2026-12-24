@@ -7,7 +7,8 @@
  * response holds is an explicitly mapped projection of the settings the
  * authoring forms edit: the browser needs a host to show in a field, not the
  * `@path` whose value is a credential, and not the container path the console
- * keeps on this side of the API throughout (docs/spec/SERVER_JOB_API.md).
+ * keeps on this side of the API throughout
+ * (docs/spec/SERVER_JOB_CONFIGURATION.md, What it discloses).
  *
  * The refusals, each naming the setting as the FILE spells it
  * (core's `exchangeDocumentRefusal.ts`):

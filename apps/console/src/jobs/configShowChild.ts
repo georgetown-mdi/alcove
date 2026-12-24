@@ -3,7 +3,7 @@
  * working folder as an operator runs it there by hand. The console passes
  * the line it prints through as it is, checking only that it is one JSON
  * object of the version this reader takes, and writes nothing. Contract:
- * docs/spec/SERVER_JOB_API.md, "Showing the working folder's
+ * docs/spec/SERVER_JOB_CONFIGURATION.md, "Showing the working folder's
  * configuration".
  */
 

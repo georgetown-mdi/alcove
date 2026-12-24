@@ -189,7 +189,7 @@ If you already run this exchange with `alcove` on the command line, choose **Ope
 - **Close it to author from scratch.** **Close this configuration** drops everything it filled in. The field delimiter of a chosen file stays.
 - **An exchange whose invitation is created, or whose run has started, takes no configuration.**
 
-The terms, column roles, and cleaning steps are reapplied to whichever input file you pick. Where the file lacks a column the configuration describes, or a column is named both as record identifier and as sent, the columns step holds what your columns support and the notice names the setting. A column your configuration's roles do not name is kept back, as on the command line. The request and what it discloses: [SERVER_JOB_API.md](spec/SERVER_JOB_API.md#loading-a-configuration-from-the-mount).
+The terms, column roles, and cleaning steps are reapplied to whichever input file you pick. Where the file lacks a column the configuration describes, or a column is named both as record identifier and as sent, the columns step holds what your columns support and the notice names the setting. A column your configuration's roles do not name is kept back, as on the command line. The request and what it discloses: [SERVER_JOB_CONFIGURATION.md](spec/SERVER_JOB_CONFIGURATION.md#loading-a-configuration-from-the-mount).
 
 ### Changing the terms with your partner
 
@@ -202,7 +202,7 @@ Edit the terms, or the `metadata` that decides which columns you disclose, in `a
 - No update is made while an exchange or a terms apply is running, while the console is saving to `alcove.yaml` or creating an invitation, or when `alcove.yaml` changed since you opened it or the console restarted; **Open alcove.yaml again** reloads it.
 - The offer is withdrawn while the terms on the steps differ from your file's: the update states your file's terms, not the steps'. The warning offers **Save and make a terms update** in its place. Where your input file could not supply all of your file's terms, the review step says beside the action that the update uses the terms in `alcove.yaml`.
 
-The update holds your terms and the names of the columns you disclose, and no secret, credential, or connection detail. The endpoint contract is in [SERVER_JOB_API.md](spec/SERVER_JOB_API.md#making-a-terms-update).
+The update holds your terms and the names of the columns you disclose, and no secret, credential, or connection detail. The endpoint contract is in [SERVER_JOB_CONFIGURATION.md](spec/SERVER_JOB_CONFIGURATION.md#making-a-terms-update).
 
 ### When your partner's terms change
 
@@ -220,7 +220,7 @@ The console runs `alcove` with no terminal, so a run whose partner changed its t
   - A refused update changes nothing, and the review step shows the command line's reason, such as an update altered in transit or made for another partnership, in place of the list. Once you have fixed what it names, choose **Check the update again**.
   - Nothing is checked or applied while an exchange is running: try once it ends. Nothing is checked while the console is applying an update or otherwise writing `alcove.yaml`. When `alcove.yaml` changed after you opened it, open it again, then apply.
 
-The endpoint contracts are in [SERVER_JOB_SUBPROCESS.md](spec/SERVER_JOB_SUBPROCESS.md#applying-a-partners-terms-change) and [SERVER_JOB_API.md](spec/SERVER_JOB_API.md#previewing-a-pasted-terms-update) and [the apply that follows](spec/SERVER_JOB_API.md#applying-a-pasted-terms-update).
+The endpoint contracts are in [SERVER_JOB_SUBPROCESS.md](spec/SERVER_JOB_SUBPROCESS.md#applying-a-partners-terms-change) and [SERVER_JOB_CONFIGURATION.md](spec/SERVER_JOB_CONFIGURATION.md#previewing-a-pasted-terms-update) and [the apply that follows](spec/SERVER_JOB_CONFIGURATION.md#applying-a-pasted-terms-update).
 
 ## Quick exchange: no invitation
 
@@ -233,7 +233,7 @@ The lobby's "Skip the invitation" card opens a quick exchange, for when both par
 - **Trust rests entirely on the transport.** There is no shared secret and no application-layer encryption, so the SSH connection or the shared folder's access controls protect the exchange ([Bootstrapping a shared secret](SECURITY_DESIGN.md#bootstrapping-a-shared-secret)).
 - **Each party still writes its own self-attested exchange record.**
 
-The confirm step names your record identifier: the first column whose name Alcove treats as an identifier (such as `id`, `client_id`, or `Client ID`), a record number such as `case_number` only when no id column of another kind follows it, and a common ID such as `Medicaid ID` only when it is the file's one id column. With none, the result's first column is `your_row`, numbering rows from 0 ([The result file](CLI.md#the-result-file)). The intent: [SERVER_JOB_API.md](spec/SERVER_JOB_API.md#the-zero-setup-intent). The argv: [SERVER_JOB_SUBPROCESS.md](spec/SERVER_JOB_SUBPROCESS.md#zero-setup-invocation).
+The confirm step names your record identifier: the first column whose name Alcove treats as an identifier (such as `id`, `client_id`, or `Client ID`), a record number such as `case_number` only when no id column of another kind follows it, and a common ID such as `Medicaid ID` only when it is the file's one id column. With none, the result's first column is `your_row`, numbering rows from 0 ([The result file](CLI.md#the-result-file)). The intent: [SERVER_JOB_CONFIGURATION.md](spec/SERVER_JOB_CONFIGURATION.md#the-zero-setup-intent). The argv: [SERVER_JOB_SUBPROCESS.md](spec/SERVER_JOB_SUBPROCESS.md#zero-setup-invocation).
 
 ## Authoring the SFTP connection
 
@@ -349,8 +349,8 @@ The consent and columns steps are those of an SFTP or shared-folder invitation, 
 The start page takes an invitation as a file as well as pasted. Save the file your partner sent, such as the `invitation.txt` that `alcove invite > invitation.txt` writes, at the top of your working folder, then choose it under **Or choose the invitation file your partner sent**.
 
 - **The list** holds the files at the top of your working folder, leaving out folders, dot-prefixed names and the console's own files. Refresh it after saving the file.
-- **Choosing a file** has the console read it once and check it with `alcove accept --review-only` ([Reviewing an invitation without accepting it](CLI.md#reviewing-an-invitation-without-accepting-it)), then hand the page only the command's review of it. The console keeps the text the command reviewed, unread, until the invitation is accepted. A file holding the invitation, as **Download invitation.txt** writes it, is read, wrapped across lines or not, and so is a saved message with the invitation link among other text, such as the message the web app offers to send. Text after the link on the same line, or on the line right after it with no blank line between them, runs into the link and is refused as a cut-off link. A file with two different links is refused too. In either case, copy just the link and paste it instead. No other text of the file reaches the page. The accept page shows that review, and `alcove accept` decodes the kept text when the exchange starts. A file that is not an invitation, one whose code is not a whole invitation, one the console cannot read, or one too large to hold an invitation is refused with what to do, and its text stays in the console. An invitation the command refuses, such as an expired one or one made by a newer Alcove, is refused with the command's reason. Contract: [SERVER_JOB_API.md](spec/SERVER_JOB_API.md#reading-an-invitation-file).
-- **A pasted invitation** is checked the same way: **Review invitation** runs `alcove accept --review-only` on the text you pasted, and the page opens the invitation only where the command takes it. The field cannot be edited while the command runs. Contract: [SERVER_JOB_API.md](spec/SERVER_JOB_API.md#reviewing-a-pasted-invitation).
+- **Choosing a file** has the console read it once and check it with `alcove accept --review-only` ([Reviewing an invitation without accepting it](CLI.md#reviewing-an-invitation-without-accepting-it)), then hand the page only the command's review of it. The console keeps the text the command reviewed, unread, until the invitation is accepted. A file holding the invitation, as **Download invitation.txt** writes it, is read, wrapped across lines or not, and so is a saved message with the invitation link among other text, such as the message the web app offers to send. Text after the link on the same line, or on the line right after it with no blank line between them, runs into the link and is refused as a cut-off link. A file with two different links is refused too. In either case, copy just the link and paste it instead. No other text of the file reaches the page. The accept page shows that review, and `alcove accept` decodes the kept text when the exchange starts. A file that is not an invitation, one whose code is not a whole invitation, one the console cannot read, or one too large to hold an invitation is refused with what to do, and its text stays in the console. An invitation the command refuses, such as an expired one or one made by a newer Alcove, is refused with the command's reason. Contract: [SERVER_JOB_CONFIGURATION.md](spec/SERVER_JOB_CONFIGURATION.md#reading-an-invitation-file).
+- **A pasted invitation** is checked the same way: **Review invitation** runs `alcove accept --review-only` on the text you pasted, and the page opens the invitation only where the command takes it. The field cannot be edited while the command runs. Contract: [SERVER_JOB_CONFIGURATION.md](spec/SERVER_JOB_CONFIGURATION.md#reviewing-a-pasted-invitation).
 - **The accept page** shows the invitation as the command reviewed it, decoding nothing itself: opened from the start page, it shows the review the start page had, and the command does not run again; opened from an invitation link, the console runs `alcove accept --review-only` on the invitation in the link once. The page shows the terms, expiry and connection the command states. An invitation the command refuses is shown with the command's reason instead. The console keeps a reviewed invitation until its exchange starts or the console restarts; after either, open the invitation again from the start page. Until a restart, accepting it again runs over the files its first acceptance wrote.
 
 ## Accepting an SFTP or shared-folder invitation
@@ -517,7 +517,7 @@ Job state is memory-only, so restarting the server cancels an exchange still run
 
 Within one server lifetime, reloading or reopening the console from the same browser finds an exchange still running and picks it back up. Leaving the page does not stop the exchange; only discarding it does.
 
-The endpoint contract, request schema, and gate and startup rules are in [SERVER_JOB_API.md](spec/SERVER_JOB_API.md); the working-directory layout and file permissions are in [SERVER_JOB_SUBPROCESS.md](spec/SERVER_JOB_SUBPROCESS.md).
+The endpoint contract and the gate and startup rules are in [SERVER_JOB_API.md](spec/SERVER_JOB_API.md); the request schema is in [SERVER_JOB_CONFIGURATION.md](spec/SERVER_JOB_CONFIGURATION.md); the working-directory layout and file permissions are in [SERVER_JOB_SUBPROCESS.md](spec/SERVER_JOB_SUBPROCESS.md).
 
 ## What the console does without the CLI
 
@@ -539,6 +539,7 @@ The console runs `alcove` to create an invitation, accept one, run an exchange, 
 - [CLI.md](CLI.md) - the command-line tool the console drives, and the reference for a run that has graduated to a schedule
 - [DEPLOYMENT.md](DEPLOYMENT.md) - the container image, the account it runs as, network requirements, and restricting the container's outbound network access
 - [EXCHANGE_REFERENCE.md](EXCHANGE_REFERENCE.md) - the field-level meaning of every setting the console composes into a configuration
-- [SERVER_JOB_API.md](spec/SERVER_JOB_API.md) - the endpoint contract, request schema, and gate and startup rules behind the console
+- [SERVER_JOB_API.md](spec/SERVER_JOB_API.md) - the endpoint contract and the gate and startup rules behind the console
+- [SERVER_JOB_CONFIGURATION.md](spec/SERVER_JOB_CONFIGURATION.md) - the request schema, the composed configuration, and loading and saving the mounted one behind the console
 - [SERVER_JOB_SUBPROCESS.md](spec/SERVER_JOB_SUBPROCESS.md) - the working-directory layout, the CLI subprocess invocations, the event relay, and the job lifetime behind the console
 - [SECURITY_DESIGN.md](SECURITY_DESIGN.md#single-party-console-trust-boundary) - the single-party trust invariant the console rests on

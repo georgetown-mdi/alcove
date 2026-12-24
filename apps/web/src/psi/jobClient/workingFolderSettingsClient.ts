@@ -17,7 +17,7 @@ import type { ConfigShowSetting } from "@alcove/cli-contract";
 /**
  * The browser's read of `GET /api/jobs/config/show`: the settings of the
  * `alcove.yaml` in the working folder, as `alcove config show --json` prints
- * them (docs/spec/SERVER_JOB_API.md, "Showing the working folder's
+ * them (docs/spec/SERVER_JOB_CONFIGURATION.md, "Showing the working folder's
  * configuration"). The settings are the CLI's; this only narrows the body,
  * so a proxy's page or a console at another version reaches the page as an
  * answer it could not read.

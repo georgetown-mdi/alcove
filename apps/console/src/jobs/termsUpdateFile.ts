@@ -1,8 +1,8 @@
 /**
  * The terms update file the operator chooses in the working folder for
  * `alcove terms apply`, whose text the console reads once, inside the folder,
- * for the preview to check. Contract: docs/spec/SERVER_JOB_API.md, "Previewing
- * a pasted terms update".
+ * for the preview to check. Contract: docs/spec/SERVER_JOB_CONFIGURATION.md,
+ * "Previewing a pasted terms update".
  */
 
 import { MAX_TERMS_UPDATE_TEXT_LENGTH } from "@alcove/console-job-api/termsUpdate";

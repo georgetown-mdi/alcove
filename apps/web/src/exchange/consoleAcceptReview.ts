@@ -6,8 +6,8 @@
  * again. Reached by an invitation link, the page posts the encoded
  * invitation, unread, to `POST /api/jobs/invitation/paste`, which runs
  * `alcove accept --review-only` on it once. Either way it shows the terms
- * the CLI's review states, or the CLI's refusal (docs/spec/SERVER_JOB_API.md,
- * An invitation the console holds).
+ * the CLI's review states, or the CLI's refusal
+ * (docs/spec/SERVER_JOB_CONFIGURATION.md, An invitation the console holds).
  */
 
 import {

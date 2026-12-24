@@ -1,7 +1,7 @@
 /**
  * The wire shape of `POST /api/jobs/config/terms-update`, shared by the route
- * and the browser's client. Contract: docs/spec/SERVER_JOB_API.md, "Making a
- * terms update".
+ * and the browser's client. Contract: docs/spec/SERVER_JOB_CONFIGURATION.md,
+ * "Making a terms update".
  */
 
 import {
@@ -85,8 +85,8 @@ export type TermsUpdateSource =
 /**
  * The body of `POST /api/jobs/config/preview-terms`: `update`, the text the
  * operator pasted, or `updateFile`, the name of a file in the working
- * folder. Contract: docs/spec/SERVER_JOB_API.md, "Previewing a pasted terms
- * update".
+ * folder. Contract: docs/spec/SERVER_JOB_CONFIGURATION.md, "Previewing a pasted
+ * terms update".
  */
 export type JobTermsPreviewRequest =
   { update: string } | { updateFile: string };
@@ -135,8 +135,8 @@ export function isTermsPreviewDigest(value: unknown): value is string {
  * The body of `POST /api/jobs/config/apply-terms`: the text of the update a
  * preview listed, pasted or read from a chosen file, and that preview's
  * `previewDigest`, which the console's check just before the apply must
- * match. Contract: docs/spec/SERVER_JOB_API.md, "Applying a pasted terms
- * update".
+ * match. Contract: docs/spec/SERVER_JOB_CONFIGURATION.md, "Applying a pasted
+ * terms update".
  */
 export interface JobTermsApplyRequest {
   update: string;

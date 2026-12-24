@@ -12,7 +12,7 @@ import { defineJobRoute } from "../../jobRoute";
 /**
  * `POST /api/jobs/invitation/paste` -- the invitation in the text the
  * operator pasted on the start page, reviewed by `alcove accept
- * --review-only` (docs/spec/SERVER_JOB_API.md, Reviewing a pasted
+ * --review-only` (docs/spec/SERVER_JOB_CONFIGURATION.md, Reviewing a pasted
  * invitation). It answers as `POST /api/jobs/invitation/file` does for a
  * file's text.
  *

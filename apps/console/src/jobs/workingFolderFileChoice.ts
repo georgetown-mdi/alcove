@@ -1,8 +1,8 @@
 /**
  * A file the operator chooses at the top of the working folder -- a partner's
  * terms update or invitation -- whose text the console reads once, inside the
- * folder. Contract: docs/spec/SERVER_JOB_API.md, "Previewing a pasted terms
- * update" and "Reading an invitation file".
+ * folder. Contract: docs/spec/SERVER_JOB_CONFIGURATION.md, "Previewing a pasted
+ * terms update" and "Reading an invitation file".
  */
 
 import fs from "node:fs";

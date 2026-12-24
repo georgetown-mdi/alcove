@@ -3,7 +3,7 @@
  * unguessable reference until an acceptance takes one: the browser carries
  * the reference, never the invitation, and the console hands the held text
  * to `alcove accept` without reading it. Contract:
- * docs/spec/SERVER_JOB_API.md, "An invitation the console holds".
+ * docs/spec/SERVER_JOB_CONFIGURATION.md, "An invitation the console holds".
  */
 
 import { randomUUID } from "node:crypto";

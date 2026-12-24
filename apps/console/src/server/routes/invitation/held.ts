@@ -13,7 +13,7 @@ import type { JobHeldInvitationLookupResponse } from "@alcove/console-job-api/in
 /**
  * `POST /api/jobs/invitation/held` -- the invitation a review on the start
  * page held, as that review answered it, so the accept page shows it
- * without the CLI reviewing it again (docs/spec/SERVER_JOB_API.md, An
+ * without the CLI reviewing it again (docs/spec/SERVER_JOB_CONFIGURATION.md, An
  * invitation the console holds).
  *
  * The body is `{ "invitationReference" }`, read under

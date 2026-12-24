@@ -5,7 +5,7 @@ import { readBoundedJsonBody } from "@alcove/untrusted-text/boundedJsonBody";
  * read every answer goes through, its per-endpoint byte caps, and the narrowing
  * applied before reading fields. Whole-body reads are banned by lint
  * (apps/web/eslint.config.js). What fixes each cap:
- * docs/spec/SERVER_JOB_API.md, Size caps.
+ * docs/spec/SERVER_JOB_CONFIGURATION.md, Size caps.
  */
 
 /**

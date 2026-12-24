@@ -35,7 +35,8 @@ import type { AuthoredSignalingServer } from "./signalingServer";
  * configuration, never a browser-sent string. `identityFile` is the
  * `signing.identity_file` the intent cannot hold, read only under
  * `certificate` mode, so a caller composing an unsigned exchange may omit it.
- * Contract: docs/spec/SERVER_JOB_API.md, "Composed CLI configuration".
+ * Contract: docs/spec/SERVER_JOB_CONFIGURATION.md, "Composed CLI
+ * configuration".
  *
  * `include_own_columns` is forwarded verbatim: a local output-composition
  * setting the CLI reads when it writes this party's result file, adding nothing
@@ -124,8 +125,8 @@ export function composeFiledropConfigSpec(
  * credential references verbatim; the intent contributes nothing to it. The
  * spec is assembled directly rather than minted, stated at its lowest format
  * version as the minting path states it. `identityFile` is as in
- * {@link composeConfigDocument}. Contract: docs/spec/SERVER_JOB_API.md,
- * "Composed CLI configuration".
+ * {@link composeConfigDocument}. Contract:
+ * docs/spec/SERVER_JOB_CONFIGURATION.md, "Composed CLI configuration".
  */
 export function composeSftpConfigSpec(
   intent: JobSftpExchangeIntent,

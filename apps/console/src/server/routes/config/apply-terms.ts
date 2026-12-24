@@ -25,7 +25,7 @@ const TERMS_APPLY_CAUSE_HEAD = "alcove terms apply";
  * configuration by running `alcove terms apply` on the working folder's
  * `alcove.yaml` and `.alcove.key`, the text passed to it unread, once a
  * check just before it lists what that preview listed
- * (docs/spec/SERVER_JOB_API.md, Applying a pasted terms update).
+ * (docs/spec/SERVER_JOB_CONFIGURATION.md, Applying a pasted terms update).
  *
  * The body is `{ "update", "previewDigest" }`, read under
  * {@link MAX_TERMS_APPLY_BODY_BYTES}: `413` above it, `400` for any other

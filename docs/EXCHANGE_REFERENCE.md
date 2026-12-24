@@ -2055,7 +2055,7 @@ The cells:
 A refused cell has one of these reasons:
 
 - **The web application stores no credential and connects with this browser's own settings**, so a connection setting outside the locator the invitation named is refused on import; which settings and why: [MANAGED_EXCHANGE_RECORD.md](spec/MANAGED_EXCHANGE_RECORD.md#the-connection-block-credential-free-by-composition).
-- **The console runs an opened file in place**, so its connection block runs as the file states it. A setting inside another block the console writes from its own controls, with no control of its own, cannot be written back, so the file is refused rather than the setting dropped; which settings: [SERVER_JOB_API.md](spec/SERVER_JOB_API.md#what-it-refuses).
+- **The console runs an opened file in place**, so its connection block runs as the file states it. A setting inside another block the console writes from its own controls, with no control of its own, cannot be written back, so the file is refused rather than the setting dropped; which settings: [SERVER_JOB_CONFIGURATION.md](spec/SERVER_JOB_CONFIGURATION.md#what-it-refuses).
 - **It belongs in the key file.** `authentication.shared_secret` and `authentication.expires` belong in the key file beside the configuration, not in the configuration.
 
 ---

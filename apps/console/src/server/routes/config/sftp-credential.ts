@@ -14,8 +14,9 @@ import { defineJobRoute } from "../../jobRoute";
 /**
  * `/api/jobs/config/sftp-credential` -- a credential for the next run in
  * place of the opened sftp configuration, standing in for one of its
- * credential fields whose file the run cannot read (docs/spec/SERVER_JOB_API.md,
- * Supplying a credential the run cannot read).
+ * credential fields whose file the run cannot read
+ * (docs/spec/SERVER_JOB_CONFIGURATION.md, Supplying a credential the run cannot
+ * read).
  *
  * - `PUT` holds one, from `{ setting, credential }`: `setting` the field as
  *   the file spells it (`connection.server.password`), `credential` a typed
