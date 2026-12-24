@@ -1,3 +1,4 @@
+import { BIDI_CONTROL_PATTERN } from "./nameControls.ts";
 import type { OperatorSuppliedText } from "./operatorSuppliedText.ts";
 import { operatorSuppliedValue } from "./operatorSuppliedText.ts";
 
@@ -232,6 +233,23 @@ export function replaceUnrenderableForOperatorDisplay(value: string): string {
   return replaceControlCharactersForDisplay(value).replace(
     OPERATOR_DISPLAY_REPLACED_CHARACTERS,
     (character) => operatorDisplayMarker(character.codePointAt(0)!),
+  );
+}
+
+const BIDI_CONTROLS = new RegExp(BIDI_CONTROL_PATTERN.source, "gu");
+
+/**
+ * A result cell as a terminal shows it: everything
+ * {@link replaceUnrenderableForOperatorDisplay} replaces, and each
+ * {@link BIDI_CONTROL_PATTERN} character as `<HHHH>`. Letters, backslashes and
+ * invisible characters outside those classes stay as sent, and a cell can spell
+ * a marker itself. Never cut, and `cell` unchanged when it holds none of them
+ * (docs/spec/DISPLAY_ESCAPE.md, Result cells on a terminal).
+ */
+export function replaceControlsInResultCell(cell: string): string {
+  return replaceUnrenderableForOperatorDisplay(cell).replace(
+    BIDI_CONTROLS,
+    (character) => `<${character.codePointAt(0)!.toString(16)}>`,
   );
 }
 

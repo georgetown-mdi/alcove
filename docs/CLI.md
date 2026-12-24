@@ -1215,7 +1215,7 @@ An exchange writes its matched records to a file in the `OUTPUT_FOLDER` it was g
 - **With no identifier column**, the first column is `your_row`, your own row number for that match, counting from 0. A common ID column, such as `Medicaid ID`, is your identifier column when it is your file's only ID column and no key matches on it ([Input metadata](EXCHANGE_REFERENCE.md#input-metadata)).
 - **One row per matched pair**: one per matched record under `one-to-one`, more under a deduplicating cardinality.
 
-A result on `stdout` that is a terminal has each cell escaped for display, in the [display escape format](spec/DISPLAY_ESCAPE.md#display-sanitization-escape-format). Pipe it or redirect it, or name an `OUTPUT_FOLDER`, to get the exact bytes.
+A result on `stdout` that is a terminal shows letters, names, and backslashes as sent, and each control character, line break, or text-direction control in a header or cell as a code in angle brackets: a line break as `<0a>`, a tab as `<09>`. When any cell changed, one line on `stderr` says how many, at every `--log-level` and with a `--log-file`. Pipe the result or redirect it, or name an `OUTPUT_FOLDER`, to get the exact bytes; those runs print no such line. The characters shown as codes: [DISPLAY_ESCAPE.md](spec/DISPLAY_ESCAPE.md#result-cells-on-a-terminal).
 
 Header derivation, column order, and row count: [PROTOCOL.md](spec/PROTOCOL.md#output).
 
