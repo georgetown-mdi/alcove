@@ -1557,7 +1557,7 @@ test("the address of a relay the partner's invitation named is shown escaped", a
   expect(shown).not.toMatch(/[\u001b\u202e]/);
 });
 
-test("a clock before 1970 is a transport failure asking to set this computer's clock", async () => {
+test("a clock before 1970 is a transport failure asking to set this device's clock", async () => {
   const { sockets, options } = harness({ now: () => new Date(-1) });
   const error = await openWebSocketRelayMessageConnection(
     await relayDial(),
@@ -1566,28 +1566,10 @@ test("a clock before 1970 is a transport failure asking to set this computer's c
   expect(error).toMatchObject({
     kind: "transport",
     message:
-      "This side could not make its proof for the WebSocket relay, because " +
-      "this computer's clock reads a time before 1970. Set the clock to the " +
-      "correct time, then run the exchange again.",
+      "This device's clock reads a time before 1970. Set it to the correct " +
+      "time, then run the exchange again.",
   });
   expect(exitCodeForError(error)).toBe(69);
-  expect(sockets).toEqual([]);
-});
-
-test("a relay key no proof can be made from is a usage failure", async () => {
-  const { sockets, options } = harness();
-  const error = await openWebSocketRelayMessageConnection(
-    { ...(await relayDial()), relayKey: "not-a-key" },
-    options,
-  ).catch((err: unknown) => err);
-  expect(error).toMatchObject({
-    kind: "usage",
-    message:
-      "This side could not make its proof for the WebSocket relay from the " +
-      "exchange's relay key. Check that both parties use the current " +
-      "invitation, then run the exchange again.",
-  });
-  expect(exitCodeForError(error)).toBe(64);
   expect(sockets).toEqual([]);
 });
 

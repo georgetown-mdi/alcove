@@ -1781,7 +1781,7 @@ const SENTENCES: {
   "key-exchange-timed-out": () =>
     "Your partner did not answer in time during the key exchange.",
   "unread-messages-over-limit": (cause) =>
-    "Messages from your partner arrived faster than this side read them, " +
+    "Messages from your partner arrived faster than this device read them, " +
     `and the unread messages went over the limit of ${unreadLimit(cause)}.`,
   "coordination-server-connection-failed":
     coordinationServerConnectionFailedSentence,
@@ -1986,8 +1986,10 @@ export function relayConnectionFailedRemedy(
     case "lost":
       return (
         "Check that this device can reach the WebSocket relay, then run " +
-        "the exchange again; if it keeps failing, ask whoever runs that " +
-        "relay to check it."
+        "the exchange again; if it keeps failing, ask " +
+        (cause.relaySource === "invitation"
+          ? "your partner to check the relay."
+          : "whoever runs that relay to check it.")
       );
     case "full":
       return "Wait a few minutes, then run the exchange again.";

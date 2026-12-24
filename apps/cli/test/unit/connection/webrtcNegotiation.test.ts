@@ -2376,7 +2376,7 @@ test("a re-registration over wss whose certificate verified is retried", async (
   expect(await settlementOf(session)).toBe("waiting");
   expect(
     lines.find((line) =>
-      line.includes("could not connect to the coordination server"),
+      line.includes("Could not connect to the coordination server"),
     ),
   ).toContain("Trying again until the wait for the partner ends.");
   await vi.advanceTimersByTimeAsync(ID_TAKEN_RETRY_FIRST_DELAY_MS);

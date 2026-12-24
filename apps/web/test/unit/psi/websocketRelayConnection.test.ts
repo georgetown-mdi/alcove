@@ -271,7 +271,7 @@ describe("the hello", () => {
       expect(error).toBeInstanceOf(ConnectionError);
       expect(error).toMatchObject({
         kind: "usage",
-        message: `The WebSocket relay address for ${origin} has a fragment, a part starting with #. Remove it from the WebSocket relay url under Connection settings, then start the exchange again.`,
+        message: `The WebSocket relay url for ${origin} has a part starting with #. Remove it from the WebSocket relay url under Connection settings, then start the exchange again.`,
       });
       expect(createSocket).not.toHaveBeenCalled();
     },
@@ -308,7 +308,7 @@ describe("the hello", () => {
       "invitation",
       /\. The relay came from your partner's invitation\. Ask them to check it or to send a new invitation\.$/,
     ],
-    [undefined, /\. Ask whoever runs this site to check its relay address\.$/],
+    [undefined, /\. Ask whoever runs this site to check its relay url\.$/],
   ] as const)(
     "each address no socket can be opened to takes the step for its source (%s)",
     async (relaySource, step) => {

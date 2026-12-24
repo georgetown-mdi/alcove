@@ -583,10 +583,10 @@ describe("the failure-cause catalog", () => {
     );
     const [unreadBytes, unreadMessage] = SAMPLES["unread-messages-over-limit"];
     expect(failureCauseSentence(unreadBytes)).toBe(
-      "Messages from your partner arrived faster than this side read them, and the unread messages went over the limit of 1,879,048,192 bytes.",
+      "Messages from your partner arrived faster than this device read them, and the unread messages went over the limit of 1,879,048,192 bytes.",
     );
     expect(failureCauseSentence(unreadMessage)).toBe(
-      "Messages from your partner arrived faster than this side read them, and the unread messages went over the limit of 1 message.",
+      "Messages from your partner arrived faster than this device read them, and the unread messages went over the limit of 1 message.",
     );
   });
 
@@ -811,6 +811,24 @@ describe("the failure-cause catalog", () => {
         "Run the exchange again; if it fails the same way, ask whoever runs " +
           "the relay to check it.",
       );
+    }
+  });
+
+  test("a relay from the invitation that was not reached is the partner's to check", () => {
+    const step =
+      "Check that this device can reach the WebSocket relay, then run the " +
+      "exchange again; if it keeps failing, ask ";
+    for (const cause of [
+      { kind: "relay-connection-failed", failure: "no-connection" },
+      { kind: "relay-connection-failed", failure: "lost", closeCode: 1006 },
+    ] as const) {
+      expect(
+        relayConnectionFailedRemedy({ ...cause, relaySource: "invitation" }),
+      ).toBe(`${step}your partner to check the relay.`);
+      for (const other of [cause, { ...cause, relaySource: "own" as const }])
+        expect(relayConnectionFailedRemedy(other)).toBe(
+          `${step}whoever runs that relay to check it.`,
+        );
     }
   });
 

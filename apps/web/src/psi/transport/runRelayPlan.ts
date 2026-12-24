@@ -39,7 +39,7 @@ export interface WebSocketRelayForRun {
   /** The id the relay holds the exchange's relay key under. */
   exchangeId: string;
   /** Which side's settings named the relay; unset for the build's default
-   * relay, where neither did. */
+   * relay unless this side set it, even where the invitation names it. */
   source?: RelaySource;
   /** The id and the proof's key are derived from the run's previous secret
    * rather than its current one. */
@@ -414,13 +414,16 @@ function namedExchangeId(
 }
 
 // Which side's settings name `url`, as the field to spread into its entry: an
-// address both name is this side's own, which it can change.
+// address both name is this side's own, which it can change. The default
+// relay's url has no source otherwise: an invitation names it because the site
+// does, not because the partner chose it.
 function relaySourceField(
   url: string,
-  { invitationRelay, own }: WebSocketRelaySources,
+  { invitationRelay, own, site }: WebSocketRelaySources,
 ): Pick<WebSocketRelayForRun, "source"> {
   if (own.kind === "set" && url === own.relay.websocket)
     return { source: "own" };
+  if (url === site?.websocketUrl) return {};
   return url === invitationRelay?.websocket ? { source: "invitation" } : {};
 }
 

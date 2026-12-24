@@ -188,7 +188,7 @@ function relayAddressStep(
     case "invitation":
       return INVITATION_RELAY_REMEDY;
     case undefined:
-      return "Ask whoever runs this site to check its relay address.";
+      return "Ask whoever runs this site to check its relay url.";
   }
 }
 
@@ -201,13 +201,13 @@ function relaySocketUrl(
     parsed = new URL(url);
   } catch {
     throw new ConnectionError(
-      `The WebSocket relay address is not a valid URL. ${relayAddressStep(relaySource)}`,
+      `The WebSocket relay url is not valid. ${relayAddressStep(relaySource)}`,
       "usage",
     );
   }
   if (parsed.protocol !== "wss:")
     throw new ConnectionError(
-      `The WebSocket relay address does not start with wss://. ${relayAddressStep(relaySource)}`,
+      `The WebSocket relay url does not start with wss://. ${relayAddressStep(relaySource)}`,
       "usage",
     );
   // `hash` is empty for a bare trailing `#`, which the WebSocket constructor
@@ -216,7 +216,7 @@ function relaySocketUrl(
   // the partner's invitation, and its path, query and fragment are free text.
   if (parsed.href.includes("#"))
     throw new ConnectionError(
-      `The WebSocket relay address for ${parsed.origin} has a fragment, a part starting with #. ${relayAddressStep(relaySource, `Remove it from ${WEBSOCKET_RELAY_URL_SETTING}`)}`,
+      `The WebSocket relay url for ${parsed.origin} has a part starting with #. ${relayAddressStep(relaySource, `Remove it from ${WEBSOCKET_RELAY_URL_SETTING}`)}`,
       "usage",
     );
   return parsed.href;

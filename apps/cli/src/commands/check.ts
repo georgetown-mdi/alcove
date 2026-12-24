@@ -1049,7 +1049,7 @@ function remedyText(
       return newInvitationText(cause.kind);
     case "fixClock":
       return (
-        "correct this computer's clock, then run the check again. If the " +
+        "correct this device's clock, then run the check again. If the " +
         "relay still refuses, ask " +
         (partnerRunsRelay
           ? "your partner to have the relay's operator check its clock."

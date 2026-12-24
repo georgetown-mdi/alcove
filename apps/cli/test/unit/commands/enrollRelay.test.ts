@@ -225,7 +225,7 @@ test.each([
     "The relay registrar's host name relay.example.org did not resolve to " +
       "an address (ENOTFOUND).",
     "Check the registrar address in connection.relay_registrar.url and " +
-      "that this computer's DNS resolves relay.example.org, then run again.",
+      "that this device's DNS resolves relay.example.org, then run again.",
   ],
   [
     "whose connection is reset points at the registrar, not the port",

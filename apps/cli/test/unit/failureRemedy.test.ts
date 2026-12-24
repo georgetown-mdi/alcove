@@ -400,7 +400,7 @@ test("messages past the inbound queue's bound state the catalog's sentence and t
   await receiver.receive();
   const overflow: unknown = await receiver.receive().catch((e: unknown) => e);
   const expected =
-    "Messages from your partner arrived faster than this side read " +
+    "Messages from your partner arrived faster than this device read " +
     "them, and the unread messages went over the limit of 10 bytes.\n" +
     "Run the exchange again when this device is less busy, or on a faster " +
     "device.";
@@ -816,7 +816,7 @@ test("a relay registrar name that does not resolve points at the configured addr
     "The relay registrar's host name relay.example.org did not resolve to " +
       "an address (ENOTFOUND).\n" +
       "Check the registrar address in connection.relay_registrar.url and " +
-      "that this computer's DNS resolves relay.example.org, then run again.",
+      "that this device's DNS resolves relay.example.org, then run again.",
   );
 });
 
@@ -990,16 +990,20 @@ test("a relay connection that could not be made or took no message names where t
   });
   expect(rendered(byFailure("no-connection", "own"))).toBe(
     "Could not connect to the WebSocket relay.\n" +
-      "Check that this computer can reach the relay and that " +
+      "Check that this device can reach the relay and that " +
       "connection.websocket_relay names its address and path, then run the " +
       "exchange again.",
   );
-  for (const source of ["invitation", undefined] as const)
-    expect(remedyForCause(byFailure("no-connection", source))).toBe(
-      "Check that this device can reach the WebSocket relay, then run the " +
-        "exchange again; if it keeps failing, ask whoever runs that relay to " +
-        "check it.",
-    );
+  expect(remedyForCause(byFailure("no-connection", "invitation"))).toBe(
+    "Check that this device can reach the WebSocket relay, then run the " +
+      "exchange again; if it keeps failing, ask your partner to check the " +
+      "relay.",
+  );
+  expect(remedyForCause(byFailure("no-connection"))).toBe(
+    "Check that this device can reach the WebSocket relay, then run the " +
+      "exchange again; if it keeps failing, ask whoever runs that relay to " +
+      "check it.",
+  );
   for (const failure of ["refused-message", "unexpected-message"]) {
     expect(remedyForCause(byFailure(failure, "own"))).toBe(
       "Check that connection.websocket_relay names an Alcove WebSocket " +

@@ -205,8 +205,8 @@ test.each<[FailureCause, string, string]>([
       [
         { kind: "relay-connection-failed", relaySource: "own", failure },
         "The connection to the WebSocket relay failed",
-        "Check that the WebSocket relay url under Connection settings names " +
-          "an Alcove WebSocket relay, then run the exchange again.",
+        "Ask whoever runs the relay if the WebSocket relay url under " +
+          "Connection settings is right, then run the exchange again.",
       ],
       [
         { kind: "relay-connection-failed", relaySource: "invitation", failure },
@@ -218,8 +218,21 @@ test.each<[FailureCause, string, string]>([
         { kind: "relay-connection-failed", failure },
         "The connection to the WebSocket relay failed",
         "Run the exchange again; if it fails the same way, ask whoever runs " +
-          "the relay to check it.",
+          "this site to check its relay.",
       ],
+    ],
+  ),
+  ...(["no-connection", "lost"] as const).map(
+    (failure): [FailureCause, string, string] => [
+      {
+        kind: "relay-connection-failed",
+        relaySource: "invitation",
+        ...(failure === "lost" ? { failure, closeCode: 1006 } : { failure }),
+      },
+      "The connection to the WebSocket relay failed",
+      "Check that this device can reach the WebSocket relay, then run the " +
+        "exchange again; if it keeps failing, ask your partner to check the " +
+        "relay.",
     ],
   ),
 ])(
@@ -305,7 +318,7 @@ test.each(["inviter", "acceptor"] as const)(
         "This device could not keep up with your partner",
       );
       expect(failure.message).toBe(
-        "Messages from your partner arrived faster than this side read " +
+        "Messages from your partner arrived faster than this device read " +
           "them, and the unread messages went over the limit of 10 bytes. " +
           UNREAD_MESSAGES_OVER_LIMIT_REMEDY,
       );

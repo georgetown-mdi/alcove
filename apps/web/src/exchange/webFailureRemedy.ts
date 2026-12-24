@@ -202,11 +202,24 @@ const WEB_FAILURE_REMEDIES: {
   "turn-credential-not-minted": turnCredentialNotMintedRemedy,
   "relay-key-refused": ({ state }) => WEB_RELAY_KEY_REFUSED_REMEDIES[state],
   "relay-proof-expired": relayProofExpiredRemedy,
-  "relay-connection-failed": (cause) =>
-    ownRelayTakesNoMessage(cause)
-      ? `Check that ${WEBSOCKET_RELAY_URL_SETTING} names an Alcove WebSocket ` +
-        "relay, then run the exchange again."
-      : relayConnectionFailedRemedy(cause),
+  "relay-connection-failed": (cause) => {
+    if (ownRelayTakesNoMessage(cause))
+      return (
+        `Ask whoever runs the relay if ${WEBSOCKET_RELAY_URL_SETTING} is ` +
+        "right, then run the exchange again."
+      );
+    // With no source the relay is the site's default.
+    if (
+      cause.relaySource === undefined &&
+      (cause.failure === "refused-message" ||
+        cause.failure === "unexpected-message")
+    )
+      return (
+        "Run the exchange again; if it fails the same way, ask whoever runs " +
+        "this site to check its relay."
+      );
+    return relayConnectionFailedRemedy(cause);
+  },
   "partner-channel-not-reliable": () => PARTNER_CHANNEL_NOT_RELIABLE_REMEDY,
   // Raised by a scheduled run, whose exchange page runs it attended.
   "sftp-host-key-not-pinned": () =>

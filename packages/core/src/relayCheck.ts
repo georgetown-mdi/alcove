@@ -250,11 +250,11 @@ const REGISTRAR_NAMED = "The relay registrar your partner's invitation names";
 
 /** What a host statement says a relay the check contacts learns. */
 export const RELAY_DISCLOSURE =
-  "Whoever runs that relay learns this machine's network address.";
+  "Whoever runs that relay learns this device's network address.";
 
 /** What a host statement says a registrar the check contacts learns. */
 export const REGISTRAR_DISCLOSURE =
-  "Whoever runs that registrar learns this machine's network address.";
+  "Whoever runs that registrar learns this device's network address.";
 
 function capitalized(sentence: string): string {
   return sentence.charAt(0).toUpperCase() + sentence.slice(1);

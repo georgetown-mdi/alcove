@@ -240,6 +240,7 @@ Its values are working values, as the relay's are.
 - **Pacing.** It stops handing a frame's datagrams to the socket while the socket's `bufferedAmount` is at or above 1 MiB, and resumes once it is at or below 256 KiB, the CLI's window ([WEBRTC_TRANSPORT.md](WEBRTC_TRANSPORT.md#outbound-pacing)). A browser `WebSocket` raises no event as its buffer drains, so a waiting send reads `bufferedAmount` every 50 milliseconds.
 - **The clean close.** It sends the close sentinel behind its last frame and waits up to 5 minutes, the close drain budget, for the partner's close to reach it through the relay or for the partner's own sentinel. On reading the partner's sentinel it closes its socket with 1000, the signal the partner's own close waits for. Any other end of its socket, an error or a wait that ran out, closes with 4000.
 - **Keepalive.** It sends no ping, since a browser `WebSocket` cannot; the relay's pings keep its socket open through a parked receive ([Keepalive](#keepalive)).
+- **A stated limit: the advice for a url of one's own does not name a new invitation.** A person who made a one-time invitation with a relay url of their own, and has to correct that url, needs a new invitation, since the partner dials the url the old one names; the failure's advice does not say so.
 
 ## The command-line client
 

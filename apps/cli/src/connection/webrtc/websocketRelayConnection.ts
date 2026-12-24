@@ -4,6 +4,7 @@ import { packCloseSentinel } from "@alcove/core/connection/peerjsWire";
 import { fittedCauseLink } from "@alcove/core/connection/transportOperationBounds";
 import {
   ConnectionError,
+  asConnectionError,
   chainDetailCauses,
   markStatesItsOwnNextStep,
 } from "@alcove/errors/errors";
@@ -439,21 +440,9 @@ function proofExpiredOnRelayClockError(
 /** This side's proof could not be made on this computer's own clock. */
 function clockBefore1970Error(): ConnectionError {
   return new ConnectionError(
-    "This side could not make its proof for the WebSocket relay, because " +
-      "this computer's clock reads a time before 1970. Set the clock to the " +
-      "correct time, then run the exchange again.",
+    "This device's clock reads a time before 1970. Set it to the correct " +
+      "time, then run the exchange again.",
     "transport",
-  );
-}
-
-/** This side's proof could not be made from the exchange's relay key. */
-function proofNotMadeError(cause: unknown): ConnectionError {
-  return new ConnectionError(
-    "This side could not make its proof for the WebSocket relay from the " +
-      "exchange's relay key. Check that both parties use the current " +
-      "invitation, then run the exchange again.",
-    "usage",
-    { cause },
   );
 }
 
@@ -603,7 +592,7 @@ class RelayParking implements ParkedRelay {
       this.fail(
         this.clockCorrected
           ? proofExpiredOnRelayClockError(this.url, "unusable")
-          : proofNotMadeError(err),
+          : asConnectionError(err, "transport"),
       );
       return;
     }

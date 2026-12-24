@@ -588,7 +588,7 @@ describe("a registrar that does not answer", () => {
       `${rotationFailed(8443)} The relay registrar's host name 127.0.0.1 ` +
         `did not resolve to an address (ENOTFOUND). ${nextRun}\n` +
         "Check the registrar address in connection.relay_registrar.url and " +
-        "that this computer's DNS resolves 127.0.0.1, then run again.",
+        "that this device's DNS resolves 127.0.0.1, then run again.",
     );
     expect(exitCodeForError(error)).toBe(69);
   });

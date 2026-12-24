@@ -221,9 +221,9 @@ function contactedRelayLine(transportAndSource: string): string {
   );
 }
 const CONTACTED_RELAY_DISCLOSURE =
-  "    Whoever runs that relay learns this machine's network address.";
+  "    Whoever runs that relay learns this device's network address.";
 const REGISTRAR_DISCLOSURE =
-  "    Whoever runs that registrar learns this machine's network address.";
+  "    Whoever runs that registrar learns this device's network address.";
 function laterUrlLine(transportAndSource: string): string {
   return (
     `    ${transportAndSource}. A run allocates on the first TURN url it ` +
@@ -282,7 +282,7 @@ test("every line of the host statement fits the display bound, so none is cut", 
     expect(line.length).toBeLessThanOrEqual(DEFAULT_MAX_DISPLAY_LENGTH);
 });
 
-test("the statement says whoever runs the contacted relay learns this machine's network address, as it says of the registrar", async () => {
+test("the statement says whoever runs the contacted relay learns this device's network address, as it says of the registrar", async () => {
   writeInvitationFirstConfig();
   const lines: Array<string> = [];
 
@@ -297,10 +297,10 @@ test("the statement says whoever runs the contacted relay learns this machine's 
   const relayIndex = lines.indexOf(`  ${INVITATION_TURN}`);
   const registrarIndex = lines.indexOf(`  ${REGISTRAR}`);
   expect(lines[relayIndex + 2]).toBe(
-    "    Whoever runs that relay learns this machine's network address.",
+    "    Whoever runs that relay learns this device's network address.",
   );
   expect(lines[registrarIndex + 2]).toBe(
-    "    Whoever runs that registrar learns this machine's network address.",
+    "    Whoever runs that registrar learns this device's network address.",
   );
 });
 

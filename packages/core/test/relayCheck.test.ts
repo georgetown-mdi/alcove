@@ -341,7 +341,7 @@ describe("relayHostStatement", () => {
       "    The relay a run allocates on, over TCP, from connection.turn. " +
         "The check asks it for a relay address, sending the credential a " +
         "run sends there.",
-      "    Whoever runs that relay learns this machine's network address.",
+      "    Whoever runs that relay learns this device's network address.",
       "It contacts nothing else.",
       "",
     ]);
@@ -364,12 +364,12 @@ describe("relayHostStatement", () => {
       "    The relay a run allocates on, over TCP, from connection.turn. " +
         "The check asks it for a relay address, sending the credential a " +
         "run sends there.",
-      "    Whoever runs that relay learns this machine's network address.",
+      "    Whoever runs that relay learns this device's network address.",
       `  ${OWN_WEBSOCKET}`,
       "    A WebSocket relay a run dials, from connection.websocket_relay. " +
         "The check opens two connections to it, presents on each the proof " +
         "a run presents there, and closes both once the relay answers.",
-      "    Whoever runs that relay learns this machine's network address.",
+      "    Whoever runs that relay learns this device's network address.",
       "It does not contact these hosts, because a run of this configuration " +
         "does not:",
       `  ${INVITATION_WEBSOCKET}`,

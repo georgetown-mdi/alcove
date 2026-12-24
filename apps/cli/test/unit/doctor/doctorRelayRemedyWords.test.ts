@@ -109,7 +109,7 @@ const KIND_WORDS: Readonly<
             `${remedy.protocol.toUpperCase()} port ${remedy.port}`,
         ]
       : [],
-  fixClock: () => ["Correct this computer's clock"],
+  fixClock: () => ["Correct this device's clock"],
   runAgainLater: () => ["Run this check again"],
   checkNetworkPath: () => ["network path"],
   askRelayOperator: () => ["the relay's operator"],

@@ -19,6 +19,7 @@ import {
   webSocketRelaysForRun,
 } from "@psi/transport/ownRelaySetting";
 import { relayPlanForRun } from "@psi/transport/runRelayPlan";
+import { webRemedyForCause } from "@exchange/webFailureRemedy";
 
 import type { OwnRelay } from "@psi/transport/ownRelaySetting";
 import type { RelayLocator } from "@psi/transport/rendezvous";
@@ -485,6 +486,45 @@ describe("the WebSocket relays a run's plan lists", () => {
     ]);
   });
 
+  test("the default relay's url has no source where the invitation names it, so its refusal asks for whoever runs the site", async () => {
+    const plan = await relayPlanForRun(
+      generateSharedSecret(),
+      { turn: [SITE.turnUrl], websocket: SITE_WEBSOCKET },
+      undefined,
+      { setting: () => SITE, enroll: vi.fn(enrolled) },
+    );
+    expect(plan.websocketRelays.map((relay) => relay.url)).toEqual([
+      SITE_WEBSOCKET,
+    ]);
+    const { source } = plan.websocketRelays[0];
+    expect(source).toBeUndefined();
+    expect(
+      webRemedyForCause({
+        kind: "relay-connection-failed",
+        relaySource: source,
+        failure: "refused-message",
+      }),
+    ).toBe(
+      "Run the exchange again; if it fails the same way, ask whoever runs " +
+        "this site to check its relay.",
+    );
+  });
+
+  test("another relay the invitation names keeps the invitation as its source beside the default relay", async () => {
+    const plan = await relayPlanForRun(
+      generateSharedSecret(),
+      { websocket: PARTNER },
+      undefined,
+      { setting: () => SITE, enroll: vi.fn(enrolled) },
+    );
+    expect(
+      plan.websocketRelays.map(({ url, source }) => ({ url, source })),
+    ).toEqual([
+      { url: PARTNER, source: "invitation" },
+      { url: SITE_WEBSOCKET, source: undefined },
+    ]);
+  });
+
   test("a relay with no exchange id named is proven under the id derived from the secret", async () => {
     const secret = generateSharedSecret();
     const derived = await deriveRelayExchangeId(secret);
@@ -608,7 +648,6 @@ describe("the WebSocket relays a run's plan lists", () => {
       {
         url: site.websocketUrl,
         exchangeId: await deriveRelayExchangeId(secret),
-        source: "invitation",
       },
     ]);
     const leftOut = [...OWN.turn, SITE.turnUrl, WEBSOCKET];

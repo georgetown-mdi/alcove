@@ -162,7 +162,7 @@ const consoleInterceptedTlsStep = (interceptor: string): string =>
   "--env NODE_EXTRA_CA_CERTS=/etc/alcove/ca.pem to your docker run command";
 
 const MEMORY_SHORTFALL_TITLE =
-  "This computer does not have enough memory for this exchange";
+  "This device does not have enough memory for this exchange";
 
 // The console's processes take NODE_OPTIONS from the container's environment.
 const consoleMemoryShortfall = (
@@ -401,8 +401,8 @@ const CONSOLE_FAILURE_REMEDIES: {
   "relay-connection-failed": (cause) => ({
     title: RELAY_CONNECTION_FAILED_TITLE,
     remedy: ownRelayTakesNoMessage(cause)
-      ? "Check that the WebSocket relay url in this exchange's settings " +
-        "names an Alcove WebSocket relay, then try again."
+      ? "Ask whoever runs the relay if this exchange's WebSocket relay url " +
+        "is right, then try again."
       : relayConnectionFailedRemedy(cause),
   }),
   "partner-channel-not-reliable": () => ({

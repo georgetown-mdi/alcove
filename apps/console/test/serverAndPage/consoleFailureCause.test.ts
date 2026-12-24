@@ -484,7 +484,7 @@ describe("a console run that failed on a catalog cause", () => {
         "Run the console on a host with more memory, or with a larger docker " +
           "run --memory.",
       ].map((remedy, index) => ({
-        title: "This computer does not have enough memory for this exchange",
+        title: "This device does not have enough memory for this exchange",
         message: `${failureCauseSentence(SAMPLES["memory-shortfall"][index])} ${remedy}`,
       })),
     );
@@ -805,7 +805,7 @@ describe("a console run that failed on a catalog cause", () => {
   test("messages past the inbound queue's bound state the CLI's sentence and step, with the retry", () => {
     const cause = SAMPLES["unread-messages-over-limit"][0];
     const sentence =
-      "Messages from your partner arrived faster than this side read " +
+      "Messages from your partner arrived faster than this device read " +
       "them, and the unread messages went over the limit of 1,879,048,192 " +
       "bytes.";
     const failure = failureFor(
@@ -869,8 +869,8 @@ describe("a console run that failed on a catalog cause", () => {
   test.each([
     [
       "own",
-      "Check that the WebSocket relay url in this exchange's settings names " +
-        "an Alcove WebSocket relay, then try again.",
+      "Ask whoever runs the relay if this exchange's WebSocket relay url is " +
+        "right, then try again.",
     ],
     [
       "invitation",

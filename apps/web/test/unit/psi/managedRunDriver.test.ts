@@ -674,8 +674,8 @@ describe("runManagedExchangeInBrowser", () => {
     [
       "inviter",
       "own",
-      "Check that the WebSocket relay url under Connection settings names an " +
-        "Alcove WebSocket relay",
+      "Ask whoever runs the relay if the WebSocket relay url under Connection " +
+        "settings is right",
     ],
     [
       "acceptor",

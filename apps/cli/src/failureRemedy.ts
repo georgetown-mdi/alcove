@@ -327,7 +327,7 @@ export const CLI_FAILURE_REMEDIES: {
       case "name-not-resolved":
         return (
           "Check the registrar address in connection.relay_registrar.url and " +
-          `that this computer's DNS resolves ${cause.host}, then run again.`
+          `that this device's DNS resolves ${cause.host}, then run again.`
         );
     }
   },
@@ -390,7 +390,7 @@ export const CLI_FAILURE_REMEDIES: {
       );
     if (cause.failure === "no-connection" && cause.relaySource === "own")
       return (
-        "Check that this computer can reach the relay and that " +
+        "Check that this device can reach the relay and that " +
         "connection.websocket_relay names its address and path, then run " +
         "the exchange again."
       );
