@@ -24,7 +24,7 @@ const TERMS_PREVIEW_CAUSE_HEAD = "alcove terms apply";
  * pasted or chose would change in the opened configuration, from `alcove
  * apply --dry-run` on the working folder's `alcove.yaml` and `.alcove.key`,
  * the text passed to it unread and nothing written
- * (docs/spec/SERVER_JOB_API.md, Previewing a pasted terms update).
+ * (docs/spec/SERVER_JOB_CONFIGURATION.md, Previewing a pasted terms update).
  *
  * The body is `{ "update" }` or `{ "updateFile" }`, read under
  * {@link MAX_TERMS_APPLY_BODY_BYTES}: `413` above it, `400` for any other

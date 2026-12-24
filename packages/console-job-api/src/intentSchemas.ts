@@ -4,7 +4,7 @@
  * share. No Node import, so a browser guard can import it without bundling
  * {@link apps/console/src/jobs/intentConfig.ts} or
  * {@link apps/console/src/jobs/intentArgv.ts}. Contract:
- * docs/spec/SERVER_JOB_API.md, "The job-create intent".
+ * docs/spec/SERVER_JOB_CONFIGURATION.md, "The job-create intent".
  */
 
 import { z } from "zod";
@@ -70,7 +70,7 @@ export const MAX_IDENTITY_LENGTH = 1024;
  * with no tab, LF or CR exception, since the label is one argv token bound
  * into a certificate the partner displays. Equal to @alcove/linkage-terms's
  * `TEXT_CONTROL_CHAR_PATTERN` (test/identityLabelParity.test.ts).
- * Contract: docs/spec/SERVER_JOB_API.md, "The zero-setup intent".
+ * Contract: docs/spec/SERVER_JOB_CONFIGURATION.md, "The zero-setup intent".
  */
 export const IDENTITY_CONTROL_CHAR_PATTERN =
   // eslint-disable-next-line no-control-regex
@@ -86,7 +86,7 @@ export const IDENTITY_CONTROL_CHAR_MESSAGE =
  * U+2066-U+2069) an `identity` label may not contain; the implicit marks LRM,
  * RLM and ALM stay admitted. Equal to core's `BIDI_CONTROL_PATTERN`
  * (test/identityLabelParity.test.ts). Contract:
- * docs/spec/SERVER_JOB_API.md, "The zero-setup intent".
+ * docs/spec/SERVER_JOB_CONFIGURATION.md, "The zero-setup intent".
  */
 export const IDENTITY_DIRECTION_CHAR_PATTERN = /[\u202a-\u202e\u2066-\u2069]/u;
 
@@ -112,7 +112,7 @@ export const MAX_PEER_ID_LENGTH = 64;
  * A console-authored `peer_id`: one label of ASCII letters, digits, spaces, `-`
  * and `_`, starting and ending with a letter or digit. Stricter than core,
  * since the value becomes a file name component in a server-owned directory.
- * Contract: docs/spec/SERVER_JOB_API.md, "The exchange intent".
+ * Contract: docs/spec/SERVER_JOB_CONFIGURATION.md, "The exchange intent".
  */
 export const PEER_ID_PATTERN = /^[A-Za-z0-9](?:[A-Za-z0-9 _-]*[A-Za-z0-9])?$/;
 
@@ -140,7 +140,8 @@ const SAMPLE_FIELD_SOURCE: PeerIdFieldSource = {
  * whose expansions are all admissible party names ({@link isAdmissiblePeerId}).
  * The console's name control takes no fields: a value with fields reaches a
  * console run only from a mounted configuration, and an exchange intent admits
- * it there. Contract: docs/spec/SERVER_JOB_API.md, "The exchange intent".
+ * it there. Contract: docs/spec/SERVER_JOB_CONFIGURATION.md, "The exchange
+ * intent".
  */
 export function isAdmissiblePeerIdTemplate(value: string): boolean {
   if (!value.includes("%")) return false;
@@ -163,7 +164,7 @@ export const PEER_ID_TEMPLATE_SHAPE_MESSAGE =
 
 /** The control characters a retention note may not contain: C0, DEL and C1,
  * except the tab, LF and CR a multi-line note may hold. Contract:
- * docs/spec/SERVER_JOB_API.md, "The exchange intent". */
+ * docs/spec/SERVER_JOB_CONFIGURATION.md, "The exchange intent". */
 export const NOTE_CONTROL_CHAR_PATTERN =
   // eslint-disable-next-line no-control-regex
   /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/;
@@ -173,7 +174,7 @@ export const NOTE_CONTROL_CHAR_PATTERN =
  * bounded-label `FileSyncOptions`, never a path, host, credential or
  * command. `connectionPerPoll` is sftp-only; `unexpectedFiles` has no CLI
  * flag, so the zero-setup arms refuse it.
- * Contract: docs/spec/SERVER_JOB_API.md, "The exchange intent".
+ * Contract: docs/spec/SERVER_JOB_CONFIGURATION.md, "The exchange intent".
  */
 export interface JobExchangeOptions {
   pollIntervalMs?: number;
@@ -288,7 +289,7 @@ const jobWebrtcExchangeOptionsSchema: z.ZodType<JobExchangeOptions> = z
  * A zero-setup duration passed as a CLI duration flag: a whole number of
  * seconds at most {@link MAX_TIMEOUT_SECONDS}, refused rather than rounded,
  * since the CLI exits 64 on a value its flag refuses. Contract:
- * docs/spec/SERVER_JOB_API.md, "The zero-setup intent".
+ * docs/spec/SERVER_JOB_CONFIGURATION.md, "The zero-setup intent".
  */
 function wholeSecondFlagMs(field: string) {
   return z
@@ -380,7 +381,7 @@ export const jobSigningIdentityLocationSchema: z.ZodType<JobSigningIdentityLocat
  * location admitted only under `certificate`. No partner fingerprint is
  * representable here. `identity_file` is not representable either; the server
  * supplies it ({@link composedSigning}).
- * Contract: docs/spec/SERVER_JOB_API.md, "The exchange intent".
+ * Contract: docs/spec/SERVER_JOB_CONFIGURATION.md, "The exchange intent".
  */
 export interface JobSigningChoice {
   mode: JobSigningMode;
@@ -426,7 +427,7 @@ const jobSigningChoiceSchema: z.ZodType<JobSigningChoice> = z
  * is the block's `identity_file`, supplied by the caller: the console's own
  * path for a live run, or a placeholder for the hand-off template
  * (`handoff.ts`). Throws when a certificate intent has none. Contract:
- * docs/spec/SERVER_JOB_API.md, "Composed CLI configuration".
+ * docs/spec/SERVER_JOB_CONFIGURATION.md, "Composed CLI configuration".
  */
 export function composedSigning(
   intent: ComposedJobIntent<JobExchangeIntent>,
@@ -457,8 +458,8 @@ export type JobExchangeSide = "inviter" | "acceptor";
  * The fields shared by every {@link JobExchangeIntent} arm. No field becomes a
  * path, host, credential reference or argv string: `sharedSecret` and
  * `inputCsv` are written to fixed-name files, and the rest are bounded data,
- * enums or booleans. Field contracts: docs/spec/SERVER_JOB_API.md, "The
- * exchange intent".
+ * enums or booleans. Field contracts: docs/spec/SERVER_JOB_CONFIGURATION.md,
+ * "The exchange intent".
  */
 export interface JobExchangeIntentBase {
   /** Optional on the wire: a body with no `mode` is an exchange intent
@@ -570,7 +571,8 @@ interface JobAcceptanceIntentBase extends Omit<
 > {
   side: "acceptor";
   /** The reference a review answered for the invitation the console holds
-   * (docs/spec/SERVER_JOB_API.md, "An invitation the console holds"). */
+   * (docs/spec/SERVER_JOB_CONFIGURATION.md, "An invitation the console
+   * holds"). */
   invitationReference: string;
   /** This party's label in the agreed terms, `alcove accept --identity`;
    * absent, the CLI takes `linkage_terms.identity` from an `alcove.yaml`
@@ -671,8 +673,8 @@ export interface JobSignalingServerEndpoint {
 /**
  * The intent a client submits to create an exchange job, discriminated on
  * `channel`: the only route from the client into a CLI invocation, and closed
- * to injection by construction. Contract: docs/spec/SERVER_JOB_API.md, "The
- * job-create intent".
+ * to injection by construction. Contract:
+ * docs/spec/SERVER_JOB_CONFIGURATION.md, "The job-create intent".
  */
 export type JobExchangeIntent =
   | JobFiledropExchangeIntent
@@ -692,7 +694,7 @@ export type JobZeroSetupLinkageStrategy = "cascade" | "single-pass";
  * linkage terms, metadata or standardization, since the CLI infers the terms
  * from each party's input. `deduplicate` is this party's own side, unlike the
  * exchange mode's `expectedPartnerDeduplicate`. Contract:
- * docs/spec/SERVER_JOB_API.md, "The zero-setup intent".
+ * docs/spec/SERVER_JOB_CONFIGURATION.md, "The zero-setup intent".
  */
 interface JobZeroSetupIntentBase {
   mode: "zeroSetup";
@@ -773,7 +775,7 @@ export function runsInPlace(
  * Upper bound in UTF-16 code units on `inputCsv`, equal to the browser intake's
  * byte limit ({@link MAX_CSV_FILE_BYTES}) so a CSV that passed the intake is
  * never refused here. The body byte cap is the memory bound. Contract:
- * docs/spec/SERVER_JOB_API.md, "Size caps".
+ * docs/spec/SERVER_JOB_CONFIGURATION.md, "Size caps".
  */
 export const MAX_INPUT_CSV_LENGTH = MAX_CSV_FILE_BYTES;
 
@@ -881,7 +883,7 @@ export const jobInputFileReferenceSchema: z.ZodType<JobInputFileReference> = z
  * {@link isCsvDelimiterChoice}, so this boundary and the command line accept
  * the same values. The parsed value is the resolved character. The refusal
  * names the field and never echoes the value. Contract:
- * docs/spec/SERVER_JOB_API.md, "The exchange intent".
+ * docs/spec/SERVER_JOB_CONFIGURATION.md, "The exchange intent".
  */
 export const jobCsvDelimiterSchema: z.ZodType<string> = z
   .string()
@@ -1202,7 +1204,8 @@ function withDefaultExchangeMode(raw: unknown): unknown {
  * Whether a certificate-mode intent's terms name this party; a blank identity
  * counts as absent. Applied at both union levels: a refine cannot sit on a
  * discriminated-union arm, and the signing block alone does not include the
- * terms. Contract: docs/spec/SERVER_JOB_API.md, "The exchange intent".
+ * terms. Contract: docs/spec/SERVER_JOB_CONFIGURATION.md, "The exchange
+ * intent".
  */
 function certificateModeNamesThisParty(intent: {
   signing?: { mode: string };
@@ -1229,7 +1232,7 @@ const UNNAMED_CERTIFICATE_PARTY_ISSUE = {
  * source, one secret source, an acceptor's invitation or opened
  * configuration, no allowed relays beside an opened configuration, and a
  * named party under certificate signing.
- * Contract: docs/spec/SERVER_JOB_API.md, "The exchange intent".
+ * Contract: docs/spec/SERVER_JOB_CONFIGURATION.md, "The exchange intent".
  */
 export const jobExchangeIntentSchema: z.ZodType<JobExchangeIntent> = z
   .preprocess(withDefaultExchangeMode, jobExchangeChannelUnion)
@@ -1337,7 +1340,7 @@ export const jobZeroSetupIntentSchema: z.ZodType<JobZeroSetupIntent> =
  * The schema `POST /api/jobs` parses, discriminated on `mode` (absent means
  * `exchange`), then `channel`. The per-mode refines do not run on this union,
  * so its own refines repeat the cross-field rules. Contract:
- * docs/spec/SERVER_JOB_API.md, "The job-create intent".
+ * docs/spec/SERVER_JOB_CONFIGURATION.md, "The job-create intent".
  */
 export const jobCreateIntentSchema: z.ZodType<JobCreateIntent> = z
   .preprocess(
@@ -1403,8 +1406,8 @@ export interface JobHandBackSigning {
  * setting comes from the mounted file. The terms blocks are present only
  * where the save is made to send them to the partner; an absent `metadata` or
  * `standardization` beside `linkageTerms` removes the file's, and neither is
- * admissible without it. Contract: docs/spec/SERVER_JOB_API.md, "Saving an
- * opened configuration back".
+ * admissible without it. Contract: docs/spec/SERVER_JOB_CONFIGURATION.md,
+ * "Saving an opened configuration back".
  */
 export interface JobConfigurationHandBack {
   linkageTerms?: LinkageTerms;
@@ -1456,8 +1459,8 @@ export const jobConfigurationHandBackSchema: z.ZodType<JobConfigurationHandBack>
  * since the open or the last save: a value writes it, `null` removes it so its
  * default applies, and an absent field is left as the file states it. No field
  * names a credential, the shared secret, the terms, a path, the partner pin,
- * or a next-run-only option. Contract: docs/spec/SERVER_JOB_API.md, "Saving
- * settings to an opened configuration".
+ * or a next-run-only option. Contract: docs/spec/SERVER_JOB_CONFIGURATION.md,
+ * "Saving settings to an opened configuration".
  */
 export interface JobConfigurationSettings {
   pollIntervalMs?: number | null;
@@ -1490,8 +1493,9 @@ export interface JobConfigurationSettings {
  * absent `metadata` or `standardization` beside `linkageTerms` removes the
  * file's; neither is admissible without it. `identityLocation` is where the
  * identity a signed run in place signs with is kept, written only into an
- * sftp file naming no identity file. Contract: docs/spec/SERVER_JOB_API.md,
- * "Saving settings to an opened configuration".
+ * sftp file naming no identity file. Contract:
+ * docs/spec/SERVER_JOB_CONFIGURATION.md, "Saving settings to an opened
+ * configuration".
  */
 export interface JobConfigurationSettingsSave extends JobConfigurationSettings {
   linkageTerms?: LinkageTerms;

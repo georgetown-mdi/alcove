@@ -13,10 +13,11 @@ import { defineJobRoute } from "../../jobRoute";
  * `POST /api/jobs/invitation/file` -- the invitation in the file the operator
  * chose at the top of the working folder, read once under
  * `MAX_INVITATION_FILE_BYTES` and reviewed by `alcove accept
- * --review-only` as a paste of its text is (docs/spec/SERVER_JOB_API.md,
- * Reading an invitation file). Only the token, whether the text is a
- * demo-site invitation link, and a refusal's reason and the CLI's message
- * are answered, never a link or any other text of the file.
+ * --review-only` as a paste of its text is
+ * (docs/spec/SERVER_JOB_CONFIGURATION.md, Reading an invitation file). Only the
+ * token, whether the text is a demo-site invitation link, and a refusal's
+ * reason and the CLI's message are answered, never a link or any other text of
+ * the file.
  *
  * The body is `{ "file" }`, read under
  * {@link MAX_INVITATION_FILE_BODY_BYTES}: `413` above it, `400` for any other

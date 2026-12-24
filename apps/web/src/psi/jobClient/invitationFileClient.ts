@@ -170,7 +170,7 @@ async function postInvitationReview(
 
 /** Ask the console to review the invitation in the file `name` at the top
  * of its working folder (`POST /api/jobs/invitation/file`, docs/spec/
- * SERVER_JOB_API.md, Reading an invitation file). */
+ * SERVER_JOB_CONFIGURATION.md, Reading an invitation file). */
 export async function readConsoleInvitationFile(
   name: string,
   fetchImpl: typeof fetch = fetch,
@@ -185,7 +185,7 @@ export async function readConsoleInvitationFile(
 
 /** Ask the console to review the invitation in `invitation`, the text the
  * operator pasted (`POST /api/jobs/invitation/paste`, docs/spec/
- * SERVER_JOB_API.md, Reviewing a pasted invitation). */
+ * SERVER_JOB_CONFIGURATION.md, Reviewing a pasted invitation). */
 export async function reviewConsoleInvitationPaste(
   invitation: string,
   fetchImpl: typeof fetch = fetch,
@@ -200,7 +200,7 @@ export async function reviewConsoleInvitationPaste(
 
 /** Ask the console for the invitation a review held under
  * `invitationReference` (`POST /api/jobs/invitation/held`, docs/spec/
- * SERVER_JOB_API.md, An invitation the console holds). */
+ * SERVER_JOB_CONFIGURATION.md, An invitation the console holds). */
 export async function readHeldConsoleInvitation(
   invitationReference: string,
   fetchImpl: typeof fetch = fetch,

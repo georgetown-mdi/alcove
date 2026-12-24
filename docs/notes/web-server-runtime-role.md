@@ -37,7 +37,9 @@ The same application also builds as the console -- one party's own machine,
 one operator, one exchange at a time -- and there the server's runtime role is a
 larger one: it drives that party's `alcove` CLI as a subprocess. The job
 API is what does it (`apps/console/src/server/routes/`, specified in
-[SERVER_JOB_API.md](../spec/SERVER_JOB_API.md) and [SERVER_JOB_SUBPROCESS.md](../spec/SERVER_JOB_SUBPROCESS.md)). A create request composes the
+[SERVER_JOB_API.md](../spec/SERVER_JOB_API.md),
+[SERVER_JOB_CONFIGURATION.md](../spec/SERVER_JOB_CONFIGURATION.md), and
+[SERVER_JOB_SUBPROCESS.md](../spec/SERVER_JOB_SUBPROCESS.md)). A create request composes the
 CLI's inputs from a typed intent, the server spawns the run, owns a workdir on
 disk, relays the CLI's event stream to the page, and serves the result, the
 exchange record and keys, a receipt, and the recurring-run hand-off back from

@@ -265,6 +265,7 @@ const BOUNDARIES = [
     except: [],
     specs: [
       "SERVER_JOB_API",
+      "SERVER_JOB_CONFIGURATION",
       "SERVER_JOB_SUBPROCESS",
       "CLI_EVENTS",
       "DISPLAY_ESCAPE",

@@ -29,7 +29,7 @@ import type {
 /**
  * How asking the console to make a terms update from the opened
  * configuration ended (`POST /api/jobs/config/terms-update`,
- * docs/spec/SERVER_JOB_API.md, Making a terms update):
+ * docs/spec/SERVER_JOB_CONFIGURATION.md, Making a terms update):
  * - `made`: `alcove terms update` printed `update`; `file` is the file in the
  *   working folder it saved the update to, or that it saved none;
  *   `cliWarning`, where it warned, is its warning, raw as `cliMessage` is.
@@ -128,7 +128,7 @@ export interface TermsListedPreview {
 /**
  * How asking the console to apply the text of a terms update a preview
  * listed to the opened configuration ended
- * (`POST /api/jobs/config/apply-terms`, docs/spec/SERVER_JOB_API.md,
+ * (`POST /api/jobs/config/apply-terms`, docs/spec/SERVER_JOB_CONFIGURATION.md,
  * Applying a pasted terms update):
  * - `applied`: `alcove terms apply` wrote the partner's terms to `alcove.yaml`.
  * - `preview-changed`: the console checked the update again just before
@@ -151,8 +151,8 @@ export type TermsApplyOutcome =
 /**
  * How asking the console what a terms update the operator pasted or chose
  * would change in the opened configuration ended
- * (`POST /api/jobs/config/preview-terms`, docs/spec/SERVER_JOB_API.md,
- * Previewing a pasted terms update):
+ * (`POST /api/jobs/config/preview-terms`,
+ * docs/spec/SERVER_JOB_CONFIGURATION.md, Previewing a pasted terms update):
  * - `preview`: `alcove terms apply --dry-run` listed the changes, each
  *   string the CLI's escaped text, of `update`, the text it checked, which an apply
  *   sends with `previewDigest`; nothing was written.

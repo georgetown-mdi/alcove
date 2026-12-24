@@ -20,7 +20,8 @@ import type {
 /**
  * The browser's read of `GET /api/jobs/config`: the command-line configuration
  * the operator mounted, as the settings the console's authoring forms edit
- * (docs/spec/SERVER_JOB_API.md, "Loading a configuration from the mount").
+ * (docs/spec/SERVER_JOB_CONFIGURATION.md, "Loading a configuration from the
+ * mount").
  *
  * The console's own route decides every field of the answer; this narrows the
  * body before the authoring state is read off it, so a proxy's page or a console

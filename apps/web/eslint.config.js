@@ -367,15 +367,16 @@ export default [
     // Beside it, the `json` ban closes the platform `.json()`, which a JSON.parse
     // ban does not see, since that parse happens inside the method. What a client
     // takes instead is the bounded read in src/psi/jobClient/jobApiBody.ts, and
-    // docs/spec/SERVER_JOB_API.md (Size caps) states that limit. It is a property
-    // ban with no object name, because the receiver of a `.json()` is a variable a
-    // selector cannot resolve -- so it also matches `Response.json()` the response
-    // builder, which this app does not use (it builds responses through
-    // `jobJsonResponse`). Nothing under src/ reads a `.json` property
-    // for any other reason, so the ban has no standing exemption. The other two
-    // whole-body reads, `.text()` and `.arrayBuffer()`, are refused under the same
-    // message by `fetchedBodyReadBan` above, which a property ban cannot state
-    // because a File declares both methods too.
+    // docs/spec/SERVER_JOB_CONFIGURATION.md (Size caps) states that limit. It
+    // is a property ban with no object name, because the receiver of a
+    // `.json()` is a variable a selector cannot resolve -- so it also matches
+    // `Response.json()` the response builder, which this app does not use (it
+    // builds responses through `jobJsonResponse`). Nothing under src/ reads a
+    // `.json` property for any other reason, so the ban has no standing
+    // exemption. The other two whole-body reads, `.text()` and
+    // `.arrayBuffer()`, are refused under the same message by
+    // `fetchedBodyReadBan` above, which a property ban cannot state because a
+    // File declares both methods too.
     files: ["src/**/*.{ts,tsx}"],
     // Fail CI on a stray or rule-silencing disable so an untrusted parse cannot
     // be quietly exempted (a bare `eslint .` only warns). The sibling block above

@@ -163,7 +163,7 @@ The proxy is a property of where a party's client runs, not of the exchange, so 
 
 - **A `connection.proxy` field in the exchange file**, read by the web application's SFTP driver.
   - A CLI that silently ignored it would leave a field that appears to work and does nothing, so the CLI would need to refuse a configuration naming one, saying the field applies to a browser party only.
-  - The console's configuration load would refuse it by its existing rule ([SERVER_JOB_API.md](../spec/SERVER_JOB_API.md#what-it-refuses)) unless the console grows an in-tab SFTP path.
+  - The console's configuration load would refuse it by its existing rule ([SERVER_JOB_CONFIGURATION.md](../spec/SERVER_JOB_CONFIGURATION.md#what-it-refuses)) unless the console grows an in-tab SFTP path.
 - **A browser-local party setting**, outside the exchange file: a build-time value as the coordination server is ([DEPLOYMENT.md](../DEPLOYMENT.md#coordination-server)), an entry in the browser's settings as the TURN relay is, or both.
   - No exchange file or invitation names it, so no other client sees it and the CLI needs no refusal.
   - A saved recurring exchange stores its proxy beside its other browser-held settings.
