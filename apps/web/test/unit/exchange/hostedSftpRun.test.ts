@@ -66,6 +66,20 @@ describe("ConfirmedHostKeyMemory", () => {
       },
     ],
     [
+      "separate folders",
+      {
+        connection: {
+          channel: "sftp",
+          server: {
+            host: "sftp.example.org",
+            inboundPath: "/in",
+            outboundPath: "/out",
+            username: "ana",
+          },
+        },
+      },
+    ],
+    [
       "another username",
       {
         connection: {

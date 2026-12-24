@@ -12,7 +12,6 @@ import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTe
 import { validateCompatibility } from "@alcove/core/linkageTermsNegotiation";
 
 import {
-  BROWSER_SFTP_RETAINED_FILES_REFUSAL,
   acceptorDeduplicateRefusal,
   acceptorExchangeDataSpec,
   acceptorMaySetDeduplicate,
@@ -301,43 +300,32 @@ describe("prepareAcceptedInvitation", () => {
     expect(endpoint).toEqual(withRelay);
   });
 
-  test("refuses a split-directory SFTP endpoint on the hosted build, naming the command-line tool", async () => {
-    const encoded = await encode({
-      connectionEndpoint: {
+  test.each([
+    [
+      "separate folders",
+      {
         channel: "sftp",
         host: "sftp.example.com",
         inboundPath: "/in",
         outboundPath: "/out",
       },
-      inviterRetainsFiles: true,
-    });
+    ],
+    ["one folder", { ...sftpEndpoint, path: "/exchange" }],
+  ] satisfies Array<[string, ConnectionEndpoint]>)(
+    "admits an SFTP invitation with %s whose inviter keeps the files on the hosted build",
+    async (_label, connectionEndpoint) => {
+      const encoded = await encode({
+        connectionEndpoint,
+        inviterRetainsFiles: true,
+      });
 
-    await expect(
-      prepareAcceptedInvitation(encoded, { profile: "hosted" }),
-    ).rejects.toThrow(
-      "This invitation uses separate inbound and outbound SFTP directories, " +
-        "which this browser does not run. Accept it with the Alcove " +
-        "command-line tool instead.",
-    );
-  });
-
-  test("refuses a one-directory SFTP invitation whose inviter declares it keeps the files on the hosted build, naming the command-line tool", async () => {
-    const encoded = await encode({
-      connectionEndpoint: { ...sftpEndpoint, path: "/exchange" },
-      inviterRetainsFiles: true,
-    });
-
-    const error = await prepareAcceptedInvitation(encoded, {
-      profile: "hosted",
-    }).catch((thrown: unknown) => thrown);
-    expect(error).toBeInstanceOf(Error);
-    expect((error as Error).message).toBe(BROWSER_SFTP_RETAINED_FILES_REFUSAL);
-    expect((error as Error).message).not.toMatch(/retain_files|inviterRetains/);
-    expect(invitationDecodeRefusal(error)).toEqual({
-      kind: "refused",
-      message: expect.stringContaining(BROWSER_SFTP_RETAINED_FILES_REFUSAL),
-    });
-  });
+      const { endpoint, terms } = await prepareAcceptedInvitation(encoded, {
+        profile: "hosted",
+      });
+      expect(endpoint).toEqual(connectionEndpoint);
+      expect(terms.inviterRetainsFiles).toBe(true);
+    },
+  );
 
   test("admits an SFTP invitation whose inviter declares it keeps the files on the console build", async () => {
     const encoded = await encode({

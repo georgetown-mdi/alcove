@@ -134,7 +134,7 @@ const WEB_FAILURE_REMEDIES: {
   // A no-show is stated by this app's own copy, on a WebRTC run and on the
   // SFTP inviter's run alike (failureContentFor in runFailure.ts).
   "partner-never-arrived": undefined,
-  // Raised only by the command-line tool's local-filesystem client.
+  // An SFTP folder's failure states its own remedy (BrowserSftpFolderError).
   "folder-missing": undefined,
   // The host is escaped: webFailureMessage adds the remedy after escaping.
   "relay-registrar-unreachable": (cause) =>
@@ -199,11 +199,15 @@ const WEB_FAILURE_REMEDIES: {
   "sftp-lock-file-not-created": () => SFTP_LOCK_FILE_NOT_CREATED_REMEDY,
   // Raised only by the command-line tool's local-filesystem client.
   "exchange-file-not-regular": undefined,
-  // This browser runs only Alcove's default file handling.
-  "file-handling-mismatch": () =>
-    "Ask your partner to run the exchange with Alcove's default file " +
-    "handling, then try again, or run it with the Alcove command-line tool " +
-    "instead.",
+  // This browser takes its file handling from the invitation or the imported
+  // configuration, and offers no setting for it.
+  "file-handling-mismatch": ({ thisSideOn }) =>
+    thisSideOn
+      ? "Ask your partner to run the exchange with the same file handling as " +
+        "this side, then try again."
+      : "Ask your partner to run the exchange with Alcove's default file " +
+        "handling, then try again, or run it with the Alcove command-line " +
+        "tool instead.",
   // Raised only by the command-line tool, writing its result to stdout.
   "result-not-delivered": undefined,
   // Raised only by the command-line tool, at the terms exchange.

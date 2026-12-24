@@ -11,6 +11,7 @@
 import { UsageError } from "@alcove/errors/errors";
 
 import { establishBrowserHostKeyTrust } from "../transport/browserSsh/browserHostKeyTrust";
+import { withRunPeerWait } from "../transport/sftpRunPeerWait";
 
 import { managedSftpRunTarget } from "./managedExchangeRecord";
 import { persistManagedExchangeHostKeyPin } from "./managedExchangeStore";
@@ -100,13 +101,7 @@ export async function openManagedSftpRunConnection(
     connection:
       peerWaitTimeoutMs === undefined
         ? connection
-        : {
-            ...connection,
-            options: {
-              ...connection.options,
-              peerTimeoutMs: peerWaitTimeoutMs,
-            },
-          },
+        : withRunPeerWait(connection, peerWaitTimeoutMs),
     signal,
   });
 }

@@ -39,6 +39,10 @@ import {
   SFTP_FILE_HANDLING_MISMATCH_TITLE,
 } from "@psi/transport/browserSftpFileHandlingMismatch";
 import {
+  BrowserSftpFolderError,
+  SFTP_FOLDER_UNUSABLE_TITLE,
+} from "@psi/transport/browserSftpFolderError";
+import {
   COORDINATION_SERVER_CHANGED_REFUSAL,
   INVITATION_NOT_HELD_REFUSAL,
   MOUNTED_KEY_FILE_ABSENT_REFUSAL,
@@ -1128,18 +1132,25 @@ function relayedTerminalContent(
   return undefined;
 }
 
-/** A browser SFTP run stopped at sign-in or over the partner's file handling. */
+/** A browser SFTP run stopped at sign-in, at an exchange folder, or over the
+ * partner's file handling. */
 function browserSftpSignInContent(
   category: ExchangeErrorCategory,
   error: unknown,
   { seat }: ResolvedFailureContext,
 ): FailureContent | undefined {
-  // The partner's hello states a file handling this browser does not run.
-  // Try again runs once the partner changes it.
+  // The partner's hello states a file handling other than this run's. Try
+  // again runs once the partner changes it.
   if (error instanceof BrowserSftpFileHandlingMismatchError)
     return {
       category: "exchange",
       title: SFTP_FILE_HANDLING_MISMATCH_TITLE,
+      message: webFailureMessage(error),
+    };
+  if (error instanceof BrowserSftpFolderError)
+    return {
+      category: "exchange",
+      title: SFTP_FOLDER_UNUSABLE_TITLE,
       message: webFailureMessage(error),
     };
   // A browser SFTP run stopped before signing in, by a refusal composed from

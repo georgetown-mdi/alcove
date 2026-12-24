@@ -17,9 +17,8 @@ export const SFTP_FILE_HANDLING_MISMATCH_TITLE =
   "Your partner handles the exchange files differently";
 
 /**
- * A browser SFTP run stopped at the partner's hello over a file handling this
- * browser does not run: delete mode with the lock rendezvous is the only one
- * it runs. Its message is the catalog's sentence for the
+ * A browser SFTP run stopped at the partner's hello, which states a file
+ * handling other than this run's. Its message is the catalog's sentence for the
  * `file-handling-mismatch` cause it is tagged with, and it has no `cause`
  * link, so no rendering of its chain names core's configuration key.
  */

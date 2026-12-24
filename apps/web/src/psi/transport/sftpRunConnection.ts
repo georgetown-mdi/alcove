@@ -18,12 +18,18 @@ import { deriveAbortToken } from "@alcove/core/auth";
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import { fromEventConnection } from "@alcove/connection/messageConnection";
 import { getLogger } from "@alcove/untrusted-text/logger";
+import { isProtocolTempName } from "@alcove/core/connection/fileSyncNames";
 
 import {
   BROWSER_HOST_KEY_MISMATCH_GUIDANCE,
   isBrowserHostKeyMismatch,
 } from "./browserSsh/browserHostKeyMismatch";
+import {
+  SftpNoSuchFileError,
+  SftpPermissionDeniedError,
+} from "./browserSsh/sftp/sftpErrors";
 import { BrowserSftpFileHandlingMismatchError } from "./browserSftpFileHandlingMismatch";
+import { BrowserSftpFolderError } from "./browserSftpFolderError";
 import { BrowserSftpTransport } from "./browserSsh/browserSftpTransport";
 import { browserSftpSignInRecovery } from "./browserSsh/browserSftpSignInRefusal";
 
@@ -84,9 +90,35 @@ function transportFor(endpoint: BrowserSftpEndpoint): FileTransportClient {
 }
 
 /**
+ * The folder a run stopped at, where the server answered its listing or the
+ * first write into it with no such file or permission denied, else undefined.
+ * Every file a run writes at entry has a temporary name first, so a refused
+ * open of one is the folder's refusal and not a partner file's.
+ */
+function folderErrorFor(error: unknown): BrowserSftpFolderError | undefined {
+  const missing = error instanceof SftpNoSuchFileError;
+  if (!missing && !(error instanceof SftpPermissionDeniedError))
+    return undefined;
+  const { name, path } = error.operation;
+  if (path === undefined) return undefined;
+  if (name === "listing")
+    return new BrowserSftpFolderError(
+      missing ? "missing" : "not-readable",
+      path,
+    );
+  const slash = path.lastIndexOf("/");
+  if (name !== "open" || !isProtocolTempName(path.slice(slash + 1)))
+    return undefined;
+  return new BrowserSftpFolderError(
+    missing ? "missing" : "not-writable",
+    slash === 0 ? "/" : path.slice(0, Math.max(slash, 0)),
+  );
+}
+
+/**
  * Open the {@link RunConnection} of a browser SFTP exchange: connect through
  * the relay, checking the server's host key against the connection's pin,
- * then meet the partner in the shared directory. It returns the handshake
+ * then meet the partner in the connection's folders. It returns the handshake
  * role that meeting assigned and the host key observed, for the owner to run
  * the exchange in and advertise. The connect deadline is the transport's,
  * from the connection's `server_connect_timeout_ms`.
@@ -168,6 +200,8 @@ export async function openSftpRunConnection(
         : undefined;
     if (mismatch?.kind === "file-handling-mismatch")
       throw new BrowserSftpFileHandlingMismatchError(mismatch);
+    const folderError = folderErrorFor(error);
+    if (folderError !== undefined) throw folderError;
     // Marked so the alert shows the refusal and its browser step in place of
     // its fixed partner-verification or temporary-connection copy
     // (`hasRecoveryHint`).

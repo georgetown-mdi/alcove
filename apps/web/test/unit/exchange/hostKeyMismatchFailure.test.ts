@@ -8,11 +8,16 @@ import {
   SFTP_HOST_KEY_NOT_TRUSTED_REMEDY,
   failureCauseSentence,
 } from "@alcove/failure-causes/failureCause";
+import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import {
   BrowserSftpFileHandlingMismatchError,
   SFTP_FILE_HANDLING_MISMATCH_TITLE,
 } from "@psi/transport/browserSftpFileHandlingMismatch";
+import {
+  BrowserSftpFolderError,
+  SFTP_FOLDER_UNUSABLE_TITLE,
+} from "@psi/transport/browserSftpFolderError";
 import {
   BrowserSshPasswordNotOfferedError,
   BrowserSshPasswordRefusedError,
@@ -203,6 +208,60 @@ describe("a browser SFTP partner that handles the files differently", () => {
       expect(failure.message).not.toContain(TEMPORARY_CONNECTION_PROBLEM);
       expect(failure.reportedCause).toBeUndefined();
       expect(failure.retry).toBe("offered");
+    },
+  );
+
+  test("asks the partner to match this side where this side keeps the files", () => {
+    const cause = {
+      kind: "file-handling-mismatch",
+      setting: "retain-files",
+      thisSideOn: true,
+    } as const;
+    expect(
+      failureFor("exchange", new BrowserSftpFileHandlingMismatchError(cause), {
+        seat: "acceptor",
+      }).message,
+    ).toBe(
+      `${failureCauseSentence(cause)} Ask your partner to run the exchange ` +
+        "with the same file handling as this side, then try again.",
+    );
+  });
+});
+
+describe("a browser SFTP run stopped at an exchange folder", () => {
+  const FOLDER = "/exchanges/\u202Ealcove";
+  const SHOWN = sanitizeForDisplay(FOLDER);
+
+  test.each([
+    [
+      "missing",
+      `The folder ${SHOWN} does not exist (ENOENT). Ask your partner or the ` +
+        "server's administrator which folder to use, then try again.",
+    ],
+    [
+      "not-readable",
+      `The SFTP account is not allowed to read the folder ${SHOWN}. Ask the ` +
+        "server's administrator to allow it, then try again.",
+    ],
+    [
+      "not-writable",
+      `The SFTP account is not allowed to write to the folder ${SHOWN}. Ask ` +
+        "the server's administrator to allow it, then try again.",
+    ],
+  ] as const)(
+    "names the %s folder, escaped, with a retry",
+    (problem, message) => {
+      const failure = failureFor(
+        "exchange",
+        new BrowserSftpFolderError(problem, FOLDER),
+        { seat: "acceptor" },
+      );
+      expect(failure).toMatchObject({
+        title: SFTP_FOLDER_UNUSABLE_TITLE,
+        message,
+        retry: "offered",
+      });
+      expect(failure.reportedCause).toBeUndefined();
     },
   );
 });

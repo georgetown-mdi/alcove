@@ -7,6 +7,10 @@
  */
 
 import {
+  acceptorDirectories,
+  withInvitationRetainMode,
+} from "@alcove/core/config/invitationFileHandling";
+import {
   isBareSftpHost,
   isSftpPort,
 } from "@alcove/connection-settings/sftpUrl";
@@ -17,6 +21,7 @@ import {
   hostKeyFingerprintEntries,
 } from "@console/sftpConnectionForm";
 
+import type { InvitationToken } from "@alcove/core/config/invitation";
 import type { SFTPConnectionConfig } from "@alcove/connection-settings/connection";
 import type { SftpRelayForExchange } from "@psi/transport/sftpRelaySetting";
 
@@ -95,6 +100,30 @@ export function hostedSftpConnection(
       ...(fingerprints.length > 0 && { hostKeyFingerprint: fingerprints }),
     },
   };
+}
+
+/**
+ * The SFTP connection an accept of `token` runs on: the one `values`
+ * describe, in the folders and the file handling the invitation states. A
+ * split endpoint gives this party the inviter's folders swapped, and leaves
+ * `values` with no single directory. Undefined while a field has an error.
+ */
+export function acceptedHostedSftpConnection(
+  values: HostedSftpConnectionValues,
+  token: Pick<InvitationToken, "connectionEndpoint" | "inviterRetainsFiles">,
+): SFTPConnectionConfig | undefined {
+  const connection = hostedSftpConnection(values);
+  if (connection === undefined) return undefined;
+  return withInvitationRetainMode(
+    {
+      ...connection,
+      server: {
+        ...connection.server,
+        ...acceptorDirectories(token.connectionEndpoint),
+      },
+    },
+    token,
+  );
 }
 
 /**

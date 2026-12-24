@@ -19,7 +19,6 @@ import {
   ManagedReinviteTermsChangedError,
   ManagedReinviteWithheldError,
 } from "@psi/managed/managedExchangeStore";
-import { BROWSER_SFTP_RETAINED_FILES_REFUSAL } from "@psi/acceptInvitation";
 import { ManagedExchangeLockUnavailableError } from "@psi/managed/managedExchangeLock";
 import { PARTNER_REINVITE_SECTION_TITLE } from "@psi/managed/managedFailureCopy";
 import { dateTimeLabel } from "@psi/formatting";
@@ -264,7 +263,9 @@ export const PARTNER_REINVITE_EXPIRED =
 /** What an invitation whose inviter keeps the exchange files states: the
  * accept page's own refusal of it. */
 export const PARTNER_REINVITE_RETAINED_FILES =
-  BROWSER_SFTP_RETAINED_FILES_REFUSAL;
+  "This invitation keeps the exchange files on the SFTP server after the " +
+  "exchange, which this browser does not run. Accept it with the Alcove " +
+  "command-line tool instead.";
 
 /** What an invitation whose secret this exchange already uses states. */
 export const PARTNER_REINVITE_IN_USE =

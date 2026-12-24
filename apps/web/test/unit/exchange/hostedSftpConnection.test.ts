@@ -4,12 +4,16 @@ import { ConnectionConfigSchema } from "@alcove/connection-settings/connection";
 
 import {
   EMPTY_HOSTED_SFTP_CONNECTION,
+  acceptedHostedSftpConnection,
   hostedSftpConnection,
   hostedSftpConnectionErrors,
   hostedSftpCreateHeld,
   hostedSftpStartHeld,
   runPasswordError,
 } from "@exchange/hostedSftpConnection";
+import { acceptorHostedSftpValues } from "@exchange/AcceptorHostedSftpCard";
+
+import type { SFTPEndpoint } from "@alcove/core/config/invitation";
 import type { SftpRelayForExchange } from "@psi/transport/sftpRelaySetting";
 
 const FINGERPRINT = "SHA256:uNiVztksCsDhcc0u9e8BujQXVUpKZIDTMczCvj3tD2s";
@@ -211,4 +215,71 @@ describe("runPasswordError", () => {
     );
     expect(runPasswordError(" ")).toBeUndefined();
   });
+});
+
+describe("acceptedHostedSftpConnection", () => {
+  const ACCOUNT = { username: "ana", hostKeyFingerprint: "" };
+  const ONE_FOLDER: SFTPEndpoint = {
+    channel: "sftp",
+    host: "sftp.example.org",
+    path: "/exchange",
+  };
+  const SPLIT: SFTPEndpoint = {
+    channel: "sftp",
+    host: "sftp.example.org",
+    inboundPath: "/inviter-in",
+    outboundPath: "/inviter-out",
+  };
+  const RETAIN = {
+    retainFiles: true,
+    locklessRendezvous: true,
+    timestampInFilename: true,
+  };
+  const accepted = (endpoint: SFTPEndpoint, inviterRetainsFiles?: boolean) =>
+    acceptedHostedSftpConnection(acceptorHostedSftpValues(endpoint, ACCOUNT), {
+      connectionEndpoint: endpoint,
+      ...(inviterRetainsFiles !== undefined && { inviterRetainsFiles }),
+    });
+
+  test.each([true, undefined])(
+    "reads the inviter's outbound folder, writes its inbound one and keeps the files (declared: %s)",
+    (declared) => {
+      const connection = accepted(SPLIT, declared);
+      expect(connection).toEqual({
+        channel: "sftp",
+        server: {
+          host: "sftp.example.org",
+          inboundPath: "/inviter-out",
+          outboundPath: "/inviter-in",
+          username: "ana",
+        },
+        options: RETAIN,
+      });
+      expect(ConnectionConfigSchema.safeParse(connection).success).toBe(true);
+    },
+  );
+
+  test("keeps the files in one folder where the inviter declares it keeps them", () => {
+    const connection = accepted(ONE_FOLDER, true);
+    expect(connection).toEqual({
+      channel: "sftp",
+      server: { host: "sftp.example.org", path: "/exchange", username: "ana" },
+      options: RETAIN,
+    });
+    expect(ConnectionConfigSchema.safeParse(connection).success).toBe(true);
+  });
+
+  test.each([false, undefined])(
+    "runs Alcove's default file handling where the declaration is %s",
+    (declared) => {
+      expect(accepted(ONE_FOLDER, declared)).toEqual({
+        channel: "sftp",
+        server: {
+          host: "sftp.example.org",
+          path: "/exchange",
+          username: "ana",
+        },
+      });
+    },
+  );
 });

@@ -131,6 +131,12 @@ const CHANNEL_ROW_VALUES: Record<
 /** The folder rows of a file-sync connection: the one shared folder, or the
  * split pair each party reads from and writes to. Each path crosses the
  * display boundary on its own. */
+/** The label of the folder this party reads, where the two are separate. */
+export const PARTNER_FOLDER_LABEL = "Folder your partner writes to";
+
+/** The label of the folder this party writes, where the two are separate. */
+export const OWN_FOLDER_LABEL = "Folder you write to";
+
 function folderRows(folders: {
   path?: string;
   inboundPath?: string;
@@ -143,7 +149,7 @@ function folderRows(folders: {
     ...(folders.inboundPath !== undefined
       ? [
           {
-            label: "Folder your partner writes to",
+            label: PARTNER_FOLDER_LABEL,
             value: sanitizeForDisplay(folders.inboundPath),
           },
         ]
@@ -151,7 +157,7 @@ function folderRows(folders: {
     ...(folders.outboundPath !== undefined
       ? [
           {
-            label: "Folder you write to",
+            label: OWN_FOLDER_LABEL,
             value: sanitizeForDisplay(folders.outboundPath),
           },
         ]

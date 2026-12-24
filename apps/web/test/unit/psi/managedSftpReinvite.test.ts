@@ -28,7 +28,6 @@ import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 import { readPartnerReinvite } from "@psi/managed/managedReinviteAccept";
 import { runnableManagedExchangeOrRefuse } from "@psi/managed/managedExchangeRecord";
 
-import { BROWSER_SFTP_RETAINED_FILES_REFUSAL } from "@psi/acceptInvitation";
 import { INVITATION_TEXT_REFUSAL_TEXT } from "@psi/invitationToken";
 
 import {
@@ -723,8 +722,8 @@ describe("the partner's saved exchange taking the fresh invitation", () => {
   });
 
   test("the page model states the accept page's own refusal for it", () => {
-    expect(PARTNER_REINVITE_RETAINED_FILES).toBe(
-      BROWSER_SFTP_RETAINED_FILES_REFUSAL,
+    expect(PARTNER_REINVITE_RETAINED_FILES).toContain(
+      "keeps the exchange files",
     );
   });
 

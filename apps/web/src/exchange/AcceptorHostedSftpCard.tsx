@@ -1,5 +1,6 @@
 import { Stack, Text } from "@mantine/core";
 
+import { acceptorDirectories } from "@alcove/core/config/invitationFileHandling";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import { HostedSftpConnectionFields } from "./HostedSftpConnectionFields";
@@ -62,8 +63,8 @@ function relaySourceNote(
 
 /**
  * The hosted accept's SFTP card: the relay this browser dials, and the account
- * on the partner-named server. The server, port and directory are the
- * invitation's, shown fixed; the username, password and server fingerprint
+ * on the partner-named server. The server, port and directory, or the two
+ * folders of a split endpoint, are the invitation's, shown fixed; the username, password and server fingerprint
  * are typed here. The password is held by the caller, apart from the other
  * values, and never stored.
  */
@@ -124,6 +125,7 @@ export function AcceptorHostedSftpCard({
         password={password}
         onPasswordChange={onPasswordChange}
         locatorFixed
+        directories={acceptorDirectories(endpoint)}
       />
     </Stack>
   );
