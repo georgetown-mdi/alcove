@@ -34,7 +34,7 @@ import type { OwnColumnsChoice } from "@psi/ownColumnsModel";
 import type { SemanticType } from "@alcove/linkage-terms/semanticType";
 
 /** Where the web app and the console add a matching key. */
-const ADD_KEY_PLACE = "Expert authoring under Customize > Matching keys";
+const ADD_KEY_PLACE = "expert authoring under Customize > Matching keys";
 
 const SEMANTIC_TYPES = Object.keys(SEMANTIC_TYPE_LABELS) as Array<SemanticType>;
 

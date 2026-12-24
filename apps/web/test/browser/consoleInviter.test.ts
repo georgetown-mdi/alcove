@@ -3709,7 +3709,7 @@ describe("console inviter reads the working folder's alcove.yaml again on return
           unusedCommonIdNote(
             "matching key",
             isolatedColumnName("Medicaid ID"),
-            "Expert authoring under Customize > Matching keys",
+            "expert authoring under Customize > Matching keys",
           ),
         ),
       )
