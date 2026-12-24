@@ -17,7 +17,7 @@ import {
   consolePartnerCertificateRefusal,
 } from "@console/partnerCertificateRefusal";
 import { RelayedSelfExplainingError } from "@psi/jobClient/serverJobExchangeDriver";
-import { failureFor } from "@exchange/useInviterExchange";
+import { failureFor } from "@exchange/runFailure";
 
 // What the console tells an operator about each of core's five terms-time pin
 // refusals. Core's own messages name configuration keys -- the command line's

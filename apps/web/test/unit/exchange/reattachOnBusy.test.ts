@@ -5,7 +5,7 @@ import {
   RelayedTerminalError,
 } from "@psi/jobClient/serverJobExchangeDriver";
 import { isExchangeBusyError, reattachOnBusy } from "@exchange/reattachOnBusy";
-import { failureFor } from "@exchange/useInviterExchange";
+import { failureFor } from "@exchange/runFailure";
 import { writeAttachment } from "@psi/jobClient/consoleJobAttachment";
 
 import type {

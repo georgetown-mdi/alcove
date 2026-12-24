@@ -17,7 +17,7 @@ import {
   inviterScreenReducer,
   unmatchableFileAlert,
 } from "@exchange/inviterScreenModel";
-import { inviterServerJobConfig } from "@exchange/useInviterExchange";
+import { inviterServerJobConfig } from "@exchange/inviterServerJob";
 
 import type {
   InviterScreenAction,

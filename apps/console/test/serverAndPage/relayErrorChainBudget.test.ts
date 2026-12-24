@@ -22,7 +22,7 @@ import {
 } from "@psi/jobClient/serverJobExchangeDriver";
 import { spawnExchangeJob, validateAndSanitizeEvent } from "@jobs/cliDriver";
 import { ERROR_MESSAGE_CHAIN_FIELD } from "@alcove/console-job-api/relayErrorChain";
-import { failureFor } from "@exchange/useInviterExchange";
+import { failureFor } from "@exchange/runFailure";
 import { renderSseFrame } from "@jobs/sse";
 
 import { trackScratchDirs } from "@alcove/testkit/scratchDirs";

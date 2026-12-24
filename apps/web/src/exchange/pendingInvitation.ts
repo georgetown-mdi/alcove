@@ -37,7 +37,7 @@ import type {
 } from "@alcove/linkage-terms/metadata";
 import type { GeneratedInvitation } from "@psi/invitation";
 import type { OwnRelay } from "@psi/transport/ownRelaySetting";
-import type { RunFailure } from "./useInviterExchange";
+import type { RunFailure } from "./runFailure";
 import type { RunOutputs } from "@psi/runOutputs";
 import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 

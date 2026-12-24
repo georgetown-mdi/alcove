@@ -439,7 +439,7 @@ export class JobIntentColumnNameError extends Error {
  * by the relay where the CLI emitted the terminal, raw where the job manager
  * synthesized it (`diagnosedTerminal` in apps/console/src/jobs/consoleRelayRewrite.ts).
  * The seat escapes it once, link by link (`sanitizedFailureMessage` in
- * `@exchange/useInviterExchange`); rendering `error.message` directly shows a
+ * `@exchange/runFailure`); rendering `error.message` directly shows a
  * synthesized terminal's stderr tail raw. {@link internalFault} is the event's
  * `internalFault` marker (docs/spec/CLI_EVENTS.md, "The internal-fault code"):
  * a fault in Alcove itself, which a retry reaches again. */

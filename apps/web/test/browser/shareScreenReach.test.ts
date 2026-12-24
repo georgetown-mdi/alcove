@@ -19,13 +19,13 @@ import { initialRun } from "@exchange/exchangeRun";
 import {
   coordinationServerUnreachableMessage,
   failureFor,
-} from "@exchange/useInviterExchange";
+} from "@exchange/runFailure";
 import { CoordinationServerUnreachableError } from "@psi/transport/signalingAddress";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 
 import type { GeneratedInvitation } from "@psi/invitation";
-import type { RunFailure } from "@exchange/useInviterExchange";
+import type { RunFailure } from "@exchange/runFailure";
 
 const app = createAppMount();
 

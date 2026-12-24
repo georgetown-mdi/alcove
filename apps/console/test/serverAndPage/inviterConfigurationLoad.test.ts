@@ -100,7 +100,7 @@ import {
 
 import { composeSftpConfigSpec } from "@jobs/intentConfig";
 import { intentFor } from "@psi/jobClient/serverJobExchangeDriver";
-import { inviterServerJobConfig } from "@exchange/useInviterExchange";
+import { inviterServerJobConfig } from "@exchange/inviterServerJob";
 import { jobCreateIntentSchema } from "@alcove/console-job-api/intentSchemas";
 
 import { disclosureOf, disclosureOptions } from "@psi/metadataEditing";

@@ -16,7 +16,7 @@ import "@mantine/core/styles.css";
 
 import { AcceptorExchangeSection } from "@exchange/AcceptorExchangeSection";
 import { InviterExchangeSection } from "@exchange/InviterExchangeSection";
-import { failureFor } from "@exchange/useInviterExchange";
+import { failureFor } from "@exchange/runFailure";
 import { initialRun } from "@exchange/exchangeRun";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
@@ -24,7 +24,7 @@ import { createAppMount, flushPendingUpdates } from "./renderApp";
 import type { AcceptableInvitation } from "@psi/acceptInvitation";
 import type { FailureCause } from "@alcove/core/failureCause";
 import type { GeneratedInvitation } from "@psi/invitation";
-import type { RunFailure } from "@exchange/useInviterExchange";
+import type { RunFailure } from "@exchange/runFailure";
 
 // The failure alert after the browser's registration with the coordination
 // server fails offers what the cause allows, in each seat. A refused key meets

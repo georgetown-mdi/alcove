@@ -29,7 +29,7 @@ import { createAppMount, flushPendingUpdates } from "./renderApp";
 
 import type { BrowserSigningIdentity } from "@psi/signingIdentityStore";
 import type { GeneratedInvitation } from "@psi/invitation";
-import type { RunFailure } from "@exchange/useInviterExchange";
+import type { RunFailure } from "@exchange/runFailure";
 
 // Each removal of the invitation kept for a resume, driven through the hook the
 // inviter screen keeps it with, one event at a time; the app-start prune

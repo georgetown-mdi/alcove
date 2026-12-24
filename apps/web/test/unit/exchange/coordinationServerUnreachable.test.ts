@@ -7,9 +7,9 @@ import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import {
   coordinationServerUnreachableMessage,
   failureFor,
-  listenAtInvitationServer,
-} from "@exchange/useInviterExchange";
+} from "@exchange/runFailure";
 import { CoordinationServerUnreachableError } from "@psi/transport/signalingAddress";
+import { listenAtInvitationServer } from "@exchange/useInviterExchange";
 
 import type Peer from "peerjs";
 import type { WebRTCEndpoint } from "@alcove/core/config/invitation";
@@ -97,7 +97,7 @@ describe("an inviter's unanswered registration", () => {
         "your partner the new invitation.",
     );
     expect(failure.retry).toBe("offered");
-    expect(failure.coordinationServerUnreachable).toBe(true);
+    expect(failure.freshInvitationBesideRetry).toBe(true);
   });
 
   test("at the build's own server states the failed connection, not the setting", async () => {
@@ -109,7 +109,7 @@ describe("an inviter's unanswered registration", () => {
       "The connection to the coordination server failed",
     );
     expect(failure.retry).toBe("offered");
-    expect(failure.coordinationServerUnreachable).toBeUndefined();
+    expect(failure.freshInvitationBesideRetry).toBeUndefined();
   });
 
   test("an invitation naming no webrtc endpoint is refused before any contact", async () => {

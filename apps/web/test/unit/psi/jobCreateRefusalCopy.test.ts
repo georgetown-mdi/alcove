@@ -4,7 +4,7 @@ import {
   JobApiRequestError,
   createFetchJobApiClient,
 } from "@psi/jobClient/serverJobExchangeDriver";
-import { failureFor } from "@exchange/useInviterExchange";
+import { failureFor } from "@exchange/runFailure";
 import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
 
 import type { JobInputSource } from "@psi/jobClient/serverJobExchangeDriver";

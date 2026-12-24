@@ -2,7 +2,7 @@ import { describe, expect, test, vi } from "vitest";
 
 import { PARTNER_REFUSED_EXIT_CODE } from "@alcove/cli-contract";
 
-import { failureFor } from "@exchange/useInviterExchange";
+import { failureFor } from "@exchange/runFailure";
 import { relayedTerminalErrorOf } from "@psi/jobClient/serverJobExchangeDriver";
 import { validateAndSanitizeEvent } from "@jobs/cliDriver";
 

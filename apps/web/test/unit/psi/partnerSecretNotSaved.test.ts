@@ -46,7 +46,7 @@ import { applyManagedExchangeReinviteRotation } from "@psi/managed/managedRecord
 import { betweenVisitNotice } from "@psi/managed/betweenVisitNotice";
 import { composeConfirmationMessage } from "@psi/managed/managedFailureConfirmation";
 import { dateTimeLabel } from "@psi/formatting";
-import { failureFor } from "@exchange/useInviterExchange";
+import { failureFor } from "@exchange/runFailure";
 import { managedStandingConditionView } from "@recurring/managedStandingConditionModel";
 import { savedExchangeRow } from "@recurring/savedExchangesModel";
 

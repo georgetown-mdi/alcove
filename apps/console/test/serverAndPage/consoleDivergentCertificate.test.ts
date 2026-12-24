@@ -15,8 +15,7 @@ import {
 import {
   failureFor,
   withPartnerCertificateAnswered,
-  withPartnerCertificateTrusted,
-} from "@exchange/useInviterExchange";
+} from "@exchange/runFailure";
 import { relayedTerminalErrorOf } from "@psi/jobClient/serverJobExchangeDriver";
 import { validateAndSanitizeEvent } from "@jobs/cliDriver";
 
@@ -101,7 +100,7 @@ describe("a console run that refused a certificate other than the pin", () => {
     const failure = failureFor("security", relayedDivergence(DIVERGENCE), {
       seat: "inviter",
     });
-    expect(withPartnerCertificateTrusted(failure)).toMatchObject({
+    expect(withPartnerCertificateAnswered(failure, "trusted")).toMatchObject({
       partnerCertificate: DIVERGENCE,
       partnerCertificateTrusted: true,
       retry: "offered",
@@ -119,17 +118,16 @@ describe("a console run that refused a certificate other than the pin", () => {
       retry: "offered",
     });
     expect(answered?.partnerCertificateTrusted).toBeUndefined();
-    expect(withPartnerCertificateAnswered(failure, "trusted")).toEqual(
-      withPartnerCertificateTrusted(failure),
-    );
   });
 
   test("a failure with no refused certificate is unchanged by an answer", () => {
     const failure = failureFor("security", relayedDivergence(undefined), {
       seat: "inviter",
     });
-    expect(withPartnerCertificateTrusted(failure)).toBe(failure);
-    expect(withPartnerCertificateTrusted(undefined)).toBeUndefined();
+    expect(withPartnerCertificateAnswered(failure, "trusted")).toBe(failure);
+    expect(
+      withPartnerCertificateAnswered(undefined, "trusted"),
+    ).toBeUndefined();
     expect(withPartnerCertificateAnswered(failure, "pin-changed")).toBe(
       failure,
     );
@@ -189,7 +187,9 @@ describe("a console run that refused a changed certificate failing a check", () 
         expect(failure.message).toContain("The pin on file is unchanged.");
         expect(failure.message).toMatch(/run the exchange again\.$/);
         expect(failure.partnerCertificate).toBeUndefined();
-        expect(withPartnerCertificateTrusted(failure)).toBe(failure);
+        expect(withPartnerCertificateAnswered(failure, "trusted")).toBe(
+          failure,
+        );
       }
     },
   );

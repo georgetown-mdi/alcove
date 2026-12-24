@@ -63,12 +63,12 @@ const SELF = "scripts/run-failure-passthrough.test.mjs";
 // the module declaring the composer, all repository-relative.
 const SEAT_DIR = "apps/web/src/exchange";
 const WEB_SOURCE_DIR = "apps/web/src";
-const COMPOSER_MODULE = "apps/web/src/exchange/useInviterExchange.ts";
+const COMPOSER_MODULE = "apps/web/src/exchange/runFailure.ts";
 
 // The exported name the seats import, the tail every import specifier of it must
 // include, and the sink its result is passed to.
 const COMPOSER = "failureFor";
-const COMPOSER_MODULE_TAIL = "useInviterExchange";
+const COMPOSER_MODULE_TAIL = "runFailure";
 const SINK = "setFailure";
 
 /**
@@ -278,7 +278,7 @@ describe("no seat decorates the failure it composed", () => {
     // entirely -- the seats include a component, so the parse has to follow the
     // extension.
     const sources = {
-      "decorating/DecoratedSeat.tsx": `import { failureFor } from "./useInviterExchange";
+      "decorating/DecoratedSeat.tsx": `import { failureFor } from "./runFailure";
          export function DecoratedSeat({ setFailure, setTitle }: SeatProps) {
            const raise = (category: ExchangeErrorCategory, error: unknown) => {
              setFailure(failureFor(category, error, inputSource, channel));
@@ -315,7 +315,7 @@ describe("no seat decorates the failure it composed", () => {
     // untouched -- that is the point, since silence here would be the check
     // reporting a tree it did not read.
     const sources = {
-      "unread/boundSeat.ts": `import { failureFor as composeFailure } from "@exchange/useInviterExchange";
+      "unread/boundSeat.ts": `import { failureFor as composeFailure } from "@exchange/runFailure";
          export function boundSeat(category: ExchangeErrorCategory, error: unknown) {
            const failure = composeFailure(category, error);
            setFailure(failure);
@@ -326,7 +326,7 @@ describe("no seat decorates the failure it composed", () => {
          export function conditionalSeat(category: ExchangeErrorCategory, error: unknown) {
            setFailure(error ? composeFailure(category, error) : undefined);
          }`,
-      "unread/namespacedSeat.ts": `import * as inviter from "./useInviterExchange";
+      "unread/namespacedSeat.ts": `import * as inviter from "./runFailure";
          export function namespacedSeat(category: ExchangeErrorCategory, error: unknown) {
            setFailure(inviter.failureFor(category, error));
          }`,
@@ -339,7 +339,7 @@ describe("no seat decorates the failure it composed", () => {
       "unreadable: the result reaches VariableDeclaration, which this check does not follow",
       "unreadable: the result reaches ReturnStatement, which this check does not follow",
       "unreadable: the result reaches ConditionalExpression, which this check does not follow",
-      "unreadable: the call is written as `inviter.failureFor`, which this check cannot attribute to an import of the useInviterExchange module",
+      "unreadable: the call is written as `inviter.failureFor`, which this check cannot attribute to an import of the runFailure module",
     ]);
   });
 
@@ -347,7 +347,7 @@ describe("no seat decorates the failure it composed", () => {
     // Parentheses and a type assertion pass the value through unchanged, so a site
     // written through them is a pass-through and not a shape to answer for.
     const sources = {
-      "wrapped/wrappedSeat.ts": `import { failureFor } from "./useInviterExchange";
+      "wrapped/wrappedSeat.ts": `import { failureFor } from "./runFailure";
          export function wrappedSeat(category: ExchangeErrorCategory, error: unknown) {
            setFailure((failureFor(category, error) as RunFailure)!);
          }`,

@@ -5,7 +5,7 @@ import {
   partnerOriginTextList,
 } from "@alcove/untrusted-text/partnerOriginText";
 
-import { failureFor } from "@exchange/useInviterExchange";
+import { failureFor } from "@exchange/runFailure";
 import { layOutValueLineBreaks } from "@exchange/RunSurface";
 
 // How a terms-exchange abort reads once a seat has laid it out. The abort packs

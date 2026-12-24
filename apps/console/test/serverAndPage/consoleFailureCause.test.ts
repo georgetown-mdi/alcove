@@ -47,7 +47,7 @@ import {
   relayedTerminalErrorOf,
 } from "@psi/jobClient/serverJobExchangeDriver";
 import { consoleFailureForCause } from "@console/consoleFailureCause";
-import { failureFor } from "@exchange/useInviterExchange";
+import { failureFor } from "@exchange/runFailure";
 import { validateAndSanitizeEvent } from "@jobs/cliDriver";
 
 import type {
@@ -55,7 +55,7 @@ import type {
   FailureCauseKind,
   FailureCauseOfKind,
 } from "@alcove/core/failureCause";
-import type { FailureContext } from "@exchange/useInviterExchange";
+import type { FailureContext } from "@exchange/runFailure";
 
 // Every kind is a key, so a cause core adds fails to compile here until it
 // has samples, and the checks below run over its copy.

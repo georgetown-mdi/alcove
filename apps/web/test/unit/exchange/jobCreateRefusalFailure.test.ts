@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import { JobApiRequestError } from "@psi/jobClient/serverJobExchangeDriver";
-import { failureFor } from "@exchange/useInviterExchange";
+import { failureFor } from "@exchange/runFailure";
 
 import type { ExchangeSeat } from "@exchange/exchangeRun";
 import type { JobCreateRefusalReason } from "@alcove/console-job-api/jobCreateRefusal";

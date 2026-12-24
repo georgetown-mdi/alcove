@@ -20,7 +20,7 @@ import {
 } from "@psi/managed/managedExchangeRecord";
 import { PARTNER_CHANNEL_NOT_RELIABLE_TITLE } from "@exchange/webFailureRemedy";
 import { deriveManagedFailureTier } from "@psi/managed/managedFailureTiers";
-import { failureFor } from "@exchange/useInviterExchange";
+import { failureFor } from "@exchange/runFailure";
 import { partnerChannelRefusal } from "@psi/transport/partnerChannel";
 import { runHistoryEntries } from "@recurring/managedDetailModel";
 import { savedExchangeRow } from "@recurring/savedExchangesModel";

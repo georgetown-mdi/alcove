@@ -10,7 +10,7 @@ import { PARTNER_CERTIFICATE_REFUSAL_MESSAGES } from "@alcove/core/exchange/sign
 import { PeerAbortError } from "@alcove/errors/errors";
 import { ReceiptVerificationError } from "@alcove/core/records/signedReceipt";
 
-import { failureFor } from "@exchange/useInviterExchange";
+import { failureFor } from "@exchange/runFailure";
 import { ownCertificateRefusalCopy } from "@exchange/partnerCertificateCopy";
 
 import type { PartnerCertificateRefusalKind } from "@alcove/core/exchange/signingChecks";

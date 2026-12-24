@@ -14,7 +14,7 @@ import {
 } from "@psi/transport/iceGathering";
 import { INVITER_DEFAULT_RELAY_OFF_REMEDY } from "@psi/transport/defaultRelaySwitch";
 import { RelayedTerminalError } from "@psi/jobClient/serverJobExchangeDriver";
-import { failureFor } from "@exchange/useInviterExchange";
+import { failureFor } from "@exchange/runFailure";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 

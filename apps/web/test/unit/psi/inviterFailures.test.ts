@@ -40,10 +40,7 @@ import {
   WEBRTC_ENDPOINT_PATH_REFUSED,
   dialAsAcceptor,
 } from "@psi/transport/rendezvous";
-import {
-  failureFor,
-  jobCreateRefusalFailure,
-} from "@exchange/useInviterExchange";
+import { failureFor, jobCreateRefusalFailure } from "@exchange/runFailure";
 import {
   recordRelaysLeftOut,
   withPeerRelaysLeftOut,
@@ -292,7 +289,7 @@ describe("failureFor", () => {
         expect(failure.message.split(remedy)).toHaveLength(2);
         expect(failure.reportedCause).toBe("Negotiation of connection failed.");
         expect(failure.retry).toBe("offered");
-        expect(failure.defaultRelayOff).toBe(true);
+        expect(failure.freshInvitationBesideRetry).toBe(true);
       },
     );
 

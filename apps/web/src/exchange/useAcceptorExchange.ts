@@ -55,7 +55,7 @@ import {
   failureFor,
   jobCreateRefusalFailure,
   withPartnerCertificateAnswered,
-} from "./useInviterExchange";
+} from "./runFailure";
 import { acceptorSentIdentity } from "./keptConfigurationReviewModel";
 import { buildRunEvents } from "./runEvents";
 import { openHostedSftpRun } from "./hostedSftpRun";
@@ -78,7 +78,6 @@ import type {
   ServerJobAcceptanceDriverConfig,
   ServerJobExchangeTransport,
 } from "@psi/jobClient/serverJobExchangeDriver";
-import type { RunFailure, ServerJobRunChoices } from "./useInviterExchange";
 import type { AcceptedSignalingServer } from "@console/signalingServerModel";
 import type { CSVRow } from "@alcove/csv/file";
 import type { ExchangeDriver } from "@psi/exchangeDriver";
@@ -89,6 +88,8 @@ import type { JobExchangeOptions } from "@alcove/console-job-api/intentSchemas";
 import type { OwnRelay } from "@psi/transport/ownRelaySetting";
 import type { ReceiptsIntentFields } from "@psi/receiptsModel";
 import type { RunDiagnosticsIntentFields } from "@psi/runDiagnosticsModel";
+import type { RunFailure } from "./runFailure";
+import type { ServerJobRunChoices } from "./inviterServerJob";
 import type { SigningKeyHandle } from "@alcove/core/records/signingIdentity";
 import type { Transport } from "@psi/transportChooser";
 import type { WorkingFolderExchangeFileName } from "@alcove/console-job-api/consoleInvitation";

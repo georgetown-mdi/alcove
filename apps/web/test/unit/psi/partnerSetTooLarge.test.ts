@@ -40,7 +40,7 @@ import {
 } from "@recurring/managedDetailModel";
 import { betweenVisitNotice } from "@psi/managed/betweenVisitNotice";
 import { deriveManagedFailureTier } from "@psi/managed/managedFailureTiers";
-import { failureFor } from "@exchange/useInviterExchange";
+import { failureFor } from "@exchange/runFailure";
 import { lastRunSchema } from "@psi/managed/managedExchangeRecord";
 import { savedExchangeRow } from "@recurring/savedExchangesModel";
 

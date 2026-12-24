@@ -17,7 +17,7 @@ import type { DiscardFolder } from "./discardFolder";
 import type { ExchangeRun } from "./exchangeRun";
 import type { JobExchangeRecordOfferState } from "./useJobExchangeRecordOffer";
 import type { RunDownloadItem } from "./RunSurface";
-import type { RunFailure } from "./useInviterExchange";
+import type { RunFailure } from "./runFailure";
 import type { RunOutputs } from "@psi/runOutputs";
 
 /**

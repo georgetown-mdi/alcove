@@ -46,7 +46,7 @@ import styles from "@styles/app.module.css";
 import { BrowserHostKeyFirstUseRefusedError } from "@psi/transport/browserSsh/browserHostKeyTrust";
 import { BrowserSshPasswordRefusedError } from "@psi/transport/browserSsh/browserSshErrors";
 import { RETRY_PASSWORD_LABEL } from "@exchange/InviterExchangeSection";
-import { SFTP_SIGN_IN_REFUSED_TITLE } from "@exchange/useInviterExchange";
+import { SFTP_SIGN_IN_REFUSED_TITLE } from "@exchange/runFailure";
 import { runPasswordError } from "@exchange/hostedSftpConnection";
 import { writeSftpRelaySetting } from "@psi/transport/sftpRelaySetting";
 

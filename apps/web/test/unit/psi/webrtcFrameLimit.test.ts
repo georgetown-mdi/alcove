@@ -18,7 +18,7 @@ import { RoundSetLimitError } from "@alcove/errors/errors";
 import { boundedInboundFramesWithBounds } from "@alcove/core/connection/webrtcInboundBounds";
 import { setOverLimitError } from "@alcove/core/failureCause";
 
-import { failureFor } from "@exchange/useInviterExchange";
+import { failureFor } from "@exchange/runFailure";
 import { openPeerMessageConnection } from "@psi/transport/peerMessageConnection";
 
 import type { DataConnection } from "peerjs";

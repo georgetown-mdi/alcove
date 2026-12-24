@@ -41,7 +41,7 @@ import {
 } from "@psi/managed/managedExchangeRecord";
 import { betweenVisitNotice } from "@psi/managed/betweenVisitNotice";
 import { deriveManagedFailureTier } from "@psi/managed/managedFailureTiers";
-import { failureFor } from "@exchange/useInviterExchange";
+import { failureFor } from "@exchange/runFailure";
 import { savedExchangeRow } from "@recurring/savedExchangesModel";
 import { webRemedyForCause } from "@exchange/webFailureRemedy";
 

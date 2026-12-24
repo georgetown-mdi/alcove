@@ -305,8 +305,8 @@ import {
 import {
   consoleInvitationRequest,
   inviterServerJobTransport,
-  useInviterExchange,
-} from "./useInviterExchange";
+} from "./inviterServerJob";
+import { useInviterExchange } from "./useInviterExchange";
 
 import {
   RECURRING_SETUP_NOTE,
