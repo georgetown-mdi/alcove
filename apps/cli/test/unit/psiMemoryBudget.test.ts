@@ -18,6 +18,8 @@ import {
   assessPsiMemory,
   IMAGE_HEAP_LIMIT_MIB,
   inboundFrameMemoryCheck,
+  JOINED_SET_READING_GAP_MS,
+  JOINED_SET_ROOM_READINGS,
   joinedSetMemoryCheck,
   joinedSetRoomBytes,
   type HeldMemoryReadings,
@@ -982,15 +984,32 @@ describe("the memory check at the first part of a set joined from parts", () => 
     expect(joinedSetRoomBytes(readings())).toBe(3_000_000_000);
   });
 
-  it("admits a set just inside the room and refuses one byte more, naming its size", () => {
-    const check = joinedSetMemoryCheck(readings());
-    expect(() => check(3_000_000_000)).not.toThrow();
-    let refusal: unknown;
-    try {
-      check(3_000_000_001);
-    } catch (err) {
-      refusal = err;
-    }
+  const open = () => undefined;
+  const noWait = () => Promise.resolve();
+  // Readings whose process holds `heldBytes[n]` outside its heap and array
+  // buffers at the nth, the last from then on, beside 0.25 GB of live heap.
+  const readingsHolding = (heldBytes: Array<number>) => {
+    let collections = 0;
+    const collectGarbage = vi.fn(() => {
+      collections++;
+    });
+    return readings({
+      collectGarbage,
+      usage: () => ({
+        rss: heldBytes[Math.min(collections, heldBytes.length - 1)]!,
+        heapTotal: 0,
+        arrayBuffers: 0,
+        heapUsed: 250_000_000,
+      }),
+    });
+  };
+
+  it("admits a set just inside the room and refuses one byte more, naming its size", async () => {
+    const check = joinedSetMemoryCheck(readings(), noWait);
+    await check(3_000_000_000, open);
+    const refusal: unknown = await Promise.resolve(
+      check(3_000_000_001, open),
+    ).catch((err: unknown) => err);
     expect(refusal).toBeInstanceOf(UsageError);
     expect(shown(refusal)).toBe(
       "Your partner's message is 3000.0 MB and needs about 3.00 GB of memory " +
@@ -999,10 +1018,57 @@ describe("the memory check at the first part of a set joined from parts", () => 
     );
   });
 
-  it("collects no garbage for a set the memory available now admits", () => {
+  it("collects no garbage and waits for nothing for a set the memory available now admits", async () => {
     const collectGarbage = vi.fn();
-    joinedSetMemoryCheck(readings({ collectGarbage }))(100_000_000);
+    const wait = vi.fn(noWait);
+    await joinedSetMemoryCheck(readings({ collectGarbage }), wait)(
+      100_000_000,
+      open,
+    );
     expect(collectGarbage).not.toHaveBeenCalled();
+    expect(wait).not.toHaveBeenCalled();
+  });
+
+  it("admits at the first reading with room, however many before it had none", async () => {
+    for (let over = 0; over < JOINED_SET_ROOM_READINGS; over++) {
+      const held = readingsHolding([
+        ...Array.from({ length: over }, () => 2_000_000_000),
+        750_000_000,
+        2_000_000_000,
+      ]);
+      const wait = vi.fn(noWait);
+      await joinedSetMemoryCheck(held, wait)(3_000_000_000, open);
+      expect(held.collectGarbage).toHaveBeenCalledTimes(over + 1);
+      expect(wait.mock.calls).toEqual(
+        Array.from({ length: over }, () => [JOINED_SET_READING_GAP_MS]),
+      );
+    }
+  });
+
+  it("refuses a set over the room at every reading, by the last", async () => {
+    const held = readingsHolding([
+      2_000_000_000, 1_900_000_000, 1_800_000_000, 1_250_000_000,
+    ]);
+    const wait = vi.fn(noWait);
+    await expect(
+      joinedSetMemoryCheck(held, wait)(3_000_000_000, open),
+    ).rejects.toThrow(/but this machine has 2\.50 GB available now/);
+    expect(held.collectGarbage).toHaveBeenCalledTimes(JOINED_SET_ROOM_READINGS);
+    expect(wait).toHaveBeenCalledTimes(JOINED_SET_ROOM_READINGS - 1);
+  });
+
+  it("ends with the connection's error, reading no further, once the connection ends", async () => {
+    const held = readingsHolding([2_000_000_000]);
+    const ended = new Error("the connection ended");
+    let end: Error | undefined;
+    const wait = vi.fn(async () => {
+      end = ended;
+    });
+    await expect(
+      joinedSetMemoryCheck(held, wait)(3_000_000_000, () => end),
+    ).rejects.toBe(ended);
+    expect(wait).toHaveBeenCalledTimes(1);
+    expect(held.collectGarbage).toHaveBeenCalledTimes(1);
   });
 
   it("never gives less room than the memory available now", () => {
@@ -1011,10 +1077,12 @@ describe("the memory check at the first part of a set joined from parts", () => 
     ).toBe(3_500_000_000);
   });
 
-  it("reads this process when no readings are given", () => {
+  it("reads this process when no readings are given", async () => {
     const check = joinedSetMemoryCheck();
-    expect(() => check(1)).not.toThrow();
-    expect(() => check(Number.MAX_SAFE_INTEGER)).toThrow(UsageError);
+    await check(1, open);
+    await expect(check(Number.MAX_SAFE_INTEGER, open)).rejects.toThrow(
+      UsageError,
+    );
   });
 });
 

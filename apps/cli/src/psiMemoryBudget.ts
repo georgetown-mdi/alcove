@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from "node:timers/promises";
 import { getHeapStatistics, setFlagsFromString } from "node:v8";
 
 import { IMAGE_HEAP_LIMIT_MIB, suggestedHeapMiB } from "@alcove/cli-contract";
@@ -645,20 +646,41 @@ export function joinedSetRoomBytes(readings: HeldMemoryReadings): number {
   return Math.max(readings.availableBytes(), readings.limitBytes() - heldBytes);
 }
 
+/** How many readings of {@link joinedSetRoomBytes} a refusal rests on. */
+export const JOINED_SET_ROOM_READINGS = 4;
+
+/**
+ * The wait before each of those readings after the first. A buffer just freed
+ * counts as held until it leaves the resident set; how long that takes,
+ * measured: docs/spec/TRANSPORT_BOUNDS.md, "A message too large to join".
+ */
+export const JOINED_SET_READING_GAP_MS = 250;
+
 /**
  * Refuses a partner's set that joining from its parts cannot fit: one whose
  * stated length alone, the least the join takes, is over
- * {@link joinedSetRoomBytes}, with {@link inboundFrameMemoryCheck}'s refusal.
- * A set the memory available now admits is not weighed further.
+ * {@link joinedSetRoomBytes} at every one of {@link JOINED_SET_ROOM_READINGS}
+ * readings, with {@link inboundFrameMemoryCheck}'s refusal. A set the memory
+ * available now admits is not weighed further, and the first reading with room
+ * admits. A connection that ends between readings ends the check with its error.
  */
 export function joinedSetMemoryCheck(
   readings: HeldMemoryReadings = processMemoryReadings,
+  wait: (ms: number) => Promise<void> = (ms) => sleep(ms),
 ): JoinedSetCheck {
-  const refuseOverRoom = inboundFrameMemoryCheck(() =>
-    joinedSetRoomBytes(readings),
-  );
-  return (setBytes) => {
+  return async (setBytes, connectionEnd) => {
     if (setBytes <= readings.availableBytes()) return;
-    refuseOverRoom(setBytes, setBytes);
+    let roomBytes = joinedSetRoomBytes(readings);
+    for (
+      let taken = 1;
+      setBytes > roomBytes && taken < JOINED_SET_ROOM_READINGS;
+      taken++
+    ) {
+      await wait(JOINED_SET_READING_GAP_MS);
+      const ended = connectionEnd();
+      if (ended !== undefined) throw ended;
+      roomBytes = joinedSetRoomBytes(readings);
+    }
+    inboundFrameMemoryCheck(() => roomBytes)(setBytes, setBytes);
   };
 }

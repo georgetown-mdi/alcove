@@ -237,8 +237,66 @@ test("a set whose parts run past the length it was weighed at is refused at the 
         "set's declared length",
     ),
   );
-  expect(checkJoinedSet.mock.calls).toEqual([[12]]);
+  expect(checkJoinedSet.mock.calls).toEqual([[12, expect.any(Function)]]);
 });
+
+test("a joined set's check is awaited before the set is joined or refused, while its parts queue", async () => {
+  const parts = partsOf(bytes(25), 10);
+  const refusal = new Error("too large to join");
+  for (const refuses of [false, true]) {
+    const [a, b] = createMessagePipe();
+    await a.send(parts[0]);
+    let decide = (): void => {};
+    const decided = new Promise<void>((resolve, reject) => {
+      decide = () => (refuses ? reject(refusal) : resolve());
+    });
+    const checkJoinedSet = vi.fn(() => decided);
+    const received = receivePsiSet(
+      b,
+      "client",
+      "response",
+      25,
+      undefined,
+      checkJoinedSet,
+    ).catch((error: unknown) => error);
+    await vi.waitFor(() => expect(checkJoinedSet).toHaveBeenCalledTimes(1));
+    for (const part of parts.slice(1)) await a.send(part);
+    expect(b.nextQueuedMessageBytes?.()).toBe(parts[1].byteLength);
+    decide();
+    expect(await received).toEqual(refuses ? refusal : bytes(25));
+    if (refuses)
+      expect(await a.receive()).toEqual({
+        decision: "abort",
+        abortReasons: [PARTNER_SET_OVER_CAPACITY_ABORT_REASON],
+      });
+  }
+});
+
+test.each(["the partner's close", "this side's close"])(
+  "%s ends a joined set's check with the connection's error, and no abort is sent",
+  async (closing) => {
+    const [a, b] = createMessagePipe();
+    await a.send(partsOf(bytes(25), 10)[0]);
+    const send = vi.fn((data: unknown) => b.send(data));
+    let waiting = false;
+    const received = receivePsiSet(
+      connectionLayer(b, { send }),
+      "client",
+      "response",
+      25,
+      undefined,
+      async (_setBytes, connectionEnd) => {
+        waiting = true;
+        await vi.waitFor(() => expect(connectionEnd()).toBeDefined());
+        throw connectionEnd()!;
+      },
+    ).catch((error: unknown) => error);
+    await vi.waitFor(() => expect(waiting).toBe(true));
+    await (closing === "this side's close" ? b : a).close();
+    expect(await received).toBe(await b.terminated?.());
+    expect(send).not.toHaveBeenCalled();
+  },
+);
 
 test("a sender cut off mid-set raises the abort that arrived before the close", async () => {
   const [rawA, rawB] = createMessagePipe();

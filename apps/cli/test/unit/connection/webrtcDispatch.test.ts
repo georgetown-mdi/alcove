@@ -537,12 +537,16 @@ test("a webrtc exchange does not break an equal-count role tie on identity", asy
 test("a webrtc exchange refuses a joined set this machine cannot hold", async () => {
   await Promise.all([runParty("inviter"), runParty("acceptor")]);
   expect(mockState.exchangeOptions).toHaveLength(2);
-  for (const { checkJoinedSet } of mockState.exchangeOptions) {
-    expect(() => checkJoinedSet?.(1)).not.toThrow();
-    expect(() => checkJoinedSet?.(Number.MAX_SAFE_INTEGER)).toThrow(
-      /^Your partner's message is /,
-    );
-  }
+  await Promise.all(
+    mockState.exchangeOptions.map(async ({ checkJoinedSet }) => {
+      const open = () => undefined;
+      expect(checkJoinedSet).toBeDefined();
+      await checkJoinedSet?.(1, open);
+      await expect(
+        checkJoinedSet?.(Number.MAX_SAFE_INTEGER, open),
+      ).rejects.toThrow(/^Your partner's message is /);
+    }),
+  );
 });
 
 test("each party's role and encryption request match the shared interop vectors", async () => {

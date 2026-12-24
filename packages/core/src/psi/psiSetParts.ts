@@ -28,6 +28,7 @@ import {
   sendAbort,
   throwIfPartnerAbort,
 } from "@alcove/connection/partnerAbortFrame";
+import { connectionEndReader } from "@alcove/connection/messageConnection";
 import { receivePsiBinaryFrame } from "../internal/psi/psiBinaryFrame.ts";
 import { asResponseLengthRefusal } from "../internal/psi/responseLengthRefusal.ts";
 
@@ -238,9 +239,15 @@ export type PsiSetPieceSink = (
 
 /**
  * Weighs the stated byte length of a set about to be joined from several parts
- * against the memory this process has. A throw refuses the set.
+ * against the memory this process has. A throw or a rejection refuses the set.
+ * `connectionEnd` reads the error that ended the connection, or undefined
+ * while it is open: a check that waits reads it after each wait and throws what
+ * it returns.
  */
-export type JoinedSetCheck = (setBytes: number) => void;
+export type JoinedSetCheck = (
+  setBytes: number,
+  connectionEnd: () => Error | undefined,
+) => void | Promise<void>;
 
 /**
  * Receives one PSI set sent by {@link sendPsiSet} and returns its bytes,
@@ -248,8 +255,9 @@ export type JoinedSetCheck = (setBytes: number) => void;
  * are joined into is allocated once the first part has passed them.
  *
  * @param checkJoinedSet - Called at the first part of a set in several parts,
- *   before that buffer is allocated. Where it throws, the partner is sent
- *   {@link PARTNER_SET_OVER_CAPACITY_ABORT_REASON} and the error propagates.
+ *   before that buffer is allocated, and awaited. Where it throws or rejects,
+ *   the error propagates, and the partner is sent
+ *   {@link PARTNER_SET_OVER_CAPACITY_ABORT_REASON} if the connection is open.
  */
 export async function receivePsiSet(
   conn: MessageConnection,
@@ -271,10 +279,12 @@ export async function receivePsiSet(
       if (set === undefined) {
         if (piece.byteLength === setBytes) set = piece;
         else {
+          const connectionEnd = connectionEndReader(conn);
           try {
-            checkJoinedSet?.(setBytes);
+            await checkJoinedSet?.(setBytes, connectionEnd);
           } catch (error) {
-            await sendAbort(conn, [PARTNER_SET_OVER_CAPACITY_ABORT_REASON]);
+            if (connectionEnd() === undefined)
+              await sendAbort(conn, [PARTNER_SET_OVER_CAPACITY_ABORT_REASON]);
             throw error;
           }
           set = new Uint8Array(setBytes);

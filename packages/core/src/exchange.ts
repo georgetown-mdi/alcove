@@ -1268,9 +1268,10 @@ export interface RunExchangeOptions {
    * Called at the first part of a partner's PSI set this party joins from
    * several, with the byte length that part states and before the memory for
    * it is allocated: a request, a response, or a single-pass reply's tail, and
-   * not a setup, which the engine takes part by part. A throw stops the run and
-   * propagates, and the partner is told. The command-line application refuses
-   * here a set too large for the memory it has.
+   * not a setup, which the engine takes part by part. Awaited, while the set's
+   * later parts queue. A throw or a rejection stops the run and propagates, and
+   * the partner is told. The command-line application refuses here a set too
+   * large for the memory it has.
    */
   checkJoinedSet?: JoinedSetCheck;
   /**

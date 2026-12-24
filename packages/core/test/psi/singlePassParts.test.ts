@@ -862,8 +862,10 @@ test.each([
       "fulfilled",
       "fulfilled",
     ]);
-    expect(receiverCheck.mock.calls).toEqual(receiverWeighs.map((n) => [n]));
-    expect(senderCheck.mock.calls).toEqual([[REQUEST_BYTES]]);
+    const weighed = (check: typeof receiverCheck) =>
+      check.mock.calls.map(([setBytes]) => setBytes as unknown);
+    expect(weighed(receiverCheck)).toEqual(receiverWeighs);
+    expect(weighed(senderCheck)).toEqual([REQUEST_BYTES]);
   },
 );
 

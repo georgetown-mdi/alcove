@@ -184,8 +184,9 @@ export class EncryptedMessageConnection implements Required<
   private sendSeq = 0;
   private recvSeq = -1;
   // Sticky terminal error: undefined while live, set to the first failure's
-  // ConnectionError once dead. Every subsequent send/receive rejects with this
-  // same latched error, mirroring QueuedMessageConnection's terminal state.
+  // ConnectionError once dead. Every subsequent send rejects with this same
+  // latched error, and so does every receive once no frame is left for it to
+  // read (failedOnSend), mirroring QueuedMessageConnection's terminal state.
   private failed: ConnectionError | undefined = undefined;
   // Whether the latched failure is the inner connection's own on a send. The
   // frames it queued before that failure stay readable then, through the same
@@ -307,7 +308,8 @@ export class EncryptedMessageConnection implements Required<
 
   // Latch the first terminal error and return it for the caller to throw. The
   // latch is sticky: a later failure keeps the original error, so every
-  // subsequent send/receive rejects with the same value. On the first latch the
+  // subsequent send rejects with the same value, and so does a receive, after
+  // any queued frames failedOnSend lets it read. On the first latch the
   // inner transport is torn down (fire-and-forget), mirroring
   // QueuedMessageConnection.fail(): a terminal failure - a detected forgery or
   // replay above all - must not leave the underlying SFTP/filedrop connection
@@ -477,9 +479,10 @@ export class EncryptedMessageConnection implements Required<
       // MessageConnection.send contract), so latch it rather than letting it
       // escape with this.failed still undefined. asConnectionError passes an
       // inner ConnectionError through unchanged, preserving its kind.
-      const failure = asConnectionError(err, "transport");
-      const latched = this.fail(failure);
-      this.failedOnSend = latched === failure;
+      // A send that settles after the latch leaves failedOnSend as it stands.
+      if (this.failed !== undefined) throw this.failed;
+      const latched = this.fail(asConnectionError(err, "transport"));
+      this.failedOnSend = true;
       throw latched;
     }
   }

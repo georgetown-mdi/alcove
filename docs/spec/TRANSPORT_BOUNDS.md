@@ -639,7 +639,11 @@ Over WebRTC, a command-line party refuses at its first part a partner's set that
 - `process.availableMemory()`; and
 - the host's memory, or the container's limit where that is lower, less what this process holds that receiving the set cannot free: `rss - heapTotal - arrayBuffers`, read before a forced garbage collection, plus `heapUsed`, read after it (`joinedSetRoomBytes`).
 
-A set within the first figure is admitted with no collection forced. One over both is refused.
+A set within the first figure is admitted at once, with no collection forced. One over it is weighed against the room at up to four readings, 250 ms apart (`JOINED_SET_ROOM_READINGS`, `JOINED_SET_READING_GAP_MS`), each with its own collection. The first reading with room admits it, and it is refused only when it is over the room at all four, by the figures of the last.
+
+**Why more than one reading.** A buffer just freed is no longer counted in `arrayBuffers` but stays in the resident set until the allocator returns it, so the first reading after a decrypt can count it as held. The second reading is taken after the longest time measured for that below, and the two after it allow for a slower host. The waits come to 750 ms, spent only on a set the first reading does not admit.
+
+**While the check waits.** The set's later parts keep arriving and queue within the inbound queue's bound, which a whole set fits ([WebRTC data-channel inbound bound](#webrtc-data-channel-inbound-bound)). They are array buffers, so they are not counted as held. If the connection ends, by either side's close, as an interrupted run closes it, or by a loss, the check ends with that error in place of the refusal when the wait in progress does, at most 250 ms later, and no abort is sent.
 
 **Why available memory alone does not refuse.** `process.availableMemory()` can read lower than what the process could hold, so a refusal resting on it could stop a run that would complete:
 
@@ -659,10 +663,19 @@ A set within the first figure is admitted with no collection forced. One over bo
 
 What was held plus the stated length was under the peak both times, as a least figure must be. The resident set had not fallen right after the collection, so it is not read there. The collection took 94 ms and 97 ms.
 
+**Measured, the readings.** On 2026-12-24 in the same container (10 processors), a process read what it held, as the check does, right after its encryption layer had decrypted 3 to 20 frames of 16 to 250 MB, then every 10 to 250 ms for 2.5 s:
+
+- **Freed buffers left by the second reading.** Under envelope version 1, frames of 200 MB read 882 or 883 MB held at first and 283 or 284 MB at the next reading, and frames of 250 MB read up to 1,085 MB and then up to 335 MB. That next reading was 59 to 154 ms after the first, the longest intervals being one run read every 100 ms and three runs at once beside three busy loops (up to 144 ms). Later readings did not fall further. Under version 2, which decrypts in place, the first reading was within 50 MB of the last at every size but 16 MB, where the figure rose from 217 to 325 MB.
+- **The check itself.** With a stand-in limit of 4 GB and version 1 frames of 200 MB just decrypted, a set of 3,500 MB was over the room at the first reading and admitted at the second, 339 ms after the check began, and a set of 3,900 MB was refused after 815 ms.
+- **Parts arriving during the wait.** A receiver over a real data channel took the first 16 MiB part of a 200 MB set and read no more while the rest arrived over 12 s. It held 113 MB before the first part, 115 to 162 MB over the next 1.6 s, and 254 MB at most, while its array buffers grew to 193 MB. What the growth is was not measured.
+
 Limits:
 
 - **A set that passes can still run out.** The need leaves out the parts in flight and the copy to the PSI worker, and the room leaves out what other processes hold.
 - **Swap is not counted.** A process that can swap could hold more than the room, so the refusal can stop a run that swapping would have completed.
+- **A set close to the room.** Freed memory the allocator keeps counts as held at every reading. The held figure rose by up to 141 MB in the runs above while parts arrived, so a set within about that much of the room can be refused though it might have fitted.
+- **An abort queued behind the parts.** Where the partner stops and closes the connection while the check waits, the run ends with the connection's error, and an abort reason still queued behind the set's parts is not read.
+- **The arrival figures are one run over a data channel.** The WebSocket relay path was not measured.
 - **WebRTC only.** On file-sync the read gate weighs each part before it is read, and a cascade set joined there is not weighed whole until the PSI worker takes it.
 - **The command-line application only.** A browser party is held to its receive ceiling instead ([PROTOCOL.md, The receive ceiling](PROTOCOL.md#the-receive-ceiling)).
 - **One run, stopped after these joins.** Both joins completed, and the exchange was stopped by a time limit before it finished. No real container limit was tested.

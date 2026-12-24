@@ -24,6 +24,7 @@ import {
   fromEventConnection,
   type MessageConnection,
 } from "@alcove/connection/messageConnection";
+import { connectionLayer } from "@alcove/connection/partnerAbortFrame";
 import { makeRendezvousPair } from "../utils/fileSyncConnectionFixture.ts";
 import {
   deriveAeadKey,
@@ -932,6 +933,38 @@ test.each([
       ).toBe(first);
   },
 );
+
+test("a send that fails after a queued frame failed its check leaves the reading ended", async () => {
+  const [peer, local] = createMessagePipe();
+  const lost = new ConnectionError("the partner is lost", "transport");
+  const failSend: Array<() => void> = [];
+  const enc = await EncryptedMessageConnection.create(
+    connectionLayer(local, {
+      send: () =>
+        new Promise<void>((_resolve, reject) => {
+          failSend.push(() => reject(lost));
+        }),
+    }),
+    V1_KEYING,
+    "responder",
+  );
+  const tampered = await sealRawBytes("initiator", 0, jsonPlaintext({ n: 0 }));
+  tampered[tampered.length - 1] ^= 0xff;
+  await peer.send(tampered);
+  await peer.send(await sealRawBytes("initiator", 1, jsonPlaintext({ n: 1 })));
+  await Promise.resolve();
+  await peer.close();
+  const sends = [1, 2].map((x) =>
+    enc.send({ x }).catch((error: unknown) => error),
+  );
+  await vi.waitFor(() => expect(failSend).toHaveLength(2));
+  failSend[0]!();
+  expect(await sends[0]).toBe(lost);
+  await expect(enc.receive()).rejects.toBe(lost);
+  failSend[1]!();
+  expect(await sends[1]).toBe(lost);
+  await expect(enc.receive()).rejects.toBe(lost);
+});
 
 // --- Key material boundary ----------------------------------------------------
 
