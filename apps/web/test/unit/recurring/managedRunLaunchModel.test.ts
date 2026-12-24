@@ -942,9 +942,9 @@ describe("classifyManagedRunFailure: a run over SFTP that found a file under its
     const { reportedCause, ...failure } = shown(await sftpSharedNameError());
     expect(failure).toEqual({
       kind: "shared-name",
-      title: "Both sides may be using the same name",
+      title: "You need to settle something with your partner",
       message: SHARED_NAME_MESSAGE,
-      recovery: "retry",
+      recovery: "none",
     });
     expect(reportedCause).toMatch(
       /a file with this side's name appeared in it\..*The ignored file: site-[0-9a-f]+-hello-\d+\.json$/,
@@ -957,12 +957,12 @@ describe("classifyManagedRunFailure: a run over SFTP that found a file under its
     );
     expect(failure).toEqual({
       kind: "shared-name",
-      title: "Both sides may be using the same name",
+      title: "You need to settle something with your partner",
       message:
         `${SHARED_NAME_MESSAGE} If instead the listed files are left over ` +
         "from an earlier run of this side, remove them after confirming no " +
         "other session is using this folder, then run again.",
-      recovery: "retry",
+      recovery: "none",
     });
     expect(reportedCause).toContain("site-0123456789abcdef-hello-2.json");
   });
@@ -1000,7 +1000,7 @@ describe("classifyManagedRunFailure: a partner's file too old for the run", () =
     );
     expect(failure).toEqual({
       kind: "partner-file-too-old",
-      title: "Your partner's file was too old for this run",
+      title: "The run could not be completed",
       message:
         "A file from your partner is in the folder, but it is older than " +
         "this run accepts, so it was taken for an earlier exchange's. Ask " +
@@ -1055,15 +1055,15 @@ describe("classifyManagedRunFailure: an earlier attempt's own file in the folder
       false,
     );
 
-  test("names the file and the age, with a retry and no report block", () => {
+  test("names the file and the age, with no report block", () => {
     expect(refused(3_600_000)).toEqual({
       kind: "earlier-attempt-file",
-      title: "A file from an earlier attempt is in the way",
+      title: "You need to do something before the next run",
       message:
         "A file from an earlier attempt that did not finish is still in the " +
         "folder /to-partner on the server: a-hello-9.json. Try again once it " +
         "is more than 1 hour old, or delete it on the server and try again.",
-      recovery: "retry",
+      recovery: "none",
     });
   });
 

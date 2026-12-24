@@ -24,7 +24,6 @@ import {
   CHANGE_SAVED_SERVER_REMEDY,
   OWN_LEFTOVER_FILES_STEP,
   RAN_ELSEWHERE_IMPORT_REMEDY,
-  SHARED_NAME_TITLE,
   earlierAttemptFileCopy,
   partnerFileTooOldCopy,
   partnerProtocolRefusalCopy,
@@ -84,6 +83,7 @@ import { PARTNER_REINVITE_TITLE } from "./partnerReinviteModel";
 import type {
   ManagedFailedTier,
   ManagedFailureText,
+  ManagedLiveFailureKind,
   ManagedRunRecovery,
 } from "@psi/managed/managedFailureNotice";
 import type { BenignRerunOutcome } from "@psi/managed/managedRun";
@@ -118,11 +118,9 @@ export interface ManagedRunFailure {
    * tiers derived from the record's bookkeeping. */
   kind:
     | ManagedFailedTier
+    | ManagedLiveFailureKind
     | BenignRerunOutcome
-    | "saved-address-refused"
-    | "partner-file-too-old"
-    | "earlier-attempt-file"
-    | "shared-name";
+    | "saved-address-refused";
   /** The surface title. */
   title: string;
   /** The operator-facing message. */
@@ -146,7 +144,7 @@ export interface ManagedRunFailure {
 /** The surface state of `kind` in `text`, laid out by its group
  * ({@link managedFailureNotice}). */
 function failureState(
-  kind: ManagedFailedTier,
+  kind: ManagedFailedTier | ManagedLiveFailureKind,
   text: ManagedFailureText,
 ): ManagedRunFailure {
   const { title, message, recovery } = managedFailureNotice(kind, text);
@@ -301,7 +299,7 @@ export function termsChangeTakenOnFailure(
     cause: "Your partner's changed linkage terms were saved to this exchange.",
     step: "Run the exchange again to use them.",
     group: "run-again",
-    sent: "before-data",
+    sent: "terms-may-be-sent",
     ...(matchingKeyTurnedOff === undefined
       ? {}
       : { onPage: matchingKeyTurnedOffNotice(matchingKeyTurnedOff, "did") }),
@@ -404,15 +402,16 @@ function sharedNameFailure(error: unknown): ManagedRunFailure | undefined {
   const step = sameNameStep(
     "ask your partner to change peer_id in their alcove.yaml",
   );
-  return {
-    kind: "shared-name",
-    title: SHARED_NAME_TITLE,
-    message:
+  return failureState("shared-name", {
+    cause:
       "The exchange folder holds a file with this side's name, so the run " +
-      `stopped without meeting your partner. ${step}, then run again.` +
-      (atEntry ? ` ${OWN_LEFTOVER_FILES_STEP}, then run again.` : ""),
-    recovery: "retry",
-  };
+      "stopped without meeting your partner.",
+    step: `${step}, then run again.`,
+    ...(atEntry
+      ? { onPage: `${OWN_LEFTOVER_FILES_STEP}, then run again.` }
+      : {}),
+    recurs: false,
+  });
 }
 
 /**
@@ -716,7 +715,10 @@ function classifyLaunchState(
         missed.kind === "missed" ? partnerFileTooOldCopy(error) : undefined;
       return fileTooOld === undefined
         ? missed
-        : { kind: "partner-file-too-old", ...fileTooOld, recovery: "retry" };
+        : failureState(
+            "partner-file-too-old",
+            wholeMessage(fileTooOld.message),
+          );
     }
     case "too-large":
       return isSetTooLargeError(error)
@@ -816,11 +818,10 @@ function classifyLaunchState(
     ? earlierAttemptFileCopy(error)
     : undefined;
   if (earlierAttemptFile !== undefined)
-    return {
-      kind: "earlier-attempt-file",
-      ...earlierAttemptFile,
-      recovery: "retry",
-    };
+    return failureState(
+      "earlier-attempt-file",
+      wholeMessage(earlierAttemptFile.message),
+    );
   const sharedName = liveTransport ? sharedNameFailure(error) : undefined;
   if (sharedName !== undefined) return sharedName;
   if (shownTier === "transport" && isShardStalled(error))

@@ -90,8 +90,9 @@ describe("a saved exchange's live run meeting a changed partner certificate", ()
       },
       message:
         "The signing certificate your partner presented does not verify " +
-        "under its own key. The run stopped before any linkage key or data " +
-        "was sent. Later runs stop the same way until this is settled. " +
+        "under its own key. No linkage key or payload was sent. Your " +
+        "partner may have your terms and record count. Later runs stop the " +
+        "same way until this is settled. " +
         "Their signing identity is damaged. Ask them to make a new one, then " +
         "run this exchange again.",
     },
@@ -100,8 +101,9 @@ describe("a saved exchange's live run meeting a changed partner certificate", ()
       certificate: otherName.certificate,
       message:
         "The signing certificate your partner presented is for a name other " +
-        "than the one in their terms. The run stopped before any linkage key " +
-        "or data was sent. Later runs stop the same way until this is " +
+        "than the one in their terms. No linkage key or payload was sent. " +
+        "Your partner may have your terms and record count. Later runs stop " +
+        "the same way until this is " +
         "settled. Ask your partner to sign as the name in their " +
         "terms, then run this exchange again.",
     },

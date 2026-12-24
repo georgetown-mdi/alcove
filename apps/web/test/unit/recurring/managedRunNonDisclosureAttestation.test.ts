@@ -38,7 +38,7 @@ const NON_DISCLOSURE_PHRASES: ReadonlyArray<RegExp> = [
   /nothing was exchanged/i,
   /partner was not contacted/i,
   /stopped before (reading|connecting)/i,
-  /before any linkage key or data was sent/i,
+  /no linkage key or payload was sent/i,
   /before anything was sent/i,
 ];
 

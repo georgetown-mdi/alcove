@@ -141,8 +141,8 @@ const DIVERGENT =
   "exchange holds for them.";
 
 const STOPPED_BEFORE_DATA =
-  "The run stopped before any linkage key or data was sent. Later runs stop " +
-  "the same way until this is settled.";
+  "No linkage key or payload was sent. Your partner may have your terms and " +
+  "record count. Later runs stop the same way until this is settled.";
 
 const REFUSED_MESSAGE =
   "The signing certificate your partner presented is damaged, for another " +
@@ -413,7 +413,8 @@ describe("this browser's refusal of the partner's certificate on a recurring run
     const after = recordedPartnerCertificateRefusal(trusted);
     expect(after?.failure.recovery).toBe("retry");
     expect(after?.failure.message).toBe(
-      `${DIVERGENT} The run stopped before any linkage key or data was sent. ` +
+      `${DIVERGENT} No linkage key or payload was sent. Your partner may ` +
+        "have your terms and record count. " +
         "You trusted the presented fingerprint, and this exchange now holds " +
         "it for your partner. Run this exchange again.",
     );

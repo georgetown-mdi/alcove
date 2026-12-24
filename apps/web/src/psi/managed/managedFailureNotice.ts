@@ -32,6 +32,7 @@ import {
   RAN_ELSEWHERE_IMPORT_REMEDY,
   RECURRING_CERTIFICATE_REMEDY,
   SHARD_STALLED_MESSAGE,
+  TERMS_MAY_BE_DISCLOSED,
   TRUSTED_PARTNER_CERTIFICATE_STEP,
   TRUST_PRESENTED_FINGERPRINT_LABEL,
   capitalized,
@@ -105,13 +106,14 @@ const GROUPS: Readonly<
 
 /** What a failure states about what the run sent, `"unstated"` where the tier
  * does not show it. */
-type FailureSent = "nothing-left" | "nothing-sent" | "before-data" | "unstated";
+type FailureSent =
+  "nothing-left" | "nothing-sent" | "terms-may-be-sent" | "unstated";
 
 const SENT_LINES: Readonly<Record<FailureSent, string>> = {
   "nothing-left":
     "The run stopped before connecting, and nothing left this device.",
   "nothing-sent": "The run stopped before anything was sent to your partner.",
-  "before-data": "The run stopped before any linkage key or data was sent.",
+  "terms-may-be-sent": TERMS_MAY_BE_DISCLOSED,
   unstated: "",
 };
 
@@ -606,7 +608,7 @@ const KINDS: Readonly<Record<ManagedFailedTier, FailureKind>> = {
   },
   "partner-refused-terms": {
     group: "ask-partner",
-    sent: "before-data",
+    sent: "terms-may-be-sent",
     notified: "after-failure",
     describe: () => ({
       cause:
@@ -650,14 +652,14 @@ const KINDS: Readonly<Record<ManagedFailedTier, FailureKind>> = {
   },
   "refused-partner-certificate": {
     group: "ask-partner",
-    sent: "before-data",
+    sent: "terms-may-be-sent",
     notified: "after-failure",
     describe: (record) =>
       refusedPartnerCertificateText(record, record.lastRun?.partnerCertificate),
   },
   "partner-stopped-signing": {
     group: "ask-partner",
-    sent: "before-data",
+    sent: "terms-may-be-sent",
     notified: "after-failure",
     describe: () => ({
       cause:
@@ -825,6 +827,24 @@ const KINDS: Readonly<Record<ManagedFailedTier, FailureKind>> = {
   },
 };
 
+/** A failure of an SFTP run that only its live error names. The record holds the
+ * run as another kind, so no scheduled window's end notifies of one. */
+export type ManagedLiveFailureKind =
+  "partner-file-too-old" | "earlier-attempt-file" | "shared-name";
+
+/** The group of every kind of failure, and what its run sent. */
+const LAYOUTS: Readonly<
+  Record<
+    ManagedFailedTier | ManagedLiveFailureKind,
+    Pick<FailureKind, "group" | "sent">
+  >
+> = {
+  ...KINDS,
+  "partner-file-too-old": { group: "run-again", sent: "unstated" },
+  "earlier-attempt-file": { group: "fix-here", sent: "unstated" },
+  "shared-name": { group: "ask-partner", sent: "unstated" },
+};
+
 /** A tier's group. */
 export function managedFailureGroup(
   tier: ManagedFailedTier,
@@ -870,13 +890,13 @@ export interface ManagedFailureNotice {
   notification: string;
 }
 
-/** Compose `tier`'s notice from `text`, which `tier`'s group lays out unless
+/** Compose `kind`'s notice from `text`, which `kind`'s group lays out unless
  * `text` names another. */
 export function managedFailureNotice(
-  tier: ManagedFailedTier,
+  kind: ManagedFailedTier | ManagedLiveFailureKind,
   text: ManagedFailureText,
 ): ManagedFailureNotice {
-  const { title, recovery, recurs } = GROUPS[text.group ?? KINDS[tier].group];
+  const { title, recovery, recurs } = GROUPS[text.group ?? LAYOUTS[kind].group];
   const { cause, step, onPage, notification } = text;
   const laterRuns = text.recurs === false ? undefined : recurs;
   const joined = (lines: ReadonlyArray<string | undefined>) =>
@@ -886,7 +906,7 @@ export function managedFailureNotice(
     recovery,
     message: joined([
       cause,
-      SENT_LINES[text.sent ?? KINDS[tier].sent],
+      SENT_LINES[text.sent ?? LAYOUTS[kind].sent],
       laterRuns,
       step,
       onPage,

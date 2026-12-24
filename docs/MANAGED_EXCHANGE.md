@@ -544,8 +544,8 @@ fires for each of these:
   further misses are not notified while that state stands.
 - **A window was missed, probably from a desync.** Over WebRTC, after a key
   exchange that never saved its rotated secret, or a restore from a backup, it
-  names the cause and the re-invite, once (see [A missed window is neither desync nor
-  attack](#a-missed-window-is-neither-desync-nor-attack)).
+  names the cause and the re-invite, once (see [A missed window is neither
+  desync nor attack](#a-missed-window-is-neither-desync-nor-attack)).
 - **A window was skipped.** While a compromise response stands, it names the
   answer that stopped the runs, the date it was given, and where to clear it,
   once.
@@ -579,9 +579,9 @@ A failed run's title is one of these:
 - **This exchange needs a fresh invitation.** Your partner could not save the
   new secret, and this device holds no earlier one to reach them with.
 - **This exchange may need a fresh invitation.** Your partner could not save the
-  new secret, but the next run can still reach them; or a window was missed
-  after a cut key exchange or a restore (see [A missed window is neither desync
-  nor attack](#a-missed-window-is-neither-desync-nor-attack)).
+  new secret, but the next run can still reach them; or, over WebRTC, a window
+  was missed after a cut key exchange or a restore (see [A missed window is
+  neither desync nor attack](#a-missed-window-is-neither-desync-nor-attack)).
 - **This run failed and needs you to check with your partner.** Nothing on this
   device explains why the run could not verify your partner (see [Telling a
   desync from an attack](#telling-a-desync-from-an-attack)).

@@ -385,6 +385,11 @@ export function partnerStoppedRespondingCopy(
   };
 }
 
+/** What a run that stopped at the terms exchange sent. No record says whether
+ * this party's terms message went out first. */
+export const TERMS_MAY_BE_DISCLOSED =
+  "No linkage key or payload was sent. Your partner may have your terms and record count.";
+
 /** The copy for a run whose partner did not arrive and that took a file of
  * the partner's for an earlier exchange's (the catalog's
  * `partner-never-arrived` cause holding `ignoredHello`). The web app has no
@@ -411,13 +416,9 @@ export function partnerFileTooOldCopy(
   };
 }
 
-/** The title over a run that found a file with this side's own name in the
- * exchange folder; shared by a saved exchange's run and the console. */
-export const SHARED_NAME_TITLE = "Both sides may be using the same name";
-
 /** The step for two sides set to one name, `change` saying who changes the
- * name and where; the caller ends the sentence. Shared as
- * {@link SHARED_NAME_TITLE} is. */
+ * name and where; the caller ends the sentence. Shared by a saved exchange's
+ * run and the console. */
 export function sameNameStep(change: string): string {
   return (
     "The likely cause is that both sides set the same name: " +
@@ -427,7 +428,7 @@ export function sameNameStep(change: string): string {
 
 /** The other cause of a file with this side's name being there as the run
  * starts, and its step; the caller ends the sentence. Shared as
- * {@link SHARED_NAME_TITLE} is. */
+ * {@link sameNameStep} is. */
 export const OWN_LEFTOVER_FILES_STEP =
   "If instead the listed files are left over from an earlier run of this " +
   "side, remove them after confirming no other session is using this folder";

@@ -22,11 +22,14 @@ import {
 import { UNNAMED_PARTY_LABEL } from "@alcove/core/records/partyIdentityDisplay";
 import { disclosedColumnNames } from "@alcove/linkage-terms/metadata";
 
+import {
+  TERMS_MAY_BE_DISCLOSED,
+  tooLargeFailureClause,
+} from "@psi/managed/managedFailureCopy";
 import { dateTimeLabel } from "@psi/formatting";
 import { defaultRelayRefusalReason } from "@psi/transport/defaultRelayRefusal";
 import { recentRunsOf } from "@psi/managed/managedRecordLastRun";
 import { recordedHealNote } from "@psi/managed/managedHealNote";
-import { tooLargeFailureClause } from "@psi/managed/managedFailureCopy";
 
 import {
   SCHEDULE_INPUT_RESELECTION_NOTE,
@@ -473,11 +476,6 @@ const SUCCEEDED_DISCLOSURE =
  * exchange (a no-show, or a failure before connecting or at the handshake). */
 const NOTHING_DISCLOSED =
   "Nothing was disclosed - the run stopped before any data was exchanged.";
-
-/** The disclosure line for a run that stopped at the terms exchange. The record
- * does not say whether this party's terms message went out first. */
-const TERMS_MAY_BE_DISCLOSED =
-  "No linkage key or payload was sent. Your partner may have your terms and record count.";
 
 /** The disclosure line for an agreed window the schedule skipped: no run began
  * at all, so the sentence above, which speaks of a run that stopped, would
