@@ -9,6 +9,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, sep } from "node:path";
+import { Readable } from "node:stream";
 
 import { afterEach, describe, expect, test, vi } from "vitest";
 import type { Argv } from "yargs";
@@ -1450,6 +1451,43 @@ describe("handler", () => {
       );
       expect(stderr).not.toContain("run out of memory");
       expect(exits).not.toContain(64);
+    });
+
+    test.each([
+      ["a result file it cannot read", false],
+      ["a regular result file", true],
+    ])(
+      "warns of an input on stdin that may outgrow the heap, with %s named",
+      async (_label, resultExists) => {
+        const { recordPath } = await exchangeArtifacts();
+        const resultFile = join(tmp(), "result.csv");
+        if (resultExists) writeFileSync(resultFile, csvRows(1));
+        const stdin = vi
+          .spyOn(process, "stdin", "get")
+          .mockReturnValue(
+            Readable.from([csvRows(3)]) as typeof process.stdin,
+          );
+        heapLimit.bytes = mainThreadHeapNeedBytes(2);
+        try {
+          const { stderr } = await runVerify({
+            record: recordPath,
+            "input-file": "-",
+            "result-file": resultFile,
+            "log-level": "warn",
+          });
+          expect(stderr.match(/may run out of memory/g)).toHaveLength(1);
+          expect(stderr).toContain("your 3 records need");
+        } finally {
+          heapLimit.bytes = undefined;
+          stdin.mockRestore();
+        }
+      },
+    );
+
+    test("warns once of a regular input file it counted before the read", async () => {
+      const { stderr } = await verifyOverHeapOf(3, mainThreadHeapNeedBytes(2));
+      expect(stderr.match(/may run out of memory/g)).toHaveLength(1);
+      expect(stderr).toContain("your 4 records need");
     });
   });
 

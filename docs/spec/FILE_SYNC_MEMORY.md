@@ -98,7 +98,7 @@ Two other routes do not reach the worker on Node v26.10.0, driven in real Node:
 
 ### The main thread's heap
 
-Every command that reads an input weighs its record count against the main thread's `heap_size_limit` (`apps/cli/src/inputHeapCheck.ts`): a file before its rows are held (`checkInputFiles`), and stdin or a pipe once it is read (`checkInputRecords`). `alcove receipt verify` weighs its input and result files together, and weighs neither where one is a pipe.
+Every command that reads an input weighs its record count against the main thread's `heap_size_limit` (`apps/cli/src/inputHeapCheck.ts`): a file before its rows are held (`checkInputFiles`), and stdin or a pipe once it is read (`checkInputRecords`). `alcove receipt verify` weighs its input and result files together. Where either is stdin or a pipe, it weighs the input once it is read, before it reads the result file.
 
 - **A need that cannot fit stops the command** with a usage error (exit 64), before the run connects. It is decided on [the least an input takes](#the-least-an-input-takes). The message states the record count, that least need, the limit, and the `NODE_OPTIONS=--max-old-space-size` line to set, sized for the estimate below and never under 19075 MiB (`suggestedHeapMiB`, `packages/cli-contract/src/failureCauses.ts`).
 - **A need that may not fit is a warning** on stderr, and the command goes on. Such a run can read for minutes and then end in a V8 abort (exit 134) with no message.

@@ -65,7 +65,8 @@
 - The channel's own buffers, above, are outside the check, so a WebRTC party it admits can still run out of memory. -> The channel's own buffers, above, are outside the check, so a WebRTC party can run out of memory with no warning.
 - - -> `memory-shortfall` | `check` (one of `own-input`, `partner-message`), and the facts of that check, each a non-negative integer: for `own-input`, `records`, `needBytes`, `heapLimitBytes` and `suggestedHeapMiB` (the `--max-old-space-size` in MiB the CLI's remedy names, a positive integer); for `partner-message`, `messageBytes`, `needBytes` and `availableBytes` | A memory check stopped the run. For `own-input`, the least heap this party's own `records` take is over the main thread's heap limit, before any network contact ([FILE_SYNC_MEMORY.md](FILE_SYNC_MEMORY.md#the-least-an-input-takes)). For `partner-message`, processing a message from the partner needs more memory than is available when it arrives ([FILE_SYNC_MEMORY.md](FILE_SYNC_MEMORY.md#memory-an-inbound-frame-takes)). The CLI exits 64 under the `exchange` category.
 - - -> Every command that reads an input weighs its record count against the main thread's `heap_size_limit` (`apps/cli/src/inputHeapCheck.ts`): a file before its rows are held (`checkInputFiles`), and stdin or a pipe once it is read (`checkInputRecords`).
-- - -> `alcove receipt verify` weighs its input and result files together, and weighs neither where one is a pipe.
+- - -> `alcove receipt verify` weighs its input and result files together.
+- - -> Where either is stdin or a pipe, it weighs the input once it is read, before it reads the result file.
 - - -> **A need that cannot fit stops the command** with a usage error (exit 64), before the run connects.
 - - -> It is decided on [the least an input takes](#the-least-an-input-takes).
 - - -> **A need that may not fit is a warning** on stderr, and the command goes on.

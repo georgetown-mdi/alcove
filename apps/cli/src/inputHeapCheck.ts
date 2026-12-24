@@ -197,11 +197,11 @@ export function checkInputRecords(
 
 /**
  * {@link checkInputRecords} on the CSV files at `inputs`, taken together,
- * before their rows are held. Returns whether it checked them: stdin (`-`), a
- * pipe, and a path it cannot stat or read are left to the read. Files that fit
- * by their size, or by their line count, are not parsed; the others are decided
- * on {@link countCsvRecords}, and a file it cannot parse is rejected with the
- * read's own error.
+ * before their rows are held. Stdin (`-`) is never counted. Returns whether it
+ * checked the other paths: a pipe, and a path it cannot stat or read, are left
+ * to the read. Files that fit by their size, or by their line count, are not
+ * parsed; the others are decided on {@link countCsvRecords}, and a file it
+ * cannot parse is rejected with the read's own error.
  */
 export async function checkInputFiles(
   inputs: readonly string[],
