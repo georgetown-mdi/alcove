@@ -185,6 +185,8 @@ COPY apps/web/src apps/web/src/
 COPY apps/web/public apps/web/public/
 COPY apps/console/vite.config.ts apps/console/tsconfig.json apps/console/
 COPY apps/console/src apps/console/src/
+# The console's browser app carries the entries it names for the PSI engine.
+COPY NOTICE ./
 # The version is gated by `set -e`/`test -n` in the same RUN as the build, so a
 # failed read or an empty manifest value fails the layer rather than shipping a
 # kit that quietly names the floating tag (apps/web/src/bench/acceptKit.ts).

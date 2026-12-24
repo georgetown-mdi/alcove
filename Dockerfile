@@ -112,6 +112,8 @@ COPY apps/web/src apps/web/src/
 COPY apps/web/public apps/web/public/
 COPY apps/console/vite.config.ts apps/console/tsconfig.json apps/console/
 COPY apps/console/src apps/console/src/
+# The console's browser app carries the entries it names for the PSI engine.
+COPY NOTICE ./
 # Build the console: `build:console` writes the single-page client to
 # apps/console/dist/console/ and `build:console-server` the console server,
 # every dependency bundled in, to apps/console/dist/console-server/, so the
