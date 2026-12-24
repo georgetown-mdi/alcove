@@ -72,6 +72,8 @@ check off it. Beside them:
   runs on the tree it assembled;
 - `packaged-exchange-smoke.mjs`, the shared-folder, SFTP, and WebRTC exchanges
   `native_package.yaml` runs between two processes of the installed MSI;
+- `packaged-console-smoke.mjs`, the runs `native_package.yaml` starts through
+  the installed MSI's console, cancels, and stops with its server;
 - `pack-relay-host.mjs`, the packer of the tree the relay host runs, its two
   services as one file each among it, which `broker_core_build.yaml` signs and
   publishes;
