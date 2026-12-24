@@ -1031,6 +1031,129 @@ describe("several Common ID fields in the partner's terms", () => {
     });
   });
 
+  describe("a chosen column another field takes, beside one of the type", () => {
+    const file = ["CIN", "Medicaid ID", "colA"];
+    const terms: LinkageTerms = {
+      ...nameTerms,
+      linkageFields: [
+        { name: "Program ID", type: "common_id" },
+        { name: "last_name", type: "last_name" },
+      ],
+      linkageKeys: [
+        {
+          name: "id + last",
+          elements: [{ field: "Program ID" }, { field: "last_name" }],
+        },
+      ],
+    };
+    const conditionTerms: LinkageTerms = {
+      ...terms,
+      linkageKeys: [
+        {
+          name: "last, no id",
+          elements: [{ field: "last_name" }],
+          condition: { missingField: "Program ID" },
+        },
+      ],
+    };
+    const after = (
+      actions: Array<AcceptorScreenAction>,
+      linkageTerms = terms,
+      from = acceptorInitialColumnsState(file),
+    ) =>
+      actions.reduce<AcceptorScreenState>(acceptorScreenReducer, {
+        ...ACCEPTOR_SCREEN_INITIAL,
+        decode: {
+          status: "ready",
+          invitation: { terms: { linkageTerms } } as AcceptableInvitation,
+        },
+        columnsState: from,
+      }).columnsState!;
+    const pickId = (column: string): AcceptorScreenAction => ({
+      type: "column-remapped",
+      semanticType: "common_id",
+      field: "Program ID",
+      column,
+    });
+    const pickLast = (column: string): AcceptorScreenAction => ({
+      type: "column-remapped",
+      semanticType: "last_name",
+      column,
+    });
+    const retyped = (from: AcceptorColumnsState, linkageTerms = terms) =>
+      after(
+        [
+          {
+            type: "metadata-changed",
+            metadata: setColumnType(from.metadata, "CIN", "last_name").metadata,
+          },
+        ],
+        linkageTerms,
+        from,
+      );
+    const shown = (state: AcceptorColumnsState, linkageTerms = terms) => {
+      const editor = acceptorColumnsEditorState(
+        state,
+        linkageTerms,
+        rows(file),
+      );
+      return {
+        id: bindings(editor).find(([output]) => output === "Program ID")?.[1],
+        mapper: acceptorMapperEntries(
+          file,
+          linkageTerms,
+          editor,
+          state.mapperPicks,
+        ).find(({ field }) => field === "Program ID")?.column,
+        held:
+          acceptorLaunchBlockedReason(
+            acceptorVerdict(file, linkageTerms, editor),
+            editor,
+            linkageTerms,
+          ) !== undefined,
+        note: acceptorPartnerNote(file, linkageTerms, editor),
+      };
+    };
+    const missing = { id: undefined, mapper: "", held: true, note: undefined };
+    const chosenAgain = {
+      id: "Medicaid ID",
+      mapper: "Medicaid ID",
+      held: false,
+      note: undefined,
+    };
+
+    test("the field is missing until it is chosen again, where the mapper took it", () => {
+      const taken = after([pickId("CIN"), pickLast("colA"), pickLast("CIN")]);
+      expect(shown(taken)).toEqual(missing);
+      expect(shown(after([pickId("Medicaid ID")], terms, taken))).toEqual(
+        chosenAgain,
+      );
+    });
+
+    test("the same where the grid gives the column another type", () => {
+      const taken = retyped(after([pickId("CIN")]));
+      expect(shown(taken)).toEqual(missing);
+      expect(shown(after([pickId("Medicaid ID")], terms, taken))).toEqual(
+        chosenAgain,
+      );
+    });
+
+    test("the same where only a key's condition reads the field", () => {
+      const taken = retyped(
+        after([pickId("CIN")], conditionTerms),
+        conditionTerms,
+      );
+      expect(shown(taken, conditionTerms)).toEqual(missing);
+    });
+
+    test("a field never chosen for still takes the one column of its type", () => {
+      expect(shown(retyped(after([])))).toEqual({
+        ...chosenAgain,
+        mapper: undefined,
+      });
+    });
+  });
+
   test("a type's one entry is changed the same way, and a file that had it has none", () => {
     const own = ["fname", "surname", "alias"];
     const choose = (from: AcceptorColumnsState, column: string) =>

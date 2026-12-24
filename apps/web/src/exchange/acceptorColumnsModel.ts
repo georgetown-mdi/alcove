@@ -50,10 +50,13 @@ import type {
   LinkageKey,
   LinkageTerms,
 } from "@alcove/linkage-terms/linkageTermsSchema";
+import type {
+  LinkageKeyFitness,
+  LinkageTermsVerdict,
+} from "@alcove/standardization/linkageSatisfiability";
 import type { CSVRow } from "@alcove/csv/file";
 import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
 import type { FieldValueCoverage } from "@alcove/standardization/fieldCoverage";
-import type { LinkageKeyFitness } from "@alcove/standardization/linkageSatisfiability";
 import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 
 import type {
@@ -116,8 +119,9 @@ export interface AcceptorAcquiredCsv {
 export interface AcceptorColumnsState {
   metadata: Metadata;
   /** Per-field input-column overrides, keyed by field name (the transformation
-   * `output`). */
-  inputOverrides: ReadonlyMap<string, string>;
+   * `output`). `undefined` marks a common ID field whose chosen column stopped
+   * fitting it: its type alone does not bind it until a column is chosen. */
+  inputOverrides: ReadonlyMap<string, string | undefined>;
   /** Per-field authored step overrides, keyed by field name and paired with the
    * input column they were authored against. */
   stepOverrides: ReadonlyMap<string, FieldStepOverride>;
@@ -131,6 +135,15 @@ export interface AcceptorColumnsState {
    * name, kept only until another control changes the column's marks or binds a
    * field to it: a changed pick puts back what is still kept here. */
   marksBeforePicks: ReadonlyMap<string, ColumnMetadata>;
+}
+
+/** What {@link acceptorColumnsEditorState} derives. */
+export interface AcceptorEditorState {
+  metadata: Metadata;
+  standardization: Standardization;
+  /** The common ID fields to choose a column for again, where the type alone
+   * would bind one. */
+  fieldsToChooseAgain?: ReadonlyArray<string>;
 }
 
 /** One choice made in the quick-fix mapper. */
@@ -196,7 +209,7 @@ export function acceptorColumnsEditorState(
   linkageTerms: LinkageTerms,
   rawRows: ReadonlyArray<CSVRow>,
   dateInputFormats?: ProfiledDateInputFormats,
-): { metadata: Metadata; standardization: Standardization } {
+): AcceptorEditorState {
   const { metadata } = state;
   const fieldByName = new Map(
     linkageTerms.linkageFields.map((field) => [field.name, field]),
@@ -206,6 +219,7 @@ export function acceptorColumnsEditorState(
     const field = fieldByName.get(output);
     if (
       field !== undefined &&
+      column !== undefined &&
       metadata.some(
         (c) =>
           c.name === column &&
@@ -215,11 +229,21 @@ export function acceptorColumnsEditorState(
     )
       effectiveInputOverrides.set(output, column);
   }
-  const defaultStandardization = defaultStandardizationForRows(
+  const typeStandardization = defaultStandardizationForRows(
     metadata,
     linkageTerms,
     rawRows,
     dateInputFormats,
+  );
+  const fieldsToChooseAgain = typeStandardization
+    .map(({ output }) => output)
+    .filter(
+      (output) =>
+        state.inputOverrides.has(output) &&
+        state.inputOverrides.get(output) === undefined,
+    );
+  const defaultStandardization = typeStandardization.filter(
+    ({ output }) => !fieldsToChooseAgain.includes(output),
   );
   const cleaned = new Set(defaultStandardization.map(({ output }) => output));
   const baseStandardization = [
@@ -247,7 +271,25 @@ export function acceptorColumnsEditorState(
     ),
     state.settingsOverrides,
   );
-  return { metadata, standardization };
+  return { metadata, standardization, fieldsToChooseAgain };
+}
+
+/** The verdict on the edited columns. A field to choose again is graded as
+ * bound to a column the file lacks, since no column has an empty name. */
+function editorVerdict(
+  columns: Array<string>,
+  linkageTerms: LinkageTerms,
+  { metadata, standardization, fieldsToChooseAgain = [] }: AcceptorEditorState,
+): LinkageTermsVerdict {
+  return decideLinkageTermsVerdict(
+    columns,
+    linkageTerms,
+    [
+      ...standardization,
+      ...fieldsToChooseAgain.map((output) => ({ output, input: "" })),
+    ],
+    metadata,
+  );
 }
 
 /** The marks as the run labels the result's rows: a common ID column that is
@@ -325,14 +367,9 @@ export interface AcceptorVerdictViewModel {
 export function acceptorVerdict(
   columns: Array<string>,
   linkageTerms: LinkageTerms,
-  editorState: { metadata: Metadata; standardization: Standardization },
+  editorState: AcceptorEditorState,
 ): AcceptorVerdictViewModel {
-  const verdict = decideLinkageTermsVerdict(
-    columns,
-    linkageTerms,
-    editorState.standardization,
-    editorState.metadata,
-  );
+  const verdict = editorVerdict(columns, linkageTerms, editorState);
   const totalKeys = linkageTerms.linkageKeys.length;
   const satisfiable = verdict.keys.length - verdict.unsatisfiableKeys.length;
   const blocked = satisfiable === 0;
@@ -479,14 +516,9 @@ export interface AcceptorMapperEntry extends AcceptorUnsatisfiedField {
 export function acceptorUnsatisfiedFields(
   columns: Array<string>,
   linkageTerms: LinkageTerms,
-  editorState: { metadata: Metadata; standardization: Standardization },
+  editorState: AcceptorEditorState,
 ): Array<AcceptorUnsatisfiedField> {
-  const verdict = decideLinkageTermsVerdict(
-    columns,
-    linkageTerms,
-    editorState.standardization,
-    editorState.metadata,
-  );
+  const verdict = editorVerdict(columns, linkageTerms, editorState);
   const labels = fieldLabels(linkageTerms.linkageFields);
   const seen = new Set<LinkageField["type"]>();
   return verdict.unsatisfiedFieldColumns.flatMap(
@@ -522,7 +554,7 @@ export function acceptorUnsatisfiedFields(
 export function acceptorMapperEntries(
   columns: Array<string>,
   linkageTerms: LinkageTerms,
-  editorState: { metadata: Metadata; standardization: Standardization },
+  editorState: AcceptorEditorState,
   picks: ReadonlyArray<AcceptorMapperPick>,
 ): Array<AcceptorMapperEntry> {
   const missing = acceptorUnsatisfiedFields(columns, linkageTerms, editorState);
@@ -1181,19 +1213,15 @@ export function acceptorCleaningAttention(
 export function acceptorPartnerNote(
   columns: Array<string>,
   linkageTerms: LinkageTerms,
-  editorState: { metadata: Metadata; standardization: Standardization },
+  editorState: AcceptorEditorState,
 ): string | undefined {
-  const verdict = decideLinkageTermsVerdict(
-    columns,
-    linkageTerms,
-    editorState.standardization,
-    editorState.metadata,
-  );
+  const verdict = editorVerdict(columns, linkageTerms, editorState);
   const total = verdict.keys.length;
   const supplied = verdict.keys.filter((k) => k.fitness === "satisfiable");
   if (total === 0 || supplied.length === total) return undefined;
   const absent = verdict.unsatisfiedFieldColumns.filter(
-    ({ undecided }) => !undecided,
+    ({ field, undecided }) =>
+      !undecided && !editorState.fieldsToChooseAgain?.includes(field.name),
   );
   if (
     absent.length === 0 &&

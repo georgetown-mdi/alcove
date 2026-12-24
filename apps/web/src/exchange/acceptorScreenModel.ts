@@ -553,23 +553,26 @@ function invitedLinkageFields(
 
 /** `overrides` restricted to the chosen columns that are used to match and whose
  * type their field can read. A dropped choice stays absent when its column is
- * picked for another field. */
+ * picked for another field, and a common ID field's is marked to be made again
+ * ({@link AcceptorColumnsState.inputOverrides}). */
 function overridesStillFitting(
-  overrides: ReadonlyMap<string, string>,
+  overrides: AcceptorColumnsState["inputOverrides"],
   metadata: Metadata,
   decode: DecodeState,
-): Map<string, string> {
+): AcceptorColumnsState["inputOverrides"] {
   const fields = invitedLinkageFields(decode);
   return new Map(
-    [...overrides].filter(([output, column]) => {
+    [...overrides].flatMap(([output, column]) => {
       const field = fields.find(({ name }) => name === output);
       const chosen = metadata.find(({ name }) => name === column);
-      return (
+      if (
         field === undefined ||
         chosen === undefined ||
         (chosen.role === "linkage" &&
           fieldSourceColumnTypes(field.type).includes(chosen.type))
-      );
+      )
+        return [[output, column] as const];
+      return field.type === "common_id" ? [[output, undefined] as const] : [];
     }),
   );
 }

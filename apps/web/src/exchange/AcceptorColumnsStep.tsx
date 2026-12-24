@@ -60,6 +60,7 @@ import { ReviewLine } from "./KeptConfigurationReview";
 
 import type {
   AcceptorColumnsState,
+  AcceptorEditorState,
   AcceptorUnsatisfiedField,
   AcceptorVerdictViewModel,
 } from "./acceptorColumnsModel";
@@ -67,7 +68,6 @@ import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { ReactNode } from "react";
 import type { ReviewedKeptConfiguration } from "@alcove/cli-contract";
-import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 
 /**
  * The operator's OWN CSV headers as the declaration notice lists them: through the
@@ -139,7 +139,7 @@ export function AcceptorColumnsStep({
   sanitizedColumnPositions: Array<number>;
   columnsState: AcceptorColumnsState;
   /** The effective `{ metadata, standardization }` the verdict and launch consume. */
-  editorState: { metadata: Metadata; standardization: Standardization };
+  editorState: AcceptorEditorState;
   verdict: AcceptorVerdictViewModel;
   /** Whether the two parties' `deduplicate` values make a pair the run refuses,
    * as the review step read it. Gates the launch exactly as

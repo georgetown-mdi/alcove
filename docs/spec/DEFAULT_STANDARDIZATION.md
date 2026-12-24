@@ -974,6 +974,9 @@ With more of either, the type does not say which ID a column holds, so a field
 binds only to the column a party's own standardization names for it, and an
 unnamed one is reported as unsatisfiable before the exchange runs.
 A party may name one column for two fields.
+Where the column a person chose for a `common_id` field on the web app's accept
+page is then given another type or set not to match, the field has no column
+until one is chosen again, even where one other column has the type.
 Where another column already has a field of a loaded `common_id` field's name,
 such as `last_name`, the web app does not create the invitation until a column
 is chosen for the `common_id` field and that other column's type changes.
