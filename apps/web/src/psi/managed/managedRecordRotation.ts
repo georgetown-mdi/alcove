@@ -69,7 +69,7 @@ export function rotationHistoryAfterRetiring(
 }
 
 /** Set `next`'s rotation history, omitting an empty one. */
-export function setRotationHistory(
+function setRotationHistory(
   next: ManagedExchangeRecord,
   history: ReadonlyArray<RotationHistoryEntry>,
 ): void {
@@ -79,7 +79,7 @@ export function setRotationHistory(
 
 /** Set `next`'s previous secret and its `expires`, removing both where
  * `previous` is absent. */
-export function setPreviousSecret(
+function setPreviousSecret(
   next: ManagedExchangeRecord,
   previous: ManagedExchangeRunRotation["previous"],
 ): void {
@@ -186,7 +186,7 @@ export function runRotationPrevious(
  * reason the record held is kept with the marker, since no rotation recovers
  * the key the registrar holds.
  */
-export function pendingRelayRegistrationAfterRotation(
+function pendingRelayRegistrationAfterRotation(
   record: RunnableManagedExchangeRecord,
   rotation: ManagedExchangeRotation,
 ): PendingRelayRegistration | undefined {
@@ -198,6 +198,38 @@ export function pendingRelayRegistrationAfterRotation(
     rotation.relayRegistrationPendingReason ??
     record.relayRegistrationPendingReason;
   return reason === undefined ? { since } : { since, reason };
+}
+
+/**
+ * A copy of `record` holding `rotation`'s secret and bound, with the retired
+ * secret's history entry added where `retiresSharedSecret`
+ * ({@link rotationHistoryAfterRetiring}), `previous` as the previous secret,
+ * the pending relay registration the rotation leaves, and no
+ * rotation-in-flight marker. The caller validates it.
+ */
+export function withRotatedSecret(
+  record: RunnableManagedExchangeRecord,
+  rotation: ManagedExchangeRotation,
+  retired: RetiredSecret,
+  retiresSharedSecret: boolean,
+  previous: ManagedExchangeRunRotation["previous"],
+): ManagedExchangeRecord {
+  const next: ManagedExchangeRecord = {
+    ...record,
+    sharedSecret: rotation.sharedSecret,
+  };
+  setOrDelete(next, "expires", rotation.expires);
+  setRotationHistory(
+    next,
+    rotationHistoryAfterRetiring(record, retired, retiresSharedSecret),
+  );
+  setPreviousSecret(next, previous);
+  delete next.rotationInFlightSince;
+  setPendingRelayRegistration(
+    next,
+    pendingRelayRegistrationAfterRotation(record, rotation),
+  );
+  return next;
 }
 
 /**
@@ -221,26 +253,17 @@ export function applyManagedExchangeRotation(
   rotation: ManagedExchangeRunRotation,
   retired: RetiredSecret,
 ): RunnableManagedExchangeRecord {
-  const next: ManagedExchangeRecord = {
-    ...record,
-    sharedSecret: rotation.sharedSecret,
-  };
-  setOrDelete(next, "expires", rotation.expires);
-  setRotationHistory(
-    next,
-    rotationHistoryAfterRetiring(
-      record,
-      retired,
-      rotation.usedPrevious !== true,
+  return runnableManagedExchangeOrRefuse(
+    parseManagedExchangeRecord(
+      withRotatedSecret(
+        record,
+        rotation,
+        retired,
+        rotation.usedPrevious !== true,
+        rotation.previous,
+      ),
     ),
   );
-  setPreviousSecret(next, rotation.previous);
-  delete next.rotationInFlightSince;
-  setPendingRelayRegistration(
-    next,
-    pendingRelayRegistrationAfterRotation(record, rotation),
-  );
-  return runnableManagedExchangeOrRefuse(parseManagedExchangeRecord(next));
 }
 
 /**

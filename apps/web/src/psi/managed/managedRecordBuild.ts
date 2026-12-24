@@ -45,7 +45,7 @@ import type { WebRTCExchangeLocator } from "@alcove/core/config/exchangeFile";
  * port, directory, username and host-key pins, and nothing else, so no
  * credential or option of the run is carried into the record.
  */
-export function sftpConnectionWithoutCredential(
+function sftpConnectionWithoutCredential(
   connection: SFTPConnectionConfig,
 ): SFTPConnectionConfig {
   const { host, port, path, username, hostKeyFingerprint } = connection.server;

@@ -947,9 +947,8 @@ function windowBlocker(record: ManagedExchangeRecord): WindowReadiness {
 }
 
 /** Whether a catch-up walk moved the stored plan at all. The planned instant is
- * compared as a parsed moment rather than a string, for the varying-ISO-precision
- * reason {@link ./managedRecordLastRun.ts}'s `applyManagedExchangeLastRun`
- * gives. */
+ * compared as a parsed moment rather than a string, since the schema admits
+ * fractional seconds of any length. */
 function scheduleMoved(
   stored: ManagedExchangeSchedule,
   walked: ManagedExchangeSchedule,

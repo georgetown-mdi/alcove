@@ -22,7 +22,7 @@ import type {
 } from "./managedExchangeRecord";
 
 /** Whether two stored instants denote the same moment, compared as parsed
- * instants for the precision reason {@link applyManagedExchangeLastRun} gives.
+ * instants since the schema admits fractional seconds of any length.
  * A string {@link parseStoredInstant} cannot read parses to `NaN`, which never
  * equals itself, so it matches nothing -- holding a conditioned write off a plan
  * it cannot read. */
@@ -77,44 +77,10 @@ export interface ManagedExchangeScheduleAdvance {
   evidenceSharedSecret: string | undefined;
 }
 
-/** Apply a scheduled window's bookkeeping to a record, producing a validated new
- * record with `schedule` and `lastRun` advanced together and everything else --
- * the document, the secret, the handle -- stays untouched. The input
- * record is not mutated. This is the runner's write; the attended run path
- * records `lastRun` alone and never touches `schedule`.
- *
- * Conditioned on the whole stored plan, which the operator may edit and another
- * wake may advance at any time: the write lands only while the record still
- * holds the cadence the advance was computed against (`anchor`, `intervalDays`,
- * `windowSeconds`) AND still plans the `nextWindow` and holds the
- * `consecutiveMisses` it was computed from. Any other stored schedule leaves the
- * record entirely unchanged; a wake against the stored plan recomputes both.
- *
- * The stored instants are compared as parsed moments rather than strings, for
- * the varying-ISO-precision reason {@link applyManagedExchangeLastRun} states.
- *
- * `lastRun` alone stays monotonic on `at`, the first of the rules
- * {@link applyManagedExchangeLastRun} holds: the schedule advance still applies
- * -- the window did close, whatever landed afterwards -- while a bookkeeping
- * entry staler than the stored one is dropped rather than masking a newer
- * outcome. The entry an advance carries is the catch-up walk's, stamped at an
- * already-closed window, or a skipped window's own, rather than a run in
- * flight, so the monotonic rule is what holds a newer success off it and there
- * is no run start to state.
- * Both stamps are read through {@link parseStoredInstant} rather than
- * `Date.parse`, so a stamp having no UTC designator compares as no run at all,
- * letting the window's own bookkeeping land over it. A stored stamp later than
- * `nowMs` holds nothing off, for the reason {@link applyManagedExchangeLastRun}
- * gives.
- *
- * A standing condition the advance carries is raised under the same plan
- * condition as the rest -- it is this write's second chance at evidence the
- * window's own run may not have persisted, not a guarantee.
- *
- * The `lastRun` and standing condition are also held to
- * `evidenceSharedSecret`: on a record holding another secret, a re-invite's,
- * the schedule advances, since the window was used, and nothing else is
- * written. */
+/** A validated copy of `record` with a scheduled window's bookkeeping applied,
+ * unchanged where it stores another plan than `advance` starts from: the
+ * conditions of docs/spec/MANAGED_EXCHANGE_SCHEDULE.md, "Catch-up on wake", and
+ * MANAGED_EXCHANGE_RECORD.md, "Recording a run outcome". */
 export function applyManagedExchangeScheduleAdvance(
   record: ManagedExchangeRecord,
   advance: ManagedExchangeScheduleAdvance,

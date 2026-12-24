@@ -206,7 +206,7 @@ export function channelThisAppDoesNotRun(
 /** What an SFTP record's run connects with: its connection, whose credential
  * reference, if any, is the command line's and is not read here, and the
  * relay it reaches the server through. */
-export interface ManagedSftpRunTarget {
+interface ManagedSftpRunTarget {
   connection: SFTPConnectionConfig;
   relayUrl: string;
 }
@@ -246,13 +246,13 @@ export function sftpDocumentNamesCredential(
  * it by this fingerprint before connecting, and a run finding none stops
  * there.
  */
-export interface ManagedSigningIdentity {
+interface ManagedSigningIdentity {
   kind: "browser";
   fingerprint: string;
 }
 
 /** The `signingIdentity` of a record that signs nothing. */
-export interface ManagedSigningIdentityNone {
+interface ManagedSigningIdentityNone {
   kind: "none";
 }
 
@@ -502,7 +502,7 @@ const TOO_LARGE_BOUNDS = ["partner-ceiling", "webrtc-message"] as const;
  * for the most values the partner stated it can receive, `"webrtc-message"`
  * for the bytes one WebRTC message holds, kept a member because stored
  * records hold it; the record schema test pins that it still parses. */
-export type TooLargeBound = (typeof TOO_LARGE_BOUNDS)[number];
+type TooLargeBound = (typeof TOO_LARGE_BOUNDS)[number];
 
 /** Run bookkeeping the backup state and the desync UX read. Every field is a
  * timestamp, a closed enum, a marker present only as `true`, or a signing
@@ -616,7 +616,7 @@ export interface ManagedStandingResponse {
  * record states that no condition stands rather than leaving the field out, and
  * a reader never has to tell that state from a record written by something that
  * did not know the field. */
-export interface ManagedStandingConditionNone {
+interface ManagedStandingConditionNone {
   /** The closed enum's unset member; a raised condition takes one of the
    * {@link ManagedStandingConditionKind}s, with the instant that raised it. */
   kind: "none";
@@ -624,7 +624,7 @@ export interface ManagedStandingConditionNone {
 
 /** What the required `standingCondition` field holds: a raised condition, or the
  * explicit none form. */
-export type ManagedStandingConditionField =
+type ManagedStandingConditionField =
   ManagedStandingCondition | ManagedStandingConditionNone;
 
 /** The `standingCondition` value of a record with none standing. */
@@ -646,7 +646,7 @@ export interface ManagedHeldAppUpdate {
 
 /** The `heldAppUpdate` of a record whose last scheduled run held nothing back,
  * or that has made none. */
-export interface ManagedHeldAppUpdateNone {
+interface ManagedHeldAppUpdateNone {
   kind: "none";
 }
 
@@ -660,7 +660,7 @@ export const NO_HELD_APP_UPDATE: ManagedHeldAppUpdateNone = { kind: "none" };
 /** A scheduled window whose run went ahead without the default relay because
  * its registrar did not enroll it. Its normative shape:
  * docs/spec/MANAGED_EXCHANGE_RECORD.md, the `defaultRelayRefusal` row. */
-export interface ManagedDefaultRelayRefusal {
+interface ManagedDefaultRelayRefusal {
   kind: "refused";
   /** ISO 8601 UTC instant the enrollment failed. */
   at: string;
@@ -672,7 +672,7 @@ export interface ManagedDefaultRelayRefusal {
 
 /** The `defaultRelayRefusal` of a record whose last scheduled run enrolled at
  * the default relay, or did not try to. */
-export interface ManagedDefaultRelayRefusalNone {
+interface ManagedDefaultRelayRefusalNone {
   kind: "none";
 }
 
@@ -1042,49 +1042,62 @@ export const keyPairFieldsSchema: ZodType<ManagedExchangeKeyPair> = z
   })
   .strict();
 
-/**
- * The fields the configuration-only rule binds to the secret's presence, each
- * with the name its refusal gives it: a record without a `sharedSecret` holds
- * none of them, and holds the condition fields and the signing identity in
- * their none form only.
- */
-const SECRET_BOUND_FIELDS = [
-  { field: "expires", named: "expires" },
-  { field: "schedule", named: "schedule" },
-  { field: "lastRun", named: "lastRun" },
-  { field: "recentRuns", named: "recentRuns" },
-  { field: "rotationInFlightSince", named: "rotationInFlightSince" },
-  { field: "relayRegistrar", named: "relayRegistrar" },
-  {
-    field: "relayRegistrationPendingSince",
-    named: "relayRegistrationPendingSince",
-  },
-  { field: "ownRelay", named: "ownRelay" },
-  { field: "defaultRelayOn", named: "defaultRelayOn" },
-  { field: "rotationHistory", named: "rotationHistory" },
-  { field: "previousSharedSecret", named: "previousSharedSecret" },
-  { field: "heldAppUpdate", named: "held app update" },
-  { field: "defaultRelayRefusal", named: "default relay refusal" },
-  { field: "signingIdentity", named: "signing identity" },
-  { field: "workingDirectoryHandle", named: "platform handle" },
-] as const satisfies ReadonlyArray<{
-  field: keyof ManagedExchangeRecord;
-  named: string;
-}>;
+/** The record fields whose empty state is the form `{ kind: "none" }`. */
+type NoneFormField = {
+  [K in keyof ManagedExchangeRecord]-?: [
+    Extract<ManagedExchangeRecord[K], { kind: "none" }>,
+  ] extends [never]
+    ? never
+    : K;
+}[keyof ManagedExchangeRecord];
 
-/** Whether `record` holds the secret-bound `field`: present, or for the three
- * fields with a none form, in another form. */
+/** A field the configuration-only rule binds to the secret's presence, with
+ * the name its refusal gives it where that is not the field's own. `noneForm`
+ * marks a field whose empty state is its none form rather than absence. */
+type SecretBoundField = { named?: string } & (
+  | { field: NoneFormField; noneForm: true }
+  | {
+      field: Exclude<keyof ManagedExchangeRecord, NoneFormField>;
+      noneForm?: undefined;
+    }
+);
+
+/**
+ * The fields the configuration-only rule binds to the secret's presence: a
+ * record without a `sharedSecret` holds none of them ({@link
+ * secretBoundFieldHeld}).
+ */
+const SECRET_BOUND_FIELDS: ReadonlyArray<SecretBoundField> = [
+  { field: "expires" },
+  { field: "schedule" },
+  { field: "lastRun" },
+  { field: "recentRuns" },
+  { field: "rotationInFlightSince" },
+  { field: "relayRegistrar" },
+  { field: "relayRegistrationPendingSince" },
+  { field: "ownRelay" },
+  { field: "defaultRelayOn" },
+  { field: "rotationHistory" },
+  { field: "previousSharedSecret" },
+  { field: "heldAppUpdate", noneForm: true, named: "held app update" },
+  {
+    field: "defaultRelayRefusal",
+    noneForm: true,
+    named: "default relay refusal",
+  },
+  { field: "signingIdentity", noneForm: true, named: "signing identity" },
+  { field: "workingDirectoryHandle", named: "platform handle" },
+];
+
+/** Whether `record` holds the secret-bound field `bound` names: present, or
+ * where the field has a none form, in another form. */
 function secretBoundFieldHeld(
   record: ManagedExchangeRecord,
-  field: (typeof SECRET_BOUND_FIELDS)[number]["field"],
+  bound: SecretBoundField,
 ): boolean {
-  if (
-    field === "heldAppUpdate" ||
-    field === "defaultRelayRefusal" ||
-    field === "signingIdentity"
-  )
-    return record[field].kind !== "none";
-  return record[field] !== undefined;
+  return bound.noneForm === true
+    ? record[bound.field].kind !== "none"
+    : record[bound.field] !== undefined;
 }
 
 /** The server fields an sftp document states a credential in. */
@@ -1205,12 +1218,12 @@ const ManagedExchangeRecordSchema: ZodType<ManagedExchangeRecord> = z
     (record) =>
       record.sharedSecret !== undefined ||
       SECRET_BOUND_FIELDS.every(
-        ({ field }) => !secretBoundFieldHeld(record, field),
+        (bound) => !secretBoundFieldHeld(record, bound),
       ),
     {
       message:
         "a record without a sharedSecret is configuration only and must hold " +
-        `no ${SECRET_BOUND_FIELDS.map(({ named }) => named)
+        `no ${SECRET_BOUND_FIELDS.map(({ field, named }) => named ?? field)
           .join(", ")
           .replace(/, (?=[^,]*$)/u, ", or ")}`,
     },

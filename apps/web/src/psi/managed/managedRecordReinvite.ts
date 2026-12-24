@@ -14,16 +14,9 @@ import {
   parseManagedExchangeRecord,
   runnableManagedExchange,
   runnableManagedExchangeOrRefuse,
-  setOrDelete,
 } from "./managedExchangeRecord";
-import {
-  pendingRelayRegistrationAfterRotation,
-  rotationHistoryAfterRetiring,
-  setPreviousSecret,
-  setRotationHistory,
-} from "./managedRecordRotation";
-import { setPendingRelayRegistration } from "./managedRecordRelayRegistration";
 import { signalingServerLocator } from "./managedRecordConnection";
+import { withRotatedSecret } from "./managedRecordRotation";
 
 import type {
   ManagedExchangeRecord,
@@ -112,11 +105,14 @@ export function applyManagedExchangeReinviteRotation(
       "a re-invite names a coordination server on a webrtc exchange and none " +
         `on an sftp one; stored connection channel is ${connection.channel}`,
     );
-  const next: ManagedExchangeRecord = {
-    ...record,
-    exchangeFile: { ...record.exchangeFile, connection: reinvitedConnection },
-  };
-  return withFreshSetupSecret(next, record, rotation, retired);
+  return withFreshSetupSecret(
+    {
+      ...record,
+      exchangeFile: { ...record.exchangeFile, connection: reinvitedConnection },
+    },
+    rotation,
+    retired,
+  );
 }
 
 /**
@@ -264,7 +260,7 @@ export function applyManagedExchangeAcceptedReinvite(
       "this exchange holds another partner signing fingerprint, which " +
         "taking an invitation replaces only once the change is confirmed",
     );
-  const next: ManagedExchangeRecord = {
+  const next: RunnableManagedExchangeRecord = {
     ...record,
     exchangeFile: { ...record.exchangeFile, connection },
   };
@@ -278,31 +274,21 @@ export function applyManagedExchangeAcceptedReinvite(
       ...next.exchangeFile,
       signing: { ...signing, partnerFingerprint: stated },
     };
-  return withFreshSetupSecret(next, record, rotation, retired);
+  return withFreshSetupSecret(next, rotation, retired);
 }
 
 /**
- * `next` holding `rotation`'s fresh setup secret and bound, with the fields
- * a fresh setup secret ends reset: the retired secret's history entry is
- * added, and the previous secret, `lastRun`, the rotation-in-flight marker
- * and the standing condition are dropped. `record` is the record as read.
+ * `record` rotated to a fresh setup secret ({@link withRotatedSecret}), with
+ * what that secret ends dropped: the previous secret, `lastRun`, and the
+ * standing condition.
  */
 function withFreshSetupSecret(
-  next: ManagedExchangeRecord,
   record: RunnableManagedExchangeRecord,
   rotation: ManagedExchangeRotation,
   retired: RetiredSecret,
 ): RunnableManagedExchangeRecord {
-  next.sharedSecret = rotation.sharedSecret;
-  setOrDelete(next, "expires", rotation.expires);
-  setRotationHistory(next, rotationHistoryAfterRetiring(record, retired));
-  setPreviousSecret(next, undefined);
+  const next = withRotatedSecret(record, rotation, retired, true, undefined);
   delete next.lastRun;
-  delete next.rotationInFlightSince;
-  setPendingRelayRegistration(
-    next,
-    pendingRelayRegistrationAfterRotation(record, rotation),
-  );
   next.standingCondition = NO_STANDING_CONDITION;
   return runnableManagedExchangeOrRefuse(parseManagedExchangeRecord(next));
 }

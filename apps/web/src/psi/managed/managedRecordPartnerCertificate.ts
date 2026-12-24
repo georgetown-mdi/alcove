@@ -59,7 +59,7 @@ export function applyManagedExchangePartnerSigningPin(
 /** A partner pin {@link applyManagedExchangePartnerCertificateMove} moved:
  * the record holding it, and the replaced fingerprint the move dropped where
  * the record kept another one. */
-export interface ManagedPartnerCertificateMoved {
+interface ManagedPartnerCertificateMoved {
   record: RunnableManagedExchangeRecord;
   dropped?: string;
 }

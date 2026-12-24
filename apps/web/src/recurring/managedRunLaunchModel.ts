@@ -108,6 +108,7 @@ import {
 } from "@psi/managed/managedFailureTiers";
 import {
   partnerCertificateTrust,
+  recordedPartnerCertificateTrust,
   replacedPartnerCertificateOn,
 } from "@psi/managed/managedRecordPartnerCertificate";
 import { ManagedSignalingEndpointRefusedError } from "@psi/managed/managedRendezvous";
@@ -144,12 +145,6 @@ import type { FailureCauseOfKind } from "@alcove/core/failureCause";
 import type { ManagedFailureTier } from "@psi/managed/managedFailureTiers";
 import type { ManagedLocalState } from "@psi/managed/managedLocalState";
 import type { MatchingKeyUnavailableReason } from "@alcove/linkage-terms/matchingKeyAvailability";
-
-export {
-  INPUT_FAILURE_TITLE,
-  TERMS_SHORTFALL_FAILURE_TITLE,
-  UNEXPLAINED_FAILURE_TITLE,
-} from "@psi/managed/managedFailureCopy";
 
 /** The recovery affordance a surface state offers: drives what the host renders
  * below the alert, and through {@link managedRunRetryable} whether the
@@ -863,14 +858,10 @@ export function recordedPartnerCertificateRefusal(
 ):
   | { failure: ManagedRunFailure; refused: DivergentPartnerCertificate }
   | undefined {
-  const { lastRun } = record;
-  const refused =
-    lastRun?.failureKind === "refused-partner-certificate"
-      ? lastRun.partnerCertificate
-      : undefined;
+  const refused = record.lastRun?.partnerCertificate;
   if (
     refused === undefined ||
-    partnerCertificateTrust(record, refused) === undefined
+    recordedPartnerCertificateTrust(record) === undefined
   )
     return undefined;
   return {
@@ -1094,6 +1085,11 @@ function savedAddressRefusedFailure(
   };
 }
 
+/** The opening sentence of the transport and missed states. */
+const RUN_NOT_COMPLETED =
+  "This run could not be completed - usually a temporary connection problem " +
+  "rather than an issue with your data.";
+
 /** The recorded transport state: a connection or data-exchange drop, not a
  * failed-closed handshake. Fixed, friendly copy, which accounts for nothing
  * about why this run stopped; the error itself reaches the operator escaped, in
@@ -1103,8 +1099,7 @@ const TRANSPORT_FAILURE: ManagedRunFailure = {
   kind: "transport",
   title: "The run could not be completed",
   message:
-    "This run could not be completed - usually a temporary connection problem " +
-    "rather than an issue with your data. Try again; if it keeps failing, " +
+    `${RUN_NOT_COMPLETED} Try again; if it keeps failing, ` +
     "re-invite your partner.",
   recovery: "retry",
 };
@@ -1114,8 +1109,7 @@ const TRANSPORT_FAILURE: ManagedRunFailure = {
 const RECORDED_MISSED_FAILURE: ManagedRunFailure = {
   ...TRANSPORT_FAILURE,
   message:
-    "This run could not be completed - usually a temporary connection problem " +
-    `rather than an issue with your data. ${RAN_ELSEWHERE_IMPORT_REMEDY} ` +
+    `${RUN_NOT_COMPLETED} ${RAN_ELSEWHERE_IMPORT_REMEDY} ` +
     "Otherwise try again; if it keeps failing, re-invite your partner.",
 };
 
@@ -1149,9 +1143,10 @@ const UNEXPLAINED_FAILURE: ManagedRunFailure = {
  * history surfaces (`savedExchangesModel`, `managedDetailModel`) phrase a
  * next-visit read of that outcome informationally.
  *
- * `"none"` and `"missed"` are handled explicitly even though {@link
- * managedRunFailureFromRecord} filters both before a record reaches this
- * function; {@link classifyManagedRunFailure} can still route either tier here.
+ * `"none"` and `"missed"` are handled explicitly since {@link
+ * classifyManagedRunFailure} can route either tier here; {@link
+ * managedRunFailureFromRecord}, the tests' entry from a record to a state,
+ * filters both.
  * `now` decides whether the partner-storage tier's next run can still reach
  * the partner.
  * @internal exported for the unit test. */
@@ -1639,12 +1634,10 @@ function classifyLaunchState(
 }
 
 /**
- * The surface state for a stored record read at the next visit (no live launch),
- * derived purely from the record's bookkeeping and its local sibling state, so an
- * unattended run's failure is classified through the same tiers. Returns
- * `undefined` when the record holds no failure to show: never run, last run
- * succeeded, or a missed window (the list shows that informationally rather than
- * as a launch failure).
+ * The surface state for the failure a stored record holds, `undefined` where
+ * its tier is `"none"` or `"missed"`: the tests' entry from a record to a
+ * state, not a next-visit path.
+ * @internal exported for the unit and browser tests.
  */
 export function managedRunFailureFromRecord(
   record: ManagedExchangeRecord,
