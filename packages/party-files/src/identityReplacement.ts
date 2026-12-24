@@ -1,38 +1,27 @@
-import { UsageError } from "@alcove/errors/errors";
 import { computeCertificateFingerprint } from "@alcove/core/records/signingIdentity";
-import {
-  keepOperatorSuppliedText,
-  messageWithOperatorText,
-} from "@alcove/untrusted-text/operatorSuppliedText";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import type {
   CertificateBody,
   OwnCertificateFingerprints,
 } from "@alcove/core/records/signingIdentity";
 
-import {
-  pathsNameOneFile,
-  resolveConfigFilePath,
-} from "../config/configFilePaths";
-import { expandTilde } from "../fileUtils";
+import { configFileArgument, shownPath } from "./commandLine.ts";
+import { pathsNameOneFile, resolveConfigFilePath } from "./configFilePaths.ts";
+import { CONFIG_SET_WORDS, type EditWords } from "./editWords.ts";
+import { expandTilde } from "./fileUtils.ts";
 import {
   loadOwnCertificateFingerprints,
   loadSigningIdentityFile,
-} from "../signingIdentityFile";
+} from "./signingIdentityFile.ts";
 import {
   locateOwnSigningIdentity,
   namedIdentityFile,
   resolveNamedFile,
   signingIdentitySourceWords,
-} from "../signingIdentityLocation";
-import {
-  configFileArgument,
-  shownCommandArgument,
-  shownPath,
-} from "../util/commandLine";
-import { withCommandsToCopy } from "../util/exit";
+} from "./signingIdentityLocation.ts";
 
-// What `alcove config set` checks and says where it replaces or removes the
+// What a change of a party's own settings checks and says where it replaces or
+// removes the
 // signing identity file a configuration states: a partner pins the
 // fingerprint of the identity there, so a different one breaks their pin.
 
@@ -97,18 +86,19 @@ export async function readGivenIdentity(
 }
 
 /**
- * Refuse `--identity-file given` in place of `stated`, the signing identity
+ * Refuse the identity file `given` in place of `stated`, the signing identity
  * file the configuration file `configPath` states, where no identity loaded
  * from `given` (`read`): with the load's own refusal, or for a missing file,
- * the command that makes one there.
+ * that of `words`.
  */
 export function refuseUnloadedReplacement(params: {
   configPath: string;
   stated: string | undefined;
   given: string;
   read: IdentityRead;
+  words?: EditWords;
 }): void {
-  const { configPath, stated, given, read } = params;
+  const { configPath, stated, given, read, words = CONFIG_SET_WORDS } = params;
   if (
     read.kind === "found" ||
     stated === undefined ||
@@ -116,18 +106,11 @@ export function refuseUnloadedReplacement(params: {
   )
     return;
   if (read.kind === "refused") throw read.error;
-  const message = messageWithOperatorText`no signing identity file is at ${namedIdentityFile(
+  throw words.noIdentityFile({
+    named: namedIdentityFile(given, resolveNamedFile(expandTilde(given))),
     given,
-    resolveNamedFile(expandTilde(given)),
-  )}, the path --identity-file names, so nothing was written. Create one there with the command below, then run this command again.`;
-  throw withCommandsToCopy(
-    keepOperatorSuppliedText(new UsageError(message.text), message),
-    [
-      `alcove identity fingerprint --identity-file=${shownCommandArgument(
-        given,
-      )}${configFileArgument(configPath)}`,
-    ],
-  );
+    configPath,
+  });
 }
 
 /**
@@ -164,8 +147,9 @@ export async function identityFileChangeNotice(params: {
   before: string;
   after: string | undefined;
   afterRead: IdentityRead | undefined;
+  words?: EditWords;
 }): Promise<string | undefined> {
-  const { configPath, before, after } = params;
+  const { configPath, before, after, words = CONFIG_SET_WORDS } = params;
   const beforeRead = await settle(() =>
     loadOwnCertificateFingerprints(
       resolveNamedFile(
@@ -206,9 +190,7 @@ export async function identityFileChangeNotice(params: {
       : "the fingerprint of the identity it named before";
   const consequence =
     `A partner who pinned ${pinned} refuses your signed exchanges until ` +
-    "they check your new fingerprint with you and trust it on their side " +
-    "with alcove config set --partner-fingerprint, or accept a new " +
-    "invitation you create with alcove invite.";
+    `they check your new fingerprint with you and ${words.partnerTrusts}.`;
   if (beforeRead.kind === "found" && afterRead.kind === "found") {
     if (sameIdentity(beforeRead.fingerprints, afterRead.fingerprints))
       return undefined;

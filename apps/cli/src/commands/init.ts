@@ -15,6 +15,7 @@ import {
 } from "@alcove/untrusted-text/operatorSuppliedText";
 import { redactAndRenderOperatorSuppliedText } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import type { BuiltInLinkageRuleSet } from "@alcove/standardization/builtInLinkageTerms";
+import { detectFileConflicts, FileExistsError } from "@alcove/party-files/fileUtils";
 
 import {
   configPlaceholderFields,
@@ -26,7 +27,6 @@ import {
   connectionFromURL,
   looksLikeUrl,
 } from "../connectionFromUrl";
-import { detectFileConflicts, FileExistsError } from "../fileUtils";
 import {
   DEFAULT_TEMPLATE_CONNECTION,
   PLACEHOLDER_FILEDROP_PATH,

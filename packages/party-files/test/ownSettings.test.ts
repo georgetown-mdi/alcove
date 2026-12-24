@@ -1,0 +1,182 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+import { afterEach, beforeEach, expect, test } from "vitest";
+import { UsageError } from "@alcove/errors/errors";
+import {
+  computeCertificateFingerprint,
+  generateSigningIdentity,
+} from "@alcove/core/records/signingIdentity";
+
+import {
+  changeOwnSettings,
+  ownSetting,
+  warnOfIdentityChange,
+} from "../src/ownSettings.ts";
+import { saveSigningIdentity } from "../src/signingIdentityFile.ts";
+import type { EditWords } from "../src/editWords.ts";
+import type { OwnSettingName } from "../src/ownSettings.ts";
+import type { SettingValue } from "../src/settingsEdit.ts";
+
+const FILEDROP = `# Agency A's exchange with Agency B
+connection:
+  channel: filedrop # the folder both agencies mount
+  path: /mnt/share/drop
+  options:
+    peer_timeout_ms: 60000 # an hour is too long
+linkage_terms:
+  version: 1.0.0
+  identity: Test Party
+  date: "2025-01-01"
+  algorithm: psi
+  linkage_strategy: cascade
+  output:
+    expects_output: true
+    share_with_partner: false
+  deduplicate: false
+  linkage_fields:
+    - name: ssn
+      type: ssn
+  linkage_keys:
+    - name: SSN
+      elements:
+        - field: ssn
+`;
+
+const WORDS: EditWords = {
+  editor: "The test",
+  again: "try again",
+  noIdentityFile: () => new UsageError("no identity file"),
+  partnerTrusts: "trust it",
+};
+
+let dir: string;
+let configPath: string;
+
+beforeEach(() => {
+  dir = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-own-settings-"));
+  configPath = path.join(dir, "alcove.yaml");
+  fs.writeFileSync(configPath, FILEDROP);
+});
+
+afterEach(() => {
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+const read = (): string => fs.readFileSync(configPath, "utf8");
+
+const request = (name: OwnSettingName, value: SettingValue | undefined) => ({
+  setting: ownSetting(name),
+  label: name,
+  value,
+});
+
+test("an edit changes its own line and keeps every other byte", async () => {
+  await changeOwnSettings({
+    configPath,
+    requests: [request("connection.options.peer_timeout_ms", 120_000)],
+  });
+  expect(read()).toBe(
+    FILEDROP.replace("peer_timeout_ms: 60000", "peer_timeout_ms: 120000"),
+  );
+});
+
+test("two edits started together both reach the file", async () => {
+  await Promise.all([
+    changeOwnSettings({
+      configPath,
+      requests: [request("connection.options.peer_timeout_ms", 120_000)],
+    }),
+    changeOwnSettings({
+      configPath,
+      requests: [request("csv_delimiter", ";")],
+    }),
+  ]);
+  expect(read()).toContain("peer_timeout_ms: 120000");
+  expect(read()).toContain("csv_delimiter: ;\n");
+});
+
+test.each([
+  [
+    "a wait that is not whole seconds",
+    request("connection.options.peer_timeout_ms", 1500),
+    "connection.options.peer_timeout_ms takes a whole number of seconds, at most 7 days",
+  ],
+  [
+    "a wait over 7 days",
+    request("connection.options.peer_timeout_ms", 604_801_000),
+    "at most 7 days",
+  ],
+  [
+    "a setting of another channel",
+    request("connection.allowed_relays", ["turn.example.org"]),
+    "uses the filedrop channel, and connection.allowed_relays applies only to webrtc",
+  ],
+  [
+    "a value the file would not load with",
+    request("csv_delimiter", "ab"),
+    "was left unchanged: with these settings it would not load",
+  ],
+])("%s is refused and nothing is written", async (_, refused, reason) => {
+  await expect(
+    changeOwnSettings({
+      configPath,
+      requests: [request("include_own_columns", true), refused],
+    }),
+  ).rejects.toThrow(reason);
+  expect(read()).toBe(FILEDROP);
+});
+
+test("an identity file replacing the stated one warns of the partner's pin in the editor's words", async () => {
+  const [before, after] = await Promise.all([
+    generateSigningIdentity("Test Party"),
+    generateSigningIdentity("Another Name"),
+  ]);
+  const old = path.join(dir, "old.json");
+  const replacement = path.join(dir, "new.json");
+  saveSigningIdentity(old, before);
+  saveSigningIdentity(replacement, after);
+  fs.appendFileSync(
+    configPath,
+    `signing:\n  mode: certificate\n  identity_file: ${old}\n`,
+  );
+  const warnings: string[] = [];
+  const log = { warn: (message: string) => void warnings.push(message) };
+
+  const change = await changeOwnSettings({
+    configPath,
+    requests: [request("signing.identity_file", replacement)],
+    words: WORDS,
+    log,
+  });
+  await warnOfIdentityChange(configPath, change, log, WORDS);
+
+  const said = warnings.join("\n");
+  expect(said).toContain(
+    await computeCertificateFingerprint(before.certificate),
+  );
+  expect(said).toContain("trust it");
+  expect(said).toContain("Another Name");
+  expect(said).not.toContain("alcove config set");
+});
+
+test("an identity file that is not there does not replace a stated one", async () => {
+  const old = path.join(dir, "old.json");
+  saveSigningIdentity(old, await generateSigningIdentity("Test Party"));
+  fs.appendFileSync(
+    configPath,
+    `signing:\n  mode: certificate\n  identity_file: ${old}\n`,
+  );
+  const stated = read();
+  await expect(
+    changeOwnSettings({
+      configPath,
+      requests: [
+        request("signing.identity_file", path.join(dir, "absent.json")),
+      ],
+      words: WORDS,
+    }),
+  ).rejects.toThrow("no identity file");
+  expect(read()).toBe(stated);
+});

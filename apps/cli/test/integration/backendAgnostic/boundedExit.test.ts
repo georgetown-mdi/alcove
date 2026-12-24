@@ -14,11 +14,11 @@ import {
 } from "@alcove/core/records/signingIdentity";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { SigningIdentity } from "@alcove/core/records/signingIdentity";
+import { saveSigningIdentity } from "@alcove/party-files/signingIdentityFile";
 
 import { saveConfig } from "../../../src/config";
 import { saveKeyFile } from "../../../src/keyFile";
 import { keysPathFor } from "../../../src/recordFile";
-import { saveSigningIdentity } from "../../../src/signingIdentityFile";
 
 /**
  * How a run's process ends and what is on disk when it does: it returns within

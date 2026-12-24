@@ -17,12 +17,12 @@ import {
 } from "@alcove/untrusted-text/operatorSuppliedText";
 import { replaceControlsInResultCell } from "@alcove/untrusted-text/sanitizeForDisplay";
 
-import { createOwnerOnlyWriteStream } from "../fileUtils";
 import { settleWithinCeiling, type CeilingOutcome } from "./ceiling";
 import { redactUrlCredentials } from "@alcove/connection-settings/urlComponents";
 import { InputNotFoundError, withExitCode } from "./exit";
 import { writePromptLine } from "./prompt";
 import { UNAVAILABLE_EXIT_CODE } from "@alcove/cli-contract";
+import { createOwnerOnlyWriteStream } from "@alcove/party-files/fileUtils";
 
 /**
  * Resolve a CSV input positional to the readable stream @alcove/csv's `loadCSVFile`

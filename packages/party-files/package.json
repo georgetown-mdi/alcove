@@ -1,0 +1,31 @@
+{
+  "name": "@alcove/party-files",
+  "version": "0.1.0",
+  "description": "The files one party keeps on its own machine: its configuration read and edited in place, its signing identity, and the owner-only writes both use",
+  "license": "Apache-2.0",
+  "author": "Vincent Dorie <vdorie@gmail.com>",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./*": "./src/*.ts",
+    "./internal/*": null
+  },
+  "scripts": {
+    "test": "vitest run --project unit",
+    "test:unit": "vitest run --project unit",
+    "coverage": "vitest run --project unit --coverage"
+  },
+  "dependencies": {
+    "@alcove/cli-contract": "file:../../packages/cli-contract",
+    "@alcove/connection-settings": "file:../../packages/connection-settings",
+    "@alcove/core": "file:../../packages/core",
+    "@alcove/document-schema": "file:../../packages/document-schema",
+    "@alcove/errors": "file:../../packages/errors",
+    "@alcove/linkage-terms": "file:../../packages/linkage-terms",
+    "@alcove/untrusted-text": "file:../../packages/untrusted-text",
+    "yaml": "^2.9.1"
+  },
+  "devDependencies": {
+    "@alcove/standardization": "file:../../packages/standardization"
+  }
+}

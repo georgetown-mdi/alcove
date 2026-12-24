@@ -25,14 +25,7 @@ import {
 } from "@alcove/untrusted-text/operatorSuppliedText";
 import { redactAndRenderOperatorSuppliedText } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
-import { warnOfDefaultKeyFileConflict } from "./config/configFilePaths";
 import { OUT_OF_SYNC_TOKENS_DOC_URL } from "./docLinks";
-import {
-  FileExistsError,
-  rewriteFileOwnerOnly,
-  warnIfFileOverPermissive,
-  writeFileOwnerOnly,
-} from "./fileUtils";
 import { readInvitation, refuseExpiredInvitation } from "./invitationDecode";
 import { parseSensitiveJson } from "./sensitiveFile";
 
@@ -40,6 +33,13 @@ import type { InvitationToken } from "@alcove/core/config/invitation";
 import type { KeyFile } from "@alcove/core/config/keyFile";
 import type { HandshakeRole } from "@alcove/connection/handshakeRole";
 import type { RotationHistoryEntry } from "@alcove/core/rotationHistory";
+import { warnOfDefaultKeyFileConflict } from "@alcove/party-files/configFilePaths";
+import {
+  FileExistsError,
+  rewriteFileOwnerOnly,
+  warnIfFileOverPermissive,
+  writeFileOwnerOnly,
+} from "@alcove/party-files/fileUtils";
 
 import type { KeyStore } from "./keyStore";
 import { keyStoreWords, sentenceStart } from "./keyStoreWords";

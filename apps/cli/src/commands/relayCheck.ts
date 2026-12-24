@@ -6,6 +6,7 @@ import {
 } from "@alcove/core/relayCheck";
 import { providerTurnEntryToMint } from "@alcove/core/turnProvider";
 import type { WebRTCConnectionConfig } from "@alcove/connection-settings/connection";
+import { settingsUnreadByRelayCommands } from "@alcove/party-files/configFilePaths";
 
 import {
   mintProviderTurn,
@@ -40,7 +41,6 @@ import {
   SHARED_KEY_FILE_DESCRIPTION,
 } from "../optionDefinitions";
 import { declarePositionals } from "../util/positionals";
-import { settingsUnreadByRelayCommands } from "../config/configFilePaths";
 import { loadConfigOpeningKeyStore } from "../config/exchangeConfig";
 import { doctorOptions, runDoctorChecks } from "./doctor";
 

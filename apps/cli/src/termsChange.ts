@@ -38,6 +38,8 @@ import type { TermsDelta } from "@alcove/core/linkageTermsNegotiation";
 import type { TermsChange } from "@alcove/core/protocolSetup";
 import type { getLogger } from "@alcove/untrusted-text/logger";
 import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
+import { writeFileOwnerOnly } from "@alcove/party-files/fileUtils";
+import { wholeCommandArgument } from "@alcove/party-files/commandLine";
 
 import { termsUpdateWrite } from "./acceptedTermsRecords";
 import {
@@ -48,7 +50,6 @@ import {
 } from "./config";
 import type { EventStreamEmitter } from "./eventStream";
 import { markTermsApplyCommand } from "./failureRemedy";
-import { writeFileOwnerOnly } from "./fileUtils";
 import {
   consentSurfaceSink,
   type ConsentSurfaceSink,
@@ -57,7 +58,6 @@ import { defaultKeyFileFor } from "./keyFile";
 import { recordTermsChangeNotTaken } from "./termsChangeNotTaken";
 import { keyFilePathOf, type KeyStore } from "./keyStore";
 import { readStoredPartnershipSecret } from "./termsUpdateFiles";
-import { wholeCommandArgument } from "./util/commandLine";
 import { promptConfirm } from "./util/prompt";
 
 /**

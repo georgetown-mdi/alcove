@@ -7,13 +7,13 @@ import YAML from "yaml";
 import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import { encodeInvitation } from "@alcove/core/config/invitation";
 import { generateSigningIdentity } from "@alcove/core/records/signingIdentity";
+import { saveSigningIdentity } from "@alcove/party-files/signingIdentityFile";
 
 import { buildCli } from "../../../src/cliParser";
 import { captureProcessExit } from "../../exitCapture";
 import { fakeVault, type FakeVault } from "../../fakeVault";
 import { FUTURE, sampleToken } from "../../invitationDisplayTestSupport";
 import { captureStdio } from "../../loggingTestSupport";
-import { saveSigningIdentity } from "../../../src/signingIdentityFile";
 
 let dir: string;
 let configFile: string;

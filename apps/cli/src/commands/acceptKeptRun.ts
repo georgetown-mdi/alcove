@@ -7,17 +7,17 @@ import type { InvitationToken } from "@alcove/core/config/invitation";
 import type { ExchangeDataSpec } from "@alcove/core/exchange";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { getLogger } from "@alcove/untrusted-text/logger";
+import {
+  pathsAsWritten,
+  resolveConfigFilePaths,
+  settingsUnreadBy,
+} from "@alcove/party-files/configFilePaths";
 
 import {
   announceRetainMode,
   applyConnectionOverrides,
   assertNoConfigPlaceholder,
 } from "../config";
-import {
-  pathsAsWritten,
-  resolveConfigFilePaths,
-  settingsUnreadBy,
-} from "../config/configFilePaths";
 import {
   assertNoConnectionPlaceholder,
   reportConnectionFlags,

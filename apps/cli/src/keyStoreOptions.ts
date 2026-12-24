@@ -16,8 +16,8 @@ import {
   messageWithOperatorText,
   operatorSuppliedText,
 } from "@alcove/untrusted-text/operatorSuppliedText";
+import { referencesNameOneFile } from "@alcove/party-files/configFilePaths";
 
-import { referencesNameOneFile } from "./config/configFilePaths";
 import type { KeyStore } from "./keyStore";
 import { singleValue } from "./util/flags";
 import { configFileVaultKeyStore, vaultKeyStore } from "./vaultKeyStore";

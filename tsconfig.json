@@ -19,6 +19,7 @@
     { "path": "packages/websocket-service" },
     { "path": "packages/sftp-relay" },
     { "path": "packages/cli-contract" },
+    { "path": "packages/party-files" },
     { "path": "packages/printed-run-commands" },
     { "path": "packages/console-job-api" },
     { "path": "packages/page-serving" },

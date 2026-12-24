@@ -19,11 +19,11 @@ import {
   setLogLevel,
 } from "@alcove/untrusted-text/logger";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
-
 import {
   restrictNewFileToOwnerOnWindows,
   stripExtendedAcls,
-} from "../fileUtils";
+} from "@alcove/party-files/fileUtils";
+
 import { singleValue } from "./flags";
 
 // Mapping from log-level name to loglevel numeric constant. Module-private so

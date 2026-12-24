@@ -15,13 +15,13 @@ import {
 import YAML from "yaml";
 import type { FileSyncOptions } from "@alcove/connection-settings/connection";
 import type { SigningIdentity } from "@alcove/core/records/signingIdentity";
+import { persistOwnSettings } from "@alcove/party-files/settingsEdit";
+import { saveSigningIdentity } from "@alcove/party-files/signingIdentityFile";
 
 import { buildCli } from "../../../src/cliParser";
 import { signingIdentityEdits } from "../../../src/commands/configSet";
 import { loadConfig } from "../../../src/config/exchangeConfig";
-import { persistOwnSettings } from "../../../src/config/settingsEdit";
 import { saveKeyFile } from "../../../src/keyFile";
-import { saveSigningIdentity } from "../../../src/signingIdentityFile";
 import { captureProcessExit } from "../../exitCapture";
 import { captureStdio } from "../../loggingTestSupport";
 import {

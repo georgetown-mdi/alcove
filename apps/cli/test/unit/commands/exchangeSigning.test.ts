@@ -26,12 +26,12 @@ import {
   verifyReceiptSignature,
 } from "@alcove/core/records/signedReceipt";
 import type { ReceiptContent } from "@alcove/core/records/signedReceipt";
+import { saveSigningIdentity } from "@alcove/party-files/signingIdentityFile";
 
 import {
   certificateModeIdentityLocation,
   resolveSigningPersist,
 } from "../../../src/commands/exchange";
-import { saveSigningIdentity } from "../../../src/signingIdentityFile";
 import { nextStepBeneathFailure } from "../../../src/util/exit";
 import { pathAsShellWord } from "../../platformPaths";
 import {

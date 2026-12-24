@@ -3,7 +3,7 @@
 # Excludes test files, repo scripts, and generated test-vector helpers.
 #
 # Known effect on the shipped-source alert count: three js/insecure-temporary-file
-# alerts in apps/cli/src/fileUtils.ts also drop. They are data-flow findings
+# alerts in packages/party-files/src/fileUtils.ts also drop. They are data-flow findings
 # whose SOURCE is a test -- accept.test.ts builds config/key paths under
 # os.tmpdir() and passes them to the writers -- so excluding the test removes the
 # flow's source and the sink alert with it. Assessed as test-rooted: production

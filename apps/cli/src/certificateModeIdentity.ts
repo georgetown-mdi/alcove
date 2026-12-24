@@ -9,16 +9,16 @@ import type {
   SigningIdentity,
 } from "@alcove/core/records/signingIdentity";
 import type { MessageWithOperatorText } from "@alcove/untrusted-text/operatorSuppliedText";
-
-import { assertIdentityMatchesAgreedTerms } from "./signingIdentityDivergence";
-import { loadSigningIdentity } from "./signingIdentityFile";
+import { loadSigningIdentity } from "@alcove/party-files/signingIdentityFile";
 import {
   isDefaultLocation,
   missingDefaultIdentityError,
-} from "./signingIdentityLocation";
-import type { SigningIdentityLocation } from "./signingIdentityLocation";
-import { configFileArgument } from "./util/commandLine";
-import { withCommandsToCopy } from "./util/exit";
+} from "@alcove/party-files/signingIdentityLocation";
+import type { SigningIdentityLocation } from "@alcove/party-files/signingIdentityLocation";
+import { configFileArgument } from "@alcove/party-files/commandLine";
+import { withCommandsToCopy } from "@alcove/errors/commandsToCopy";
+
+import { assertIdentityMatchesAgreedTerms } from "@alcove/party-files/signingIdentityDivergence";
 
 /** What {@link loadCertificateModeIdentity} states ahead of the identity path. */
 const MISSING_SIGNING_IDENTITY_PREAMBLE =

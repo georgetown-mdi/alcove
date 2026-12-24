@@ -32,7 +32,6 @@ import {
 import type { OfflineProvisioningCommand } from "./provision";
 import { loadConfig, openExchangeKeyStore } from "../config/exchangeConfig";
 import { outcomeLineWriter } from "../exchangeOutcome";
-import { expandTilde } from "../fileUtils";
 import {
   assertHostKeyTrustCanBeEstablished,
   establishHostKeyTrust,
@@ -70,12 +69,6 @@ import {
 import { keyStoreWords } from "../keyStoreWords";
 import { optionalIdentity } from "../partyIdentity";
 import { loadCertificateModeIdentity } from "../certificateModeIdentity";
-import {
-  locateOwnSigningIdentity,
-  signingWithLine,
-  warnOfSigningIdentityLocation,
-} from "../signingIdentityLocation";
-import type { SigningIdentityLocation } from "../signingIdentityLocation";
 import { displayExchangeDisclosure } from "../exchangeDisclosure";
 import {
   payloadReceiveFillConfirmation,
@@ -118,6 +111,13 @@ import {
 } from "../protocol";
 import { preflightRun } from "../run/prepare";
 import type { SigningConfig } from "@alcove/core/config/signing";
+import { expandTilde } from "@alcove/party-files/fileUtils";
+import {
+  locateOwnSigningIdentity,
+  signingWithLine,
+  warnOfSigningIdentityLocation,
+} from "@alcove/party-files/signingIdentityLocation";
+import type { SigningIdentityLocation } from "@alcove/party-files/signingIdentityLocation";
 
 export function builder(cmd: Argv): Argv {
   return addSweepOptions(

@@ -31,14 +31,14 @@ import {
   SIGNING_IDENTITY_VERSION,
 } from "@alcove/core/records/signingIdentity";
 import type { SigningIdentity } from "@alcove/core/records/signingIdentity";
+import {
+  loadSigningIdentity,
+  saveSigningIdentity,
+} from "@alcove/party-files/signingIdentityFile";
 
 import { buildCli } from "../../../src/cliParser";
 import { problemsReport } from "../../../src/commands/check";
 import { saveKeyFile } from "../../../src/keyFile";
-import {
-  loadSigningIdentity,
-  saveSigningIdentity,
-} from "../../../src/signingIdentityFile";
 import {
   denyDirectoryWrites,
   restoreDirectoryWrites,

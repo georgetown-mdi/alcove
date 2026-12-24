@@ -21,6 +21,7 @@ import {
   type InvitationReviewOutput,
   type ReviewedKeptConfiguration,
 } from "@alcove/cli-contract";
+import { saveSigningIdentity } from "@alcove/party-files/signingIdentityFile";
 
 vi.mock("../../../src/util/prompt", async () => {
   const actual = await vi.importActual<
@@ -53,7 +54,6 @@ import { saveConfig } from "../../../src/config";
 import { openEventStream } from "../../../src/eventStream";
 import { reviewedInvitation } from "../../../src/invitationReview";
 import { runOnlineBootstrap } from "../../../src/onlineBootstrap";
-import { saveSigningIdentity } from "../../../src/signingIdentityFile";
 import { promptConfirmOrClosed } from "../../../src/util/prompt";
 import { captureProcessExit, runToExit } from "../../exitCapture";
 import {

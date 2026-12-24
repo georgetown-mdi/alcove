@@ -3,23 +3,21 @@ import os from "node:os";
 import path from "node:path";
 
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-
-import {
-  writeConfigInPlace,
-  configFileWritable,
-} from "../../src/config/persist";
+import { writeConfigInPlace } from "@alcove/party-files/configInPlaceEdit";
 import {
   rewriteFileOwnerOnly,
   warnIfHardLinked,
   writeFileInPlace,
-} from "../../src/fileUtils";
-import { keyFileIsMountPoint } from "../../src/keyFilePreflight";
-import { classifyKeyPath } from "../../src/keyPathClassification";
-import { sharedFolderHolding } from "../../src/resultFile";
+} from "@alcove/party-files/fileUtils";
 import {
   resolveNamedFile,
   resolveNamedPath,
-} from "../../src/signingIdentityLocation";
+} from "@alcove/party-files/signingIdentityLocation";
+
+import { configFileWritable } from "../../src/config/persist";
+import { keyFileIsMountPoint } from "../../src/keyFilePreflight";
+import { classifyKeyPath } from "../../src/keyPathClassification";
+import { sharedFolderHolding } from "../../src/resultFile";
 import { useOlderRealpathSync } from "../olderRealpath";
 
 // In every test `alias` is a link to `a/b`, so the system reads `alias/..` as

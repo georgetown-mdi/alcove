@@ -8,8 +8,7 @@ import {
   sanitizeErrorForDisplay,
 } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import type { DualSignedRecord } from "@alcove/core/records/signedReceipt";
-
-import { writeFileOwnerOnly } from "./fileUtils";
+import { writeFileOwnerOnly } from "@alcove/party-files/fileUtils";
 
 // File custody for the signed receipt (the signed-receipt step's
 // output). Mirrors recordFile.ts: a timestamped default path in the run's

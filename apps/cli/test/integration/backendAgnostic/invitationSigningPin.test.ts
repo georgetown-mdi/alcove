@@ -15,9 +15,9 @@ import {
   generateSigningIdentity,
 } from "@alcove/core/records/signingIdentity";
 import { PARTNER_REFUSED_EXIT_CODE } from "@alcove/cli-contract";
+import { saveSigningIdentity } from "@alcove/party-files/signingIdentityFile";
 
 import { saveConfig } from "../../../src/config";
-import { saveSigningIdentity } from "../../../src/signingIdentityFile";
 
 /**
  * The inviter's signing fingerprint carried by the invitation and pinned by

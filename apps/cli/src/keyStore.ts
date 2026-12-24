@@ -1,6 +1,6 @@
 import type { getLogger } from "@alcove/untrusted-text/logger";
+import { detectFileConflicts } from "@alcove/party-files/fileUtils";
 
-import { detectFileConflicts } from "./fileUtils";
 import {
   clearRelayRegistrationPending,
   clearRotationInFlight,

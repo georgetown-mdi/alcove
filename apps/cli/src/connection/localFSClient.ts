@@ -28,9 +28,9 @@ import type {
   PutSource,
 } from "@alcove/core/connection/fileSyncConnection";
 import type { FolderMissingCode } from "@alcove/failure-causes/failureCause";
+import { pathForSystem } from "@alcove/party-files/realPath";
 
 import { InputNotFoundError } from "../util/exit";
-import { pathForSystem } from "../util/realPath";
 import { markFolderSource } from "./folderSources";
 import type { FolderSources } from "./folderSources";
 import { frameSizeExceededError } from "./frameSizeGuard";

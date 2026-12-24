@@ -9,12 +9,13 @@ import {
   messageWithOperatorText,
   operatorSuppliedText,
 } from "@alcove/untrusted-text/operatorSuppliedText";
-
 import {
   rebaseConfigFilePaths,
   warnOfNonPortableSavedPaths,
-} from "./config/configFilePaths";
-import { writeFileOwnerOnly } from "./fileUtils";
+} from "@alcove/party-files/configFilePaths";
+import { DEFAULT_CONFIG_PATH } from "@alcove/party-files/commandLine";
+import { writeFileOwnerOnly } from "@alcove/party-files/fileUtils";
+
 import {
   type ConnectionCredentialFields,
   type SavedConfigWarningOptions,
@@ -47,9 +48,7 @@ export type {
 export {
   assertPartnerFingerprintRecordable,
   assertRunConfigWritesUnanchored,
-  ConfigWriteError,
   configFileWritable,
-  errnoClause,
   exchangeRunConfigWrites,
   invitationRelayWrites,
   persistExpectedPartnerDeduplicate,
@@ -87,11 +86,9 @@ export {
   configPartnerPredecessor,
   configSigningFields,
   csvDelimiterForRun,
-  describeConfigSchemaError,
   loadConfigLinkageSource,
   persistProvisionedServerAddress,
   PROVISIONED_SERVER_ADDRESS_WRITES,
-  readConfigDocument,
   readConfigLinkageSource,
   readInviteConfigSource,
 } from "./config/loaders";
@@ -104,15 +101,16 @@ export type {
   WebRTCConnectionAwaitingAddress,
 } from "./config/loaders";
 
-/**
- * Default path for the exchange config file written by the provisioning
- * commands (`invite`, `accept`, and a zero-setup run with `--save`). Matches
- * the default the `exchange` command reads from, so a config written here is
- * found without an explicit `--config-file`.
- */
-export const DEFAULT_CONFIG_PATH = "./alcove.yaml";
+export {
+  describeConfigSchemaError,
+  readConfigDocument,
+} from "@alcove/party-files/configDocument";
+export {
+  ConfigWriteError,
+  errnoClause,
+} from "@alcove/party-files/configInPlaceEdit";
 
-export { CONFIG_PLACEHOLDER_PREFIX };
+export { CONFIG_PLACEHOLDER_PREFIX, DEFAULT_CONFIG_PATH };
 
 /**
  * The dotted, snake_case paths of the string values under `value` that still

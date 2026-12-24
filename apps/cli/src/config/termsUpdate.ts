@@ -4,17 +4,20 @@ import {
   snakeizeKey,
   snakeizeKeys,
 } from "@alcove/document-schema/camelizeKeys";
-
-import { parseSensitiveYaml } from "../sensitiveFile";
-
-import { describeConfigSchemaError, type SchemaIssue } from "./loaders";
+import {
+  describeConfigSchemaError,
+  type SchemaIssue,
+} from "@alcove/party-files/configDocument";
 import {
   configFileLabel,
   configFileRefusal,
   editConfigInPlace,
   normalizeKeyPathSpelling,
   writeConfigInPlace,
-} from "./persist";
+} from "@alcove/party-files/configInPlaceEdit";
+
+import { parseSensitiveYaml } from "../sensitiveFile";
+
 
 /**
  * The fields {@link persistTermsUpdate} writes. `expectedPartnerDeduplicate`

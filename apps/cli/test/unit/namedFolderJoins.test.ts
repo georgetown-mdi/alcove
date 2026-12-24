@@ -12,6 +12,7 @@ import {
 } from "@alcove/cli-contract/signing-identity-location";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import type { ConnectionEndpoint } from "@alcove/core/config/invitation";
+import { resolveNamedFile } from "@alcove/party-files/signingIdentityLocation";
 
 import { connectionFromURL } from "../../src/connectionFromUrl";
 import {
@@ -27,7 +28,6 @@ import {
   runFilesInSharedFolderWarnings,
 } from "../../src/resultFile";
 import { writeExchangeOutputs } from "../../src/run/outputs";
-import { resolveNamedFile } from "../../src/signingIdentityLocation";
 import { useOlderRealpathSync } from "../olderRealpath";
 
 const CREATED_AT = "2026-01-02T03:04:05.000Z";

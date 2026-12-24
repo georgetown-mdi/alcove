@@ -15,15 +15,19 @@ import {
 import { isCollection, isMap } from "yaml";
 import type { Document } from "yaml";
 
-import { parseSensitiveYaml } from "../sensitiveFile";
-import type { SensitiveFileLabel } from "../sensitiveFile";
+import { parseSensitiveYaml } from "@alcove/document-schema/sensitiveFile";
+import type { SensitiveFileLabel } from "@alcove/document-schema/sensitiveFile";
 
 import {
   warnOfNonPortableSavedPaths,
   type NonPortableSavedPath,
+  type SavedPathWarningOptions,
   type SavedPathProblem,
-} from "./configFilePaths";
-import { describeConfigSchemaError, readConfigDocument } from "./loaders";
+} from "./configFilePaths.ts";
+import {
+  describeConfigSchemaError,
+  readConfigDocument,
+} from "./configDocument.ts";
 import {
   configFileLabel,
   configFileRefusal,
@@ -32,7 +36,8 @@ import {
   refuseAnchoredWrite,
   resolvedValueAt,
   writeConfigInPlace,
-} from "./persist";
+} from "./configInPlaceEdit.ts";
+import { CONFIG_SET_WORDS, type EditWords } from "./editWords.ts";
 
 /** A value one setting takes in `alcove.yaml`: a scalar, or a list of strings. */
 export type SettingValue = string | number | boolean | readonly string[];
@@ -210,6 +215,14 @@ export function changesPartnerTerms(
   );
 }
 
+/** What {@link persistOwnSettings} changed, and the file either side of it. */
+export interface OwnSettingsWrite {
+  changes: SettingChange[];
+  blockChanges: TermsBlockChange[];
+  before: ExchangeSpec;
+  spec: ExchangeSpec;
+}
+
 const RETAIN_FILES = ["connection", "options", "retain_files"];
 const RETAIN_MODE_IMPLIED = [
   ["connection", "options", "lockless_rendezvous"],
@@ -234,7 +247,9 @@ const RETAIN_MODE_IMPLIED = [
  * so every alias of it would follow. Each of `blocks` replaces the file's
  * block whole, or removes it where `null`, only where the two differ once
  * loaded ({@link changedTermsBlocks}). Nothing is written where nothing
- * changed; otherwise the write is {@link writeConfigInPlace}'s.
+ * changed; otherwise the write is {@link writeConfigInPlace}'s. A saved path
+ * that is not portable is warned of through `options.log`, the `config` logger
+ * unless given.
  *
  * @throws {UsageError} for a file that cannot be read or does not load, a
  *   refused edit, or an edited document that would not load.
@@ -243,18 +258,16 @@ export function persistOwnSettings(
   configPath: string,
   editsFor: (loaded: ExchangeSpec) => readonly SettingEdit[],
   blocks: TermsBlocks = {},
-): {
-  changes: SettingChange[];
-  blockChanges: TermsBlockChange[];
-  before: ExchangeSpec;
-  spec: ExchangeSpec;
-} {
+  options: SavedPathWarningOptions & { words?: EditWords } = {},
+): OwnSettingsWrite {
+  const words = options.words ?? CONFIG_SET_WORDS;
+  const anchorRefusal = `${words.editor} does not change it. Edit that line by hand.`;
   const raw = readConfigDocument(configPath, { whenMissing: "refuse" });
   const loaded = loadOrRefuse(
     configPath,
     raw,
     "does not load",
-    "Fix it in the file, then run the command again.",
+    `Fix it in the file, then ${words.again}.`,
   );
   const edits = editsFor(loaded);
   const changedBlocks = changedTermsBlocks(raw, loaded, blocks);
@@ -266,13 +279,7 @@ export function persistOwnSettings(
     (doc, source) => {
       for (const name of changedBlocks) {
         const value = blocks[name];
-        refuseAnchoredWrite(
-          configPath,
-          doc,
-          source,
-          [name],
-          SETTING_ANCHOR_REFUSAL,
-        );
+        refuseAnchoredWrite(configPath, doc, source, [name], anchorRefusal);
         if (value === null) {
           if (!doc.has(name)) continue;
           doc.delete(name);
@@ -285,7 +292,7 @@ export function persistOwnSettings(
         blockChanges.push({ name, removed: value === null });
       }
       for (const edit of edits) {
-        const change = applyEdit(configPath, doc, source, edit);
+        const change = applyEdit(configPath, doc, source, edit, anchorRefusal);
         if (change === undefined) continue;
         changes.push(change);
         if (
@@ -307,11 +314,13 @@ export function persistOwnSettings(
           const stated = resolvedValueAt(doc, keyPath);
           if (stated !== undefined && stated !== false) continue;
           if (edits.some((edit) => samePath(edit.keyPath, keyPath))) continue;
-          const change = applyEdit(configPath, doc, source, {
-            keyPath,
-            label: keyPath.join("."),
-            value: true,
-          });
+          const change = applyEdit(
+            configPath,
+            doc,
+            source,
+            { keyPath, label: keyPath.join("."), value: true },
+            anchorRefusal,
+          );
           if (change !== undefined) changes.push(change);
         }
     },
@@ -326,8 +335,8 @@ export function persistOwnSettings(
     "was left unchanged: with these settings it would not load",
     "",
   );
-  writeConfigInPlace(configPath, serialized);
-  warnOfNonPortableSavedPaths(configPath, nonPortable);
+  writeConfigInPlace(configPath, serialized, words.again);
+  warnOfNonPortableSavedPaths(configPath, nonPortable, options);
   return { changes, blockChanges, before: loaded, spec };
 }
 
@@ -352,18 +361,15 @@ function samePath(a: readonly string[], b: readonly string[]): boolean {
   return a.length === b.length && a.every((segment, i) => segment === b[i]);
 }
 
-/** What a refused `alcove config set` edit states after the line. */
-const SETTING_ANCHOR_REFUSAL =
-  "alcove config set does not change it. Edit that line by hand.";
-
 function applyEdit(
   configPath: string,
   doc: Document,
   source: string,
   edit: SettingEdit,
+  anchorRefusal: string,
 ): SettingChange | undefined {
   const { keyPath, value } = edit;
-  refuseAnchoredWrite(configPath, doc, source, edit, SETTING_ANCHOR_REFUSAL);
+  refuseAnchoredWrite(configPath, doc, source, edit, anchorRefusal);
   const node: unknown = doc.getIn(keyPath);
   const before: unknown = isCollection(node) ? node.toJSON() : node;
   const stated = before !== undefined && before !== null;

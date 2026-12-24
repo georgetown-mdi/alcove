@@ -14,8 +14,7 @@ import {
 import { getLogger } from "@alcove/untrusted-text/logger";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import type { SigningIdentity } from "@alcove/core/records/signingIdentity";
-import { nextStepBeneathFailure } from "../../src/util/exit";
-import * as signingIdentityFile from "../../src/signingIdentityFile";
+import * as signingIdentityFile from "@alcove/party-files/signingIdentityFile";
 import {
   IdentityFormatVersionError,
   identityFormatAge,
@@ -24,7 +23,8 @@ import {
   loadSigningIdentity,
   readableBoundLabel,
   saveSigningIdentity,
-} from "../../src/signingIdentityFile";
+} from "@alcove/party-files/signingIdentityFile";
+import { nextStepBeneathFailure } from "../../src/util/exit";
 import { pathAsShellWord } from "../platformPaths";
 
 const IDENTITY_FAMILY = SIGNING_IDENTITY_V2_VERSION.slice(

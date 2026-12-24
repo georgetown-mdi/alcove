@@ -24,14 +24,22 @@ import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErro
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { CertificateBody } from "@alcove/core/records/signingIdentity";
-
-import { loadExistingCertificateModeIdentity } from "../certificateModeIdentity";
-import { DEFAULT_CONFIG_PATH } from "../config";
 import {
   localPathsNamed,
   resolveConfigFilePath,
   settingsUnreadBy,
-} from "../config/configFilePaths";
+} from "@alcove/party-files/configFilePaths";
+import {
+  FORCE_MAKES_A_NEW_KEY,
+  IdentityFormatVersionError,
+  readableBoundLabel,
+  signingIdentityRefusalReason,
+} from "@alcove/party-files/signingIdentityFile";
+import { shownCommandWord, shownPath } from "@alcove/party-files/commandLine";
+import { pathForSystem } from "@alcove/party-files/realPath";
+
+import { loadExistingCertificateModeIdentity } from "../certificateModeIdentity";
+import { DEFAULT_CONFIG_PATH } from "../config";
 import { readConfigAsWritten } from "../config/exchangeConfig";
 import {
   assertFolderLists,
@@ -86,21 +94,13 @@ import {
   outboundAccessStep,
   TRUST_THE_NETWORK_CA,
 } from "../outboundAccess";
-import { assertIdentityMatchesAgreedTerms } from "../signingIdentityDivergence";
-import {
-  FORCE_MAKES_A_NEW_KEY,
-  IdentityFormatVersionError,
-  readableBoundLabel,
-  signingIdentityRefusalReason,
-} from "../signingIdentityFile";
+import { assertIdentityMatchesAgreedTerms } from "@alcove/party-files/signingIdentityDivergence";
 import { settleWithinCeiling } from "../util/ceiling";
-import { shownCommandWord, shownPath } from "../util/commandLine";
 import { runOrExit } from "../util/exit";
 import { PROCESS_RETURN_BUDGET_MS } from "../util/exitGate";
 import { singleValue } from "../util/flags";
 import { asciiSafeJsonText } from "../util/jsonLine";
 import { configureLogging, logLevelFlag } from "../util/logging";
-import { pathForSystem } from "../util/realPath";
 import {
   SERVICE_ACCOUNT_TOKEN_SETTING,
   serviceAccountTokenReference,

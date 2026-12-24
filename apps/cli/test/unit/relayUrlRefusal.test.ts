@@ -6,9 +6,9 @@ import { afterEach, beforeEach, expect, test } from "vitest";
 import YAML from "yaml";
 
 import { COMMAND_LINE_EXPORT_RELAY_CASES } from "@alcove/core/testing/config/commandLineExportRelayDocuments";
+import { persistOwnSettings } from "@alcove/party-files/settingsEdit";
 
 import { loadConfig } from "../../src/config/exchangeConfig";
-import { persistOwnSettings } from "../../src/config/settingsEdit";
 import { saveKeyFile } from "../../src/keyFile";
 
 // A saved configuration whose comma-joined relay entry names a url that is not

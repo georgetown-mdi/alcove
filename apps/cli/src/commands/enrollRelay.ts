@@ -4,6 +4,7 @@ import { ConnectionError, UsageError } from "@alcove/errors/errors";
 import type { RelayRegistrar } from "@alcove/connection-settings/connection";
 
 import { AUTHENTICATION_FAILED_EXIT_CODE } from "@alcove/cli-contract";
+import { settingsUnreadByRelayCommands } from "@alcove/party-files/configFilePaths";
 
 import {
   addLoggingOptions,
@@ -26,7 +27,6 @@ import { runOrExit, withExitCode } from "../util/exit";
 import { parseOrExit, singleValue } from "../util/flags";
 import { configureLogging, logLevelFlag } from "../util/logging";
 import { promptHiddenText } from "../util/prompt";
-import { settingsUnreadByRelayCommands } from "../config/configFilePaths";
 import { loadConfigOpeningKeyStore } from "../config/exchangeConfig";
 
 export function builder(cmd: Argv): Argv {

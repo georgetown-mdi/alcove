@@ -19,9 +19,9 @@ import type {
   ConnectionConfig,
   ServerProvision,
 } from "@alcove/connection-settings/connection";
+import { expandTilde } from "@alcove/party-files/fileUtils";
 
 import { type ConnectionOverrides, DEFAULT_CONFIG_PATH } from "./config";
-import { expandTilde } from "./fileUtils";
 import {
   DEFAULT_KEY_FILE_HELP,
   DEFAULT_KEY_PATH,

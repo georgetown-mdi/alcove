@@ -10,6 +10,7 @@ import { getLogger } from "@alcove/untrusted-text/logger";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import type { PreparedExchange } from "@alcove/core/exchange";
 import type { OutputTableRows } from "@alcove/core/payloadExchange";
+import { pathForSystem } from "@alcove/party-files/realPath";
 
 import type { RecordDelivery, ResultDelivery } from "../exchangeOutcome";
 import type { FileSyncRuntimeOptions, SigningPersist } from "../protocol";
@@ -17,7 +18,6 @@ import { writeExchangeRecord } from "../recordFile";
 import { resultFilePath, runArtifactFolder } from "../resultFile";
 import { writeDualSignedRecord } from "../receiptFile";
 import { writeOutput } from "../util/dataIo";
-import { pathForSystem } from "../util/realPath";
 import { withPersistenceLossExitCode } from "../util/exit";
 import { reportPersistenceLoss, type EventStreamEmitter } from "../eventStream";
 

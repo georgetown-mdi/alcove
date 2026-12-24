@@ -145,7 +145,7 @@ directory flush is unreachable.
 ## Rewriting the configuration in place
 
 Every command that edits an existing `alcove.yaml` writes it through one writer
-(`writeFileInPlace`, `apps/cli/src/fileUtils.ts`): `alcove config set`,
+(`writeFileInPlace`, `packages/party-files/src/fileUtils.ts`): `alcove config set`,
 `alcove accept` into a kept configuration and its write-back of a take that
 fails, `alcove invite` and `alcove terms update` from a configuration, and the pins
 and records `alcove exchange` writes, the moved pin of
@@ -207,7 +207,7 @@ although the file already holds the new content.
 ## Rewriting a secret file
 
 Every write that replaces an existing key file or signing identity goes through
-one writer (`rewriteFileOwnerOnly`, `apps/cli/src/fileUtils.ts`): each write of
+one writer (`rewriteFileOwnerOnly`, `packages/party-files/src/fileUtils.ts`): each write of
 the key file a run makes -- the rotation-in-flight marker, the rotated key, the
 marker's removal, the write that drops the previous secret, and the one that
 clears a pending relay registration -- the key file `alcove accept` replaces

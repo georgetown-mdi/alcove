@@ -34,8 +34,6 @@ import { displayZeroSetupDisclosure } from "../exchangeDisclosure";
 import { outcomeLineWriter } from "../exchangeOutcome";
 import { assertFirstRoundFits } from "../firstRoundFits";
 import { withFirstRoundCountDisplay } from "../psiProgressDisplay";
-import { assertPathsSavable } from "../config/configFilePaths";
-import { detectFileConflicts, FileExistsError } from "../fileUtils";
 import {
   assertBootstrapUrlPasswordStorable,
   BOOTSTRAP_CREDENTIAL_FLAGS,
@@ -103,6 +101,8 @@ import { warnOnValueConstraints } from "./valueConstraintWarnings";
 import { BareInvocationError, unknownCommandMessage } from "../usageHints";
 import { refuseSurplusPositionals } from "../util/positionals";
 import { isWindowsDrivePath } from "@alcove/cli-contract/config-paths";
+import { assertPathsSavable } from "@alcove/party-files/configFilePaths";
+import { detectFileConflicts, FileExistsError } from "@alcove/party-files/fileUtils";
 
 /**
  * The top-level usage text: the command form and the quick-exchange form,

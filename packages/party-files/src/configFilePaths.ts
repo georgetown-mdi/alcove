@@ -30,8 +30,6 @@ import type {
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { KeyStoreConfig } from "@alcove/core/config/keyStore";
 
-import type { SavedConfigWarningOptions } from "../literalCredentials";
-
 // The local paths an exchange configuration file names: each `@path`
 // reference, `signing.identity_file`, and the Vault service account token. A
 // relative one resolves against the folder holding the file
@@ -675,6 +673,12 @@ export interface NonPortableSavedPath {
   problem: SavedPathProblem;
 }
 
+/** Where a warning about a written configuration goes. */
+export interface SavedPathWarningOptions {
+  /** Defaults to the `config` logger. */
+  log?: { warn: (message: string) => void };
+}
+
 function nonPortableSavedPathWarning(
   configFile: string,
   { setting, saved, problem }: NonPortableSavedPath,
@@ -705,7 +709,7 @@ function nonPortableSavedPathWarning(
 export function warnOfNonPortableSavedPaths(
   configFile: string,
   saved: readonly NonPortableSavedPath[],
-  options: SavedConfigWarningOptions = {},
+  options: SavedPathWarningOptions = {},
 ): void {
   const log = options.log ?? getLogger("config");
   for (const entry of saved)

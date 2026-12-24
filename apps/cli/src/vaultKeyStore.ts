@@ -16,6 +16,7 @@ import {
   messageWithOperatorText,
   operatorSuppliedText,
 } from "@alcove/untrusted-text/operatorSuppliedText";
+import { resolveKeyStorePaths } from "@alcove/party-files/configFilePaths";
 
 import {
   invitationKeyRefusalError,
@@ -32,7 +33,6 @@ import {
   vaultStep,
   type KeyStoreFailureCause,
 } from "./keyStoreWords";
-import { resolveKeyStorePaths } from "./config/configFilePaths";
 import { parseSensitiveJson } from "./sensitiveFile";
 import { resolveAtSignRef } from "./util/atSignRefs";
 

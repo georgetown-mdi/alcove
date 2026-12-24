@@ -15,15 +15,15 @@ import {
 } from "@alcove/core/records/signingIdentity";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import { DISPLAY_TRUNCATION_MARKER } from "@alcove/untrusted-text/sanitizeForDisplay";
+import { loadSigningIdentity } from "@alcove/party-files/signingIdentityFile";
+import { locateOwnSigningIdentity } from "@alcove/party-files/signingIdentityLocation";
+import * as idFile from "@alcove/party-files/signingIdentityFile";
+import { FileExistsError } from "@alcove/party-files/fileUtils";
 import {
   handler,
   readConfigHints,
   resolveSigningIdentity,
 } from "../../../src/commands/fingerprint";
-import { loadSigningIdentity } from "../../../src/signingIdentityFile";
-import { locateOwnSigningIdentity } from "../../../src/signingIdentityLocation";
-import * as idFile from "../../../src/signingIdentityFile";
-import { FileExistsError } from "../../../src/fileUtils";
 import {
   argv,
   captureStdio,

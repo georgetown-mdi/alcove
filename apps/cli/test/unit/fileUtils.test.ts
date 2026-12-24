@@ -8,8 +8,6 @@ import {
   sanitizeErrorForDisplay,
 } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { operatorSuppliedSpans } from "@alcove/untrusted-text/operatorSuppliedText";
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-
 import {
   createOwnerOnlyWriteStream,
   detectFileConflicts,
@@ -21,7 +19,9 @@ import {
   writeFileAtomic,
   writeFileInPlace,
   writeFileOwnerOnly,
-} from "../../src/fileUtils";
+} from "@alcove/party-files/fileUtils";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+
 import {
   currentWindowsUser,
   isOwnerOnly,
@@ -1910,7 +1910,7 @@ async function runWindowsAclCheckFresh(
   const { getLogger: freshGetLogger } =
     await import("@alcove/untrusted-text/logger");
   const warnings = captureWarnings(freshGetLogger("file-utils"));
-  const fresh = await import("../../src/fileUtils");
+  const fresh = await import("@alcove/party-files/fileUtils");
   answerAclCommands(replies);
   withPlatform("win32", () =>
     fresh.warnIfFileOverPermissive(keyFilePath, "shared secret"),

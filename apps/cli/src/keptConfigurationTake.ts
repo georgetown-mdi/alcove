@@ -39,8 +39,8 @@ import type {
   InvitationToken,
 } from "@alcove/core/config/invitation";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
+import { writeFileInPlace } from "@alcove/party-files/fileUtils";
 
-import { writeFileInPlace } from "./fileUtils";
 import { fileKeyStore, type KeyStore } from "./keyStore";
 import { loadKeyFile, type KeyFile } from "./keyFile";
 import { connectionFromEndpoint } from "./invitationEndpoint";

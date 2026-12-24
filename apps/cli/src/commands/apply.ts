@@ -37,6 +37,9 @@ import type {
   PartnerBoundTerms,
   TermsDelta,
 } from "@alcove/core/linkageTermsNegotiation";
+import { expandTilde } from "@alcove/party-files/fileUtils";
+import { shownWholePath } from "@alcove/party-files/commandLine";
+import { withCommandBlockToCopy } from "@alcove/errors/commandsToCopy";
 
 import {
   deriveAcceptedInvitationTerms,
@@ -45,7 +48,6 @@ import {
 } from "../acceptedTermsRecords";
 import { DEFAULT_CONFIG_PATH, persistTermsUpdate } from "../config";
 import { termsDeltaStreamFields } from "../eventStream";
-import { expandTilde } from "../fileUtils";
 import {
   consentSurfaceSink,
   displayInvitation,
@@ -72,8 +74,7 @@ import {
   termsProposalPath,
 } from "../termsChange";
 import { resolveAtSignRefs } from "../util/atSignRefs";
-import { shownWholePath } from "../util/commandLine";
-import { runOrExit, withCommandBlockToCopy } from "../util/exit";
+import { runOrExit } from "../util/exit";
 import { assertNoUnknownOptions, singleValue } from "../util/flags";
 import { asciiSafeJsonText } from "../util/jsonLine";
 import {

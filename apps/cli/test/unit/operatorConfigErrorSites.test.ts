@@ -337,7 +337,7 @@ const RECORDED_SITES: readonly ConfigErrorSite[] = [
     provenance:
       "`configFile` is the operator's own path, as above. `failure.code` is " +
       "the errno code of the Node filesystem error of this party's own read " +
-      "of that path (readConfigDocument in config/loaders.ts), holding no " +
+      "of that path (readConfigDocument in configDocument.ts), holding no " +
       "byte of the document; the fs message, which repeats the path, is not " +
       "quoted.",
   },
@@ -361,7 +361,7 @@ const RECORDED_SITES: readonly ConfigErrorSite[] = [
     interpolates: ["configFile", "describeConfigSchemaError(err)"],
     provenance:
       "`configFile` is the operator's own path, as above. " +
-      "describeConfigSchemaError (config/loaders.ts) renders the first issue " +
+      "describeConfigSchemaError (configDocument.ts) renders the first issue " +
       "the exchange schema raised over the configuration document the " +
       "operator handed this run, a file in their own folder that they can " +
       "open and edit: its key path as the file spells it, cut at a free-form " +
@@ -446,7 +446,7 @@ const RECORDED_SITES: readonly ConfigErrorSite[] = [
       "from this party's own command line.",
   },
   {
-    file: "apps/cli/src/signingIdentityDivergence.ts",
+    file: "packages/party-files/src/signingIdentityDivergence.ts",
     anchor: "assertIdentityMatchesAgreedTerms",
     raises: "OperatorConfigError",
     interpolates: ["termsIdentity", "unstatable"],
@@ -458,7 +458,7 @@ const RECORDED_SITES: readonly ConfigErrorSite[] = [
       "value; the bound label is not quoted here at all.",
   },
   {
-    file: "apps/cli/src/signingIdentityDivergence.ts",
+    file: "packages/party-files/src/signingIdentityDivergence.ts",
     anchor: "assertIdentityMatchesAgreedTerms",
     raises: "OperatorConfigError",
     interpolates: ["certificate.identity", "termsIdentity"],

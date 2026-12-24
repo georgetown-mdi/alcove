@@ -81,6 +81,7 @@ export const INSTALL_INPUTS = [
   "packages/peerjs-broker/package.json",
   "packages/websocket-service/package.json",
   "packages/cli-contract/package.json",
+  "packages/party-files/package.json",
   "packages/console-job-api/package.json",
   "packages/printed-run-commands/package.json",
   "packages/page-serving/package.json",

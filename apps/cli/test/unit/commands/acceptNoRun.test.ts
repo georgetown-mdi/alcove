@@ -30,6 +30,7 @@ import type {
   ConnectionEndpoint,
   InvitationToken,
 } from "@alcove/core/config/invitation";
+import { saveSigningIdentity } from "@alcove/party-files/signingIdentityFile";
 
 vi.mock("../../../src/util/prompt", async () => {
   const actual = await vi.importActual<
@@ -117,7 +118,6 @@ import { buildErrorEvent, openEventStream } from "../../../src/eventStream";
 import type { EventStreamEmitter } from "../../../src/eventStream";
 import { runOnlineBootstrap } from "../../../src/onlineBootstrap";
 import type { CommonBootstrapOptions } from "../../../src/optionDefinitions";
-import { saveSigningIdentity } from "../../../src/signingIdentityFile";
 import { readConnectionCredentials } from "../../../src/util/atSignRefs";
 import {
   exitCodeForError,

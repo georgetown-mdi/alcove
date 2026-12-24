@@ -2,6 +2,7 @@ import fs from "node:fs";
 
 import { FormatMigrationError } from "@alcove/document-schema/formatMigration";
 import { reasonTermsCannotStateIdentity } from "@alcove/linkage-terms/linkageTermsSchema";
+import { withCommandsToCopy } from "@alcove/errors/commandsToCopy";
 import { UsageError } from "@alcove/errors/errors";
 import {
   certificateFromIdentityDocument,
@@ -30,10 +31,9 @@ import {
   rewriteFileOwnerOnly,
   warnIfFileOverPermissive,
   writeFileOwnerOnly,
-} from "./fileUtils";
-import { parseSensitiveJson } from "./sensitiveFile";
-import { shownCommandArgument } from "./util/commandLine";
-import { withCommandsToCopy } from "./util/exit";
+} from "./fileUtils.ts";
+import { parseSensitiveJson } from "@alcove/document-schema/sensitiveFile";
+import { shownCommandArgument } from "./commandLine.ts";
 
 // File custody for the long-lived signing identity (private key + self-signed
 // certificate), kept separate from the rotating key file (`.alcove.key`):

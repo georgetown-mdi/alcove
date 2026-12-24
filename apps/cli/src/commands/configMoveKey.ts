@@ -12,12 +12,14 @@ import {
   operatorSuppliedText,
 } from "@alcove/untrusted-text/operatorSuppliedText";
 import { redactAndRenderOperatorSuppliedText } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import { readConfigDocument } from "@alcove/party-files/configDocument";
+import { configFileRefusal } from "@alcove/party-files/configInPlaceEdit";
+import { warnIfHardLinked } from "@alcove/party-files/fileUtils";
+import { systemRealPath } from "@alcove/party-files/realPath";
 
 import { DEFAULT_CONFIG_PATH } from "../config";
-import { loadConfigKeyStore, readConfigDocument } from "../config/loaders";
-import { configFileRefusal } from "../config/persist";
+import { loadConfigKeyStore } from "../config/loaders";
 import { KEY_MOVE_DOC_URL } from "../docLinks";
-import { warnIfHardLinked } from "../fileUtils";
 import { DEFAULT_KEY_FILE_HELP, loadKeyFile, type KeyFile } from "../keyFile";
 import { KeyStoreWriteConflictError } from "../keyStore";
 import {
@@ -33,7 +35,6 @@ import {
 import { runOrExit } from "../util/exit";
 import { singleValue } from "../util/flags";
 import { configureLogging, logLevelFlag } from "../util/logging";
-import { systemRealPath } from "../util/realPath";
 import { configFileVaultKeyStore } from "../vaultKeyStore";
 
 /**

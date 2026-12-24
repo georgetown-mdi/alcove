@@ -8,6 +8,7 @@ import YAML from "yaml";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import { persistOwnSettings } from "@alcove/party-files/settingsEdit";
 
 import { refuseLocalWriteFault } from "../../src/commands/provision";
 import {
@@ -22,7 +23,6 @@ import {
   persistStatedPayloadSend,
   persistTermsUpdate,
 } from "../../src/config";
-import { persistOwnSettings } from "../../src/config/settingsEdit";
 
 // Every command that edits alcove.yaml in place writes it by one rule
 // (docs/spec/CREDENTIAL_STORAGE.md, "Rewriting the configuration in place"):

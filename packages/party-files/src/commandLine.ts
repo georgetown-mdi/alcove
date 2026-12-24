@@ -1,7 +1,13 @@
 import { operatorSuppliedText } from "@alcove/untrusted-text/operatorSuppliedText";
 import { redactAndRenderOperatorSuppliedText } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
-import { DEFAULT_CONFIG_PATH } from "../config";
+/**
+ * Default path for the exchange config file written by the provisioning
+ * commands (`invite`, `accept`, and a zero-setup run with `--save`). Matches
+ * the default the `exchange` command reads from, so a config written here is
+ * found without an explicit `--config-file`.
+ */
+export const DEFAULT_CONFIG_PATH = "./alcove.yaml";
 
 /** An operator's own path, as a log or consent-surface line shows it. */
 export function shownPath(filePath: string): string {

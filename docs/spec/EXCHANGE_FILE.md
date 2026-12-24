@@ -105,7 +105,7 @@ below.
 
 ## Local paths the file names
 
-A relative path written in the configuration file is read from the folder holding that file, not from the directory the process runs in. The rule lives in `@alcove/cli-contract/config-paths` (`packages/cli-contract/src/configPaths.ts`), which the CLI's load (`resolveConfigFilePaths`, `apps/cli/src/config/configFilePaths.ts`) and the console's checks of the same paths share. The operator's guide to it is [The working directory](../CLI.md#the-working-directory).
+A relative path written in the configuration file is read from the folder holding that file, not from the directory the process runs in. The rule lives in `@alcove/cli-contract/config-paths` (`packages/cli-contract/src/configPaths.ts`), which the CLI's load (`resolveConfigFilePaths`, `packages/party-files/src/configFilePaths.ts`) and the console's checks of the same paths share. The operator's guide to it is [The working directory](../CLI.md#the-working-directory).
 
 ### The settings that name a path
 
@@ -194,7 +194,7 @@ that promises, and what it does not, is bounded:
 - **An in-place edit does not go through this writer.** `alcove config set`,
   like the other commands that edit an existing `alcove.yaml` in place
   (recording a pin, applying a terms update), changes the parsed document
-  itself (`editConfigInPlace`, `apps/cli/src/config/persist.ts`): every line
+  itself (`editConfigInPlace`, `packages/party-files/src/configInPlaceEdit.ts`): every line
   it does not change keeps its bytes and comments. The console's save of an
   opened configuration runs that command, on any channel, so it keeps them
   too. A terms block `--terms-file` replaces is written whole, and is left
@@ -208,7 +208,7 @@ that promises, and what it does not, is bounded:
   is listed in `docs/CLI.md`, Configuration. Each such edit is refused,
   writing nothing, where the value it changes or a mapping on its key path
   has a YAML anchor, is an alias, or holds a merge key, and the refusal names
-  that line (`refuseAnchoredWrite`, `apps/cli/src/config/persist.ts`). An
+  that line (`refuseAnchoredWrite`, `packages/party-files/src/configInPlaceEdit.ts`). An
   edit is refused the same way where the value it replaces or removes defines
   an anchor that an alias outside that value uses, and the refusal names the
   anchor's line. A run that records a value into its configuration after

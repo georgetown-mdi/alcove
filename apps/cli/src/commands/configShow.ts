@@ -19,12 +19,12 @@ import { operatorSuppliedText } from "@alcove/untrusted-text/operatorSuppliedTex
 import { redactAndRenderOperatorSuppliedText } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
-
-import { configPlaceholderFields, DEFAULT_CONFIG_PATH } from "../config";
 import {
   SFTP_CREDENTIAL_SETTING_NAMES,
   settingsUnreadBy,
-} from "../config/configFilePaths";
+} from "@alcove/party-files/configFilePaths";
+
+import { configPlaceholderFields, DEFAULT_CONFIG_PATH } from "../config";
 import { isCredentialSetting } from "../config/credentialSettings";
 import { readConfigAsWritten } from "../config/exchangeConfig";
 import { CONFIG_SHOW_DOC_URL } from "../docLinks";

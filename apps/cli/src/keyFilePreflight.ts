@@ -10,11 +10,11 @@ import {
   messageWithOperatorText,
   operatorSuppliedText,
 } from "@alcove/untrusted-text/operatorSuppliedText";
+import { ownerOnlyTempPath, warnIfHardLinked } from "@alcove/party-files/fileUtils";
+import { systemRealPath } from "@alcove/party-files/realPath";
 
-import { ownerOnlyTempPath, warnIfHardLinked } from "./fileUtils";
 import { classifyKeyPath } from "./keyPathClassification";
 import type { NotRegularEntry } from "./keyPathClassification";
-import { systemRealPath } from "./util/realPath";
 
 /** The consequence every pre-flight rejection states. */
 const FAILS_AFTER_KEY_EXCHANGE =

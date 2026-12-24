@@ -293,6 +293,7 @@ const BOUNDARIES = [
       "packages/linkage-terms/src/",
       "packages/csv/src/",
       "packages/connection-settings/src/",
+      "packages/party-files/src/",
       "apps/cli/src/config/",
       "apps/cli/src/config.ts",
       "apps/cli/src/configTemplate.ts",

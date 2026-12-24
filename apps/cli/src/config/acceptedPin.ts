@@ -6,7 +6,7 @@ import {
   configFileRefusal,
   editConfigInPlace,
   writeConfigInPlace,
-} from "./persist";
+} from "@alcove/party-files/configInPlaceEdit";
 
 /**
  * What {@link persistAcceptedPartnerFingerprint} did to a configuration's

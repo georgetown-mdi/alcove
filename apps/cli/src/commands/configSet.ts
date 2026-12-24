@@ -14,25 +14,26 @@ import type {
   FileSyncOptions,
 } from "@alcove/connection-settings/connection";
 import type { KeyStoreConfig } from "@alcove/core/config/keyStore";
-
-import { DEFAULT_CONFIG_PATH } from "../config";
-import { isCredentialSetting } from "../config/credentialSettings";
-import { configFileRefusal } from "../config/persist";
 import {
-  pathsNameOneFile,
-  pathToWriteInConfigFile,
-  referencesNameOneFile,
-  savedPathProblem,
-} from "../config/configFilePaths";
+  changeOwnSettings,
+  EVERY_CHANNEL,
+  ownSetting,
+  ownSettingEdit,
+  warnOfIdentityChange,
+  type OwnSettingKey,
+  type OwnSettingName,
+} from "@alcove/party-files/ownSettings";
 import {
   changesPartnerTerms,
-  persistOwnSettings,
   readTermsFile,
   TERMS_BLOCK_NAMES,
   type SettingChange,
   type SettingEdit,
   type SettingValue,
-} from "../config/settingsEdit";
+} from "@alcove/party-files/settingsEdit";
+
+import { DEFAULT_CONFIG_PATH } from "../config";
+import { isCredentialSetting } from "../config/credentialSettings";
 import { OWN_SETTINGS_DOC_URL, TERMS_CHANGE_DOC_URL } from "../docLinks";
 import { DEFAULT_KEY_FILE_HELP } from "../keyFile";
 import {
@@ -50,7 +51,6 @@ import {
   warnConnectionPerPollShortInterval,
   warnLowPollingFrequency,
 } from "../optionDefinitions";
-import { warnOnIdentityDivergence } from "../signingIdentityDivergence";
 import { runOrExit } from "../util/exit";
 import {
   csvDelimiterFlag,
@@ -65,108 +65,40 @@ import { configureLogging, logLevelFlag } from "../util/logging";
 import { declarePositionals } from "../util/positionals";
 import { vaultKeyStore } from "../vaultKeyStore";
 
-import {
-  identityFileChangeNotice,
-  readGivenIdentity,
-  refuseUnloadedReplacement,
-} from "./configSetIdentity";
-
 /** The command as an operator types it. */
 const CONFIG_SET_INVOCATION = "alcove config set";
 
 type Channel = ConnectionConfig["channel"];
 
-const IDENTITY_FILE_KEY = "signing.identity_file";
-
-const EVERY_CHANNEL: readonly Channel[] = ["sftp", "filedrop", "webrtc"];
-const SHARED_FOLDER_CHANNELS: readonly Channel[] = ["sftp", "filedrop"];
-
 /** One of this party's own settings that `alcove config set` writes. */
-interface OwnSetting {
+interface OwnSetting extends OwnSettingKey {
   /**
    * The name `--unset` takes: the flag without its dashes for a setting that
    * has a flag, otherwise the key path.
    */
   name: string;
-  keyPath: readonly string[];
-  channels: readonly Channel[];
   /** A flagged setting's value from the command line, in the file's units. */
   fromFlag?: (argv: Arguments) => SettingValue | undefined;
   /** A setting with no flag: its value from the text after `KEY=`. */
   fromText?: (text: string) => SettingValue;
   /** What a setting with no flag takes, for the help. */
   textHelp?: string;
-  /**
-   * A local path, or an `@path` reference, given relative to the working
-   * directory and written to name the same file from the file's folder.
-   */
-  localPath?: "path" | "reference";
 }
-
-/**
- * `value` as `setting` writes it into the configuration file `configPath`,
- * and for a local path, why it is not portable, if it is not, and which
- * stated value names the same file.
- */
-function writtenValue(
-  configPath: string,
-  setting: OwnSetting,
-  value: SettingValue | undefined,
-): Pick<SettingEdit, "value" | "savedPathProblem" | "namesStatedValue"> {
-  if (typeof value !== "string" || setting.localPath === undefined)
-    return { value };
-  if (setting.localPath === "path") {
-    const saved = pathToWriteInConfigFile(
-      configPath,
-      settingLabel(setting),
-      value,
-    );
-    return {
-      value: saved.written,
-      savedPathProblem: savedPathProblem(saved),
-      namesStatedValue: (stated) =>
-        typeof stated === "string" &&
-        pathsNameOneFile(stated, configPath, value),
-    };
-  }
-  if (!value.startsWith("@") || value.length === 1) return { value };
-  const saved = pathToWriteInConfigFile(
-    configPath,
-    settingLabel(setting),
-    value.slice(1),
-    value,
-  );
-  return {
-    value: `@${saved.written}`,
-    savedPathProblem: savedPathProblem(saved),
-    namesStatedValue: (stated) =>
-      typeof stated === "string" &&
-      referencesNameOneFile(stated, configPath, value),
-  };
-}
-
-const optionKey = (key: string): readonly string[] => [
-  "connection",
-  "options",
-  key,
-];
 
 function flagged(
   flag: string,
-  keyPath: readonly string[],
-  channels: readonly Channel[],
+  key: OwnSettingName,
   fromFlag: (argv: Arguments) => SettingValue | undefined,
 ): OwnSetting {
-  return { name: flag, keyPath, channels, fromFlag };
+  return { name: flag, ...ownSetting(key), fromFlag };
 }
 
 function keyed(
-  keyPath: readonly string[],
-  channels: readonly Channel[],
+  key: OwnSettingName,
   textHelp: string,
   fromText: (text: string) => SettingValue = (text) => text,
 ): OwnSetting {
-  return { name: keyPath.join("."), keyPath, channels, fromText, textHelp };
+  return { name: key, ...ownSetting(key), fromText, textHelp };
 }
 
 const toggle =
@@ -216,7 +148,10 @@ function commaList(value: string): string[] {
 /** The fields of the `key_store` block, one per Vault flag. */
 const KEY_STORE_SETTINGS: readonly OwnSetting[] = KEY_STORE_FLAGS.map(
   ({ flag, keyPath }) => ({
-    ...flagged(flag, ["key_store", ...keyPath], EVERY_CHANNEL, text(flag)),
+    name: flag,
+    keyPath: ["key_store", ...keyPath],
+    channels: EVERY_CHANNEL,
+    fromFlag: text(flag),
     ...(keyPath.at(-1) === "service_account_token" && {
       localPath: "reference" as const,
     }),
@@ -240,32 +175,25 @@ const isKeyStoreField = (setting: OwnSetting): boolean =>
 const OWN_SETTINGS: readonly OwnSetting[] = [
   flagged(
     "connection-timeout",
-    optionKey("server_connect_timeout_ms"),
-    EVERY_CHANNEL,
+    "connection.options.server_connect_timeout_ms",
     timeoutMs("connection-timeout"),
   ),
   flagged(
     "peer-timeout",
-    optionKey("peer_timeout_ms"),
-    EVERY_CHANNEL,
+    "connection.options.peer_timeout_ms",
     timeoutMs("peer-timeout"),
   ),
   flagged(
     "inactivity-timeout",
-    optionKey("inactivity_timeout_ms"),
-    EVERY_CHANNEL,
+    "connection.options.inactivity_timeout_ms",
     timeoutMs("inactivity-timeout"),
   ),
-  flagged(
-    "polling-frequency",
-    optionKey("poll_interval_ms"),
-    SHARED_FOLDER_CHANNELS,
-    (argv) => durationFlagMs(argv, "polling-frequency"),
+  flagged("polling-frequency", "connection.options.poll_interval_ms", (argv) =>
+    durationFlagMs(argv, "polling-frequency"),
   ),
   flagged(
     "max-reconnect-attempts",
-    optionKey("max_reconnect_attempts"),
-    EVERY_CHANNEL,
+    "connection.options.max_reconnect_attempts",
     (argv) =>
       nonNegativeIntFlag(
         argv,
@@ -275,32 +203,23 @@ const OWN_SETTINGS: readonly OwnSetting[] = [
   ),
   flagged(
     "retain-files",
-    optionKey("retain_files"),
-    SHARED_FOLDER_CHANNELS,
+    "connection.options.retain_files",
     toggle("retain-files"),
   ),
   flagged(
     "timestamp-in-filename",
-    optionKey("timestamp_in_filename"),
-    SHARED_FOLDER_CHANNELS,
+    "connection.options.timestamp_in_filename",
     toggle("timestamp-in-filename"),
   ),
   flagged(
     "lockless-rendezvous",
-    optionKey("lockless_rendezvous"),
-    SHARED_FOLDER_CHANNELS,
+    "connection.options.lockless_rendezvous",
     toggle("lockless-rendezvous"),
   ),
-  flagged(
-    "peer-id",
-    optionKey("peer_id"),
-    SHARED_FOLDER_CHANNELS,
-    text("peer-id"),
-  ),
+  flagged("peer-id", "connection.options.peer_id", text("peer-id")),
   flagged(
     "ignore-files-older-than",
-    optionKey("ignore_files_older_than_ms"),
-    SHARED_FOLDER_CHANNELS,
+    "connection.options.ignore_files_older_than_ms",
     (argv) => {
       const window = windowFlagSeconds(
         argv,
@@ -314,77 +233,53 @@ const OWN_SETTINGS: readonly OwnSetting[] = [
   ),
   flagged(
     "write-without-renaming",
-    optionKey("write_without_renaming"),
-    SHARED_FOLDER_CHANNELS,
+    "connection.options.write_without_renaming",
     toggle("write-without-renaming"),
   ),
   flagged(
     "connection-per-poll",
-    optionKey("connection_per_poll"),
-    ["sftp"],
+    "connection.options.connection_per_poll",
     toggle("connection-per-poll"),
   ),
+  keyed("connection.options.unexpected_files", "error, warn, or ignore"),
   keyed(
-    optionKey("unexpected_files"),
-    SHARED_FOLDER_CHANNELS,
-    "error, warn, or ignore",
-  ),
-  keyed(
-    ["connection", "allowed_relays"],
-    ["webrtc"],
+    "connection.allowed_relays",
     "relay hosts separated by commas, such as " +
       "relay.example.org,relay.example.org:443; an empty value keeps no relay",
     commaList,
   ),
   keyed(
-    ["connection", "server", "secure"],
-    ["webrtc"],
+    "connection.server.secure",
     "false for a coordination server reached without TLS, or true",
     trueOrFalse("connection.server.secure"),
   ),
-  flagged("csv-delimiter", ["csv_delimiter"], EVERY_CHANNEL, (argv) =>
+  flagged("csv-delimiter", "csv_delimiter", (argv) =>
     csvDelimiterFlag(argv) === undefined
       ? undefined
       : String(argv["csv-delimiter"]),
   ),
   flagged(
     "include-matching-key",
-    ["include_matching_key"],
-    EVERY_CHANNEL,
+    "include_matching_key",
     toggle("include-matching-key"),
   ),
-  keyed(["include_own_columns"], EVERY_CHANNEL, "disclosed or all"),
+  keyed("include_own_columns", "disclosed or all"),
   keyed(
-    ["retention_disposition"],
-    EVERY_CHANNEL,
+    "retention_disposition",
     "where you file your copy of each exchange record",
   ),
   keyed(
-    ["authentication", "token_max_age_days"],
-    EVERY_CHANNEL,
+    "authentication.token_max_age_days",
     "a whole number of days",
     wholeDays,
   ),
-  keyed(
-    ["signing", "mode"],
-    EVERY_CHANNEL,
-    "none, session-derived, or certificate",
-  ),
+  keyed("signing.mode", "none, session-derived, or certificate"),
   flagged(
     "partner-fingerprint",
-    ["signing", "partner_fingerprint"],
-    EVERY_CHANNEL,
+    "signing.partner_fingerprint",
     text("partner-fingerprint"),
   ),
-  {
-    ...flagged(
-      "identity-file",
-      ["signing", "identity_file"],
-      EVERY_CHANNEL,
-      text("identity-file"),
-    ),
-    localPath: "path",
-  },
+  flagged("identity-file", "signing.identity_file", text("identity-file")),
   ...KEY_STORE_SETTINGS,
   KEY_STORE_BLOCK,
 ];
@@ -632,22 +527,6 @@ function settingLabel(setting: OwnSetting): string {
 }
 
 /**
- * The edit that writes `value` to `setting` in the configuration file
- * `configPath`, as this command makes it.
- */
-function settingEdit(
-  configPath: string,
-  setting: OwnSetting,
-  value: SettingValue | undefined,
-): SettingEdit {
-  return {
-    keyPath: setting.keyPath,
-    label: settingLabel(setting),
-    ...writtenValue(configPath, setting, value),
-  };
-}
-
-/**
  * The edits `alcove config set --identity-file IDENTITY_FILE
  * signing.mode=certificate` makes, for another command that turns signing on
  * through the same write ({@link persistOwnSettings}) to the configuration file
@@ -665,7 +544,11 @@ export function signingIdentityEdits(
         `internal error: ${CONFIG_SET_INVOCATION} has no setting at ` +
           keyPath.join("."),
       );
-    return settingEdit(configPath, setting, value);
+    return ownSettingEdit(configPath, {
+      setting,
+      label: settingLabel(setting),
+      value,
+    });
   };
   return [
     ...(identityFile !== undefined
@@ -673,20 +556,6 @@ export function signingIdentityEdits(
       : []),
     edit(["signing", "mode"], "certificate"),
   ];
-}
-
-function refuseOffChannel(
-  configPath: string,
-  setting: OwnSetting,
-  channel: Channel,
-): void {
-  if (setting.channels.includes(channel)) return;
-  const channels = setting.channels.join(" and ");
-  throw configFileRefusal(
-    configPath,
-    `uses the ${channel} channel, and ${settingLabel(setting)} applies ` +
-      `only to ${channels}. Nothing was written.`,
-  );
 }
 
 function shownValue(value: unknown): string {
@@ -893,35 +762,18 @@ export async function handler(argv: Arguments): Promise<void> {
       });
       const blocks =
         termsPath === undefined ? undefined : readTermsFile(termsPath);
-      const identityValue = requests.find(
-        ({ setting }) => setting.keyPath.join(".") === IDENTITY_FILE_KEY,
-      )?.value;
-      const givenIdentityFile =
-        typeof identityValue === "string" ? identityValue : undefined;
-      const givenIdentity =
-        givenIdentityFile === undefined
-          ? undefined
-          : await readGivenIdentity(givenIdentityFile);
-      const { changes, blockChanges, before, spec } = persistOwnSettings(
+      const change = await changeOwnSettings({
         configPath,
-        (loaded) => {
-          if (givenIdentityFile !== undefined && givenIdentity !== undefined)
-            refuseUnloadedReplacement({
-              configPath,
-              stated: loaded.signing?.identityFile,
-              given: givenIdentityFile,
-              read: givenIdentity,
-            });
-          return [
-            ...requests.map(({ setting, value }): SettingEdit => {
-              refuseOffChannel(configPath, setting, loaded.connection.channel);
-              return settingEdit(configPath, setting, value);
-            }),
-            ...impliedKeyStoreEdits(argv, requests, loaded.keyStore),
-          ];
-        },
+        requests: requests.map(({ setting, value }) => ({
+          setting,
+          label: settingLabel(setting),
+          value,
+        })),
         blocks,
-      );
+        alsoEdit: (loaded) =>
+          impliedKeyStoreEdits(argv, requests, loaded.keyStore),
+      });
+      const { changes, blockChanges, before, spec } = change;
       const shownConfig = redactAndRenderOperatorSuppliedText(
         operatorSuppliedText(configPath),
       );
@@ -942,24 +794,7 @@ export async function handler(argv: Arguments): Promise<void> {
           ...changes.map(changeLine),
         ].join("\n"),
       );
-      const identityChange = changes.find(
-        ({ keyPath }) => keyPath.join(".") === IDENTITY_FILE_KEY,
-      );
-      if (typeof identityChange?.before === "string") {
-        const notice = await identityFileChangeNotice({
-          configPath,
-          before: identityChange.before,
-          after: givenIdentityFile,
-          afterRead: givenIdentity,
-        });
-        if (notice !== undefined) log.warn(notice);
-      }
-      if (identityChange !== undefined && givenIdentity?.kind === "found")
-        warnOnIdentityDivergence(
-          givenIdentity.certificate,
-          spec.linkageTerms.identity,
-          log,
-        );
+      await warnOfIdentityChange(configPath, change, log);
       const keyStoreNotice = keyStoreChangeNotice(
         before.keyStore,
         spec.keyStore,

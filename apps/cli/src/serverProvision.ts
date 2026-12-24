@@ -14,11 +14,11 @@ import type {
   ServerProvision,
 } from "@alcove/connection-settings/connection";
 import type { ProvisionedServerAddress } from "@alcove/core/config/serverProvision";
-
 import {
   provisionPathsAsWritten,
   resolveProvisionPaths,
-} from "./config/configFilePaths";
+} from "@alcove/party-files/configFilePaths";
+
 import {
   PROVISION_AUTH_SETTING_NAMES,
   resolveServerProvisionAtSignRefs,

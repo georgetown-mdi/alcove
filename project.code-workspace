@@ -22,6 +22,7 @@
     { "path": "packages/websocket-service" },
     { "path": "packages/testkit" },
     { "path": "packages/cli-contract" },
+    { "path": "packages/party-files" },
     { "path": "packages/console-job-api" },
     { "path": "packages/printed-run-commands" },
     { "path": "packages/page-serving" },

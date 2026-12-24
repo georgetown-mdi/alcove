@@ -12,6 +12,7 @@ import type {
   SigningIdentitySource,
   SigningIdentityUnavailable,
 } from "@alcove/cli-contract/signing-identity-location";
+import { withCommandsToCopy } from "@alcove/errors/commandsToCopy";
 import { UsageError } from "@alcove/errors/errors";
 import {
   keepOperatorSuppliedText,
@@ -20,10 +21,9 @@ import {
 } from "@alcove/untrusted-text/operatorSuppliedText";
 import type { MessageWithOperatorText } from "@alcove/untrusted-text/operatorSuppliedText";
 
-import { expandTilde } from "./fileUtils";
-import { configFileArgument, shownPath } from "./util/commandLine";
-import { withCommandsToCopy } from "./util/exit";
-import { pathForSystem, systemRealPath } from "./util/realPath";
+import { expandTilde } from "./fileUtils.ts";
+import { configFileArgument, shownPath } from "./commandLine.ts";
+import { pathForSystem, systemRealPath } from "./realPath.ts";
 
 const PATH_SEPARATORS = path.sep === "\\" ? /[\\/]+/ : /\/+/;
 
