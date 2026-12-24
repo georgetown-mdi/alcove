@@ -89,7 +89,7 @@ export function commonIdFields(
       return {
         ...field,
         problem:
-          "Another column's type already uses this Common ID's original name. " +
+          "Another column's field already has this Common ID's original name. " +
           "Change that column's type.",
       };
     const name = builtName(field);

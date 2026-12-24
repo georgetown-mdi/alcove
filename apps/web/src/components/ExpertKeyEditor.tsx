@@ -233,7 +233,13 @@ export function ExpertKeyEditor({
   const names = useMemo(() => commonIdNames(draft), [draft]);
   const elementLabelFor = ({ name, field }: LinkageKeyElement): string =>
     sanitizeForDisplay(name ?? names.get(field) ?? field);
-  const fieldOptions = declaredFields.map((field) => ({
+  // Two fields can share a name while creating is blocked, and Mantine's Select
+  // throws on a repeated value.
+  const offeredFields = declaredFields.filter(
+    ({ name }, at) =>
+      declaredFields.findIndex((field) => field.name === name) === at,
+  );
+  const fieldOptions = offeredFields.map((field) => ({
     value: field.name,
     label: linkageFieldLabel(field, names),
   }));

@@ -563,7 +563,7 @@ describe("naming a common ID field", () => {
     "$held blocks creating under any name until that column's type changes",
     ({ name, blocked, cleared }) => {
       const problem =
-        "Another column's type already uses this Common ID's original name. " +
+        "Another column's field already has this Common ID's original name. " +
         "Change that column's type.";
       const before = blocked();
       for (const editor of [

@@ -15,12 +15,20 @@ import { ONE_FIELD_KEY_COPY } from "@alcove/core/consent/consentFacts";
 import { authoredLinkageFields } from "@alcove/standardization/builtInLinkageTerms";
 
 import {
+  REMOVE_ALL_KEYS_STATEMENT,
+  declaredFieldsFor,
+  editorFromCsv,
+  editorWithColumnType,
+  editorWithImportedTerms,
+} from "@psi/inviterEditor";
+import {
   addKey,
+  buildAdvancedTerms,
+  commonIdFields,
   seedAdvancedInvite,
   updateKeyAt,
 } from "@psi/authoring/advancedInvite";
 import { KEY_CONDITION_CONTROL } from "@psi/authoring/keyCondition";
-import { REMOVE_ALL_KEYS_STATEMENT } from "@psi/inviterEditor";
 
 import { ExpertKeyEditor } from "@components/ExpertKeyEditor";
 
@@ -540,4 +548,67 @@ describe("ExpertKeyEditor: the missing-field control's description", () => {
       }
     },
   );
+});
+
+describe("ExpertKeyEditor: two fields under one name", () => {
+  /** A file that names its common ID `ssn`, with a column then typed as an SSN:
+   * the draft declares two fields of that name, and creating is blocked. */
+  function blockedDraft(): AdvancedInviteDraft {
+    const columns = ["Medicaid ID", "last_name", "extra"];
+    const csv = {
+      fileName: "clients.csv",
+      sizeBytes: 1024,
+      rawRows: [Object.fromEntries(columns.map((column) => [column, "1"]))],
+      columns,
+      rowCount: 1,
+    };
+    const seeded = editorFromCsv("County Health Dept", csv);
+    const imported = editorWithImportedTerms(seeded, csv, {
+      ...buildAdvancedTerms(seeded.draft),
+      linkageFields: [
+        { name: "last_name", type: "last_name" },
+        { name: "ssn", type: "common_id" },
+      ],
+      linkageKeys: [
+        { name: "ID", elements: [{ field: "ssn" }] },
+        { name: "Name", elements: [{ field: "last_name" }] },
+      ],
+    });
+    return editorWithColumnType(imported, csv, "extra", "ssn").editor.draft;
+  }
+
+  test("opens every key, offering the name once", async () => {
+    const draft = blockedDraft();
+    expect(commonIdFields(draft)[0].problem).toBeDefined();
+    const declaredFields = declaredFieldsFor(draft);
+    expect(declaredFields.filter(({ name }) => name === "ssn")).toHaveLength(2);
+    app.render(
+      createElement(ExpertKeyEditor, {
+        draft,
+        declaredFields,
+        keyFields: declaredFields,
+        keyVerdict: (): KeyVerdict => ({ fitness: "satisfiable" }),
+        onChange: () => undefined,
+        announce: () => undefined,
+      }),
+    );
+
+    for (const { key } of draft.keys)
+      await userEvent.click(
+        page.getByRole("button", { name: key.name, exact: true }),
+      );
+
+    const field = page.getByRole("combobox", { name: "Field" }).first();
+    await expect.element(field).toBeVisible();
+    await userEvent.click(field);
+    await expect
+      .poll(() =>
+        page
+          .getByRole("option")
+          .elements()
+          .map((option) => option.getAttribute("value"))
+          .filter((value) => value === "ssn"),
+      )
+      .toEqual(["ssn"]);
+  });
 });
