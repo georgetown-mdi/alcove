@@ -2567,8 +2567,7 @@ describe("a filedrop run that would publish the signing identity", () => {
         "identity's path is in a folder the exchange shares with your " +
         "partner, who could use a signing key there to sign receipts in your " +
         "name. Share a folder that does not hold that file, then run the " +
-        "exchange again. The console guide shows how, under " +
-        '"Signing a receipt, and noting where the result is filed". A key ' +
+        "exchange again. A key " +
         "that was in that folder may already have been copied: the console " +
         "guide says what to do, under " +
         '"Signing a receipt, and noting where the result is filed".',

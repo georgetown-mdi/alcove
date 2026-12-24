@@ -437,9 +437,7 @@ By default the identity lives in your working folder, so treat that folder as yo
 - Creating the identity is refused only while a shared-folder exchange is running out of that same folder.
 - To run, share a folder that does not hold the identity file:
   - In the container, mount the shared folder on its own at `/rendezvous`, or at the path `JOB_RENDEZVOUS_DIR` names.
-  - For an `alcove.yaml` you opened, also name that folder in the file and open it again.
-  - In the native install, set `JOB_RENDEZVOUS_DIR` to the shared folder before you run `alcove serve`.
-- With a location picked, the console also checks its default path in your working folder, where picking a location leaves the old file. A file there in a synced folder refuses the run: move it out, or remove it if you do not use it.
+  - For an `alcove.yaml` you opened, also name that folder in the file and open it again.- With a location picked, the console also checks its default path in your working folder, where picking a location leaves the old file. A file there in a synced folder refuses the run: move it out, or remove it if you do not use it.
 - Moving your key is enough only where it was never in a folder your partner syncs. You can then move it to the secrets directory and pick it there under **Where your signing identity is kept**. Do not pick a file you do not recognise as your own.
 - A key that has been in a folder your partner syncs may already have been copied, wherever you move it. Once the place your identity is kept is in no folder your partner syncs, make a new key with the command under **About your signing identity**, and send your partners its new fingerprint. Each of them must trust it on their side.
 - The check reads the mount paths, their resolved real paths, and folder identity, and one fixed file name. A layout bound in again under another name, or a copy of the key under another name, is not seen; the console says beside the signing control what the check covers. A separate mount is what removes the risk.

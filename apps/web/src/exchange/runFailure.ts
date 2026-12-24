@@ -531,8 +531,7 @@ const JOB_CREATE_REFUSAL_FAILURES: Record<
         "identity's path is in a folder the exchange shares with your " +
         "partner, who could use a signing key there to sign receipts in your " +
         "name. Share a folder that does not hold that file, then run the " +
-        "exchange again. The console guide shows how, under " +
-        `"${SIGNING_IDENTITY_GUIDE_SECTION}". ` +
+        "exchange again. " +
         SIGNING_KEY_MAY_BE_COPIED_SENTENCE,
   }),
   // A direct sftp run refused over a remote directory its sftp:// URL cannot
