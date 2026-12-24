@@ -883,6 +883,11 @@ Both legs are scoped to the default image. It is the one published without the
 `-fips` suffix, at `ghcr.io/georgetown-mdi/alcove` and `docker.io/gumdi/alcove`,
 the only one the scripts name, and the only one whose package
 closure their helper scripts were written against.
+For vulnerable packages, `published_images.yaml` scans three published tags:
+the default image's `latest`, `ghcr.io/georgetown-mdi/alcove:latest-fips`, and
+the SFTP relay image's `latest`
+([RELEASES.md](../RELEASES.md#image-vulnerability-scan)). It asserts nothing
+about the `-fips` tag.
 
 ## Release signatures and attestations
 

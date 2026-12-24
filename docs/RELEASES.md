@@ -203,17 +203,18 @@ Every release image is scanned for vulnerable packages before it is published. T
 
 **When it runs.** On every pull request that can change either image, on a weekly schedule against a refreshed vulnerability database, and again in the release workflow, after the images are pushed by digest and before any is signed or tagged. The pull-request run reads both images, each leg failing the run on a finding of its own ([DEPENDENCY_PINS.md](spec/DEPENDENCY_PINS.md#bumping-the-fips-base-image) records what would take the variant's leg off that path). Pull-request and branch-build findings appear as code-scanning alerts in the repository Security tab, one category per image; the published-tag scans and the release gate report on the run's summary page.
 
-**The weekly scan.** Two workflows run on Mondays and read five subjects between them:
+**The weekly scan.** Two workflows run on Mondays and read six subjects between them:
 
 - `image_smoke.yaml`: both Alcove images and the SFTP relay image built from the default branch;
 - `published_images.yaml`: the published `ghcr.io/georgetown-mdi/alcove:latest` tag;
+- `published_images.yaml`: the published `ghcr.io/georgetown-mdi/alcove:latest-fips` tag;
 - `published_images.yaml`: the published `ghcr.io/georgetown-mdi/alcove-sftp-relay:latest` tag.
 
 To scan the published tags at any other time, for example after cutting a release, start `published_images.yaml` by hand.
 
 The relay's published tag is read once a release tag's release workflow names the relay's package. Before that, no release has published it, and the run says so on its summary page and skips that scan. From then on, a run that cannot pull the tag fails. A weekly finding the default branch has already fixed but no release has shipped is remedied by cutting a release.
 
-**What it does not cover.** The release gate reads every image on both architectures. The pull-request and weekly scans read amd64 alone, so a vulnerability in an arm64 binary alone is first reported by a release, and one published after the release is not reported until the next one. No scan reads a published `-fips` tag after its release.
+**What it does not cover.** The release gate reads every image on both architectures. The pull-request and weekly scans read amd64 alone, so a vulnerability in an arm64 binary alone is first reported by a release, and one published after the release is not reported until the next one. The scans of published images read the floating tags alone, so a release those tags have moved past is not scanned again.
 
 ## A security update opened against main
 

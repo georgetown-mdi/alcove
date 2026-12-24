@@ -1,9 +1,10 @@
 name: Published Images
 
-# Reads the two images users run by their floating `latest` tags on ghcr.io:
-# the Alcove image, which is asserted and scanned, and the SFTP relay image,
-# which is scanned. image_smoke.yaml scans what the branch builds, and
-# release.yaml what a release pushes.
+# Reads the three images users run by their floating tags on ghcr.io: the
+# Alcove image's `latest`, which is asserted and scanned, and its FIPS
+# variant's `latest-fips` and the SFTP relay image's `latest`, which are
+# scanned. image_smoke.yaml scans what the branch builds, and release.yaml what
+# a release pushes.
 #
 # Runs only on `schedule` and manual `workflow_dispatch`, never on push or
 # pull_request, so it gates no merge.
@@ -39,15 +40,31 @@ jobs:
   # reads an image built from the branch, and a base bump that has not reached a
   # release tag leaves the published image on the older packages.
   #
+  # The FIPS variant's `latest-fips` is a second leg, scanned and not asserted:
+  # the setup scripts, pages and accept kit name no `-fips` tag.
+  #
   # Off the pull-request trigger by design, and therefore never a merge gate: the
   # remedy for the commonest red here is a release, which is the maintainer's to
   # cut and no reason to hold a merge.
   published_image:
-    name: Assert and scan the published image
+    name: ${{ matrix.job_name }}
     runs-on: ubuntu-26.04
     timeout-minutes: 20
     permissions:
       contents: read
+    strategy:
+      # One tag's finding does not cancel the other's scan.
+      fail-fast: false
+      matrix:
+        include:
+          - tag: latest
+            job_name: Assert and scan the published image
+            assert: true
+          - tag: latest-fips
+            job_name: Scan the published FIPS image
+            assert: false
+    env:
+      IMAGE: ghcr.io/georgetown-mdi/alcove:${{ matrix.tag }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -55,20 +72,25 @@ jobs:
       # ships. The assertion runs on the runner's Node, and its script needs no
       # install.
       - name: Setup Node
+        if: matrix.assert
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "26"
 
       # The pull is separate from the assertion so a registry that could not be
-      # reached is not read as a capability the image does not carry. The step
-      # after it prints the digest the tag resolved to, which is the only thing a
-      # green run here may be read as a claim about: the tag moves.
+      # reached is not read as a capability the image does not carry. It prints
+      # the digest the tag resolved to, which is the only thing a green run here
+      # may be read as a claim about: the tag moves.
       - name: Pull the published image
-        run: docker pull ghcr.io/georgetown-mdi/alcove:latest
+        run: |
+          set -euo pipefail
+          docker pull "$IMAGE"
+          docker inspect --format '{{index .RepoDigests 0}}' "$IMAGE"
 
       - name: Assert the published image answers what the setup scripts invoke
         id: published_capabilities
-        run: node scripts/assert-image-capabilities.mjs ghcr.io/georgetown-mdi/alcove:latest
+        if: matrix.assert
+        run: node scripts/assert-image-capabilities.mjs "$IMAGE"
 
       - name: Say what an unanswered dependency here means
         if: failure() && steps.published_capabilities.outcome == 'failure'
@@ -100,7 +122,7 @@ jobs:
         if: ${{ !cancelled() }}
         uses: ./.github/actions/scan-image
         with:
-          image-ref: ghcr.io/georgetown-mdi/alcove:latest
+          image-ref: ${{ env.IMAGE }}
           format: table
           output: trivy-published-image.txt
 
@@ -108,8 +130,8 @@ jobs:
         if: ${{ !cancelled() }}
         uses: ./.github/actions/record-published-scan
         with:
-          title: Published image vulnerability scan
-          image: ghcr.io/georgetown-mdi/alcove:latest
+          title: Published image vulnerability scan (${{ matrix.tag }})
+          image: ${{ env.IMAGE }}
           report: trivy-published-image.txt
           outcome: ${{ steps.published_vulnerability_scan.outcome }}
 

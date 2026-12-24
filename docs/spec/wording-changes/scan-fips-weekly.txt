@@ -1,0 +1,3 @@
+# The weekly scan of published images reads the FIPS variant's `latest-fips` tag.
+- - -> For vulnerable packages, `published_images.yaml` scans three published tags: the default image's `latest`, `ghcr.io/georgetown-mdi/alcove:latest-fips`, and the SFTP relay image's `latest` ([RELEASES.md](../RELEASES.md#image-vulnerability-scan)).
+- - -> It asserts nothing about the `-fips` tag.
