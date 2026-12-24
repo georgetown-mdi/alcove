@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 // Runs three two-party exchanges between processes of an installed `alcove`,
 // one per channel the CLI conducts: a shared folder, an SFTP server and WebRTC.
-// native_package.yaml runs it on the unzipped native Windows install:
+// native_package.yaml runs it on the native Windows install its MSI made:
 //
 //   node scripts/packaged-exchange-smoke.mjs <command> [<argument>...]
 //
-// <command> and its arguments start the installed CLI: the path of alcove.exe
-// on Windows. Elsewhere, name node and the CLI entry of a runtime that
+// <command> and its arguments start the installed CLI: on Windows, alcove, which
+// PATH finds, or the path of alcove.exe. Elsewhere, name node and the CLI entry of a runtime that
 // scripts/stage-runtime.mjs staged outside the checkout:
 //
 //   node scripts/packaged-exchange-smoke.mjs \

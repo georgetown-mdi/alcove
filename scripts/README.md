@@ -66,9 +66,12 @@ check off it. Beside them:
   over each built image and compares with `.github/image-app-layout/`;
 - `assemble-native-windows-tree.mjs`, the assembly of the native Windows
   install's tree from the staged runtime, the pinned Node.js release and the
-  launcher, which `native_package.yaml` runs and zips;
+  launcher, which `native_package.yaml` runs;
+- `build-native-windows-msi.mjs`, the build of the native Windows install's
+  MSI from that tree with the pinned WiX Toolset, which `native_package.yaml`
+  runs on the tree it assembled;
 - `packaged-exchange-smoke.mjs`, the shared-folder, SFTP, and WebRTC exchanges
-  `native_package.yaml` runs between two processes of the unzipped install;
+  `native_package.yaml` runs between two processes of the installed MSI;
 - `pack-relay-host.mjs`, the packer of the tree the relay host runs, its two
   services as one file each among it, which `broker_core_build.yaml` signs and
   publishes;

@@ -1,0 +1,49 @@
+<!--
+  The native Windows install's MSI, built by scripts/build-native-windows-msi.mjs,
+  which sets ProductVersion and TreeDir. TreeDir is the tree
+  scripts/assemble-native-windows-tree.mjs assembles, packaged file for file.
+
+    msiexec /i alcove-windows-x64.msi               for the current user
+    msiexec /i alcove-windows-x64.msi ALLUSERS=1    for every user, from an elevated prompt
+
+  The design: docs/notes/native-install.md, How the MSI is built.
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <!-- Windows matches an installed copy to its upgrade by UpgradeCode, so it never changes. -->
+  <Package
+    Name="Alcove"
+    Manufacturer="Georgetown University Massive Data Institute"
+    Version="$(ProductVersion)"
+    UpgradeCode="d1a869bb-bfde-4c8c-a973-28b589e0e39b"
+    Scope="perUserOrMachine">
+    <!--
+      Windows Installer compares versions without a prerelease suffix, so two
+      betas of one release have equal versions and must still replace each other.
+      An earlier version is removed inside the transaction, so that a failed
+      upgrade puts it back (unmeasured).
+    -->
+    <MajorUpgrade
+      Schedule="afterInstallInitialize"
+      AllowSameVersionUpgrades="yes"
+      DowngradeErrorMessage="A newer version of Alcove is installed. To install this version, uninstall the newer one first, then run this installer again." />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+    <!-- There is one feature, so Windows' Change button would have nothing to offer. -->
+    <Property Id="ARPNOMODIFY" Value="1" />
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="Alcove" />
+    </StandardDirectory>
+
+    <Files Directory="INSTALLFOLDER" Include="$(TreeDir)\**" />
+
+    <!-- ALLUSERS is 1 in a per-machine install and empty in a per-user one. -->
+    <Component Id="UserPath" Directory="INSTALLFOLDER" Guid="b28412c2-953a-488d-9892-b7df763bb169" Condition="NOT (ALLUSERS=1)">
+      <CreateFolder />
+      <Environment Id="UserPathEntry" Name="PATH" Action="set" Part="last" Value="[INSTALLFOLDER]" System="no" />
+    </Component>
+    <Component Id="MachinePath" Directory="INSTALLFOLDER" Guid="e9720e8e-2f8a-4b39-bbbb-04b1f231dd43" Condition="ALLUSERS=1">
+      <CreateFolder />
+      <Environment Id="MachinePathEntry" Name="PATH" Action="set" Part="last" Value="[INSTALLFOLDER]" System="yes" />
+    </Component>
+  </Package>
+</Wix>

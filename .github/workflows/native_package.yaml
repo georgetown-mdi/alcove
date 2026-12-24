@@ -1,21 +1,24 @@
 name: Native Package
 
-# Assembles the native Windows install's tree and uploads it zipped as the
-# workflow artifact alcove-windows-x64.zip: alcove.exe, the pinned node.exe and
-# the runtime the image runs at /app, in the layout docs/notes/native-install.md
-# states. scripts/assemble-native-windows-tree.mjs does the assembly, staging
-# the runtime with scripts/stage-runtime.mjs, the script the image's builder
-# stage runs.
+# Builds the native Windows install's MSI and uploads it as the workflow
+# artifact alcove-windows-x64.msi. scripts/assemble-native-windows-tree.mjs
+# assembles the tree it installs: alcove.exe, the pinned node.exe and the
+# runtime the image runs at /app, in the layout docs/notes/native-install.md
+# states, the runtime staged with scripts/stage-runtime.mjs, the script the
+# image's builder stage runs. scripts/build-native-windows-msi.mjs packages the
+# tree with the pinned WiX Toolset.
 #
 # The CLI and console bundles are built on Linux, as the Dockerfile builds
 # them: the console's build scripts set their profile with a variable prefix
 # that cmd, npm's script shell on Windows, does not run. The production
-# install, the launcher build and the zip run on Windows, and the job then
-# unzips the archive and runs the CLI from it through the launcher.
+# install, the launcher build and the MSI build run on Windows, and the job runs
+# the CLI from the tree through the launcher before it packages it.
 #
-# A last job downloads that zip on a fresh Windows runner, installs it by
-# unzipping it, and runs a shared-folder, an SFTP and a WebRTC exchange between
-# two processes of it: scripts/packaged-exchange-smoke.mjs.
+# A last job downloads that MSI on a fresh Windows runner, installs it silently
+# for the current user, and runs a shared-folder, an SFTP and a WebRTC exchange
+# between two processes of it: scripts/packaged-exchange-smoke.mjs. It then
+# uninstalls it, and installs and uninstalls it once per machine:
+# native/windows/installer/smoke.ps1.
 #
 # Not a required check, as native_launcher.yaml is not, so it runs only on
 # pull requests that change the packaging or what the staging reads, nightly,
@@ -31,6 +34,8 @@ on:
     paths:
       - "native/windows/**"
       - "scripts/assemble-native-windows-tree.mjs"
+      - "scripts/build-native-windows-msi.mjs"
+      - "scripts/lib/pinnedDownload.mjs"
       - "scripts/stage-runtime.mjs"
       - "scripts/packaged-exchange-smoke.mjs"
       # The CLI build and the staging both read it.
@@ -98,7 +103,7 @@ jobs:
           if-no-files-found: error
 
   tree:
-    name: Assemble the native Windows tree
+    name: Assemble the native Windows tree and build its MSI
     needs: bundles
     runs-on: windows-latest
     timeout-minutes: 30
@@ -126,24 +131,16 @@ jobs:
       - name: Build alcove.exe
         shell: pwsh
         run: pwsh -NoProfile -ExecutionPolicy Bypass -File native\windows\launcher\build.ps1
+      # In a folder whose name holds a space, for the launcher run below.
       - name: Assemble the tree
         shell: pwsh
-        run: node scripts\assemble-native-windows-tree.mjs "$env:RUNNER_TEMP\alcove-windows-x64" native\windows\launcher\dist\alcove.exe
-      # Windows' own tar.exe, named by path: Git's GNU tar is also on the
-      # runner's PATH and writes no zip.
-      - name: Zip the tree
-        shell: pwsh
-        run: |
-          & "$env:SystemRoot\System32\tar.exe" -a -c -f "$env:RUNNER_TEMP\alcove-windows-x64.zip" -C "$env:RUNNER_TEMP\alcove-windows-x64" alcove.exe node app
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      # From the unzipped copy, in a folder whose name holds a space. No CLI
-      # command loads the PSI engine's addon without a partner, so the
+        run: node scripts\assemble-native-windows-tree.mjs "$env:RUNNER_TEMP\Alcove tree" native\windows\launcher\dist\alcove.exe
+      # No CLI command loads the PSI engine's addon without a partner, so the
       # shipped node.exe loads it from the tree directly.
-      - name: Run the CLI from the unzipped tree
+      - name: Run the CLI from the tree
         shell: pwsh
         run: |
-          $install = Join-Path $env:RUNNER_TEMP 'Alcove unzipped'
-          Expand-Archive -LiteralPath "$env:RUNNER_TEMP\alcove-windows-x64.zip" -DestinationPath $install
+          $install = Join-Path $env:RUNNER_TEMP 'Alcove tree'
           $usage = & (Join-Path $install 'alcove.exe') --help
           if ($LASTEXITCODE -ne 0) { throw "alcove.exe --help exited with code $LASTEXITCODE." }
           if (-not (($usage -join "`n").Contains('alcove COMMAND'))) { throw "alcove.exe --help printed no usage: $usage" }
@@ -160,12 +157,15 @@ jobs:
           & $node -e "require('@openmined/psi.js/psi_native_node.js')().then(() => console.log('The PSI engine addon loaded.'))"
           if ($LASTEXITCODE -ne 0) { throw "The PSI engine addon did not load from the tree (exit code $LASTEXITCODE)." }
           Pop-Location
-      # The name a later job installs it by. With archive false the zip is
+      - name: Build the MSI
+        shell: pwsh
+        run: node scripts\build-native-windows-msi.mjs "$env:RUNNER_TEMP\Alcove tree" "$env:RUNNER_TEMP\alcove-windows-x64.msi"
+      # The name a later job installs it by. With archive false the MSI is
       # uploaded as it is, under its own file name.
-      - name: Upload the zipped tree
+      - name: Upload the MSI
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          path: ${{ runner.temp }}/alcove-windows-x64.zip
+          path: ${{ runner.temp }}/alcove-windows-x64.msi
           archive: false
           retention-days: 7
           if-no-files-found: error
@@ -188,6 +188,8 @@ jobs:
           paths: |
             native/windows/**
             scripts/assemble-native-windows-tree.mjs
+            scripts/build-native-windows-msi.mjs
+            scripts/lib/pinnedDownload.mjs
             scripts/stage-runtime.mjs
             scripts/packaged-exchange-smoke.mjs
             scripts/lib/cliBundle.mjs
@@ -210,20 +212,32 @@ jobs:
       # For the driver and the SFTP and coordination servers it starts, which
       # run from the checkout. The parties use nothing from it.
       - uses: ./.github/actions/setup
-      - name: Download the zipped tree
+      - name: Download the MSI
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: alcove-windows-x64.zip
+          name: alcove-windows-x64.msi
           path: ${{ runner.temp }}/download
-          # The artifact is the zip itself, which the next step unzips as a
-          # user would.
+          # The artifact is the MSI itself, not a zip of it.
           skip-decompress: true
-      - name: Install the zip
+      - name: Install the MSI
         shell: pwsh
-        run: |
-          $install = Join-Path $env:LOCALAPPDATA 'Programs\Alcove'
-          Expand-Archive -LiteralPath "$env:RUNNER_TEMP\download\alcove-windows-x64.zip" -DestinationPath $install
-          "ALCOVE_EXE=$(Join-Path $install 'alcove.exe')" >> $env:GITHUB_ENV
+        run: native\windows\installer\smoke.ps1 install "$env:RUNNER_TEMP\download\alcove-windows-x64.msi"
+      # A step's PATH is the runner's own, so this adds what the MSI wrote, as a
+      # terminal opened after the install has it.
       - name: Exchange over a shared folder, SFTP and WebRTC
         shell: pwsh
-        run: node scripts\packaged-exchange-smoke.mjs "$env:ALCOVE_EXE"
+        run: |
+          $env:Path += ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
+          node scripts\packaged-exchange-smoke.mjs alcove
+      - name: Uninstall the MSI
+        shell: pwsh
+        run: native\windows\installer\smoke.ps1 uninstall "$env:RUNNER_TEMP\download\alcove-windows-x64.msi"
+      - name: Install per machine, run the CLI and uninstall
+        shell: pwsh
+        run: |
+          $msi = "$env:RUNNER_TEMP\download\alcove-windows-x64.msi"
+          native\windows\installer\smoke.ps1 install $msi -PerMachine
+          $usage = alcove --help
+          if ($LASTEXITCODE -ne 0) { throw "alcove --help exited with code $LASTEXITCODE." }
+          $usage | Select-Object -First 2
+          native\windows\installer\smoke.ps1 uninstall $msi -PerMachine
