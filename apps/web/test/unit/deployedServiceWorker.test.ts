@@ -32,12 +32,16 @@ const expectedWorkers = (fileNames: ReadonlyArray<string>) => ({
   ),
 });
 
-/** The script files of the site in `directory` outside `assets/`, where the
- * build writes its own, by path. */
-const scriptsOutsideAssets = (directory: string) =>
+/** The files of the site in `directory` that `listed` names, and its script
+ * files outside `assets/`, where the build writes its own, by path. */
+const workerScripts = (directory: string, listed: ReadonlyArray<string>) =>
   Object.fromEntries(
     readdirSync(directory, { recursive: true, encoding: "utf8" })
-      .filter((name) => name.endsWith(".js") && !name.startsWith("assets/"))
+      .filter(
+        (name) =>
+          listed.includes(name) ||
+          (name.endsWith(".js") && !name.startsWith("assets/")),
+      )
       .map((name) => [name, readFileSync(join(directory, name), "utf8")]),
   );
 
@@ -52,6 +56,7 @@ describe("the service workers a hosted build writes", () => {
     { fileNames: [] },
     { fileNames: ["serviceWorker.js"] },
     { fileNames: ["serviceWorker.js", "other.js", "saved/w.js"] },
+    { fileNames: ["serviceWorker.js", "assets/w.js", "saved/w.mjs"] },
   ])(
     "are the emergency one under $fileNames, and the normal one otherwise",
     async ({ fileNames }) => {
@@ -72,7 +77,7 @@ describe("the service workers a hosted build writes", () => {
         build: { rollupOptions: { input: "virtual:entry" } },
       });
 
-      expect(scriptsOutsideAssets(join(root, "dist"))).toEqual(
+      expect(workerScripts(join(root, "dist"), fileNames)).toEqual(
         expectedWorkers(fileNames),
       );
     },
@@ -82,7 +87,7 @@ describe("the service workers a hosted build writes", () => {
 test.skipIf(!hostedBuildAvailable())(
   "the built site serves the service workers the list names",
   () => {
-    expect(scriptsOutsideAssets(hostedOutput)).toEqual(
+    expect(workerScripts(hostedOutput, EMERGENCY_WORKER_FILES)).toEqual(
       expectedWorkers(EMERGENCY_WORKER_FILES),
     );
   },
