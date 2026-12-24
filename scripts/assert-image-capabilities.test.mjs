@@ -205,7 +205,7 @@ case "$*" in
     piped=$(cat)
     case "$piped" in
       *"mints the run token"*)
-        printf 'VERDICT=OK\\nWARN=\\nTOKEN=0123456789abcdef0123456789abcdef\\n' ;;
+        printf 'VERDICT=OK\\nWARN=\\nTOKEN=0123456789abcdef0123456789abcdef\\nVOLUME_FROM_ALL=alcove-gate\\n' ;;
       *) printf 'no stub answer for this helper\\n' >&2; exit 9 ;;
     esac ;;
   *)

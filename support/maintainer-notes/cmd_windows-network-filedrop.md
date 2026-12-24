@@ -26,9 +26,11 @@ This script has no operator-facing page of its own. All three pages serve both
 scripts, giving both forms of a command wherever the two shells need different
 ones, and
 [the setup page](../windows-network-filedrop/README.md#which-version-to-run)
-carries the choice between them plus the two things this script does
-differently: it echoes the password as it is typed, and it refuses a double
-quote in it. The reasoning for folding its page back in is in
+carries the choice between them plus the three things this script does
+differently: it echoes the password as it is typed, it refuses a double quote
+in it, and it changes a folder name that has a variable's name between two
+percent signs when a command is pasted. The reasoning for folding its page back
+in is in
 [the PowerShell notes](windows-network-filedrop.md).
 
 ## What is here
@@ -38,7 +40,11 @@ quote in it. The reasoning for folding its page back in is in
   passwords page it uses the same name the PowerShell version does. It cites
   fewer of them: the PowerShell script reaches some conditions this one does
   not.
-- `cmd_alcove-credcheck.sh` -- inspects the password and mints the run token.
+- `cmd_alcove-credcheck.sh` -- inspects the password, mints the run token, and
+  names the volumes. `cmd` has no SHA-256, no lower-casing and no UTF-8 file
+  output of its own, so a name made in batch could differ from the PowerShell
+  script's; the container gets the folder's location intact through the
+  environment. `volume-names.txt` holds names both are tested against.
 
 The checks themselves are the image's: the script runs `alcove doctor probe`
 and `alcove doctor mount /rz`, prints what they print, and branches on the exit
@@ -52,6 +58,13 @@ each of those escapes is a defect waiting to happen -- see the hazards below,
 three of which were found in this script's own guidance text.
 
 ## State
+
+**This script has not run on Windows by hand since it was rewritten to show and
+ask, take a pair of folders, and print the console and exchange commands.** Its
+tests in `cmd_Setup-AlcoveFileDrop.Tests.ps1` run it against stand-in engines in
+CI, which mount nothing. What follows is the record of earlier forms: the
+password handling, the drive lookups and the mount options are carried over, and
+the closing screen, the volume's name and the replacement of a volume are not.
 
 **The `uid=1000,gid=1000` mount options this script creates the volume with
 were measured against a native Windows server on 17 September 2026**, by this
@@ -187,9 +200,9 @@ Two characters do not:
 - **An exclamation mark disappears under delayed expansion.** With
   `enabledelayedexpansion`, `Pa!ss` reaches Docker as `Pass`. Nothing is
   printed and nothing fails; the mount is simply attempted with the wrong
-  password and reports as a logon failure. This is why delayed expansion stays
-  off for the whole run and is enabled only inside `:resolve_mapped`, where no
-  password is live.
+  password and reports as a logon failure. This is why delayed expansion is
+  enabled only where a drive letter is read or something is printed, which
+  leaves a folder's `&` or `%` as it is, and never where a password is used.
 
 A third result decided where the password is inspected. **Expanding a variable
 holding `&`, `|` or `>` into any parsed line breaks the batch file**: `if not
@@ -253,6 +266,26 @@ guidance came out that way. All the printing subroutines now open with `echo(`.
 **A doubled quote inside a quoted argument stays doubled.** `%~1` strips only
 the outer pair, so `""Synced folders""` printed as-is. The prose uses single
 quotes for quoted phrases now.
+
+**`call` parses its arguments a second time.** A `%` in one is dropped or
+expanded and a `^` in quotes is doubled, so a folder named `100% done` does not
+survive being an argument to a subroutine. An engine command is therefore set in
+`WORDS` before `call :engine`, and `:value` takes the name of the variable to
+print.
+
+**A substring of an undefined variable can end the script.** `cmd` expands a
+whole line before it runs any of it. Where `NAME` is not defined, `%NAME:~2%`
+does not become empty: `cmd` drops `%NAME:`, leaves `~2`, and pairs the next `%`
+with whatever follows. A line such as `if defined NAME if "%NAME:~2%"=="" ...`
+then does not parse, and the script ends with exit 255 and only `cmd`'s own
+message on standard error. The `if defined` is on the same line, so it is too
+late. A `goto` past the line is what protects it. In CI this ended the runs with
+one folder, and the runs with no subfolder. The same goes for `%NAME:a=b%`.
+
+**A double quote in an answer unbalances the line that reads it.** `"%ANSWER%"`
+with a `"` in it can hide the `==` inside quotes, which ends the script the same
+way. The folder, yes-or-no, username, and domain answers have theirs removed as
+soon as they are read. The password keeps its own, and is refused for it.
 
 **`%errorlevel%` on an `&`-joined line reads 0.** It expands when the line is
 parsed, before the command has run. In a batch file with one command per line

@@ -73,6 +73,8 @@ export const FIXTURE_ENVIRONMENT = {
   SMB_PASS: "alcove-gate-fixture-credential",
   SMB_DIALECT: "",
   SMB_MARKER: MARKER_NAME,
+  LOCATION1: "//alcove-gate/exchange",
+  LOCATION2: "",
 };
 
 /** Environment names whose value the run mints rather than fixes. */
@@ -101,7 +103,7 @@ export const CLI_RECIPES = {
  */
 export const HELPER_EXPECTATIONS = {
   "cmd_alcove-credcheck.sh": {
-    reaches: ["VERDICT=", "TOKEN="],
+    reaches: ["VERDICT=", "TOKEN=", "VOLUME_FROM_ALL=alcove-"],
     refuses: [],
     pattern: /^TOKEN=[0-9a-f]{32}$/m,
   },

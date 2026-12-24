@@ -45,7 +45,7 @@ describe("what the shipped scripts are read to ask of the image", () => {
     expect(derived.helpers).toEqual([
       expect.objectContaining({
         script: "cmd_alcove-credcheck.sh",
-        env: ["SMB_PASS"],
+        env: ["SMB_PASS", "LOCATION1", "LOCATION2"],
         mounts: [],
       }),
     ]);

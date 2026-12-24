@@ -97,14 +97,12 @@ start Alcove yourself, or if the launcher will not run here.
 ## Which version to run
 
 Try the **PowerShell script** first, listed below. If it refuses to run use the
-Command Prompt one instead and stay with it from then on. They catch the same
-failures, in slightly different words: the PowerShell one runs the checks that
-ship inside the Alcove image, and the Command Prompt one carries its own copy of
-them. Only the PowerShell one shows each command it runs, asks before it
-downloads or changes anything, takes two folders in one run, and prints a
-command for a scheduled run. The first command the Command Prompt one prints runs
-a quick exchange, which has no shared secret: use the commands in
-[Running the exchange](by-hand.md#running-the-exchange) in its place.
+Command Prompt one instead. They do the same job: they ask the same questions,
+run the same checks from inside the Alcove image, and make the same volume, so
+you can change from one to the other. Three things differ in Command Prompt: it
+shows your password as you type it, it cannot take a password with a double quote
+in it, and it changes a folder name that has a variable's name between two
+percent signs, such as `%TEMP%`, when you paste a command.
 
 Where the two need different commands, this guide gives both, PowerShell first.
 A single block means the command is the same in either.
@@ -180,9 +178,9 @@ cmd_Setup-AlcoveFileDrop.cmd
 It asks you for three things, in this order:
 
 1. **The file-drop folder**, exactly as you see it in Explorer. If you and your
-   partner agreed on two folders, give the PowerShell script the one your partner
-   writes into first, and then the one you write into. Press Enter at the second
-   question if there is one folder for both of you.
+   partner agreed on two folders, give the one your partner writes into first,
+   and then the one you write into. Press Enter at the second question if there
+   is one folder for both of you.
 2. **Whether the server, share and folder it worked out are right.** The
    **share** is the first name after the server - in
    `\\fileserver\exchange\dropbox` it is `exchange`. If you are not sure, answer
@@ -193,8 +191,8 @@ It asks you for three things, in this order:
    as you type the password, which is normal; Command Prompt cannot hide typing,
    so there it shows as you enter it.
 
-The PowerShell script shows each command it runs on a line that starts with `>`,
-with the password hidden. It stops to ask before three things, and does none of
+The script shows each Docker or Podman command it runs on a line that starts with
+`>`, with the password hidden. It stops to ask before three things, and does none of
 them if you answer `n`:
 
 - **Downloading the Alcove image**, when this PC does not have it.
@@ -209,8 +207,7 @@ says underneath what to do about it.
 
 ## When it finishes
 
-The PowerShell script prints three steps, with your folders and volume filled
-in:
+The script prints three steps, with your folders and volume filled in:
 
 1. **Make two folders on this PC**: `input`, for your input file, saved as
    `input.csv`, and `work`, for the results. They must be on this PC, not the
@@ -236,7 +233,7 @@ console makes; the download of the image is a
 
 ## The volume's name
 
-The PowerShell script gives each shared folder a volume of its own. The name
+The setup script gives each shared folder a volume of its own. The name
 comes from the server, share and folder, so a second run finds the same one:
 `\\fs-04.agency.gov\exchange\dropbox` gives
 `alcove-fs-04.agency.gov-exchange-dropbox-43607301`. A volume named `alcove-sync`
@@ -251,9 +248,7 @@ For a folder on a share, the folders under `%USERPROFILE%\alcove` for your input
 and results have the volume's name. With two folders and no `-VolumeName`, they
 are named from both, also when the volume is `alcove-sync`.
 
-The Command Prompt script always uses the name `alcove-sync`, and replaces that
-volume without asking. To choose the name yourself in either script, add
-`-VolumeName`:
+To choose the name yourself, add `-VolumeName`:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\Setup-AlcoveFileDrop.ps1 -VolumeName alcove-partner-b
@@ -286,17 +281,15 @@ helping you.
 
 The launcher and the setup script both download the Alcove image the first time
 they run: the image of the release they came from, from Docker Hub, or from
-ghcr.io if Docker Hub cannot be reached. The PowerShell setup script asks before
-it downloads. If that download stops with a
-certificate error or a refusal, see
+ghcr.io if Docker Hub cannot be reached. The setup script asks before it
+downloads. If that download stops with a certificate error or a refusal, see
 [the image download fails with a certificate error](troubleshooting.md#the-image-download-fails-with-a-certificate-error).
 
-> **How far this has been tested.** Both versions have been run start to finish
-> on Windows 11 against a real file server. The checks the Command Prompt one
-> runs inside Docker were verified against that server. The PowerShell one runs
-> the checks that ship inside the Alcove image, which are verified against a
-> real file server on every change to them, but it has not itself been run start
-> to finish in that form. Neither version has ever met a real DFS namespace, which
+> **How far this has been tested.** Earlier forms of both versions have been run
+> start to finish on Windows 11 against a real file server. The checks they run
+> ship inside the Alcove image and are verified against a real file server on
+> every change to them, but neither version has been run start to finish in its
+> present form. Neither has ever met a real DFS namespace, which
 > is why the script asks you to confirm the server it worked out rather than
 > trusting it. Corrections from a real environment are welcome, and are worth
 > more here than anywhere else in this repository.

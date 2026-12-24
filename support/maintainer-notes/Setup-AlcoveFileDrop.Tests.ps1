@@ -449,6 +449,16 @@ Describe 'The default volume name' {
         $hidden | Should -Not -Be $plain
     }
 
+    It 'gives the names volume-names.txt holds, which the Command Prompt script gives too' {
+        $rows = @(Get-Content -LiteralPath (Join-Path $PSScriptRoot 'volume-names.txt') -Encoding UTF8)
+
+        $rows.Count | Should -BeGreaterThan 0
+        foreach ($row in $rows) {
+            $name, $locations = $row -split "`t"
+            Get-ShareVolumeName -Location ($locations -join "`n") | Should -BeExactly $name -Because $row
+        }
+    }
+
     It 'gives a name docker takes for <Location>' -ForEach @(
         @{ Location = '//fs-01/my share/drop' },
         @{ Location = '//fs-01/$$$' },
@@ -684,6 +694,24 @@ Describe 'Showing a command before it runs' {
 
         @($said -like '*docker volume create*') | Should -BeExactly ('  > docker volume create --driver local --opt type=cifs ' +
             "--opt device=//fs-02/exchange --opt 'o=username=alcoveci,password=<password removed>,uid=1000,gid=1000' exchange")
+    }
+
+    It 'gives and shows the domain and the version before the fixed options' {
+        $script:CreateWords = @()
+        function Invoke-Docker {
+            param([string[]] $DockerArgs, [string] $Engine)
+            if ($DockerArgs[1] -eq 'create') { $script:CreateWords = $DockerArgs }
+            Show-SetupCommand -Words (@('docker') + $DockerArgs)
+            return @{ Ran = $true; Output = ''; ExitCode = 0 }
+        }
+
+        $said = @(New-ShareVolume -VolumeName 'exchange' -Server 'fs-02' -Share 'exchange' -Username 'alcoveci' `
+                -Password 'hunter2' -Domain 'AGENCY\' -MountVersion '3.1.1' 6>&1 | ForEach-Object { [string] $_ })
+
+        $script:CreateWords[-2] | Should -BeExactly 'o=username=alcoveci,password=hunter2,domain=AGENCY\,vers=3.1.1,uid=1000,gid=1000'
+        $script:CreateWords[-1] | Should -BeExactly 'exchange'
+        @($said -like '*docker volume create*') | Should -BeExactly ('  > docker volume create --driver local --opt type=cifs ' +
+            "--opt device=//fs-02/exchange --opt 'o=username=alcoveci,password=<password removed>,domain=AGENCY\,vers=3.1.1,uid=1000,gid=1000' exchange")
     }
 
     It 'prints nothing for a script that only loaded the functions' {
@@ -1018,7 +1046,7 @@ Describe 'Replacing a volume already on this PC' {
 
     It 'says the SMB version differs and replaces on an empty answer: it <Has>' -ForEach @(
         @{ Options = 'username=old,password=oldsecret,uid=1000,gid=1000'; Has = 'sets none' },
-        @{ Options = 'username=old,password=oldsecret,uid=1000,gid=1000,vers=2.1'; Has = 'has 2.1' }
+        @{ Options = 'username=old,password=oldsecret,vers=2.1,uid=1000,gid=1000'; Has = 'has 2.1' }
     ) {
         function Invoke-Docker { param([string[]] $DockerArgs, [string] $Engine) & $script:StubDocker $DockerArgs }
         $script:HeldVolume = 'local cifs //fs-02/exchange/clinic-b'

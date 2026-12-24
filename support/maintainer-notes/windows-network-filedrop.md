@@ -1231,7 +1231,7 @@ out of the console window replaces both: no second run, and no prompt swallowed
 into a file.
 Its one cost falls only on Command Prompt, which cannot hide typing, so the
 password sits in that scrollback -- which is why both the page and the script
-say to start the selection below the `Password:` line.
+say to start the selection below the last `Password:` line.
 
 **The local-folder fallback was cut.** It was forty-three lines showing the
 operator how to build a two-way `robocopy` mirror on a Scheduled Task and point
@@ -1360,8 +1360,8 @@ CIFS volume is replaced only on a yes, and one made for another share is named
 with both shares in the question. An empty answer is a no, except where
 `-Dialect` asks for a version the `vers=` option of a volume of the same share
 does not state. Reading that option takes the volume's options, which hold the
-password; nothing else of them is kept. The Command Prompt script still uses
-`alcove-sync` and replaces a CIFS volume without asking.
+password; nothing else of them is kept. The Command Prompt script does the same,
+and `volume-names.txt` holds names both are tested against.
 
 For a pair without `-VolumeName`, the hashed text is both folders' locations
 with a line feed between them, not the folder that holds both, so two pairs

@@ -16,8 +16,9 @@ does not match what you are seeing, trust what is on your screen.
 To send the whole run to whoever is helping you, copy it straight out of the
 window: right-click the title bar, then **Edit > Select All** and **Edit >
 Copy**. In Command Prompt your password is on that screen, so drag-select from
-just below the `Password:` line instead of using Select All - everything the
-checks printed comes after it.
+just below the last `Password:` line instead of using Select All. Checks that
+ran before that prompt, for an earlier folder or attempt, are above it: copy
+those separately, leaving out every `Password:` line.
 
 In PowerShell you can also log the next attempt to a file as it runs. The
 questions still appear on screen, because PowerShell writes them to the window
@@ -173,9 +174,9 @@ the image name:
 --volume "C:\path\to\proxy-ca.pem:/etc/alcove/ca.pem:ro" --env NODE_EXTRA_CA_CERTS=/etc/alcove/ca.pem
 ```
 
-`Setup-AlcoveFileDrop.ps1 -CaFile` with the path of that file prints the console
-command with these already in it. The launcher has no option for this. Start the console with `docker run`
-instead, as [the console page](../../docs/CONSOLE.md) shows.
+The setup script's `-CaFile` option, with the path of that file, prints the
+console command with these already in it. The launcher has no option for this.
+Start the console with `docker run` instead, as [the console page](../../docs/CONSOLE.md) shows.
 
 ## The image download is refused
 
@@ -376,9 +377,8 @@ things it can be:
   container as an account numbered 1000, and a Windows file server serves no
   ownership the mount can read, so a volume made without those options presents
   the share as belonging to someone else and refuses every write. Run the
-  setup script again with `-VolumeName` and that volume's name. The PowerShell
-  script asks before it replaces the volume: answer `y`. The Command Prompt
-  script replaces it without asking. A volume made by hand is the one likely to
+  setup script again with `-VolumeName` and that volume's name, and answer `y`
+  when it asks to replace the volume. A volume made by hand is the one likely to
   have this gap; [Doing it by hand](#doing-it-by-hand) shows the full command.
 - **The share is out of space.** Check this first, since it is the one you can
   see.
@@ -593,14 +593,14 @@ check the script runs, one at a time, with what each one establishes -
 docker volume create --driver local `
   --opt type=cifs `
   --opt 'device=//fs-04.agency.gov/exchange$/dropbox' `
-  --opt 'o=username=USER,password=PASS,uid=1000,gid=1000,domain=AGENCY' `
+  --opt 'o=username=USER,password=PASS,domain=AGENCY,uid=1000,gid=1000' `
   alcove-sync
 ```
 
 **Command Prompt:**
 
 ```text
-docker volume create --driver local --opt type=cifs --opt "device=//fs-04.agency.gov/exchange$/dropbox" --opt "o=username=USER,password=PASS,uid=1000,gid=1000,domain=AGENCY" alcove-sync
+docker volume create --driver local --opt type=cifs --opt "device=//fs-04.agency.gov/exchange$/dropbox" --opt "o=username=USER,password=PASS,domain=AGENCY,uid=1000,gid=1000" alcove-sync
 ```
 
 Note the forward slashes in `device`, and that `\\fs-04\exchange$\dropbox`
@@ -656,15 +656,11 @@ both runs will sit waiting for a partner that is no longer there. Agree who goes
 first. That person runs with the flag; the other waits until that run has
 started, then uses the ordinary command.
 
-**Setting up a second file drop with the Command Prompt script replaces the
-first.** Its volume name is `alcove-sync` unless you say otherwise, so running it
-again for a different partner overwrites the first one's settings without asking.
-Give each its own with `-VolumeName alcove-partner-b`, and pass that name to `-v`
-when you run that exchange. The PowerShell setup script gives each shared folder
-[a volume of its own](README.md#the-volumes-name), and asks before it replaces
-one. The launcher, `Start-Alcove.ps1`, gives each exchange a volume of its own,
-named after its working folder and ending in eight characters worked out from
-that folder's path.
+**A second file drop does not replace the first.** The setup script gives each
+shared folder [a volume of its own](README.md#the-volumes-name), and asks before
+it replaces one. The launcher, `Start-Alcove.ps1`, gives each exchange a volume
+of its own, named after its working folder and ending in eight characters worked
+out from that folder's path.
 
 **A scheduled run says its volume was made for another share.** Another
 exchange's setup replaced the volume this exchange used. Start the console
@@ -677,10 +673,10 @@ place of the old one.
 Some file drops are not live file servers at all: a sync client (OneDrive,
 Dropbox, Egnyte, ShareFile) keeps a local copy on each side in step. There is
 no volume to create. Docker bind-mounts the local synced folder directly, and
-the two of you set the exchange up with an invitation. The PowerShell setup
-script takes such a folder too, and prints the console and exchange commands for
-it: choose lockless rendezvous in the console. The steps below do the same at
-the command line.
+the two of you set the exchange up with an invitation. The setup script takes
+such a folder too, and prints the console and exchange commands for it: choose
+lockless rendezvous in the console. The steps below do the same at the command
+line.
 
 An invitation carries a shared secret, so the sync service sees only encrypted
 messages and cannot stand in for your partner. Send it over encrypted email or
