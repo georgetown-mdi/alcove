@@ -813,6 +813,7 @@ describe("managedRendezvousPreviousSecret", () => {
     expect(
       managedRendezvousPreviousSecret(
         {
+          exchangeFile: exchangeFile(),
           side: "acceptor",
           sharedSecret: current,
           previousSharedSecret: previous,
@@ -823,10 +824,38 @@ describe("managedRendezvousPreviousSecret", () => {
     ).toBe(previous);
   });
 
-  test("offers none for an inviter, a record holding none, an expired previous secret, or one equal to the current", () => {
+  test.each(["inviter", "acceptor"] as const)(
+    "over SFTP, the %s offers the previous secret it holds",
+    (side) => {
+      expect(
+        managedRendezvousPreviousSecret(
+          {
+            exchangeFile: composeManagedExchangeFile({
+              connection: {
+                channel: "sftp",
+                server: {
+                  host: "sftp.example.org",
+                  username: "alice",
+                  path: "/exchange",
+                },
+              },
+              linkageTerms: getDefaultLinkageTerms("County Health Dept"),
+            }),
+            side,
+            sharedSecret: current,
+            previousSharedSecret: previous,
+          },
+          NOW,
+        ),
+      ).toBe(previous);
+    },
+  );
+
+  test("offers none for an inviter over WebRTC, a record holding none, an expired previous secret, or one equal to the current", () => {
     expect(
       managedRendezvousPreviousSecret(
         {
+          exchangeFile: exchangeFile(),
           side: "inviter",
           sharedSecret: current,
           previousSharedSecret: previous,
@@ -836,13 +865,18 @@ describe("managedRendezvousPreviousSecret", () => {
     ).toBeUndefined();
     expect(
       managedRendezvousPreviousSecret(
-        { side: "acceptor", sharedSecret: current },
+        {
+          exchangeFile: exchangeFile(),
+          side: "acceptor",
+          sharedSecret: current,
+        },
         NOW,
       ),
     ).toBeUndefined();
     expect(
       managedRendezvousPreviousSecret(
         {
+          exchangeFile: exchangeFile(),
           side: "acceptor",
           sharedSecret: current,
           previousSharedSecret: previous,
@@ -854,6 +888,7 @@ describe("managedRendezvousPreviousSecret", () => {
     expect(
       managedRendezvousPreviousSecret(
         {
+          exchangeFile: exchangeFile(),
           side: "acceptor",
           sharedSecret: current,
           previousSharedSecret: current,

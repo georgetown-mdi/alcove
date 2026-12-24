@@ -54,7 +54,6 @@ import {
   PARTNER_REFUSED_SET_REMEDY,
   PARTNER_REFUSED_SET_TITLE,
   PARTNER_REFUSED_TERMS_REMEDY,
-  PARTNER_SECRET_NOT_SAVED_KEPT_REMEDY,
   PARTNER_SECRET_NOT_SAVED_PROBLEM,
   PARTNER_SECRET_NOT_SAVED_TITLE,
   PARTNER_SET_TOO_LARGE_PROBLEM,
@@ -82,6 +81,7 @@ import {
   TRUST_PRESENTED_FINGERPRINT_LABEL,
   TURN_PROVIDER_CREDENTIAL_FAILURE_TITLE,
   UNEXPLAINED_FAILURE_TITLE,
+  partnerSecretNotSavedKeptRemedy,
   repeatedMissCoordination,
   tooLargeFailureTitle,
   tooLargeSetProblem,
@@ -422,7 +422,7 @@ function failureNotice(
         body:
           `${name} stopped because ${PARTNER_SECRET_NOT_SAVED_PROBLEM}. ` +
           (reach === "kept"
-            ? PARTNER_SECRET_NOT_SAVED_KEPT_REMEDY
+            ? partnerSecretNotSavedKeptRemedy(record.side)
             : reach === "not-kept-after-success"
               ? reinvite
               : "Scheduled runs keep running but cannot reach your partner " +

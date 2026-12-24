@@ -1040,11 +1040,12 @@ history it read, and the rotation write (`rotationWriteContents` in
   ([KEY_EXCHANGE.md](KEY_EXCHANGE.md#webrtc-rendezvous-peer-id-derivation)); an
   inviter's run waits at the current secret's ids alone.
 
-The web application keeps a rotation history on its managed record and no
-previous secret: its import of a command-line key file reads `rotationHistory`
-onto the record and names `previousSharedSecret` and `previousExpires` among
-the fields it drops, and its command-line export writes the record's history as
-the key file's `rotationHistory`
+The web application keeps a rotation history and a previous secret on its
+managed record, and moves only the history between the two: its import of a
+command-line key file reads `rotationHistory` onto the record and names
+`previousSharedSecret` and `previousExpires` among the fields it drops, and its
+command-line export writes the record's history as the key file's
+`rotationHistory`
 ([MANAGED_EXCHANGE_RECORD.md](MANAGED_EXCHANGE_RECORD.md#what-the-exports-write)).
 
 ### The invitation verifier

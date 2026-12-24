@@ -1,7 +1,7 @@
 ---
 title: "Alcove Security Design"
 review_owner: "Alcove maintainers"
-last_reviewed: "2026-12-23"
+last_reviewed: "2026-12-24"
 ---
 
 # Alcove security
@@ -364,7 +364,7 @@ The CLI's `.alcove.key` is protected by the operating system's owner-only file p
 
 The primary controls bound and recover from exposure rather than prevent a read:
 
-- **Rotation bounds the exposure window, for an exchange that runs.** The secret rotates after every successful run and is never reused. A read of the store obtains the current secret and, where a run in which this party stored as the initiator was cut before its partner's first frame after the terms exchange, also the previous secret that run used, kept so the next run can heal the cut ([MANAGED_EXCHANGE_RECORD.md](spec/MANAGED_EXCHANGE_RECORD.md#persisted-across-runs), `previousSharedSecret`). The next successful exchange invalidates both. It happens only when the exchange runs, so for an idle exchange rotation bounds nothing.
+- **Rotation bounds the exposure window, for an exchange that runs.** The secret rotates after every successful run and is never reused. A read of the store obtains the current secret and, where a run in which this party stored as the initiator was cut before its partner's first frame after the terms exchange, or finished without being able to remove it, also the previous secret that run used, kept so the next run can heal a cut ([MANAGED_EXCHANGE_RECORD.md](spec/MANAGED_EXCHANGE_RECORD.md#persisted-across-runs), `previousSharedSecret`). The next successful exchange invalidates both. It happens only when the exchange runs, so for an idle exchange rotation bounds nothing.
 - **Fast re-invite is the recovery.** A suspected compromise or a desync is recovered by re-inviting, which the managed exchange makes cheap by retaining everything a re-invite needs except the secret: the terms and the coordination server the exchange names (see [Desync detection and recovery](MANAGED_EXCHANGE.md#desync-detection-and-recovery)). This is the same recovery the CLI uses for a lost token.
 - **An inactivity limit caps stale-secret risk, and is the only cap for a dormant exchange.** The browser analog of `token_max_age_days` stamps an `expires` onto the rotated secret. Like the CLI's, it is operator-set and off by default, so a dormant shared secret has no automatic exposure bound unless the operator opts in.
 

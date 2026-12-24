@@ -304,22 +304,29 @@ export function applyManagedExchangeRotationInFlightCleared(
 
 /**
  * The previous secret a run of `record` would offer at `now`: the record's,
- * on the acceptor, the only side that can be ahead over WebRTC, where core's
- * `offerablePrevious` offers it. `undefined` on the inviter, on a record
+ * where core's `offerablePrevious` offers it. Over WebRTC only the acceptor
+ * can be ahead, so an inviter's record offers none; over SFTP the shared
+ * directory assigns the roles, so either side's does. `undefined` on a record
  * holding none or no current secret, and once it has expired.
  */
 export function offeredManagedPreviousSecret(
   record: Pick<
     ManagedExchangeRecord,
-    "side" | "sharedSecret" | "previousSharedSecret" | "previousExpires"
+    | "side"
+    | "sharedSecret"
+    | "previousSharedSecret"
+    | "previousExpires"
+    | "exchangeFile"
   >,
   now: number,
 ): string | undefined {
   const previous = record.previousSharedSecret;
+  if (previous === undefined || record.sharedSecret === undefined)
+    return undefined;
+  const { channel } = record.exchangeFile.connection;
   if (
-    record.side !== "acceptor" ||
-    previous === undefined ||
-    record.sharedSecret === undefined
+    channel !== "sftp" &&
+    !(channel === "webrtc" && record.side === "acceptor")
   )
     return undefined;
   return offerablePrevious(

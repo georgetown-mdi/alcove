@@ -313,6 +313,8 @@ function storageClause(reach: StorageReach): string {
       return "a run since then succeeded; clear this on the exchange's page";
     case "next-run-heals":
       return "the next run can still reach your partner";
+    case "next-run-may-heal":
+      return "the next run may still reach your partner";
     case "reinvite":
       return "re-invite to reconnect";
   }

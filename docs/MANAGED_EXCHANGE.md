@@ -1274,7 +1274,8 @@ A no-show after an import reads as a possibly out-of-date restored copy, with
 two recoveries: import the newest copy of the exchange, or re-invite.
 
 The other side of that rotation is reported too. This device saves the new
-secret first when it accepted the invitation; when the partner's run then
+secret first when it accepted the invitation, and on an exchange that runs over
+SFTP in this browser either side can be the first; when the partner's run then
 reports that it could not save the new secret, this run says so, says that this
 device also kept the earlier secret the partner still holds, so the next run can
 still reach them, and names a fresh invitation as the step if runs keep missing
@@ -1314,15 +1315,22 @@ not local evidence. A report that holds a compromise response stays in place.
 
 Where this device invited the partner and could not save the new secret after
 the partner saved it, the run says the next run can still reach the partner
-only where the partner's key exchange used the secret it kept, which shows that
-it keeps one; otherwise it names a fresh invitation. The exchange's page and the
-recurring list say the same at later visits, across no-shows, until a
-handshake fails closed or a run succeeds. Once a run succeeds, they say so, and
+where the partner's key exchange used the secret it kept, which shows that it
+keeps one. Otherwise it says the next run may still reach the partner, since
+nothing shows whether the partner kept the secret that run used. Both name a
+fresh invitation as the step if runs keep missing the partner or stopping. The
+exchange's page and the recurring list say the same at later visits, across
+no-shows, until a handshake fails closed or a run succeeds. Once a run succeeds, they say so, and
 you clear the report with its acknowledgement. That holds only while no save
 has failed and no handshake has failed closed since the report, before or after
 the success: otherwise they read the newest such run as above, so a handshake
 that failed closed brings back the fresh invitation, and runs after it do not
 settle the report.
+
+A run that saved the new secret on both sides but could not remove the secret
+from before it still succeeds. It says that the previous shared secret is still
+on this device and that a later run replaces it; nothing needs doing, and the
+next run works as usual.
 
 The recurring list names a last run that healed a cut rotation, and the run
 history beside it holds that run's note.

@@ -75,6 +75,7 @@ import {
   persistManagedRunPayloadReceiveFill,
 } from "../../../src/psi/managed/managedExchangeStore.js";
 import { ManagedSigningIdentityMissingError } from "../../../src/psi/managed/managedSigningIdentity.js";
+import { PREVIOUS_SECRET_KEPT_RUN_NOTICE } from "../../../src/psi/managed/managedHealNote.js";
 import { ProviderTurnMintError } from "../../../src/psi/transport/providerTurn.js";
 import { appendDisclosureRecordToStore } from "../../../src/psi/disclosureAccountingStore.js";
 import { applyManagedExchangeLocalEdits } from "../../../src/psi/managed/managedRecordLocalEdits.js";
@@ -440,7 +441,7 @@ const RECORD = {
   id: "record-under-test",
   side: "acceptor",
   sharedSecret: "stored-secret",
-  exchangeFile: {},
+  exchangeFile: { connection: { channel: "webrtc" } },
   signingIdentity: { kind: "none" },
 } as unknown as RunnableManagedExchangeRecord;
 
@@ -451,6 +452,24 @@ const recordForSide = (
   ...RECORD,
   side,
 });
+
+/** `runExchange` on an initiator whose store cannot remove the previous
+ * secret, as core runs it: the failed removal is caught and reported, and the
+ * exchange goes on to `outcome`. */
+const runExchangeWithFailedRemoval =
+  (outcome: () => ReturnType<typeof minimalExchangeResult>) =>
+  async (
+    ...args: Parameters<typeof runExchange>
+  ): Promise<ReturnType<typeof minimalExchangeResult>> => {
+    const rotation = args[3].rotation;
+    partnerStored.mockRejectedValueOnce(new Error("the write failed"));
+    try {
+      await rotation?.partnerStored?.();
+    } catch (error) {
+      rotation?.previousSecretKept?.(error);
+    }
+    return outcome();
+  };
 
 /** The per-run input source; its contents never reach anything unmocked. */
 const SOURCE = {} as unknown as ManagedInputSource;
@@ -569,6 +588,8 @@ function reportCloseOutcome(outcome: PeerCloseOutcome) {
 
 afterEach(() => {
   vi.clearAllMocks();
+  // Clearing keeps a queued once-implementation, which a responder never takes.
+  partnerStored.mockReset();
   lockedRead.record = undefined;
   lockedRead.carried = undefined;
 });
@@ -822,6 +843,57 @@ describe("runManagedExchangeInBrowser", () => {
         );
       },
     );
+
+    test("a run that could not remove the previous secret finishes, states the heal note, then the notice once the exchange completed", async () => {
+      const { mc } = makeParkedCloseMc();
+      mockedOpen.mockResolvedValue(mc);
+      acquireResources("acceptor");
+      mockedAuthenticate.mockResolvedValueOnce({
+        ...wrappedHandshake(mc),
+        secretUsed: { local: "previous", partner: "current" },
+      });
+      const steps: Array<string> = [];
+      mockedRunExchange.mockImplementationOnce(
+        runExchangeWithFailedRemoval(() => {
+          steps.push("exchange completed");
+          return minimalExchangeResult({
+            partnerTerms: getDefaultLinkageTerms("Managed re-run partner"),
+          });
+        }),
+      );
+      const onWarning = vi.fn((message: string) => {
+        if (message.includes("This run recovered")) steps.push("heal note");
+        if (message === PREVIOUS_SECRET_KEPT_RUN_NOTICE) steps.push("notice");
+      });
+
+      await runDriver(new AbortController().signal, onWarning, {
+        ...recordForSide("acceptor"),
+      });
+
+      expect(steps).toEqual(["heal note", "exchange completed", "notice"]);
+    });
+
+    test("a run that fails after it could not remove the previous secret does not say it finished", async () => {
+      const { mc } = makeParkedCloseMc();
+      mockedOpen.mockResolvedValue(mc);
+      acquireResources("acceptor");
+      mockedRunExchange.mockImplementationOnce(
+        runExchangeWithFailedRemoval(() => {
+          throw new Error("the link dropped");
+        }),
+      );
+      const onWarning = vi.fn();
+
+      await expect(
+        runDriver(new AbortController().signal, onWarning, {
+          ...recordForSide("acceptor"),
+        }),
+      ).rejects.toThrow("the link dropped");
+
+      expect(onWarning).not.toHaveBeenCalledWith(
+        PREVIOUS_SECRET_KEPT_RUN_NOTICE,
+      );
+    });
 
     test("a heal run whose save fails states no heal note", async () => {
       const { mc } = makeParkedCloseMc();
@@ -1763,6 +1835,27 @@ describe("a run of an exchange saved over SFTP", () => {
       expect(notes[0]).not.toMatch(/one-off|cut off before/);
     },
   );
+
+  test("an initiator that could not remove the previous secret finishes with the notice and leaves the partner no abort marker", async () => {
+    const { abortMarker } = sftpConnection("initiator");
+    mockedRunExchange.mockImplementationOnce(
+      runExchangeWithFailedRemoval(() =>
+        minimalExchangeResult({
+          partnerTerms: getDefaultLinkageTerms("Managed re-run partner"),
+        }),
+      ),
+    );
+    const onWarning = vi.fn();
+
+    await runDriver(new AbortController().signal, onWarning, SFTP_RECORD);
+
+    expect(
+      onWarning.mock.calls.filter(
+        ([message]) => message === PREVIOUS_SECRET_KEPT_RUN_NOTICE,
+      ),
+    ).toHaveLength(1);
+    expect(abortMarker.write).not.toHaveBeenCalled();
+  });
 
   test("a fault in the exchange writes the abort marker for the waiting partner", async () => {
     const { abortMarker } = sftpConnection("initiator");

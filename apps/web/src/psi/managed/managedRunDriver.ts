@@ -77,6 +77,10 @@ import {
   managedTermsChangeHandler,
 } from "./managedTermsProposal";
 import {
+  PREVIOUS_SECRET_KEPT_RUN_NOTICE,
+  managedHealNote,
+} from "./managedHealNote";
+import {
   persistManagedRunPartnerCertificateMove,
   persistManagedRunPartnerSigningPin,
   persistManagedRunPayloadReceiveFill,
@@ -95,7 +99,6 @@ import {
   managedRendezvousPreviousSecret,
   managedRunRelayPlan,
 } from "./managedRendezvous";
-import { managedHealNote } from "./managedHealNote";
 
 import {
   managedRelayRegistrarForRun,
@@ -570,11 +573,13 @@ export function runManagedExchangeInBrowser(
         };
         // A heal is stated once both sides saved the next secret: on the
         // responder at its own save, on the initiator once the partner's
-        // frame shows it saved.
+        // frame shows it saved, whether or not the previous secret is then
+        // removed.
         const healNote = managedHealNote(carried.secretUsed, carried.overSftp);
         const stateHeal = (): void => {
           if (healNote !== undefined) emitRunNotice(healNote);
         };
+        const previousSecretKept = { current: false };
         const rotation = releasableTermsRotation({
           inputs: takeNextSecretInputs(carried),
           store: async (nextSecret) => {
@@ -585,8 +590,14 @@ export function runManagedExchangeInBrowser(
           partnerMayHoldNextSecret,
           ...(carried.exchangeRole === "initiator" && {
             partnerStored: async () => {
-              await partnerStored();
-              stateHeal();
+              try {
+                await partnerStored();
+              } finally {
+                stateHeal();
+              }
+            },
+            previousSecretKept: () => {
+              previousSecretKept.current = true;
             },
           }),
         });
@@ -704,6 +715,8 @@ export function runManagedExchangeInBrowser(
             },
           );
           abortMarkerLive = false;
+          if (previousSecretKept.current)
+            emitRunNotice(PREVIOUS_SECRET_KEPT_RUN_NOTICE);
           // Terms agreed on with the partner leave nothing a kept proposal could
           // still take on. Best-effort: a proposal left behind is one the
           // operator can still decline.

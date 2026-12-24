@@ -102,7 +102,11 @@ export type ManagedRendezvousRecord = Pick<
 export function managedRendezvousPreviousSecret(
   record: Pick<
     RunnableManagedExchangeRecord,
-    "side" | "sharedSecret" | "previousSharedSecret" | "previousExpires"
+    | "side"
+    | "sharedSecret"
+    | "previousSharedSecret"
+    | "previousExpires"
+    | "exchangeFile"
   >,
   now: number,
 ): string | undefined {

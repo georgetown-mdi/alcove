@@ -20,12 +20,13 @@
 import {
   LATER_SUCCESS_CLEARS_ALERT,
   PARTNER_KEPT_SECRET_NEXT_RUN_REACHES,
-  PARTNER_SECRET_NOT_SAVED_KEPT_REMEDY,
+  PARTNER_MAY_HAVE_SECRET_NEXT_RUN_MAY_REACH,
   PARTNER_SECRET_NOT_SAVED_PROBLEM,
   PARTNER_SECRET_NOT_SAVED_TITLE,
   REINVITE_IF_RUNS_KEEP_FAILING,
   RUN_SUCCEEDED_SINCE_SAME_SECRET,
   STORAGE_FAILURE_TITLE,
+  partnerSecretNotSavedKeptRemedy,
 } from "@psi/managed/managedFailureCopy";
 import {
   managedStandingConditionTier,
@@ -148,7 +149,8 @@ function storageView(
     title: STORAGE_FAILURE_TITLE,
     clearance: "acknowledge" as const,
   };
-  switch (storageReach(record)) {
+  const reach = storageReach(record);
+  switch (reach) {
     case "succeeded-since":
       return {
         ...base,
@@ -156,10 +158,15 @@ function storageView(
         reinvite: "none",
       };
     case "next-run-heals":
+    case "next-run-may-heal":
       return {
         ...base,
         message:
-          `${failed}. ${PARTNER_KEPT_SECRET_NEXT_RUN_REACHES} ` +
+          `${failed}. ` +
+          (reach === "next-run-heals"
+            ? PARTNER_KEPT_SECRET_NEXT_RUN_REACHES
+            : PARTNER_MAY_HAVE_SECRET_NEXT_RUN_MAY_REACH) +
+          " " +
           `${REINVITE_IF_RUNS_KEEP_FAILING}. ` +
           (clearedByRun
             ? LATER_SUCCESS_CLEARS_ALERT
@@ -204,7 +211,7 @@ function partnerStorageView(
       return {
         ...base,
         message:
-          `${stopped} ${PARTNER_SECRET_NOT_SAVED_KEPT_REMEDY} ` +
+          `${stopped} ${partnerSecretNotSavedKeptRemedy(record.side)} ` +
           (clearedByRun ? LATER_SUCCESS_CLEARS_ALERT : STANDS_UNTIL),
         reinvite: "if-runs-keep-failing",
       };

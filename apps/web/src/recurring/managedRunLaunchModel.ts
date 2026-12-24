@@ -34,6 +34,7 @@ import {
   PARTIAL_ROTATION_FAILURE_TITLE,
   PARTNER_CERTIFICATE_CHECK_FAILURE,
   PARTNER_KEPT_SECRET_NEXT_RUN_REACHES,
+  PARTNER_MAY_HAVE_SECRET_NEXT_RUN_MAY_REACH,
   PARTNER_PINNED_OTHER_FINGERPRINT_PROBLEM,
   PARTNER_PINNED_OTHER_FINGERPRINT_REMEDY,
   PARTNER_PINNED_OTHER_FINGERPRINT_TITLE,
@@ -45,7 +46,6 @@ import {
   PARTNER_REFUSED_SET_REMEDY,
   PARTNER_REFUSED_SET_TITLE,
   PARTNER_REFUSED_TERMS_REMEDY,
-  PARTNER_SECRET_NOT_SAVED_KEPT_REMEDY,
   PARTNER_SECRET_NOT_SAVED_PROBLEM,
   PARTNER_SECRET_NOT_SAVED_TITLE,
   PARTNER_SET_TOO_LARGE_PROBLEM,
@@ -82,6 +82,7 @@ import {
   UNEXPLAINED_FAILURE_TITLE,
   partnerProtocolRefusalCopy,
   partnerProtocolRefusalMessage,
+  partnerSecretNotSavedKeptRemedy,
   partnerStoppedRespondingCopy,
   recordedPartnerStoppedRespondingMessage,
   recordedSigningIdentityMissingMessage,
@@ -626,7 +627,7 @@ function partnerStorageFailure(
     return {
       kind: "partner-storage",
       title: PARTNER_SECRET_NOT_SAVED_TITLE,
-      message: `${stopped} ${PARTNER_SECRET_NOT_SAVED_KEPT_REMEDY}`,
+      message: `${stopped} ${partnerSecretNotSavedKeptRemedy(record.side)}`,
       recovery: "reinvite",
       reinvite: "if-runs-keep-failing",
     };
@@ -1029,6 +1030,27 @@ const STORAGE_NEXT_RUN_HEALS_FAILURE: ManagedRunFailure = {
   reinvite: "if-runs-keep-failing",
 };
 
+/** {@link STORAGE_FAILURE} for an inviter whose failed save shows nothing of
+ * what its partner kept ({@link storageReach}). */
+const STORAGE_NEXT_RUN_MAY_HEAL_FAILURE: ManagedRunFailure = {
+  ...STORAGE_NEXT_RUN_HEALS_FAILURE,
+  message:
+    "The last run could not save its new secret on this device. " +
+    `${PARTNER_MAY_HAVE_SECRET_NEXT_RUN_MAY_REACH} ` +
+    `${REINVITE_IF_RUNS_KEEP_FAILING}.`,
+};
+
+/** The {@link STORAGE_FAILURE} variant `record` calls for. */
+function recordedStorageFailure(
+  record: ManagedExchangeRecord,
+): ManagedRunFailure {
+  const reach = storageReach(record);
+  if (reach === "next-run-heals") return STORAGE_NEXT_RUN_HEALS_FAILURE;
+  return reach === "next-run-may-heal"
+    ? STORAGE_NEXT_RUN_MAY_HEAL_FAILURE
+    : STORAGE_FAILURE;
+}
+
 /** The Tier-1 interrupted-rotation state: a key exchange began and did not save
  * its rotated secret on this device, and a run since then did not meet the
  * partner -- the pattern a secret the partner saved and this device did not
@@ -1211,9 +1233,7 @@ export function managedRunTierFailure(
     case "custody-unreadable":
       return RECORDED_CUSTODY_UNREADABLE_FAILURE;
     case "storage":
-      return storageReach(record) === "next-run-heals"
-        ? STORAGE_NEXT_RUN_HEALS_FAILURE
-        : STORAGE_FAILURE;
+      return recordedStorageFailure(record);
     case "partial-rotation":
       return PARTIAL_ROTATION_FAILURE;
     case "imported":

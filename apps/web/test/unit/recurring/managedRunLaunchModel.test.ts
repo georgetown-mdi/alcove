@@ -1122,11 +1122,17 @@ describe("classifyManagedRunFailure: a no-show read against standing desync evid
       expect(failure.reinvite).toBe("if-runs-keep-failing");
     });
 
-    test("keeps the re-invite otherwise, and at the next visit", () => {
+    test("says the next run may reach the partner otherwise, and at the next visit", () => {
       const failure = classify(false);
       expect(failure.kind).toBe("storage");
-      expect(failure.message).toMatch(/Re-invite your partner\.$/);
-      expect(failure.reinvite).toBeUndefined();
+      expect(failure.message).toBe(
+        "The last run could not save its new secret on this device. Your " +
+          "partner may still have the secret that run used, so the next run " +
+          "may still reach them. If runs keep missing your partner or " +
+          "stopping, re-invite your partner.",
+      );
+      expect(failure.recovery).toBe("reinvite");
+      expect(failure.reinvite).toBe("if-runs-keep-failing");
       expect(managedRunFailureFromRecord(afterRun, undefined, NOW)).toEqual(
         failure,
       );
