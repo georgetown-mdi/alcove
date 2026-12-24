@@ -27,6 +27,7 @@ const termsOver = (...linkageFields: Array<LinkageField>): LinkageTerms => ({
   identity: "Agency A",
   date: "2026-01-01",
   algorithm: "psi",
+  linkageStrategy: "cascade",
   output: { expectsOutput: true, shareWithPartner: true },
   deduplicate: false,
   linkageFields,
