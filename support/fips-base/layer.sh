@@ -20,6 +20,7 @@ if [ "$major" -ge 26 ] && ldd "$(readlink -f "$own")" | grep -q 'libcrypto\.so';
   echo "Node: the base image's own $(node --version), linked to its OpenSSL"
 else
   cp -a /tmp/alcove-node/. /opt/alcove-node/
+  chown -R 0:0 /opt/alcove-node
   if ! /opt/alcove-node/bin/node --version >/dev/null 2>&1; then
     if command -v dnf >/dev/null; then
       dnf install -y libatomic && dnf clean all

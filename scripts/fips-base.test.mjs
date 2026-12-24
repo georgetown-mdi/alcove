@@ -77,6 +77,7 @@ function readModule({
   module = true,
   rpm = "echo provider-so-1-1.x86_64",
   openssl,
+  env = {},
 } = {}) {
   const so = join(base, "fips.so");
   if (module) writeFileSync(so, "a module\n");
@@ -90,7 +91,7 @@ function readModule({
   const out = join(base, "out/fips-module.env");
   const result = spawnSync("/bin/sh", [script, out], {
     encoding: "utf8",
-    env: { PATH: join(base, "bin") },
+    env: { PATH: join(base, "bin"), ...env },
   });
   return { ...result, out, so };
 }
@@ -139,6 +140,31 @@ describe("reading a base image's FIPS module", () => {
       ]);
     },
   );
+
+  it("asks the module by its path, with no configuration, whatever the environment says", () => {
+    // The stub answers Amazon's listing only for the call the script makes with
+    // OPENSSL_CONF=/dev/null and fips.so's folder; any other call gets Red Hat's.
+    const { status, out } = readModule({
+      env: {
+        OPENSSL_MODULES: join(base, "other-modules"),
+        OPENSSL_CONF: join(base, "other.cnf"),
+      },
+      openssl: [
+        `if [ "$OPENSSL_CONF" = /dev/null ] && [ "$*" = "list -providers -provider-path ${base} -provider fips" ]; then`,
+        prints(listing(AMAZON)),
+        "else",
+        prints(listing(RED_HAT)),
+        "fi",
+      ].join("\n"),
+    });
+    expect(status).toBe(0);
+    expect(sourced(out)).toEqual([
+      "Amazon Linux 2023 - OpenSSL FIPS Provider",
+      "3.2.2-799901ad7ab41d45",
+      "provider-so-1-1.x86_64",
+      createHash("sha256").update("a module\n").digest("hex"),
+    ]);
+  });
 
   it("refuses a base image with no module, and says what to install", () => {
     const { status, stderr } = readModule({ module: false });

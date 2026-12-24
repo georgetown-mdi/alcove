@@ -82,7 +82,7 @@ RUN set -eux; \
   curl -fsSLO "https://nodejs.org/dist/${NODE_VERSION}/node-${NODE_VERSION}-linux-${node_arch}.tar.xz"; \
   echo "${node_sha256}  node-${NODE_VERSION}-linux-${node_arch}.tar.xz" | sha256sum -c -; \
   mkdir -p /opt/node; \
-  tar -xJf "node-${NODE_VERSION}-linux-${node_arch}.tar.xz" -C /opt/node --strip-components=1; \
+  tar -xJf "node-${NODE_VERSION}-linux-${node_arch}.tar.xz" --no-same-owner -C /opt/node --strip-components=1; \
   rm -f "node-${NODE_VERSION}-linux-${node_arch}.tar.xz"
 ENV PATH=/opt/node/bin:$PATH
 RUN node --version && npm --version
