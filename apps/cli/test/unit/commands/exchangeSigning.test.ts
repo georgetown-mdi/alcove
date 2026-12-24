@@ -23,7 +23,10 @@ import {
 } from "@alcove/core/records/signedReceipt";
 import type { ReceiptContent } from "@alcove/core/records/signedReceipt";
 
-import { resolveSigningPersist } from "../../../src/commands/exchange";
+import {
+  certificateModeIdentityLocation,
+  resolveSigningPersist,
+} from "../../../src/commands/exchange";
 import { saveSigningIdentity } from "../../../src/signingIdentityFile";
 import { nextStepBeneathFailure } from "../../../src/util/exit";
 import { pathAsShellWord } from "../../platformPaths";
@@ -47,6 +50,21 @@ afterEach(() => {
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
+/** The resolver over the location a run finds for `signing`. */
+const resolveAt = (
+  signing: SigningConfig | undefined,
+  termsIdentity: string | undefined,
+  config: string,
+  identityFileAsWritten?: string,
+) =>
+  resolveSigningPersist(
+    signing,
+    termsIdentity,
+    config,
+    identityFileAsWritten,
+    certificateModeIdentityLocation(signing, config),
+  );
+
 const fixedPrivateKey = {
   kty: "EC",
   crv: "P-256",
@@ -61,7 +79,7 @@ const identity = await generateSigningIdentity("Party A", {
 
 test("returns null when signing is absent (the unsigned path)", async () => {
   await expect(
-    resolveSigningPersist(undefined, "Party A", configPath()),
+    resolveAt(undefined, "Party A", configPath()),
   ).resolves.toBeNull();
 });
 
@@ -70,12 +88,8 @@ test("returns null for the non-certificate modes", async () => {
   // below is certificate mode's alone.
   const none: SigningConfig = { mode: "none" };
   const session: SigningConfig = { mode: "session-derived" };
-  await expect(
-    resolveSigningPersist(none, "Party A", configPath()),
-  ).resolves.toBeNull();
-  await expect(
-    resolveSigningPersist(session, "Party A", configPath()),
-  ).resolves.toBeNull();
+  await expect(resolveAt(none, "Party A", configPath())).resolves.toBeNull();
+  await expect(resolveAt(session, "Party A", configPath())).resolves.toBeNull();
 });
 
 test("loads the identity and pin for certificate mode", async () => {
@@ -87,7 +101,7 @@ test("loads the identity and pin for certificate mode", async () => {
     identityFile: identityPath,
     partnerFingerprint: fingerprint,
   };
-  const resolved = await resolveSigningPersist(config, "Party A", configPath());
+  const resolved = await resolveAt(config, "Party A", configPath());
   expect(resolved).not.toBeNull();
   expect(resolved!.signer.certificate).toEqual(identity.certificate);
   expect(resolved!.signer.privateKey.extractable).toBe(false);
@@ -104,7 +118,7 @@ test("a live run passes the replaced fingerprint beside the pin, to word a refus
     fingerprint: await computeCertificateFingerprint(identity.certificate),
     replacedOn: "2026-12-01",
   };
-  const resolved = await resolveSigningPersist(
+  const resolved = await resolveAt(
     {
       mode: "certificate",
       identityFile: identityPath,
@@ -121,7 +135,7 @@ test("a live run passes the replaced fingerprint beside the pin, to word a refus
 test("the identity file's signer signs a receipt that verifies under its certificate", async () => {
   const identityPath = path.join(dir, "signing-identity.json");
   saveSigningIdentity(identityPath, identity, { exclusive: true });
-  const resolved = await resolveSigningPersist(
+  const resolved = await resolveAt(
     { mode: "certificate", identityFile: identityPath },
     "Party A",
     configPath(),
@@ -152,18 +166,18 @@ test("certificate mode with no identity file at the named path is a usage error"
     mode: "certificate",
     identityFile: path.join(dir, "does-not-exist.json"),
   };
-  await expect(
-    resolveSigningPersist(config, "Party A", configPath()),
-  ).rejects.toThrow(UsageError);
-  await expect(
-    resolveSigningPersist(config, "Party A", configPath()),
-  ).rejects.toThrow(/no signing identity was found/);
+  await expect(resolveAt(config, "Party A", configPath())).rejects.toThrow(
+    UsageError,
+  );
+  await expect(resolveAt(config, "Party A", configPath())).rejects.toThrow(
+    /no signing identity was found/,
+  );
 });
 
 test("the not-found refusal names a relative path as written beside the absolute path tried", async () => {
   const identityFile = `${dir}${path.sep}gone/../id.json`;
   await expect(
-    resolveSigningPersist(
+    resolveAt(
       { mode: "certificate", identityFile },
       "Party A",
       configPath(),
@@ -176,7 +190,7 @@ test("the not-found refusal names a relative path as written beside the absolute
 
 test("the not-found refusal names the configured path once and the command that creates it", async () => {
   const identityFile = path.join(dir, "does-not-exist.json");
-  const err = await resolveSigningPersist(
+  const err = await resolveAt(
     { mode: "certificate", identityFile },
     "Party A",
     configPath(),
@@ -209,7 +223,7 @@ test("a long configured path leaves the remedy inside the display cap", async ()
     "f".repeat(targetLength - directory.length - path.sep.length),
   );
   expect(identityFile).toHaveLength(targetLength);
-  const rendered = await resolveSigningPersist(
+  const rendered = await resolveAt(
     { mode: "certificate", identityFile },
     "Party A",
     configPath(),
@@ -239,7 +253,7 @@ test.skipIf(process.platform === "win32")(
     const mtimeMs = fs.statSync(identityPath).mtimeMs;
     fs.chmodSync(mount, 0o500);
     try {
-      const resolved = await resolveSigningPersist(
+      const resolved = await resolveAt(
         { mode: "certificate", identityFile: identityPath },
         "Party A",
         configPath(),
@@ -271,7 +285,7 @@ test("certificate mode naming no identity file signs with the one in the signing
   const identityPath = path.join(folder, "alcove-signing-identity.json");
   saveSigningIdentity(identityPath, identity, { exclusive: true });
   const resolved = await withConfigHome(configHome, () =>
-    resolveSigningPersist({ mode: "certificate" }, "Party A", configPath()),
+    resolveAt({ mode: "certificate" }, "Party A", configPath()),
   );
   expect(resolved!.signer.certificate).toEqual(identity.certificate);
   expect(resolved!.identityFilePath).toBe(identityPath);
@@ -282,7 +296,7 @@ test("certificate mode naming no identity file signs with one beside the configu
   const identityPath = path.join(dir, ".alcove-signing-identity.json");
   saveSigningIdentity(identityPath, identity, { exclusive: true });
   const resolved = await withConfigHome(configHome, () =>
-    resolveSigningPersist({ mode: "certificate" }, "Party A", configPath()),
+    resolveAt({ mode: "certificate" }, "Party A", configPath()),
   );
   expect(resolved!.identityFilePath).toBe(identityPath);
   expectNoSigningFolder(configHome);
@@ -291,7 +305,7 @@ test("certificate mode naming no identity file signs with one beside the configu
 test("certificate mode with no identity at the default location is refused, naming the folder and the command that makes one", async () => {
   const configHome = fs.mkdtempSync(path.join(dir, "config-home-"));
   const err = await withConfigHome(configHome, () =>
-    resolveSigningPersist({ mode: "certificate" }, "Party A", configPath()),
+    resolveAt({ mode: "certificate" }, "Party A", configPath()),
   ).then(
     () => undefined,
     (thrown: unknown) => thrown,
@@ -320,7 +334,7 @@ test("certificate mode with no pin resolves as a first contact", async () => {
     mode: "certificate",
     identityFile: identityPath,
   };
-  const resolved = await resolveSigningPersist(config, "Party A", configPath());
+  const resolved = await resolveAt(config, "Party A", configPath());
   // This resolver states no pin rule of its own: a block with no pin is a first
   // authenticated contact, which adopts the certificate the partner presents at
   // the terms exchange and records it into the configuration path passed here.
@@ -349,7 +363,7 @@ function certificateModeOver(
 
 test("refuses when the loaded identity diverges from the run's terms identity", async () => {
   const config = certificateModeOver(path.join(dir, "signing-identity.json"));
-  const rejection = resolveSigningPersist(
+  const rejection = resolveAt(
     config,
     "Party A, Agency A, a@agency-a.gov",
     configPath(),
@@ -369,7 +383,7 @@ test("refuses when the loaded identity diverges from the run's terms identity", 
 
 test("the refusal offers the local config edit before the regeneration remedy, with the re-pin caution", async () => {
   const config = certificateModeOver(path.join(dir, "signing-identity.json"));
-  const message = await resolveSigningPersist(
+  const message = await resolveAt(
     config,
     "Party A, Agency A, a@agency-a.gov",
     configPath(),
@@ -425,7 +439,7 @@ const rewordedIdentity = await generateSigningIdentity(
 test("the refusal's fixed prose leaves the identity pair room inside the display cap", async () => {
   const config = certificateModeOver(path.join(dir, "signing-identity.json"));
   const terms = "Party A, Agency A, a@agency-a.gov";
-  const message = await resolveSigningPersist(config, terms, configPath()).then(
+  const message = await resolveAt(config, terms, configPath()).then(
     () => "",
     (err: unknown) => (err as Error).message,
   );
@@ -444,7 +458,7 @@ test("a realistic identity pair reaches the operator un-truncated", async () => 
     path.join(dir, "signing-identity.json"),
     rewordedIdentity,
   );
-  const rendered = await resolveSigningPersist(
+  const rendered = await resolveAt(
     config,
     REWORDED_TERMS_IDENTITY,
     configPath(),
@@ -468,11 +482,7 @@ test("a control-character label reaches the operator escaped, once", async () =>
   const config = certificateModeOver(path.join(dir, "signing-identity.json"));
   const esc = String.fromCharCode(0x1b);
   const label = `Party ${esc}[31mA\nAgency A`;
-  const rendered = await resolveSigningPersist(
-    config,
-    label,
-    configPath(),
-  ).then(
+  const rendered = await resolveAt(config, label, configPath()).then(
     () => "",
     (err: unknown) => sanitizeErrorForDisplay(err),
   );
@@ -510,7 +520,7 @@ test("a bound label the terms cannot state is refused with the re-key exit", asy
       path.join(dir, `signing-identity-${index}.json`),
       await generateSigningIdentity(label, { privateKey: fixedPrivateKey }),
     );
-    const rejection = resolveSigningPersist(
+    const rejection = resolveAt(
       config,
       "Agency A, a@agency-a.gov",
       configPath(),
@@ -544,7 +554,7 @@ test("a bound label the terms cannot state is refused with the re-key exit", asy
 test("resolves when the loaded identity matches the run's terms identity", async () => {
   const config = certificateModeOver(path.join(dir, "signing-identity.json"));
   await expect(
-    resolveSigningPersist(config, "Party A", configPath()),
+    resolveAt(config, "Party A", configPath()),
   ).resolves.not.toBeNull();
 });
 
@@ -555,9 +565,7 @@ test("resolves when the run has no terms identity", async () => {
   // branch must not restate that refusal in a second spelling.
   const config = certificateModeOver(path.join(dir, "signing-identity.json"));
   await expect(
-    resolveSigningPersist(config, undefined, configPath()),
+    resolveAt(config, undefined, configPath()),
   ).resolves.not.toBeNull();
-  await expect(
-    resolveSigningPersist(config, "", configPath()),
-  ).resolves.not.toBeNull();
+  await expect(resolveAt(config, "", configPath())).resolves.not.toBeNull();
 });

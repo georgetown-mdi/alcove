@@ -74,6 +74,7 @@ import {
 } from "../config";
 import {
   acceptedPinNotice,
+  writeAcceptedPin,
   diffKeptLinkageTerms,
   type AcceptedInvitationTerms,
 } from "../acceptedTermsRecords";
@@ -1870,13 +1871,7 @@ async function validateOnlineAccept(
       options.pollingFrequencyMs,
       log,
     );
-    // Warn when --connection-per-poll resolves to a channel that ignores it (a
-    // file:// URL is filedrop, which holds no session). connectionFromURL applies
-    // the override only on sftp, so on filedrop the raw flag is the only signal
-    // of the operator's intent; read it too, not just the merged value that a
-    // future persisted source would set. A no-op on sftp (the mode's own channel),
-    // where warnConnectionPerPollShortInterval covers the short-interval case
-    // instead -- the two are channel-exclusive and never double-warn.
+    // Read the raw flag too: connectionFromURL applies it to sftp alone.
     warnUnsupportedFileSyncFlags(
       connection.channel,
       {
@@ -2201,20 +2196,7 @@ async function validateOfflineAccept(
     unsentRequestedColumns,
     partnerSigns,
   );
-  // The connection this acceptance can run the exchange on itself, rather than
-  // writing a configuration for a later `alcove exchange`: only a webrtc
-  // connection is self-contained (the invitation's endpoint is the coordination
-  // server, the role is stamped above, and the shared secret is the token's).
-  // The other channels are not runnable here: their connection block is a
-  // locator whose credentials the operator still supplies by hand.
-  //
-  // A kept configuration, not this acceptance, governs the exchange:
-  // `alcove exchange` resolves that file's own connection block (its `@path`
-  // references, `server.key`, `secure`) and dials what it says, which may
-  // differ from the endpoint-built connection here. So over a kept webrtc
-  // configuration the exchange runs from that file once this acceptance has
-  // written into it and the key its runs read: the key file, or the
-  // key_store's secret.
+  // A kept configuration's run reads that file, which may dial elsewhere.
   const endpointCanRunExchange =
     endpointRoleConnection.channel === "webrtc" &&
     !reuseExistingConfig &&
@@ -3359,23 +3341,12 @@ async function runAcceptedExchange(
   // configuration only after the terms exchange saved the rotated key,
   // so a run stopped before then would leave the pin unwritten.
   if (ready.reuseExistingConfig && inviterSigningFingerprint !== undefined) {
-    const keptPinRefresh = refuseLocalWriteFault(
+    writeAcceptedPin(
       ACCEPT_PROVISIONING_COMMAND,
-      {
-        what: `your partner's signing fingerprint into ${redactAndRenderOperatorSuppliedText(operatorSuppliedText(options.configFile))}`,
-      },
-      () =>
-        persistAcceptedPartnerFingerprint(
-          options.configFile,
-          inviterSigningFingerprint,
-        ),
-    );
-    const keptPinNotice = acceptedPinNotice(
-      keptPinRefresh,
-      inviterSigningFingerprint,
       options.configFile,
+      inviterSigningFingerprint,
+      log,
     );
-    if (keptPinNotice !== undefined) log.info(keptPinNotice);
   }
   if (ready.reuseExistingConfig && signing !== undefined)
     refuseLocalWriteFault(
@@ -3881,7 +3852,6 @@ async function runFromKeptConfiguration(params: {
       eventStream: params.eventStream,
       loggerName: "accept",
       inputRows: run.rows,
-      csvDelimiterOverrideReported: true,
       noticesShownBeforeRun: true,
     });
   } catch (err) {

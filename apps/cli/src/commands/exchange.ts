@@ -12,7 +12,7 @@ import type { InvitationToken } from "@alcove/core/config/invitation";
 import type { MatchingKeyUnavailableReason } from "@alcove/linkage-terms/matchingKeyAvailability";
 import type { ExchangeDataSpec, PreparedExchange } from "@alcove/core/exchange";
 
-import { acceptedPinNotice } from "../acceptedTermsRecords";
+import { writeAcceptedPin } from "../acceptedTermsRecords";
 import {
   announceRetainMode,
   assertNoConfigPlaceholder,
@@ -21,7 +21,6 @@ import {
   assertRunConfigWritesUnanchored,
   csvDelimiterForRun,
   exchangeRunConfigWrites,
-  persistAcceptedPartnerFingerprint,
   persistFilledPayloadReceive,
 } from "../config";
 import {
@@ -30,10 +29,7 @@ import {
   ownSigningFingerprint,
   refuseInvitationTermsMismatch,
 } from "../invitationProvisioning";
-import {
-  refuseLocalWriteFault,
-  type OfflineProvisioningCommand,
-} from "./provision";
+import type { OfflineProvisioningCommand } from "./provision";
 import { loadConfig, openExchangeKeyStore } from "../config/exchangeConfig";
 import { outcomeLineWriter } from "../exchangeOutcome";
 import { expandTilde } from "../fileUtils";
@@ -62,7 +58,6 @@ import {
   type RotatedRelayKeyResult,
 } from "../relayKeyRotation";
 import {
-  loadKeyFile,
   checkKeyFileExpiry,
   invitationKeyRefusalAfterPin,
   InvitationKeyRefusalError,
@@ -385,23 +380,15 @@ export function shouldWarnTokenExpiring(
  * exchange and can catch a token that lapsed mid-run; `warnThresholdDays` is the
  * same value used at load.
  *
- * Re-reads the (possibly rotated) key file to decide: a successful rotation under
- * a max-age policy stamped a fresh `expires` farther out, so the token is no
- * longer expiring soon and the advisory would mislead. The message reports the
- * on-disk expiry, not the value loaded before the exchange, and distinguishes a
- * token that merely nears expiry from one that has already lapsed (which is
- * directed straight to re-invitation). If the key file is absent on the re-read
- * (deleted between rotation and now), the post-exchange state cannot be
- * confirmed, so this stays silent rather than assert a cause. A genuine
- * read/parse failure (the file existed and validated at load but became
- * unreadable or corrupt during the exchange) is not swallowed here; it propagates
- * to the caller, which decides how to treat it. The advisory is best-effort, so
- * the handler logs such a failure at debug and continues rather than reporting it
- * as the exchange's outcome. The re-read suppresses the over-permissive-file
- * warning already emitted at load.
+ * `reloaded` is the (possibly rotated) key file as read after the exchange: a
+ * successful rotation under a max-age policy stamped a fresh `expires` farther
+ * out, so the token is no longer expiring soon and the advisory would mislead.
+ * The message reports that expiry, not the value loaded before the exchange,
+ * and distinguishes a token that merely nears expiry from one that has already
+ * lapsed (which is directed straight to re-invitation). With no `reloaded` (the
+ * key file deleted between rotation and now), the post-exchange state cannot be
+ * confirmed, so this stays silent rather than assert a cause.
  *
- * @throws if the key file exists but cannot be read or parsed on the re-read; the
- *         sole caller (the exchange handler) catches this and logs it at debug.
  * @internal exported for testing
  */
 export function tokenExpiringAdvisory(
@@ -409,14 +396,9 @@ export function tokenExpiringAdvisory(
   keyFilePath: string,
   now: number,
   warnThresholdDays: number | undefined,
-  reload: () => KeyFile | undefined = () =>
-    loadKeyFile(keyFilePath, { warnOnPermissive: false }),
+  reloaded: KeyFile | undefined,
 ): string | undefined {
   if (expiryBefore !== "expiring-soon") return undefined;
-  // loadKeyFile returns undefined only for ENOENT (file gone); any other failure
-  // (EACCES, malformed JSON) throws and is left to propagate to the caller rather
-  // than being silently swallowed.
-  const reloaded = reload();
   if (reloaded === undefined) return undefined;
   const expiryAfter = checkKeyFileExpiry(reloaded, now, { warnThresholdDays });
   if (!shouldWarnTokenExpiring(expiryBefore, expiryAfter)) return undefined;
@@ -579,9 +561,8 @@ export function certificateModeIdentityLocation(
  * receipts but has no identity should be told, not silently given an unsigned
  * exchange.
  *
- * The identity is read from `location`, else from where
- * {@link certificateModeIdentityLocation} finds it: the config's
- * `signing.identity_file`, else the default location.
+ * The identity is read from `location`, which the caller takes from
+ * {@link certificateModeIdentityLocation} over the same `signing`.
  *
  * The pinned partner fingerprint is passed through verbatim, and this resolver
  * states no rule about its absence: a block with no pin is a first
@@ -610,22 +591,19 @@ export async function resolveSigningPersist(
   signing: SigningConfig | undefined,
   termsIdentity: string | undefined,
   configPath: string,
-  identityFileAsWritten?: string,
-  location?: SigningIdentityLocation,
+  identityFileAsWritten: string | undefined,
+  location: SigningIdentityLocation | undefined,
 ): Promise<SigningPersist | null> {
-  if (signing === undefined || signing.mode !== "certificate") return null;
-  const identityLocation =
-    location ?? certificateModeIdentityLocation(signing, configPath);
-  if (identityLocation === undefined) return null;
+  if (signing?.mode !== "certificate" || location === undefined) return null;
   const identity = await loadCertificateModeIdentity(
-    identityLocation,
+    location,
     termsIdentity,
     configPath,
     identityFileAsWritten,
   );
   return signingPersistFor({
     identity,
-    identityFilePath: identityLocation.path,
+    identityFilePath: location.path,
     partnerFingerprint: signing.partnerFingerprint,
     partnerPredecessor: signing.partnerPredecessor,
     configPath,
@@ -684,7 +662,7 @@ export async function handler(argv: Arguments): Promise<void> {
 }
 
 /** What {@link runExchangeFromConfiguration} takes beyond the run's options. */
-export interface ConfiguredExchangeContext {
+interface ConfiguredExchangeContext {
   log: ReturnType<typeof getLogger>;
   writePlainLine: (line: string) => void;
   /** The machine-interface stream, opened by the caller. */
@@ -694,12 +672,10 @@ export interface ConfiguredExchangeContext {
   /** `args.input` already read, where the caller read it, so a `-` input is
    * not read twice. */
   inputRows?: InputRows;
-  /** The caller has already reported a `--csv-delimiter` that differs from
-   * the configuration's `csv_delimiter`, so this run does not repeat it. */
-  csvDelimiterOverrideReported?: boolean;
-  /** The caller has already reported the connection flags and shown the
-   * retain-mode, disclosure and write-without-renaming notices for the
-   * connection this run uses, so this run does not repeat them. */
+  /** The caller has already reported the connection flags and a
+   * `--csv-delimiter` that differs from the configuration's `csv_delimiter`,
+   * and shown the retain-mode, disclosure and write-without-renaming notices
+   * for the connection this run uses, so this run does not repeat them. */
   noticesShownBeforeRun?: boolean;
 }
 
@@ -800,7 +776,7 @@ export async function runExchangeFromConfiguration(
     supplied: csvDelimiterArg,
     configPath: options.configFile,
     report: (message) => {
-      if (context.csvDelimiterOverrideReported !== true) log.info(message);
+      if (context.noticesShownBeforeRun !== true) log.info(message);
     },
   });
 
@@ -994,16 +970,12 @@ export async function runExchangeFromConfiguration(
   if (invitedKeyFile !== undefined) {
     assertWakeCallFormable(connection);
     if (invitationPin !== undefined) {
-      const pin = invitationPin;
-      const refresh = refuseLocalWriteFault(
+      writeAcceptedPin(
         EXCHANGE_INVITATION_PROVISIONING_COMMAND,
-        {
-          what: `your partner's signing fingerprint into ${options.configFile}`,
-        },
-        () => persistAcceptedPartnerFingerprint(options.configFile, pin),
+        options.configFile,
+        invitationPin,
+        log,
       );
-      const pinNotice = acceptedPinNotice(refresh, pin, options.configFile);
-      if (pinNotice !== undefined) log.info(pinNotice);
     }
     try {
       await keyStore.saveInvited(invitedKeyFile);
@@ -1132,8 +1104,7 @@ export async function runExchangeFromConfiguration(
   // Emit the token-expiry advisory when the token was expiring soon at load and
   // the exchange did not refresh it (a successful rotation stamps a fresh,
   // farther-out expires, so the advisory would contradict runProtocol's "retry
-  // without re-inviting" guidance). The decision and message are built by
-  // tokenExpiringAdvisory, which re-reads the on-disk token.
+  // without re-inviting" guidance).
   let advisory: string | undefined;
   try {
     const storedAfter =
@@ -1145,7 +1116,7 @@ export async function runExchangeFromConfiguration(
       keyStore.location,
       Date.now(),
       warnThresholdDays,
-      () => storedAfter,
+      storedAfter,
     );
   } catch (err) {
     // The advisory is best-effort. A re-read failure here (the file became

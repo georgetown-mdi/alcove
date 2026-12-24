@@ -25,9 +25,14 @@ import type { InvitationToken } from "@alcove/core/config/invitation";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 
 import {
+  refuseLocalWriteFault,
+  type OfflineProvisioningCommand,
+} from "./commands/provision";
+import {
   type AcceptedPinRefresh,
   diffLinkageTerms,
   type TermsUpdateWrite,
+  persistAcceptedPartnerFingerprint,
   persistExpectedPartnerDeduplicate,
   type ReconcileDiff,
 } from "./config";
@@ -169,6 +174,29 @@ export function acceptedPinNotice(
     (refresh === "replaced" ? ", replacing the fingerprint pinned there" : "") +
     ". A signed exchange refuses any other certificate from your partner."
   );
+}
+
+/**
+ * Pin the inviter's signing fingerprint in the configuration at `configPath`
+ * and report it with {@link acceptedPinNotice}.
+ *
+ * @throws {UsageError} for `command`, where the filesystem refuses the write.
+ */
+export function writeAcceptedPin(
+  command: OfflineProvisioningCommand,
+  configPath: string,
+  fingerprint: string,
+  log: { info: (message: string) => void },
+): void {
+  const refresh = refuseLocalWriteFault(
+    command,
+    {
+      what: `your partner's signing fingerprint into ${redactAndRenderOperatorSuppliedText(operatorSuppliedText(configPath))}`,
+    },
+    () => persistAcceptedPartnerFingerprint(configPath, fingerprint),
+  );
+  const notice = acceptedPinNotice(refresh, fingerprint, configPath);
+  if (notice !== undefined) log.info(notice);
 }
 
 /**
