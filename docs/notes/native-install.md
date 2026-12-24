@@ -113,7 +113,7 @@ How the built launcher (item 1, `native/windows/launcher/alcove.c`) runs Node.js
 
 - It passes every argument on unchanged, quoting each by the rules the Microsoft C runtime splits a command line by, through the wide-character interfaces so a non-ASCII path or argument survives.
 - It prepends the heap ceiling to any `NODE_OPTIONS` the caller set, as `docker-entrypoint.sh` does. A CLI unit test holds the two ceilings equal.
-- It ignores Ctrl+C and Ctrl+Break, which reach Node.js through the shared console, and waits for Node.js to exit. It also waits when the console window closes, until Node.js exits or Windows ends the launcher (not yet measured).
+- It ignores Ctrl+C and Ctrl+Break, which reach Node.js through the shared console, and waits for Node.js to exit. It also waits when the console window closes, until Node.js exits or Windows ends the launcher ([measured on the runner](#how-the-console-starts-the-cli-child)).
 - It puts Node.js in a job that ends it when the launcher ends, so a launcher ended from outside, by Task Scheduler for one, leaves no Node.js running.
 - When it cannot start Node.js it names the path it tried and exits 70, as for any failure to find the install folder. The remedy follows the system error: reinstall Alcove when `node.exe` is missing or not an executable, ask the computer's administrator to allow that `node.exe` when access, an application-control policy or security software refused it, and run the command again, then reinstall, for any other error. It exits 64 for arguments too long for a Windows command line and 69, with a message to run the command again, when it is out of memory or cannot set `NODE_OPTIONS`, the codes `docs/CLI.md`, Exit codes, gives to invalid input and to availability failures.
 
@@ -231,7 +231,7 @@ Each place the container does work for the console or CLI, with its resolution.
   - A cancelled run removes its file from the shared folder, exits 130, and is reported as cancelled.
   - Ctrl+C stops the server with exit code 0, once its run has removed its file.
   - Node adds to a Windows child no variable beyond those the spec lists.
-  - Not measured: the closed window. The server was still running 20 seconds after the script asked its window to close, and its run had not been stopped, so the close did not reach the server. The script did not record which window it had asked. It now asks the window that owns the console's, and names it.
+  - Closing the window stops the server, once its run has removed its file. The runner opened the console in Windows Terminal, whose window the script closed; a plain console window was not tried. In all runs so far the clean-up took under 2 seconds; one that takes longer than Windows allows was not tried.
 
 ### The working folder
 
