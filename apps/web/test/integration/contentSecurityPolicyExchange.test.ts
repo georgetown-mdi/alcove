@@ -10,7 +10,7 @@ import { CSV_WORKER_FILE_BYTE_THRESHOLD } from "@psi/workers/csvParseController"
 import { NON_EMPTY_WORKER_ROW_THRESHOLD } from "@psi/workers/nonEmptyAggregate";
 import { contentSecurityPolicy } from "@alcove/page-serving/securityHeaders";
 
-import { CSP_REPORT_PATH, startStaticHost } from "../staticHost/server.js";
+import { CSP_REPORT_PATH } from "../staticHost/server.js";
 import { browserDisableFeaturesSwitch } from "../../vite.config.ts";
 import { serviceWorkerStringArray } from "../utils/serviceWorkerHarness";
 import { startStandaloneBroker } from "../utils/standaloneBroker.ts";
@@ -19,12 +19,12 @@ import {
   getFreePort,
   hasConsoleBuild,
   hasHostedBuild,
-  hostedOutput,
   spawnConsoleServer,
   stopProdServer,
   waitForRoot,
   webRoot,
 } from "./prodServer.js";
+import { startHostedSite } from "./deployments.js";
 
 import type { Browser, FileChooser, Page } from "playwright";
 import type { ChildProcess } from "node:child_process";
@@ -136,7 +136,7 @@ describe.skipIf(!hasHostedBuild)(
     let browser: Browser | undefined;
 
     beforeAll(async () => {
-      host = await startStaticHost(hostedOutput, { collectCspReports: true });
+      host = await startHostedSite({ collectCspReports: true });
       broker = await startStandaloneBroker("signaling broker setup failure:");
       browser = await chromium.launch({
         headless: true,

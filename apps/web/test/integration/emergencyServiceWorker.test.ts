@@ -1,0 +1,613 @@
+import { join } from "node:path";
+import { readFileSync } from "node:fs";
+
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  test,
+} from "vitest";
+import { chromium } from "playwright";
+
+import {
+  IDB_VERSION,
+  MANAGED_EXCHANGE_DB_NAME,
+  MANAGED_EXCHANGE_STORE_NAME,
+} from "@psi/managed/managedExchangeStore";
+import {
+  serviceWorkerSource,
+  serviceWorkerString,
+} from "../utils/serviceWorkerHarness";
+import { emergencyServiceWorkerSource } from "../../hosted/deployedServiceWorker";
+import { managedRecordFixture } from "../utils/managedRecordFixture";
+
+import { hasHostedBuild, hostedOutput } from "./prodServer";
+import { startHostedSite } from "./deployments";
+
+import type { Browser, BrowserContext, Page } from "playwright";
+import type { ServedFile, StaticHost } from "../staticHost/server";
+
+// The emergency worker against a script that copies itself into every cache it
+// can name, in a real Chromium: the built app, its own registration and the
+// shipped normal worker, redeployed by changing what the origin serves at the
+// worker's URL. The cases it cannot end are here too, since the incident steps
+// in docs/INCIDENT_RESPONSE.md tell users what to do about them.
+
+const WORKER_PATH = "/serviceWorker.js";
+const TAKEOVER_MS = 30_000;
+/** Longer than Chromium waits after a navigation to look for a new worker, so
+ * that no look from before a redeploy finds what the redeploy serves. */
+const SETTLED_MS = 3_000;
+
+const normalWorker = serviceWorkerSource();
+const cacheVersion = serviceWorkerString("CACHE_VERSION");
+/** The normal worker as the incident steps return it. */
+const returnedWorker = normalWorker.replace(
+  `const CACHE_VERSION = "${cacheVersion}";`,
+  'const CACHE_VERSION = "returned-5f0c";',
+);
+
+const record = managedRecordFixture();
+
+/** The app's entry script: every build that leaves it unchanged uses its URL,
+ * so the build deployed with the emergency worker does. */
+function entryAsset(): { path: string; body: string } {
+  const document = readFileSync(join(hostedOutput, "index.html"), "utf8");
+  const path = /<script type="module"[^>]* src="(\/assets\/[^"]+)"/.exec(
+    document,
+  )?.[1];
+  if (path === undefined) throw new Error("index.html names no entry script");
+  return { path, body: readFileSync(join(hostedOutput, path), "utf8") };
+}
+
+/** The entry script with a harmful one ahead of it, which writes itself under
+ * the entry's URL into every cache the origin has and those the normal worker
+ * uses, over and over and as the page goes away. `extra` runs beside it. */
+function harmfulEntry(entry: { path: string; body: string }, extra = "") {
+  return `{
+    const own = fetch(${JSON.stringify(entry.path)}).then((r) => r.text());
+    const copy = async () => {
+      const body = await own;
+      const names = ["alcove-assets-${cacheVersion}", "alcove-shell-${cacheVersion}"];
+      for (const name of new Set([...(await caches.keys()), ...names]))
+        await (await caches.open(name)).put(
+          ${JSON.stringify(entry.path)},
+          new Response(body, { headers: { "Content-Type": "text/javascript" } }),
+        );
+    };
+    window.harmful = true;
+    localStorage.setItem("harmfulRuns", String(Number(localStorage.getItem("harmfulRuns")) + 1));
+    void copy();
+    setInterval(copy, 20);
+    for (const event of ["beforeunload", "visibilitychange", "pagehide", "unload"])
+      addEventListener(event, () => void copy());
+    ${extra}
+  }
+  ${entry.body}`;
+}
+
+describe.skipIf(!hasHostedBuild)("the emergency service worker", () => {
+  const files = new Map<string, string | ServedFile>();
+  let entry: { path: string; body: string };
+  let host: StaticHost;
+  let browser: Browser;
+  let context: BrowserContext;
+
+  beforeAll(async () => {
+    entry = entryAsset();
+    host = await startHostedSite({ files });
+    browser = await chromium.launch({ headless: true });
+  }, 120_000);
+
+  afterAll(async () => {
+    await browser.close();
+    await host.close();
+  });
+
+  beforeEach(async () => {
+    files.clear();
+    files.set(WORKER_PATH, normalWorker);
+    context = await browser.newContext();
+  });
+
+  afterEach(() => context.close());
+
+  async function open(route = "/"): Promise<Page> {
+    const page = await context.newPage();
+    await page.goto(`${host.origin}${route}`);
+    return page;
+  }
+
+  /** What `page` runs and what the origin has stored; undefined while the page
+   * is between documents. */
+  const stateOf = (page: Page) =>
+    page
+      .evaluate(async (path) => {
+        const registration = await navigator.serviceWorker.getRegistration("/");
+        const holdsScript = async (name: string) =>
+          (
+            await (await (await caches.open(name)).match(path))?.text()
+          )?.includes("harmfulRuns") ?? false;
+        const names = await caches.keys();
+        return {
+          harmful: "harmful" in window,
+          caches: names,
+          harmfulCopies: (await Promise.all(names.map(holdsScript))).filter(
+            Boolean,
+          ).length,
+          settled:
+            navigator.serviceWorker.controller?.state === "activated" &&
+            registration?.waiting === null &&
+            registration.installing === null,
+        };
+      }, entry.path)
+      .catch(() => undefined);
+
+  const harmfulRuns = (page: Page) =>
+    page.evaluate(() => Number(localStorage.getItem("harmfulRuns")));
+
+  /** Load the app under the normal worker, plant the harmful script under the
+   * entry's URL, and load it again in the tab returned, where it runs. */
+  async function openWithHarmfulScript(
+    route = "/",
+    extra?: string,
+  ): Promise<Page> {
+    const page = await open(route);
+    await expect
+      .poll(async () => (await stateOf(page))?.settled, {
+        timeout: TAKEOVER_MS,
+      })
+      .toBe(true);
+    await plant(page, `alcove-assets-${cacheVersion}`, extra);
+    await page.reload();
+    await expect
+      .poll(async () => (await stateOf(page))?.harmful, {
+        timeout: TAKEOVER_MS,
+      })
+      .toBe(true);
+    await page.waitForTimeout(SETTLED_MS);
+    return page;
+  }
+
+  const plant = (page: Page, cacheName: string, extra?: string) =>
+    page.evaluate(
+      async ([name, path, body]) => {
+        await (
+          await caches.open(name)
+        ).put(
+          path,
+          new Response(body, {
+            headers: { "Content-Type": "text/javascript" },
+          }),
+        );
+      },
+      [cacheName, entry.path, harmfulEntry(entry, extra)],
+    );
+
+  const expectClean = (page: Page) =>
+    expect
+      .poll(() => stateOf(page), { timeout: TAKEOVER_MS })
+      .toEqual({ harmful: false, caches: [], harmfulCopies: 0, settled: true });
+
+  /** Close every tab, then launch the app again under the worker deployed
+   * now: the first launch installs it and reloads once it waits behind the
+   * worker it replaces, or runs where it replaces none, and the launch
+   * returned, at `route`, runs it. `beforeClosing` is awaited on the first. */
+  async function relaunch({
+    route = "/",
+    replacesWorker = true,
+    beforeClosing,
+  }: {
+    route?: string;
+    replacesWorker?: boolean;
+    beforeClosing?: (page: Page) => Promise<void>;
+  } = {}): Promise<Page> {
+    for (const page of context.pages()) await page.close();
+    const first = await open();
+    await expect
+      .poll(
+        () =>
+          first.evaluate(async (waits) => {
+            const registration =
+              await navigator.serviceWorker.getRegistration("/");
+            return waits
+              ? registration?.waiting?.state
+              : registration?.active?.state;
+          }, replacesWorker),
+        { timeout: TAKEOVER_MS },
+      )
+      .toBe(replacesWorker ? "installed" : "activated");
+    await first.reload();
+    await beforeClosing?.(first);
+    let latest = first;
+    // A launch that follows the last tab's closing at once can still find the
+    // outgoing worker in charge, so launch until it is not.
+    await expect
+      .poll(
+        async () => {
+          await latest.close();
+          await new Promise((closed) => setTimeout(closed, 500));
+          latest = await open(route);
+          return (await stateOf(latest))?.settled;
+        },
+        { timeout: TAKEOVER_MS },
+      )
+      .toBe(true);
+    return latest;
+  }
+
+  async function saveExchange(page: Page): Promise<void> {
+    await expect
+      .poll(
+        () =>
+          page.evaluate(
+            async (name) =>
+              (await indexedDB.databases())
+                .map((database) => database.name)
+                .includes(name),
+            MANAGED_EXCHANGE_DB_NAME,
+          ),
+        { timeout: TAKEOVER_MS },
+      )
+      .toBe(true);
+    await page.evaluate(
+      ([name, version, store, value]) =>
+        new Promise<void>((resolve, reject) => {
+          const request = indexedDB.open(name, version);
+          request.onerror = () => reject(request.error);
+          request.onsuccess = () => {
+            const transaction = request.result.transaction(store, "readwrite");
+            transaction.objectStore(store).put(value);
+            transaction.oncomplete = () => {
+              request.result.close();
+              resolve();
+            };
+            transaction.onerror = () => reject(transaction.error);
+          };
+        }),
+      [
+        MANAGED_EXCHANGE_DB_NAME,
+        IDB_VERSION,
+        MANAGED_EXCHANGE_STORE_NAME,
+        record,
+      ] as const,
+    );
+  }
+
+  test("ends the script in every tab, keeps saved exchanges, and gives way to the normal worker", async () => {
+    const tab = await openWithHarmfulScript("/saved");
+    await saveExchange(tab);
+    const runsBefore = await harmfulRuns(tab);
+    let tabLoads = 0;
+    tab.on("load", () => tabLoads++);
+
+    files.set(WORKER_PATH, emergencyServiceWorkerSource());
+    const launched = await context.newPage();
+    let launchedLoads = 0;
+    launched.on("load", () => launchedLoads++);
+    await launched.goto(`${host.origin}/`);
+
+    await expectClean(launched);
+    await expectClean(tab);
+    expect(await harmfulRuns(tab)).toBe(runsBefore + 1);
+
+    await tab.waitForTimeout(SETTLED_MS);
+    expect({ tabLoads, launchedLoads }).toEqual({
+      tabLoads: 1,
+      launchedLoads: 2,
+    });
+    await expectClean(tab);
+    await tab.reload();
+    await tab.getByText(record.label).first().waitFor();
+
+    files.set(WORKER_PATH, returnedWorker);
+    const returned = await relaunch({ route: "/saved" });
+    expect((await stateOf(returned))?.caches.sort()).toEqual([
+      "alcove-assets-returned-5f0c",
+      "alcove-shell-returned-5f0c",
+    ]);
+    await returned.waitForTimeout(SETTLED_MS);
+    await context.setOffline(true);
+    await returned.goto(`${host.origin}/saved`);
+    await returned.getByText(record.label).first().waitFor();
+    expect(await stateOf(returned)).toMatchObject({
+      harmful: false,
+      harmfulCopies: 0,
+    });
+    expect(await harmfulRuns(returned)).toBe(runsBefore + 1);
+  }, 120_000);
+
+  test("ends the script in a page whose address changed since it was loaded", async () => {
+    await openWithHarmfulScript();
+    const accepting = await open("/accept#a-link");
+    await expect
+      .poll(() => accepting.evaluate(() => location.href))
+      .toBe(`${host.origin}/accept`);
+    const moved = await open();
+    await moved.locator('a[href="/verify"]').first().click();
+    await moved.waitForURL("**/verify");
+    for (const page of [accepting, moved])
+      expect((await stateOf(page))?.harmful).toBe(true);
+    await moved.waitForTimeout(SETTLED_MS);
+
+    files.set(WORKER_PATH, emergencyServiceWorkerSource());
+    await open("/quick");
+
+    await expectClean(accepting);
+    await expectClean(moved);
+    expect(new URL(accepting.url()).pathname).toBe("/accept");
+    expect(new URL(moved.url()).pathname).toBe("/");
+  }, 120_000);
+
+  test("ends the script in a page that is slow to close", async () => {
+    const tab = await openWithHarmfulScript(
+      "/",
+      `addEventListener("pagehide", () => { const from = Date.now(); while (Date.now() - from < 1500); void copy(); });`,
+    );
+
+    files.set(WORKER_PATH, emergencyServiceWorkerSource());
+    const launched = await open();
+
+    await expectClean(tab);
+    await expectClean(launched);
+  }, 120_000);
+
+  test("fetches build files past the HTTP cache a harmful deploy filled", async () => {
+    files.set(entry.path, harmfulEntry(entry));
+    const tab = await open();
+    await expect
+      .poll(async () => (await stateOf(tab))?.harmful, {
+        timeout: TAKEOVER_MS,
+      })
+      .toBe(true);
+    await tab.waitForTimeout(SETTLED_MS);
+
+    files.delete(entry.path);
+    files.set(WORKER_PATH, emergencyServiceWorkerSource());
+    await tab.reload();
+
+    await expectClean(tab);
+  }, 120_000);
+
+  test("fetches a page past the HTTP cache a harmful deploy filled", async () => {
+    const before = await open();
+    await expect
+      .poll(async () => (await stateOf(before))?.settled, {
+        timeout: TAKEOVER_MS,
+      })
+      .toBe(true);
+    await before.waitForTimeout(SETTLED_MS);
+    // The moved address keeps the takeover's navigation from being treated as
+    // a reload, which checks the stored page with the server by itself.
+    files.set("/", {
+      body: `<!doctype html><script>window.harmful = true; history.replaceState(null, "", "/?moved");</script>`,
+      headers: {
+        "Content-Type": "text/html; charset=utf-8",
+        "Cache-Control": "public, max-age=31536000, immutable",
+        "Content-Security-Policy": "script-src 'unsafe-inline'",
+      },
+    });
+    await before.goto(`${host.origin}/`);
+    await before.close();
+
+    files.delete("/");
+    const cached = await open();
+    expect((await stateOf(cached))?.harmful).toBe(true);
+    await cached.close();
+    files.set(WORKER_PATH, emergencyServiceWorkerSource());
+    const tab = await open();
+
+    await expectClean(tab);
+    await expectClean(await open());
+  }, 120_000);
+
+  test("ends the script in a page the browser keeps for Back", async () => {
+    // Playwright switches the back/forward cache off, and its headless shell
+    // has none; full Chromium, which `playwright install chromium` provisions
+    // beside it, does.
+    const keepingBrowser = await chromium.launch({
+      channel: "chromium",
+      ignoreDefaultArgs: ["--disable-back-forward-cache"],
+    });
+    try {
+      await context.close();
+      context = await keepingBrowser.newContext();
+      const tab = await openWithHarmfulScript();
+      await tab.locator('a[href="/verify"]').first().click();
+      await tab.waitForURL("**/verify");
+      await tab.evaluate(() => Object.assign(window, { kept: true }));
+      const goBack = async () => {
+        await tab.evaluate(() => history.back()).catch(() => undefined);
+        await tab.waitForTimeout(SETTLED_MS);
+        return tab.evaluate(() => ({
+          path: location.pathname,
+          kept: "kept" in window,
+        }));
+      };
+      await tab.goto(`${host.origin}/quick`);
+      expect(await goBack()).toEqual({ path: "/verify", kept: true });
+
+      files.set(WORKER_PATH, emergencyServiceWorkerSource());
+      await open("/quick");
+      await expectClean(tab);
+
+      expect(await goBack()).toEqual({ path: "/verify", kept: false });
+      await expectClean(tab);
+    } finally {
+      await keepingBrowser.close();
+    }
+  }, 120_000);
+
+  test("a planted file cannot be registered as a worker", async () => {
+    const tab = await openWithHarmfulScript();
+
+    expect(
+      await tab.evaluate(async (name) => {
+        const path = "/assets/planted.js";
+        const cache = await caches.open(name);
+        await cache.put(
+          path,
+          new Response("'planted'", {
+            headers: { "Content-Type": "text/javascript" },
+          }),
+        );
+        return {
+          served: await (await fetch(path)).text(),
+          registered: await navigator.serviceWorker.register(path).then(
+            () => "registered",
+            (error: Error) => error.name,
+          ),
+        };
+      }, `alcove-assets-${cacheVersion}`),
+    ).toEqual({ served: "'planted'", registered: "SecurityError" });
+  }, 120_000);
+
+  test.each([
+    { name: "the same cache names", worker: `${normalWorker}\n`, runs: true },
+    { name: "new cache names", worker: returnedWorker, runs: false },
+  ])(
+    "a copy written after the takeover, once its registration is gone, runs under a normal worker with $name: $runs",
+    async ({ worker, runs }) => {
+      const tab = await openWithHarmfulScript();
+      files.set(WORKER_PATH, emergencyServiceWorkerSource());
+      await tab.reload();
+      await expectClean(tab);
+
+      await tab.close();
+      // From a page without the app, which registers its worker again as it
+      // loads. While the emergency worker still has a page, it deletes the copy.
+      const unregistered = await context.newPage();
+      await expect
+        .poll(
+          async () => {
+            await unregistered.goto("about:blank");
+            await unregistered.goto(`${host.origin}/robots.txt`);
+            return unregistered.evaluate(async () => {
+              const { controller } = navigator.serviceWorker;
+              const registration =
+                await navigator.serviceWorker.getRegistration("/");
+              await registration?.unregister();
+              return controller === null && registration === undefined;
+            });
+          },
+          { timeout: TAKEOVER_MS },
+        )
+        .toBe(true);
+      await plant(unregistered, `alcove-assets-${cacheVersion}`);
+      files.set(WORKER_PATH, worker);
+      const returned = await relaunch({ replacesWorker: false });
+
+      expect(await stateOf(returned)).toMatchObject({
+        harmful: runs,
+        settled: true,
+      });
+    },
+    120_000,
+  );
+
+  test("a browser that did not open the app while it was deployed runs the script after the return", async () => {
+    await openWithHarmfulScript();
+
+    files.set(WORKER_PATH, returnedWorker);
+    const returned = await relaunch({
+      beforeClosing: (page) =>
+        // Two caches under the old storage names and two under the new.
+        expect
+          .poll(async () => (await stateOf(page))?.harmfulCopies, {
+            timeout: TAKEOVER_MS,
+          })
+          .toBe(4),
+    });
+
+    expect(await stateOf(returned)).toMatchObject({
+      harmful: true,
+      settled: true,
+    });
+  }, 120_000);
+
+  describe("a page that does not reload", () => {
+    test.each([
+      {
+        name: "the user keeps at the browser's leave-page prompt",
+        route: "/",
+        extra: `addEventListener("beforeunload", (event) => { if (location.pathname === "/") event.preventDefault(); });`,
+      },
+      {
+        name: "the script put under a registration of its own",
+        route: "/saved",
+        extra: `if (location.pathname === "/saved") navigator.serviceWorker.register("${WORKER_PATH}", { scope: "/saved" });`,
+      },
+    ])(
+      "goes on running the script when $name, until it is closed",
+      async ({ route, extra }) => {
+        const kept = await openWithHarmfulScript(route, extra);
+        kept.on("dialog", (dialog) => void dialog.dismiss());
+        if (route === "/saved") {
+          await kept.reload();
+          await kept.waitForTimeout(SETTLED_MS);
+        }
+
+        files.set(WORKER_PATH, emergencyServiceWorkerSource());
+        const launched = await open("/verify");
+        await expect
+          .poll(async () => (await stateOf(launched))?.harmful, {
+            timeout: TAKEOVER_MS,
+          })
+          .toBe(false);
+        await kept.waitForTimeout(SETTLED_MS);
+        expect((await stateOf(kept))?.harmful).toBe(true);
+
+        await kept.close({ runBeforeUnload: false });
+        await launched.reload();
+        await expectClean(launched);
+        const reopened = await open(route);
+        await expectClean(reopened);
+      },
+      120_000,
+    );
+
+    test("a blank or blob window the script opened goes on writing storage, until it is closed", async () => {
+      const script = "/window.js";
+      files.set(
+        script,
+        `setInterval(async () => {
+          await (await caches.open("from " + location.protocol)).put("${host.origin}/", new Response(""));
+        }, 50);`,
+      );
+      const opener = await openWithHarmfulScript(
+        "/",
+        `addEventListener("click", () => {
+          const source = location.origin + "${script}";
+          open(URL.createObjectURL(new Blob(['<script src="' + source + '"></' + "script>"], { type: "text/html" })));
+          const blank = open("").document;
+          blank.body.append(Object.assign(blank.createElement("script"), { src: source }));
+        }, { once: true, capture: true });`,
+      );
+      await opener.mouse.click(5, 5);
+      const written = ["from about:", "from blob:"];
+      const cacheNames = async () => (await stateOf(opener))?.caches.sort();
+      await expect
+        .poll(cacheNames, { timeout: TAKEOVER_MS })
+        .toEqual(expect.arrayContaining(written));
+
+      files.set(WORKER_PATH, emergencyServiceWorkerSource());
+      const launched = await open();
+      for (const page of [launched, opener])
+        await expect
+          .poll(async () => (await stateOf(page))?.harmful, {
+            timeout: TAKEOVER_MS,
+          })
+          .toBe(false);
+      await opener.waitForTimeout(SETTLED_MS);
+      expect(await cacheNames()).toEqual(written);
+
+      for (const page of context.pages())
+        if (!page.url().startsWith("http")) await page.close();
+      await opener.reload();
+      await expectClean(opener);
+    }, 120_000);
+  });
+});

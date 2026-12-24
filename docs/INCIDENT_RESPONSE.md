@@ -1,7 +1,7 @@
 ---
 title: "Security Incident Response Runbook"
 review_owner: "Alcove maintainers"
-last_reviewed: "2026-12-20"
+last_reviewed: "2026-12-23"
 ---
 
 # Security incident response runbook
@@ -207,6 +207,43 @@ After a deploy-token incident, rotate the token first ([Rotate a leaked credenti
 
    `--force` deletes one that still has an alias. Repeat for each Pages project the affected build reached.
 
+### Clear stored files from users' browsers
+
+Do this when a build the pages served may have run a harmful script in users' browsers. A rollback alone does not end such a script: it can copy itself into the files the application's service worker stores, which later loads run without checking them ([SECURITY_DESIGN.md](SECURITY_DESIGN.md#what-it-protects-and-from-whom)). The emergency service worker, `apps/web/hosted/emergencyServiceWorker.js`, deletes every stored file, loads each open page again from the server, past the browser's own cache, and keeps saved exchanges. The load interrupts a running exchange, and it opens the address the page was first loaded at, so a user may have to find their place or open an invitation link again.
+
+**Put it in place**, after [the pages are rolled back](#stop-or-roll-back-the-pages):
+
+1. In `apps/web/hosted/deployedServiceWorker.ts`, set `EMERGENCY_WORKER_FILES` to `["serviceWorker.js"]`. The build then writes the emergency file as `/serviceWorker.js`, on the site and the demo site alike.
+2. Look in every directory of the harmful build for any other file a page could register as a service worker. The emergency file reaches a browser only at the address its worker was registered from, so add each one's path from the site's root to the same list, such as `"saved/w.js"`.
+3. Merge the change into `staging` in the same pull request as the fix or the revert, and promote `main`. Until the normal service worker is to return, deploy nothing built from a commit without this change: a re-run of an older `pages_deploy.yaml` run puts the normal service worker back.
+
+**Confirm it is live**, from a checkout of the deployed commit, for each address the pages answer at. The command prints nothing when the site serves the emergency file. Run it for each file in the list:
+
+```sh
+curl -fsS https://<site>/serviceWorker.js | diff - apps/web/hosted/emergencyServiceWorker.js
+```
+
+Then load the site in a browser that has used it before, wait for the page to reload by itself, and check in the developer tools that the site's cache storage is empty.
+
+**Leave it in place for as long as a browser holding the script may stay away.** A browser is cleared only when it loads the application online while the emergency service worker is deployed. One that first comes back after the normal service worker has returned runs the script again, and the script copies itself into the new storage. A schedule can be up to 366 days long, so a year covers every scheduled exchange. Until the return, the application works as usual online but does not open without a network, and each load downloads its files again.
+
+**Return to the normal service worker** in one pull request into `staging`, then promote `main`:
+
+1. Take `"serviceWorker.js"` out of `EMERGENCY_WORKER_FILES`. Leave any other file in it, for browsers that have not come back yet.
+2. In `apps/web/public/serviceWorker.js`, change `CACHE_VERSION` to a value that has never been used and cannot be guessed, such as `v3-` followed by the output of `openssl rand -hex 8`. Storage names are built from it. A copy of the script written under the old names could otherwise be served again, and one written ahead of time under a name like `v3` could be too.
+3. Change `PINNED_CACHE_VERSION` in `apps/web/test/unit/serviceWorkerCacheVersionPin.test.ts` to the same value. The spec paragraph that test points at already covers this change. In a browser that never ran the emergency service worker, the returned one deletes the old build's stored files when it takes over, and a window still open on that build may fail to load a screen it has not opened yet until it is reloaded.
+4. After the deploy, compare the served file with `apps/web/public/serviceWorker.js` as above. Load the site twice, closing every tab of it in between, then check that it opens with the network off.
+
+**What it does not end**, for the advisory and for anyone who reports the script again:
+
+- A page that does not reload, because its user chose to stay at the browser's leave-page prompt or because the script registered the service worker again for that page's address. The script runs there until the page is closed.
+- A window the script opened on a blank page or on content of its own (an `about:blank` or `blob:` address). The emergency service worker cannot reach it, and a script file running there goes on, and can write to storage, until the window is closed.
+- For about five minutes, a script that keeps the old service worker busy or that runs in a shared worker.
+- A service worker the script registered from another path. It goes on answering that path's pages, also after they are closed, until the emergency file is served there too (step 2).
+- A page or build file the harmful deploy let the browser keep, at an address the fixed build also uses, where the browser did not load it again while the emergency service worker was deployed. It stays in the browser's HTTP cache for as long as that deploy set: a year for a build file, and any time a forged upload chose for a page. Compare the harmful build with the fixed build. When a build file has the same name and different content, or the harmful build's `_headers` file gave pages a lifetime, also ask users to clear their browser's cached images and files, and not its site data, which holds their saved exchanges.
+
+What each limit was measured with: [app-shell-service-worker.md](notes/app-shell-service-worker.md#the-emergency-worker).
+
 ### Stop or roll back the relay host
 
 - **Stop it** by stopping the instance, in the EC2 console or with `aws ec2 stop-instances --instance-ids <the host's instance id> --region us-west-2`. That stops the coordination server, the TURN relay, the WebSocket relay, and the registrar together. While it is stopped, an exchange that needs the project's coordination server or relays cannot connect.
@@ -231,6 +268,14 @@ The project has no accounts and no list of users, so it tells them in three plac
 1. **A GitHub security advisory**: the draft opened at the start ([Who acts](#who-acts)), completed and published from the repository's Security tab as [step 5](#5-draft-the-advisory-and-request-a-cve) describes. It names the service, what happened, the window from its start to the stop or rollback, what the service could have seen or served in that window by PRIVACY.md, and what a user should do. A CVE is requested only when the cause is a vulnerability in the software.
 2. **A dated note in [SECURITY.md](../SECURITY.md)**, under a heading for hosted-service incidents that the first note adds, linking the advisory. It is merged into `staging` and reaches readers when `main` is promoted.
 3. **A notice on the hosted site, in the same deploy as the fix, when the pages are intact.** The pages are intact when a deploy can again be trusted to serve what the workflows built; after a deploy-token incident, that is once the token is rotated. The web application has no notice component, so the notice is a change to it, merged into `staging` with the revert where there is one, and promoted with it. A re-run of an older run deploys an existing build and cannot include the notice, which ships with the revert that follows.
+
+When a harmful script may have run in users' browsers, each of the three asks users to do this, once [the emergency service worker](#clear-stored-files-from-users-browsers) is live:
+
+1. While online, close every window and tab Alcove opened, the installed app included, and any blank or unfamiliar window as well. Then open Alcove again. The page may reload by itself once.
+2. Check each saved exchange: its partner, its connection, and its settings. The script could have changed them.
+3. Set up a new invitation with each partner, and stop using the old one. The script could have read the secret the two of you share.
+
+Do not ask users to clear the site's data: that deletes their saved exchanges.
 
 ### The access each step needs
 

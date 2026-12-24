@@ -7,6 +7,10 @@ import viteReact from "@vitejs/plugin-react";
 import { bundleNoticesFile } from "../../scripts/lib/bundleNotices.mjs";
 
 import {
+  EMERGENCY_WORKER_FILES,
+  emergencyWorkerFiles,
+} from "./hosted/deployedServiceWorker.ts";
+import {
   browserSshDedupe,
   browserSshDependencyAliases,
   pageChunkSizeWarningLimitKb,
@@ -53,6 +57,7 @@ const hostedConfig = {
     hostedRouteDocuments(template),
     hostedHeadersFile(),
     hostedSignalingDiscoveryFile(),
+    emergencyWorkerFiles(EMERGENCY_WORKER_FILES),
     clientModuleGraphGuard(),
     notices.client,
   ],

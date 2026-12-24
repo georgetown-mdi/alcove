@@ -420,8 +420,9 @@ export default [
     // apps/web/tsconfig.json lists it, since the shared config's type-aware
     // rules need it inside the project. The browser globals the shared config
     // supplies cover everything it touches; the service-worker extras
-    // (skipWaiting, clients) it reaches through `self`.
-    files: ["public/serviceWorker.js"],
+    // (skipWaiting, clients) it reaches through `self`. The emergency worker
+    // that replaces it after a harmful build is the same kind of file.
+    files: ["public/serviceWorker.js", "hosted/emergencyServiceWorker.js"],
     languageOptions: { sourceType: "script" },
   },
   {

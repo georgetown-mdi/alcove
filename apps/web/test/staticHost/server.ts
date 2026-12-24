@@ -57,6 +57,15 @@ export interface StaticHostOptions {
    * there in {@link StaticHost.cspReports}. The policy's other directives are
    * sent unchanged. */
   readonly collectCspReports?: boolean;
+  /** What is served at a path in place of the output's file there, read on each
+   * request, so a test can redeploy by changing the map. */
+  readonly files?: ReadonlyMap<string, string | ServedFile>;
+}
+
+/** A served text with headers of its own, over those the host would send. */
+export interface ServedFile {
+  readonly body: string;
+  readonly headers: Readonly<Record<string, string>>;
 }
 
 /** A running static host. */
@@ -153,8 +162,14 @@ export async function startStaticHost(
         .end(error instanceof Error ? error.message : String(error));
       return;
     }
-    const file = resolveStaticFile(root, pathname);
-    const body = readFileSync(file);
+    const served = options.files?.get(pathname);
+    const replacement = typeof served === "object" ? served.body : served;
+    const file =
+      replacement === undefined ? resolveStaticFile(root, pathname) : pathname;
+    const body =
+      replacement === undefined
+        ? readFileSync(file)
+        : Buffer.from(replacement, "utf8");
     response.setHeader(
       "Content-Type",
       CONTENT_TYPES[extname(file)] ?? "application/octet-stream",
@@ -168,6 +183,9 @@ export async function startStaticHost(
           ? `${value}; report-uri ${CSP_REPORT_PATH}`
           : value,
       );
+    if (typeof served === "object")
+      for (const [name, value] of Object.entries(served.headers))
+        response.setHeader(name, value);
     response.writeHead(200);
     response.end(request.method === "HEAD" ? undefined : body);
   });
