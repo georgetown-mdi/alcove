@@ -546,7 +546,7 @@ describe("a console run that failed on a catalog cause", () => {
     ).toContain(`clear ${control}, or set it to a longer wait`);
   });
 
-  test("a limit left at its default is told that a value set also replaces the matching wait", () => {
+  test("a limit left at its default is told that a value set also applies during matching", () => {
     for (const wait of ["message", "delivery", "file-operation"] as const) {
       const cause = {
         kind: "inactivity-limit-reached",
@@ -555,13 +555,13 @@ describe("a console run that failed on a catalog cause", () => {
         limit: "setting",
       } as const;
       const clause =
-        "to a longer wait, then try again; the value also replaces the " +
-        "longer wait during matching, so allow for that too.";
+        "to a longer wait, then try again. The value applies during matching " +
+        "too, so set it at least as long as matching takes.";
       expect(
         consoleFailureForCause({ ...cause, replacesMatchingWait: true })
           ?.message,
       ).toContain(clause);
-      expect(consoleFailureForCause(cause)?.message).not.toContain("replaces");
+      expect(consoleFailureForCause(cause)?.message).not.toContain("matching");
     }
   });
 

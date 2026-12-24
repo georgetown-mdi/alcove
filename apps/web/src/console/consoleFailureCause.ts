@@ -149,8 +149,8 @@ const inactivityRemedy = ({
   const lengthenAndRetry =
     `${lengthen}, then try again` +
     (replacesMatchingWait === true
-      ? "; the value also replaces the longer wait during matching, so allow " +
-        "for that too."
+      ? ". The value applies during matching too, so set it at least as long " +
+        "as matching takes."
       : ".");
   switch (wait) {
     case "message":
