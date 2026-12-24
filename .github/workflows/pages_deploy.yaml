@@ -43,6 +43,8 @@ on:
       - "packages/*/package.json"
       - "packages/*/tsconfig*.json"
       - "scripts/lib/bundleNotices.mjs"
+      # Its PSI engine entries are written into third-party-licenses.txt.
+      - "NOTICE"
       - "!packages/peerjs-broker/src/**"
       - "!packages/websocket-service/src/**"
       - "!packages/websocket-relay/**"

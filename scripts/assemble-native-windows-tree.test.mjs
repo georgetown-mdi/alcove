@@ -182,7 +182,7 @@ describe("the tree's attribution files", () => {
     (dockerfile) => {
       const copy = readFileSync(join(repoRoot, dockerfile), "utf8")
         .split("\n")
-        .find((line) => /^COPY NOTICE\s/.test(line));
+        .find((line) => /^COPY NOTICE\s.*\s\/app\/$/.test(line));
       expect(copy).toBeDefined();
       expect(copy.trim().split(/\s+/).slice(1)).toEqual([
         ...ATTRIBUTION_FILES,

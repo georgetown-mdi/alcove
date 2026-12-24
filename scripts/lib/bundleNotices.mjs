@@ -13,6 +13,7 @@
 
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 /** The comment line that lists a chunk's packages by name, as JSON. Rolldown
  * strips the leading blank of a comment line, so it is matched trimmed. */
@@ -94,10 +95,49 @@ export function declaredNotice({ name, license, author, repository }) {
 }
 
 /**
+ * Packages whose license files leave out code compiled into them, each with the
+ * NOTICE entries, named by their first line, that credit that code.
+ */
+const NOTICE_ENTRIES = new Map([
+  [
+    "@openmined/psi.js",
+    [
+      "BoringSSL",
+      "Emscripten",
+      "musl",
+      "libc++, libc++abi, libunwind and compiler-rt",
+      "fiat-crypto",
+      "Abseil",
+    ],
+  ],
+]);
+
+// Read only for a package in NOTICE_ENTRIES: the image stages that build no
+// such bundle copy no NOTICE.
+function noticeEntries(titles) {
+  if (titles.length === 0) return [];
+  const path = fileURLToPath(new URL("../../NOTICE", import.meta.url));
+  const entries = readFileSync(path, "utf8")
+    .replaceAll("\r\n", "\n")
+    .split("\n---\n")
+    .map((entry) => entry.trim());
+  const credits = titles.map((title) => {
+    const entry = entries.find((text) => text.startsWith(`${title}\n`));
+    if (!entry) throw new Error(`NOTICE has no "${title}" entry to carry`);
+    return entry;
+  });
+  return [
+    "This package's builds also hold the code below, which its license file does not cover.",
+    ...credits,
+  ];
+}
+
+/**
  * A package's name, version, declared license, and notice texts: every
- * license file it ships, then any NOTICE file. Throws for a package that ships
- * no license file and is not in {@link NO_LICENSE_FILE}, so a bundle cannot
- * inline one without its notice.
+ * license file it ships, then any NOTICE file, then the entries of this
+ * repository's NOTICE that {@link NOTICE_ENTRIES} names for it. Throws for a
+ * package that ships no license file and is not in {@link NO_LICENSE_FILE}, so
+ * a bundle cannot inline one without its notice.
  */
 export function packageNotice(dir) {
   const manifest = JSON.parse(readFileSync(join(dir, "package.json"), "utf8"));
@@ -115,7 +155,11 @@ export function packageNotice(dir) {
     name,
     version,
     license,
-    texts: [...texts, ...readMatching(dir, NOTICE_FILE)],
+    texts: [
+      ...texts,
+      ...readMatching(dir, NOTICE_FILE),
+      ...noticeEntries(NOTICE_ENTRIES.get(name) ?? []),
+    ],
   };
 }
 
