@@ -755,9 +755,10 @@ interface ManagedScheduleWindowVerdict {
  * {@link classifyFailure}) comes from the authenticated key exchange,
  * reachable only once the rendezvous has resolved
  * ({@link ./managedRunDriver.ts}); a partner who never arrives ends the
- * attempt before it ({@link isPartnerNoShow}). A {@link RotationPersistError} is raised
- * only after that handshake succeeded and the terms exchange derived the next
- * secret ({@link ./managedRunRotate.ts}, `storeRotatedSecret`), and so is a
+ * attempt before it ({@link isPartnerNoShow}). A
+ * {@link RotationPersistError} is raised only after that handshake succeeded
+ * and the terms exchange derived the next secret
+ * ({@link ./managedRunRotate.ts}, `storeRotatedSecret`), and so is a
  * {@link ManagedExchangeSecretChangedError}, the rotation write's safety
  * check, and a {@link PartnerSecretNotSavedError}, the partner's abort read
  * after this side stored that rotation. A refused partner data channel

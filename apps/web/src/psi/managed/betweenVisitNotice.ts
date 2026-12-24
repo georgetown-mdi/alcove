@@ -95,6 +95,7 @@ import {
   replacedPartnerCertificateOn,
   trustablePartnerCertificate,
 } from "./managedRecordPartnerCertificate";
+import { meetingPointFromSecret } from "./managedMeetingPoint";
 import { standingCompromiseResponse } from "./managedRecordLastRun";
 
 import type {
@@ -250,7 +251,8 @@ export function betweenVisitNotice(
   if (disposition !== "missed" && caughtUpMisses === 0) return undefined;
   const { tier } = readManagedFailure(record, local, now);
   if (tier === "partial-rotation") return partialRotationNotice(record, name);
-  if (tier === "imported") return importedNotice(record, name);
+  if (tier === "imported" && meetingPointFromSecret(record))
+    return importedNotice(record, name);
   // The partner's failed save stands beside these misses, so the notice names
   // its step under the tag that state already fired, never another wait. A
   // run that succeeded since then answered it, and these are plain misses.
@@ -631,12 +633,15 @@ function missNotice(
 ): BetweenVisitNotice | undefined {
   const schedule = record.schedule;
   if (schedule === undefined) return undefined;
-  const coordination = repeatedMissCoordination(schedule);
+  const fromSecret = meetingPointFromSecret(record);
+  const coordination = repeatedMissCoordination(schedule, record);
   if (coordination !== undefined)
     return {
       kind: "repeated-misses",
       title: REPEATED_MISS_TITLE,
-      body: `${name}: ${coordination.line} ${RAN_ELSEWHERE_IMPORT_REMEDY}`,
+      body:
+        `${name}: ${coordination.line}` +
+        (fromSecret ? ` ${RAN_ELSEWHERE_IMPORT_REMEDY}` : ""),
       tag: noticeTag(record.id, "repeated-misses"),
     };
   const next = instantLabel(schedule.nextWindow);
@@ -646,8 +651,10 @@ function missNotice(
     body:
       `${name} missed a scheduled run window.` +
       (next === undefined ? "" : ` The next window opens ${next}.`) +
-      ` ${RAN_ELSEWHERE_IMPORT_REMEDY} Otherwise no action is needed; the ` +
-      `next window runs as scheduled.`,
+      (fromSecret
+        ? ` ${RAN_ELSEWHERE_IMPORT_REMEDY} Otherwise no action is needed; `
+        : " No action is needed; ") +
+      `the next window runs as scheduled.`,
     tag: noticeTag(record.id, `missed:${schedule.nextWindow}`),
   };
 }

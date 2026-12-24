@@ -14,6 +14,7 @@ import {
   runSucceededWithNoVerdictSince,
 } from "./managedRecordLastRun";
 import { managedExchangeLapsed } from "./managedExpiry";
+import { meetingPointFromSecret } from "./managedMeetingPoint";
 import { offeredManagedPreviousSecret } from "./managedRecordRotation";
 
 import type {
@@ -81,10 +82,11 @@ import type { ManagedLocalState } from "./managedLocalStateShape";
  *   parties (re-invite, or the next run where {@link storageReach} says so).
  * - `"partial-rotation"` -- a rotation never saved and a later run met no partner,
  *   who probably saved a secret this device lacks (re-invite). Read only beside
- *   that no-show, so it cannot stand in for an unexplained handshake failure.
+ *   that no-show, over WebRTC, so it cannot stand in for an unexplained
+ *   handshake failure.
  * - `"imported"` -- an import since the last success, read beside a
- *   failed-closed handshake or a no-show after the import (the newest copy,
- *   or re-invite).
+ *   failed-closed handshake or, over WebRTC, a no-show after the import (the
+ *   newest copy, or re-invite).
  * - `"partner-stopped-responding"` -- nothing arrived from the partner during
  *   matching for as long as the run waits (ask the partner, then retry).
  * - `"shard-stalled"` -- a PSI worker of this browser's split encryption
@@ -253,7 +255,8 @@ export function storageReach(record: ManagedExchangeRecord): StorageReach {
  * condition supplies the tier where the last run shows no failure or a no-show
  * (so later stamps do not hide it), and where a persist failure explains an
  * `"unexplained"` reading. It never displaces a recorded benign cause, which is
- * this run's own actionable state.
+ * this run's own actionable state. A no-show is evidence about the secret only
+ * where the meeting point derives from it ({@link meetingPointFromSecret}).
  */
 export function readManagedFailure(
   record: ManagedExchangeRecord,
@@ -267,10 +270,12 @@ export function readManagedFailure(
   const recorded = recordedFailureTier(record, local);
   const condition = raisedStandingCondition(record);
   if (condition === undefined) {
-    if (recorded === "missed" && rotationInFlightBeforeLastRun(record))
-      return { tier: "partial-rotation", standing: false };
-    if (recorded === "missed" && importedBeforeLastRun(record, local))
-      return { tier: "imported", standing: false };
+    if (recorded === "missed" && meetingPointFromSecret(record)) {
+      if (rotationInFlightBeforeLastRun(record))
+        return { tier: "partial-rotation", standing: false };
+      if (importedBeforeLastRun(record, local))
+        return { tier: "imported", standing: false };
+    }
     return { tier: recorded, standing: false };
   }
   if (recorded === "none" || recorded === "missed")

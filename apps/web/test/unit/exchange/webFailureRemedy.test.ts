@@ -26,6 +26,8 @@ import { BrowserSftpConnectTimeoutError } from "@psi/transport/browserSsh/browse
 import { TEMPORARY_CONNECTION_PROBLEM } from "@console/consoleFailureCause";
 import { failureFor } from "@exchange/runFailure";
 
+import { sftpSharedNameError } from "../../utils/sftpNoShow";
+
 import type { FailureCause } from "@alcove/failure-causes/failureCause";
 
 const SPLIT =
@@ -254,6 +256,23 @@ test.each(["inviter", "acceptor"] as const)(
     expect(failure.partnerNoShow).toBe(true);
     expect(failure.retry).toBe("offered");
     expect(failure.message).not.toContain(TEMPORARY_CONNECTION_PROBLEM);
+  },
+);
+
+// The file may be the partner's, so waiting longer on the same setup does not
+// meet them.
+test.each(["inviter", "acceptor"] as const)(
+  "an SFTP %s's run that ignored a file under its own name names it, not a no-show",
+  async (seat) => {
+    const failure = failureFor("exchange", await sftpSharedNameError(), {
+      seat,
+    });
+    expect(failure.title).toBe("Exchange failed");
+    expect(failure.partnerNoShow).toBeUndefined();
+    expect(failure.retry).toBe("offered");
+    expect(failure.reportedCause).toMatch(
+      /a file with this side's name appeared in it\..*The ignored file: site-[0-9a-f]+-hello-\d+\.json$/,
+    );
   },
 );
 

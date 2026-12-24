@@ -1036,9 +1036,9 @@ describe("folding the windows a compromise response held", () => {
     // The count never moved, so the next visit puts no line about checking with
     // the partner over windows this device withheld -- which counting the same
     // two windows as misses would have reached.
-    expect(repeatedMissCoordination(schedule)).toBeUndefined();
+    expect(repeatedMissCoordination(schedule, folded)).toBeUndefined();
     expect(
-      repeatedMissCoordination({ ...schedule, consecutiveMisses: 2 }),
+      repeatedMissCoordination({ ...schedule, consecutiveMisses: 2 }, folded),
     ).toBeDefined();
     // The fold is bookkeeping alone: the answer is still there for the clear
     // that follows it to remove.

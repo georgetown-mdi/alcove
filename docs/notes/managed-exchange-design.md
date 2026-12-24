@@ -318,8 +318,9 @@ A managed exchange makes this ambiguity sharper than the one-shot flow does, bec
 
 Over WebRTC, a no-show is no evidence of a desync, and no evidence against one.
 Both rendezvous ids derive from the shared secret, so two sides holding different secrets wait on addresses the other is not using, and each records a no-show for as long as the desync stands.
-Over SFTP the two sides meet in the exchange folder whatever secret each holds, and their handshake fails closed instead.
-The app reads a no-show the same way over both channels: the no-show is the reading of last resort, outranked by any standing reason this device holds to doubt its secret.
+Over SFTP the two sides meet in the exchange folder whatever secret each holds, and their handshake fails closed instead, unless one side kept the [previous secret](#the-grace-window) the other still holds.
+So the no-show is the reading of last resort, outranked by any standing reason this device holds to doubt its secret.
+Over SFTP, an import or a rotation that never saved does not outrank it, since neither keeps the two sides from meeting.
 
 A one-sided rotation leaves a marker behind for the same reason.
 The run writes a rotation-in-flight marker once the partner connects, and the write storing the rotated secret removes it, so a tab killed between the two leaves the marker as evidence of the one-sided rotation persist-before-success cannot rule out.

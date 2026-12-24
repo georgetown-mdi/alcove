@@ -448,7 +448,7 @@ Two browser readings use what the record already has or gains here, and need not
 
 - **An import marker beside a no-show.**
   Beside a failed-closed handshake alone, the `"imported"` tier would never reach a restored copy over WebRTC.
-  So the marker is also read beside the no-shows a stale restore produces, as the rotation-in-flight marker already is (`readManagedFailure`): an import since the last success, then only no-shows, is reported as a possibly stale restored copy, recovered by the newest copy or a re-invite ([MANAGED_EXCHANGE_RECORD.md](../spec/MANAGED_EXCHANGE_RECORD.md#the-backup-and-import-markers-local-siblings-never-in-the-artifact), The import marker).
+  So on `webrtc` the marker is also read beside the no-shows a stale restore produces, as the rotation-in-flight marker already is (`readManagedFailure`): an import since the last success, then only no-shows, is reported as a possibly stale restored copy, recovered by the newest copy or a re-invite ([MANAGED_EXCHANGE_RECORD.md](../spec/MANAGED_EXCHANGE_RECORD.md#the-backup-and-import-markers-local-siblings-never-in-the-artifact), The import marker).
   As for the rotation-in-flight reading, it never displaces a standing condition, and a successful run consumes it.
 - **Which copy is newer.**
   An import of a copy of a stored exchange can order the two where the histories decide it: the stored record's history holding the verifier of the import's secret means the import is older, and the import's history holding the stored one's means it is newer.

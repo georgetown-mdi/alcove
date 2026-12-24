@@ -30,9 +30,8 @@ export const SFTP_RECORD_FIELDS: Pick<
   sftpRelayUrl: "wss://relay.example.org/sftp",
 };
 
-/** A server whose directory only this party writes to. */
-function emptyServer(): FileTransportClient {
-  const files = new Map<string, Buffer>();
+/** A server whose directory holds `files`. */
+function serverHolding(files: Map<string, Buffer>): FileTransportClient {
   const remove = (path: string) => {
     files.delete(path);
     return Promise.resolve();
@@ -64,22 +63,42 @@ function emptyServer(): FileTransportClient {
   } as unknown as FileTransportClient;
 }
 
-/** What a browser SFTP run fails with once it has waited in its exchange
- * directory and no partner came: the failure core's own wait raises. */
-export async function sftpNoShowError(): Promise<unknown> {
+async function failedRun(
+  files: Map<string, Buffer>,
+  options: SFTPConnectionConfig["options"],
+): Promise<unknown> {
   try {
     await openSftpRunConnection({
-      connection: {
-        ...CONNECTION,
-        options: { peerTimeoutMs: 20, pollIntervalMs: 5 },
-      },
+      connection: { ...CONNECTION, options },
       relayUrl: "wss://relay.example.org/sftp",
       password: "typed at the run",
       signal: new AbortController().signal,
-      transport: emptyServer,
+      transport: () => serverHolding(files),
     });
   } catch (error) {
     return error;
   }
-  throw new Error("the run met a partner in a directory nobody else wrote to");
+  throw new Error("the run met a partner");
+}
+
+/** What a browser SFTP run fails with once it has waited in its exchange
+ * directory and no partner came: the failure core's own wait raises. */
+export function sftpNoShowError(): Promise<unknown> {
+  return failedRun(new Map(), { peerTimeoutMs: 20, pollIntervalMs: 5 });
+}
+
+/** What a browser SFTP run fails with once it has waited beside a partner that
+ * writes under the same name, whose file it takes for its own. */
+export async function sftpSharedNameError(): Promise<unknown> {
+  const files = new Map<string, Buffer>();
+  const options = {
+    peerId: "site-%K",
+    peerTimeoutMs: 200,
+    pollIntervalMs: 5,
+  };
+  const [error] = await Promise.all([
+    failedRun(files, options),
+    failedRun(files, options),
+  ]);
+  return error;
 }

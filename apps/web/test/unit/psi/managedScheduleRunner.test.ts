@@ -60,7 +60,11 @@ import { applyManagedExchangeScheduleAdvance } from "@psi/managed/managedRecordS
 import { managedScheduleWindow } from "@psi/managed/managedSchedule";
 import { repeatedMissCoordination } from "@psi/managed/managedFailureCopy";
 
-import { SFTP_RECORD_FIELDS, sftpNoShowError } from "../../utils/sftpNoShow";
+import {
+  SFTP_RECORD_FIELDS,
+  sftpNoShowError,
+  sftpSharedNameError,
+} from "../../utils/sftpNoShow";
 
 import type {
   ManagedExchangeRecord,
@@ -1037,6 +1041,25 @@ describe("a window nobody arrived in", () => {
     );
   });
 
+  test("counts no miss over SFTP where the run ignored a file under its own name", async () => {
+    const runner = harness({
+      records: [recordWith(SFTP_RECORD_FIELDS)],
+      startAt: "2026-01-06T14:00:00.000Z",
+      script: [
+        {
+          kind: "fail",
+          error: await sftpSharedNameError(),
+          spendsMs: ATTEMPT_PEER_WAIT_MS,
+        },
+      ],
+    });
+    const [entry] = await tickManagedSchedules(runner.seams);
+    expect(entry.disposition).toBe("failed");
+    expect(runner.advances[0].advance.schedule).toMatchObject({
+      consecutiveMisses: 0,
+    });
+  });
+
   test("leaves the run's own no-show bookkeeping to the run", async () => {
     const runner = harness({
       records: [recordWith()],
@@ -1466,7 +1489,7 @@ describe("a due window under the operator's compromise response", () => {
     });
     // The miss count stands where it did, so the coordination prompt a run of
     // absences earns is not put beside the answer's own message.
-    expect(repeatedMissCoordination(schedule)).toBeUndefined();
+    expect(repeatedMissCoordination(schedule, record)).toBeUndefined();
   });
 
   test("counts the window that elapsed before the answer, and only that one", async () => {

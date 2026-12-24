@@ -120,6 +120,7 @@ import { ProviderTurnMintError } from "@psi/transport/providerTurn";
 import { canReinviteFromRecord } from "@psi/managed/managedReinvite";
 import { failedWithDefaultRelayOff } from "@psi/transport/iceGathering";
 import { managedSigningFingerprint } from "@psi/managed/managedExchangeRecord";
+import { meetingPointFromSecret } from "@psi/managed/managedMeetingPoint";
 
 import {
   HandlePermissionError,
@@ -306,17 +307,24 @@ const STOPPED_FAILURE: ManagedRunFailure = {
   recovery: "none",
 };
 
+/** What the no-show state says over either channel. */
+const MISSED_MESSAGE =
+  "Your partner did not connect, so nothing was exchanged and none of your " +
+  "records left this device. Agree on a time with your partner and run it " +
+  "again.";
+
 /** The benign no-show state: the run spent its whole wait on the partner's runner
  * and never connected, so no handshake ran and none of this party's records
  * left this device; the wait itself reached the coordination server or the
- * SFTP server. Not the transport copy, which would send the operator to check their own connection.
- * Recovery is `"none"`: nothing here is decided again, and the run control is
- * not gated by a classified state, so the operator runs it again once their
- * partner is ready.
+ * SFTP server. Not the transport copy, which would send the operator to check
+ * their own connection. Recovery is `"none"`: nothing here is decided again,
+ * and the run control is not gated by a classified state, so the operator runs
+ * it again once their partner is ready.
  *
- * The copy names re-invite for a partner who was at their machine at an agreed
- * time and still never arrived (see docs/MANAGED_EXCHANGE.md, "A missed window
- * is neither desync nor attack"), but stays out of the recovery affordance. It
+ * This copy is a WebRTC run's; {@link SFTP_MISSED_FAILURE} is an SFTP run's.
+ * It names re-invite for a partner who was at their machine at an agreed time
+ * and still never arrived (see docs/MANAGED_EXCHANGE.md, "A missed window is
+ * neither desync nor attack"), but stays out of the recovery affordance. It
  * also names the import a copy needs once a run elsewhere has rotated its
  * secret: the rendezvous derives from the secret, so that copy meets no one.
  *
@@ -327,11 +335,17 @@ const MISSED_FAILURE: ManagedRunFailure = {
   kind: "missed",
   title: "Your partner did not arrive",
   message:
-    "Your partner did not connect, so nothing was exchanged and none of your " +
-    "records left this device. Agree on a time with your partner and run it " +
-    `again. ${RAN_ELSEWHERE_IMPORT_REMEDY} ` +
+    `${MISSED_MESSAGE} ${RAN_ELSEWHERE_IMPORT_REMEDY} ` +
     "If this keeps happening at agreed times, re-invite your partner.",
   recovery: "none",
+};
+
+/** {@link MISSED_FAILURE} for a run whose meeting point does not derive from
+ * the secret ({@link meetingPointFromSecret}), so an import or a re-invite
+ * would not bring the partner. */
+const SFTP_MISSED_FAILURE: ManagedRunFailure = {
+  ...MISSED_FAILURE,
+  message: MISSED_MESSAGE,
 };
 
 /** The benign input state's copy. Fixed and non-oracular: an input rejection's
@@ -1126,8 +1140,9 @@ const TRANSPORT_FAILURE: ManagedRunFailure = {
   recovery: "retry",
 };
 
-/** A recorded `"missed"` outcome read as a launch failure: the transport copy, with
- * the import a copy run elsewhere needs ahead of its re-invite. */
+/** A recorded `"missed"` outcome read as a launch failure over WebRTC: the
+ * transport copy, with the import a copy run elsewhere needs ahead of its
+ * re-invite. */
 const RECORDED_MISSED_FAILURE: ManagedRunFailure = {
   ...TRANSPORT_FAILURE,
   message:
@@ -1160,10 +1175,10 @@ const UNEXPLAINED_FAILURE: ManagedRunFailure = {
  * The missed tier does not use the no-show copy: that copy attests nothing left
  * this device for THIS failure, while a recorded `"missed"` outcome belongs to
  * whichever run stamped it (the bookkeeping write is best-effort, see {@link
- * ../psi/managedRun.ts}). It takes the transport copy with the import remedy a
- * copy run elsewhere needs ({@link RECORDED_MISSED_FAILURE}). The list and
- * history surfaces (`savedExchangesModel`, `managedDetailModel`) phrase a
- * next-visit read of that outcome informationally.
+ * ../psi/managedRun.ts}). It takes the transport copy, over WebRTC with the
+ * import remedy a copy run elsewhere needs ({@link RECORDED_MISSED_FAILURE}).
+ * The list and history surfaces (`savedExchangesModel`, `managedDetailModel`)
+ * phrase a next-visit read of that outcome informationally.
  *
  * `"none"` and `"missed"` are handled explicitly since {@link
  * classifyManagedRunFailure} can route either tier here; {@link
@@ -1241,7 +1256,9 @@ export function managedRunTierFailure(
     case "unexplained":
       return UNEXPLAINED_FAILURE;
     case "missed":
-      return RECORDED_MISSED_FAILURE;
+      return meetingPointFromSecret(record)
+        ? RECORDED_MISSED_FAILURE
+        : TRANSPORT_FAILURE;
     case "transport":
     case "none":
       return TRANSPORT_FAILURE;
@@ -1286,6 +1303,10 @@ const MISSED_OUTRANKED_BY: ReadonlyArray<ManagedFailureTier> = [
  * supersedes it ({@link rotationInFlightUnansweredAtLaunch}), so a failed-closed
  * handshake keeps its confirm-first reading.
  *
+ * Neither the import nor the rotation-in-flight marker is read where the
+ * meeting point does not derive from the secret
+ * ({@link meetingPointFromSecret}).
+ *
  * A storage condition a run has succeeded since ({@link storageReach}) does
  * not outrank the no-show: the success shows the two sides on one secret, so
  * the standing condition's own view states that beside a plain no-show. */
@@ -1295,11 +1316,14 @@ function missedFailure(
   now: number,
 ): ManagedRunFailure {
   const tier = deriveManagedFailureTier(atLaunch, local, now);
+  const fromSecret = meetingPointFromSecret(atLaunch);
   if (
     MISSED_OUTRANKED_BY.includes(tier) &&
-    !(tier === "storage" && storageReach(atLaunch) === "succeeded-since")
+    !(tier === "storage" && storageReach(atLaunch) === "succeeded-since") &&
+    !(tier === "imported" && !fromSecret)
   )
     return managedRunTierFailure(tier, atLaunch, local, now);
+  if (!fromSecret) return SFTP_MISSED_FAILURE;
   if (importedSinceLastSuccess(local)) return IMPORTED_FAILURE;
   if (rotationInFlightUnansweredAtLaunch(atLaunch))
     return PARTIAL_ROTATION_FAILURE;
@@ -1491,7 +1515,8 @@ export function withShownCause(
  * stalled split whose record did not take its stamp takes its own
  * ({@link SHARD_STALLED_FAILURE}). A partner who did not arrive, beside a file
  * of theirs too old for the run, takes {@link partnerFileTooOldCopy} where the
- * plain no-show copy would show, and a run refused over its own earlier file {@link earlierAttemptFileCopy}.
+ * plain no-show copy would show, and a run refused over its own earlier file
+ * {@link earlierAttemptFileCopy}.
  *
  * A derived tier reads the record reloaded after the run (`records.afterRun`),
  * since it rests on what THIS run stamped. The no-show rests on what stood

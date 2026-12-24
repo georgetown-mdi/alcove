@@ -4,7 +4,10 @@ import { default as EventEmitter } from "eventemitter3";
 import { PeerError } from "peerjs";
 
 import { ConnectionError } from "@alcove/errors/errors";
-import { markFailureCause } from "@alcove/failure-causes/failureCause";
+import {
+  failureCauseOf,
+  markFailureCause,
+} from "@alcove/failure-causes/failureCause";
 
 import {
   PartnerNoShowError,
@@ -14,7 +17,10 @@ import {
 
 import { guardInboundConnections } from "../../../src/psi/transport/inboundConnections.js";
 
-import { sftpNoShowError } from "../../utils/sftpNoShow.js";
+import {
+  sftpNoShowError,
+  sftpSharedNameError,
+} from "../../utils/sftpNoShow.js";
 
 import type { FailureCause } from "@alcove/failure-causes/failureCause";
 import type Peer from "peerjs";
@@ -43,6 +49,16 @@ describe("isPartnerNoShow", () => {
     ],
     ["a failure with no cause", new Error("The SFTP session closed.")],
   ])("leaves out %s", (_name, error) => {
+    expect(isPartnerNoShow(error)).toBe(false);
+  });
+
+  test("leaves out a wait that ignored a file under this side's own name", async () => {
+    const error = await sftpSharedNameError();
+    expect(failureCauseOf(error)).toMatchObject({
+      kind: "partner-never-arrived",
+      channel: "sftp",
+      sharedName: true,
+    });
     expect(isPartnerNoShow(error)).toBe(false);
   });
 });

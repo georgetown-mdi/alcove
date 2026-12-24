@@ -44,7 +44,11 @@ import { applyManagedExchangeReinviteRotation } from "@psi/managed/managedRecord
 import { composeManagedReinvite } from "@psi/managed/managedReinvite";
 import { runnableManagedExchangeOrRefuse } from "@psi/managed/managedExchangeRecord";
 
-import { SFTP_RECORD_FIELDS, sftpNoShowError } from "../../utils/sftpNoShow";
+import {
+  SFTP_RECORD_FIELDS,
+  sftpNoShowError,
+  sftpSharedNameError,
+} from "../../utils/sftpNoShow";
 import { managedRecordFixture } from "../../utils/managedRecordFixture";
 
 import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
@@ -392,11 +396,18 @@ describe("runManagedRerun: a partner who never arrives", () => {
     ]);
   });
 
-  test("records a run over SFTP as missed too", async () => {
+  test.each([
+    ["as missed too", sftpNoShowError, { outcome: "missed" }],
+    [
+      "that ignored a file under its own name as a failed connection",
+      sftpSharedNameError,
+      { outcome: "failed", failureKind: "transport" },
+    ],
+  ])("records a run over SFTP %s", async (_name, fails, recorded) => {
     stubGrantingWebLocks();
     const at = Date.parse("2026-07-14T12:00:00.000Z");
     storedRecord.value = record(SFTP_RECORD_FIELDS);
-    const noShow = await sftpNoShowError();
+    const noShow = await fails();
 
     await expect(
       runManagedRerun(
@@ -416,7 +427,7 @@ describe("runManagedRerun: a partner who never arrives", () => {
       vi
         .mocked(recordManagedExchangeLastRun)
         .mock.calls.map(([, lastRun]) => lastRun),
-    ).toEqual([{ at: new Date(at).toISOString(), outcome: "missed" }]);
+    ).toEqual([{ at: new Date(at).toISOString(), ...recorded }]);
   });
 });
 
