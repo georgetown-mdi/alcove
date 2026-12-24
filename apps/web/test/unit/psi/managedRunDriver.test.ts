@@ -454,20 +454,15 @@ const recordForSide = (
 });
 
 /** `runExchange` on an initiator whose store cannot remove the previous
- * secret, as core runs it: the failed removal is caught and reported, and the
- * exchange goes on to `outcome`. */
+ * secret: a throw from `partnerStored` would end the run, as core's does, and
+ * otherwise the exchange goes on to `outcome`. */
 const runExchangeWithFailedRemoval =
   (outcome: () => ReturnType<typeof minimalExchangeResult>) =>
   async (
     ...args: Parameters<typeof runExchange>
   ): Promise<ReturnType<typeof minimalExchangeResult>> => {
-    const rotation = args[3].rotation;
     partnerStored.mockRejectedValueOnce(new Error("the write failed"));
-    try {
-      await rotation?.partnerStored?.();
-    } catch (error) {
-      rotation?.previousSecretKept?.(error);
-    }
+    await args[3].rotation?.partnerStored?.();
     return outcome();
   };
 

@@ -374,15 +374,8 @@ export async function runManagedExchange<TInput, THandshake, TExchange>(
     // On the initiator, the partner's first frame after the terms exchange
     // shows it stored the next secret, so the previous secret is removed.
     const partnerStored = async (): Promise<void> => {
-      if (role !== "initiator" || rotatedSecret === undefined) return;
-      try {
+      if (role === "initiator" && rotatedSecret !== undefined)
         await dropManagedExchangePreviousSecret(record.id, rotatedSecret);
-      } catch (error) {
-        log.warn(
-          `managed exchange ${record.id}: the previous shared secret was not removed (${describeStoreError(error)})`,
-        );
-        throw error;
-      }
     };
     // The peer-visible data exchange and the success stamp run inside the
     // single-writer window, so no second context can exchange against the

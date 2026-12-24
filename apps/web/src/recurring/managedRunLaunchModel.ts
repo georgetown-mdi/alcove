@@ -64,7 +64,6 @@ import {
   REFUSED_PARTNER_CERTIFICATE_PROBLEM,
   REFUSED_PARTNER_CERTIFICATE_REMEDY,
   REFUSED_PARTNER_CERTIFICATE_TITLE,
-  REINVITE_IF_RUNS_KEEP_FAILING,
   SHARD_STALLED_MESSAGE,
   SHARD_STALLED_TITLE,
   SIGNING_IDENTITY_MISSING_TITLE,
@@ -86,6 +85,7 @@ import {
   partnerStoppedRespondingCopy,
   recordedPartnerStoppedRespondingMessage,
   recordedSigningIdentityMissingMessage,
+  reinviteIfRunsKeepFailing,
   replacedPartnerCertificateStep,
   signingIdentityMissingMessage,
   tooLargeFailureTitle,
@@ -1018,36 +1018,32 @@ const STORAGE_FAILURE: ManagedRunFailure = {
  * the next run can meet it under the secret this run used, as the command
  * line's responder decides: read off a live launch's
  * {@link RotationPersistError.nextRunHeals}, or off the record
- * ({@link storageReach}). */
-const STORAGE_NEXT_RUN_HEALS_FAILURE: ManagedRunFailure = {
-  kind: "storage",
-  title: STORAGE_FAILURE.title,
-  message:
-    "The last run could not save its new secret on this device. " +
-    `${PARTNER_KEPT_SECRET_NEXT_RUN_REACHES} ` +
-    `${REINVITE_IF_RUNS_KEEP_FAILING}.`,
-  recovery: "reinvite",
-  reinvite: "if-runs-keep-failing",
-};
-
-/** {@link STORAGE_FAILURE} for an inviter whose failed save shows nothing of
- * what its partner kept ({@link storageReach}). */
-const STORAGE_NEXT_RUN_MAY_HEAL_FAILURE: ManagedRunFailure = {
-  ...STORAGE_NEXT_RUN_HEALS_FAILURE,
-  message:
-    "The last run could not save its new secret on this device. " +
-    `${PARTNER_MAY_HAVE_SECRET_NEXT_RUN_MAY_REACH} ` +
-    `${REINVITE_IF_RUNS_KEEP_FAILING}.`,
-};
+ * ({@link storageReach}). Where the failed save shows nothing of what the
+ * partner kept (`"next-run-may-heal"`), the next run may still reach it. */
+function storageNextRunFailure(
+  reach: "next-run-heals" | "next-run-may-heal",
+  side: ManagedExchangeRecord["side"],
+): ManagedRunFailure {
+  const next =
+    reach === "next-run-heals"
+      ? PARTNER_KEPT_SECRET_NEXT_RUN_REACHES
+      : PARTNER_MAY_HAVE_SECRET_NEXT_RUN_MAY_REACH;
+  return {
+    ...STORAGE_FAILURE,
+    message:
+      "The last run could not save its new secret on this device. " +
+      `${next} ${reinviteIfRunsKeepFailing(side)}`,
+    reinvite: "if-runs-keep-failing",
+  };
+}
 
 /** The {@link STORAGE_FAILURE} variant `record` calls for. */
 function recordedStorageFailure(
   record: ManagedExchangeRecord,
 ): ManagedRunFailure {
   const reach = storageReach(record);
-  if (reach === "next-run-heals") return STORAGE_NEXT_RUN_HEALS_FAILURE;
-  return reach === "next-run-may-heal"
-    ? STORAGE_NEXT_RUN_MAY_HEAL_FAILURE
+  return reach === "next-run-heals" || reach === "next-run-may-heal"
+    ? storageNextRunFailure(reach, record.side)
     : STORAGE_FAILURE;
 }
 
@@ -1634,7 +1630,7 @@ function classifyLaunchState(
     error instanceof RotationPersistError &&
     error.nextRunHeals
   )
-    return STORAGE_NEXT_RUN_HEALS_FAILURE;
+    return storageNextRunFailure("next-run-heals", afterRun.side);
   const shownTier =
     dataExchangeStarted && attestsNonDisclosure(tier) ? "transport" : tier;
   const liveTransport =

@@ -219,10 +219,10 @@ export function partnerStorageReach(
  * succeeded since the failed save and no run since it holds a verdict on the
  * secret (`"succeeded-since"`), the failed save's
  * entry recorded that the next run can still reach the partner
- * (`"next-run-heals"`), an inviter's entry recorded nothing of what the
- * partner kept, so the next run may (`"next-run-may-heal"`), or none of
- * these, which a re-invite answers (`"reinvite"`). The failed save is the
- * standing condition's, else the last run's.
+ * (`"next-run-heals"`), it recorded nothing of what the partner kept, so the
+ * next run may (`"next-run-may-heal"`), or none of these, which a re-invite
+ * answers (`"reinvite"`). The failed save is the standing condition's, else
+ * the last run's.
  */
 export type StorageReach =
   "succeeded-since" | "next-run-heals" | "next-run-may-heal" | "reinvite";
@@ -245,8 +245,7 @@ export function storageReach(record: ManagedExchangeRecord): StorageReach {
     (run) => Date.parse(run.at) >= sinceMs && runHoldsSecretVerdict(run),
   );
   if (verdict?.failureKind !== "storage") return "reinvite";
-  if (verdict.nextRunHeals === true) return "next-run-heals";
-  return record.side === "inviter" ? "next-run-may-heal" : "reinvite";
+  return verdict.nextRunHeals === true ? "next-run-heals" : "next-run-may-heal";
 }
 
 /**

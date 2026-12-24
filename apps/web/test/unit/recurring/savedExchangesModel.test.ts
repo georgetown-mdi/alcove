@@ -516,7 +516,7 @@ describe("savedExchangeRow: a standing condition", () => {
       );
     });
 
-    test("names the re-invite where an acceptor's failed save recorded no heal", () => {
+    test("says the next run may reach the partner where an acceptor's failed save recorded no heal", () => {
       const row = savedExchangeRow(
         record({
           side: "acceptor",
@@ -530,7 +530,7 @@ describe("savedExchangeRow: a standing condition", () => {
         undefined,
         NOW,
       );
-      expect(row.status).toMatch(/re-invite to reconnect$/);
+      expect(row.status).toMatch(/the next run may still reach your partner$/);
     });
 
     test("says a run since then succeeded once the heal ran, and names the heal on a cleared row", () => {

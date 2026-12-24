@@ -429,12 +429,11 @@ export interface WebRtcPeerOptions {
   /** The invitation's shared secret; both rendezvous ids derive from it. */
   sharedSecret: string;
   /**
-   * The acceptor's previous shared secret, which its key file holds only
-   * after a run that stopped between the two saves of a rotation. While it
-   * is given, the acceptor also waits for its partner at the pair of ids this
-   * secret derives, where a partner that did not save the new secret waits
-   * (docs/spec/KEY_EXCHANGE.md, "WebRTC rendezvous peer-id derivation"). The
-   * inviter ignores it.
+   * The acceptor's previous shared secret, which an earlier run left in its
+   * key file. While it is given, the acceptor also waits for its partner at
+   * the pair of ids this secret derives, where a partner that did not save
+   * the new secret waits (docs/spec/KEY_EXCHANGE.md, "WebRTC rendezvous
+   * peer-id derivation"). The inviter ignores it.
    */
   previousSharedSecret?: string;
   /** The store holding {@link previousSharedSecret}; the key file when absent. */
@@ -1334,8 +1333,8 @@ async function openUnderBothSecrets(
 ): Promise<WebRtcPeerSession> {
   const { noun } = keyStoreWords(options.previousSecretKeptIn ?? "file");
   log.info(
-    `the ${noun} holds the shared secret from before a run that stopped ` +
-      "partway, so this run also looks for your partner under that secret",
+    `the ${noun} holds the shared secret from before an earlier run, so ` +
+      "this run also looks for your partner under that secret",
   );
   let registered = false;
   const onRegistered = (): void => {

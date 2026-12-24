@@ -149,7 +149,7 @@ describe("what the run notice says", () => {
       }),
     ).toBe(
       "The site's relay server could not be set up for the secret from " +
-        "before the run that stopped partway. Your network asked it to set " +
+        "before an earlier run. Your network asked it to set " +
         "up too many exchanges in a short time. It said to try again in less " +
         "than a minute. This run looks for your partner on that server under " +
         "the current secret only.",

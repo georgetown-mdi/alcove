@@ -131,7 +131,12 @@ import { describeExchangeOutcome, zeroMatchWarning } from "./exchangeOutcome";
 import { rotationWriteContents, type KeyFile } from "./keyFile";
 import type { FolderSources } from "./connection/folderSources";
 import type { KeyStore } from "./keyStore";
-import { keyStoreWords, type KeyStoreKind } from "./keyStoreWords";
+import {
+  keyStoreFix,
+  keyStoreWords,
+  KeyStoreWriteConflictError,
+  type KeyStoreKind,
+} from "./keyStoreWords";
 import { loadCliPsiBackend } from "./psiBackend";
 import {
   createPsiProgressDisplay,
@@ -1424,15 +1429,22 @@ export function rotationHealWarning(secretUsed: {
 }
 
 /**
- * The warning a completed run states where the previous secret could not be
- * removed from its key store. Both sides hold the next secret by then, so the
- * next run works as usual, and its save replaces the previous one.
+ * The warning a completed run states where `failure` stopped the previous
+ * secret's removal from its key store. Both sides hold the next secret by
+ * then, so the next run works as usual, and its save replaces the previous
+ * one, unless another copy of the exchange changed the store.
  */
-export function previousSecretKeptWarning(kind: KeyStoreKind): string {
-  return (
+export function previousSecretKeptWarning(
+  kind: KeyStoreKind,
+  failure: unknown,
+): string {
+  const kept =
     "This run finished, but could not remove the previous shared secret " +
-    `from the ${keyStoreWords(kind).noun}. A later run replaces it.`
-  );
+    `from the ${keyStoreWords(kind).noun}`;
+  return failure instanceof KeyStoreWriteConflictError
+    ? `${kept}, which changed after this run read it, so another copy of ` +
+        `this exchange may be running. ${keyStoreFix(kind, failure)}.`
+    : `${kept}. A later run replaces it.`;
 }
 
 /**
@@ -1624,19 +1636,23 @@ async function authenticateRun(params: {
     },
     ...(role === "initiator" && {
       partnerStored: async () => {
-        if (storedSecret !== undefined)
+        if (storedSecret === undefined) return;
+        try {
           await keyStore.dropPreviousSecret(storedSecret);
-      },
-      previousSecretKept: (failure) => {
-        run.previousSecretKeptIn = keyStore.kind;
-        const location = redactAndRenderOperatorSuppliedText(
-          operatorSuppliedText(keyStore.location),
-        );
-        log.warn(
-          "could not remove the previous shared secret from " +
-            `${keyStoreWords(keyStore.kind).lead}${location}: ` +
-            sanitizeErrorForDisplay(failure),
-        );
+        } catch (failure) {
+          run.previousSecretKept = previousSecretKeptWarning(
+            keyStore.kind,
+            failure,
+          );
+          const location = redactAndRenderOperatorSuppliedText(
+            operatorSuppliedText(keyStore.location),
+          );
+          log.warn(
+            "could not remove the previous shared secret from " +
+              `${keyStoreWords(keyStore.kind).lead}${location}: ` +
+              sanitizeErrorForDisplay(failure),
+          );
+        }
       },
     }),
   });
@@ -1821,11 +1837,8 @@ interface RunLifecycle {
   rotationStoreBegan: boolean;
   /** Set only after this side's own rotated-token save succeeded. */
   tokenRotated: boolean;
-  /**
-   * The kind of key store the previous secret could not be removed from, once
-   * a removal failed ({@link previousSecretKeptWarning}).
-   */
-  previousSecretKeptIn: KeyStoreKind | undefined;
+  /** The {@link previousSecretKeptWarning} to state once the run completes. */
+  previousSecretKept: string | undefined;
   /**
    * The rotation the terms exchange makes, set once the key exchange
    * completes: its inputs and the key-file save it awaits at this side's point
@@ -2431,7 +2444,7 @@ export async function runProtocol(
     partnerMayHoldNextSecret: false,
     rotationStoreBegan: false,
     tokenRotated: false,
-    previousSecretKeptIn: undefined,
+    previousSecretKept: undefined,
     rotation: undefined,
     exchangeComplete: false,
     outputsWritten: false,
@@ -2729,8 +2742,8 @@ export async function runProtocol(
       onRemoteFollowUp: fileSyncRuntime.onRemoteFollowUp,
     });
     run.outputsWritten = delivered.everyArtifactOnDisk;
-    if (run.previousSecretKeptIn !== undefined) {
-      const kept = previousSecretKeptWarning(run.previousSecretKeptIn);
+    const kept = run.previousSecretKept;
+    if (kept !== undefined) {
       log.warn(kept);
       emit((e) => e.warning("previousSecretKept", kept));
     }

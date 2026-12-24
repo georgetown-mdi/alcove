@@ -606,7 +606,7 @@ export class PeerAbortError extends ConnectionError {
    * The fixed reason the abort stated, as this build's own constant: a PSI
    * round's (`PSI_SET_TOO_LARGE_ABORT_REASON` and its siblings), the
    * responder's failed store of the next shared secret
-   * (`NEXT_SECRET_STORE_FAILED_ABORT_REASON`), an older build's failed drop
+   * (`NEXT_SECRET_STORE_FAILED_ABORT_REASON`), the initiator's failed drop
    * of the previous one (`PREVIOUS_SECRET_DROP_FAILED_ABORT_REASON`), or a
    * refusal of this party's certificate as absent, other than the one pinned,
    * or one the partner's version cannot read

@@ -558,17 +558,9 @@ export interface TermsRotation {
    * the connection, and awaited before that frame is read: the responder stores
    * before it sends any such frame, so the initiator drops the previous secret
    * it kept (docs/spec/SHARED_SECRET_ROTATION.md, "The previous secret"). The
-   * frame proves it only where the AEAD layer opened it. A throw is handed to
-   * {@link previousSecretKept} and the run goes on: both sides hold the next
-   * secret by then, and the next store replaces the previous one.
+   * frame proves it only where the AEAD layer opened it. A throw ends the run.
    */
   partnerStored?: () => void | Promise<void>;
-  /**
-   * Called with what {@link partnerStored} threw, which left the previous
-   * secret in this side's store. The run has not finished when it is called. A
-   * caller passing `partnerStored` passes this too, or nothing reports it.
-   */
-  previousSecretKept?: (failure: unknown) => void;
   /**
    * A fixed responder value in place of a fresh one.
    *
@@ -605,7 +597,6 @@ export function releasableTermsRotation(
     store,
     partnerMayHoldNextSecret,
     partnerStored,
-    previousSecretKept,
     fixedResponderValue,
   } = rotation;
   const release = (): void => {
@@ -628,7 +619,6 @@ export function releasableTermsRotation(
     },
     ...(partnerMayHoldNextSecret !== undefined && { partnerMayHoldNextSecret }),
     ...(partnerStored !== undefined && { partnerStored }),
-    ...(previousSecretKept !== undefined && { previousSecretKept }),
     ...(fixedResponderValue !== undefined && { fixedResponderValue }),
     release,
     holdsInputs: () => held.inputs !== undefined,

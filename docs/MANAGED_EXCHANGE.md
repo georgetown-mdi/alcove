@@ -1313,12 +1313,13 @@ fails closed replaces the report as the standing condition and takes the
 confirmation below, because the partner's report is the other side's claim and
 not local evidence. A report that holds a compromise response stays in place.
 
-Where this device invited the partner and could not save the new secret after
-the partner saved it, the run says the next run can still reach the partner
+Where this device could not save the new secret, the run says the next run can
+still reach the partner
 where the partner's key exchange used the secret it kept, which shows that it
 keeps one. Otherwise it says the next run may still reach the partner, since
 nothing shows whether the partner kept the secret that run used. Both name a
-fresh invitation as the step if runs keep missing the partner or stopping. The
+fresh invitation as the step if runs keep missing the partner or stopping: the
+inviter re-invites, and the acceptor asks to be re-invited. The
 exchange's page and the recurring list say the same at later visits, across
 no-shows, until a handshake fails closed or a run succeeds. Once a run succeeds, they say so, and
 you clear the report with its acknowledgement. That holds only while no save

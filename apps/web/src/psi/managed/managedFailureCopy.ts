@@ -548,11 +548,7 @@ export function partnerSecretNotSavedKeptRemedy(
 ): string {
   return (
     "This device kept the earlier secret your partner has, so the next run " +
-    "can still reach them. " +
-    (side === "acceptor"
-      ? "If runs keep missing your partner or stopping, ask your partner to " +
-        "re-invite you."
-      : `${REINVITE_IF_RUNS_KEEP_FAILING}.`)
+    `can still reach them. ${reinviteIfRunsKeepFailing(side)}`
   );
 }
 
@@ -581,9 +577,9 @@ export const PARTNER_KEPT_SECRET_NEXT_RUN_REACHES =
   "Your partner saved the new secret and kept the one that run used, so " +
   "the next run can still reach them.";
 
-/** What such a run left on an inviter where nothing recorded shows that the
- * partner kept the secret the run used: a partner that did still meets the
- * next run, and one that did not needs the re-invite. */
+/** What such a run left where nothing recorded shows whether the partner
+ * still has the secret the run used: a partner that does still meets the next
+ * run, and one that does not needs the re-invite. */
 export const PARTNER_MAY_HAVE_SECRET_NEXT_RUN_MAY_REACH =
   "Your partner may still have the secret that run used, so the next run may " +
   "still reach them.";
@@ -591,10 +587,17 @@ export const PARTNER_MAY_HAVE_SECRET_NEXT_RUN_MAY_REACH =
 /** The re-invite offered beside
  * {@link PARTNER_KEPT_SECRET_NEXT_RUN_REACHES} and
  * {@link PARTNER_MAY_HAVE_SECRET_NEXT_RUN_MAY_REACH}, for the runs that do
- * not reach the partner; a clause, so each site ends the sentence its own
- * way. */
-export const REINVITE_IF_RUNS_KEEP_FAILING =
-  "If runs keep missing your partner or stopping, re-invite your partner";
+ * not reach the partner. */
+export function reinviteIfRunsKeepFailing(
+  side: "inviter" | "acceptor" | undefined,
+): string {
+  return (
+    "If runs keep missing your partner or stopping, " +
+    (side === "acceptor"
+      ? "ask your partner to re-invite you."
+      : "re-invite your partner.")
+  );
+}
 
 /** The title of the alert for a refusal over a difference in the linkage
  * terms; shared by the one-shot exchange, a managed run's alert, and the

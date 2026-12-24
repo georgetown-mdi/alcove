@@ -56,6 +56,7 @@ import { rawDecodeErrorDescription } from "@alcove/untrusted-text/describeDecode
 import { snakeizeKey } from "@alcove/document-schema/camelizeKeys";
 import type { CSVRow } from "@alcove/csv/file";
 import {
+  PREVIOUS_SECRET_DROP_FAILED_ABORT_REASON,
   PAYLOAD_RECEIVE_NOT_ACCEPTED_REASON,
   PAYLOAD_RECEIVE_UNCONFIRMED_ABORT_REASON,
   PAYLOAD_RECEIVE_UNRECORDED_ABORT_REASON,
@@ -1745,13 +1746,15 @@ export async function runExchange(
   );
   // The initiator that stored drops its previous secret on the responder's
   // first frame past the terms exchange that is not an abort.
-  const { partnerStored, previousSecretKept } = options.rotation ?? {};
+  const partnerStored = options.rotation?.partnerStored;
   if (handshakeRole === "initiator" && partnerStored !== undefined) {
-    conn = afterFirstFrameNotAbort(conn, async () => {
+    const termsConn = conn;
+    conn = afterFirstFrameNotAbort(termsConn, async () => {
       try {
         await partnerStored();
       } catch (err) {
-        previousSecretKept?.(err);
+        await sendAbort(termsConn, [PREVIOUS_SECRET_DROP_FAILED_ABORT_REASON]);
+        throw err;
       }
     });
   }

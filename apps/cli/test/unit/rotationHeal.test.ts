@@ -84,11 +84,7 @@ vi.mock("@alcove/core/exchange", async (importActual) => {
       if (mockState.mode === "cut")
         throw new ConnectionError("the partner went away", "transport");
       await mockState.responderStoredAt;
-      try {
-        await rotation.partnerStored?.();
-      } catch (err) {
-        rotation.previousSecretKept?.(err);
-      }
+      await rotation.partnerStored?.();
     } else {
       rotation.partnerMayHoldNextSecret?.(true);
       await mockState.initiatorStoredAt;
@@ -141,6 +137,7 @@ import {
   PartnerCopyBehindError,
 } from "@alcove/errors/errors";
 import { deriveHistoryVerifier } from "@alcove/core/rotationHistory";
+import { serializeKeyFile } from "@alcove/core/config/keyFile";
 import { TERMINAL_FRAME_DRAIN_TIMEOUT_MS } from "@alcove/core/connection/fileSyncConnection";
 import { minimalPreparedExchange } from "@alcove/core/testing/minimalExchange";
 
@@ -150,10 +147,12 @@ import {
   saveKeyFile,
   type KeyFile,
 } from "../../src/keyFile";
-import { previousSecretKeptWarning, runProtocol } from "../../src/protocol";
+import { runProtocol } from "../../src/protocol";
 import type { EventStreamEmitter } from "../../src/eventStream";
 import { exitCodeForError } from "../../src/util/exit";
-import { fileKeyStore } from "../../src/keyStore";
+import { fileKeyStore, type KeyStore } from "../../src/keyStore";
+import { vaultKeyStore } from "../../src/vaultKeyStore";
+import { fakeVault } from "../fakeVault";
 
 // 32 zero bytes, and 32 0x01 bytes, in base64url.
 const SECRET_X = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
@@ -215,12 +214,14 @@ function recordingEmitter(sink: Array<[string, string]>): EventStreamEmitter {
 
 /**
  * Run both parties from their key files, the responder first: `initiator`
- * names which of the two takes the initiator's role. `settledAt` is when each
+ * names which of the two takes the initiator's role, and `storeA` stands in
+ * for `a`'s key file, whose contents it starts from. `settledAt` is when each
  * party's run ended, in `Date.now()` milliseconds.
  */
 async function runBoth(
   initiator: "a" | "b",
   options: typeof OPTIONS = OPTIONS,
+  storeA: KeyStore = fileKeyStore(keyFileA),
 ): Promise<{
   a: PromiseSettledResult<unknown>;
   b: PromiseSettledResult<unknown>;
@@ -240,7 +241,7 @@ async function runBoth(
       auth: {
         sharedSecret: keyFile.sharedSecret,
         expires: keyFile.expires,
-        keyStore: fileKeyStore(keyFilePath),
+        keyStore: party === "a" ? storeA : fileKeyStore(keyFilePath),
         previousSharedSecret: keyFile.previousSharedSecret,
         previousExpires: keyFile.previousExpires,
         rotationHistory: keyFile.rotationHistory,
@@ -467,12 +468,48 @@ describe("a previous secret that could not be removed", () => {
     30_000,
   );
 
-  test("names the store a Vault run keeps its key in", () => {
-    expect(previousSecretKeptWarning("vault")).toBe(
-      "This run finished, but could not remove the previous shared secret " +
-        "from the Vault secret. A later run replaces it.",
+  test("from a Vault secret another copy changed is stated with the step for that copy", async () => {
+    saveKeyFile(keyFileA, { sharedSecret: SECRET_X });
+    saveKeyFile(keyFileB, { sharedSecret: SECRET_X });
+    const server = fakeVault();
+    server.seed(serializeKeyFile({ sharedSecret: SECRET_X }));
+    const store = vaultKeyStore(
+      {
+        backend: "vault",
+        address: "https://vault.example.org:8200",
+        path: "alcove/agency-b",
+        auth: { method: "kubernetes", role: "alcove-agency-b" },
+      },
+      {
+        fetch: server.fetch,
+        readServiceAccountToken: () => "eyJfake-for-tests",
+      },
     );
-  });
+    await store.open();
+    const otherCopy = serializeKeyFile({ sharedSecret: SECRET_Y });
+
+    const changedBeforeRemoval: KeyStore = {
+      ...store,
+      preflight: () => changedBeforeRemoval,
+      dropPreviousSecret: (sharedSecret) => {
+        server.seed(otherCopy);
+        return store.dropPreviousSecret(sharedSecret);
+      },
+    };
+
+    const { a, b, emitted } = await runBoth("a", OPTIONS, changedBeforeRemoval);
+
+    expect(a.status).toBe("fulfilled");
+    expect(b.status).toBe("fulfilled");
+    const notice =
+      "This run finished, but could not remove the previous shared secret " +
+      "from the Vault secret, which changed after this run read it, so " +
+      "another copy of this exchange may be running. Stop the other copy of " +
+      "this exchange.";
+    expect(emitted.a).toEqual([["previousSecretKept", notice]]);
+    expect(mockState.warnings.filter((w) => w === notice)).toHaveLength(1);
+    expect(server.stored()).toBe(otherCopy);
+  }, 30_000);
 });
 
 // The timeout outlasts the 60 s drain, so a run that waits it out fails on its

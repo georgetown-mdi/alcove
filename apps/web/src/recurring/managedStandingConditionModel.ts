@@ -23,10 +23,10 @@ import {
   PARTNER_MAY_HAVE_SECRET_NEXT_RUN_MAY_REACH,
   PARTNER_SECRET_NOT_SAVED_PROBLEM,
   PARTNER_SECRET_NOT_SAVED_TITLE,
-  REINVITE_IF_RUNS_KEEP_FAILING,
   RUN_SUCCEEDED_SINCE_SAME_SECRET,
   STORAGE_FAILURE_TITLE,
   partnerSecretNotSavedKeptRemedy,
+  reinviteIfRunsKeepFailing,
 } from "@psi/managed/managedFailureCopy";
 import {
   managedStandingConditionTier,
@@ -167,7 +167,7 @@ function storageView(
             ? PARTNER_KEPT_SECRET_NEXT_RUN_REACHES
             : PARTNER_MAY_HAVE_SECRET_NEXT_RUN_MAY_REACH) +
           " " +
-          `${REINVITE_IF_RUNS_KEEP_FAILING}. ` +
+          `${reinviteIfRunsKeepFailing(record.side)} ` +
           (clearedByRun
             ? LATER_SUCCESS_CLEARS_ALERT
             : "Once a later run succeeds, you are both on the new secret " +

@@ -66,14 +66,11 @@ const rowsOf = (count: number) =>
 interface Recorded {
   events: string[];
   resolvedRoles: Partial<Record<HandshakeRole, PsiRole>>;
-  kept: Array<[HandshakeRole, unknown]>;
 }
 
 interface Failures {
   responderStoreFails?: boolean;
   dropFails?: boolean;
-  /** Stand in for an older initiator: send this abort at the drop, and stop. */
-  initiatorAbortsAtDrop?: string;
 }
 
 const DROP_FAILURE = "the drop failed";
@@ -95,19 +92,7 @@ function rotationFor(
       if (failures.dropFails === true) throw new Error(DROP_FAILURE);
       recorded.events.push(`${role} dropped`);
     },
-    previousSecretKept: (failure) => {
-      recorded.kept.push([role, failure]);
-    },
   };
-}
-
-/** A settled run's association table, or `undefined` for a failed one. */
-function tableOf(
-  outcome: PromiseSettledResult<Awaited<ReturnType<typeof runExchange>>>,
-) {
-  return outcome.status === "fulfilled"
-    ? outcome.value.associationTable
-    : undefined;
 }
 
 async function runPair(
@@ -123,7 +108,7 @@ async function runPair(
     initiatorValue: randomBytes(32),
     expires: undefined,
   };
-  const recorded: Recorded = { events: [], resolvedRoles: {}, kept: [] };
+  const recorded: Recorded = { events: [], resolvedRoles: {} };
   const [rawI, rawR] = createMessagePipe();
   // The responder's sends past its store are recorded, to order them against
   // the initiator's drop.
@@ -135,28 +120,6 @@ async function runPair(
     },
     receive: (t) => rawR.receive(t),
     close: () => rawR.close(),
-  };
-  let initiatorStopped = false;
-  const refuseOnceStopped = () => {
-    if (initiatorStopped) throw new Error("the older initiator stopped");
-  };
-  const initiatorConn: MessageConnection = {
-    send: async (data) => {
-      refuseOnceStopped();
-      await rawI.send(data);
-    },
-    receive: async (t) => {
-      refuseOnceStopped();
-      return rawI.receive(t);
-    },
-    close: () => rawI.close(),
-  };
-  const abortAtDrop = async () => {
-    await rawI.send({
-      decision: "abort",
-      abortReasons: [failures.initiatorAbortsAtDrop],
-    });
-    initiatorStopped = true;
   };
   const run = (
     role: HandshakeRole,
@@ -175,19 +138,14 @@ async function runPair(
       ),
       {
         psiLibrary,
-        rotation: {
-          ...rotationFor(role, inputs, recorded, failures),
-          ...(failures.initiatorAbortsAtDrop !== undefined && {
-            partnerStored: abortAtDrop,
-          }),
-        },
+        rotation: rotationFor(role, inputs, recorded, failures),
         onProtocolConfirmed: (_terms, resolvedRole) => {
           recorded.resolvedRoles[role] = resolvedRole;
         },
       },
     );
   const outcomes = await Promise.allSettled([
-    run("initiator", initiatorConn, "Initiator Co", initiatorRows),
+    run("initiator", rawI, "Initiator Co", initiatorRows),
     run("responder", responderConn, "Responder Co", responderRows),
   ]);
   await rawI.close();
@@ -238,40 +196,28 @@ test("an abort from the responder after proceed does not drop the previous secre
 });
 
 for (const mode of MODES) {
-  test(`a failed drop in a ${mode.name} run is reported once on the initiator, and both runs complete`, async () => {
+  test(`a failed drop in a ${mode.name} run ends the responder's run with the partner's abort, and the initiator's with the drop's error`, async () => {
     vi.spyOn(getLogger("exchange"), "warn").mockImplementation(() => {});
-    const seen = new Set<PsiRole | undefined>();
     for (const [initiatorRows, responderRows] of [
       [2, 5],
       [5, 2],
     ] as const) {
-      const { outcomes, recorded } = await runPair(
-        mode,
-        initiatorRows,
-        responderRows,
-        { dropFails: true },
+      // runPair settles only once both runs end: a responder left waiting for
+      // a frame would hold it past the test's timeout.
+      const { outcomes } = await runPair(mode, initiatorRows, responderRows, {
+        dropFails: true,
+      });
+      const [initiator, responder] = outcomes;
+      expect(initiator.status).toBe("rejected");
+      expect(
+        ((initiator as PromiseRejectedResult).reason as Error).message,
+      ).toBe(DROP_FAILURE);
+      expect(responder.status).toBe("rejected");
+      const reason = (responder as PromiseRejectedResult).reason as unknown;
+      expect(reason).toBeInstanceOf(PeerAbortError);
+      expect((reason as PeerAbortError).partnerReason).toBe(
+        PREVIOUS_SECRET_DROP_FAILED_ABORT_REASON,
       );
-      expect(outcomes.map((o) => o.status)).toEqual(["fulfilled", "fulfilled"]);
-      seen.add(recorded.resolvedRoles.initiator);
-      expect(recorded.kept).toEqual([["initiator", new Error(DROP_FAILURE)]]);
-      expect(recorded.events.filter((e) => e.endsWith("dropped"))).toEqual([]);
-
-      const working = await runPair(mode, initiatorRows, responderRows);
-      expect(working.recorded.kept).toEqual([]);
-      expect(outcomes.map(tableOf)).toEqual(working.outcomes.map(tableOf));
     }
-    expect(seen.size).toBe(2);
   });
 }
-
-test("an older initiator's abort over its failed drop still reaches the responder as that reason", async () => {
-  vi.spyOn(getLogger("exchange"), "warn").mockImplementation(() => {});
-  const { outcomes } = await runPair(MODES[0]!, 2, 5, {
-    initiatorAbortsAtDrop: PREVIOUS_SECRET_DROP_FAILED_ABORT_REASON,
-  });
-  const reason = (outcomes[1] as PromiseRejectedResult).reason as unknown;
-  expect(reason).toBeInstanceOf(PeerAbortError);
-  expect((reason as PeerAbortError).partnerReason).toBe(
-    "the partner could not remove its previous shared secret",
-  );
-});

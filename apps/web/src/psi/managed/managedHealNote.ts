@@ -59,8 +59,8 @@ export function managedHealNote(
 
 /**
  * The notice of a completed run that could not remove the previous secret
- * from its record (`TermsRotation.previousSecretKept`). Both sides hold the
- * new secret by then, so the next run works as usual.
+ * from its record. Both sides hold the new secret by then, so the next run
+ * works as usual.
  */
 export const PREVIOUS_SECRET_KEPT_RUN_NOTICE =
   "This run finished, but could not remove the previous shared secret from " +

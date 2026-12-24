@@ -50,6 +50,7 @@ import { getLogger } from "@alcove/untrusted-text/logger";
 import { loadPsiBackend } from "@alcove/core/psi/psiBackend";
 import { payloadReceiveFilledNotice } from "@alcove/linkage-terms/recurringTerms";
 import { runExchange } from "@alcove/core/exchange";
+import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 import {
   PARTNER_ML_DSA_87_NOT_CHECKED_RUN_NOTICE,
@@ -592,12 +593,14 @@ export function runManagedExchangeInBrowser(
             partnerStored: async () => {
               try {
                 await partnerStored();
-              } finally {
-                stateHeal();
+              } catch (error) {
+                previousSecretKept.current = true;
+                log.warn(
+                  `managed exchange ${record.id}: the previous shared secret ` +
+                    `was not removed (${sanitizeErrorForDisplay(error)})`,
+                );
               }
-            },
-            previousSecretKept: () => {
-              previousSecretKept.current = true;
+              stateHeal();
             },
           }),
         });
@@ -808,9 +811,8 @@ export function runManagedExchangeInBrowser(
     );
     if (previousSharedSecret !== undefined)
       log.info(
-        "the record holds the shared secret from before a run that " +
-          "stopped partway, so this run also looks for the partner " +
-          "under that secret",
+        "the record holds the shared secret from before an earlier run, " +
+          "so this run also looks for the partner under that secret",
       );
     return previousSharedSecret;
   }

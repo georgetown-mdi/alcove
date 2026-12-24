@@ -1138,6 +1138,29 @@ describe("classifyManagedRunFailure: a no-show read against standing desync evid
       );
     });
 
+    test.each([
+      [undefined, "may still reach them"],
+      [true, "can still reach them"],
+    ] as const)(
+      "tells an acceptor to ask for the re-invite where the entry's mark is %s",
+      (nextRunHeals, reaches) => {
+        const failure = managedRunFailureFromRecord(
+          applyManagedExchangeLastRun(
+            record({ side: "acceptor" }),
+            storageFailureRun(persistFailedAt, nextRunHeals),
+            persistFailedAt,
+          ),
+          undefined,
+          NOW,
+        );
+        expect(failure?.message).toContain(
+          `the next run ${reaches}. If runs keep missing your partner or ` +
+            "stopping, ask your partner to re-invite you.",
+        );
+        expect(failure?.reinvite).toBe("if-runs-keep-failing");
+      },
+    );
+
     test("reads the next run off the record where the failed save's entry is marked", () => {
       const markedAfterRun = applyManagedExchangeLastRun(
         record({ side: "inviter" }),

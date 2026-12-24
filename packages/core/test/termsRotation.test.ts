@@ -755,9 +755,8 @@ describe("a releasable rotation", () => {
     expect(() => initiatorRotation.inputs).toThrow(InternalConsistencyError);
   });
 
-  test("the wrapper passes the store, the reports, the drop, and a fixed value through", async () => {
+  test("the wrapper passes the store, the report, the drop, and a fixed value through", async () => {
     const stored: string[] = [];
-    const kept: unknown[] = [];
     const reports: boolean[] = [];
     let dropped = 0;
     const fixed = randomBytes(32);
@@ -773,9 +772,6 @@ describe("a releasable rotation", () => {
       partnerStored: () => {
         dropped += 1;
       },
-      previousSecretKept: (failure) => {
-        kept.push(failure);
-      },
       fixedResponderValue: fixed,
     });
     expect(rotation.inputs).toBe(inputs);
@@ -783,9 +779,7 @@ describe("a releasable rotation", () => {
     rotation.partnerMayHoldNextSecret?.(true);
     await rotation.store("next");
     await rotation.partnerStored?.();
-    rotation.previousSecretKept?.("the drop failed");
     expect(stored).toEqual(["next"]);
-    expect(kept).toEqual(["the drop failed"]);
     expect(reports).toEqual([true]);
     expect(dropped).toBe(1);
   });
