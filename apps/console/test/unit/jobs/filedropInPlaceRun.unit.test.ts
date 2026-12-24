@@ -13,11 +13,11 @@ import {
   runsInPlace,
 } from "@alcove/console-job-api/intentSchemas";
 import {
-  JobManager,
   JobSigningIdentityExposedError,
   MountedSigningIdentityMismatchError,
   OpenedConfigurationNotRunnableError,
-} from "@jobs/jobManager";
+} from "@jobs/jobErrors";
+import { JobManager } from "@jobs/jobManager";
 import { signingIdentityPath } from "@jobs/signingIdentity";
 
 import { trackScratchDirs } from "@alcove/testkit/scratchDirs";

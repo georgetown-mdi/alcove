@@ -1,4 +1,3 @@
-import { ConsoleShuttingDownError, refusalCliMessage } from "@jobs/jobManager";
 import {
   MAX_TERMS_APPLY_BODY_BYTES,
   gateJobRoute,
@@ -10,6 +9,8 @@ import {
   termsUpdateSourceOf,
 } from "@alcove/console-job-api/termsUpdate";
 import { jobEmptyResponse, jobJsonResponse } from "@jobs/gate";
+import { ConsoleShuttingDownError } from "@jobs/jobErrors";
+import { refusalCliMessage } from "@jobs/consoleRelayRewrite";
 
 import { defineJobRoute } from "../../jobRoute";
 

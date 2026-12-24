@@ -6,10 +6,9 @@ import { parse as parseYaml } from "yaml";
 
 import {
   ExchangeBusyError,
-  JobManager,
   JobSftpCredentialConsoleOwnedError,
   JobSigningIdentityExposedError,
-} from "@jobs/jobManager";
+} from "@jobs/jobErrors";
 import {
   JOB_FILE_NAMES,
   SIGNING_IDENTITY_FILE_NAME,
@@ -22,6 +21,7 @@ import {
   resolveSigningIdentityPath,
   signingIdentityPath,
 } from "@jobs/signingIdentity";
+import { JobManager } from "@jobs/jobManager";
 import { credentialReferencePath } from "@jobs/consoleOwnedFiles";
 
 import { trackScratchDirs } from "@alcove/testkit/scratchDirs";

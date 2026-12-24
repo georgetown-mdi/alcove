@@ -21,9 +21,10 @@ import {
   runArtifactNames,
 } from "@alcove/console-job-api/runArtifactNames";
 
-import { JobManager, SigningFingerprintBusyError } from "@jobs/jobManager";
+import { JobManager } from "@jobs/jobManager";
 import { MAX_SIGNING_FINGERPRINT_BODY_BYTES } from "@jobs/routeSupport";
 import { SIGNING_CERTIFICATE_FILE_NAME } from "@jobs/signingIdentity";
+import { SigningFingerprintBusyError } from "@jobs/jobErrors";
 
 import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
 

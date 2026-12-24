@@ -396,9 +396,9 @@ const CAUSE_CHAIN_SEPARATOR = joinErrorCauseChain(["", ""]);
  * ({@link RelayedTerminalError.nextStep}), so the chain holds none of it. The
  * links are split off as the relay sent them, already escaped, and are not
  * escaped again; the return type of `diagnosedTerminal` in
- * apps/console/src/jobs/jobManager.ts, which bars a `cause` on the one terminal
- * that composes its links raw, is what keeps that input escaped. Empty where
- * the report holds no chain.
+ * apps/console/src/jobs/consoleRelayRewrite.ts, which bars a `cause` on the
+ * one terminal that composes its links raw, is what keeps that input escaped.
+ * Empty where the report holds no chain.
  */
 function causeChainReport(error: RelayedTerminalError): string {
   const [, ...chain] = error.message.split(CAUSE_CHAIN_SEPARATOR);

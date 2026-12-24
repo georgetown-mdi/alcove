@@ -1,6 +1,6 @@
 import { gateJobRoute, validateJobIdParam } from "@jobs/routeSupport";
 import { jobEmptyResponse, jobJsonResponse } from "@jobs/gate";
-import { ConsoleShuttingDownError } from "@jobs/jobManager";
+import { ConsoleShuttingDownError } from "@jobs/jobErrors";
 
 import { defineJobRoute } from "../../jobRoute";
 

@@ -13,11 +13,7 @@ import { MAX_PAYLOAD_ENTRIES } from "@alcove/linkage-terms/linkageTermsSchema";
 import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
 import { waitFor } from "@alcove/testkit/waitFor";
 
-import {
-  ConsoleShuttingDownError,
-  JobManager,
-  TermsApplyBusyError,
-} from "@jobs/jobManager";
+import { ConsoleShuttingDownError, TermsApplyBusyError } from "@jobs/jobErrors";
 import {
   MAX_TERMS_PREVIEW_RESPONSE_BYTES,
   MAX_TERMS_PREVIEW_STDOUT_LENGTH,
@@ -31,6 +27,7 @@ import {
   termsPreviewDigest,
   termsPreviewOfStdout,
 } from "@jobs/pastedTermsApply";
+import { JobManager } from "@jobs/jobManager";
 import { MAX_TERMS_APPLY_BODY_BYTES } from "@jobs/routeSupport";
 
 import { trackScratchDirs } from "@alcove/testkit/scratchDirs";

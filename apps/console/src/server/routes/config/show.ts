@@ -1,6 +1,7 @@
-import { ConsoleShuttingDownError, refusalCliMessage } from "@jobs/jobManager";
 import { jobEmptyResponse, jobJsonResponse } from "@jobs/gate";
+import { ConsoleShuttingDownError } from "@jobs/jobErrors";
 import { gateJobRoute } from "@jobs/routeSupport";
+import { refusalCliMessage } from "@jobs/consoleRelayRewrite";
 
 import { defineJobRoute } from "../../jobRoute";
 

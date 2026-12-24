@@ -17,14 +17,14 @@ import {
 } from "@jobs/handoff";
 import {
   InvitationRefusedError,
-  JobManager,
   JobRendezvousRetainRequiredError,
   JobRendezvousUnavailableError,
   JobSftpCredentialConsoleOwnedError,
   SftpUnavailableError,
-} from "@jobs/jobManager";
+} from "@jobs/jobErrors";
 import { invitationTokenOf, inviteArgv } from "@jobs/inviteChild";
 import { JOB_FILE_NAMES } from "@alcove/console-job-api/intentSchemas";
+import { JobManager } from "@jobs/jobManager";
 import { WorkingFolderFilesRefusedError } from "@jobs/workingFolderExchangeFiles";
 
 import { trackScratchDirs } from "@alcove/testkit/scratchDirs";

@@ -17,7 +17,7 @@ import {
 import {
   ConsoleShuttingDownError,
   SigningFingerprintBusyError,
-} from "@jobs/jobManager";
+} from "@jobs/jobErrors";
 import {
   MAX_SIGNING_FINGERPRINT_BODY_BYTES,
   gateJobRoute,

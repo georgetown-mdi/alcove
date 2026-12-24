@@ -437,7 +437,7 @@ export class JobIntentColumnNameError extends Error {
  * next step where {@link RelayedTerminalError.nextStep} holds it, or the flat
  * field: escaped
  * by the relay where the CLI emitted the terminal, raw where the job manager
- * synthesized it (`diagnosedTerminal` in apps/console/src/jobs/jobManager.ts).
+ * synthesized it (`diagnosedTerminal` in apps/console/src/jobs/consoleRelayRewrite.ts).
  * The seat escapes it once, link by link (`sanitizedFailureMessage` in
  * `@exchange/useInviterExchange`); rendering `error.message` directly shows a
  * synthesized terminal's stderr tail raw. {@link internalFault} is the event's
