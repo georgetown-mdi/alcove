@@ -65,7 +65,7 @@ vi.mock("../../../src/onlineBootstrap", async () => {
   return { ...actual, runOnlineBootstrap: vi.fn() };
 });
 
-// Wrap loadConfigLinkageSource as a PASSTHROUGH spy, leaving every other config
+// Wrap readInviteConfigSource as a PASSTHROUGH spy, leaving every other config
 // export (saveConfig included) genuine: each test below reads its real config
 // file, and only the algorithm-gate case replaces the read for one call --
 // AlgorithmSchema admits exactly the implemented pair today, so only this
@@ -77,7 +77,7 @@ vi.mock("../../../src/config", async () => {
   );
   return {
     ...actual,
-    loadConfigLinkageSource: vi.fn(actual.loadConfigLinkageSource),
+    readInviteConfigSource: vi.fn(actual.readInviteConfigSource),
   };
 });
 
@@ -93,7 +93,7 @@ import {
   validateInvite,
   webAppAcceptLink,
 } from "../../../src/commands/invite";
-import { loadConfigLinkageSource, saveConfig } from "../../../src/config";
+import { readInviteConfigSource, saveConfig } from "../../../src/config";
 import { DEFAULT_WEBRTC_INACTIVITY_TIMEOUT_MS } from "../../../src/connection/webrtc/webrtcMessageConnection";
 import {
   DEFAULT_CHANNEL_OPEN_TIMEOUT_MS,
@@ -2990,9 +2990,14 @@ test("validateInvite: offline config-source refuses an algorithm with no run pat
   // of this file), which is the shape a member added to AlgorithmSchema ahead of
   // its run path takes at this boundary.
   const { dir, configPath, keyPath } = withConfig(defaultTerms());
-  vi.mocked(loadConfigLinkageSource).mockReturnValueOnce({
-    linkageTerms: { ...defaultTerms(), algorithm: "psi-x" as Algorithm },
-    retainsFiles: false,
+  const configSource = readInviteConfigSource(configPath);
+  if (configSource === undefined) throw new Error("the config was not read");
+  vi.mocked(readInviteConfigSource).mockReturnValueOnce({
+    ...configSource,
+    linkageSource: () => ({
+      linkageTerms: { ...defaultTerms(), algorithm: "psi-x" as Algorithm },
+      retainsFiles: false,
+    }),
   });
   try {
     let thrown: unknown;
@@ -5432,3 +5437,207 @@ describe("handler: an @path connection credential on an online invite", () => {
     }
   });
 });
+
+// --- offline, from a configuration: one read, refusals in a fixed order ------
+
+/** Writes `document` as a configuration in a new folder and gives its options. */
+function optionsForConfigDocument(
+  document: Record<string, unknown>,
+): CommonBootstrapOptions {
+  const dir = fs.mkdtempSync(path.join(tmpdir(), "alcove-invite-order-"));
+  tmpDirs.push(dir);
+  const configFile = path.join(dir, "alcove.yaml");
+  fs.writeFileSync(configFile, YAML.stringify(document));
+  return testOptions({ configFile, keyFile: path.join(dir, ".alcove.key") });
+}
+
+const BAD_BLOCKS = {
+  linkageTerms: { linkage_terms: { version: 7 } },
+  keyStore: { key_store: { type: "none-such" } },
+  signing: { signing: { mode: "none-such" } },
+  absentIdentity: {
+    signing: { mode: "certificate", identity_file: "absent-identity.json" },
+  },
+  driveIdentity: {
+    signing: { mode: "certificate", identity_file: "C:\\identity.json" },
+  },
+  webrtc: {
+    connection: { channel: "webrtc", server: { host: "h", port: "x" } },
+  },
+  provisionedSftp: {
+    connection: {
+      channel: "sftp",
+      server: { username: "a", provision: { mode: "none-such" } },
+    },
+  },
+  splitFiledrop: {
+    connection: {
+      channel: "filedrop",
+      inbound_path: "/mnt/in",
+      outbound_path: "/mnt/out",
+    },
+  },
+} as const;
+
+const REFUSALS = {
+  linkageTerms: /has invalid linkage_terms: /,
+  keyStore: /has an invalid key_store block: key_store/,
+  signing: /has an invalid signing block: signing/,
+  absentIdentity: /absent-identity\.json/,
+  driveIdentity: /signing\.identity_file/,
+  webrtc: /has an invalid webrtc connection block: connection/,
+  provisionedSftp: /has an invalid sftp connection block: connection/,
+  splitFiledrop: /has an invalid filedrop connection block: connection/,
+} as const;
+
+test.each([
+  ["linkageTerms", "keyStore"],
+  ["linkageTerms", "signing"],
+  ["linkageTerms", "webrtc"],
+  ["keyStore", "signing"],
+  ["keyStore", "webrtc"],
+  ["signing", "webrtc"],
+  ["signing", "provisionedSftp"],
+  ["signing", "splitFiledrop"],
+  ["webrtc", "absentIdentity"],
+  ["provisionedSftp", "absentIdentity"],
+  ["absentIdentity", "splitFiledrop"],
+] as const)(
+  "validateInvite: a configuration whose %s and %s are both bad is refused for the first",
+  async (first, second) => {
+    await expect(
+      validateInvite({
+        resolved: { mode: "offline" },
+        options: optionsForConfigDocument({
+          linkage_terms: defaultTerms(),
+          ...BAD_BLOCKS[second],
+          ...BAD_BLOCKS[first],
+        }),
+        acceptTimeout: 900,
+        log: silentLog,
+      }),
+    ).rejects.toThrow(REFUSALS[first]);
+  },
+);
+
+// A drive path is refused by its form only where the system has no drives.
+test.skipIf(process.platform === "win32")(
+  "validateInvite: a signing identity path this system cannot read is refused before a bad connection",
+  async () => {
+    await expect(
+      validateInvite({
+        resolved: { mode: "offline" },
+        options: optionsForConfigDocument({
+          linkage_terms: defaultTerms(),
+          ...BAD_BLOCKS.driveIdentity,
+          ...BAD_BLOCKS.webrtc,
+        }),
+        acceptTimeout: 900,
+        log: silentLog,
+      }),
+    ).rejects.toThrow(REFUSALS.driveIdentity);
+  },
+);
+
+test.each([
+  ["webrtc", { channel: "webrtc", server: { host: "peers.example.org" } }],
+  [
+    "sftp",
+    {
+      channel: "sftp",
+      server: { host: "sftp.example.org", path: "/drop", username: "a" },
+    },
+  ],
+  ["filedrop", { channel: "filedrop", path: "/mnt/share" }],
+])(
+  "validateInvite: an invite from a %s configuration reads the file once",
+  async (_channel, connection) => {
+    const options = optionsForConfigDocument({
+      connection,
+      linkage_terms: defaultTerms(),
+    });
+    const readSpy = vi.spyOn(fs, "readFileSync");
+    try {
+      await validateInvite({
+        resolved: { mode: "offline" },
+        options,
+        acceptTimeout: 900,
+        log: silentLog,
+      });
+      expect(
+        readSpy.mock.calls.filter(([file]) => file === options.configFile),
+      ).toHaveLength(1);
+    } finally {
+      readSpy.mockRestore();
+    }
+  },
+);
+
+// --- the order of the endpoint notices ---------------------------------------
+
+test.each([
+  {
+    mode: "online",
+    resolved: (input: string) => ({
+      mode: "online" as const,
+      url: platformFileUrl("/mnt/share"),
+      input,
+    }),
+    document: undefined,
+    expected: [
+      "--sftp-relay applies",
+      "--outbound-folder-name applies",
+      "the invitation names the shared folder",
+    ],
+  },
+  {
+    mode: "offline from a configuration",
+    resolved: () => ({ mode: "offline" as const }),
+    document: { connection: { channel: "filedrop", path: "/mnt/share" } },
+    expected: [
+      "--sftp-relay applies",
+      "--outbound-folder-name applies",
+      "the invitation names the shared folder",
+    ],
+  },
+  {
+    mode: "offline from the input",
+    resolved: (input: string) => ({ mode: "offline" as const, input }),
+    document: undefined,
+    expected: ["--outbound-folder-name applies", "--sftp-relay applies"],
+  },
+])(
+  "validateInvite: $mode, the relay and folder notices keep their order",
+  async ({ resolved, document, expected }) => {
+    const dir = fs.mkdtempSync(path.join(tmpdir(), "alcove-invite-notices-"));
+    tmpDirs.push(dir);
+    const log = getLogger(`invite-notice-order-test-${optionsCounter++}`);
+    log.setLevel("silent");
+    const infoSpy = vi.spyOn(log, "info");
+    await validateInvite({
+      resolved: resolved(writeCsv(dir, "first_name,last_name,dob,ssn")),
+      options:
+        document === undefined
+          ? testOptions()
+          : optionsForConfigDocument({
+              ...document,
+              linkage_terms: defaultTerms(),
+            }),
+      acceptTimeout: 900,
+      folderNames: { outboundFolderName: "out" },
+      sftpRelay: "wss://sftp-relay.example.org/sftp",
+      log,
+    });
+    const infos = infoSpy.mock.calls.map((call) => String(call[0]));
+    const starts = [
+      "--sftp-relay applies",
+      "--outbound-folder-name applies",
+      "the invitation names the shared folder",
+    ];
+    expect(
+      infos.flatMap(
+        (line) => starts.find((start) => line.startsWith(start)) ?? [],
+      ),
+    ).toEqual(expected);
+  },
+);

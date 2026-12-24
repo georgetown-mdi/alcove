@@ -49,7 +49,6 @@ import {
   reconcileConflictMessage,
   reconcileDiffValue,
   loadConfigLinkageSource,
-  loadConfigWebRTCConnection,
   persistExpectedPartnerDeduplicate,
   persistFilledPayloadReceive,
   persistHostKeyFingerprint,
@@ -57,6 +56,7 @@ import {
   persistPartnerFingerprint,
   persistStatedPayloadSend,
   readConfigLinkageSource,
+  readInviteConfigSource,
   saveConfig,
 } from "../../src/config";
 import { diffConnectionAgainstTarget } from "../../src/reconcile";
@@ -1960,9 +1960,12 @@ describe("persistInvitationRelay", () => {
   });
 });
 
-// --- loadConfigWebRTCConnection -----------------------------------------------
+// --- readInviteConfigSource: a webrtc connection block -----------------------
 
-describe("loadConfigWebRTCConnection", () => {
+describe("readInviteConfigSource connection() on a webrtc block", () => {
+  const readConnection = (configPath: string) =>
+    readInviteConfigSource(configPath)?.connection();
+
   function writeWebSocketRelay(url: string): string {
     const configPath = path.join(dir, "alcove.yaml");
     fs.writeFileSync(
@@ -1983,8 +1986,8 @@ describe("loadConfigWebRTCConnection", () => {
     const configPath = writeWebSocketRelay(
       "wss://WSRelay.example.org:443/relay",
     );
-    expect(() => loadConfigWebRTCConnection(configPath)).toThrow(UsageError);
-    expect(() => loadConfigWebRTCConnection(configPath)).toThrow(
+    expect(() => readConnection(configPath)).toThrow(UsageError);
+    expect(() => readConnection(configPath)).toThrow(
       "websocket_relay is not in canonical form; write it as " +
         "wss://wsrelay.example.org/relay",
     );
@@ -2009,7 +2012,7 @@ describe("loadConfigWebRTCConnection", () => {
 
   test("reads a stun entry joining two urls with a comma as two urls", () => {
     const configPath = writeStun("stun:a.example.org:3478,b.example.org");
-    expect(loadConfigWebRTCConnection(configPath)).toHaveProperty("stun", [
+    expect(readConnection(configPath)).toHaveProperty("stun", [
       "stun:a.example.org:3478",
       "stun:b.example.org",
     ]);
@@ -2017,8 +2020,8 @@ describe("loadConfigWebRTCConnection", () => {
 
   test("refuses, for an invitation, a joined stun entry one of whose urls is not valid", () => {
     const configPath = writeStun("stun:a.example.org,ftp:b.example.org");
-    expect(() => loadConfigWebRTCConnection(configPath)).toThrow(UsageError);
-    expect(() => loadConfigWebRTCConnection(configPath)).toThrow(
+    expect(() => readConnection(configPath)).toThrow(UsageError);
+    expect(() => readConnection(configPath)).toThrow(
       "connection.stun.0: the 2nd stun url in the 1st entry must begin with " +
         "stun: or stuns:",
     );
@@ -2026,7 +2029,7 @@ describe("loadConfigWebRTCConnection", () => {
 
   test("keeps a websocket_relay written in canonical form", () => {
     const configPath = writeWebSocketRelay("wss://wsrelay.example.org/relay");
-    expect(loadConfigWebRTCConnection(configPath)).toHaveProperty(
+    expect(readConnection(configPath)).toHaveProperty(
       "websocketRelay",
       "wss://wsrelay.example.org/relay",
     );

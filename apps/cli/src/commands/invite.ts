@@ -44,6 +44,7 @@ import {
 import { isWebAppAddress } from "@alcove/core/webAppSignaling";
 import type {
   ConnectionConfig,
+  ConnectionConfigAwaitingAddress,
   FileDropConnectionConfig,
   SFTPConnectionConfig,
   WebRTCConnectionConfig,
@@ -54,6 +55,7 @@ import type {
   InvitationToken,
 } from "@alcove/core/config/invitation";
 import type { KeyStoreConfig } from "@alcove/core/config/keyStore";
+import type { SigningConfig } from "@alcove/core/config/signing";
 import type {
   LinkageStrategy,
   LinkageTerms,
@@ -66,18 +68,14 @@ import {
   assertRunConfigWritesUnanchored,
   configPlaceholderFields,
   csvDelimiterForRun,
-  loadConfigCompleteFileSyncConnection,
-  loadConfigLinkageSource,
-  loadConfigProvisionedSFTPConnection,
-  loadConfigSigning,
-  loadConfigWebRTCConnection,
   persistProvisionedServerAddress,
   persistStatedPayloadSend,
   PROVISIONED_SERVER_ADDRESS_WRITES,
+  readInviteConfigSource,
   replacedPayloadSendWarning,
 } from "../config";
 import type {
-  FileSyncConnectionAwaitingAddress,
+  InviteConfigSource,
   SFTPConnectionAwaitingAddress,
   WebRTCConnectionAwaitingAddress,
 } from "../config";
@@ -95,7 +93,6 @@ import {
   resolveConfigFilePath,
   resolveProvisionPaths,
 } from "../config/configFilePaths";
-import { loadConfigKeyStore } from "../config/loaders";
 import { resolveIdentity, resolveInvitationIdentity } from "../partyIdentity";
 import { loadCertificateModeIdentity } from "../certificateModeIdentity";
 import {
@@ -191,20 +188,17 @@ import {
   warnIfCommandLineHoldsLiteralCredential,
 } from "../literalCredentials";
 
-// The invitation lifetime default and one-year ceiling are shared from
-// @alcove/core (INVITATION_LIFETIME_SECONDS, MAX_INVITATION_LIFETIME_SECONDS) so
-// the CLI and the web inviter cannot drift. The default lifetime is distinct from
-// --accept-timeout, which bounds how long the inviter waits at the rendezvous,
-// not how long the token stays valid; --expires-in overrides the default up to
-// the ceiling (see the builder option).
-
-const INVITE_OFFLINE_USAGE = "--identity IDENTITY [INPUT_FILE]";
-const INVITE_ONLINE_USAGE =
-  "--identity IDENTITY URL INPUT_FILE [OUTPUT_FOLDER]";
+const INVITE_OFFLINE_FORM = "[INPUT_FILE]";
+const INVITE_ONLINE_FORM = "URL INPUT_FILE [OUTPUT_FOLDER]";
+const INVITE_OFFLINE_USAGE = `--identity IDENTITY ${INVITE_OFFLINE_FORM}`;
+const INVITE_ONLINE_USAGE = `--identity IDENTITY ${INVITE_ONLINE_FORM}`;
 const INVITE_USAGE = [
   `${INVITE_OFFLINE_USAGE} (offline)`,
   `${INVITE_ONLINE_USAGE} (online)`,
 ];
+
+// The addresses an online webrtc invitation is made over.
+const WEBRTC_INVITE_SCHEMES = "http://, https://, ws://, or wss://";
 
 export function builder(cmd: Argv): Argv {
   return addKeyStoreOptions(
@@ -240,13 +234,12 @@ function builderWithoutKeyStore(cmd: Argv): Argv {
           // Offline, INPUT_FILE is optional: linkage terms come from a pre-existing
           // config when one is present, and are inferred from INPUT_FILE otherwise.
           // Online still requires INPUT_FILE (the data to exchange).
-          describe:
-            "[INPUT_FILE] (offline), or URL INPUT_FILE [OUTPUT_FOLDER] (online)",
+          describe: `${INVITE_OFFLINE_FORM} (offline), or ${INVITE_ONLINE_FORM} (online)`,
         })
         .usage(
           "Usage:\n" +
-            "  $0 invite [options] [INPUT_FILE]                       (offline)\n" +
-            "  $0 invite [options] URL INPUT_FILE [OUTPUT_FOLDER]     (online)\n\n" +
+            `  $0 invite [options] ${INVITE_OFFLINE_FORM.padEnd(35)}(offline)\n` +
+            `  $0 invite [options] ${INVITE_ONLINE_FORM.padEnd(35)}(online)\n\n` +
             "Offline: print an invitation to send your partner over a\n" +
             "channel you trust, and write the configuration and key file this\n" +
             "party keeps. Online: also connect, wait for the partner to\n" +
@@ -278,22 +271,21 @@ function builderWithoutKeyStore(cmd: Argv): Argv {
     .option("turn", {
       type: "string",
       describe:
-        "online webrtc invitation only (an http://, https://, ws://, or " +
-        "wss:// URL): a TURN relay url (turn: or turns:) " +
-        "named in the invitation for your partner and saved as a " +
-        "connection.turn entry. Each run signs in with a credential minted " +
-        "from the shared secret, so the relay must accept those and the url " +
-        "takes no username or credential. Separate several urls with commas, " +
-        "or repeat the flag.",
+        "a TURN relay url (turn: or turns:) named in the invitation for " +
+        "your partner and saved in connection.turn. Each run signs in with a " +
+        "credential made from the shared secret, so the relay must accept it " +
+        "and the url takes no username or credential. Separate several urls " +
+        "with commas, or repeat the flag. Only for an " +
+        `online invitation over an ${WEBRTC_INVITE_SCHEMES} URL.`,
     })
     .option("stun", {
       type: "string",
       describe:
-        "online webrtc invitation only (an http://, https://, ws://, or " +
-        "wss:// URL): a STUN server url (stun: or " +
-        "stuns:) named in the invitation for your partner and saved in " +
-        "connection.stun, in place of the built-in default. Separate several " +
-        "urls with commas, or repeat the flag.",
+        "a STUN server url (stun: or stuns:) named in the invitation for " +
+        "your partner and saved in connection.stun, in place of the built-in " +
+        "default. Separate several urls with commas, or repeat the flag. " +
+        "Only for an " +
+        `online invitation over an ${WEBRTC_INVITE_SCHEMES} URL.`,
     })
     .option("folder-name", {
       type: "string",
@@ -337,27 +329,6 @@ export function sftpRelayFlag(argv: Arguments): string | undefined {
   const refusal = sftpRelayUrlRefusal(value, "--sftp-relay");
   if (refusal !== undefined) throw new UsageError(`${refusal.message}.`);
   return value;
-}
-
-/**
- * The invitation endpoint with `sftpRelay` named on it where both are sftp
- * and set; otherwise `endpoint` unchanged, with a notice when the flag was
- * given and the invitation names no sftp server.
- */
-function withSftpRelay<T extends ConnectionEndpoint | undefined>(
-  endpoint: T,
-  sftpRelay: string | undefined,
-  log: { info: (message: string) => void },
-): T {
-  if (sftpRelay === undefined) return endpoint;
-  if (endpoint?.channel === "sftp")
-    return { ...endpoint, relayUrl: sftpRelay } as T;
-  log.info(
-    "--sftp-relay applies only to an invitation that names an SFTP server: " +
-      "one over an sftp:// or ssh:// URL, or an offline invitation from a " +
-      "configuration whose sftp connection names its host, so it was ignored.",
-  );
-  return endpoint;
 }
 
 /**
@@ -713,33 +684,16 @@ function connectionAtProvisionedAddress(
 
 /**
  * The connection a configuration names when no create-mode endpoint was
- * called: its server states `host`, since only a create-mode block may leave
- * it out and such a block always calls the endpoint.
+ * called: its server, if it has one, states `host`, since only a create-mode
+ * block may leave it out and such a block always calls the endpoint.
  */
-function connectionStatingHost(
-  connection: SFTPConnectionAwaitingAddress | WebRTCConnectionAwaitingAddress,
-): SFTPConnectionConfig | WebRTCConnectionConfig {
+function connectionStatingHost<C extends ConnectionConfigAwaitingAddress>(
+  connection: C,
+): C & ConnectionConfig {
   if (statesServerHost(connection)) return connection;
   throw new InternalConsistencyError(
     "a connection with no server host reached the invitation without a " +
       "create-mode provisioning call",
-  );
-}
-
-/**
- * {@link connectionStatingHost} for a complete sftp or filedrop block: a
- * create-mode sftp block always calls the endpoint, so the block read here
- * states its `host`.
- */
-function fileSyncConnectionStatingHost(
-  connection: FileSyncConnectionAwaitingAddress,
-): SFTPConnectionConfig | FileDropConnectionConfig {
-  if (connection.channel === "filedrop") return connection;
-  if (statesServerHost(connection) && connection.channel === "sftp")
-    return connection;
-  throw new InternalConsistencyError(
-    "an sftp connection with no server host reached the invitation without " +
-      "a create-mode provisioning call",
   );
 }
 
@@ -765,6 +719,51 @@ function filedropFolderNamesNotice(
     "--folder-name=NAME and --outbound-folder-name=NAME to give them other " +
     "names."
   );
+}
+
+/**
+ * Finish the invitation endpoint `source` gives, `undefined` where it names
+ * none: say which of `--sftp-relay` and the folder-name flags the invitation
+ * does not use, and which folder names it gives.
+ *
+ * On an sftp endpoint from a configuration, `--sftp-relay` replaces the
+ * file's `connection.sftp_relay` for this invitation alone. An endpoint from a
+ * URL already names the flag's relay, which its connection holds.
+ */
+function finishInvitationEndpoint<T extends ConnectionEndpoint | undefined>(
+  endpoint: T,
+  source: "url" | "configuration" | "input file",
+  { folderNames, sftpRelay, options, log }: ValidateModeParams,
+): T {
+  if (source === "input file")
+    warnFolderNamesIgnored(folderNames, endpoint, log);
+  let finished = endpoint;
+  if (sftpRelay !== undefined && endpoint?.channel !== "sftp")
+    log.info(
+      "--sftp-relay applies only to an invitation that names an SFTP server: " +
+        "one over an sftp:// or ssh:// URL, or an offline invitation from a " +
+        "configuration whose sftp connection names its host, so it was ignored.",
+    );
+  else if (sftpRelay !== undefined && source === "configuration") {
+    finished = { ...endpoint, relayUrl: sftpRelay } as T;
+    if (
+      endpoint?.channel === "sftp" &&
+      endpoint.relayUrl !== undefined &&
+      endpoint.relayUrl !== sftpRelay
+    )
+      log.info(
+        "the invitation names the SFTP relay --sftp-relay gives, in place of " +
+          "connection.sftp_relay in " +
+          `${redactAndRenderOperatorSuppliedText(
+            operatorSuppliedText(options.configFile),
+          )}; this invite does not change that setting.`,
+      );
+  }
+  if (source !== "input file")
+    warnFolderNamesIgnored(folderNames, endpoint, log);
+  if (endpoint?.channel === "filedrop")
+    log.info(filedropFolderNamesNotice(endpoint));
+  return finished;
 }
 
 /**
@@ -960,8 +959,9 @@ type InviteReady =
  * @internal exported for testing
  */
 export async function validateInvite(
-  params: ValidateInviteParams,
+  given: ValidateInviteParams,
 ): Promise<InviteReady> {
+  const params = { ...given, folderNames: given.folderNames ?? {} };
   const { resolved, options, ownRelay, log } = params;
   const lifetimeSeconds =
     params.expiresInSeconds ?? INVITATION_LIFETIME_SECONDS;
@@ -972,7 +972,6 @@ export async function validateInvite(
   // stream is process.stdin, which is single-use, so this exclusivity is
   // critical: merging the modes such that two loadInputRows calls could both
   // run would read stdin twice and silently yield empty rows the second time.
-  const folderNames = params.folderNames ?? {};
   if (resolved.mode === "online")
     return validateOnlineInvite(params, resolved, lifetimeSeconds);
 
@@ -984,14 +983,14 @@ export async function validateInvite(
   for (const name of relayFlagsGiven(ownRelay))
     log.info(
       `--${name} applies only to an online invitation over a webrtc URL ` +
-        "(http://, https://, ws://, or wss://), so it was ignored. An " +
+        `(${WEBRTC_INVITE_SCHEMES}), so it was ignored. An ` +
         "offline invitation names the " +
         `relay in connection.${name} of a webrtc configuration; set it there.`,
     );
 
   // Offline. Linkage terms come from a pre-existing config when one is present
   // at the config path, and are inferred from the input file otherwise.
-  const configSource = loadConfigLinkageSource(options.configFile);
+  const configSource = readInviteConfigSource(options.configFile);
   if (configSource !== undefined)
     return validateInviteFromConfig(
       params,
@@ -999,8 +998,7 @@ export async function validateInvite(
       configSource,
       lifetimeSeconds,
     );
-  warnFolderNamesIgnored(folderNames, undefined, log);
-  withSftpRelay(undefined, params.sftpRelay, log);
+  finishInvitationEndpoint(undefined, "input file", params);
   return validateInviteFromInput(params, resolved, lifetimeSeconds);
 }
 
@@ -1015,7 +1013,7 @@ interface ValidateInviteParams {
    * writes its result with; recorded in the configuration this command writes
    * so the recurring exchange it governs needs no flag. */
   csvDelimiter?: string;
-  /** The relay `--turn` / `--stun` name, applied on a webrtc URL (http://, https://, ws://, or wss://). */
+  /** The relay `--turn` / `--stun` name, applied on a webrtc URL. */
   ownRelay?: InviterOwnRelay;
   /** The folder names `--folder-name` / `--outbound-folder-name` give, applied
    * on an invitation over a file:// URL or from a filedrop configuration. */
@@ -1027,12 +1025,17 @@ interface ValidateInviteParams {
   log: ReturnType<typeof getLogger>;
 }
 
+/** {@link ValidateInviteParams} as each mode takes them. */
+type ValidateModeParams = ValidateInviteParams & {
+  folderNames: InvitationFolderNames;
+};
+
 type ResolvedInvite = ReturnType<typeof resolveInvitePositionals>;
 type InputRows = Awaited<ReturnType<typeof loadInputRows>>;
 
 /** {@link validateInvite} for an invitation that runs its own exchange at a server URL. */
 async function validateOnlineInvite(
-  params: ValidateInviteParams,
+  params: ValidateModeParams,
   resolved: Extract<ResolvedInvite, { mode: "online" }>,
   lifetimeSeconds: number,
 ): Promise<InviteReady> {
@@ -1121,14 +1124,9 @@ async function validateOnlineInvite(
   // Only on this online path -- the offline path reports the override ignored
   // (see validateInvite). A no-op on webrtc, which polls nothing.
   warnLowPollingFrequency(connection.channel, options.pollingFrequencyMs, log);
-  // Warn when a file-sync flag resolves to a channel that ignores it (a file://
-  // URL is filedrop, which holds no session; a ws:// URL is webrtc, which has
-  // no directory to poll or retain). applyConnectionOverrides drops each flag on
-  // channels that cannot use it, so the raw flag is the only source of the
-  // operator's intent; read it alongside the merged value a future persisted
-  // source would set. --connection-per-poll on sftp is a no-op here --
-  // warnConnectionPerPollShortInterval covers the short-interval case instead,
-  // and the two never double-warn.
+  // applyConnectionOverrides drops each flag its channel cannot use, so the raw
+  // flag is read beside the merged value. --connection-per-poll on sftp is
+  // warnConnectionPerPollShortInterval's to report; the two never double-warn.
   warnUnsupportedFileSyncFlags(
     connection.channel,
     {
@@ -1159,8 +1157,7 @@ async function validateOnlineInvite(
   if (connection.channel !== "webrtc")
     for (const name of relayFlagsGiven(ownRelay))
       log.info(
-        `--${name} applies only to a webrtc URL (http://, https://, ` +
-          "ws://, or wss://); this " +
+        `--${name} applies only to a webrtc URL (${WEBRTC_INVITE_SCHEMES}); this ` +
           `${connection.channel} invitation names no relay and saves ` +
           "none, so it was ignored.",
       );
@@ -1179,20 +1176,17 @@ async function validateOnlineInvite(
   // `--outbound-path` override is reflected. On webrtc it is all the acceptor
   // needs to reach this party's own coordination server; a filedrop folder is
   // named, never located, as on the offline path.
-  const connectionEndpoint = withSftpRelay(
+  const connectionEndpoint = finishInvitationEndpoint(
     connection.channel === "filedrop"
       ? filedropInvitationEndpoint(
           connection,
-          params.folderNames ?? {},
+          params.folderNames,
           URL_FOLDER_SOURCES,
         )
       : invitationEndpoint(connection, { turn: "--turn", stun: "--stun" }),
-    params.sftpRelay,
-    log,
+    "url",
+    params,
   );
-  warnFolderNamesIgnored(params.folderNames ?? {}, connectionEndpoint, log);
-  if (connectionEndpoint.channel === "filedrop")
-    log.info(filedropFolderNamesNotice(connectionEndpoint));
 
   // --accept-timeout is this run's arrival budget unconditionally, since it
   // is always set (by the flag or its default), so a --peer-timeout typed
@@ -1277,13 +1271,14 @@ async function validateOnlineInvite(
  * written.
  */
 async function validateInviteFromConfig(
-  params: ValidateInviteParams,
+  params: ValidateModeParams,
   resolved: Extract<ResolvedInvite, { mode: "offline" }>,
-  configSource: NonNullable<ReturnType<typeof loadConfigLinkageSource>>,
+  configSource: InviteConfigSource,
   lifetimeSeconds: number,
 ): Promise<InviteReady> {
   const { options, linkageStrategy, csvDelimiter, log } = params;
-  const configTerms = configSource.linkageTerms;
+  const linkageSource = configSource.linkageSource();
+  const configTerms = linkageSource.linkageTerms;
   // The config is the authoritative terms source here, so --linkage-strategy
   // cannot silently override its linkage_strategy; name it as ignored (like the
   // offline server/options override warnings in validateInvite) and point at
@@ -1298,14 +1293,9 @@ async function validateInviteFromConfig(
           operatorSuppliedText(options.configFile),
         )} to change it.`,
     );
-  // The identity is one of those terms, so it is governed by the same rule:
-  // the config supplies the label this invitation is minted under, and a flag
-  // typed here is reported rather than silently dropped. A configuration
-  // holding none refuses instead -- an invitation names its inviter, and this
-  // path cannot write the label anywhere the partnership's later runs would
-  // read it. A blank flag value is nothing to report -- it is what a scripted
-  // `--identity "$ORG"` sends with ORG unset, and the config supplies it
-  // either way.
+  // A config holding no identity refuses: this path cannot write the label
+  // anywhere the partnership's later runs would read it. A blank flag, as from a
+  // scripted `--identity "$ORG"` with ORG unset, is not reported.
   const configIdentity = resolveInvitationIdentity(
     configTerms.identity,
     options.configFile,
@@ -1327,7 +1317,7 @@ async function validateInviteFromConfig(
   // by. The config persists unchanged here, so a flag naming a different
   // delimiter is reported rather than written into it.
   const runCsvDelimiter = csvDelimiterForRun({
-    configured: configSource.csvDelimiter,
+    configured: linkageSource.csvDelimiter,
     supplied: csvDelimiter,
     configPath: options.configFile,
     report: (message) => log.info(message),
@@ -1340,7 +1330,7 @@ async function validateInviteFromConfig(
   // is read or the token is minted, mirroring the online path's
   // conflicts-first order. Where the config names a key_store, its secret
   // takes the key and must hold none.
-  const configKeyStore = loadConfigKeyStore(options.configFile);
+  const configKeyStore = configSource.keyStore();
   refuseKeyStoreFlagsBesideKeptConfig(
     params.keyStoreConfig,
     configKeyStore,
@@ -1351,7 +1341,7 @@ async function validateInviteFromConfig(
       { configPath: options.configFile, keyPath: options.keyFile },
       ["key"],
     );
-  assertInvitePathsAgree(options.configFile);
+  assertInvitePathsAgree(configSource, options.configFile);
   const keyStore =
     configKeyStore !== undefined
       ? await openEmptyKeyStore(configKeyStore, "kept", options.configFile)
@@ -1375,23 +1365,15 @@ async function validateInviteFromConfig(
         "--config-file pointing at a new path to infer terms from the input " +
         "instead.",
     );
-    // Reconcile the input against the config on the same verdict the run
-    // boundary enforces, rather than on column coverage alone: an invitation
-    // whose terms declare a key this input cannot produce -- or one whose own
-    // cleaning drops every record -- is refused here, before it is minted,
-    // instead of at an `alcove exchange` the partner has already accepted into.
-    //
-    // Pass the config's explicit standardization AND metadata so the columns
-    // resolve to linkage fields exactly as the eventual exchange does: metadata
-    // retypes columns for the type fallback, so without it a config that types a
-    // column explicitly (or types an inferred one away) would be checked against
-    // name inference and could mint an invitation the exchange cannot satisfy.
+    // Before the mint, on the verdict the run boundary enforces: the config's own
+    // standardization and metadata resolve the columns to linkage fields as the
+    // exchange resolves them.
     checkLinkageSatisfiability(
       rows.columns,
       configTerms,
       mintPreflightMessaging(options.configFile),
-      configSource.standardization,
-      configSource.metadata,
+      linkageSource.standardization,
+      linkageSource.metadata,
     );
   } else {
     log.info(
@@ -1404,8 +1386,9 @@ async function validateInviteFromConfig(
   // Fail closed, before the token is minted, on terms this config's own
   // exchange would refuse, so the partner never accepts an invitation the
   // first run refuses.
-  assertTermsRunnable(configTerms, configSource);
+  assertTermsRunnable(configTerms, linkageSource);
   const inviterSigningFingerprint = await configuredSigningFingerprint(
+    configSource.signing(),
     options.configFile,
     configIdentity,
     log,
@@ -1420,8 +1403,8 @@ async function validateInviteFromConfig(
   // this offline invite never reads), so the transmitted set is unknown at
   // mint and the acceptor fills its receive list at the first exchange.
   const mintTerms =
-    configSource.metadata !== undefined
-      ? termsStatingDeclaredPayloadSend(configTerms, configSource.metadata)
+    linkageSource.metadata !== undefined
+      ? termsStatingDeclaredPayloadSend(configTerms, linkageSource.metadata)
       : configTerms;
 
   // A webrtc config names the coordination server and relay this invitation's
@@ -1429,9 +1412,7 @@ async function validateInviteFromConfig(
   // acceptor is. An sftp config with a create-mode provision block names the
   // server the call returns. Any other sftp or filedrop block names its
   // endpoint once no placeholder is left in a field the endpoint names.
-  const configConnection =
-    loadConfigWebRTCConnection(options.configFile) ??
-    loadConfigProvisionedSFTPConnection(options.configFile);
+  const configConnection = configSource.connection();
   // The kept configuration takes the stated send list and the created
   // server's address once the server exists; a path of them the file reaches
   // through a YAML anchor is refused here, before anything is created.
@@ -1462,13 +1443,8 @@ async function validateInviteFromConfig(
         : connectionStatingHost(configConnection);
   const fileSyncConnection =
     connection?.channel !== "webrtc" && provisionedAddress === undefined
-      ? loadConfigCompleteFileSyncConnection(
-          options.configFile,
-          endpointFieldsComplete,
-        )
+      ? configSource.completeFileSyncConnection(endpointFieldsComplete)
       : undefined;
-  // An sftp endpoint names the configuration's connection.sftp_relay, which
-  // --sftp-relay replaces for this invitation alone.
   const configEndpoint =
     connection?.channel === "webrtc"
       ? offlineWebRTCEndpoint(connection)
@@ -1476,31 +1452,15 @@ async function validateInviteFromConfig(
         ? endpointFromConnection(connection)
         : fileSyncConnection !== undefined
           ? offlineFileSyncEndpoint(
-              fileSyncConnectionStatingHost(fileSyncConnection),
-              params.folderNames ?? {},
+              connectionStatingHost(fileSyncConnection),
+              params.folderNames,
             )
           : undefined;
-  const connectionEndpoint = withSftpRelay(
+  const connectionEndpoint = finishInvitationEndpoint(
     configEndpoint,
-    params.sftpRelay,
-    log,
+    "configuration",
+    params,
   );
-  if (
-    configEndpoint?.channel === "sftp" &&
-    configEndpoint.relayUrl !== undefined &&
-    params.sftpRelay !== undefined &&
-    params.sftpRelay !== configEndpoint.relayUrl
-  )
-    log.info(
-      "the invitation names the SFTP relay --sftp-relay gives, in place of " +
-        "connection.sftp_relay in " +
-        `${redactAndRenderOperatorSuppliedText(
-          operatorSuppliedText(options.configFile),
-        )}; this invite does not change that setting.`,
-    );
-  warnFolderNamesIgnored(params.folderNames ?? {}, connectionEndpoint, log);
-  if (connectionEndpoint?.channel === "filedrop")
-    log.info(filedropFolderNamesNotice(connectionEndpoint));
   const webrtcConnection =
     connection?.channel === "webrtc" ? connection : undefined;
   if (webrtcConnection?.server.secure === false)
@@ -1518,7 +1478,7 @@ async function validateInviteFromConfig(
       // The config is the connection this invitation's exchange runs on, so its
       // retain mode is the one to declare. Taken as the single boolean the reader
       // lifts out; a config that does not turn retain mode on declares nothing.
-      ...(configSource.retainsFiles ? { inviterRetainsFiles: true } : {}),
+      ...(linkageSource.retainsFiles ? { inviterRetainsFiles: true } : {}),
       ...(inviterSigningFingerprint !== undefined
         ? { inviterSigningFingerprint }
         : {}),
@@ -1563,11 +1523,11 @@ async function validateInviteFromConfig(
  * `termsIdentity` -- is refused before the invitation is minted.
  */
 async function configuredSigningFingerprint(
+  signing: SigningConfig | undefined,
   configPath: string,
   termsIdentity: string,
   log: { info: (message: string) => void; warn: (message: string) => void },
 ): Promise<string | undefined> {
-  const signing = loadConfigSigning(configPath);
   if (signing?.mode !== "certificate") return undefined;
   const location = locateOwnSigningIdentity({
     configured:
@@ -1603,17 +1563,18 @@ async function configuredSigningFingerprint(
  * rule and the working-directory rule read as different files. The invitation
  * goes on and reads the file beside the configuration.
  */
-function assertInvitePathsAgree(configFile: string): void {
-  const signing = loadConfigSigning(configFile);
+function assertInvitePathsAgree(
+  configSource: InviteConfigSource,
+  configFile: string,
+): void {
+  const signing = configSource.signing();
   if (signing?.mode === "certificate" && signing.identityFile !== undefined)
     resolveConfigFilePath(
       configFile,
       "signing.identity_file",
       signing.identityFile,
     );
-  const connection =
-    loadConfigWebRTCConnection(configFile) ??
-    loadConfigProvisionedSFTPConnection(configFile);
+  const connection = configSource.connection();
   const provision =
     connection === undefined ? undefined : createModeProvisionOf(connection);
   if (provision !== undefined) resolveProvisionPaths(provision, configFile);
@@ -1625,7 +1586,7 @@ function assertInvitePathsAgree(configFile: string): void {
  * configuration and the key file are written.
  */
 async function validateInviteFromInput(
-  params: ValidateInviteParams,
+  params: ValidateModeParams,
   resolved: Extract<ResolvedInvite, { mode: "offline" }>,
   lifetimeSeconds: number,
 ): Promise<InviteReady> {
@@ -1689,6 +1650,10 @@ async function validateInviteFromInput(
  * the file in that refusal. The returned terms state the payload the inferred
  * metadata sends, so the acceptor's mirrored payload.receive holds exactly
  * what preparePayload transmits.
+ *
+ * A `linkageStrategy` the operator chose shows the note for the authored terms.
+ * The config-as-source path, which ignores the flag, does not show it: the note
+ * would misrepresent the strategy used.
  */
 function authorTermsFromInput(params: {
   identity: string;
@@ -1707,11 +1672,10 @@ function authorTermsFromInput(params: {
     builtDataSpec.standardization,
     builtDataSpec.metadata,
   );
-  noteLinkageStrategySelection(
-    linkageStrategy,
-    builtDataSpec.linkageTerms,
-    log,
-  );
+  if (linkageStrategy !== undefined) {
+    const note = linkageStrategyNote(builtDataSpec.linkageTerms);
+    if (note !== undefined) log.info(note);
+  }
   // Before the mint, so an over-long disclosed name is refused by position
   // rather than as encodeInvitation's raw schema error.
   assertDisclosedNamesCarriable(
@@ -2066,25 +2030,6 @@ function specWithPlaceholderConnection(
     "inviter",
   );
   return { connection, ...dataSpec };
-}
-
-/**
- * Show the note for the authored terms' strategy at the point of selection
- * (`linkageStrategyNote`), when the operator's `--linkage-strategy` was
- * applied to them: the single-pass disclosure-tradeoff note only for a run
- * that is single-pass in fact. A no-op for `cascade` or an absent selection.
- * Called only from the two paths where the flag is actually applied (online
- * and infer-from-input) -- not the config-as-source path, where the flag is
- * reported as ignored and the note would misrepresent what was used.
- */
-function noteLinkageStrategySelection(
-  strategy: LinkageStrategy | undefined,
-  terms: LinkageTerms,
-  log: ReturnType<typeof getLogger>,
-): void {
-  if (strategy === undefined) return;
-  const note = linkageStrategyNote(terms);
-  if (note !== undefined) log.info(note);
 }
 
 /**

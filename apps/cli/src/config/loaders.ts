@@ -493,52 +493,15 @@ export type SFTPConnectionAwaitingAddress = Extract<
   { channel: "sftp" }
 >;
 
-/**
- * The connection block of the config at `configPath` when it declares
- * `channel: webrtc`, validated through the connection schema, or `undefined`
- * for any other channel or no block: an offline `invite` names that
- * connection's coordination server and relay in its invitation. No `@path`
- * reference is resolved; the invitation takes no credential.
- *
- * A webrtc block that fails the schema is a {@link UsageError}: an invitation
- * minted without it would name no coordination server or relay while the
- * operator's file names both.
- */
-export function loadConfigWebRTCConnection(
-  configPath: string,
-): WebRTCConnectionAwaitingAddress | undefined {
-  const connection = loadConfigConnectionBlock(
-    configPath,
-    (block) => block["channel"] === "webrtc",
+/** Whether a raw connection block is sftp and its server states `provision`. */
+function isProvisionedSFTPBlock(block: Record<string, unknown>): boolean {
+  if (block["channel"] !== "sftp") return false;
+  const server = block["server"];
+  return (
+    server !== null &&
+    typeof server === "object" &&
+    (server as Record<string, unknown>)["provision"] !== undefined
   );
-  return connection?.channel === "webrtc" ? connection : undefined;
-}
-
-/**
- * The connection block of the config at `configPath` when it declares
- * `channel: sftp` and its server states a `provision` block, validated through
- * the connection schema, or `undefined` otherwise: an offline `invite` sends a
- * create-mode block's call and names the server it returns in its invitation.
- * An sftp block stating no `provision` is read by
- * {@link loadConfigCompleteFileSyncConnection} instead. No `@path` reference is
- * resolved.
- *
- * A block that fails the schema is a {@link UsageError}, so a misspelled
- * `mode` is refused rather than minting an invitation that names no server.
- */
-export function loadConfigProvisionedSFTPConnection(
-  configPath: string,
-): SFTPConnectionAwaitingAddress | undefined {
-  const connection = loadConfigConnectionBlock(configPath, (block) => {
-    if (block["channel"] !== "sftp") return false;
-    const server = block["server"];
-    return (
-      server !== null &&
-      typeof server === "object" &&
-      (server as Record<string, unknown>)["provision"] !== undefined
-    );
-  });
-  return connection?.channel === "sftp" ? connection : undefined;
 }
 
 /** An sftp or filedrop connection block whose create-mode server may still lack `host`. */
@@ -548,26 +511,82 @@ export type FileSyncConnectionAwaitingAddress = Extract<
 >;
 
 /**
- * The connection block of the config at `configPath` when it declares
- * `channel: sftp` or `channel: filedrop` and `isComplete` accepts the raw
- * block, validated through the connection schema, or `undefined` otherwise:
- * an offline `invite` names a complete block's endpoint in its invitation,
- * while a block `isComplete` refuses (one still holding a placeholder) stays
- * unread and still mints. No `@path` reference is resolved.
- *
- * A complete block that fails the schema is a {@link UsageError}, so a split
- * pair without retain mode is refused before an invitation names it. A
- * filedrop block stating `sftp_relay` is refused whether or not it is
- * complete, listing only that setting when it is not.
+ * The blocks an offline `invite` reads from the configuration it takes its
+ * terms from, all from one read of the file. Each block is validated when its
+ * function is called and not before, so a configuration with two bad blocks is
+ * refused for the one the command asks for first. A block that fails its
+ * schema is a {@link UsageError}. No `@path` reference is resolved.
  */
-export function loadConfigCompleteFileSyncConnection(
+export interface InviteConfigSource {
+  /**
+   * The invitation's linkage terms and what the file states beside them. A
+   * file that defines no terms cannot serve as their source and is refused.
+   */
+  linkageSource: () => ConfigLinkageSource;
+  /** The `key_store` block, or `undefined` where the file states none. */
+  keyStore: () => KeyStoreConfig | undefined;
+  /** The `signing` block, or `undefined` where the file states none. */
+  signing: () => SigningConfig | undefined;
+  /**
+   * The connection block when it is webrtc, or sftp with a server that states
+   * `provision`, or `undefined` otherwise. A misspelled `mode` is refused
+   * rather than minting an invitation that names no server. A webrtc block that
+   * fails the schema is refused: an invitation minted without it would name no
+   * coordination server or relay while the operator's file names both.
+   */
+  connection: () =>
+    WebRTCConnectionAwaitingAddress | SFTPConnectionAwaitingAddress | undefined;
+  /**
+   * The connection block when it is sftp or filedrop and `isComplete` accepts
+   * the raw block, or `undefined` otherwise: a block still holding a
+   * placeholder stays unread and still mints. A filedrop block stating
+   * `sftp_relay` is refused whether or not it is complete, listing only that
+   * setting when it is not.
+   */
+  completeFileSyncConnection: (
+    isComplete: (block: Record<string, unknown>) => boolean,
+  ) => FileSyncConnectionAwaitingAddress | undefined;
+}
+
+/**
+ * Read the configuration at `configPath` once for an offline `invite`, or
+ * `undefined` where no file is there: the invitation's terms are then inferred
+ * from the input.
+ */
+export function readInviteConfigSource(
+  configPath: string,
+): InviteConfigSource | undefined {
+  const raw = readConfigDocument(configPath, { whenMissing: "absent" });
+  if (raw === undefined) return undefined;
+  return {
+    linkageSource: () =>
+      requireLinkageTerms(configLinkageSourceFrom(raw, configPath), configPath),
+    keyStore: () => configKeyStoreFrom(raw, configPath),
+    signing: () => configSigningFrom(raw, configPath),
+    connection: () => {
+      const connection = configConnectionBlockFrom(
+        raw,
+        configPath,
+        (block) =>
+          block["channel"] === "webrtc" || isProvisionedSFTPBlock(block),
+      );
+      return connection?.channel === "filedrop" ? undefined : connection;
+    },
+    completeFileSyncConnection: (isComplete) =>
+      completeFileSyncConnectionFrom(raw, configPath, isComplete),
+  };
+}
+
+function completeFileSyncConnectionFrom(
+  raw: unknown,
   configPath: string,
   isComplete: (block: Record<string, unknown>) => boolean,
 ): FileSyncConnectionAwaitingAddress | undefined {
   const statesSftpRelayOnFiledrop = (block: Record<string, unknown>) =>
     block["channel"] === "filedrop" &&
     (block["sftp_relay"] !== undefined || block["sftpRelay"] !== undefined);
-  const connection = loadConfigConnectionBlock(
+  const connection = configConnectionBlockFrom(
+    raw,
     configPath,
     (block) =>
       (block["channel"] === "sftp" || block["channel"] === "filedrop") &&
@@ -577,16 +596,15 @@ export function loadConfigCompleteFileSyncConnection(
       issue.path.length === 0 ||
       issue.path[0] === "sftpRelay",
   );
-  return connection?.channel === "sftp" || connection?.channel === "filedrop"
-    ? connection
-    : undefined;
+  return connection?.channel === "webrtc" ? undefined : connection;
 }
 
 /**
  * `reported` narrows the issues a refusal lists, so a block read only to
  * refuse one setting does not report the placeholders it still holds.
  */
-function loadConfigConnectionBlock(
+function configConnectionBlockFrom(
+  raw: unknown,
   configPath: string,
   wanted: (block: Record<string, unknown>) => boolean,
   reported: (
@@ -594,7 +612,6 @@ function loadConfigConnectionBlock(
     issue: { path: ReadonlyArray<PropertyKey> },
   ) => boolean = () => true,
 ): ConnectionConfigAwaitingAddress | undefined {
-  const raw = readConfigDocument(configPath, { whenMissing: "refuse" });
   if (raw === null || typeof raw !== "object" || Array.isArray(raw))
     return undefined;
   const connection = (raw as Record<string, unknown>)["connection"];
@@ -619,16 +636,10 @@ function loadConfigConnectionBlock(
   return result.data;
 }
 
-/**
- * The `signing` block of the config at `configPath`, validated through the
- * signing schema, or `undefined` where the config states none: an offline
- * `invite` states the fingerprint of the identity it names. A block that fails
- * the schema is a {@link UsageError}, as `alcove exchange` refuses it.
- */
-export function loadConfigSigning(
+function configSigningFrom(
+  raw: unknown,
   configPath: string,
 ): SigningConfig | undefined {
-  const raw = readConfigDocument(configPath, { whenMissing: "refuse" });
   if (raw === null || typeof raw !== "object" || Array.isArray(raw))
     return undefined;
   const block = (raw as Record<string, unknown>)["signing"];
@@ -653,7 +664,7 @@ export function loadConfigSigning(
  * The keys of the raw signing `block` of the config at `configPath`, for a
  * reader that takes single keys from it. A block that is not a mapping -- a
  * list, a string, a number, or an empty `signing:` -- is the
- * {@link UsageError} {@link loadConfigSigning} throws for it.
+ * {@link UsageError} {@link configSigningFrom} throws for it.
  */
 export function configSigningFields(
   configPath: string,
@@ -671,9 +682,9 @@ export function configSigningFields(
 /**
  * `signing.partner_predecessor` from the raw signing `block` of the config at
  * `configPath`, for a reader that takes that one key from the block, held to
- * the rules {@link loadConfigSigning} holds it to: a value that fails them,
+ * the rules {@link configSigningFrom} holds it to: a value that fails them,
  * null included, or the key written in both spellings, is the
- * {@link UsageError} that loader throws.
+ * {@link UsageError} that function throws.
  */
 export function configPartnerPredecessor(
   configPath: string,
@@ -746,6 +757,13 @@ export function loadConfigKeyStore(
     whenMissing: "absent",
     ...(refusal !== undefined && { refusal }),
   });
+  return configKeyStoreFrom(raw, configPath);
+}
+
+function configKeyStoreFrom(
+  raw: unknown,
+  configPath: string,
+): KeyStoreConfig | undefined {
   if (raw === null || typeof raw !== "object" || Array.isArray(raw))
     return undefined;
   const block = (raw as Record<string, unknown>)["key_store"];
@@ -817,9 +835,8 @@ export const PROVISIONED_SERVER_ADDRESS_WRITES: readonly string[][] = [
 ].map((field) => ["connection", "server", field]);
 
 /**
- * The linkage-terms source for `invite`'s config-as-source path: the config
- * named at `configPath`, or `undefined` when no file exists there (the
- * caller then falls back to inferring terms from an input file).
+ * The linkage-terms source of an invitation: the config named at
+ * `configPath`, or `undefined` when no file exists there.
  *
  * A config present at the path is the authoritative source of the
  * invitation's linkage terms, so one that defines none cannot serve as that
@@ -830,7 +847,15 @@ export function loadConfigLinkageSource(
   configPath: string,
 ): ConfigLinkageSource | undefined {
   const result = readConfigLinkageSource(configPath);
-  if (result.status === "no-config-file") return undefined;
+  return result.status === "no-config-file"
+    ? undefined
+    : requireLinkageTerms(result, configPath);
+}
+
+function requireLinkageTerms(
+  result: Exclude<ConfigLinkageSourceResult, { status: "no-config-file" }>,
+  configPath: string,
+): ConfigLinkageSource {
   if (result.status === "no-linkage-terms")
     throw configFileRefusal(
       configPath,
