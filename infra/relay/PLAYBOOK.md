@@ -268,7 +268,10 @@ unless they say otherwise.
   `alcove-relay-websocket-upgrade-cap-refusals`.** The WebSocket relay was
   full. Its counts are under `-- the WebSocket relay` in the diagnosis, and the
   registrar's are under `-- the registrar`. The WebSocket relay logs no address,
-  but the front names each address past its own limit for one address:
+  but the front names each address past one of its limits for one address, with
+  the limit's zone: `alcove_websocket_relay` is 8 connections to the WebSocket
+  relay, `alcove_route_hop` 32 to the coordination server, and
+  `alcove_front_client` 64 to port 443 in all:
 
   ```sh
   journalctl -u alcove-relay-front.service --since -1h | grep 'limiting connections by zone'

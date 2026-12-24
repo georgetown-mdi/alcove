@@ -713,7 +713,7 @@ TCP to coturn on loopback, which opens no TLS listener and holds no key.
   two. So 1024 is 256 TURN
   clients, six times coturn's `total-quota` of 40 allocations, 256 clients
   of routed services, the 256 WebSocket clients the broker's front
-  admits (`worker_connections 512` in `infra/broker/nginx.conf.tmpl`, two
+  admits (`worker_connections 1024` in `infra/broker/nginx.conf.tmpl`, four
   per client), 256 sockets of the WebSocket relay, above the 72 it holds at
   once (48 awaiting a hello and 12 pairings of two, `docs/spec/WEBSOCKET_RELAY.md`),
   or 512 registrar clients. That is the bound on the front's
@@ -731,18 +731,32 @@ TCP to coturn on loopback, which opens no TLS listener and holds no key.
   `memory.peak` there, with `docker stats --no-stream alcove-relay-front`,
   idle and while a batch of `stun-binding.py --hold` probes holds connections
   open through the front, and `free -m` before and after.
-- **One limit for every service.** The 1024 connections are shared by
-  TURN, the registrar, the WebSocket relay and every routed service, and the
-  front sets no limit per client address but the WebSocket relay server's
-  ([The WebSocket relay](#the-websocket-relay), Quotas) and the route hop's:
-  the hop holds at most 32 connections from one address at once, every
-  routed service counted together, keyed on the address the PROXY header
-  from 443 names, and closes a further one unanswered, writing a `limiting
-  connections by zone "alcove_route_hop"` line at `warn` that names the
-  client's address. 32 is a working value, raised on request. One host that opens that many
-  connections, and holds them or replaces each as the 10 s or idle bound
-  closes it, keeps every other client from TURN, the registrar, the
-  WebSocket relay and the broker on 443 for as long as it does so.
+- **One client address's share.** The 1024 connections are shared by
+  TURN, the registrar, the WebSocket relay and every routed service, so the
+  server on 443 holds at most 64 connections from one client address at once,
+  every service counted together (`limit_conn alcove_front_client` in
+  `front.conf.tmpl`). It counts each connection as it opens, before reading
+  its first bytes.
+  - **The share.** At the most a client counts, four, 64 connections are 256 of
+    the 1024, a quarter. That leaves 768, or 192 clients at four each, for
+    every other address.
+  - **Ordinary use.** A party starting an exchange can hold four connections
+    at once: one each to the signaling server, TURN, the WebSocket relay and,
+    briefly, the registrar. So 64 is 16 parties starting together behind one
+    address, or 12 where each opens a second TURN connection because its
+    machine is on two networks.
+  - **Two smaller limits inside it.** The WebSocket relay server holds at most
+    8 ([The WebSocket relay](#the-websocket-relay), Quotas), and the route hop
+    at most 32, every routed service counted together. Each is keyed on the
+    address the PROXY header from 443 names.
+  - **Past a limit.** The front closes the further connection unanswered and
+    writes a `limiting connections by zone` line at `warn` that names the
+    limit's zone (`alcove_front_client`, `alcove_websocket_relay` or
+    `alcove_route_hop`) and the client's address.
+
+  64, 32 and 8 are working values, raised on request; raise 64 with
+  `worker_connections` in view, so that one address's share stays a small part.
+  Each limit is for one address, not for all addresses together.
 - **What it logs.** No access log: one line per connection would record which
   client asked for which service. Its error log, warnings and above, goes to
   the journal. When coturn, a routed service or the WebSocket relay's
@@ -855,9 +869,9 @@ stops and disables it where that is unset.
   address, and the 443 server a reset line naming it beside the relay
   server's loopback port ([What it logs](#the-443-front)).
   `verify.sh` checks the bound from two addresses. The 8 is a working
-  value, raised on request. The front's limit on all its connections is
-  shared with every other service on 443 ([The 443 front](#the-443-front),
-  One limit for every service).
+  value, raised on request. These connections also count toward the 64 that
+  one address may hold on 443 ([The 443 front](#the-443-front), One client
+  address's share).
 - **Logs.** Its standard output and error go to the journal, under the
   retention `journald-alcove-relay.conf` sets: the line
   `alcove-websocket-relay <port>` at each start, and on its error stream a

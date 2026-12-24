@@ -16,12 +16,14 @@
 // access-log line the request wrote, which of those values the line contains.
 //
 // After the cases it drives the front's two connection bounds. One address
-// other than 127.0.0.1 opens more WebSocket upgrades than the front has room
-// for, and must hold the template's per-address limit of them, each further
-// one answered 503, while a second address still upgrades. Then 127.0.0.1,
-// the address every connection through the relay front's 443 arrives from,
-// holds upgrades until the front has no connection left, and the run prints
-// the front's memory before and at that point.
+// other than 127.0.0.1 opens more WebSocket upgrades than the template's
+// per-address limit, and must hold that many of them, each further one closed
+// unanswered with an access-log line naming the limit, while a second address
+// still upgrades. It then does the same with connections that have sent
+// nothing, which the limit counts as well. Then 127.0.0.1, the address every
+// connection through the relay front's 443 arrives from, holds upgrades until
+// the front has no connection left, and the run prints the front's memory
+// before and at that point.
 //
 // Before the cases it runs a positive control: the same template with its
 // error_log level changed from emerg to warn, which must write an error-log
@@ -34,8 +36,9 @@
 // request) contains a request's query string, a request or the time after the
 // last one writes an error-log line, a failure kind's access-log line does not
 // show the fields README.md, Logging, says identify it, one address holds a
-// number of upgrades other than the per-address limit, the second address is
-// not upgraded, or 127.0.0.1's upgrades never run the front out of connections.
+// number of connections other than the per-address limit, a refused one is
+// answered or writes no line, the second address is not upgraded, or
+// 127.0.0.1's upgrades never run the front out of connections.
 
 import { spawn, spawnSync } from "node:child_process";
 import {
@@ -46,7 +49,7 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { createServer } from "node:net";
+import { connect as connectTcp, createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { connect } from "node:tls";
@@ -73,6 +76,12 @@ const DIRECT_CLIENT = "127.0.0.2";
 const SECOND_DIRECT_CLIENT = "127.0.0.3";
 const ROUTE_HOP_CLIENT = "127.0.0.1";
 const UPGRADE_ANSWER_MS = 3000;
+// Well under the template's client_header_timeout over a whole per-address run.
+const SILENT_SETTLE_MS = 200;
+// How many connections past the per-address limit each per-address run opens.
+const PAST_LIMIT = 8;
+// Both sides of the front's stream server and both of its http server.
+const CONNECTIONS_PER_UPGRADE = 4;
 // The exhaustion run stops after this many upgrades in a row are not upgraded.
 const EXHAUSTED_AFTER = 3;
 
@@ -218,8 +227,10 @@ const PER_ADDRESS = "peraddress";
 const EXHAUSTED = "exhausted";
 const MARKED_IDS = [...CASES.map(({ id }) => id), PER_ADDRESS, EXHAUSTED];
 
-/** The access-log identity of a request refused under the per-address limit. */
-const PER_ADDRESS_REFUSAL = identity("503", "-", false, false);
+/** The access-log line of a connection refused under the per-address limit. */
+const PER_ADDRESS_REFUSAL = "connection_limit 503";
+const isPerAddressRefusal = ({ log, text }) =>
+  log === "access" && text.endsWith(` ${PER_ADDRESS_REFUSAL}`);
 
 const fail = (message) => {
   console.error(`check-broker-front-logs: ${message}`);
@@ -339,6 +350,24 @@ const openUpgrade = (localAddress, id) =>
     socket.on("close", () => finish(null));
   });
 
+/**
+ * Opens a connection from a loopback address that sends nothing, and resolves
+ * with whether the front still holds it after a moment, and the socket.
+ */
+const openSilent = (localAddress) =>
+  new Promise((done) => {
+    const socket = connectTcp({
+      host: "127.0.0.1",
+      port: FRONT_PORT,
+      localAddress,
+    });
+    let closed = false;
+    socket.on("error", () => {});
+    socket.on("close", () => (closed = true));
+    socket.resume();
+    setTimeout(() => done({ held: !closed, socket }), SILENT_SETTLE_MS);
+  });
+
 /** The front container's memory use as `docker stats` gives it. */
 const frontMemory = () =>
   spawnSync(
@@ -381,11 +410,12 @@ const openPendingBody = () =>
 
 /**
  * Opens upgrades from 127.0.0.1 until the front stops answering them, then
- * frees one upgrade's two connections, takes one with a request whose body
- * never arrives, and sends one more upgrade into the last, so a request
- * reaches the front with no connection left for the broker whichever count
- * the front started from. Then it releases them all. The stand-in broker
- * answers each upgrade it is passed.
+ * replaces upgrades, four of the front's connections each, with requests whose
+ * bodies never arrive, three each, sending one more upgrade after each. Each
+ * step leaves one connection more, so in one of them a request reaches the
+ * front with no connection left for the broker whichever count the front
+ * started from. Then it releases them all. The stand-in broker answers each
+ * upgrade it is passed.
  */
 const runExhaustion = async (front, workerConnections) => {
   const upstream = await startUpstream("upgrade");
@@ -406,7 +436,13 @@ const runExhaustion = async (front, workerConnections) => {
   const fullMemory = frontMemory();
   const heldAtFull = held.length;
   const extra = [];
-  if (notUpgraded >= EXHAUSTED_AFTER && held.length) {
+  for (
+    let step = 1;
+    step < CONNECTIONS_PER_UPGRADE &&
+    notUpgraded >= EXHAUSTED_AFTER &&
+    held.length;
+    step++
+  ) {
     held.pop().destroy();
     await delay(SETTLE_MS);
     extra.push(await openPendingBody());
@@ -426,19 +462,25 @@ const runExhaustion = async (front, workerConnections) => {
   };
 };
 
+/** Opens an upgrade as the per-address runs count it: held when answered 101. */
+const openHeldUpgrade = async (localAddress) => {
+  const { status, socket } = await openUpgrade(localAddress, PER_ADDRESS);
+  return { held: Boolean(status?.includes(" 101 ")), status, socket };
+};
+
 /**
- * Opens more upgrades from one address than the front has connections for,
- * then one from a second address, and releases them.
+ * Opens more connections from one address than the per-address limit, each as
+ * `open` does, then one upgrade from a second address, and releases them.
  */
-const runPerAddress = async (front, workerConnections) => {
+const runPerAddress = async (front, directLimit, open) => {
   const upstream = await startUpstream("upgrade");
+  const opened = directLimit + PAST_LIMIT;
   const held = [];
-  const statuses = new Map();
-  for (let attempt = 0; attempt < workerConnections / 2 + 8; attempt++) {
-    const { status, socket } = await openUpgrade(DIRECT_CLIENT, PER_ADDRESS);
-    const code = status?.split(" ")[1] ?? "none";
-    statuses.set(code, (statuses.get(code) ?? 0) + 1);
-    if (code === "101") held.push(socket);
+  let answered = 0;
+  for (let attempt = 0; attempt < opened; attempt++) {
+    const connection = await open(DIRECT_CLIENT);
+    if (connection.held) held.push(connection.socket);
+    else if (connection.status) answered++;
   }
   const second = await openUpgrade(SECOND_DIRECT_CLIENT, PER_ADDRESS);
   await delay(SETTLE_MS);
@@ -446,8 +488,10 @@ const runPerAddress = async (front, workerConnections) => {
   await upstream.close();
   await delay(SETTLE_MS);
   return {
+    opened,
     held: held.length,
-    statuses,
+    refused: opened - held.length,
+    answered,
     secondStatus: second.status,
     written: front.lines.splice(0),
   };
@@ -674,6 +718,10 @@ const main = async () => {
     rendered,
     /^\s*limit_conn\s+\S+\s+(\d+);/m,
   );
+  if (!directLimit) {
+    rmSync(work, { recursive: true, force: true });
+    return fail("the rendered template sets no limit_conn for a direct client");
+  }
   run("openssl", [
     "req",
     "-x509",
@@ -704,7 +752,7 @@ const main = async () => {
   let startup = [];
   let controlSummary;
   let front;
-  let perAddress;
+  const perAddress = [];
   let exhaustion;
   try {
     controlSummary = await runErrorLogControl(
@@ -756,23 +804,29 @@ const main = async () => {
       if (!status) fail(`${testCase.id}: no response from the front`);
       if (front.exited) return fail("the front exited during the run");
     }
-    perAddress = await runPerAddress(front, workerConnections);
-    console.log(
-      `== ${PER_ADDRESS}: ${workerConnections / 2 + 8} upgrades from ${DIRECT_CLIENT}, then one from ${SECOND_DIRECT_CLIENT}`,
-    );
-    console.log(
-      `responses: ${[...perAddress.statuses].map(([code, count]) => `${code} x${count}`).join(", ")}; ${SECOND_DIRECT_CLIENT}: ${perAddress.secondStatus ?? "(none)"}`,
-    );
-    for (const { log, text } of perAddress.written)
-      if (log === "error") console.log(`${log} log: ${text}`);
-    console.log();
-    if (front.exited) return fail("the front exited during the run");
+    for (const [title, open] of [
+      ["WebSocket upgrade", openHeldUpgrade],
+      ["Connection that has sent nothing", openSilent],
+    ]) {
+      const result = await runPerAddress(front, directLimit, open);
+      perAddress.push({ title, ...result });
+      console.log(
+        `== ${PER_ADDRESS}: ${title}: ${result.opened} from ${DIRECT_CLIENT}, then an upgrade from ${SECOND_DIRECT_CLIENT}`,
+      );
+      console.log(
+        `held ${result.held}, closed ${result.refused}; ${SECOND_DIRECT_CLIENT}: ${result.secondStatus ?? "(none)"}`,
+      );
+      for (const { log, text } of result.written)
+        if (log === "error") console.log(`${log} log: ${text}`);
+      console.log();
+      if (front.exited) return fail("the front exited during the run");
+    }
     exhaustion = await runExhaustion(front, workerConnections);
     console.log(
       `== ${EXHAUSTED}: upgrades from ${ROUTE_HOP_CLIENT} until the front has no connection left`,
     );
     console.log(
-      `held ${exhaustion.held} upgrades, two of the front's ${workerConnections} connections each; front memory idle ${exhaustion.idleMemory}, with them held ${exhaustion.fullMemory}`,
+      `held ${exhaustion.held} upgrades, ${CONNECTIONS_PER_UPGRADE} of the front's ${workerConnections} connections each; front memory idle ${exhaustion.idleMemory}, with them held ${exhaustion.fullMemory}`,
     );
     for (const { log, text } of exhaustion.written)
       if (log === "error") console.log(`${log} log: ${text}`);
@@ -798,7 +852,7 @@ const main = async () => {
   for (const { log, text } of [
     ...startup,
     ...results.flatMap(({ written }) => written),
-    ...perAddress.written,
+    ...perAddress.flatMap(({ written }) => written),
     ...exhaustion.written,
     ...trailing,
   ]) {
@@ -806,38 +860,38 @@ const main = async () => {
     if (leaked) fail(`${log} log: a line contains ${leaked}'s query string`);
   }
 
-  const perAddressRefusals = perAddress.written.filter(
-    ({ log, text }) =>
-      log === "access" && observedIdentity(text) === PER_ADDRESS_REFUSAL,
-  );
-  const refusedUpgrades = [...perAddress.statuses]
-    .filter(([code]) => code !== "101")
-    .reduce((sum, [, count]) => sum + count, 0);
-  if (!directLimit) {
-    fail("the rendered template sets no limit_conn for a direct client");
-  } else if (perAddress.held !== directLimit) {
-    fail(
-      `${PER_ADDRESS}: ${DIRECT_CLIENT} held ${perAddress.held} upgrades, not the limit of ${directLimit}`,
-    );
-  }
-  if (perAddress.statuses.get("503") !== refusedUpgrades) {
-    fail(`${PER_ADDRESS}: an upgrade past the limit was not answered 503`);
-  }
-  if (perAddressRefusals.length !== refusedUpgrades) {
-    fail(
-      `${PER_ADDRESS}: ${perAddressRefusals.length} access-log lines show ${PER_ADDRESS_REFUSAL}, not ${refusedUpgrades}`,
-    );
-  }
-  if (!perAddress.secondStatus?.includes(" 101 ")) {
-    fail(
-      `${PER_ADDRESS}: ${SECOND_DIRECT_CLIENT} was answered ${perAddress.secondStatus ?? "nothing"}, not 101`,
-    );
+  for (const run of perAddress) {
+    const label = `${PER_ADDRESS}: ${run.title}`;
+    const refusals = run.written.filter(isPerAddressRefusal);
+    if (run.held !== directLimit) {
+      fail(
+        `${label}: ${DIRECT_CLIENT} held ${run.held}, not the limit of ${directLimit}`,
+      );
+    }
+    if (run.answered) {
+      fail(
+        `${label}: ${run.answered} past the limit were answered, not closed`,
+      );
+    }
+    if (refusals.length !== run.refused) {
+      fail(
+        `${label}: ${refusals.length} access-log lines end "${PER_ADDRESS_REFUSAL}", not ${run.refused}`,
+      );
+    }
+    if (!refusals.every(({ text }) => text.includes(` ${DIRECT_CLIENT} `))) {
+      fail(`${label}: a refusal's line does not name ${DIRECT_CLIENT}`);
+    }
+    if (!run.secondStatus?.includes(" 101 ")) {
+      fail(
+        `${label}: ${SECOND_DIRECT_CLIENT} was answered ${run.secondStatus ?? "nothing"}, not 101`,
+      );
+    }
   }
   if (!exhaustion.exhausted) {
     fail(`${EXHAUSTED}: the front did not run out of connections`);
   }
   for (const [id, written] of [
-    [PER_ADDRESS, perAddress.written],
+    ...perAddress.map(({ written }) => [PER_ADDRESS, written]),
     [EXHAUSTED, exhaustion.written],
   ]) {
     const errors = written.filter(({ log }) => log === "error");
@@ -882,15 +936,13 @@ const main = async () => {
       `| ${testCase.title} | ${response} | ${observed ?? "-"} | ${errors.length ? errors.map(({ text }) => message(text)).join("<br>") : "none"} |`,
     );
   }
-  const twin = identities.get(PER_ADDRESS_REFUSAL);
-  if (twin) fail(`${PER_ADDRESS} and ${twin} have one access-log identity`);
   for (const [title, response, observed, written] of [
-    [
-      `WebSocket upgrade from one direct client address past its ${directLimit ?? "(unset)"}`,
-      perAddress.statuses.has("503") ? "503" : "none",
-      perAddressRefusals.length ? PER_ADDRESS_REFUSAL : "-",
-      perAddress.written,
-    ],
+    ...perAddress.map(({ title, refused, written }) => [
+      `${title} from one direct client address past its ${directLimit}`,
+      refused ? "closed" : "none closed",
+      written.some(isPerAddressRefusal) ? PER_ADDRESS_REFUSAL : "-",
+      written,
+    ]),
     [
       `WebSocket upgrade from ${ROUTE_HOP_CLIENT} with the front's ${workerConnections} connections in use (${exhaustion.held} upgrades held; front memory ${exhaustion.idleMemory} idle, ${exhaustion.fullMemory} full)`,
       exhaustion.exhausted ? "not upgraded" : "upgraded",

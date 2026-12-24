@@ -22,19 +22,23 @@ The front listens on IPv4 only.
 
 ## Connection limits
 
-The front holds 512 connections at once (`worker_connections`), two for each WebSocket client.
-One client address holds at most 32 connections at once on each path to it, a working value raised on request ([SIGNALING_SERVER_BOUNDS.md, The project's front](../../docs/spec/SIGNALING_SERVER_BOUNDS.md#web-signaling-surface-bounds)):
+The front holds 1024 connections at once (`worker_connections`), four for each WebSocket client: both sides of the stream server that takes port 8443, and both of the http server that terminates the TLS and passes requests to the broker.
+The stream server hands the http server each connection on a Unix socket in the container's `/tmp`, TLS unopened, behind a PROXY header naming the client's address.
+One client address holds at most 32 connections at once on each path to it, a working value raised on request, each counted from the moment it opens ([SIGNALING_SERVER_BOUNDS.md, The project's front](../../docs/spec/SIGNALING_SERVER_BOUNDS.md#web-signaling-surface-bounds)):
 
 - **Through 443**, the relay front's route hop counts each client by the address the PROXY header names, and closes a further connection unanswered ([`../relay/README.md`, The 443 front](../relay/README.md#the-443-front)).
-- **On 8443 directly**, this front counts each client by its own address and answers a further request `503`. It does not count `127.0.0.1`, which every connection through the hop arrives from.
-  nginx counts a request only once its headers have arrived, so until then a direct connection is bounded only by the 30-second `client_header_timeout`, and one address can hold every free connection of the front's 512 for that long ([SIGNALING_SERVER_BOUNDS.md, The project's front](../../docs/spec/SIGNALING_SERVER_BOUNDS.md#web-signaling-surface-bounds)).
+  The relay front also holds one address to 64 connections across every service on 443.
+- **On 8443 directly**, this front's stream server counts each client by its own address, and closes a further connection unanswered. It does not count `127.0.0.1`, which every connection through the hop arrives from.
+  At four connections each, one address's 32 are 128 of the front's 1024, an eighth.
+
+A connection that sends no request within 30 seconds is closed (`client_header_timeout`).
 
 ## The files
 
 | path | what it is |
 | --- | --- |
 | `alcove-broker.service` | The broker: `node services/broker.mjs --path /api` from `/opt/alcove-broker/src`, as the system user `alcove-broker` under the sandbox in [Exposure](#exposure), on `127.0.0.1:9411` only |
-| `nginx.conf.tmpl` | The front's nginx configuration, with the host's name as `__ALCOVE_BROKER_NAME__`: TLS on 8443 (TLS 1.2 limited to the ECDHE AEAD suites the relay front lists), `/api/` proxied to the broker with WebSocket upgrade, everything else `404` |
+| `nginx.conf.tmpl` | The front's nginx configuration, with the host's name as `__ALCOVE_BROKER_NAME__`: 8443 with its limit for each client address, then TLS (TLS 1.2 limited to the ECDHE AEAD suites the relay front lists), `/api/` proxied to the broker with WebSocket upgrade, everything else `404` |
 | `render-config.sh` | Prints the template with the name from `broker.env` substituted; refuses a value that is not a DNS name |
 | `Dockerfile` | The front's nginx image, registry-qualified and pinned by digest: the one place it is named. Nothing builds it; `install.sh` reads its `FROM` line, refuses a reference without a digest, and writes the reference to `/etc/alcove-broker/front-image.env` for the front's unit, restarting the front when it changes |
 | `alcove-broker-tls.service` | The front: the pinned image under `docker run`, host network, read-only root, every capability dropped but CHOWN, SETUID and SETGID, which nginx needs to give its worker the temp directories and start it, the rendered configuration and `/etc/alcove-broker/tls` mounted read-only, logging to the journal |
@@ -168,11 +172,12 @@ All three services write to the host's journal, under the retention the relay's 
   | the broker closed or reset it before answering | 502 | 502 | a time | |
   | the broker did not answer within 300 s (`proxy_read_timeout`) | 504 | 504 | a time | |
   | the body is over 1 MiB (`client_max_body_size`), refused before reaching the broker | 413 | `-` | `-` | |
-  | a direct client on 8443 already holds 32 requests ([Connection limits](#connection-limits)) | 503 | `-` | `-` | |
   | a body over the default `client_body_buffer_size` (two memory pages, 8 KiB on x86-64), buffered to a file under `/tmp` | | | | over 8192, headers included |
 
-  [`scripts/check-broker-front-logs.mjs`](../../scripts/check-broker-front-logs.mjs), run by `broker_front_logs.yaml` on a pull request that changes the template or the image, drives each of these through the pinned image and fails if any log line holds a request's query string, if any of them writes an error-log line, or if a failure's access-log line does not match its row.
-  It also holds upgrades from `127.0.0.1` until the front has no connection left, and fails if that writes an error-log line.
+- **A connection the limit for one address closes** ([Connection limits](#connection-limits)) is closed before the front reads anything from it, so its access-log line holds only the time, the client's address and `connection_limit 503`, nginx's own status for it.
+- **The check.** [`scripts/check-broker-front-logs.mjs`](../../scripts/check-broker-front-logs.mjs), run by `broker_front_logs.yaml` on a pull request that changes the template or the image, drives each of these failures through the pinned image and fails if any log line holds a request's query string, if any of them writes an error-log line, or if a failure's access-log line does not match its row.
+  It also opens connections past the limit from one address, and fails if the front holds a number other than the limit or closes one without a line.
+  It then holds upgrades from `127.0.0.1` until the front has no connection left, and fails if that writes an error-log line.
 
 The front closes a WebSocket idle for 300 s (`proxy_read_timeout`); the PeerJS client sends a heartbeat every 5 s by default (`pingInterval = 5000` in `node_modules/peerjs/dist/peerjs.js`, peerjs 1.5.5, not overridden in `apps/` or `packages/`), so a live connection stays open.
 

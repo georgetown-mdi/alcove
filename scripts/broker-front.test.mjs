@@ -146,12 +146,38 @@ describe("nginx.conf.tmpl logging", () => {
     }
   });
 
-  it("writes the upstream fields into every access log format", () => {
-    for (const variables of logFormatVariables(template())) {
+  it("writes the upstream fields into every access log format for requests", () => {
+    const requestFormats = template().filter(
+      ({ context }) => context.join(" ") === "http",
+    );
+    expect(logFormatVariables(requestFormats).length).toBeGreaterThan(0);
+    for (const variables of logFormatVariables(requestFormats)) {
       for (const variable of UPSTREAM_LOG_VARIABLES) {
         expect(variables, `$${variable}`).toContain(variable);
       }
     }
+  });
+
+  it("logs a connection the limit refuses, and no other connection", () => {
+    const parsed = template();
+    const [log] = parsed.filter(
+      ({ name, context }) =>
+        name === "access_log" && context.join(" ") === "stream",
+    );
+    expect(log.args).toEqual([
+      "/dev/stdout",
+      "refused",
+      "if=$alcove_connection_refused",
+    ]);
+    const refused = parsed.filter(
+      ({ name, context }) => context.join(" ") === "stream map",
+    );
+    expect(refused.map(({ name, args }) => [name, ...args])).toEqual(
+      expect.arrayContaining([
+        ["503", "1"],
+        ["default", "0"],
+      ]),
+    );
   });
 
   // nginx writes the request line into its warn, error, crit and alert lines
@@ -166,16 +192,16 @@ describe("nginx.conf.tmpl logging", () => {
 });
 
 describe("nginx.conf.tmpl connection bounds", () => {
-  it("holds 32 requests from each direct client address and exempts the route hop's 127.0.0.1", () => {
+  it("holds 32 connections from each direct client address, counted as each opens, and exempts the relay front's 127.0.0.1", () => {
     const parsed = template();
     const zones = parsed.filter(({ name }) => name === "limit_conn_zone");
     expect(zones.map(({ args, context }) => [context, args])).toEqual([
-      [["http"], ["$alcove_direct_client", "zone=alcove_broker_direct:1m"]],
+      [["stream"], ["$alcove_direct_client", "zone=alcove_broker_direct:1m"]],
     ]);
     const limits = parsed.filter(({ name }) => name === "limit_conn");
     expect(limits.map(({ args, context }) => [context, args])).toEqual([
       [
-        ["http", "server"],
+        ["stream", "server"],
         ["alcove_broker_direct", "32"],
       ],
     ]);
@@ -188,7 +214,40 @@ describe("nginx.conf.tmpl connection bounds", () => {
     );
   });
 
-  it("runs one worker of 512 connections", () => {
+  it("takes 8443 at the server that counts, and hands each connection's address to the http server", () => {
+    const parsed = template();
+    const valuesOf = (name, block) =>
+      parsed
+        .filter(
+          (directive) =>
+            directive.name === name &&
+            directive.context.join(" ") === `${block} server`,
+        )
+        .map(({ args }) => args);
+    expect(valuesOf("listen", "stream")).toEqual([["8443"]]);
+    expect(valuesOf("proxy_protocol", "stream")).toEqual([["on"]]);
+    const [[socket]] = valuesOf("proxy_pass", "stream");
+    expect(socket).toMatch(/^unix:\/tmp\//);
+    expect(valuesOf("listen", "http")).toEqual([
+      [socket, "ssl", "proxy_protocol"],
+    ]);
+    expect(valuesOf("set_real_ip_from", "http")).toEqual([["unix:"]]);
+    expect(valuesOf("real_ip_header", "http")).toEqual([["proxy_protocol"]]);
+  });
+
+  it("leaves an idle connection to the http server to close", () => {
+    const seconds = (name) =>
+      Number(
+        /^(\d+)s$/.exec(
+          template().find((directive) => directive.name === name).args[0],
+        )[1],
+      );
+    expect(seconds("proxy_timeout")).toBeGreaterThan(
+      seconds("proxy_read_timeout"),
+    );
+  });
+
+  it("runs one worker of 1024 connections, an eighth of them the most one direct client address holds", () => {
     const parsed = template();
     expect(
       parsed.filter(({ name }) => name === "worker_processes")[0].args,
@@ -197,8 +256,11 @@ describe("nginx.conf.tmpl connection bounds", () => {
       ({ name }) => name === "worker_connections",
     );
     expect(connections.map(({ args, context }) => [context, args])).toEqual([
-      [["events"], ["512"]],
+      [["events"], ["1024"]],
     ]);
+    const limit = parsed.find(({ name }) => name === "limit_conn").args[1];
+    // Four connections for each client: both sides of the front's two servers.
+    expect(Number(limit) * 4).toBe(1024 / 8);
   });
 });
 

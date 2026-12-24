@@ -129,15 +129,20 @@ The project's own deployment applies that per-address limit at **32** connection
 It applies it once on each path to the broker:
 
 - A client reaching the broker through the relay host's 443 front is counted at that front's route hop, by the address the PROXY header from 443 names, every service routed through the hop counted together (`infra/relay/front.conf.tmpl`). The hop closes a further connection unanswered.
-- A client reaching the broker's TLS front on 8443 directly is counted there by its own address, and a further request is answered `503` (`infra/broker/nginx.conf.tmpl`). Every connection through the route hop arrives from `127.0.0.1`, which is not counted there.
+- A client reaching the broker's TLS front on 8443 directly is counted there by its own address, and a further connection is closed unanswered (`infra/broker/nginx.conf.tmpl`). Every connection through the route hop arrives from `127.0.0.1`, which is not counted there.
 
 A 33rd connection from one address, such as a 33rd party behind one network address translator, is refused until one of the 32 closes.
-On 8443 nginx counts a request once its headers have arrived, so a direct connection that has not sent them is bounded instead by the TLS front's 30-second `client_header_timeout`.
+On 8443 a connection is counted as it opens, at an nginx stream server ahead of the one that terminates the TLS.
+A connection that sends no request headers is closed after 30 seconds (`client_header_timeout`).
 
-The broker's TLS front holds **512** connections (`worker_connections`), 256 WebSocket clients at two connections each, the most the 443 front's 1024 connections pass at four each.
-So one address holds at most an eighth of those clients on each path once their headers have arrived; before that, direct connections on 8443 are bounded only by the 30-second header timeout, so one address can hold every free connection for that long.
+The relay host's 443 front also holds one client address to **64** connections across every service it routes, the broker among them, each counted as it opens and a further one closed unanswered.
+A client counts at most four of that front's 1024 connections (`worker_connections`), so one address's 64 are at most 256, a quarter, and 768 are left for every other address.
+64 is an arbitrary working value: the 32 the route hop admits, and as many again for TURN, the WebSocket relay and the registrar.
+
+The broker's TLS front holds **1024** connections (`worker_connections`), 256 WebSocket clients at four connections each, both sides of its stream server and both of the server behind it, the most the 443 front's 1024 connections pass at four each.
+So one address holds at most an eighth of those clients on each path.
 The value is sized against the relay host's memory, read on the host on 2026-11-07 with `free -m` and `systemctl show`: 412 MiB in total, 121 MiB of it available, and 1435 MiB of swap, with the TLS front's unit using 6.3 MiB while it was configured for 256 connections.
-The front's memory with all 512 in use is not yet measured on that host; `scripts/check-broker-front-logs.mjs` prints it for the pinned image on its CI runner.
+The front's memory with all 1024 in use is not yet measured on that host; `scripts/check-broker-front-logs.mjs` prints it for the pinned image on its CI runner.
 
 **One socket per registered client.**
 Registration is keyed on the `id` and `token` an upgrade holds, so a peer that upgrades again under credentials already in the realm attaches to the client that is already there rather than taking a second slot.
