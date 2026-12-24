@@ -517,7 +517,7 @@ Job state is memory-only, so restarting the server cancels an exchange still run
 
 Within one server lifetime, reloading or reopening the console from the same browser finds an exchange still running and picks it back up. Leaving the page does not stop the exchange; only discarding it does.
 
-The endpoint contract and the gate and startup rules are in [SERVER_JOB_API.md](spec/SERVER_JOB_API.md); the request schema is in [SERVER_JOB_CONFIGURATION.md](spec/SERVER_JOB_CONFIGURATION.md); the working-directory layout and file permissions are in [SERVER_JOB_SUBPROCESS.md](spec/SERVER_JOB_SUBPROCESS.md).
+The endpoint contract and the gate and startup rules are in [SERVER_JOB_API.md](spec/SERVER_JOB_API.md); the request schema is in [SERVER_JOB_CONFIGURATION.md](spec/SERVER_JOB_CONFIGURATION.md); the SFTP connection, the coordination server, their checks, and the secrets mount are in [SERVER_JOB_CONNECTIONS.md](spec/SERVER_JOB_CONNECTIONS.md); the working-directory layout and file permissions are in [SERVER_JOB_SUBPROCESS.md](spec/SERVER_JOB_SUBPROCESS.md).
 
 ## What the console does without the CLI
 
@@ -540,6 +540,7 @@ The console runs `alcove` to create an invitation, accept one, run an exchange, 
 - [DEPLOYMENT.md](DEPLOYMENT.md) - the container image, the account it runs as, network requirements, and restricting the container's outbound network access
 - [EXCHANGE_REFERENCE.md](EXCHANGE_REFERENCE.md) - the field-level meaning of every setting the console composes into a configuration
 - [SERVER_JOB_API.md](spec/SERVER_JOB_API.md) - the endpoint contract and the gate and startup rules behind the console
+- [SERVER_JOB_CONNECTIONS.md](spec/SERVER_JOB_CONNECTIONS.md) - the SFTP connection, the coordination server, their checks, and the secrets mount behind the console
 - [SERVER_JOB_CONFIGURATION.md](spec/SERVER_JOB_CONFIGURATION.md) - the request schema, the composed configuration, and loading and saving the mounted one behind the console
 - [SERVER_JOB_SUBPROCESS.md](spec/SERVER_JOB_SUBPROCESS.md) - the working-directory layout, the CLI subprocess invocations, the event relay, and the job lifetime behind the console
 - [SECURITY_DESIGN.md](SECURITY_DESIGN.md#single-party-console-trust-boundary) - the single-party trust invariant the console rests on
