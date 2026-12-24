@@ -39,6 +39,7 @@ import {
 import {
   USE_BUILT_IN_RULES_LABEL,
   buildAdvancedTerms,
+  commonIdFields,
 } from "@psi/authoring/advancedInvite";
 
 import { ConfirmedActionButton } from "@components/ConfirmedActionButton";
@@ -488,6 +489,9 @@ export function KeysTab({
           </p>
           <TermsImportExport
             currentTerms={currentTerms}
+            downloadWithheld={commonIdFields(editor.draft).some(
+              ({ problem }) => problem !== undefined,
+            )}
             pasted={(terms, standardization) =>
               editorWithPastedConfiguration(editor, csv, terms, standardization)
             }

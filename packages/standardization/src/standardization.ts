@@ -2596,6 +2596,48 @@ export function heldBackColumnNames(
 }
 
 /**
+ * The columns `metadata` declares `common_id` with `role: linkage` that no
+ * linkage key of `terms` reads, in `metadata` order. Empty while a key element
+ * reads a field `metadata` supplies no column for: that shortfall is reported
+ * on its own, and the field may be the one the column is for.
+ */
+export function unusedCommonIdColumns(
+  metadata: ColumnMetadata[],
+  terms: LinkageTerms,
+  standardization: Standardization | undefined,
+): Array<string> {
+  const matched = matchedFieldColumns(metadata, terms, standardization);
+  const declared = new Set(metadata.map(({ name }) => name));
+  const allSupplied = terms.linkageKeys.every(({ elements }) =>
+    elements.every(({ field }) => declared.has(matched.get(field) ?? "")),
+  );
+  if (!allSupplied) return [];
+  const read = new Set(matched.values());
+  return metadata
+    .filter(
+      ({ name, type, role }) =>
+        type === "common_id" && role === "linkage" && !read.has(name),
+    )
+    .map(({ name }) => name);
+}
+
+/**
+ * What a screen or command says of one of {@link unusedCommonIdColumns}.
+ * `keyTerm` is what it calls a key elsewhere, `shownColumn` the column's name
+ * escaped for display, and `where` the place its reader adds a key.
+ */
+export function unusedCommonIdNote(
+  keyTerm: "linkage key" | "matching key",
+  shownColumn: string,
+  where: string,
+): string {
+  return (
+    `No ${keyTerm} uses the Common ID column "${shownColumn}"; to match on ` +
+    `it, add a key in ${where}.`
+  );
+}
+
+/**
  * `metadata` with the input's common ID column given `role: identifier`, so it
  * labels this party's rows in the result, where it is the input's only ID
  * column and no linkage key of `terms` reads it. Returned as it was otherwise:

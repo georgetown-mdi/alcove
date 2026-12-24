@@ -50,6 +50,7 @@ import {
   readPendingInvitation,
   writePendingInvitation,
 } from "@exchange/pendingInvitation";
+import { COMMON_ID_NEEDS_KEY_MESSAGE } from "@psi/authoring/advancedInviteValidation";
 import { CONFIG_SHOW_OUTPUT_VERSION } from "@alcove/cli-contract";
 import { DISCARD_KEEPS_EXCHANGE_FILES } from "@exchange/discardFolder";
 import { INVITATION_REFUSED_REASON } from "@alcove/console-job-api/consoleInvitation";
@@ -57,7 +58,9 @@ import { InviterScreen } from "@exchange/InviterScreen";
 import { KEPT_SHARED_FOLDER_UNMOUNTED } from "@exchange/keptConfigurationSettingsModel";
 import { RECEIPT_MISSING_LEAD } from "@exchange/ReceiptDownload";
 import { generateInvitation } from "@psi/invitation";
+import { isolatedColumnName } from "@components/ColumnName";
 import styles from "@styles/app.module.css";
+import { unusedCommonIdNote } from "@alcove/standardization/standardization";
 
 import {
   BLANK_HEADER_CELL_PROFILE,
@@ -3641,6 +3644,76 @@ describe("console inviter reads the working folder's alcove.yaml again on return
         page.getByRole("button", { name: "Continue to matching & sharing" }),
       )
       .toBeDisabled();
+  });
+
+  test("with no kept file a Common ID no default key covers goes on, and the page says a key has to be added", async () => {
+    stubJobApi({
+      profile: {
+        ...CLIENTS_PROFILE,
+        columns: ["Medicaid ID", "last_name", "dob"],
+        columnSamples: [
+          { column: "Medicaid ID", values: ["1", "2"] },
+          { column: "last_name", values: ["Lee", "Ray"] },
+          { column: "dob", values: ["01/02/1990", "03/04/1985"] },
+        ],
+      },
+    });
+    app.render(createElement(InviterScreen));
+    await userEvent.fill(page.getByLabelText("Your name"), "Dana Okafor");
+    await page.getByRole("button", { name: "Select clients.csv" }).click();
+    await page.getByRole("button", { name: "Use this file" }).click();
+    await expect
+      .element(page.getByText(COMMON_ID_NEEDS_KEY_MESSAGE).first())
+      .toBeInTheDocument();
+    expect(page.getByText("This file cannot be matched").query()).toBeNull();
+    expect(page.getByText("Using defaults").query()).toBeNull();
+    const spoken = page
+      .getByText(COMMON_ID_NEEDS_KEY_MESSAGE)
+      .elements()
+      .filter((element) => element.closest('[aria-live="polite"]') !== null);
+    expect(spoken).toHaveLength(1);
+    await page
+      .getByRole("button", { name: "Continue to matching & sharing" })
+      .click();
+    await expect
+      .element(page.getByRole("heading", { name: "Matching & sharing" }))
+      .toBeInTheDocument();
+    expect(page.getByText(/^No matching key uses/).query()).toBeNull();
+    await page
+      .getByRole("button", { name: "Continue to review & create" })
+      .click();
+    await expect
+      .element(page.getByText(COMMON_ID_NEEDS_KEY_MESSAGE).first())
+      .toBeInTheDocument();
+    await expect.element(run()).toBeDisabled();
+  });
+
+  test("a Common ID beside built-in keys is named under its column as in no key", async () => {
+    const columns = ["Medicaid ID", "first_name", "last_name", "dob"];
+    stubJobApi({
+      profile: {
+        ...CLIENTS_PROFILE,
+        columns,
+        columnSamples: columns.map((column) => ({ column, values: ["1"] })),
+      },
+    });
+    app.render(createElement(InviterScreen));
+    await reachRunOverUncoveredInput();
+    expect(page.getByText(COMMON_ID_NEEDS_KEY_MESSAGE).query()).toBeNull();
+    await page
+      .getByRole("button", { name: "Matching & sharing", exact: true })
+      .click();
+    await expect
+      .element(
+        page.getByText(
+          unusedCommonIdNote(
+            "matching key",
+            isolatedColumnName("Medicaid ID"),
+            "expert authoring under Customize > Matching keys",
+          ),
+        ),
+      )
+      .toBeInTheDocument();
   });
 
   test("a kept file is not refused by the page over an input no default key covers, and Run sends the input and lifetime alone", async () => {

@@ -21,6 +21,7 @@ import {
   acceptorInitialColumnsState,
   acceptorLaunchBlockedReason,
   acceptorLaunchPayload,
+  acceptorMapperEntries,
   acceptorMetadataLabelingRows,
   acceptorOverlongDisclosedColumns,
   acceptorPartnerNote,
@@ -59,20 +60,26 @@ import { dateInputFormatsForColumns } from "@psi/authoring/advancedInvite";
 import {
   DISCLOSURE_LABELS,
   disclosureOf,
+  hasMultipleIdentifiers,
   setColumnDisclosure,
+  setColumnType,
   setColumnTypeForMatching,
 } from "@psi/metadataEditing";
 import { cleaningSettingsOf } from "@psi/standardizationAuthoring";
 
+import type {
+  AcceptorScreenAction,
+  AcceptorScreenState,
+} from "@exchange/acceptorScreenModel";
 import type { AcceptableInvitation } from "@psi/acceptInvitation";
 import type { AcceptorColumnsState } from "@exchange/acceptorColumnsModel";
-import type { AcceptorScreenState } from "@exchange/acceptorScreenModel";
 import type { CSVRow } from "@alcove/csv/file";
 import type { CleaningSettings } from "@psi/standardizationAuthoring";
 import type { DisclosureChoice } from "@psi/metadataEditing";
 import type { FieldValueCoverage } from "@alcove/standardization/fieldCoverage";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
+import type { SemanticType } from "@alcove/linkage-terms/semanticType";
 import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 
 // Two single-element keys, one per name field, so a CSV can satisfy both, one, or
@@ -823,6 +830,380 @@ describe("several Common ID fields in the partner's terms", () => {
       `Common ID "${sanitizeForDisplay(hostile).replaceAll('"', '\\"')}"`,
     );
     expect(label).toMatch(/^[\x20-\x7e]*$/);
+  });
+
+  const entries = (state: AcceptorColumnsState, terms = twoIdTerms) =>
+    acceptorMapperEntries(
+      columns,
+      terms,
+      editorOf(state, terms),
+      state.mapperPicks,
+    ).map(({ field, column }) => [field, column]);
+  const typeOf = (state: AcceptorColumnsState, column: string) =>
+    state.metadata.find(({ name }) => name === column)?.type;
+
+  test("a chosen field stays in the mapper, in the order of the terms", () => {
+    const one = picked([["case number", "CIN"]]);
+    expect(entries(one)).toEqual([
+      ["Medicaid number", ""],
+      ["case number", "CIN"],
+    ]);
+    expect(entries(picked([["Medicaid number", "program_id"]], one))).toEqual([
+      ["Medicaid number", "program_id"],
+      ["case number", "CIN"],
+    ]);
+  });
+
+  test("a second choice for a field gives the first column back its marks", () => {
+    const start = acceptorInitialColumnsState(columns);
+    const again = picked([
+      ["Medicaid number", "program_id"],
+      ["Medicaid number", "CIN"],
+    ]);
+    expect(entries(again)).toEqual([
+      ["Medicaid number", "CIN"],
+      ["case number", ""],
+    ]);
+    const marksOf = (state: AcceptorColumnsState) =>
+      state.metadata.find(({ name }) => name === "program_id");
+    expect(marksOf(again)).toEqual(marksOf(start));
+  });
+
+  test("a column another field reads keeps its type when one field moves off it", () => {
+    const moved = picked([
+      ["Medicaid number", "program_id"],
+      ["case number", "program_id"],
+      ["Medicaid number", "CIN"],
+    ]);
+    expect(entries(moved)).toEqual([
+      ["Medicaid number", "CIN"],
+      ["case number", "program_id"],
+    ]);
+    expect(typeOf(moved, "program_id")).toBe("common_id");
+    const both = picked([["case number", "Medicaid ID"]], moved);
+    expect(typeOf(both, "program_id")).not.toBe("common_id");
+  });
+
+  describe("a choice changed after another control has changed the column", () => {
+    const invitation = {
+      terms: { linkageTerms: twoIdTerms },
+    } as AcceptableInvitation;
+    const after = (
+      from: AcceptorColumnsState,
+      ...actions: Array<AcceptorScreenAction>
+    ) =>
+      actions.reduce<AcceptorScreenState>(acceptorScreenReducer, {
+        ...ACCEPTOR_SCREEN_INITIAL,
+        decode: { status: "ready", invitation },
+        columnsState: from,
+      }).columnsState!;
+    const pick = (field: string, column: string): AcceptorScreenAction => ({
+      type: "column-remapped",
+      semanticType: "common_id",
+      field,
+      column,
+    });
+    /** The grid's two menus for one column. */
+    const used = (
+      from: AcceptorColumnsState,
+      column: string,
+      choice: DisclosureChoice,
+    ) =>
+      after(from, {
+        type: "metadata-changed",
+        metadata: setColumnDisclosure(from.metadata, column, choice).metadata,
+      });
+    const typed = (
+      from: AcceptorColumnsState,
+      column: string,
+      type: SemanticType,
+    ) =>
+      after(from, {
+        type: "metadata-changed",
+        metadata: setColumnType(from.metadata, column, type).metadata,
+      });
+    const marksOf = (state: AcceptorColumnsState, column: string) =>
+      state.metadata.find(({ name }) => name === column);
+    const start = acceptorInitialColumnsState(columns);
+    const sentAtStart = used(start, "program_id", "payload");
+    const chosen = after(sentAtStart, pick("Medicaid number", "program_id"));
+
+    test("a sent column no one has changed since is sent again", () => {
+      expect(acceptorDisclosedColumns(sentAtStart.metadata)).toEqual([
+        "program_id",
+      ]);
+      expect(acceptorDisclosedColumns(chosen.metadata)).toEqual([]);
+      const moved = after(chosen, pick("Medicaid number", "CIN"));
+      expect(marksOf(moved, "program_id")).toEqual(
+        marksOf(sentAtStart, "program_id"),
+      );
+    });
+
+    test("a column set to ignored, and chosen again, is not sent again", () => {
+      const moved = after(
+        used(chosen, "program_id", "ignored"),
+        pick("Medicaid number", "program_id"),
+        pick("Medicaid number", "CIN"),
+      );
+      expect(acceptorDisclosedColumns(moved.metadata)).toEqual([]);
+      expect(marksOf(moved, "program_id")?.role).toBe("ignored");
+    });
+
+    test("a column set sent and then not sent stays not sent", () => {
+      const off = used(
+        used(chosen, "program_id", "match-sent"),
+        "program_id",
+        "match",
+      );
+      expect(marksOf(off, "program_id")).toEqual(marksOf(chosen, "program_id"));
+      const moved = after(off, pick("Medicaid number", "CIN"));
+      expect(acceptorDisclosedColumns(moved.metadata)).toEqual([]);
+    });
+
+    test("a column set to match and send stays so", () => {
+      const from = after(start, pick("Medicaid number", "program_id"));
+      const moved = after(
+        used(from, "program_id", "match-sent"),
+        pick("Medicaid number", "CIN"),
+      );
+      expect(acceptorDisclosedColumns(moved.metadata)).toEqual(["program_id"]);
+      expect(marksOf(moved, "program_id")).toMatchObject({
+        type: "common_id",
+        role: "linkage",
+      });
+    });
+
+    test("a column given another type keeps it", () => {
+      const moved = after(
+        typed(chosen, "program_id", "last_name"),
+        pick("Medicaid number", "CIN"),
+      );
+      expect(typeOf(moved, "program_id")).toBe("last_name");
+    });
+
+    test("a field bound to the column under Cleaning still reads it", () => {
+      const moved = after(
+        chosen,
+        {
+          type: "field-input-changed",
+          output: "case number",
+          column: "program_id",
+        },
+        pick("Medicaid number", "CIN"),
+      );
+      expect(bindings(editorOf(moved))).toEqual([
+        ["Medicaid number", "CIN"],
+        ["case number", "program_id"],
+      ]);
+      expect(acceptorDisclosedColumns(moved.metadata)).toEqual([]);
+    });
+
+    describe("a column that was the record identifier", () => {
+      const identified = after(
+        used(
+          typed(start, "program_id", "identifier"),
+          "program_id",
+          "identifier-sent",
+        ),
+        pick("Medicaid number", "program_id"),
+      );
+
+      test("does not become a second one beside the one chosen since", () => {
+        const replaced = typed(identified, "Medicaid ID", "identifier");
+        expect(marksOf(replaced, "Medicaid ID")?.role).toBe("identifier");
+        const moved = after(replaced, pick("Medicaid number", "CIN"));
+        expect(hasMultipleIdentifiers(moved.metadata)).toBe(false);
+        expect(marksOf(moved, "Medicaid ID")?.role).toBe("identifier");
+        expect(marksOf(moved, "program_id")).toMatchObject({
+          type: "identifier",
+          role: "ignored",
+          isPayload: false,
+        });
+      });
+
+      test("is one again where the choice moves to the one chosen since", () => {
+        const replaced = typed(identified, "Medicaid ID", "identifier");
+        const moved = after(replaced, pick("Medicaid number", "Medicaid ID"));
+        expect(hasMultipleIdentifiers(moved.metadata)).toBe(false);
+        expect(marksOf(moved, "Medicaid ID")?.role).toBe("linkage");
+        expect(marksOf(moved, "program_id")?.role).toBe("identifier");
+      });
+    });
+  });
+
+  describe("a chosen column another field takes, beside one of the type", () => {
+    const file = ["CIN", "Medicaid ID", "colA"];
+    const terms: LinkageTerms = {
+      ...nameTerms,
+      linkageFields: [
+        { name: "Program ID", type: "common_id" },
+        { name: "last_name", type: "last_name" },
+      ],
+      linkageKeys: [
+        {
+          name: "id + last",
+          elements: [{ field: "Program ID" }, { field: "last_name" }],
+        },
+      ],
+    };
+    const conditionTerms: LinkageTerms = {
+      ...terms,
+      linkageKeys: [
+        {
+          name: "last, no id",
+          elements: [{ field: "last_name" }],
+          condition: { missingField: "Program ID" },
+        },
+      ],
+    };
+    const after = (
+      actions: Array<AcceptorScreenAction>,
+      linkageTerms = terms,
+      from = acceptorInitialColumnsState(file),
+    ) =>
+      actions.reduce<AcceptorScreenState>(acceptorScreenReducer, {
+        ...ACCEPTOR_SCREEN_INITIAL,
+        decode: {
+          status: "ready",
+          invitation: { terms: { linkageTerms } } as AcceptableInvitation,
+        },
+        columnsState: from,
+      }).columnsState!;
+    const pickId = (column: string): AcceptorScreenAction => ({
+      type: "column-remapped",
+      semanticType: "common_id",
+      field: "Program ID",
+      column,
+    });
+    const pickLast = (column: string): AcceptorScreenAction => ({
+      type: "column-remapped",
+      semanticType: "last_name",
+      column,
+    });
+    const retyped = (from: AcceptorColumnsState, linkageTerms = terms) =>
+      after(
+        [
+          {
+            type: "metadata-changed",
+            metadata: setColumnType(from.metadata, "CIN", "last_name").metadata,
+          },
+        ],
+        linkageTerms,
+        from,
+      );
+    const shown = (state: AcceptorColumnsState, linkageTerms = terms) => {
+      const editor = acceptorColumnsEditorState(
+        state,
+        linkageTerms,
+        rows(file),
+      );
+      return {
+        id: bindings(editor).find(([output]) => output === "Program ID")?.[1],
+        mapper: acceptorMapperEntries(
+          file,
+          linkageTerms,
+          editor,
+          state.mapperPicks,
+        ).find(({ field }) => field === "Program ID")?.column,
+        held:
+          acceptorLaunchBlockedReason(
+            acceptorVerdict(file, linkageTerms, editor),
+            editor,
+            linkageTerms,
+          ) !== undefined,
+        note: acceptorPartnerNote(file, linkageTerms, editor),
+      };
+    };
+    const missing = { id: undefined, mapper: "", held: true, note: undefined };
+    const chosenAgain = {
+      id: "Medicaid ID",
+      mapper: "Medicaid ID",
+      held: false,
+      note: undefined,
+    };
+
+    test("the field is missing until it is chosen again, where the mapper took it", () => {
+      const taken = after([pickId("CIN"), pickLast("colA"), pickLast("CIN")]);
+      expect(shown(taken)).toEqual(missing);
+      expect(shown(after([pickId("Medicaid ID")], terms, taken))).toEqual(
+        chosenAgain,
+      );
+    });
+
+    test("the same where the grid gives the column another type", () => {
+      const taken = retyped(after([pickId("CIN")]));
+      expect(shown(taken)).toEqual(missing);
+      expect(shown(after([pickId("Medicaid ID")], terms, taken))).toEqual(
+        chosenAgain,
+      );
+    });
+
+    test("the same where only a key's condition reads the field", () => {
+      const taken = retyped(
+        after([pickId("CIN")], conditionTerms),
+        conditionTerms,
+      );
+      expect(shown(taken, conditionTerms)).toEqual(missing);
+    });
+
+    test("a field never chosen for still takes the one column of its type", () => {
+      expect(shown(retyped(after([])))).toEqual({
+        ...chosenAgain,
+        mapper: undefined,
+      });
+    });
+  });
+
+  test("a type's one entry is changed the same way, and a file that had it has none", () => {
+    const own = ["fname", "surname", "alias"];
+    const choose = (from: AcceptorColumnsState, column: string) =>
+      acceptorScreenReducer(
+        {
+          ...ACCEPTOR_SCREEN_INITIAL,
+          decode: {
+            status: "ready",
+            invitation: {
+              terms: { linkageTerms: nameTerms },
+            } as AcceptableInvitation,
+          },
+          columnsState: from,
+        },
+        { type: "column-remapped", semanticType: "last_name", column },
+      ).columnsState!;
+    const shown = (state: AcceptorColumnsState) =>
+      acceptorMapperEntries(
+        own,
+        nameTerms,
+        acceptorColumnsEditorState(state, nameTerms, rows(own)),
+        state.mapperPicks,
+      )
+        .filter(({ type }) => type === "last_name")
+        .map(({ column }) => column);
+    const start = {
+      ...acceptorInitialColumnsState(own),
+      metadata: own.map((name) => ({
+        name,
+        type: "other" as const,
+        role: "ignored" as const,
+        isPayload: false,
+      })),
+    };
+    expect(shown(start)).toEqual([""]);
+    const wrong = choose(start, "alias");
+    expect(shown(wrong)).toEqual(["alias"]);
+    const right = choose(wrong, "surname");
+    expect(shown(right)).toEqual(["surname"]);
+    expect(typeOf(right, "alias")).toBe("other");
+
+    const supplied = {
+      ...start,
+      metadata: setColumnTypeForMatching(
+        start.metadata,
+        "surname",
+        "last_name",
+      ),
+    };
+    expect(shown(supplied)).toEqual([]);
   });
 
   test("a choice still to make is not reported to the partner as a missing field", () => {

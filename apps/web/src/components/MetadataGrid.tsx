@@ -18,6 +18,8 @@ import {
 import { ColumnName, isolatedColumnName } from "@components/ColumnName";
 import { useDeferredAnnouncement } from "@components/useDeferredAnnouncement";
 
+import styles from "@styles/app.module.css";
+
 import type { SelectProps } from "@mantine/core";
 
 import type { Metadata } from "@alcove/linkage-terms/metadata";
@@ -172,64 +174,71 @@ export function MetadataGrid({
 
   return (
     <Stack gap="xs">
-      <Table withTableBorder withColumnBorders verticalSpacing="xs">
-        <VisuallyHidden component="caption">{caption}</VisuallyHidden>
-        <Table.Thead>
-          <Table.Tr>
-            <Table.Th scope="col">Column</Table.Th>
-            <Table.Th scope="col">Type</Table.Th>
-            <Table.Th scope="col">How it is used</Table.Th>
-          </Table.Tr>
-        </Table.Thead>
-        <Table.Tbody>
-          {metadata.map((column) => {
-            // Only the identifier-roled columns are the offenders in a
-            // single-identifier conflict, so the control-level error signal
-            // rides exactly those Type controls and clears on every other.
-            const inConflict =
-              multipleIdentifiers && column.role === "identifier";
-            return (
-              <Table.Tr key={column.name}>
-                <Table.Th scope="row" style={{ fontWeight: 500 }}>
-                  <ColumnName name={column.name} />
-                </Table.Th>
-                <Table.Td>
-                  <Select
-                    data={TYPE_OPTIONS}
-                    value={column.type}
-                    allowDeselect={false}
-                    aria-label={`Type for column ${isolatedColumnName(
-                      column.name,
-                    )}`}
-                    {...(inConflict
-                      ? conflictTypeControlAria(conflictErrorId)
-                      : {})}
-                    onChange={(value) =>
-                      value !== null && onType(column.name, value)
-                    }
-                  />
-                </Table.Td>
-                <Table.Td>
-                  <Select
-                    data={disclosureOptions(
-                      column,
-                      column.name === rowLabelColumn,
-                    )}
-                    value={disclosureOf(column)}
-                    allowDeselect={false}
-                    aria-label={`How column ${isolatedColumnName(
-                      column.name,
-                    )} is used`}
-                    onChange={(value) =>
-                      value !== null && onDisclosure(column.name, value)
-                    }
-                  />
-                </Table.Td>
-              </Table.Tr>
-            );
-          })}
-        </Table.Tbody>
-      </Table>
+      <div className={styles.columnGridFrame}>
+        <Table
+          className={styles.columnGrid}
+          withTableBorder
+          withColumnBorders
+          verticalSpacing="xs"
+        >
+          <VisuallyHidden component="caption">{caption}</VisuallyHidden>
+          <Table.Thead>
+            <Table.Tr>
+              <Table.Th scope="col">Column</Table.Th>
+              <Table.Th scope="col">Type</Table.Th>
+              <Table.Th scope="col">How it is used</Table.Th>
+            </Table.Tr>
+          </Table.Thead>
+          <Table.Tbody>
+            {metadata.map((column) => {
+              // Only the identifier-roled columns are the offenders in a
+              // single-identifier conflict, so the control-level error signal
+              // rides exactly those Type controls and clears on every other.
+              const inConflict =
+                multipleIdentifiers && column.role === "identifier";
+              return (
+                <Table.Tr key={column.name}>
+                  <Table.Th scope="row" style={{ fontWeight: 500 }}>
+                    <ColumnName name={column.name} />
+                  </Table.Th>
+                  <Table.Td>
+                    <Select
+                      data={TYPE_OPTIONS}
+                      value={column.type}
+                      allowDeselect={false}
+                      aria-label={`Type for column ${isolatedColumnName(
+                        column.name,
+                      )}`}
+                      {...(inConflict
+                        ? conflictTypeControlAria(conflictErrorId)
+                        : {})}
+                      onChange={(value) =>
+                        value !== null && onType(column.name, value)
+                      }
+                    />
+                  </Table.Td>
+                  <Table.Td>
+                    <Select
+                      data={disclosureOptions(
+                        column,
+                        column.name === rowLabelColumn,
+                      )}
+                      value={disclosureOf(column)}
+                      allowDeselect={false}
+                      aria-label={`How column ${isolatedColumnName(
+                        column.name,
+                      )} is used`}
+                      onChange={(value) =>
+                        value !== null && onDisclosure(column.name, value)
+                      }
+                    />
+                  </Table.Td>
+                </Table.Tr>
+              );
+            })}
+          </Table.Tbody>
+        </Table>
+      </div>
 
       {/* The single-identifier conflict is conveyed on two decoupled surfaces:
           the VISIBLE red error (immediate, no ARIA role of its own, not the

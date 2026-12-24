@@ -279,6 +279,13 @@
   font-size: 13.5px;
 }
 
+/* A button centers its text, and one that wraps would put the list marker beside
+   its last line. */
+.problems .stepLink {
+  text-align: left;
+  vertical-align: top;
+}
+
 .val {
   font-family: Consolas, "Lucida Console", ui-monospace, monospace;
   font-size: 12.5px;
@@ -676,6 +683,49 @@
   vertical-align: middle;
 }
 
+.columnGridFrame {
+  container-type: inline-size;
+}
+
+/* Too narrow for the type and use menus side by side, each row stacks them. */
+@container (max-width: 640px) {
+  .columnGrid {
+    border-inline: none;
+  }
+
+  /* Out of sight, so a screen reader still has the column headers. */
+  .columnGrid thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+
+  .columnGrid tr,
+  .columnGrid tbody th,
+  .columnGrid td {
+    display: block;
+    width: 100%;
+  }
+
+  .columnGrid tbody th,
+  .columnGrid td {
+    border: none;
+    padding: 4px 0;
+  }
+
+  .columnGrid tr {
+    padding: 8px 0;
+  }
+
+  .columnGrid select,
+  .columnGrid input {
+    font-size: 13px;
+  }
+}
+
 .statusLineDanger {
   color: var(--app-danger);
 }
@@ -760,7 +810,7 @@
   margin-bottom: 4px;
 }
 
-.rowHeader {
+.dataTable .rowHeader {
   text-transform: none;
   letter-spacing: 0;
   color: var(--app-ink);
@@ -1392,6 +1442,14 @@
 /* Phone widths: a 16px side margin, and saved rows stack their actions under
    the row text rather than squeezing it. */
 @media (max-width: 600px) {
+  .grid {
+    padding: 24px 16px 32px 16px;
+  }
+
+  .work {
+    padding: 24px 16px 28px 16px;
+  }
+
   .lobby {
     padding: 24px 16px 32px 16px;
   }

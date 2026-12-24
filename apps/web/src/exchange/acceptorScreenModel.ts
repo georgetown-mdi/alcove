@@ -1,7 +1,5 @@
 import { fieldSourceColumnTypes } from "@alcove/standardization/standardization";
 
-import { setColumnTypeForMatching } from "@psi/metadataEditing";
-
 import { BROWSER_SIGNING_OFF, browserSigner } from "@psi/browserSigning";
 import {
   RUN_DIAGNOSTICS_DEFAULT,
@@ -14,8 +12,13 @@ import { parseExchangeAllowedRelayLines } from "@psi/transport/relayRestriction"
 import { CONNECTION_TUNING_DEFAULT } from "@console/connectionTuningModel";
 import { EXCHANGE_FILES_DEFAULT } from "@console/exchangeFilesModel";
 
+import {
+  acceptorInitialColumnsState,
+  withFieldBound,
+  withMapperPick,
+  withMarksEdited,
+} from "./acceptorColumnsModel";
 import { MANAGE_OFFER_IDLE } from "./manageOfferModel";
-import { acceptorInitialColumnsState } from "./acceptorColumnsModel";
 
 import type {
   AcceptableInvitation,
@@ -35,8 +38,8 @@ import type { InvitationDecodeRefusal } from "./invitationDecodeRefusal";
 import type { ManageOfferState } from "./manageOfferModel";
 
 import type { BrowserSigningChoice } from "@psi/browserSigning";
+import type { LinkageField } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
-import type { SemanticType } from "@alcove/linkage-terms/semanticType";
 import type { SigningKeyHandle } from "@alcove/core/records/signingIdentity";
 import type { StandardizationStep } from "@alcove/linkage-terms/standardizationSchema";
 
@@ -423,7 +426,7 @@ export type AcceptorScreenAction =
   | { type: "metadata-changed"; metadata: Metadata }
   | {
       type: "column-remapped";
-      semanticType: SemanticType;
+      semanticType: LinkageField["type"];
       /** The one field the column is chosen for, where the type does not say:
        * a common ID. */
       field?: string;
@@ -539,28 +542,37 @@ function launchSigner(
   return signer === undefined ? {} : { signer };
 }
 
+/** The fields the invitation's terms declare; none before it is decoded. */
+function invitedLinkageFields(
+  decode: DecodeState,
+): ReadonlyArray<LinkageField> {
+  return decode.status === "ready"
+    ? decode.invitation.terms.linkageTerms.linkageFields
+    : [];
+}
+
 /** `overrides` restricted to the chosen columns that are used to match and whose
  * type their field can read. A dropped choice stays absent when its column is
- * picked for another field. */
+ * picked for another field, and a common ID field's is marked to be made again
+ * ({@link AcceptorColumnsState.inputOverrides}). */
 function overridesStillFitting(
-  overrides: ReadonlyMap<string, string>,
+  overrides: AcceptorColumnsState["inputOverrides"],
   metadata: Metadata,
   decode: DecodeState,
-): Map<string, string> {
-  const fields =
-    decode.status === "ready"
-      ? decode.invitation.terms.linkageTerms.linkageFields
-      : [];
+): AcceptorColumnsState["inputOverrides"] {
+  const fields = invitedLinkageFields(decode);
   return new Map(
-    [...overrides].filter(([output, column]) => {
+    [...overrides].flatMap(([output, column]) => {
       const field = fields.find(({ name }) => name === output);
       const chosen = metadata.find(({ name }) => name === column);
-      return (
+      if (
         field === undefined ||
         chosen === undefined ||
         (chosen.role === "linkage" &&
           fieldSourceColumnTypes(field.type).includes(chosen.type))
-      );
+      )
+        return [[output, column] as const];
+      return field.type === "common_id" ? [[output, undefined] as const] : [];
     }),
   );
 }
@@ -740,8 +752,7 @@ export function acceptorScreenReducer(
         : {
             ...state,
             columnsState: {
-              ...state.columnsState,
-              metadata: action.metadata,
+              ...withMarksEdited(state.columnsState, action.metadata),
               inputOverrides: overridesStillFitting(
                 state.columnsState.inputOverrides,
                 action.metadata,
@@ -751,21 +762,25 @@ export function acceptorScreenReducer(
           };
     case "column-remapped": {
       if (state.columnsState === undefined) return state;
-      const metadata = setColumnTypeForMatching(
-        state.columnsState.metadata,
-        action.column,
-        action.semanticType,
+      const picked = withMapperPick(
+        state.columnsState,
+        invitedLinkageFields(state.decode),
+        {
+          type: action.semanticType,
+          ...(action.field !== undefined ? { field: action.field } : {}),
+          column: action.column,
+        },
       );
-      const inputOverrides = overridesStillFitting(
-        state.columnsState.inputOverrides,
-        metadata,
-        state.decode,
-      );
-      if (action.field !== undefined)
-        inputOverrides.set(action.field, action.column);
       return {
         ...state,
-        columnsState: { ...state.columnsState, metadata, inputOverrides },
+        columnsState: {
+          ...picked,
+          inputOverrides: overridesStillFitting(
+            picked.inputOverrides,
+            picked.metadata,
+            state.decode,
+          ),
+        },
       };
     }
     case "field-steps-changed":
@@ -788,12 +803,11 @@ export function acceptorScreenReducer(
         ? state
         : {
             ...state,
-            columnsState: {
-              ...state.columnsState,
-              inputOverrides: new Map<string, string>(
-                state.columnsState.inputOverrides,
-              ).set(action.output, action.column),
-            },
+            columnsState: withFieldBound(
+              state.columnsState,
+              action.output,
+              action.column,
+            ),
           };
     case "field-cleaning-settings-changed":
       return state.columnsState === undefined

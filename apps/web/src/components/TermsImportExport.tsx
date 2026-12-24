@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 
 import {
   Alert,
@@ -35,6 +35,10 @@ import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 
 const IMPORT_SUCCESS = "Imported. Review the loaded terms before you continue.";
+
+const DOWNLOAD_WITHHELD =
+  "To download the terms, first fix the Common ID problem listed at the top " +
+  "of this page.";
 
 /** Why one field's cleaning did not load, and what to do where a column
  * setting under Matching & sharing would load it on the next paste. */
@@ -112,11 +116,15 @@ function importConfirmation(
  */
 export function TermsImportExport({
   currentTerms,
+  downloadWithheld = false,
   pasted,
   onImport,
 }: {
   /** The terms the current draft represents, for export. */
   currentTerms: LinkageTerms;
+  /** Whether a common ID name is refused, so {@link currentTerms} holds the
+   * default names in place of the ones typed. */
+  downloadWithheld?: boolean;
   /** The editor validated terms, and a pasted configuration's cleaning steps,
    * load to, and the cleaning that did not load. Puts nothing in place: the
    * refusal is decided on the editor it returns. */
@@ -127,6 +135,7 @@ export function TermsImportExport({
   /** Called with the editor an import that was not refused loaded. */
   onImport: (editor: InviterEditor) => void;
 }) {
+  const withheldReasonId = useId();
   const [text, setText] = useState("");
   const [error, setError] = useState<string>();
   // The cleaning the last import did not load; undefined until an import
@@ -184,6 +193,8 @@ export function TermsImportExport({
           variant="default"
           size="xs"
           leftSection={<IconDownload size={14} aria-hidden />}
+          disabled={downloadWithheld}
+          aria-describedby={downloadWithheld ? withheldReasonId : undefined}
           onClick={() =>
             triggerBlobDownload(
               "linkage-terms.json",
@@ -198,6 +209,8 @@ export function TermsImportExport({
           variant="default"
           size="xs"
           leftSection={<IconDownload size={14} aria-hidden />}
+          disabled={downloadWithheld}
+          aria-describedby={downloadWithheld ? withheldReasonId : undefined}
           onClick={() =>
             triggerBlobDownload(
               "linkage-terms.yaml",
@@ -209,6 +222,11 @@ export function TermsImportExport({
           Download YAML
         </Button>
       </Group>
+      {downloadWithheld && (
+        <Text id={withheldReasonId} size="xs" c="dimmed">
+          {DOWNLOAD_WITHHELD}
+        </Text>
+      )}
 
       <Textarea
         label="Paste a JSON or YAML linkage-terms document to import"

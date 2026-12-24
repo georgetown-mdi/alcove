@@ -120,6 +120,12 @@ export const COMMON_ID_COLUMN_NOT_CHOSEN_MESSAGE =
   "A linkage key needs a Common ID, and nothing says which of your columns " +
   "holds it. Choose its column under Cleaning.";
 
+/** Shown in place of {@link UNSUPPLYABLE_KEY_MESSAGE} where the columns build no
+ * built-in key and one is set to Common ID. */
+export const COMMON_ID_NEEDS_KEY_MESSAGE =
+  "No built-in key fits this file. Under Customize > Matching keys, turn on " +
+  "expert authoring, add a key, and set its field to Common ID.";
+
 /** Shown in place of {@link UNSUPPLYABLE_KEY_MESSAGE} when keys written in
  * Expert authoring number none: no column is missing, and the remedy is a key. */
 const EMPTY_AUTHORED_KEYS_MESSAGE =
@@ -471,6 +477,8 @@ export function validateAdvancedInvite(
   // the key list.
   if (keysAuthored && draft.keys.length === 0) {
     errors.keys = EMPTY_AUTHORED_KEYS_MESSAGE;
+  } else if (draft.keys.length === 0 && commonIdFields(draft).length > 0) {
+    errors.keys = COMMON_ID_NEEDS_KEY_MESSAGE;
   } else if (enabledKeys.length === 0) {
     // No key is active. Enabling one fixes it ONLY if a supplyable key exists --
     // checked across ALL keys, enabled or not, since the question is whether

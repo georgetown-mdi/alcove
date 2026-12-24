@@ -81,7 +81,7 @@ import { isolatedColumnName } from "@components/ColumnName";
 
 import { MetadataGrid } from "@components/MetadataGrid";
 
-import { applyDisclosure } from "@psi/metadataEditing";
+import { SEMANTIC_TYPE_LABELS, applyDisclosure } from "@psi/metadataEditing";
 
 import { acceptorTerms, encodeAcceptToken } from "./acceptFixtures";
 import { removeOwnRelay, setOwnRelay } from "./connectionSettings";
@@ -1758,7 +1758,7 @@ describe("acceptor columns step: several Common ID fields", () => {
     await expect.element(caseNumber).toHaveValue("");
 
     await userEvent.selectOptions(caseNumber, "CIN");
-    await expect.element(caseNumber).not.toBeInTheDocument();
+    await expect.element(caseNumber).toHaveValue("CIN");
     await expect.element(medicaid).toHaveValue("");
     await expect.element(start).toBeDisabled();
 
@@ -1767,6 +1767,35 @@ describe("acceptor columns step: several Common ID fields", () => {
       .element(page.getByText("All 2 keys can match"))
       .toBeInTheDocument();
     await expect.element(start).toBeEnabled();
+    await expect
+      .element(page.getByText("Columns you mapped to missing fields"))
+      .toBeInTheDocument();
+    await expect
+      .element(page.getByText("What you will send to your partner"))
+      .toBeInTheDocument();
+  });
+
+  test("a column picked by mistake is changed where it was picked", async () => {
+    app.render(createElement(LiveStep));
+    const medicaid = page.getByRole("combobox", {
+      name: 'Common ID "Medicaid \\"number\\""',
+      exact: true,
+    });
+    await expect.element(medicaid).toHaveValue("");
+    (medicaid.element() as HTMLElement).focus();
+    await userEvent.selectOptions(medicaid, "notes");
+    await expect.element(medicaid).toHaveValue("notes");
+    await expect.element(medicaid).toHaveFocus();
+    const notesType = page.getByRole("combobox", {
+      name: `Type for column ${isolatedColumnName("notes")}`,
+    });
+    await expect.element(notesType).toHaveValue(SEMANTIC_TYPE_LABELS.common_id);
+
+    await userEvent.selectOptions(medicaid, "program_no");
+    await expect.element(medicaid).toHaveValue("program_no");
+    await expect
+      .element(notesType)
+      .not.toHaveValue(SEMANTIC_TYPE_LABELS.common_id);
   });
 });
 

@@ -312,6 +312,27 @@ export function setColumnTypeForMatching(
   );
 }
 
+/**
+ * `metadata` with one column given back the `marks` it had before. Where another
+ * column is the identifier by then, that one stays it, and a column that was the
+ * identifier comes back as `ignored`, as {@link enforceSingleIdentifier} leaves
+ * a displaced one.
+ */
+export function withColumnMarksRestored(
+  metadata: Metadata,
+  marks: ColumnMetadata,
+): Metadata {
+  const displaced =
+    marks.role === "identifier" &&
+    metadata.some(
+      ({ name, role }) => name !== marks.name && role === "identifier",
+    );
+  const restored = displaced ? applyDisclosure(marks, "ignored") : marks;
+  return metadata.map((column) =>
+    column.name === marks.name ? restored : column,
+  );
+}
+
 /** Whether a metadata set declares more than one `identifier` column, which the
  * single-identifier rule forbids. The mutators ({@link setColumnDisclosure},
  * {@link setColumnType}) never CREATE this state -- both demote the others when a

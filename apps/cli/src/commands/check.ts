@@ -16,6 +16,10 @@ import {
 } from "@alcove/cli-contract";
 import { defaultSigningFolder } from "@alcove/cli-contract/signing-identity-location";
 import { CONSOLE_MOUNT_POINTS } from "@alcove/printed-run-commands/containerMountPoints";
+import {
+  unusedCommonIdColumns,
+  unusedCommonIdNote,
+} from "@alcove/standardization/standardization";
 import { DEFAULT_SERVER_CONNECT_TIMEOUT_MS } from "@alcove/connection-settings/connection";
 import { keyFileRefusedAsNewer } from "@alcove/core/config/keyFile";
 import { WebSocketRelayCloseCode } from "@alcove/relay-protocol/websocketRelayCloseCodes";
@@ -829,6 +833,19 @@ async function askPreparedRelays(
   return { problems, answered, otherKeyHeld };
 }
 
+/**
+ * The columns the configuration declares as common IDs that no linkage key of
+ * its terms reads.
+ */
+function commonIdsInNoKey({
+  metadata,
+  linkageTerms,
+  standardization,
+}: ExchangeSpec): string[] {
+  if (metadata === undefined) return [];
+  return unusedCommonIdColumns(metadata, linkageTerms, standardization);
+}
+
 /** What {@link configurationProblems} checks beyond the files and folders. */
 export interface CheckOptions {
   /** The key file a run reads; unset, the one beside the configuration. */
@@ -844,7 +861,8 @@ export interface CheckOptions {
  * and a key file with no problem, a failed enrollment at the invitation's
  * registrar and each relay a run uses, with whether any check of a file or
  * folder was abandoned on its time limit, and what was learned of the relays
- * where a run uses them and they were to be asked. Each file and folder is
+ * where a run uses them and they were to be asked. The common ID columns no
+ * linkage key reads are returned beside the problems, not as one. Each file and folder is
  * checked under the connection's `server_connect_timeout_ms`, the bound a
  * run's folder check has. Nothing is written, and of the files only the
  * signing identity and the key file are read.
@@ -862,6 +880,7 @@ export async function configurationProblems(
   problems: CheckProblem[];
   abandoned: boolean;
   relays?: RelayFindings;
+  unusedCommonIds: string[];
 }> {
   const { spec } = readConfigAsWritten(configFile);
   const timeoutMs =
@@ -919,6 +938,7 @@ export async function configurationProblems(
     problems,
     abandoned: [...checked, identity, key].some(({ abandoned }) => abandoned),
     ...(relays !== undefined && { relays }),
+    unusedCommonIds: commonIdsInNoKey(spec),
   };
 }
 
@@ -1209,13 +1229,16 @@ const WRITE_UNCHECKED_LINE = "Write access to folders was not checked.";
  * the signing identity, what that means for partners. Where the relays were
  * asked, a line then names each that answered. `given` holds the files the
  * command line named, for the `alcove relay` commands this report words
- * itself.
+ * itself. The report ends with the note for each of `unusedCommonIds`, and how
+ * a key added for one reaches a partner who has the terms, unless a problem
+ * found is remedied by a new invitation, which gives the partner the terms.
  */
 export function problemsReport(
   configFile: string,
   problems: readonly CheckProblem[],
   relays?: RelayFindings,
   given: Partial<RelayCheckFiles> = {},
+  unusedCommonIds: readonly string[] = [],
 ): string {
   const file = shownPath(configFile);
   const count =
@@ -1259,6 +1282,23 @@ export function problemsReport(
         (url) => `The relay at ${redactAndSanitizeForDisplay(url)} answered.`,
       ),
       `For more on each relay, run ${commandOverGivenFiles("alcove relay check", given)}`,
+    );
+  lines.push(
+    ...unusedCommonIds.map((column) =>
+      unusedCommonIdNote(
+        "linkage key",
+        sanitizeForDisplay(column),
+        "linkage_terms.linkage_keys in the config file",
+      ),
+    ),
+  );
+  if (
+    unusedCommonIds.length > 0 &&
+    !problems.some(({ remedy }) => remedy.kind === "newInvitation")
+  )
+    lines.push(
+      "If your partner has already accepted these terms, then run " +
+        commandOverGivenFiles("alcove terms update", given),
     );
   return lines.join("\n");
 }
@@ -1335,9 +1375,8 @@ export async function handler(argv: Arguments): Promise<void> {
       closeLogging = close;
       const configPath = configFileFlag(argv);
       const keyFile = keyFileFlag(argv);
-      const { problems, abandoned, relays } = await configurationProblems(
-        configPath,
-        {
+      const { problems, abandoned, relays, unusedCommonIds } =
+        await configurationProblems(configPath, {
           keyFile,
           ...(argv["relay"] === true && {
             relay: {
@@ -1345,8 +1384,7 @@ export async function handler(argv: Arguments): Promise<void> {
                 writePlainLine(redactAndSanitizeForDisplay(line)),
             },
           }),
-        },
-      );
+        });
       if (argv["json"] === true && relays?.refusal !== undefined)
         log.error(renderFailureForOperator(relays.refusal));
       const output: CheckOutput = { version: CHECK_OUTPUT_VERSION, problems };
@@ -1355,12 +1393,18 @@ export async function handler(argv: Arguments): Promise<void> {
       const written = writeToStdout(
         argv["json"] === true
           ? `${asciiSafeJsonText(JSON.stringify(output))}\n`
-          : `${problemsReport(configPath, problems, relays, {
-              ...(argv["config-file"] !== undefined && {
-                configFile: configPath,
-              }),
-              ...(argv["key-file"] !== undefined && { keyFile }),
-            })}\n${unchecked}`,
+          : `${problemsReport(
+              configPath,
+              problems,
+              relays,
+              {
+                ...(argv["config-file"] !== undefined && {
+                  configFile: configPath,
+                }),
+                ...(argv["key-file"] !== undefined && { keyFile }),
+              },
+              unusedCommonIds,
+            )}\n${unchecked}`,
       );
       // Not process.exit: the report may still be draining to a pipe.
       if (problems.length > 0) process.exitCode = CHECK_PROBLEMS_EXIT_CODE;
