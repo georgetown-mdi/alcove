@@ -2897,7 +2897,7 @@ describe("alcove accept over a kept configuration every run would refuse", () =>
       });
       expect(exitCalls).toEqual([[64]]);
       expect(stderr).toContain(
-        `the configuration file at ${files.configFile} disagrees with the ` +
+        `the configuration file at ${pathAsDisplayed(files.configFile)} disagrees with the ` +
           "invitation. They do not agree on who gets the result, so every " +
           "exchange from this file would be refused.",
       );
@@ -3112,7 +3112,7 @@ describe("alcove accept over a kept configuration every run would refuse", () =>
       expect(stderr).toContain(
         "every exchange under this invitation would be refused: legal " +
           "agreement expired on 2000-01-01. No edit to the configuration at " +
-          `${pathAsDisplayed(files.configFile)} changes that, so nothing was ` +
+          `${files.configFile} changes that, so nothing was ` +
           "changed. Ask your partner to correct this and send a new invitation.",
       );
       expect(stderr).not.toContain("  - ");
@@ -3162,7 +3162,7 @@ describe("alcove accept over a kept configuration every run would refuse", () =>
       expect(stderr).toContain(
         "every exchange under this invitation would be refused: neither you " +
           "nor your partner expects output. No edit to the configuration at " +
-          `${pathAsDisplayed(files.configFile)} changes that, so nothing was ` +
+          `${files.configFile} changes that, so nothing was ` +
           "changed. Ask your partner to correct this and send a new invitation.",
       );
       expect(stderr).not.toContain("linkage_terms.output");
