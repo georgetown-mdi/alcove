@@ -4,7 +4,7 @@ title: "A Per-Exchange Guard on the Backup Import"
 
 # A per-exchange guard on the backup import, in place of the empty-list rule
 
-_Status: decided on the maintainer's ruling and built. The rule is normatively specified in [MANAGED_EXCHANGE_RECORD.md](../spec/MANAGED_EXCHANGE_RECORD.md#reconciling-a-backup-import); this note records the rule it replaced and why. See [docs/notes/README.md](README.md)._
+_Status: decided on the maintainer's ruling and built. The rule is normatively specified in [MANAGED_EXCHANGE_CUSTODY.md](../spec/MANAGED_EXCHANGE_CUSTODY.md#reconciling-a-backup-import); this note records the rule it replaced and why. See [docs/notes/README.md](README.md)._
 
 ## The superseded rule
 

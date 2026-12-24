@@ -11,11 +11,10 @@ re-authoring the exchange or re-establishing a shared secret. It covers the
 record's field-by-field shape -- what persists across runs versus what is
 supplied at each run -- the field types, and the key-derivation implications of
 the persisted secret. It also covers the run bookkeeping the
-unattended path relies on, the local sibling stores beside the record (the
-backup and import markers, the accounting of disclosures each run files
+unattended path relies on, and the local sibling stores beside the record that
+hold the accounting of disclosures each run files
 its record into with the note left by a run that could not, and the results a
-scheduled run parks for the operator's next visit), and the export artifact's
-custody model and rollback caveats. It is the
+scheduled run parks for the operator's next visit. It is the
 implementation-level complement to the **Managed exchange lifecycle** overview in
 [MANAGED_EXCHANGE.md](../MANAGED_EXCHANGE.md), which says what the feature is for,
 its automation goal and platform envelope, its durability and single-owner
@@ -26,14 +25,17 @@ not cover the browser at-rest threat model (see
 the exchange-file artifact the record is composed from (see
 [EXCHANGE_FILE.md](EXCHANGE_FILE.md)), the invitation wire format (see
 [FILE_SYNC.md](FILE_SYNC.md)), the shared-secret rotation construction (see
-[SHARED_SECRET_ROTATION.md](SHARED_SECRET_ROTATION.md)), or the run schedule and how
+[SHARED_SECRET_ROTATION.md](SHARED_SECRET_ROTATION.md)), the custody of the
+stored secret, the export artifact, the backup and import markers, and the
+reconciling of an import (see
+[MANAGED_EXCHANGE_CUSTODY.md](MANAGED_EXCHANGE_CUSTODY.md)), or the run schedule and how
 the runner counts and occupies its windows (see
 [MANAGED_EXCHANGE_SCHEDULE.md](MANAGED_EXCHANGE_SCHEDULE.md)). Intended readers are security
 auditors and implementors.
 
 > **Normative, not aspirational:** the [persist-before-success
-> ordering](#persist-before-success-ordering) and the [single-owner
-> invariant](#single-owner-invariant) below bind any implementation of this
+> ordering](MANAGED_EXCHANGE_CUSTODY.md#persist-before-success-ordering) and the [single-owner
+> invariant](MANAGED_EXCHANGE_CUSTODY.md#single-owner-invariant) bind any implementation of this
 > record. Sections that specify design intent rather than shipped behavior say
 > so at their own head.
 
@@ -55,7 +57,7 @@ again. It is **not** a saved copy of the exchange's inputs or outputs:
   folded back into the managed record.
 - **It holds the current shared secret, and after a cut run the previous
   one.** The secret is a linear resource (see [The secret is a linear
-  resource](#the-secret-is-a-linear-resource)); the record stores the current
+  resource](MANAGED_EXCHANGE_CUSTODY.md#the-secret-is-a-linear-resource)); the record stores the current
   rotated value. A run in which this party stored as the initiator also keeps
   the secret that run used (`previousSharedSecret`) until the partner's first
   frame after the terms exchange. The record holds it past the run only where
@@ -70,7 +72,7 @@ again. It is **not** a saved copy of the exchange's inputs or outputs:
 The record is a single object, persisted in the browser's IndexedDB under the
 app's origin -- JSON-serializable but for the optional working-folder handle, a
 platform object IndexedDB stores by structured clone and the export artifact
-omits (see [Export artifact](#export-artifact)). Its core is this party's own
+omits (see [Export artifact](MANAGED_EXCHANGE_CUSTODY.md#export-artifact)). Its core is this party's own
 **exchange-file document** -- the same shared config schema the web app mints
 and the CLI consumes -- plus the secret and the small set of local-only fields
 that document does not hold. This is the CLI-parity shape: what
@@ -122,20 +124,20 @@ are the standing definition of the managed exchange.
 | `exchangeFile` | object | This party's exchange-file document, verbatim: the validated `ExchangeSpec` shape both applications share (see [EXCHANGE_FILE.md](EXCHANGE_FILE.md), "The artifact is the CLI config schema") -- the linkage terms both parties validated (column **shape** and disclosed payload column **names**, never a row value), metadata, standardization, the acceptor's `expectedPartnerDeduplicate` -- the cardinality side the accepted invitation declared for the partner, which a re-run holds the partner to (see [EXCHANGE_FILE.md](EXCHANGE_FILE.md#terms-binding-consent), "Terms-binding consent") -- this party's own `includeOwnColumns` output-composition choice, a closed two-value enum naming no column, this party's own `includeMatchingKey` choice, a boolean, this party's own `csvDelimiter` -- the field-delimiter choice its input file is read under and its result file written with, naming no column and holding no row value: one character, or the reserved word `detect` where the operator chose to have the delimiter taken from the file itself, a value distinct from the field being absent; an absent field is read and written with a comma, so every record stored without one keeps reading and no migration pass rewrites it -- and the connection block. A record stored before that rule holds no delimiter: it was read by detection and now reads as a comma, with no `schemaVersion` change, so a recurring exchange whose input is not comma-separated fails closed at its next window, with the single-column delimiter remedy stated at launch. It has **no `authentication` block** (the secret lives in `sharedSecret` below) and is composed exactly as the mint layer composes a downloadable file: assembled from a credential-free locator input, validated through the shared schema, with the **parse result** (never the raw input) persisted. The document's operator-authored free-text fields persist verbatim with it: each metadata column's optional `description` (no schema length bound), each standardization step's `params` (an open parameter map -- an authored cleaning step can embed a literal value, a pattern or a replacement string), and `retentionDisposition` (bounded at 1024 characters, the config schema's text bound), plus the terms' own 1024-bounded payload `description` and legal-agreement `purpose` strings. The retention note field states where the note is saved: with the exchange records, backup files, and configurations. The record stores the document as minted, or as the operator last edited its local settings, so what these fields disclose is the same **operator cooperation** the `label` row describes, and no additional bound or strip pass runs at persist time: the document is kept verbatim, and a document the mint layer accepts must remain saveable as managed (see [Metadata at rest](../SECURITY_DESIGN.md#metadata-at-rest-presence-and-shape)). The document's connection is fixed for the partnership but for its `allowedRelays` and the `server` an inviter's re-invite replaces ([Role: a local `side` field](#role-a-local-side-field-not-the-document)), and a re-invite otherwise re-issues the document verbatim with a fresh secret, a `signing` block's `partnerFingerprint` included, so the first run on the new invitation still refuses a partner certificate other than the pin on file. Its terms change only as a partner's terms change is taken on ([A refused terms change](#a-refused-terms-change)) or through [a terms update](#a-terms-update); exchanging with a different partner is a new exchange. Its five per-party settings -- `includeOwnColumns`, `includeMatchingKey`, `csvDelimiter`, `retentionDisposition`, and a webrtc connection's `allowedRelays` -- are local fields the operator edits in place (see [Local settings of the document](#local-settings-of-the-document)). |
 | `side` | enum (`"inviter"` \| `"acceptor"`), or absent | This party's side of the partnership; dispatches a re-run to the matching rendezvous flow (see [Role: a local `side` field](#role-a-local-side-field-not-the-document)). Local-only by design -- not the document's `connection.role`, which no web path reads. Present exactly when the document's connection is `webrtc`, the one channel whose connection names a `role`, or the record [runs over SFTP](#a-record-that-runs-over-sftp): a [configuration-only record](#the-configuration-only-record) on `sftp` or `filedrop` holds none, and a reader refuses a record whose `side` and channel disagree. An SFTP run takes its key exchange role from the exchange's folders, not from this field. |
 | `sftpRelayUrl` | string or absent | The `wss:` url of the SFTP relay this exchange's runs reach the server through: the relay the run it was saved from dialed, the relay the operator gave at a pair import, or the backup's, validated by `@alcove/connection-settings`'s rule for an SFTP relay url (`sftpRelayUrlRefusal`) and at most `MAX_SFTP_RELAY_URL_LENGTH` code units. Present exactly beside a `sharedSecret` on an `sftp` connection, so it is what marks a record that [runs over SFTP](#a-record-that-runs-over-sftp); a reader refuses it on any other record. A change to this browser's own SFTP relay setting does not move it. The export artifact holds it in its `local` block, and the command-line export writes it as `connection.sftp_relay`. |
-| `workingDirectoryHandle` | `FileSystemDirectoryHandle` or absent | A persisted **pointer** to the exchange's working folder, held where the File System Access API exists (Chromium), in `readwrite` mode: the one grant every run reads its input through and writes its results through, mirroring the single working directory the CLI runs in. **The app reads exactly one conventioned name from the folder and never enumerates it**: each run looks up `input.csv` (`MANAGED_INPUT_FILE_NAME`, the name the command-line export's emitted command also reads) afresh through `getFileHandle` and reads it with `getFile()` at run start; the exchange's page looks up the same name and reads the file's header, for the [columns this party sends](#a-terms-update), under a permission it queries and never requests; the results write looks up and creates only the results file it names, under the exchange's label and the run's own instant, and removes only an entry its own failed write created. The backup a scheduled run writes after its rotation ([below](#the-backup-and-import-markers-local-siblings-never-in-the-artifact)) looks up and creates only its own backup name, and stops without creating anything where the folder already holds an entry under it. That removal is best-effort, a stated limit rather than a guarantee: it asks again only while the platform refuses it for the write lock the aborted stream still holds, for at most `REMOVAL_LOCK_BUDGET_MS` (200 ms), and leaves the empty file standing on any other refusal or once that budget is spent. No entry is listed, no subfolder is opened, and no other file is read. `apps/web/test/unit/psi/unattendedRuntimeBoundaries.test.ts` holds this as far as its two checks reach: a recorder drives `acquireManagedInput`, `readInputFileModifiedAt`, `readManagedInputColumns`, `writeResultsToWorkingDirectory`, and `writeBackupToWorkingFolder` and fails on any folder access other than `getFileHandle`, `removeEntry`, and `name`; a source scan over `apps/web/src` fails on any `getFileHandle`, `getDirectoryHandle`, or `removeEntry` call beyond the known ones, and on any `for await` loop or `.values(`, `.keys(`, or `.entries(` call whose iterated expression names a handle, a directory, or a folder. An iteration elsewhere, reached through a name that says none of those, passes both. The pointer is a reference, never a copy: no input content or row value derived from it persists, which is where the no-second-copy invariant is enforced. It is live, not a snapshot: a `File` already obtained stops being readable once the file underneath it changes, so neither `File` objects nor file handles are kept across runs, which is what makes putting the current period's extract under that name the data-refresh workflow, by an overwrite in place, a rename over the name, or a delete and a create (see [The input file each run](../MANAGED_EXCHANGE.md#the-input-file-each-run)). A folder holding no file under that name at run start fails the read before any connection, naming the file expected and the folder looked in, recorded as a benign `"input"` failure (see `lastRun`), never routed through desync/attack framing. Successive results accumulate rather than overwrite, and a results name never equals the input's. A scheduled run and an attended run write through one writer, `writeRunResultsToWorkingFolder`, so both leave the same file under the same name; the same test file's call-site scan holds that writer to those two callers and the platform write beneath it to that writer, and holds the backup writer, `writeBackupToWorkingFolder`, to the scheduled runtime's backup step. A scheduled run whose grant is not honoured without a prompt or is revoked, and one whose write fails, parks the results instead (see [The parked results of a scheduled run](#the-parked-results-of-a-scheduled-run)); an attended run in either case reports the write that did not land beside the download it offers either way, and parks nothing. The grant is taken under an operator gesture -- where the exchange is put on a schedule, or on the run surface -- never at run time: the directory picker requires a user gesture, and at run time a scheduled run's permission is **queried and never prompted**. An attended run's input read may prompt, under the gesture that started the run, and asks in `readwrite` once so that the same answer also covers its results write, which only queries; a refused or declined request fails the read naming `readwrite`, with the permission failure copy, whose first remedy, choosing the folder again, needs no prompt. While it stands an in-origin script can read and write everything in that folder, and the folder's own name is disclosed to any reader of the store (see [Metadata at rest](../SECURITY_DESIGN.md#metadata-at-rest-presence-and-shape)). A record stored with the earlier separate `inputFileHandle` or `outputDirectoryHandle` reads without either -- the reader drops both keys alike -- so the exchange asks once for its folder and neither old pointer is followed; until a folder is granted, its unattended windows are skipped as `no-working-folder`. Absent on browsers without the API (each attended run re-selects the input file, and no run happens unattended) and never in the export artifact: it is a device- and profile-local platform object stored by structured clone, with no serialization. A record holds a handle only beside a secret, so an import holds none and the folder is granted again: a fresh record has none, and neither has the configuration-only record a pair completes in place. |
-| `sharedSecret` | string (base64url, 43 chars / 32 bytes), or absent | The **current** rotated shared secret, matching `SHARED_SECRET_REGEX` (see [EXCHANGE_FILE.md](EXCHANGE_FILE.md)) -- the `.alcove.key` analog the exchange-file document never holds. This is the one at-rest secret in the record. Rotated after every successful run and re-persisted before the run is treated as succeeded (see [Persist-before-success ordering](#persist-before-success-ordering)). A record saved from a completed one-shot exchange starts at the next secret that run's terms exchange derived, which both parties hold; the invitation's secret is never stored. Absent in a [configuration-only record](#the-configuration-only-record), which runs nowhere here; its absence is what withholds the run, and no other field records that. Present only where the document's connection is `webrtc`, or `sftp` beside `sftpRelayUrl`, and the document states no `signing` block asking for a receipt this app cannot sign -- a mode other than `none`, unless it is `certificate` beside a browser identity in `signingIdentity` -- a part this app cannot run; a reader refuses a record holding one on any other channel or beside such a block. |
+| `workingDirectoryHandle` | `FileSystemDirectoryHandle` or absent | A persisted **pointer** to the exchange's working folder, held where the File System Access API exists (Chromium), in `readwrite` mode: the one grant every run reads its input through and writes its results through, mirroring the single working directory the CLI runs in. **The app reads exactly one conventioned name from the folder and never enumerates it**: each run looks up `input.csv` (`MANAGED_INPUT_FILE_NAME`, the name the command-line export's emitted command also reads) afresh through `getFileHandle` and reads it with `getFile()` at run start; the exchange's page looks up the same name and reads the file's header, for the [columns this party sends](#a-terms-update), under a permission it queries and never requests; the results write looks up and creates only the results file it names, under the exchange's label and the run's own instant, and removes only an entry its own failed write created. The backup a scheduled run writes after its rotation ([below](MANAGED_EXCHANGE_CUSTODY.md#the-backup-and-import-markers-local-siblings-never-in-the-artifact)) looks up and creates only its own backup name, and stops without creating anything where the folder already holds an entry under it. That removal is best-effort, a stated limit rather than a guarantee: it asks again only while the platform refuses it for the write lock the aborted stream still holds, for at most `REMOVAL_LOCK_BUDGET_MS` (200 ms), and leaves the empty file standing on any other refusal or once that budget is spent. No entry is listed, no subfolder is opened, and no other file is read. `apps/web/test/unit/psi/unattendedRuntimeBoundaries.test.ts` holds this as far as its two checks reach: a recorder drives `acquireManagedInput`, `readInputFileModifiedAt`, `readManagedInputColumns`, `writeResultsToWorkingDirectory`, and `writeBackupToWorkingFolder` and fails on any folder access other than `getFileHandle`, `removeEntry`, and `name`; a source scan over `apps/web/src` fails on any `getFileHandle`, `getDirectoryHandle`, or `removeEntry` call beyond the known ones, and on any `for await` loop or `.values(`, `.keys(`, or `.entries(` call whose iterated expression names a handle, a directory, or a folder. An iteration elsewhere, reached through a name that says none of those, passes both. The pointer is a reference, never a copy: no input content or row value derived from it persists, which is where the no-second-copy invariant is enforced. It is live, not a snapshot: a `File` already obtained stops being readable once the file underneath it changes, so neither `File` objects nor file handles are kept across runs, which is what makes putting the current period's extract under that name the data-refresh workflow, by an overwrite in place, a rename over the name, or a delete and a create (see [The input file each run](../MANAGED_EXCHANGE.md#the-input-file-each-run)). A folder holding no file under that name at run start fails the read before any connection, naming the file expected and the folder looked in, recorded as a benign `"input"` failure (see `lastRun`), never routed through desync/attack framing. Successive results accumulate rather than overwrite, and a results name never equals the input's. A scheduled run and an attended run write through one writer, `writeRunResultsToWorkingFolder`, so both leave the same file under the same name; the same test file's call-site scan holds that writer to those two callers and the platform write beneath it to that writer, and holds the backup writer, `writeBackupToWorkingFolder`, to the scheduled runtime's backup step. A scheduled run whose grant is not honoured without a prompt or is revoked, and one whose write fails, parks the results instead (see [The parked results of a scheduled run](#the-parked-results-of-a-scheduled-run)); an attended run in either case reports the write that did not land beside the download it offers either way, and parks nothing. The grant is taken under an operator gesture -- where the exchange is put on a schedule, or on the run surface -- never at run time: the directory picker requires a user gesture, and at run time a scheduled run's permission is **queried and never prompted**. An attended run's input read may prompt, under the gesture that started the run, and asks in `readwrite` once so that the same answer also covers its results write, which only queries; a refused or declined request fails the read naming `readwrite`, with the permission failure copy, whose first remedy, choosing the folder again, needs no prompt. While it stands an in-origin script can read and write everything in that folder, and the folder's own name is disclosed to any reader of the store (see [Metadata at rest](../SECURITY_DESIGN.md#metadata-at-rest-presence-and-shape)). A record stored with the earlier separate `inputFileHandle` or `outputDirectoryHandle` reads without either -- the reader drops both keys alike -- so the exchange asks once for its folder and neither old pointer is followed; until a folder is granted, its unattended windows are skipped as `no-working-folder`. Absent on browsers without the API (each attended run re-selects the input file, and no run happens unattended) and never in the export artifact: it is a device- and profile-local platform object stored by structured clone, with no serialization. A record holds a handle only beside a secret, so an import holds none and the folder is granted again: a fresh record has none, and neither has the configuration-only record a pair completes in place. |
+| `sharedSecret` | string (base64url, 43 chars / 32 bytes), or absent | The **current** rotated shared secret, matching `SHARED_SECRET_REGEX` (see [EXCHANGE_FILE.md](EXCHANGE_FILE.md)) -- the `.alcove.key` analog the exchange-file document never holds. This is the one at-rest secret in the record. Rotated after every successful run and re-persisted before the run is treated as succeeded (see [Persist-before-success ordering](MANAGED_EXCHANGE_CUSTODY.md#persist-before-success-ordering)). A record saved from a completed one-shot exchange starts at the next secret that run's terms exchange derived, which both parties hold; the invitation's secret is never stored. Absent in a [configuration-only record](#the-configuration-only-record), which runs nowhere here; its absence is what withholds the run, and no other field records that. Present only where the document's connection is `webrtc`, or `sftp` beside `sftpRelayUrl`, and the document states no `signing` block asking for a receipt this app cannot sign -- a mode other than `none`, unless it is `certificate` beside a browser identity in `signingIdentity` -- a part this app cannot run; a reader refuses a record holding one on any other channel or beside such a block. |
 | `expires` | string (ISO 8601, UTC `Z`) or absent | The instant after which `sharedSecret` must not be used; the recovery when it lapses is re-invite. Absent means no bound is in force. The record inherits the CLI key file's **consumer** semantics for `expires` -- one field, one meaning to every consumer (see [Shared secret rotation and inactivity limit](../SECURITY_DESIGN.md#shared-secret-rotation-and-inactivity-limit), a citation about meaning, not sourcing). Three write paths stamp it. A successful run's rotation write-back stamps the max-age policy alone, `now + tokenMaxAgeDays`, and clears the bound when no policy is set. A re-invite stamps the earlier of the fresh invitation's own `expires` and that max-age stamp, so with no policy, the default, the fresh setup secret is refused past the invitation's expiry until the first successful run's write-back replaces it, as the command line's key file and the one-shot web inviter refuse it. An operator's in-place edit of `tokenMaxAgeDays` re-derives it under the never-move-later rule (see [Edit-time re-derivation of `expires`](#edit-time-re-derivation-of-expires)). |
 | `tokenMaxAgeDays` | integer or absent | The operator's max-token-age policy for this exchange, the browser analog of the CLI `authentication.token_max_age_days`, and like it **off by default**: absent means no bound is in force, and a record is created with it absent unless the operator sets one. When set, each successful run stamps `expires` this many days out onto the rotated secret. The reason to opt in is a dormant partnership: rotation caps exposure only for an exchange that actually runs, so an idle stored secret has no automatic exposure bound without it (see [The primary controls](../SECURITY_DESIGN.md#the-primary-controls)). It is a **local field** the operator may edit in place without a re-invite; what the edit does to `expires` is [Edit-time re-derivation of `expires`](#edit-time-re-derivation-of-expires). |
 | `schedule` | object or absent | The partnership-agreed run schedule the unattended path executes: the agreed recurrence and run window -- the schedule is partnership-level agreement, coordinated out-of-band exactly as the terms are -- plus the retry bookkeeping for a missed window (the next planned attempt). Absent for an exchange run attended-only. The field-by-field layout is in [The `schedule` object](MANAGED_EXCHANGE_SCHEDULE.md#the-schedule-object). |
 | `lastRun` | object or absent | Run bookkeeping the backup state and the tiered desync UX read (see [MANAGED_EXCHANGE.md](../MANAGED_EXCHANGE.md)): `at` (ISO 8601 UTC), `outcome` (`"succeeded"` \| `"failed"` \| `"desynced"` \| `"missed"` \| `"skipped"`), and, for a non-succeeded outcome, an optional `failureKind` (`"auth"` \| `"transport"` \| `"storage"` \| `"custody-unreadable"` \| `"input"` \| `"terms-shortfall"` \| `"too-large"` \| `"partner-set-too-large"` \| `"partner-refused-set"` \| `"partner-storage"` \| `"partner-refused-terms"` \| `"partner-protocol-refusal"` \| `"partner-refused-certificate"` \| `"partner-channel-not-reliable"` \| `"refused-partner-certificate"` \| `"partner-stopped-signing"` \| `"signing-identity-missing"` \| `"turn-provider-credential"` \| `"partner-stop-at-matching-start"` \| `"partner-stopped-responding"` \| `"shard-stalled"` \| `"terms-change"` \| `"cancelled"`). A `"terms-change"` failure records a partner's changed linkage terms the run did not take on, refused at the terms exchange before any linkage key or data moved; its remedy is the operator's decision on the change: Apply or Decline where a proposal is stored, and otherwise a run the operator starts, which asks about the change again ([A refused terms change](#a-refused-terms-change)). A `"missed"` outcome records a no-show: the wait for the other party's runner spent its whole budget with nobody arriving, so no handshake ran. The wait is at the coordination server over WebRTC and in the exchange directory over SFTP, and both record the same outcome. Over SFTP, a partner's file the run ignored as too old is not an arrival. A scheduled run reaches it when an agreed window passes without a completed handshake; an attended run reaches it when its own wait for the partner expires. A wait over SFTP that ignored a file with this side's own name, which may be the partner's, records `"transport"` instead. A `"missed"` outcome has no `failureKind` -- the outcome is the whole account, and it is held apart from `"transport"` (a connection that was made and broke, whose remedy is retrying the connection) and from `"cancelled"` (the operator stopped the run). It is benign, retried at the next window or whenever the operator runs the exchange again, and never routed through the desync/attack framing (see [MANAGED_EXCHANGE.md](../MANAGED_EXCHANGE.md#a-missed-window-is-neither-desync-nor-attack)). A `"skipped"` outcome records an agreed window the scheduled runner declined to open because the operator's [compromise response](#the-operators-response-to-it) stood on the record: nothing connected and nothing rotated, so it is neither a run nor a no-show, it has no `failureKind`, and it leaves the miss count where it stood (see [A due window under the operator's compromise response](MANAGED_EXCHANGE_SCHEDULE.md#a-due-window-under-the-operators-compromise-response)). An `"input"` failure records a benign pre-run acquisition problem -- the handle's file missing, moved, or unreadable at run start -- detected before any connection, likewise never routed through that framing; putting the file back clears it, so its surface offers the run again. A `"terms-shortfall"` failure records the other benign pre-run input state, held apart from it because its remedy is not another attempt: the file was read and cannot satisfy every linkage key the standing terms declare, so the run is refused before connecting (by the run-start input guard, or by the run boundary's own `assertLinkageTermsSatisfiable` inside the pre-connection prepare), and the same file refuses identically at the next window. Its remedy is a file covering every agreed key, or terms re-agreed with the partner out of band -- never a retry or a bare re-pick. A `"terms-shortfall"` entry additionally holds `singleColumnInput`, admitted only as `true` and omitted rather than written `false`, when the file the run-start input guard read came out as ONE column -- the shape a file separated by something other than this record's `csvDelimiter` comes out as. The reading is what tells the delimiter remedy apart from a real shortfall of the agreed keys, and by the next visit the launch error that held it is gone, so the next visit's summary and the between-visit notification read it off the entry: where it is set both state the delimiter remedy, and where it is absent both state the agreed-keys copy. A `"custody-unreadable"` failure records the third pre-connection refusal: the record itself failing the runnable check at the run's read inside the run+rotate lock -- gone, not a valid record, or holding a configuration only -- which stops the run before reading the input file and before connecting, and rotates nothing. It is held apart from `"storage"` because the two leave different states behind -- a `"storage"` failure rotated a secret it could not save, which can leave the two parties holding different ones and is recovered by re-inviting, while this refusal precedes the handshake and rotates nothing, so nothing here is a desync and a fresh secret would replace one nothing moved. A `"too-large"` failure records a refusal to send a PSI set of this party's own over the most values its partner stated it can receive, or over the most any receiver admits ([PROTOCOL.md](PROTOCOL.md#the-receive-ceiling)): the first-round check, before connecting against the most any receiver admits and after the terms exchange against the partner's figure, which refuses before any set is sent, including a set whose size that check could not count; and a later round, which refuses its set before sending any of it. It is benign and outside the desync/attack framing. The entry holds no size, as no entry holds a count: the next visit and the between-visit notification state the remedy, and the bound where the entry names one, and only a live launch shows the refusal's own message, with the size where the check counted one. The set over the bound is this party's own, so both surfaces state one remedy: split your input into smaller exchanges. An entry an earlier build wrote may also hold `tooLargeSetOwner` (`"local"` \| `"partner"`); a reader drops it and states that same remedy. A `"too-large"` entry also holds `tooLargeBound` (`"partner-ceiling"` \| `"webrtc-message"`), which bound the refusal found the set over: the most values the partner stated it can receive, or, in an entry an earlier build wrote, the bytes one WebRTC message holds. Both surfaces name that bound, and its figure for the second; an entry without it names no bound. Where the first-round check could not count the set at all, the entry holds `setUncounted` instead, admitted only as `true` and omitted rather than written `false`: no bound was found crossed, so both surfaces say the set could not be counted and name no bound, and a reader states that even beside a `tooLargeBound`. Why the count failed is in the live launch's message only, as no entry holds free text. A `"partner-set-too-large"` failure records a run stopped over a partner's set for a linkage key with more values than `BROWSER_PSI_SET_MAX_ELEMENTS` ([PROTOCOL.md](PROTOCOL.md#the-receive-ceiling)), at one of two points, both after sets of this party's may have been sent -- its sets of earlier rounds, and a sender's setup for the same round: the partner's abort in place of its set, stating the fixed reason "a PSI set is too large to send", or this browser's refusal at the first part of the partner's set inside a round. An entry an earlier build wrote may record a refusal at the terms exchange, before any linkage key moved. Both current cases hold `refusedInRound`, admitted only as `true` and omitted rather than written `false`; the run history states that no linkage key or payload was sent and that the partner may have this party's terms and record count for an entry without it, and for an entry with it states that the run did not complete and that whether any data reached the partner is not recorded. It is benign and outside the desync/attack framing, and the entry holds no count: both surfaces state the cause and the remedy, the command-line application or a smaller input on the partner's side. A `"partner-refused-set"` failure records the partner's abort in place of its first set stating the fixed reason "a PSI set was refused before sending": the partner's run refused the set for a cause other than its size. It is met at the same point, after sets of this party's may have been sent, so it always holds `refusedInRound` and the run history states the uncertain line. It is benign and outside the desync/attack framing; the reason names no cause, so both surfaces say the partner's run refused and to ask the partner. A `"partner-storage"` failure records the partner's abort stating the fixed reason "the partner could not save the next shared secret" on a run that stored the next secret itself, which only the initiator does before it ([SHARED_SECRET_ROTATION.md](SHARED_SECRET_ROTATION.md#the-rotation-at-the-terms-exchange)), so the two parties now hold different secrets. It is met after the terms exchange, after sets of this party's may have been sent, so the run history states the uncertain line. The run's rotation write kept the secret the run used as `previousSharedSecret`, so the next run can still meet the partner. Both surfaces say that the partner could not save the new secret, that this device kept the secret the partner still holds, so the next run can still reach the partner, and that a re-invite is the step if runs keep missing the partner or stopping, and offer the re-invite. It raises a [standing condition](#the-standing-condition), which keeps that state past the runs after it until one succeeds. A `"partner-refused-terms"` failure records the partner's abort at the terms exchange naming linkage terms that differ from the partner's own (`termsDifferenceRefusedBy` reading `"partner"`, [PROTOCOL.md](PROTOCOL.md#a-terms-change-at-the-terms-exchange)), before any linkage key or data moved. It is benign and outside the desync/attack framing, and the run history states that no linkage key or payload was sent and that the partner may have this party's terms and record count. Both surfaces state the refusal and its remedy, terms agreed on with the partner through a [terms update](#a-terms-update) made or applied on the exchange's page, and only a live launch shows the terms that differ, as no entry holds free text. An entry an earlier build wrote for the same refusal holds `"transport"` and reads as the transport state. A `"partner-protocol-refusal"` failure records this party's refusal of what the partner sent as not following the exchange protocol (`isPartnerProtocolRefusal`, `packages/core/src/failureClass.ts`): a `PartnerProtocolRefusalError`, which only the sites refusing the partner's frames raise, such as a PSI setup out of ascending order, an unreadable response, a terms message missing a required field, or another protocol version ([PROTOCOL.md](PROTOCOL.md#the-single-pass-dataset-ceiling-receiver-memory-and-masking-compute)). The partner's own abort, a refusal over the linkage terms, and a refusal whose fault could be either party's are not among them. It can be met at any point from the version hello on, after sets of this party's may have been sent, so the run history states the uncertain line. A refusal of another protocol version is met before the key exchange authenticates anything, so whoever passes frames between the parties, the signaling server included, can make an attempt end in this kind, and can choose which side a live launch names as running the older version ([KEY_EXCHANGE.md](KEY_EXCHANGE.md#p-256-authenticated-key-exchange), The version hello, "A limit."). It is benign and outside the desync/attack framing. The entry does not hold whether the refusal was over a version mismatch, so both surfaces state that the partner's data did not follow the exchange protocol and that the two parties check which version each runs, the one running the older version updating; only a live launch shows what was refused, and for a version mismatch which party runs the older version where the partner's version is an integer, as no entry holds free text. An entry an earlier build wrote for the same refusal holds `"transport"` and reads as the transport state. A `"partner-refused-certificate"` failure records the partner's abort over this party's signing certificate (the catalog's `partner-refused-certificate` failure cause, `packages/failure-causes/src/failureCause.ts`): the partner's run signs receipts, and this exchange presented no certificate, or one whose fingerprint is not the one the partner holds for this party. It is met after the terms exchange, after sets of this party's may have been sent, so the run history states the uncertain line. It is benign and outside the desync/attack framing. A live launch names the state the cause holds. The entry does not hold which of the cause's two states the partner refused on, so the later surfaces read it off the record. For an exchange that signs nothing they state that the partner signs receipts and this exchange does not, and its remedy: the partner stops signing receipts for this exchange, or the operator turns on signing in the exchange's receipt setting. For an exchange that signs they state that the partner holds another fingerprint for this party, and its remedy: the operator sends the partner the fingerprint of the identity the exchange signs with, for the partner to replace the one it holds, then runs the exchange again. A `"partner-channel-not-reliable"` failure records this browser's refusal of the data channel its partner opened when that channel can lose or reorder a message (the catalog's `partner-channel-not-reliable` failure cause, [WEBRTC_STACK.md](WEBRTC_STACK.md#the-behavioural-assumptions)), which it reads once the channel is open, before it reads or sends a frame. Nothing was sent to the partner, so the run history states that nothing was disclosed. It is benign and outside the desync/attack framing. The entry holds no free text, so the later surfaces state the cause's sentence and its remedy, that the partner connects with the Alcove web app or command-line application and the exchange is then run again, and offer no retry. A `"refused-partner-certificate"` failure records this browser's refusal, on an exchange that signs, of the certificate the partner presented at the terms exchange: one it cannot read, one that does not verify under its own key, one not for the partner's name, or one whose fingerprint is not the pin on file (a core `ReceiptVerificationError` whose message is one of `PARTNER_CERTIFICATE_REFUSAL_MESSAGES`, `packages/core/src/exchange/signingChecks.ts`, read through the error's cause chain). It is met before any linkage key or data moves, so the run history states that no linkage key or payload was sent and that the partner may have this party's terms and record count. It is benign and outside the desync/attack framing. Where the refusal was over a fingerprint other than the pin, the entry also holds `partnerCertificate`, `{pinned, presented}`: the two fingerprints (`FINGERPRINT_REGEX`) the refusal compared, so the refusal of a scheduled run, which never adopts a certificate, shows both at the next visit. While the document's pin is still `pinned`, both surfaces show the two fingerprints and say to check the presented one with the partner, and the exchange's page offers one control, which writes the stored `presented` as the pin (`trustManagedExchangePartnerCertificate`), taking the refusal the page showed as the one to trust: it compares that refusal with this entry inside the store transaction and writes the stored `presented`, never the shown one, only where both hold the same two fingerprints and the stored pin is still `pinned`, so a refusal a later run replaced writes nothing and the page then shows the refusal on file, and both surfaces offer the control only from the stored entry, so a refusal whose `lastRun` write has not landed offers none; the operator then runs the exchange again. No run makes that write. A limit: the trust step stores the presented certificate's fingerprint without checking that certificate's self-signature or that it names the partner's agreed identity, which core checks only on first contact, as the CLI's `alcove config set signing.partner_fingerprint=FINGERPRINT` does; a certificate made for another identity then fails at the receipt signature exchange, after the exchange's data has reached the authenticated partner. Once the pin equals `presented`, both surfaces say that fingerprint is trusted and to run the exchange again. Otherwise both surfaces name each refusal and say to ask the partner to check how they sign. An entry an earlier build wrote for the same refusal holds `"transport"` and is treated as the transport state. A `"partner-stopped-signing"` failure records the same refusal where the partner presented no certificate at all (the message `PARTNER_CERTIFICATE_REFUSAL_MESSAGES.absent`), recorded apart from it because a re-invite meets the same refusal. It is met at the same point, so the run history states the same, and it is benign and outside the desync/attack framing. Both surfaces say that the partner's run did not sign, and its remedy: the partner signs receipts for this exchange again, or the operator turns signing off in the exchange's receipt setting. An entry an earlier build wrote for the same refusal holds `"refused-partner-certificate"` and is treated as that state. A `"signing-identity-missing"` failure records a run of an exchange that signs stopped before connecting because this browser holds no usable identity under the fingerprint `signingIdentity` names (`ManagedSigningIdentityMissingError`). Nothing was sent, so the run history states that nothing was disclosed, and it is benign and outside the desync/attack framing. The next visit names the fingerprint; both surfaces say to load the identity from its file, and the next visit adds that without the file the operator chooses another identity in the exchange's receipt setting and re-invites, or asks the partner to re-invite. A `"turn-provider-credential"` failure records a run stopped before connecting because it could not mint from the provider TURN key `ownRelay` names: this browser holds no API token for the key, or the provider answered HTTP 401, 403 or 404, refusing the token or the key id (`ProviderTurnMintError`, [RELAY_CREDENTIALS.md](RELAY_CREDENTIALS.md#provider-minted-credentials)). Nothing was sent to the partner, so the run history states that nothing was disclosed, and it is benign and outside the desync/attack framing. The entry does not hold which of the two it was, so the later surfaces name both and say to check the key id and API token under Connection settings on the exchange's page; only a live launch names the provider's answer. A mint that failed for any other cause records `"transport"`. A `"partner-stop-at-matching-start"` failure records this party's refusal of a partner whose first message of matching was its local-fault abort (`isPartnerStopAtMatchingStart`, `packages/core/src/failureClass.ts`), which a partner on an earlier build sends and a partner on this build sends when its run faults before its first still-working frame ([LINKAGE_MESSAGES.md](LINKAGE_MESSAGES.md#the-still-working-frame)). It is recorded apart from `"partner-protocol-refusal"`, and checked before it, because nothing shows which party runs the older version. It is met after sets of this party's may have been sent, so the run history states the uncertain line. It is benign and outside the desync/attack framing. Both surfaces state that the partner's run stopped, and that the two parties make sure each runs the current version, then run the exchange again. An entry an earlier build wrote for the same refusal holds `"partner-protocol-refusal"` and is treated as that state. A `"partner-stopped-responding"` failure records a run whose partner sent nothing during matching for as long as the run waits: the partner-silence bound on `webrtc` ([WEBRTC_TRANSPORT.md](WEBRTC_TRANSPORT.md#the-wait-through-a-partners-psi-step)), and the wait set from the record counts on `sftp` ([FILE_SYNC.md](FILE_SYNC.md#the-wait-through-a-partners-psi-step)). It is met after sets of this party's may have been sent, so the run history states the uncertain line. It is retried as `"transport"` is, and the next visit says that the partner stopped responding and to ask the partner to check their run. An entry an earlier build wrote for the same failure holds `"transport"` and is treated as the transport state. A `"shard-stalled"` failure records a run whose split encryption stopped on a PSI worker that reported no progress for `BROWSER_PSI_SHARD_PROGRESS_TIMEOUT_MS` ([PROTOCOL.md](PROTOCOL.md#the-single-pass-dataset-ceiling-receiver-memory-and-masking-compute)), a fault on this device. It is met during matching, so the run history states the uncertain line. It is retried as `"transport"` is, and the next visit states the stall and to run the exchange again. An entry an earlier build wrote for the same failure holds `"transport"` and is treated as the transport state. An attended run refused for its saved signaling address is recorded as a `"transport"` failure, with no kind of its own; the refusal alert, which offers no retry, is shown only in the run that met it, and a later visit shows the generic transport alert. `"terms-shortfall"`, `"too-large"`, `"partner-set-too-large"`, `"partner-refused-set"`, `"partner-storage"`, `"partner-refused-terms"`, `"partner-refused-certificate"`, `"partner-channel-not-reliable"`, `"refused-partner-certificate"`, `"partner-stopped-signing"`, `"signing-identity-missing"`, `"turn-provider-credential"`, `"partner-protocol-refusal"`, `"partner-stop-at-matching-start"`, and `"custody-unreadable"` are the failure kinds a surface must **not** present as retryable: the same input falls the same way short of the same keys and builds the same too-large set, the same partner input is refused at the same ceiling, the partner's run refuses its set the same way, the partner's save must work before a run completes, which the next scheduled run tries under the secret this device kept, the partner refuses the same terms until the two parties agree on them, the partner refuses this party's certificate, or its absence, until one side changes how it signs, this browser refuses the data channel the partner opens until the partner connects another way, this browser refuses the partner's certificate until the operator trusts the presented fingerprint, a taken invitation replaces the pin, or the partner signs as before, and its absence until the partner signs again or this exchange stops signing, a run cannot sign until its identity is loaded in this browser, a run cannot mint from the provider TURN key until its token is saved or the key id or token the provider refused is changed, the partner's run sends the same nonconforming data, a partner on an earlier build stops at matching the same way until it updates, and a partner on this build whose run faulted shows its reason only on its own side, and a run reads the same unusable stored copy every time, so the remedy is the operator's, not another attempt's. A record written before a value was added to either enum still reads -- an entry with `"input"` for a shortfall loads and tiers as the generic input state; the converse is the reader-rejects-unknown rule's consequence, an artifact with an outcome or kind this reader does not know being refused whole rather than read with the value dropped. A value added to either enum after production served a version therefore moves `schemaVersion`, since that version's reader refuses the value and would call the record unreadable rather than a newer version's; the version also moves for a member an older build would read past and lose state by. It does not move for `singleColumnInput`, `tooLargeBound`, or `setUncounted`, whose absence is the copy every build states (the agreed-keys copy, and a too-large set with no bound named): a build that does not know one gives worse advice rather than reading a state wrongly. `refusedInRound` is outside that reasoning: a build that does not know it reads past it and states that nothing was disclosed. A **re-invite clears `lastRun`** in the same rotation transaction that advances the fresh secret: the re-invite is the recovery for the failure the entry recorded, so leaving it would re-derive a consumed tier at the next visit -- and once the import marker is cleared alongside, a stale `"auth"` failure would re-derive as the attack tier rather than the benign import one. A `"succeeded"` entry holds `healedCutRotation`, admitted only as `true` and omitted rather than written `false`, where either side's key exchange used its [previous secret](SHARED_SECRET_ROTATION.md#the-previous-secret): the run healed one cut before the partner saved the rotated secret. The run states the heal note while it runs, and the run history states it beside the entry, the ahead side's copy on an acceptor and the behind side's on an inviter, so that a heal cannot hide a copy of the exchange running elsewhere. On a record that [runs over SFTP](#a-record-that-runs-over-sftp), where either side can be ahead, both state one note that names neither side, whose step is to re-invite the partner or ask them to re-invite. A build that does not know it reads past it and shows the run as an ordinary success. A `"storage"` entry holds `nextRunHeals`, admitted only as `true` and omitted rather than written `false`, where the partner saved the next secret first and completed the key exchange under its [previous secret](SHARED_SECRET_ROTATION.md#the-previous-secret), which shows that it keeps one: the next run can still reach the partner under the secret this run used. The standing condition and the saved-exchanges list read it at later visits and name the next run, with the re-invite for runs that keep failing, until a later entry records a failed-closed handshake, a failed save without it, or a success; without it they say the next run may still reach the partner, with the same re-invite. A build that does not know it reads past it and names the re-invite, which is worse advice rather than a wrong reading, so `schemaVersion` does not move for it. A successful run instead advances `lastRun` to `"succeeded"`; two recoveries drop it: the re-invite, and an apply of a partner's terms change, which drops a `"terms-change"` entry for the same reason ([A refused terms change](#a-refused-terms-change)). Which of two runs' entries the store keeps is [Recording a run outcome](#recording-a-run-outcome). |
 | `recentRuns` | array or absent | The outcomes `lastRun` has held, at most 10 (`MAX_RECENT_RUNS`): each entry has exactly the shape of a `lastRun` entry and is validated by the same schema, so it holds no free text. Every write that lands a `lastRun` entry puts that entry at the head and drops the oldest beyond the bound ([Recording a run outcome](#recording-a-run-outcome)). Entries are kept in the order recorded, most recently recorded first: the monotonic check compares a new entry with the stored `lastRun` only, so after `lastRun` is cleared (a re-invite, a terms decision) a later-recorded entry with an earlier timestamp sits above entries stamped after it. An exchange artifact that carries a `recentRuns` member is refused on import (the local block is strict), not ignored; an entry either write rule drops joins neither field. A write to a record holding a `lastRun` but no `recentRuns` -- one stored before this field -- starts the list from that `lastRun`. Nothing that removes `lastRun` (a re-invite, a terms decision) touches it, since it records what happened rather than a state to recover from. The exchange's page lists it as the run history, and the [standing condition](#the-standing-condition)'s view, failure copy and clear-on-success read it to see which runs are listed after the condition was raised. A list longer than the bound or holding an entry the `lastRun` schema refuses is refused whole at read. Absent in a [configuration-only record](#the-configuration-only-record), and never in the export artifact or the command-line export: an imported record starts it again from the `lastRun` the artifact holds. **`schemaVersion` does not move for it**, as it did not for `relayRegistrar`: a build that predates the field reads past it and drops it at its next write. A run no longer listed, past the bound or dropped that way, counts as not having happened for the standing condition. |
-| `rotationInFlightSince` | string (ISO 8601, UTC `Z`) or absent | The instant a run began a key exchange that has not saved its rotated secret: written durably after the partner connects and before the key exchange starts, by a responder run only, and removed by the rotation write that stores the rotated secret, so a record still holding it outside a run records a key exchange that stopped between the two. What writes and reads it: [The rotation-in-flight marker](#the-rotation-in-flight-marker). Absent in a [configuration-only record](#the-configuration-only-record), and never in the export artifact or the command-line key file this app writes. |
-| `rotationHistory` | array or absent | The [history verifiers](SHARED_SECRET_ROTATION.md#the-rotation-history) of the secrets this record retired, newest first, at most 64 (`ROTATION_HISTORY_MAX_ENTRIES`): each entry holds `verifier`, 32 bytes as 43 base64url characters, and the retired secret's own `expires` where it had one, the entry shape of the key file's `rotationHistory` ([EXCHANGE_FILE.md](EXCHANGE_FILE.md#the-previous-secret-and-the-rotation-history)). A run's rotation write and a re-invite each put the entry of the secret they replace at the head, in the strict-durability transaction that stores the new secret, under the run+rotate lock; the verifier is derived before that transaction opens, and the write's check that the stored secret is the one it replaces makes it that secret's. The same write keeps the 64 newest entries and then removes, from the oldest end only, the entries whose `expires` has passed, so an expired entry newer than one still in force keeps its place and each position still counts the rotations since its secret was retired, as the handshake reads it. The entry the write just put at the head is no exception: a retired secret already past its own `expires` leaves with the expired entries behind it, so a re-invite of a lapsed exchange can leave no history. A record saved from a completed one-shot exchange starts with the entry of the invitation's secret, which that exchange's run retired: it holds the invitation's `expires` and is pruned at the save by the same rule, so it is the entry a rotation write records for the secret it replaces. Every run passes the list to the handshake, which checks a peer's history proof against it; over WebRTC two copies on different secrets derive different peer ids and never meet, so in this app the list chiefly orders two copies of one exchange at an import ([Replacing a saved copy](#replacing-a-saved-copy)). Absent while the record has retired no secret, and in a [configuration-only record](#the-configuration-only-record). The export artifact's `key` block and the command-line key file this app writes hold it under the same name, and a pair import reads it from the key file ([What the exports write](#what-the-exports-write)). **`schemaVersion` does not move for it**: a build that predates the field reads past it and drops it at its next write, which loses information and misstates nothing. The list the next rotation starts again is still a run of the newest retirements, so no position overstates a count, and a copy with no history orders nothing at an import and matches no proof, as before the field. |
-| `previousSharedSecret` | string (base64url, 43 chars / 32 bytes), or absent | The [previous secret](SHARED_SECRET_ROTATION.md#the-previous-secret): the secret a run's key exchange used, kept beside the rotated one by a run that stored as the initiator, the acceptor over WebRTC, so a run cut before the partner saved the rotated secret heals at the next one ([KEY_EXCHANGE.md](KEY_EXCHANGE.md#webrtc-rendezvous-peer-id-derivation), "While the acceptor holds a previous secret"). Written by the run's rotation write, in the strict-durability transaction that stores the rotated secret, under the run+rotate lock; that write stores none on a responder run. Removed at the partner's first frame after the terms exchange, by a strict-durability write under the same lock that leaves a record whose secret has moved since unchanged (`dropManagedExchangePreviousSecret`, `apps/web/src/psi/managed/managedExchangeStore.ts`), and by a re-invite's rotation write. A failed removal leaves the record as it was, holding both secrets; the run goes on, and once the exchange completes it states that the previous secret is still on this device and that a later run replaces it. A run whose key exchange used it keeps it again beside the next secret and adds no history entry for the current secret it replaces, which the partner saved only where an earlier removal of the previous secret had failed; a copy of the partner still on that current secret then gets the general authentication failure. Neither export writes it, and no import reads one onto the record ([What the exports write](#what-the-exports-write)). Absent in a [configuration-only record](#the-configuration-only-record). **`schemaVersion` does not move for it**: a build that predates the field reads past it and drops it at its next write, which loses the heal and misstates nothing, since a re-invite still recovers the cut run. |
+| `rotationInFlightSince` | string (ISO 8601, UTC `Z`) or absent | The instant a run began a key exchange that has not saved its rotated secret: written durably after the partner connects and before the key exchange starts, by a responder run only, and removed by the rotation write that stores the rotated secret, so a record still holding it outside a run records a key exchange that stopped between the two. What writes and reads it: [The rotation-in-flight marker](MANAGED_EXCHANGE_CUSTODY.md#the-rotation-in-flight-marker). Absent in a [configuration-only record](#the-configuration-only-record), and never in the export artifact or the command-line key file this app writes. |
+| `rotationHistory` | array or absent | The [history verifiers](SHARED_SECRET_ROTATION.md#the-rotation-history) of the secrets this record retired, newest first, at most 64 (`ROTATION_HISTORY_MAX_ENTRIES`): each entry holds `verifier`, 32 bytes as 43 base64url characters, and the retired secret's own `expires` where it had one, the entry shape of the key file's `rotationHistory` ([EXCHANGE_FILE.md](EXCHANGE_FILE.md#the-previous-secret-and-the-rotation-history)). A run's rotation write and a re-invite each put the entry of the secret they replace at the head, in the strict-durability transaction that stores the new secret, under the run+rotate lock; the verifier is derived before that transaction opens, and the write's check that the stored secret is the one it replaces makes it that secret's. The same write keeps the 64 newest entries and then removes, from the oldest end only, the entries whose `expires` has passed, so an expired entry newer than one still in force keeps its place and each position still counts the rotations since its secret was retired, as the handshake reads it. The entry the write just put at the head is no exception: a retired secret already past its own `expires` leaves with the expired entries behind it, so a re-invite of a lapsed exchange can leave no history. A record saved from a completed one-shot exchange starts with the entry of the invitation's secret, which that exchange's run retired: it holds the invitation's `expires` and is pruned at the save by the same rule, so it is the entry a rotation write records for the secret it replaces. Every run passes the list to the handshake, which checks a peer's history proof against it; over WebRTC two copies on different secrets derive different peer ids and never meet, so in this app the list chiefly orders two copies of one exchange at an import ([Replacing a saved copy](MANAGED_EXCHANGE_CUSTODY.md#replacing-a-saved-copy)). Absent while the record has retired no secret, and in a [configuration-only record](#the-configuration-only-record). The export artifact's `key` block and the command-line key file this app writes hold it under the same name, and a pair import reads it from the key file ([What the exports write](MANAGED_EXCHANGE_CUSTODY.md#what-the-exports-write)). **`schemaVersion` does not move for it**: a build that predates the field reads past it and drops it at its next write, which loses information and misstates nothing. The list the next rotation starts again is still a run of the newest retirements, so no position overstates a count, and a copy with no history orders nothing at an import and matches no proof, as before the field. |
+| `previousSharedSecret` | string (base64url, 43 chars / 32 bytes), or absent | The [previous secret](SHARED_SECRET_ROTATION.md#the-previous-secret): the secret a run's key exchange used, kept beside the rotated one by a run that stored as the initiator, the acceptor over WebRTC, so a run cut before the partner saved the rotated secret heals at the next one ([KEY_EXCHANGE.md](KEY_EXCHANGE.md#webrtc-rendezvous-peer-id-derivation), "While the acceptor holds a previous secret"). Written by the run's rotation write, in the strict-durability transaction that stores the rotated secret, under the run+rotate lock; that write stores none on a responder run. Removed at the partner's first frame after the terms exchange, by a strict-durability write under the same lock that leaves a record whose secret has moved since unchanged (`dropManagedExchangePreviousSecret`, `apps/web/src/psi/managed/managedExchangeStore.ts`), and by a re-invite's rotation write. A failed removal leaves the record as it was, holding both secrets; the run goes on, and once the exchange completes it states that the previous secret is still on this device and that a later run replaces it. A run whose key exchange used it keeps it again beside the next secret and adds no history entry for the current secret it replaces, which the partner saved only where an earlier removal of the previous secret had failed; a copy of the partner still on that current secret then gets the general authentication failure. Neither export writes it, and no import reads one onto the record ([What the exports write](MANAGED_EXCHANGE_CUSTODY.md#what-the-exports-write)). Absent in a [configuration-only record](#the-configuration-only-record). **`schemaVersion` does not move for it**: a build that predates the field reads past it and drops it at its next write, which loses the heal and misstates nothing, since a re-invite still recovers the cut run. |
 | `previousExpires` | string (ISO 8601, UTC `Z`) or absent | The `expires` `previousSharedSecret` had while it was the current secret, held only beside it; a previous secret whose `expires` has passed is not offered, and the run waits under the current secret alone. Written and removed with `previousSharedSecret`. `schemaVersion` does not move for it, for the same reason. |
-| `relayRegistrar` | object or absent | The relay registrar this browser enrolled the exchange at: `url`, the registrar's `https://` address, and `exchangeId`, the id it holds the exchange's relay key under, validated as the command line's [`connection.relay_registrar`](../EXCHANGE_REFERENCE.md#connectionrelay_registrar) is. It holds no credential: the relay-owner token is asked for at enrollment and written nowhere. Written by an enrollment once the registrar has confirmed it holds the relay key derived from the record's current secret; by a pair import whose configuration names a registrar; and by a backup restore holding one. A pair import or restore writes it whether or not that registrar confirmed the current key, and the key file's or backup's `relayRegistrationPendingSince` beside it records a registration it has not confirmed. Removed when the operator stops registering. A run registers there only when it relays through the exchange's own relay, `ownRelay` ([RELAY_CREDENTIALS.md](RELAY_CREDENTIALS.md#registering-the-rotated-relay-key)). Absent in a [configuration-only record](#the-configuration-only-record). The export artifact holds it in its `local` block, and the command-line export writes it as `connection.relay_registrar` ([What the exports write](#what-the-exports-write)). |
-| `relayRegistrationPendingSince` | string (ISO 8601, UTC `Z`) or absent | The instant the secret the record holds was rotated to, while the relay registrar has not confirmed that it holds the relay key derived from it. What writes and reads it: [The pending relay registration](#the-pending-relay-registration). Absent in a [configuration-only record](#the-configuration-only-record). The export artifact's `key` block and the command-line key file this app writes hold it under the same name ([What the exports write](#what-the-exports-write)). |
-| `relayRegistrationPendingReason` | `"reinvite"` or absent | Why no run can confirm the registration `relayRegistrationPendingSince` records, held only beside it and `relayRegistrar`, so a record or backup holding it without either is refused whole: `"reinvite"` when a re-invite replaced the secret and the registrar did not confirm the fresh secret's key, so the key it holds is derived from a secret the record no longer holds. Absent beside the marker, a registration signed under the current key can confirm it. What writes and reads it: [The pending relay registration](#the-pending-relay-registration). The export artifact holds it in its `local` block; it has no key-file form, so the command-line export refuses a record holding it ([What the exports write](#what-the-exports-write)). |
+| `relayRegistrar` | object or absent | The relay registrar this browser enrolled the exchange at: `url`, the registrar's `https://` address, and `exchangeId`, the id it holds the exchange's relay key under, validated as the command line's [`connection.relay_registrar`](../EXCHANGE_REFERENCE.md#connectionrelay_registrar) is. It holds no credential: the relay-owner token is asked for at enrollment and written nowhere. Written by an enrollment once the registrar has confirmed it holds the relay key derived from the record's current secret; by a pair import whose configuration names a registrar; and by a backup restore holding one. A pair import or restore writes it whether or not that registrar confirmed the current key, and the key file's or backup's `relayRegistrationPendingSince` beside it records a registration it has not confirmed. Removed when the operator stops registering. A run registers there only when it relays through the exchange's own relay, `ownRelay` ([RELAY_CREDENTIALS.md](RELAY_CREDENTIALS.md#registering-the-rotated-relay-key)). Absent in a [configuration-only record](#the-configuration-only-record). The export artifact holds it in its `local` block, and the command-line export writes it as `connection.relay_registrar` ([What the exports write](MANAGED_EXCHANGE_CUSTODY.md#what-the-exports-write)). |
+| `relayRegistrationPendingSince` | string (ISO 8601, UTC `Z`) or absent | The instant the secret the record holds was rotated to, while the relay registrar has not confirmed that it holds the relay key derived from it. What writes and reads it: [The pending relay registration](MANAGED_EXCHANGE_CUSTODY.md#the-pending-relay-registration). Absent in a [configuration-only record](#the-configuration-only-record). The export artifact's `key` block and the command-line key file this app writes hold it under the same name ([What the exports write](MANAGED_EXCHANGE_CUSTODY.md#what-the-exports-write)). |
+| `relayRegistrationPendingReason` | `"reinvite"` or absent | Why no run can confirm the registration `relayRegistrationPendingSince` records, held only beside it and `relayRegistrar`, so a record or backup holding it without either is refused whole: `"reinvite"` when a re-invite replaced the secret and the registrar did not confirm the fresh secret's key, so the key it holds is derived from a secret the record no longer holds. Absent beside the marker, a registration signed under the current key can confirm it. What writes and reads it: [The pending relay registration](MANAGED_EXCHANGE_CUSTODY.md#the-pending-relay-registration). The export artifact holds it in its `local` block; it has no key-file form, so the command-line export refuses a record holding it ([What the exports write](MANAGED_EXCHANGE_CUSTODY.md#what-the-exports-write)). |
 | `ownRelay` | object or absent | The exchange's own relays: `turn` and `stun`, each a list of at most 8 urls (`MAX_RELAY_URLS`), and `websocket`, a WebSocket relay url, validated by `OwnRelaySchema` (`apps/web/src/psi/transport/ownRelaySetting.ts`), and `provider`, a relay provider's TURN key: `provider`, `cloudflare` the one, and `keyId`, validated as a `turn` entry's `key_id` is ([Provider-minted credentials](RELAY_CREDENTIALS.md#provider-minted-credentials)). It names at least one url or a provider's key. It holds no credential: each run mints its TURN credential from the shared secret, and the provider key's servers and credential from the provider with the key's API token, which is kept beside the record and never in it ([CREDENTIAL_STORAGE.md](CREDENTIAL_STORAGE.md#browser-turn-provider-token)). The exchange's runs list it beside the relay the invitation named, its re-invites name it, and its relay key registration and command-line export read its TURN urls. The operator edits it under Connection settings on the exchange's page. A record saved from a run in this browser takes the relays that run's Connection settings set; a pair import takes the `connection.turn` urls the configuration names beside its registrar in place of the stored TURN urls, and the provider key of its `turn` entry naming one, its `key_id` without its `api_token`, in place of the stored key, and keeps the stored STUN and WebSocket relay urls; a backup restore takes the backup's. Absent in a [configuration-only record](#the-configuration-only-record). **`schemaVersion` does not move for it**, as it did not for `relayRegistrar`: a record stored without it has no own relay. Stated limit: no migration fills it, so a record saved before the field existed reads as no own relay with the switch off. Its runs stop using the browser's TURN, STUN and WebSocket relays. Where the invitation names no STUN url either, a run lists the default STUN server, `stun.l.google.com` ([Which relay a run uses](RELAY_CREDENTIALS.md#the-invitations-relay-locator)). A record enrolled at a relay registrar also stops listing that relay and registering its relay key there. The operator sets the exchange's relays under Connection settings on its page to restore them. The export artifact holds it in its `local` block. |
 | `defaultRelayOn` | `true` or absent | Present where the exchange uses the relay server a build offers switched off ([RELAY_CREDENTIALS.md](RELAY_CREDENTIALS.md#enrolling-at-a-default-relay)): its runs list that relay and its re-invites name it. Absent, they leave it off. The operator sets it under Connection settings on the exchange's page. A record saved from a run in this browser takes the switch as that run's Connection settings set it; a backup restore takes the backup's; a pair import keeps the stored value, since a configuration has no field for it. Absent in a configuration-only record. `schemaVersion` does not move for it: a record stored without it has the switch off. The export artifact holds it in its `local` block. |
 | `standingCondition` | object | The unanswered **standing condition**: evidence that this device's secret may no longer be the partnership's, raised by a run and not answered since. It holds one of two forms, neither with free text: a raised condition, `since` (ISO 8601 UTC, the instant of the run that raised it) and `kind` (`"auth"` \| `"storage"` \| `"partner-storage"`), the three `failureKind`s whose remedy is out-of-band rather than an act on this device; or `{"kind": "none"}` while none stands. A raised condition additionally holds the operator's `response` where one has been given -- `kind` (`"compromise"`) and `at` (ISO 8601 UTC, the instant they answered) -- nested inside the condition it answers rather than beside it, so the acts that clear the condition clear the response with it (see [The standing condition](#the-standing-condition)). The field is **required**, so a reader never has to tell a record holding none from one written without the field: a record stored under `alcove-managed-exchange/v1`, which has no such field, is rejected whole and re-established by re-invite, as is one under `alcove-managed-exchange/v2`, whose condition cannot hold a response (see [Versioning](#versioning-a-stored-record-is-migrated-on-read)). It stands BESIDE `lastRun` rather than inside it because `lastRun` holds one run: the next run's stamp replaces it, so a no-show or a later success would otherwise carry the evidence off with the entry that held it and the operator would never again be asked for the confirmation the design requires (see [A standing condition outlives the run that raised it](../MANAGED_EXCHANGE.md#a-standing-condition-outlives-the-run-that-raised-it)). What raises and clears it is [The standing condition](#the-standing-condition). |
@@ -269,7 +271,7 @@ by which listing it stands beside:
 
 - **A backup** installs a runnable record, reconciled against the
   one exchange it holds ([Reconciling a backup
-  import](#reconciling-a-backup-import)).
+  import](MANAGED_EXCHANGE_CUSTODY.md#reconciling-a-backup-import)).
 - **An `alcove.yaml` chosen alone**, on any channel, installs a
   configuration-only record: a `webrtc` file lands as a record with no key, and
   an `sftp` or `filedrop` file as a record on a channel this app does not run.
@@ -297,8 +299,8 @@ than two files are refused before either is read. The code:
 accepts it, and a key file holding exactly what Alcove writes there: a JSON
 object with a `sharedSecret` matching `SHARED_SECRET_REGEX`, an optional ISO
 8601 `expires`, the command line's optional
-[rotation-in-flight marker](#the-rotation-in-flight-marker), its optional
-[pending relay registration](#the-pending-relay-registration), and its optional
+[rotation-in-flight marker](MANAGED_EXCHANGE_CUSTODY.md#the-rotation-in-flight-marker), its optional
+[pending relay registration](MANAGED_EXCHANGE_CUSTODY.md#the-pending-relay-registration), and its optional
 `rotationHistory`, whose 64 newest entries the record keeps. A field the key
 file schema does not know, and a format `version` above the one it reads, is
 refused as written by a newer Alcove, as the command line refuses it
@@ -390,7 +392,7 @@ memory:
 configuration-only record holds no secret to match, and a runnable record
 holds the secret its own last run left, which a command-line run since has
 rotated past. The import names every record the [no-secret-match
-rule](#recognizing-a-stored-exchange-without-a-secret-match) finds, each with
+rule](MANAGED_EXCHANGE_CUSTODY.md#recognizing-a-stored-exchange-without-a-secret-match) finds, each with
 whether it holds a configuration only or runs here, and installs nothing until
 the operator answers (`decideCommandLinePairTarget`,
 `apps/web/src/psi/managed/managedPairRecognition.ts`). The answers:
@@ -403,7 +405,7 @@ the operator answers (`decideCommandLinePairTarget`,
   schedule, run bookkeeping, rotation marker, or folder grant, so the completed
   record holds none either.
 - **Replace one that runs here**, as [Replacing a saved
-  copy](#replacing-a-saved-copy) states, the stored schedule kept, since a pair
+  copy](MANAGED_EXCHANGE_CUSTODY.md#replacing-a-saved-copy) states, the stored schedule kept, since a pair
   holds none.
 - **Install as a new record**, beside every record named.
 - **Cancel**, writing nothing.
@@ -412,7 +414,7 @@ A chosen record that no longer qualifies -- deleted, or no longer of the pair's
 terms and side -- refuses, and nothing is written.
 
 **The markers.** Every pair import that writes stamps the [import
-marker](#the-backup-and-import-markers-local-siblings-never-in-the-artifact)
+marker](MANAGED_EXCHANGE_CUSTODY.md#the-backup-and-import-markers-local-siblings-never-in-the-artifact)
 as of the import: a key file obtained outside this browser can hold a secret the
 partnership has rotated past, the reading the desync tiering gives it until a
 run succeeds. It stamps **no backup marker** -- the pair is not the app's backup
@@ -514,7 +516,7 @@ Beyond the allowlist, the command-line export writes a webrtc record's relay
 registrar as `connection.relay_registrar`, with the `turn` entries the command
 line requires beside it, and the pair import reads both out of the document
 into the record rather than storing them there
-([What the exports write](#what-the-exports-write)). The stored
+([What the exports write](MANAGED_EXCHANGE_CUSTODY.md#what-the-exports-write)). The stored
 document holds neither, and the backup import measures its document without
 that exception, since the artifact holds the registrar in its own block.
 
@@ -585,8 +587,8 @@ assigned, and the run passes it to `beginKeyExchange`. `managedKeyExchangeRole`
 (`apps/web/src/psi/managed/managedExchangeRun.ts`) throws on an sftp record
 whose connection reported none rather than falling back to `side`. The
 rotation then follows the [persist-before-success
-ordering](#persist-before-success-ordering) in that role: a responder writes
-the [rotation-in-flight marker](#the-rotation-in-flight-marker) and keeps no
+ordering](MANAGED_EXCHANGE_CUSTODY.md#persist-before-success-ordering) in that role: a responder writes
+the [rotation-in-flight marker](MANAGED_EXCHANGE_CUSTODY.md#the-rotation-in-flight-marker) and keeps no
 previous secret, and an initiator keeps `previousSharedSecret`. A run that
 fails after the key exchange, other than by a cancel or the partner's own
 abort, writes the abort marker a one-off run writes, to the folder it writes to,
@@ -728,7 +730,7 @@ It goes through the driver, the reading, the refusals, the pin handling and the 
 - **The connection.** The rotation states the invitation's endpoint as `webrtcEndpoint`. `applyManagedExchangeAcceptedReinvite` requires one on a webrtc record and refuses one on an sftp record.
   The write replaces the connection's `server` and `invitationRelay` with the ones `connectionFromLocator` expands from that endpoint, and drops `invitationRelay` where the endpoint names no relay, as the deposit after an accept of the invitation stores them.
   The rest of the connection, `allowedRelays` included, and `ownRelay`, `defaultRelayOn`, the label, the schedule and `tokenMaxAgeDays` are kept. The page names the coordination server or relay that changed.
-- **The relay registration.** On a record naming a `relayRegistrar`, the write stores the [pending relay registration](#the-pending-relay-registration) with the reason `"reinvite"`. Under the same lock, the driver then registers the fresh secret's relay key, signed with the replaced secret's (`registerReinvitedManagedRelayKey`). The take stands whatever the registrar answers.
+- **The relay registration.** On a record naming a `relayRegistrar`, the write stores the [pending relay registration](MANAGED_EXCHANGE_CUSTODY.md#the-pending-relay-registration) with the reason `"reinvite"`. Under the same lock, the driver then registers the fresh secret's relay key, signed with the replaced secret's (`registerReinvitedManagedRelayKey`). The take stands whatever the registrar answers.
 
 #### Role: a local `side` field, not the document
 
@@ -1026,7 +1028,7 @@ the same with the entry it holds. Two rules decide whether the entry it is hande
 and each drops the entry whole rather than writing part of it:
 
 - **Monotonic on `at`.** An entry stamped before the stored one is dropped. The
-  [run+rotate lock](#the-secret-is-a-linear-resource) serializes the runs it
+  [run+rotate lock](MANAGED_EXCHANGE_CUSTODY.md#the-secret-is-a-linear-resource) serializes the runs it
   binds, but not every entry reaches this write from inside it -- a run that
   fails stamps and writes its bookkeeping tail
   (`apps/web/src/psi/managed/managedRun.ts`) after its lock has released -- so
@@ -1140,9 +1142,9 @@ A partner whose linkage terms changed since the last run is met at the terms exc
 
 - **Attended, accepted.** The record's `exchangeFile` takes the partner's terms in one field-scoped store write (`persistManagedRunTermsChange`, through `applyManagedExchangeTermsChange` in `managedRecordTerms.ts`), awaited before the run continues, so before any key or payload moves. The write is made only while the stored record holds the terms the run ran; where an operator's terms write moved the record past them, it writes nothing, the operator's write stands, and the run goes on or is refused as core decides. Where the run can continue (`TermsChange.continuable`), the write is the command line's attended one: `linkageTerms` becomes core's adopted terms, whose `payload.receive` is the partner's send set, and `expectedPartnerDeduplicate` is left as it was. Where it cannot -- a change to terms the run was prepared under, or to the partner's `deduplicate` -- the write is the apply below, and core then refuses the run; the run's bookkeeping records nothing for it, since nothing about the exchange failed and the next run holds the new terms.
 - **Attended, declined.** Nothing is written. The run refuses with a `TermsChangeRefusedError` and records a `"terms-change"` failure.
-- **Unattended.** The run keeps the partner's terms as the record's `termsProposal` local sibling ([below](#the-backup-and-import-markers-local-siblings-never-in-the-artifact)), replacing an earlier one, refuses with a `TermsChangeRefusedError`, and records a `"terms-change"` failure, which earns a [between-visit notification](#the-between-visit-notification-opt-in). A proposal the store does not keep leaves the refusal standing, its message stating the store failure.
+- **Unattended.** The run keeps the partner's terms as the record's `termsProposal` local sibling ([The backup and import markers](MANAGED_EXCHANGE_CUSTODY.md#the-backup-and-import-markers-local-siblings-never-in-the-artifact)), replacing an earlier one, refuses with a `TermsChangeRefusedError`, and records a `"terms-change"` failure, which earns a [between-visit notification](#the-between-visit-notification-opt-in). A proposal the store does not keep leaves the refusal standing, its message stating the store failure.
 
-**Applying a kept proposal.** The next visit shows the kept change with Apply and Decline, both offered while a run is in flight. Apply takes no lock -- a run in flight runs the terms it read when it took the [run+rotate lock](#the-secret-is-a-linear-resource), its own terms writes leave the applied ones stored ([Single-owner invariant](#single-owner-invariant)), and the next run holds them -- reads the stored proposal again, and applies that one only where its `proposedAt` is the one the operator reviewed; no proposal stored, or another one, refuses and writes nothing. The write compares the stored secret with the one the record held when the proposal was read, and refuses without writing where a run's rotation or a re-invite replaced it since ([Single-owner invariant](#single-owner-invariant)). It then writes the partner's terms and nothing else: `linkageTerms` derived from the partner's terms as an acceptance derives them (`deriveAcceptedLinkageTerms`), keeping this party's `identity` and `deduplicate`, with `payload.receive` the partner's send set; and `expectedPartnerDeduplicate` the partner's stated `deduplicate`. A `lastRun` holding a `"terms-change"` failure is dropped in the same write, as a re-invite drops the failure it recovers: the change it refused is the one applied. The proposal is then removed. Decline removes the proposal and writes nothing else, so the next run refuses the same way until the partner's terms match the record's again.
+**Applying a kept proposal.** The next visit shows the kept change with Apply and Decline, both offered while a run is in flight. Apply takes no lock -- a run in flight runs the terms it read when it took the [run+rotate lock](MANAGED_EXCHANGE_CUSTODY.md#the-secret-is-a-linear-resource), its own terms writes leave the applied ones stored ([Single-owner invariant](MANAGED_EXCHANGE_CUSTODY.md#single-owner-invariant)), and the next run holds them -- reads the stored proposal again, and applies that one only where its `proposedAt` is the one the operator reviewed; no proposal stored, or another one, refuses and writes nothing. The write compares the stored secret with the one the record held when the proposal was read, and refuses without writing where a run's rotation or a re-invite replaced it since ([Single-owner invariant](MANAGED_EXCHANGE_CUSTODY.md#single-owner-invariant)). It then writes the partner's terms and nothing else: `linkageTerms` derived from the partner's terms as an acceptance derives them (`deriveAcceptedLinkageTerms`), keeping this party's `identity` and `deduplicate`, with `payload.receive` the partner's send set; and `expectedPartnerDeduplicate` the partner's stated `deduplicate`. A `lastRun` holding a `"terms-change"` failure is dropped in the same write, as a re-invite drops the failure it recovers: the change it refused is the one applied. The proposal is then removed. Decline removes the proposal and writes nothing else, so the next run refuses the same way until the partner's terms match the record's again.
 
 **What the surfaces show.** A `"terms-change"` failure is shown from two stored facts alone: the `lastRun` kind and whether a proposal is stored. With one, the run surface's alert, the saved-exchanges row, and the between-visit notification state that the partner's terms changed and point at Apply or Decline. Without one -- declined at the question or on the panel, not kept, or dropped as invalid -- they state that the change was declined and that the next run the operator starts asks about it again, and name no Apply.
 
@@ -1156,7 +1158,7 @@ Neither write changes the secret, the connection block, or the schedule, and nei
 
 A runnable record changes its own terms between runs and tells its partner through the same terms update `alcove terms update` makes, and applies a partner's update as `alcove terms apply` does ([EXCHANGE_FILE.md](EXCHANGE_FILE.md#terms-update)); the code is `apps/web/src/psi/managed/managedTermsUpdate.ts`.
 
-- **The columns this party sends.** Offered where the document declares `metadata` and its terms send payload (not `psi-c`, and `output.shareWithPartner` true). The operator chooses which of the columns whose `role` is `payload`, `ignored`, or `identifier` are sent; a `role: linkage` column is left as it is, unless a run takes it as the record identifier ([DEFAULT_STANDARDIZATION.md](DEFAULT_STANDARDIZATION.md#type-inference-from-column-names)): that column's `isPayload` is then the operator's choice too, and its stored `role` stays `linkage`. One field-scoped store write (`persistManagedExchangeSentColumns`, through `applyManagedExchangeSentColumns` in `managedRecordTerms.ts`) sets each changed `payload` or `ignored` column's `role` and `isPayload` to `payload`/`true` or `ignored`/`false`, and an `identifier` column's `isPayload` to `true` or `false` with its `role` kept, as the setup's column step does, and restates `linkageTerms.payload.send` from the edited metadata (`termsStatingDeclaredPayloadSend`), so the next run states the new set. The page passes the write only the columns the operator changed, each as sent or not sent, and every other column is left as stored; with no column changed, nothing is written. The page also lists, unsent, the named columns of the input file that `metadata` does not declare: from the header of the working folder's input file, read when the page opens and each time its window gains focus, or, where that file cannot be read, from the header of a file the operator chooses. That read (`readManagedInputColumns`) stops at the header and keeps no row value. A header holding none of the columns `metadata` declares lists none of its own, and the page says so instead. The same write adds each one chosen to send to `metadata`, with the `type` inferred from its name, `role` `payload`, and `isPayload` `true`, before it restates `payload.send`; one not chosen is not written. An undeclared column a `standardization` entry names as its `input` is listed as used to match, and its choice is not offered. The write is refused, with nothing written, where the stored document does not offer one of them; the page then reads the record again and says the choice was not saved. It takes no lock: a run in flight states the set it read when it took the [run+rotate lock](#the-secret-is-a-linear-resource). The secret, the connection, `expectedPartnerDeduplicate`, and the bookkeeping are untouched.
+- **The columns this party sends.** Offered where the document declares `metadata` and its terms send payload (not `psi-c`, and `output.shareWithPartner` true). The operator chooses which of the columns whose `role` is `payload`, `ignored`, or `identifier` are sent; a `role: linkage` column is left as it is, unless a run takes it as the record identifier ([DEFAULT_STANDARDIZATION.md](DEFAULT_STANDARDIZATION.md#type-inference-from-column-names)): that column's `isPayload` is then the operator's choice too, and its stored `role` stays `linkage`. One field-scoped store write (`persistManagedExchangeSentColumns`, through `applyManagedExchangeSentColumns` in `managedRecordTerms.ts`) sets each changed `payload` or `ignored` column's `role` and `isPayload` to `payload`/`true` or `ignored`/`false`, and an `identifier` column's `isPayload` to `true` or `false` with its `role` kept, as the setup's column step does, and restates `linkageTerms.payload.send` from the edited metadata (`termsStatingDeclaredPayloadSend`), so the next run states the new set. The page passes the write only the columns the operator changed, each as sent or not sent, and every other column is left as stored; with no column changed, nothing is written. The page also lists, unsent, the named columns of the input file that `metadata` does not declare: from the header of the working folder's input file, read when the page opens and each time its window gains focus, or, where that file cannot be read, from the header of a file the operator chooses. That read (`readManagedInputColumns`) stops at the header and keeps no row value. A header holding none of the columns `metadata` declares lists none of its own, and the page says so instead. The same write adds each one chosen to send to `metadata`, with the `type` inferred from its name, `role` `payload`, and `isPayload` `true`, before it restates `payload.send`; one not chosen is not written. An undeclared column a `standardization` entry names as its `input` is listed as used to match, and its choice is not offered. The write is refused, with nothing written, where the stored document does not offer one of them; the page then reads the record again and says the choice was not saved. It takes no lock: a run in flight states the set it read when it took the [run+rotate lock](MANAGED_EXCHANGE_CUSTODY.md#the-secret-is-a-linear-resource). The secret, the connection, `expectedPartnerDeduplicate`, and the bookkeeping are untouched.
 - **Making the update.** The update is composed from the stored `linkageTerms` and `metadata` by core's `termsUpdateFor`, the function `alcove terms update` composes it with, and encoded under `sharedSecret`, so a record and a command-line configuration holding the same terms, metadata, and secret make byte-identical updates. Nothing is written, and no lock is taken: an update made while a run is in flight is made under the secret that run then rotates, so the partner's apply refuses it as `partnership` once the run completes, and a new update is made. The update is shown in the copy row an invitation code uses, not downloaded.
 - **Applying a partner's update.** The pasted text, with whitespace removed, is decoded under `sharedSecret` by core's `decodeTermsUpdate`, and refused on the check that fails: `format`, `partnership` (made under another secret: another exchange, or one a run has since rotated), or `authentication`. It is then refused as `own-terms` where the update's `identity` equals the record's own `linkageTerms.identity` -- the check `alcove terms apply` makes, since applying one's own update would swap this party's side of the terms for the partner's -- and passed through the terms-update write (`applyManagedExchangeTermsChange`, its `update` scope), the `apply` write of [A refused terms change](#a-refused-terms-change), which derives this party's terms from the update's through `@alcove/standardization`'s `deriveAcceptedLinkageTerms`, as `alcove terms apply` does. It is refused as `not-runnable` where that derivation refuses the update's terms -- `psi-c` terms outside the count-only shape, a `deduplicate` no implemented strategy matches, an element transform that does not compile, or derived terms that are not a valid terms document -- and as `not-applicable` where the record that write produces fails the record schema. It is then refused as `not-runnable` where a run under the terms that write stores, beside the record's own `metadata` and `standardization`, would refuse before it sends anything: core's `assertTermsRunnable`, the check `alcove terms apply` makes before its write, refusing count-only terms beside metadata that transmits a column, a standardization that does not match the terms, an algorithm, `deduplicate`, or fan-out this build does not implement, and a transform step that does not compile. Either `not-runnable` refusal shows core's message naming the rule, the one `alcove terms apply` prints for the same update. An update that passes is shown as the delta core's `compareTerms` finds between the record's terms and the update's, holding the partner to the record's `expectedPartnerDeduplicate` as a run does, through the display a run's terms change uses (`termsDeltaSections`). On Accept, the stored record is read again, with no lock taken, and checked again, so an update a run's rotation or a re-invite has since overtaken is refused there as `partnership`; the write compares the stored secret with the one that read holds, and refuses as `partnership` without writing where it was replaced between the read and the write. It is written through that same write (`persistManagedExchangeTermsChange`) only where its delta, and whether the write turns off `includeMatchingKey`, still equal the ones shown, and refused as `changed` otherwise. Where the stored document sets `includeMatchingKey` and the terms the write stores leave this party no key to name (`@alcove/linkage-terms`'s `matchingKeyUnavailableReason`), the write drops `includeMatchingKey` with the terms, as every `applyManagedExchangeTermsChange` write does, rather than failing the record schema; the shown change states that accepting turns the setting off, and the notice after Accept states that it was turned off. A stored terms proposal is then dropped, best-effort, since the partner's newer terms answer it. Every refusal writes nothing.
 
@@ -1314,12 +1316,12 @@ with the condition. A run never writes it, and a run never clears it.
   first, and the re-invite is on offer after it.
 - **A run in flight is a second, independent withhold, excluded rather than
   checked.** The re-invite takes the record's [run+rotate
-  lock](#the-secret-is-a-linear-resource) with `ifAvailable` before it reads the
+  lock](MANAGED_EXCHANGE_CUSTODY.md#the-secret-is-a-linear-resource) with `ifAvailable` before it reads the
   record, and refuses while a run holds it; under the lock it reads the stored
   record and composes over that copy, whatever copy the page showed. Both
   controls are withheld while the page reads a run as holding the lock, with a
   reason stating where the run is: in this app window and waiting for the
-  partner, with a control that [stops it](#stopping-a-waiting-run) and then
+  partner, with a control that [stops it](MANAGED_EXCHANGE_CUSTODY.md#stopping-a-waiting-run) and then
   re-invites; in this app window and exchanging data with the partner; or in
   another window or tab of this app, or the installed app, which closing that
   window ends, or, for a scheduled run, turning the schedule off, which ends
@@ -1343,401 +1345,9 @@ the scheduled runtime, or by the operator on an attended run.
 | The live rendezvous / peer id | Derived fresh each run from `sharedSecret` under the label the local `side` field selects (see [Derived, never stored](#derived-never-stored)); storing it would duplicate a value that changes with every rotation. |
 | The session key and AEAD keys | Ephemeral per run; derived by the handshake and discarded after. Never persisted. |
 
-## The secret is a linear resource
+## Custody of the secret and the exports
 
-The persisted `sharedSecret` is the single most consequential field, because it
-is not an ordinary cache entry: it is a **linear resource**. After a successful
-run, both parties derive the same replacement secret at the terms exchange
-that follows the key exchange, and the old secret is retired. The side that
-stores first, the initiator, keeps the old one as its [previous
-secret](SHARED_SECRET_ROTATION.md#the-previous-secret) until its partner's first frame after
-the terms exchange, so a run cut before the partner saved the replacement heals
-at the next run; a completed run drops it. Two consequences follow, and both are normative:
-
-### Single-owner invariant
-
-A managed record's `sharedSecret` must be advanced (used to run, then rotated and
-re-persisted) by **one device only**. If two devices both hold a copy and both
-run, they fork the secret permanently: after the first device rotates, the second
-device's copy is stale, and no automatic reconciliation exists (a previous secret
-covers only a run cut between the two saves of one rotation; see [Desync detection and
-recovery](../notes/managed-exchange-design.md#desync-detection-and-recovery)). The guard on a
-single device is a cross-tab single-writer lock (Web Locks) held from a run's
-begin through the success stamp it writes, so **one exchange of a record is in
-flight at a time** on a browser profile: a second tab, a second attended Run, and
-a scheduled attempt are each refused or queued across the whole run, the payload
-exchange included, rather than across its rotation alone. Once it holds the
-lock, a run reads the record again and runs that copy -- its secret, side,
-terms, and max-age policy -- rather than one its surface or its scheduled window
-read earlier, so each run, attended or scheduled, authenticates with and rotates
-the secret stored when it takes the lock.
-
-A run, attended or scheduled, a [re-invite](#the-operators-response-to-it), a
-partner's invitation [taken in place](#a-record-that-runs-over-sftp), a
-relay enrollment and stopping registration ([The pending relay
-registration](#the-pending-relay-registration)), and an import's [replace of
-the stored record](#replacing-a-saved-copy) take that lock. Each but the run
-requests it with `ifAvailable`, so each is refused while a run of the exchange
-holds it in any context; the re-invite, take or enrollment that follows a
-[stop](#stopping-a-waiting-run) queues instead. The run's rotation, the
-re-invite and the take are the writes that replace a runnable record's
-secret, so none lands inside a run's locked section. Both
-exports and the terms writes -- a terms update made or applied, a kept
-proposal applied or declined, and the columns this party sends -- take no lock
-and stay offered while an exchange is in flight.
-
-**Which writes compare the secret.** A write compares, inside its own
-transaction, the stored secret with the one it was made under, and writes
-nothing where it changed, when a write replacing the secret can land between
-its read and its write. A terms update's Accept and a kept proposal's Apply
-read the record with no lock taken, so each compares and refuses. A run's
-writes made after it releases the lock land only over the secret the run last
-stored (the one it read, and once it rotates the rotated one), and otherwise
-write nothing, without refusing: its failure `lastRun` stamp and the
-`standingCondition` that stamp raises, and a scheduled run's [folder
-backup](#the-backup-and-import-markers-local-siblings-never-in-the-artifact)
-over the rotated secret. A scheduled window's own write after its attempts
-advances the plan whatever a re-invite wrote, and lands its `lastRun` and
-standing condition only over the secret its last attempt ran under
-([Catch-up on wake](MANAGED_EXCHANGE_SCHEDULE.md#catch-up-on-wake)). A run that could not read its record
-holds no secret to compare, so the failure stamp it writes after releasing the
-lock lands even over a re-invite made in that gap. The run's rotation and the
-re-invite's secret write compare too, each refusing without writing, though
-both hold the lock from their read to their write: a safety check. A terms
-update made writes nothing, and the columns choice holds no secret, so neither
-compares. A run's own terms writes, its `payload.receive` fill and an attended
-run's take-on of a partner's changed terms, compare the terms instead: each
-writes nothing where an operator's terms write changed the terms the run read,
-so a terms write landing during a run is the one the record holds after it.
-
-The compare refuses two controls a run's rotation overtakes, and each writes
-nothing and stays offered. A terms update checked before a run rotated the
-secret is refused on Accept as `partnership`; the pasted text is kept, and
-since it was made under the replaced secret, the partner makes a new one. A
-kept proposal applied while a run rotated the secret is refused; the page
-states that the exchange ran, or a fresh invitation was made, while the change
-was being applied, and a reload shows what is waiting.
-
-The partner influences how long the payload exchange takes, so the run's cancel
-reaches that width: it closes the run's connection, which rejects the wait the
-exchange is parked in, so the run ends and the lock releases without the holding
-tab being destroyed. Three limits of that remain. Between the channel being
-acquired and the transport open resolving, the cancel reaches nothing: the
-connection-open wait takes no signal of its own, so only its own 30-second
-ceiling ends it, partner-influenced only up to that same ceiling, and the run
-holds the record's single-writer lock throughout that handshake phase. The
-cancel lands at the run's next act on the connection, so one arriving inside a
-local PSI round takes effect when that round next reads or writes. And a run
-nobody cancels holds the lock for as long as the partner takes, up to the
-connection's inactivity budget; a destroyed tab still releases it.
-A cancelled run cut after this party's payload send files its entry in the
-[accounting of disclosures](#the-accounting-of-disclosures) like any other run
-that disclosed, and so does a run a mid-exchange transport drop cuts in the same
-window: the scope is the record-owed region, not how the run ended (see
-**When an entry is written** under [the accounting of
-disclosures](#the-accounting-of-disclosures)). One cut before that point files
-nothing, and owes nothing -- no payload frame had reached the transport. Either way the record's own `lastRun` stamps the run `"failed"`, with
-`failureKind` `"cancelled"` or `"transport"`, which does not itself say which
-side of the send the run stopped on; the accounting does. And the cancel does not
-discard what the transport already holds buffered: the teardown's close flushes
-rather than drops, so a cancel does not mean nothing further leaves the device.
-The lock guards one browser profile; across devices the guard is **migration,
-not sync**. Nothing synchronizes a record between two devices, and no export
-spends the source copy: a run of an exported copy elsewhere rotates the secret,
-and this browser's copy, still holding the older one, runs again only once the
-newer files are imported here.
-The rationale for both guards is [Single-device
-ownership](../notes/managed-exchange-design.md#single-device-ownership).
-
-#### Stopping a waiting run
-
-A re-invite or a relay enrollment refused by a run in the same app window that
-is still waiting for its partner offers one control that stops that run and
-then performs the operation ("Stop the waiting run and re-invite", "Stop the
-waiting run and enroll"). The run decides whether the stop lands, not the
-page. Each run has its own stop, and is listed in its window's runs from
-taking the lock to releasing it (`apps/web/src/psi/managed/managedWindowRuns.ts`).
-Inside the lock, immediately before its key exchange starts, where a responder
-run writes the [rotation-in-flight marker](#the-rotation-in-flight-marker),
-the run checks for a stop, whatever its role: one asked
-before that check ends the run with nothing rotated and nothing recorded, and
-one asked after it is refused, the page then stating that the run is
-exchanging data with the partner. A stop asked after the channel opened but
-before the check still lands, and the partner sees no key exchange. A run
-whose checks before the handshake fail on their own -- the stored copy, its
-expiry, or the input -- ends on that failure whether or not a stop was asked
-meanwhile, and records and reports it as a run no stop was asked of does; the
-operation still follows once the lock is free.
-
-After the stop the operation requests the lock queued rather than with
-`ifAvailable`. Web Locks grants an exclusive lock to queued requests in the
-order they were made, so the operation takes the lock as the stopped run
-releases it. A stopped scheduled attempt ends that attempt, not its window,
-and counts no miss; the window waits for a queued turn of the lock, asked
-only once the stopped attempt has unwound, so its next attempt follows the
-operation, reads the record afresh, and runs on the secret the re-invite
-stored. A stopped attended run records nothing. No signal crosses windows: a
-run another window or tab, or the installed app, holds is only described.
-
-### Persist-before-success ordering
-
-The rotated secret must be durably persisted **before** this party's next
-message of the terms exchange that follows the handshake, so before any payload
-round. The terms exchange fixes each side's point: the initiator stores before
-it sends terms message 3 `proceed`, and the responder on reading it
-([SHARED_SECRET_ROTATION.md](SHARED_SECRET_ROTATION.md#the-rotation-at-the-terms-exchange)). Concretely,
-within a single run:
-
-1. Once the partner has connected, and before the key exchange starts, the
-   [rotation-in-flight marker](#the-rotation-in-flight-marker) is written in a
-   strict-durability transaction awaited to `complete`, by the responder only.
-2. The handshake completes and yields the `AuthResult`
-   (`{ sessionKey, nextSecretInputs, applyEncryption }`; see
-   [SHARED_SECRET_ROTATION.md](SHARED_SECRET_ROTATION.md)), and the run hands
-   `nextSecretInputs` and its rotation write to the terms exchange.
-3. At this side's point in the terms exchange, `sharedSecret` (and `expires`,
-   refreshed from `tokenMaxAgeDays` when a policy is set) is written, with the
-   initiator's `previousSharedSecret` and `rotationHistory`, and the
-   marker removed, in one write to IndexedDB in a transaction opened with
-   **`{ durability: "strict" }`**, and the terms exchange awaits the write to
-   the transaction's `complete` event, before step 4. Strict
-   durability requests OS writeback before `complete` fires; the default
-   (relaxed) durability fires `complete` once the write is visible in-process,
-   **before** OS writeback -- surviving a tab or renderer crash but not an OS
-   crash or power loss. Strict narrows that gap without closing it (it is
-   honored variably across engines and is still not a forced media flush).
-4. Only then does the party send its next message and go on to the payload
-   rounds. The initiator removes `previousSharedSecret`, in a write of the
-   same durability awaited before it reads on, when the responder's first
-   frame after the terms exchange shows the responder saved too. A removal
-   that fails does not end the run ([The previous
-   secret](SHARED_SECRET_ROTATION.md#the-previous-secret)). On
-   completion the party marks `lastRun.outcome = "succeeded"`.
-
-This is the browser analog of the CLI's persist-then-exchange ordering, where the
-key file is written (through an atomic, fsync-durable path) at the same point
-of the terms exchange, before any payload round (see
-[CREDENTIAL_STORAGE.md](CREDENTIAL_STORAGE.md#posix-write-discipline)). Its
-guarantee is precisely scoped: it eliminates **this party's contribution** to
-the desync window and provides renderer-crash consistency. It does not cover the
-partner's independent persist failure -- neither side can know whether the
-other's save succeeded, the same one-sided limit the CLI states when its
-key-file write fails after rotation -- nor an OS crash or power loss under the
-durability limits above, nor wholesale storage eviction (see
-[MANAGED_EXCHANGE.md](../MANAGED_EXCHANGE.md#surviving-storage-eviction)). That
-residual is covered by the previous secret the initiator kept, which heals a
-responder's failed save at the next run, and otherwise by fast re-invite, not
-a stronger at-rest guarantee.
-
-### The rotation-in-flight marker
-
-The persist-before-success ordering cannot close the one-sided window between
-the initiator's rotation write and the responder's: a responder's tab killed
-there leaves the partner on the rotated secret and this device on the old one, and on WebRTC the rendezvous
-ids and the relay key both derive from the secret, so each side then records a
-no-show at every window. The `rotationInFlightSince` marker makes that window
-visible after the fact. It changes nothing about the secret: the record still
-holds exactly one live `sharedSecret`. The responder it marks keeps no
-previous secret; the initiator's previous secret is what heals the window at
-the next run ([SHARED_SECRET_ROTATION.md](SHARED_SECRET_ROTATION.md#the-previous-secret)).
-
-- **Written** by the run, inside its run+rotate lock, once the partner has
-  connected and before the key exchange starts
-  (`markManagedExchangeRotationInFlight`,
-  `apps/web/src/psi/managed/managedExchangeStore.ts`), as a strict-durability,
-  field-scoped write awaited to `complete`, and only when the run is the
-  responder: the initiator stores the next secret first, so only the responder
-  can be left behind. A marker already present keeps its first instant, and
-  stays until a recorded outcome supersedes it, whichever role this run takes.
-  A no-show never reaches it, and a write that fails stops the run before the
-  key exchange, with nothing rotated.
-- **Removed** by the rotation write that stores the rotated secret -- the run's
-  own and a re-invite's -- in the same transaction. A recorded outcome supersedes it: the bookkeeping write
-  that records a key exchange reaching a verdict at or after the marker -- a
-  success, a failed-closed handshake, or a rotation not saved, the last two
-  with the standing condition they raise -- removes it in the same write
-  (`applyManagedExchangeLastRun`). A `"terms-change"` failure recorded at or
-  after the marker removes it the same way, since that refusal comes before
-  either side stores and so rotated nothing. A responder run that completed its key
-  exchange and ended at the terms exchange with neither side able to have
-  stored the next secret -- before it sent terms message 2, or on the
-  initiator's abort in place of `proceed` -- removes it too, before its
-  failure is recorded (`clearManagedExchangeRotationInFlight`), as the
-  command line does ([EXCHANGE_FILE.md](EXCHANGE_FILE.md#the-rotation-in-flight-marker)).
-  A tab closed mid-run, a run cut or dropped before its key exchange
-  completed, a run that ends after terms message 2 on anything but that
-  abort, a refusal before connecting, and every no-show leave it standing.
-- **Read** as the `"partial-rotation"` failure tier
-  (`apps/web/src/psi/managed/managedFailureTiers.ts`) only where the exchange
-  runs over WebRTC, a no-show is the record's last run, the marker predates that run, and no standing
-  condition is raised: the pattern a secret the partner saved and this device
-  did not produces. A live no-show is read the same way against the record as
-  it stood at launch, where no standing condition is raised and no outcome
-  recorded since the marker supersedes it. The tier is Tier 1, recovered by re-invite with no attack
-  checklist. It never displaces a standing condition, and a failed-closed
-  handshake beside a marker stays the unexplained tier: the marker is evidence
-  for the benign reading only alongside the no-shows it predicts.
-- **Not carried** between devices or applications: the export artifact and the
-  command-line key file this app writes hold none. A command-line key file
-  holding the CLI's own marker (see
-  [EXCHANGE_FILE.md](EXCHANGE_FILE.md#the-rotation-in-flight-marker)) is read
-  and the marker dropped, since an import is already read through the import
-  marker; an artifact whose key block holds one is refused whole, as for any
-  unknown field.
-
-### The pending relay registration
-
-A run that relays through the exchange's own relay registers the relay key
-derived from the rotated secret at the registrar the record names
-([RELAY_CREDENTIALS.md](RELAY_CREDENTIALS.md#registering-the-rotated-relay-key)). The
-`relayRegistrationPendingSince` field records a registration the registrar has
-not confirmed. The code: `apps/web/src/psi/managed/managedRelayRegistration.ts`.
-
-- **Written** by the rotation write that stores the rotated secret, in the same
-  strict-durability transaction, whenever the record names a registrar --
-  whether or not the run registers, since a run that does not leaves the
-  registrar holding the key of a secret the record no longer holds; so no
-  moment exists at which the record holds the rotated secret without it. The
-  relay the invitation names does not change that. A rotation write on a record
-  naming no registrar stores one only when it carries it in from a command-line
-  key file (**Carried in**, below).
-- **Written by a re-invite** on a record that names a registrar: the
-  re-invite's rotation write stores the marker with
-  `relayRegistrationPendingReason` `"reinvite"`. Still under the run+rotate
-  lock the re-invite took, it then registers the key derived from the
-  fresh secret, signed under the key of the secret it replaced, from
-  its own copy of the record it read in that transaction
-  (`registerReinvitedManagedRelayKey`). A confirmed registration removes both
-  fields; any other answer leaves them.
-  An acceptor's take of its partner's invitation on such a record does the same ([A webrtc record taking its partner's invitation](#a-webrtc-record-taking-its-partners-invitation)).
-- **What it holds.** An instant, and the reason beside it. The pre-rotation
-  secret a registration is signed with is the run's own copy of the record
-  read inside the run+rotate lock, or the re-invite's copy of the record it
-  replaced, held until that step ends, and no key derived from either secret
-  is written.
-- **The reason.** A rotation write that sets or keeps the marker keeps the
-  reason the record held, since no rotation recovers the key the registrar
-  holds. Every write that removes the marker removes the reason. A key
-  file's marker carried in by a pair import holds no reason.
-- **Removed** once the registrar confirms the key derived from the secret the
-  record still holds, by a field-scoped write that leaves a record which has
-  rotated since unchanged; by an enrollment; and by stopping registration. No
-  other write removes it: a rotation write sets or keeps it, on a record
-  naming a registrar or none.
-- **Read** by the next run that relays through the exchange's own relay,
-  inside the lock, after the input guard and before any contact with the
-  partner. With no reason, it registers the current key again, signed under
-  the relay key of `previousSharedSecret` while the record holds one, the key
-  the rotation replaced, and otherwise under the current key, so a registrar
-  holding either secret's key takes it ([RELAY_CREDENTIALS.md](RELAY_CREDENTIALS.md#registering-the-rotated-relay-key)). With the reason `"reinvite"`, it sends nothing, since no key this
-  browser holds can sign the registration, and stops the run with the
-  owner-token re-enrollment step. A registrar that does not confirm stops the
-  run with its answer, the registrar, and the next step; nothing rotated and no
-  `lastRun` is written. A refusal names owner-token re-enrollment, since the
-  key the registrar holds is not one this browser has.
-- **Shown** by the exchange's page, in its Relay registration section, and the
-  recurring list, with since when and the step that registers the key: the
-  retry before the next run where a run can still confirm it, owner-token
-  re-enrollment for the reason `"reinvite"`, and enrollment on a record naming
-  no registrar.
-- **Carried in** from a command-line key file holding the CLI's own field
-  ([EXCHANGE_FILE.md](EXCHANGE_FILE.md#the-pending-relay-registration)), by the
-  pair import, so the exchange's first run here retries it. The
-  configuration-only record a pair completes holds no registrar, marker, or
-  reason, so the completed record holds the registrar the configuration names
-  and the key file's marker, each only where the pair states it
-  (`applyManagedExchangeCommandLinePair`).
-  A marker carried in is kept on a record that names no registrar, where no
-  run retries it; the page and the list name enrollment, which removes it,
-  having registered the current key with the token.
-- **Written out** by both exports, as the next section states.
-
-### What the exports write
-
-The three fields leave the browser with the exchange, so a restored, moved,
-or command-line exchange keeps registering the key each rotation derives, and
-the first run where it lands retries a pending registration before it dials.
-The code: `encodeManagedExchangeArtifact` and `reconstructRecordFromArtifact`
-(`managedExchangeArtifact.ts`), `composeManagedCronExport`
-(`managedCronExport.ts`), `readManagedCommandLinePair`
-(`managedCommandLineImport.ts`).
-
-- **The export artifact** holds `relayRegistrationPendingSince` in its `key`
-  block, under the key file's own name, and `relayRegistrar` and
-  `relayRegistrationPendingReason` in `local`. A restore reconstructs all
-  three, and the record schema refuses a reason without the marker. The `artifactVersion`
-  literal does not move for them: an older build's strict schemas refuse the
-  file whole.
-- **The rotation history leaves with the exchange too.** The artifact's `key`
-  block and the command-line key file hold the record's `rotationHistory`
-  under the key file's own name, so a moved or restored copy can still be
-  ordered against an older one at an import. Neither holds the record's
-  previous secret, so a moved copy heals no cut run; the `key` block's strict schema refuses
-  `previousSharedSecret` and `previousExpires` as unknown fields. A restore and
-  a pair import read the history onto the record, the pair import its 64
-  newest entries. The `artifactVersion` literal does not move for it, for the
-  reason above.
-- **The command-line export** writes the registrar as
-  `connection.relay_registrar`, and the marker as the key file's
-  `relayRegistrationPendingSince`, which the command line's next run retries
-  before it dials, a renewal signed under the current key
-  ([EXCHANGE_FILE.md](EXCHANGE_FILE.md#the-pending-relay-registration)). The
-  command line registers only for a relay its own `turn` entries name with a
-  credential minted from the shared secret, and refuses a `relay_registrar`
-  without one, so the export writes the exchange's own TURN urls
-  (`ownRelay`) as those entries, a url each. It writes no STUN url. With no
-  own TURN url, the export is refused, naming the two ways past it: add the
-  relay's TURN url under Connection settings on the exchange's page, or stop
-  registering.
-- **The invitation's relay does not change it.** A command-line run lists
-  the relay the invitation named beside its own and still registers at its
-  own registrar ([RELAY_CREDENTIALS.md](RELAY_CREDENTIALS.md#the-invitations-relay-locator)),
-  so the export writes the registrar, the own `turn` entries and the marker
-  whatever relay the invitation named.
-- **The invitation's relay is written whole.** The export writes the record's
-  `invitation_relay` as the invitation named it, its `registrar` included, so
-  a command-line run lists that relay and enrolls at the registrar the
-  invitation names, whichever build named it, only when the relay it
-  allocates on is one the invitation names and takes the run's derived
-  credential, or it dials the invitation's WebSocket relay under the id
-  derived from the secret
-  ([RELAY_CREDENTIALS.md](RELAY_CREDENTIALS.md#enrolling-at-a-default-relay)).
-  Where the invitation names a registrar, the export panel states, from the
-  connection the export writes, whether a command-line run registers there
-  before it connects, and where it does, that whoever runs that registrar
-  then learns that machine's network address.
-- **A re-invite's pending registration refuses the command-line export.** The
-  reason has no key-file form, and the plain marker would not do: the
-  registrar holds the key of the secret the re-invite replaced, which is not
-  kept, so the command line's renewal under the current key would be refused
-  at its first run, ending it with exit 77. The refusal names the registrar
-  and owner-token re-enrollment under Relay registration, which confirms the
-  current key and removes the reason, so the export that follows holds no
-  marker.
-- **The pair import** reads `connection.relay_registrar` into the record's
-  `relayRegistrar`, and the urls of the `turn` entries beside it, where each
-  has its credential minted, into the record's `ownRelay`, which the export
-  writes back. A `turn` entry stating a credential is refused, as it is
-  without a registrar, and so are more urls than `ownRelay` holds. The key
-  file's marker becomes `relayRegistrationPendingSince`, and a fresh install
-  keeps all three.
-- **A provider TURN key.** The command-line export writes the provider key
-  `ownRelay` names as the first `turn` entry, `provider` and `key_id` with
-  `api_token` as `@./<provider>-api-token.txt`, a file it does not write: the
-  browser's token never leaves it, and the export panel names the file to
-  save the token in. The pair import reads one
-  `turn` entry naming a provider into `ownRelay`'s `provider`, its `key_id`
-  and never its `api_token`, with or without a registrar, refuses a
-  configuration naming two, and writes no token, so the imported exchange's
-  first run fails naming the setting where the token is entered
-  ([RELAY_CREDENTIALS.md](RELAY_CREDENTIALS.md#provider-minted-credentials)).
-  A provider entry the command line would not mint from, one after a `turn`
-  url the allowed relays keep or one whose host they leave out
-  (`providerTurnEntryToMint`), is dropped, and its key id is not imported.
-- **An `alcove.yaml` chosen alone naming a registrar is refused**: a
-  configuration-only record registers nothing and holds no registrar. The
-  refusal names choosing the key file too, or removing
-  `connection.relay_registrar` and `connection.turn`.
+The secret as a linear resource (the single-owner invariant, the persist-before-success ordering, the rotation-in-flight marker, the pending relay registration, and what the exports write) and the export artifact, with the backup and import markers and the reconciling of an import, are specified in [MANAGED_EXCHANGE_CUSTODY.md](MANAGED_EXCHANGE_CUSTODY.md).
 
 ## Derived, never stored
 
@@ -1752,7 +1362,7 @@ and there is no second value to keep consistent with it:
   stored field -- storing it would strand a stale id after a rotation.
 - **The rotated replacement secret.** Derived from the key-exchange session key
   (see [SHARED_SECRET_ROTATION.md](SHARED_SECRET_ROTATION.md)). It is written into
-  `sharedSecret` by the persist-before-success step above; the derivation itself
+  `sharedSecret` by the [persist-before-success step](MANAGED_EXCHANGE_CUSTODY.md#persist-before-success-ordering); the derivation itself
   is core's.
 
 The rule has one exception, the `rotationHistory` verifiers. Each is derived
@@ -1766,576 +1376,6 @@ derived value uses the labels those constructions hold. The record's own at-rest
 [SECURITY_DESIGN.md](../SECURITY_DESIGN.md#hosted-at-rest-threat-model-for-managed-exchanges))
 is a secondary control layered over that secret, not a change to how it is
 derived or rotated.
-
-## Export artifact
-
-The managed record can be exported to a file for device migration and
-eviction recovery (see [the durability
-backbone](../MANAGED_EXCHANGE.md#the-durability-backbone-exportimport)).
-The artifact's shape and custody model:
-
-- **Contents.** The persisted record fields above -- the exchange-file document
-plus `sharedSecret`, `expires`, the schedule, and the local bookkeeping, the
-browser analog of handing over `alcove.yaml` and `.alcove.key` together --
-**minus the working-folder handle**. A `FileSystemDirectoryHandle` is a device-
-and profile-local platform object with no file serialization, so the export omits
-it and the folder is granted again after an import. In its place the export
-writes a **marker in `local` recording that the source record held it** --
-`heldOutputFolder`, written only when the handle was there, omitted rather than
-written `false`. It is what lets an import name the grant to take again on the
-importing browser (see [Eviction recovery is the import
-flow](../MANAGED_EXCHANGE.md#eviction-recovery-is-the-import-flow)). The reader
-also accepts `heldInputFile`, which an artifact written while the input was a
-separate file pointer holds, and reads either marker as a held working folder,
-since the folder is what the operator takes again; no writer sets it. An
-artifact holding neither marker -- a source that held no handle, or a file
-written before the markers existed -- names nothing rather than guessing. The
-export omits `heldAppUpdate` as well, since it is about this device's code,
-and `defaultRelayRefusal`, since it is about this device's network. The
-record's `id` is likewise not included: it is a device-local record
-  identifier, not partnership data, and an import is a **take-over that mints a
-  fresh local record**, not a copy of the source's identity. The artifact does
-  not rotate -- it snapshots the secret current at export -- so a stale artifact
-  stays usable until the partnership rotates past it or any `expires` it holds
-  (stamped when a max-age policy is set) lapses; the backup state prompts
-  re-export after each rotation.
-- **Top-level shape.** The artifact is a JSON document with an `artifactVersion`
-tag and three parts that keep the two CLI halves separable from the browser-only
-fields. The tag is its own literal --
-`alcove-managed-exchange-backup/v5`, the one this build writes -- distinct from
-the record's `schemaVersion`: the on-disk artifact format versions
-independently of the stored record. An import migrates an earlier version a
-step leads from into memory and refuses every other value (below).
-`exchangeDocument` embeds the exchange-file document as a valid `alcove.yaml` (the snake_case YAML the CLI loads, serialized through the
-same discipline the mint layer applies to a validated spec). `key` is the
-`.alcove.key` pair (`sharedSecret`, `expires` when a bound is in force,
-`relayRegistrationPendingSince` when a relay key registration is pending, and
-`rotationHistory` when the record has one).
-And `local` holds the record fields the two CLI artifacts do not (`label`,
-`side`, `schedule`, `lastRun`, `standingCondition`, `tokenMaxAgeDays`,
-`relayRegistrar`, `relayRegistrationPendingReason`, `ownRelay`,
-`defaultRelayOn`, `sftpRelayUrl`, `signingIdentity`, and the two held-grant markers above; the relay fields: [What the exports
-write](#what-the-exports-write)). `signingIdentity` holds the fingerprint of
-the browser identity the exchange signs with, written only where it signs; the
-identity itself never travels, so a restore names it, and a browser that does
-not hold it says so at the run, before connecting. The fingerprint moved the
-`artifactVersion` literal to `alcove-managed-exchange-backup/v4`, so a build
-that does not know it refuses the file whole on the tag rather than
-installing an exchange that signs with no identity named. v4 also takes
-`sftpRelayUrl` without a tag of its own. A build that does not know it
-refuses the file on the strict `local` schema with the same newer-version
-refusal it gives a later tag, so a tag of its own would not change what that
-build shows. The artifact holds no client key, and a restore makes a new one.
-The [standing
-condition](#the-standing-condition) travels, the operator's `response` to it
-included, because an export that dropped either would be a fourth way to clear
-one, and only the operator's acknowledgement, a re-invite, and a delete may. The
-artifact's field is optional and omitted where none stands, so an import holding
-none installs a record whose condition is the `"none"` form. The response rides
-only in an `alcove-managed-exchange-backup/v3` artifact: the `artifactVersion`
-literal moved for it, so a build that does not know the member refuses the file
-whole on the tag. Nothing strips it -- an artifact holding an answered condition
-either imports with the answer or is refused entire. The artifact's own
-  JSON keys are `camelCase`, by design: the `.alcove.key` file the CLI reads is
-  itself `camelCase` JSON (`sharedSecret`, `expires`), parsed without a
-  `snake_case` conversion, so a `camelCase` `key` block is what maps onto a valid
-  key file with no renaming. Only the embedded `exchangeDocument` is `snake_case`,
-  because the CLI loads it as YAML through `camelizeKeys`.
-- **What an older reader does with an optional `local` key.** The
-  `artifactVersion` literal does not move for any of the optional keys in
-  `local` -- `standingCondition`, `relayRegistrar`,
-  `relayRegistrationPendingReason`, `ownRelay`, `defaultRelayOn`, and the
-  held-grant marker
-  `heldOutputFolder`, each written only where there is something to write, and
-  the read-only `heldInputFile` --
-  so the format does not version for them. That does not make an artifact
-  holding one readable everywhere. A build whose `local` schema does not know
-  the key refuses the artifact whole, because the strict reader-rejects-unknown
-  schema rejects an unknown nested key and the top-level parse fails with it.
-  That rule reaches only as far as the reading build's schemas are strict. The
-  operator's `response` sits one level further in, inside the condition, and a
-  build whose condition schema does not know the member drops it rather than
-  refusing the file -- installing a record whose condition holds no answer and
-  offering the fresh invitation over it. That is why the response moved the
-  `artifactVersion` literal to `alcove-managed-exchange-backup/v3`: such a
-  build refuses the whole file on the tag and reconstructs no record from it.
-  The nested schemas do run, and one rejection can name the tag and a nested
-  path together; what the tag fixes is that nothing is installed, not that
-  nothing else was read. This build's condition schema is strict, so a member
-  it does not know is refused rather than dropped from the record an import
-  would otherwise reconstruct.
-  The import surface holds that rejection apart from a file whose bytes do not
-  parse at all: a document that parses and then fails the schema names a newer
-  build's export as a likely cause and states the two ways past it -- bring the
-  page up to date, or write the file from a build that matches -- alongside the
-  wrong-file and modified-file checks.
-- **A backup at an earlier version.** An import migrates a file at an earlier
-  `artifactVersion` in memory through the steps of
-  `MANAGED_EXCHANGE_ARTIFACT_MIGRATIONS`. The file is never rewritten, and the
-  next export writes v5. The table has two steps, each moving the tag alone:
-  from `alcove-managed-exchange-backup/v3`, whose exchange signs nothing, to
-  v4, and from v4 to v5. v5 holds v4's fields and `ownRelay`'s provider TURN
-  key id, and is versioned again because production served v4 without the
-  local block's SFTP relay. Every tag before
-  v3 is a development one. A file at an earlier tag no step leads from, or whose step
-  fails, is refused naming the version found, the current version and the
-  cause, never a value the file holds; the import surface shows the refusal in
-  place of the newer-build remedies, which do not apply to an older file.
-- **What a reconstructed `lastRun` can and cannot assert.** The `local.lastRun`
-  block is validated against the record's own `lastRun` schema rather than a
-  narrower one, so an artifact is accepted with every outcome and
-  `failureKind` the [record shape](#persisted-across-runs) names, and an
-  import copies what it read onto the reconstructed record verbatim. That
-  widens what the surfaces display: an artifact asserting a kind misdescribes
-  the tier shown for a record that is in the operator's own custody.
-- **CLI-separable format.** The record is the CLI's config-plus-key pair kept
-  as one browser object, and its export stays consumable by the CLI toolchain
-  rather than becoming a third format. The embedded `exchangeDocument` is a
-  valid `alcove.yaml`. The `key` block's `sharedSecret`, `expires`,
-  `relayRegistrationPendingSince`, and `rotationHistory` map onto a valid `.alcove.key`, and can be
-  lifted out verbatim, since the field names already match the key file's.
-  The `local` block's fields are cleanly separable and ignorable. This is a
-  format-compatibility commitment, not a claim the embedded exchange runs
-  there: the composed webrtc connection holds
-  no `role`, the field the CLI derives its rendezvous peer id from and refuses a
-  webrtc run without (see [Role: a local `side` field](#role-a-local-side-field-not-the-document)).
-- **Plaintext, custody-protected.** The artifact is a plaintext credential file,
-  not passphrase-encrypted. Passphrase encryption is not done: the
-  record must be usable with nobody present to supply a passphrase, and the
-  artifact adopts the CLI key file's trust model instead. `.alcove.key` is a
-  plaintext credential protected by custody and storage permissions, not by a
-  passphrase, and the export asks for the same handling: owner-only storage,
-  never an unencrypted transmission channel, and the backup guidance in [Key
-  file security](../SECURITY_DESIGN.md#key-file-security). An operator who wants
-  encryption at rest stores the file in an encrypted location or secrets
-  manager, exactly as the CLI's backup guidance says.
-- **A captured export is a captured credential.** It stays usable until the
-  partnership rotates past it -- which a dormant partnership may not do for
-  months -- so the response to a lost or copied artifact is the [compromise
-  response](../SECURITY_DESIGN.md#compromise-response) (notify the partner
-  out-of-band, re-invite), not quiet deletion.
-- **No anti-rollback.** A restored artifact (or a browser-profile/VM snapshot)
-  silently re-arms whatever secret it holds: still-current (the
-  captured-credential case above) or rotated-past (a guaranteed desync at the
-  next run). Keeping one copy running is an operator-cooperation property, not
-  a cryptographic one. The record's `rotationHistory` recognizes a superseded
-  copy only where the two copies meet: at an import, which states the order it
-  found ([Replacing a saved copy](#replacing-a-saved-copy)), and in a
-  handshake, which over WebRTC two copies on different secrets never reach. A
-  restored copy's no-shows over WebRTC are read beside its import marker instead
-  ([The backup and import markers](#the-backup-and-import-markers-local-siblings-never-in-the-artifact)).
-  Nothing refuses the older copy (see
-  [SECURITY_DESIGN.md](../SECURITY_DESIGN.md#rollback-at-rest-copies-can-silently-resurrect)).
-
-### The backup and import markers: local siblings, never in the artifact
-
-Three pieces of state live **beside** the record, in a separate origin-local
-store keyed by the record `id`, and are **neither record fields nor artifact
-contents**: two of derived-backup and restore state, and this device's pending
-decision on a partner's changed terms. The three:
-
-- **The backup marker** (`backedUpAt`, an ISO 8601 UTC instant) records when a
-  backup was last taken, and `savedAs`, where present, where it was saved:
-  `{ kind: "downloaded", fileName }` for a download, or `{ kind: "folder",
-  folderName?, fileName }` for a working-folder write, each name a non-empty
-  string of at most 255 code units. A folder whose name falls outside that
-  bound is stored without `folderName`, so the marker is still written. The
-  merged entry is validated before it is written, so a marker the reader would
-  reject is never stored. The backed-up state names that place. A
-  marker an import stamps has no `savedAs`, since its file is the one
-  imported, not one this app saved. It is the input to the derived backup state the UI
-  surfaces (see [Moment-anchored backup
-  surfaces](../notes/managed-exchange-design.md#moment-anchored-backup-surfaces)), which is
-  simply **marker present / absent**: a present marker is "backed up", no marker is
-  "backup needed". "Taken since the last rotation" is enforced **structurally**, not
-  re-derived from `lastRun`, by the write-side rules below -- which also settle which
-  export the state is about:
-  - **A marking export binds the marker to the bytes it serialized.** The backup
-    export reads the current record, serializes the bytes it will download,
-    and stamps the marker in one atomic store step (a cross-store
-    read-serialize-and-mark), then downloads exactly those bytes, so the marker can only
-    ever attest the secret the file holds. It takes no lock and stays offered
-    while a run is in flight, with a note beside it that a download then holds
-    the secret the run replaces: that run's rotation clears the marker it
-    stamped, so the state reads "backup needed" again once the run rotates, and
-    the operator downloads again. A stale tab or a stale in-memory record
-    cannot mark a secret it did not serialize. Serializing inside the step is what binds
-    the marker to bytes that exist: a step that resolved without serializing would leave
-    a marker attesting bytes nothing produced, so it fails the export instead.
-  - **A folder backup marks after it lands, against the secret it holds.** After
-    a scheduled run completes, the runtime reads the record by `id`, serializes
-    the bytes the backup export downloads, and writes them into the record's
-    working folder, querying the grant and never prompting, and never replacing
-    an entry already held under that name.
-    A download reports no landing, so the export stamps the marker first; a
-    folder write does report one, so this backup stamps the marker only after
-    the write lands, in one cross-store transaction that compares the stored
-    `sharedSecret` with the secret the file holds and stamps nothing where it
-    has moved on (`markManagedBackupIfCurrent`). A grant that does not hold
-    with nobody present, a held name, a failed write, or a moved secret leaves
-    the marker absent, so the derived state stays "backup needed". None of these
-    changes the run's recorded outcome, and no record field is added.
-    - **File names.** A download and a folder write take one name,
-      `alcove-backup-<label>-<YYYY-MM-DD>T<HHMMSS>Z.json`
-      (`managedBackupFileName`), its timestamp the UTC instant the backup is
-      taken, to the second. `<label>` is the record's label reduced as the
-      results file name reduces it -- ASCII letters and digits, every other run
-      of characters one hyphen, at most 40 characters -- and is left out, with
-      its hyphen, where the label reduces to nothing. The reduction is lossy:
-      two labels can share a fragment, so the name identifies the exchange to
-      the operator but does not tell two exchanges apart, and nothing reads the
-      name to decide which exchange a file belongs to. A held name -- a file
-      saved there by hand, such as this exchange's download taken in the same
-      second, or another exchange's folder backup in the same second under the
-      same fragment -- makes the folder write write nothing.
-    - **The previous folder backup is replaced.** Once the new file has landed
-      and the mark step has found the record still stored, the folder backup
-      removes the file the backup marker's `savedAs` recorded as
-      `{ kind: "folder" }`, read before the run, since the run's rotation clears
-      the marker. Only a folder backup stamps that kind, so the marker, not a
-      file's name, identifies a file this app wrote: a download saved into the
-      folder by hand, or any other file the marker does not name, is never
-      removed. The previous file is removed only where the marker's
-      `folderName` equals the current folder's name; a marker without
-      `folderName` removes nothing. A write that does not land removes
-      nothing, so the previous backup stays. A marker that names no folder
-      backup at the run's start -- cleared by an earlier rotation that wrote no
-      folder backup (an attended run, or a scheduled run whose backup did not
-      land), replaced by a download, or unreadable -- leaves every earlier
-      backup in the folder for the operator to delete. A removal the folder
-      refuses goes to the diagnostic log, and the new backup still counts.
-  - **The command-line export marks nothing.** What it writes is the CLI's own
-    `alcove.yaml` and `.alcove.key`. The import takes that pair back ([Importing
-    the key file beside a configuration](#importing-the-key-file-beside-a-configuration)),
-    so the files can restore the secret, and the export still stamps no marker: the
-    marker attests a file nothing rewrites, and the key file is the command line's
-    working copy, which every command-line run rewrites with the secret it rotated
-    to, on a machine this browser cannot see. A marker stamped for it would read
-    "backed up" about a copy the first run there replaces, and the backup surfaces
-    that read the marker send the operator to the backup file, not to it. The pair
-    import stamps no backup marker for the same reason. The export takes a plain
-    read of the record by `id`, with no lock taken and the same note beside it
-    while a run is in flight as the backup export, and leaves the
-    marker -- present or absent -- exactly where it stood. The two exports are named apart where they are offered, so
-    the operator chooses between "a file this browser restores from" and "the files
-    the command line runs from" rather than between two downloads.
-  - **Rotation clears the marker.** The persist-before-success rotation write clears
-    the marker in the **same** transaction that advances the secret, so a rotation
-    stales any prior export the instant it lands -- independent of how the run is
-    later classified (a run that rotates and then fails in the data exchange has
-    still rotated, and its marker is already gone). "Marker present" therefore means
-    "an export containing the current secret was taken since the last rotation".
-
-  The marker is a **plain timestamp**, honoring the derived-never-stored rule: it is
-  no digest, fingerprint, or other secret-derived value, and there is no rotation
-  epoch. `navigator.storage.persisted()` is never an input to the derivation, so a
-  granted persist cannot suppress the actionable "backup needed" state (see
-  [SECURITY_DESIGN.md](../SECURITY_DESIGN.md#hosted-at-rest-threat-model-for-managed-exchanges)).
-- **The import marker** (`importedAt`, an ISO 8601 UTC instant) records that this
-  device installed the record from a backup artifact or from a command-line
-  `alcove.yaml` and its `.alcove.key`, or completed one with them. It is the evidence the desync tiering reads to tell an
-  **import/restore since the last successful run** apart from an unexplained
-  handshake failure (Tier 1 versus
-  Tier 2; see [Telling a desync from an
-  attack](../notes/managed-exchange-design.md#telling-a-desync-from-an-attack)). A restored
-  copy can hold a secret the partnership has rotated past, so a handshake
-  failure while this marker stands is the benign import tier (recovery:
-  re-invite), not the attack path. Over WebRTC such a copy derives peer ids its
-  partner no longer listens at and never reaches a handshake, so on that channel
-  alone the marker is also read beside a no-show: a `"missed"` `lastRun` stamped after `importedAt`,
-  with no standing condition and no [rotation-in-flight
-  marker](#the-rotation-in-flight-marker) before it, is the import tier, a
-  possibly stale restored copy whose recovery is the newest copy or a
-  re-invite. A `"missed"` entry stamped before the import, which the file
-  itself brought in, is not read with it. "Since the last successful run" is enforced
-  **structurally**, not by comparing timestamps, by two write-side rules that mirror
-  the backup marker's:
-  - **Import stamps it.** A fresh install stamps `importedAt` as of the import
-    instant (from a backup, alongside the backup marker), in a separate
-    best-effort write after the install, and a failure of that write leaves the
-    installed record without it, so a stale-secret handshake failure on that
-    record tiers as unexplained rather than as the import. A pair that completes
-    a configuration-only record stamps it in the reconciliation's own
-    transaction, so that record holds the evidence from the moment it lands. An
-    import of a command-line
-    `alcove.yaml` with its `.alcove.key` stamps it and no backup marker ([Importing
-    the key file beside a configuration](#importing-the-key-file-beside-a-configuration)).
-  - **Rotation clears it.** The persist-before-success rotation write clears the
-    import marker in the **same** transaction that advances the secret. A rotation is
-    driven by a completed handshake, which proves the two parties held the same
-    secret, so a successful run **consumes** the evidence -- the marker's mere
-    presence therefore means "restored and not yet successfully run since". This is
-    what stops a stale import from shielding a later, genuinely-unexplained handshake
-    failure (the secret-farming caveat: a benign reading is offered only when the
-    record's own structured evidence still explains the failure).
-
-  It too is a **plain timestamp**, no secret material and no rotation epoch.
-
-- **The terms proposal** (`termsProposal`) is a partner's changed terms an
-  unattended run refused, pending the operator's decision on this device rather
-  than a term of the partnership: `proposedAt` (ISO 8601 UTC), `partnerTerms`
-  (the partner's linkage terms as they crossed the wire, validated by `@alcove/linkage-terms`'s
-  `LinkageTermsSchema`), and `delta` (core's `TermsDelta`, each part present
-  where it differs). It holds the partner's column names, descriptions, and
-  diagnostics raw, as the run received them, and the run surface escapes them
-  where it shows them. It is written and removed as [A refused terms
-  change](#a-refused-terms-change) states.
-
-  Its members are strict like the entry's others, but it is validated on its
-  own: a stored proposal that does not validate -- corrupted, or holding terms
-  a later core no longer accepts -- is dropped on read and the entry loads
-  without it, so it never takes the two markers above down with it. A write
-  validates the proposal before storing it. A dropped proposal is the
-  no-proposal state the surfaces show ([A refused terms
-  change](#a-refused-terms-change)).
-
-All three are **local siblings by design**. The marker's currency input, this
-device's restore history, and this device's pending decision must not travel in
-the export artifact: an imported copy is a fresh live owner, for which "the
-source last backed up on X", "the source was imported on X", or "the source had
-a change to decide on" is meaningless. And the record schema is not strict: a member it does not name
-is dropped on read rather than rejected, and is gone at that build's next write.
-Holding any of them on the record would therefore force a new `schemaVersion`,
-so no older build drops it silently, or leak into the artifact. Keeping them siblings makes their non-inclusion **structural**: the
-exporter reads
-only the record. Removing a managed exchange removes the record and its sibling
-state together (see [Removing a managed
-exchange](../MANAGED_EXCHANGE.md#removing-a-managed-exchange)).
-
-The sibling entry, unlike the record, is strict: a member its shape does not
-name rejects the whole entry. An entry this build cannot parse -- a member its
-shape does not name, a corrupted value, or a handed-off state an earlier
-version wrote, which no current shape names -- rejects the strict reads. The
-attended list read joins the sibling state and rejects wholesale on it, so the
-operator meets the read-failed surface, and the exchange's own page does not
-load. The recovery listing shows that record's label, side, and last run where
-the record itself parses, noting that part of its saved state cannot be read,
-and shows it as unreadable where it does not; either way it treats it as backed
-up and offers the delete-by-key, which removes the record and its sibling entry
-together. Its page cannot load, so its accounting of disclosures cannot be
-exported first, and the delete confirm says the accounting is removed with it
-unread rather than offering the export. A backup or pair import holding that
-record's secret refuses as held, saying that part of its saved state cannot be
-read so it cannot be opened, and that the way on is to remove it and import the
-file again. No repair is offered. The wake skips that record alone ([Every
-admitted schedule renders](MANAGED_EXCHANGE_SCHEDULE.md#every-admitted-schedule-renders)), and a rotation
-deletes the entry unread rather than aborting on it.
-
-A saved exchange an earlier pre-release build marked handed off, or whose run
-history holds a hand-off run, does not read: the recovery listing shows it as
-above, and discarding it and importing its files again restores it.
-
-#### The local-state entry's format version
-
-Every write stores the entry with `version`, the number 1
-(`MANAGED_LOCAL_STATE_VERSION`,
-`apps/web/src/psi/managed/managedLocalStateShape.ts`). The entry is
-convenience state under the compatibility policy (see
-[RELEASES.md](../RELEASES.md#compatibility-policy)): it has no migration step,
-and a version this build does not read is discarded rather than refused.
-
-- **No `version`.** An entry without the member is at version 1 and is read
-  under its shape, so an entry written before the member existed, a handed-off
-  state among them, is still refused as above.
-- **Any other `version`.** The entry is discarded. Every read treats it as
-  absent -- no backup marker, no import marker, no terms proposal -- and a
-  warning in the browser's developer console names the exchange and the cause:
-  a newer version of the app saved it, or this version of the app does not read
-  its format version. It is never shown as unreadable, its record loads and
-  runs, and the next write to it replaces it at version 1. A rotation deletes it
-  as it deletes any entry.
-
-Absent is a state each member already has. No backup marker reads "backup
-needed"; no import marker tiers a handshake failure as unexplained rather than
-as the import, as a failed import-marker write does; no proposal is the
-no-proposal state, and the next unattended run that meets the change keeps it
-again. A member whose absence would let a run go ahead that its presence stops
-does not belong in this entry, since a build that does not read the entry's
-version runs without it.
-
-A discarded marker loses the saved folder location of the exchange's automatic
-backup, so the next scheduled run's automatic folder backup writes a new file
-and does not replace the earlier one. The earlier file, which holds the secret
-as it stood when it was written, stays in the working folder until the operator
-removes it. The folder-backup replace step above covers an unreadable marker.
-
-### Reconciling a backup import
-
-A backup artifact holds one exchange, so the guard on importing it is a lookup
-against that exchange, not a condition on the rest of the store: the import is
-offered beside every listing ([The configuration-only
-record](#the-configuration-only-record)), and what else the store holds decides
-nothing. The reconciliation runs in one transaction over the record and sibling
-stores (`reconcileManagedBackupImport`, `managedExchangeStore.ts`), comparing
-secrets in memory, and nothing is written on any outcome but a fresh install
-or a replace ([Replacing a saved copy](#replacing-a-saved-copy)).
-
-Stated limit: a fresh install is a second transaction, run after the
-reconciliation has found no match. Two imports of the same artifact racing in
-two tabs can therefore both find none and both install, leaving two live copies
-of one secret, which split at the first rotation either makes exactly as the
-live-copy refusal below describes.
-
-**The outcomes**, each named to the operator:
-
-- **Added as new.** No record holds the artifact's secret and no live copy is
-  recognized: a fresh record installs with a new `id`.
-- **Refused, a live copy is already here.** A stored record holds the
-  artifact's secret: it is this exchange, and a second live copy of one secret splits from
-  it at the first rotation either side makes. The refusal names that record and
-  says to open it, or, where that record's sibling entry does not parse, to
-  remove it and import the backup again.
-- **Replaced.** The operator chose a stored record the rule below named: it
-  takes the artifact in place ([Replacing a saved
-  copy](#replacing-a-saved-copy)).
-
-A copy recognized without a secret match (below) is asked about after the
-refusal and before a fresh install.
-
-**The reconciliation parses each stored record on its own.** An entry this
-build cannot parse is **skipped** rather than failing the import: an invalid
-record at rest must not block importing an artifact for a different exchange,
-which is the way forward the read-failed recovery surface offers beside its
-listing. A skipped entry is never a match, so an artifact holding its secret
-installs fresh beside it, and the entry stays in the store, listed by that
-surface's per-entry diagnostic read, until the operator discards it. The
-reconciliation reads one sibling entry, the held record's, and only to word its
-refusal, so one this build cannot parse decides no outcome here.
-
-No refusal sends the operator to delete other exchanges: each names the one
-record it is about and what to do with that record.
-
-#### Recognizing a stored exchange without a secret match
-
-A secret rotates at every run, so a file taken before a run -- a backup of a
-live record, or the command line's files after a run there -- holds a secret
-its own stored record does not, and the secret alone no longer finds it. The
-rule that recognizes it, stated once here for every import that installs a
-runnable record to call:
-
-**Every stored record whose agreed terms and `side` equal the imported
-record's is named, and the import installs nothing into or beside them until
-the operator answers.** The agreed terms are the part of the linkage terms a
-partner refuses an exchange over when its copy differs -- every field but this
-party's own `identity` and the terms' `date` (`partnerBoundTerms`,
-`@alcove/core`) -- compared in canonical form. A record with no `side` matches
-nothing. The code: `findRecordsByTermsAndSide`
-(`apps/web/src/psi/managed/managedLiveCopyMatch.ts`).
-
-Which stored records each import asks about is what it can do with them:
-
-- **The list's backup import asks about every stored record**, runnable or
-  holding a configuration only, and offers to replace one ([Replacing a saved
-  copy](#replacing-a-saved-copy)), keep them, or install beside them.
-- **The command-line pair import asks about every stored record too**, and
-  offers to complete a configuration-only one with the pair, replace one that
-  runs here, install beside them, or cancel ([Importing the key file beside
-  a configuration](#importing-the-key-file-beside-a-configuration)).
-
-The answer naming one record is re-checked against the stored record inside
-the transaction that writes it: one deleted since, or no longer of the
-imported record's agreed terms and side, refuses, and nothing is written.
-
-Equal terms and side is a heuristic: two separate exchanges with one partner
-can share both. So the match is a question, never a refusal, and never a
-write on its own. The operator is shown every matching record's name in one
-question and chooses among the import's answers or cancels (nothing is
-written). The matches are named together and acknowledged by one confirm: a
-confirmed install names every record it goes beside, and only a match that
-confirm did not name -- one added since the question -- is asked about again.
-
-### Replacing a saved copy
-
-**A stored record the operator chooses to replace takes the import in place,
-keeping its entry.** A pair replaces a runnable record only, since it completes
-a configuration-only one instead; a backup replaces either, and one holding a
-configuration only runs here afterwards. The `id` is kept, so everything keyed
-by it stays with
-the exchange: the [accounting of disclosures](#the-accounting-of-disclosures),
-the [parked results](#the-parked-results-of-a-scheduled-run), and the
-[unfiled-record note](#a-run-whose-record-was-not-filed). The list holds one
-entry for the exchange afterwards. The code:
-`replaceManagedExchangeFromImport` (`managedExchangeStore.ts`) and
-`applyManagedExchangeImportReplace` (`managedRecordImport.ts`).
-
-The replaced record holds:
-
-- **From the import**: the document, `side`, `sharedSecret`, `expires`, the
-  max-age policy, the relay registrar and pending registration, and the
-  rotation history, each absent where the import states none; from a backup
-  also its schedule.
-- **From the stored record**: the `id`, the label, and the working-folder
-  grant, which the artifact never holds; from a pair import also the schedule,
-  which a pair has no field for.
-- **Merged**: `lastRun` is the later of the two by instant, the stored one on a
-  tie, and the run list holds both records' entries newest first, an entry the
-  two share once, at most `MAX_RECENT_RUNS`.
-- **Across a channel change**: a pair on another channel than the stored
-  record's keeps none of the stored `ownRelay` or `defaultRelayOn`, which the
-  schema refuses beside `sftpRelayUrl`, nor its `defaultRelayRefusal`, which
-  is about the default relay and so starts at the none form. The other fields the schema ties to
-  one channel, `relayRegistrar` and `sftpRelayUrl`, come from the import
-  alone, so the replaced record parses on either channel.
-- **The standing condition**: the stored record's where one stands, else the
-  import's. A replace is none of the [three acts that clear
-  it](#the-standing-condition).
-- **No rotation-in-flight marker**: a stored one belongs to the replaced
-  secret's key exchange.
-
-The sibling entry is rewritten in the same transaction: the [import
-marker](#the-backup-and-import-markers-local-siblings-never-in-the-artifact)
-is stamped as of the import, a backup marker as of the import where the import
-is a backup (the file the operator holds is a backup of what is now stored)
-and none where it is a pair, and the pending terms decision is kept.
-
-**The replace takes the run lock and refuses rather than waits.** It takes the
-exchange's single-writer lock with `ifAvailable` before it reads anything, as
-a re-invite and a relay enrollment do, so while a run of the exchange holds
-that lock in any context the replace refuses and nothing is written. Under
-the lock, one strict-durability transaction over the record and sibling stores
-reads the stored record, refuses where it is gone, no longer has the import's
-agreed terms and side, or no longer holds the secret the reconciliation that
-chose it read, and writes the record and its sibling entry. That
-reconciliation is the one the resubmitted import runs once the operator has
-answered, so the compare refuses a re-invite landing between that
-reconciliation and the replace taking the lock.
-Completing a configuration-only record takes no lock, since no run holds one.
-
-**Which copy is the newer is the operator's call, and the question states
-what the rotation histories show.** A copy whose `rotationHistory` holds the
-verifier of the other's secret retired that secret, so it is the newer: the
-saved copy's holding the import's means the import is older, and the import's
-holding the saved copy's means it is newer. Where neither holds the other's,
-or both do, nothing orders them ([No anti-rollback](#export-artifact); the
-reasoning is in the [design
-note](../notes/managed-exchange-design.md#exportimport-is-migration-not-sync)).
-The question offers replace, keep, and install beside either way: it states
-the order for each saved copy the histories order, and otherwise states when
-each answer fits. The order is read from a second read of each saved copy
-after the reconciliation, outside its transaction, and adds to the question
-only; the replace the operator chooses re-checks the record it writes, as
-below. The code: `orderManagedStoredCopies` (`managedCopyOrder.ts`).
-Replacing a copy with an older import leaves it holding a secret the partner
-has rotated past: its next run fails to connect, as any stale copy does, and
-the remedy is the newer import or a re-invite.
-
-After a replace, the stored record holds the import's secret, so importing the
-same file again is refused as held and writes nothing.
-
-Stated limit: the replace transaction does not look for another record holding
-the imported secret. The reconciliation that asked found none, and one
-installed since, in another tab, is the race the fresh install's own limit
-states ([Reconciling a backup import](#reconciling-a-backup-import)).
-
-Stated limit: a re-invite landing while the replace question is on screen is
-not refused. The secret the replace compares with is the one the reconciliation
-on the resubmitted import reads, after the operator answered, not the one the
-question was asked over, so the replace writes over the re-invite's secret.
-The same holds for a run's rotation in that window, and the question's
-statement of which copy is newer is read when the question is shown, so it can
-name a copy newer that a rotation has since moved past.
-
-Stated limit: the replaced record takes the import's document and signing identity whole, so on an exchange that signs, a replace clears the partner pin or puts the import's pin in its place, and a pair import leaves the exchange signing with the identity chosen at the import, or signing nothing where the configuration signs nothing. The next run of an exchange left with no pin adopts the certificate the partner presents, as a first run does.
 
 ## The accounting of disclosures
 
@@ -2361,7 +1401,8 @@ to the last ten runs, so they can hold no disclosure and no complete history;
 and an exchange record holds free text a partner authored, which that field set
 excludes. The accounting is
 therefore its own store, which also keeps it out of the export artifact
-structurally, exactly as the four local siblings above are kept out.
+structurally, exactly as the three [local
+siblings](MANAGED_EXCHANGE_CUSTODY.md#the-backup-and-import-markers-local-siblings-never-in-the-artifact) are kept out.
 
 **Shape.** One object per exchange: a `version`
 (`alcove-disclosure-accounting/v3`, its own literal) and `entries`, the exchange
@@ -2953,6 +1994,7 @@ service-worker registration shows the notice through the page's own
 - [EXCHANGE_FILE.md](EXCHANGE_FILE.md) - the exchange-file artifact and the credential-free endpoint locator the record composes from
 - [SHARED_SECRET_ROTATION.md](SHARED_SECRET_ROTATION.md) - the shared-secret rotation construction
 - [MANAGED_EXCHANGE_SCHEDULE.md](MANAGED_EXCHANGE_SCHEDULE.md) - the schedule object, the run window, catch-up on wake, and the command-line export's scheduled lines and command rules
+- [MANAGED_EXCHANGE_CUSTODY.md](MANAGED_EXCHANGE_CUSTODY.md) - the custody of the stored secret: the single-owner invariant, the persist-before-success ordering, the export artifact, and the reconciling of an import
 - [KEY_EXCHANGE.md](KEY_EXCHANGE.md#webrtc-rendezvous-peer-id-derivation) - the rendezvous-peer-id derivation construction
 - [EXCHANGE_RECORD.md](EXCHANGE_RECORD.md) - the self-attested per-run disclosure record (a distinct artifact; the managed record is not a disclosure log, and the accounting of disclosures above accumulates these records rather than defining a log of its own)
 </content>

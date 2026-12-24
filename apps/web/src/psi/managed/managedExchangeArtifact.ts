@@ -2,7 +2,7 @@
  * The managed-exchange export/import artifact: the plaintext credential file that
  * is the durability backbone against silent browser-storage eviction and the
  * device-migration path (see docs/MANAGED_EXCHANGE.md, "Surviving storage
- * eviction", and docs/spec/MANAGED_EXCHANGE_RECORD.md, "Export artifact"). This
+ * eviction", and docs/spec/MANAGED_EXCHANGE_CUSTODY.md, "Export artifact"). This
  * module is the pure, platform-free half: it encodes a stored
  * {@link ManagedExchangeRecord} to the artifact and parses an untrusted artifact
  * back to a runnable record, so the format and its trust boundary are unit-testable

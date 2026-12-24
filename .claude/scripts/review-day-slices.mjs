@@ -212,6 +212,7 @@ const BOUNDARIES = [
       "CREDENTIAL_STORAGE",
       "EXCHANGE_RECORD",
       "MANAGED_EXCHANGE_RECORD",
+      "MANAGED_EXCHANGE_CUSTODY",
       "MANAGED_EXCHANGE_SCHEDULE",
     ].map(spec),
     assets:

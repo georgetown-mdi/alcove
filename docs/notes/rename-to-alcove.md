@@ -15,7 +15,8 @@ values are in the spec ([PROTOCOL.md](../spec/PROTOCOL.md),
 [CHANNEL_SECURITY.md](../spec/CHANNEL_SECURITY.md),
 [EXCHANGE_RECORD.md](../spec/EXCHANGE_RECORD.md),
 [EXCHANGE_FILE.md](../spec/EXCHANGE_FILE.md),
-[MANAGED_EXCHANGE_RECORD.md](../spec/MANAGED_EXCHANGE_RECORD.md)), and this
+[MANAGED_EXCHANGE_RECORD.md](../spec/MANAGED_EXCHANGE_RECORD.md),
+[MANAGED_EXCHANGE_CUSTODY.md](../spec/MANAGED_EXCHANGE_CUSTODY.md)), and this
 note does not restate them.
 
 ## The mapping

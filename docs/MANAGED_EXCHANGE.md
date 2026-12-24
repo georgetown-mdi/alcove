@@ -630,7 +630,7 @@ present:
    window.
 4. **The run saves the rotated secret, then exchanges data.** The changed secret
    is stored before any data is sent, as in an attended run
-   ([MANAGED_EXCHANGE_RECORD.md](spec/MANAGED_EXCHANGE_RECORD.md)).
+   ([MANAGED_EXCHANGE_CUSTODY.md](spec/MANAGED_EXCHANGE_CUSTODY.md#persist-before-success-ordering)).
 5. **The outcome is recorded**, the disclosure is filed to the exchange's
    accounting, and the results are written into the working folder, or kept in
    the browser where the folder cannot take them (see [Where a scheduled run's
@@ -1123,7 +1123,7 @@ not tried again: no run can register the key that invitation made. A
 registration pending with no registrar enrolled waits for you to enroll the
 exchange. While a registration is pending, the recurring list and the
 exchange's page say since when and what to do ([the pending
-registration](spec/MANAGED_EXCHANGE_RECORD.md#the-pending-relay-registration)).
+registration](spec/MANAGED_EXCHANGE_CUSTODY.md#the-pending-relay-registration)).
 
 The enrollment travels with the exchange: a backup holds the registrar and any
 pending registration. The command-line export writes the registrar and the TURN
@@ -1286,13 +1286,13 @@ arrived points to a re-invite rather than another wait.
 A run stopped partway through the key exchange, such as by a tab closed or
 killed, can leave a marker on this device that its rotated secret was never
 saved; which runs write it and what removes it: [the rotation-in-flight
-marker](spec/MANAGED_EXCHANGE_RECORD.md#the-rotation-in-flight-marker). Over
+marker](spec/MANAGED_EXCHANGE_CUSTODY.md#the-rotation-in-flight-marker). Over
 WebRTC, a no-show after it reads as a probable partial rotation, with the
 re-invite recovery and no attack checklist.
 
 A restore is detected by the import marker, which a successful run clears
 ([the import
-marker](spec/MANAGED_EXCHANGE_RECORD.md#the-backup-and-import-markers-local-siblings-never-in-the-artifact)).
+marker](spec/MANAGED_EXCHANGE_CUSTODY.md#the-backup-and-import-markers-local-siblings-never-in-the-artifact)).
 Over WebRTC, a no-show after an import reads as a possibly out-of-date restored
 copy, with two recoveries: import the newest copy of the exchange, or re-invite.
 
@@ -1957,7 +1957,7 @@ writes a new backup there without asking:
   the same check the results write makes.
 - **What.** The same contents **Back up this exchange** downloads, under a name
   stating the exchange's label and the date and time it was written ([the exact
-  name](spec/MANAGED_EXCHANGE_RECORD.md#the-backup-and-import-markers-local-siblings-never-in-the-artifact)),
+  name](spec/MANAGED_EXCHANGE_CUSTODY.md#the-backup-and-import-markers-local-siblings-never-in-the-artifact)),
   in the working folder and nowhere else.
 - **What it replaces.** Once the new file is in the folder, the backup the
   previous scheduled run wrote there is deleted. A backup saved into the folder
@@ -1996,7 +1996,7 @@ back](#bringing-a-command-line-configuration-back)).
 
 **A backup is checked against the one exchange it holds, not against the rest of
 the list** ([the
-rules](spec/MANAGED_EXCHANGE_RECORD.md#reconciling-a-backup-import)):
+rules](spec/MANAGED_EXCHANGE_CUSTODY.md#reconciling-a-backup-import)):
 
 - **Not in this browser**: it is added as a new entry.
 - **Already running here with the backup's secret**: nothing is imported, and
@@ -2022,7 +2022,7 @@ names them all and offers three answers:
 Each copy keeps a record of the secrets it replaced, so where one copy replaced
 the other's secret, the question says which is newer. Where neither did, it
 cannot tell. Either way you choose ([the
-rule](spec/MANAGED_EXCHANGE_RECORD.md#replacing-a-saved-copy)). Replacing a copy
+rule](spec/MANAGED_EXCHANGE_CUSTODY.md#replacing-a-saved-copy)). Replacing a copy
 with an older backup leaves it holding a secret your partner has moved past, and
 its next run fails to connect; import the newer backup or re-invite. Importing
 the same backup again after a replace is refused as already here.
@@ -2061,7 +2061,8 @@ device](#moving-the-exchange-to-another-device)).
 ## See also
 
 - [managed-exchange-design.md](notes/managed-exchange-design.md) - why a recurring web exchange is designed the way it is: who it serves, the automation goal, the durability contract, single-device ownership, and telling a desync from an attack
-- [MANAGED_EXCHANGE_RECORD.md](spec/MANAGED_EXCHANGE_RECORD.md) - the record's shape (the exchange-file document plus local fields), the persist-before-success step sequence, and the export artifact's custody model
+- [MANAGED_EXCHANGE_RECORD.md](spec/MANAGED_EXCHANGE_RECORD.md) - the record's shape (the exchange-file document plus local fields)
+- [MANAGED_EXCHANGE_CUSTODY.md](spec/MANAGED_EXCHANGE_CUSTODY.md) - the persist-before-success step sequence, the export artifact's custody model, and the rules an import follows
 - [SECURITY_DESIGN.md](SECURITY_DESIGN.md#hosted-at-rest-threat-model-for-managed-exchanges) - the browser at-rest threat model, the discard-secret reversal, the rollback and metadata-at-rest analyses, and the egress-hardening limits
 - [SECURITY_DESIGN.md](SECURITY_DESIGN.md#recurring-exchange-authentication) - the shared-secret rotation, `token_max_age_days`, and re-invite recovery the managed lifecycle reuses
 - [EXCHANGE_RECORD.md](spec/EXCHANGE_RECORD.md) - the self-attested per-run record of what this party disclosed, produced by every successful run

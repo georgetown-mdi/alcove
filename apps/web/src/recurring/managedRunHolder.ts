@@ -2,7 +2,7 @@
  * Which run holds a saved exchange's run+rotate lock, as the page reads it, and
  * what a re-invite or a relay registration change says while one does. Both
  * operations take that lock and are refused while a run holds it
- * (docs/spec/MANAGED_EXCHANGE_RECORD.md, Single-owner invariant). No React and
+ * (docs/spec/MANAGED_EXCHANGE_CUSTODY.md, Single-owner invariant). No React and
  * no I/O: {@link ./useManagedRunInFlight.ts} reads the lock and this window's
  * runs ({@link ../psi/managed/managedWindowRuns.ts}) and passes them here.
  */

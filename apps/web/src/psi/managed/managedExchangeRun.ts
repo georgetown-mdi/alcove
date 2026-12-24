@@ -9,8 +9,9 @@
  * exchange awaits at this side's point in the store order.
  *
  * Four invariants this module owns (normative in
- * docs/spec/MANAGED_EXCHANGE_RECORD.md; docs/notes/managed-exchange-design.md
- * records the rationale):
+ * docs/spec/MANAGED_EXCHANGE_RECORD.md and
+ * docs/spec/MANAGED_EXCHANGE_CUSTODY.md;
+ * docs/notes/managed-exchange-design.md records the rationale):
  *
  * - **Input guard before connection.** The input file is acquired and its
  *   columns validated against the standing terms before the handshake opens

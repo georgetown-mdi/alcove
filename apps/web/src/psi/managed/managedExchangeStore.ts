@@ -1097,7 +1097,7 @@ export function moveManagedExchangesSigningIdentity(
  * field-scoped through {@link applyManagedExchangeRotation} (which
  * re-validates), so it cannot include a stale secret or document. This is the
  * durable write the persist-before-success ordering awaits before the data
- * exchange begins (see docs/spec/MANAGED_EXCHANGE_RECORD.md).
+ * exchange begins (see docs/spec/MANAGED_EXCHANGE_CUSTODY.md).
  *
  * The verifier is derived from `expectedSharedSecret` before the transaction
  * opens, since an IndexedDB transaction commits once its callbacks await
@@ -1202,7 +1202,7 @@ function refuseChangedSecret(
  * rotation write would leave no trace. Field-scoped through
  * {@link applyManagedExchangeRotationInFlight}, which keeps a marker already
  * present; the rotation write ({@link persistManagedExchangeRotation}) removes
- * it (docs/spec/MANAGED_EXCHANGE_RECORD.md, "Persist-before-success ordering").
+ * it (docs/spec/MANAGED_EXCHANGE_CUSTODY.md, "Persist-before-success ordering").
  *
  * @throws {Error} if no record with `id` exists, or it holds a configuration
  *   only.

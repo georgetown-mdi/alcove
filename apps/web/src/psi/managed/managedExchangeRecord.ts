@@ -148,7 +148,7 @@ export const MANAGED_EXCHANGE_MIGRATIONS: FormatMigrations<string> =
  * version a step leads from and refuses any other value. The literal moves for
  * a member a restore needs that an older build would import the file without,
  * or that production served the current version without. What each version
- * added: docs/spec/MANAGED_EXCHANGE_RECORD.md, Export artifact.
+ * added: docs/spec/MANAGED_EXCHANGE_CUSTODY.md, Export artifact.
  */
 export const MANAGED_EXCHANGE_ARTIFACT_VERSION =
   "alcove-managed-exchange-backup/v5";

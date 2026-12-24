@@ -1049,7 +1049,7 @@ code is `apps/web/src/psi/managed/managedExchangeStore.ts` and
   provider and key id. A run of an exchange holding no token fails before
   any request to the provider, naming the setting to fill in. The command-line export names an
   `@`-file for the token, which it does not write
-  ([MANAGED_EXCHANGE_RECORD.md](MANAGED_EXCHANGE_RECORD.md#what-the-exports-write)).
+  ([MANAGED_EXCHANGE_CUSTODY.md](MANAGED_EXCHANGE_CUSTODY.md#what-the-exports-write)).
 - **Removal.** `deleteManagedExchange` deletes the token in the same
   transaction as the record, and `clearManagedExchanges` clears every token.
 - **What it exposes.** The token is readable at rest: script running in the
