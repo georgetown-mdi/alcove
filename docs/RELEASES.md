@@ -214,7 +214,7 @@ To scan the published tags at any other time, for example after cutting a releas
 
 The relay's published tag is read once a release tag's release workflow names the relay's package. Before that, no release has published it, and the run says so on its summary page and skips that scan. From then on, a run that cannot pull the tag fails. A weekly finding the default branch has already fixed but no release has shipped is remedied by cutting a release.
 
-**What it does not cover.** The release gate reads every image on both architectures. The pull-request and weekly scans read amd64 alone, so a vulnerability in an arm64 binary alone is first reported by a release, and one published after the release is not reported until the next one. The scans of published images read the floating tags alone, so a release those tags have moved past is not scanned again.
+**What it does not cover.** The release gate reads every image on both architectures. The pull-request and weekly scans read amd64 alone, so a vulnerability in an arm64 binary alone is first reported by a release, and one published after the release is not reported until the next one. The scans of published images read `latest` and `latest-fips` alone, so a published release is scanned again only while it holds one of those tags.
 
 ## A security update opened against main
 
