@@ -2,14 +2,14 @@ import fs from "node:fs";
 import path from "node:path";
 
 import {
+  PEM_MAPPING_KEY,
+  pemBodyPartsIn,
+} from "@alcove/core/testing/pemMappingKey";
+import {
   SIGNING_IDENTITY_V2_VERSION,
   SIGNING_IDENTITY_VERSION,
   generateSigningIdentity,
 } from "@alcove/core/records/signingIdentity";
-import {
-  PEM_MAPPING_KEY,
-  pemBodyPartsIn,
-} from "@alcove/core/testing/pemMappingKey";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { saveSigningIdentity } from "@alcove/party-files/signingIdentityFile";
 import { stringify as stringifyYaml } from "yaml";

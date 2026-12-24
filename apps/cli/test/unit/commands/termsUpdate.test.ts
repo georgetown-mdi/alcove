@@ -24,10 +24,7 @@ import {
   TERMS_UPDATE_FILE_NAME_PATTERN,
   TERMS_UPDATE_OUTPUT_VERSION,
 } from "@alcove/cli-contract";
-import {
-  PEM_MAPPING_KEY,
-  pemBodyPartsIn,
-} from "@alcove/core/testing/pemMappingKey";
+import { PEM_MAPPING_KEY } from "@alcove/core/testing/pemMappingKey";
 
 vi.mock("../../../src/util/prompt", async () => {
   const actual = await vi.importActual<

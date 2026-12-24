@@ -1,11 +1,11 @@
 import { describe, expect, test } from "vitest";
 import { stringify as stringifyYaml } from "yaml";
 
-import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import {
   PEM_MAPPING_KEY,
   pemBodyPartsIn,
 } from "@alcove/core/testing/pemMappingKey";
+import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 
 import {
   MAX_IMPORT_CHARS,
