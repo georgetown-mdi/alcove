@@ -154,6 +154,16 @@ both registries. Five runs, read from their logs:
 OpenShift's own `ClusterImagePolicy` was not tried. The probe branch was
 deleted, and the runs' logs expire.
 
+A run on the maintainer's machine on 2026-12-17 applied both policies together
+to release v0.9.0-beta.2's image on both registries: Kubernetes 1.37.0, Kyverno
+chart 3.10.0 (app v1.20.0), the signature policy set to `Deny` and the
+attestation policy to `Audit`. Both matched pod creation only and had no
+`matchConditions` entry. With each identity naming `refs/heads/main`, the
+signature policy refused both pods, and the attestation policy recorded a
+`PolicyViolation` event for each, its check having found no matching
+certificate identity. The attestation policy has not been run set to `Deny`
+under a branch identity.
+
 A run on the maintainer's machine on 2026-12-23 applied an attestation policy
 and a signature policy written with `verifyImageSignatures` to release
 v0.9.0-beta.2's image,
