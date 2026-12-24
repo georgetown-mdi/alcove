@@ -271,21 +271,20 @@ function builderWithoutKeyStore(cmd: Argv): Argv {
     .option("turn", {
       type: "string",
       describe:
-        "a TURN relay url (turn: or turns:), such as " +
-        "turns:relay.example.org, named in the invitation for your partner " +
-        "and saved in connection.turn. Each run signs in with a credential " +
-        "made from the shared secret, so the relay must accept it and the " +
-        "url takes no username or credential. Separate several urls with " +
-        "commas, or repeat the flag. Only for an " +
+        "a TURN relay url (turn: or turns:) named in the invitation for " +
+        "your partner and saved in connection.turn. Each run signs in with a " +
+        "credential made from the shared secret, so the relay must accept it " +
+        "and the url takes no username or credential. Separate several urls " +
+        "with commas, or repeat the flag. Only for an " +
         `online invitation over an ${WEBRTC_INVITE_SCHEMES} URL.`,
     })
     .option("stun", {
       type: "string",
       describe:
-        "a STUN server url (stun: or stuns:), such as " +
-        "stun:stun.example.org, named in the invitation for your partner and " +
-        "saved in connection.stun, in place of the built-in default. " +
-        "Separate several urls with commas, or repeat the flag. Only for an " +
+        "a STUN server url (stun: or stuns:) named in the invitation for " +
+        "your partner and saved in connection.stun, in place of the built-in " +
+        "default. Separate several urls with commas, or repeat the flag. " +
+        "Only for an " +
         `online invitation over an ${WEBRTC_INVITE_SCHEMES} URL.`,
     })
     .option("folder-name", {
