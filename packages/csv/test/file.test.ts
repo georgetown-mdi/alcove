@@ -935,6 +935,24 @@ test.each(firstRowsSources)(
   },
 );
 
+test.each(firstRowsSources)(
+  "loadCSVFirstRows: splits rows at the newline the whole read uses, from %s",
+  async (_name, sourceOf) => {
+    // Five rows with bare CRs outnumber the CRLFs among the first six lines,
+    // so a newline guessed from those lines alone differs from the file's.
+    for (const [header, lead, cells] of [
+      ["note", "", ["a\rb\rc"]],
+      ["id,note", "1,", ["1", "a\rb\rc"]],
+    ] as const) {
+      const content = `${header}\r\n${`${lead}a\rb\rc\r\n`.repeat(5)}${`${lead}plain\r\n`.repeat(100)}`;
+      const whole = await loadCSVFile(sourceOf(content));
+      const expected = firstRowsOf(whole.meta.fields ?? [], whole.data, 5);
+      expect(expected.rows).toEqual(Array.from({ length: 5 }, () => cells));
+      expect(await loadCSVFirstRows(sourceOf(content), 5)).toEqual(expected);
+    }
+  },
+);
+
 test("loadCSVFirstRows: equals a whole read's however the text is split", async () => {
   const content =
     'id;id;note\r\n\r\n1;a;"two\r\nlines"\r\n2;b;"a ""b"""\r\n\r\n' +

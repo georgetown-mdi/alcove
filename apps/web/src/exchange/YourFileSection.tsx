@@ -243,7 +243,7 @@ export function YourFileSection({
                   </div>
                 </div>
               </div>
-              {delimiterUsable && (
+              {delimiterUsable && !reading && (
                 <FirstRows file={acquired} readRows={readFirstRows} />
               )}
             </>

@@ -2393,6 +2393,44 @@ describe("inviter screen", () => {
     await expect.element(continueButton).toBeDisabled();
   });
 
+  test("the first rows of a file leave the page while another is read", async () => {
+    app.render(createElement(InviterScreen));
+    await expect.element(page.getByLabelText("Your name")).toBeInTheDocument();
+    const upload = (content: string, name: string) =>
+      userEvent.upload(
+        page.elementLocator(
+          document.querySelector('input[type="file"]') as HTMLElement,
+        ),
+        new File([content], name, { type: "text/csv" }),
+      );
+    const control = page.getByRole("button", { name: "Show the first rows" });
+    const table = page.getByRole("table", { name: "First rows of the file" });
+
+    await upload("first_name,last_name\nAnn,Lee\n", "first.csv");
+    await control.click();
+    await expect.element(table).toBeInTheDocument();
+    expect(app.container.textContent).toContain("Ann");
+
+    csvLoadHarness.defer = true;
+    await upload("first_name,last_name\nCara,Cole\n", "second.csv");
+    await vi.waitFor(() => expect(csvLoadHarness.resolve).toBeDefined());
+    await expect.poll(() => table.query()).toBeNull();
+    expect(control.query()).toBeNull();
+    expect(app.container.textContent).not.toContain("Ann");
+    expect(app.container.textContent).not.toContain("Lee");
+
+    csvLoadHarness.resolve?.({
+      data: [{ first_name: "Cara", last_name: "Cole" }],
+      errors: [],
+      meta: {
+        fields: ["first_name", "last_name"],
+        sanitizedColumnPositions: [],
+      },
+    });
+    await expect.element(control).toHaveAttribute("aria-expanded", "false");
+    expect(app.container.textContent).not.toContain("Ann");
+  });
+
   test("post-create: the share screen offers the artifacts while listening", async () => {
     await createSealedInvitation();
 

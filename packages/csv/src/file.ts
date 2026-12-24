@@ -314,6 +314,8 @@ function sanitizingHeaderTransform(
  * {@link guardStreamLineByteCeiling} on a Node stream and by
  * {@link assertLeadingLineWithinByteCeiling} on a browser `File`.
  *
+ * `newline` omitted leaves PapaParse to guess it from the first chunk.
+ *
  * Rows are read in the `chunk` callback: `complete` sees only the final chunk
  * or nothing. Of `meta`, only `fields` and `sanitizedColumnPositions` are
  * whole-file; the rest is the final chunk's.
@@ -327,6 +329,7 @@ async function runSharedCSVParse(
     errors: Array<Papa.ParseError>,
     meta: Papa.ParseMeta,
   ) => void,
+  newline?: string,
 ): Promise<CSVParseMeta> {
   await assertLeadingLineWithinByteCeiling(file, byteCeiling);
   return new Promise((resolve, reject) => {
@@ -339,6 +342,7 @@ async function runSharedCSVParse(
     Papa.parse(input, {
       ...SHARED_CSV_PARSE_CONFIG,
       delimiter: papaParseDelimiter(delimiter),
+      newline,
       transformHeader: sanitizingHeaderTransform(sanitizedColumnPositions),
       chunk: (results, parser) => {
         // Refuse the whole read on the first row-level fault, before the chunk
@@ -433,7 +437,21 @@ export async function loadCSVFile(
   file: LocalFile,
   byteCeiling: number = CSV_LINE_BYTE_CEILING,
   delimiter?: string,
-): Promise<Omit<Papa.ParseResult<CSVRow>, "meta"> & { meta: CSVParseMeta }> {
+): Promise<WholeCSV> {
+  return readWholeCSV(file, byteCeiling, delimiter);
+}
+
+type WholeCSV = Omit<Papa.ParseResult<CSVRow>, "meta"> & {
+  meta: CSVParseMeta;
+};
+
+/** {@link loadCSVFile}, under a `newline` another pass has read the file by. */
+async function readWholeCSV(
+  file: LocalFile,
+  byteCeiling: number,
+  delimiter: string | undefined,
+  newline?: string,
+): Promise<WholeCSV> {
   const data: Array<CSVRow> = [];
   const errors: Array<Papa.ParseError> = [];
   const meta = await runSharedCSVParse(
@@ -444,6 +462,7 @@ export async function loadCSVFile(
       for (const row of rows) data.push(row);
       for (const error of chunkErrors) errors.push(error);
     },
+    newline,
   );
   return { data, errors, meta };
 }
@@ -500,14 +519,18 @@ export function firstRowsOf(
 /**
  * The text of a CSV up to the end of its `rowCount`th row, the header counted
  * and blank lines not, or all of it where it has fewer rows, with the delimiter
- * it reads under. The source is read no further.
+ * and newline it reads under. The source is read no further.
  */
 async function readCSVHead(
   file: LocalFile,
   rowCount: number,
   delimiter: string | undefined,
   byteCeiling: number,
-): Promise<{ head: string; delimiter: string | undefined }> {
+): Promise<{
+  head: string;
+  delimiter: string | undefined;
+  newline: string | undefined;
+}> {
   await assertLeadingLineWithinByteCeiling(file, byteCeiling);
   return new Promise((resolve, reject) => {
     const { input, text, release } = openCSVSource(file, byteCeiling);
@@ -521,6 +544,7 @@ async function readCSVHead(
     let rows = 0;
     let headEnd: number | undefined;
     let readDelimiter = delimiter;
+    let readNewline: string | undefined;
     // Registered before PapaParse's listener, so a row's text is held by the
     // time the row is stepped.
     text.on("data", (chunk) => chunks.push(chunk as string));
@@ -531,6 +555,7 @@ async function readCSVHead(
       delimiter: papaParseDelimiter(delimiter),
       step: (results, parser) => {
         readDelimiter = results.meta.delimiter;
+        readNewline = results.meta.linebreak;
         rows += 1;
         if (rows < rowCount) return;
         headEnd = results.meta.cursor;
@@ -541,6 +566,7 @@ async function readCSVHead(
         resolve({
           head: chunks.join("").slice(0, headEnd),
           delimiter: readDelimiter,
+          newline: readNewline,
         });
       },
       error: (error) => {
@@ -566,10 +592,11 @@ export async function loadCSVFirstRows(
   // PapaParse's `preview` counts blank lines, and a chunk's faults cover rows
   // past the limit.
   const read = await readCSVHead(file, rowLimit + 1, delimiter, byteCeiling);
-  const { data, meta } = await loadCSVFile(
+  const { data, meta } = await readWholeCSV(
     read.head as unknown as LocalFile,
     byteCeiling,
     read.delimiter,
+    read.newline,
   );
   return firstRowsOf(meta.fields ?? [], data, rowLimit);
 }
