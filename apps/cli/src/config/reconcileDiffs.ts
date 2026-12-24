@@ -446,8 +446,9 @@ function renderStructural(
  * agreement-defining fields -- algorithm, linkage strategy, linkage
  * fields and keys, legal agreement, and payload -- must match; per-party
  * fields (`identity`, `output`, `deduplicate`) are excluded, since each party
- * legitimately holds its own value. `date` is soft, matching
- * `validateCompatibility`.
+ * legitimately holds its own value; whether the kept `output` works with the
+ * inviter's is `outputDifferencesTheRunRefuses`'s to answer. `date` is soft,
+ * matching `validateCompatibility`.
  *
  * Every value is compared BYTE-EXACT (canonical form, or string equality for
  * a schema-constrained scalar), matching the predicate `validateCompatibility`

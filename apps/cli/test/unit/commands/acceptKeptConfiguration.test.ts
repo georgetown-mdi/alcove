@@ -23,6 +23,7 @@ import type {
 } from "@alcove/core/config/invitation";
 import type { KeyFile } from "@alcove/core/config/keyFile";
 import type { SFTPConnectionConfig } from "@alcove/connection-settings/connection";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import { saveSigningIdentity } from "@alcove/party-files/signingIdentityFile";
 
 vi.mock("../../../src/util/prompt", async () => {
@@ -90,6 +91,7 @@ import { captureProcessExit, runToExit } from "../../exitCapture";
 import { fakeVault } from "../../fakeVault";
 import {
   FUTURE,
+  LINKAGE_COLUMNS,
   REPEAT_HEADING,
   sampleTerms,
   sampleToken,
@@ -2781,6 +2783,392 @@ describe("alcove accept over a kept configuration and its key file", () => {
       expect(stderr).not.toContain("signs receipts");
     });
   });
+});
+
+describe("alcove accept over a kept configuration every run would refuse", () => {
+  const URL_FORM = "sftp://sftp.example.org/drop";
+  const FORMS = [
+    { form: "offline", webrtc: false, url: undefined, input: false, flags: {} },
+    {
+      form: "offline webrtc, run",
+      webrtc: true,
+      url: undefined,
+      input: true,
+      flags: {},
+    },
+    {
+      form: "offline webrtc, --no-run",
+      webrtc: true,
+      url: undefined,
+      input: true,
+      flags: { run: false },
+    },
+    { form: "URL, run", webrtc: false, url: URL_FORM, input: true, flags: {} },
+    {
+      form: "URL, --no-run",
+      webrtc: false,
+      url: URL_FORM,
+      input: true,
+      flags: { run: false },
+    },
+  ].flatMap((form) => [
+    { ...form, stored: "no key stored", keyFile: false },
+    { ...form, stored: "a key stored", keyFile: true },
+  ]);
+  type Form = (typeof FORMS)[number];
+
+  const RECEIVES: LinkageTerms["output"] = {
+    expectsOutput: true,
+    shareWithPartner: false,
+  };
+  const SHARES: LinkageTerms["output"] = {
+    expectsOutput: false,
+    shareWithPartner: true,
+  };
+
+  function acceptAs(
+    { webrtc, url, input, flags }: Form,
+    files: KeptFiles,
+    inviterTerms: Partial<LinkageTerms> = {},
+  ): ReturnType<typeof accept> {
+    const csv = path.join(dir, "input.csv");
+    fs.writeFileSync(
+      csv,
+      `${LINKAGE_COLUMNS.join(",")}\nJOHN,SMITH,1990-01-15,531247869\n`,
+    );
+    const token = takeToken(
+      webrtc
+        ? { connectionEndpoint: { channel: "webrtc", ...KEPT_SERVER } }
+        : {},
+    );
+    runOnlineBootstrapMock.mockResolvedValue({
+      outcome: "completed",
+      configWriteError: undefined,
+    });
+    return accept(
+      files,
+      { ...token, linkageTerms: { ...token.linkageTerms, ...inviterTerms } },
+      "yes",
+      input ? { ...(url !== undefined && { url }), input: csv } : undefined,
+      flags,
+    );
+  }
+
+  function expectNothingWrittenOrAsked(files: KeptFiles): void {
+    expect(promptConfirmMock).not.toHaveBeenCalled();
+    expect(runOnlineBootstrapMock).not.toHaveBeenCalled();
+    expect(runExchangeMock).not.toHaveBeenCalled();
+    expect(fs.readFileSync(files.configFile, "utf8")).toBe(files.config);
+    if (files.key === undefined)
+      expect(fs.existsSync(files.keyFile)).toBe(false);
+    else expectUnchanged(files);
+  }
+
+  test.each(FORMS)(
+    "$form, $stored: a kept output that mirrors the invitation's is accepted",
+    async (form) => {
+      const files = keptFiles({
+        extra: {
+          linkageTerms: { ...sampleTerms("Agency B"), output: SHARES },
+        },
+        webrtc: form.webrtc,
+        keyFile: form.keyFile,
+      });
+      const { exitCalls, stderr } = await acceptAs(form, files, {
+        output: RECEIVES,
+      });
+      expect(exitCalls, stderr).toEqual([]);
+      expect(promptConfirmMock).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  test.each(FORMS)(
+    "$form, $stored: a kept output that conflicts is refused, naming the file, both values and the edit",
+    async (form) => {
+      const files = keptFiles({
+        extra: {
+          linkageTerms: { ...sampleTerms("Agency B"), output: RECEIVES },
+        },
+        webrtc: form.webrtc,
+        keyFile: form.keyFile,
+      });
+      const { exitCalls, stderr } = await acceptAs(form, files, {
+        output: RECEIVES,
+      });
+      expect(exitCalls).toEqual([[64]]);
+      expect(stderr).toContain(
+        `the configuration file at ${files.configFile} disagrees with the ` +
+          "invitation. They do not agree on who gets the result, so every " +
+          "exchange from this file would be refused.",
+      );
+      expect(stderr).toContain(
+        "change each setting below in the file to the value required, then " +
+          `retry with ${form.url === undefined ? "the same invitation" : "the same URL and invitation"}.`,
+      );
+      expect(stderr).toContain(
+        "  - linkage_terms.output.expects_output: existing true vs required " +
+          "false\n" +
+          "  - linkage_terms.output.share_with_partner: existing false vs " +
+          "required true",
+      );
+      expect(stderr.includes("This invitation is not taken into it")).toBe(
+        form.keyFile,
+      );
+      expectNothingWrittenOrAsked(files);
+    },
+  );
+
+  test.each(FORMS)(
+    "$form, $stored: a kept session-derived signing mode is refused, and none is accepted",
+    async (form) => {
+      const kept = (mode: "none" | "session-derived"): KeptFiles =>
+        keptFiles({
+          extra: { signing: { mode } },
+          webrtc: form.webrtc,
+          keyFile: form.keyFile,
+        });
+      const files = kept("session-derived");
+      const refused = await acceptAs(form, files);
+      expect(refused.exitCalls).toEqual([[64]]);
+      expect(refused.stderr).toContain(
+        '"session-derived" is not built. Set signing.mode to "certificate"',
+      );
+      expectNothingWrittenOrAsked(files);
+
+      const accepted = await acceptAs(form, kept("none"));
+      expect(accepted.exitCalls, accepted.stderr).toEqual([]);
+    },
+  );
+
+  test("a kept output that conflicts beside another term is listed with it", async () => {
+    const files = keptFiles({
+      extra: {
+        linkageTerms: {
+          ...sampleTerms("Agency B"),
+          linkageStrategy: "single-pass",
+          output: RECEIVES,
+        },
+      },
+      keyFile: false,
+    });
+    const { exitCalls, stderr } = await accept(files, takeToken());
+    expect(exitCalls).toEqual([[64]]);
+    expect(stderr).toContain("  - linkage_strategy: existing");
+    expect(stderr).toContain(
+      "  - linkage_terms.output.share_with_partner: existing false vs " +
+        "required true",
+    );
+    expectNothingWrittenOrAsked(files);
+  });
+
+  test("a kept deduplicate the required output cannot hold is listed with it beside another term", async () => {
+    const files = keptFiles({
+      extra: {
+        linkageTerms: {
+          ...sampleTerms("Agency B"),
+          linkageKeys: sampleTerms("Agency B").linkageKeys.slice(1),
+          output: RECEIVES,
+          deduplicate: true,
+        },
+      },
+      keyFile: false,
+    });
+    const token = takeToken();
+    const { exitCalls, stderr } = await accept(files, {
+      ...token,
+      linkageTerms: { ...token.linkageTerms, output: RECEIVES },
+    });
+    expect(exitCalls).toEqual([[64]]);
+    expect(stderr).toContain("  - linkage_keys: existing");
+    expect(stderr).toContain(
+      "  - linkage_terms.output.expects_output: existing true vs required " +
+        "false",
+    );
+    expect(stderr).toContain(
+      "  - linkage_terms.deduplicate: existing true vs required false",
+    );
+    expectNothingWrittenOrAsked(files);
+  });
+
+  test.each(FORMS)(
+    "$form, $stored: a conflicting output and partner deduplicate are both named, and editing both is accepted",
+    async (form) => {
+      const kept = (
+        output: LinkageTerms["output"],
+        expectedPartnerDeduplicate: boolean,
+      ): KeptFiles =>
+        keptFiles({
+          extra: {
+            linkageTerms: { ...sampleTerms("Agency B"), output },
+            expectedPartnerDeduplicate,
+          },
+          webrtc: form.webrtc,
+          keyFile: form.keyFile,
+        });
+      const files = kept(RECEIVES, true);
+      const { exitCalls, stderr } = await acceptAs(form, files, {
+        output: RECEIVES,
+      });
+      expect(exitCalls).toEqual([[64]]);
+      expect(stderr).toContain(
+        "change each setting below in the file to the value required, then " +
+          "retry with ",
+      );
+      expect(stderr).toContain(
+        "  - linkage_terms.output.share_with_partner: existing false vs " +
+          "required true",
+      );
+      // Without a stored key the acceptance rewrites the record itself.
+      expect(
+        stderr.includes(
+          "  - expected_partner_deduplicate: existing true vs required false",
+        ),
+      ).toBe(form.keyFile);
+      expectNothingWrittenOrAsked(files);
+
+      const edited = await acceptAs(form, kept(SHARES, false), {
+        output: RECEIVES,
+      });
+      expect(edited.exitCalls, edited.stderr).toEqual([]);
+    },
+  );
+
+  const BASE = sampleTerms("Agency B");
+  const AGREEMENT = { reference: "DSA-1", expirationDate: "2999-01-01" };
+
+  test.each<{ field: string; kept: Partial<LinkageTerms> }>([
+    { field: "algorithm", kept: { algorithm: "psi-c" } },
+    { field: "linkage_strategy", kept: { linkageStrategy: "single-pass" } },
+    {
+      field: "linkage_fields",
+      kept: {
+        linkageFields: [
+          ...BASE.linkageFields,
+          { name: "extra_field", type: "phone_number" },
+        ],
+      },
+    },
+    { field: "linkage_keys", kept: { linkageKeys: BASE.linkageKeys.slice(1) } },
+    { field: "legal_agreement", kept: { legalAgreement: AGREEMENT } },
+    { field: "payload", kept: { payload: { send: [{ name: "notes" }] } } },
+  ])(
+    "a take states a $field difference once, beside the partner deduplicate",
+    async ({ field, kept }) => {
+      const files = keptFiles({
+        extra: {
+          linkageTerms: { ...BASE, ...kept },
+          expectedPartnerDeduplicate: true,
+        },
+      });
+      const { exitCalls, stderr } = await accept(files, {
+        ...takeToken(),
+        ...(field === "payload" && {
+          linkageTerms: {
+            ...sampleTerms("Inviter Org"),
+            payload: { receive: [{ name: "other" }] },
+          },
+        }),
+      });
+      expect(exitCalls).toEqual([[64]]);
+      const lines = stderr
+        .split("\n")
+        .filter((line) => line.startsWith("  - "));
+      expect(lines, stderr).toEqual([
+        expect.stringContaining(`  - ${field}: existing`),
+        "  - expected_partner_deduplicate: existing true vs required false",
+      ]);
+      expectUnchanged(files);
+    },
+  );
+
+  const EXPIRED = { reference: "DSA-1", expirationDate: "2000-01-01" };
+
+  test.each(
+    FORMS.flatMap((form) =>
+      [
+        { keptTerms: "match it", kept: { legalAgreement: EXPIRED } },
+        {
+          keptTerms: "name another reference",
+          kept: { legalAgreement: { ...EXPIRED, reference: "DSA-2" } },
+        },
+        {
+          keptTerms: "conflict over the output",
+          kept: { legalAgreement: EXPIRED, output: RECEIVES },
+        },
+      ].map((terms) => ({ ...form, ...terms })),
+    ),
+  )(
+    "$form, $stored: an invitation whose agreement has expired is refused where the kept terms $keptTerms",
+    async (form) => {
+      const files = keptFiles({
+        extra: { linkageTerms: { ...BASE, ...form.kept } },
+        webrtc: form.webrtc,
+        keyFile: form.keyFile,
+      });
+      const { exitCalls, stderr } = await acceptAs(form, files, {
+        legalAgreement: EXPIRED,
+      });
+      expect(exitCalls).toEqual([[64]]);
+      expect(stderr).toContain(
+        "every exchange under this invitation would be refused: legal " +
+          "agreement expired on 2000-01-01. No edit to the configuration at " +
+          `${pathAsDisplayed(files.configFile)} changes that, so nothing was ` +
+          "changed. Ask your partner to correct this and send a new invitation.",
+      );
+      expect(stderr).not.toContain("  - ");
+      expectNothingWrittenOrAsked(files);
+    },
+  );
+
+  test.each(FORMS)(
+    "$form, $stored: an agreement that has not expired is accepted",
+    async (form) => {
+      const files = keptFiles({
+        extra: { linkageTerms: { ...BASE, legalAgreement: AGREEMENT } },
+        webrtc: form.webrtc,
+        keyFile: form.keyFile,
+      });
+      const { exitCalls, stderr } = await acceptAs(form, files, {
+        legalAgreement: AGREEMENT,
+      });
+      expect(exitCalls, stderr).toEqual([]);
+    },
+  );
+
+  const NEITHER: LinkageTerms["output"] = {
+    expectsOutput: false,
+    shareWithPartner: false,
+  };
+
+  test.each(
+    FORMS.flatMap((form) => [
+      { ...form, keptOutput: "mirrors it", output: NEITHER },
+      { ...form, keptOutput: "differs from it", output: RECEIVES },
+    ]),
+  )(
+    "$form, $stored: an invitation under which neither party expects output is refused where the kept output $keptOutput",
+    async (form) => {
+      const files = keptFiles({
+        extra: {
+          linkageTerms: { ...sampleTerms("Agency B"), output: form.output },
+        },
+        webrtc: form.webrtc,
+        keyFile: form.keyFile,
+      });
+      const { exitCalls, stderr } = await acceptAs(form, files, {
+        output: NEITHER,
+      });
+      expect(exitCalls).toEqual([[64]]);
+      expect(stderr).toContain(
+        "every exchange under this invitation would be refused: neither you " +
+          "nor your partner expects output. No edit to the configuration at " +
+          `${pathAsDisplayed(files.configFile)} changes that, so nothing was ` +
+          "changed. Ask your partner to correct this and send a new invitation.",
+      );
+      expect(stderr).not.toContain("linkage_terms.output");
+      expectNothingWrittenOrAsked(files);
+    },
+  );
 });
 
 describe("alcove accept over a kept configuration naming a key_store", () => {

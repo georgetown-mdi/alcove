@@ -10,6 +10,7 @@ import { getDefaultStandardization } from "@alcove/standardization/builtInStanda
 import { prepareForExchange } from "@alcove/core/exchange";
 import { MATCHED_KEY_COLUMN } from "@alcove/core/payloadExchange";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 
 import { buildCli } from "../../../src/cliParser";
 import { saveConfig } from "../../../src/config";
@@ -98,6 +99,9 @@ async function provision(params: {
   settings: KeptSettings;
   /** The kept file's own `linkage_terms.deduplicate`. */
   deduplicate?: boolean;
+  /** The kept file's own `linkage_terms.output`, where it is not the one the
+   * invitation's terms leave this party. */
+  output?: LinkageTerms["output"];
   acceptorCsv?: string;
   blocks?: ReadonlyArray<DataBlock>;
   linkageStrategy?: "cascade" | "single-pass";
@@ -105,6 +109,7 @@ async function provision(params: {
   const {
     settings,
     deduplicate = false,
+    output,
     acceptorCsv = ACCEPTOR_CSV,
     blocks = ["metadata"],
     linkageStrategy = "cascade",
@@ -132,7 +137,11 @@ async function provision(params: {
   const partnerConfig = path.join(work, "inviter.yaml");
   saveConfig(config, {
     connection,
-    linkageTerms: { ...linkageTerms, deduplicate },
+    linkageTerms: {
+      ...linkageTerms,
+      deduplicate,
+      ...(output !== undefined && { output }),
+    },
     ...(blocks.includes("metadata") && { metadata: prepared.metadata }),
     ...(blocks.includes("standardization") && {
       standardization: getDefaultStandardization(
@@ -363,6 +372,15 @@ test.each<{
       linkageStrategy: "single-pass",
     },
     refusal: "include_matching_key is set on a single-pass exchange",
+  },
+  {
+    setting: "a kept linkage_terms.output every later run would be refused on",
+    provisioned: {
+      settings: {},
+      output: { expectsOutput: true, shareWithPartner: false },
+    },
+    refusal:
+      "linkage_terms.output.share_with_partner: existing false vs required true",
   },
   {
     setting: "signing.mode: session-derived in a kept file",

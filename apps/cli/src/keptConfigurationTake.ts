@@ -38,9 +38,11 @@ import type {
   ConnectionEndpoint,
   InvitationToken,
 } from "@alcove/core/config/invitation";
+import { compatibilityMessage } from "@alcove/linkage-terms/compatibilityMessage";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import { writeFileInPlace } from "@alcove/party-files/fileUtils";
 
+import type { ReconcileDiff } from "./config/reconcileDiffs";
 import { fileKeyStore, type KeyStore } from "./keyStore";
 import { loadKeyFile, type KeyFile } from "./keyFile";
 import { connectionFromEndpoint } from "./invitationEndpoint";
@@ -174,6 +176,97 @@ export function termsDifferencesTheRunRefuses(
       comparison.receivedMessage,
     ].filter((message): message is string => message !== undefined),
   ];
+}
+
+const shownBoolean = (value: boolean) =>
+  value ? compatibilityMessage`true` : compatibilityMessage`false`;
+
+/**
+ * Each `linkage_terms.output` setting of `ownTerms` to change where a run
+ * under them refuses `partnerTerms` over the output, as core's comparison
+ * finds it: its value and the one `requiredOutput`, the output this party's
+ * terms derived from the partner's state, has, with `deduplicate` where the
+ * required output cannot hold it. Empty where the run would take the two.
+ */
+export function outputDifferencesTheRunRefuses(
+  ownTerms: LinkageTerms,
+  partnerTerms: LinkageTerms,
+  requiredOutput: LinkageTerms["output"],
+): ReconcileDiff[] {
+  const refused = compareTerms(
+    ownTerms,
+    partnerTerms,
+  ).otherTermDifferences.some(({ kind }) => kind === "output");
+  if (!refused) return [];
+  const output = (
+    [
+      ["linkage_terms.output.expects_output", "expectsOutput"],
+      ["linkage_terms.output.share_with_partner", "shareWithPartner"],
+    ] as const
+  )
+    .filter(([, key]) => ownTerms.output[key] !== requiredOutput[key])
+    .map(([field, key]) => ({
+      field,
+      existing: shownBoolean(ownTerms.output[key]),
+      incoming: shownBoolean(requiredOutput[key]),
+    }));
+  // The schema refuses deduplicate without expects_output.
+  return ownTerms.deduplicate && !requiredOutput.expectsOutput
+    ? [
+        ...output,
+        {
+          field: "linkage_terms.deduplicate",
+          existing: shownBoolean(true),
+          incoming: shownBoolean(false),
+        },
+      ]
+    : output;
+}
+
+/**
+ * The `expected_partner_deduplicate` of `kept` to change where a run from it
+ * refuses the `deduplicate` `partnerTerms` state, as core's comparison finds
+ * it. Empty where the run would take it.
+ */
+export function partnerDeduplicateDifferenceTheRunRefuses(
+  kept: ExchangeSpec,
+  partnerTerms: LinkageTerms,
+): ReconcileDiff[] {
+  const refused = compareTerms(kept.linkageTerms, partnerTerms, {
+    partnerDeduplicate: kept.expectedPartnerDeduplicate,
+  }).delta.partnerDeduplicate;
+  if (refused === undefined) return [];
+  return [
+    {
+      field: "expected_partner_deduplicate",
+      existing: shownBoolean(refused.expected),
+      incoming: shownBoolean(refused.presented),
+    },
+  ];
+}
+
+/**
+ * Refuse an invitation no edit to a kept file makes runnable: core's comparison
+ * refuses it even against `requiredTerms`, this party's terms derived from the
+ * partner's.
+ *
+ * @throws {UsageError} with core's reasons.
+ */
+export function refuseTermsNoEditFixes(
+  requiredTerms: LinkageTerms,
+  partnerTerms: LinkageTerms,
+  configPath: string,
+): void {
+  const differences = compareTerms(
+    requiredTerms,
+    partnerTerms,
+  ).otherTermDifferences;
+  if (differences.length === 0) return;
+  const reasons = differences.map((difference) => difference.message);
+  const message = messageWithOperatorText`every exchange under this invitation would be refused: ${reasons.join("; ")}. No edit to the configuration at ${operatorSuppliedText(
+    configPath,
+  )} changes that, so nothing was changed. Ask your partner to correct this and send a new invitation.`;
+  throw keepOperatorSuppliedText(new UsageError(message.text), message);
 }
 
 /**
