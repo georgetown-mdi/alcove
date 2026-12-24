@@ -4,6 +4,7 @@ import path from "node:path";
 
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import YAML from "yaml";
+import yargs from "yargs";
 import type { RTCIceServer } from "werift";
 import {
   CHECK_PROBLEMS_EXIT_CODE,
@@ -15,7 +16,7 @@ import { serializeKeyFile } from "@alcove/core/config/keyFile";
 import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 import { buildCli } from "../../../src/cliParser";
-import { configurationProblems } from "../../../src/commands/check";
+import { builder, configurationProblems } from "../../../src/commands/check";
 import type { RelayCandidateAnswer } from "../../../src/connection/webrtc/weriftPeer";
 import type { WebSocketRelayAnswer } from "../../../src/doctor/websocketRelay";
 import { saveKeyFile } from "../../../src/keyFile";
@@ -306,6 +307,156 @@ describe("alcove check --relay", () => {
     expect(stderr).not.toContain("has no relay to check");
   });
 
+  test("names each relay that answered once, and points to alcove relay check", async () => {
+    writeWebrtc({ ...OWN_RELAYS, ...INVITATION_RELAYS });
+    const answering = await check("--relay");
+    expect(answering.exitCode).toBeUndefined();
+    expect(answering.stdout.split("\n")).toEqual(
+      checkStdoutLines(
+        `Checked config file ${configFile}: no problems found.`,
+        `The relay at ${OWN_TURN} answered.`,
+        `The relay at ${OWN_WEBSOCKET} answered.`,
+        `The relay at ${INVITATION_WEBSOCKET} answered.`,
+        "For more on each relay, run alcove relay check.",
+      ),
+    );
+    gathered.websocket.set(OWN_WEBSOCKET, {
+      outcome: "not_admitted",
+      closeCode: 4008,
+    });
+    const { stdout } = await check("--relay");
+    expect(stdout).toContain(`The relay at ${OWN_WEBSOCKET} refused`);
+    expect(stdout.match(/^The relay at .* answered\.$/gm)).toEqual([
+      `The relay at ${OWN_TURN} answered.`,
+      `The relay at ${INVITATION_WEBSOCKET} answered.`,
+    ]);
+  });
+
+  test("escapes the url of an invitation's relay that answered", async () => {
+    const hostile = "turns:relay\u001b[2J\u202Eexample.org:443?transport=tcp";
+    writeWebrtc({ invitation_relay: { turn: [hostile] } });
+    const { stdout } = await check("--relay");
+    expect(stdout).toContain(
+      `The relay at ${redactAndSanitizeForDisplay(hostile)} answered.`,
+    );
+    expect(stdout).not.toContain("\u001b");
+    expect(stdout).not.toContain("\u202E");
+  });
+
+  describe("on a configuration alcove relay check refuses", () => {
+    const NO_ROLE = "this webrtc connection has no `role`";
+
+    /** A signing identity file that is not there, a problem of its own. */
+    function writeWithMissingIdentity(connection: object): void {
+      fs.writeFileSync(
+        configFile,
+        YAML.stringify({
+          connection: {
+            channel: "webrtc",
+            server: { host: "peers.example.org" },
+            ...connection,
+          },
+          signing: { mode: "certificate", identity_file: "./identity.json" },
+          linkage_terms: LINKAGE_TERMS,
+        }),
+      );
+    }
+
+    const relaysNotAsked = (): CheckProblem => ({
+      setting: "connection",
+      cause: { kind: "relaysNotAsked" },
+      remedy: {
+        kind: "runCommand",
+        command: [
+          "alcove",
+          "relay",
+          "check",
+          `--config-file=${configFile}`,
+          `--key-file=${keyFile}`,
+        ],
+      },
+    });
+
+    test("reports the refusal beside the problems found, contacting no host", async () => {
+      writeWithMissingIdentity(OWN_RELAYS);
+      const json = await check("--relay", "--json");
+      expect(json.exit).toBe("");
+      expect(json.exitCode).toBe(CHECK_PROBLEMS_EXIT_CODE);
+      const { problems } = JSON.parse(json.stdout) as CheckOutput;
+      expect(problems.map(({ setting }) => setting)).toEqual([
+        "signing.identity_file",
+        "connection",
+      ]);
+      expect(problems[1]).toEqual(relaysNotAsked());
+      expect(json.stdout).not.toContain(NO_ROLE);
+      expect(json.stderr).toContain(NO_ROLE);
+
+      const report = await check("--relay");
+      expect(report.exitCode).toBe(CHECK_PROBLEMS_EXIT_CODE);
+      expect(report.stdout).toContain("2 problems found.");
+      expect(report.stdout).toContain(
+        `  connection: The relays were not checked: ${NO_ROLE}`,
+      );
+      expect(report.stdout).toContain(
+        "    To fix, follow that message, then run alcove relay check ",
+      );
+      expect(report.stdout).not.toContain("For more on each relay");
+      expect(gatherRelayCandidate).not.toHaveBeenCalled();
+      expect(askWebSocketRelay).not.toHaveBeenCalled();
+      expect(fetchSpy).not.toHaveBeenCalled();
+    });
+
+    test("reports a credential file it cannot read, and that the relays were not asked", async () => {
+      writeWebrtc({
+        turn: [
+          {
+            url: STATIC_TURN,
+            username: "alcove",
+            credential: "@./no-such-file",
+          },
+        ],
+      });
+      const { problems } = await configurationProblems(configFile, {
+        keyFile,
+        relay: { writeStatementLine: () => undefined },
+      });
+      expect(problems.map(({ cause }) => cause.kind)).toEqual([
+        "fileMissing",
+        "relaysNotAsked",
+      ]);
+    });
+
+    test("escapes a relay url the refusal names", async () => {
+      const hostile = "turns:relay\u001b[2J\u202Eexample.org:443?transport=tcp";
+      writeWithMissingIdentity({
+        role: "inviter",
+        invitation_relay: { turn: [hostile] },
+        allowed_relays: ["own-relay.example.org:3478"],
+      });
+      const { exitCode, stdout } = await check("--relay");
+      expect(exitCode).toBe(CHECK_PROBLEMS_EXIT_CODE);
+      expect(stdout).toContain("connection.allowed_relays leaves out every");
+      expect(stdout).not.toContain("\u001b");
+      expect(stdout).not.toContain("\u202E");
+    });
+
+    test("is refused with exit 64 where no other problem was found", async () => {
+      writeWebrtc({ ...OWN_RELAYS, role: undefined });
+      const { exit, stdout, stderr } = await check("--relay");
+      expect(exit).toBe("exit:64");
+      expect(stdout).toBe("");
+      expect(stderr).toContain(NO_ROLE);
+    });
+  });
+
+  test("says in its help that --relay can enroll the relay key", async () => {
+    const help = (await builder(yargs([])).getHelp()).replaceAll(/\s+/g, " ");
+    expect(help).toContain(
+      "--relay can enroll the exchange's relay key at the registrar",
+    );
+    expect(help).not.toContain("writes nothing");
+  });
+
   describe("with a key_store", () => {
     function writeKeyStoreConfig(
       connection: object,
@@ -420,6 +571,7 @@ describe("alcove check --relay", () => {
           "or proxy, or run from a network that allows it. If this host " +
           "already has that access, check that the url names the relay's " +
           "address and port.",
+        "For more on each relay, run alcove relay check.",
       ),
     );
   });
@@ -994,6 +1146,18 @@ describe("alcove check --relay", () => {
       );
     });
 
+    test("that failed exits alcove relay check and alcove check --relay alike, with the relays answering", async () => {
+      fetchFailing("ECONNRESET");
+      const files = [`--config-file=${configFile}`, `--key-file=${keyFile}`];
+      const relayCheck = await run(["relay", "check", ...files]);
+      expect(relayCheck.exitCode).toBe(CHECK_PROBLEMS_EXIT_CODE);
+      expect(relayCheck.stderr).toContain("FAIL: the relay registrar at");
+      const checked = await run(["check", "--relay", ...files]);
+      expect(checked.exitCode).toBe(CHECK_PROBLEMS_EXIT_CODE);
+      expect(checked.stdout).toContain("1 problem found.");
+      expect(checked.stdout).toContain(`relay at ${INVITATION_TURN} answered.`);
+    });
+
     test("that succeeded is no problem", async () => {
       fetchSpy.mockImplementation(() =>
         Promise.resolve(
@@ -1015,7 +1179,8 @@ describe("alcove check --relay", () => {
       setting: "connection.relay_registrar",
     });
     expect((await check("--relay")).stdout.split("\n")[2]).toBe(
-      "    To fix, set connection.relay_registrar in the config file.",
+      "    To fix, set connection.relay_registrar in the config file, then " +
+        "run alcove relay enroll.",
     );
   });
 

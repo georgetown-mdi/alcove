@@ -408,8 +408,8 @@ function enrollmentFailedAction(
 }
 
 /**
- * The check line of the enrollment. A failed one is a `warn`: the enrollment
- * serves the relay a run allocates on, whose own line has the consequence.
+ * The check line of the enrollment. A failed one is a `fail`: the relay it
+ * serves refuses a run until either party enrolls the exchange.
  */
 function enrollmentCheckRecord(
   enrollment: RelayCheckEnrollment,
@@ -425,7 +425,7 @@ function enrollmentCheckRecord(
   return withHeadline(
     {
       id: ENROLLMENT_CHECK_ID,
-      status: "warn",
+      status: "fail",
       meaning: ENROLLMENT_FAILED_MEANING,
       action: enrollmentFailedAction(outcome),
       registrar,
@@ -903,7 +903,7 @@ export interface RunRelayCheckOptions {
  * Ask the relays of `plan` ({@link askRelays}) and report them after the
  * registrar's line, if the configuration names a registrar: the TURN relay's
  * line, a `skipped` line for each later TURN url, then each WebSocket relay's
- * line. Each `fail` or `warn` line has its remedy and who runs the relay.
+ * line. Each `fail` line has its remedy and who runs the relay.
  */
 export async function runRelayCheck(
   plan: RelayCheckPlan,

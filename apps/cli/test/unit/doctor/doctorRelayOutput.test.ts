@@ -326,7 +326,7 @@ test.each(Object.keys(RECORDED))(
     expect(summaryLines).toHaveLength(checks.length);
     checks.forEach((check, index) => {
       const refusedEnrollment =
-        check.id === RELAY_CHECK_ENROLLMENT_ID && check.status === "warn";
+        check.id === RELAY_CHECK_ENROLLMENT_ID && check.status === "fail";
       const headline = relayCheckHeadline(
         check,
         refusedEnrollment ? { registrarAnswer: REFUSED_ENROLLMENT_ANSWER } : {},

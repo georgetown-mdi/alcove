@@ -196,7 +196,8 @@ export function builder(cmd: Argv): Argv {
  * Run one doctor check and print its verdict: the human check lines, or the
  * `--json` document with `--json`. `check` is handed the writer for lines a
  * check states before it contacts anything, which is written at every log
- * level. The exit code is the verdict's.
+ * level. The check lines are written at `info`, and those of a `relay` verdict
+ * that is not `ok` at `warn` and `error` too. The exit code is the verdict's.
  */
 export async function runDoctorChecks(
   argv: Arguments,
@@ -219,11 +220,12 @@ export async function runDoctorChecks(
     }),
   );
 
-  const writeLine = (line: string): void => {
-    if (log.getLevel() <= logLibrary.levels.INFO)
-      writePlainLine(redactAndSanitizeForDisplay(line));
-  };
-  const writeStatementLine = (line: string): void =>
+  const writesCheckLines = (report: DoctorReport): boolean =>
+    log.getLevel() <=
+    (mode === "relay" && overallOf(report) !== "ok"
+      ? logLibrary.levels.ERROR
+      : logLibrary.levels.INFO);
+  const writeLine = (line: string): void =>
     writePlainLine(redactAndSanitizeForDisplay(line));
   // Reached by the operator-input faults readSmbProbeInput and
   // readSmbMountInput raise (doctor/smbEnvironment), by a configuration
@@ -232,8 +234,12 @@ export async function runDoctorChecks(
   // rather than a throw. exitCodeForError classifies whichever arrives.
   try {
     await runOrExit(log, async () => {
-      const report = await check(writeStatementLine);
-      emit(report, argv["json"] === true, writeLine);
+      const report = await check(writeLine);
+      emit(
+        report,
+        argv["json"] === true,
+        writesCheckLines(report) ? writeLine : () => undefined,
+      );
       // Not process.exit: the verdict may still be draining to a pipe, and the
       // exit code is the caller's whole machine-readable answer when --json is
       // not in use.
@@ -247,8 +253,8 @@ export async function runDoctorChecks(
 /**
  * Write the verdict: the `--json` document goes to stdout alone (one line,
  * `console.log`); the human check lines go through `writeLine`, which writes
- * to the logger's destination unprefixed, gated the same as any `info` log
- * line, and escaped there since the lines contain server-controlled bytes (an
+ * to the logger's destination unprefixed, gated by the log level, and escaped
+ * there since the lines contain server-controlled bytes (an
  * NT_STATUS token, smbclient's own output) and configuration text (a TURN
  * url). Full contract for both forms, including the JSON line's own ASCII
  * encoder: docs/spec/CLI_DOCTOR.md.

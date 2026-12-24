@@ -946,7 +946,7 @@ test("an own relay naming the invitation's url is decided by the url, as the run
     { fetch: registrar.fetch },
   );
 
-  expect(only(report, "enrollment").status).toBe("warn");
+  expect(only(report, "enrollment").status).toBe("fail");
   const record = only(report, "websocket_1");
   expect(record.meaning).toContain(
     "The likely cause is the failed enrollment above.",

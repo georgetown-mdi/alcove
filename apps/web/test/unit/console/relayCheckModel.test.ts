@@ -114,7 +114,7 @@ describe("relayCheckVerdictSummary", () => {
       "Every relay the check asked answered this console as a run needs.",
     );
     expect(relayCheckVerdictSummary("fix_and_retry")).toMatch(
-      /^A relay the check asked did not answer/,
+      /^A relay or registrar the check asked did not answer/,
     );
   });
 });

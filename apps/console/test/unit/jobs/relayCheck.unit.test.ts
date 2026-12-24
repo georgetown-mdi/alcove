@@ -508,7 +508,7 @@ describe("each outcome", () => {
     },
   );
 
-  test("a refused enrollment is a warning without the registrar's answer", () => {
+  test("a refused enrollment is a failure without the registrar's answer", () => {
     const result = verdictOf(
       reconcileRelayCheckExit(
         78,
@@ -520,7 +520,7 @@ describe("each outcome", () => {
       "refusedEnrollmentNotReached",
     );
 
-    expect(enrollment.status).toBe("warn");
+    expect(enrollment.status).toBe("fail");
     expect(enrollment.headline).toBe(
       withoutLabel(cliEnrollment).replace(" (HTTP 409: no)", ""),
     );

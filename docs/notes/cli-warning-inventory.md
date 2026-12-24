@@ -322,7 +322,7 @@ Recorded for the CLI rewording stage; nothing here changes in this inventory:
 | L106 | `doctor/probe.ts:245` | The folder's listing was too long to capture, so its entry count is unknown | A cut listing | Confirm the count, or use a dedicated folder | An exchange refuses a folder past the bound | terminal | keep (close call) |
 | L107 | `doctor/probe.ts:575` | "the share reports no free space." | No free space | Ask for quota | An exchange fails partway | terminal | keep: an exchange fails partway |
 | L108 | `doctor/probe.ts:584` | "N MB free on this share." (low) | Low free space | Ask for quota, if inputs are large | A large exchange may exhaust it | terminal | ruled: keep as WARN, as L103 |
-| L109 | `doctor/relay.ts:335` | The registrar did not record this exchange's relay key | Relay enrollment failed | Run it again, or ask the partner about the registrar | The relay refuses the run's credential | both, in the console's relay check (`console/relayCheckModel.ts` labels it "Warning") | keep: the relay refuses the run |
+| L109 | `doctor/relay.ts:335` | The registrar did not record this exchange's relay key | Relay enrollment failed | Run it again, or ask the partner about the registrar | The relay refuses the run's credential | both, in the console's relay check (`console/relayCheckModel.ts` labels it "Failed") | a `fail` check, not a warning: the relay refuses the run |
 
 ### Sites added after the first sweep
 
