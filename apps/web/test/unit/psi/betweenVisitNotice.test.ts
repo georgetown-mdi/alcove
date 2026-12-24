@@ -1023,18 +1023,28 @@ describe("betweenVisitNotice: a missed window over SFTP", () => {
   test.each<[string, Partial<ManagedExchangeRecord>, ManagedLocalState?]>([
     ["an import", {}, RESTORED],
     [
-      "an import and a handshake that failed since",
-      {
-        standingCondition: { since: "2026-07-13T09:00:00.000Z", kind: "auth" },
-      },
-      RESTORED,
-    ],
-    [
       "an interrupted key exchange",
       { rotationInFlightSince: "2026-07-13T09:00:00.000Z" },
     ],
   ])("after %s stays the plain miss", (_name, fields, local) => {
     expect(missedOverSftp(1, fields, local)).toEqual(missedOverSftp(1));
+  });
+
+  test("after an import and a handshake that failed since, takes the notice WebRTC takes", () => {
+    const fields: Partial<ManagedExchangeRecord> = {
+      standingCondition: { since: "2026-07-13T09:00:00.000Z", kind: "auth" },
+    };
+    const overWebrtc = missedOverSftp(
+      1,
+      {
+        ...fields,
+        exchangeFile: record().exchangeFile,
+        sftpRelayUrl: undefined,
+      },
+      RESTORED,
+    );
+    expect(overWebrtc?.kind).toBe("imported");
+    expect(missedOverSftp(1, fields, RESTORED)).toEqual(overWebrtc);
   });
 });
 

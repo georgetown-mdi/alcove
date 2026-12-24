@@ -1303,9 +1303,10 @@ const MISSED_OUTRANKED_BY: ReadonlyArray<ManagedFailureTier> = [
  * supersedes it ({@link rotationInFlightUnansweredAtLaunch}), so a failed-closed
  * handshake keeps its confirm-first reading.
  *
- * Neither the import nor the rotation-in-flight marker is read where the
- * meeting point does not derive from the secret
- * ({@link meetingPointFromSecret}).
+ * Neither marker is read on its own where the meeting point does not derive
+ * from the secret ({@link meetingPointFromSecret}). An import beside a
+ * handshake that failed closed still outranks the no-show there, through the
+ * tier.
  *
  * A storage condition a run has succeeded since ({@link storageReach}) does
  * not outrank the no-show: the success shows the two sides on one secret, so
@@ -1316,14 +1317,12 @@ function missedFailure(
   now: number,
 ): ManagedRunFailure {
   const tier = deriveManagedFailureTier(atLaunch, local, now);
-  const fromSecret = meetingPointFromSecret(atLaunch);
   if (
     MISSED_OUTRANKED_BY.includes(tier) &&
-    !(tier === "storage" && storageReach(atLaunch) === "succeeded-since") &&
-    !(tier === "imported" && !fromSecret)
+    !(tier === "storage" && storageReach(atLaunch) === "succeeded-since")
   )
     return managedRunTierFailure(tier, atLaunch, local, now);
-  if (!fromSecret) return SFTP_MISSED_FAILURE;
+  if (!meetingPointFromSecret(atLaunch)) return SFTP_MISSED_FAILURE;
   if (importedSinceLastSuccess(local)) return IMPORTED_FAILURE;
   if (rotationInFlightUnansweredAtLaunch(atLaunch))
     return PARTIAL_ROTATION_FAILURE;

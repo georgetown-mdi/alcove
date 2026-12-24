@@ -1274,8 +1274,9 @@ folder whatever secret each holds, and their key exchange then fails, unless one
 side kept the earlier secret the other still holds.
 
 Where this device holds a standing reason its secret may no longer be the
-partnership's (a one-sided save failure, an expired shared secret, or, over
-WebRTC, a restore since the last successful run or a rotation that never saved),
+partnership's (a one-sided save failure, an expired shared secret, a restore
+whose key exchange has since failed, or, over WebRTC, any restore since the last
+successful run or a rotation that never saved),
 the run reports that state and its re-invite recovery instead. Otherwise the
 no-show message asks for another run at an agreed time. Over WebRTC it also says
 that a partner who was at their machine at an agreed time and still never

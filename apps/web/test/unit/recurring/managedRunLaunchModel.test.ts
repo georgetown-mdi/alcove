@@ -865,14 +865,6 @@ describe("classifyManagedRunFailure: a partner who never arrived over SFTP", () 
   test.each<[string, Partial<ManagedExchangeRecord>, ManagedLocalState?]>([
     ["an import", {}, RESTORED],
     [
-      "an import and a handshake that failed since",
-      {
-        lastRun: failed("auth"),
-        standingCondition: { since: "2026-07-14T09:00:00.000Z", kind: "auth" },
-      },
-      RESTORED,
-    ],
-    [
       "an interrupted key exchange",
       { rotationInFlightSince: "2026-07-13T09:00:00.000Z" },
     ],
@@ -897,6 +889,32 @@ describe("classifyManagedRunFailure: a partner who never arrived over SFTP", () 
           }),
         ).kind,
       ).toBe("partner-file-too-old");
+    },
+  );
+
+  test.each<[string, Partial<ManagedExchangeRecord>]>([
+    ["the last run", { lastRun: failed("auth") }],
+    ["a run before other no-shows", { lastRun: missedRun(NOW) }],
+  ])(
+    "after an import and a handshake that failed in %s, takes the state WebRTC takes",
+    async (_name, lastRun) => {
+      const fields: Partial<ManagedExchangeRecord> = {
+        ...lastRun,
+        standingCondition: { since: "2026-07-14T09:00:00.000Z", kind: "auth" },
+      };
+      const shown = (error: unknown, channel: Partial<ManagedExchangeRecord>) =>
+        classifyAgainstOneRecord(
+          error,
+          record({ ...channel, ...fields }),
+          RESTORED,
+          NOW,
+          false,
+        );
+      const overWebrtc = shown(new PartnerNoShowError("nobody arrived"), {});
+      expect(overWebrtc.kind).toBe("imported");
+      expect(shown(await sftpNoShowError(), SFTP_RECORD_FIELDS)).toEqual(
+        overWebrtc,
+      );
     },
   );
 

@@ -251,8 +251,7 @@ export function betweenVisitNotice(
   if (disposition !== "missed" && caughtUpMisses === 0) return undefined;
   const { tier } = readManagedFailure(record, local, now);
   if (tier === "partial-rotation") return partialRotationNotice(record, name);
-  if (tier === "imported" && meetingPointFromSecret(record))
-    return importedNotice(record, name);
+  if (tier === "imported") return importedNotice(record, name);
   // The partner's failed save stands beside these misses, so the notice names
   // its step under the tag that state already fired, never another wait. A
   // run that succeeded since then answered it, and these are plain misses.
