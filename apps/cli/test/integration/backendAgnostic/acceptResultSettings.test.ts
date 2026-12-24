@@ -13,7 +13,7 @@ import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 
 import { buildCli } from "../../../src/cliParser";
 import { saveConfig } from "../../../src/config";
-import { saveKeyFile } from "../../../src/keyFile";
+import { loadKeyFile, saveKeyFile } from "../../../src/keyFile";
 import { DEFAULT_RECORD_BASENAME } from "../../../src/recordFile";
 import { captureProcessExit } from "../../exitCapture";
 import { captureStdio } from "../../loggingTestSupport";
@@ -86,7 +86,11 @@ async function runBoth(argvA: string[], argvB: string[]): Promise<void> {
 
 type KeptSettings = Pick<
   ExchangeSpec,
-  "includeOwnColumns" | "includeMatchingKey" | "retentionDisposition"
+  | "includeOwnColumns"
+  | "includeMatchingKey"
+  | "retentionDisposition"
+  | "signing"
+  | "authentication"
 >;
 type DataBlock = "metadata" | "standardization";
 
@@ -149,12 +153,12 @@ async function provision(params: {
     expires: new Date(Date.now() + 3_600_000).toISOString(),
   });
 
-  const files = ["--config-file", config, "--key-file"].concat(
-    path.join(work, "acceptor.key"),
-  );
+  const keyFile = path.join(work, "acceptor.key");
+  const files = ["--config-file", config, "--key-file", keyFile];
   const pace = ["--peer-timeout", "30s", "--polling-frequency", "10ms"];
   return {
     drop,
+    keyFile,
     accept: (out: string, extra: string[] = [], logLevel = "silent") => [
       "accept",
       pathToFileURL(drop).href,
@@ -330,21 +334,55 @@ test.each([
   90_000,
 );
 
-test("include_matching_key on a kept single-pass file is refused on an online acceptance before the partner is contacted", async () => {
-  const { accept, drop } = await provision({
-    settings: { includeMatchingKey: true },
-    linkageStrategy: "single-pass",
+test("authentication.token_max_age_days of a kept file sets the expiry of the key an online acceptance saves", async () => {
+  const { accept, partner, keyFile } = await provision({
+    settings: { authentication: { tokenMaxAgeDays: 30 } },
   });
-  const stdio = captureStdio();
-  try {
-    await expect(
-      runCli(accept(path.join(work, "accepted"), [], "error")),
-    ).rejects.toThrow("exit:64");
-  } finally {
-    stdio.restore();
-  }
-  expect(stdio.stderrWrites.join("")).toContain(
-    "include_matching_key is set on a single-pass exchange",
+  const earliest = Date.now() + 30 * 86_400_000;
+
+  await runBoth(
+    accept(path.join(work, "accepted")),
+    partner(path.join(work, "partner")),
   );
-  expect(fs.readdirSync(drop)).toEqual([]);
-}, 30_000);
+
+  const expires = loadKeyFile(keyFile)?.expires;
+  expect(Date.parse(expires ?? "")).toBeGreaterThanOrEqual(earliest);
+  expect(Date.parse(expires ?? "")).toBeLessThan(earliest + 3_600_000);
+}, 90_000);
+
+test.each<{
+  setting: string;
+  provisioned: Parameters<typeof provision>[0];
+  refusal: string;
+}>([
+  {
+    setting: "include_matching_key on a kept single-pass file",
+    provisioned: {
+      settings: { includeMatchingKey: true },
+      linkageStrategy: "single-pass",
+    },
+    refusal: "include_matching_key is set on a single-pass exchange",
+  },
+  {
+    setting: "signing.mode: session-derived in a kept file",
+    provisioned: { settings: { signing: { mode: "session-derived" } } },
+    refusal: '"session-derived" is not built',
+  },
+])(
+  "$setting is refused on an online acceptance before the partner is contacted",
+  async ({ provisioned, refusal }) => {
+    const { accept, drop, keyFile } = await provision(provisioned);
+    const stdio = captureStdio();
+    try {
+      await expect(
+        runCli(accept(path.join(work, "accepted"), [], "error")),
+      ).rejects.toThrow("exit:64");
+    } finally {
+      stdio.restore();
+    }
+    expect(stdio.stderrWrites.join("")).toContain(refusal);
+    expect(fs.readdirSync(drop)).toEqual([]);
+    expect(fs.existsSync(keyFile)).toBe(false);
+  },
+  30_000,
+);

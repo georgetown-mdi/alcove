@@ -1183,10 +1183,10 @@ function rotatedKeyWords(keyStore: KeyStore): RotatedKeyWords {
  * Run the connect -> key exchange -> exchange path shared by online invite
  * and online accept, persisting the config once the terms exchange and the
  * checks after it have passed. `runProtocol` opens the connection, completes
- * the handshake with `sharedSecret`/`expires`, writes the rotated (persistent,
- * no-expiry) token to `keyPath` inside the terms exchange, then -- via the
- * `onlineSetup.writeConfig` step passed below -- writes the config, and
- * finally runs the exchange.
+ * the handshake with `sharedSecret`/`expires`, writes the rotated token, which
+ * expires only under `tokenMaxAgeDays`, to `keyPath` inside the terms exchange,
+ * then -- via the `onlineSetup.writeConfig` step passed below -- writes the
+ * config, and finally runs the exchange.
  *
  * Persisting from that step (not after `runProtocol` returns) means a run whose
  * data exchange fails after it still leaves both the rotated key and the
@@ -1239,6 +1239,12 @@ export async function runOnlineBootstrap(params: {
   prepared: PreparedExchange;
   sharedSecret: string;
   expires: string | undefined;
+  /**
+   * The kept configuration's `authentication.token_max_age_days`, which stamps
+   * the rotated secret's expiry as `alcove exchange` stamps it. Absent, the
+   * rotated secret does not expire.
+   */
+  tokenMaxAgeDays?: number;
   keyPath: string;
   /**
    * The store the rotated secret is saved in, holding nothing before the run:
@@ -1367,6 +1373,9 @@ export async function runOnlineBootstrap(params: {
   const auth: AuthPersist = {
     sharedSecret: params.sharedSecret,
     expires: params.expires,
+    ...(params.tokenMaxAgeDays !== undefined && {
+      tokenMaxAgeDays: params.tokenMaxAgeDays,
+    }),
     keyStore,
     saveKeyFileExclusively: true,
     invitationVerifier: await deriveHistoryVerifier(params.sharedSecret),

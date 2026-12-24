@@ -149,7 +149,7 @@ import {
   connectionFlagsSet,
   displayKeptRunNotices,
   exchangeOnlyFlagsSet,
-  keptDataSpec,
+  keptPreparationSpec,
   keptRunFor,
   noExchangeFlagsLine,
   type ExchangeOnlyFlags,
@@ -611,6 +611,7 @@ async function reviewKeptConfiguration(params: {
       keptIdentityFile: kept.signing?.identityFile,
       keptSigningMode: kept.signing?.mode,
       keptConfiguration: true,
+      keptPartnerPredecessor: kept.signing?.partnerPredecessor,
       termsIdentity: identity,
       configPath,
       emit: () => {},
@@ -800,6 +801,9 @@ type AcceptReady = {
        * `--identity-file` identity applies.
        */
       keptSigning?: KeptConfigurationSigning;
+      /** The kept configuration's `authentication.token_max_age_days`, which
+       * sets when the key this run saves expires. */
+      tokenMaxAgeDays?: number;
     }
   | {
       /**
@@ -1662,6 +1666,7 @@ export async function validateAccept(params: {
           keptIdentityFile: keptConfig?.signing?.identityFile,
           keptSigningMode: keptConfig?.signing?.mode,
           keptConfiguration: keptConfig !== undefined,
+          keptPartnerPredecessor: keptConfig?.signing?.partnerPredecessor,
           termsIdentity: myIdentity,
           configPath: options.configFile,
           emit: consentSurfaceSink({ log, toPromptStream: !consentToTerms }),
@@ -1916,17 +1921,13 @@ export async function validateAccept(params: {
         ...keptConfigurationTake,
       };
     }
-    // Over a kept configuration the run prepares from that file's settings, as
-    // `alcove exchange` does, on the terms this acceptance consents to. Its
-    // `signing` block is left out: `keptSigning` below reads it.
     const prepared = await prepareForOnlineExchange(
       keptConfig === undefined
         ? dataSpec
-        : {
-            ...keptDataSpec(keptConfig),
+        : keptPreparationSpec(keptConfig, {
             linkageTerms: myTerms,
-            signing: undefined,
-          },
+            turnsSigningOn: signing !== undefined,
+          }),
       myIdentity,
       rows,
     );
@@ -2014,6 +2015,9 @@ export async function validateAccept(params: {
       ...keptPinReplacement,
       ...signingField,
       ...(keptSigning !== undefined && { keptSigning }),
+      ...(keptConfig?.authentication?.tokenMaxAgeDays !== undefined && {
+        tokenMaxAgeDays: keptConfig.authentication.tokenMaxAgeDays,
+      }),
     };
   }
 
@@ -2244,10 +2248,17 @@ export async function validateAccept(params: {
     log,
   });
   // The run from the kept configuration prepares again from the
-  // configuration it loads; this preparation only refuses an input before
-  // the consent prompt.
-  if (keptRun !== undefined)
-    prepareForOnlineExchange(dataSpec, myIdentity, keptRun.rows);
+  // configuration it loads; this preparation only refuses an input or a
+  // setting before the consent prompt.
+  if (keptRun !== undefined && keptConfig !== undefined)
+    prepareForOnlineExchange(
+      keptPreparationSpec(keptConfig, {
+        linkageTerms: myTerms,
+        turnsSigningOn: signing !== undefined,
+      }),
+      myIdentity,
+      keptRun.rows,
+    );
 
   if (
     runnableConnection !== undefined &&
@@ -2684,6 +2695,7 @@ async function foundAcceptSigningIdentity(params: {
   keptIdentityFile: string | undefined;
   keptSigningMode: SigningConfig["mode"] | undefined;
   keptConfiguration: boolean;
+  keptPartnerPredecessor: SigningConfig["partnerPredecessor"];
   termsIdentity: string;
   configPath: string;
   emit: ConsentSurfaceSink;
@@ -2736,6 +2748,9 @@ async function foundAcceptSigningIdentity(params: {
       signer: await signingKeyHandleFromIdentity(identity),
       identityFilePath: location.path,
       partnerFingerprint: inviterSigningFingerprint,
+      ...(params.keptPartnerPredecessor !== undefined && {
+        partnerPredecessor: params.keptPartnerPredecessor,
+      }),
       configPath,
     },
   };
@@ -3751,6 +3766,9 @@ export async function handler(argv: Arguments): Promise<void> {
           // re-checks it before the key exchange, and the terms exchange before
           // each side's store.
           expires: ready.token.expires,
+          ...(ready.mode === "online" && {
+            tokenMaxAgeDays: ready.tokenMaxAgeDays,
+          }),
           keyPath: options.keyFile,
           configPath: options.configFile,
           output: ready.output,

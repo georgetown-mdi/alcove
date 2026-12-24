@@ -5,6 +5,7 @@ import type { ConnectionConfig } from "@alcove/connection-settings/connection";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { InvitationToken } from "@alcove/core/config/invitation";
 import type { ExchangeDataSpec } from "@alcove/core/exchange";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { getLogger } from "@alcove/untrusted-text/logger";
 
 import { announceRetainMode, applyConnectionOverrides } from "../config";
@@ -70,7 +71,7 @@ export interface KeptRun {
  * What a run from the kept configuration prepares its input by: every setting
  * but the connection and the key, as `alcove exchange` passes them on.
  */
-export function keptDataSpec(
+function keptDataSpec(
   kept: ExchangeSpec,
 ): Omit<ExchangeSpec, "connection" | "authentication" | "keyStore"> {
   const {
@@ -80,6 +81,24 @@ export function keptDataSpec(
     ...dataSpec
   } = kept;
   return dataSpec;
+}
+
+/**
+ * What an acceptance over `kept` prepares its run from: that file's settings,
+ * as `alcove exchange` prepares from them, on the terms the acceptance
+ * consents to. With `turnsSigningOn` the acceptance rewrites the `signing`
+ * block, so the one on file is left out; otherwise a mode `alcove exchange`
+ * refuses is refused here too, before anything is written.
+ */
+export function keptPreparationSpec(
+  kept: ExchangeSpec,
+  params: { linkageTerms: LinkageTerms; turnsSigningOn: boolean },
+): ReturnType<typeof keptDataSpec> {
+  return {
+    ...keptDataSpec(kept),
+    linkageTerms: params.linkageTerms,
+    ...(params.turnsSigningOn && { signing: undefined }),
+  };
 }
 
 /**
