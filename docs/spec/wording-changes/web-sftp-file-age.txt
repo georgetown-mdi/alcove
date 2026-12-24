@@ -1,6 +1,6 @@
 - a hello in either directory that nobody answered, once it is older than `ignore_files_older_than_ms` (below), unless its id is one this party writes. -> a hello in either directory that nobody answered, once it is older than `ignore_files_older_than_ms` (below), unless its id is one this party writes, or it is the one a first accept in the web app meets (below).
 - - -> **A first accept in the web app.**
-- - -> A browser SFTP run that accepts an invitation meets the inviter's hello however old it is (`meetLonePartnerOfAnyAge`, [fileSyncConnection.ts](../../packages/core/src/connection/fileSyncConnection.ts)), while the invitation is valid: the run's wait ends at its expiry.
+- - -> A browser SFTP run that accepts an invitation meets the inviter's hello however old it is (`meetLonePartnerOfAnyAge`, [fileSyncConnection.ts](../../packages/core/src/connection/fileSyncConnection.ts)), while the invitation is valid: the run's wait is the time left to its expiry, counted from when the server is reached, and the key exchange refuses a partner met after the expiry.
 - - -> **Only a lone hello.**
 - - -> The age is waived for an unanswered partner hello in the inbound directory only where it is the only one there.
 - - -> Beside another, the age applies to each, since the run cannot tell which partner is waiting.
@@ -11,5 +11,5 @@
 - - -> The [bounded window](FILE_SYNC.md#phase-1----entry-present-peer-hello) then ends the run, naming the file.
 - - -> **The web app's notice.**
 - - -> A browser SFTP run that ignores an unanswered partner hello for its age, and has no other to meet, says so on the page before it starts to wait, and goes on waiting for a new one, as the CLI's log line and wait do (`PARTNER_FILE_TOO_OLD_RUN_NOTICE`, `apps/web/src/psi/runWarnings.ts`).
-- - -> The notice says the run is waiting, so the page takes it down once the partner is met, or the run fails.
+- - -> The notice says the run is waiting, so the page takes it down once the key exchange with the partner is done, or the run fails.
 - - -> A scheduled run writes the notice to the browser's log.
