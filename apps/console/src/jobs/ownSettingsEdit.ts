@@ -141,7 +141,7 @@ export function changesAnything({
 
 const REPLACE_IDENTITY_STEP =
   "Under Receipts and record keeping, choose another file, or replace this " +
-  "one as About your signing identity shows. Then try again.";
+  "one as 'About your signing identity' shows. Then try again.";
 
 /** Why no identity loaded from a signing identity file, as what follows "the
  * signing identity", and the operator's next step on the console's screens. */
@@ -168,14 +168,21 @@ function unloadedIdentityWords(read: UnloadedIdentity): {
     case "unmovable":
       return { reason: "is in an older format", step: REPLACE_IDENTITY_STEP };
     case "malformed":
+      return {
+        reason: "is damaged or is not a signing identity",
+        step: REPLACE_IDENTITY_STEP,
+      };
     case "unsignable":
       return {
-        reason: "is damaged or cannot be used here",
+        reason: "holds a key Alcove cannot sign with on this computer",
         step: REPLACE_IDENTITY_STEP,
       };
     case "unreadable":
     case undefined:
-      return { reason: "cannot be read", step: REPLACE_IDENTITY_STEP };
+      return {
+        reason: "cannot be read",
+        step: "Check that it is a file Alcove is allowed to read, then try again.",
+      };
   }
 }
 

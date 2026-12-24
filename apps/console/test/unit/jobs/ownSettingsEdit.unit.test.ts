@@ -80,7 +80,7 @@ const formatVersion = (number: number): string =>
 
 const REPLACE_STEP =
   "Under Receipts and record keeping, choose another file, or replace this " +
-  "one as About your signing identity shows. Then try again.";
+  "one as 'About your signing identity' shows. Then try again.";
 
 /** Each way no identity loads from a file: how to make one, why it did not
  * load, and the operator's next step. */
@@ -118,18 +118,18 @@ const UNLOADED: ReadonlyArray<{
     kind: "a file that cannot be read",
     make: (file) => fs.mkdirSync(file),
     reason: "cannot be read",
-    step: REPLACE_STEP,
+    step: "Check that it is a file Alcove is allowed to read, then try again.",
   },
   {
     kind: "a file that is not JSON",
     make: (file) => fs.writeFileSync(file, "not json", { mode: 0o600 }),
-    reason: "is damaged or cannot be used here",
+    reason: "is damaged or is not a signing identity",
     step: REPLACE_STEP,
   },
   {
     kind: "a file that is no identity",
     make: (file) => writeIdentity(file, { certificate: {} }),
-    reason: "is damaged or cannot be used here",
+    reason: "is damaged or is not a signing identity",
     step: REPLACE_STEP,
   },
 ];
@@ -165,7 +165,7 @@ describe("an identity file no identity loads from", () => {
       await editOwnSettings(configPath, { settings: {}, identityFile: given }),
     ).toEqual({
       kind: "refused",
-      reason: `the signing identity file at ${given} is damaged or cannot be used here. Nothing was written. ${REPLACE_STEP}`,
+      reason: `the signing identity file at ${given} holds a key Alcove cannot sign with on this computer. Nothing was written. ${REPLACE_STEP}`,
     });
   });
 
