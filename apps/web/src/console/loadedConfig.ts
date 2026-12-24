@@ -379,9 +379,10 @@ export function termsEditedSinceOpened(
 /**
  * The terms, column roles and cleaning `editor`'s draft builds, as text two
  * builds are compared in: an opened configuration's steps are unedited while
- * they give {@link openedStepsText}. The terms' `date` is left out, since the
- * built-in terms are dated the day they are built, and so is `identity`: this
- * party's name is not a matching term.
+ * they give the text they gave once {@link editorWithLoadedTerms} filled them.
+ * The terms' `date` is left out, since the built-in terms are dated the day
+ * they are built, and so is `identity`: this party's name is not a matching
+ * term.
  */
 export function stepsTermsText(editor: InviterEditor): string {
   const { linkageTerms, metadata, standardization } = buildAdvancedInvite(
@@ -392,24 +393,6 @@ export function stepsTermsText(editor: InviterEditor): string {
     metadata,
     standardization,
   ]);
-}
-
-/**
- * The {@link stepsTermsText} `editor`'s steps give once they take `loaded`
- * over `csv` and hold no edit of the operator's: a column role set before a
- * file stating no `metadata` was opened is such an edit, since the run of that
- * file reads its roles from the input's headers.
- */
-export function openedStepsText(
-  editor: InviterEditor,
-  csv: AcquiredCsv,
-  loaded: LoadedEditorTerms,
-): string {
-  const unedited = {
-    ...editor,
-    draft: { ...editor.draft, metadata: editor.seed.metadata },
-  };
-  return stepsTermsText(editorWithLoadedTerms(unedited, csv, loaded).editor);
 }
 
 /** The names {@link termsSettingsWithNoControl} gives, as the file spells
@@ -554,9 +537,10 @@ function metadataWithLoadedColumns(
  * other direction, the file holding columns the document's own set does not
  * state, each of which is held back rather than disclosed.
  *
- * A document stating no `metadata` has no column roles to put back, so the
- * import binds against the roles the draft already holds, the operator's own
- * edits included.
+ * The steps are filled from the document alone: one stating no `metadata`
+ * takes the roles inferred for the input, not those the draft holds, which an
+ * earlier open or the operator may have set to send a column this document
+ * does not.
  *
  * The terms settings no control here edits -- each field's own constraints, a
  * sent column's description, the columns expected back -- are held on the draft
@@ -574,9 +558,7 @@ export function editorWithLoadedTerms(
 } {
   if (editor.sealed === true) return { editor, notApplied: [], notCovered: [] };
   const columns = metadataWithLoadedColumns(
-    loaded.metadata === undefined
-      ? editor.draft.metadata
-      : editor.seed.metadata,
+    editor.seed.metadata,
     loaded.metadata,
   );
   const imported = editorWithImportedTerms(

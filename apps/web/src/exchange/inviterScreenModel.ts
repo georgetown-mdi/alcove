@@ -33,7 +33,6 @@ import {
 import {
   canonicalLinkageKeysAndFields,
   canonicalPartnerBoundTerms,
-  openedStepsText,
   stepsTermsText,
 } from "@console/loadedConfig";
 import { CONNECTION_TUNING_DEFAULT } from "@console/connectionTuningModel";
@@ -280,8 +279,8 @@ export interface InviterScreenState {
    * it to warn of an edit the partner does not hold. Set with that file and
    * dropped with the configuration. */
   loadedTermsBaseline: string | undefined;
-  /** What the steps build from the open configuration alone over
-   * {@link loadedTermsFile} (`openedStepsText`), or what they built when a save
+  /** What the steps built when the open configuration filled them over
+   * {@link loadedTermsFile} (`stepsTermsText`), or what they built when a save
    * wrote their terms into it: while they build it, the file's terms stand
    * ({@link openedTermsStanding}). Undefined before the terms reach a file. */
   loadedStepsText: string | undefined;
@@ -1136,8 +1135,7 @@ function applyAction(
       // a draft built over a file the console no longer holds is not one to
       // seat -- the next file carries the terms instead.
       if (action.file !== state.acquired) return state;
-      const { editor, loadedConfiguration } = state;
-      const transport = loadedConfiguration?.transport;
+      const transport = state.loadedConfiguration?.transport;
       const named =
         state.name.trim() === ""
           ? action.editor
@@ -1154,12 +1152,7 @@ function applyAction(
         ),
         loadedTermsFile: action.file,
         loadedTermsBaseline: canonicalPartnerBoundTerms(seated),
-        loadedStepsText:
-          editor === undefined ||
-          editor.sealed === true ||
-          loadedConfiguration === undefined
-            ? stepsTermsText(seated)
-            : openedStepsText(editor, action.file, loadedConfiguration),
+        loadedStepsText: stepsTermsText(seated),
         openedConfigurationKeys: canonicalLinkageKeysAndFields(seated),
         editorAnnouncement:
           "Loaded the configuration's matching terms. Review them before creating.",

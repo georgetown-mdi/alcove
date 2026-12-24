@@ -1608,6 +1608,8 @@ describe("an opened configuration over an input no built-in key covers", () => {
     page.getByText("This file cannot be matched").query();
   const start = () =>
     page.getByRole("button", { name: START_OPENED_EXCHANGE_LABEL });
+  const columnsShared = () =>
+    page.getByRole("row", { name: /Columns shared/ }).element().textContent;
   const CHANNELS = ["sftp", "filedrop", "webrtc"] as const;
   const FILE_KEYS = CONFIG_DOCUMENT.linkageTerms.linkageKeys;
 
@@ -1719,6 +1721,48 @@ describe("an opened configuration over an input no built-in key covers", () => {
       await back.click();
     }
   });
+
+  test.each(CHANNELS)(
+    "a %s file opened again without its metadata sends nothing the first open sent",
+    async (channel) => {
+      const document = {
+        ...DOCUMENTS[channel],
+        metadata: SENDING_COLUMNS as typeof STATED_COLUMNS | undefined,
+      };
+      const mount: Parameters<typeof stubConfigRoute>[1] = {
+        files: [CLIENTS_FILE],
+        profile: CLIENTS_PROFILE,
+        saveRefusal: {
+          error: "The alcove.yaml in your working folder changed.",
+          reason: "configuration-changed",
+        },
+      };
+      stubConfigRoute({ status: 200, body: openedBody(document) }, mount);
+      app.render(createElement(InviterScreen));
+      await openConfiguration();
+      await commitFile();
+      await continueToReview();
+      await expect.poll(columnsShared).toContain("program_code");
+
+      document.metadata = undefined;
+      await start().click();
+      await page
+        .getByRole("button", { name: REOPEN_CONFIGURATION_LABEL })
+        .click();
+      await expect.poll(columnsShared).toContain("None");
+      mount.saveRefusal = undefined;
+      savedBodies.splice(0);
+
+      await start().click();
+      await vi.waitFor(() => expect(createdBodies).toHaveLength(1));
+      expect(savedBodies).toHaveLength(1);
+      for (const block of ["linkageTerms", "metadata", "standardization"])
+        expect(savedBodies[0]).not.toHaveProperty(block);
+      expect(createdBodies[0]).toMatchObject({ mountedConfigurationOpened: true });
+      expect(createdBodies[0]).not.toHaveProperty("metadata");
+      expect(JSON.stringify(createdBodies[0])).not.toContain("program_code");
+    },
+  );
 
   test.each(CHANNELS)(
     "a start after a cleaning-only edit writes the cleaning into a %s file",

@@ -1719,10 +1719,9 @@ describe("a column the configuration does not name is kept back", () => {
   });
 });
 
-// A document stating no `metadata` has no column roles of its own, so opening it
-// over a file the operator already edited keeps their edits rather than
-// returning the draft to what the file's headers infer.
-describe("a document stating no column roles keeps the operator's own", () => {
+// Opening a document fills the steps from it alone, so one stating no
+// `metadata` takes the roles the file's headers infer, whatever the steps held.
+describe("a document replaces the column roles the steps held", () => {
   function withProgramCodeSent(): InviterScreenState {
     const committed = withFileCommitted(INVITER_SCREEN_INITIAL, acquired());
     if (committed.editor === undefined || committed.acquired === undefined)
@@ -1740,18 +1739,50 @@ describe("a document stating no column roles keeps the operator's own", () => {
     });
   }
 
-  test("a column the operator set sent stays sent", () => {
+  test("a column the operator set sent is not sent by one stating no roles", () => {
     const opened = withLoadedTermsDerived(
       loadedInto(withProgramCodeSent(), sftpDocument()),
     );
     expect(columnRole(opened, "program_code")).toMatchObject({
-      role: "payload",
-      isPayload: true,
+      role: "ignored",
+      isPayload: false,
     });
     expect(noticesOf(opened)).toEqual([]);
   });
 
-  test("a document that states its roles still replaces them", () => {
+  test("nothing an earlier open filled is left by a barer document", () => {
+    const terms = getDefaultLinkageTerms("County Health");
+    const bare = sftpDocument({
+      includeOwnColumns: undefined,
+      includeMatchingKey: undefined,
+    });
+    const first = withFileRead(loadedInto(INVITER_SCREEN_INITIAL, bare));
+    const full = withFileRead(
+      loadedInto(
+        INVITER_SCREEN_INITIAL,
+        sftpDocument({
+          linkageTerms: {
+            ...terms,
+            deduplicate: !terms.deduplicate,
+            output: { expectsOutput: true, shareWithPartner: false },
+            linkageKeys: terms.linkageKeys.slice(1),
+            legalAgreement: { reference: "MOU-7" },
+          },
+          metadata: documentColumns(),
+          standardization: (first.editor?.draft.standardization ?? []).map(
+            (transformation) => ({ ...transformation, steps: [] }),
+          ),
+        }),
+      ),
+    );
+    expect(columnRole(full, "program_code")?.isPayload).toBe(true);
+    const again = withLoadedTermsDerived(loadedInto(full, bare));
+    expect(again.editor?.draft).toEqual(first.editor?.draft);
+    expect(openedTermsStanding(again)).toBeDefined();
+    expect(openedTermsStanding(again)).toEqual(openedTermsStanding(first));
+  });
+
+  test("a document that states its roles replaces them", () => {
     const opened = withLoadedTermsDerived(
       loadedInto(
         withProgramCodeSent(),
@@ -2345,7 +2376,7 @@ describe("whether the opened terms stand", () => {
       expect(openedTermsStanding(replaced(opened, edit))).toBeUndefined();
   });
 
-  test("a column role set before a file stating none was opened ends it", () => {
+  test("a column role set before a file stating none was opened does not end it", () => {
     const seeded = withFileCommitted(INVITER_SCREEN_INITIAL, acquired());
     const sent = replaced(
       seeded,
@@ -2362,7 +2393,7 @@ describe("whether the opened terms stand", () => {
         withLoadedTermsDerived(loadedInto(state, sftpDocument())),
       );
     expect(over(seeded)).toBeDefined();
-    expect(over(sent)).toBeUndefined();
+    expect(over(sent)).toEqual(over(seeded));
   });
 
   test("a save that wrote the steps' terms makes them the file's", () => {
