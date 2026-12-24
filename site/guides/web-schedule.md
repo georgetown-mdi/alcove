@@ -14,7 +14,7 @@ The computer that runs it must be:
 - Running Alcove installed from the browser as an app (step 6), with this exchange saved in it, during each window.
 - Awake and online for the whole window.
 
-If this device is off or asleep in the window, that period's run is missed ([When a run is missed](./web-schedule.md#when-a-run-is-missed)).
+If this computer is off or asleep in the window, that period's run is missed ([When a run is missed](./web-schedule.md#when-a-run-is-missed)).
 
 ## Set it up
 

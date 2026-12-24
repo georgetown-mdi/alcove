@@ -156,7 +156,7 @@ function invitationRelayRegistrarLine(registrar: Displayable): string {
   return isConsoleBuild()
     ? `A run registers this exchange at ${registrar} before it connects ` +
         "only when your side sets up its own connection on this relay, and " +
-        "whoever runs that registrar then learns this machine's network " +
+        "whoever runs that registrar then learns this device's network " +
         "address."
     : `The invitation also names this relay's registrar: ${registrar}`;
 }

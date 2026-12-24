@@ -149,8 +149,14 @@ describe("RelayCheckPanel: a verdict over a WebSocket relay", () => {
         id: "websocket_1",
         status: "fail",
         headline: `${WEBSOCKET_HOST}: not reached within 30 s.`,
-        meaning: "A run on this computer cannot open a connection to it.",
-        action: "Check that this computer can reach the relay.",
+        meaning:
+          "nothing on this host reached this url as an Alcove WebSocket " +
+          "relay: the network blocked it, nothing answered at that address " +
+          "and path, or the connection closed before the relay answered the " +
+          "proof.",
+        action:
+          "Check that this host can reach the relay and that the url names " +
+          "its address and path, then run this check again.",
       },
     ],
     [
@@ -160,7 +166,9 @@ describe("RelayCheckPanel: a verdict over a WebSocket relay", () => {
         id: "websocket_1",
         status: "fail",
         headline: `${WEBSOCKET_HOST}: its TLS certificate did not verify.`,
-        meaning: "This computer does not trust the relay's certificate.",
+        meaning:
+          "the relay presented a TLS certificate that does not verify on " +
+          "this host, as one does where the network intercepts TLS.",
         action: "Name your network's certificate in NODE_EXTRA_CA_CERTS.",
       },
     ],

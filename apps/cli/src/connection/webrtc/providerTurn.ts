@@ -142,7 +142,7 @@ export function providerTurnMintStatement(
   return (
     `This check first asks ${name} for a TURN credential at ` +
     `${TURN_PROVIDER_MINT_HOSTS[provider]}, as a run of this configuration ` +
-    `does. ${name} learns this machine's network address.`
+    `does. ${name} learns this device's network address.`
   );
 }
 

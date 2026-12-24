@@ -74,7 +74,7 @@ const REGISTRAR = "https://default-relay.example.net";
 const CONSOLE_LINE =
   `A run registers this exchange at ${REGISTRAR} before it connects ` +
   "only when your side sets up its own connection on this relay, and " +
-  "whoever runs that registrar then learns this machine's network address.";
+  "whoever runs that registrar then learns this device's network address.";
 const HOSTED_LINE = `The invitation also names this relay's registrar: ${REGISTRAR}`;
 
 const app = createAppMount();

@@ -235,6 +235,24 @@ test.each<[FailureCause, string, string]>([
         "relay.",
     ],
   ),
+  ...(["no-connection", "lost"] as const).map(
+    (failure): [FailureCause, string, string] => [
+      {
+        kind: "relay-connection-failed",
+        ...(failure === "lost" ? { failure, closeCode: 1006 } : { failure }),
+      },
+      "The connection to the WebSocket relay failed",
+      "Check that this device can reach the WebSocket relay, then run the " +
+        "exchange again; if it keeps failing, ask whoever runs this site to " +
+        "check its relay.",
+    ],
+  ),
+  [
+    { kind: "relay-connection-failed", failure: "proof-not-checked" },
+    "The connection to the WebSocket relay failed",
+    "Run the exchange again; if it fails the same way, ask whoever runs " +
+      "this site to check its relay.",
+  ],
 ])(
   "a WebSocket relay failure in this browser (%j) states the catalog's sentence and this app's remedy, and offers a retry",
   (cause, title, remedy) => {

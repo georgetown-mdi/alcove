@@ -648,7 +648,8 @@ export type FailureCause =
   | ({
       /**
        * The connection to a WebSocket relay failed or ended. `relaySource` is
-       * unset for a relay neither party set, the web app's default one.
+       * unset for the web app's default relay unless this side set it, even
+       * where the invitation names it.
        */
       readonly kind: "relay-connection-failed";
       readonly relaySource?: RelaySource;
@@ -1949,9 +1950,12 @@ export const FINAL_MESSAGE_UNCONFIRMED_REMEDY =
 export const PARTNER_STOPPED_RESPONDING_REMEDY =
   "Ask your partner to check their run, then run the exchange again.";
 
-const RELAY_OPERATOR_CHECK_STEP =
-  "Run the exchange again; if it fails the same way, ask whoever runs the " +
-  "relay to check it.";
+const relayOperatorCheckStep = (ask: string): string =>
+  `Run the exchange again; if it fails the same way, ask ${ask}`;
+
+const RELAY_OPERATOR_CHECK_STEP = relayOperatorCheckStep(
+  "whoever runs the relay to check it.",
+);
 
 /**
  * The remedy for a WebSocket relay address the partner's invitation set and
@@ -1976,11 +1980,18 @@ export function relayProofExpiredRemedy({
 /**
  * The remedy for a WebSocket relay connection that failed or ended, naming no
  * setting; where `relaySource` is `own`, each app names the setting that holds
- * the address for `refused-message` and `unexpected-message`.
+ * the address for `refused-message` and `unexpected-message`. `operatorAsk`
+ * ends every sentence that sends the reader to whoever runs the relay, for an
+ * app that knows who that is.
  */
 export function relayConnectionFailedRemedy(
   cause: FailureCauseOfKind<"relay-connection-failed">,
+  operatorAsk?: string,
 ): string {
+  const operatorCheckStep =
+    operatorAsk === undefined
+      ? RELAY_OPERATOR_CHECK_STEP
+      : relayOperatorCheckStep(operatorAsk);
   switch (cause.failure) {
     case "no-connection":
     case "lost":
@@ -1989,19 +2000,19 @@ export function relayConnectionFailedRemedy(
         "the exchange again; if it keeps failing, ask " +
         (cause.relaySource === "invitation"
           ? "your partner to check the relay."
-          : "whoever runs that relay to check it.")
+          : (operatorAsk ?? "whoever runs that relay to check it."))
       );
     case "full":
       return "Wait a few minutes, then run the exchange again.";
     case "proof-not-checked":
-      return RELAY_OPERATOR_CHECK_STEP;
+      return operatorCheckStep;
     case "hello-timed-out":
       return "Check the network connection, then run the exchange again.";
     case "refused-message":
     case "unexpected-message":
       return cause.relaySource === "invitation"
         ? INVITATION_RELAY_REMEDY
-        : RELAY_OPERATOR_CHECK_STEP;
+        : operatorCheckStep;
     case "shut-down":
       return "Run the exchange again once the relay is back.";
     case "idle":

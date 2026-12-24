@@ -130,7 +130,7 @@ The parts:
   - `relay-connection-failed`, with `failure` naming the way it failed or ended and, for a close code the client does not map, `lost` with its `closeCode`. `relaySource` states which side's settings named the relay, `own` or `invitation`, and is unset for the web app's default relay unless this side set it, even where the invitation names it. The remedy is `relayConnectionFailedRemedy`, except where the source changes what the operator can do:
     - `refused-message` or `unexpected-message` on a relay of `own`: each app names the setting that holds the address.
     - `refused-message` or `unexpected-message` on a relay of `invitation`: the shared remedy is `INVITATION_RELAY_REMEDY`, and the CLI's also names `connection.invitation_relay`.
-    - `refused-message` or `unexpected-message` on a relay with no source: the web app asks for whoever runs the site to check it.
+    - `no-connection`, `lost`, `proof-not-checked`, `refused-message` or `unexpected-message` on a relay with no source: the web app asks for whoever runs the site to check it.
     - `no-connection` or `lost` on a relay of `invitation`: the shared remedy asks for the partner to check it.
     - `no-connection` on a relay of `own`: the CLI names `connection.websocket_relay`.
 

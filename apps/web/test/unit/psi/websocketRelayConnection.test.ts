@@ -455,7 +455,7 @@ describe("a refused hello", () => {
     [
       1011,
       { kind: "relay-connection-failed", failure: "proof-not-checked" },
-      "ask whoever runs the relay to check it",
+      "ask whoever runs this site to check its relay",
     ],
     [
       1001,

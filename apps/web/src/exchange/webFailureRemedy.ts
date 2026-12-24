@@ -209,16 +209,12 @@ const WEB_FAILURE_REMEDIES: {
         "right, then run the exchange again."
       );
     // With no source the relay is the site's default.
-    if (
-      cause.relaySource === undefined &&
-      (cause.failure === "refused-message" ||
-        cause.failure === "unexpected-message")
-    )
-      return (
-        "Run the exchange again; if it fails the same way, ask whoever runs " +
-        "this site to check its relay."
-      );
-    return relayConnectionFailedRemedy(cause);
+    return relayConnectionFailedRemedy(
+      cause,
+      cause.relaySource === undefined
+        ? "whoever runs this site to check its relay."
+        : undefined,
+    );
   },
   "partner-channel-not-reliable": () => PARTNER_CHANNEL_NOT_RELIABLE_REMEDY,
   // Raised by a scheduled run, whose exchange page runs it attended.
