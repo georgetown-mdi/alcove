@@ -616,8 +616,9 @@ export function withShownCause(
  * derivation (expiry and the import marker). An error holding the
  * catalog's `partner-stopped-responding` cause takes that cause's copy
  * ({@link partnerStoppedRespondingCopy}), with the wait it reached, and a
- * stalled split or an unconfirmed message write whose record did not take its
- * stamp takes that tier's. A
+ * stalled split whose record did not take its stamp takes that tier's. An
+ * unconfirmed message write takes its own tier's whatever the record tiers as,
+ * unless the record's last run is `"auth"`. A
  * partner who did not arrive, beside a file of theirs too old for the run,
  * takes {@link partnerFileTooOldCopy} where the plain no-show copy would show,
  * and a run refused over its own earlier file {@link earlierAttemptFileCopy}.
@@ -807,6 +808,12 @@ function classifyLaunchState(
   if (error instanceof ProviderTurnMintError && !dataExchangeStarted)
     return failureState("turn-provider-credential", turnCredentialText(error));
   const tier = deriveManagedFailureTier(afterRun, local, now);
+  // Where this run's stamp was not taken, the tier is an earlier run's.
+  if (
+    afterRun.lastRun?.failureKind !== "auth" &&
+    failureCauseOf(error)?.kind === "message-write-unconfirmed"
+  )
+    return recorded("message-write-unconfirmed");
   if (
     tier === "storage" &&
     error instanceof RotationPersistError &&
@@ -840,11 +847,6 @@ function classifyLaunchState(
     });
   if (shownTier === "transport" && isShardStalled(error))
     return recorded("shard-stalled");
-  if (
-    (shownTier === "transport" || shownTier === "none") &&
-    failureCauseOf(error)?.kind === "message-write-unconfirmed"
-  )
-    return recorded("message-write-unconfirmed");
   return recorded(shownTier);
 }
 

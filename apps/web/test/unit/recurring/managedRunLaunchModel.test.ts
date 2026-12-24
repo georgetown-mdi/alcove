@@ -1018,6 +1018,25 @@ describe("classifyManagedRunFailure: a run over SFTP whose message write was not
       expect(managedRunRetryable(failure)).toBe(false);
     },
   );
+
+  test.each([
+    ["terms-shortfall", "message-write-unconfirmed"],
+    ["input", "message-write-unconfirmed"],
+    ["auth", "unexplained"],
+  ] as const)("over a stored %s failure shows %s", (failureKind, shownKind) => {
+    const cause = {
+      kind: "message-write-unconfirmed",
+      failure: "write-incomplete",
+    } as const;
+    const failure = classifyAgainstOneRecord(
+      markFailureCause(new Error(failureCauseSentence(cause)), cause),
+      record({ ...SFTP_RECORD_FIELDS, lastRun: failed(failureKind) }),
+      undefined,
+      NOW,
+      false,
+    );
+    expect(failure.kind).toBe(shownKind);
+  });
 });
 
 describe("classifyManagedRunFailure: a partner's file too old for the run", () => {

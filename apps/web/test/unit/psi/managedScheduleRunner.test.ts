@@ -54,6 +54,7 @@ import { applyManagedExchangeLocalEdits } from "@psi/managed/managedRecordLocalE
 import { applyManagedExchangeReinviteRotation } from "@psi/managed/managedRecordReinvite";
 import { applyManagedExchangeScheduleAdvance } from "@psi/managed/managedRecordSchedule";
 import { managedScheduleWindow } from "@psi/managed/managedSchedule";
+import { rerunFailureLastRun } from "@psi/managed/managedRun";
 
 import {
   SFTP_RECORD_FIELDS,
@@ -1350,6 +1351,73 @@ describe("a window whose run refused the data channel the partner opened", () =>
     expect(runner.stored.get(record.id)?.standingCondition).toEqual(
       NO_STANDING_CONDITION,
     );
+  });
+});
+
+describe("a window whose run could not confirm a message write", () => {
+  const cause = {
+    kind: "message-write-unconfirmed",
+    failure: "write-incomplete",
+  } as const;
+  const unconfirmed = () =>
+    markFailureCause(new Error(failureCauseSentence(cause)), cause);
+
+  /** A tick whose every attempt stamps the record as the run itself does. */
+  async function tickStamped(script: AttemptScript) {
+    const record = recordWith(SFTP_RECORD_FIELDS);
+    let attemptsStamped = 0;
+    const runner = harness({
+      records: [record],
+      startAt: "2026-01-06T14:00:00.000Z",
+      script,
+      writeAfterFailedAttempt: (held) => {
+        const step = script[Math.min(attemptsStamped, script.length - 1)];
+        attemptsStamped += 1;
+        if (step.kind !== "fail") return held;
+        const atMs = runner.nowMs();
+        const lastRun = rerunFailureLastRun(step.error, atMs, false, false);
+        if (lastRun === undefined) return held;
+        return applyManagedExchangeLastRun(held, lastRun, atMs, atMs);
+      },
+    });
+    const [entry] = await tickManagedSchedules(runner.seams);
+    return { entry, runner, stored: runner.stored.get(record.id) };
+  }
+
+  test("one attempt, and the record still says so after the window", async () => {
+    const { entry, runner, stored } = await tickStamped([
+      { kind: "fail", error: unconfirmed() },
+      ...noShowScript(),
+    ]);
+
+    expect(entry.attempts).toBe(1);
+    expect(entry.disposition).toBe("failed");
+    expect(runner.advances[0].advance.standingCondition).toBeUndefined();
+    expect(stored?.lastRun?.failureKind).toBe("message-write-unconfirmed");
+    expect(stored?.standingCondition).toEqual(NO_STANDING_CONDITION);
+  });
+
+  test("a failed authentication wrapping one raises the handshake's condition", async () => {
+    const { entry, runner, stored } = await tickStamped([
+      {
+        kind: "fail",
+        error: new AuthenticationError("key confirmation mismatch", {
+          cause: unconfirmed(),
+        }),
+      },
+    ]);
+
+    expect(entry.attempts).toBe(1);
+    expect(runner.advances[0].advance.standingCondition?.kind).toBe("auth");
+    expect(stored?.lastRun?.failureKind).toBe("auth");
+  });
+
+  test("a shared name is attempted again", async () => {
+    const { entry } = await tickStamped([
+      { kind: "fail", error: await sftpSharedNameError() },
+    ]);
+
+    expect(entry.attempts).toBeGreaterThan(1);
   });
 });
 

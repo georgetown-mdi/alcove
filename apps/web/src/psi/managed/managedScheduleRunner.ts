@@ -48,6 +48,7 @@ import {
   isTrustBoundaryFailure,
 } from "@alcove/core/failureClass";
 import { LinkageTermsUnsatisfiableError } from "@alcove/errors/errors";
+import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 
 import { PartnerSecretNotSavedError } from "../partnerSecretNotSaved";
 import { ProviderTurnMintError } from "../transport/providerTurn";
@@ -756,6 +757,10 @@ function attemptProvesContact(
  * that already found the partner absent still folds to `"missed"` (see
  * {@link foldWindowDisposition}).
  *
+ * An SFTP message write that was not confirmed ends the occupancy too: the
+ * operator has to clear the exchange folder, and a later attempt's stamp would
+ * replace the one that says so.
+ *
  * `dataExchangeStarted` overrides all of it: past that boundary a re-attempt
  * would disclose a second time.
  *
@@ -812,7 +817,8 @@ function managedScheduleWindowVerdict(
     error instanceof LinkageTermsUnsatisfiableError ||
     error instanceof ManagedExchangeSecretChangedError ||
     (error instanceof ManagedRelayRegistrationError &&
-      error.outcome.kind !== "unavailable")
+      error.outcome.kind !== "unavailable") ||
+    failureCauseOf(error)?.kind === "message-write-unconfirmed"
   )
     return { disposition: "failed", retryable: false, provesContact };
   return { disposition: "failed", retryable, provesContact };
