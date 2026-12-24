@@ -117,6 +117,8 @@ describe("the update banner's Reload", () => {
     await vi.waitFor(() => {
       expect(steps).toEqual(["take over", "landed", "reload"]);
     });
+    // The page is still there until it unloads, with no second Reload offered.
+    await expect.element(reload()).not.toBeInTheDocument();
   });
 
   test("reloads first while the leave-page prompt is armed", async () => {

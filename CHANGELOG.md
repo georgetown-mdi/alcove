@@ -25,7 +25,6 @@ This changelog is a reader's summary of what Alcove does and how that changes pe
 ### Fixed
 
 - On the -fips image, the CLI processes the console starts run under the image's OpenSSL configuration, and so use its FIPS provider. See `docs/spec/SERVER_JOB_SUBPROCESS.md`.
-- In the web app, Reload on the "A new version of Alcove is ready" notice applies the new version at the first press. Before, the page could reload and offer the same version again. See `docs/MANAGED_EXCHANGE.md`.
 
 ## [0.9.0-beta.2] - 2026-12-17
 

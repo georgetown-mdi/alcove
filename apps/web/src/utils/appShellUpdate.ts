@@ -83,6 +83,8 @@ let takeoverPosted = false;
 let controllerAheadOfPage = false;
 /** This page is waiting for the takeover it posted to land. */
 let takeoverWaiting = false;
+/** A reload announced by {@link announceAppShellReload} is under way. */
+let reloadUnderWay = false;
 let publishedReady = false;
 let publishedApplying = false;
 let applyUpdate: (() => void) | undefined;
@@ -98,10 +100,25 @@ function publish(): void {
   for (const listener of listeners) listener();
 }
 
-/** Whether this page is applying the update now: it has asked the waiting
- * worker to take over and is waiting for that to land. */
+/** Whether this page is applying the update now: it is waiting for a takeover
+ * it posted to land, or a reload it announced is under way. */
 export function appShellUpdateApplying(): boolean {
-  return takeoverWaiting;
+  return takeoverWaiting || reloadUnderWay;
+}
+
+/**
+ * State that this page is applying the update from now until it unloads, past
+ * the takeover landing or the wait for it running out. The returned function
+ * withdraws that, for a reload the user can decline or one that will not
+ * happen.
+ */
+export function announceAppShellReload(): () => void {
+  reloadUnderWay = true;
+  publish();
+  return () => {
+    reloadUnderWay = false;
+    publish();
+  };
 }
 
 /** The session-storage key the runner's apply leaves for the reloaded page. */
@@ -278,8 +295,10 @@ export async function registerAppShell(
  * takeover is still posted, and lands when that work ends; a later call then
  * resolves `true`.
  *
- * Unlike {@link applyAppShellUpdate}, nothing here can be declined, so the
- * caller first makes sure no window would lose anything to the takeover.
+ * Unlike {@link applyAppShellUpdate}, nothing here can be declined, and the
+ * takeover reaches every window. The scheduled runner first makes sure no
+ * window would lose anything to it; the banner's Reload checks only that this
+ * window's leave-page prompt is not armed.
  */
 export function takeOverWaitingAppShell(boundMs: number): Promise<boolean> {
   if (controllerAheadOfPage) return Promise.resolve(true);
@@ -358,6 +377,7 @@ export function resetAppShellUpdate(): void {
   takeoverPosted = false;
   controllerAheadOfPage = false;
   takeoverWaiting = false;
+  reloadUnderWay = false;
   publishedReady = false;
   publishedApplying = false;
   applyUpdate = undefined;

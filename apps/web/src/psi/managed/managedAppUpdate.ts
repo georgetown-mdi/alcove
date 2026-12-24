@@ -30,6 +30,7 @@ import {
   leavePagePromptArmedHere,
 } from "@utils/appShellUpdateHold";
 import {
+  announceAppShellReload,
   appShellUpdateReady,
   applyAppShellUpdate,
   noteAutomaticAppShellUpdate,
@@ -177,7 +178,10 @@ export async function applyWaitingAppUpdateBetweenRuns(
  */
 export async function applyWaitingAppUpdateOnReload(): Promise<void> {
   if (!leavePagePromptArmedHere()) {
+    const withdraw = announceAppShellReload();
     await takeOverWaitingAppShell(APP_UPDATE_TAKEOVER_WAIT_MS);
+    // A prompt armed during the wait lets the user stay on this page.
+    if (leavePagePromptArmedHere() || !appShellUpdateReady()) withdraw();
   }
   applyAppShellUpdate();
 }

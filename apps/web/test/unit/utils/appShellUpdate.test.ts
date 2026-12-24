@@ -590,6 +590,77 @@ describe("the banner's Reload", () => {
     expect(await shipped.takeovers()).toBe(0);
   });
 
+  test("states the update is applying from the press, past the takeover landing and the reload", async () => {
+    const { fake, reloads } = await readyToApply();
+    const applyingAtChange: Array<boolean> = [];
+    subscribeAppShellUpdate(() =>
+      applyingAtChange.push(appShellUpdateApplying()),
+    );
+
+    const applied = applyWaitingAppUpdateOnReload();
+    fake.landTakeover();
+
+    expect(reloads.count).toBe(0);
+    expect(appShellUpdateApplying()).toBe(true);
+    await applied;
+    expect(reloads.count).toBe(1);
+    expect(appShellUpdateApplying()).toBe(true);
+    expect(applyingAtChange).toEqual([true]);
+  });
+
+  test("states the update is applying after the wait runs out, through the reload", async () => {
+    vi.useFakeTimers();
+    try {
+      const { reloads } = await readyToApply();
+      const applyingAtChange: Array<boolean> = [];
+      subscribeAppShellUpdate(() =>
+        applyingAtChange.push(appShellUpdateApplying()),
+      );
+
+      const applied = applyWaitingAppUpdateOnReload();
+      await vi.advanceTimersByTimeAsync(APP_UPDATE_TAKEOVER_WAIT_MS);
+      await applied;
+
+      expect(reloads.count).toBe(1);
+      expect(appShellUpdateApplying()).toBe(true);
+      expect(applyingAtChange).toEqual([true]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test.each(["lands", "runs out"] as const)(
+    "with a prompt armed during a wait that %s, offers the update again for a user who stays",
+    async (ending) => {
+      vi.useFakeTimers();
+      try {
+        const { fake, reloads } = await readyToApply();
+
+        const applied = applyWaitingAppUpdateOnReload();
+        holdAppShellUpdateAcrossWindows("run");
+        if (ending === "lands") fake.landTakeover();
+        else await vi.advanceTimersByTimeAsync(APP_UPDATE_TAKEOVER_WAIT_MS);
+        await applied;
+
+        expect(reloads.count).toBe(1);
+        expect(appShellUpdateApplying()).toBe(false);
+        expect(appShellUpdateReady()).toBe(true);
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
+
+  test("with no update left to apply, neither reloads nor states that it is applying", async () => {
+    const { fake, reloads } = await readyToApply();
+    fake.registration.waiting = null;
+
+    await applyWaitingAppUpdateOnReload();
+
+    expect(reloads.count).toBe(0);
+    expect(appShellUpdateApplying()).toBe(false);
+  });
+
   test("is not held back by a view that holds the scheduled runner back", async () => {
     const { shipped, fake, reloads } = await readyToApply();
     holdAppShellUpdateHere("results");
