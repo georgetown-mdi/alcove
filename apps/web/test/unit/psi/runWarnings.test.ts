@@ -7,6 +7,8 @@ import {
 import { payloadReceiveFilledNotice } from "@alcove/linkage-terms/recurringTerms";
 
 import {
+  SAVED_UNDECLARED_COLUMNS_REMEDY,
+  SAVED_WITHOUT_COLUMN_CHOICE_REMEDY,
   appendSanitizedRunWarning,
   partnerCertificateMoveRecordedRunNotice,
   partnerCertificateMoveUnrecordedRunNotice,
@@ -116,6 +118,22 @@ describe("undeclaredColumnsRunNotice", () => {
         "column settings do not declare them: notes, amount. To send one, " +
         'set it to "Sent to your partner" in the column settings.',
     );
+  });
+
+  test("names the saved exchange's own way to send one", () => {
+    const LEAD =
+      "1 input column is not sent to your partner because the exchange's " +
+      "column settings do not declare it: notes. ";
+    const prepared = { undeclaredColumns: ["notes"] };
+    expect(
+      undeclaredColumnsRunNotice(prepared, SAVED_UNDECLARED_COLUMNS_REMEDY),
+    ).toBe(
+      `${LEAD}To send one, tick it under "Columns you send" on this ` +
+        "exchange's page.",
+    );
+    expect(
+      undeclaredColumnsRunNotice(prepared, SAVED_WITHOUT_COLUMN_CHOICE_REMEDY),
+    ).toBe(`${LEAD}To send one, set up a new exchange.`);
   });
 
   test("is absent for a run with none", () => {

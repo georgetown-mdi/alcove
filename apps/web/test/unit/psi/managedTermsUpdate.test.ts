@@ -31,6 +31,7 @@ import {
   applyManagedExchangeSentColumns,
   applyManagedExchangeTermsChange,
   managedMetadataLabelingRows,
+  managedNewFileColumns,
   sentColumnChoiceOffered,
 } from "@psi/managed/managedRecordTerms";
 import {
@@ -182,14 +183,17 @@ function inviterRecord(
   });
 }
 
-/** The write of the page's `changes`: each column by name, sent or not. */
+/** The write of the page's `changes`: each column by name, sent or not, and
+ * the input file's columns the page listed as new. */
 function changeSentColumns(
   record: ManagedExchangeRecord,
   changes: Record<string, boolean>,
+  newColumns: ReadonlyArray<string> = [],
 ): ManagedExchangeRecord {
   return applyManagedExchangeSentColumns(
     record,
     new Map(Object.entries(changes)),
+    newColumns,
   );
 }
 
@@ -355,6 +359,92 @@ describe("choosing the columns a saved exchange sends", () => {
     ).toThrow(UsageError);
     expect(() =>
       changeSentColumns(inviterRecord(terms, null), { county: true }),
+    ).toThrow(UsageError);
+  });
+});
+
+describe("sending a column new in the input file", () => {
+  const DECLARED = OWN_METADATA.map((column) => column.name);
+
+  test("declares the ticked column as sent with its inferred type, and leaves the unticked one out", async () => {
+    const record = inviterRecord(await agencyATerms());
+    const edited = changeSentColumns(record, { phone_number: true }, [
+      "phone_number",
+      "region",
+    ]);
+
+    expect(edited.exchangeFile.metadata).toEqual([
+      ...OWN_METADATA,
+      {
+        name: "phone_number",
+        type: "phone_number",
+        role: "payload",
+        isPayload: true,
+      },
+    ]);
+    expect(edited.exchangeFile.linkageTerms.payload?.send).toEqual([
+      { name: "notes" },
+      { name: "phone_number" },
+    ]);
+    expect(edited.exchangeFile.linkageTerms.linkageKeys).toEqual(
+      record.exchangeFile.linkageTerms.linkageKeys,
+    );
+  });
+
+  test("lists each undeclared name once, unsent, and no unnamed column", async () => {
+    const { exchangeFile } = inviterRecord(await agencyATerms());
+    expect(
+      managedNewFileColumns(exchangeFile, [
+        ...DECLARED,
+        "region",
+        "",
+        "region",
+      ]),
+    ).toEqual([
+      { name: "region", type: "other", role: "ignored", isPayload: false },
+    ]);
+    expect(managedNewFileColumns(exchangeFile, DECLARED)).toEqual([]);
+  });
+
+  test("lists a declared column's changed name as new, and sending it leaves the old one declared", async () => {
+    const record = inviterRecord(await agencyATerms());
+    const header = DECLARED.map((name) => (name === "notes" ? "Notes" : name));
+    expect(
+      managedNewFileColumns(record.exchangeFile, header).map(
+        ({ name }) => name,
+      ),
+    ).toEqual(["Notes"]);
+
+    const edited = changeSentColumns(record, { notes: false, Notes: true }, [
+      "Notes",
+    ]);
+    expect(disclosedColumnNames(edited.exchangeFile.metadata ?? [])).toEqual([
+      "Notes",
+    ]);
+    expect(edited.exchangeFile.metadata).toContainEqual({
+      name: "notes",
+      type: "other",
+      role: "ignored",
+      isPayload: false,
+    });
+  });
+
+  test("offers no choice for an undeclared column the exchange cleans to match on", async () => {
+    const terms = await agencyATerms();
+    const record = inviterRecord(terms);
+    const matching: ManagedExchangeRecord = {
+      ...record,
+      exchangeFile: {
+        ...record.exchangeFile,
+        standardization: [
+          { output: terms.linkageFields[0].name, input: "given" },
+        ],
+      },
+    };
+    const [listed] = managedNewFileColumns(matching.exchangeFile, ["given"]);
+    expect(sentColumnChoiceOffered(listed)).toBe(false);
+    expect(() =>
+      changeSentColumns(matching, { given: true }, ["given"]),
     ).toThrow(UsageError);
   });
 });

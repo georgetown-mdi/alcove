@@ -53,6 +53,8 @@ import { runExchange } from "@alcove/core/exchange";
 
 import {
   PARTNER_ML_DSA_87_NOT_CHECKED_RUN_NOTICE,
+  SAVED_UNDECLARED_COLUMNS_REMEDY,
+  SAVED_WITHOUT_COLUMN_CHOICE_REMEDY,
   partnerCertificateMoveRecordedRunNotice,
   partnerCertificateMoveUnrecordedRunNotice,
   partnerCertificatePinnedRunNotice,
@@ -83,6 +85,7 @@ import {
 } from "./managedExchangeStore";
 import { loadManagedSigner } from "./managedSigningIdentity";
 import { managedKeyExchangeRole } from "./managedExchangeRun";
+import { managedSentColumnsEditable } from "./managedRecordTerms";
 import { managedSftpRunTarget } from "./managedExchangeRecord";
 import { openManagedSftpRunConnection } from "./managedSftpRun";
 import { prepareManagedRerunExchange } from "./managedPreparedExchange";
@@ -435,8 +438,15 @@ export function runManagedExchangeInBrowser(
           acquired.columns,
         );
         await assertFirstRoundWithinSetMaximum(prepared, { signal });
-        const undeclaredNotice = undeclaredColumnsRunNotice(prepared);
-        if (undeclaredNotice !== undefined) emitRunNotice(undeclaredNotice);
+        if ((prepared.undeclaredColumns ?? []).length > 0) {
+          const undeclaredNotice = undeclaredColumnsRunNotice(
+            prepared,
+            managedSentColumnsEditable(current.exchangeFile)
+              ? SAVED_UNDECLARED_COLUMNS_REMEDY
+              : SAVED_WITHOUT_COLUMN_CHOICE_REMEDY,
+          );
+          if (undeclaredNotice !== undefined) emitRunNotice(undeclaredNotice);
+        }
         return { prepared };
       },
       // Inside the lock: open the side-dispatched rendezvous, authenticate the

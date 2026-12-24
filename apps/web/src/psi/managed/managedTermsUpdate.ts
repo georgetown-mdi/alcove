@@ -45,7 +45,8 @@ import type { MatchingKeyUnavailableReason } from "@alcove/linkage-terms/matchin
 import type { TermsDelta } from "@alcove/core/linkageTermsNegotiation";
 
 /**
- * Save the columns whose sending the operator changed, each sent or not
+ * Save the columns whose sending the operator changed, each sent or not,
+ * declaring the ones among `newColumns` they chose to send
  * (`applyManagedExchangeSentColumns`). Takes no lock: a run in flight runs the
  * terms it read when it took its lock, and the next run states the saved set.
  *
@@ -56,8 +57,9 @@ import type { TermsDelta } from "@alcove/core/linkageTermsNegotiation";
 export async function saveManagedSentColumns(
   id: string,
   changes: ReadonlyMap<string, boolean>,
+  newColumns: ReadonlyArray<string> = [],
 ): Promise<ManagedExchangeRecord> {
-  return persistManagedExchangeSentColumns(id, changes);
+  return persistManagedExchangeSentColumns(id, changes, newColumns);
 }
 
 /** Why a terms update is not made from an exchange. */

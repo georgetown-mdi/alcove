@@ -16,6 +16,7 @@ import { termsDeltaSections } from "@alcove/core/termsDeltaDisplay";
 
 import {
   MAKE_TERMS_UPDATE_LABEL,
+  SENT_COLUMNS_LABEL,
   TERMS_UPDATE_COPY_LABEL,
 } from "@psi/termsUpdateLabels";
 import {
@@ -28,6 +29,7 @@ import {
 } from "@psi/managed/managedTermsUpdate";
 import {
   managedMetadataLabelingRows,
+  managedNewFileColumns,
   managedSentColumnsEditable,
   sentColumnChoiceOffered,
 } from "@psi/managed/managedRecordTerms";
@@ -48,16 +50,20 @@ import {
   APPLY_TERMS_UPDATE_LABEL,
   APPLY_TERMS_UPDATE_TEXT,
   CHANGE_TERMS_TITLE,
+  CHECK_FILE_FOR_NEW_COLUMNS_LABEL,
   DOWNLOAD_TERMS_UPDATE_FILE_LABEL,
   MATCHING_COLUMN_NOTE,
+  NEW_COLUMNS_FILE_UNREADABLE_TEXT,
+  NEW_COLUMN_NOTE,
+  NO_NEW_COLUMNS_TEXT,
   OPEN_TERMS_UPDATE_FILE_LABEL,
+  OVERLONG_NEW_COLUMN_NOTE,
   READ_TERMS_UPDATE_LABEL,
   SAVE_SENT_COLUMNS_LABEL,
   SEND_TERMS_UPDATE_LABEL,
   SEND_TERMS_UPDATE_TEXT,
   SENT_COLUMNS_CHECK_TEXT,
   SENT_COLUMNS_FAILURE_TEXT,
-  SENT_COLUMNS_LABEL,
   SENT_COLUMNS_REFUSED_TEXT,
   SENT_COLUMNS_SAVED_TEXT,
   SENT_COLUMNS_TEXT,
@@ -68,6 +74,7 @@ import {
   TERMS_UPDATE_INPUT_LABEL,
   TERMS_UPDATE_NOT_MADE_TEXT,
   TERMS_UPDATE_WITHHELD_TEXT,
+  newColumnNameOverlong,
   readTermsUpdateFile,
   sentColumnNote,
   termsUpdateAppliedText,
@@ -76,8 +83,10 @@ import {
   termsUpdateNotAppliedText,
   termsUpdateReadingText,
 } from "./managedTermsUpdateModel";
+import { useInputFileColumns } from "./useInputFileColumns";
 
 import type { ColumnMetadata } from "@alcove/linkage-terms/metadata";
+import type { InputFileColumns } from "./useInputFileColumns";
 import type { ManagedTermsUpdateReading } from "@psi/managed/managedTermsUpdate";
 import type { RunnableManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
 
@@ -100,6 +109,7 @@ export function ManagedTermsUpdate({
   const refusal = managedTermsUpdateRefusal(record, Date.now());
   const [save, setSave] = useState<SentColumnsSave>();
   const columnsShown = managedSentColumnsEditable(record.exchangeFile);
+  const inputFile = useInputFileColumns(record, columnsShown);
   return (
     <div className={styles.callout}>
       <h2 className={styles.eyebrow}>{CHANGE_TERMS_TITLE}</h2>
@@ -114,6 +124,7 @@ export function ManagedTermsUpdate({
         <SentColumnsEditor
           key={JSON.stringify(managedMetadataLabelingRows(record.exchangeFile))}
           record={record}
+          inputFile={inputFile}
           lastSave={save}
           onSave={setSave}
           onChanged={onChanged}
@@ -140,24 +151,38 @@ export function ManagedTermsUpdate({
 /**
  * The column choice, held as the changes made to the stored one: the caller
  * keys it on the stored columns, so a re-read that changes them starts the
- * choice again. `lastSave` is how the last save ended; `onSave` is told
- * how one ended, or `undefined` once a new choice or save replaces it.
+ * choice again. The input file's columns the exchange does not declare follow
+ * the declared ones, unticked. `lastSave` is how the last save ended; `onSave`
+ * is told how one ended, or `undefined` once a new choice or save replaces it.
  */
 function SentColumnsEditor({
   record,
+  inputFile,
   lastSave,
   onSave,
   onChanged,
 }: {
   record: RunnableManagedExchangeRecord;
+  inputFile: InputFileColumns;
   lastSave: SentColumnsSave | undefined;
   onSave: (save: SentColumnsSave | undefined) => void;
   onChanged: () => void;
 }) {
-  const columns = managedMetadataLabelingRows(record.exchangeFile);
-  const [changes, setChanges] = useState<ReadonlyMap<string, boolean>>(
+  const newColumns = managedNewFileColumns(
+    record.exchangeFile,
+    inputFile.columns ?? [],
+  );
+  const isNew = new Set(newColumns.map((column) => column.name));
+  const columns = [
+    ...managedMetadataLabelingRows(record.exchangeFile),
+    ...newColumns,
+  ];
+  const listed = new Set(columns.map((column) => column.name));
+  const [chosen, setChanges] = useState<ReadonlyMap<string, boolean>>(
     new Map(),
   );
+  // A new column chosen before the file lost it is no longer listed.
+  const changes = new Map([...chosen].filter(([name]) => listed.has(name)));
   const [busy, setBusy] = useState(false);
   const unchanged = changes.size === 0;
   useAppShellUpdateHold(!unchanged, "edits");
@@ -174,7 +199,7 @@ function SentColumnsEditor({
     setBusy(true);
     onSave(undefined);
     try {
-      await saveManagedSentColumns(record.id, changes);
+      await saveManagedSentColumns(record.id, changes, [...isNew]);
       onSave("saved");
       onChanged();
     } catch (error) {
@@ -197,7 +222,14 @@ function SentColumnsEditor({
             <Checkbox
               key={column.name}
               label={<ColumnName name={column.name} />}
-              description={sentColumnNote(column)}
+              description={
+                !isNew.has(column.name)
+                  ? sentColumnNote(column)
+                  : newColumnNameOverlong(column)
+                    ? OVERLONG_NEW_COLUMN_NOTE
+                    : NEW_COLUMN_NOTE
+              }
+              disabled={isNew.has(column.name) && newColumnNameOverlong(column)}
               checked={changes.get(column.name) ?? isDisclosedToPartner(column)}
               onChange={(event) => toggle(column, event.currentTarget.checked)}
             />
@@ -213,6 +245,18 @@ function SentColumnsEditor({
           ),
         )}
       </Stack>
+      {inputFile.choose !== undefined && (
+        <NewColumnsFile
+          choose={inputFile.choose}
+          status={
+            inputFile.chosenUnreadable
+              ? NEW_COLUMNS_FILE_UNREADABLE_TEXT
+              : inputFile.columns !== undefined && newColumns.length === 0
+                ? NO_NEW_COLUMNS_TEXT
+                : undefined
+          }
+        />
+      )}
       <Button
         mt="sm"
         variant="default"
@@ -230,6 +274,45 @@ function SentColumnsEditor({
         </p>
       )}
     </fieldset>
+  );
+}
+
+/** The file control that lists a chosen file's new columns, and what the
+ * last file chosen came to where it listed none. */
+function NewColumnsFile({
+  choose,
+  status,
+}: {
+  choose: (file: File) => Promise<void>;
+  status: string | undefined;
+}) {
+  const [reading, setReading] = useState(false);
+  const resetFileChoice = useRef<() => void>(null);
+  return (
+    <div>
+      <FileButton
+        accept="text/csv,.csv"
+        resetRef={resetFileChoice}
+        disabled={reading}
+        onChange={(file) => {
+          resetFileChoice.current?.();
+          if (file === null) return;
+          setReading(true);
+          void choose(file).finally(() => setReading(false));
+        }}
+      >
+        {(props) => (
+          <Button {...props} mt="sm" variant="subtle" loading={reading}>
+            {CHECK_FILE_FOR_NEW_COLUMNS_LABEL}
+          </Button>
+        )}
+      </FileButton>
+      {!reading && status !== undefined && (
+        <p className={styles.small} role="status">
+          {status}
+        </p>
+      )}
+    </div>
   );
 }
 

@@ -29,9 +29,13 @@ import { applyManagedExchangeSentColumns } from "@psi/managed/managedRecordTerms
 import { runnableManagedExchangeOrRefuse } from "@psi/managed/managedExchangeRecord";
 
 import {
+  CHECK_FILE_FOR_NEW_COLUMNS_LABEL,
   DOWNLOAD_TERMS_UPDATE_FILE_LABEL,
   IDENTIFIER_COLUMN_NOTE,
   MATCHING_COLUMN_NOTE,
+  NEW_COLUMNS_FILE_UNREADABLE_TEXT,
+  NEW_COLUMN_NOTE,
+  NO_NEW_COLUMNS_TEXT,
   OPEN_TERMS_UPDATE_FILE_LABEL,
   READ_TERMS_UPDATE_LABEL,
   SAVE_SENT_COLUMNS_LABEL,
@@ -47,6 +51,7 @@ import {
 } from "@recurring/managedTermsUpdateModel";
 import { ACCEPT_TERMS_CHANGE_LABEL } from "@recurring/managedTermsChangeModel";
 import { MAKE_TERMS_UPDATE_LABEL } from "@psi/termsUpdateLabels";
+import { MANAGED_INPUT_FILE_NAME } from "@psi/managed/managedInputHandle";
 import { MAX_TERMS_UPDATE_TEXT_LENGTH } from "@alcove/console-job-api/termsUpdate";
 
 import {
@@ -233,6 +238,146 @@ describe("changing a saved exchange's terms", () => {
     await expect
       .element(page.getByRole("button", { name: SAVE_SENT_COLUMNS_LABEL }))
       .toBeDisabled();
+  });
+});
+
+describe("sending a column new in the input file", () => {
+  beforeEach(clearManagedExchanges);
+  afterEach(clearManagedExchanges);
+
+  const HEADER = [...LINKAGE_COLUMNS, "notes", "county"].join(",");
+
+  /** A folder in browser storage holding `input` as its input file, or no
+   * input file. */
+  async function folder(
+    name: string,
+    input: string | undefined,
+  ): Promise<FileSystemDirectoryHandle> {
+    const root = await navigator.storage.getDirectory();
+    await root.removeEntry(name, { recursive: true }).catch(() => undefined);
+    const directory = await root.getDirectoryHandle(name, { create: true });
+    if (input !== undefined) await writeInput(directory, input);
+    return directory;
+  }
+
+  async function writeInput(
+    directory: FileSystemDirectoryHandle,
+    input: string,
+  ): Promise<void> {
+    const file = await directory.getFileHandle(MANAGED_INPUT_FILE_NAME, {
+      create: true,
+    });
+    const writable = await file.createWritable();
+    await writable.write(input);
+    await writable.close();
+  }
+
+  async function chooseInputFile(file: File): Promise<void> {
+    await expect
+      .element(
+        page.getByRole("button", { name: CHECK_FILE_FOR_NEW_COLUMNS_LABEL }),
+      )
+      .toBeInTheDocument();
+    const input = document.querySelector('input[type="file"][accept*=".csv"]');
+    await userEvent.upload(page.elementLocator(input as HTMLElement), file);
+  }
+
+  const newColumn = (name: string) => page.getByRole("checkbox", { name });
+  const saveButton = () =>
+    page.getByRole("button", { name: SAVE_SENT_COLUMNS_LABEL });
+  const fileControl = () =>
+    page.getByRole("button", { name: CHECK_FILE_FOR_NEW_COLUMNS_LABEL });
+
+  test("lists the folder file's new columns unticked and saves the ticked one alone", async () => {
+    const record = runnableManagedExchangeOrRefuse(
+      await createManagedExchange({
+        ...savedExchange(),
+        workingDirectoryHandle: await folder(
+          "new-columns",
+          `${HEADER},region,phone_number\n`,
+        ),
+      }),
+    );
+    const onChanged = vi.fn();
+    renderSection(record, onChanged);
+
+    await expect.element(newColumn("region")).not.toBeChecked();
+    await expect.element(newColumn("phone_number")).not.toBeChecked();
+    await expect
+      .element(newColumn("region"))
+      .toHaveAccessibleDescription(NEW_COLUMN_NOTE);
+    await expect.element(fileControl()).not.toBeInTheDocument();
+    await expect.element(saveButton()).toBeDisabled();
+
+    await userEvent.click(newColumn("region"));
+    await userEvent.click(saveButton());
+    await expect.poll(() => onChanged.mock.calls.length).toBe(1);
+
+    const saved = (await getManagedExchange(record.id))!;
+    expect(saved.exchangeFile.metadata).toEqual([
+      ...METADATA,
+      { name: "region", type: "other", role: "payload", isPayload: true },
+    ]);
+    expect(saved.exchangeFile.linkageTerms.payload?.send).toEqual([
+      { name: "notes" },
+      { name: "region" },
+    ]);
+
+    renderSection(runnableManagedExchangeOrRefuse(saved), onChanged);
+    await expect.element(newColumn("region")).toBeChecked();
+    await expect.element(newColumn("phone_number")).not.toBeChecked();
+    await expect
+      .element(page.getByText(SENT_COLUMNS_SAVED_TEXT))
+      .toBeInTheDocument();
+  });
+
+  test("lists a column the folder's file gains once the window is focused again", async () => {
+    const directory = await folder("new-columns-later", `${HEADER}\n`);
+    renderSection({ ...savedRecord(), workingDirectoryHandle: directory });
+    await expect.element(newColumn("county")).toBeInTheDocument();
+
+    await writeInput(directory, `${HEADER},region\n`);
+    window.dispatchEvent(new Event("focus"));
+    await expect.element(newColumn("region")).not.toBeChecked();
+  });
+
+  test("with no folder, lists a chosen file's new columns", async () => {
+    const record = savedRecord();
+    renderSection(record);
+    await chooseInputFile(new File([`${HEADER}\n`], "march.csv"));
+    await expect.element(page.getByText(NO_NEW_COLUMNS_TEXT)).toBeVisible();
+
+    await chooseInputFile(new File([`${HEADER},region\n`], "april.csv"));
+    await expect.element(newColumn("region")).not.toBeChecked();
+    await expect
+      .element(page.getByText(NO_NEW_COLUMNS_TEXT))
+      .not.toBeInTheDocument();
+  });
+
+  test("says a chosen file could not be read, and leaves the declared columns to choose", async () => {
+    renderSection(savedRecord());
+    await chooseInputFile(new File([], "empty.csv"));
+    await expect
+      .element(page.getByText(NEW_COLUMNS_FILE_UNREADABLE_TEXT))
+      .toBeVisible();
+    await expect.element(newColumn("county")).toBeEnabled();
+  });
+
+  test("a folder with no input file shows the declared columns and no error", async () => {
+    expectConsole(
+      "error",
+      "ManagedInputError: managed exchange input could not be read at run start",
+    );
+    renderSection({
+      ...savedRecord(),
+      workingDirectoryHandle: await folder("new-columns-none", undefined),
+    });
+
+    await expect.element(fileControl()).toBeInTheDocument();
+    await expect.element(newColumn("notes")).toBeChecked();
+    await expect.element(newColumn("county")).not.toBeChecked();
+    await expect.element(page.getByRole("status")).not.toBeInTheDocument();
+    expect(page.getByRole("checkbox").elements()).toHaveLength(METADATA.length);
   });
 });
 
@@ -584,7 +729,7 @@ describe("applying a partner's terms update", () => {
     await expect
       .element(page.getByRole("button", { name: OPEN_TERMS_UPDATE_FILE_LABEL }))
       .toBeInTheDocument();
-    const input = document.querySelector('input[type="file"]');
+    const input = document.querySelector('input[type="file"]:not([accept])');
     await userEvent.upload(page.elementLocator(input as HTMLElement), file);
   }
 
