@@ -224,6 +224,7 @@ function ReceiptsHarness({
   inPlaceSigningIdentity,
   initialDraft = RECEIPTS_DEFAULT,
   partnerFingerprint,
+  runSyncsSharedFolder = true,
   rendezvous = SEPARATE_MOUNT_RENDEZVOUS,
   openedFolderHoldsWorkingFolder,
 }: {
@@ -231,6 +232,7 @@ function ReceiptsHarness({
   inPlaceSigningIdentity?: InPlaceSigningIdentityShown;
   initialDraft?: ReceiptsDraft;
   partnerFingerprint?: ReceiptsPartnerFingerprint;
+  runSyncsSharedFolder?: boolean;
   rendezvous?: JobRendezvousConfig;
   openedFolderHoldsWorkingFolder?: boolean;
 }): ReactElement {
@@ -238,6 +240,7 @@ function ReceiptsHarness({
   return createElement(ReceiptsCard, {
     draft,
     identity,
+    runSyncsSharedFolder,
     rendezvous,
     openedFolderHoldsWorkingFolder,
     inPlaceSigningIdentity,
@@ -735,7 +738,7 @@ describe("ReceiptsCard: choosing the signed receipt", () => {
     await expect
       .element(page.getByRole("button", { name: "Show it again" }))
       .toBeInTheDocument();
-    expect(makingKey).toBe(false);
+    await vi.waitFor(() => expect(makingKey).toBe(false));
   });
 
   test("where the shared folder is the working folder, warns and makes nothing until the button is pressed", async () => {

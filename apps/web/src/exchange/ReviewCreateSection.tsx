@@ -938,6 +938,7 @@ export function ReviewCreateSection({
           <ReceiptsCard
             draft={receipts}
             identity={termsIdentity}
+            runSyncsSharedFolder={transport === "filedrop"}
             rendezvous={rendezvous}
             openedFolderHoldsWorkingFolder={
               runsOpenedSharedFolders

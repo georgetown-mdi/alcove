@@ -2234,6 +2234,7 @@ function AcceptorInvitationScreen({
                       <ReceiptsCard
                         draft={receipts}
                         identity={committedName}
+                        runSyncsSharedFolder={acceptChannel === "filedrop"}
                         rendezvous={rendezvous}
                         partnerFingerprint={invitationPartnerFingerprint(
                           terms?.inviterSigningFingerprint,

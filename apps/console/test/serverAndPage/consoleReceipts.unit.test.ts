@@ -1612,6 +1612,29 @@ describe("the receipts card's model", () => {
         expect(sharedFolderHoldsWorkingFolder(rendezvous, holds)).toBe(holds);
   });
 
+  test("a run over any channel but filedrop syncs no folder, whatever the console mounts", () => {
+    const signing = draft({ mode: "certificate" });
+    const located = draft({
+      mode: "certificate",
+      identityLocation: { mount: "secrets", subPath: ["identity.json"] },
+    });
+    for (const rendezvous of [
+      SHARED_RENDEZVOUS,
+      UNCERTAIN_SHARED_RENDEZVOUS,
+      SEPARATE_RENDEZVOUS,
+      { configured: false },
+      undefined,
+    ]) {
+      expect(sharedFolderHoldsWorkingFolder(rendezvous, undefined, false)).toBe(
+        false,
+      );
+      for (const receipts of [signing, located])
+        expect(
+          receiptsAdvisories(receipts, rendezvous, undefined, false),
+        ).toEqual(receiptsAdvisories(receipts, SEPARATE_RENDEZVOUS));
+    }
+  });
+
   test("a key being made holds the run on itself only where its absence is the one problem", () => {
     const signing: ReceiptsDraft = { ...RECEIPTS_DEFAULT, mode: "certificate" };
     expect(receiptsHold(signing, "County Health", true)).toBe("making-key");

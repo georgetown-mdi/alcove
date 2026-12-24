@@ -904,6 +904,7 @@ describe("the open configuration over the files it is derived across", () => {
       saveRefusal?: { error: string; reason?: string; detail?: string };
       createRefusal?: string;
       secretsEntries?: Array<{ name: string; kind: "dir" | "file" }>;
+      rendezvous?: unknown;
     } = {},
     signing?: { inPlaceSigningIdentity?: unknown },
     afterSave?: Parameters<typeof inPlaceBody>[0],
@@ -1259,12 +1260,14 @@ describe("the open configuration over the files it is derived across", () => {
 
   /** Open a mounted configuration on `channel`, on a console with an SFTP
    * connection and a shared folder, and reach its review step. `answered`
-   * adds to the open's answer. */
+   * adds to the open's answer, and `rendezvous` is the console's report on its
+   * own shared folder. */
   async function reviewOpenedRun(
     channel: "sftp" | "filedrop",
     createRefusal?: string,
     saveRefusal?: { error: string; reason?: string; detail?: string },
     answered: Record<string, unknown> = {},
+    rendezvous: unknown = { configured: true, locator: "rendezvous-folder" },
   ): Promise<void> {
     stubConfigRoute(
       {
@@ -1290,7 +1293,7 @@ describe("the open configuration over the files it is derived across", () => {
           port: 22,
           path: "/exchange",
         },
-        rendezvous: { configured: true, locator: "rendezvous-folder" },
+        rendezvous,
         ...(createRefusal !== undefined ? { createRefusal } : {}),
         ...(saveRefusal !== undefined ? { saveRefusal } : {}),
       },
@@ -1428,6 +1431,31 @@ describe("the open configuration over the files it is derived across", () => {
       page.getByText(IDENTITY_OPENED_SHARED_FOLDER_REFUSAL_ADVISORY).query(),
     ).toBeNull();
   });
+
+  test.each(["sftp", "webrtc"] as const)(
+    "choosing the signed receipt for an open %s configuration makes the key with no warning, though the console's shared folder is its working folder",
+    async (channel) => {
+      const rendezvous = {
+        configured: true,
+        locator: "work",
+        sharesDataRoot: true,
+        sharesDataRootUncertain: false,
+      };
+      if (channel === "sftp")
+        await reviewOpenedRun("sftp", undefined, undefined, {}, rendezvous);
+      else await reviewInPlaceRun({ rendezvous });
+      await openDisclosure(/Receipts and record keeping/);
+      await userEvent.selectOptions(
+        page.getByLabelText("What this exchange produces"),
+        "certificate",
+      );
+      await expect
+        .element(page.getByLabelText("Your signing key fingerprint"))
+        .toBeInTheDocument();
+      expect(fingerprintRequests).toHaveLength(1);
+      expect(page.getByText("Before you start this run").query()).toBeNull();
+    },
+  );
 
   test("an sftp configuration shows the server its file names, and is saved and then run in place", async () => {
     await reviewOpenedRun("sftp");

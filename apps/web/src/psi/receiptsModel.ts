@@ -1019,22 +1019,25 @@ interface ReceiptsAdvisory {
 }
 
 /**
- * Whether the run's shared folder holds the working folder, where a key made
- * at the default location lands. A run over the shared folders an opened
- * configuration names takes the console's judgment of those
- * (`openedFolderHoldsWorkingFolder`). Any other takes the console's report on
- * its own shared folder, where a hedged, unread, or absent one establishes
- * nothing.
+ * Whether the run syncs a shared folder that holds the working folder, where
+ * a key made at the default location lands. A run over any channel but
+ * `filedrop` (`runSyncsSharedFolder` false) syncs none, whatever this console
+ * mounts. A run over the shared folders an opened configuration names takes the
+ * console's judgment of those (`openedFolderHoldsWorkingFolder`). Any other
+ * takes the console's report on its own shared folder, where a hedged, unread,
+ * or absent one establishes nothing.
  */
 export function sharedFolderHoldsWorkingFolder(
   consoleRendezvous: JobRendezvousConfig | undefined,
   openedFolderHoldsWorkingFolder: boolean | undefined,
+  runSyncsSharedFolder = true,
 ): boolean {
   return (
-    openedFolderHoldsWorkingFolder ??
-    (consoleRendezvous?.configured === true &&
-      consoleRendezvous.sharesDataRoot === true &&
-      consoleRendezvous.sharesDataRootUncertain === false)
+    runSyncsSharedFolder &&
+    (openedFolderHoldsWorkingFolder ??
+      (consoleRendezvous?.configured === true &&
+        consoleRendezvous.sharesDataRoot === true &&
+        consoleRendezvous.sharesDataRootUncertain === false))
   );
 }
 
@@ -1066,6 +1069,10 @@ export function sharedFolderHoldsWorkingFolder(
  * shared-mount warning, and under either a picked location is advised as on a
  * layout the report leaves unread.
  *
+ * `runSyncsSharedFolder` is false for a run over any channel but `filedrop`,
+ * whose partner syncs no folder of this party's: it is advised as on a
+ * rendezvous with a mount of its own, whatever the console mounts.
+ *
  * A draft the run itself would refuse belongs in {@link receiptsProblems},
  * not here.
  */
@@ -1073,23 +1080,25 @@ export function receiptsAdvisories(
   draft: ReceiptsDraft,
   consoleRendezvous: JobRendezvousConfig | undefined,
   openedFolderHoldsWorkingFolder?: boolean,
+  runSyncsSharedFolder = true,
 ): Array<ReceiptsAdvisory> {
   if (draft.mode !== "certificate") return [];
   const sharedFoldersFromFile = openedFolderHoldsWorkingFolder !== undefined;
   const rendezvous = sharedFoldersFromFile ? undefined : consoleRendezvous;
-  const separatelyMounted =
-    rendezvous?.configured === true && rendezvous.sharesDataRoot === false;
+  const keyApartFromSync =
+    !runSyncsSharedFolder ||
+    (rendezvous?.configured === true && rendezvous.sharesDataRoot === false);
   // A picked location takes the key this run loads out of the mounted working
   // directory, so neither shared-mount warning is about it: both are about a key
   // in the folder the rendezvous falls back to. A pick inside a folder the
   // partner syncs is refused before the run starts, on the same comparison. What
   // a pick leaves behind is the key at the default path, which is in the folder
-  // the partner reads on every layout but a separately mounted rendezvous -- so
-  // on those the caveat is raised at the weight that disclosure takes with no
+  // the partner reads on a shared-folder run with no separate mount -- so
+  // there the caveat is raised at the weight that disclosure takes with no
   // location picked, rather than as a line inside the notice.
   if (draft.identityLocation !== undefined)
     return [
-      ...(separatelyMounted
+      ...(keyApartFromSync
         ? []
         : [
             {
@@ -1098,7 +1107,7 @@ export function receiptsAdvisories(
             },
           ]),
       {
-        message: separatelyMounted
+        message: keyApartFromSync
           ? IDENTITY_PICKED_LOCATION_NOTICE
           : IDENTITY_PICKED_LOCATION_READ_NOTICE,
         severity: "info",
@@ -1109,9 +1118,10 @@ export function receiptsAdvisories(
   const sharedLayoutEstablished = sharedFolderHoldsWorkingFolder(
     consoleRendezvous,
     openedFolderHoldsWorkingFolder,
+    runSyncsSharedFolder,
   );
   return [
-    ...(separatelyMounted || (sharedFoldersFromFile && !sharedLayoutEstablished)
+    ...(keyApartFromSync || (sharedFoldersFromFile && !sharedLayoutEstablished)
       ? []
       : [
           {

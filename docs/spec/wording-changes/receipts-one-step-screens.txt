@@ -6,7 +6,7 @@
 - - -> Where the store has entries and no such identity, the operator chooses.
 - - -> An identity still being made when the operator turns the setting off is stored, not chosen, and its file is not offered.
 - - -> The console's page sends the request when the operator chooses the signed receipt, and again when they press its fingerprint button.
-- - -> That choice sends nothing where the exchange states no party name, where the configuration run in place names an identity file other than the one the card shows, or where the identity would be created in the working folder and `GET /api/jobs/rendezvous` establishes that the shared folder holds it (`sharesDataRoot` true and `sharesDataRootUncertain` false).
+- - -> That choice sends nothing where the exchange states no party name, where the configuration run in place names an identity file other than the one the card shows, or where the run is a `filedrop` one, the identity would be created in the working folder, and `GET /api/jobs/rendezvous` establishes that the shared folder holds it (`sharesDataRoot` true and `sharesDataRootUncertain` false).
 - - -> For a run over the shared folders an opened configuration names, the open's `sharedFolderHoldsWorkingFolder` decides that last case in place of the rendezvous report.
 - - -> A choice made while an earlier request for the same location is unanswered takes that request's answer and sends none of its own.
 - - -> A configuration that opens with `mode: "certificate"` sends nothing until the button is pressed.
