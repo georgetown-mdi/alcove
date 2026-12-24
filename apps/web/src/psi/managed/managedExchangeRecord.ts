@@ -81,7 +81,7 @@ import type { ZodType } from "zod";
  * version {@link MANAGED_EXCHANGE_MIGRATIONS} leads from and refuses any other
  * value. The literal moves for any change a page production has served would
  * refuse, or would read past and lose state by; a version production has not
- * served takes later changes. What each version added, and the two fields
+ * served takes later changes. What v9 and v10 added, and the two fields
  * exempt from the rule: docs/spec/MANAGED_EXCHANGE_RECORD.md, Versioning.
  */
 export const MANAGED_EXCHANGE_SCHEMA_VERSION = "alcove-managed-exchange/v10";
