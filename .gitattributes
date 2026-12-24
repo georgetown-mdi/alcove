@@ -30,7 +30,7 @@
 /docker-entrypoint.sh -text
 /docker-entrypoint-fips.sh -text
 
-# Run by a shell inside the image build, or copied into the image it makes.
+# Run by a shell inside the image build.
 /support/fips-base/*.sh -text
 
 # nightly_platform.yaml's Windows leg checks out with Git for Windows'

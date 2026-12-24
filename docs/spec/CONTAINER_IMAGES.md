@@ -250,12 +250,11 @@ partial override from passing. The `dnf swap` and the `rpm -qf` assertion both
 read `FIPS_PROVIDER_PACKAGE` and `FIPS_PROVIDER_VERSION`, so overriding those
 moves the install and its own check in step; `FIPS_MODULE_NAME` and
 `FIPS_MODULE_VERSION` appear in no `dnf` line and are read by the read-back
-assertion and by the `ENV`s of the same names the runtime stage exports from
-them. Those `ENV`s are the values the entrypoint's per-run report names, and
-they are trustworthy at run time for exactly one reason: the assertion that
-compares them against the module the loader activates has already run in the same
-stage, so no green build can have an `ENV` naming a module other than the one
-installed. A build driven by hand
+assertion alone. The entrypoint's per-run report names the module from
+`/etc/alcove/fips-module.env`, which the same step writes from the module the
+loader activates, and replaces any variable of those two names in the container's
+environment with the file's value. So no green build can name a module other than
+the one installed. A build driven by hand
 with `--build-arg` over the install pins alone therefore installs a different
 NVR, satisfies the `rpm -qf` half, and fails on the module version the loader
 reports -- it goes red, not green. A green build with a different module
@@ -434,11 +433,12 @@ by default.
 | File | Where it runs | What it does |
 | --- | --- | --- |
 | `read-module.sh` | A stage on the base that the build discards, and `Dockerfile.fips` | Writes the module's name, version, package and sha256 to a file, which the image holds at `/etc/alcove/fips-module.env` |
-| `layer.sh` | The final stage | Picks the Node, checks the module's sha256 again, and makes the uid 1000 account and the folders |
-| `entry.sh` | The image's entrypoint | Exports the name and version from that file, then runs the `-fips` image's own entrypoint |
+| `layer.sh` | The final stage | Picks the Node, checks the module's sha256 again, makes the uid 1000 account and the folders, and clears setuid and setgid bits |
+| `clear-setuid.mjs` | The final stage, run by `layer.sh` | Clears the setuid and setgid bits of every file on the root file system's device, following no links |
 
 `/app` and the fips-only OpenSSL configuration are copied from the Alcove image
-unchanged.
+unchanged. The image's entrypoint is the `-fips` image's own, which reads the
+module's name and version from that file.
 
 **Which Node runs.** A base whose own Node is version 26 or later and linked to
 the base's `libcrypto` keeps it. Any other base gets the Alcove image's Node, with
@@ -451,21 +451,24 @@ the base's `libatomic` package installed where that Node does not start without 
   version;
 - a base where installing the `openssl` command or `libatomic` changed the
   module;
+- a base where the Alcove image's Node does not start;
 - an Alcove image whose entrypoint cannot name a module.
 
 It does not refuse, or warn about, a module that is not certified.
 
-**What differs from the `-fips` image.** The build installs no `samba-client`. It
-clears setuid and setgid bits only where the base has `find`, which Amazon Linux
-2023 does not. The base's OS packages are not in an attribution list here, and no
-workflow scans the result.
+**What differs from the `-fips` image.** The build installs no `samba-client`.
+The base's OS packages are not in an attribution list here, and no workflow scans
+the result.
 
 **Pins.** `al2023-certified.Dockerfile` installs the provider at the version
 `Dockerfile.fips` pins, which `scripts/fips-base.test.mjs` holds equal.
 `fips_base_image.yaml` builds on the Amazon Linux 2023 digest `Dockerfile.fips`
-names and on
-`registry.access.redhat.com/ubi9/ubi@sha256:2d21cd0f4df65ece0483d3c4469887d09070077ebef20efb9f3da67016718096`,
-which `scripts/fips-base-smoke.mjs` names beside the module it expects there.
+names and on three Red Hat images, which `scripts/fips-base-smoke.mjs` names
+beside the module and the Node it expects on each:
+
+- `registry.access.redhat.com/ubi9/ubi@sha256:2d21cd0f4df65ece0483d3c4469887d09070077ebef20efb9f3da67016718096`
+- `registry.access.redhat.com/ubi10/ubi@sha256:ed981255cbea5a1bab30f599846805f28e16c15eb56a8c3d780978cf2fa0c552`
+- `registry.access.redhat.com/ubi9/nodejs-26-minimal@sha256:c03e19c5bc61080430d6e59dc930c849cc5651c9c4f1ff2374c4bee0fec0784d`
 
 ## What certificate 5438 attests
 

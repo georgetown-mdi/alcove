@@ -1390,25 +1390,6 @@ describe("Dockerfile.fips certificate pins", () => {
     expect(image.allRuntimeDests).toContain(image.runtimeEnv.OPENSSL_CONF);
     expect(image.runtimeEnv.OPENSSL_MODULES).toBe("/usr/lib64/ossl-modules");
   });
-
-  it("puts the pinned module name and version into the image as ENVs", () => {
-    // The entrypoint names the module from these values rather than reading one
-    // back, which is sound only because the assertion above already compared
-    // them against what the installed module reports. Both halves are needed:
-    // drop the runtime stage's ARG redeclaration and the ENV expands to the empty
-    // string, at which point every run reports a provider it cannot name --
-    // which scripts/docker-entrypoint-fips.test.mjs holds the preamble to, and
-    // which is the whole of the per-run assurance the image offers.
-    expect(image.runtimeEnv.FIPS_MODULE_NAME).toBe('"${FIPS_MODULE_NAME}"');
-    expect(image.runtimeEnv.FIPS_MODULE_VERSION).toBe("${FIPS_MODULE_VERSION}");
-    for (const field of ["FIPS_MODULE_NAME", "FIPS_MODULE_VERSION"]) {
-      expect(
-        image.runtime.some(
-          ({ inst, rest }) => inst === "ARG" && rest === field,
-        ),
-      ).toBe(true);
-    }
-  });
 });
 
 // The pin that decides what the variant's Node runtime is made of. The build's

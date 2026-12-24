@@ -3,8 +3,9 @@
 - Module version string | `3.2.2-799901ad7ab41d45` | `openssl list -providers` read back, asserted in the build -> Module name and version string | `Amazon Linux 2023 - OpenSSL FIPS Provider`, `3.2.2-799901ad7ab41d45` | `openssl list -providers` read back by `support/fips-base/read-module.sh`, asserted in the build
 - All three certificate pins are build `ARG`s, so what the assertions catch is a package layer that drifts under the committed values rather than an operator who changes those values. -> All four certificate pins are build `ARG`s, so what the assertions catch is a package layer that drifts under the committed values rather than an operator who changes those values.
 - The three do not move together, and that is what keeps a partial override from passing. -> They do not all move together, and that is what keeps a partial override from passing.
-- The `dnf swap` and the `rpm -qf` assertion both read `FIPS_PROVIDER_PACKAGE` and `FIPS_PROVIDER_VERSION`, so overriding those moves the install and its own check in step; `FIPS_MODULE_VERSION` appears in no `dnf` line and is read by the read-back assertion and by the `ENV` of the same name the runtime stage exports from it. -> The `dnf swap` and the `rpm -qf` assertion both read `FIPS_PROVIDER_PACKAGE` and `FIPS_PROVIDER_VERSION`, so overriding those moves the install and its own check in step; `FIPS_MODULE_NAME` and `FIPS_MODULE_VERSION` appear in no `dnf` line and are read by the read-back assertion and by the `ENV`s of the same names the runtime stage exports from them.
-- That `ENV` is the value the entrypoint's per-run report names, and it is trustworthy at run time for exactly one reason: the assertion that compares it against the module the loader activates has already run in the same stage, so no green build can have an `ENV` naming a module other than the one installed. -> Those `ENV`s are the values the entrypoint's per-run report names, and they are trustworthy at run time for exactly one reason: the assertion that compares them against the module the loader activates has already run in the same stage, so no green build can have an `ENV` naming a module other than the one installed.
+- The `dnf swap` and the `rpm -qf` assertion both read `FIPS_PROVIDER_PACKAGE` and `FIPS_PROVIDER_VERSION`, so overriding those moves the install and its own check in step; `FIPS_MODULE_VERSION` appears in no `dnf` line and is read by the read-back assertion and by the `ENV` of the same name the runtime stage exports from it. -> The `dnf swap` and the `rpm -qf` assertion both read `FIPS_PROVIDER_PACKAGE` and `FIPS_PROVIDER_VERSION`, so overriding those moves the install and its own check in step; `FIPS_MODULE_NAME` and `FIPS_MODULE_VERSION` appear in no `dnf` line and are read by the read-back assertion alone.
+- That `ENV` is the value the entrypoint's per-run report names, and it is trustworthy at run time for exactly one reason: the assertion that compares it against the module the loader activates has already run in the same stage, so no green build can have an `ENV` naming a module other than the one installed. -> The entrypoint's per-run report names the module from `/etc/alcove/fips-module.env`, which the same step writes from the module the loader activates, and replaces any variable of those two names in the container's environment with the file's value.
+- - -> So no green build can name a module other than the one installed.
 - A green build with a different module takes an override of the module version as well, which is a statement of which module was intended. -> A green build with a different module takes an override of the module's name and version as well, which is a statement of which module was intended.
 - What holds the committed defaults themselves is `scripts/dockerfile-freeze.test.mjs`, which pins all three as literals, and no CI path passes a build-arg -- neither `image_smoke.yaml` nor the release workflow's builds of this image pass one. -> What holds the committed defaults themselves is `scripts/dockerfile-freeze.test.mjs`, which pins all four as literals, and no CI path passes a build-arg -- neither `image_smoke.yaml` nor the release workflow's builds of this image pass one.
 - Ten of them hold ten different modules with ten different `fips.so` hashes, exactly one of them certified; the other three, below, are the stock providers of earlier rootfs and of the pinned one, and their modules are unmeasured. -> Ten of them hold ten different modules with ten different `fips.so` hashes, exactly one of them certified; the other three, below, are the stock providers of earlier rootfs and of the pinned one, and only the last of their modules has been read.
@@ -24,9 +25,10 @@
 - - -> **What each part does.**
 - - -> File | Where it runs | What it does
 - - -> `read-module.sh` | A stage on the base that the build discards, and `Dockerfile.fips` | Writes the module's name, version, package and sha256 to a file, which the image holds at `/etc/alcove/fips-module.env`
-- - -> `layer.sh` | The final stage | Picks the Node, checks the module's sha256 again, and makes the uid 1000 account and the folders
-- - -> `entry.sh` | The image's entrypoint | Exports the name and version from that file, then runs the `-fips` image's own entrypoint
+- - -> `layer.sh` | The final stage | Picks the Node, checks the module's sha256 again, makes the uid 1000 account and the folders, and clears setuid and setgid bits
+- - -> `clear-setuid.mjs` | The final stage, run by `layer.sh` | Clears the setuid and setgid bits of every file on the root file system's device, following no links
 - - -> `/app` and the fips-only OpenSSL configuration are copied from the Alcove image unchanged.
+- - -> The image's entrypoint is the `-fips` image's own, which reads the module's name and version from that file.
 - - -> **Which Node runs.**
 - - -> A base whose own Node is version 26 or later and linked to the base's `libcrypto` keeps it.
 - - -> Any other base gets the Alcove image's Node, with the base's `libatomic` package installed where that Node does not start without it.
@@ -34,13 +36,16 @@
 - - -> a base with no `/usr/lib64/ossl-modules/fips.so`, or one no package owns;
 - - -> a base whose provider does not load, is not active, or reports no name or version;
 - - -> a base where installing the `openssl` command or `libatomic` changed the module;
+- - -> a base where the Alcove image's Node does not start;
 - - -> an Alcove image whose entrypoint cannot name a module.
 - - -> It does not refuse, or warn about, a module that is not certified.
 - - -> **What differs from the `-fips` image.**
 - - -> The build installs no `samba-client`.
-- - -> It clears setuid and setgid bits only where the base has `find`, which Amazon Linux 2023 does not.
 - - -> The base's OS packages are not in an attribution list here, and no workflow scans the result.
 - - -> **Pins.**
 - - -> `al2023-certified.Dockerfile` installs the provider at the version `Dockerfile.fips` pins, which `scripts/fips-base.test.mjs` holds equal.
-- - -> `fips_base_image.yaml` builds on the Amazon Linux 2023 digest `Dockerfile.fips` names and on `registry.access.redhat.com/ubi9/ubi@sha256:2d21cd0f4df65ece0483d3c4469887d09070077ebef20efb9f3da67016718096`, which `scripts/fips-base-smoke.mjs` names beside the module it expects there.
-- - -> UBI 9 base of the agency base-image test | `scripts/fips-base-smoke.mjs` | The `registry.access.redhat.com/ubi9/ubi` index digest, with the module name and version expected on it | none | No Dependabot block reads it. It ships in no image. It moves by hand, with the module name and version the new base reports, and `fips_base_image.yaml` runs on the pull request that moves it.
+- - -> `fips_base_image.yaml` builds on the Amazon Linux 2023 digest `Dockerfile.fips` names and on three Red Hat images, which `scripts/fips-base-smoke.mjs` names beside the module and the Node it expects on each:
+- - -> `registry.access.redhat.com/ubi9/ubi@sha256:2d21cd0f4df65ece0483d3c4469887d09070077ebef20efb9f3da67016718096`
+- - -> `registry.access.redhat.com/ubi10/ubi@sha256:ed981255cbea5a1bab30f599846805f28e16c15eb56a8c3d780978cf2fa0c552`
+- - -> `registry.access.redhat.com/ubi9/nodejs-26-minimal@sha256:c03e19c5bc61080430d6e59dc930c849cc5651c9c4f1ff2374c4bee0fec0784d`
+- - -> Red Hat bases of the agency base-image test | `scripts/fips-base-smoke.mjs` | The `registry.access.redhat.com` index digests of `ubi9/ubi`, `ubi10/ubi` and `ubi9/nodejs-26-minimal`, each with the module name and version expected on it | none | No Dependabot block reads them. They ship in no image. Each moves by hand, with the module name and version the new base reports, and `fips_base_image.yaml` runs on the pull request that moves it.

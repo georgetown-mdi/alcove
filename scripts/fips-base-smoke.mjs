@@ -1,8 +1,9 @@
 #!/usr/bin/env node
-// Builds Alcove on two FIPS base images with support/fips-base/Dockerfile, and
-// runs what it built: the startup report must name the base's own module, the
-// engagement probe must pass, the CLI must start under an arbitrary uid, the
-// console must answer, and two parties must finish a signed exchange.
+// Builds Alcove on each FIPS base image below with support/fips-base/Dockerfile,
+// and runs what it built: the startup report must name the base's own module,
+// the expected Node must be the one that runs, the engagement probe must pass,
+// the CLI must start under an arbitrary uid, the console must answer, and two
+// parties must finish a signed exchange.
 //
 // Usage: fips-base-smoke.mjs <-fips image>
 //
@@ -31,8 +32,9 @@ function argDefault(dockerfile, name) {
 
 /**
  * The base images the recipe is built on, each with the module its startup
- * report must name. Amazon Linux 2023 is the base `Dockerfile.fips` pins, with
- * the certified provider swapped in by al2023-certified.Dockerfile.
+ * report must name and whose Node runs on it: the base's own, or the Alcove
+ * image's. Amazon Linux 2023 is the base `Dockerfile.fips` pins, with the
+ * certified provider swapped in by al2023-certified.Dockerfile.
  */
 export function baseImages(
   dockerfile = readFileSync(resolve(ROOT, "Dockerfile.fips"), "utf8"),
@@ -47,6 +49,7 @@ export function baseImages(
       preparedBy: "al2023-certified.Dockerfile",
       moduleName: argDefault(dockerfile, "FIPS_MODULE_NAME"),
       moduleVersion: argDefault(dockerfile, "FIPS_MODULE_VERSION"),
+      node: "alcove",
     },
     {
       name: "ubi9",
@@ -54,9 +57,32 @@ export function baseImages(
         "registry.access.redhat.com/ubi9/ubi@sha256:2d21cd0f4df65ece0483d3c4469887d09070077ebef20efb9f3da67016718096",
       moduleName: "Red Hat Enterprise Linux 9 - OpenSSL FIPS Provider",
       moduleVersion: "3.0.7-cda111b5812c30d4",
+      node: "alcove",
+    },
+    {
+      // Its module reports the name of the Red Hat Enterprise Linux 9 one.
+      name: "ubi10",
+      image:
+        "registry.access.redhat.com/ubi10/ubi@sha256:ed981255cbea5a1bab30f599846805f28e16c15eb56a8c3d780978cf2fa0c552",
+      moduleName: "Red Hat Enterprise Linux 9 - OpenSSL FIPS Provider",
+      moduleVersion: "3.0.7-cda111b5812c30d4",
+      node: "alcove",
+    },
+    {
+      // Installs with microdnf, and its Node is linked to its own OpenSSL.
+      name: "ubi9-node-minimal",
+      image:
+        "registry.access.redhat.com/ubi9/nodejs-26-minimal@sha256:c03e19c5bc61080430d6e59dc930c849cc5651c9c4f1ff2374c4bee0fec0784d",
+      moduleName: "Red Hat Enterprise Linux 9 - OpenSSL FIPS Provider",
+      moduleVersion: "3.0.7-cda111b5812c30d4",
+      node: "base",
     },
   ];
 }
+
+/** Whether the Node at `execPath` in a built image is the one `base` expects. */
+export const runsExpectedNode = ({ node }, execPath) =>
+  execPath.startsWith("/opt/alcove-node/") === (node === "alcove");
 
 /** The start of the report line a run on `base` must print. */
 export const expectedReport = ({ moduleName, moduleVersion }) =>
@@ -64,7 +90,7 @@ export const expectedReport = ({ moduleName, moduleVersion }) =>
 
 function run(command, args, stdio = "inherit") {
   console.log(`+ ${command} ${args.join(" ")}`);
-  const { error, status, stderr } = spawnSync(command, args, {
+  const { error, status, stdout, stderr } = spawnSync(command, args, {
     encoding: "utf8",
     stdio,
   });
@@ -72,7 +98,7 @@ function run(command, args, stdio = "inherit") {
   if (stderr) console.error(stderr);
   if (status !== 0)
     throw new Error(`${command} ${args.join(" ")} exited ${status}`);
-  return stderr;
+  return { stdout, stderr };
 }
 
 const build = (tag, args) =>
@@ -136,7 +162,7 @@ async function smoke(base, alcoveImage) {
   ]);
 
   // An arbitrary uid with gid 0, as OpenShift starts a container.
-  const report = run(
+  const { stderr: report } = run(
     "docker",
     ["run", "--rm", "--user", "1000650000:0", image, "--help"],
     ["ignore", "ignore", "pipe"],
@@ -146,14 +172,17 @@ async function smoke(base, alcoveImage) {
       `the startup report of ${image} does not say "${expectedReport(base)}"`,
     );
 
-  run("docker", [
-    "run",
-    "--rm",
-    "--entrypoint",
-    "node",
-    image,
-    "/app/fips-probe/image-engagement.mjs",
-  ]);
+  const node = ["run", "--rm", "--entrypoint", "node", image];
+  const execPath = run(
+    "docker",
+    [...node, "-p", "process.execPath"],
+    ["ignore", "pipe", "inherit"],
+  ).stdout.trim();
+  if (!runsExpectedNode(base, execPath))
+    throw new Error(
+      `${image} runs ${execPath}, not the ${base.node === "base" ? "base image's" : "Alcove image's"} Node`,
+    );
+  run("docker", [...node, "/app/fips-probe/image-engagement.mjs"]);
   await consoleAnswers(image, `fips-base-smoke-${base.name}`);
   run(process.execPath, [
     resolve(ROOT, "scripts/signed-exchange-smoke.mjs"),

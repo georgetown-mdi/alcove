@@ -3,6 +3,7 @@ import {
   chmodSync,
   existsSync,
   mkdtempSync,
+  readFileSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -21,9 +22,10 @@ import { afterEach, describe, expect, it } from "vitest";
 // signal that the module the image was built around is the one serving -- so
 // what it declines to say matters as much as what it says. It performs no text
 // parsing at all: the probe's exit status decides, the module's name and version
-// come from the image's own ENV, and the probe's output is replayed verbatim on the
-// failure path. `node` is stubbed on PATH rather than mocked out of the script,
-// so the real shell runs.
+// come from the file the image's build wrote, and the probe's output is replayed
+// verbatim on the failure path. `node` is stubbed on PATH rather than mocked out
+// of the script, so the real shell runs, on a copy of the script with only the
+// module file's path moved.
 //
 // What these cannot reach: the built image, a running FIPS provider, and the
 // dispatch itself -- the script ends by exec'ing an absolute path that exists
@@ -55,23 +57,35 @@ const SHELLS = [
   ["/bin/bash", "bash, which is /bin/sh in the image"],
 ].filter(([path]) => existsSync(path));
 
-// Runs the real entrypoint with a `node` on PATH that echoes its own argv and
-// the given text and then exits with the given status, standing in for the
-// engagement probe the image ships. Returns everything the preamble wrote to
-// stderr.
+const MODULE_FILE = "/etc/alcove/fips-module.env";
+
+/** The module file as read-module.sh writes it, for the values given. */
+const moduleFileText = ({
+  name = CERTIFIED_NAME,
+  version = CERTIFIED_MODULE,
+} = {}) =>
+  [
+    name === null ? "" : `FIPS_MODULE_NAME='${name}'\n`,
+    version === null ? "" : `FIPS_MODULE_VERSION='${version}'\n`,
+  ].join("");
+
+// Runs the entrypoint with a `node` on PATH that echoes its own argv, the module
+// version it was handed and the given text, then exits with the given status,
+// standing in for the engagement probe the image ships. `moduleFile: null` is an
+// image without the file. Returns everything written to stderr.
 function runPreamble({
   shell = "/bin/sh",
   probeOutput = "",
   exitCode = 0,
-  moduleName = CERTIFIED_NAME,
-  moduleVersion = CERTIFIED_MODULE,
+  moduleFile = moduleFileText(),
+  containerEnv = {},
   opensslOutput = null,
 } = {}) {
   workdir = mkdtempSync(join(tmpdir(), "fips-entrypoint-"));
   const stub = join(workdir, "node");
   writeFileSync(
     stub,
-    `#!/bin/sh\necho "ran: $*"\ncat <<'PROBE'\n${probeOutput}\nPROBE\nexit ${exitCode}\n`,
+    `#!/bin/sh\necho "ran: $*"\necho "handed version: \${FIPS_MODULE_VERSION-unset}"\ncat <<'PROBE'\n${probeOutput}\nPROBE\nexit ${exitCode}\n`,
   );
   chmodSync(stub, 0o755);
   if (opensslOutput !== null) {
@@ -83,20 +97,26 @@ function runPreamble({
     chmodSync(openssl, 0o755);
   }
 
-  const env = {
-    ...process.env,
-    FIPS_MODULE_NAME: moduleName,
-    FIPS_MODULE_VERSION: moduleVersion,
-    PATH: `${workdir}:${process.env.PATH}`,
-  };
-  // `null` stands for the variable being absent from the environment
-  // altogether, which is a different shell case from an empty one.
-  if (moduleName === null) delete env.FIPS_MODULE_NAME;
-  if (moduleVersion === null) delete env.FIPS_MODULE_VERSION;
+  const modulePath = join(workdir, "fips-module.env");
+  if (moduleFile !== null) writeFileSync(modulePath, moduleFile);
+  const source = readFileSync(ENTRYPOINT, "utf8");
+  expect(source).toContain(`module_file=${MODULE_FILE}\n`);
+  const script = join(workdir, "docker-entrypoint-fips.sh");
+  writeFileSync(
+    script,
+    source.replace(
+      `module_file=${MODULE_FILE}\n`,
+      `module_file=${modulePath}\n`,
+    ),
+  );
 
-  const result = spawnSync(shell, [ENTRYPOINT, "--help"], {
+  const result = spawnSync(shell, [script, "--help"], {
     encoding: "utf8",
-    env,
+    env: {
+      ...process.env,
+      ...containerEnv,
+      PATH: `${workdir}:${process.env.PATH}`,
+    },
   });
   return result.stderr;
 }
@@ -111,7 +131,7 @@ for (const [shell, label] of SHELLS) {
   describe(`the FIPS entrypoint's provider report under ${label}`, () => {
     const run = (options = {}) => runPreamble({ ...options, shell });
 
-    it("names the image's pinned module when the probe exits zero", () => {
+    it("names the module the file holds when the probe exits zero", () => {
       const stderr = run({ exitCode: 0 });
 
       expect(stderr).toContain(
@@ -119,62 +139,61 @@ for (const [shell, label] of SHELLS) {
       );
     });
 
-    it("reports the name and version the image states, not ones read back at run time", () => {
-      // The build read both from the installed module, so the runtime line
-      // repeats a fact rather than reading one back. A probe printing some
-      // other module string must not move it.
+    it("replaces the values the container's environment holds with the file's", () => {
       const stderr = run({
-        exitCode: 0,
-        moduleName: "Another Vendor 9 - OpenSSL FIPS Provider",
-        moduleVersion: "9.9.9-baked-into-the-image",
-        probeOutput: 'IMAGE_ENGAGEMENT_JSON: {"verdict":"ENGAGED"}',
+        exitCode: 1,
+        containerEnv: {
+          FIPS_MODULE_NAME: "A module named at docker run",
+          FIPS_MODULE_VERSION: "9.9.9-set-at-docker-run",
+        },
       });
 
       expect(stderr).toContain(
-        "served by Another Vendor 9 - OpenSSL FIPS Provider, module 9.9.9-baked-into-the-image",
-      );
-      expect(stderr).not.toContain(CERTIFIED_MODULE);
-      expect(stderr).not.toContain("Amazon Linux");
-    });
-
-    it("names the module on the warning path", () => {
-      expect(run({ exitCode: 1 })).toContain(
         `(${CERTIFIED_NAME}, module ${CERTIFIED_MODULE})`,
       );
+      expect(stderr).toContain(`handed version: ${CERTIFIED_MODULE}`);
+      expect(stderr).not.toContain("docker run");
     });
 
-    // Both values reach the preamble from the image's own environment, which
-    // an operator can clear or override at `docker run`. The assurance line is
-    // the only per-run signal that the module the image was built around is the
-    // one serving, so a run that cannot name a module has to say that rather
-    // than emit the same sentence with nothing in the module position.
-    for (const [absent, label] of [
-      [{ moduleVersion: "" }, "FIPS_MODULE_VERSION is empty"],
-      [{ moduleVersion: null }, "FIPS_MODULE_VERSION is unset"],
-      [{ moduleName: "" }, "FIPS_MODULE_NAME is empty"],
-      [{ moduleName: null }, "FIPS_MODULE_NAME is unset"],
+    // The assurance line is the only per-run signal that the module the image
+    // was built around is the one serving, so a run that cannot name a module
+    // says that rather than emit the sentence with nothing in its place.
+    for (const [moduleFile, label] of [
+      [null, "the module file is missing"],
+      [moduleFileText({ version: "" }), "the version in it is empty"],
+      [moduleFileText({ version: null }), "it has no version"],
+      [moduleFileText({ name: "" }), "the name in it is empty"],
+      [moduleFileText({ name: null }), "it has no name"],
     ]) {
-      it(`names no module, and says why, when ${label}`, () => {
-        const stderr = run({ exitCode: 0, ...absent });
+      const containerEnv = {
+        FIPS_MODULE_NAME: "A module named at docker run",
+        FIPS_MODULE_VERSION: "9.9.9-set-at-docker-run",
+      };
+
+      it(`names no module, says why and still starts when ${label}`, () => {
+        const stderr = run({ exitCode: 0, moduleFile, containerEnv });
 
         expect(stderr).toContain(SERVED_SENTENCE);
         expect(stderr).toContain("a module this run cannot name");
-        expect(stderr).toContain("FIPS_MODULE_NAME or FIPS_MODULE_VERSION");
-        // The failure this guards is the populated sentence emitted with
-        // nothing where the name or version belongs.
+        expect(stderr).toContain("is missing or incomplete");
+        expect(stderr).not.toContain("docker run");
         expect(stderr).not.toMatch(/\bmodule\s+\(probed/);
         expect(stderr).not.toContain("served by , module");
+        expect(stderr).toContain("host kernel");
+        expect(stderr).toContain("/app/docker-entrypoint.sh");
       });
 
       it(`names no module on the warning path either when ${label}`, () => {
         const stderr = run({
           exitCode: 1,
-          ...absent,
+          moduleFile,
+          containerEnv,
           probeOutput: "- fips.so was not mapped into the process",
         });
 
         expect(stderr).toContain("[Alcove] WARNING:");
         expect(stderr).toContain("a module this run cannot name");
+        expect(stderr).not.toContain("docker run");
         expect(stderr).not.toMatch(/\(module *\)/);
       });
     }

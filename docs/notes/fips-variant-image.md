@@ -374,10 +374,9 @@ libcrypto** from the one inside the `node` binary that runs Alcove, so it
 answers for a consumer Alcove does not use; and a listing parsed for an
 assurance line has no comparison behind it, so every shape the parse reads
 wrongly becomes a false assurance rather than a failure. Which module is serving
-is not read back either: the entrypoint names the `FIPS_MODULE_NAME` and
-`FIPS_MODULE_VERSION` the runtime stage bakes in from the pinned ARGs, which the
-build assertion above has already compared against the module the loader
-activates. So no file that ships
+is not read back either: the entrypoint names the module from
+`/etc/alcove/fips-module.env`, which the build writes from the module the loader
+activates and compares with the pinned name and version. So no file that ships
 in either image, or runs inside one, parses `openssl list` at all; the build
 assertion is the one place that does, where the system OpenSSL is the right
 consumer because what is being verified is the package just installed, and where
@@ -623,12 +622,16 @@ naming what to install.
 - No certified module here performs a post-quantum key exchange. The stock Amazon
   module, which is not validated, performed ML-KEM-1024 in a separate measurement
   on 2026-12-13; no exchange was run on it.
-- Amazon Linux 2023 has no `find`, so the setuid and setgid bits its packages set
-  stay. The four Red Hat bases had none left after the build.
+- The trial cleared setuid and setgid bits with `find`, which Amazon Linux 2023
+  does not have, so its bits stayed there. The recipe in the tree clears them
+  with Node on every base, which the trial did not measure.
 - The trial had a different file layout from the recipe in the tree and passed
   the Amazon swap a release snapshot, which the recipe does not. CI builds the
-  recipe in the tree on Amazon Linux 2023 and UBI 9
-  (`.github/workflows/fips_base_image.yaml`), and on no other base.
+  recipe in the tree on Amazon Linux 2023 with the certified provider, UBI 9,
+  UBI 10 and Red Hat's minimal Node 26 image
+  (`.github/workflows/fips_base_image.yaml`), and on no other base. Amazon Linux
+  2023 as it comes and Red Hat's standard Node 26 image have run only with the
+  trial layout.
 
 ## Why the base comes from ECR Public
 

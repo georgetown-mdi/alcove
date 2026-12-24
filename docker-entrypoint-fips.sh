@@ -15,11 +15,8 @@
 #     by the default provider cannot read as engagement. The Amazon Linux
 #     `openssl` CLI answers for a different libcrypto and a different consumer,
 #     which is why nothing here consults it. WHICH module is serving is not read
-#     back at all: FIPS_MODULE_NAME and FIPS_MODULE_VERSION are what the build
-#     read from the installed module, so at run time they are facts rather than
-#     a parse. An empty value is therefore a fact about the environment rather
-#     than about the image, and the report declines to name a module instead of
-#     naming an empty one.
+#     back from the provider: the report names what the build read from the
+#     installed module and wrote to /etc/alcove/fips-module.env.
 #   the host kernel's FIPS mode -- /proc/sys/crypto/fips_enabled, which is the
 #     host kernel's file seen through the container's /proc. The image cannot
 #     set it: fips-mode-setup does not work inside a container, which AWS and
@@ -32,15 +29,19 @@
 # the three host tiers, is in docs/notes/fips-variant-image.md.
 set -e
 
-# How the two reports below refer to the module. The image states the name and
-# version its build read from the module the loader activates, so an empty value
-# can only mean it was cleared or overridden when the container was started -- in
-# which case the run has nothing to name, and says so rather than writing an
-# assurance line with an empty module in it.
+# How the two reports below refer to the module. The file the build wrote is the
+# one source, so values the container's environment holds under these names are
+# dropped. Exported for the probe, which records the version in its transcript.
+module_file=/etc/alcove/fips-module.env
+unset FIPS_MODULE_NAME FIPS_MODULE_VERSION
+if [ -r "$module_file" ]; then
+  . "$module_file"
+  export FIPS_MODULE_NAME FIPS_MODULE_VERSION
+fi
 if [ -n "${FIPS_MODULE_NAME:-}" ] && [ -n "${FIPS_MODULE_VERSION:-}" ]; then
   module_clause="${FIPS_MODULE_NAME}, module ${FIPS_MODULE_VERSION}"
 else
-  module_clause="a module this run cannot name, FIPS_MODULE_NAME or FIPS_MODULE_VERSION being empty in this container's environment -- the image states the name and version its build read from the module, so an empty value means it was cleared or overridden when this container was started"
+  module_clause="a module this run cannot name, because ${module_file}, which the image build writes, is missing or incomplete; build or pull the image again"
 fi
 
 # The probe's own stdout carries the JSON transcript and the per-leg reasons,

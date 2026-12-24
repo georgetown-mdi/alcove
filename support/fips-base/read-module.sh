@@ -39,13 +39,23 @@ if [ "$status" != active ] || [ -z "$name" ] || [ -z "$version" ]; then
   echo "The base image's FIPS provider is not active: status '$status', name '$name', version '$version'. Reinstall its vendor's FIPS provider package in the base image, then build again." >&2
   exit 1
 fi
-# The values are single-quoted below and read back by a shell.
-case "$name$version$package" in *\'*)
-  echo "The FIPS module's name, version or package has a quote in it, which this build cannot write down." >&2
-  exit 1
-  ;;
-esac
+# A shell reads the file back, so each value is single-quoted, and a quote in one
+# is written as '\''.
+quoted() {
+  rest="$1"
+  done_part=
+  while :; do
+    case "$rest" in
+    *\'*)
+      done_part="$done_part${rest%%\'*}'\\''"
+      rest="${rest#*\'}"
+      ;;
+    *) break ;;
+    esac
+  done
+  printf "'%s'" "$done_part$rest"
+}
 mkdir -p "$(dirname "$out")"
-printf "FIPS_MODULE_NAME='%s'\nFIPS_MODULE_VERSION='%s'\nFIPS_MODULE_PACKAGE='%s'\nFIPS_MODULE_SHA256='%s'\n" \
-  "$name" "$version" "$package" "$sha256" > "$out"
+printf 'FIPS_MODULE_NAME=%s\nFIPS_MODULE_VERSION=%s\nFIPS_MODULE_PACKAGE=%s\nFIPS_MODULE_SHA256=%s\n' \
+  "$(quoted "$name")" "$(quoted "$version")" "$(quoted "$package")" "$(quoted "$sha256")" > "$out"
 cat "$out"

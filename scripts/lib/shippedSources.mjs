@@ -30,7 +30,7 @@ export const SCANNED_FILES = [
   "docker-entrypoint-fips.sh",
   "support/fips-base/Dockerfile",
   "support/fips-base/al2023-certified.Dockerfile",
-  "support/fips-base/entry.sh",
+  "support/fips-base/clear-setuid.mjs",
   "support/fips-base/layer.sh",
   "support/fips-base/read-module.sh",
   "packages/sftp-relay/Dockerfile",

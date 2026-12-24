@@ -566,9 +566,9 @@ Pass `serve` as the first argument to run the console server as PID 1 in place o
 
 ### Building on your agency's FIPS base image
 
-If your agency has approved its own FIPS base image, build Alcove on it instead of running the published `-fips` image. The build puts a released Alcove on your base and leaves your base's FIPS module as it is.
+If your agency has approved its own FIPS base image, build Alcove on it instead of running the published `-fips` image. The build puts a released Alcove on your base, leaves your base's FIPS module as it is, and clears the setuid and setgid bits of the files on it.
 
-**Which bases work.** The base needs a glibc userland (not Alpine), `dnf` or `microdnf`, and its vendor's FIPS provider at `/usr/lib64/ossl-modules/fips.so`. Amazon Linux 2023, Red Hat UBI 9 and 10, and Red Hat's Node 26 images on UBI 9 (standard and minimal) have been built and run. A base with no FIPS provider stops the build with a message saying what to install.
+**Which bases work.** The base needs a glibc userland (not Alpine), `dnf` or `microdnf`, and its vendor's FIPS provider at `/usr/lib64/ossl-modules/fips.so`. The project's CI builds and runs it on Amazon Linux 2023 with the certified module, on Red Hat UBI 9 and 10, and on Red Hat's minimal Node 26 image on UBI 9. A base with no FIPS provider stops the build with a message saying what to install.
 
 **The command.** From a copy of this repository, with your base image as the one required argument:
 
@@ -606,12 +606,12 @@ What Alcove claims for its own `-fips` image, and where that claim stops, is in 
 
 The module Amazon Linux 2023 comes with is not the certified one:
 
-| Module name on the startup line | Version | Certified |
+| Module name | Version | Certified |
 | --- | --- | --- |
 | "Amazon Linux OpenSSL FIPS Provider", the default | 3.5.8 when measured on 2026-12-24 | No |
 | "Amazon Linux 2023 - OpenSSL FIPS Provider" | 3.2.2-799901ad7ab41d45 | Certificate 5438 |
 
-Alcove runs on either and names the one it finds. To use the certified one, replace the package in your base, then build Alcove on the result:
+To use the certified one, replace the package in your base, then build Alcove on the result:
 
 ```sh
 docker build --build-arg BASE_IMAGE=<your Amazon Linux 2023 image> -t al2023-certified \
@@ -624,8 +624,7 @@ With a `docker-container` Buildx builder, the second command cannot see the firs
 #### What differs from the published `-fips` image
 
 - **`alcove doctor probe` does not run**, because the build installs no `smbclient`.
-- **On Amazon Linux 2023, the base's setuid and setgid files stay**, because that base has no `find` command. On other bases the build clears those bits.
-- **No post-quantum key exchange** on a certified Amazon module or on Red Hat's: exchanges use P-256. The default Amazon Linux 2023 module, which is not certified, performs ML-KEM-1024, but no exchange has been run on it.
+- **No post-quantum key exchange** on a certified Amazon module or on Red Hat's: exchanges use P-256.
 
 No measurement so far was made on a host in FIPS mode. The measurements are in [fips-variant-image.md](notes/fips-variant-image.md#on-an-agencys-own-base-image).
 

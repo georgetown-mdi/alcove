@@ -2,7 +2,7 @@
 # Runs in the Dockerfile's final stage: picks the Node, and makes the account
 # and folders the image needs.
 set -eu
-if ! grep -q FIPS_MODULE_NAME /app/docker-entrypoint-fips.sh; then
+if ! grep -qF /etc/alcove/fips-module.env /app/docker-entrypoint-fips.sh; then
   echo "The Alcove image this build uses cannot name your base image's FIPS module. Set the build argument ALCOVE_IMAGE to a newer -fips release, then build again." >&2
   exit 1
 fi
@@ -27,7 +27,11 @@ else
       microdnf install -y libatomic && microdnf clean all
     fi
   fi
-  echo "Node: the Alcove image's $(/opt/alcove-node/bin/node --version)"
+  version="$(/opt/alcove-node/bin/node --version)" || {
+    echo "The Alcove image's Node does not start on this base image. Add the library the error above names to the base image, or use a newer base image, then build again." >&2
+    exit 1
+  }
+  echo "Node: the Alcove image's $version"
 fi
 # The install above must leave the base's module as it was.
 if ! echo "$FIPS_MODULE_SHA256  /usr/lib64/ossl-modules/fips.so" | sha256sum -c -; then
@@ -37,11 +41,7 @@ fi
 
 grep -q '^[^:]*:[^:]*:1000:' /etc/passwd || echo 'node:x:1000:1000::/home/node:/sbin/nologin' >> /etc/passwd
 grep -q '^[^:]*:[^:]*:1000:' /etc/group || echo 'node:x:1000:' >> /etc/group
-if command -v find >/dev/null; then
-  find / -xdev -type f -perm /6000 -exec chmod a-s {} +
-else
-  echo "This base image has no find command, so its setuid and setgid files are left as they were."
-fi
+/opt/alcove-node/bin/node /tmp/clear-setuid.mjs /
 mkdir -p /work /run/alcove/sftp-credentials /home/node
 chown -R 1000:1000 /run/alcove
 chmod -R 700 /run/alcove

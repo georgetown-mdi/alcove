@@ -24,9 +24,9 @@ USER root
 COPY --from=module /out/fips-module.env /etc/alcove/fips-module.env
 COPY --from=alcove /etc/alcove/fips-only.cnf /etc/alcove/fips-only.cnf
 COPY --from=alcove /app /app
-COPY --chmod=755 entry.sh /app/docker-entrypoint-fips-base.sh
 RUN --mount=type=bind,from=alcove,source=/opt/node,target=/tmp/alcove-node \
   --mount=type=bind,source=layer.sh,target=/tmp/layer.sh \
+  --mount=type=bind,source=clear-setuid.mjs,target=/tmp/clear-setuid.mjs \
   sh /tmp/layer.sh
 
 # As Dockerfile.fips sets them, but for the Node folder layer.sh fills. They
@@ -42,5 +42,5 @@ ENV ALCOVE_SIGNING_DIR=/run/signing
 EXPOSE 3000
 USER 1000:1000
 WORKDIR /work
-ENTRYPOINT ["/app/docker-entrypoint-fips-base.sh"]
+ENTRYPOINT ["/app/docker-entrypoint-fips.sh"]
 CMD []

@@ -6,6 +6,7 @@ import {
   mkdtempSync,
   readFileSync,
   rmSync,
+  statSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
@@ -14,7 +15,11 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { baseImages, expectedReport } from "./fips-base-smoke.mjs";
+import {
+  baseImages,
+  expectedReport,
+  runsExpectedNode,
+} from "./fips-base-smoke.mjs";
 
 // The build that layers Alcove onto an agency's FIPS base image
 // (support/fips-base/). read-module.sh runs here under a real shell, with only
@@ -93,7 +98,7 @@ function readModule({
 /** An `openssl` that prints `text`. */
 const prints = (text) => `cat <<'EOT'\n${text}\nEOT`;
 
-/** What a shell reads back from the file, as entry.sh does. */
+/** What a shell reads back from the file, as the entrypoint does. */
 function sourced(file) {
   const { stdout } = spawnSync(
     "/bin/sh",
@@ -161,15 +166,27 @@ describe("reading a base image's FIPS module", () => {
       prints(listing([]).replace("  fips\n", "")),
       "is not active",
     ],
-    [
-      "the module's name has a quote in it",
-      prints(listing(["name: A Vendor's Provider", ...AMAZON.slice(1)])),
-      "has a quote in it",
-    ],
   ])("refuses the base image when %s", (_label, openssl, message) => {
     const { status, stderr } = readModule({ openssl });
     expect(status).toBe(1);
     expect(stderr).toContain(message);
+  });
+
+  it("writes a quote in the name, version or package so a shell reads it back", () => {
+    const name = "'Agency' Vendor's Provider";
+    const version = "3.0'7";
+    const { status, out } = readModule({
+      rpm: `echo "provider's-so-1-1.x86_64"`,
+      openssl: prints(
+        listing([`name: ${name}`, `version: ${version}`, "status: active"]),
+      ),
+    });
+    expect(status).toBe(0);
+    expect(sourced(out).slice(0, 3)).toEqual([
+      name,
+      version,
+      "provider's-so-1-1.x86_64",
+    ]);
   });
 
   it("refuses a module that installing openssl replaced", () => {
@@ -178,6 +195,65 @@ describe("reading a base image's FIPS module", () => {
     expect(status).toBe(1);
     expect(stderr).toContain("Installing the openssl command replaced");
   });
+});
+
+describe("clearing setuid and setgid bits", () => {
+  it("clears them on every file under the folder, without following links", () => {
+    const file = (path, mode) => {
+      writeFileSync(join(base, path), "");
+      chmodSync(join(base, path), mode);
+    };
+    const mode = (path) => statSync(join(base, path)).mode & 0o7777;
+    mkdirSync(join(base, "tree/usr/bin"), { recursive: true });
+    mkdirSync(join(base, "outside"));
+    file("tree/usr/bin/su", 0o4755);
+    file("tree/usr/bin/write", 0o2755);
+    file("tree/both", 0o6711);
+    file("tree/plain", 0o640);
+    file("outside/su", 0o4755);
+    symlinkSync(join(base, "outside"), join(base, "tree/linked-folder"));
+    symlinkSync(join(base, "outside/su"), join(base, "tree/linked-file"));
+    expect(mode("tree/usr/bin/write")).toBe(0o2755);
+
+    const { status, stderr } = spawnSync(
+      process.execPath,
+      [resolve(root, "support/fips-base/clear-setuid.mjs"), join(base, "tree")],
+      { encoding: "utf8" },
+    );
+
+    expect(stderr).toBe("");
+    expect(status).toBe(0);
+    expect(
+      [
+        "tree/usr/bin/su",
+        "tree/usr/bin/write",
+        "tree/both",
+        "tree/plain",
+        "outside/su",
+      ].map(mode),
+    ).toEqual([0o755, 0o755, 0o711, 0o640, 0o4755]);
+  });
+
+  // Only Linux file systems accept a name that is not UTF-8.
+  it.runIf(process.platform === "linux")(
+    "clears them on a file whose name is not UTF-8",
+    () => {
+      const path = Buffer.concat([
+        Buffer.from(`${base}/`),
+        Buffer.from([0xe9]),
+      ]);
+      writeFileSync(path, "");
+      chmodSync(path, 0o4755);
+
+      const { status } = spawnSync(process.execPath, [
+        resolve(root, "support/fips-base/clear-setuid.mjs"),
+        base,
+      ]);
+
+      expect(status).toBe(0);
+      expect(statSync(path).mode & 0o7777).toBe(0o755);
+    },
+  );
 });
 
 describe("the recipe's Dockerfiles", () => {
@@ -196,17 +272,33 @@ describe("the recipe's Dockerfiles", () => {
   });
 
   it("sets each variable the -fips image sets, with its value", () => {
-    // NODE_VERSION's PATH and the module's name differ: layer.sh fills another
-    // Node folder, and entry.sh names the base's own module.
-    const { PATH, FIPS_MODULE_NAME, FIPS_MODULE_VERSION, ...shared } = env(
+    // PATH differs: layer.sh fills another Node folder.
+    const { PATH, ...shared } = env(
       read("Dockerfile.fips").split(/^FROM nodebase$/m)[1],
     );
     expect(PATH).toBeUndefined();
-    expect([FIPS_MODULE_NAME, FIPS_MODULE_VERSION]).not.toContain(undefined);
     expect(env(recipe)).toEqual({
       ...shared,
       PATH: "/opt/alcove-node/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
     });
+  });
+
+  it("leaves the module file where the entrypoint reads it", () => {
+    const path = "/etc/alcove/fips-module.env";
+    expect(read("docker-entrypoint-fips.sh")).toContain(
+      `module_file=${path}\n`,
+    );
+    expect(read("Dockerfile.fips")).toContain(`read-module.sh ${path};`);
+    expect(recipe).toContain(
+      `COPY --from=module /out/fips-module.env ${path}\n`,
+    );
+    expect(read("support/fips-base/layer.sh")).toContain(
+      `grep -qF ${path} /app/docker-entrypoint-fips.sh`,
+    );
+  });
+
+  it("starts the -fips image's own entrypoint", () => {
+    expect(recipe).toContain('ENTRYPOINT ["/app/docker-entrypoint-fips.sh"]');
   });
 
   it("copies from the -fips image only paths that image has", () => {
@@ -238,10 +330,25 @@ describe("the recipe's Dockerfiles", () => {
 describe("the base images CI builds on", () => {
   const images = baseImages();
 
-  it("are Amazon Linux 2023 and UBI 9, each pinned by digest", () => {
-    expect(images.map(({ name }) => name)).toEqual(["al2023", "ubi9"]);
+  it("are Amazon Linux 2023 and three Red Hat images, each pinned by digest", () => {
+    expect(images.map(({ name }) => name)).toEqual([
+      "al2023",
+      "ubi9",
+      "ubi10",
+      "ubi9-node-minimal",
+    ]);
     for (const { image } of images)
       expect(image).toMatch(/^[a-z0-9./-]+@sha256:[0-9a-f]{64}$/);
+  });
+
+  it("expects the base's own Node on the Node image, and Alcove's elsewhere", () => {
+    for (const base of images) {
+      const isNodeImage = base.name === "ubi9-node-minimal";
+      expect(runsExpectedNode(base, "/usr/bin/node")).toBe(isNodeImage);
+      expect(runsExpectedNode(base, "/opt/alcove-node/bin/node")).toBe(
+        !isNodeImage,
+      );
+    }
   });
 
   it("expects the report line the entrypoint prints for each module", () => {

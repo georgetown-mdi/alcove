@@ -248,7 +248,8 @@ RUN dnf -y --releasever=${AL2023_RELEASEVER} swap openssl-fips-provider-latest $
 # is safe here because at build time the system OpenSSL is the right consumer,
 # what is being verified being the package just installed, and because an exact
 # comparison against the pins follows it, so any shape it reads wrongly fails
-# the build rather than reporting an assurance.
+# the build rather than reporting an assurance. The file it writes stays in the
+# image, where the entrypoint reads the module's name and version from it.
 RUN --mount=type=bind,source=support/fips-base/read-module.sh,target=/tmp/read-module.sh \
   set -eux; \
   owner="$(rpm -qf --qf '%{NAME} %{VERSION}-%{RELEASE}' /usr/lib64/ossl-modules/fips.so)"; \
@@ -318,13 +319,6 @@ COPY NOTICE NOTICE-os-packages.md NOTICE-os-packages-default.tsv NOTICE-os-packa
 ENV VITE_DEPLOYMENT_PROFILE=console
 ENV HOST=0.0.0.0
 ENV JOB_CLI_BINARY=/app/apps/cli/dist/index.js
-
-# The pinned module name and version, carried into the image so the entrypoint
-# can name the module without reading one back. The assertion above has already
-# compared both against what the installed module reports, so inside the image
-# they are facts about the build rather than claims about the run.
-ENV FIPS_MODULE_NAME="${FIPS_MODULE_NAME}"
-ENV FIPS_MODULE_VERSION=${FIPS_MODULE_VERSION}
 
 EXPOSE 3000
 
