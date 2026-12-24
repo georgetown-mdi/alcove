@@ -9,16 +9,13 @@
 //      every check it makes listed and each tag naming the digest pinned here.
 //   2. An unsigned reference fails: GOOD_RELEASE with its default image's tags
 //      naming UNSIGNED_DIGEST, one platform's manifest inside that release's
-//      image index, which no release signed.
+//      image index, which no release signed or attested.
 //   3. A moved tag fails: MOVED_VERSION's tags naming GOOD_RELEASE's digests,
 //      which are signed, but under GOOD_RELEASE's identity. The regexp
 //      docs/RELEASES.md publishes would accept them.
 //
 // Cases 2 and 3 stand in for the registry's tag lookup and nothing else: the
-// cosign calls and the digests they name are real. GOOD_RELEASE published the
-// two Alcove images alone, with no registry attestation, so the SFTP relay
-// image, the Helm chart and `cosign verify-attestation` have no passing case
-// here (docs/RELEASES.md, The post-release checks). Needs `cosign` on the PATH
+// cosign calls and the digests they name are real. Needs `cosign` on the PATH
 // and the network. Exit 0 when every case holds, 1 otherwise.
 
 import { spawnSync } from "node:child_process";
@@ -31,27 +28,59 @@ import {
   verifyCommand,
 } from "./release-read-back.mjs";
 
-/** The newest release, and the one publishing the most of what is verified. */
-export const GOOD_RELEASE = "0.9.0-beta.1";
+/** A release that published every artifact the verification checks. */
+export const GOOD_RELEASE = "0.9.0-beta.2";
 
-/** The digests GOOD_RELEASE's version tags name, on both registries. */
-export const GOOD_DIGESTS = {
-  image:
-    "sha256:48102f6227fd585830ad402c30d565de3ff3d1e03a5ce196c300e109dc6493b9",
-  fips: "sha256:a0fb7d22ed9c35b0758e9b1db76da51e08a84c8185aafa25f525a01c43df4577",
-};
+/**
+ * What GOOD_RELEASE published: the digest each artifact's version tag names on
+ * both registries, and whether the release attested it. Written out rather than
+ * read from RELEASE_ARTIFACTS, so an artifact dropped there fails case 1.
+ */
+export const GOOD_ARTIFACTS = [
+  {
+    repositories: ["ghcr.io/georgetown-mdi/alcove", "docker.io/gumdi/alcove"],
+    tag: GOOD_RELEASE,
+    digest:
+      "sha256:b3f194da9ec181d491875fa76828334535d58acd142eda9d568592dfe4e0e5f4",
+    attested: true,
+  },
+  {
+    repositories: ["ghcr.io/georgetown-mdi/alcove", "docker.io/gumdi/alcove"],
+    tag: `${GOOD_RELEASE}-fips`,
+    digest:
+      "sha256:be73001f8542f7ea099fe0138972a4ddd5cb17f33f4d6b9727cfbdf1c9b39522",
+    attested: true,
+  },
+  {
+    repositories: [
+      "ghcr.io/georgetown-mdi/alcove-sftp-relay",
+      "docker.io/gumdi/alcove-sftp-relay",
+    ],
+    tag: GOOD_RELEASE,
+    digest:
+      "sha256:a0688ed35e0fb999626f76a4bc41e59d7d891586597c7f84a9a0b10878701be8",
+    attested: true,
+  },
+  {
+    repositories: [
+      "ghcr.io/georgetown-mdi/alcove-chart",
+      "docker.io/gumdi/alcove-chart",
+    ],
+    tag: GOOD_RELEASE,
+    digest:
+      "sha256:a11f80cf7160dbd5bb679e0d391dc3594b113af21e583cb86ff7e2735837c145",
+    attested: false,
+  },
+];
 
-/** The linux/amd64 manifest inside GOOD_RELEASE's default image index. */
+/** One platform's manifest inside GOOD_RELEASE's default image index. */
 export const UNSIGNED_DIGEST =
-  "sha256:20d55124dac290a5bd48ea2b3367f65cfa85bbed40863315bfb6092c46d38c80";
+  "sha256:149baee2b08aaf36dbfc5b6d67b266c6e4cf494b718eede6988795e7d8fd9c9e";
 
 /** A version whose tags case 3 points at GOOD_RELEASE's digests. */
-export const MOVED_VERSION = "0.9.0-beta.2";
+export const MOVED_VERSION = "0.9.0-beta.3";
 
-const IMAGE_REPOSITORIES = [
-  "ghcr.io/georgetown-mdi/alcove",
-  "docker.io/gumdi/alcove",
-];
+const IMAGE_REPOSITORIES = GOOD_ARTIFACTS[0].repositories;
 
 const SCRIPT = fileURLToPath(new URL("release-read-back.mjs", import.meta.url));
 
@@ -74,12 +103,18 @@ export function goodReleaseProblems() {
   if (run.status !== 0) {
     problems.push(`it exited ${run.status}, not 0:\n${output}`);
   }
-  const expected = IMAGE_REPOSITORIES.flatMap((repository) => [
-    `PASS  tag         ${repository}:${GOOD_RELEASE}: names ${GOOD_DIGESTS.image}`,
-    `PASS  signature   ${repository}@${GOOD_DIGESTS.image}: cosign verify passed`,
-    `PASS  tag         ${repository}:${GOOD_RELEASE}-fips: names ${GOOD_DIGESTS.fips}`,
-    `PASS  signature   ${repository}@${GOOD_DIGESTS.fips}: cosign verify passed`,
-  ]);
+  const expected = GOOD_ARTIFACTS.flatMap(
+    ({ repositories, tag, digest, attested }) =>
+      repositories.flatMap((repository) => [
+        `PASS  tag         ${repository}:${tag}: names ${digest}`,
+        ...(attested
+          ? [
+              `PASS  attestation ${repository}@${digest}: cosign verify-attestation passed`,
+            ]
+          : []),
+        `PASS  signature   ${repository}@${digest}: cosign verify passed`,
+      ]),
+  );
   const reported = run.stdout
     .split("\n")
     .filter((line) => /^(PASS|FAIL) {2}/.test(line));
@@ -129,9 +164,10 @@ export async function unsignedReferenceProblems() {
     problems.push(`it exited ${outcome.exitCode}, not 1`);
   }
   const failed = failedReferences(outcome, ["tag", "signature", "attestation"]);
-  const expected = IMAGE_REPOSITORIES.map(
-    (repository) => `signature ${repository}@${UNSIGNED_DIGEST}`,
-  );
+  const expected = IMAGE_REPOSITORIES.flatMap((repository) => [
+    `attestation ${repository}@${UNSIGNED_DIGEST}`,
+    `signature ${repository}@${UNSIGNED_DIGEST}`,
+  ]);
   if (!same(failed, expected)) {
     problems.push(
       `it failed\n  ${failed.join("\n  ")}\nnot\n  ${expected.join("\n  ")}`,
@@ -156,28 +192,17 @@ export async function movedTagProblems() {
   if (outcome.exitCode !== 1) {
     problems.push(`it exited ${outcome.exitCode}, not 1`);
   }
-  const signed = IMAGE_REPOSITORIES.flatMap((repository) =>
-    Object.values(GOOD_DIGESTS).map(
-      (digest) => `signature ${repository}@${digest}`,
-    ),
+  const failed = failedReferences(outcome, ["tag", "signature", "attestation"]);
+  const expected = GOOD_ARTIFACTS.flatMap(
+    ({ repositories, digest, attested }) =>
+      repositories.flatMap((repository) => [
+        ...(attested ? [`attestation ${repository}@${digest}`] : []),
+        `signature ${repository}@${digest}`,
+      ]),
   );
-  const failed = failedReferences(outcome, ["signature"]);
-  if (
-    !same(
-      failed.filter((entry) => signed.includes(entry)),
-      signed,
-    )
-  ) {
+  if (!same(failed, expected)) {
     problems.push(
-      `it failed the signatures\n  ${failed.join("\n  ")}\nwhere each of\n  ${signed.join("\n  ")}\nshould fail`,
-    );
-  }
-  const passedCosign = outcome.results.filter(
-    ({ passed, kind }) => passed && kind !== "tag",
-  );
-  if (passedCosign.length > 0) {
-    problems.push(
-      `cosign passed ${passedCosign.map(({ reference }) => reference).join(", ")}`,
+      `it failed\n  ${failed.join("\n  ")}\nnot\n  ${expected.join("\n  ")}`,
     );
   }
   const identity = certificateIdentity(MOVED_VERSION);

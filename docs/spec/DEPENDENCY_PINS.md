@@ -183,6 +183,10 @@ request is held back with a range cap (`>=1.17.0 <1.18.0`) or a Dependabot
   published tarball was first rebuilt byte for byte from the upstream tag
   `v0.27.0`, and it showed no install scripts and no new capability.
 - **Browser SSH client library (`@microsoft/dev-tunnels-ssh`).** The web app's SSH client reaches past its main entry. It is declared in `apps/web/package.json` at an exact version, the one exception to the ranges above, and pulled out of the routine Dependabot batch into the reviewed `crypto` group (`.github/dependabot.yml`). See [Upgrading the browser SSH client (@microsoft/dev-tunnels-ssh)](#upgrading-the-browser-ssh-client-microsoftdev-tunnels-ssh).
+- **Regex engine (`re2js`).** Not pinned: `packages/core/package.json` declares
+  a range, and minor and patch updates arrive in the routine Dependabot batch.
+  Each release reads what `re2js` changed since the previous one
+  ([RELEASES.md](../RELEASES.md#read-what-re2js-changed)).
 - **PSI crypto addon (`@openmined/psi.js`).** Pinned by construction: Alcove's
   own build of the engine, vendored as a local `file:` tarball
   (`lib/openmined-psi.js-<version>.tgz`), whose path resolves to exactly the
