@@ -1428,6 +1428,21 @@ describe("alcove accept over a kept configuration and its key file", () => {
           expectNothingWritten(files);
         }, 30_000);
 
+        test("a block that cannot form the request is refused as a usage error before the question", async () => {
+          const files = keptForServer(srv.handle.hostKeyFingerprint, {
+            keyFile: false,
+            server: { provision: { host: "wake_server.example.org" } },
+          });
+          const calls = answerWakeCall(200);
+          const { exitCalls, stderr } = await acceptFirst(files, false);
+          expect(exitCalls).toEqual([[64]]);
+          expect(stderr).toContain("connection.server.provision.host holds");
+          expect(promptConfirmMock).not.toHaveBeenCalled();
+          expect(calls).toEqual([]);
+          expect(srv.authenticationEvents()).toBe(0);
+          expectNothingWritten(files);
+        }, 30_000);
+
         test("--server-provision replaces the block, whose credential is not read", async () => {
           const files = keptForServer(srv.handle.hostKeyFingerprint, {
             keyFile: false,

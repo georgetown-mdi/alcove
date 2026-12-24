@@ -221,7 +221,10 @@ import {
 import type { DialedBrokerHostAndPort } from "../connection/webrtc/brokerClient";
 import { withWebRTCPeerRole } from "../webrtcPeerRole";
 import { diffConnectionAgainstTarget, namesKeptSftpServer } from "../reconcile";
-import { startModeProvisionOf } from "../serverProvision";
+import {
+  assertWakeCallFormable,
+  startModeProvisionOf,
+} from "../serverProvision";
 import {
   addCommonBootstrapOptions,
   addCsvDelimiterOption,
@@ -2049,6 +2052,9 @@ async function validateOnlineAccept(
   // A kept take makes this check on its own run's connection (keptRunFor).
   if (keptConfig !== undefined && keptTake === undefined) {
     assertNoConnectionPlaceholder(connection, options.configFile);
+    // A --server-provision block still holds its `@path` references here.
+    if (options.serverProvision === undefined)
+      assertWakeCallFormable(connection);
     const hostKeyLine = keptHostKeyDiffersLine(connection, keptConfig, options);
     if (hostKeyLine !== undefined) log.info(hostKeyLine);
   }
