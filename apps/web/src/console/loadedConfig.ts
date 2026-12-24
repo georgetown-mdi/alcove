@@ -34,11 +34,11 @@ import {
   CanonicalEncodingError,
   canonicalString,
 } from "@alcove/document-schema/canonical";
-import { DEFAULT_LINKAGE_RULE_SET } from "@alcove/standardization/builtInLinkageTerms";
 import {
   isDisclosedToPartner,
   termsStatingDeclaredPayloadSend,
 } from "@alcove/linkage-terms/metadata";
+import { DEFAULT_LINKAGE_RULE_SET } from "@alcove/standardization/builtInLinkageTerms";
 import { partnerBoundTerms } from "@alcove/core/linkageTermsNegotiation";
 
 import {
