@@ -102,8 +102,8 @@ export type DecodedInvitation = Extract<
  * @throws {Error} on an expired token, an endpoint this build cannot drive, or
  *   terms under which neither party expects output or whose legal agreement
  *   has expired.
- * @throws {UsageError} from `assertDeduplicateImplemented` or
- *   `assertTransformsCompile`.
+ * @throws {UsageError} from `deriveAcceptedLinkageTerms`, on terms no run can
+ *   use.
  * @throws whatever `decodeInvitation` throws; the accept route renders every
  *   failure through `describeDecodeError`.
  */
