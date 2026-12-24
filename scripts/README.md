@@ -64,6 +64,8 @@ check off it. Beside them:
 - `assemble-native-windows-tree.mjs`, the assembly of the native Windows
   install's tree from the staged runtime, the pinned Node.js release and the
   launcher, which `native_package.yaml` runs and zips;
+- `packaged-exchange-smoke.mjs`, the shared-folder, SFTP, and WebRTC exchanges
+  `native_package.yaml` runs between two processes of the unzipped install;
 - `pack-relay-host.mjs`, the packer of the tree the relay host runs, its two
   services as one file each among it, which `broker_core_build.yaml` signs and
   publishes;

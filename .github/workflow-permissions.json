@@ -56,6 +56,8 @@
   },
   "native_package.yaml": {
     "bundles": "contents: read",
+    "exchange": "contents: read",
+    "scope": "contents: read",
     "tree": "contents: read"
   },
   "nightly_core_stress.yaml": {
