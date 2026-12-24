@@ -1316,7 +1316,8 @@ describe("KeysTab: the terms' download while a Common ID name is refused", () =>
         initial: named("Member number"),
       }),
     );
-    for (const button of downloads()) await expect.element(button).toBeEnabled();
+    for (const button of downloads())
+      await expect.element(button).toBeEnabled();
     expect(document.body.textContent).not.toContain("cannot be downloaded");
   });
 });

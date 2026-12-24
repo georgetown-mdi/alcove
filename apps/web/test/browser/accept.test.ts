@@ -1789,9 +1789,7 @@ describe("acceptor columns step: several Common ID fields", () => {
     const notesType = page.getByRole("combobox", {
       name: `Type for column ${isolatedColumnName("notes")}`,
     });
-    await expect
-      .element(notesType)
-      .toHaveValue(SEMANTIC_TYPE_LABELS.common_id);
+    await expect.element(notesType).toHaveValue(SEMANTIC_TYPE_LABELS.common_id);
 
     await userEvent.selectOptions(medicaid, "program_no");
     await expect.element(medicaid).toHaveValue("program_no");

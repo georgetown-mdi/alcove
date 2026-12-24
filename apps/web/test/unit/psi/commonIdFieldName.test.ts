@@ -828,11 +828,7 @@ describe("a common ID no key uses", () => {
     const { canGenerate, errors } = reviewValidation(alone);
     expect(canGenerate).toBe(false);
     expect(errors.keys).toBe(COMMON_ID_NEEDS_KEY_MESSAGE);
-    const loaded = editorWithImportedTerms(
-      alone,
-      file,
-      termsOver("common_id"),
-    );
+    const loaded = editorWithImportedTerms(alone, file, termsOver("common_id"));
     expect(reviewValidation(loaded).errors.keys).toBeUndefined();
   });
 
