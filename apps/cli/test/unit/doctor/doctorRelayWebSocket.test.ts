@@ -572,13 +572,14 @@ test("a configuration with only a WebSocket relay is checked, naming the relay b
     "    A WebSocket relay a run dials, from connection.websocket_relay. The " +
       "check opens two connections to it, presents on each the proof a run " +
       "presents there, and closes both once the relay answers.",
-    "    Whoever runs that relay learns this machine's network address.",
+    "    Whoever runs that relay learns this device's network address.",
     "It contacts nothing else.",
     "",
   ]);
   expect(asked.map(({ dial }) => dial)).toEqual([
     {
       url: OWN_WEBSOCKET,
+      source: "own",
       exchangeId: await deriveRelayExchangeId(SECRET),
       relayKey: await deriveRelayKey(SECRET),
       role: "inviter",
@@ -1094,7 +1095,7 @@ test("an own relay beside the invitation's, under an exchange id the invitation 
   );
 });
 
-test("a second expired refusal, of a proof made on the relay's clock, does not blame this computer's clock", async () => {
+test("a second expired refusal, of a proof made on the relay's clock, does not blame this device's clock", async () => {
   writeConfig(webrtcConnection({ websocket_relay: OWN_WEBSOCKET }));
 
   const { report } = await check({
@@ -1109,7 +1110,7 @@ test("a second expired refusal, of a proof made on the relay's clock, does not b
   expect(record.meaning).toBe(
     "the relay refused the proof a run presents as expired twice, the " +
       "second time a proof made on the relay's own clock, so this " +
-      "computer's clock is not the cause.",
+      "device's clock is not the cause.",
   );
   expect(record.action).toBe(
     "Run this check again. If the relay refuses the proof the same way, " +
@@ -1122,7 +1123,7 @@ test("a second expired refusal, of a proof made on the relay's clock, does not b
   );
 });
 
-test("an expired refusal stating no clock points at this computer's clock first", async () => {
+test("an expired refusal stating no clock points at this device's clock first", async () => {
   writeConfig(webrtcConnection({ websocket_relay: OWN_WEBSOCKET }));
 
   const { report } = await check({
@@ -1131,7 +1132,7 @@ test("an expired refusal stating no clock points at this computer's clock first"
 
   const record = only(report, "websocket_1");
   expect(record.meaning).toContain("without stating its own clock");
-  expect(record.action).toMatch(/^Correct this computer's clock, /);
+  expect(record.action).toMatch(/^Correct this device's clock, /);
 });
 
 test("a relay that received no proof in time points at the network path", async () => {

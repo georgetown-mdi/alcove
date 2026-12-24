@@ -47,7 +47,7 @@ export interface ExchangeRelayCheckStatement {
   closing: string;
 }
 
-const DISCLOSURE = "Whoever runs it learns this computer's network address.";
+const DISCLOSURE = "Whoever runs it learns this device's network address.";
 
 const LISTED_ONCE_ENROLLED =
   "The check uses it only once this site's relay server is set up for this " +
@@ -292,24 +292,24 @@ function webSocketRefusalWords(
       return proofRemadeOnRelayClock
         ? {
             summary:
-              "the relay refused this computer's request as expired, even " +
+              "the relay refused this device's request as expired, even " +
               "when timed by the relay's own clock.",
             action:
               "Check again. If the relay still refuses, ask whoever runs " +
               "it to check it.",
           }
         : {
-            summary: "the relay refused this computer's request as expired.",
+            summary: "the relay refused this device's request as expired.",
             meaning:
-              "this computer's clock and the relay's may differ by more " +
+              "this device's clock and the relay's may differ by more " +
               "than five minutes.",
             action:
-              "Correct this computer's clock, then check again. If the " +
+              "Correct this device's clock, then check again. If the " +
               "relay still refuses, ask whoever runs it to check its clock.",
           };
     case 4007:
       return {
-        summary: "the relay did not hear from this computer in time.",
+        summary: "the relay did not hear from this device in time.",
         action:
           "Check the network path to the relay, including any proxy, then " +
           "check again.",
@@ -331,7 +331,7 @@ function webSocketRefusalWords(
       };
     default:
       return {
-        summary: "the relay refused a message from this computer.",
+        summary: "the relay refused a message from this device.",
         meaning: "the url may not name an Alcove WebSocket relay.",
         action: URL_ACTION[relayOwner(url, context)],
       };
@@ -366,13 +366,13 @@ export function exchangeRelayCheckLineShown(
           summary: `no connection through this relay within ${BOUND_SECONDS}.`,
           meaning:
             turnUrlTransport(url) === "tls"
-              ? "this computer could not reach it, the relay refused this " +
+              ? "this device could not reach it, the relay refused this " +
                 "exchange, or the relay presented a certificate this " +
-                "computer does not trust; the browser does not report which."
-              : "this computer could not reach it, or the relay refused " +
+                "device does not trust; the browser does not report which."
+              : "this device could not reach it, or the relay refused " +
                 "this exchange; the browser does not report which.",
           action:
-            "Check that this computer can reach the relay, then check again." +
+            "Check that this device can reach the relay, then check again." +
             NOT_REACHED_FOLLOW_UP[owner],
         });
       case "credential_refused":
@@ -447,7 +447,7 @@ export function exchangeRelayCheckLineShown(
       return doesNotWork(url, "not_reached", {
         summary: `not reached within ${BOUND_SECONDS}.`,
         action:
-          "Check that this computer can reach the relay and that its url " +
+          "Check that this device can reach the relay and that its url " +
           "is correct, then check again.",
       });
     case "no_relayed_path":
@@ -480,7 +480,7 @@ export function exchangeRelayCheckVerdict(
   if (working === lines.length) return "Every relay works.";
   if (working > 0)
     return (
-      "At least one relay works from this computer. " +
+      "At least one relay works from this device. " +
       "The steps below fix the others."
     );
   return (

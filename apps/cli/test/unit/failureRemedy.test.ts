@@ -16,6 +16,7 @@ import {
   type FailureCause,
   type FailureCauseKind,
   type FailureCauseOfKind,
+  type RelaySource,
 } from "@alcove/failure-causes/failureCause";
 import {
   PARTNER_CERTIFICATE_ABSENT_ABORT_REASON,
@@ -399,10 +400,10 @@ test("messages past the inbound queue's bound state the catalog's sentence and t
   await receiver.receive();
   const overflow: unknown = await receiver.receive().catch((e: unknown) => e);
   const expected =
-    "Messages from your partner arrived faster than this computer read " +
+    "Messages from your partner arrived faster than this device read " +
     "them, and the unread messages went over the limit of 10 bytes.\n" +
-    "Run the exchange again when this computer is less busy, or on a faster " +
-    "computer.";
+    "Run the exchange again when this device is less busy, or on a faster " +
+    "device.";
   expect(renderFailureForOperator(overflow)).toBe(expected);
   expect(exitCodeForError(overflow)).toBe(UNAVAILABLE_EXIT_CODE);
   const event = buildErrorEvent(overflow, "run");
@@ -410,8 +411,8 @@ test("messages past the inbound queue's bound state the catalog's sentence and t
     category: "exchange",
     message: expected,
     nextStep:
-      "Run the exchange again when this computer is less busy, or on a " +
-      "faster computer.",
+      "Run the exchange again when this device is less busy, or on a " +
+      "faster device.",
     recoveryHint: true,
     exitCode: UNAVAILABLE_EXIT_CODE,
     cause: {
@@ -804,7 +805,7 @@ test("a relay registrar with no connection names its host and port and the outbo
   expect(rendered(SAMPLES["relay-registrar-unreachable"][0])).toBe(
     "The relay registrar at relay.example.org port 8443 could not be " +
       "reached (ECONNREFUSED).\n" +
-      "This computer needs outbound access to relay.example.org on TCP port " +
+      "This device needs outbound access to relay.example.org on TCP port " +
       "8443: if this network allows only some ports out, have that port " +
       "opened or run from a network that allows it.",
   );
@@ -815,7 +816,7 @@ test("a relay registrar name that does not resolve points at the configured addr
     "The relay registrar's host name relay.example.org did not resolve to " +
       "an address (ENOTFOUND).\n" +
       "Check the registrar address in connection.relay_registrar.url and " +
-      "that this computer's DNS resolves relay.example.org, then run again.",
+      "that this device's DNS resolves relay.example.org, then run again.",
   );
 });
 
@@ -848,8 +849,8 @@ test("a coordination server that could not be reached names the network, then wh
       COORDINATION_SERVER_CONNECTION_FAILED_REMEDY,
     );
   expect(rendered(SAMPLES["coordination-server-connection-failed"][0])).toBe(
-    "This computer could not connect to the coordination server.\n" +
-      "Check that this computer can reach the coordination server, then run " +
+    "Could not connect to the coordination server.\n" +
+      "Check that this device can reach the coordination server, then run " +
       "the exchange again; if it keeps failing, ask whoever runs that server " +
       "to check it.",
   );
@@ -880,8 +881,7 @@ test("a refused API key names connection.server.key", () => {
 test("an unverified coordination server certificate names NODE_EXTRA_CA_CERTS, and a proxied run names the proxy setting", () => {
   const [failed, skipped] = SAMPLES["coordination-certificate-unverified"];
   expect(rendered(failed!)).toBe(
-    "The coordination server's TLS certificate did not verify on this " +
-      "computer.\n" +
+    "The coordination server's TLS certificate did not verify.\n" +
       "If this network intercepts TLS, set the NODE_EXTRA_CA_CERTS environment " +
       "variable to the path of its certificate authority's file (in a " +
       "container, mount the file read-only and use its path there); otherwise " +
@@ -948,7 +948,7 @@ test("a TURN credential the provider did not issue names the network, or a later
   expect(rendered(unanswered!)).toBe(
     "Cloudflare did not issue a TURN credential for this run: it did not " +
       "answer within 15 seconds.\n" +
-      "Check that this computer can reach Cloudflare over HTTPS, then run " +
+      "Check that this device can reach Cloudflare over HTTPS, then run " +
       "the exchange again.",
   );
 });
@@ -967,35 +967,58 @@ test("a relay refusing this side's key names the enroll command, and after a cut
   );
 });
 
-test("an expired proof names this computer's clock only before the relay's clock was used", () => {
+test("an expired proof names this device's clock only before the relay's clock was used", () => {
   const [first, used, unusable] = SAMPLES["relay-proof-expired"];
   expect(rendered(first!)).toBe(
     "The WebSocket relay refused this side's proof as expired, so this " +
-      "computer's clock and the relay's differ.\n" +
-      "Correct this computer's clock, then run the exchange again.",
+      "device's clock and the relay's differ.\n" +
+      "Correct this device's clock, then run the exchange again.",
   );
   for (const cause of [used!, unusable!])
     expect(remedyForCause(cause)).toBe(
-      "Run the exchange again; if the relay refuses it the same way, ask " +
-        "whoever runs the relay to check it.",
+      "Run the exchange again; if it fails the same way, ask whoever runs " +
+        "the relay to check it.",
     );
 });
 
-test("a relay connection that could not be made or took no message names connection.websocket_relay", () => {
-  const byFailure = (failure: string) =>
-    SAMPLES["relay-connection-failed"].find(
+test("a relay connection that could not be made or took no message names where the relay's address came from", () => {
+  const byFailure = (failure: string, relaySource?: RelaySource) => ({
+    ...SAMPLES["relay-connection-failed"].find(
       (cause) => cause.failure === failure,
-    )!;
-  expect(rendered(byFailure("no-connection"))).toBe(
-    "This computer could not connect to the WebSocket relay.\n" +
-      "Check that this computer can reach the relay and that " +
+    )!,
+    ...(relaySource !== undefined && { relaySource }),
+  });
+  expect(rendered(byFailure("no-connection", "own"))).toBe(
+    "Could not connect to the WebSocket relay.\n" +
+      "Check that this device can reach the relay and that " +
       "connection.websocket_relay names its address and path, then run the " +
       "exchange again.",
   );
-  for (const failure of ["refused-message", "unexpected-message"])
-    expect(remedyForCause(byFailure(failure))).toContain(
-      "connection.websocket_relay names an Alcove WebSocket relay",
+  expect(remedyForCause(byFailure("no-connection", "invitation"))).toBe(
+    "Check that this device can reach the WebSocket relay, then run the " +
+      "exchange again; if it keeps failing, ask your partner to check the " +
+      "relay.",
+  );
+  expect(remedyForCause(byFailure("no-connection"))).toBe(
+    "Check that this device can reach the WebSocket relay, then run the " +
+      "exchange again; if it keeps failing, ask whoever runs that relay to " +
+      "check it.",
+  );
+  for (const failure of ["refused-message", "unexpected-message"]) {
+    expect(remedyForCause(byFailure(failure, "own"))).toBe(
+      "Check that connection.websocket_relay names an Alcove WebSocket " +
+        "relay, then run the exchange again.",
     );
+    expect(remedyForCause(byFailure(failure, "invitation"))).toBe(
+      "The relay came from your partner's invitation " +
+        "(connection.invitation_relay). Ask them to check it or to send a " +
+        "new invitation.",
+    );
+    expect(remedyForCause(byFailure(failure))).toBe(
+      "Run the exchange again; if it fails the same way, ask whoever runs " +
+        "the relay to check it.",
+    );
+  }
   expect(rendered(byFailure("lost"))).toMatch(
     /^The connection to the WebSocket relay was lost \(close code 1006\)\.\n/,
   );

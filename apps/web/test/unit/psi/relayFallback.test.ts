@@ -8,6 +8,7 @@ import {
   setDiagnosticSink,
 } from "@alcove/untrusted-text/logger";
 import { ConnectionError } from "@alcove/errors/errors";
+import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import { raceWebRtcAgainstRelays } from "@alcove/core/connection/relayFallback";
 
 import {
@@ -400,6 +401,52 @@ test("a run's relay watch follows each relay's own socket: its hello, its closes
     closes: [4004],
     paired: false,
     failure: expect.objectContaining({ kind: "transport" }),
+  });
+  interrupt.abort();
+  await expect(opening).rejects.toBeDefined();
+});
+
+test("a failed relay's cause states which side's settings named it", async () => {
+  const url = "wss://relay.test/relay";
+  const record = { sent: [] as Array<unknown>, closes: [] as Array<number> };
+  const sockets: Array<WebSocket> = [];
+  const createSocket = vi.fn(() => {
+    const socket = idleSocket(record);
+    sockets.push(socket);
+    return socket;
+  });
+  const watch = new RunRelayWatch(
+    { turn: [], websocket: [url], listedOnceEnrolled: [], leftOut: [] },
+    () => 1234,
+  );
+  const interrupt = new AbortController();
+  const opening = openRunConnectionWithRelayFallback(
+    {
+      role: "acceptor",
+      sharedSecret: SHARED_SECRET,
+      relays: [{ url, exchangeId: "exchange", source: "invitation" }],
+      relayWatch: watch,
+      signal: interrupt.signal,
+      onCloseOutcome: () => {},
+      openWebRtc: ({ signal }) =>
+        new Promise((_resolve, reject) =>
+          signal.addEventListener("abort", () =>
+            reject(new Error("opening the connection was aborted")),
+          ),
+        ),
+    },
+    { createSocket },
+  );
+  opening.catch(() => {});
+  await vi.waitFor(() => expect(sockets).toHaveLength(1));
+  Object.assign(sockets[0], { readyState: 1 });
+  sockets[0].dispatchEvent(new Event("open"));
+  sockets[0].dispatchEvent(new MessageEvent("message", { data: "no JSON" }));
+
+  expect(failureCauseOf(watch.snapshot().websocket.get(url)?.failure)).toEqual({
+    kind: "relay-connection-failed",
+    relaySource: "invitation",
+    failure: "unexpected-message",
   });
   interrupt.abort();
   await expect(opening).rejects.toBeDefined();

@@ -181,6 +181,23 @@ describe("the stream field", () => {
     });
   });
 
+  it.each(["own", "invitation"] as const)(
+    "states an %s relay as the source of a failed relay connection",
+    (relaySource) => {
+      const causes = [
+        { kind: "relay-connection-failed", relaySource, failure: "full" },
+        {
+          kind: "relay-connection-failed",
+          relaySource,
+          failure: "lost",
+          closeCode: 1006,
+        },
+      ] as const;
+      for (const cause of causes)
+        expect(failureCauseStreamField(cause)).toEqual(cause);
+    },
+  );
+
   it("floors a lost relay connection's close code and copies no close code for another failure", () => {
     expect(
       failureCauseStreamField({

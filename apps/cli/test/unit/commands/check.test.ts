@@ -1301,7 +1301,7 @@ describe("alcove check's report", () => {
         },
       ]);
       expect(report.split("\n")[2]).toBe(
-        "    To fix, correct this computer's clock, then run the check again. " +
+        "    To fix, correct this device's clock, then run the check again. " +
           `If the relay still refuses, ${asked}`,
       );
     },

@@ -262,6 +262,7 @@ describe("the hello", () => {
       const createSocket = vi.fn();
       const error = await openWebSocketRelayConnection({
         url,
+        relaySource: "own",
         exchangeId: "exchange-1",
         role: "inviter",
         relayKey: RELAY_KEY,
@@ -270,7 +271,7 @@ describe("the hello", () => {
       expect(error).toBeInstanceOf(ConnectionError);
       expect(error).toMatchObject({
         kind: "usage",
-        message: `The WebSocket relay address for ${origin} has a fragment, a part starting with #. Remove the fragment from the relay address, then start the exchange again.`,
+        message: `The WebSocket relay url for ${origin} has a part starting with #. Remove it from the WebSocket relay url under Connection settings, then start the exchange again.`,
       });
       expect(createSocket).not.toHaveBeenCalled();
     },
@@ -280,6 +281,7 @@ describe("the hello", () => {
     const refusal = new DOMException("blocked port", "SecurityError");
     const error = await openWebSocketRelayConnection({
       url: "wss://user:pw@relay.example:6000/relay/secret-path?q=secret-query",
+      relaySource: "own",
       exchangeId: "exchange-1",
       role: "inviter",
       relayKey: RELAY_KEY,
@@ -291,7 +293,7 @@ describe("the hello", () => {
     expect(error).toMatchObject({
       kind: "usage",
       message:
-        "The browser refused to open a connection to the WebSocket relay at wss://relay.example:6000. Check the relay address, then start the exchange again.",
+        "The browser refused to open a connection to the WebSocket relay at wss://relay.example:6000. Check the WebSocket relay url under Connection settings, then start the exchange again.",
       cause: refusal,
     });
     const { message } = error as ConnectionError;
@@ -299,6 +301,41 @@ describe("the hello", () => {
     expect(message).not.toContain("secret-query");
     expect(message).not.toContain("user:pw");
   });
+
+  test.each([
+    ["own", /under Connection settings, then start the exchange again\.$/],
+    [
+      "invitation",
+      /\. The relay came from your partner's invitation\. Ask them to check it or to send a new invitation\.$/,
+    ],
+    [undefined, /\. Ask whoever runs this site to check its relay url\.$/],
+  ] as const)(
+    "each address no socket can be opened to takes the step for its source (%s)",
+    async (relaySource, step) => {
+      for (const url of [
+        "not a url",
+        "ws://relay.example/relay",
+        "wss://relay.example/relay#Call 555-0100",
+        "wss://relay.example/relay",
+      ]) {
+        const error = await openWebSocketRelayConnection({
+          url,
+          ...(relaySource !== undefined && { relaySource }),
+          exchangeId: "exchange-1",
+          role: "acceptor",
+          relayKey: RELAY_KEY,
+          createSocket: () => {
+            throw new DOMException("blocked", "SecurityError");
+          },
+        }).catch((e: unknown) => e);
+        expect(error).toMatchObject({
+          kind: "usage",
+          message: expect.stringMatching(step),
+        });
+        expect((error as Error).message).not.toContain("555-0100");
+      }
+    },
+  );
 
   test("a relay key no proof can be built from is a usage failure", async () => {
     const error = await openWebSocketRelayConnection({
@@ -408,7 +445,7 @@ describe("a refused hello", () => {
     [
       4007,
       { kind: "relay-connection-failed", failure: "hello-timed-out" },
-      "Check this computer's network connection",
+      "Check the network connection",
     ],
     [
       4008,
@@ -418,7 +455,7 @@ describe("a refused hello", () => {
     [
       1011,
       { kind: "relay-connection-failed", failure: "proof-not-checked" },
-      "ask whoever runs the relay to check it",
+      "ask whoever runs this site to check its relay",
     ],
     [
       1001,
@@ -459,6 +496,51 @@ describe("a refused hello", () => {
         { kind: "relay-connection-failed", failure: "refused-message" },
         "protocol",
       );
+    },
+  );
+
+  test.each(["own", "invitation"] as const)(
+    "each failure of an %s relay states its source, and none its address",
+    async (relaySource) => {
+      const failures: Array<unknown> = [];
+      for (const act of [
+        (s: FakeRelaySocket) => s.closeFromRelay(4001),
+        (s: FakeRelaySocket) => s.fromRelay(START),
+        (s: FakeRelaySocket) => s.fromRelay("{}"),
+      ]) {
+        const { socket, pending } = await startOpening({ relaySource });
+        socket.open();
+        act(socket);
+        failures.push(await pending.catch((e: unknown) => e));
+      }
+      const { socket, mc } = await openStarted({ relaySource });
+      socket.closeFromRelay(1006);
+      failures.push(await mc.receive().catch((e: unknown) => e));
+      expect(failures.map(failureCauseOf)).toEqual([
+        {
+          kind: "relay-connection-failed",
+          relaySource,
+          failure: "refused-message",
+        },
+        {
+          kind: "relay-connection-failed",
+          relaySource,
+          failure: "unexpected-message",
+        },
+        {
+          kind: "relay-connection-failed",
+          relaySource,
+          failure: "unexpected-message",
+        },
+        {
+          kind: "relay-connection-failed",
+          relaySource,
+          failure: "lost",
+          closeCode: 1006,
+        },
+      ]);
+      for (const error of failures)
+        expect(webFailureMessage(error)).not.toContain("wss://");
     },
   );
 
@@ -661,7 +743,7 @@ describe("a refused hello", () => {
         const error = await pending.catch((e: unknown) => e);
         expectRelayCause(error, { kind: "relay-proof-expired" });
         expect(webFailureMessage(error)).toContain(
-          "Correct this computer's clock",
+          "Correct this device's clock",
         );
         expect(webFailureMessage(error)).not.toContain("spoofed");
         expect(sockets).toHaveLength(1);
@@ -855,6 +937,39 @@ describe("the inbound path", () => {
     },
   );
 });
+
+test.each([
+  [Number.NaN, 0],
+  [undefined as unknown as number, 0],
+  [-1, 0],
+  [4999.7, 4999],
+])(
+  "a close code of %s states a whole number, before and after the start",
+  async (code, closeCode) => {
+    const lost: FailureCause = {
+      kind: "relay-connection-failed",
+      failure: "lost",
+      closeCode,
+    };
+    // A browser's own CloseEvent converts its code to a whole number.
+    const close = (socket: FakeRelaySocket) => {
+      const event = new Event("close");
+      Object.assign(event, { code, reason: "" });
+      socket.dispatchEvent(event);
+    };
+    const { socket: refused, pending } = await startOpening({
+      pairingTimeoutMs: 300,
+      redialIntervalMs: 60_000,
+    });
+    refused.open();
+    close(refused);
+    expectRelayCause(await pending.catch((e: unknown) => e), lost);
+
+    const { socket, mc } = await openStarted();
+    close(socket);
+    expectRelayCause(await mc.receive().catch((e: unknown) => e), lost);
+  },
+);
 
 describe("the close", () => {
   async function flushingClose(

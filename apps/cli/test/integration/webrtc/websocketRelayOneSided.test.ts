@@ -70,12 +70,14 @@ function whenRelay(
 test("on a relay holding one side's key under the id, the other side's proof is refused and the first stays unpaired", async () => {
   const ahead = parkWebSocketRelay({
     url: relay.url,
+    source: "own",
     exchangeId: OWN_EXCHANGE_ID,
     relayKey: await deriveRelayKey(OWN_AHEAD),
     role: "acceptor",
   });
   const behind = parkWebSocketRelay({
     url: relay.url,
+    source: "own",
     exchangeId: OWN_EXCHANGE_ID,
     relayKey: await deriveRelayKey(OWN_BEFORE),
     role: "inviter",

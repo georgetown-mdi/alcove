@@ -662,8 +662,7 @@ function LimitedReachAlert({
 }) {
   const reach = invitationReach(link);
   if (reach === "anywhere") return null;
-  const where =
-    reach === "thisComputer" ? "this computer" : "your local network";
+  const where = reach === "thisComputer" ? "this device" : "your local network";
   if (partnerAcceptsByCli)
     return (
       <Alert
@@ -685,7 +684,7 @@ function LimitedReachAlert({
       mb="md"
     >
       {reach === "thisComputer"
-        ? "This page runs on your own computer, so a partner on another computer cannot accept. To exchange with them, create the invitation on an Alcove site both of you can reach."
+        ? "This page runs on your own device, so a partner on another device cannot accept. To exchange with them, create the invitation on an Alcove site both of you can reach."
         : "This page runs on an address only your network reaches, so a partner outside it cannot accept. To exchange with them, create the invitation on an Alcove site both of you can reach."}
     </Alert>
   );

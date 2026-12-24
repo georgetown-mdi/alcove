@@ -56,7 +56,7 @@ const FLOW_TIMEOUT_MS = EXCHANGE_TIMEOUT_MS + 120_000;
 
 // The hosted build is served at a public address, so its screens see what an
 // operator of the deployed app sees: on a loopback address the invitation
-// link warns that it works only on this computer. The build's signaling
+// link warns that it works only on this device. The build's signaling
 // address is CI's loopback ws: one (HOSTED_BUILD_COMMAND), which a page must
 // be http to use, so Chromium treats this http origin as a secure context.
 const PUBLIC_ORIGIN = "http://alcove-flows.example.org";
@@ -376,7 +376,7 @@ describe.skipIf(!hasHostedBuild)("the hosted build's default flows", () => {
       const shown = recorder.shownTo(INVITER);
       expect(shown).toContainEqual(
         expect.stringMatching(
-          /^invitation ready .*: Alert "This invitation only works on this computer/,
+          /^invitation ready .*: Alert "This invitation only works on this device/,
         ),
       );
       expect(shown).toContainEqual(

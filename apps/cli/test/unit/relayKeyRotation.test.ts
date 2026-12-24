@@ -497,7 +497,7 @@ describe("a registrar that does not answer", () => {
   });
 
   const outbound = (port: number): string =>
-    `This computer needs outbound access to 127.0.0.1 on TCP port ${port}: ` +
+    `This device needs outbound access to 127.0.0.1 on TCP port ${port}: ` +
     "if this network allows only some ports out, have that port opened or " +
     "run from a network that allows it.";
 
@@ -588,7 +588,7 @@ describe("a registrar that does not answer", () => {
       `${rotationFailed(8443)} The relay registrar's host name 127.0.0.1 ` +
         `did not resolve to an address (ENOTFOUND). ${nextRun}\n` +
         "Check the registrar address in connection.relay_registrar.url and " +
-        "that this computer's DNS resolves 127.0.0.1, then run again.",
+        "that this device's DNS resolves 127.0.0.1, then run again.",
     );
     expect(exitCodeForError(error)).toBe(69);
   });

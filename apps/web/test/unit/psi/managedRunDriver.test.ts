@@ -97,6 +97,7 @@ import { prepareManagedRerunExchange } from "../../../src/psi/managed/managedPre
 import { runManagedRerun } from "../../../src/psi/managed/managedRun.js";
 import { runnableManagedExchangeOrRefuse } from "../../../src/psi/managed/managedExchangeRecord.js";
 import { signedRunReceipt } from "../../../src/psi/signedRunReceipt.js";
+import { webFailureMessage } from "../../../src/exchange/webFailureRemedy.js";
 
 import {
   MOCKED_NEXT_SECRET,
@@ -118,6 +119,7 @@ import type * as FailureRecordsModule from "@alcove/core/exchange/failureRecords
 import type * as FirstRoundCapacityModule from "@alcove/core/exchange/firstRoundCapacity";
 import type * as ManagedRelayRegistration from "../../../src/psi/managed/managedRelayRegistration.js";
 import type * as PsiBackendModule from "@alcove/core/psi/psiBackend";
+import type * as WebSocketRelayTransport from "../../../src/psi/transport/websocketRelayConnection.js";
 import type { BuiltExchangeRecord } from "@alcove/core/records/exchangeRecord";
 import type { HandshakeRole } from "@alcove/connection/handshakeRole";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
@@ -665,6 +667,72 @@ describe("runManagedExchangeInBrowser", () => {
           .afterCutRotation,
       ).toBeUndefined();
       expect(close).toHaveBeenCalled();
+    },
+  );
+
+  test.each([
+    [
+      "inviter",
+      "own",
+      "Ask whoever runs the relay if the WebSocket relay url under Connection " +
+        "settings is right",
+    ],
+    [
+      "acceptor",
+      "invitation",
+      "The relay came from your partner's invitation.",
+    ],
+  ] as const)(
+    "the %s's run, refused by a relay of its %s source, asks who can change it",
+    async (side, source, remedy) => {
+      acquireResources(side);
+      const actual = await vi.importActual<typeof WebSocketRelayTransport>(
+        "../../../src/psi/transport/websocketRelayConnection.js",
+      );
+      vi.mocked(managedRunRelayPlan).mockResolvedValueOnce({
+        relaysLeftOut: [],
+        websocketRelays: [
+          {
+            url: "wss://relay.example.org/relay",
+            exchangeId: "exchange",
+            source,
+          },
+        ],
+      });
+      let failure: unknown;
+      vi.mocked(parkWebSocketRelayConnection).mockImplementationOnce(
+        (options) => {
+          const socket = new EventTarget();
+          const relay = actual.parkWebSocketRelayConnection({
+            ...options,
+            createSocket: () =>
+              Object.assign(socket, {
+                readyState: 1,
+                send: () => {},
+                close: () => {},
+              }) as unknown as WebSocket,
+          });
+          relay.onChange(() => {
+            failure = relay.failure;
+          });
+          setTimeout(() => {
+            socket.dispatchEvent(new Event("open"));
+            socket.dispatchEvent(new CloseEvent("close", { code: 4001 }));
+          }, 20);
+          return relay;
+        },
+      );
+      mockedOpen.mockImplementation(async () => {
+        await vi.waitFor(() => expect(failure).toBeDefined());
+        return makeParkedCloseMc().mc;
+      });
+
+      await runDriver(new AbortController().signal, undefined, {
+        ...recordForSide(side),
+        sharedSecret: generateSharedSecret(),
+      });
+
+      expect(webFailureMessage(failure)).toContain(remedy);
     },
   );
 

@@ -349,7 +349,7 @@ describe("the readiness check", () => {
       .getByRole("button", { name: "Check readiness for the next window" })
       .click();
     await expect
-      .element(page.getByText("This computer is offline", { exact: false }))
+      .element(page.getByText("This device is offline", { exact: false }))
       .toBeInTheDocument();
   });
 

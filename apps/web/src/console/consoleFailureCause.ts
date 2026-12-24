@@ -33,6 +33,7 @@ import {
   RELAY_PROOF_EXPIRED_TITLE,
   SFTP_LOCK_FILE_NOT_CREATED_TITLE,
   UNREAD_MESSAGES_OVER_LIMIT_TITLE,
+  ownRelayTakesNoMessage,
   turnCredentialNotMintedTitle,
   turnKeyRefusedTitle,
 } from "@exchange/webFailureRemedy";
@@ -161,7 +162,7 @@ const consoleInterceptedTlsStep = (interceptor: string): string =>
   "--env NODE_EXTRA_CA_CERTS=/etc/alcove/ca.pem to your docker run command";
 
 const MEMORY_SHORTFALL_TITLE =
-  "This computer does not have enough memory for this exchange";
+  "This device does not have enough memory for this exchange";
 
 // The console's processes take NODE_OPTIONS from the container's environment.
 const consoleMemoryShortfall = (
@@ -399,7 +400,10 @@ const CONSOLE_FAILURE_REMEDIES: {
   }),
   "relay-connection-failed": (cause) => ({
     title: RELAY_CONNECTION_FAILED_TITLE,
-    remedy: relayConnectionFailedRemedy(cause),
+    remedy: ownRelayTakesNoMessage(cause)
+      ? "Ask whoever runs the relay if this exchange's WebSocket relay url " +
+        "is right, then try again."
+      : relayConnectionFailedRemedy(cause),
   }),
   "partner-channel-not-reliable": () => ({
     title: PARTNER_CHANNEL_NOT_RELIABLE_TITLE,

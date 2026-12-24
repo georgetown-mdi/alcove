@@ -383,8 +383,8 @@ function serverUnreachableError(
     `The server could not be reached for ${formatWaitDuration(budgetMs)}` +
       inactivityLimitClause("setting", budgetMs, INACTIVITY_TIMEOUT_KEY) +
       ": every attempt to reconnect in that time failed. Check that the " +
-      "server is running, that this computer can reach it, and that the " +
-      "account can still sign in.",
+      "server is running and can be reached, and that the account can " +
+      "still sign in.",
     "transport",
     dialFailure === undefined ? undefined : { cause: dialFailure },
   );

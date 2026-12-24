@@ -25,6 +25,13 @@ import { maxCodeUnits } from "@alcove/document-schema/maxCodeUnits";
 import type { RelayLocator } from "./rendezvous";
 import type { TurnProviderEntry } from "@alcove/connection-settings/connection";
 
+/** The Connection settings field holding an exchange's own WebSocket relay
+ * url. */
+export const WEBSOCKET_RELAY_URL_LABEL = "WebSocket relay url";
+
+/** That field, as a remedy names it. */
+export const WEBSOCKET_RELAY_URL_SETTING = `the ${WEBSOCKET_RELAY_URL_LABEL} under Connection settings`;
+
 /** How many urls each list holds at most. */
 export const MAX_RELAY_URLS = 8;
 

@@ -51,7 +51,7 @@ export const INVITER_RELAY_ACTIONS = {
     "If your partner cannot connect, choose Replace this invitation to try " +
     "again.",
   keepsTrying: "This page keeps trying, so check again shortly.",
-  clock: "Correct this computer's clock, then choose Replace this invitation.",
+  clock: "Correct this device's clock, then choose Replace this invitation.",
   slowPath:
     "Check the network path to the relay, including any proxy, then choose " +
     "Replace this invitation.",
@@ -59,17 +59,17 @@ export const INVITER_RELAY_ACTIONS = {
     "Ask whoever runs the relay to check it, then choose Replace this " +
     "invitation.",
   notReachedTrying:
-    "Check that this computer can reach the relay. This page keeps trying, " +
+    "Check that this device can reach the relay. This page keeps trying, " +
     "so check again afterwards.",
   notReachedTryingOwn:
-    "Check that this computer can reach the relay. This page keeps trying, " +
+    "Check that this device can reach the relay. This page keeps trying, " +
     "so check again afterwards. If the url is wrong, choose Replace this " +
     "invitation and correct it under Connection settings.",
   notReachedEnded:
-    "Check that this computer can reach the relay, then choose Replace this " +
+    "Check that this device can reach the relay, then choose Replace this " +
     "invitation.",
   notReachedEndedOwn:
-    "Check that this computer can reach the relay, then choose Replace this " +
+    "Check that this device can reach the relay, then choose Replace this " +
     "invitation and correct this url under Connection settings if it is " +
     "wrong.",
 } as const;

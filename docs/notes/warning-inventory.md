@@ -167,7 +167,7 @@ Ruled on 2026-12-04 as proposed, except 3 (C10 becomes a dimmed information line
 | E19 | `exchange/AcceptorScreen.tsx:1837` | `sanitizedColumnsAlert` | Own header had control characters | Check the column names | Names used without those characters | both; no | note | information; shipped in #3011 |
 | E20 | `exchange/ReviewCreateSection.tsx:712` | `inertCoalesceNotice` | Default step placed where it never applies | Move or remove the step | Step does nothing | both; no | note | merge into K8; shipped in #3011 |
 | E21 | `exchange/YourFileSection.tsx:260` | `sanitizedColumnsAlert` | Own header had control characters | Check the column names | Names used without those characters | both; no | status | information; shipped in #3011 |
-| E22 | `exchange/InviterExchangeSection.tsx:524` | "This invitation only works on ..." | Link on a local address | Send as text, or use a reachable site | Partner cannot accept | both; yes on the console (invite) | status | shorten, becomes information (close call), for the link variant: title "Send your partner the invitation as text", body "The link opens only on this computer." ("on your local network" for a network address); the browser-partner variant stays a warning; shipped in #3011 |
+| E22 | `exchange/InviterExchangeSection.tsx:524` | "This invitation only works on ..." | Link on a local address | Send as text, or use a reachable site | Partner cannot accept | both; yes on the console (invite) | status | shorten, becomes information (close call), for the link variant: title "Send your partner the invitation as text", body "The link opens only on this device." ("on your local network" for a network address); the browser-partner variant stays a warning; shipped in #3011 |
 | E23 | `exchange/Ledger.tsx:92` | Cleaning value "N fields failing" (`valAttention`) | A field cleans to no value | Open Cleaning and fix it | Fewer matches | both; no | none | information: fewer matches, nothing disclosed or refused; shipped in #3011, `valAttention` painted with the `info` token |
 
 ### components
@@ -231,7 +231,7 @@ The four flows the owner used were driven to their result screens at staging `5f
 | --- | --- | --- | --- | --- |
 | Invite | hosted | none | - | - |
 | Accept | hosted | none | - | - |
-| Invite | console | Your invitation is ready, until the run starts, where it clears | E22 | Title "The link only works on this computer", body "Send your partner the invitation as text instead of the link." |
+| Invite | console | Your invitation is ready, until the run starts, where it clears | E22 | Title "The link only works on this device", body "Send your partner the invitation as text instead of the link." |
 | Accept | console | Exchange in progress, and on through Exchange complete | E5c | Title "The exchange reported warnings", listing "the shared folder `<path>` holds an earlier exchange's files, which an exchange refuses to start on. Turn on "Clear leftover exchange files" and re-run. Your own input and results are not what it refuses over." and "the shared folder holds `<id>-hello-48.json`" |
 
 - Both runs completed with 41 matched records on each side.

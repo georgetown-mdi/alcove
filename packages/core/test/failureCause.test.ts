@@ -106,7 +106,7 @@ describe("the failure-cause catalog", () => {
     });
     expect(error.message).toBe(failureCauseSentence(failureCauseOf(error)!));
     expect(UNREAD_MESSAGES_OVER_LIMIT_REMEDY).toBe(
-      "Run the exchange again when this computer is less busy, or on a faster computer.",
+      "Run the exchange again when this device is less busy, or on a faster device.",
     );
   });
 });

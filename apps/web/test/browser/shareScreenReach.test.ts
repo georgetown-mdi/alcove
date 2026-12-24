@@ -70,15 +70,15 @@ function renderShareScreen(origin: string, partnerAcceptsByCli = false): void {
 }
 
 describe("share screen reach warning", () => {
-  test("an invitation created on loopback says it only works on this computer", async () => {
+  test("an invitation created on loopback says it only works on this device", async () => {
     renderShareScreen("http://localhost:3000");
     await expect
-      .element(page.getByText("This invitation only works on this computer"))
+      .element(page.getByText("This invitation only works on this device"))
       .toBeInTheDocument();
     await expect
       .element(
         page.getByRole("status", {
-          name: "This invitation only works on this computer",
+          name: "This invitation only works on this device",
         }),
       )
       .toBeInTheDocument();
@@ -92,7 +92,7 @@ describe("share screen reach warning", () => {
       )
       .toBeInTheDocument();
     expect(
-      page.getByText("This invitation only works on this computer").query(),
+      page.getByText("This invitation only works on this device").query(),
     ).toBeNull();
   });
 
@@ -126,7 +126,7 @@ describe("share screen reach warning", () => {
       )
       .toBeInTheDocument();
     expect(app.container.textContent).toContain(
-      "The link opens only on this computer.",
+      "The link opens only on this device.",
     );
     expect(app.container.textContent).not.toContain("only works on");
   });

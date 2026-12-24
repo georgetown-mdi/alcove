@@ -485,6 +485,7 @@ test("a run whose connection lists a WebSocket relay parks it under the derived 
   ).toEqual(
     (["acceptor", "inviter"] as const).map((role) => ({
       url: "wss://relay.example.org/relay",
+      source: "own",
       exchangeId,
       relayKey,
       role,
@@ -786,6 +787,7 @@ test("an acceptor holding a previous secret parks a relay dialed under the deriv
   expect(mockState.parkedRelays.map(({ dial }) => dial)).toEqual([
     {
       url: "wss://relay.example.org/relay",
+      source: "own",
       exchangeId: await deriveRelayExchangeId(AHEAD),
       relayKey: await deriveRelayKey(AHEAD),
       role: "acceptor",
@@ -793,6 +795,7 @@ test("an acceptor holding a previous secret parks a relay dialed under the deriv
     },
     {
       url: "wss://partner-relay.example.net/relay",
+      source: "invitation",
       exchangeId: "partner-exchange",
       relayKey: await deriveRelayKey(AHEAD),
       role: "acceptor",
@@ -800,6 +803,7 @@ test("an acceptor holding a previous secret parks a relay dialed under the deriv
     },
     {
       url: "wss://relay.example.org/relay",
+      source: "own",
       exchangeId: await deriveRelayExchangeId(SECRET),
       relayKey: await deriveRelayKey(SECRET),
       role: "acceptor",

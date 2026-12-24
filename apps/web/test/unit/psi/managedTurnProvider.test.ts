@@ -713,7 +713,7 @@ describe("a run that could not mint from its provider key", () => {
     expect(failure).toMatchObject({
       message:
         "Cloudflare did not issue a TURN credential for this run: it did not " +
-        `answer within 15 seconds. ${NOTHING_SENT} Check that this computer ` +
+        `answer within 15 seconds. ${NOTHING_SENT} Check that this device ` +
         "can reach Cloudflare over HTTPS, then run the exchange again.",
       recovery: "retry",
     });

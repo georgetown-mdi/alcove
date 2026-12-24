@@ -256,7 +256,7 @@ describe("runReadinessCheck", () => {
     expect(ownOrigin).toHaveBeenCalledTimes(1);
     expect(report.signaling).toBe("offline");
     expect(readinessLines(report).at(-1)?.message).toBe(
-      "This computer is offline. Connect it to a network before the window opens.",
+      "This device is offline. Connect it to a network before the window opens.",
     );
     expect(isOnlineByRequests()).toBe(false);
 
@@ -363,7 +363,7 @@ describe("runReadinessCheck", () => {
     });
     expect(report.signaling).toBe("offline");
     expect(readinessLines(report).at(-1)?.message).toBe(
-      "This computer is offline. Connect it to a network before the window opens.",
+      "This device is offline. Connect it to a network before the window opens.",
     );
     expect(ownOrigin).not.toHaveBeenCalled();
   });

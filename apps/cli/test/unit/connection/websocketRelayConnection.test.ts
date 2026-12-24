@@ -45,9 +45,14 @@ import {
 } from "../../../src/connection/webrtc/websocketRelayConnection";
 import {
   webSocketRelayDialFor,
+  webSocketRelayDialsFor,
   websocketRelayNeedsSecretMessage,
 } from "../../../src/connection/webrtc/websocketRelayDial";
 import { failureRemedy } from "../../../src/failureRemedy";
+import {
+  exitCodeForError,
+  renderFailureForOperator,
+} from "../../../src/util/exit";
 
 import type {
   WebSocketRelayConnectionOptions,
@@ -183,10 +188,12 @@ async function socketDialed(sockets: Array<FakeRelaySocket>, count = 1) {
 }
 
 const RELAY_URL = "wss://relay.example.org/relay";
+const OWN_RELAY = { url: RELAY_URL, source: "own" } as const;
 
 /**
- * Assert `error` states the catalog's sentence for `cause`, carries it, links
- * the relay's address, and has the CLI's remedy containing `remedy`.
+ * Assert `error` states the catalog's sentence for `cause`, holds it with the
+ * own relay as its source, links the relay's address, and has the CLI's remedy
+ * containing `remedy`.
  */
 function expectRelayCause(
   error: unknown,
@@ -194,7 +201,11 @@ function expectRelayCause(
   remedy: string,
 ): void {
   expect(error).toBeInstanceOf(ConnectionError);
-  expect(failureCauseOf(error)).toEqual(cause);
+  expect(failureCauseOf(error)).toEqual(
+    cause.kind === "relay-connection-failed"
+      ? { ...cause, relaySource: "own" }
+      : cause,
+  );
   expect((error as Error).message).toBe(failureCauseSentence(cause));
   expect(sanitizeErrorForDisplay(error)).toContain(
     `WebSocket relay address: ${RELAY_URL}`,
@@ -910,7 +921,7 @@ test("a proof refused as expired is made again once on the relay's clock", async
   await expect(opening).resolves.toBeDefined();
 });
 
-test("a proof refused as expired twice is refused naming the relay's clock, not this computer's", async () => {
+test("a proof refused as expired twice is refused naming the relay's clock, not this device's", async () => {
   const { sockets, options } = harness();
   const opening = openWebSocketRelayMessageConnection(
     await relayDial(),
@@ -945,7 +956,7 @@ test("a proof refused as expired with a relay clock past any date is not made ag
   expectRelayCause(
     error,
     { kind: "relay-proof-expired" },
-    "Correct this computer's clock",
+    "Correct this device's clock",
   );
   expect(sockets).toHaveLength(1);
 });
@@ -963,7 +974,7 @@ test("a proof refused as expired with no relay clock is not made again", async (
   expectRelayCause(
     error,
     { kind: "relay-proof-expired" },
-    "Correct this computer's clock",
+    "Correct this device's clock",
   );
   expect(sockets).toHaveLength(1);
 });
@@ -982,7 +993,7 @@ test("an expired-proof close after the rendezvous budget ends the attempt withou
   socket.closedByRelay(4005, String(NOW_SECONDS + 3_600));
   expect(relay.failure).toBeInstanceOf(ConnectionError);
   expect(relay.failure?.message).toContain(
-    "refused this side's proof as expired, so this computer's clock",
+    "refused this side's proof as expired, so this device's clock",
   );
   await sleep(20);
   expect(sockets).toHaveLength(1);
@@ -1429,6 +1440,7 @@ test("the dial names relay_registrar's exchange id when one is set", async () =>
   );
   expect(dial).toEqual({
     url: "wss://relay.example.org/relay",
+    source: "own",
     exchangeId: "acme-weekly",
     relayKey: await deriveRelayKey(SECRET),
     role: "acceptor",
@@ -1436,9 +1448,10 @@ test("the dial names relay_registrar's exchange id when one is set", async () =>
 });
 
 test("an unknown relay close code before the start names the code", () => {
-  const error = relayRefusalError(RELAY_URL, 4999, "");
+  const error = relayRefusalError(OWN_RELAY, 4999, "");
   expect(failureCauseOf(error)).toEqual({
     kind: "relay-connection-failed",
+    relaySource: "own",
     failure: "lost",
     closeCode: 4999,
   });
@@ -1447,12 +1460,140 @@ test("an unknown relay close code before the start names the code", () => {
 });
 
 test("an unknown close on a socket that never opened is a failure to connect", () => {
-  const error = relayRefusalError(RELAY_URL, 1006, "", { opened: false });
+  const error = relayRefusalError(OWN_RELAY, 1006, "", { opened: false });
   expect(failureCauseOf(error)).toEqual({
     kind: "relay-connection-failed",
+    relaySource: "own",
     failure: "no-connection",
   });
 });
+
+test.each([
+  [Number.NaN, 0],
+  [undefined as unknown as number, 0],
+  [-1, 0],
+  [4999.7, 4999],
+])(
+  "a close code of %s states a whole number, before and after the start",
+  async (code, closeCode) => {
+    const lost = { kind: "relay-connection-failed", failure: "lost" };
+    const refused = relayRefusalError(OWN_RELAY, code, "");
+    expect(failureCauseOf(refused)).toMatchObject({ ...lost, closeCode });
+    expect(refused.message).toContain(`(close code ${closeCode})`);
+
+    const { connection, socket } = await startedConnection();
+    socket.closedByRelay(code);
+    const dropped = await connection.receive().catch((err: unknown) => err);
+    expect(failureCauseOf(dropped)).toMatchObject({ ...lost, closeCode });
+  },
+);
+
+const INVITATION_REMEDY =
+  "The relay came from your partner's invitation " +
+  "(connection.invitation_relay). Ask them to check it or to send a new " +
+  "invitation.";
+
+/** Dial a relay of the partner's invitation at `url`. */
+async function invitationRelayDial(url = RELAY_URL) {
+  const [dial] = await webSocketRelayDialsFor(
+    { invitationRelay: { websocket: url } },
+    SECRET,
+    "acceptor",
+  );
+  return dial;
+}
+
+test("a refused hello, a message out of turn and a drop after the start each state that the relay came from the invitation", async () => {
+  const failures: Array<unknown> = [];
+  for (const [act, started] of [
+    [(s: FakeRelaySocket) => s.closedByRelay(4001), false],
+    [(s: FakeRelaySocket) => s.control("start"), false],
+    [(s: FakeRelaySocket) => s.closedByRelay(1006), true],
+  ] as const) {
+    const { sockets, options } = harness();
+    const opening = openWebSocketRelayMessageConnection(
+      await invitationRelayDial(),
+      options,
+    );
+    const socket = await socketDialed(sockets);
+    socket.open();
+    if (started) {
+      socket.control("paired");
+      socket.control("start");
+    }
+    const failed = started
+      ? opening.then((connection) => connection.receive())
+      : opening;
+    if (started) await opening;
+    act(socket);
+    failures.push(await failed.catch((err: unknown) => err));
+  }
+  expect(failures.map(failureCauseOf)).toMatchObject([
+    { failure: "refused-message", relaySource: "invitation" },
+    { failure: "unexpected-message", relaySource: "invitation" },
+    { failure: "lost", relaySource: "invitation" },
+  ]);
+  for (const error of failures.slice(0, 2))
+    expect(failureRemedy(error)).toBe(INVITATION_REMEDY);
+});
+
+test("the address of a relay the partner's invitation named is shown escaped", async () => {
+  const { sockets, options } = harness();
+  const opening = openWebSocketRelayMessageConnection(
+    {
+      ...(await invitationRelayDial()),
+      url: "wss://relay.example.org/\u001b[31m\u202erelay",
+    },
+    options,
+  );
+  const socket = await socketDialed(sockets);
+  socket.open();
+  socket.closedByRelay(4001);
+  const shown = renderFailureForOperator(
+    await opening.catch((err: unknown) => err),
+  );
+  expect(shown).toContain("WebSocket relay address: wss://relay.example.org/");
+  expect(shown).toContain(INVITATION_REMEDY);
+  expect(shown).not.toMatch(/[\u001b\u202e]/);
+});
+
+test("a clock before 1970 is a transport failure asking to set this device's clock", async () => {
+  const { sockets, options } = harness({ now: () => new Date(-1) });
+  const error = await openWebSocketRelayMessageConnection(
+    await relayDial(),
+    options,
+  ).catch((err: unknown) => err);
+  expect(error).toMatchObject({
+    kind: "transport",
+    message:
+      "This device's clock reads a time before 1970. Set it to the correct " +
+      "time, then run the exchange again.",
+  });
+  expect(exitCodeForError(error)).toBe(69);
+  expect(sockets).toEqual([]);
+});
+
+test.each([
+  ["own", "Check connection.websocket_relay, then run the exchange again."],
+  ["invitation", INVITATION_REMEDY],
+] as const)(
+  "an address no socket can be opened to is a usage failure whose step follows an %s relay",
+  async (source, step) => {
+    const error = await openWebSocketRelayMessageConnection({
+      ...(await relayDial()),
+      source,
+      url: "wss://relay.example.org/relay#part",
+    }).catch((err: unknown) => err);
+    expect(error).toMatchObject({
+      kind: "usage",
+      message: `The WebSocket relay's address cannot be used. ${step}`,
+    });
+    expect(exitCodeForError(error)).toBe(64);
+    expect(sanitizeErrorForDisplay(error)).toContain(
+      "WebSocket relay address: wss://relay.example.org/relay#part",
+    );
+  },
+);
 
 const SERVER_TEXT = "SERVER-TEXT run alcove relay enroll --insecure";
 
@@ -1460,7 +1601,7 @@ test.each([...Object.values(WebSocketRelayCloseCode), 1006, 4999])(
   "a close reason the relay sends with %i reaches no message, display or cause",
   (code) => {
     for (const opened of [true, false]) {
-      const error = relayRefusalError(RELAY_URL, code, SERVER_TEXT, {
+      const error = relayRefusalError(OWN_RELAY, code, SERVER_TEXT, {
         opened,
       });
       expect(error.message).not.toContain("SERVER-TEXT");

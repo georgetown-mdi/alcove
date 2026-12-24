@@ -484,7 +484,7 @@ describe("a console run that failed on a catalog cause", () => {
         "Run the console on a host with more memory, or with a larger docker " +
           "run --memory.",
       ].map((remedy, index) => ({
-        title: "This computer does not have enough memory for this exchange",
+        title: "This device does not have enough memory for this exchange",
         message: `${failureCauseSentence(SAMPLES["memory-shortfall"][index])} ${remedy}`,
       })),
     );
@@ -805,7 +805,7 @@ describe("a console run that failed on a catalog cause", () => {
   test("messages past the inbound queue's bound state the CLI's sentence and step, with the retry", () => {
     const cause = SAMPLES["unread-messages-over-limit"][0];
     const sentence =
-      "Messages from your partner arrived faster than this computer read " +
+      "Messages from your partner arrived faster than this device read " +
       "them, and the unread messages went over the limit of 1,879,048,192 " +
       "bytes.";
     const failure = failureFor(
@@ -820,7 +820,7 @@ describe("a console run that failed on a catalog cause", () => {
     );
     expect(failure).toMatchObject({
       category: "exchange",
-      title: "This computer could not keep up with your partner",
+      title: "This device could not keep up with your partner",
       message: `${sentence} ${UNREAD_MESSAGES_OVER_LIMIT_REMEDY}`,
       retry: "offered",
     });
@@ -829,8 +829,7 @@ describe("a console run that failed on a catalog cause", () => {
 
   test("a failed connection to the coordination server reads as the CLI's sentence and step, with the retry", () => {
     const cause = SAMPLES["coordination-server-connection-failed"][0];
-    const sentence =
-      "This computer could not connect to the coordination server.";
+    const sentence = "Could not connect to the coordination server.";
     const failure = failureFor(
       "exchange",
       relayedFromCli({
@@ -867,23 +866,56 @@ describe("a console run that failed on a catalog cause", () => {
     });
   });
 
-  test("a relay that sent a message out of turn shows the relay's copy, not a partner refusal", () => {
-    const cause = SAMPLES["relay-connection-failed"][2];
-    const failure = failureFor(
-      "exchange",
-      relayed("the CLI's text", {
-        failureCause: cause,
-        exitCode: PARTNER_REFUSED_EXIT_CODE,
-      }),
-      { channel: "webrtc" },
-    );
-    expect(failure.title).toBe("The connection to the WebSocket relay failed");
-    expect(failure.message).toBe(
-      "The WebSocket relay sent a message this side does not take at that " +
-        "point. Check that the relay address names an Alcove WebSocket " +
-        "relay, then run the exchange again.",
-    );
-  });
+  test.each([
+    [
+      "own",
+      "Ask whoever runs the relay if this exchange's WebSocket relay url is " +
+        "right, then try again.",
+    ],
+    [
+      "invitation",
+      "The relay came from your partner's invitation. Ask them to check it " +
+        "or to send a new invitation.",
+    ],
+    [
+      undefined,
+      "Run the exchange again; if it fails the same way, ask whoever runs " +
+        "the relay to check it.",
+    ],
+  ] as const)(
+    "a relay that took no message shows the relay's copy, not a partner refusal, with the step for its source (%s)",
+    (relaySource, step) => {
+      for (const [failure, sentence] of [
+        [
+          "unexpected-message",
+          "The WebSocket relay sent a message this side does not take at " +
+            "that point.",
+        ],
+        [
+          "refused-message",
+          "The WebSocket relay refused a message this side sent.",
+        ],
+      ] as const)
+        for (const seat of ["inviter", "acceptor"] as const) {
+          const shown = failureFor(
+            "exchange",
+            relayed("the CLI's text", {
+              failureCause: {
+                kind: "relay-connection-failed",
+                failure,
+                ...(relaySource !== undefined && { relaySource }),
+              },
+              exitCode: PARTNER_REFUSED_EXIT_CODE,
+            }),
+            { seat, channel: "webrtc" },
+          );
+          expect(shown).toMatchObject({
+            title: "The connection to the WebSocket relay failed",
+            message: `${sentence} ${step}`,
+          });
+        }
+    },
+  );
 
   test("a relay key refused after a cut rotation names no step that replaces the key", () => {
     const failure = failureFor(
@@ -969,7 +1001,7 @@ describe("a console run that failed on a catalog cause", () => {
       "Cloudflare did not issue a TURN credential for this run: it did not " +
       "answer within 15 seconds.";
     const step =
-      "Check that this computer can reach Cloudflare over HTTPS, then run " +
+      "Check that this device can reach Cloudflare over HTTPS, then run " +
       "the exchange again.";
     expect(failureCauseSentence(cause)).toBe(sentence);
     expect(turnCredentialNotMintedRemedy(cause)).toBe(step);
@@ -1439,7 +1471,7 @@ describe("a console run that failed on a catalog cause", () => {
     expect(failure.title).toBe("The relay registrar could not be reached");
     expect(failure.message).toBe(
       "The relay registrar at relay.example.org port 8443 could not be " +
-        "reached (ECONNREFUSED). This computer needs outbound access to " +
+        "reached (ECONNREFUSED). This device needs outbound access to " +
         "relay.example.org on TCP port 8443: if this network allows only " +
         "some ports out, have that port opened or run from a network that " +
         "allows it.",
@@ -1457,7 +1489,7 @@ describe("a console run that failed on a catalog cause", () => {
     );
     expect(resolved.message).toContain(
       "Check the registrar address this exchange is configured with and " +
-        "that this computer's DNS resolves relay.example.org, then run again.",
+        "that this device's DNS resolves relay.example.org, then run again.",
     );
     const silent = failureFor(
       "exchange",

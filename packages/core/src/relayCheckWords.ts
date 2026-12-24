@@ -251,7 +251,7 @@ export function webSocketRelayRefusalWords(
             meaning:
               "the relay refused the proof a run presents as expired twice, " +
               "the second time a proof made on the relay's own clock, so " +
-              "this computer's clock is not the cause.",
+              "this device's clock is not the cause.",
             action:
               "Run this check again. If the relay refuses the proof the " +
               `same way, ask ${
@@ -263,10 +263,10 @@ export function webSocketRelayRefusalWords(
             meaning:
               "the relay refused the proof a run presents as expired " +
               "without stating its own clock, so the proof could not be " +
-              "made again on that clock, and this computer's clock and the " +
+              "made again on that clock, and this device's clock and the " +
               "relay's may differ by more than five minutes.",
             action:
-              `Correct this computer's clock, ${WEBSOCKET_RELAY_RETRY} If ` +
+              `Correct this device's clock, ${WEBSOCKET_RELAY_RETRY} If ` +
               "the relay refuses the proof the same way, ask " +
               (partnerRunsRelay
                 ? "your partner to have the relay's operator check its clock."

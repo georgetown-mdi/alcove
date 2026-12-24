@@ -571,7 +571,7 @@ describe("alcove check --relay", () => {
     [
       { outcome: "not_admitted", closeCode: 4005 },
       { kind: "fixClock" },
-      "correct this computer's clock, then run the check again. If the " +
+      "correct this device's clock, then run the check again. If the " +
         "relay still refuses, ask the relay's operator to check its clock.",
     ],
     [

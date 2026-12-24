@@ -330,6 +330,15 @@ export const RELAY_KEY_STATES = [
  */
 export const RELAY_CLOCKS = ["used", "unusable"] as const;
 
+/**
+ * Where the address of the WebSocket relay a run dialed came from: this side's
+ * own settings, or the partner's invitation.
+ */
+export const RELAY_SOURCES = ["own", "invitation"] as const;
+
+/** One of {@link RELAY_SOURCES}. */
+export type RelaySource = (typeof RELAY_SOURCES)[number];
+
 /** Every way a WebSocket relay connection fails but a loss with a close code. */
 export const RELAY_CONNECTION_FAILURES = [
   "no-connection",
@@ -637,8 +646,13 @@ export type FailureCause =
       readonly relayClock?: (typeof RELAY_CLOCKS)[number];
     }
   | ({
-      /** The connection to a WebSocket relay failed or ended. */
+      /**
+       * The connection to a WebSocket relay failed or ended. `relaySource` is
+       * unset for the web app's default relay unless this side set it, even
+       * where the invitation names it.
+       */
       readonly kind: "relay-connection-failed";
+      readonly relaySource?: RelaySource;
     } & RelayConnectionFailure)
   | {
       /**
@@ -1173,13 +1187,16 @@ const FROM_UNTRUSTED: {
       ? { kind: "relay-proof-expired", relayClock }
       : undefined;
   },
-  "relay-connection-failed": ({ failure, closeCode }) => {
+  "relay-connection-failed": ({ failure, closeCode, relaySource }) => {
+    if (relaySource !== undefined && !oneOf(RELAY_SOURCES, relaySource))
+      return undefined;
+    const source = relaySource === undefined ? {} : { relaySource };
     if (failure === "lost")
       return isWholeNumber(closeCode)
-        ? { kind: "relay-connection-failed", failure, closeCode }
+        ? { kind: "relay-connection-failed", ...source, failure, closeCode }
         : undefined;
     return oneOf(RELAY_CONNECTION_FAILURES, failure)
-      ? { kind: "relay-connection-failed", failure }
+      ? { kind: "relay-connection-failed", ...source, failure }
       : undefined;
   },
   "partner-channel-not-reliable": () => ({
@@ -1333,14 +1350,14 @@ export function relayRegistrarUnreachableRemedy({
   switch (failure) {
     case "no-connection":
       return (
-        `This computer needs outbound access to ${host} on TCP port ${port}: ` +
+        `This device needs outbound access to ${host} on TCP port ${port}: ` +
         "if this network allows only some ports out, have that port opened " +
         "or run from a network that allows it."
       );
     case "name-not-resolved":
       return (
         "Check the registrar address this exchange is configured with and " +
-        `that this computer's DNS resolves ${host}, then run again.`
+        `that this device's DNS resolves ${host}, then run again.`
       );
     case "no-answer":
       return (
@@ -1474,7 +1491,7 @@ function coordinationServerConnectionFailedSentence(
     case "no-connection":
       return cause.waiting === true
         ? `The connection to the coordination server failed${waited}.`
-        : "This computer could not connect to the coordination server.";
+        : "Could not connect to the coordination server.";
     case "closed":
       return (
         "The coordination server closed the connection" +
@@ -1505,7 +1522,7 @@ function relayProofExpiredSentence({
     case undefined:
       return (
         "The WebSocket relay refused this side's proof as expired, so this " +
-        "computer's clock and the relay's differ."
+        "device's clock and the relay's differ."
       );
     case "used":
       return (
@@ -1524,7 +1541,7 @@ const RELAY_CONNECTION_SENTENCES: Record<
   (typeof RELAY_CONNECTION_FAILURES)[number],
   string
 > = {
-  "no-connection": "This computer could not connect to the WebSocket relay.",
+  "no-connection": "Could not connect to the WebSocket relay.",
   full: "The WebSocket relay is serving as many exchanges as it allows.",
   "proof-not-checked": "The WebSocket relay could not check this side's proof.",
   "hello-timed-out":
@@ -1563,7 +1580,7 @@ function turnCredentialNotMintedSentence(
     case "refused":
       return `${notMinted}it answered HTTP ${cause.status}.`;
     case "no-connection":
-      return `${notMinted}this computer could not reach it.`;
+      return `${notMinted}it could not be reached.`;
     case "no-answer":
       return `${notMinted}it did not answer within ${formatWaitDuration(cause.timedOutMs)}.`;
     case "not-ice-servers":
@@ -1765,7 +1782,7 @@ const SENTENCES: {
   "key-exchange-timed-out": () =>
     "Your partner did not answer in time during the key exchange.",
   "unread-messages-over-limit": (cause) =>
-    "Messages from your partner arrived faster than this computer read them, " +
+    "Messages from your partner arrived faster than this device read them, " +
     `and the unread messages went over the limit of ${unreadLimit(cause)}.`,
   "coordination-server-connection-failed":
     coordinationServerConnectionFailedSentence,
@@ -1780,8 +1797,7 @@ const SENTENCES: {
     "The coordination server refused this side's API key.",
   "coordination-certificate-unverified": ({ check }) =>
     check === "failed"
-      ? "The coordination server's TLS certificate did not verify on this " +
-        "computer."
+      ? "The coordination server's TLS certificate did not verify."
       : "The connection to the coordination server failed, and this run's " +
         "connections may go through a proxy, so this run did not check " +
         "whether the server's TLS certificate was the cause.",
@@ -1815,7 +1831,7 @@ const SENTENCES: {
     "nothing and sent no credential.",
   "sftp-server-not-ssh": sftpServerNotSshSentence,
   "sftp-key-exchange-unsupported": ({ missing }) =>
-    "The SFTP server accepts no key exchange this computer can perform: its " +
+    "The SFTP server accepts no key exchange this device can perform: its " +
     `crypto provider offers no ${sshKeyExchangePrimitiveNames(missing)}.`,
   "sftp-connect-timed-out": ({ phase, timedOutMs }) =>
     (phase === "handshake"
@@ -1876,7 +1892,7 @@ export function failureCauseError(cause: FailureCause): Error {
  * ended: no setting changes it, so every app states it alike.
  */
 export const COORDINATION_SERVER_CONNECTION_FAILED_REMEDY =
-  "Check that this computer can reach the coordination server, then run the " +
+  "Check that this device can reach the coordination server, then run the " +
   "exchange again; if it keeps failing, ask whoever runs that server to " +
   "check it.";
 
@@ -1888,7 +1904,7 @@ export function turnCredentialNotMintedRemedy(
   cause: FailureCauseOfKind<"turn-credential-not-minted">,
 ): string {
   return cause.failure === "no-connection" || cause.failure === "no-answer"
-    ? `Check that this computer can reach ${TURN_PROVIDER_NAMES[cause.provider]} ` +
+    ? `Check that this device can reach ${TURN_PROVIDER_NAMES[cause.provider]} ` +
         "over HTTPS, then run the exchange again."
     : "Run the exchange again later.";
 }
@@ -1934,9 +1950,20 @@ export const FINAL_MESSAGE_UNCONFIRMED_REMEDY =
 export const PARTNER_STOPPED_RESPONDING_REMEDY =
   "Ask your partner to check their run, then run the exchange again.";
 
-const RELAY_OPERATOR_CHECK_STEP =
-  "Run the exchange again; if the relay refuses it the same way, ask whoever " +
-  "runs the relay to check it.";
+const relayOperatorCheckStep = (ask: string): string =>
+  `Run the exchange again; if it fails the same way, ask ${ask}`;
+
+const RELAY_OPERATOR_CHECK_STEP = relayOperatorCheckStep(
+  "whoever runs the relay to check it.",
+);
+
+/**
+ * The remedy for a WebSocket relay address the partner's invitation set and
+ * this side cannot change.
+ */
+export const INVITATION_RELAY_REMEDY =
+  "The relay came from your partner's invitation. Ask them to check it or to " +
+  "send a new invitation.";
 
 /**
  * The remedy for a WebSocket relay's refusal of an expired proof: no setting
@@ -1946,38 +1973,46 @@ export function relayProofExpiredRemedy({
   relayClock,
 }: FailureCauseOfKind<"relay-proof-expired">): string {
   return relayClock === undefined
-    ? "Correct this computer's clock, then run the exchange again."
+    ? "Correct this device's clock, then run the exchange again."
     : RELAY_OPERATOR_CHECK_STEP;
 }
 
 /**
  * The remedy for a WebSocket relay connection that failed or ended, naming no
- * setting; an app whose operator sets the relay's address names that setting
- * for `no-connection`, `refused-message` and `unexpected-message`.
+ * setting; where `relaySource` is `own`, each app names the setting that holds
+ * the address for `refused-message` and `unexpected-message`. `operatorAsk`
+ * ends every sentence that sends the reader to whoever runs the relay, for an
+ * app that knows who that is.
  */
 export function relayConnectionFailedRemedy(
   cause: FailureCauseOfKind<"relay-connection-failed">,
+  operatorAsk?: string,
 ): string {
+  const operatorCheckStep =
+    operatorAsk === undefined
+      ? RELAY_OPERATOR_CHECK_STEP
+      : relayOperatorCheckStep(operatorAsk);
   switch (cause.failure) {
     case "no-connection":
     case "lost":
       return (
-        "Check that this computer can reach the WebSocket relay, then run " +
-        "the exchange again; if it keeps failing, ask whoever runs that " +
-        "relay to check it."
+        "Check that this device can reach the WebSocket relay, then run " +
+        "the exchange again; if it keeps failing, ask " +
+        (cause.relaySource === "invitation"
+          ? "your partner to check the relay."
+          : (operatorAsk ?? "whoever runs that relay to check it."))
       );
     case "full":
       return "Wait a few minutes, then run the exchange again.";
     case "proof-not-checked":
-      return RELAY_OPERATOR_CHECK_STEP;
+      return operatorCheckStep;
     case "hello-timed-out":
-      return "Check this computer's network connection, then run the exchange again.";
+      return "Check the network connection, then run the exchange again.";
     case "refused-message":
     case "unexpected-message":
-      return (
-        "Check that the relay address names an Alcove WebSocket relay, then " +
-        "run the exchange again."
-      );
+      return cause.relaySource === "invitation"
+        ? INVITATION_RELAY_REMEDY
+        : operatorCheckStep;
     case "shut-down":
       return "Run the exchange again once the relay is back.";
     case "idle":
@@ -2010,8 +2045,8 @@ export function partnerStoppedRespondingError(
  * setting changes the bound, so every app states it alike.
  */
 export const UNREAD_MESSAGES_OVER_LIMIT_REMEDY =
-  "Run the exchange again when this computer is less busy, or on a faster " +
-  "computer.";
+  "Run the exchange again when this device is less busy, or on a faster " +
+  "device.";
 
 /**
  * The `transport` failure the inbound queue raises when a message would take

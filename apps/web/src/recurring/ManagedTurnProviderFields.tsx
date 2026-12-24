@@ -16,7 +16,7 @@ import type {
 export const TURN_PROVIDER_INTRO =
   "To relay through your own Cloudflare account, enter a Cloudflare TURN " +
   "key. Each run asks Cloudflare for a TURN credential with it, and " +
-  "Cloudflare learns this computer's network address.";
+  "Cloudflare learns this device's network address.";
 
 /** What the token field states about where the token is kept. */
 export const TURN_PROVIDER_TOKEN_AT_REST =

@@ -147,6 +147,7 @@ export async function openRunConnectionWithRelayFallback(
     const socket = parkWebSocketRelayConnection({
       url: relay.url,
       exchangeId: relay.exchangeId,
+      ...(relay.source !== undefined && { relaySource: relay.source }),
       role,
       relayKey:
         relay.underPreviousSecret === true ? previousRelayKey : relayKey,

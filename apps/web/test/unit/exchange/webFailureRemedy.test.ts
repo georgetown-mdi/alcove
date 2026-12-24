@@ -193,12 +193,65 @@ test.each<[FailureCause, string, string]>([
   [
     { kind: "relay-proof-expired" },
     "The WebSocket relay refused this side's proof",
-    "Correct this computer's clock, then run the exchange again.",
+    "Correct this device's clock, then run the exchange again.",
   ],
   [
     { kind: "relay-connection-failed", failure: "partner-dropped" },
     "The connection to the WebSocket relay failed",
     "Ask your partner to check their run, then run the exchange again.",
+  ],
+  ...(["refused-message", "unexpected-message"] as const).flatMap(
+    (failure): Array<[FailureCause, string, string]> => [
+      [
+        { kind: "relay-connection-failed", relaySource: "own", failure },
+        "The connection to the WebSocket relay failed",
+        "Ask whoever runs the relay if the WebSocket relay url under " +
+          "Connection settings is right, then run the exchange again.",
+      ],
+      [
+        { kind: "relay-connection-failed", relaySource: "invitation", failure },
+        "The connection to the WebSocket relay failed",
+        "The relay came from your partner's invitation. Ask them to check it " +
+          "or to send a new invitation.",
+      ],
+      [
+        { kind: "relay-connection-failed", failure },
+        "The connection to the WebSocket relay failed",
+        "Run the exchange again; if it fails the same way, ask whoever runs " +
+          "this site to check its relay.",
+      ],
+    ],
+  ),
+  ...(["no-connection", "lost"] as const).map(
+    (failure): [FailureCause, string, string] => [
+      {
+        kind: "relay-connection-failed",
+        relaySource: "invitation",
+        ...(failure === "lost" ? { failure, closeCode: 1006 } : { failure }),
+      },
+      "The connection to the WebSocket relay failed",
+      "Check that this device can reach the WebSocket relay, then run the " +
+        "exchange again; if it keeps failing, ask your partner to check the " +
+        "relay.",
+    ],
+  ),
+  ...(["no-connection", "lost"] as const).map(
+    (failure): [FailureCause, string, string] => [
+      {
+        kind: "relay-connection-failed",
+        ...(failure === "lost" ? { failure, closeCode: 1006 } : { failure }),
+      },
+      "The connection to the WebSocket relay failed",
+      "Check that this device can reach the WebSocket relay, then run the " +
+        "exchange again; if it keeps failing, ask whoever runs this site to " +
+        "check its relay.",
+    ],
+  ),
+  [
+    { kind: "relay-connection-failed", failure: "proof-not-checked" },
+    "The connection to the WebSocket relay failed",
+    "Run the exchange again; if it fails the same way, ask whoever runs " +
+      "this site to check its relay.",
   ],
 ])(
   "a WebSocket relay failure in this browser (%j) states the catalog's sentence and this app's remedy, and offers a retry",
@@ -280,10 +333,10 @@ test.each(["inviter", "acceptor"] as const)(
         channel: "webrtc",
       });
       expect(failure.title).toBe(
-        "This computer could not keep up with your partner",
+        "This device could not keep up with your partner",
       );
       expect(failure.message).toBe(
-        "Messages from your partner arrived faster than this computer read " +
+        "Messages from your partner arrived faster than this device read " +
           "them, and the unread messages went over the limit of 10 bytes. " +
           UNREAD_MESSAGES_OVER_LIMIT_REMEDY,
       );
