@@ -1,7 +1,13 @@
-import { withCommandBlockToCopy, withCommandsToCopy } from "@alcove/errors/commandsToCopy";
+import {
+  withCommandBlockToCopy,
+  withCommandsToCopy,
+} from "@alcove/errors/commandsToCopy";
 import { expect, test } from "vitest";
 
-import { nextStepBeneathFailure, withCommandsToCopyBeneath } from "../../../src/util/exit";
+import {
+  nextStepBeneathFailure,
+  withCommandsToCopyBeneath,
+} from "../../../src/util/exit";
 
 test("a message whose error carries commands gets each on an indented line beneath it", () => {
   const err = withCommandsToCopy(new Error("refused"), ["first cmd", "second"]);

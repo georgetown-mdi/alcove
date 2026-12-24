@@ -42,7 +42,9 @@ vi.mock("../../../src/doctor/mount", () => ({ runMountChecks: vi.fn() }));
 
 vi.mock("@alcove/party-files/signingIdentityFile", async (importActual) => {
   const actual =
-    await importActual<typeof import("@alcove/party-files/signingIdentityFile")>();
+    await importActual<
+      typeof import("@alcove/party-files/signingIdentityFile")
+    >();
   return { ...actual, loadSigningIdentity: vi.fn(actual.loadSigningIdentity) };
 });
 

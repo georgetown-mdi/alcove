@@ -18,7 +18,6 @@ import {
 
 import { parseSensitiveYaml } from "../sensitiveFile";
 
-
 /**
  * The fields {@link persistTermsUpdate} writes. `expectedPartnerDeduplicate`
  * is `"unchanged"` where the configuration's record is left as it stands.

@@ -4,7 +4,10 @@ import fs from "node:fs";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
-import { stripExtendedAcls, writeFileOwnerOnly } from "@alcove/party-files/fileUtils";
+import {
+  stripExtendedAcls,
+  writeFileOwnerOnly,
+} from "@alcove/party-files/fileUtils";
 
 import { windowsTroubleshootingSection } from "../docLinks";
 import { MAX_DIRECTORY_ENTRIES } from "../connection/listingGuard";

@@ -229,7 +229,9 @@ vi.mock("../../../src/keyFile", async (importActual) => {
 // seeds an identity file keeps loading the real one.
 vi.mock("@alcove/party-files/signingIdentityFile", async (importActual) => {
   const actual =
-    await importActual<typeof import("@alcove/party-files/signingIdentityFile")>();
+    await importActual<
+      typeof import("@alcove/party-files/signingIdentityFile")
+    >();
   return { ...actual, loadSigningIdentity: vi.fn(actual.loadSigningIdentity) };
 });
 

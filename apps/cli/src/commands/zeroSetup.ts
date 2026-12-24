@@ -102,7 +102,10 @@ import { BareInvocationError, unknownCommandMessage } from "../usageHints";
 import { refuseSurplusPositionals } from "../util/positionals";
 import { isWindowsDrivePath } from "@alcove/cli-contract/config-paths";
 import { assertPathsSavable } from "@alcove/party-files/configFilePaths";
-import { detectFileConflicts, FileExistsError } from "@alcove/party-files/fileUtils";
+import {
+  detectFileConflicts,
+  FileExistsError,
+} from "@alcove/party-files/fileUtils";
 
 /**
  * The top-level usage text: the command form and the quick-exchange form,

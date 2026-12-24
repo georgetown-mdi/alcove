@@ -609,7 +609,15 @@ import { resultFilePath } from "../../src/resultFile";
 import { resetStdoutErrorGuard } from "../../src/util/dataIo";
 import { configureLogFile, normalizeLogFilePath } from "../../src/util/logging";
 import { openEventStreamWithFdWired } from "../eventStreamTestSupport";
-import { annotatedExitCode, exitCodeForError, fixedNextStep, INTERNAL_FAULT_NEXT_STEP, PARTNER_REFUSED_NEXT_STEP, renderFailureForOperator, runOrExit } from "../../src/util/exit";
+import {
+  annotatedExitCode,
+  exitCodeForError,
+  fixedNextStep,
+  INTERNAL_FAULT_NEXT_STEP,
+  PARTNER_REFUSED_NEXT_STEP,
+  renderFailureForOperator,
+  runOrExit,
+} from "../../src/util/exit";
 import { loadKeyFile, saveKeyFile } from "../../src/keyFile";
 import type { KeyStore } from "../../src/keyStore";
 import { serializeKeyFile } from "@alcove/core/config/keyFile";

@@ -55,7 +55,12 @@ import {
   remedyForCause,
   type ArrivalWait,
 } from "../../src/failureRemedy";
-import { exitCodeForError, nextStepBeneathFailure, PARTNER_REFUSED_NEXT_STEP, renderFailureForOperator } from "../../src/util/exit";
+import {
+  exitCodeForError,
+  nextStepBeneathFailure,
+  PARTNER_REFUSED_NEXT_STEP,
+  renderFailureForOperator,
+} from "../../src/util/exit";
 import { inboundFrameMemoryCheck } from "../../src/psiMemoryBudget";
 const MEMORY_SHORTFALLS = [
   {

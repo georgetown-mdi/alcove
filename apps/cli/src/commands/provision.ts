@@ -9,7 +9,10 @@ import {
   type MessageWithOperatorText,
 } from "@alcove/untrusted-text/operatorSuppliedText";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
-import { detectFileConflicts, FileExistsError } from "@alcove/party-files/fileUtils";
+import {
+  detectFileConflicts,
+  FileExistsError,
+} from "@alcove/party-files/fileUtils";
 
 import { ConfigWriteError, DEFAULT_CONFIG_PATH, saveConfig } from "../config";
 import {

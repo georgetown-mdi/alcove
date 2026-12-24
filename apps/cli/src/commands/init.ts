@@ -15,7 +15,10 @@ import {
 } from "@alcove/untrusted-text/operatorSuppliedText";
 import { redactAndRenderOperatorSuppliedText } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import type { BuiltInLinkageRuleSet } from "@alcove/standardization/builtInLinkageTerms";
-import { detectFileConflicts, FileExistsError } from "@alcove/party-files/fileUtils";
+import {
+  detectFileConflicts,
+  FileExistsError,
+} from "@alcove/party-files/fileUtils";
 
 import {
   configPlaceholderFields,

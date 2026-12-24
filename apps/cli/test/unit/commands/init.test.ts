@@ -76,9 +76,9 @@ const promptFreeTextMock = vi.mocked(promptFreeText);
 // tests write for real and the fail-closed test can force a FileExistsError (the
 // post-decision race) without an actual filesystem race.
 vi.mock("@alcove/party-files/fileUtils", async () => {
-  const actual = await vi.importActual<typeof import("@alcove/party-files/fileUtils")>(
-    "@alcove/party-files/fileUtils",
-  );
+  const actual = await vi.importActual<
+    typeof import("@alcove/party-files/fileUtils")
+  >("@alcove/party-files/fileUtils");
   return { ...actual, writeFileOwnerOnly: vi.fn(actual.writeFileOwnerOnly) };
 });
 const { writeFileOwnerOnly, FileExistsError } =

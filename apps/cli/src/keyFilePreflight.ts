@@ -10,7 +10,10 @@ import {
   messageWithOperatorText,
   operatorSuppliedText,
 } from "@alcove/untrusted-text/operatorSuppliedText";
-import { ownerOnlyTempPath, warnIfHardLinked } from "@alcove/party-files/fileUtils";
+import {
+  ownerOnlyTempPath,
+  warnIfHardLinked,
+} from "@alcove/party-files/fileUtils";
 import { systemRealPath } from "@alcove/party-files/realPath";
 
 import { classifyKeyPath } from "./keyPathClassification";
