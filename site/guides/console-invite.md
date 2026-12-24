@@ -90,8 +90,7 @@ To use another coordination server, type its `wss://` address under **Coordinati
 
 :::
 
-Check each line under **Exchange proposal**. Once it runs, you cannot change its terms. To change them, create a new invitation.
-Choose **Run it**.
+Check each line under **Exchange proposal**, then choose **Run it**. After that, to change the terms, choose **Replace this invitation** on the next screen.
 
 ### 5. Send the invitation
 
@@ -108,6 +107,8 @@ Send the text, or choose **Download invitation.txt** and send that file. A link 
 
 > [!WARNING]
 > The invitation holds a one-time secret: anyone who has it can take your partner's place. Send it only over a channel you trust. The instructions file holds no secret.
+
+To change the terms before your partner connects, choose **Replace this invitation**. The invitation you sent stops working, and **Review & create** opens with your choices kept. Move `alcove.yaml` and `.alcove.key` out of your working folder before you create the new one.
 
 ### 6. Both of you: run the exchange
 

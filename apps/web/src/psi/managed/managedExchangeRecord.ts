@@ -534,8 +534,8 @@ export interface ManagedExchangeLastRun {
    * `"partner-set-too-large"` one -- the partner's abort in place of its set,
    * or this browser's refusal of the set's first part -- where sets of this
    * party's may have been sent. The run history then states the uncertain
-   * disclosure line rather than that nothing was disclosed. An entry stored
-   * without it stopped at the terms exchange. */
+   * disclosure line rather than that no linkage key or payload was sent. An
+   * entry stored without it stopped at the terms exchange. */
   refusedInRound?: true;
   /** Present only on a `"succeeded"` run whose key exchange completed under
    * a previous secret, this side's or its partner's: the run healed one cut

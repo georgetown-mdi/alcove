@@ -469,10 +469,15 @@ function failureLabel(entry: ManagedExchangeLastRun): string | undefined {
 const SUCCEEDED_DISCLOSURE =
   "Disclosed the agreed terms; the accounting of disclosures below records exactly what this run sent.";
 
-/** The disclosure line for a run that provably stopped before any data left this
- * party (a no-show, or a failure that fired before the data exchange began). */
+/** The disclosure line for a run that provably stopped before the terms
+ * exchange (a no-show, or a failure before connecting or at the handshake). */
 const NOTHING_DISCLOSED =
   "Nothing was disclosed - the run stopped before any data was exchanged.";
+
+/** The disclosure line for a run that stopped at the terms exchange. The record
+ * does not say whether this party's terms message went out first. */
+const TERMS_MAY_BE_DISCLOSED =
+  "No linkage key or payload was sent. Your partner may have your terms and record count.";
 
 /** The disclosure line for an agreed window the schedule skipped: no run began
  * at all, so the sentence above, which speaks of a run that stopped, would
@@ -497,17 +502,18 @@ const OUTCOME_UNCERTAIN = `The run did not complete. ${DELIVERY_NOT_RECORDED}; c
 
 /**
  * What a failure kind proves about the run lifecycle: input guard, authenticated
- * handshake, terms exchange, durable rotation persist, then the first linkage
- * key or payload to leave this party.
+ * handshake, terms exchange with its durable rotation persist, then the first
+ * linkage key or payload to leave this party.
  *
- * - `"nothing-sent"` -- the kind is recorded only for a run that stopped before
- *   that first send.
- * - `"nothing-sent-unless-in-round"` -- the same, except beside
+ * - `"nothing-sent"` -- the kind is recorded only before the terms exchange.
+ * - `"terms-may-be-sent"` -- the kind is recorded only at the terms exchange,
+ *   which sends this party's terms and record count, except beside
  *   `refusedInRound`, where sets of this party's may have been sent.
- * - `"send-not-ruled-out"` -- the kind can be recorded after a send.
+ * - `"send-not-ruled-out"` -- the kind can be recorded after a linkage key or
+ *   payload was sent.
  */
 type FailureDisclosurePosition =
-  "nothing-sent" | "nothing-sent-unless-in-round" | "send-not-ruled-out";
+  "nothing-sent" | "terms-may-be-sent" | "send-not-ruled-out";
 
 /** The {@link FailureDisclosurePosition} of each kind. */
 const FAILURE_DISCLOSURE_POSITIONS: Readonly<
@@ -523,14 +529,14 @@ const FAILURE_DISCLOSURE_POSITIONS: Readonly<
   // ../psi/managed/managedRun.ts).
   auth: "nothing-sent",
   // At the terms exchange, which includes the rotation persist.
-  "terms-change": "nothing-sent",
-  "partner-refused-terms": "nothing-sent",
-  "refused-partner-certificate": "nothing-sent",
-  "partner-stopped-signing": "nothing-sent",
-  storage: "nothing-sent",
+  "terms-change": "terms-may-be-sent",
+  "partner-refused-terms": "terms-may-be-sent",
+  "refused-partner-certificate": "terms-may-be-sent",
+  "partner-stopped-signing": "terms-may-be-sent",
+  storage: "terms-may-be-sent",
   // At a set in a round, or in an entry an older version stored, at the terms
   // exchange.
-  "partner-set-too-large": "nothing-sent-unless-in-round",
+  "partner-set-too-large": "terms-may-be-sent",
   // The partner's abort after the terms exchange, which can cross a set this
   // party sent.
   "partner-refused-set": "send-not-ruled-out",
@@ -549,52 +555,41 @@ const FAILURE_DISCLOSURE_POSITIONS: Readonly<
   cancelled: "send-not-ruled-out",
 };
 
-/** Whether a failed run's bookkeeping proves it stopped before anything of this
- * party's was sent ({@link FAILURE_DISCLOSURE_POSITIONS}). An entry with no kind
- * proves nothing. */
-function disclosurePrecedesExchange(lastRun: ManagedExchangeLastRun): boolean {
-  const { failureKind } = lastRun;
-  if (failureKind === undefined) return false;
-  switch (FAILURE_DISCLOSURE_POSITIONS[failureKind]) {
-    case "nothing-sent":
-      return true;
-    case "nothing-sent-unless-in-round":
-      return lastRun.refusedInRound !== true;
-    case "send-not-ruled-out":
-      return false;
-  }
-}
-
 /**
- * Whether a run the bookkeeping did not stamp `"succeeded"` leaves open that this
- * party's payload was sent. A no-show and a rotation-desync both mean no handshake
- * completed, so no data was exchanged, and a skipped window connected to nobody;
- * a `"failed"` outcome defers to the `failureKind`'s position in the run
- * lifecycle ({@link disclosurePrecedesExchange}).
+ * What the bookkeeping of a run not stamped `"succeeded"` proves about what this
+ * party sent. A no-show and a rotation-desync both mean no handshake completed,
+ * and a skipped window connected to nobody; a `"failed"` outcome defers to its
+ * `failureKind` ({@link FAILURE_DISCLOSURE_POSITIONS}), and one with no kind
+ * proves nothing.
  */
-function sendNotRuledOut(lastRun: ManagedExchangeLastRun): boolean {
+function disclosurePosition(
+  lastRun: ManagedExchangeLastRun,
+): FailureDisclosurePosition {
   if (
     lastRun.outcome === "missed" ||
     lastRun.outcome === "desynced" ||
     lastRun.outcome === "skipped"
   )
-    return false;
-  return !disclosurePrecedesExchange(lastRun);
+    return "nothing-sent";
+  if (lastRun.failureKind === undefined || lastRun.refusedInRound === true)
+    return "send-not-ruled-out";
+  return FAILURE_DISCLOSURE_POSITIONS[lastRun.failureKind];
 }
 
-/**
- * The disclosure line for a non-succeeded run: a run whose send is ruled out
- * ({@link sendNotRuledOut}) disclosed nothing; otherwise the line asserts neither
- * way and points at the accounting of disclosures.
- */
-function nonSucceededDisclosure(lastRun: ManagedExchangeLastRun): string {
-  return sendNotRuledOut(lastRun) ? OUTCOME_UNCERTAIN : NOTHING_DISCLOSED;
-}
+/** The disclosure line for a non-succeeded run at each
+ * {@link disclosurePosition}. */
+const NON_SUCCEEDED_DISCLOSURES: Readonly<
+  Record<FailureDisclosurePosition, string>
+> = {
+  "nothing-sent": NOTHING_DISCLOSED,
+  "terms-may-be-sent": TERMS_MAY_BE_DISCLOSED,
+  "send-not-ruled-out": OUTCOME_UNCERTAIN,
+};
 
 /**
  * The run-history entries for the detail view, newest first: one per outcome
  * the record keeps ({@link recentRunsOf}), and an empty list when no run has
- * been recorded (see {@link nonSucceededDisclosure} for the disclosure line).
+ * been recorded (see {@link NON_SUCCEEDED_DISCLOSURES} for the disclosure line).
  * Every run that disclosed has its own record in the accounting of
  * disclosures, not here.
  */
@@ -610,7 +605,7 @@ export function runHistoryEntries(
         ? SUCCEEDED_DISCLOSURE
         : entry.outcome === "skipped"
           ? SKIPPED_DISCLOSURE
-          : nonSucceededDisclosure(entry);
+          : NON_SUCCEEDED_DISCLOSURES[disclosurePosition(entry)];
     const failure = failureLabel(entry);
     return {
       at: entry.at,
@@ -707,7 +702,7 @@ export function completedRunRecorded(
 /**
  * Whether the record's retained run leaves open that this party's payload was
  * sent -- the condition behind the run history's own uncertain disclosure line
- * ({@link sendNotRuledOut}), read by the accounting view so an empty accounting
+ * ({@link disclosurePosition}), read by the accounting view so an empty accounting
  * states that same limit instead of denying the send.
  *
  * A succeeded run answers `true`: it certainly sent. The accounting view reads
@@ -724,7 +719,7 @@ export function lastRunMayHaveSentPayload(
   const { lastRun } = record;
   if (lastRun === undefined) return false;
   if (lastRun.outcome === "succeeded") return true;
-  return sendNotRuledOut(lastRun);
+  return disclosurePosition(lastRun) === "send-not-ruled-out";
 }
 
 /**
