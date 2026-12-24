@@ -89,6 +89,7 @@ import {
   inviterScreenReducer,
   keysFromOpenedConfiguration,
   openedTermsSaved,
+  openedTermsStanding,
   sectionToRestore,
 } from "@exchange/inviterScreenModel";
 
@@ -2220,6 +2221,160 @@ describe("the terms an opened configuration built are compared, not tracked", ()
       sftpDocument(),
     );
     expect(reopened.loadedTermsBaseline).toBeUndefined();
+  });
+});
+
+// The party name is this party's own, not a matching term: opening a file fills
+// an empty field from it, and another name leaves the file's terms as opened.
+describe("the party name over an opened configuration", () => {
+  const document = sftpDocument({ metadata: statedColumns() });
+  const typed = (state: InviterScreenState, name: string) =>
+    inviterScreenReducer(state, { type: "name-changed", name });
+  const closed = (state: InviterScreenState) =>
+    inviterScreenReducer(state, { type: "loaded-configuration-discarded" });
+
+  test("an empty field takes the file's name, and a typed one is kept", () => {
+    expect(loadedInto(INVITER_SCREEN_INITIAL, document).name).toBe(
+      "County Health",
+    );
+    const kept = withFileRead(
+      loadedInto(typed(INVITER_SCREEN_INITIAL, "Dana Okafor"), document),
+    );
+    expect(kept.name).toBe("Dana Okafor");
+    expect(kept.editor?.draft.identity).toBe("Dana Okafor");
+  });
+
+  test("a file naming nobody leaves the field empty", () => {
+    const { identity: _identity, ...unnamed } = document.linkageTerms;
+    const opened = loadedInto(INVITER_SCREEN_INITIAL, {
+      ...document,
+      linkageTerms: unnamed,
+    });
+    expect(opened.name).toBe("");
+  });
+
+  test("a filled name follows the file when it is opened again, and a typed one does not", () => {
+    const renamedFile = {
+      ...document,
+      linkageTerms: { ...document.linkageTerms, identity: "Valley Clinic" },
+    };
+    const opened = withFileRead(loadedInto(INVITER_SCREEN_INITIAL, document));
+    const again = loadedInto(opened, renamedFile);
+    expect(again.name).toBe("Valley Clinic");
+    expect(withLoadedTermsDerived(again).editor?.draft.identity).toBe(
+      "Valley Clinic",
+    );
+    expect(loadedInto(typed(opened, "Dana Okafor"), renamedFile).name).toBe(
+      "Dana Okafor",
+    );
+  });
+
+  test("closing the configuration drops the name it filled in and keeps a typed one", () => {
+    const opened = withFileRead(loadedInto(INVITER_SCREEN_INITIAL, document));
+    expect(closed(opened).name).toBe("");
+    expect(closed(opened).editor?.draft.identity).toBe("");
+    const kept = closed(typed(opened, "Dana Okafor"));
+    expect(kept.name).toBe("Dana Okafor");
+    expect(kept.editor?.draft.identity).toBe("Dana Okafor");
+  });
+
+  test("another name leaves the file's blocks standing with only the name changed", () => {
+    const opened = withFileRead(loadedInto(INVITER_SCREEN_INITIAL, document));
+    expect(openedTermsStanding(opened)).toEqual({
+      terms: {
+        linkageTerms: document.linkageTerms,
+        metadata: document.metadata,
+      },
+      renamed: false,
+    });
+    expect(openedTermsStanding(typed(opened, "Dana Okafor"))).toEqual({
+      terms: {
+        linkageTerms: { ...document.linkageTerms, identity: "Dana Okafor" },
+        metadata: document.metadata,
+      },
+      renamed: true,
+    });
+    for (const name of ["", "  ", " County Health "])
+      expect(openedTermsStanding(typed(opened, name))).toMatchObject({
+        terms: { linkageTerms: document.linkageTerms },
+        renamed: false,
+      });
+  });
+});
+
+describe("whether the opened terms stand", () => {
+  const opened = withFileRead(
+    loadedInto(
+      INVITER_SCREEN_INITIAL,
+      sftpDocument({ metadata: statedColumns() }),
+    ),
+  );
+  const replaced = (
+    state: InviterScreenState,
+    edit: (editor: InviterEditor) => InviterEditor,
+  ) => {
+    if (state.editor === undefined) throw new Error("expected a draft");
+    return inviterScreenReducer(state, {
+      type: "editor-replaced",
+      editor: edit(state.editor),
+      announcement: "",
+    });
+  };
+
+  const withoutFirstUsedKey = (editor: InviterEditor) =>
+    editorWithKeyEnabled(
+      editor,
+      editor.draft.keys.findIndex(({ enabled }) => enabled),
+      false,
+    );
+
+  test("a cleaning step, a column role and a term each end it", () => {
+    const [cleaned] = opened.editor?.draft.standardization ?? [];
+    for (const edit of [
+      (editor: InviterEditor) =>
+        editorWithFieldSteps(editor, cleaned.output, []),
+      (editor: InviterEditor) =>
+        editorWithColumnDisclosure(
+          editor,
+          acquired(),
+          "program_code",
+          "payload",
+        ).editor,
+      withoutFirstUsedKey,
+    ])
+      expect(openedTermsStanding(replaced(opened, edit))).toBeUndefined();
+  });
+
+  test("a column role set before a file stating none was opened ends it", () => {
+    const seeded = withFileCommitted(INVITER_SCREEN_INITIAL, acquired());
+    const sent = replaced(
+      seeded,
+      (editor) =>
+        editorWithColumnDisclosure(
+          editor,
+          acquired(),
+          "program_code",
+          "payload",
+        ).editor,
+    );
+    const over = (state: InviterScreenState) =>
+      openedTermsStanding(
+        withLoadedTermsDerived(loadedInto(state, sftpDocument())),
+      );
+    expect(over(seeded)).toBeDefined();
+    expect(over(sent)).toBeUndefined();
+  });
+
+  test("a save that wrote the steps' terms makes them the file's", () => {
+    const edited = replaced(opened, withoutFirstUsedKey);
+    if (edited.editor === undefined) throw new Error("expected a draft");
+    const terms = buildAdvancedInvite(edited.editor.draft);
+    const action = openedTermsSaved(edited.editor, terms);
+    if (action === undefined) throw new Error("expected a baseline");
+    expect(openedTermsStanding(inviterScreenReducer(edited, action))).toEqual({
+      terms,
+      renamed: false,
+    });
   });
 });
 

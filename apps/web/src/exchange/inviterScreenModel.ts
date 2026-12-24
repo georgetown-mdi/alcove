@@ -33,11 +33,13 @@ import {
 import {
   canonicalLinkageKeysAndFields,
   canonicalPartnerBoundTerms,
+  openedStepsText,
   stepsTermsText,
 } from "@console/loadedConfig";
 import { CONNECTION_TUNING_DEFAULT } from "@console/connectionTuningModel";
 import { EXCHANGE_FILES_DEFAULT } from "@console/exchangeFilesModel";
 import { matchingKeyField } from "@psi/matchingKeyModel";
+import { normalizeLinkageTermsText } from "@psi/linkageTermsText";
 import { openedOwnSettings } from "@console/configurationHandBack";
 import { ownColumnsField } from "@psi/ownColumnsModel";
 
@@ -127,8 +129,14 @@ export interface CreateAlert extends AlertContent {
 
 /** The inviter console's whole state. */
 export interface InviterScreenState {
-  /** The inviter's own party name, typed on step 1 and held as the draft's identity. */
+  /** The inviter's own party name, held as the draft's identity: typed on step
+   * 1, or filled in there from an opened configuration while the field is
+   * empty. */
   name: string;
+  /** The {@link name} an opened configuration filled in. While the field still
+   * holds it, opening again takes the file's name anew and closing empties the
+   * field. */
+  nameFromConfiguration: string | undefined;
   /** The section the work column renders. */
   section: Section;
   /** The spine step a Customize tab was opened from, which stays navigable while
@@ -272,10 +280,10 @@ export interface InviterScreenState {
    * it to warn of an edit the partner does not hold. Set with that file and
    * dropped with the configuration. */
   loadedTermsBaseline: string | undefined;
-  /** What the steps built when the open configuration's terms reached
-   * {@link loadedTermsFile} (`stepsTermsText`): while they still build it the
-   * file stands as written, so the page checks none of it. Undefined before
-   * that, and once a save wrote the steps' own terms into the file. */
+  /** What the steps build from the open configuration alone over
+   * {@link loadedTermsFile} (`openedStepsText`), or what they built when a save
+   * wrote their terms into it: while they build it, the file's terms stand
+   * ({@link openedTermsStanding}). Undefined before the terms reach a file. */
   loadedStepsText: string | undefined;
   /** The linkage keys and fields of the last opened configuration's terms when
    * they reached the input file, in canonical form
@@ -320,6 +328,7 @@ export interface LoadedConfigurationTerms {
  * every per-run draft at its default. */
 export const INVITER_SCREEN_INITIAL: InviterScreenState = {
   name: "",
+  nameFromConfiguration: undefined,
   section: "file",
   lastSpineStep: "file",
   acquired: undefined,
@@ -522,14 +531,16 @@ export type InviterScreenAction =
   | { type: "opened-credentials-supplied"; supplied: Array<string> }
   /** A save wrote the terms the steps held into the open configuration, and
    * the console opened it again: `terms` as the file now states them, and
-   * `baseline` and `keys` in the canonical forms
-   * {@link InviterScreenState.loadedTermsBaseline} and
-   * {@link InviterScreenState.openedConfigurationKeys} hold. */
+   * `baseline`, `keys` and `stepsText` in the forms
+   * {@link InviterScreenState.loadedTermsBaseline},
+   * {@link InviterScreenState.openedConfigurationKeys} and
+   * {@link InviterScreenState.loadedStepsText} hold. */
   | {
       type: "opened-terms-saved";
       terms: Omit<LoadedConfigurationTerms, "transport">;
       baseline: string;
       keys: string;
+      stepsText: string;
     }
   /** The open configuration's terms reached the file the import binds them
    * against, with the settings that file's own columns could not supply named
@@ -580,6 +591,60 @@ export function openedTermsSaved(
     },
     baseline,
     keys,
+    stepsText: stepsTermsText(editor),
+  };
+}
+
+/** The opened configuration's terms, column roles and cleaning, where the
+ * steps hold no edit of them. */
+export interface OpenedTermsStanding {
+  /** The file's own blocks, under the name the draft states. */
+  terms: ConfigurationTerms;
+  /** Whether that name is not the file's, so a start writes `terms` into it. */
+  renamed: boolean;
+}
+
+/**
+ * The opened configuration's terms where the steps build what it alone does:
+ * the page checks none of them and restates them as the file does, since
+ * `alcove exchange` judges the file. Undefined once the operator changed a
+ * term, a column role or a cleaning step. Another name is no such change; an
+ * empty one leaves the file's.
+ */
+export function openedTermsStanding({
+  acquired,
+  editor,
+  loadedConfiguration,
+  loadedStepsText,
+  loadedTermsFile,
+}: Pick<
+  InviterScreenState,
+  | "acquired"
+  | "editor"
+  | "loadedConfiguration"
+  | "loadedStepsText"
+  | "loadedTermsFile"
+>): OpenedTermsStanding | undefined {
+  if (
+    editor === undefined ||
+    loadedConfiguration === undefined ||
+    loadedStepsText === undefined ||
+    loadedTermsFile !== acquired ||
+    stepsTermsText(editor) !== loadedStepsText
+  )
+    return undefined;
+  const { linkageTerms, metadata, standardization } = loadedConfiguration;
+  const identity = normalizeLinkageTermsText(editor.draft.identity);
+  const renamed =
+    identity !== "" &&
+    identity !== normalizeLinkageTermsText(linkageTerms.identity ?? "");
+  return {
+    terms: {
+      linkageTerms: renamed ? { ...linkageTerms, identity } : linkageTerms,
+      ...(metadata !== undefined ? { metadata } : {}),
+      ...(standardization !== undefined ? { standardization } : {}),
+    },
+    renamed,
   };
 }
 
@@ -601,6 +666,41 @@ export function keysFromOpenedConfiguration(
   if (editor === undefined || openedConfigurationKeys === undefined)
     return false;
   return canonicalLinkageKeysAndFields(editor) === openedConfigurationKeys;
+}
+
+/** The name field once a configuration stating `identity` is opened: filled
+ * from the file where it is empty or holds what an open filled in, and left as
+ * the operator typed it otherwise. The draft's identity moves with it. */
+function namedFromConfiguration(
+  state: InviterScreenState,
+  identity: string | undefined,
+): Pick<InviterScreenState, "name" | "nameFromConfiguration" | "editor"> {
+  const { name, nameFromConfiguration, editor } = state;
+  if (name.trim() !== "" && name !== nameFromConfiguration)
+    return { name, nameFromConfiguration: undefined, editor };
+  const filled = identity ?? "";
+  return {
+    name: filled,
+    nameFromConfiguration: identity,
+    editor:
+      editor === undefined ? undefined : editorWithIdentity(editor, filled),
+  };
+}
+
+/** The name field and the draft once the open configuration is closed: a name
+ * it filled in goes with it. `inferred` is the draft the file's own headers
+ * give, where one is read. */
+function namedAfterClose(
+  state: InviterScreenState,
+  inferred: InviterEditor | undefined,
+): Pick<InviterScreenState, "name" | "nameFromConfiguration" | "editor"> {
+  const name = state.name === state.nameFromConfiguration ? "" : state.name;
+  const editor = inferred ?? state.editor;
+  return {
+    name,
+    nameFromConfiguration: undefined,
+    editor: editor === undefined ? undefined : editorWithIdentity(editor, name),
+  };
 }
 
 /** The state a discarded or cleared read leaves: no file, no profile, no draft,
@@ -967,6 +1067,7 @@ function applyAction(
           : undefined;
       return {
         ...state,
+        ...namedFromConfiguration(state, loaded.linkageTerms.identity),
         mountedConfiguration: read.state,
         connectionTuning: loaded.connectionTuning,
         exchangeFiles: loaded.exchangeFiles,
@@ -1025,7 +1126,7 @@ function applyAction(
             : [],
         ),
         loadedTermsBaseline: action.baseline,
-        loadedStepsText: undefined,
+        loadedStepsText: action.stepsText,
         openedConfigurationKeys: action.keys,
       };
     }
@@ -1035,11 +1136,14 @@ function applyAction(
       // a draft built over a file the console no longer holds is not one to
       // seat -- the next file carries the terms instead.
       if (action.file !== state.acquired) return state;
-      const transport = state.loadedConfiguration?.transport;
-      const seated =
-        transport === undefined
+      const { editor, loadedConfiguration } = state;
+      const transport = loadedConfiguration?.transport;
+      const named =
+        state.name.trim() === ""
           ? action.editor
-          : editorWithTransport(action.editor, transport);
+          : editorWithIdentity(action.editor, state.name);
+      const seated =
+        transport === undefined ? named : editorWithTransport(named, transport);
       return {
         ...state,
         editor: seated,
@@ -1050,7 +1154,12 @@ function applyAction(
         ),
         loadedTermsFile: action.file,
         loadedTermsBaseline: canonicalPartnerBoundTerms(seated),
-        loadedStepsText: stepsTermsText(seated),
+        loadedStepsText:
+          editor === undefined ||
+          editor.sealed === true ||
+          loadedConfiguration === undefined
+            ? stepsTermsText(seated)
+            : openedStepsText(editor, action.file, loadedConfiguration),
         openedConfigurationKeys: canonicalLinkageKeysAndFields(seated),
         editorAnnouncement:
           "Loaded the configuration's matching terms. Review them before creating.",
@@ -1072,6 +1181,7 @@ function applyAction(
       if (state.editor?.sealed === true) return state;
       return {
         ...state,
+        ...namedAfterClose(state, action.editor),
         mountedConfiguration: MOUNTED_CONFIGURATION_UNREAD,
         loadedConfiguration: undefined,
         loadedTermsFile: undefined,
@@ -1096,7 +1206,6 @@ function applyAction(
           state.consoleSource === undefined
             ? INITIAL_CSV_DELIMITER_CHOICE
             : state.delimiterChoice,
-        ...(action.editor !== undefined ? { editor: action.editor } : {}),
         editorAnnouncement:
           "Closed the configuration. These terms come from your own file's columns.",
       };

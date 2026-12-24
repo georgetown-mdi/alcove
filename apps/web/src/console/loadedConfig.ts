@@ -379,19 +379,37 @@ export function termsEditedSinceOpened(
 /**
  * The terms, column roles and cleaning `editor`'s draft builds, as text two
  * builds are compared in: an opened configuration's steps are unedited while
- * they give the text they gave when its terms reached the input file. The
- * terms' `date` is left out, since the built-in terms are dated the day they
- * are built.
+ * they give {@link openedStepsText}. The terms' `date` is left out, since the
+ * built-in terms are dated the day they are built, and so is `identity`: this
+ * party's name is not a matching term.
  */
 export function stepsTermsText(editor: InviterEditor): string {
   const { linkageTerms, metadata, standardization } = buildAdvancedInvite(
     editor.draft,
   );
   return JSON.stringify([
-    { ...linkageTerms, date: undefined },
+    { ...linkageTerms, date: undefined, identity: undefined },
     metadata,
     standardization,
   ]);
+}
+
+/**
+ * The {@link stepsTermsText} `editor`'s steps give once they take `loaded`
+ * over `csv` and hold no edit of the operator's: a column role set before a
+ * file stating no `metadata` was opened is such an edit, since the run of that
+ * file reads its roles from the input's headers.
+ */
+export function openedStepsText(
+  editor: InviterEditor,
+  csv: AcquiredCsv,
+  loaded: LoadedEditorTerms,
+): string {
+  const unedited = {
+    ...editor,
+    draft: { ...editor.draft, metadata: editor.seed.metadata },
+  };
+  return stepsTermsText(editorWithLoadedTerms(unedited, csv, loaded).editor);
 }
 
 /** The names {@link termsSettingsWithNoControl} gives, as the file spells
