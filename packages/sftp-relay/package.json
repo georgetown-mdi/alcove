@@ -22,13 +22,13 @@
   ],
   "dependencies": {
     "@alcove/websocket-service": "file:../../packages/websocket-service",
-    "ws": "^8.23.3"
+    "ws": "^8.23.4"
   },
   "devDependencies": {
     "@rollup/plugin-commonjs": "^29.1.2",
     "@rollup/plugin-node-resolve": "^16.1.0",
     "@types/ws": "^8.18.2",
-    "rollup": "^4.71.0",
+    "rollup": "^4.71.1",
     "tsx": "^4.23.16",
     "typescript": "^6.0.3"
   }

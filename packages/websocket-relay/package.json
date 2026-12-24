@@ -23,7 +23,7 @@
     "@alcove/relay-protocol": "file:../../packages/relay-protocol",
     "@alcove/untrusted-text": "file:../../packages/untrusted-text",
     "@alcove/websocket-service": "file:../../packages/websocket-service",
-    "ws": "^8.23.3"
+    "ws": "^8.23.4"
   },
   "devDependencies": {
     "@alcove/connection": "file:../../packages/connection",
