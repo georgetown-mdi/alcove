@@ -329,6 +329,17 @@ async function x25519DeriveBits() {
   );
 }
 
+/** The version read-module.sh wrote when the image was built, or null outside
+ * such an image. */
+function installedModuleVersion() {
+  try {
+    const written = readFileSync("/etc/alcove/fips-module.env", "utf8");
+    return /^FIPS_MODULE_VERSION='(.*)'$/m.exec(written)?.[1] ?? null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Run every leg in this process and return the summary both callers render.
  * Never throws for a leg that fails: a failed leg is the measurement.
@@ -400,7 +411,7 @@ export async function measureEngagement() {
     node_openssl_version: process.versions.openssl,
     openssl_conf: process.env.OPENSSL_CONF ?? null,
     openssl_modules: process.env.OPENSSL_MODULES ?? null,
-    fips_module_version: process.env.FIPS_MODULE_VERSION ?? null,
+    fips_module_version: installedModuleVersion(),
     fips_module_mapped: mapped,
     get_fips: getFips(),
     operations,

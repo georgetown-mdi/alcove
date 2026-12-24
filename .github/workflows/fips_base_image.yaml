@@ -2,9 +2,9 @@ name: FIPS Base Image
 
 # Builds Alcove on agency-style FIPS base images, Amazon Linux 2023 and Red Hat
 # ones, with the recipe in support/fips-base/, and runs what it built
-# (scripts/fips-base-smoke.mjs, which lists them). The recipe takes a released -fips image; here
-# it takes one built from this tree, so an edit to that image's entrypoint is
-# tested with the recipe that relies on it.
+# (scripts/fips-base-smoke.mjs, which lists them). The recipe takes a released
+# -fips image; here it takes one built from this tree, so an edit to that
+# image's entrypoint is tested with the recipe that relies on it.
 #
 # image_smoke.yaml tests the -fips image itself. This workflow is apart from it
 # so that only a change to what the recipe reads runs these builds.

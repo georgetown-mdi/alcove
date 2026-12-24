@@ -69,8 +69,9 @@ const moduleFileText = ({
     version === null ? "" : `FIPS_MODULE_VERSION='${version}'\n`,
   ].join("");
 
-// Runs the entrypoint with a `node` on PATH that echoes its own argv, the module
-// version it was handed and the given text, then exits with the given status,
+// Runs the entrypoint with a `node` on PATH that echoes its own argv, the
+// FIPS_MODULE_VERSION it can see (`unset` when none), and the given text, then
+// exits with the given status,
 // standing in for the engagement probe the image ships. `moduleFile: null` is an
 // image without the file. Returns everything written to stderr.
 function runPreamble({
@@ -139,7 +140,7 @@ for (const [shell, label] of SHELLS) {
       );
     });
 
-    it("replaces the values the container's environment holds with the file's", () => {
+    it("names the file's module and hands the probe no version from the container", () => {
       const stderr = run({
         exitCode: 1,
         containerEnv: {
@@ -151,8 +152,9 @@ for (const [shell, label] of SHELLS) {
       expect(stderr).toContain(
         `(${CERTIFIED_NAME}, module ${CERTIFIED_MODULE})`,
       );
-      expect(stderr).toContain(`handed version: ${CERTIFIED_MODULE}`);
+      expect(stderr).toContain("handed version: unset");
       expect(stderr).not.toContain("docker run");
+      expect(stderr).not.toContain("9.9.9-set-at-docker-run");
     });
 
     // The assurance line is the only per-run signal that the module the image

@@ -31,12 +31,11 @@ set -e
 
 # How the two reports below refer to the module. The file the build wrote is the
 # one source, so values the container's environment holds under these names are
-# dropped. Exported for the probe, which records the version in its transcript.
+# dropped. The probe reads the same file for the version it records.
 module_file=/etc/alcove/fips-module.env
 unset FIPS_MODULE_NAME FIPS_MODULE_VERSION
 if [ -r "$module_file" ]; then
   . "$module_file"
-  export FIPS_MODULE_NAME FIPS_MODULE_VERSION
 fi
 if [ -n "${FIPS_MODULE_NAME:-}" ] && [ -n "${FIPS_MODULE_VERSION:-}" ]; then
   module_clause="${FIPS_MODULE_NAME}, module ${FIPS_MODULE_VERSION}"
