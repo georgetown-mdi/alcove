@@ -53,7 +53,7 @@ Final:
 
 - A partner or terms refusal: `ProtocolRefusalError`, a `protocol`-kind `ConnectionError`, `ReceiptVerificationError` (76).
 - `InternalConsistencyError` (70).
-- Every other post-arm `UsageError`, such as `FrameSizeExceededError`, `DirectoryListingBoundsError`, a duplicate or malformed message, or unexpected files in the directory (64).
+- Every other post-arm `UsageError`, such as `FrameSizeExceededError`, `DirectoryListingBoundsError`, or a duplicate or malformed message (64).
 - A post-arm `AuthenticationError` (77).
 - A fault the classifier does not recognize (the classless default).
 

@@ -31,7 +31,7 @@ Line numbers are as of staging `5bc628eac` and move with any edit above them.
 - The wrappers that pass a colour to an Alert: `MountStateNotice` (`console/mountListing.tsx`) takes only `info` or `error`, so it renders no warning; `RunWarningsAlert`, `NoticesAlert`, `EditedTermsNotice`, `SftpCredentialWarnings`, `SharedFolderExposureNotice` and `LimitedReachAlert` each fix `warn`.
 - Two CSS classes paint the `--app-warn` token directly: `valAttention` (the Cleaning value on the exchange's Customize list) and `savedRowMiss` (the repeated-miss line on a recurring exchange's row).
 - Where one Alert lists messages from several sources whose dispositions differ, each source has its own row under the same site.
-- Not a status: `unexpectedFiles: "warn"` (a configuration value, offered as "Warn and continue" in `console/ExchangeFilesCard.tsx:46`) and the `IconAlertTriangle` on three `error` Alerts.
+- Not a status: the `IconAlertTriangle` on three `error` Alerts.
 - Not a row here: the console's partner-certificate refusal (`console/partnerCertificateRefusal.ts`), which the receipt-signing work rewords.
 
 ## Reading the table

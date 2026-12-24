@@ -522,6 +522,15 @@ one setting under two spellings of its key -- the snake_case the file writes and
 the camelCase the parse works in -- is refused on the same rule, by the case
 conversion ahead of the schema, which would otherwise keep only one of the two.
 
+### A removed setting
+
+`connection.options.unexpected_files` is not a setting, but files written while it
+was one hold it. On `sftp` and `filedrop` a reader loads such a file whatever the
+key's value and applies nothing from it, and a file written from the loaded
+settings does not hold it. It is the one exception to the rule against dropping a
+setting
+(`withoutRemovedSetting`, `packages/core/src/config/exchangeSpec.ts`).
+
 ### The record that must survive
 
 One per-party record is fail-closed: `expected_partner_deduplicate`, the
