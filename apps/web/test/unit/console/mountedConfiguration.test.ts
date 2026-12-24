@@ -887,7 +887,10 @@ describe("a webrtc configuration stating no relay settings", () => {
     expect(warning?.message).toContain(
       "To keep the terms your partner holds, close the configuration and open it again before you start.",
     );
-    expect(warning?.message).not.toMatch(/undo the change/);
+    expect(warning?.message).toMatch(
+      /^This page would save terms that differ from the ones your partner holds\. /,
+    );
+    expect(warning?.message).not.toMatch(/undo the change|You changed/);
   });
 });
 

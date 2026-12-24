@@ -274,12 +274,11 @@ export interface InviterScreenState {
    * identity: a file the terms have not reached is one the screen applies them
    * to. Undefined before they reach a file, and while none is open. */
   loadedTermsFile: AcquiredCsv | undefined;
-  /** The terms the open configuration built when they reached
-   * {@link loadedTermsFile}, the part the partner binds, in canonical form
-   * (`canonicalPartnerBoundTerms`), with the sent columns the configuration's
-   * own `metadata` states, one the input lacks included: the draft's own terms
-   * are compared against it to warn of an edit the partner does not hold. Set
-   * with that file and dropped with the configuration. */
+  /** The terms the open configuration states, the part the partner binds, in
+   * canonical form (`canonicalPartnerBoundTerms`), what the input cannot
+   * supply included: the draft's own terms are compared against it to warn of
+   * an edit the partner does not hold. Set with {@link loadedTermsFile} and
+   * dropped with the configuration. */
   loadedTermsBaseline: string | undefined;
   /** What the steps built when the open configuration filled them over
    * {@link loadedTermsFile} (`stepsTermsText`), or what they built when a save
@@ -575,7 +574,10 @@ export function openedTermsSaved(
   editor: InviterEditor,
   terms: ConfigurationTerms,
 ): Extract<InviterScreenAction, { type: "opened-terms-saved" }> | undefined {
-  const baseline = canonicalPartnerBoundTerms(editor);
+  const baseline = canonicalPartnerBoundTerms({
+    metadata: editor.draft.metadata,
+    ...terms,
+  });
   const keys = canonicalLinkageKeysAndFields(editor);
   if (baseline === undefined || keys === undefined) return undefined;
   const { linkageTerms, metadata, standardization } = terms;
@@ -1162,8 +1164,9 @@ function applyAction(
       // ran. A commit or a void landing first leaves that file off the step, and
       // a draft built over a file the console no longer holds is not one to
       // seat -- the next file carries the terms instead.
-      if (action.file !== state.acquired) return state;
-      const transport = state.loadedConfiguration?.transport;
+      const loaded = state.loadedConfiguration;
+      if (action.file !== state.acquired || loaded === undefined) return state;
+      const { transport } = loaded;
       const named =
         state.name.trim() === ""
           ? action.editor
@@ -1179,10 +1182,10 @@ function applyAction(
           action.notCovered ?? [],
         ),
         loadedTermsFile: action.file,
-        loadedTermsBaseline: canonicalPartnerBoundTerms(
-          seated,
-          state.loadedConfiguration?.metadata,
-        ),
+        loadedTermsBaseline: canonicalPartnerBoundTerms({
+          metadata: seated.draft.metadata,
+          ...loaded,
+        }),
         loadedStepsText: stepsTermsText(seated),
         openedConfigurationKeys: canonicalLinkageKeysAndFields(seated),
         editorAnnouncement:

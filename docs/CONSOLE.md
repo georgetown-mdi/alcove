@@ -190,7 +190,7 @@ If you already run this exchange with `alcove` on the command line, choose **Ope
 - **Close it to author from scratch.** **Close this configuration** drops everything it filled in. The field delimiter of a chosen file stays.
 - **An exchange whose invitation is created, or whose run has started, takes no configuration.**
 
-The terms, column roles, and cleaning steps are reapplied to whichever input file you pick. Where the file lacks a column the configuration describes, or it names two record identifiers, the columns step holds what your columns support and the notice names the setting. A column your configuration's roles do not name is kept back, as on the command line. The request and what it discloses: [SERVER_JOB_CONFIGURATION.md](spec/SERVER_JOB_CONFIGURATION.md#loading-a-configuration-from-the-mount).
+The terms, column roles, and cleaning steps are reapplied to whichever input file you pick. Where the file lacks a column the configuration describes, or the configuration names two record identifiers, the columns step holds what your columns support and the notice names the setting. A column your configuration's roles do not name is kept back, as on the command line. The request and what it discloses: [SERVER_JOB_CONFIGURATION.md](spec/SERVER_JOB_CONFIGURATION.md#loading-a-configuration-from-the-mount).
 
 Your file's terms are used until you change them here:
 

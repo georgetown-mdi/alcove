@@ -554,14 +554,13 @@ export interface EditedTermsWarning {
 }
 
 /**
- * What the review step says when the terms the draft builds are not the terms
- * the opened configuration built (`termsEditedSinceOpened`): the partner holds
- * the file's terms and refuses an exchange wherever the two differ, and a
- * terms update made from the saved terms is how both sides change them. The
- * operator can still start the run. The update is offered where the key file
- * is usable, as the review step's own update is. Undoing the change does not
- * restore a file placed in part ({@link termsPlacedInPart}), so its way back
- * is to close and open it again.
+ * What the review step says when a start would save terms other than the
+ * opened file's (`termsEdited`): the partner holds the file's terms and
+ * refuses an exchange wherever the two differ, and a terms update made from
+ * the saved terms is how both sides change them. The operator can still start
+ * the run. The update is offered where the key file is usable, as the review
+ * step's own update is. Undoing the change does not restore a file placed in
+ * part ({@link termsPlacedInPart}).
  *
  * Undefined where no edit reaches the partner that way: nothing is open, the
  * terms are unchanged, or the run does not continue the opened exchange.
@@ -576,19 +575,22 @@ export function editedTermsWarning(
   if (state.status !== "opened" || !termsEdited) return undefined;
   if (!continuesOpenedExchange) return undefined;
   const savesAndMakesUpdate = state.keyFileFault === undefined;
+  const [changed, wayBack] = termsPlacedInPart(state)
+    ? [
+        "This page would save terms that differ from the ones your partner holds.",
+        "close the configuration and open it again",
+      ]
+    : [
+        "You changed the matching terms of the configuration you opened, and " +
+          "your partner still holds its terms as they were.",
+        "undo the change",
+      ];
   const lines = [
-    "You changed the matching terms of the configuration you opened, and " +
-      "your partner still holds its terms as they were.",
-  ];
-  lines.push(
+    changed,
     "Starting the exchange saves these terms to alcove.yaml, and your " +
       "partner refuses the run until they apply them. To keep the terms " +
-      `your partner holds, ${
-        termsPlacedInPart(state)
-          ? "close the configuration and open it again"
-          : "undo the change"
-      } before you start.`,
-  );
+      `your partner holds, ${wayBack} before you start.`,
+  ];
   if (savesAndMakesUpdate)
     lines.push(`To change them, ${SAVE_AND_MAKE_TERMS_UPDATE_STEP}`);
   return { message: lines.join(" "), savesAndMakesUpdate };

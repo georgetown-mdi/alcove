@@ -1067,7 +1067,9 @@ export function InviterScreen() {
   });
   const stepsTerms = useMemo(
     () =>
-      editor === undefined ? undefined : canonicalPartnerBoundTerms(editor),
+      editor === undefined
+        ? undefined
+        : canonicalPartnerBoundTerms(buildAdvancedInvite(editor.draft)),
     [editor],
   );
   // The steps' terms as the latest render holds them, for a save that finishes

@@ -74,6 +74,8 @@ import {
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { disclosureToggle, openDisclosure } from "./collapsePanels";
 
+import type { Metadata } from "@alcove/linkage-terms/metadata";
+
 // The load offer as the operator meets it on the file step: the three states the
 // console's own route puts it in, and the notices beside an opened
 // configuration. What each state SAYS is pinned in
@@ -1958,7 +1960,15 @@ describe("an opened configuration over an input no built-in key covers", () => {
   test.each(CHANNELS)(
     "a start after a cleaning-only edit writes the cleaning into a %s file",
     async (channel) => {
-      await openOverUncoveredInput(channel, {}, CLIENTS_PROFILE);
+      const linkageTerms = getDefaultLinkageTerms(
+        "County Health",
+        STATED_COLUMNS as Metadata,
+      );
+      await openOverUncoveredInput(
+        channel,
+        { document: { ...DOCUMENTS[channel], linkageTerms } },
+        CLIENTS_PROFILE,
+      );
       await continueToReview();
       await page.getByRole("button", { name: /Cleaning/ }).click();
       await page.getByTestId("field-card-toggle").first().click();

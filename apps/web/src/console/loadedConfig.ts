@@ -331,22 +331,21 @@ export function termsSettingsStatedBy(editor: InviterEditor): Array<string> {
   return termsSettingsWithNoControl(buildAdvancedTerms(editor.draft));
 }
 
-/** The part of the terms `editor`'s draft builds that the partner refuses an
- * exchange over when its copy differs (`partnerBoundTerms`), in the canonical
- * form two builds are compared in ({@link termsEditedSinceOpened}). The sent
- * columns are those `metadata` sends, by name in name order, as the partner
- * compares them. Undefined for a draft whose terms the encoding refuses, which
- * the editor reports as a problem of its own. */
-export function canonicalPartnerBoundTerms(
-  editor: InviterEditor,
-  metadata: Metadata = editor.draft.metadata,
-): string | undefined {
+/** The part of `linkageTerms` the partner refuses an exchange over when its
+ * copy differs (`partnerBoundTerms`), in the canonical form an opened file's
+ * terms and the steps' are compared in. The sent columns are those `metadata`
+ * sends, by name in name order, as the partner compares them. Undefined for
+ * terms the encoding refuses. */
+export function canonicalPartnerBoundTerms({
+  linkageTerms,
+  metadata,
+}: {
+  linkageTerms: LinkageTerms;
+  metadata: Metadata;
+}): string | undefined {
   try {
     const { payload, ...bound } = partnerBoundTerms(
-      termsStatingDeclaredPayloadSend(
-        buildAdvancedTerms(editor.draft),
-        metadata,
-      ),
+      termsStatingDeclaredPayloadSend(linkageTerms, metadata),
     );
     const send = (payload?.send ?? []).map(({ name }) => name).sort();
     return canonicalString({ ...bound, payload: { ...payload, send } });
@@ -356,8 +355,8 @@ export function canonicalPartnerBoundTerms(
   }
 }
 
-/** The linkage keys and linkage fields of {@link canonicalPartnerBoundTerms},
- * in the same canonical form: what Matching keys compares to tell whether the
+/** The linkage keys and linkage fields of the terms `editor`'s draft builds,
+ * in canonical form: what Matching keys compares to tell whether the
  * session's keys are still an opened configuration's, so an edit to another
  * setting leaves them so. Undefined where the encoding refuses them. */
 export function canonicalLinkageKeysAndFields(
@@ -372,20 +371,6 @@ export function canonicalLinkageKeysAndFields(
     if (err instanceof CanonicalEncodingError) return undefined;
     throw err;
   }
-}
-
-/** Whether the terms `editor`'s draft builds differ from `baseline`, those the
- * opened configuration gave when it reached the input file
- * (`loadedTermsBaseline`), in a field the partner refuses an exchange over,
- * which the party's own name is not. The terms are compared, not the edits. A
- * baseline the encoding refused compares as unchanged: there is no opened state
- * to hold the draft against. */
-export function termsEditedSinceOpened(
-  baseline: string | undefined,
-  editor: InviterEditor,
-): boolean {
-  if (baseline === undefined) return false;
-  return canonicalPartnerBoundTerms(editor) !== baseline;
 }
 
 /**
