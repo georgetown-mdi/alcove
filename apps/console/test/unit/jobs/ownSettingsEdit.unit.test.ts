@@ -224,6 +224,37 @@ test("a refusal naming a mapping key that holds private key material redacts it"
   expect(pemBodyPartsIn(JSON.stringify(result))).toEqual([]);
 });
 
+test("a changed SFTP server value starting with @ is a file path only for a credential", async () => {
+  fs.writeFileSync(
+    configPath,
+    acceptedConfigDocument({
+      connection: {
+        channel: "sftp",
+        server: { host: "sftp.example.org", username: "linkage", path: "/drop" },
+      },
+    }),
+  );
+  expect(
+    await editOwnSettings(configPath, {
+      settings: {},
+      server: {
+        username: "@bob",
+        path: "@drop2",
+        password: "@credentials/password",
+      },
+    }),
+  ).toMatchObject({ kind: "set" });
+  expect(parseYaml(fs.readFileSync(configPath, "utf8"))).toMatchObject({
+    connection: {
+      server: {
+        username: "@bob",
+        path: "@drop2",
+        password: `@${path.join(process.cwd(), "credentials/password")}`,
+      },
+    },
+  });
+});
+
 /** A value for every setting an edit writes to a shared-folder or SFTP
  * configuration, and for those only a webrtc one has. */
 const FILE_SYNC_VALUES: Required<
@@ -238,7 +269,6 @@ const FILE_SYNC_VALUES: Required<
   timestampInFilename: true,
   locklessRendezvous: true,
   peerId: "county-health",
-  unexpectedFiles: "warn",
   writeWithoutRenaming: true,
   connectionPerPoll: true,
   ignoreFilesOlderThanMs: "infinite",

@@ -35,7 +35,10 @@ import {
 } from "@alcove/untrusted-text/operatorSuppliedText";
 import { DEFAULT_MAX_DISPLAY_LENGTH } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { UsageError } from "@alcove/errors/errors";
-import { credentialFileReference } from "@alcove/printed-run-commands/connectionPathFields";
+import {
+  CREDENTIAL_FILE_FIELDS,
+  credentialFileReference,
+} from "@alcove/printed-run-commands/connectionPathFields";
 import { pathToWriteInConfigFile } from "@alcove/party-files/configFilePaths";
 
 import { rawChainLinks } from "./consoleRelayRewrite";
@@ -146,7 +149,10 @@ function serverRequests(
   return Object.entries(server).map(([field, value]) => {
     const label = `connection.server.${snakeizeKey(field)}`;
     const credentialPath =
-      typeof value === "string" ? credentialFileReference(value) : undefined;
+      typeof value === "string" &&
+      (CREDENTIAL_FILE_FIELDS as ReadonlyArray<string>).includes(field)
+        ? credentialFileReference(value)
+        : undefined;
     return {
       setting: { keyPath: label.split("."), channels: ["sftp"] },
       label,
