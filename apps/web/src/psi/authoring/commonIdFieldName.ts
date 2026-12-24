@@ -7,11 +7,17 @@ import {
   authoredLinkageFields,
   getDefaultLinkageTerms,
 } from "@alcove/standardization/builtInLinkageTerms";
+import { fieldSourceColumnTypes } from "@alcove/standardization/standardization";
+import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
+
+import { isolatedColumnName } from "@components/ColumnName";
 
 import { normalizeLinkageTermsText } from "../linkageTermsText";
 
-import type { LinkageKey } from "@alcove/linkage-terms/linkageTermsSchema";
-import type { Metadata } from "@alcove/linkage-terms/metadata";
+import type {
+  LinkageField,
+  LinkageKey,
+} from "@alcove/linkage-terms/linkageTermsSchema";
 
 import type { AdvancedInviteDraft } from "./advancedInviteTypes";
 
@@ -33,13 +39,6 @@ export interface CommonIdField {
   problem?: string;
 }
 
-/** Whether `column` is a common ID used to match, which a field can read. */
-export function isMatchedCommonId(
-  column: Metadata[number] | undefined,
-): boolean {
-  return column?.type === "common_id" && column.role === "linkage";
-}
-
 /** The name the terms give a field: an untouched one exactly as it was. */
 function builtName({ name, typed }: CommonIdField): string {
   return typed === name ? name : normalizeLinkageTermsText(typed);
@@ -49,16 +48,24 @@ function builtName({ name, typed }: CommonIdField): string {
 export function commonIdFields(
   draft: AdvancedInviteDraft,
 ): Array<CommonIdField> {
-  const inputByOutput = new Map(
-    draft.standardization.map(({ output, input }) => [output, input]),
-  );
-  // A field no transformation cleans reads the first column of its type.
-  const firstColumn = draft.metadata.find(isMatchedCommonId)?.name ?? "";
+  // Matched by type too, since a common ID and a field of another type can share
+  // a name. A field no transformation cleans reads the first column of its type.
+  const columnOf = ({ name, type }: LinkageField): string => {
+    const readable = fieldSourceColumnTypes(type).flatMap((source) =>
+      draft.metadata.filter((c) => c.role === "linkage" && c.type === source),
+    );
+    const reads = draft.standardization.find(
+      ({ output, input }) =>
+        output === name && readable.some((column) => column.name === input),
+    );
+    return reads?.input ?? readable.at(0)?.name ?? "";
+  };
   const declared = authoredLinkageFields(draft.metadata, draft.standardization);
   const fields = declared
     .filter(({ type }) => type === "common_id")
-    .map(({ name }): CommonIdField => {
-      const column = inputByOutput.get(name) ?? firstColumn;
+    .map((field): CommonIdField => {
+      const { name } = field;
+      const column = columnOf(field);
       const entry = draft.commonIdNames?.find(
         (held) => held.column === column && held.field === name,
       );
@@ -66,15 +73,13 @@ export function commonIdFields(
     });
   const ownNames = new Set(fields.map(({ name }) => name));
   const keys = draft.keys.map(({ key }) => key);
-  const otherTypes = declared
-    .filter(({ type }) => type !== "common_id")
-    .map(({ name }) => name);
+  const otherTypes = declared.filter(({ type }) => type !== "common_id");
   const taken = [
     ...(draft.importedLinkageFields ?? []).map(({ name }) => name),
     ...referencedLinkageFieldNames(keys),
   ]
     .filter((name) => !ownNames.has(name))
-    .concat(otherTypes);
+    .concat(otherTypes.map(({ name }) => name));
   const partNames = (field: string) =>
     keys
       .filter(({ elements }) =>
@@ -85,12 +90,14 @@ export function commonIdFields(
       .flatMap(({ elements }) => elements.map((element) => element.name));
   return fields.map((field) => {
     // The keys could not tell the two apart, whatever name is typed.
-    if (otherTypes.includes(field.name))
+    const sharing = otherTypes.find(({ name }) => name === field.name);
+    if (sharing !== undefined)
       return {
         ...field,
         problem:
-          "Another column's field already has this Common ID's original name. " +
-          "Change that column's type.",
+          `The column "${isolatedColumnName(columnOf(sharing))}" already has ` +
+          `a field named "${sanitizeForDisplay(field.name)}", this Common ` +
+          "ID's original name. Change that column's type.",
       };
     const name = builtName(field);
     const problem =
@@ -140,6 +147,24 @@ export function draftWithCommonIdName(
       { column, field: name, typed },
     ],
   };
+}
+
+/** `after`, an edit of `before` that leaves its columns' types and uses as they
+ * are, with each typed name moved to the column its field reads in `after`. */
+export function withCommonIdNamesMoved(
+  before: AdvancedInviteDraft,
+  after: AdvancedInviteDraft,
+): AdvancedInviteDraft {
+  const now = commonIdFields(after);
+  let names = after.commonIdNames;
+  for (const { column, name, typed } of commonIdFields(before)) {
+    const to = now.find((field) => field.name === name)?.column ?? column;
+    if (to !== column)
+      names = names
+        ?.filter(({ field }) => field !== name)
+        .concat({ column: to, field: name, typed });
+  }
+  return { ...after, commonIdNames: names };
 }
 
 /** New names for common ID fields, each by the draft's own name for it. */

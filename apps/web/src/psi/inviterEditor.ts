@@ -35,6 +35,7 @@ import {
   setDraftMetadata,
   setDraftMetadataKeepingKeys,
   validateAdvancedInvite,
+  withCommonIdNamesMoved,
 } from "./authoring/advancedInvite";
 
 import {
@@ -575,7 +576,7 @@ export function editorWithFieldCleaningSettings(
 /** Rebind a cleaned field to a different input column. A field bound to a
  * column it is derived from (`ssn4` from an `ssn` column) takes the default
  * steps that derive it, since steps written for its own type could emit the
- * whole source value. */
+ * whole source value. The name typed for a common ID moves with it. */
 export function editorWithFieldInput(
   editor: InviterEditor,
   output: string,
@@ -599,7 +600,7 @@ export function editorWithFieldInput(
       : derivedFieldSteps(fieldType, columnType);
   return {
     ...editor,
-    draft: {
+    draft: withCommonIdNamesMoved(editor.draft, {
       ...editor.draft,
       standardization:
         steps === undefined
@@ -609,7 +610,7 @@ export function editorWithFieldInput(
                 ? { ...transformation, steps }
                 : transformation,
             ),
-    },
+    }),
   };
 }
 
@@ -668,7 +669,8 @@ export function editorWithPastedConfiguration(
   );
 }
 
-/** Remove an authored same-typed field's transformation. */
+/** Remove an authored same-typed field's transformation, and the name typed
+ * for it where it is a common ID. */
 export function editorWithFieldRemoved(
   editor: InviterEditor,
   output: string,
@@ -680,6 +682,9 @@ export function editorWithFieldRemoved(
       ...editor.draft,
       standardization: editor.draft.standardization.filter(
         (transformation) => transformation.output !== output,
+      ),
+      commonIdNames: editor.draft.commonIdNames?.filter(
+        ({ field }) => field !== output,
       ),
     },
   };

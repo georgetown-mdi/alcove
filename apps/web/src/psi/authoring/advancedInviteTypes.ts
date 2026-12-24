@@ -132,9 +132,8 @@ export interface AdvancedInviteDraft {
   /**
    * The text typed as each common ID field's name, by the column it reads and
    * the draft's own name for it. The keys and cleaning here hold the draft's
-   * own name; {@link buildAdvancedTerms} writes the typed one. A column edit
-   * that leaves a field no column to read keeps its entry, or adds one, so the
-   * field returns with its column ({@link setDraftMetadata}).
+   * own name; {@link buildAdvancedTerms} writes the typed one. An entry applies
+   * only while that field reads that column, and never creates the field.
    */
   commonIdNames?: ReadonlyArray<{
     column: string;

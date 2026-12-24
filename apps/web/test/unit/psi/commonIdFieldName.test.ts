@@ -10,17 +10,21 @@ import {
 } from "@psi/authoring/advancedInvite";
 import {
   editorFromCsv,
+  editorWithBuiltInKeys,
   editorWithColumnDisclosure,
   editorWithColumnType,
   editorWithCommonIdName,
+  editorWithFieldInput,
   editorWithFieldRemoved,
   editorWithImportedTerms,
+  editorWithKeyEnabled,
   editorWithRecommendedCleaning,
   metadataLabelingRows,
 } from "@psi/inviterEditor";
 import { reviewValidation, spineProblems } from "@psi/inviterModel";
 import { configurationHandBack } from "@console/configurationHandBack";
 import { exportLinkageTerms } from "@psi/linkageTermsIO";
+import { isolatedColumnName } from "@components/ColumnName";
 import { linkageFieldLabel } from "@psi/authoring/linkageFieldLabel";
 
 import { RECEIPTS_DEFAULT } from "@psi/receiptsModel";
@@ -294,54 +298,158 @@ describe("naming a common ID field", () => {
     ]);
   });
 
-  test.each(["common_id", "case number"])(
-    "a rename of %s survives a change of the column's type, and of its use, and back",
-    (name) => {
-      const before = editorWithCommonIdName(
-        imported(name),
-        name,
-        "Member number",
+  test("a rename survives a change of the column's type, and of its use, and back", () => {
+    const before = editorWithCommonIdName(
+      imported(),
+      "common_id",
+      "Member number",
+    );
+    const { linkageTerms, standardization } = buildAdvancedInvite(before.draft);
+    expect(linkageTerms.linkageKeys).toEqual(
+      termsOver("Member number").linkageKeys,
+    );
+    const typed = (from: InviterEditor, type: "other" | "common_id") =>
+      editorWithColumnType(from, csv, "Medicaid ID", type).editor;
+    const used = (from: InviterEditor, choice: "ignored" | "match") =>
+      editorWithColumnDisclosure(from, csv, "Medicaid ID", choice).editor;
+    for (const after of [
+      typed(typed(before, "other"), "common_id"),
+      used(used(before, "ignored"), "match"),
+    ]) {
+      expect(control(after)).toEqual(control(before));
+      const validation = reviewValidation(after);
+      expect(validation.canGenerate).toBe(true);
+      expect(validation.terms).toEqual(linkageTerms);
+      const built = buildAdvancedInvite(after.draft);
+      expect(built.standardization).toHaveLength(standardization.length);
+      expect(built.standardization).toEqual(
+        expect.arrayContaining(standardization),
       );
-      const { linkageTerms, standardization } = buildAdvancedInvite(
-        before.draft,
-      );
-      expect(linkageTerms.linkageKeys).toEqual(
-        termsOver("Member number").linkageKeys,
-      );
-      const typed = (from: InviterEditor, type: "other" | "common_id") =>
-        editorWithColumnType(from, csv, "Medicaid ID", type).editor;
-      const used = (from: InviterEditor, choice: "ignored" | "match") =>
-        editorWithColumnDisclosure(from, csv, "Medicaid ID", choice).editor;
-      for (const after of [
-        typed(typed(before, "other"), "common_id"),
-        used(used(before, "ignored"), "match"),
-      ]) {
-        expect(control(after)).toEqual(control(before));
-        const validation = reviewValidation(after);
-        expect(validation.canGenerate).toBe(true);
-        expect(validation.terms).toEqual(linkageTerms);
-        const built = buildAdvancedInvite(after.draft);
-        expect(built.standardization).toHaveLength(standardization.length);
-        expect(built.standardization).toEqual(
-          expect.arrayContaining(standardization),
-        );
-      }
-    },
+    }
+  });
+
+  const wide = csvOf(["Medicaid ID", "case", "first_name", "last_name", "dob"]);
+  const withType = (
+    from: InviterEditor,
+    column: string,
+    type: "other" | "common_id",
+  ) => editorWithColumnType(from, wide, column, type).editor;
+
+  /** A session with `case` typed as a second common ID column, over imported
+   * terms whose keys read a common ID field of each of `names`. */
+  function overTwoColumns(names: Array<string>): InviterEditor {
+    const editor = withType(editorFromCsv("Dana", wide), "case", "common_id");
+    return editorWithImportedTerms(
+      editor,
+      wide,
+      {
+        ...termsOver("one"),
+        linkageFields: names.map((name) => ({ name, type: "common_id" })),
+        linkageKeys: names.map((name) => ({
+          name: `${name} key`,
+          elements: [{ field: name }],
+        })),
+      },
+      editor.draft.metadata,
+    );
+  }
+
+  const rebound = editorWithFieldInput(
+    editorWithCommonIdName(
+      overTwoColumns(["common_id"]),
+      "common_id",
+      "Member number",
+    ),
+    "common_id",
+    "case",
   );
 
-  test("an imported name no one retyped returns with its column", () => {
-    const away = editorWithColumnType(
-      imported("case number"),
-      csv,
+  test.each([
+    { edit: "a rebinding", column: "case", after: rebound },
+    {
+      edit: "a rebinding and back",
+      column: "Medicaid ID",
+      after: editorWithFieldInput(rebound, "common_id", "Medicaid ID"),
+    },
+    {
+      // Turning the key off withdraws the cleaning, and the binding with it.
+      edit: "a rebinding, then its key off and on",
+      column: "Medicaid ID",
+      after: editorWithKeyEnabled(
+        editorWithKeyEnabled(rebound, 0, false),
+        0,
+        true,
+      ),
+    },
+  ])("the name follows its field through $edit", ({ column, after }) => {
+    expect(named(after)).toEqual([[column, "Member number", false]]);
+    expect(builtNames(after)).toEqual([[column, "Member number"]]);
+    const { terms, canGenerate } = reviewValidation(after);
+    expect(canGenerate).toBe(true);
+    if (terms === undefined) throw new Error("expected built terms");
+    expect(terms.linkageKeys[0].elements).toEqual([{ field: "Member number" }]);
+    const file = exportLinkageTerms(terms, "json");
+    expect(file).toContain("Member number");
+    expect(file).not.toMatch(/"(name|field)": *"common_id"/);
+    // No entry is left behind for a column the field was bound to.
+    expect(after.draft.commonIdNames).toEqual([
+      { column, field: "common_id", typed: "Member number" },
+    ]);
+  });
+
+  test("a removed field, and its name, do not return with its column", () => {
+    const removed = editorWithFieldRemoved(
+      editorWithCommonIdName(
+        overTwoColumns(["one", "two"]),
+        "two",
+        "Case number",
+      ),
+      "two",
+    );
+    expect(removed.draft.commonIdNames).toEqual([]);
+    expect(
+      named(withType(withType(removed, "case", "other"), "case", "common_id")),
+    ).toEqual([["Medicaid ID", "one", false]]);
+  });
+
+  test("the built-in rules clear every typed name, and no field returns", () => {
+    const reset = editorWithBuiltInKeys(
+      editorWithCommonIdName(
+        editorWithCommonIdName(overTwoColumns(["one", "two"]), "one", "A"),
+        "two",
+        "B",
+      ),
+      wide,
+    );
+    expect(reset.draft.commonIdNames).toBeUndefined();
+    expect(named(reset)).toEqual([["Medicaid ID", "common_id", false]]);
+    const away = withType(reset, "Medicaid ID", "other");
+    expect(named(withType(away, "Medicaid ID", "common_id"))).toEqual(
+      named(reset),
+    );
+  });
+
+  test("another column typed Common ID does not take a retyped one's name", () => {
+    const away = withType(
+      editorWithCommonIdName(
+        editorFromCsv("Dana", wide),
+        "common_id",
+        "Member number",
+      ),
       "Medicaid ID",
       "other",
-    ).editor;
-    const back = editorWithColumnType(away, csv, "Medicaid ID", "common_id");
-    expect(control(back.editor).typed).toBe("case number");
-    expect(buildAdvancedInvite(back.editor.draft).linkageTerms).toEqual(
-      buildAdvancedTerms(imported("case number").draft),
     );
-    expect(reviewValidation(back.editor).canGenerate).toBe(true);
+    const other = withType(away, "case", "common_id");
+    expect(named(other)).toEqual([["case", "common_id", false]]);
+
+    const both = editorWithCommonIdName(
+      overTwoColumns(["common_id"]),
+      "common_id",
+      "Member number",
+    );
+    const left = withType(both, "Medicaid ID", "other");
+    expect(named(left)).toEqual([["case", "common_id", false]]);
+    expect(builtNames(left)).toEqual([["case", "common_id"]]);
   });
 
   test("the control stays under its column when another column's field has the same name", () => {
@@ -541,6 +649,7 @@ describe("naming a common ID field", () => {
     {
       held: "a common ID named ssn, with a column then typed SSN",
       name: "ssn",
+      other: "extra",
       blocked: () =>
         editorWithColumnType(imported("ssn"), csv, "extra", "ssn").editor,
       cleared: (editor: InviterEditor) =>
@@ -549,6 +658,7 @@ describe("naming a common ID field", () => {
     {
       held: "a last-name field named common_id, with a column then typed Common ID",
       name: "common_id",
+      other: "maiden",
       blocked: () =>
         editorWithColumnType(
           lastNameFieldNamedCommonId(),
@@ -561,16 +671,19 @@ describe("naming a common ID field", () => {
     },
   ])(
     "$held blocks creating under any name until that column's type changes",
-    ({ name, blocked, cleared }) => {
+    ({ name, other, blocked, cleared }) => {
       const problem =
-        "Another column's field already has this Common ID's original name. " +
-        "Change that column's type.";
+        `The column "${isolatedColumnName(other)}" already has a field named ` +
+        `"${name}", this Common ID's original name. Change that column's type.`;
       const before = blocked();
       for (const editor of [
         before,
         editorWithCommonIdName(before, name, "Member number"),
       ]) {
-        expect(control(editor).problem).toBe(problem);
+        expect(control(editor)).toMatchObject({
+          column: "Medicaid ID",
+          problem,
+        });
         expect(reviewValidation(editor)).toMatchObject({
           canGenerate: false,
           errors: { fieldName: problem },

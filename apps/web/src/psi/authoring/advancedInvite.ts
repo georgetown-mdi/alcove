@@ -76,6 +76,7 @@ export {
   commonIdFields,
   commonIdNames,
   draftWithCommonIdName,
+  withCommonIdNamesMoved,
 } from "./commonIdFieldName";
 
 export {
