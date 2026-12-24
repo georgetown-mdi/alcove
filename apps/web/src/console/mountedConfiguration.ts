@@ -1030,7 +1030,8 @@ export function consoleOwnedCredentialNotice(
  * their own input file cannot supply, or undefined where there are none. The
  * settings are named as the file spells them and the columns they describe are
  * not, the rule every notice here holds to. The steps below the control hold
- * what the file's own columns support.
+ * what the input's columns support, while an unedited start runs the
+ * configuration as written.
  */
 export function termsNotAppliedNotice(
   fields: ReadonlyArray<string>,
@@ -1038,7 +1039,8 @@ export function termsNotAppliedNotice(
   if (fields.length === 0) return undefined;
   return (
     "Your input file cannot supply what this configuration states under " +
-    `${nameList(fields)}, so the steps below use what your columns support.`
+    `${nameList(fields)}. The run uses alcove.yaml as it is unless you ` +
+    "change a setting on the steps below."
   );
 }
 

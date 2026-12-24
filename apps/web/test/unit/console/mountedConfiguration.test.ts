@@ -621,8 +621,8 @@ describe("the notices name the settings and say what happens to them", () => {
   test("a setting the input file cannot supply is named, not dropped", () => {
     expect(termsNotAppliedNotice(["metadata", "standardization"])).toBe(
       "Your input file cannot supply what this configuration states under " +
-        "metadata, standardization, so the steps below use what your " +
-        "columns support.",
+        "metadata, standardization. The run uses alcove.yaml as it is " +
+        "unless you change a setting on the steps below.",
     );
     expect(termsNotAppliedNotice([])).toBeUndefined();
   });
