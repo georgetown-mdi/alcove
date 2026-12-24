@@ -333,6 +333,10 @@ describe("the scheduled runner's apply of a waiting worker", () => {
     return page.evaluate(() => sessionStorage.getItem("applied"));
   }
 
+  /** How many times a worker has taken control of the page's document. */
+  const takeovers = (page: Page) =>
+    page.evaluate(() => window.managedAppUpdatePage.takeovers);
+
   const askHere = (page: Page) =>
     page.evaluate(() => window.managedAppUpdatePage.applyBetweenRuns());
 
@@ -384,13 +388,15 @@ describe("the scheduled runner's apply of a waiting worker", () => {
         updateReady: true,
       });
 
+      const takeoversBefore = await takeovers(page);
       holdingWarm = false;
       for (const respond of heldWarm.splice(0)) respond();
+      // Not polled with snapshot(), which messages the controlling worker:
+      // Chromium can put off a takeover, for five minutes from the ask, while
+      // the outgoing worker is sent messages as its work ends.
       await expect
-        .poll(async () => (await snapshot(page)).controllingDeployment, {
-          timeout: 10_000,
-        })
-        .toBe(next);
+        .poll(() => takeovers(page), { timeout: 10_000 })
+        .toBe(takeoversBefore + 1);
       expect(await snapshot(page)).toEqual({
         controllingDeployment: next,
         waiting: false,
