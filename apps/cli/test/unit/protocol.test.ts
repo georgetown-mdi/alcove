@@ -7533,7 +7533,7 @@ test("runProtocol after rotation prints no retry line beneath a terms-change ref
     "To fix, review and apply them, then run the exchange again:",
   );
   expect(lines[2]).toMatch(
-    /^ {2}alcove terms apply --config-file \S+\.yaml --key-file \S+\.key @\S+\.proposed-terms$/,
+    /^ {2}alcove terms apply --config-file=\S+\.yaml"? --key-file=\S+\.key"? "?@\S+\.proposed-terms"?$/,
   );
 }, 20_000);
 
@@ -8048,7 +8048,7 @@ test("runProtocol states the command that applies a terms proposal in the signal
     await awaitSignalExits(exitSpy, 130, 2);
 
     const command =
-      "alcove terms apply --config-file b.yaml --key-file b.key @b.proposed-terms";
+      "alcove terms apply --config-file=b.yaml --key-file=b.key @b.proposed-terms";
     const cause = {
       kind: "terms-change-not-taken",
       reason: "unattended",

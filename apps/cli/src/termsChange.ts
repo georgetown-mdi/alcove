@@ -86,11 +86,11 @@ export function applyCommand(paths: {
   const flags = [
     ...(paths.configPath === DEFAULT_CONFIG_PATH
       ? []
-      : [`--config-file ${wholeCommandArgument(paths.configPath)}`]),
+      : [`--config-file=${wholeCommandArgument(paths.configPath)}`]),
     ...(paths.keyPath === undefined ||
     paths.keyPath === defaultKeyFileFor(paths.configPath)
       ? []
-      : [`--key-file ${wholeCommandArgument(paths.keyPath)}`]),
+      : [`--key-file=${wholeCommandArgument(paths.keyPath)}`]),
   ];
   return [
     "alcove terms apply",

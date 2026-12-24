@@ -44,14 +44,17 @@ export function parentThroughLink(link: string, target: string): string {
 }
 
 /**
- * A local path as a command line printed for copying shows it, for a POSIX
- * shell to read back: bare where every character is one the shell leaves
- * alone, else single-quoted, so a Windows path, with its backslashes, always
- * is.
+ * A local path as a command line printed for copying shows it. Off Windows:
+ * bare where every character is one a POSIX shell leaves alone, else
+ * single-quoted. On Windows: double-quoted unless it is a plain word.
  *
  * @internal test-only helper
  */
 export function pathAsShellWord(localPath: string): string {
+  if (process.platform === "win32")
+    return /^[\w-]+$/.test(localPath)
+      ? localPath
+      : `"${localPath.replaceAll('"', '""')}"`;
   return /^[\w@+:,./-]+$/.test(localPath)
     ? localPath
     : `'${localPath.replaceAll("'", "'\\''")}'`;
@@ -66,6 +69,18 @@ export function pathAsShellWord(localPath: string): string {
  */
 export function sharedFolderAsOpened(folder: string): string {
   return path.sep === "\\" ? folder.replaceAll("\\", "/") : folder;
+}
+
+/**
+ * The whole stdout of an `alcove check` report of `lines`, split at newlines:
+ * on Windows one more line follows them.
+ *
+ * @internal test-only helper
+ */
+export function checkStdoutLines(...lines: string[]): string[] {
+  return process.platform === "win32"
+    ? [...lines, "Write access to folders was not checked.", ""]
+    : [...lines, ""];
 }
 
 /**

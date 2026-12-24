@@ -130,21 +130,6 @@ function composedSpans(value: unknown): ReadonlyArray<DisplaySpan> | undefined {
 }
 
 /**
- * The spans of `message` where {@link messageWithOperatorText} composed it, and
- * otherwise its `text` as one span nobody marked, which the sink escapes.
- */
-export function spansOfMessage(
-  message: MessageWithOperatorText,
-): ReadonlyArray<DisplaySpan> {
-  return (
-    composedSpans(message) ??
-    (message.text === ""
-      ? []
-      : [{ text: message.text, operatorSupplied: false }])
-  );
-}
-
-/**
  * The string inside an {@link OperatorSuppliedText}, or `undefined` for a
  * value with no mark. The key is module-private, so a mark another copy of
  * this module made is treated as no mark and stringifies to `[object Object]`.

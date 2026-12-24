@@ -418,7 +418,7 @@ test(
     );
     expect(accept.stderr).toContain(
       `alcove exchange --config-file=${path.join(work, "b.yaml")} ` +
-        `--key-file ${path.join(work, "b.key")} INPUT_FILE`,
+        `--key-file=${path.join(work, "b.key")} INPUT_FILE`,
     );
     expect(resultFilesIn(path.join(work, "b-out"))).toEqual([]);
     expect(fs.existsSync(path.join(work, "b.key"))).toBe(true);

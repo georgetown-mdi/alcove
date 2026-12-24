@@ -51,9 +51,16 @@ import {
   exitCodeForError,
   renderFailureForOperator,
 } from "../../src/util/exit";
+import { buildCli } from "../../src/cliParser";
 import { promptConfirm, promptConfirmOrClosed } from "../../src/util/prompt";
 import { captureProcessExit } from "../exitCapture";
 import { captureStdio } from "../loggingTestSupport";
+import {
+  PASTING_SHELLS,
+  PASTING_TIMEOUT_MS,
+  recordingAlcove,
+} from "../pastedCommand";
+import { pathAsShellWord } from "../platformPaths";
 
 const promptConfirmMock = vi.mocked(promptConfirm);
 
@@ -261,7 +268,7 @@ describe("an unattended run", () => {
         "on your partner's changed linkage terms, wrote them beside the " +
         "configuration, and stopped before any linkage key or data moved.",
       "To fix, review and apply them, then run the exchange again:",
-      `  alcove terms apply --config-file ${setup.config} --key-file ${setup.key} @${proposal}`,
+      `  alcove terms apply --config-file=${pathAsShellWord(setup.config)} --key-file=${pathAsShellWord(setup.key)} ${pathAsShellWord(`@${proposal}`)}`,
     ]);
     expect(fs.readFileSync(setup.config, "utf8")).toBe(before);
 
@@ -317,6 +324,55 @@ describe("an unattended run", () => {
   });
 });
 
+describe.each(PASTING_SHELLS)(
+  "the command a refusal prints, pasted into %s",
+  (shell) => {
+    test.each([
+      ["in a folder whose name holds a space", "my exchange", "b"],
+      ["with names that start with a dash", "dashed", "-b"],
+    ])(
+      "applies the proposal for files %s",
+      async (_case, folder, name) => {
+        const dir = path.join(setup.dir, folder);
+        fs.mkdirSync(dir);
+        fs.renameSync(setup.config, path.join(dir, `${name}.yaml`));
+        fs.renameSync(setup.key, path.join(dir, `${name}.key`));
+        const at = (file: string) =>
+          name.startsWith("-") ? file : path.join(dir, file);
+        const cwd = process.cwd();
+        const alcove = recordingAlcove();
+        const exitSpy = captureProcessExit();
+        try {
+          process.chdir(dir);
+          setup = {
+            ...setup,
+            config: at(`${name}.yaml`),
+            key: at(`${name}.key`),
+          };
+          const { error } = await settle(changeFor(setup.partnerTerms), false);
+          const line = renderFailureForOperator(error).split("\n").at(-1)!;
+          const args = alcove.paste(shell, line.trim(), { cwd: dir });
+          const stdio = captureStdio();
+          try {
+            await buildCli([...args, "--consent-to-terms"]).parseAsync();
+          } finally {
+            stdio.restore();
+          }
+          expect(receivedColumns(readSpec(setup.config))).toEqual([
+            "notes",
+            "county",
+          ]);
+        } finally {
+          process.chdir(cwd);
+          exitSpy.mockRestore();
+          alcove.remove();
+        }
+      },
+      PASTING_TIMEOUT_MS,
+    );
+  },
+);
+
 // Windows refuses a path over 260 characters unless it is configured not to.
 describe.skipIf(process.platform === "win32")(
   "a refusal that writes a proposal prints its command whole",
@@ -347,7 +403,7 @@ describe.skipIf(process.platform === "win32")(
             : argument;
         const step =
           "To fix, review and apply them, then run the exchange again:\n" +
-          `  alcove terms apply --config-file ${word(config)} --key-file ${word(key)} ${word(`@${termsProposalPath(config)}`)}`;
+          `  alcove terms apply --config-file=${word(config)} --key-file=${word(key)} ${word(`@${termsProposalPath(config)}`)}`;
 
         const { error } = await settle(
           changeFor(setup.partnerTerms, continuable),

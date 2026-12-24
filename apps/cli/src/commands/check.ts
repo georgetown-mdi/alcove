@@ -802,8 +802,9 @@ export async function configurationProblems(
     DEFAULT_SERVER_CONNECT_TIMEOUT_MS;
   // Resolving a path stats it synchronously, so it runs before any timer starts.
   const files = filesNamed(spec, configFile);
+  const folders = foldersNamed(spec);
   const checked = await Promise.all([
-    ...foldersNamed(spec).map((named) =>
+    ...folders.map((named) =>
       bounded(named, folderProblem, "folderUnreachable", timeoutMs),
     ),
     ...files.map((named) =>
@@ -1039,6 +1040,9 @@ function remedyText(
   }
 }
 
+/** Ends every report on Windows, where `fs.access` reads no access list. */
+const WRITE_UNCHECKED_LINE = "Write access to folders was not checked.";
+
 /**
  * The report `alcove check` prints for the configuration at `configFile`: a
  * line naming the file and the count, then each problem as its setting and
@@ -1083,8 +1087,9 @@ export function builder(cmd: Argv): Argv {
           "there): each file is there and readable, the shared folder is\n" +
           "there and can be read and written, the signing identity loads,\n" +
           "and, where no key_store is set, the key file holds a shared\n" +
-          "secret that has not expired. With --relay, also ask each relay a\n" +
-          "run uses whether it answers, as alcove relay check does. Each\n" +
+          "secret that has not expired. On Windows, write access to\n" +
+          "folders is not checked. With --relay, also ask each relay a run\n" +
+          "uses whether it answers, as alcove relay check does. Each\n" +
           "problem is printed with its setting, its cause, and what to do,\n" +
           "and the command then exits 78. Runs no exchange and writes\n" +
           "nothing; without --relay it contacts no host, and reads no\n" +
@@ -1151,10 +1156,12 @@ export async function handler(argv: Arguments): Promise<void> {
         }),
       });
       const output: CheckOutput = { version: CHECK_OUTPUT_VERSION, problems };
+      const unchecked =
+        process.platform === "win32" ? `${WRITE_UNCHECKED_LINE}\n` : "";
       const written = writeToStdout(
         argv["json"] === true
           ? `${asciiSafeJsonText(JSON.stringify(output))}\n`
-          : `${problemsReport(configPath, problems)}\n`,
+          : `${problemsReport(configPath, problems)}\n${unchecked}`,
       );
       // Not process.exit: the report may still be draining to a pipe.
       if (problems.length > 0) process.exitCode = CHECK_PROBLEMS_EXIT_CODE;

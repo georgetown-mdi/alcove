@@ -45,7 +45,11 @@ import {
 } from "../../directoryWriteAccess";
 import { captureProcessExit } from "../../exitCapture";
 import { captureStdio } from "../../loggingTestSupport";
-import { pathAsShellWord, sharedFolderAsOpened } from "../../platformPaths";
+import {
+  checkStdoutLines,
+  pathAsShellWord,
+  sharedFolderAsOpened,
+} from "../../platformPaths";
 import { denyReads, restoreReads } from "../../readAccess";
 
 const LINKAGE_TERMS = {
@@ -179,7 +183,9 @@ describe("alcove check, a configuration with no problems", () => {
     expect(report.exit).toBe("");
     expect(report.exitCode).toBeUndefined();
     expect(report.stdout).toBe(
-      `Checked config file ${configFile}: no problems found.\n`,
+      checkStdoutLines(
+        `Checked config file ${configFile}: no problems found.`,
+      ).join("\n"),
     );
   });
 
@@ -226,6 +232,39 @@ describe("alcove check, a configuration with no problems", () => {
   });
 });
 
+describe("alcove check on Windows, a folder's write access", () => {
+  const platform = Object.getOwnPropertyDescriptor(process, "platform")!;
+
+  beforeEach(() => {
+    writeIdentity(path.join(dir, "identity.json"));
+  });
+
+  afterEach(() => {
+    Object.defineProperty(process, "platform", platform);
+  });
+
+  /** The report of `config` with the process saying it is on Windows. */
+  async function reportOnWindows(config: object): Promise<string[]> {
+    writeConfig(config);
+    Object.defineProperty(process, "platform", { ...platform, value: "win32" });
+    return (await check()).stdout.trimEnd().split("\n");
+  }
+
+  test("ends the report of a configuration with a shared folder saying it was not checked", async () => {
+    expect((await reportOnWindows(filedropConfig())).at(-1)).toBe(
+      "Write access to folders was not checked.",
+    );
+  });
+
+  test("ends the report of a configuration with no shared folder the same way", async () => {
+    const report = await reportOnWindows({
+      connection: { channel: "sftp", server: { host: "sftp.example.org" } },
+      linkage_terms: LINKAGE_TERMS,
+    });
+    expect(report.at(-1)).toBe("Write access to folders was not checked.");
+  });
+});
+
 describe("alcove check, the shared folder", () => {
   test("reports a folder that is not there, naming the setting and the folder, with a mount remedy", async () => {
     const missing = path.join(dir, "not-mounted");
@@ -238,12 +277,13 @@ describe("alcove check, the shared folder", () => {
     });
     const report = await check();
     expect(report.exitCode).toBe(CHECK_PROBLEMS_EXIT_CODE);
-    expect(report.stdout.split("\n")).toEqual([
-      `Checked config file ${configFile}: 1 problem found.`,
-      `  connection.path: There is no folder at ${shown}.`,
-      `    To fix, mount ${shown} so this process can reach it; in a container, mount it at that path.`,
-      "",
-    ]);
+    expect(report.stdout.split("\n")).toEqual(
+      checkStdoutLines(
+        `Checked config file ${configFile}: 1 problem found.`,
+        `  connection.path: There is no folder at ${shown}.`,
+        `    To fix, mount ${shown} so this process can reach it; in a container, mount it at that path.`,
+      ),
+    );
   });
 
   test("reports a path that names a file, with a change-setting remedy", async () => {
@@ -289,12 +329,13 @@ describe("alcove check, the shared folder", () => {
           cause: { kind: "folderUnreachable", path: shown },
           remedy: { kind: "grantAccess", path: shown },
         });
-        expect((await check()).stdout.split("\n")).toEqual([
-          `Checked config file ${configFile}: 1 problem found.`,
-          `  connection.path: This process could not read and write in the folder ${shown}.`,
-          `    To fix, give the user this process runs as permission to read and write in ${shown}; in a container, that is the user the container runs as.`,
-          "",
-        ]);
+        expect((await check()).stdout.split("\n")).toEqual(
+          checkStdoutLines(
+            `Checked config file ${configFile}: 1 problem found.`,
+            `  connection.path: This process could not read and write in the folder ${shown}.`,
+            `    To fix, give the user this process runs as permission to read and write in ${shown}; in a container, that is the user the container runs as.`,
+          ),
+        );
       } finally {
         restoreReads(shared);
       }
@@ -353,12 +394,13 @@ describe("alcove check, a file the configuration names", () => {
       cause: { kind: "fileMissing", path: path.join(dir, "identity.json") },
       remedy: { kind: "changeSetting", setting: "signing.identity_file" },
     });
-    expect((await check()).stdout.split("\n")).toEqual([
-      `Checked config file ${configFile}: 1 problem found.`,
-      `  signing.identity_file: There is no file at ${path.join(dir, "identity.json")}.`,
-      "    To fix, set signing.identity_file in the config file.",
-      "",
-    ]);
+    expect((await check()).stdout.split("\n")).toEqual(
+      checkStdoutLines(
+        `Checked config file ${configFile}: 1 problem found.`,
+        `  signing.identity_file: There is no file at ${path.join(dir, "identity.json")}.`,
+        "    To fix, set signing.identity_file in the config file.",
+      ),
+    );
   });
 
   test("reports a missing file whose folder is not there, with a mount remedy for the folder", async () => {
@@ -423,12 +465,13 @@ describe("alcove check, a file the configuration names", () => {
           cause: { kind: "fileUnreadable", path: locked },
           remedy: { kind: "grantAccess", path: locked },
         });
-        expect((await check()).stdout.split("\n")).toEqual([
-          `Checked config file ${configFile}: 1 problem found.`,
-          `  signing.identity_file: This process cannot read ${locked}.`,
-          `    To fix, give the user this process runs as permission to read ${locked}; in a container, that is the user the container runs as.`,
-          "",
-        ]);
+        expect((await check()).stdout.split("\n")).toEqual(
+          checkStdoutLines(
+            `Checked config file ${configFile}: 1 problem found.`,
+            `  signing.identity_file: This process cannot read ${locked}.`,
+            `    To fix, give the user this process runs as permission to read ${locked}; in a container, that is the user the container runs as.`,
+          ),
+        );
       } finally {
         restoreReads(locked);
       }
@@ -704,7 +747,7 @@ describe("alcove check, the signing identity", () => {
         fingerprintCommand("--force", `--identity=${termsIdentity}`),
       );
       expect((await check()).stdout.split("\n")[2]).toBe(
-        `    To fix, run alcove identity fingerprint --config-file=${pathAsShellWord(configFile)} --force --identity='${termsIdentity}'`,
+        `    To fix, run alcove identity fingerprint --config-file=${pathAsShellWord(configFile)} --force --identity=${pathAsShellWord(termsIdentity)}`,
       );
       await runRemedy(found.remedy);
       expect((await checkJson()).problems).toEqual([]);
@@ -737,7 +780,7 @@ describe("alcove check, the signing identity", () => {
           ],
         });
         expect((await check()).stdout.split("\n")[2]).toBe(
-          "    To fix, run alcove identity fingerprint --config-file=-alcove.yaml --force --identity='-Test Party'",
+          `    To fix, run alcove identity fingerprint --config-file=${pathAsShellWord("-alcove.yaml")} --force --identity=${pathAsShellWord("-Test Party")}`,
         );
         await runRemedy(found.remedy);
         expect((await checkJson()).problems).toEqual([]);
@@ -790,11 +833,12 @@ describe("alcove check, the signing identity", () => {
           remedy: { kind: "nameIdentity" },
         });
         const lines = (await check()).stdout.split("\n");
-        expect(lines.slice(2)).toEqual([
-          `    To fix, run alcove identity fingerprint --config-file=${pathAsShellWord(configFile)} --force --identity followed by your name, organization, and contact.`,
-          "    --force makes a new key, and partners who saved the old fingerprint must trust the new one.",
-          "",
-        ]);
+        expect(lines.slice(2)).toEqual(
+          checkStdoutLines(
+            `    To fix, run alcove identity fingerprint --config-file=${pathAsShellWord(configFile)} --force --identity followed by your name, organization, and contact.`,
+            "    --force makes a new key, and partners who saved the old fingerprint must trust the new one.",
+          ),
+        );
       });
     });
   });
@@ -852,10 +896,11 @@ describe("alcove check, the signing identity", () => {
         cause: { kind: "fileMissing", path: file },
         remedy: fingerprintCommand(),
       });
-      expect((await check()).stdout.split("\n").slice(2)).toEqual([
-        `    To fix, run alcove identity fingerprint --config-file=${pathAsShellWord(configFile)}`,
-        "",
-      ]);
+      expect((await check()).stdout.split("\n").slice(2)).toEqual(
+        checkStdoutLines(
+          `    To fix, run alcove identity fingerprint --config-file=${pathAsShellWord(configFile)}`,
+        ),
+      );
       await runRemedy(found.remedy);
       expect((await checkJson()).problems).toEqual([]);
     });
@@ -892,10 +937,11 @@ describe("alcove check, the signing identity", () => {
         cause: { kind: "fileMissing", path: file },
         remedy: { kind: "nameIdentity" },
       });
-      expect((await check()).stdout.split("\n").slice(2)).toEqual([
-        `    To fix, run alcove identity fingerprint --config-file=${pathAsShellWord(configFile)} --identity followed by your name, organization, and contact.`,
-        "",
-      ]);
+      expect((await check()).stdout.split("\n").slice(2)).toEqual(
+        checkStdoutLines(
+          `    To fix, run alcove identity fingerprint --config-file=${pathAsShellWord(configFile)} --identity followed by your name, organization, and contact.`,
+        ),
+      );
     });
 
     test.skipIf(runsAsRoot)(
@@ -1204,7 +1250,7 @@ describe("alcove check's report", () => {
       "fileMissing",
       { kind: "nameIdentity" },
       [
-        "    To fix, run alcove identity fingerprint --config-file=alcove.yaml --identity followed by your name, organization, and contact.",
+        `    To fix, run alcove identity fingerprint --config-file=${pathAsShellWord("alcove.yaml")} --identity followed by your name, organization, and contact.`,
       ],
     ],
     [
@@ -1212,7 +1258,7 @@ describe("alcove check's report", () => {
       "identityFormatOlder",
       { kind: "nameIdentity" },
       [
-        "    To fix, run alcove identity fingerprint --config-file=alcove.yaml --force --identity followed by your name, organization, and contact.",
+        `    To fix, run alcove identity fingerprint --config-file=${pathAsShellWord("alcove.yaml")} --force --identity followed by your name, organization, and contact.`,
         "    --force makes a new key, and partners who saved the old fingerprint must trust the new one.",
       ],
     ],

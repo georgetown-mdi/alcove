@@ -43,6 +43,7 @@ import { promptConfirmOrClosed } from "../../../src/util/prompt";
 import { captureProcessExit } from "../../exitCapture";
 import { fakeVault, type FakeVault } from "../../fakeVault";
 import { captureStdio } from "../../loggingTestSupport";
+import { pathAsShellWord } from "../../platformPaths";
 
 const promptConfirmMock = vi.mocked(promptConfirmOrClosed);
 
@@ -504,8 +505,8 @@ describe("the file alcove terms update saves the update to", () => {
     );
     expect(stderr.split("\n")).toEqual(
       expect.arrayContaining([
-        `  alcove terms apply @${SAVED_NAME}`,
-        `  alcove apply @${SAVED_NAME}         (Alcove 0.9.0-beta.1)`,
+        `  alcove terms apply "@${SAVED_NAME}"`,
+        `  alcove apply "@${SAVED_NAME}"         (Alcove 0.9.0-beta.1)`,
       ]),
     );
     expect(oneLine).toContain("in the console by choosing the file");
@@ -1052,7 +1053,7 @@ describe("alcove terms apply", () => {
       `To fix, apply the terms your last exchange with your partner wrote to ${proposal}:`,
     );
     expect(lines).toContain(
-      `  alcove terms apply --config-file ${partnership.b.config} --key-file ${partnership.b.key} @${proposal}`,
+      `  alcove terms apply --config-file=${pathAsShellWord(partnership.b.config)} --key-file=${pathAsShellWord(partnership.b.key)} ${pathAsShellWord(`@${proposal}`)}`,
     );
     expect(lines).toContain(
       "If those are not the terms you expect, ask your partner to make the " +
@@ -1125,7 +1126,7 @@ describe("alcove terms apply", () => {
         expect(exit).toBe("exit:64");
         expect(stderr.trimEnd().split("\n").slice(1)).toEqual([
           `To fix, apply the terms your last exchange with your partner wrote to ${proposal}:`,
-          `  alcove terms apply --config-file ${word(party.config)} --key-file ${word(party.key)} ${word(`@${proposal}`)}`,
+          `  alcove terms apply --config-file=${word(party.config)} --key-file=${word(party.key)} ${word(`@${proposal}`)}`,
           "If those are not the terms you expect, ask your partner to make the " +
             "update again from the configuration and key file they use with you.",
           ...PARTNER_COMMAND_LINES,
