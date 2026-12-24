@@ -22,6 +22,10 @@ import { resetDisclosureAccounting } from "@psi/disclosureAccountingStore";
 import { routeConfirmationReply } from "@psi/managed/managedFailureConfirmation";
 
 import {
+  ManagedReinviteTermsRefusedError,
+  canReinviteFromRecord,
+} from "@psi/managed/managedReinvite";
+import {
   matchingKeyTurnedOffBy,
   matchingKeyTurnedOffByWrite,
 } from "@psi/managed/managedRecordTerms";
@@ -33,7 +37,6 @@ import { MANAGED_EXCHANGE_ARTIFACT_MIME } from "@psi/managed/managedExchangeArti
 import { ManagedExchangeLockUnavailableError } from "@psi/managed/managedExchangeLock";
 import { ManagedPartnerCertificateRefusalChangedError } from "@psi/managed/managedRecordPartnerCertificate";
 import { ManagedSignalingEndpointRefusedError } from "@psi/managed/managedRendezvous";
-import { canReinviteFromRecord } from "@psi/managed/managedReinvite";
 import { stopWaitingManagedWindowRun } from "@psi/managed/managedWindowRuns";
 
 import {
@@ -80,6 +83,7 @@ import {
 import {
   managedCompromiseResponseActive,
   managedReinviteInFlight,
+  managedReinviteTermsRefusal,
 } from "./managedRunRecoveryModel";
 import { useManagedSurfaceReads } from "./useManagedSurfaceReads";
 
@@ -636,7 +640,7 @@ export function useManagedRunSurface(
     // and the lock a run holds rather than on this page's copy.
     if (record === undefined || reinviting || compromiseResponse || runInFlight)
       return;
-    mint(record.id, source, false);
+    mint(record, source, false);
   }
 
   // The stop control: end this window's run while it still waits for the
@@ -649,11 +653,11 @@ export function useManagedRunSurface(
       void recheckLock();
       return;
     }
-    mint(record.id, source, true);
+    mint(record, source, true);
   }
 
   function mint(
-    recordId: string,
+    from: ManagedExchangeRecord,
     source: "recovery" | "detail",
     afterStop: boolean,
   ) {
@@ -670,7 +674,7 @@ export function useManagedRunSurface(
           return;
         }
         const result = await reinviteManagedExchange(
-          recordId,
+          from.id,
           afterStop ? {} : { ifAvailable: true },
         );
         dispatchSurface({
@@ -692,6 +696,11 @@ export function useManagedRunSurface(
         } else if (error instanceof ManagedExchangeSecretChangedError) {
           dispatchSurface({ type: "reinvite-failed", cause: "secret-changed" });
           dispatchSurface({ type: "record-read-requested" });
+        } else if (error instanceof ManagedReinviteTermsRefusedError) {
+          dispatchSurface({
+            type: "reinvite-failed",
+            ...managedReinviteTermsRefusal(from, error.reasons, Date.now()),
+          });
         } else {
           whenDiagnostic(() => console.error(error));
           dispatchSurface({

@@ -374,7 +374,7 @@ describe("accept --review-only over a kept configuration", () => {
     { stored: "no key stored", keyFile: false },
     { stored: "a key stored", keyFile: true },
   ])(
-    "with $stored, a kept output that mirrors the invitation's is reviewed, and one that does not is refused as accept refuses it",
+    "with $stored, a kept output that does not mirror the invitation's is reviewed with the settings to change",
     async ({ keyFile }) => {
       const base = sampleToken(FUTURE(), SFTP_ENDPOINT);
       const token: InvitationToken = {
@@ -397,6 +397,7 @@ describe("accept --review-only over a kept configuration", () => {
       expect(keptConfigurationOf(working).secret).toBe(
         keyFile ? "replaced" : "stored",
       );
+      expect(outputOf(working)).not.toHaveProperty("refusedRuns");
 
       const conflicting = keptWith({
         expectsOutput: true,
@@ -404,21 +405,25 @@ describe("accept --review-only over a kept configuration", () => {
       });
       const before = snapshot();
       const reviewed = await review(conflicting, token);
-      const accepted = await review(conflicting, token, {
-        "consent-to-terms": true,
-      });
 
-      expect(outputOf(reviewed)).toEqual({
-        version: INVITATION_REVIEW_OUTPUT_VERSION,
-        status: "refused",
-        reason: "keptConfiguration",
+      expect(reviewed.exitCodes).toEqual([]);
+      expect(keptConfigurationOf(reviewed)).toEqual({
+        ...keptConfigurationOf(working),
+        ...(keyFile && { secretExpires: expect.any(String) }),
       });
-      expect(reviewed.stderr).toContain(
-        "linkage_terms.output.expects_output: existing true vs required false",
-      );
-      expect(untimed(reviewed)).toBe(untimed(accepted));
-      for (const run of [reviewed, accepted])
-        expect(run.exitCodes).toEqual([64]);
+      expect(outputOf(reviewed)).toMatchObject({
+        status: "review",
+        refusedRuns: {
+          reasons: [],
+          settings: [
+            {
+              setting: "linkage_terms.output.expects_output",
+              kept: "true",
+              required: "false",
+            },
+          ],
+        },
+      });
       expect(snapshot()).toEqual(before);
       expectNothingAskedOrDialed();
     },
@@ -428,29 +433,42 @@ describe("accept --review-only over a kept configuration", () => {
     { stored: "no key stored", keyFile: false },
     { stored: "a key stored", keyFile: true },
   ])(
-    "with $stored, an invitation under which neither party expects output is refused",
+    "with $stored, an invitation every run refuses is reviewed with the reason",
     async ({ keyFile }) => {
-      const output = { expectsOutput: false, shareWithPartner: false };
       const base = sampleToken(FUTURE(), SFTP_ENDPOINT);
-      const folder = keptFolder({
-        extra: { linkageTerms: { ...sampleTerms("Agency B"), output } },
-        keyFile,
-      });
-      const before = snapshot();
-      const reviewed = await review(folder, {
-        ...base,
-        linkageTerms: { ...base.linkageTerms, output },
-      });
+      for (const { terms, reasons } of [
+        {
+          terms: { output: { expectsOutput: false, shareWithPartner: false } },
+          reasons: ["neither you nor your partner expects output"],
+        },
+        {
+          terms: {
+            legalAgreement: {
+              reference: "DSA-1",
+              expirationDate: "2000-01-01",
+            },
+          },
+          reasons: ["legal agreement expired on 2000-01-01"],
+        },
+      ]) {
+        const folder = keptFolder({
+          extra: { linkageTerms: { ...sampleTerms("Agency B"), ...terms } },
+          keyFile,
+        });
+        const before = snapshot();
+        const reviewed = await review(folder, {
+          ...base,
+          linkageTerms: { ...base.linkageTerms, ...terms },
+        });
 
-      expect(reviewed.exitCodes).toEqual([64]);
-      expect(outputOf(reviewed)).toMatchObject({
-        status: "refused",
-        reason: "keptConfiguration",
-      });
-      expect(reviewed.stderr).toContain(
-        "neither you nor your partner expects output",
-      );
-      expect(snapshot()).toEqual(before);
+        expect(reviewed.exitCodes).toEqual([]);
+        expect(outputOf(reviewed)).toMatchObject({
+          status: "review",
+          keptConfiguration: { secret: keyFile ? "replaced" : "stored" },
+          refusedRuns: { reasons, settings: [] },
+        });
+        expect(snapshot()).toEqual(before);
+      }
       expectNothingAskedOrDialed();
     },
   );

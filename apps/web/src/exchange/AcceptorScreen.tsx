@@ -214,9 +214,11 @@ import { samplePartnerFile } from "./sampleData";
 import { Ledger } from "./Ledger";
 import { ManageExchangeOffer } from "./ManageExchangeOffer";
 import { RecoveredExchangePanel } from "./RecoveredExchangePanel";
+import { RefusedRunsWarning } from "./RefusedRunsWarning";
 import { SavedExchangeOffer } from "./SavedExchangeOffer";
 import { TopBar } from "./TopBar";
 import { acceptorTimelineSteps } from "./exchangeRun";
+import { refusedRunsOf } from "./refusedRunsModel";
 import { restorablePosition } from "./stepRestore";
 
 import {
@@ -943,6 +945,7 @@ function AcceptorInvitationScreen({
   const keptConfiguration = ready
     ? keptConfigurationOf(decode.invitation)
     : undefined;
+  const refusedRuns = ready ? refusedRunsOf(decode.invitation) : undefined;
   const offered = ready
     ? acceptorOfferedControls(decode.invitation)
     : undefined;
@@ -1652,6 +1655,9 @@ function AcceptorInvitationScreen({
                 kept={keptConfiguration}
                 terms={keptTermsLines(keptFileSettings)}
               />
+            )}
+            {refusedRuns !== undefined && (
+              <RefusedRunsWarning refused={refusedRuns} />
             )}
             {acceptSignaling !== undefined && (
               <AcceptorSignalingServerNotice accepted={acceptSignaling} />

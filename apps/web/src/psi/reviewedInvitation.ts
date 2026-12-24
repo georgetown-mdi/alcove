@@ -3,8 +3,9 @@
  * the console's review routes forward it (docs/spec/CLI_EVENTS.md, The
  * invitation review line), read into the terms the accept page shows and
  * runs, with what accepting would change in a configuration kept in the
- * working folder. Every string in it is the invitation's own, or that
- * configuration's, as the CLI copied it.
+ * working folder and why every exchange would then be refused, if so. Every
+ * string in it is the invitation's own, or that configuration's, as the CLI
+ * copied it.
  */
 
 import { safeParseLinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
@@ -14,8 +15,10 @@ import { isRecord } from "./jobClient/jobApiBody";
 import type {
   ReviewedKeptConfiguration,
   ReviewedKeptSetting,
+  ReviewedRefusedRuns,
   ReviewedRelayAllowance,
   ReviewedRetainModeSetting,
+  ReviewedSettingToChange,
 } from "@alcove/cli-contract";
 import type { ConnectionEndpoint } from "@alcove/core/config/invitation";
 import type { RelayLocator } from "@alcove/connection-settings/connection";
@@ -271,5 +274,36 @@ export function reviewedKeptConfiguration(
         : {}),
     },
     ...rest,
+  };
+}
+
+const isSettingToChange = (value: unknown): value is ReviewedSettingToChange =>
+  isRecord(value) &&
+  isString(value.setting) &&
+  isString(value.kept) &&
+  isString(value.required);
+
+/**
+ * Why every exchange would be refused once the invitation is accepted, the
+ * `refusedRuns` object of an invitation review line, or undefined where it is
+ * not one, or states nothing.
+ */
+export function reviewedRefusedRuns(
+  value: unknown,
+): ReviewedRefusedRuns | undefined {
+  if (
+    !isRecord(value) ||
+    !isStringList(value.reasons) ||
+    !listOf(isSettingToChange)(value.settings) ||
+    value.reasons.length + value.settings.length === 0
+  )
+    return undefined;
+  return {
+    reasons: [...value.reasons],
+    settings: value.settings.map(({ setting, kept, required }) => ({
+      setting,
+      kept,
+      required,
+    })),
   };
 }

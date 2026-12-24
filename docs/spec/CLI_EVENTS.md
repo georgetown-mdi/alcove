@@ -743,7 +743,7 @@ Each string is the configuration's own, or a path or host name built from it, ne
 
 This section is about stdout, not the event stream. It fixes the line `alcove accept --review-only` prints ([CLI.md](../CLI.md#reviewing-an-invitation-without-accepting-it)), which a supervisor reads in place of decoding the invitation itself. The line is declared in `@alcove/cli-contract` (`InvitationReviewOutput`, `INVITATION_REVIEW_OUTPUT_VERSION`, and `INVITATION_REFUSAL_REASONS` in `packages/cli-contract/src/invitationReview.ts`).
 
-The mode runs the checks `accept` runs on the invitation before its prompt, apart from those on what this party supplies: the read of the file, the [reading of the invitation from its text](INVITATION_TOKEN.md#reading-an-invitation-from-text), the decode, the schema, the expiry, the refusal of terms whose exchange cannot run, and, on a WebRTC endpoint, the refusal of a coordination server address the dial refuses. With no kept configuration it does not refuse terms that leave neither party expecting a result or whose legal agreement has expired: `accept` refuses those there only where it runs the exchange. It asks nothing, writes no file but a `--log-file` the command names, opens no connection but the one to a key store a kept configuration names, and writes nothing to fd 3.
+The mode runs the checks `accept` runs on the invitation before its prompt, apart from those on what this party supplies: the read of the file, the [reading of the invitation from its text](INVITATION_TOKEN.md#reading-an-invitation-from-text), the decode, the schema, the expiry, the refusal of terms whose exchange cannot run, and, on a WebRTC endpoint, the refusal of a coordination server address the dial refuses. It does not refuse terms every exchange would refuse: `accept` refuses those only where it runs the exchange, and the line states them as [`refusedRuns`](#every-exchange-refused). It asks nothing, writes no file but a `--log-file` the command names, opens no connection but the one to a key store a kept configuration names, and writes nothing to fd 3.
 
 Where a configuration is at `--config-file`, the mode runs the checks `accept` runs over a kept configuration and the key stored for it, at `--key-file` or in its `key_store`, before its prompt ([CLI.md](../CLI.md#taking-a-new-invitation-into-a-kept-configuration)): the read of the configuration, the refusal of a secret the key holds or held, of another channel, of terms the configuration's runs would not take, and of a `signing.mode` no run takes, and the reconcile of its linkage terms. As `accept` does there, it skips the coordination server check. It computes what accepting would write with the same code `accept` runs, and writes neither file.
 
@@ -761,6 +761,7 @@ A failure outside these checks, such as a bad flag, prints nothing on stdout and
 | `invitation` | object | Present only on `review`. The members of the invitation listed below, each copied by name. |
 | `demoSiteLink` | boolean | Present only on `review`. `true` where the invitation was read from an accept link whose origin is the demo site's, or its earlier one that redirects there (`DEMO_SITE_ORIGIN` and `REDIRECTED_DEMO_SITE_ORIGIN` in `packages/core/src/config/demoSiteLink.ts`), which a supervisor that offers its default relay switched off refuses. |
 | `keptConfiguration` | object | Present only on `review`, and only where a configuration is at `--config-file`: what accepting would write into it and its key, and the settings of it that govern every run, [below](#over-a-kept-configuration). Additive under the same schema version: a reader that does not know it reads the line as a review of the invitation alone, which a supervisor passing no `--config-file` gets. |
+| `refusedRuns` | object | Present only on `review`, and only where every exchange would be refused once the invitation is accepted: why, [below](#every-exchange-refused). Additive under the same schema version: a reader that does not know it reads the line as a review with no such warning. |
 | `reason` | string | Present only on `refused`. |
 
 `invitation` holds these members of the [invitation token](INVITATION_TOKEN.md), each where the token has it, under the token's own camelCase names:
@@ -795,6 +796,15 @@ Each string is the token's own, a transform param's keys included, neither escap
 
 Each string is the configuration's own or the invitation's, unescaped, as for `invitation`.
 
+### Every exchange refused
+
+`refusedRuns` is declared as `ReviewedRefusedRuns` in `packages/cli-contract/src/invitationReview.ts`. At least one of its two arrays is not empty:
+
+| Member | Type | Meaning |
+| ------ | ---- | ------- |
+| `reasons` | array of strings | Why the terms exchange would refuse the invitation's own terms, whatever this party sets: neither party expects a result, or the legal agreement has expired. Each is the message the terms exchange gives. |
+| `settings` | array of objects | Each `linkage_terms.output` setting of the kept configuration that does not agree with the invitation, as `setting`, its name in the file, `kept`, the file's value, and `required`, the invitation's. Empty with no kept configuration, and where the invitation gives neither party a result. |
+
 ### Refusal reasons
 
 | Reason | The refusal |
@@ -813,4 +823,4 @@ Each string is the configuration's own or the invitation's, unescaped, as for `i
 | `expired` | The invitation has expired. |
 | `terms` | The terms describe an exchange that cannot run: a deduplicating match its strategy does not implement, a transform step that cannot be built, or terms that are not valid linkage terms once mirrored for this party, with the output direction and payload columns swapped. |
 | `brokerLocation` | The WebRTC endpoint names a coordination server the dial refuses: a host or path that could move the address dialed (a path not starting with `/`, or either holding `@`, `?`, `#`, `\`, whitespace, or, in the host, `/`), or a host that is not a bare host name, such as one holding a port. |
-| `keptConfiguration` | A configuration is at `--config-file`, and it or the key stored for it does not take the invitation as `accept` refuses it there: the configuration cannot be read, the key holds or held the invitation's secret, the invitation names another channel, its terms differ, its terms cannot hold the configuration's own `linkage_terms.deduplicate`, it leaves neither party expecting a result, its legal agreement has expired, the configuration's `signing.mode` is `session-derived` and accepting does not turn signing on, the key file cannot be read, or the signing identity accepting would sign with is refused. Stderr names which. |
+| `keptConfiguration` | A configuration is at `--config-file`, and it or the key stored for it does not take the invitation as `accept` refuses it there: the configuration cannot be read, the key holds or held the invitation's secret, the invitation names another channel, its terms differ in more than `linkage_terms.output`, its terms cannot hold the configuration's own `linkage_terms.deduplicate`, the configuration's `signing.mode` is `session-derived` and accepting does not turn signing on, the key file cannot be read, or the signing identity accepting would sign with is refused. Stderr names which. |

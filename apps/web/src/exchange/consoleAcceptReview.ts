@@ -84,6 +84,9 @@ export function consoleAcceptReview(
           ...(read.keptConfiguration !== undefined
             ? { keptConfiguration: read.keptConfiguration }
             : {}),
+          ...(read.refusedRuns !== undefined
+            ? { refusedRuns: read.refusedRuns }
+            : {}),
         },
       };
     }

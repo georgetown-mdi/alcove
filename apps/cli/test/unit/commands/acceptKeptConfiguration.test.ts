@@ -2788,9 +2788,17 @@ describe("alcove accept over a kept configuration and its key file", () => {
 describe("alcove accept over a kept configuration every run would refuse", () => {
   const URL_FORM = "sftp://sftp.example.org/drop";
   const FORMS = [
-    { form: "offline", webrtc: false, url: undefined, input: false, flags: {} },
+    {
+      form: "offline",
+      runs: false,
+      webrtc: false,
+      url: undefined,
+      input: false,
+      flags: {},
+    },
     {
       form: "offline webrtc, run",
+      runs: true,
       webrtc: true,
       url: undefined,
       input: true,
@@ -2798,14 +2806,23 @@ describe("alcove accept over a kept configuration every run would refuse", () =>
     },
     {
       form: "offline webrtc, --no-run",
+      runs: false,
       webrtc: true,
       url: undefined,
       input: true,
       flags: { run: false },
     },
-    { form: "URL, run", webrtc: false, url: URL_FORM, input: true, flags: {} },
+    {
+      form: "URL, run",
+      runs: true,
+      webrtc: false,
+      url: URL_FORM,
+      input: true,
+      flags: {},
+    },
     {
       form: "URL, --no-run",
+      runs: false,
       webrtc: false,
       url: URL_FORM,
       input: true,
@@ -2816,6 +2833,8 @@ describe("alcove accept over a kept configuration every run would refuse", () =>
     { ...form, stored: "a key stored", keyFile: true },
   ]);
   type Form = (typeof FORMS)[number];
+  const RUN_FORMS = FORMS.filter(({ runs }) => runs);
+  const FILES_ONLY_FORMS = FORMS.filter(({ runs }) => !runs);
 
   const RECEIVES: LinkageTerms["output"] = {
     expectsOutput: true,
@@ -2864,6 +2883,19 @@ describe("alcove accept over a kept configuration every run would refuse", () =>
     else expectUnchanged(files);
   }
 
+  /** The acceptance asked once, ran nothing, changed no linkage terms, and
+   * stored the invitation's secret. */
+  function expectFilesOnlyAccept(files: KeptFiles): void {
+    expect(promptConfirmMock).toHaveBeenCalledTimes(1);
+    expect(runOnlineBootstrapMock).not.toHaveBeenCalled();
+    expect(runExchangeMock).not.toHaveBeenCalled();
+    expect(keptConfig(files)["linkage_terms"]).toEqual(
+      (YAML.parse(files.config) as Record<string, unknown>)["linkage_terms"],
+    );
+    expect(storedKey(files).invitationVerifier).toBeDefined();
+    expect(fs.readFileSync(files.keyFile, "utf8")).not.toBe(files.key);
+  }
+
   test.each(FORMS)(
     "$form, $stored: a kept output that mirrors the invitation's is accepted",
     async (form) => {
@@ -2882,7 +2914,36 @@ describe("alcove accept over a kept configuration every run would refuse", () =>
     },
   );
 
-  test.each(FORMS)(
+  test.each(FILES_ONLY_FORMS)(
+    "$form, $stored: a kept output that conflicts is accepted with a warning naming the edit, before the question and after the files",
+    async (form) => {
+      const files = keptFiles({
+        extra: {
+          linkageTerms: { ...sampleTerms("Agency B"), output: RECEIVES },
+        },
+        webrtc: form.webrtc,
+        keyFile: form.keyFile,
+      });
+      const { exitCalls, stderr } = await acceptAs(form, files, {
+        output: RECEIVES,
+      });
+      expect(exitCalls, stderr).toEqual([]);
+      const warning =
+        `the configuration at ${pathAsDisplayed(files.configFile)} and this ` +
+        "invitation do not agree on who gets the result, so every exchange " +
+        "from this file would be refused. Before you run 'alcove exchange', " +
+        "change each setting below in the file to the value required:\n" +
+        "  - linkage_terms.output.expects_output: existing true vs required " +
+        "false\n" +
+        "  - linkage_terms.output.share_with_partner: existing false vs " +
+        "required true";
+      expect(stderr.split(warning)).toHaveLength(3);
+      expect(stderr).not.toContain("matches the invitation");
+      expectFilesOnlyAccept(files);
+    },
+  );
+
+  test.each(RUN_FORMS)(
     "$form, $stored: a kept output that conflicts is refused, naming the file, both values and the edit",
     async (form) => {
       const files = keptFiles({
@@ -2990,7 +3051,9 @@ describe("alcove accept over a kept configuration every run would refuse", () =>
     expectNothingWrittenOrAsked(files);
   });
 
-  test.each(FORMS)(
+  // With no key stored the acceptance rewrites the record itself, so files
+  // alone are written with a warning over the output.
+  test.each(FORMS.filter(({ runs, keyFile }) => runs || keyFile))(
     "$form, $stored: a conflicting output and partner deduplicate are both named, and editing both is accepted",
     async (form) => {
       const kept = (
@@ -3083,21 +3146,24 @@ describe("alcove accept over a kept configuration every run would refuse", () =>
 
   const EXPIRED = { reference: "DSA-1", expirationDate: "2000-01-01" };
 
-  test.each(
-    FORMS.flatMap((form) =>
+  const ANOTHER_REFERENCE = {
+    keptTerms: "name another reference",
+    kept: { legalAgreement: { ...EXPIRED, reference: "DSA-2" } },
+  };
+
+  test.each([
+    ...RUN_FORMS.flatMap((form) =>
       [
         { keptTerms: "match it", kept: { legalAgreement: EXPIRED } },
-        {
-          keptTerms: "name another reference",
-          kept: { legalAgreement: { ...EXPIRED, reference: "DSA-2" } },
-        },
+        ANOTHER_REFERENCE,
         {
           keptTerms: "conflict over the output",
           kept: { legalAgreement: EXPIRED, output: RECEIVES },
         },
       ].map((terms) => ({ ...form, ...terms })),
     ),
-  )(
+    ...FILES_ONLY_FORMS.map((form) => ({ ...form, ...ANOTHER_REFERENCE })),
+  ])(
     "$form, $stored: an invitation whose agreement has expired is refused where the kept terms $keptTerms",
     async (form) => {
       const files = keptFiles({
@@ -3120,6 +3186,38 @@ describe("alcove accept over a kept configuration every run would refuse", () =>
     },
   );
 
+  test.each(FILES_ONLY_FORMS)(
+    "$form, $stored: an invitation whose agreement has expired is accepted with a warning, and a conflicting output is named beside it",
+    async (form) => {
+      for (const { output, conflicts } of [
+        { output: BASE.output, conflicts: false },
+        { output: RECEIVES, conflicts: true },
+      ]) {
+        promptConfirmMock.mockClear();
+        const files = keptFiles({
+          extra: { linkageTerms: { ...BASE, legalAgreement: EXPIRED, output } },
+          webrtc: form.webrtc,
+          keyFile: form.keyFile,
+        });
+        const { exitCalls, stderr } = await acceptAs(form, files, {
+          legalAgreement: EXPIRED,
+        });
+        expect(exitCalls, stderr).toEqual([]);
+        expect(stderr).toContain(
+          "every exchange under this invitation would be refused: legal " +
+            "agreement expired on 2000-01-01. Before you run 'alcove " +
+            "exchange', ask your partner to correct this and send a terms " +
+            "update or a new invitation.",
+        );
+        expect(
+          stderr.includes("  - linkage_terms.output.share_with_partner"),
+        ).toBe(conflicts);
+        expectFilesOnlyAccept(files);
+        fs.rmSync(files.keyFile);
+      }
+    },
+  );
+
   test.each(FORMS)(
     "$form, $stored: an agreement that has not expired is accepted",
     async (form) => {
@@ -3132,6 +3230,7 @@ describe("alcove accept over a kept configuration every run would refuse", () =>
         legalAgreement: AGREEMENT,
       });
       expect(exitCalls, stderr).toEqual([]);
+      expect(stderr).not.toContain("would be refused");
     },
   );
 
@@ -3141,7 +3240,35 @@ describe("alcove accept over a kept configuration every run would refuse", () =>
   };
 
   test.each(
-    FORMS.flatMap((form) => [
+    FILES_ONLY_FORMS.flatMap((form) => [
+      { ...form, keptOutput: "mirrors it", output: NEITHER },
+      { ...form, keptOutput: "differs from it", output: RECEIVES },
+    ]),
+  )(
+    "$form, $stored: an invitation under which neither party expects output is accepted with a warning where the kept output $keptOutput",
+    async (form) => {
+      const files = keptFiles({
+        extra: {
+          linkageTerms: { ...sampleTerms("Agency B"), output: form.output },
+        },
+        webrtc: form.webrtc,
+        keyFile: form.keyFile,
+      });
+      const { exitCalls, stderr } = await acceptAs(form, files, {
+        output: NEITHER,
+      });
+      expect(exitCalls, stderr).toEqual([]);
+      expect(stderr).toContain(
+        "every exchange under this invitation would be refused: neither you " +
+          "nor your partner expects output. Before you run 'alcove exchange'",
+      );
+      expect(stderr).not.toContain("linkage_terms.output");
+      expectFilesOnlyAccept(files);
+    },
+  );
+
+  test.each(
+    RUN_FORMS.flatMap((form) => [
       { ...form, keptOutput: "mirrors it", output: NEITHER },
       { ...form, keptOutput: "differs from it", output: RECEIVES },
     ]),

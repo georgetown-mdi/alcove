@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import v8 from "node:v8";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import yargs, { type Arguments } from "yargs";
 
 import { PERSISTENCE_LOSS_EXIT_CODE } from "@alcove/cli-contract";
@@ -5077,4 +5077,131 @@ test("parseArgs names the absolute path of a ~ @path it cannot read", () => {
   expect(() => parseArgs(argv)).toThrow(
     `@~ (${os.homedir()}) in --server-password`,
   );
+});
+
+// --- terms every run refuses -------------------------------------------------
+
+const TERMS_EVERY_RUN_REFUSES = [
+  {
+    reason: "legal agreement expired on 2000-01-01",
+    setting: "linkage_terms.legal_agreement.expiration_date",
+    change: {
+      legalAgreement: { reference: "DSA-1", expirationDate: "2000-01-01" },
+    },
+  },
+  {
+    reason: "neither you nor your partner expects output",
+    setting: "linkage_terms.output",
+    change: { output: { expectsOutput: false, shareWithPartner: false } },
+  },
+];
+
+/** Replace the terms of the configuration on disk, keeping the rest. */
+function rewriteTerms(change: Record<string, unknown>): void {
+  const written = YAML.parse(fs.readFileSync(configFile, "utf8")) as Record<
+    string,
+    unknown
+  >;
+  fs.writeFileSync(
+    configFile,
+    YAML.stringify({
+      ...written,
+      linkageTerms: { ...minimalLinkageTerms, ...change },
+    }),
+  );
+}
+
+/** Run `work` with standard input a terminal, or not. */
+async function withStdinTTY(
+  isTTY: boolean,
+  work: () => Promise<void>,
+): Promise<void> {
+  const before = Object.getOwnPropertyDescriptor(process.stdin, "isTTY");
+  Object.defineProperty(process.stdin, "isTTY", {
+    value: isTTY,
+    configurable: true,
+  });
+  try {
+    await work();
+  } finally {
+    if (before !== undefined)
+      Object.defineProperty(process.stdin, "isTTY", before);
+    else Reflect.deleteProperty(process.stdin, "isTTY");
+  }
+}
+
+describe.each(TERMS_EVERY_RUN_REFUSES)(
+  "handler: terms every run refuses: $reason",
+  ({ reason, setting, change }) => {
+    test.each([
+      { from: "a terminal", isTTY: true },
+      { from: "a scheduler", isTTY: false },
+    ])("from $from exit 64 with what to change", async ({ isTTY }) => {
+      const argv = filedropRun();
+      rewriteTerms(change);
+      const keyBefore = fs.readFileSync(keyFile, "utf8");
+      await withStdinTTY(isTTY, () => expectExchangeExit(argv, 64));
+      const errors = mockState.errors.join("\n");
+      expect(errors).toContain(
+        `every exchange under its terms would be refused: ${reason}.`,
+      );
+      expect(errors).toContain(`a correction to ${setting}:`);
+      expect(errors).toContain("alcove terms update");
+      expect(fs.readFileSync(keyFile, "utf8")).toBe(keyBefore);
+    });
+
+    test("read no key from Vault", async () => {
+      const { argv, vault } = keyStoreRun();
+      vault.seed(serializeKeyFile({ sharedSecret: TOKEN_B }));
+      rewriteTerms(change);
+      const fetch = vi.fn(vault.fetch);
+      vi.stubGlobal("fetch", fetch);
+      try {
+        await expectExchangeExit(argv, 64);
+        expect(fetch).not.toHaveBeenCalled();
+        expect(mockState.errors.join("\n")).toContain(reason);
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    });
+
+    test("call no server that starts the shared folder", async () => {
+      const argv = provisionedRun(minimalSFTPConfig.connection);
+      rewriteTerms(change);
+      const fetch = stubProvisionFetch(200);
+      try {
+        await expectExchangeExit(argv, 64);
+        expect(fetch).not.toHaveBeenCalled();
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    });
+
+    test("with --invitation store no key and ask for a new invitation", async () => {
+      const argv = filedropRun();
+      rewriteTerms(change);
+      fs.rmSync(keyFile);
+      await expectExchangeExit(
+        { ...argv, invitation: await encodeInvitation(inviteToken()) },
+        64,
+      );
+      expect(fs.existsSync(keyFile)).toBe(false);
+      const errors = mockState.errors.join("\n");
+      expect(errors).toContain(reason);
+      expect(errors).toContain(
+        "then set the exchange up from a new invitation",
+      );
+    });
+  },
+);
+
+test("handler: terms with an agreement still in force and a result for one party run", async () => {
+  const argv = filedropRun();
+  rewriteTerms({
+    legalAgreement: { reference: "DSA-1", expirationDate: "2999-01-01" },
+  });
+  vi.mocked(runProtocol).mockReset();
+  vi.mocked(runProtocol).mockResolvedValueOnce({ outcome: "completed" });
+  await handler(argv);
+  expect(vi.mocked(runProtocol)).toHaveBeenCalledTimes(1);
 });

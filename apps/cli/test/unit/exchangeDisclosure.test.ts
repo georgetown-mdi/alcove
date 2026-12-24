@@ -995,22 +995,6 @@ test("a count-only run states no own-membership fact, since its helper learns no
   expect(lines).toContain(COUNT_ONLY_DISCLOSURE_STATEMENT);
 });
 
-test("terms leaving neither party a result say the run stops instead", () => {
-  // `validateCompatibility` refuses that pair outright ("neither party expects
-  // output"), so the run stops at the terms exchange: an own-membership
-  // sentence here would state a disclosure of an exchange that does not happen.
-  const lines = rendered({
-    ...localTerms,
-    output: { expectsOutput: false, shareWithPartner: false },
-  }).join("\n");
-  expect(lines).toContain(
-    "Neither you nor your partner expects a result from these terms, so this " +
-      "run stops at the terms exchange, before any linkage data is sent.",
-  );
-  expect(lines).not.toContain("what your partner learns about its own records");
-  expect(lines).not.toContain(CONSENT_FACTS.partnerLearnsOwnMembership.note);
-});
-
 test("a partner entitled to the result gets no own-membership line", () => {
   expect(rendered(localTerms).join("\n")).not.toContain(
     "what your partner learns about its own records",

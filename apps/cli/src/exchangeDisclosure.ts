@@ -90,24 +90,6 @@ const COUNT_ONLY_MARKED_COLUMNS_REFUSAL =
   'the payload marking on those columns, or set the algorithm to "psi".';
 
 /**
- * What the display states in place of an own-membership disclosure where this
- * party's own output block is the pair the terms exchange refuses:
- * `validateCompatibility` reads the partner's `expectsOutput` off this
- * document's `shareWithPartner`, so a document expecting no result and sharing
- * none is a run in which neither party expects output. That run stops at the
- * terms exchange, so what a partner would learn from it is nothing the
- * operator has to weigh. The remedy names the two configuration fields, since
- * either one settles it and each takes a matching value in the partner's own
- * file.
- */
-const NO_PARTY_EXPECTS_OUTPUT_REFUSAL =
-  "Neither you nor your partner expects a result from these terms, so this " +
-  "run stops at the terms exchange, before any linkage data is sent. Set " +
-  "expects_output to true if the result is yours to receive, or " +
-  "share_with_partner to true if it is your partner's, and agree on the " +
-  "matching value with your partner.";
-
-/**
  * The columns this party transmits for matched records, from the metadata this
  * run resolved -- the set {@link disclosedColumnNames} gathers and the payload
  * step transmits, so the display cannot overstate or understate what leaves the
@@ -223,16 +205,7 @@ export function renderExchangeDisclosure(
   // declared `payload.receive` against the partner's declared `payload.send`
   // -- so it takes the fact worded for a seat that accepted no invitation
   // rather than the one the invitation seats read off their own token.
-  //
-  // Ahead of both sentences: `validateCompatibility` holds the partner's
-  // `expectsOutput` equal to this document's `shareWithPartner`, so a document
-  // with neither is the "neither party expects output" pair it refuses
-  // (linkageTermsNegotiation.ts) -- a run that stops at the terms exchange,
-  // whose membership sentence would describe an exchange that does not happen.
-  const neitherPartyExpectsOutput =
-    !linkageTerms.output.expectsOutput && !linkageTerms.output.shareWithPartner;
-  if (neitherPartyExpectsOutput) emit(`  ${NO_PARTY_EXPECTS_OUTPUT_REFUSAL}`);
-  else if (
+  if (
     !linkageTerms.output.shareWithPartner &&
     linkageTerms.algorithm === "psi"
   ) {

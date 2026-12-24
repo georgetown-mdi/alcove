@@ -134,7 +134,11 @@ test.each<[string, boolean]>([
     const text = fs
       .readFileSync(configFile, "utf8")
       .replace("  payload:\n    receive: []\n", "")
-      .replace("expects_output: true", `expects_output: ${expectsOutput}`);
+      .replace("expects_output: true", `expects_output: ${expectsOutput}`)
+      .replace(
+        "share_with_partner: false",
+        `share_with_partner: ${!expectsOutput}`,
+      );
     fs.writeFileSync(configFile, text);
     vi.mocked(runProtocol).mockRejectedValue(new Error("connected"));
     const exitSpy = captureProcessExit();

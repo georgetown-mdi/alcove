@@ -421,8 +421,8 @@ describe("validateAccept: an invitation every run under its terms refuses", () =
   );
 
   test.each(TERMS)(
-    "is accepted where no exchange runs, since a terms update can still correct it: $reason",
-    async ({ terms }) => {
+    "is accepted where no exchange runs, with the reason to warn of: $reason",
+    async ({ terms, reason }) => {
       const input = writeInput();
       for (const form of [
         {
@@ -434,7 +434,10 @@ describe("validateAccept: an invitation every run under its terms refuses", () =
         { token: tokenWith(terms, WEBRTC_ENDPOINT) },
         { token: tokenWith(terms, SFTP_ENDPOINT), input },
       ])
-        await expect(accept(form)).resolves.toMatchObject({ mode: "offline" });
+        await expect(accept(form)).resolves.toMatchObject({
+          mode: "offline",
+          refusedRuns: { invitationReasons: [reason], settings: [] },
+        });
     },
   );
 
@@ -445,6 +448,9 @@ describe("validateAccept: an invitation every run under its terms refuses", () =
     await expect(
       accept({ token: tokenWith(terms, WEBRTC_ENDPOINT), input: writeInput() }),
     ).resolves.toMatchObject({ mode: "endpointRun" });
+    await expect(
+      accept({ token: tokenWith(terms, SFTP_ENDPOINT) }),
+    ).resolves.not.toHaveProperty("refusedRuns");
   });
 });
 
@@ -946,6 +952,45 @@ function writtenSpec(argv: Arguments): ReturnType<typeof parseExchangeSpec> {
     YAML.parse(fs.readFileSync(argv["config-file"] as string, "utf8")),
   );
 }
+
+test.each([
+  {
+    form: "an expired agreement",
+    terms: {
+      legalAgreement: { reference: "DSA-1", expirationDate: "2000-01-01" },
+    },
+    reason: "legal agreement expired on 2000-01-01",
+  },
+  {
+    form: "no result for either party",
+    terms: { output: { expectsOutput: false, shareWithPartner: false } },
+    reason: "neither you nor your partner expects output",
+  },
+  { form: "terms a run could take", terms: {}, reason: undefined },
+])(
+  "handler: --no-run over a first invitation with $form writes the files and warns only where every exchange would be refused",
+  async ({ terms, reason }) => {
+    const base = sampleToken(FUTURE(), WEBRTC_ENDPOINT);
+    const invitation = await encodeInvitation({
+      ...base,
+      linkageTerms: { ...base.linkageTerms, ...terms },
+    });
+    const argv = handlerArgv([invitation, writeInput()], {
+      run: false,
+      "consent-to-terms": true,
+    });
+    const stderr = await runHandler(argv);
+    expect(fs.existsSync(argv["config-file"] as string)).toBe(true);
+    expect(fs.existsSync(argv["key-file"] as string)).toBe(true);
+    if (reason === undefined) expect(stderr).not.toContain("would be refused");
+    else
+      expect(stderr).toContain(
+        `every exchange under this invitation would be refused: ${reason}. ` +
+          "Before you run 'alcove exchange', ask your partner to correct " +
+          "this and send a terms update or a new invitation.",
+      );
+  },
+);
 
 describe("handler: an acceptance that stops", () => {
   let isTTY: PropertyDescriptor | undefined;

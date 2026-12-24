@@ -1,4 +1,5 @@
 import { CHANGE_SAVED_SERVER_REMEDY } from "@psi/managed/managedFailureCopy";
+import { managedTermsUpdateRefusal } from "@psi/managed/managedTermsUpdate";
 import { standingCompromiseResponse } from "@psi/managed/managedRecordLastRun";
 
 import { managedRunReinvites } from "./managedRunLaunchModel";
@@ -32,12 +33,37 @@ export type ManagedReinviteSite = "recovery" | "detail";
 export type ManagedReinviteFailureCause =
   "saved-server-refused" | "secret-changed" | "other";
 
+/** A mint refused because every exchange under the saved terms would be: core's
+ * reasons, and whether the exchange can take a partner's terms update. */
+export interface ManagedReinviteTermsRefusal {
+  cause: "terms-refused";
+  reasons: ReadonlyArray<string>;
+  takesTermsUpdate: boolean;
+}
+
+/** A failed mint: its cause, and what a `terms-refused` one holds. */
+export type ManagedReinviteFailure =
+  { cause: ManagedReinviteFailureCause } | ManagedReinviteTermsRefusal;
+
+/** The failure of a mint refused over `record`'s terms at `now`. */
+export function managedReinviteTermsRefusal(
+  record: ManagedExchangeRecord,
+  reasons: ReadonlyArray<string>,
+  now: number,
+): ManagedReinviteTermsRefusal {
+  return {
+    cause: "terms-refused",
+    reasons,
+    takesTermsUpdate: managedTermsUpdateRefusal(record, now) === null,
+  };
+}
+
 /** The mint's last request. A mint a run's lock refused goes back to `idle`:
  * the run-in-flight reading states why. */
 export type ManagedReinviteRequest =
   | { kind: "idle" }
   | { kind: "minting" }
-  | { kind: "failed"; cause: ManagedReinviteFailureCause };
+  | { kind: "failed"; failure: ManagedReinviteFailure };
 
 /** The alert a failed mint shows beside the control that asked for it. */
 export interface ManagedReinviteFailureAlert {
@@ -45,7 +71,7 @@ export interface ManagedReinviteFailureAlert {
   message: string;
 }
 
-/** A failed mint's alert, by its cause. */
+/** A failed mint's alert, by a cause whose text is fixed. */
 export const MANAGED_REINVITE_FAILURE_ALERTS: Readonly<
   Record<ManagedReinviteFailureCause, ManagedReinviteFailureAlert>
 > = {
@@ -66,6 +92,23 @@ export const MANAGED_REINVITE_FAILURE_ALERTS: Readonly<
     message: "Nothing changed here; try again.",
   },
 };
+
+function reinviteFailureAlert(
+  failure: ManagedReinviteFailure,
+): ManagedReinviteFailureAlert {
+  if (failure.cause !== "terms-refused")
+    return MANAGED_REINVITE_FAILURE_ALERTS[failure.cause];
+  const remedy = failure.takesTermsUpdate
+    ? "Apply a terms update from your partner that corrects this, or set up " +
+      "a new exchange."
+    : "Set up a new exchange.";
+  return {
+    title: "Could not create a fresh invitation",
+    message:
+      "Every exchange under these terms would be refused: " +
+      `${failure.reasons.join("; ")}. ${remedy}`,
+  };
+}
 
 /** The write of the operator's compromise answer onto the record. */
 export type ManagedCompromiseWrite =
@@ -148,7 +191,7 @@ export type ManagedRecoveryAction =
   | { type: "reinvite-held-by-run" }
   /** The store refused the mint over a compromise answer this page had not read. */
   | { type: "reinvite-withheld" }
-  | { type: "reinvite-failed"; cause: ManagedReinviteFailureCause };
+  | ({ type: "reinvite-failed" } & ManagedReinviteFailure);
 
 /** The recovery's reducer. A run start drops the last run's grant, its composed
  * re-invite, a failed mint and an unsaved compromise answer; it keeps the store's
@@ -268,14 +311,13 @@ export function managedRecoveryReducer(
         compromise: { ...state.compromise, withheldByStore: true },
         reinvite: { ...state.reinvite, request: { kind: "idle" } },
       };
-    case "reinvite-failed":
+    case "reinvite-failed": {
+      const { type: _type, ...failure } = action;
       return {
         ...state,
-        reinvite: {
-          ...state.reinvite,
-          request: { kind: "failed", cause: action.cause },
-        },
+        reinvite: { ...state.reinvite, request: { kind: "failed", failure } },
       };
+    }
   }
 }
 
@@ -325,7 +367,7 @@ export function managedReinviteFailureAt(
 ): ManagedReinviteFailureAlert | undefined {
   const { request } = recovery.reinvite;
   return request.kind === "failed" && recovery.reinvite.site === site
-    ? MANAGED_REINVITE_FAILURE_ALERTS[request.cause]
+    ? reinviteFailureAlert(request.failure)
     : undefined;
 }
 

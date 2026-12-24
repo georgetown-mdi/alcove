@@ -17,6 +17,7 @@ import type {
 } from "@alcove/linkage-terms/linkageTermsSchema";
 
 import { INVITATION_REVIEW_OUTPUT_VERSION } from "@alcove/cli-contract";
+import { everyRunRefusals } from "@alcove/core/linkageTermsNegotiation";
 import type {
   InvitationRefusalReason,
   InvitationReviewOutput,
@@ -29,6 +30,7 @@ import type {
   ReviewedLinkageTerms,
   ReviewedParamValue,
   ReviewedPayloadColumn,
+  ReviewedRefusedRuns,
   ReviewedRelay,
   ReviewedTransformStep,
 } from "@alcove/cli-contract";
@@ -43,14 +45,20 @@ import { asciiSafeJsonText } from "./util/jsonLine";
 /**
  * The review of a configuration kept at `--config-file`: the checks `accept`
  * runs over it and its stored key before its prompt, the invitation's own
- * terms check among them, and what accepting would write into it; undefined
- * where no configuration is there. A refusal tells `refused` its reason
- * before it is rethrown.
+ * terms check among them, what accepting would write into it, and why every
+ * exchange would then be refused, if so; undefined where no configuration is
+ * there. A refusal tells `refused` its reason before it is rethrown.
  */
 export type KeptConfigurationReviewer = (
   token: InvitationToken,
   refused: (reason: InvitationRefusalReason) => void,
-) => Promise<ReviewedKeptConfiguration | undefined>;
+) => Promise<
+  | {
+      keptConfiguration: ReviewedKeptConfiguration;
+      refusedRuns?: ReviewedRefusedRuns;
+    }
+  | undefined
+>;
 
 /**
  * Check the invitation `rawArg` names as `alcove accept` checks it before its
@@ -58,7 +66,8 @@ export type KeptConfigurationReviewer = (
  * {@link InvitationReviewOutput} line to `write`. Where `reviewKept` finds a
  * kept configuration, it checks the invitation against that configuration
  * in place of the checks a new one takes, and the line states what accepting
- * would write. A refusal writes its classified reason and is rethrown, so
+ * would write. Terms every exchange would refuse are stated on the line, not
+ * refused. A refusal writes its classified reason and is rethrown, so
  * the command exits as `accept` does on it; a failure no check classifies
  * writes nothing.
  */
@@ -76,8 +85,8 @@ export async function reviewInvitationOnly(
     if (error instanceof InvitationRefusedError) refused(error.reason);
     throw error;
   }
-  const keptConfiguration = await reviewKept?.(read.token, refused);
-  if (keptConfiguration === undefined)
+  const kept = await reviewKept?.(read.token, refused);
+  if (kept === undefined)
     checkDecodedInvitation(read.token, {
       // A placeholder identity: only the invitation's own terms are checked
       // here.
@@ -93,9 +102,16 @@ export async function reviewInvitationOnly(
       status: "review",
       invitation: reviewedInvitation(read.token),
       demoSiteLink: isDemoSiteLinkOrigin(read.linkOrigin),
-      ...(keptConfiguration !== undefined ? { keptConfiguration } : {}),
+      ...(kept ?? firstAcceptRefusedRuns(read.token.linkageTerms)),
     }),
   );
+}
+
+function firstAcceptRefusedRuns(terms: LinkageTerms): {
+  refusedRuns?: ReviewedRefusedRuns;
+} {
+  const reasons = everyRunRefusals(terms).map(({ message }) => message);
+  return reasons.length === 0 ? {} : { refusedRuns: { reasons, settings: [] } };
 }
 
 function refusedOutput(

@@ -56,6 +56,7 @@ import {
   assertInvitationLifetimeSeconds,
   invitationExpires,
 } from "@alcove/core/config/invitation";
+import { everyRunRefusals } from "@alcove/core/linkageTermsNegotiation";
 import { termsStatingDeclaredPayloadSend } from "@alcove/linkage-terms/metadata";
 
 import {
@@ -119,6 +120,20 @@ export function canReinviteFromRecord(record: ManagedExchangeRecord): boolean {
     channel === "webrtc" ||
     (channel === "sftp" && managedSftpRunTarget(record) !== undefined)
   );
+}
+
+/** The refusal of a re-invite whose stored terms every exchange refuses, with
+ * core's `reasons` ({@link everyRunRefusals}). */
+export class ManagedReinviteTermsRefusedError extends Error {
+  readonly reasons: ReadonlyArray<string>;
+  constructor(reasons: ReadonlyArray<string>) {
+    super(
+      "every exchange under this exchange's terms would be refused: " +
+        `${reasons.join("; ")}.`,
+    );
+    this.name = "ManagedReinviteTermsRefusedError";
+    this.reasons = reasons;
+  }
 }
 
 /** The freshly minted re-invite artifacts plus the record write the recovery
@@ -342,6 +357,8 @@ interface ManagedReinviteSeams {
  * @throws {Error} if the record is not the inviter side (only the inviter re-mints; an
  *   acceptor's recovery is to accept the partner's fresh invitation), or if the setup
  *   lifetime is not a finite positive number of seconds within the one-year ceiling.
+ * @throws {ManagedReinviteTermsRefusedError} if every exchange under the stored
+ *   terms would be refused, before a secret is minted.
  * @throws {NoSignalingAddressError} on webrtc, if `location` names no
  *   coordination server.
  * @throws {ManagedSignalingEndpointRefusedError} if the record's saved server
@@ -359,6 +376,11 @@ export async function composeManagedReinvite(
     throw new Error(
       "only the inviter side can re-invite from its stored document; the acceptor " +
         "accepts a fresh invitation from the partner",
+    );
+  const refusals = everyRunRefusals(record.exchangeFile.linkageTerms);
+  if (refusals.length > 0)
+    throw new ManagedReinviteTermsRefusedError(
+      refusals.map(({ message }) => message),
     );
   const signalingEndpoint =
     record.exchangeFile.connection.channel === "webrtc"

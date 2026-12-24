@@ -66,6 +66,7 @@ import type {
   InvitationRefusalReason,
   ReviewedInvitation,
   ReviewedKeptConfiguration,
+  ReviewedRefusedRuns,
 } from "@alcove/cli-contract";
 import type { InvitationFileRead } from "@psi/jobClient/invitationFileClient";
 
@@ -129,12 +130,14 @@ function cliLine(value: unknown): string {
 }
 
 /** The stub prints a review of `invitation`, read from a demo-site link
- * where `demoSiteLink` is set, and of what accepting would change in a kept
- * configuration where `keptConfiguration` is given, exit 0. */
+ * where `demoSiteLink` is set, of what accepting would change in a kept
+ * configuration where `keptConfiguration` is given, and of why every run
+ * would be refused where `refusedRuns` is, exit 0. */
 function cliReviews(
   demoSiteLink = false,
   invitation: ReviewedInvitation = REVIEWED_INVITATION,
   keptConfiguration?: unknown,
+  refusedRuns?: unknown,
 ): void {
   child.outcome = {
     kind: "exited",
@@ -145,6 +148,7 @@ function cliReviews(
       invitation,
       demoSiteLink,
       ...(keptConfiguration !== undefined ? { keptConfiguration } : {}),
+      ...(refusedRuns !== undefined ? { refusedRuns } : {}),
     }),
     stderrTail: null,
   } satisfies Outcome;
@@ -888,6 +892,58 @@ describe("a review over an alcove.yaml kept in the working folder", () => {
       { ...KEPT_CONFIGURATION, signing: undefined },
     ]) {
       cliReviews(false, REVIEWED_INVITATION, keptConfiguration);
+      expect(await reviewConsoleInvitationPaste(token, routeFetch)).toEqual({
+        kind: "error",
+      });
+    }
+  });
+});
+
+describe("a review stating every run would be refused", () => {
+  const REFUSED_RUNS: ReviewedRefusedRuns = {
+    reasons: ["legal agreement expired on 2000-01-01"],
+    settings: [
+      {
+        setting: "linkage_terms.output.expects_output",
+        kept: "true",
+        required: "false",
+      },
+    ],
+  };
+
+  test.each([
+    { over: "a fresh folder", kept: undefined },
+    { over: "a kept alcove.yaml", kept: KEPT_CONFIGURATION },
+  ])("over $over reaches the accept page, held too", async ({ kept }) => {
+    seedFolder();
+    cliReviews(false, REVIEWED_INVITATION, kept, REFUSED_RUNS);
+    const reviewed = consoleAcceptReview(
+      await reviewConsoleInvitationPaste(token, routeFetch),
+    );
+    if (reviewed.kind !== "ready" || reviewed.invitation.source !== "reviewed")
+      throw new Error("not opened");
+    expect(reviewed.invitation.refusedRuns).toEqual(REFUSED_RUNS);
+    const held = consoleAcceptReview(
+      await readHeldConsoleInvitation(
+        reviewed.invitation.invitationReference,
+        routeFetch,
+      ),
+    );
+    if (held.kind !== "ready" || held.invitation.source !== "reviewed")
+      throw new Error("not held");
+    expect(held.invitation.refusedRuns).toEqual(REFUSED_RUNS);
+  });
+
+  test("opens nothing where the client cannot read the account whole", async () => {
+    seedFolder();
+    for (const refusedRuns of [
+      "expired",
+      {},
+      { reasons: [], settings: [] },
+      { ...REFUSED_RUNS, reasons: [1] },
+      { ...REFUSED_RUNS, settings: [{ setting: "x", kept: "true" }] },
+    ]) {
+      cliReviews(false, REVIEWED_INVITATION, undefined, refusedRuns);
       expect(await reviewConsoleInvitationPaste(token, routeFetch)).toEqual({
         kind: "error",
       });

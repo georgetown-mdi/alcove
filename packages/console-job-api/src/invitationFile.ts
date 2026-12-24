@@ -14,6 +14,7 @@ import type {
   InvitationRefusalReason,
   ReviewedInvitation,
   ReviewedKeptConfiguration,
+  ReviewedRefusedRuns,
 } from "@alcove/cli-contract";
 
 import type { WorkingFolderFileStatus } from "./mountBrowsePurpose.ts";
@@ -150,13 +151,15 @@ export type JobInvitationFileResponse =
 /** An invitation the console reviewed and holds, as a review answers it and
  * `POST /api/jobs/invitation/held` answers it again: over an `alcove.yaml`
  * kept in the working folder, with what the CLI's review states accepting
- * would write into it, `keptConfiguration`. */
+ * would write into it, `keptConfiguration`, and, where every exchange would
+ * then be refused, why, `refusedRuns`. */
 export interface JobHeldInvitationResponse {
   status: "read";
   invitationReference: string;
   demoSiteLink: boolean;
   review: ReviewedInvitation;
   keptConfiguration?: ReviewedKeptConfiguration;
+  refusedRuns?: ReviewedRefusedRuns;
 }
 
 /** The `200` answer of `POST /api/jobs/invitation/held`: the invitation, or
