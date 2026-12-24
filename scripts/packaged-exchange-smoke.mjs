@@ -28,7 +28,6 @@
 // It runs every exchange whether or not an earlier one failed. Exit 0 when all
 // three pass, 1 when one fails, 2 on wrong usage.
 
-import { spawn } from "node:child_process";
 import {
   copyFileSync,
   mkdirSync,
@@ -44,11 +43,11 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const BROKER_ROOT = join(REPO_ROOT, "packages", "peerjs-broker");
 
 // tsx is a dependency of the workspaces that use it, the broker's among them.
-const fromBroker = createRequire(join(BROKER_ROOT, "package.json"));
-const TSX = pathToFileURL(fromBroker.resolve("tsx")).href;
+const fromBroker = createRequire(
+  join(REPO_ROOT, "packages", "peerjs-broker", "package.json"),
+);
 const TSX_API = pathToFileURL(fromBroker.resolve("tsx/esm/api")).href;
 
 /** The records the two test_data files share, each with its row, counted from 0, in each file. */
@@ -80,11 +79,12 @@ const PARTIES = {
   },
 };
 
+// A party past its limit is killed; on Windows that ends alcove.exe, whose job
+// object ends its node.exe.
 const COMMAND_TIMEOUT_MS = 60_000;
 /** A party's wait for its partner, short of the limit on a whole exchange. */
 const PEER_TIMEOUT_MS = 120_000;
 const EXCHANGE_TIMEOUT_MS = 240_000;
-const BROKER_START_TIMEOUT_MS = 30_000;
 const POLL_INTERVAL_MS = 200;
 const UNREACHABLE_STUN = "stun:127.0.0.1:9";
 
@@ -118,43 +118,16 @@ export function checkMatchedRows(text, role) {
 /** A path or other string as a YAML scalar: a JSON string is one, with a Windows path's backslashes escaped. */
 const yamlString = (value) => JSON.stringify(value);
 
-/** Runs `alcove <args>` in `cwd` to its end or its time limit. Never rejects. */
-function runAlcove(alcove, args, cwd, timeoutMs) {
-  const [command, ...prefix] = alcove;
-  return new Promise((done) => {
-    const child = spawn(command, [...prefix, ...args], {
-      cwd,
-      stdio: ["ignore", "pipe", "pipe"],
-    });
-    let output = "";
-    let ending;
-    for (const stream of [child.stdout, child.stderr]) {
-      stream.setEncoding("utf8");
-      stream.on("data", (chunk) => (output += chunk));
-    }
-    // On Windows this ends alcove.exe, whose job object ends its node.exe.
-    const limit = setTimeout(() => {
-      ending = `was ended at its limit of ${timeoutMs / 1000} seconds`;
-      child.kill("SIGKILL");
-    }, timeoutMs);
-    child.once("error", (error) => {
-      clearTimeout(limit);
-      done({ ok: false, ending: `did not run: ${error.message}`, output });
-    });
-    child.once("close", (code, signal) => {
-      clearTimeout(limit);
-      ending ??= `exited ${code ?? signal}`;
-      done({ ok: ending === "exited 0", ending, output });
-    });
-  });
+function reportOf(role, args, { exitCode, signal, timedOut, output }) {
+  const ending = timedOut
+    ? "was ended at its time limit"
+    : `exited ${exitCode ?? signal}`;
+  return `--- the ${role}'s alcove ${args[0]} ${ending}. It printed:\n${withoutInvitations(output)}`;
 }
 
-const reportOf = (role, args, { ending, output }) =>
-  `--- the ${role}'s alcove ${args[0]} ${ending}. It printed:\n${withoutInvitations(output)}`;
-
-async function runStep(alcove, role, args, cwd) {
-  const run = await runAlcove(alcove, args, cwd, COMMAND_TIMEOUT_MS);
-  if (!run.ok) throw new Error(reportOf(role, args, run));
+async function runStep(startAlcove, role, args, cwd) {
+  const run = await startAlcove(args, cwd, COMMAND_TIMEOUT_MS);
+  if (run.exitCode !== 0) throw new Error(reportOf(role, args, run));
   return run;
 }
 
@@ -168,6 +141,8 @@ async function exchange({ alcove, root, connectionBlock, cliParty }) {
     acceptor: join(root, "Agency B"),
   };
   const roles = Object.keys(PARTIES);
+  const startAlcove = (args, cwd, timeoutMs) =>
+    cliParty.startCli({ command: alcove, args, cwd, timeoutMs });
   for (const role of roles) {
     mkdirSync(folders[role]);
     copyFileSync(
@@ -177,7 +152,7 @@ async function exchange({ alcove, root, connectionBlock, cliParty }) {
   }
 
   const invited = await runStep(
-    alcove,
+    startAlcove,
     "inviter",
     ["invite", "--identity", PARTIES.inviter.identity, "input.csv"],
     folders.inviter,
@@ -188,7 +163,7 @@ async function exchange({ alcove, root, connectionBlock, cliParty }) {
     { mode: 0o600 },
   );
   await runStep(
-    alcove,
+    startAlcove,
     "acceptor",
     [
       "accept",
@@ -205,17 +180,16 @@ async function exchange({ alcove, root, connectionBlock, cliParty }) {
       join(folders[role], "alcove.yaml"),
       ["connection:", ...connectionBlock(role, folders[role]), ""].join("\n"),
     );
-    await runStep(alcove, role, ["check"], folders[role]);
+    await runStep(startAlcove, role, ["check"], folders[role]);
   }
 
   const args = ["exchange", "input.csv", "results"];
   const runs = await Promise.all(
-    roles.map((role) =>
-      runAlcove(alcove, args, folders[role], EXCHANGE_TIMEOUT_MS),
-    ),
+    roles.map((role) => startAlcove(args, folders[role], EXCHANGE_TIMEOUT_MS)),
   );
   try {
-    if (runs.some(({ ok }) => !ok)) throw new Error("a party did not exit 0");
+    if (runs.some(({ exitCode }) => exitCode !== 0))
+      throw new Error("a party did not exit 0");
     for (const role of roles) {
       const result = cliParty.resultFileIn(join(folders[role], "results"));
       checkMatchedRows(readFileSync(result, "utf8"), role);
@@ -283,59 +257,11 @@ async function sftpExchange(context) {
   }
 }
 
-/**
- * Starts the coordination server on a loopback port of its own. It runs in one
- * node process with tsx's loader, not through tsx's command, whose own child
- * would outlive it on Windows, where ending a process does not end its
- * children.
- */
-async function startBroker() {
-  const child = spawn(
-    process.execPath,
-    ["--import", TSX, join(BROKER_ROOT, "src", "standalone.ts")],
-    { cwd: BROKER_ROOT, stdio: ["ignore", "pipe", "pipe"] },
-  );
-  const exited = new Promise((done) => child.once("close", done));
-  let output = "";
-  child.stderr.setEncoding("utf8");
-  child.stderr.on("data", (chunk) => (output += chunk));
-  const stop = async () => {
-    child.kill("SIGKILL");
-    await exited;
-  };
-  const port = await new Promise((started, failed) => {
-    let ready = "";
-    const fail = (what) =>
-      failed(new Error(`the coordination server ${what}:\n${output}`));
-    const limit = setTimeout(
-      () => fail(`reported no port within ${BROKER_START_TIMEOUT_MS} ms`),
-      BROKER_START_TIMEOUT_MS,
-    );
-    child.stdout.setEncoding("utf8");
-    child.stdout.on("data", (chunk) => {
-      ready += chunk;
-      const line = /^alcove-broker (\d+)\r?\n/.exec(ready);
-      if (line === null) return;
-      clearTimeout(limit);
-      started(Number(line[1]));
-    });
-    child.once("error", (error) => {
-      clearTimeout(limit);
-      fail(`did not run: ${error.message}`);
-    });
-    child.once("close", (code) => {
-      clearTimeout(limit);
-      fail(`exited ${code}`);
-    });
-  }).catch(async (error) => {
-    if (child.pid !== undefined) await stop();
-    throw error;
-  });
-  return { port, stop, output: () => output };
-}
-
 async function webRtcExchange(context) {
-  const broker = await startBroker();
+  const { startBrokerProcess } = await context.importTypeScript(
+    "../apps/cli/test/signaling/brokerProcess.ts",
+  );
+  const broker = await startBrokerProcess({ singleProcess: true });
   try {
     await exchange({
       ...context,
@@ -345,7 +271,7 @@ async function webRtcExchange(context) {
         "  server:",
         "    host: 127.0.0.1",
         `    port: ${broker.port}`,
-        "    path: /api",
+        `    path: ${broker.path}`,
         "    secure: false",
         "  stun:",
         `    - ${UNREACHABLE_STUN}`,
@@ -355,7 +281,7 @@ async function webRtcExchange(context) {
     });
   } catch (error) {
     throw new Error(
-      `${error.message}\n--- the coordination server printed:\n${broker.output()}`,
+      `${error.message}\n--- the coordination server printed:\n${broker.stderr()}`,
       { cause: error },
     );
   } finally {
@@ -398,7 +324,9 @@ async function main(alcove) {
         );
       } catch (error) {
         failures += 1;
-        console.log(`FAILED: ${title} (${seconds()} s): ${error.message}`);
+        console.log(
+          `FAILED: ${title} (${seconds()} s): ${withoutInvitations(error.message)}`,
+        );
       }
     }
   } finally {

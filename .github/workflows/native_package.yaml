@@ -190,15 +190,19 @@ jobs:
             scripts/assemble-native-windows-tree.mjs
             scripts/stage-runtime.mjs
             scripts/packaged-exchange-smoke.mjs
+            scripts/lib/cliBundle.mjs
+            scripts/lib/transpileTypeScript.mjs
             .github/workflows/native_package.yaml
+            .github/actions/path-scope/**
 
   exchange:
     name: Packaged exchange (Windows)
     needs: [scope, tree]
     if: needs.scope.outputs.run == 'true'
     runs-on: windows-latest
-    # Above the sum of the driver's own time limits, which name what was stuck.
-    timeout-minutes: 30
+    # Room for an uncached install, then more than the sum of the driver's own
+    # time limits, which name what was stuck.
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

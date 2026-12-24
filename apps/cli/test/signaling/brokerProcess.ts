@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { createRequire } from "node:module";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { serviceArguments } from "@alcove/testkit/serviceArguments";
 
@@ -93,10 +93,19 @@ const repoRoot = path.resolve(here, "../../../..");
 /** The broker's workspace, which it is spawned in. */
 export const brokerRoot = path.join(repoRoot, "packages/peerjs-broker");
 
-/** What to hand `node` to run the broker, before its own arguments. */
-export const brokerArguments = (): Array<string> =>
+/**
+ * What to hand `node` to run the broker, before its own arguments. With
+ * `singleProcess` the source runs under tsx's loader in that node process, not
+ * through tsx's command, whose own child outlives it on Windows, where ending a
+ * process does not end its children.
+ */
+export const brokerArguments = ({
+  singleProcess = false,
+} = {}): Array<string> =>
   serviceArguments("broker.mjs", [
-    require.resolve("tsx/cli"),
+    ...(singleProcess
+      ? ["--import", pathToFileURL(require.resolve("tsx")).href]
+      : [require.resolve("tsx/cli")]),
     path.join(brokerRoot, "src/standalone.ts"),
   ]);
 
@@ -132,6 +141,8 @@ export interface BrokerProcessOptions {
   args?: ReadonlyArray<string>;
   /** Environment entries added to the child's inherited environment. */
   env?: NodeJS.ProcessEnv;
+  /** Run the broker in one process: {@link brokerArguments}. */
+  singleProcess?: boolean;
 }
 
 /**
@@ -148,7 +159,7 @@ export function startBrokerProcess(
   const child = spawn(
     process.execPath,
     [
-      ...brokerArguments(),
+      ...brokerArguments(options),
       "--path",
       mountPath,
       "--key",

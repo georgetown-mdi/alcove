@@ -30,6 +30,7 @@ console.error("stub " + party + " ran " + command);
 if (command === "invite") {
   console.error("alcove accept " + answers.invitation);
   console.log(answers.invitation);
+  if (answers.invitationTwice) console.log(answers.invitation);
 }
 if (command === "invite" || command === "accept")
   writeFileSync("alcove.yaml", "connection:\\n  channel: sftp\\nversion: 1\\n");
@@ -110,6 +111,16 @@ describe("packaged-exchange-smoke.mjs", () => {
     expect(output).toContain("stub inviter ran exchange");
     expect(output).toContain("stub acceptor ran exchange");
     expect(output).toContain("the key was <invitation withheld>");
+    expect(output).not.toContain(INVITATION);
+    expect(status).toBe(1);
+  }, 60_000);
+
+  it("withholds the invitation when the invite output holds it on two lines", () => {
+    const { status, output } = smoke({ invitationTwice: true });
+    expect(output).toContain(
+      "expected exactly one invitation in the invite output, found 2",
+    );
+    expect(output).toContain("<invitation withheld>");
     expect(output).not.toContain(INVITATION);
     expect(status).toBe(1);
   }, 60_000);
