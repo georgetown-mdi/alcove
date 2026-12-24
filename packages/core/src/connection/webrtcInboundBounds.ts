@@ -89,6 +89,15 @@ function frameRefusalError(predicate: string): ConnectionError {
   return new ConnectionError(`inbound WebRTC frame ${predicate}`, "protocol");
 }
 
+/** The refusal of a frame that is not binary and is over the size one may have
+ * before `requireBinaryFrames`. */
+function nonBinarySizeError(maxBytes: number): ConnectionError {
+  return frameRefusalError(
+    `that is not binary exceeds the ${maxBytes}-byte limit before the ` +
+      "channel is encrypted",
+  );
+}
+
 /**
  * A reassembly the peer framed in a way no PeerJS sender produces. Distinct from
  * {@link frameRefusalError}: the fault is in the chunk stream around the frames
@@ -127,6 +136,8 @@ interface Reassembly {
   readonly parts: Array<Uint8Array | undefined>;
   /** Chunks received so far, each at its own ordinal; the frame completes at `total`. */
   count: number;
+  /** The slice bytes received so far, which the frame will hold. */
+  sliceBytes: number;
   /** Bytes charged to the in-flight total, released when it completes. */
   bytes: number;
 }
@@ -164,7 +175,8 @@ export class BoundedInboundFrames {
    * Admitted after it: a binary value, a chunk envelope over a binary slice
    * whose chunks assemble into a binary value, and the close sentinel. Before
    * it, a frame of another shape is held to `maxNonBinaryFrameBytes`, the
-   * largest key-exchange message, the only such frames a sender sends then.
+   * largest key-exchange message, the only such frames a sender sends then; a
+   * chunk stream is held to it while it arrives, once its first slice is in.
    */
   requireBinaryFrames(): void {
     this.binaryFramesRequired = true;
@@ -234,10 +246,7 @@ export class BoundedInboundFrames {
     ) {
       throw this.binaryFramesRequired
         ? nonBinaryFrameError()
-        : frameRefusalError(
-            `that is not binary exceeds the ${maxNonBinary}-byte limit ` +
-              "before the channel is encrypted",
-          );
+        : nonBinarySizeError(maxNonBinary);
     }
     const refusal = scanFrameStructure(
       bytes,
@@ -277,6 +286,20 @@ export class BoundedInboundFrames {
     if (entry?.parts[index] !== undefined) {
       throw reassemblyProtocolError("a chunk index repeats one already sent");
     }
+    const sliceBytes = (entry?.sliceBytes ?? 0) + data.byteLength;
+    if (!this.binaryFramesRequired) {
+      const firstSlice = index === 0 ? data : entry?.parts[0];
+      // Each chunk still to come holds at least one byte.
+      const chunksToCome = total - (entry?.count ?? 0) - 1;
+      const smallestFrameBytes = sliceBytes + chunksToCome;
+      if (
+        firstSlice !== undefined &&
+        smallestFrameBytes > this.limits.maxNonBinaryFrameBytes &&
+        !admitsBinaryOnlyFrame(firstSlice, "reassembled")
+      ) {
+        throw nonBinarySizeError(this.limits.maxNonBinaryFrameBytes);
+      }
+    }
     if (entry === undefined) {
       while (this.inFlight.size >= this.limits.maxConcurrentReassemblies) {
         this.evictOldest();
@@ -295,10 +318,12 @@ export class BoundedInboundFrames {
         total,
         parts: new Array<Uint8Array | undefined>(total),
         count: 0,
+        sliceBytes: 0,
         bytes: 0,
       };
       this.inFlight.set(messageId, entry);
     }
+    entry.sliceBytes = sliceBytes;
     entry.bytes += charge;
     this.bytesInFlight += charge;
     entry.parts[index] = data;

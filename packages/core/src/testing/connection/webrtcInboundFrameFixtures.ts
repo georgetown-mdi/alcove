@@ -561,7 +561,12 @@ const chunkEnvelopes: Array<{
   },
   {
     label: "a declared count exactly at the reassembly limit",
-    fields: { total: MAX_CHUNKS_PER_REASSEMBLY },
+    // The slice starts a binary value: any other first slice holds a stream of
+    // this many chunks to the key-exchange message size.
+    fields: {
+      total: MAX_CHUNKS_PER_REASSEMBLY,
+      data: new Uint8Array([0xdb, 0, 0, 0]),
+    },
     message: undefined,
   },
   {
