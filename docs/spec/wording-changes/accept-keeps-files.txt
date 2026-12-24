@@ -58,3 +58,4 @@
 - - -> Where the pair was recorded, the next create for the invitation runs over it with no second `alcove accept`.
 - - -> Where it was not, as after a killed child, what the child had written is a file already there for the next acceptance.
 - - -> An operator who wants the files gone deletes them.
+- - -> For `keptConfiguration` the page adds how to run the exchange in the folder, or to move the two files out.
