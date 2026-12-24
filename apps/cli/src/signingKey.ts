@@ -27,10 +27,7 @@ import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { IdentityRule } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { MlDsa87Support } from "@alcove/core/records/mlDsa87";
 import type { SigningIdentity } from "@alcove/core/records/signingIdentity";
-import {
-  configFileArgument,
-  shownPath,
-} from "@alcove/party-files/commandLine";
+import { configFileArgument, shownPath } from "@alcove/party-files/commandLine";
 import { resolveConfigFilePath } from "@alcove/party-files/configFilePaths";
 import {
   FileExistsError,
