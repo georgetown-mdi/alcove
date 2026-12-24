@@ -175,7 +175,12 @@ current limit, and its page says what to do instead:
   The re-invite names the exchange's SFTP server, folder, and relay, never its
   sign-in key or the server's key. The partner's saved exchange takes the
   fresh invitation in place ([Recovery: fast
-  re-invite](#recovery-fast-re-invite)).
+  re-invite](#recovery-fast-re-invite)). An invitation does not state
+  `lockless_rendezvous` on its own, so where the exchange sets it without
+  `retain_files`, a partner that accepts afresh in the web app stops at the
+  first contact with the message that the two handle the exchange files
+  differently, and has to set it in the command-line tool's configuration and
+  run the exchange there.
 - **No Connection settings, Allowed relays, or Signed receipt setting on its
   page.** Its runs use the SFTP relay they were saved with, and sign a receipt
   as the exchange was saved or imported to.

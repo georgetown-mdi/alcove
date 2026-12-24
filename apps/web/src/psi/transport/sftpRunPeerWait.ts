@@ -11,8 +11,9 @@ import type { SFTPConnectionConfig } from "@alcove/connection-settings/connectio
  * `connection` with this run's wait for the partner set to `waitMs`. Where
  * the files are kept, a partner's first file older than
  * `ignore_files_older_than_ms` is taken for an earlier exchange's, and unset
- * that age is this side's wait. So the connection's own wait stays the age: a
- * partner that began waiting before a shortened run did is still met.
+ * that age is this side's wait. So the age is the longer of `waitMs` and the
+ * connection's own wait: a partner that began waiting before a shortened run
+ * did is still met.
  */
 export function withRunPeerWait(
   connection: SFTPConnectionConfig,
@@ -27,8 +28,7 @@ export function withRunPeerWait(
       ...(options?.retainFiles === true && {
         ignoreFilesOlderThanMs:
           options.ignoreFilesOlderThanMs ??
-          options.peerTimeoutMs ??
-          DEFAULT_PEER_TIMEOUT_MS,
+          Math.max(options.peerTimeoutMs ?? DEFAULT_PEER_TIMEOUT_MS, waitMs),
       }),
     },
   };

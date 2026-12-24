@@ -130,6 +130,7 @@ import {
   PARTNER_SET_TOO_LARGE_TITLE,
   TERMS_DIFFERENCE_PROBLEM,
   TERMS_DIFFERENCE_TITLE,
+  partnerFileTooOldCopy,
   partnerProtocolRefusalCopy,
   partnerProtocolRefusalMessage,
   partnerStopAtMatchingStartCopy,
@@ -1314,6 +1315,10 @@ function connectionContent(
   error: unknown,
   { seat }: ResolvedFailureContext,
 ): FailureContent | undefined {
+  // Read before the no-show below: the partner did write a file, so waiting
+  // longer on the same one does not meet them.
+  const fileTooOld = partnerFileTooOldCopy(error);
+  if (fileTooOld !== undefined) return { category, ...fileTooOld };
   // The partner never arrived in the time this page waited: nothing connected,
   // so nothing was sent, and the same invitation can be waited on again. The
   // inviter's SFTP run states it as core's file-sync cause.

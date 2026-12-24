@@ -4,6 +4,7 @@ import {
 } from "@alcove/errors/errors";
 import { describe, expect, test } from "vitest";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
+import { markFailureCause } from "@alcove/failure-causes/failureCause";
 import { z } from "zod";
 
 import {
@@ -822,6 +823,46 @@ describe("classifyManagedRunFailure: pre-connection benign states from the error
     );
     expect(failure.kind).toBe("transport");
     expect(failure.message).not.toMatch(/nothing left this device/i);
+  });
+});
+
+describe("classifyManagedRunFailure: a partner's file too old for the run", () => {
+  const noShow = (ignoredHello?: { ageMs: number; windowMs: number }): Error =>
+    markFailureCause(new Error("the partner did not arrive"), {
+      kind: "partner-never-arrived",
+      channel: "sftp",
+      ...(ignoredHello !== undefined && { ignoredHello }),
+    });
+
+  test("says so, with a retry and no report block", () => {
+    const failure = classifyAgainstOneRecord(
+      noShow({ ageMs: 7_200_000, windowMs: 3_600_000 }),
+      record({ lastRun: failed("transport") }),
+      undefined,
+      NOW,
+      false,
+    );
+    expect(failure).toEqual({
+      kind: "partner-file-too-old",
+      title: "Your partner's file was too old for this run",
+      message:
+        "A file from your partner is in the folder, but it is older than " +
+        "this run accepts, so it was taken for an earlier exchange's. Ask " +
+        "your partner to start their run again, then try again.",
+      recovery: "retry",
+    });
+  });
+
+  test("leaves a run that ignored no file the transport state", () => {
+    expect(
+      classifyAgainstOneRecord(
+        noShow(),
+        record({ lastRun: failed("transport") }),
+        undefined,
+        NOW,
+        false,
+      ).kind,
+    ).toBe("transport");
   });
 });
 
@@ -1787,6 +1828,7 @@ describe("the launch error a classified state shows", () => {
     "too-large": "withheld",
     "relay-registration": "withheld",
     "saved-address-refused": "withheld",
+    "partner-file-too-old": "withheld",
     "partner-set-too-large": "withheld",
     "partner-refused-set": "withheld",
     "partner-refused-certificate": "withheld",

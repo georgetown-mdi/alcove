@@ -12,6 +12,7 @@ import {
 } from "@psi/transport/browserSsh/sftp/sftpErrors";
 import { BrowserSftpFileHandlingMismatchError } from "@psi/transport/browserSftpFileHandlingMismatch";
 import { BrowserSftpFolderError } from "@psi/transport/browserSftpFolderError";
+import { failureFor } from "@exchange/runFailure";
 import { openSftpRunConnection } from "@psi/transport/sftpRunConnection";
 import { withRunPeerWait } from "@psi/transport/sftpRunPeerWait";
 
@@ -249,6 +250,60 @@ describe("a browser SFTP run whose files are kept", () => {
   );
 });
 
+describe("a browser SFTP run that found only an older file of the partner's", () => {
+  const MESSAGE =
+    "A file from your partner is in the folder, but it is older than this " +
+    "run accepts, so it was taken for an earlier exchange's. Ask your " +
+    "partner to start their run again, then try again.";
+
+  async function runOverOlderHello(): Promise<unknown> {
+    const hello = Buffer.from(JSON.stringify(RETAIN));
+    const path = `${DIRECTORY}/${PARTNER_ID}-hello-${hello.length}.json`;
+    const files = new Map([[path, hello]]);
+    return failureOf(
+      openOver(
+        files,
+        { path: DIRECTORY },
+        { ...RETAIN, peerTimeoutMs: 100 },
+        transportHolding(files, new Map([[path, Date.now() - 60_000]])),
+      ),
+    );
+  }
+
+  test.each(["inviter", "acceptor"] as const)(
+    "says so in the %s's alert, with a retry",
+    async (seat) => {
+      const error = await runOverOlderHello();
+      expect(failureCauseOf(error)).toMatchObject({
+        kind: "partner-never-arrived",
+        ignoredHello: { windowMs: 100 },
+      });
+      const failure = failureFor("exchange", error, { seat });
+      expect(failure).toMatchObject({
+        title: "Your partner's file was too old for this run",
+        message: MESSAGE,
+        retry: "offered",
+      });
+      expect(failure.partnerNoShow).toBeUndefined();
+      expect(failure.reportedCause).toBeUndefined();
+    },
+  );
+
+  test("leaves a run that found no file of the partner's its own alert", async () => {
+    const error = await failureOf(
+      openOver(
+        new Map(),
+        { path: DIRECTORY },
+        { ...RETAIN, peerTimeoutMs: 100 },
+      ),
+    );
+    expect(failureCauseOf(error)?.kind).toBe("partner-never-arrived");
+    expect(failureFor("exchange", error, { seat: "inviter" })).toMatchObject({
+      partnerNoShow: true,
+    });
+  });
+});
+
 describe("a run whose wait for the partner is shortened", () => {
   const connection = (
     options: SFTPConnectionConfig["options"],
@@ -274,6 +329,17 @@ describe("a run whose wait for the partner is shortened", () => {
       ).toEqual({ ...RETAIN, peerTimeoutMs: 50, ignoreFilesOlderThanMs: age });
     },
   );
+
+  test("takes a wait longer than the connection's own as the age", () => {
+    expect(
+      withRunPeerWait(connection({ ...RETAIN, peerTimeoutMs: 50 }), 9_000)
+        .options,
+    ).toEqual({
+      ...RETAIN,
+      peerTimeoutMs: 9_000,
+      ignoreFilesOlderThanMs: 9_000,
+    });
+  });
 
   test("sets no age where the files are deleted", () => {
     expect(withRunPeerWait(connection({}), 50).options).toEqual({
@@ -345,6 +411,18 @@ describe("a browser SFTP run whose folder cannot be used", () => {
     ["the one folder", { path: DIRECTORY }, {}, DIRECTORY],
     ["the account's home directory", {}, {}, ""],
     ["the server's root", { path: "/" }, {}, "/"],
+    [
+      "the outbound folder, writing without renaming",
+      FOLDERS,
+      { ...RETAIN, writeWithoutRenaming: true },
+      "/to-partner",
+    ],
+    [
+      "the one folder, writing without renaming under a set name",
+      { path: DIRECTORY },
+      { writeWithoutRenaming: true, peerId: "county-clerk" },
+      DIRECTORY,
+    ],
   ])("a refused write names %s", async (_, folders, options, folder) => {
     const transport = transportHolding(new Map());
     transport.put = (_source, destination) =>
@@ -362,6 +440,8 @@ describe("a browser SFTP run whose folder cannot be used", () => {
   });
 
   test("a partner file the account cannot read is not reported as the folder", async () => {
+    // The partner's hello has the same shape of name as this run's own.
+
     const hello = Buffer.from(JSON.stringify(RETAIN));
     const files = new Map([
       [`/from-partner/${PARTNER_ID}-hello-${hello.length}.json`, hello],

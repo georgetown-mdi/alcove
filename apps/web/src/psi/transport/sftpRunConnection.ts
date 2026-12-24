@@ -11,6 +11,10 @@ import {
   InternalConsistencyError,
   markStatesItsOwnNextStep,
 } from "@alcove/errors/errors";
+import {
+  isHelloNameOf,
+  isProtocolTempName,
+} from "@alcove/core/connection/fileSyncNames";
 import { DEFAULT_PEER_INACTIVITY_TIMEOUT_MS } from "@alcove/connection-settings/waitDefaults";
 import { FileSyncConnection } from "@alcove/core/connection/fileSyncConnection";
 import { KEX_MESSAGE_MAX_BYTES } from "@alcove/connection/frameSize";
@@ -18,7 +22,6 @@ import { deriveAbortToken } from "@alcove/core/auth";
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import { fromEventConnection } from "@alcove/connection/messageConnection";
 import { getLogger } from "@alcove/untrusted-text/logger";
-import { isProtocolTempName } from "@alcove/core/connection/fileSyncNames";
 
 import {
   BROWSER_HOST_KEY_MISMATCH_GUIDANCE,
@@ -92,10 +95,15 @@ function transportFor(endpoint: BrowserSftpEndpoint): FileTransportClient {
 /**
  * The folder a run stopped at, where the server answered its listing or the
  * first write into it with no such file or permission denied, else undefined.
- * Every file a run writes at entry has a temporary name first, so a refused
- * open of one is the folder's refusal and not a partner file's.
+ * A refused open is the folder's refusal where it names a file this run
+ * writes: a temporary name, or the hello of `ownId`, which
+ * `write_without_renaming` writes at its final name. A refused open of a
+ * partner's file is not.
  */
-function folderErrorFor(error: unknown): BrowserSftpFolderError | undefined {
+function folderErrorFor(
+  error: unknown,
+  ownId: string,
+): BrowserSftpFolderError | undefined {
   const missing = error instanceof SftpNoSuchFileError;
   if (!missing && !(error instanceof SftpPermissionDeniedError))
     return undefined;
@@ -107,7 +115,11 @@ function folderErrorFor(error: unknown): BrowserSftpFolderError | undefined {
       path,
     );
   const slash = path.lastIndexOf("/");
-  if (name !== "open" || !isProtocolTempName(path.slice(slash + 1)))
+  const file = path.slice(slash + 1);
+  if (
+    name !== "open" ||
+    !(isProtocolTempName(file) || isHelloNameOf(file, ownId))
+  )
     return undefined;
   return new BrowserSftpFolderError(
     missing ? "missing" : "not-writable",
@@ -200,7 +212,7 @@ export async function openSftpRunConnection(
         : undefined;
     if (mismatch?.kind === "file-handling-mismatch")
       throw new BrowserSftpFileHandlingMismatchError(mismatch);
-    const folderError = folderErrorFor(error);
+    const folderError = folderErrorFor(error, fileSync.id);
     if (folderError !== undefined) throw folderError;
     // Marked so the alert shows the refusal and its browser step in place of
     // its fixed partner-verification or temporary-connection copy

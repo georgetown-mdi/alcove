@@ -631,6 +631,30 @@ export function partnerStoppedRespondingCopy(
   };
 }
 
+/** The copy for a run whose partner did not arrive and that took a file of
+ * the partner's for an earlier exchange's (the catalog's
+ * `partner-never-arrived` cause holding `ignoredHello`). The web app has no
+ * setting for that age, so the step is the partner's. `undefined` for any
+ * other failure.
+ */
+export function partnerFileTooOldCopy(
+  error: unknown,
+): { title: string; message: string } | undefined {
+  const cause = failureCauseOf(error);
+  if (
+    cause?.kind !== "partner-never-arrived" ||
+    cause.ignoredHello === undefined
+  )
+    return undefined;
+  return {
+    title: "Your partner's file was too old for this run",
+    message:
+      "A file from your partner is in the folder, but it is older than this " +
+      "run accepts, so it was taken for an earlier exchange's. Ask your " +
+      "partner to start their run again, then try again.",
+  };
+}
+
 /** The message over a recorded run that stopped on the
  * catalog's `partner-stopped-responding` cause. The record holds no wait, so
  * the time is stated only for a WebRTC run, whose wait is fixed: an SFTP run's
