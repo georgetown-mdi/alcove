@@ -1101,8 +1101,8 @@ export interface MountedConfigurationNotices {
 }
 
 /** The notices an opened configuration puts beside the control, each group in
- * the order it renders. `run` is what the carry-through notice is narrowed by,
- * absent until a file is read. */
+ * the order it renders. `run` narrows the carry-through notice and names each
+ * Common ID with no column chosen, absent until a file is read. */
 export function mountedConfigurationNotices(
   state: MountedConfigurationState,
   run?: RunDisclosure,

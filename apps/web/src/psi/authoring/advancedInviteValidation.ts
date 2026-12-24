@@ -461,6 +461,7 @@ export function validateAdvancedInvite(
   const declarable = declarableFieldNames(
     draft.metadata,
     draft.standardization,
+    draft.importedLinkageFields,
   );
   const enabledKeys = draft.keys.filter((entry) => entry.enabled);
   const suppliedWith =

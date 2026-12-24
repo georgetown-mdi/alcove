@@ -954,10 +954,69 @@ describe("loading terms over several common ID fields or columns", () => {
     const lone = retyped(["one"]);
     expect(bound(lone)).toEqual({ one: "A" });
     expect(open(lone)).toEqual([]);
+    expect(keysOn(lone)).toEqual([true]);
+    expect(reviewValidation(lone).canGenerate).toBe(true);
 
     const several = retyped(["one", "two"]);
     expect(bound(several)).toEqual({ common_id: "A" });
     expect(open(several)).toEqual(["one", "two"]);
+  });
+
+  test("a retype that gives a field its column leaves every key that had its columns as it was", () => {
+    const file = csvOf(["A", "B", "last_name"]);
+    const { editor } = pasted(["A", "B"], ["one"]);
+    const withSurname = addKey(editor.draft, "last_name");
+    const off = editorWithKeyEnabled(
+      { ...editor, draft: withSurname },
+      1,
+      false,
+    );
+    expect(keysOn(off)).toEqual([false, false]);
+    const retyped = editorWithColumnType(off, file, "B", "other").editor;
+    expect(keysOn(retyped)).toEqual([true, false]);
+  });
+
+  test.each([
+    { columns: ["A", "B"], declared: ["last_name", "two"] },
+    { columns: ["A"], declared: ["last_name"] },
+  ])(
+    "a common ID named as the surname column's field, $declared.length field(s) over $columns.length column(s), is not read from that column",
+    ({ columns, declared }) => {
+      const { editor } = pasted(columns, declared);
+      const problem =
+        `The column "${isolatedColumnName("last_name")}" already has a field ` +
+        `named "last_name", this Common ID's original name. Change that ` +
+        "column's type.";
+      expect(reviewValidation(editor)).toMatchObject({
+        canGenerate: false,
+        errors: { fieldName: problem },
+      });
+    },
+  );
+
+  test("a common ID with no column is asked for though another field has its name", () => {
+    const file = csvOf(["A", "B", "last_name"]);
+    const { editor, notLoaded } = pasted(["A", "B"], ["last_name", "two"]);
+    expect(open(editor)).toEqual(["last_name", "two"]);
+    expect(notLoaded).toEqual(notStated("last_name", "two"));
+    expect(keysOn(editor)).toEqual([false, false]);
+    expect(reviewValidation(editor).errors.keys).toBe(CHOOSE_COLUMN);
+
+    const chosen = editorWithFieldInput(editor, "last_name", "A");
+    expect(open(chosen)).toEqual(["two"]);
+    expect(keysOn(chosen)).toEqual([true, false]);
+    expect(reviewValidation(chosen).errors.fieldName).toBeDefined();
+
+    const retyped = editorWithColumnType(
+      chosen,
+      file,
+      "last_name",
+      "other",
+    ).editor;
+    expect(reviewValidation(retyped).canGenerate).toBe(true);
+    expect(buildAdvancedTerms(retyped.draft).linkageFields).toEqual([
+      { name: "last_name", type: "common_id" },
+    ]);
   });
 
   test("a name typed on a generated field goes with it once its column is chosen", () => {
