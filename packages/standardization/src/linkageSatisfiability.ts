@@ -351,9 +351,8 @@ export function assertTransformsCompile(
  * for name-based inference, the accept-path default.
  *
  * A field only a key's missing-field condition reads is listed only where it is
- * bound to a column the input lacks, or undecided
- * ({@link UnsatisfiedFieldColumn}): an input with no column for it runs the key
- * with every record lacking the field.
+ * bound to a column the input lacks: an input with no column for it runs the
+ * key with every record lacking the field.
  */
 export function unsatisfiedLinkageFields(
   columns: string[],
@@ -987,8 +986,7 @@ interface LinkageSatisfiability {
  * Per-key coverage of `columns` against `terms`, projected from
  * {@link decideLinkageTermsVerdict}. A key is satisfiable only when every
  * element field is declared and producible and its condition's field, if any,
- * is declared, not undecided and, where bound to a column, has it. Column shape
- * only: a column
+ * is declared and, where bound to a column, has it. Column shape only: a column
  * whose every row standardizes to empty still counts, which can over-claim but
  * never wrongly block. Callers own wording and display sanitization.
  */
@@ -1014,7 +1012,7 @@ export function assessLinkageSatisfiability(
 /**
  * How one declared linkage key fares against an input's columns:
  * `unsatisfiable` when an element field cannot be produced or the condition's
- * field is undeclared, undecided or bound to a column the input lacks, `dead` when the
+ * field is undeclared or bound to a column the input lacks, `dead` when the
  * fields resolve but an element's cleaning drops every record
  * ({@link pipelineAlwaysDrops}; fixed in the terms, not the input), else
  * `satisfiable`.
@@ -1070,9 +1068,9 @@ export function decideLinkageTermsVerdict(
     metadata,
   );
   const unsatisfiedNames = new Set(missing.map(({ field }) => field.name));
-  const unreadableConditionNames = new Set(
-    missing.flatMap(({ field, column, undecided }) =>
-      column === undefined && !undecided ? [] : [field.name],
+  const absentBoundNames = new Set(
+    missing.flatMap(({ field, column }) =>
+      column === undefined ? [] : [field.name],
     ),
   );
   const declaredNames = new Set(terms.linkageFields.map((f) => f.name));
@@ -1082,10 +1080,9 @@ export function decideLinkageTermsVerdict(
     [...declaredNames].filter((name) => !unsatisfiedNames.has(name)),
   );
   // Compiles each measured step once (pinned in linkageProbeCost.test.ts).
-  // A condition's field needs its declaration, the column it is bound to where
-  // it is bound to one, and its column decided where the input may hold it: an
-  // input with no column for it runs the key with every record lacking the
-  // field.
+  // A condition's field needs its declaration, and the column it is bound to
+  // where it is bound to one: an input with no column for it runs the key with
+  // every record lacking the field.
   const keys: GradedLinkageKey[] = terms.linkageKeys.map((key) => {
     const conditionField = key.condition?.missingField;
     const missing =
@@ -1094,7 +1091,7 @@ export function decideLinkageTermsVerdict(
         .find((field) => !producibleNames.has(field)) ??
       (conditionField !== undefined &&
       (!declaredNames.has(conditionField) ||
-        unreadableConditionNames.has(conditionField))
+        absentBoundNames.has(conditionField))
         ? conditionField
         : undefined);
     if (missing !== undefined)

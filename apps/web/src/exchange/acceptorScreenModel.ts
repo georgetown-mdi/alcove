@@ -1,3 +1,5 @@
+import { fieldSourceColumnTypes } from "@alcove/standardization/standardization";
+
 import { setColumnTypeForMatching } from "@psi/metadataEditing";
 
 import { BROWSER_SIGNING_OFF, browserSigner } from "@psi/browserSigning";
@@ -537,6 +539,30 @@ function launchSigner(
   return signer === undefined ? {} : { signer };
 }
 
+/** `overrides` less each chosen column retyped to one its field cannot read, so
+ * that choosing the column for another field does not bring the choice back. */
+function overridesStillFitting(
+  overrides: ReadonlyMap<string, string>,
+  metadata: Metadata,
+  decode: DecodeState,
+): Map<string, string> {
+  const fields =
+    decode.status === "ready"
+      ? decode.invitation.terms.linkageTerms.linkageFields
+      : [];
+  return new Map(
+    [...overrides].filter(([output, column]) => {
+      const field = fields.find(({ name }) => name === output);
+      const type = metadata.find(({ name }) => name === column)?.type;
+      return (
+        field === undefined ||
+        type === undefined ||
+        fieldSourceColumnTypes(field.type).includes(type)
+      );
+    }),
+  );
+}
+
 /** Apply one action to the acceptor console's state. */
 export function acceptorScreenReducer(
   state: AcceptorScreenState,
@@ -714,29 +740,32 @@ export function acceptorScreenReducer(
             columnsState: {
               ...state.columnsState,
               metadata: action.metadata,
-            },
-          };
-    case "column-remapped":
-      return state.columnsState === undefined
-        ? state
-        : {
-            ...state,
-            columnsState: {
-              ...state.columnsState,
-              metadata: setColumnTypeForMatching(
-                state.columnsState.metadata,
-                action.column,
-                action.semanticType,
+              inputOverrides: overridesStillFitting(
+                state.columnsState.inputOverrides,
+                action.metadata,
+                state.decode,
               ),
-              ...(action.field !== undefined
-                ? {
-                    inputOverrides: new Map(
-                      state.columnsState.inputOverrides,
-                    ).set(action.field, action.column),
-                  }
-                : {}),
             },
           };
+    case "column-remapped": {
+      if (state.columnsState === undefined) return state;
+      const metadata = setColumnTypeForMatching(
+        state.columnsState.metadata,
+        action.column,
+        action.semanticType,
+      );
+      const inputOverrides = overridesStillFitting(
+        state.columnsState.inputOverrides,
+        metadata,
+        state.decode,
+      );
+      if (action.field !== undefined)
+        inputOverrides.set(action.field, action.column);
+      return {
+        ...state,
+        columnsState: { ...state.columnsState, metadata, inputOverrides },
+      };
+    }
     case "field-steps-changed":
       return state.columnsState === undefined
         ? state

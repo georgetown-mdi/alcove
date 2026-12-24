@@ -941,6 +941,33 @@ describe("loading terms over several common ID fields or columns", () => {
     expect(open(several)).toEqual(["one", "two"]);
   });
 
+  test.each(["not in the file", "last_name"])(
+    "a block reading the one field from a column that does not load (%s) leaves it to choose",
+    (column) => {
+      const { editor, notLoaded } = pasted(
+        ["A"],
+        ["one"],
+        [{ output: "one", input: column, steps: [] }],
+      );
+      expect(notLoaded).toHaveLength(1);
+      expect(bound(editor)).toEqual({ common_id: "A" });
+      expect(open(editor)).toEqual(["one"]);
+      expect(reviewValidation(editor).canGenerate).toBe(false);
+
+      const edited = editorWithColumnType(
+        editor,
+        csvOf(["A", "last_name"]),
+        "last_name",
+        "other",
+      ).editor;
+      expect(open(edited)).toEqual(["one"]);
+
+      const chosen = editorWithFieldInput(edited, "one", "A");
+      expect(bound(chosen)).toEqual({ one: "A" });
+      expect(reviewValidation(chosen).canGenerate).toBe(true);
+    },
+  );
+
   test("a block naming the two columns in the other order is kept as stated", () => {
     const block: Standardization = [
       { output: "one", input: "B", steps: [{ function: "trim_whitespace" }] },

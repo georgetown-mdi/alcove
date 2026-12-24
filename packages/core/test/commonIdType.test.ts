@@ -331,28 +331,6 @@ describe("binding common_id fields to columns", () => {
       ["two", "A", undefined],
     ]);
   });
-
-  test("a key whose missing-field condition reads an undecided field is not run as if every record lacked it", () => {
-    const conditional: LinkageTerms = {
-      ...terms("one", "two"),
-      linkageKeys: [
-        {
-          name: "one where no two",
-          elements: [{ field: "one" }],
-          condition: { missingField: "two" },
-        },
-      ],
-    };
-    const standing = (columns: Array<string>) =>
-      decideLinkageTermsVerdict(
-        columns,
-        conditional,
-        [{ output: "one", input: "A" }],
-        columns.map(id),
-      ).keys.map(({ fitness }) => fitness);
-    expect(standing(["A", "B"])).toEqual(["unsatisfiable"]);
-    expect(standing(["A"])).toEqual(["satisfiable"]);
-  });
 });
 
 describe("keys over a common_id field", () => {

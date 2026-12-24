@@ -974,8 +974,6 @@ With more of either, the type does not say which ID a column holds, so a field
 binds only to the column a party's own standardization names for it, and an
 unnamed one is reported as unsatisfiable before the exchange runs.
 A party may name one column for two fields.
-A key's missing-field condition reads such an unbound field as unsatisfiable
-too while a `common_id` column is left that no field reads.
 Where another column already has a field of a loaded `common_id` field's name,
 such as `last_name`, the web app does not create the invitation until a column
 is chosen for the `common_id` field and that other column's type changes.

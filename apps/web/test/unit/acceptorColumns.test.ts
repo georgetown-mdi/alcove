@@ -65,6 +65,7 @@ import {
 } from "@psi/metadataEditing";
 import { cleaningSettingsOf } from "@psi/standardizationAuthoring";
 
+import type { AcceptableInvitation } from "@psi/acceptInvitation";
 import type { AcceptorColumnsState } from "@exchange/acceptorColumnsModel";
 import type { AcceptorScreenState } from "@exchange/acceptorScreenModel";
 import type { CSVRow } from "@alcove/csv/file";
@@ -744,6 +745,39 @@ describe("several Common ID fields in the partner's terms", () => {
     expect(
       bindings(editorOf(picked([["Medicaid number", "Medicaid ID"]]), terms)),
     ).toEqual([["Medicaid number", "Medicaid ID"]]);
+  });
+
+  test("a choice does not come back after its column is retyped", () => {
+    const invitation = {
+      terms: { linkageTerms: twoIdTerms },
+    } as AcceptableInvitation;
+    const chosen = picked([["Medicaid number", "program_id"]]);
+    const retyped = acceptorScreenReducer(
+      {
+        ...ACCEPTOR_SCREEN_INITIAL,
+        decode: { status: "ready", invitation },
+        columnsState: chosen,
+      },
+      {
+        type: "metadata-changed",
+        metadata: setColumnTypeForMatching(
+          chosen.metadata,
+          "program_id",
+          "other",
+        ),
+      },
+    ).columnsState!;
+    const editor = editorOf(picked([["case number", "program_id"]], retyped));
+
+    expect(bindings(editor)).toEqual([["case number", "program_id"]]);
+    expect(labels(editor)).toEqual(['Common ID "Medicaid number"']);
+    expect(
+      acceptorLaunchBlockedReason(
+        acceptorVerdict(columns, twoIdTerms, editor),
+        editor,
+        twoIdTerms,
+      ),
+    ).toBeDefined();
   });
 
   test("a column already sent stays sent once chosen", () => {

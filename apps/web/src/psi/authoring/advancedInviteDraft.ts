@@ -155,9 +155,9 @@ export function inviterDefaultStandardization(
  * read by a field, so each is named in the column grid and offered to the keys.
  *
  * Where the terms declare one common ID field (`importedFields`) and there is
- * one such column, type alone binds them. Otherwise an imported field reads only
- * the column `standardization` gives it, and one it gives none stays unbound
- * ({@link commonIdsToBind}).
+ * one such column, type alone binds them, unless `unloaded` names the field.
+ * Otherwise an imported field reads only the column `standardization` gives it,
+ * and one it gives none stays unbound ({@link commonIdsToBind}).
  *
  * A column no field reads has a generated one, named `common_id`, `common_id_2`
  * and so on, which goes once an imported field reads that column.
@@ -166,6 +166,7 @@ function withCommonIdColumnsBound(
   standardization: Standardization,
   metadata: Metadata,
   importedFields: ReadonlyArray<LinkageField> = [],
+  unloaded?: ReadonlySet<string>,
 ): Standardization {
   const imported = importedFields
     .filter(({ type }) => type === "common_id")
@@ -180,6 +181,7 @@ function withCommonIdColumnsBound(
   if (
     imported.length === 1 &&
     columns.length === 1 &&
+    !unloaded?.has(imported[0]) &&
     !given.some(
       ({ output, input }) => output === imported[0] && columns.includes(input),
     )
@@ -260,6 +262,7 @@ export function draftWithCommonIdColumn(
       ],
       draft.metadata,
       draft.importedLinkageFields,
+      draft.unloadedCommonIds,
     ),
   };
 }
@@ -596,6 +599,7 @@ export function setDraftMetadataKeepingKeys(
       ),
       metadata,
       draft.importedLinkageFields,
+      draft.unloadedCommonIds,
     ),
   };
 }
@@ -654,6 +658,7 @@ export function setDraftMetadata(
       ),
       metadata,
       draft.importedLinkageFields,
+      draft.unloadedCommonIds,
     ),
   };
 }
@@ -1563,8 +1568,9 @@ function builtFieldType(
  * column, keeping the block's own steps. It may bind a column another field
  * already cleans from, which the reconstruction never does on its own: a
  * fan-out field cleaned beside its plain one from the same column. A common ID
- * field the block does not name keeps to {@link withCommonIdColumnsBound}. The
- * keys are on or off as the whole load leaves them ({@link withLoadedKeys}).
+ * field the block does not name keeps to {@link withCommonIdColumnsBound}, and
+ * one whose named column does not load is left unbound. The keys are on or off
+ * as the whole load leaves them ({@link withLoadedKeys}).
  */
 export function draftWithConfigurationCleaning(
   draft: AdvancedInviteDraft,
@@ -1611,6 +1617,12 @@ export function draftWithConfigurationCleaning(
   const commonIdColumnNames = new Set(
     draft.metadata.filter(isCommonIdColumn).map(({ name }) => name),
   );
+  const unloadedCommonIds = new Set(
+    fields
+      .filter(({ type }) => type === "common_id")
+      .map(({ name }) => name)
+      .filter((name) => named.has(name) && !loaded.has(name)),
+  );
   const cleaned = draft.standardization.map(
     (transformation) =>
       loaded.get(transformation.output) ??
@@ -1626,15 +1638,20 @@ export function draftWithConfigurationCleaning(
   const present = new Set(cleaned.map(({ output }) => output));
   const next = withCommonIdColumnsBound(
     [
-      ...cleaned,
+      ...cleaned.filter(({ output }) => !unloadedCommonIds.has(output)),
       ...[...loaded.values()].filter(({ output }) => !present.has(output)),
     ],
     draft.metadata,
     draft.importedLinkageFields,
+    unloadedCommonIds,
   );
 
   return {
-    draft: withLoadedKeys({ ...draft, standardization: next }),
+    draft: withLoadedKeys({
+      ...draft,
+      standardization: next,
+      unloadedCommonIds,
+    }),
     notLoaded,
   };
 }
