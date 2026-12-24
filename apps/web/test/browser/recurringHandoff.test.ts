@@ -58,12 +58,12 @@ const SPACED_COMMAND_HANDOFF = {
   keyFileBesideConfiguration: false,
   credentialPasted: false,
   usedSigningIdentity: false,
-  bindPaths: [{ path: "/path/to/your/shared-directory", readOnly: false }],
+  bindPaths: [{ path: "/rendezvous", readOnly: false }],
   template: {
     kind: "command",
     argv: [
       "alcove",
-      "file:///path/to/your/shared-directory",
+      "file:///rendezvous",
       "--identity=Agency A",
       "input.csv",
       "./",
@@ -215,14 +215,15 @@ describe("RecurringHandoff panel", () => {
     // double quotes are doubled inside its PowerShell string.
     expect(text()).toContain("'--identity=Agency A'");
     expect(text()).toContain('""--identity=Agency A""');
-    // The shared folder is mounted at its own path, and named to mount by hand
-    // on Windows.
+    // The shared folder is mounted at its fixed mount point, and named to
+    // mount by hand on Windows.
     expect(text()).toContain(
       '--mount "type=bind,src=/path/to/your/shared-directory,' +
-        'dst=/path/to/your/shared-directory"',
+        'dst=/rendezvous"',
     );
     expect(text()).toContain(
-      "The Docker commands for Linux and macOS mount /path/to/your/shared-directory",
+      "mount /path/to/your/shared-directory at /rendezvous. Replace each " +
+        "/path/to/your/ path with your own folder, and leave /rendezvous as written.",
     );
   });
 

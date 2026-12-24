@@ -25,7 +25,7 @@ import { byteSizeLabel, dateTimeLabel } from "@psi/formatting";
 
 import styles from "@styles/app.module.css";
 
-import { CONSOLE_MOUNT_POINTS } from "@alcove/console-job-api/consoleMountPoints";
+import { CONSOLE_MOUNT_POINTS } from "@alcove/printed-run-commands/containerMountPoints";
 
 import {
   MountLoading,

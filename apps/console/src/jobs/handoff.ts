@@ -9,19 +9,21 @@ import {
   credentialFileReference,
 } from "@alcove/printed-run-commands/connectionPathFields";
 import {
-  HANDOFF_INBOUND_DIRECTORY_PLACEHOLDER,
   HANDOFF_LOG_FILE_NAME,
-  HANDOFF_OUTBOUND_DIRECTORY_PLACEHOLDER,
-  HANDOFF_SHARED_DIRECTORY_PLACEHOLDER,
   HANDOFF_SIGNING_IDENTITY_PLACEHOLDER,
   bindPathsIn,
   credentialBindPaths,
   uniqueAbsoluteBindPaths,
 } from "@alcove/printed-run-commands/handoffBindPaths";
 
+import { CONSOLE_MOUNT_POINTS } from "@alcove/printed-run-commands/containerMountPoints";
 import { isAcceptanceIntent } from "@alcove/console-job-api/intentSchemas";
 
-import { zeroSetupOptionsArgv, zeroSetupSftpArgv } from "./intentArgv";
+import {
+  zeroSetupFiledropArgv,
+  zeroSetupOptionsArgv,
+  zeroSetupSftpArgv,
+} from "./intentArgv";
 
 import {
   composeFiledropConfigSpec,
@@ -48,24 +50,26 @@ import type { JobSftpServerEntry } from "@alcove/console-job-api/sftpConnection"
 
 export {
   HANDOFF_CREDENTIAL_PATH_PLACEHOLDER,
-  HANDOFF_INBOUND_DIRECTORY_PLACEHOLDER,
-  HANDOFF_OUTBOUND_DIRECTORY_PLACEHOLDER,
   HANDOFF_PASSPHRASE_PATH_PLACEHOLDER,
-  HANDOFF_SHARED_DIRECTORY_PLACEHOLDER,
   HANDOFF_SIGNING_IDENTITY_PLACEHOLDER,
 };
 
-/** The placeholder the filedrop shared folder is shown as in a zero-setup
- * command's `file://` locator (the CLI requires the three-slash URL form for a
- * filedrop positional). */
-export const HANDOFF_SHARED_DIRECTORY_URL_PLACEHOLDER =
-  "file:///path/to/your/shared-directory";
+/** The mount points a hand-off names the shared folder at, or a pair's
+ * inbound folder and then its outbound one: the fixed ones, whatever paths
+ * this console's own folders are at. */
+function sharedFolderMountPoints(
+  split: boolean,
+): [inbound: string, outbound?: string] {
+  const { sharedFolder, outboundSharedFolder } = CONSOLE_MOUNT_POINTS;
+  return split ? [sharedFolder, outboundSharedFolder] : [sharedFolder];
+}
 
-/** The placeholder the inbound mount is shown as in a zero-setup command's
- * `file://` locator, the split counterpart to
- * {@link HANDOFF_SHARED_DIRECTORY_URL_PLACEHOLDER}. */
-export const HANDOFF_INBOUND_DIRECTORY_URL_PLACEHOLDER =
-  "file:///path/to/your/inbound-directory";
+/** {@link sharedFolderMountPoints} as the paths a container run mounts. */
+function sharedFolderBindPaths(split: boolean): Array<HandoffBindPath> {
+  return uniqueAbsoluteBindPaths(
+    sharedFolderMountPoints(split).map((path) => ({ path, readOnly: false })),
+  );
+}
 
 /** The input positional a template names for a run whose input was uploaded
  * rather than picked from the work-input folder by name. */
@@ -148,12 +152,12 @@ type TemplatedExchangeIntent = Exclude<
  * acceptance's, and an inviter's run over its minted pair -- the
  * `alcove exchange` command alone, run on the two files as they
  * stand. The CLI rotates the key and records the partner's pin in them, so no
- * recomposed template states what the next run needs. Each path the file
- * names on this console -- an sftp credential, the shared folders, the
- * signing identity -- is named by the placeholder the panel has the operator
- * set it to. Where `document` is given, the configuration on disk, its
- * signing, shared folders and key store decide the hand-off, not the
- * intent's.
+ * recomposed template states what the next run needs. Each credential and
+ * signing identity path the file names on this console is named by the
+ * placeholder the panel has the operator set it to, and the shared folders by
+ * their fixed mount points. Where `document` is given, the configuration on
+ * disk, its signing, shared folders and key store decide the hand-off, not
+ * the intent's.
  */
 function workingFolderHandoff(
   intent: JobExchangeIntent,
@@ -186,13 +190,7 @@ function workingFolderHandoff(
     intent.channel === "sftp"
       ? credentialBindPaths(placeholderCredentials(credentials))
       : intent.channel === "filedrop"
-        ? (split
-            ? [
-                HANDOFF_INBOUND_DIRECTORY_PLACEHOLDER,
-                HANDOFF_OUTBOUND_DIRECTORY_PLACEHOLDER,
-              ]
-            : [HANDOFF_SHARED_DIRECTORY_PLACEHOLDER]
-          ).map((path) => ({ path, readOnly: false }))
+        ? sharedFolderBindPaths(split)
         : [];
   return {
     mode: "exchange",
@@ -255,10 +253,10 @@ function unsetCertificateSigningSettings(
  * SAME compose functions the live run used, so linkage terms, metadata,
  * standardization, and connection fields are byte-for-byte what ran, with
  * only the container paths substituted first (a placeholder-credential
- * server entry on sftp, a placeholder rendezvous path on filedrop, and
+ * server entry on sftp, the fixed mount points on filedrop, and
  * {@link HANDOFF_SIGNING_IDENTITY_PLACEHOLDER} as the signing path on both).
- * Recomposing, rather than reading and munging the on-disk file, keeps the
- * container path out by construction.
+ * Recomposing, rather than reading and munging the on-disk file, keeps this
+ * console's own container paths out by construction.
  */
 function composedHandoffSpec(
   intent: TemplatedExchangeIntent,
@@ -274,19 +272,13 @@ function composedHandoffSpec(
       HANDOFF_SIGNING_IDENTITY_PLACEHOLDER,
     );
   }
-  return filedropSplit
-    ? composeFiledropConfigSpec(
-        intent,
-        HANDOFF_INBOUND_DIRECTORY_PLACEHOLDER,
-        HANDOFF_OUTBOUND_DIRECTORY_PLACEHOLDER,
-        HANDOFF_SIGNING_IDENTITY_PLACEHOLDER,
-      )
-    : composeFiledropConfigSpec(
-        intent,
-        HANDOFF_SHARED_DIRECTORY_PLACEHOLDER,
-        undefined,
-        HANDOFF_SIGNING_IDENTITY_PLACEHOLDER,
-      );
+  const [inbound, outbound] = sharedFolderMountPoints(filedropSplit);
+  return composeFiledropConfigSpec(
+    intent,
+    inbound,
+    outbound,
+    HANDOFF_SIGNING_IDENTITY_PLACEHOLDER,
+  );
 }
 
 /**
@@ -310,8 +302,8 @@ function handoffConfigDocument(composed: ExchangeSpec): string {
 /**
  * Compose the zero-setup mode's portable command tokens: `alcove` plus the
  * connection portion (sftp's `sftp://` URL and `--server-*` flags with the
- * credential `@path` placeholdered, or filedrop's placeholder `file://`
- * locator), the run's tuning flags, its identity, linkage-strategy,
+ * credential `@path` placeholdered, or filedrop's `file://` locator at the
+ * fixed mount point), the run's tuning flags, its identity, linkage-strategy,
  * deduplicate, and field-delimiter selectors when set, and the input/output
  * positionals.
  *
@@ -336,23 +328,11 @@ function buildZeroSetupHandoffTemplate(
     const placeholdered = placeholderServerEntry(serverEntry);
     connectionArgs = zeroSetupSftpArgv(placeholdered);
     bindPaths = uniqueAbsoluteBindPaths(credentialBindPaths(placeholdered));
-  } else if (filedropSplit) {
-    // Composed literally rather than through zeroSetupFiledropArgv: that builder
-    // turns a real directory into a `file://` URL, and a placeholder is not a
-    // directory to convert. The flag form and the ordering are the ones it emits.
-    connectionArgs = [
-      HANDOFF_INBOUND_DIRECTORY_URL_PLACEHOLDER,
-      `--outbound-path=${HANDOFF_OUTBOUND_DIRECTORY_PLACEHOLDER}`,
-    ];
-    bindPaths = [
-      { path: HANDOFF_INBOUND_DIRECTORY_PLACEHOLDER, readOnly: false },
-      { path: HANDOFF_OUTBOUND_DIRECTORY_PLACEHOLDER, readOnly: false },
-    ];
   } else {
-    connectionArgs = [HANDOFF_SHARED_DIRECTORY_URL_PLACEHOLDER];
-    bindPaths = [
-      { path: HANDOFF_SHARED_DIRECTORY_PLACEHOLDER, readOnly: false },
-    ];
+    connectionArgs = zeroSetupFiledropArgv(
+      ...sharedFolderMountPoints(filedropSplit),
+    );
+    bindPaths = sharedFolderBindPaths(filedropSplit);
   }
   const argv: Array<string> = [
     "alcove",

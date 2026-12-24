@@ -9,6 +9,7 @@ Each module is imported by its own name; the package has no index.
 | `dockerRunCommand` | the `docker run` and `podman run` argv over the operator's folder, and the line for each shell |
 | `commandLineQuoting` | an argv joined for a POSIX shell, cmd.exe and PowerShell |
 | `containerAccount` | the account options each container engine takes |
+| `containerMountPoints` | the fixed container paths each folder is mounted at |
 | `alcoveImage` | the image registries and references |
 | `handoffBindPaths` | the paths a hand-off's command mounts, and their placeholders |
 | `connectionPathFields` | the connection fields whose values name a file or folder |

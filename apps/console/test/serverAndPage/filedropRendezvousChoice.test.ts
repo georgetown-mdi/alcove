@@ -13,7 +13,7 @@ import {
   sharedFolderExposure,
   splitRendezvousRetainProblem,
 } from "@console/filedropRendezvousChoice";
-import { CONSOLE_MOUNT_POINTS } from "@alcove/console-job-api/consoleMountPoints";
+import { CONSOLE_MOUNT_POINTS } from "@alcove/printed-run-commands/containerMountPoints";
 import { readJobDirectory } from "@jobs/jobEnv";
 import { resolveJobRendezvousFolderName } from "@jobs/jobRendezvous";
 

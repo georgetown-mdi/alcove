@@ -16,7 +16,6 @@ import { MAX_TOKEN_MAX_AGE_DAYS } from "@alcove/connection-settings/connection";
 import { safeParseExchangeSpec } from "@alcove/core/config/exchangeSpec";
 
 import {
-  HANDOFF_SHARED_DIRECTORY_PLACEHOLDER,
   HANDOFF_SIGNING_IDENTITY_PLACEHOLDER,
   buildJobHandoff,
 } from "@jobs/handoff";
@@ -624,12 +623,10 @@ describe("the graduation hand-off handles the identity path accurately", () => {
     expect(spec["retention_disposition"]).toBe(RETENTION_NOTE);
   });
 
-  test("no container path appears anywhere in the template", () => {
+  test("the shared folder is named at its fixed mount point in the template", () => {
     const { handoff } = handoffYaml();
     if (handoff.template.kind !== "config") throw new Error("unreachable");
-    expect(handoff.template.yaml).toContain(
-      HANDOFF_SHARED_DIRECTORY_PLACEHOLDER,
-    );
+    expect(handoff.template.yaml).toMatch(/^ *path: "?\/rendezvous"?$/m);
   });
 
   test("usedSigningIdentity flags the copy-the-key caveat only for a signed run", () => {

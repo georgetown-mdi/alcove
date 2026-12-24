@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { CONSOLE_MOUNT_POINTS } from "@alcove/console-job-api/consoleMountPoints";
+import { CONSOLE_MOUNT_POINTS } from "@alcove/printed-run-commands/containerMountPoints";
 
 /** The environment variable naming the data root the job API creates workdirs
  * under. */

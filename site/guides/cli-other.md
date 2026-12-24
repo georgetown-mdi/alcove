@@ -29,10 +29,10 @@ alcove sftp://user@sftp.example.org/exchanges/drop --server-password=@passwd inp
 == Shared folder
 
 ```sh
-alcove file:///mnt/share/drop input.csv ./results
+alcove file:///rendezvous input.csv ./results
 ```
 
-Mount the shared folder into the container at the same path, as on [Invite a partner](./cli-invite.md).
+Mount the shared folder into the container at `/rendezvous`, as on [Invite a partner](./cli-invite.md).
 
 == WebRTC
 

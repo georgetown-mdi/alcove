@@ -9,12 +9,7 @@ import {
   MAX_INVITATION_LIFETIME_SECONDS,
 } from "@alcove/core/config/invitation";
 
-import {
-  HANDOFF_CREDENTIAL_PATH_PLACEHOLDER,
-  HANDOFF_INBOUND_DIRECTORY_PLACEHOLDER,
-  HANDOFF_OUTBOUND_DIRECTORY_PLACEHOLDER,
-  HANDOFF_SHARED_DIRECTORY_PLACEHOLDER,
-} from "@jobs/handoff";
+import { HANDOFF_CREDENTIAL_PATH_PLACEHOLDER } from "@jobs/handoff";
 import {
   InvitationRefusedError,
   JobIntentUncomposableError,
@@ -522,8 +517,8 @@ describe("a file-drop invitation", () => {
     };
     const id = await manager.createJob(intent);
     expect(manager.getJobHandoff(id)?.bindPaths).toEqual([
-      { path: HANDOFF_INBOUND_DIRECTORY_PLACEHOLDER, readOnly: false },
-      { path: HANDOFF_OUTBOUND_DIRECTORY_PLACEHOLDER, readOnly: false },
+      { path: "/rendezvous", readOnly: false },
+      { path: "/rendezvous-out", readOnly: false },
     ]);
   });
 
@@ -982,7 +977,7 @@ describe("the hand-off of an inviter's run over its minted pair", () => {
     expect(handoff?.template.kind).toBe("workingFolder");
     expect(handoff?.channel).toBe("filedrop");
     expect(handoff?.bindPaths).toEqual([
-      { path: HANDOFF_SHARED_DIRECTORY_PLACEHOLDER, readOnly: false },
+      { path: "/rendezvous", readOnly: false },
     ]);
   });
 });

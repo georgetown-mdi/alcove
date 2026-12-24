@@ -19,7 +19,7 @@ import {
   SIGNING_IDENTITY_FILE_NAME,
 } from "@alcove/console-job-api/intentSchemas";
 
-import { CONSOLE_MOUNT_POINTS } from "@alcove/console-job-api/consoleMountPoints";
+import { CONSOLE_MOUNT_POINTS } from "@alcove/printed-run-commands/containerMountPoints";
 
 import { alcoveVersion } from "@utils/clientConfig";
 

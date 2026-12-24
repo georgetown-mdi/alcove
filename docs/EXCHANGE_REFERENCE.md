@@ -580,7 +580,7 @@ connection:
   path: /mnt/sftp-share/exchanges/agency-a-agency-b
 ```
 
-There is no server and no credential: access to the directory is the access control. For separate drop and pickup folders, use the [`inbound_path`/`outbound_path`](#connectioninbound_path--connectionoutbound_path) pair.
+In the container, mount the directory at `/rendezvous` and write `path: /rendezvous`. There is no server and no credential: access to the directory is the access control. For separate drop and pickup folders, use the [`inbound_path`/`outbound_path`](#connectioninbound_path--connectionoutbound_path) pair.
 
 **WebRTC** -- both parties connect through a coordination server and exchange data over a direct peer-to-peer channel:
 

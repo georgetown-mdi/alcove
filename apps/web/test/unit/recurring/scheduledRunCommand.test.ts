@@ -14,6 +14,7 @@ import {
   PASTED_TEXT_ESCAPING_NOTE,
   PODMAN_CRON_LINGERING_COMMAND,
   PODMAN_CRON_LINGERING_NOTE,
+  bindPathsCaveat,
   dockerCronLine,
   dockerRunCommand,
   dockerTaskSchedulerLine,
@@ -43,7 +44,7 @@ const IMAGE = "ghcr.io/georgetown-mdi/alcove:1.2.3";
 const SOURCE: ScheduledRunSource = {
   argv: ["alcove", "exchange", "--log-file=exchange.log", "clients.csv", "./"],
   bindPaths: [
-    { path: "/path/to/your/shared-directory", readOnly: false },
+    { path: "/rendezvous", readOnly: false },
     { path: "/path/to/your/signing-identity.json", readOnly: true },
   ],
   image: IMAGE,
@@ -55,7 +56,7 @@ const PODMAN_USER = "--userns=keep-id:uid=1000,gid=1000";
 const MOUNTS =
   '--mount "type=bind,src=/path/to/your/exchange-folder,dst=/work" ' +
   '--mount "type=bind,src=/path/to/your/shared-directory,' +
-  'dst=/path/to/your/shared-directory" ' +
+  'dst=/rendezvous" ' +
   '--mount "type=bind,src=/path/to/your/signing-identity.json,' +
   'dst=/path/to/your/signing-identity.json,readonly"';
 
@@ -191,6 +192,34 @@ describe("the console hand-off's command lines", () => {
     expect(line).not.toContain("shared-directory");
     expect(line).not.toContain("--user");
     expect(line).not.toContain("--userns");
+  });
+
+  test("the paths caveat keeps a fixed mount point as written and has any other path set on both sides", () => {
+    expect(bindPathsCaveat(SOURCE.bindPaths)).toBe(
+      "The Docker commands for Linux and macOS mount " +
+        "/path/to/your/shared-directory at /rendezvous. Replace each " +
+        "/path/to/your/ path with your own folder, and leave /rendezvous as " +
+        "written. The Docker commands for Linux and macOS mount " +
+        "/path/to/your/signing-identity.json at the same path inside the " +
+        "container, so Alcove finds each where this hand-off names it. When " +
+        "you set one of these paths, set it the same way in the Docker " +
+        "commands. The Windows command and the Task Scheduler line mount " +
+        "only the exchange folder: for each path, add " +
+        "--mount type=bind,src=FILE,dst=PATH before the image name, with " +
+        "FILE the folder or file on your machine and PATH its path inside " +
+        "the container (/rendezvous, /path/to/your/signing-identity.json).",
+    );
+    expect(
+      bindPathsCaveat([
+        { path: "/rendezvous", readOnly: false },
+        { path: "/rendezvous-out", readOnly: false },
+      ]),
+    ).toContain(
+      "mount /path/to/your/inbound-directory at /rendezvous and " +
+        "/path/to/your/outbound-directory at /rendezvous-out. Replace each " +
+        "/path/to/your/ path with your own folder, and leave /rendezvous and " +
+        "/rendezvous-out as written.",
+    );
   });
 
   test("the run command is shown for each shell: the operator's account on macOS and Linux, none on Windows", () => {
@@ -430,23 +459,25 @@ describe("a path with a space and a single quote put in place of each placeholde
     );
   }
 
-  /** An argv naming each hand-off placeholder in a flag or locator, as the
-   * hand-off composes them, and mounting each. */
+  /** An argv naming each hand-off path in a flag or locator, as the hand-off
+   * composes them, and mounting each. */
   const PLACEHOLDER_SOURCE: ScheduledRunSource = {
     argv: [
       "alcove",
-      "file:///path/to/your/shared-directory",
+      "file:///rendezvous",
       "--server-password=@/path/to/your/credential-file",
       "--server-private-key-passphrase=@/path/to/your/passphrase-file",
-      "--outbound-path=/path/to/your/outbound-directory",
+      "--outbound-path=/rendezvous-out",
       "--log-file=exchange.log",
       "clients.csv",
       "./",
     ],
-    bindPaths: HANDOFF_PATH_PLACEHOLDERS.map((path) => ({
-      path,
-      readOnly: false,
-    })),
+    bindPaths: [
+      "/path/to/your/credential-file",
+      "/path/to/your/passphrase-file",
+      "/rendezvous",
+      "/rendezvous-out",
+    ].map((path) => ({ path, readOnly: false })),
     image: IMAGE,
   };
 
@@ -494,9 +525,13 @@ describe("a path with a space and a single quote put in place of each placeholde
       );
       const run = command.slice(command.indexOf(" && ") + 4);
       expect(shellWords(shell, replaced(run))).toEqual(
-        [INSTALLED_ALCOVE_PLACEHOLDER, ...PLACEHOLDER_SOURCE.argv.slice(1)].map(
-          replaced,
-        ),
+        [
+          INSTALLED_ALCOVE_PLACEHOLDER,
+          "file:///path/to/your/inbound-directory",
+          ...PLACEHOLDER_SOURCE.argv.slice(2, 4),
+          "--outbound-path=/path/to/your/outbound-directory",
+          ...PLACEHOLDER_SOURCE.argv.slice(5),
+        ].map(replaced),
       );
       const unmountable = shownLines({
         ...PLACEHOLDER_SOURCE,

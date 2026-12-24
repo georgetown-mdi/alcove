@@ -66,7 +66,7 @@ The Task Scheduler line mounts only the exchange folder. For a password file at 
 --mount type=bind,src=C:\alcove\secrets\sftp-password.txt,dst=/secrets/sftp-password.txt,readonly
 ```
 
-For WebRTC, add no mount. For a shared folder, add one for the shared folder instead, mounted at the path `alcove.yaml` gives under `connection.path`, as **Before you schedule it** lists: `--mount "type=bind,src=D:\shares\state-county,dst=<that path>"`.
+For WebRTC, add no mount. For a shared folder, add one for the shared folder instead, mounted at `/rendezvous`: `--mount "type=bind,src=D:\shares\state-county,dst=/rendezvous"`. If `connection.path` in `alcove.yaml` names another path, set it to `/rendezvous`.
 
 == macOS
 
@@ -96,7 +96,7 @@ The panel shows the **Run the exchange** command for Windows too, labeled **Wind
 docker run --rm --mount "type=bind,src=C:\alcove\state-county,dst=/work" --mount "type=bind,src=C:\alcove\secrets\sftp-password.txt,dst=/secrets/sftp-password.txt,readonly" docker.io/gumdi/alcove:latest exchange --log-file=exchange.log alcove-sample-partner.csv ./
 ```
 
-Use your input file's name from the panel in place of `alcove-sample-partner.csv`. For WebRTC, leave out the second `--mount`. For a shared folder, replace it with one for the shared folder, mounted at the path `alcove.yaml` gives under `connection.path`, as **Before you schedule it** lists: `--mount "type=bind,src=D:\shares\state-county,dst=<that path>"`.
+Use your input file's name from the panel in place of `alcove-sample-partner.csv`. For WebRTC, leave out the second `--mount`. For a shared folder, replace it with one for the shared folder, mounted at `/rendezvous`: `--mount "type=bind,src=D:\shares\state-county,dst=/rendezvous"`. If `connection.path` in `alcove.yaml` names another path, set it to `/rendezvous`.
 
 == macOS
 

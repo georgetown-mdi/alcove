@@ -4,7 +4,7 @@
  * label, description and capability note beside each choice. No React.
  */
 
-import { CONSOLE_MOUNT_POINTS } from "@alcove/console-job-api/consoleMountPoints";
+import { CONSOLE_MOUNT_POINTS } from "@alcove/printed-run-commands/containerMountPoints";
 
 import { selectExchangeDriver } from "./exchangeDriverSelection";
 

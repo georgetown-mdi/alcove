@@ -21,7 +21,6 @@ import {
   handoffInputName,
   runLines,
 } from "@recurring/scheduledRunCommand";
-import { HANDOFF_SHARED_DIRECTORY_PLACEHOLDER } from "@jobs/handoff";
 import { JobManager } from "@jobs/jobManager";
 import { authoringStateFromDocument } from "@console/loadedConfig";
 import { connectionTuningOptions } from "@console/connectionTuningModel";
@@ -228,7 +227,7 @@ describe("the console's recurring-run hand-off, run as given", () => {
         "the run of the opened file handed off no working folder",
       );
     expect(handoff.bindPaths).toEqual([
-      { path: HANDOFF_SHARED_DIRECTORY_PLACEHOLDER, readOnly: false },
+      { path: "/rendezvous", readOnly: false },
     ]);
 
     // The operator's part: copy the working folder's alcove.yaml, which names
@@ -321,7 +320,7 @@ describe("the console's recurring-run hand-off, run as given", () => {
 
     // The Docker line runs the same arguments in the image, over the same
     // folder mounted at its working directory and the shared folder at its
-    // own path.
+    // fixed mount point.
     const dockerArgv = dockerRunArgv(
       source,
       "/usr/bin/docker",
@@ -334,8 +333,7 @@ describe("the console's recurring-run hand-off, run as given", () => {
       "--mount",
       `type=bind,src=${EXCHANGE_FOLDER_PLACEHOLDER},dst=/work`,
       "--mount",
-      `type=bind,src=${HANDOFF_SHARED_DIRECTORY_PLACEHOLDER},` +
-        `dst=${HANDOFF_SHARED_DIRECTORY_PLACEHOLDER}`,
+      "type=bind,src=/path/to/your/shared-directory,dst=/rendezvous",
     ]);
     expect(dockerArgv?.slice(8)).toEqual(handoff.template.argv.slice(1));
     expect(dockerCronLine(source)).toMatch(/ \.\/$/);

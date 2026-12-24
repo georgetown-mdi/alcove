@@ -14,7 +14,7 @@ import { isProtocolGrammarName } from "@alcove/core/connection/fileSyncNames";
 import { lastPathSegment } from "@alcove/core/config/folderName";
 import { pathsResolveToSameDir } from "@alcove/connection-settings/pathCompare";
 
-import { CONSOLE_MOUNT_POINTS } from "@alcove/console-job-api/consoleMountPoints";
+import { CONSOLE_MOUNT_POINTS } from "@alcove/printed-run-commands/containerMountPoints";
 import { browseSegment } from "@alcove/console-job-api/workInputName";
 
 import {

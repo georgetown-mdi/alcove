@@ -130,6 +130,29 @@ describe("the docker run argv", () => {
     ).toEqual(["docker", "run", "--rm", "-it", ...tail]);
   });
 
+  test("mounts a shared folder at its fixed mount point and any other path at itself", () => {
+    const mounts = (paths: ReadonlyArray<string>) =>
+      dockerRunArgv(
+        {
+          argv: ["alcove", "exchange"],
+          bindPaths: paths.map((path) => ({ path, readOnly: false })),
+          image: IMAGE,
+        },
+        "docker",
+        "/folder",
+      )?.filter((token) => token.startsWith("type=bind,"));
+    expect(mounts(["/rendezvous", "/srv/exchange"])).toEqual([
+      "type=bind,src=/folder,dst=/work",
+      "type=bind,src=/path/to/your/shared-directory,dst=/rendezvous",
+      "type=bind,src=/srv/exchange,dst=/srv/exchange",
+    ]);
+    expect(mounts(["/rendezvous", "/rendezvous-out"])).toEqual([
+      "type=bind,src=/folder,dst=/work",
+      "type=bind,src=/path/to/your/inbound-directory,dst=/rendezvous",
+      "type=bind,src=/path/to/your/outbound-directory,dst=/rendezvous-out",
+    ]);
+  });
+
   test("runs as the operator under the engine asked for, before the mounts", () => {
     const source: ScheduledRunSource = {
       argv: ["alcove", "update"],
