@@ -539,9 +539,9 @@ function launchSigner(
   return signer === undefined ? {} : { signer };
 }
 
-/** `overrides` less each chosen column no longer used to match or retyped to
- * one its field cannot read, so that choosing the column for another field does
- * not bring the choice back. */
+/** `overrides` restricted to the chosen columns that are used to match and whose
+ * type their field can read. A dropped choice stays absent when its column is
+ * picked for another field. */
 function overridesStillFitting(
   overrides: ReadonlyMap<string, string>,
   metadata: Metadata,
