@@ -1,10 +1,10 @@
 /// <reference types="@vitest/browser-playwright/context" />
 
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { generateSharedSecret } from "@alcove/connection-settings/connection";
-import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLinkageTerms";
 import { encodeInvitation } from "@alcove/core/config/invitation";
+import { generateSharedSecret } from "@alcove/connection-settings/connection";
+import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 
 import { page } from "vitest/browser";
 
@@ -39,12 +39,12 @@ import { enterManagedWindowRun } from "@psi/managed/managedWindowRuns";
 import { withManagedExchangeLock } from "@psi/managed/managedExchangeLock";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
-import { acceptorTerms } from "./acceptFixtures";
 import {
   filterLockFromReadings,
   holdRunLockElsewhere,
   stalePollUntilClick,
 } from "./runLockReadings";
+import { acceptorTerms } from "./acceptFixtures";
 import { expectConsole } from "./expectedConsole";
 
 import type * as ManagedExchangeStore from "@psi/managed/managedExchangeStore";
@@ -560,7 +560,9 @@ describe("the answer that something does not add up", () => {
     expect(page.getByText(COMPROMISE_RESPONSE_TITLE).elements()).toHaveLength(
       0,
     );
-    expect(app.container.textContent).not.toContain(COMPROMISE_RESPONSE_MESSAGE);
+    expect(app.container.textContent).not.toContain(
+      COMPROMISE_RESPONSE_MESSAGE,
+    );
   });
 
   test("drops the advice once the partner's invitation is taken on the same visit", async () => {
