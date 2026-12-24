@@ -39,7 +39,10 @@ import {
   persistExpectedPartnerDeduplicate,
   saveConfig,
 } from "../../../src/config";
-import { resolveSigningPersist } from "../../../src/commands/exchange";
+import {
+  certificateModeIdentityLocation,
+  resolveSigningPersist,
+} from "../../../src/commands/exchange";
 import {
   loadConfig,
   warnAndStripInjectedAuthFields,
@@ -341,13 +344,20 @@ const REFUSALS: readonly SinkCase<RefusalOutcome>[] = [
     says: ["no signing identity was found at"],
     drive: async () => {
       const filePath = backslashedPath("identity.json");
+      const signing = {
+        mode: "certificate" as const,
+        identityFile: filePath,
+      };
+      const configPath = backslashedPath("alcove.yaml");
       return {
         filePath,
         thrown: await raised(() =>
           resolveSigningPersist(
-            { mode: "certificate", identityFile: filePath },
+            signing,
             "Test Party",
-            backslashedPath("alcove.yaml"),
+            configPath,
+            undefined,
+            certificateModeIdentityLocation(signing, configPath),
           ),
         ),
       };

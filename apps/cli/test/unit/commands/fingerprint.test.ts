@@ -32,6 +32,7 @@ import {
 import { captureProcessExit } from "../../exitCapture";
 import { platformAbsolutePath } from "../../platformPaths";
 import {
+  expectNoSigningFolder,
   withConfigHome,
   withSigningEnvironment,
 } from "../../signingEnvironment";
@@ -1338,6 +1339,30 @@ test.skipIf(process.platform === "win32").each([0o000, 0o022])(
     }
   },
 );
+
+test("a linkage_terms.identity holding an unpaired surrogate is a usage error before anything is created", async () => {
+  const configHome = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-xdg-"));
+  try {
+    fs.writeFileSync(
+      path.join(dir, "alcove.yaml"),
+      'linkage_terms:\n  identity: "Party \\uD800 A"\n',
+    );
+    const { thrown, stderr } = await withConfigHome(configHome, () =>
+      runFingerprint({}),
+    );
+    expect(String(thrown)).toContain("exit:64");
+    expect(stderr).toContain(
+      "the identity to bind into the signing certificate cannot be used: " +
+        "a linkage terms text value must not contain an unpaired UTF-16 " +
+        "surrogate. Supply one that has none, through --identity or " +
+        "linkage_terms.identity.",
+    );
+    expectNoSigningFolder(configHome);
+    expect(fs.readdirSync(dir)).toEqual(["alcove.yaml"]);
+  } finally {
+    fs.rmSync(configHome, { recursive: true, force: true });
+  }
+});
 
 test("a second run with no path named loads the same identity rather than making another", async () => {
   const configHome = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-xdg-"));

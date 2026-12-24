@@ -6,11 +6,12 @@ import { FINGERPRINT_OUTPUT_VERSION } from "@alcove/cli-contract";
 import type { FingerprintOutput } from "@alcove/cli-contract";
 import { anchoredPath } from "@alcove/cli-contract/config-paths";
 import {
+  brokenIdentityRule,
+  LONE_SURROGATE_MESSAGE,
   MAX_TEXT_LENGTH,
   PRIVATE_KEY_IDENTITY_MESSAGE,
   reasonTermsCannotStateIdentity,
   TEXT_CONTROL_CHAR_MESSAGE,
-  TEXT_CONTROL_CHAR_PATTERN,
   TEXT_DIRECTION_MESSAGE,
 } from "@alcove/linkage-terms/linkageTermsSchema";
 import { UsageError } from "@alcove/errors/errors";
@@ -28,16 +29,13 @@ import {
   signingKeyHandleFromIdentity,
 } from "@alcove/core/records/signingIdentity";
 import { getLogger } from "@alcove/untrusted-text/logger";
-import { BIDI_CONTROL_PATTERN } from "@alcove/untrusted-text/nameControls";
 import {
   keepOperatorSuppliedText,
   messageWithOperatorText,
   operatorSuppliedText,
 } from "@alcove/untrusted-text/operatorSuppliedText";
-import {
-  holdsPrivateKeyMaterial,
-  redactAndRenderOperatorSuppliedText,
-} from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import { redactAndRenderOperatorSuppliedText } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import type { IdentityRule } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { MlDsa87Support } from "@alcove/core/records/mlDsa87";
 import type {
   SigningCertificate,
@@ -258,8 +256,9 @@ export function readConfigHints(
  *
  * The label reaches this command from `--identity` or `linkage_terms.identity`
  * without passing through `LinkageTermsSchema`, which is where every other
- * route into that field is bounded and refused its three content rules; the
- * console's fingerprint route applies the same rules at its own boundary.
+ * route into that field is bounded and refused its four content rules; the
+ * console's fingerprint route applies all but the surrogate rule at its own
+ * boundary.
  * Unchecked here, the CLI would mint certificates holding labels the terms
  * document itself refuses -- and this one is not a transient: it is bound into
  * a long-lived certificate, read back and DISPLAYED by whoever pinned the
@@ -269,14 +268,13 @@ export function readConfigHints(
  * binding continued by a `--force` re-key included: what a new certificate
  * holds is what the check is about.
  *
- * It holds the length bound and all three content rules the terms document
- * holds that field to: the control characters
- * ({@link TEXT_CONTROL_CHAR_PATTERN}), the nine text-direction embedding,
- * override and isolate characters ({@link BIDI_CONTROL_PATTERN}), one of which
- * opens a layout scope that reorders the copy the certificate's identity is
- * displayed beside, and private key material
- * ({@link holdsPrivateKeyMaterial}), which a terms document refuses so a
- * redaction marker cannot stand where a party names itself. The implicit marks
+ * It holds the length bound and all four content rules the terms document
+ * holds that field to ({@link brokenIdentityRule}): the control characters,
+ * the nine text-direction embedding, override and isolate characters, one of
+ * which opens a layout scope that reorders the copy the certificate's identity
+ * is displayed beside, private key material, which a terms document refuses so
+ * a redaction marker cannot stand where a party names itself, and an unpaired
+ * UTF-16 surrogate, which no certificate can encode. The implicit marks
  * U+200E, U+200F and U+061C stay admitted, as they do there.
  *
  * No message echoes the label. The offending value is the operator's own text
@@ -289,42 +287,29 @@ export function readConfigHints(
  * `--force --identity` makes instead.
  */
 function assertBindableIdentity(identity: string, upgrade = false): void {
-  const remedy = (supply: string): string =>
-    upgrade ? UPGRADE_LABEL_REMEDY : supply;
-  if (TEXT_CONTROL_CHAR_PATTERN.test(identity))
-    throw new UsageError(
-      "the identity to bind into the signing certificate cannot be used: " +
-        `${TEXT_CONTROL_CHAR_MESSAGE}. ` +
-        remedy(
-          "Supply one that has none, through --identity or " +
-            "linkage_terms.identity.",
-        ),
-    );
-  if (BIDI_CONTROL_PATTERN.test(identity))
-    throw new UsageError(
-      "the identity to bind into the signing certificate cannot be used: " +
-        `${TEXT_DIRECTION_MESSAGE}. ` +
-        remedy(
-          "Supply one that has none, through --identity or " +
-            "linkage_terms.identity.",
-        ),
-    );
-  if (holdsPrivateKeyMaterial(identity))
-    throw new UsageError(
-      "the identity to bind into the signing certificate cannot be used: " +
-        `${PRIVATE_KEY_IDENTITY_MESSAGE}. ` +
-        remedy(
-          "Supply this party's name, through --identity or " +
-            "linkage_terms.identity.",
-        ),
-    );
-  if (identity.length > MAX_TEXT_LENGTH)
-    throw new UsageError(
+  const rule = brokenIdentityRule(identity);
+  if (rule === undefined) return;
+  const refusal = (message: string, supply: string): string =>
+    "the identity to bind into the signing certificate cannot be used: " +
+    `${message}. ${upgrade ? UPGRADE_LABEL_REMEDY : supply}`;
+  const oneWithNone =
+    "Supply one that has none, through --identity or linkage_terms.identity.";
+  const refusals: Record<IdentityRule, string> = {
+    control: refusal(TEXT_CONTROL_CHAR_MESSAGE, oneWithNone),
+    direction: refusal(TEXT_DIRECTION_MESSAGE, oneWithNone),
+    "private-key": refusal(
+      PRIVATE_KEY_IDENTITY_MESSAGE,
+      "Supply this party's name, through --identity or " +
+        "linkage_terms.identity.",
+    ),
+    surrogate: refusal(LONE_SURROGATE_MESSAGE, oneWithNone),
+    length:
       "the identity to bind into the signing certificate is too long: it must " +
-        `be at most ${MAX_TEXT_LENGTH} characters, the bound the linkage ` +
-        "terms hold the same value to." +
-        (upgrade ? ` ${UPGRADE_LABEL_REMEDY}` : ""),
-    );
+      `be at most ${MAX_TEXT_LENGTH} characters, the bound the linkage ` +
+      "terms hold the same value to." +
+      (upgrade ? ` ${UPGRADE_LABEL_REMEDY}` : ""),
+  };
+  throw new UsageError(refusals[rule]);
 }
 
 /** What an upgrade refused for the label it would keep says to do. */
@@ -366,11 +351,11 @@ function cannotReplaceUnnamedError(
 }
 
 /** The signing-identity action taken by {@link resolveSigningIdentity}. */
-export type SigningIdentityAction = "Created" | "Regenerated" | "Loaded";
+type SigningIdentityAction = "Created" | "Regenerated" | "Loaded";
 
 /** Inputs to {@link resolveSigningIdentity}, with paths/strings already
  * resolved from CLI flags and config hints. */
-export interface ResolveSigningIdentityInput {
+interface ResolveSigningIdentityInput {
   identityPath: string;
   /** `identityPath` as the config's `signing.identity_file` writes it. */
   identityFileAsWritten?: string;
@@ -509,15 +494,7 @@ export async function resolveSigningIdentity(
   // other. A --force regenerate (over a valid OR an unreadable file) is an
   // overwrite by design.
   if (existing === undefined && unloadable === undefined) {
-    // First-time creation is an atomic create-if-absent so two concurrent
-    // first-time creators cannot both win. Under a race three things can happen:
-    // we win (Created); we lose and the winner's file is present (adopt it,
-    // Loaded); or we lose but the winner's file vanishes again before we can read
-    // it (a create/delete flap). In that last case the path is free once more, so
-    // retrying the exclusive create is exactly the right response -- bound the
-    // retries so a pathological flap cannot spin forever, and report it as a
-    // usage error rather than re-throwing a stale "already exists" for a file
-    // that no longer exists.
+    // The winner's file can vanish before it is read, so retries are bounded.
     const MAX_CREATE_ATTEMPTS = 5;
     for (let attempt = 1; ; attempt++) {
       try {
@@ -1201,13 +1178,7 @@ export async function handler(
   argv: Arguments,
   options: { mlDsa87?: MlDsa87Support; writeIdentity?: IdentityWriter } = {},
 ): Promise<void> {
-  // This command resolves and applies the log level before the logger exists, so
-  // a bad --log-level is reported on stderr and exited 64 here (via the shared
-  // parseOrExit boundary, the same one exchange/zeroSetup use) rather than
-  // through the logger-based runOrExit below. Both usage errors -- a repeated
-  // flag and an unrecognized value -- reach that boundary as UsageErrors out of
-  // logLevelFlag; the command reads only the log-level flag through it rather
-  // than the shared bootstrap parser, which a fingerprint run does not need.
+  // No logger yet: parseOrExit, not runOrExit, reports a bad --log-level.
   const logLevel = parseOrExit(() => logLevelFlag(argv));
   // Diagnostics stay off stdout: report() prints only the bare fingerprint
   // through console.log.

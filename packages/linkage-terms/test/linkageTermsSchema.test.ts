@@ -12,6 +12,7 @@ import {
   MAX_TEXT_LENGTH,
   NAME_SHAPE_MESSAGE,
   PRIVATE_KEY_IDENTITY_MESSAGE,
+  brokenIdentityRule,
   reasonTermsCannotStateIdentity,
   TEXT_CONTROL_CHAR_MESSAGE,
   TEXT_DIRECTION_MESSAGE,
@@ -2584,16 +2585,22 @@ test("the identity private-key refusal names the field by path, not the value", 
 // reconcile that works.
 
 test.each([
-  ["a control character", `Agency${NUL}A`],
-  ["a text-direction character", `Agency${RLO}A`],
-  ["private key material", `Agency A ${FAKE_KEY_IN_A_LABEL}`],
+  ["a control character", `Agency${NUL}A`, "control"],
+  ["a text-direction character", `Agency${RLO}A`, "direction"],
+  ["private key material", `Agency A ${FAKE_KEY_IN_A_LABEL}`, "private-key"],
   [
     "a key block with no END marker",
     "Agency A -----BEGIN RSA PRIVATE KEY-----",
+    "private-key",
   ],
-  ["an unpaired UTF-16 surrogate", "Agency\ud800A"],
-  ["more characters than the field admits", "A".repeat(MAX_TEXT_LENGTH + 1)],
-])("no terms document states a label holding %s", (_class, label) => {
+  ["an unpaired UTF-16 surrogate", "Agency\ud800A", "surrogate"],
+  [
+    "more characters than the field admits",
+    "A".repeat(MAX_TEXT_LENGTH + 1),
+    "length",
+  ],
+])("no terms document states a label holding %s", (_class, label, rule) => {
+  expect(brokenIdentityRule(label)).toBe(rule);
   expect(reasonTermsCannotStateIdentity(label)).toBeTypeOf("string");
   expect(
     safeParseLinkageTerms(freeTextTerms({ identity: label })).success,

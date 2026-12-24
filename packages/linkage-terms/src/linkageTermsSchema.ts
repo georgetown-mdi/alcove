@@ -105,29 +105,42 @@ export const PRIVATE_KEY_IDENTITY_MESSAGE =
   "a linkage terms identity must not contain private key material";
 
 /**
+ * A rule a terms document holds a party `identity` to, past the non-empty
+ * floor, which the certificate schema also applies.
+ */
+export type IdentityRule =
+  "control" | "direction" | "private-key" | "surrogate" | "length";
+
+/** The first {@link IdentityRule} `identity` breaks, or undefined for none. */
+export function brokenIdentityRule(identity: string): IdentityRule | undefined {
+  if (TEXT_CONTROL_CHAR_PATTERN.test(identity)) return "control";
+  if (BIDI_CONTROL_PATTERN.test(identity)) return "direction";
+  if (holdsPrivateKeyMaterial(identity)) return "private-key";
+  if (loneSurrogateIndex(identity) >= 0) return "surrogate";
+  if (identity.length > MAX_TEXT_LENGTH) return "length";
+  return undefined;
+}
+
+const UNSTATABLE_IDENTITY_REASONS: Record<IdentityRule, string> = {
+  control: "it holds a control or text-direction character",
+  direction: "it holds a control or text-direction character",
+  "private-key": "it holds private key material",
+  surrogate: "it holds an unpaired UTF-16 surrogate",
+  length: `it is longer than ${MAX_TEXT_LENGTH} characters`,
+};
+
+/**
  * Why no terms document may state `identity` as a party name, as a clause, or
  * undefined when one may. The one answer the CLI's certificate-divergence
  * warning and core's `assertLocalCertificateAuthorizesAgreedIdentity` read:
  * where there is a reason, a config edit cannot reconcile the label and a
- * re-key is the remedy.
- *
- * Asks every `identity` rule but the non-empty floor, which the certificate
- * schema also applies. The clause names the class, never the label.
+ * re-key is the remedy. The clause names the class, never the label.
  */
 export function reasonTermsCannotStateIdentity(
   identity: string,
 ): string | undefined {
-  if (
-    TEXT_CONTROL_CHAR_PATTERN.test(identity) ||
-    BIDI_CONTROL_PATTERN.test(identity)
-  )
-    return "it holds a control or text-direction character";
-  if (holdsPrivateKeyMaterial(identity)) return "it holds private key material";
-  if (loneSurrogateIndex(identity) >= 0)
-    return "it holds an unpaired UTF-16 surrogate";
-  if (identity.length > MAX_TEXT_LENGTH)
-    return `it is longer than ${MAX_TEXT_LENGTH} characters`;
-  return undefined;
+  const rule = brokenIdentityRule(identity);
+  return rule === undefined ? undefined : UNSTATABLE_IDENTITY_REASONS[rule];
 }
 
 /**

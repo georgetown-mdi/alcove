@@ -1753,19 +1753,25 @@ test("shouldWarnTokenExpiring never warns when the token was not expiring soon a
 const ADVISORY_NOW = Date.parse("2026-01-01T00:00:00.000Z");
 
 test("tokenExpiringAdvisory is silent when the token was not expiring soon at load", () => {
-  saveKeyFile(keyFile, { sharedSecret: TOKEN_A });
   expect(
-    tokenExpiringAdvisory("ok", keyFile, ADVISORY_NOW, 10),
+    tokenExpiringAdvisory("ok", keyFile, ADVISORY_NOW, 10, {
+      sharedSecret: TOKEN_A,
+    }),
   ).toBeUndefined();
 });
 
-test("tokenExpiringAdvisory warns with the on-disk expiry when rotation did not refresh the token", () => {
-  // (e) Failed exchange: the on-disk token is unchanged and still expiring soon.
-  saveKeyFile(keyFile, {
-    sharedSecret: TOKEN_A,
-    expires: "2026-01-05T00:00:00.000Z",
-  });
-  const msg = tokenExpiringAdvisory("expiring-soon", keyFile, ADVISORY_NOW, 10);
+test("tokenExpiringAdvisory warns with the reloaded expiry when rotation did not refresh the token", () => {
+  // (e) Failed exchange: the stored token is unchanged and still expiring soon.
+  const msg = tokenExpiringAdvisory(
+    "expiring-soon",
+    keyFile,
+    ADVISORY_NOW,
+    10,
+    {
+      sharedSecret: TOKEN_A,
+      expires: "2026-01-05T00:00:00.000Z",
+    },
+  );
   expect(msg).toContain("expiring soon");
   expect(msg).toContain("2026-01-05T00:00:00.000Z");
   // The reworded message no longer over-claims a failed-rotation cause.
@@ -1775,45 +1781,45 @@ test("tokenExpiringAdvisory warns with the on-disk expiry when rotation did not 
 test("tokenExpiringAdvisory is silent when rotation refreshed the token", () => {
   // (d) Successful rotation: the re-read token is now past the threshold (30 days
   // out, threshold 10), so the advisory would mislead and is suppressed.
-  saveKeyFile(keyFile, {
-    sharedSecret: TOKEN_A,
-    expires: "2026-01-31T00:00:00.000Z",
-  });
   expect(
-    tokenExpiringAdvisory("expiring-soon", keyFile, ADVISORY_NOW, 10),
+    tokenExpiringAdvisory("expiring-soon", keyFile, ADVISORY_NOW, 10, {
+      sharedSecret: TOKEN_A,
+      expires: "2026-01-31T00:00:00.000Z",
+    }),
   ).toBeUndefined();
 });
 
 test("tokenExpiringAdvisory reports a lapsed token as expired, directing to re-invite", () => {
-  // The token expired during the exchange (on-disk expires now in the past) and
+  // The token expired during the exchange (its expires is now in the past) and
   // was not refreshed. The message must not say "run before it expires" -- it
   // already has -- but direct to re-invitation.
-  saveKeyFile(keyFile, {
-    sharedSecret: TOKEN_A,
-    expires: "2025-12-31T00:00:00.000Z",
-  });
-  const msg = tokenExpiringAdvisory("expiring-soon", keyFile, ADVISORY_NOW, 10);
+  const msg = tokenExpiringAdvisory(
+    "expiring-soon",
+    keyFile,
+    ADVISORY_NOW,
+    10,
+    {
+      sharedSecret: TOKEN_A,
+      expires: "2025-12-31T00:00:00.000Z",
+    },
+  );
   expect(msg).toContain("expired at 2025-12-31T00:00:00.000Z");
   expect(msg).toContain("Ask your partner for a new invitation");
   expect(msg).not.toContain("Run a successful");
 });
 
 test("tokenExpiringAdvisory is silent when the key file is absent after the exchange", () => {
-  // The file was deleted between rotation and the re-read (ENOENT): the
-  // post-exchange state cannot be confirmed, so no advisory is emitted (and no
-  // false cause asserted). keyFile is never written here.
+  // Deleted between rotation and the re-read: the post-exchange state cannot be
+  // confirmed, so no advisory is emitted (and no false cause asserted).
   expect(
-    tokenExpiringAdvisory("expiring-soon", keyFile, ADVISORY_NOW, 10),
+    tokenExpiringAdvisory(
+      "expiring-soon",
+      keyFile,
+      ADVISORY_NOW,
+      10,
+      undefined,
+    ),
   ).toBeUndefined();
-});
-
-test("tokenExpiringAdvisory propagates a read/parse failure rather than swallowing it", () => {
-  // A corrupt key file on the re-read is not silently dropped: it throws so the
-  // caller can record it (the handler logs it at debug, non-fatally).
-  fs.writeFileSync(keyFile, "not-json");
-  expect(() =>
-    tokenExpiringAdvisory("expiring-soon", keyFile, ADVISORY_NOW, 10),
-  ).toThrow();
 });
 
 // --- handler: repeated single-value flag -------------------------------------
