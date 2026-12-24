@@ -486,9 +486,12 @@ armed, the browser may ask the user before that page loads again.
     minted re-invitation.
   - `"edits"`: a view holding an unsaved edit.
 - **What the app states.** The update notice names each holder it finds,
-  across windows and in its own, with how to release it, and states while the
-  runner or the notice's Reload waits for a takeover that the page is about to
-  reload. Leaving the
+  across windows and in its own, with how to release it, and states that
+  the page is about to reload: while the runner waits for a takeover, and from
+  a press of the notice's Reload, with no leave-page prompt armed, until the
+  page unloads, unless when the takeover wait ends a prompt is armed or no
+  update is left to apply. A reload the user stops in the browser leaves that
+  statement up until the page is next reloaded. Leaving the
   notice unanswered declines nothing: the runner applies the update before the
   first window nothing holds it back from. A page the runner reloaded onto a
   new version states that once, from a session-storage note the runner leaves

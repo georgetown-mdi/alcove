@@ -1,4 +1,5 @@
-- The update notice names each holder it finds, across windows and in its own, with how to release it, and states while the runner waits for a takeover that the page is about to reload. -> The update notice names each holder it finds, across windows and in its own, with how to release it, and states while the runner or the notice's Reload waits for a takeover that the page is about to reload.
+- The update notice names each holder it finds, across windows and in its own, with how to release it, and states while the runner waits for a takeover that the page is about to reload. -> The update notice names each holder it finds, across windows and in its own, with how to release it, and states that the page is about to reload: while the runner waits for a takeover, and from a press of the notice's Reload, with no leave-page prompt armed, until the page unloads, unless when the takeover wait ends a prompt is armed or no update is left to apply.
+- - -> A reload the user stops in the browser leaves that statement up until the page is next reloaded.
 - - -> **The notice's Reload.**
 - - -> It ignores every hold.
 - - -> With no leave-page prompt armed in its window, it has the waiting worker take over and waits as the runner does, and reloads once the takeover has landed or the wait has run out.
