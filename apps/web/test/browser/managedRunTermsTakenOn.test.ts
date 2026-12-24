@@ -18,8 +18,8 @@ import {
 } from "@psi/managed/managedExchangeStore";
 import { ManagedRunSurface } from "@recurring/ManagedRunSurface";
 import { ManagedTermsChangeTakenOnError } from "@psi/managed/managedTermsProposal";
-import { TERMS_CHANGE_TAKEN_ON_FAILURE } from "@recurring/managedRunLaunchModel";
 import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
+import { termsChangeTakenOnFailure } from "@recurring/managedRunLaunchModel";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { expectConsole } from "./expectedConsole";
@@ -105,7 +105,7 @@ test("a run stopped after an accepted terms change shows the terms the exchange 
   await runButton.click();
 
   await expect
-    .element(page.getByText(TERMS_CHANGE_TAKEN_ON_FAILURE.message))
+    .element(page.getByText(termsChangeTakenOnFailure().message))
     .toBeInTheDocument();
   await expect.element(page.getByText(ACCEPTED_AGREEMENT)).toBeInTheDocument();
 });

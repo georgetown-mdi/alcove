@@ -1,19 +1,9 @@
 /**
- * Notification copy shared between the next-visit alert and the unattended
- * runner's between-visit notification: the repeated-miss coordination state
- * (threshold, title, and the two phrasings every surface that reports repeated
- * misses holds), the title over each recorded failure tier, and the
- * single-column shortfall's delimiter remedy.
- *
- * It sits below the product directories because two readers need it and they are
- * in different layers: the saved-exchanges list and the per-exchange detail view
- * read the repeated-miss state through
- * {@link ../../recurring/scheduleSurfacingModel.ts}, the next-visit alert reads
- * the failure titles through {@link ../../recurring/managedRunLaunchModel.ts},
- * and the unattended runner's between-visit notification
- * ({@link ./betweenVisitNotice.ts}) reads both directly -- `psi/` cannot import
- * `recurring/`. One definition of each is what keeps the notification and the
- * next visit saying the same thing.
+ * Failure copy more than one surface states: the repeated-miss coordination
+ * state (threshold, title, and the phrasings each surface holds), and the
+ * wording a one-shot exchange, a recurring one and its standing conditions
+ * share. What a recurring exchange's failure notice says is
+ * {@link ./managedFailureNotice.ts}'s.
  *
  * Pure: the record's `consecutiveMisses` is read verbatim, and nothing here
  * advances or anticipates a write the runner has not made.
@@ -32,9 +22,7 @@ import {
   olderVersionOf,
 } from "@alcove/core/failureClass";
 import { MAX_WEBRTC_FRAME_BYTES } from "@alcove/connection/binaryPackBounds";
-import { PARTNER_SILENCE_BOUND_MS } from "@alcove/connection-settings/waitDefaults";
 import { UnfinishedHelloAtEntryError } from "@alcove/errors/errors";
-import { WHERE_A_PARTNER_FINDS_ITS_FINGERPRINT } from "@alcove/core/exchange/signingChecks";
 import { isConsoleBuild } from "@utils/clientConfig";
 import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { shardStalledError } from "@alcove/core/psi/shardedPsiEngine";
@@ -131,17 +119,6 @@ export function repeatedMissCoordination(
   };
 }
 
-/** The title over the benign input failure tier. */
-export const INPUT_FAILURE_TITLE = "Your input file could not be used";
-
-/** The title over the benign linkage-shortfall failure tier. */
-export const TERMS_SHORTFALL_FAILURE_TITLE =
-  "Your input file cannot match on everything this exchange agreed to";
-
-/** The title over the benign terms-change failure tier. */
-export const TERMS_CHANGE_FAILURE_TITLE =
-  "Your partner's linkage terms changed";
-
 /** The bound one WebRTC message holds, as the too-large copy states it. */
 const WEBRTC_MESSAGE_BOUND_LABEL = `${(
   MAX_WEBRTC_FRAME_BYTES /
@@ -164,6 +141,11 @@ export function tooLargeSetProblem(reading: TooLargeReading): string {
   }
 }
 
+/** `clause` with its first letter in upper case. */
+export function capitalized(clause: string): string {
+  return clause.charAt(0).toUpperCase() + clause.slice(1);
+}
+
 /** What stopped a too-large run, as a lowercase clause about this party's
  * file. */
 export function tooLargeFailureClause(reading: TooLargeReading): string {
@@ -182,53 +164,8 @@ export function tooLargeFailureClause(reading: TooLargeReading): string {
 /** The title over a too-large failure; shared by the one-shot exchange, a
  * managed run's live refusal, and the record read back. */
 export function tooLargeFailureTitle(reading: TooLargeReading): string {
-  const clause = tooLargeFailureClause(reading);
-  return clause.charAt(0).toUpperCase() + clause.slice(1);
+  return capitalized(tooLargeFailureClause(reading));
 }
-
-/** The set a too-large failure refused, in the words the next-visit alert and
- * the between-visit notification both state it in. */
-export const TOO_LARGE_SET_SOURCE =
-  "the set of values built from your input file";
-
-/** The too-large tier's remedy, in the words the next-visit alert and the
- * between-visit notification both state it in. */
-export const TOO_LARGE_REMEDY =
-  "Split your input into smaller files and set up one exchange for each.";
-
-/** The title over the interrupted-rotation failure tier. */
-export const PARTIAL_ROTATION_FAILURE_TITLE =
-  "This exchange is probably out of sync with your partner";
-
-/** The title over the restored-copy failure tier. */
-export const IMPORTED_FAILURE_TITLE =
-  "This exchange was restored from a backup or key file";
-
-/** The restored-copy tier's remedy, in the words the next-visit alert and the
- * between-visit notification both state it in: a restored copy may hold a
- * secret the partnership has rotated past, recovered by the newest copy or a
- * re-invite. */
-export const IMPORTED_FAILURE_REMEDY =
-  "If you have a newer backup or key file of this exchange, import it; " +
-  "otherwise re-invite your partner";
-
-/** The title over the Tier-2 unexplained failure tier. */
-export const UNEXPLAINED_FAILURE_TITLE =
-  "This run failed and needs you to check with your partner";
-
-/**
- * The remedy for a shortfall whose input file read as ONE column, in the words
- * every managed surface states it in: the next-visit alert
- * ({@link ../../recurring/managedRunLaunchModel.ts}) and the between-visit
- * notification ({@link ./betweenVisitNotice.ts}).
- *
- * It names the control by its label and the section holding it, since the
- * notification is read away from the exchange's page.
- */
-export const SINGLE_COLUMN_DELIMITER_REMEDY =
-  "Its fields may use a different separator. Save the file with this " +
-  'exchange\'s separator, or change "How your file separates fields" in ' +
-  "this exchange's local settings to match your file.";
 
 /** The title over a refusal of a partner's set larger than this browser can
  * match; shared by the one-shot exchange, a managed run's alert, and the
@@ -268,16 +205,6 @@ export const PARTNER_REFUSED_SET_REMEDY =
   "Their run reported why it refused; ask your partner to fix the cause " +
   "on their side.";
 
-/** The title over a recurring run the partner stopped over the signing
- * certificate; shared by a managed run's live and recorded alerts and the
- * between-visit notification, in the one-off exchange's words. */
-export const PARTNER_REFUSED_CERTIFICATE_TITLE = "Your partner signs receipts";
-
-/** What stopped such a run on an exchange that signs nothing, completing a
- * sentence that ends "stopped because". */
-export const PARTNER_REFUSED_CERTIFICATE_PROBLEM =
-  "your partner signs receipts and this exchange does not";
-
 /** The remedy for such a run on an exchange that signs nothing, live or
  * recorded, in the words every surface states it in (docs/WEB_APP.md, Running
  * it again). */
@@ -285,16 +212,6 @@ export const RECURRING_CERTIFICATE_REMEDY =
   "To keep running this exchange, ask your partner to stop signing receipts " +
   "for it. Or, to sign receipts too, turn on 'Sign a receipt' under " +
   "'Signed receipt' on this exchange's page.";
-
-/** The title over a run of an exchange that signs, stopped by a partner that
- * holds another fingerprint for this party, in the one-off exchange's words. */
-export const PARTNER_PINNED_OTHER_FINGERPRINT_TITLE =
-  "Your partner has a different fingerprint for you";
-
-/** What stopped such a run, completing a sentence that ends "stopped
- * because". */
-export const PARTNER_PINNED_OTHER_FINGERPRINT_PROBLEM =
-  "your partner has a different signing fingerprint on file for you";
 
 /** The remedy for such a run, live or recorded. A new invitation leaves the
  * partner's pin as it is, so it names the partner's trust of this party's
@@ -307,99 +224,15 @@ export const PARTNER_PINNED_OTHER_FINGERPRINT_REMEDY =
   "they have on file for you, choose it under 'Signed receipt' on this " +
   "exchange's page instead.";
 
-/** The title over a run of an exchange that signs, stopped because this
- * browser refused the certificate the partner presented. */
-export const REFUSED_PARTNER_CERTIFICATE_TITLE =
-  "Your partner's signing certificate was refused";
-
-/** What stopped such a run, completing a sentence that ends "stopped
- * because". The record does not hold which refusal it was, so it names each. */
-export const REFUSED_PARTNER_CERTIFICATE_PROBLEM =
-  "the signing certificate your partner presented is damaged, for another " +
-  "name, or not the one this exchange holds for them";
-
 /** The heading of the section where an acceptor's exchange that runs over
  * SFTP takes its partner's fresh invitation. */
 export const PARTNER_REINVITE_SECTION_TITLE =
   "Fresh invitation from your partner";
 
-/** The remedy for such a run where the record holds no fingerprint it can
- * offer to trust: the certificate was damaged or for another name, or the
- * pin has changed since. A run that meets another certificate offers the
- * trust step itself, so this names no new invitation. */
-export const REFUSED_PARTNER_CERTIFICATE_REMEDY =
-  "Ask your partner to check how they sign. If they now sign with another " +
-  "identity, the next run that meets it shows both fingerprints and offers " +
-  "to trust theirs.";
-
-/** What stopped a live run whose partner presented a certificate failing a
- * check every certificate this exchange pins has to pass, by the check,
- * completing a sentence that ends "stopped because", and the step after it.
- * Neither offers the trust step: a certificate failing either check can never
- * sign a receipt this exchange accepts. */
-export const PARTNER_CERTIFICATE_CHECK_FAILURE = {
-  unverified: {
-    problem:
-      "the signing certificate your partner presented does not verify " +
-      "under its own key",
-    remedy:
-      "Their signing identity is damaged. Ask them to make a new one, then " +
-      "run this exchange again.",
-  },
-  unauthorizedIdentity: {
-    problem:
-      "the signing certificate your partner presented is for a name other " +
-      "than the one in their terms",
-    remedy:
-      "Ask your partner to sign as the name in their terms, then run this " +
-      "exchange again.",
-  },
-} as const;
-
-/** The title over a run of an exchange that signs, stopped because the
- * partner presented a certificate other than the one pinned for them. */
-export const DIVERGENT_PARTNER_CERTIFICATE_TITLE =
-  "Your partner presented a different signing certificate";
-
-/** What stopped such a run, completing a sentence that ends "stopped
- * because". */
-export const DIVERGENT_PARTNER_CERTIFICATE_PROBLEM =
-  "your partner presented a signing certificate other than the one this " +
-  "exchange holds for them";
-
 /** The label of the control that makes the presented fingerprint the
  * exchange's partner pin. */
 export const TRUST_PRESENTED_FINGERPRINT_LABEL =
   "Trust the presented fingerprint";
-
-/** The step after such a run, bound to the fingerprint the partner presented:
- * a new invitation leaves the pin as it is, so it is never the route. The
- * check with the partner comes first, then a step for a partner that changed
- * signing identity and one for a partner that did not. */
-export const TRUST_PRESENTED_FINGERPRINT_STEP =
-  "Before you change the fingerprint on file, ask your partner for their " +
-  `fingerprint (${WHERE_A_PARTNER_FINDS_ITS_FINGERPRINT}) and check it ` +
-  "against the presented one. If they changed signing " +
-  "identity and the presented fingerprint is theirs, choose " +
-  `'${TRUST_PRESENTED_FINGERPRINT_LABEL}' on this exchange's page and run ` +
-  "it again. If they did not change it, ask them to sign with the identity " +
-  "whose fingerprint is on file, then run this exchange again.";
-
-/** The step after such a run where the presented fingerprint is the one the
- * partner replaced, which the exchange records as replaced on `replacedOn`,
- * its own `YYYY-MM-DD` date and not the partner's statement: the partner goes
- * back to its current identity first, and the trust step stays for a partner
- * that went back to the replaced one on purpose. */
-export function replacedPartnerCertificateStep(replacedOn: string): string {
-  return (
-    "The presented fingerprint is your partner's replaced one, which this " +
-    `exchange records as replaced on ${replacedOn}. Ask them to sign with ` +
-    "their current signing identity, whose fingerprint is on file, then run " +
-    "this exchange again. The replaced identity's signatures are only as strong as P-256. If " +
-    "they tell you they went back to the replaced identity on purpose, choose " +
-    `'${TRUST_PRESENTED_FINGERPRINT_LABEL}' on this exchange's page.`
-  );
-}
 
 /** The step once the operator has trusted the presented fingerprint. */
 export const TRUSTED_PARTNER_CERTIFICATE_STEP =
@@ -438,98 +271,6 @@ export function divergentPartnerCertificateRows({
  * recurring run, the between-visit notification and the console. */
 export const PARTNER_CHANNEL_NOT_RELIABLE_TITLE =
   "Your partner's data channel was refused";
-
-/** The title over a run of an exchange that signs, stopped because the
- * partner presented no signing certificate. */
-export const PARTNER_STOPPED_SIGNING_TITLE = "Your partner did not sign";
-
-/** What stopped such a run, completing a sentence that ends "stopped
- * because". */
-export const PARTNER_STOPPED_SIGNING_PROBLEM =
-  "your partner's run did not sign, and this exchange signs receipts";
-
-/** The remedy for such a run, live or recorded: a re-invite meets the same
- * refusal, so it is not offered. */
-export const PARTNER_STOPPED_SIGNING_REMEDY =
-  "Ask your partner to sign receipts for this exchange again. Or, to run it " +
-  "without a receipt, turn off 'Sign a receipt' under 'Signed receipt' on " +
-  "this exchange's page.";
-
-/** The title over a run of an exchange that signs, stopped before connecting
- * because this browser holds no usable identity under its fingerprint. */
-export const SIGNING_IDENTITY_MISSING_TITLE =
-  "This browser does not hold this exchange's signing identity";
-
-/** How an acceptor's partner takes another identity: their re-invite keeps
- * the pin they hold, so their next run stops and offers to trust the new
- * fingerprint. */
-const ANOTHER_IDENTITY_ACCEPTOR_STEP =
-  "run this exchange with your partner. Their run stops and shows them the " +
-  "fingerprint of the identity this exchange signs with now: ask them to " +
-  "check it with you and trust it, then run the exchange again. Copy yours " +
-  "with 'Copy fingerprint' under 'Signing identities' on the home page.";
-
-/**
- * Why such a run stopped and what to do, as the run ends. Without the
- * identity's file, another identity is a new fingerprint for the partner:
- * an inviter's re-invite states it to the partner's take, and an acceptor's
- * partner trusts it at the run it stops.
- */
-export function signingIdentityMissingMessage(
-  fingerprint: string,
-  side: "inviter" | "acceptor",
-): string {
-  return (
-    "The run stopped before connecting, and nothing left this device: " +
-    "this exchange signs its receipts with the signing identity whose " +
-    `fingerprint is ${fingerprint}, and this browser cannot sign with it. ` +
-    "Load the identity from its file with 'Load an identity from a file' " +
-    "under 'Signing identities' on the home page, then run this exchange " +
-    "again. Without the file, choose another identity under 'Signed " +
-    "receipt' on this exchange's page, then " +
-    (side === "inviter"
-      ? "re-invite your partner."
-      : ANOTHER_IDENTITY_ACCEPTOR_STEP)
-  );
-}
-
-/** The title over such a run read back from the record, and over the
- * notification a scheduled one raises: past tense, since the identity may be
- * loaded or the setting changed by the time it is read. */
-export const RECORDED_SIGNING_IDENTITY_MISSING_TITLE =
-  "This browser did not hold the signing identity";
-
-/** The title of a recorded run that could not mint from the exchange's
- * provider TURN key: no token saved, or the token or key id refused. */
-export const TURN_PROVIDER_CREDENTIAL_FAILURE_TITLE =
-  "The last run could not use this exchange's TURN key";
-
-/**
- * Why such a run stopped, read back from the record, which keeps no
- * fingerprint from the run: the setting may have changed since, so the copy
- * names none and says what to do from what the record states now.
- * `signsNow` is whether the exchange signs receipts now.
- */
-export function recordedSigningIdentityMissingMessage(
-  signsNow: boolean,
-  side: "inviter" | "acceptor",
-): string {
-  const stopped =
-    "The last run stopped before connecting, and nothing left this device: " +
-    "this browser did not hold the signing identity this exchange signed " +
-    "with then.";
-  if (!signsNow) return `${stopped} It signs nothing now, so run it again.`;
-  return (
-    `${stopped} If this browser holds the identity this exchange signs ` +
-    "with now, run it again. Otherwise, load that identity from its file " +
-    "with 'Load an identity from a file' under 'Signing identities' on the " +
-    "home page, or choose another identity under 'Signed receipt' on this " +
-    "exchange's page, then " +
-    (side === "inviter"
-      ? "re-invite your partner."
-      : ANOTHER_IDENTITY_ACCEPTOR_STEP)
-  );
-}
 
 /** The title over a run stopped because the partner could not save the new
  * shared secret this side had saved; shared by the one-shot exchange, a
@@ -626,15 +367,6 @@ export const TERMS_DIFFERENCE_PROBLEM: Record<
     "Your partner stopped this exchange because your linkage terms differ " +
     "from theirs, before any linkage key or data was sent.",
 };
-
-/** The next step for a managed exchange whose partner refused its linkage
- * terms, naming the controls of the exchange page's Change terms section, in
- * the words the next-visit alert and the between-visit notification both
- * state it in. */
-export const PARTNER_REFUSED_TERMS_REMEDY =
-  "Agree on the linkage terms with your partner: choose Make a terms update " +
-  "under Change terms on this exchange's page to send yours, or apply " +
-  "theirs, then run again.";
 
 /** The title over a run whose partner sent nothing during matching for as long
  * as the run waits; shared by the one-shot exchange and a managed run's
@@ -734,23 +466,6 @@ export function earlierAttemptFileCopy(
   };
 }
 
-/** The message over a recorded run that stopped on the
- * catalog's `partner-stopped-responding` cause. The record holds no wait, so
- * the time is stated only for a WebRTC run, whose wait is fixed: an SFTP run's
- * follows from the two record counts. */
-export function recordedPartnerStoppedRespondingMessage(
-  channel: ManagedExchangeRecord["exchangeFile"]["connection"]["channel"],
-): string {
-  const sentence =
-    channel === "webrtc"
-      ? failureCauseSentence({
-          kind: "partner-stopped-responding",
-          silentMs: PARTNER_SILENCE_BOUND_MS,
-        })
-      : "Your partner stopped responding during matching.";
-  return `${sentence} ${PARTNER_STOPPED_RESPONDING_REMEDY}`;
-}
-
 /** The title over a run refused because its partner's first message of
  * matching was its local-fault abort ({@link isPartnerStopAtMatchingStart});
  * shared by the one-shot exchange, a managed run's live and recorded alerts,
@@ -758,7 +473,7 @@ export function recordedPartnerStoppedRespondingMessage(
 export const PARTNER_STOP_AT_MATCHING_START_TITLE = "Matching could not start";
 
 /** The message over such a run, which names no party as the one to update. */
-export const PARTNER_STOP_AT_MATCHING_START_MESSAGE = `Your partner's run stopped. ${PARTNER_STOPPED_AT_MATCHING_REMEDY}`;
+const PARTNER_STOP_AT_MATCHING_START_MESSAGE = `Your partner's run stopped. ${PARTNER_STOPPED_AT_MATCHING_REMEDY}`;
 
 /** The copy for such a run read off the live error. `undefined` for any other
  * failure. */
@@ -775,7 +490,7 @@ export function partnerStopAtMatchingStartCopy(
 /** The title over a run whose split encryption stopped on a PSI worker that
  * reported no progress ({@link isShardStalled}); shared by the one-shot
  * exchange and a managed run's live and recorded alerts. */
-export const SHARD_STALLED_TITLE = "Encrypting the data made no progress";
+const SHARD_STALLED_TITLE = "Encrypting the data made no progress";
 
 /** The message over such a run: the error's own sentence, which names the step
  * and the next one, at the browser's progress timeout. */
@@ -803,12 +518,6 @@ export const PARTNER_PROTOCOL_REFUSAL_TITLE =
  * because". */
 export const PARTNER_PROTOCOL_REFUSAL_PROBLEM =
   "your partner's data did not follow the exchange protocol";
-
-/** The remedy for such a run read back from the record, which does not hold
- * whether the refusal was over a version mismatch. */
-export const RECORDED_PARTNER_PROTOCOL_REFUSAL_REMEDY =
-  "Check with your partner which version of Alcove each of you runs: " +
-  "whoever runs the older one updates it.";
 
 /** How a party in a browser and a party on the command line or a console each
  * update Alcove: nothing a run receives says which the partner runs. */

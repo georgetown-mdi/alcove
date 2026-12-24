@@ -77,7 +77,6 @@ async function liveFailure(certificate: SigningCertificate) {
 describe("a saved exchange's live run meeting a changed partner certificate", () => {
   test("one passing both checks offers the trust step for its fingerprint", async () => {
     const failure = await liveFailure(changedPartner.certificate);
-    expect(failure.recovery).toBe("trust-certificate");
     expect(failure.partnerCertificate).toEqual({ pinned, presented });
     expect(failure.message).toContain(TRUST_LABEL);
   });
@@ -90,9 +89,9 @@ describe("a saved exchange's live run meeting a changed partner certificate", ()
         signature: unrelated.certificate.signature,
       },
       message:
-        "The run stopped because the signing certificate your partner " +
-        "presented does not verify under its own key. It stopped before any " +
-        "linkage key or data was sent. Running it again stops the same way. " +
+        "The signing certificate your partner presented does not verify " +
+        "under its own key. The run stopped before any linkage key or data " +
+        "was sent. Later runs stop the same way until this is settled. " +
         "Their signing identity is damaged. Ask them to make a new one, then " +
         "run this exchange again.",
     },
@@ -100,21 +99,18 @@ describe("a saved exchange's live run meeting a changed partner certificate", ()
       check: "terms-identity",
       certificate: otherName.certificate,
       message:
-        "The run stopped because the signing certificate your partner " +
-        "presented is for a name other than the one in their terms. It " +
-        "stopped before any linkage key or data was sent. Running it again " +
-        "stops the same way. Ask your partner to sign as the name in their " +
+        "The signing certificate your partner presented is for a name other " +
+        "than the one in their terms. The run stopped before any linkage key " +
+        "or data was sent. Later runs stop the same way until this is " +
+        "settled. Ask your partner to sign as the name in their " +
         "terms, then run this exchange again.",
     },
   ])(
     "one failing the $check check names it and withholds the trust step",
     async ({ certificate, message }) => {
       const failure = await liveFailure(certificate);
-      expect(failure.title).toBe(
-        "Your partner's signing certificate was refused",
-      );
       expect(failure.message).toBe(message);
-      expect(failure.recovery).toBe("ask-partner");
+      expect(failure.recovery).toBe("none");
       expect(failure.partnerCertificate).toBeUndefined();
       expect(failure.message).not.toContain(TRUST_LABEL);
       expect(failure.message).not.toMatch(/\bverified\b/);

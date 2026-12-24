@@ -136,42 +136,42 @@ const refusedDivergent: ManagedExchangeLastRun = {
   partnerCertificate: { pinned: PARTNER, presented: PRESENTED },
 };
 
+const DIVERGENT =
+  "Your partner presented a signing certificate other than the one this " +
+  "exchange holds for them.";
+
+const STOPPED_BEFORE_DATA =
+  "The run stopped before any linkage key or data was sent. Later runs stop " +
+  "the same way until this is settled.";
+
 const REFUSED_MESSAGE =
-  "The run stopped because the signing certificate your partner presented " +
-  "is damaged, for another name, or not the one this exchange holds for " +
-  "them. It stopped before any linkage key or data was sent. Running it " +
-  "again stops the same way. Ask your partner to check how they sign. If " +
-  "they now sign with another identity, the next run that meets it shows " +
-  "both fingerprints and offers to trust theirs.";
+  "The signing certificate your partner presented is damaged, for another " +
+  `name, or not the one this exchange holds for them. ${STOPPED_BEFORE_DATA} ` +
+  "Ask your partner to check how they sign. If they now sign with another " +
+  "identity, the next run that meets it shows both fingerprints and offers " +
+  "to trust theirs.";
 
 const DIVERGENT_MESSAGE =
-  "The run stopped because your partner presented a signing certificate " +
-  "other than the one this exchange holds for them. It stopped before any " +
-  "linkage key or data was sent. Running it again stops the same way. " +
-  "Before you change the fingerprint on file, ask your partner for their " +
-  "fingerprint (the web app shows it under 'Signed receipt', and the " +
-  "command line prints it with 'alcove identity fingerprint', or 'alcove " +
-  "fingerprint' on Alcove 0.9.0-beta.1) and check it against the " +
-  "presented one. If they changed signing identity and the " +
-  "presented fingerprint is theirs, choose 'Trust the presented " +
-  "fingerprint' on this exchange's page and run it again. If they did not " +
+  `${DIVERGENT} ${STOPPED_BEFORE_DATA} Ask your partner for their ` +
+  "fingerprint and check it against the presented one on this exchange's " +
+  "page. If they changed signing identity and the presented fingerprint is " +
+  "theirs, choose 'Trust the presented fingerprint' there. If they did not " +
   "change it, ask them to sign with the identity whose fingerprint is on " +
-  "file, then run this exchange again.";
+  "file. Then run this exchange again. Where your partner finds their " +
+  "fingerprint: the web app shows it under 'Signed receipt', and the " +
+  "command line prints it with 'alcove identity fingerprint', or 'alcove " +
+  "fingerprint' on Alcove 0.9.0-beta.1.";
 
 const REPLACED_ON = "2026-06-30";
 
 const REPLACED_MESSAGE =
-  "The run stopped because your partner presented a signing certificate " +
-  "other than the one this exchange holds for them. It stopped before any " +
-  "linkage key or data was sent. Running it again stops the same way. The " +
-  "presented fingerprint is your partner's replaced one, which this " +
-  `exchange records as replaced on ${REPLACED_ON}. ` +
-  "Ask them to sign with their current signing identity, whose fingerprint " +
-  "is on file, then run this exchange again. The replaced identity's signatures " +
-  "are only as " +
-  "strong as P-256. If they tell you they went " +
-  "back to the replaced identity on purpose, choose 'Trust the presented " +
-  "fingerprint' on this exchange's page.";
+  `${DIVERGENT} ${STOPPED_BEFORE_DATA} The presented fingerprint is your ` +
+  "partner's replaced one, which this exchange records as replaced on " +
+  `${REPLACED_ON}. Ask them to sign with their current signing identity, ` +
+  "whose fingerprint is on file, then run this exchange again. The replaced " +
+  "identity's signatures are only as strong as P-256. If they tell you they " +
+  "went back to the replaced identity on purpose, choose 'Trust the " +
+  "presented fingerprint' on this exchange's page.";
 
 /** {@link signingRecord} whose replaced fingerprint is `replaced`, as a
  * verified succession leaves it. */
@@ -263,12 +263,8 @@ describe("this browser's refusal of the partner's certificate on a recurring run
         false,
       );
       expect(failure.kind).toBe("refused-partner-certificate");
-      expect(failure.title).toBe(
-        "Your partner presented a different signing certificate",
-      );
       expect(failure.message).toBe(DIVERGENT_MESSAGE);
       expect(failure.message).not.toMatch(/invit/);
-      expect(failure.recovery).toBe("trust-certificate");
       expect(failure.partnerCertificate).toEqual({
         pinned: PARTNER,
         presented: PRESENTED,
@@ -300,7 +296,6 @@ describe("this browser's refusal of the partner's certificate on a recurring run
       expect(failure.kind).toBe("refused-partner-certificate");
       expect(failure.message).toBe(REPLACED_MESSAGE);
       expect(failure.message).not.toMatch(/invit/);
-      expect(failure.recovery).toBe("trust-certificate");
       expect(failure.partnerCertificate).toEqual({
         pinned: PARTNER,
         presented: PRESENTED,
@@ -323,7 +318,10 @@ describe("this browser's refusal of the partner's certificate on a recurring run
     });
     const recorded = recordedPartnerCertificateRefusal(stored);
     expect(recorded?.failure.message).toBe(REPLACED_MESSAGE);
-    expect(recorded?.failure.recovery).toBe("trust-certificate");
+    expect(recorded?.failure.partnerCertificate).toEqual({
+      pinned: PARTNER,
+      presented: PRESENTED,
+    });
     expect(savedExchangeRow(stored, undefined, NOW).status).toMatch(
       /^Last run stopped \(.*\): your partner presented the signing certificate they replaced; ask them to sign with their current one$/,
     );
@@ -350,11 +348,8 @@ describe("this browser's refusal of the partner's certificate on a recurring run
       NOW,
       false,
     );
-    expect(failure.title).toBe(
-      "Your partner's signing certificate was refused",
-    );
     expect(failure.message).toBe(REFUSED_MESSAGE);
-    expect(failure.recovery).toBe("ask-partner");
+    expect(failure.recovery).toBe("none");
     expect(failure.partnerCertificate).toBeUndefined();
   });
 
@@ -399,7 +394,10 @@ describe("this browser's refusal of the partner's certificate on a recurring run
     const stored = signingRecord({ lastRun: refusedDivergent });
     const recorded = recordedPartnerCertificateRefusal(stored);
     expect(recorded?.refused).toEqual(refusedDivergent.partnerCertificate);
-    expect(recorded?.failure.recovery).toBe("trust-certificate");
+    expect(recorded?.failure.partnerCertificate).toEqual({
+      pinned: PARTNER,
+      presented: PRESENTED,
+    });
     expect(recorded?.failure.message).toBe(DIVERGENT_MESSAGE);
     expect(managedRunFailureFromRecord(stored, undefined, NOW)).toEqual(
       recorded?.failure,
@@ -415,10 +413,9 @@ describe("this browser's refusal of the partner's certificate on a recurring run
     const after = recordedPartnerCertificateRefusal(trusted);
     expect(after?.failure.recovery).toBe("retry");
     expect(after?.failure.message).toBe(
-      "The run stopped because your partner presented a signing certificate " +
-        "other than the one this exchange holds for them. You trusted the " +
-        "presented fingerprint, and this exchange now holds it for your " +
-        "partner. Run this exchange again.",
+      `${DIVERGENT} The run stopped before any linkage key or data was sent. ` +
+        "You trusted the presented fingerprint, and this exchange now holds " +
+        "it for your partner. Run this exchange again.",
     );
     expect(savedExchangeRow(trusted, undefined, NOW).status).toMatch(
       /^Last run stopped: your partner presented a different signing certificate \(.*\); you trusted its fingerprint, so run this exchange again$/,
@@ -452,8 +449,10 @@ const ACCEPTOR_ANOTHER_IDENTITY_STEP =
   "check it with you and trust it, then run the exchange again. Copy yours " +
   "with 'Copy fingerprint' under 'Signing identities' on the home page.";
 
-const PINNED_OTHER_REMEDY =
-  "Their run stopped too. Ask your partner to check with you that the " +
+const PINNED_OTHER_MESSAGE =
+  "Your partner stopped the exchange because they have a different signing " +
+  "fingerprint on file for you. Later runs stop the same way until this is " +
+  "settled. Their run stopped too. Ask your partner to check with you that the " +
   "fingerprint this exchange signs with ('Copy fingerprint' under 'Signing " +
   "identities' on the home page) is yours and to trust it on their side, " +
   "then run this exchange again. If this browser still holds the identity " +
@@ -489,10 +488,7 @@ describe("a partner holding another fingerprint for a signing exchange, live", (
       false,
     );
     expect(failure.kind).toBe("partner-refused-certificate");
-    expect(failure.message).toBe(
-      `${failureCauseSentence(cause)} Running it again stops the same way. ` +
-        PINNED_OTHER_REMEDY,
-    );
+    expect(failure.message).toBe(PINNED_OTHER_MESSAGE);
     expect(failure.message).not.toMatch(/invit/);
   });
 });
@@ -507,14 +503,7 @@ describe("a partner refusing a signing exchange's certificate, read back from th
   test("names the fingerprint the partner holds rather than the exchange signing nothing", () => {
     const stored = signingRecord({ lastRun: stamped });
     const failure = managedRunFailureFromRecord(stored, undefined, NOW);
-    expect(failure?.title).toBe(
-      "Your partner has a different fingerprint for you",
-    );
-    expect(failure?.message).toBe(
-      "The last run stopped because your partner has a different signing " +
-        "fingerprint on file for you. Running it again stops the same way. " +
-        PINNED_OTHER_REMEDY,
-    );
+    expect(failure?.message).toBe(PINNED_OTHER_MESSAGE);
     expect(failure?.message).not.toContain("does not");
     expect(savedExchangeRow(stored, undefined, NOW).status).toMatch(
       /^Last run stopped: your partner has a different fingerprint for you \(.*\); ask your partner to check your fingerprint with you and trust it$/,
@@ -530,11 +519,10 @@ describe("a partner that presented no certificate to an exchange that signs", ()
     failureKind: "partner-stopped-signing",
   };
   const MESSAGE =
-    "stopped because your partner's run did not sign, and this exchange " +
-    "signs receipts. It stopped before any linkage key or data was sent. " +
-    "Running it again stops the same way. Ask your partner to sign receipts " +
-    "for this exchange again. Or, to run it without a receipt, turn off " +
-    "'Sign a receipt' under 'Signed receipt' on this exchange's page.";
+    "Your partner's run did not sign, and this exchange signs receipts. " +
+    `${STOPPED_BEFORE_DATA} Ask your partner to sign receipts for this ` +
+    "exchange again. Or, to run it without a receipt, turn off 'Sign a " +
+    "receipt' under 'Signed receipt' on this exchange's page.";
 
   test("stamps its own kind, whatever the phase", () => {
     for (const dataExchangeStarted of [false, true]) {
@@ -568,9 +556,8 @@ describe("a partner that presented no certificate to an exchange that signs", ()
       true,
     );
     expect(failure.kind).toBe("partner-stopped-signing");
-    expect(failure.title).toBe("Your partner did not sign");
-    expect(failure.message).toBe(`The run ${MESSAGE}`);
-    expect(failure.recovery).toBe("ask-partner");
+    expect(failure.message).toBe(MESSAGE);
+    expect(failure.recovery).toBe("none");
     expect(managedRunRetryable(failure)).toBe(false);
     expect(failure.reportedCause).toBeUndefined();
   });
@@ -581,7 +568,7 @@ describe("a partner that presented no certificate to an exchange that signs", ()
       "partner-stopped-signing",
     );
     expect(managedRunFailureFromRecord(stored, undefined, NOW)?.message).toBe(
-      `The last run ${MESSAGE}`,
+      MESSAGE,
     );
     expect(savedExchangeRow(stored, undefined, NOW).status).toMatch(
       /^Last run stopped: your partner's run did not sign \(.*\); ask your partner to sign again, or turn off this exchange's receipt$/,
@@ -598,6 +585,13 @@ describe("a partner that presented no certificate to an exchange that signs", ()
 });
 
 describe("a signing identity this browser does not hold", () => {
+  const STOPPED_BEFORE_CONNECTING =
+    "The run stopped before connecting, and nothing left this device. Later " +
+    "runs stop the same way until this is fixed.";
+  const LOAD_IDENTITY =
+    "Load the identity this exchange signs with from its file, with 'Load an " +
+    "identity from a file' under 'Signing identities' on the home page, then " +
+    "run this exchange again.";
   const error = new ManagedSigningIdentityMissingError(OWN);
   const missing: ManagedExchangeLastRun = {
     at: new Date(RUN_AT).toISOString(),
@@ -622,17 +616,12 @@ describe("a signing identity this browser does not hold", () => {
         false,
       );
       expect(failure.kind).toBe("signing-identity-missing");
-      expect(failure.title).toBe(
-        "This browser does not hold this exchange's signing identity",
-      );
       expect(failure.message).toBe(
-        "The run stopped before connecting, and nothing left this device: " +
-          "this exchange signs its receipts with the signing identity whose " +
-          `fingerprint is ${OWN}, and this browser cannot sign with it. Load ` +
-          "the identity from its file with 'Load an identity from a file' " +
-          "under 'Signing identities' on the home page, then run this " +
-          "exchange again. Without the file, choose another identity under " +
-          `'Signed receipt' on this exchange's page, then ${step}`,
+        "This exchange signs its receipts with the signing identity whose " +
+          `fingerprint is ${OWN}, and this browser cannot sign with it. ` +
+          `${STOPPED_BEFORE_CONNECTING} ${LOAD_IDENTITY} Without the file, ` +
+          "choose another identity under 'Signed receipt' on this " +
+          `exchange's page, then ${step}`,
       );
       expect(failure.recovery).toBe("none");
       expect(managedRunRetryable(failure)).toBe(false);
@@ -646,18 +635,12 @@ describe("a signing identity this browser does not hold", () => {
       "signing-identity-missing",
     );
     const failure = managedRunFailureFromRecord(stored, undefined, NOW);
-    expect(failure?.title).toBe(
-      "This browser did not hold the signing identity",
-    );
     expect(failure?.message).toBe(
-      "The last run stopped before connecting, and nothing left this " +
-        "device: this browser did not hold the signing identity this " +
-        "exchange signed with then. If this browser holds the identity this " +
-        "exchange signs with now, run it again. Otherwise, load that " +
-        "identity from its file with 'Load an identity from a file' under " +
-        "'Signing identities' on the home page, or choose another identity " +
-        "under 'Signed receipt' on this exchange's page, then re-invite " +
-        "your partner.",
+      "This browser did not hold the signing identity this exchange signed " +
+        `with then. ${STOPPED_BEFORE_CONNECTING} ${LOAD_IDENTITY} If this ` +
+        "browser holds it by now, run the exchange again. Without the file, " +
+        "choose another identity under 'Signed receipt' on this exchange's " +
+        "page, then re-invite your partner.",
     );
     expect(savedExchangeRow(stored, undefined, NOW).status).toMatch(
       /^Last run stopped: this browser could not sign with the exchange's signing identity \(.*\); load its file under Signing identities$/,
@@ -682,7 +665,7 @@ describe("a signing identity this browser does not hold", () => {
       expect(copy).not.toContain(fingerprint);
       expect(copy).not.toMatch(/does not hold|cannot sign|signs its receipts/);
       expect(failure?.message).toContain(
-        "this browser did not hold the signing identity this exchange " +
+        "This browser did not hold the signing identity this exchange " +
           "signed with then.",
       );
       expect(

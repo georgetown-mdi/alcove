@@ -720,10 +720,14 @@ describe("the too-large tier: a set over a bound the exchange cannot send past",
     );
     expect(failure?.kind).toBe("too-large");
     if (failure === undefined) throw new Error("expected the too-large alert");
+    expect(failure.message).toContain("built from your input file");
     expect(failure.message).toContain("256 MiB one WebRTC message can hold");
-    expect(failure.message).toContain("Split your input into smaller files");
+    expect(failure.message).toContain(
+      "Split your input into smaller files and set up one exchange for each.",
+    );
+    expect(failure.message).not.toMatch(/partner/i);
     expect(failure.message).not.toMatch(/nothing left this device/i);
-    expect(failure.recovery).toBe("split");
+    expect(failure.recovery).toBe("none");
     expect(managedRunRetryable(failure)).toBe(false);
   });
 
@@ -749,32 +753,10 @@ describe("the too-large tier: a set over a bound the exchange cannot send past",
       NOW,
     );
     if (failure === undefined) throw new Error("expected the too-large alert");
-    expect(failure.title).toBe(
-      "Your file is too large for your partner to receive",
-    );
     expect(failure.message).toContain(
       "was over the most values your partner can receive",
     );
     expect(failure.message).toContain("Split your input into smaller files");
-    expect(managedRunRetryable(failure)).toBe(false);
-  });
-
-  test("the next visit names splitting your own input", () => {
-    const failure = managedRunFailureFromRecord(
-      record({
-        lastRun: { ...failed("too-large"), tooLargeBound: "webrtc-message" },
-      }),
-      undefined,
-      NOW,
-    );
-    if (failure === undefined) throw new Error("expected the too-large alert");
-    expect(failure.title).toBe("Your file is too large for a browser exchange");
-    expect(failure.message).toContain("built from your input file");
-    expect(failure.message).toContain("256 MiB one WebRTC message can hold");
-    expect(failure.message).toContain(
-      "Split your input into smaller files and set up one exchange for each.",
-    );
-    expect(failure.message).not.toMatch(/partner/i);
     expect(managedRunRetryable(failure)).toBe(false);
   });
 
@@ -826,13 +808,10 @@ describe("the too-large tier: a set over a bound the exchange cannot send past",
       false,
     );
     expect(failure.kind).toBe("too-large");
-    expect(failure.title).toBe(
-      "The values built from your file could not be counted",
-    );
     expect(failure.message).toContain((uncounted as Error).message);
     expect(failure.message).toContain("Map maximum size exceeded");
     expect(failure.message).not.toMatch(/try again|temporary/i);
-    expect(failure.recovery).toBe("split");
+    expect(failure.recovery).toBe("none");
     expect(managedRunRetryable(failure)).toBe(false);
   });
 
@@ -844,9 +823,6 @@ describe("the too-large tier: a set over a bound the exchange cannot send past",
     );
     if (failure === undefined) throw new Error("expected the too-large alert");
     expect(failure.kind).toBe("too-large");
-    expect(failure.title).toBe(
-      "The values built from your file could not be counted",
-    );
     expect(failure.message).toContain(
       "built from your input file could not be counted, so it was not sent",
     );

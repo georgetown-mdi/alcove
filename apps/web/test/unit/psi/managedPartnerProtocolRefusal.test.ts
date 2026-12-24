@@ -13,10 +13,6 @@ import { PROTOCOL_VERSION } from "@alcove/connection/versionHello";
 import { createMessagePipe } from "@alcove/connection/messageConnection";
 
 import {
-  PARTNER_PROTOCOL_REFUSAL_TITLE,
-  RECORDED_PARTNER_PROTOCOL_REFUSAL_REMEDY,
-} from "@psi/managed/managedFailureCopy";
-import {
   benignRerunOutcome,
   rerunFailureLastRun,
 } from "@psi/managed/managedRun";
@@ -33,6 +29,7 @@ import {
   lastRunSchema,
   parseManagedExchangeRecord,
 } from "@psi/managed/managedExchangeRecord";
+import { PARTNER_PROTOCOL_REFUSAL_TITLE } from "@psi/managed/managedFailureCopy";
 import { betweenVisitNotice } from "@psi/managed/betweenVisitNotice";
 import { deriveManagedFailureTier } from "@psi/managed/managedFailureTiers";
 import { failureFor } from "@exchange/runFailure";
@@ -128,16 +125,17 @@ const ONE_SHOT_MESSAGE =
   "exchange protocol, and running it again stops the same way. Ask your " +
   "partner to check that they run a current version of Alcove.";
 
+const REFUSED =
+  "Your partner's data did not follow the exchange protocol. Later runs stop " +
+  "the same way until this is settled.";
+
 const MANAGED_MESSAGE =
-  "The last run stopped because your partner's data did not follow the " +
-  "exchange protocol, and running it again stops the same way. Ask your " +
-  "partner to check that they run a current version of Alcove.";
+  `${REFUSED} Ask your partner to check that they run a current version of ` +
+  "Alcove.";
 
 const RECORDED_MESSAGE =
-  "The last run stopped because your partner's data did not follow the " +
-  "exchange protocol, and running it again stops the same way. Check with " +
-  "your partner which version of Alcove each of you runs: whoever runs the " +
-  "older one updates it.";
+  `${REFUSED} Check with your partner which version of Alcove each of you ` +
+  "runs: whoever runs the older one updates it.";
 
 const VERSION_MISMATCH_TITLE =
   "You and your partner run different versions of Alcove";
@@ -373,7 +371,6 @@ describe("a managed exchange that refused its partner's data", () => {
       if (failure === undefined)
         throw new Error("expected the partner-protocol-refusal alert");
       expect(failure.kind).toBe("partner-protocol-refusal");
-      expect(failure.title).toBe(PARTNER_PROTOCOL_REFUSAL_TITLE);
       expect(failure.message).toBe(message);
       expect(managedRunRetryable(failure)).toBe(false);
     }
@@ -392,11 +389,9 @@ describe("a managed exchange that refused its partner's data", () => {
       );
       expect(live).toMatchObject({
         kind: "partner-protocol-refusal",
-        title: VERSION_MISMATCH_TITLE,
         message:
-          "The last run stopped because you and your partner run different " +
-          "versions of Alcove, and running it again stops the same way. " +
-          VERSION_MISMATCH_REMEDY[older],
+          `${VERSION_MISMATCH_TITLE}. Later runs stop the same way until ` +
+          `this is settled. ${VERSION_MISMATCH_REMEDY[older]}`,
       });
     }
   });
@@ -414,11 +409,7 @@ describe("a managed exchange that refused its partner's data", () => {
       now: NOW,
     });
     expect(notice?.kind).toBe("partner-protocol-refusal");
-    expect(notice?.title).toBe(PARTNER_PROTOCOL_REFUSAL_TITLE);
-    expect(notice?.body).toContain("every later window stops the same way");
-    expect(
-      notice?.body.endsWith(RECORDED_PARTNER_PROTOCOL_REFUSAL_REMEDY),
-    ).toBe(true);
+    expect(notice?.body).toBe(`${stored.label}: ${RECORDED_MESSAGE}`);
     expect(savedExchangeRow(stored, undefined, NOW).status).toMatch(
       /^Last run stopped: your partner's data did not follow the exchange protocol \(.*\); check your Alcove versions with your partner$/,
     );

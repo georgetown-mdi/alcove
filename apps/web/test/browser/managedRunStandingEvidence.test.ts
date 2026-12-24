@@ -261,15 +261,13 @@ describe("a live no-show is read against the evidence standing at launch", () =>
     );
     const id = await runUntilItNoShows();
 
-    // The standing alert shares the run alert's title and shows before the
-    // run, so the wait is on the run alert's own message.
+    // The standing alert shows before the run, so the wait is on the run
+    // alert's own message.
     await expect
-      .element(page.getByText(/^The last run could not save its new secret/))
+      .element(page.getByText(/^A run could not save its new secret/))
       .toBeInTheDocument();
     await expect
-      .element(
-        page.getByText("A run could not save this exchange's new secret"),
-      )
+      .element(page.getByText("This exchange may need a fresh invitation"))
       .toBeInTheDocument();
     await expect
       .element(page.getByRole("button", { name: "Create a fresh invitation" }))
@@ -312,9 +310,7 @@ describe("a live no-show is read against the evidence standing at launch", () =>
 
     await runButton.click();
     await expect
-      .element(
-        page.getByText("A run could not save this exchange's new secret"),
-      )
+      .element(page.getByText("This exchange may need a fresh invitation"))
       .toBeInTheDocument();
     await expect.element(runButton).toBeEnabled();
 
@@ -328,9 +324,7 @@ describe("a live no-show is read against the evidence standing at launch", () =>
     await flushPendingUpdates();
 
     await expect
-      .element(
-        page.getByText("A run could not save this exchange's new secret"),
-      )
+      .element(page.getByText(/^A run could not save its new secret/))
       .toBeInTheDocument();
     await expect
       .element(page.getByRole("button", { name: "Create a fresh invitation" }))
@@ -491,7 +485,7 @@ describe("a compromise response the operator has reached", () => {
     await expect.element(runButton).toBeEnabled();
     await runButton.click();
     await expect
-      .element(page.getByText("This exchange's shared secret has expired"))
+      .element(page.getByText("The shared secret expired"))
       .toBeInTheDocument();
     await flushPendingUpdates();
     // The live failure really is offering the re-invite before the gate is
@@ -518,9 +512,7 @@ describe("a compromise response the operator has reached", () => {
     ).toHaveLength(0);
     // The lapse is still stated: the compromise response withdraws the offer, not
     // the account of what happened.
-    expect(app.container.textContent).toContain(
-      "This exchange's shared secret has expired",
-    );
+    expect(app.container.textContent).toContain("The shared secret expired");
   });
 
   test("holds the recovery region when a later run fails the same way", async () => {
@@ -953,7 +945,7 @@ describe("a compromise response this device could not save", () => {
     await expect.element(runButton).toBeEnabled();
     await runButton.click();
     await expect
-      .element(page.getByText("This exchange's shared secret has expired"))
+      .element(page.getByText("The shared secret expired"))
       .toBeInTheDocument();
     await flushPendingUpdates();
 
@@ -1122,7 +1114,7 @@ describe("a standing condition beside a live failure of another tier", () => {
     await expect.element(runButton).toBeEnabled();
     await runButton.click();
     await expect
-      .element(page.getByText("This exchange's shared secret has expired"))
+      .element(page.getByText("The shared secret expired"))
       .toBeInTheDocument();
     await flushPendingUpdates();
 

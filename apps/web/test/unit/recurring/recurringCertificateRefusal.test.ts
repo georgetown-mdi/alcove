@@ -19,7 +19,6 @@ import { ReceiptVerificationError } from "@alcove/core/records/signedReceipt";
 
 import {
   PARTNER_PINNED_OTHER_FINGERPRINT_REMEDY,
-  PARTNER_REFUSED_CERTIFICATE_TITLE,
   RECURRING_CERTIFICATE_REMEDY,
 } from "@psi/managed/managedFailureCopy";
 import {
@@ -103,6 +102,11 @@ const REMEDY =
   "for it. Or, to sign receipts too, turn on 'Sign a receipt' under " +
   "'Signed receipt' on this exchange's page.";
 
+const ABSENT_MESSAGE =
+  "Your partner stopped the exchange because they sign receipts and this " +
+  "exchange does not. Later runs stop the same way until this is settled. " +
+  REMEDY;
+
 const DIVERGENT_REMEDY =
   "Their run stopped too. Ask your partner to check with you that the " +
   "fingerprint this exchange signs with ('Copy fingerprint' under 'Signing " +
@@ -138,13 +142,8 @@ describe("a partner that stops a recurring run over this party's certificate", (
     (certificate) => {
       const failure = recurringFailure(partnerCertificateStop(certificate));
       expect(failure.kind).toBe("partner-refused-certificate");
-      expect(failure.title).toBe(
-        certificate === "absent"
-          ? "Your partner signs receipts"
-          : "Your partner has a different fingerprint for you",
-      );
       expect(failure.message).not.toMatch(/temporary connection problem/);
-      expect(failure.recovery).toBe("ask-partner");
+      expect(failure.recovery).toBe("none");
       expect(managedRunRetryable(failure)).toBe(false);
       expect(failure.reportedCause).toBeUndefined();
     },
@@ -152,11 +151,7 @@ describe("a partner that stops a recurring run over this party's certificate", (
 
   test("a partner that signs gets the catalog's sentence, then the way to keep the exchange before the way to sign", () => {
     const failure = recurringFailure(partnerCertificateStop("absent"));
-    expect(failure.message).toBe(
-      "Your partner stopped the exchange because they sign receipts and " +
-        "this exchange does not. Running it again stops the same way. " +
-        REMEDY,
-    );
+    expect(failure.message).toBe(ABSENT_MESSAGE);
   });
 
   test("a partner holding another fingerprint is answered with their trust of this one, never a re-invite", () => {
@@ -177,8 +172,8 @@ describe("a partner that stops a recurring run over this party's certificate", (
     ).toBe(DIVERGENT_REMEDY);
     expect(recurringFailure(partnerCertificateStop("divergent")).message).toBe(
       "Your partner stopped the exchange because they have a different " +
-        "signing fingerprint on file for you. Running it again stops the " +
-        `same way. ${DIVERGENT_REMEDY}`,
+        "signing fingerprint on file for you. Later runs stop the same way " +
+        `until this is settled. ${DIVERGENT_REMEDY}`,
     );
   });
 
@@ -213,12 +208,8 @@ describe("a recurring run's certificate refusal read back from the record", () =
     if (failure === undefined)
       throw new Error("expected the certificate refusal alert");
     expect(failure.kind).toBe("partner-refused-certificate");
-    expect(failure.title).toBe("Your partner signs receipts");
-    expect(failure.message).toBe(
-      "The last run stopped because your partner signs receipts and this " +
-        `exchange does not. Running it again stops the same way. ${REMEDY}`,
-    );
-    expect(failure.recovery).toBe("ask-partner");
+    expect(failure.message).toBe(ABSENT_MESSAGE);
+    expect(failure.recovery).toBe("none");
     expect(managedRunRetryable(failure)).toBe(false);
     expect(failure.reportedCause).toBeUndefined();
   });
@@ -236,10 +227,7 @@ describe("a recurring run's certificate refusal read back from the record", () =
       now: NOW,
     });
     expect(notice?.kind).toBe("partner-refused-certificate");
-    expect(notice?.title).toBe(PARTNER_REFUSED_CERTIFICATE_TITLE);
-    expect(notice?.title).toBe("Your partner signs receipts");
-    expect(notice?.body).toContain("every later window stops the same way");
-    expect(notice?.body.endsWith(REMEDY)).toBe(true);
+    expect(notice?.body).toBe(`${stored.label}: ${ABSENT_MESSAGE}`);
     expect(savedExchangeRow(stored, undefined, NOW).status).toMatch(
       /^Last run stopped: your partner signs receipts and this exchange does not \(.*\); ask your partner to stop signing receipts for it$/,
     );

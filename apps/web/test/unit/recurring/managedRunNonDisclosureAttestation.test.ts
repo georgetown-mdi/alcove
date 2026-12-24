@@ -1,37 +1,32 @@
 import { describe, expect, test } from "vitest";
 
 import {
-  MANAGED_RUN_NON_DISCLOSURE_ATTESTATION,
   classifyManagedRunFailure,
   managedRunTierFailure,
 } from "@recurring/managedRunLaunchModel";
 
 import { deriveManagedFailureTier } from "@psi/managed/managedFailureTiers";
+import { statesNothingSent } from "@psi/managed/managedFailureNotice";
 
-import { managedRecordFixture as record } from "../../utils/managedRecordFixture";
+import {
+  TIER_EVIDENCE_NOW as NOW,
+  MANAGED_FAILURE_TIER_EVIDENCE as TIER_EVIDENCE,
+} from "../../utils/managedFailureTierEvidence";
 
-import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
 import type { ManagedFailureTier } from "@psi/managed/managedFailureTiers";
-import type { ManagedLocalState } from "@psi/managed/managedLocalState";
 
 // Binds the non-disclosure gate to the copy it gates: a tier whose copy tells the
 // operator this run stopped before reading the input file and before connecting
 // must give way to the generic tier once the data exchange has started, and a
 // tier stating nothing about it must keep its own reading and recovery.
 //
-// The limit: the scan holds only the phrasings it knows. The exhaustive record
-// forces a new tier through hand classification, but that classification
-// is never checked against unfamiliar wording -- an existing tier reworded
-// to attest in words the scan does not know passes all three sweeps. The
-// mitigation is adding the new phrasing to the scan when the copy changes.
+// The limit: the scan holds only the phrasings it knows. A tier's `sent` line is
+// gated by its type, but a cause or step reworded to attest in words the scan
+// does not know passes all three sweeps. The mitigation is adding the new
+// phrasing to the scan when the copy changes.
 
-const NOW = Date.parse("2026-07-14T12:00:00.000Z");
-
-/** Every tier, taken from the classification table so the sweep cannot fall
- * behind the union: the table is exhaustive over it by its own type. */
-const TIERS = Object.keys(
-  MANAGED_RUN_NON_DISCLOSURE_ATTESTATION,
-) as Array<ManagedFailureTier>;
+/** Every tier: the evidence is exhaustive over the union by its own type. */
+const TIERS = Object.keys(TIER_EVIDENCE) as Array<ManagedFailureTier>;
 
 /** The phrasings today's copy uses to attest what this run disclosed. Matched
  * against a tier's whole rendered copy, so a phrase must be specific enough not
@@ -51,115 +46,12 @@ function attestsNonDisclosure(copy: string): boolean {
   return NON_DISCLOSURE_PHRASES.some((phrase) => phrase.test(copy));
 }
 
-function failed(
-  failureKind: NonNullable<ManagedExchangeRecord["lastRun"]>["failureKind"],
-): NonNullable<ManagedExchangeRecord["lastRun"]> {
-  return { at: "2026-07-14T09:00:00.000Z", outcome: "failed", failureKind };
-}
-
-const RESTORED: ManagedLocalState = {
-  imported: { importedAt: "2026-07-13T00:00:00.000Z" },
-};
-
-/** A record and its sibling state that derive to each tier, exhaustive over the
- * union so a new tier is driven through the gate rather than skipped. */
-const TIER_EVIDENCE: Record<
-  ManagedFailureTier,
-  [ManagedExchangeRecord, ManagedLocalState | undefined]
-> = {
-  expired: [record({ expires: "2026-07-01T00:00:00.000Z" }), undefined],
-  input: [record({ lastRun: failed("input") }), undefined],
-  "terms-shortfall": [
-    record({ lastRun: failed("terms-shortfall") }),
-    undefined,
-  ],
-  "too-large": [record({ lastRun: failed("too-large") }), undefined],
-  "terms-change": [record({ lastRun: failed("terms-change") }), undefined],
-  "partner-set-too-large": [
-    record({ lastRun: failed("partner-set-too-large") }),
-    undefined,
-  ],
-  "partner-refused-set": [
-    record({ lastRun: failed("partner-refused-set") }),
-    undefined,
-  ],
-  "partner-storage": [
-    record({ lastRun: failed("partner-storage") }),
-    undefined,
-  ],
-  "partner-refused-terms": [
-    record({ lastRun: failed("partner-refused-terms") }),
-    undefined,
-  ],
-  "partner-refused-certificate": [
-    record({ lastRun: failed("partner-refused-certificate") }),
-    undefined,
-  ],
-  "partner-channel-not-reliable": [
-    record({ lastRun: failed("partner-channel-not-reliable") }),
-    undefined,
-  ],
-  "refused-partner-certificate": [
-    record({ lastRun: failed("refused-partner-certificate") }),
-    undefined,
-  ],
-  "partner-stopped-signing": [
-    record({ lastRun: failed("partner-stopped-signing") }),
-    undefined,
-  ],
-  "signing-identity-missing": [
-    record({ lastRun: failed("signing-identity-missing") }),
-    undefined,
-  ],
-  "turn-provider-credential": [
-    record({ lastRun: failed("turn-provider-credential") }),
-    undefined,
-  ],
-  "partner-protocol-refusal": [
-    record({ lastRun: failed("partner-protocol-refusal") }),
-    undefined,
-  ],
-  "partner-stop-at-matching-start": [
-    record({ lastRun: failed("partner-stop-at-matching-start") }),
-    undefined,
-  ],
-  "partner-stopped-responding": [
-    record({ lastRun: failed("partner-stopped-responding") }),
-    undefined,
-  ],
-  "shard-stalled": [record({ lastRun: failed("shard-stalled") }), undefined],
-  "custody-unreadable": [
-    record({ lastRun: failed("custody-unreadable") }),
-    undefined,
-  ],
-  missed: [
-    record({ lastRun: { at: "2026-07-14T09:00:00.000Z", outcome: "missed" } }),
-    undefined,
-  ],
-  storage: [record({ lastRun: failed("storage") }), undefined],
-  "partial-rotation": [
-    record({
-      lastRun: { at: "2026-07-14T09:00:00.000Z", outcome: "missed" },
-      rotationInFlightSince: "2026-07-13T09:00:00.000Z",
-    }),
-    undefined,
-  ],
-  imported: [record({ lastRun: failed("auth") }), RESTORED],
-  transport: [record({ lastRun: failed("transport") }), undefined],
-  unexplained: [record({ lastRun: failed("auth") }), undefined],
-  none: [record(), undefined],
-};
-
 /** What an operator reads for a tier: its alert state's title and message.
- * Resolved from the classified state itself, never from the table under test,
- * so a mis-declared site cannot steer the scan to the copy that would agree
- * with it. */
+ * Resolved from the classified state itself, never from the declaration under
+ * test. */
 function copyForTier(tier: ManagedFailureTier): string {
-  const failure = managedRunTierFailure(
-    tier,
-    record({ expires: "2026-07-01T00:00:00.000Z" }),
-    undefined,
-  );
+  const [stamped, local] = TIER_EVIDENCE[tier];
+  const failure = managedRunTierFailure(tier, stamped, local, NOW);
   return `${failure.title} ${failure.message}`;
 }
 
@@ -180,13 +72,11 @@ function classifyAt(
 }
 
 describe("the non-disclosure gate is bound to the copy it gates", () => {
-  test("each tier's declared attestation site is where its copy attests", () => {
-    for (const tier of TIERS) {
-      const site = attestsNonDisclosure(copyForTier(tier))
-        ? "alert-copy"
-        : "none";
-      expect(MANAGED_RUN_NON_DISCLOSURE_ATTESTATION[tier], tier).toBe(site);
-    }
+  test("each tier's copy attests exactly where the tier says it does", () => {
+    for (const tier of TIERS)
+      expect(tier !== "none" && statesNothingSent(tier), tier).toBe(
+        attestsNonDisclosure(copyForTier(tier)),
+      );
   });
 
   test("a tier gives way past the data-exchange boundary exactly when it attests", () => {

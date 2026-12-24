@@ -1,9 +1,6 @@
 import { describe, expect, test, vi } from "vitest";
 
-import {
-  PARTNER_CHANNEL_NOT_RELIABLE_REMEDY,
-  failureCauseSentence,
-} from "@alcove/failure-causes/failureCause";
+import { PARTNER_CHANNEL_NOT_RELIABLE_REMEDY } from "@alcove/failure-causes/failureCause";
 
 import {
   benignRerunOutcome,
@@ -18,9 +15,7 @@ import {
   lastRunSchema,
   parseManagedExchangeRecord,
 } from "@psi/managed/managedExchangeRecord";
-import { PARTNER_CHANNEL_NOT_RELIABLE_TITLE } from "@exchange/webFailureRemedy";
 import { deriveManagedFailureTier } from "@psi/managed/managedFailureTiers";
-import { failureFor } from "@exchange/runFailure";
 import { partnerChannelRefusal } from "@psi/transport/partnerChannel";
 import { runHistoryEntries } from "@recurring/managedDetailModel";
 import { savedExchangeRow } from "@recurring/savedExchangesModel";
@@ -40,7 +35,11 @@ vi.mock("@utils/clientConfig", async (importOriginal) =>
 const NOW = Date.parse("2026-07-14T12:00:00.000Z");
 const RUN_AT = Date.parse("2026-07-14T09:00:00.000Z");
 
-const SENTENCE = failureCauseSentence({ kind: "partner-channel-not-reliable" });
+const MESSAGE =
+  "Your partner opened a data channel that can lose or reorder messages, so " +
+  "this run refused it. The run stopped before anything was sent to your " +
+  "partner. Later runs stop the same way until this is settled. " +
+  PARTNER_CHANNEL_NOT_RELIABLE_REMEDY;
 
 /** The refusal an inviter's run raises when the channel its partner opened is
  * unordered, as the transport raises it. */
@@ -81,24 +80,14 @@ describe("a recurring run that refuses the channel its partner opened", () => {
     },
   );
 
-  test("shows the catalog's sentence and the remedy under its title, and offers no retry", () => {
+  test("states the refusal, that nothing was sent, and the remedy, and offers no retry", () => {
     const failure = recurringFailure(refusal(), false);
     expect(failure.kind).toBe("partner-channel-not-reliable");
-    expect(failure.title).toBe(PARTNER_CHANNEL_NOT_RELIABLE_TITLE);
-    expect(failure.message).toBe(
-      `${SENTENCE} ${PARTNER_CHANNEL_NOT_RELIABLE_REMEDY}`,
-    );
+    expect(failure.message).toBe(MESSAGE);
     expect(failure.message).not.toMatch(/temporary connection problem/);
-    expect(failure.recovery).toBe("ask-partner");
+    expect(failure.recovery).toBe("none");
     expect(managedRunRetryable(failure)).toBe(false);
     expect(failure.reportedCause).toBeUndefined();
-  });
-
-  test("reads the same as the one-shot exchange's failure", () => {
-    const failure = recurringFailure(refusal(), false);
-    const oneShot = failureFor("exchange", refusal(), { seat: "inviter" });
-    expect(oneShot.title).toBe(failure.title);
-    expect(oneShot.message).toBe(failure.message);
   });
 });
 
@@ -138,12 +127,6 @@ describe("a recurring run's record of the channel refusal", () => {
     const live = recurringFailure(refusal(), false);
     const later = managedRunFailureFromRecord(stored, undefined, NOW);
     expect(later).toEqual(live);
-    expect(later?.title).toBe(PARTNER_CHANNEL_NOT_RELIABLE_TITLE);
-    expect(later?.message).toBe(
-      `${SENTENCE} ${PARTNER_CHANNEL_NOT_RELIABLE_REMEDY}`,
-    );
-    expect(later?.recovery).toBe("ask-partner");
-    expect(later !== undefined && managedRunRetryable(later)).toBe(false);
   });
 
   test("the list row and the history name the state and leave the disclosure open", () => {
