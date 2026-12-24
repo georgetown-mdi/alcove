@@ -48,7 +48,7 @@ import type { ManagedStandingTier } from "@psi/managed/managedFailureTiers";
  *
  * - `"confirmation"` -- through the two-outcome gate: a partner who confirms
  *   their identity and a real failure on their side clears it, and anything that
- *   does not add up does not, routing to the compromise response instead. The one
+ *   does not add up does not, and turns the schedule off instead. The one
  *   tier where a failed-closed handshake has no benign explanation, so the
  *   operator's out-of-band work is what settles it.
  * - `"acknowledge"` -- with the short control below the copy. A tier whose

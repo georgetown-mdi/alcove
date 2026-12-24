@@ -17,7 +17,6 @@ import {
 import {
   ManagedExchangeSecretChangedError,
   ManagedReinviteTermsChangedError,
-  ManagedReinviteWithheldError,
 } from "@psi/managed/managedExchangeStore";
 import { ManagedExchangeLockUnavailableError } from "@psi/managed/managedExchangeLock";
 import { PARTNER_REINVITE_SECTION_TITLE } from "@psi/managed/managedFailureCopy";
@@ -70,12 +69,6 @@ export function partnerReinviteFileRead(
     ? { kind: "refused", message: INVITATION_FILE_EMPTY }
     : { kind: "text", contents: read.contents };
 }
-
-/** Why the section takes no invitation while a compromise response stands. */
-export const PARTNER_REINVITE_COMPROMISE_REASON =
-  "You answered that something does not add up, so this exchange takes no " +
-  "fresh invitation from this channel. Reach your partner on a different " +
-  "trusted channel first.";
 
 /** The first sentence of an invitation that is a new exchange, by why. */
 const NEW_EXCHANGE_SENTENCE: Readonly<
@@ -308,8 +301,6 @@ export const PARTNER_REINVITE_TERMS_CHANGED =
 
 /** What a take that threw `error` states. */
 export function partnerReinviteFailedMessage(error: unknown): string {
-  if (error instanceof ManagedReinviteWithheldError)
-    return PARTNER_REINVITE_COMPROMISE_REASON;
   if (error instanceof ManagedExchangeSecretChangedError)
     return PARTNER_REINVITE_SECRET_CHANGED;
   if (error instanceof ManagedReinviteTermsChangedError)

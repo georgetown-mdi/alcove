@@ -366,8 +366,8 @@ function lastRunStatus(
     if (lastRun === undefined) return "Not run yet";
     const when = dateTimeLabel(new Date(lastRun.at));
     // The two "none" readings with a recorded entry: a succeeded run, and a
-    // window the schedule skipped whose answer has since been cleared -- while it
-    // stands the standing line above takes the row.
+    // window an earlier build's schedule skipped, whose standing condition has
+    // since been cleared.
     if (lastRun.outcome === "skipped")
       return `A scheduled run was skipped ${when}`;
     if (lastRun.healedCutRotation === true)

@@ -4,14 +4,11 @@ import { useState } from "react";
 import { alertRoleFor } from "@theme";
 
 import {
-  COMPROMISE_ACKNOWLEDGE_LABEL,
-  COMPROMISE_ACKNOWLEDGE_LEAD,
-  COMPROMISE_ACKNOWLEDGE_NOTE,
   COMPROMISE_RESPONSE_MESSAGE,
-  COMPROMISE_RESPONSE_STANDS,
   COMPROMISE_RESPONSE_TITLE,
-  COMPROMISE_RESPONSE_UNSAVED_REASON,
-  COMPROMISE_RESPONSE_UNSAVED_TITLE,
+  SCHEDULE_OFF_NOTE,
+  SCHEDULE_STILL_ON_REASON,
+  SCHEDULE_STILL_ON_TITLE,
   composeManagedFailureConfirmation,
 } from "@psi/managed/managedFailureConfirmation";
 import {
@@ -47,9 +44,12 @@ import { STANDING_CONDITION_CLEAR_LABEL } from "./managedStandingConditionModel"
 import type { DivergentPartnerCertificate } from "@alcove/core/exchange/signingChecks";
 import type { Ref } from "react";
 
+import type {
+  ManagedCompromiseAnswer,
+  ManagedReinviteFailureAlert,
+} from "./managedRunRecoveryModel";
 import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
 import type { ManagedReinvite } from "@psi/managed/managedReinvite";
-import type { ManagedReinviteFailureAlert } from "./managedRunRecoveryModel";
 import type { ManagedRunFailure } from "./managedRunLaunchModel";
 import type { ManagedRunHolder } from "./managedRunHolder";
 import type { ManagedStandingConditionView } from "./managedStandingConditionModel";
@@ -59,6 +59,8 @@ interface FailureRecoveryProps {
   failure: ManagedRunFailure;
   record: ManagedExchangeRecord;
   confirmationGated: boolean;
+  /** Whether the write the gate's other reply started is in flight. */
+  answering: boolean;
   reinviting: boolean;
   runInFlight: boolean;
   runHolder: ManagedRunHolder | undefined;
@@ -75,13 +77,13 @@ interface FailureRecoveryProps {
  * for the unexplained tier, and nothing extra for a retry/wait state (the run button
  * and the input picker are the recovery there). Thin over the pure model: the copy and
  * the routing are the model's; this renders the buttons. A composed re-invite renders
- * above this (the {@link ReinvitePanel}), so this never handles the minted artifacts.
- * The host renders none of this while a compromise response stands, showing the
- * {@link CompromiseResponsePanel} in its place. */
+ * above this (the {@link ReinvitePanel}), so this never handles the minted
+ * artifacts. */
 export function FailureRecovery({
   failure,
   record,
   confirmationGated,
+  answering,
   reinviting,
   runInFlight,
   runHolder,
@@ -109,7 +111,7 @@ export function FailureRecovery({
     return (
       <ConfirmationPanel
         record={record}
-        busy={reinviting}
+        busy={reinviting || answering}
         onResolve={onResolveConfirmation}
       />
     );
@@ -132,10 +134,8 @@ export function FailureRecovery({
   return null;
 }
 
-/** The alert every clearance shows when the store refused the write: the standing
- * condition's two legs and the compromise response's acknowledgement all take the
- * same write, and a rejected one leaves the condition standing wherever it was
- * taken from. */
+/** The alert both of the standing condition's clearances show when the store
+ * refused the write, which leaves the condition standing. */
 function ClearFailureAlert() {
   return (
     <Alert role="alert" color="error" title="Could not clear this" mt="sm">
@@ -144,40 +144,26 @@ function ClearFailureAlert() {
   );
 }
 
-interface CompromiseResponsePanelProps {
-  /** Whether this device refused the write. The response holds this page either
-   * way; an unsaved one ends when the page is left or a run starts, and says
-   * so. */
-  unsaved: boolean;
-  clearing: boolean;
-  clearFailed: boolean;
-  onAcknowledge: () => void;
-}
-
-/**
- * The compromise response: the answer the operator gave at a failure gate, held on
- * the record so it stands at the next visit and not this one alone. It renders
- * wherever the page would have put a gate or an offer of a fresh invitation, since
- * minting on the channel the operator flagged is the act the response names as the
- * wrong one.
- *
- * The acknowledgement below it is the one way back to that offer from this page: the
- * operator reached the partner on another channel and heard the failure was theirs.
- * It clears the standing condition, and the response with it, and mints nothing --
- * the re-invite is offered again once the write lands (a re-invite and a delete are
- * the other two acts that clear it, and neither is reachable from here under one).
- */
-export function CompromiseResponsePanel({
-  unsaved,
-  clearing,
-  clearFailed,
-  onAcknowledge,
-}: CompromiseResponsePanelProps) {
+/** What the page shows once the operator answers that something does not add up:
+ * the advice, and that the schedule is off, or still on where the write that
+ * turns it off failed. It withholds nothing. */
+export function CompromiseAdvice({
+  answer,
+  scheduleOn,
+}: {
+  answer: Exclude<ManagedCompromiseAnswer, "none">;
+  scheduleOn: boolean;
+}) {
   return (
     <>
-      {unsaved && (
-        <Alert color="warn" title={COMPROMISE_RESPONSE_UNSAVED_TITLE} mb="md">
-          {COMPROMISE_RESPONSE_UNSAVED_REASON}
+      {answer === "failed" && scheduleOn && (
+        <Alert
+          role="alert"
+          color="error"
+          title={SCHEDULE_STILL_ON_TITLE}
+          mb="md"
+        >
+          {SCHEDULE_STILL_ON_REASON}
         </Alert>
       )}
       <Alert
@@ -186,26 +172,9 @@ export function CompromiseResponsePanel({
         title={COMPROMISE_RESPONSE_TITLE}
         mb="md"
       >
-        <span style={{ whiteSpace: "pre-line" }}>
-          {COMPROMISE_RESPONSE_MESSAGE}
-        </span>
-        {!unsaved && (
-          <p className={styles.small}>{COMPROMISE_RESPONSE_STANDS}</p>
-        )}
+        <p>{COMPROMISE_RESPONSE_MESSAGE}</p>
+        {!scheduleOn && <p>{SCHEDULE_OFF_NOTE}</p>}
       </Alert>
-      <div className={styles.callout}>
-        <p className={styles.calloutLead}>{COMPROMISE_ACKNOWLEDGE_LEAD}</p>
-        <p className={styles.small}>{COMPROMISE_ACKNOWLEDGE_NOTE}</p>
-        {clearFailed && <ClearFailureAlert />}
-        <Button
-          mt="sm"
-          variant="default"
-          loading={clearing}
-          onClick={onAcknowledge}
-        >
-          {COMPROMISE_ACKNOWLEDGE_LABEL}
-        </Button>
-      </div>
     </>
   );
 }
@@ -216,6 +185,11 @@ interface StandingConditionSectionProps {
   view: ManagedStandingConditionView | undefined;
   /** Whether the operator has cleared the condition on this visit. */
   settled: boolean;
+  /** Whether to state that the schedule is off: not where the answer's own
+   * advice states it. */
+  scheduleOffNoted: boolean;
+  /** Whether the write the gate's other reply started is in flight. */
+  answering: boolean;
   clearing: boolean;
   clearFailed: boolean;
   reinviting: boolean;
@@ -240,7 +214,7 @@ interface StandingConditionSectionProps {
  * The copy and which clearance applies are the pure model's
  * ({@link managedStandingConditionView}); this renders them. The unexplained tier
  * goes through the same two-outcome gate the live Tier-2 failure uses, so a reply
- * that does not add up is written onto the record here exactly as it is there, and
+ * that does not add up turns the schedule off here exactly as it does there, and
  * clears nothing. Every other tier's explanation the record already holds, so it
  * gets the re-invite recovery and a short acknowledgement instead of an attack
  * checklist (docs/MANAGED_EXCHANGE.md, "Telling a desync from an attack").
@@ -249,14 +223,14 @@ interface StandingConditionSectionProps {
  * condition is not the same act as re-establishing the secret it was raised over.
  * Where the live failure above holds that re-invite -- offering it, or holding the
  * gate that decides whether it happens -- the act is left to it, so there is one
- * control for it and no way around the gate. The host renders none of this while a
- * compromise response stands, showing the {@link CompromiseResponsePanel} in its
- * place.
+ * control for it and no way around the gate.
  */
 export function StandingConditionSection({
   record,
   view,
   settled,
+  scheduleOffNoted,
+  answering,
   clearing,
   clearFailed,
   reinviting,
@@ -294,12 +268,16 @@ export function StandingConditionSection({
         mb="md"
       >
         {view.message}
+        {scheduleOffNoted &&
+          (view.tier === "unexplained" || view.tier === "imported") && (
+            <p>{SCHEDULE_OFF_NOTE}</p>
+          )}
       </Alert>
       {view.clearance === "confirmation" ? (
         <>
           <ConfirmationPanel
             record={record}
-            busy={clearing}
+            busy={clearing || answering}
             onResolve={onResolve}
           />
           {clearFailure}

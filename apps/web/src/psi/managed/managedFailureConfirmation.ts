@@ -45,9 +45,8 @@ type ConfirmationOutcome = "confirmed-partner-failure" | "does-not-add-up";
 
 /** Where the gate routes each outcome: a confirmed partner-side failure proceeds to
  * fast re-invite; anything that does not add up is treated as compromise and routed to
- * the fixed compromise response (notify the partner out-of-band, re-invite),
- * NOT a quiet re-invite. The two share the re-invite ACT but differ in framing and in
- * what the operator does first, so they are distinct routes. */
+ * the fixed compromise response (turn the schedule off and show the advice), NOT a
+ * quiet re-invite. */
 type ConfirmationRoute = "reinvite" | "compromise-response";
 
 /** The composed confirmation the Tier-2 surface renders: the forwardable message the
@@ -133,9 +132,6 @@ function laterFailureOfSameKind(
     : undefined;
 }
 
-/** The label of the gate option that routes to the compromise response. */
-export const DOES_NOT_ADD_UP_OPTION = "Something does not add up";
-
 /**
  * Compose the full Tier-2 confirmation for a record: the forwardable message and the
  * gate's two labeled outcomes. The option labels are fixed copy; the message is the
@@ -147,7 +143,7 @@ export function composeManagedFailureConfirmation(
   return {
     message: composeConfirmationMessage(record),
     confirmedOption: "Partner confirmed their own failure",
-    doesNotAddUpOption: DOES_NOT_ADD_UP_OPTION,
+    doesNotAddUpOption: "Something does not add up",
   };
 }
 
@@ -179,40 +175,18 @@ export const COMPROMISE_RESPONSE_MESSAGE =
   "a new invitation the way you sent the last one: it could reach whoever is " +
   "interfering.";
 
-/** The response is the record's own and stands until an act clears it, so the page
- * states how long the operator is looking at it for, and what this exchange does
- * not do meanwhile -- the schedule included, since nobody is watching those
- * windows pass. */
-export const COMPROMISE_RESPONSE_STANDS =
-  "This stays here until you clear it below or remove the exchange. While it " +
-  "does, this exchange offers no fresh invitation, and its scheduled runs do " +
-  "not happen.";
+/** What the page states of an exchange with no schedule, once the operator
+ * answers that something does not add up and while an unexplained failure
+ * stands. */
+export const SCHEDULE_OFF_NOTE =
+  "This exchange's schedule is off. Scheduled runs start only if you turn it " +
+  "on under Local settings.";
 
-/** The lead over the control that clears the response: what the operator does
- * before taking it. */
-export const COMPROMISE_ACKNOWLEDGE_LEAD =
-  "Clear this once your partner confirms.";
+/** The heading over an answer whose schedule change this device could not save. */
+export const SCHEDULE_STILL_ON_TITLE = "The schedule is still on";
 
-/** Where to reach the partner, and what clearing the response does -- stated
- * where the operator is about to do it, since it puts the fresh invitation back
- * on offer. */
-export const COMPROMISE_ACKNOWLEDGE_NOTE =
-  "Reach them on a channel you trust, not the one this exchange failed on, and " +
-  "ask what happened on their side. Clearing this offers the fresh invitation " +
-  "again.";
-
-/** The label on the control that clears the response. It names what the operator
- * is attesting -- a confirmation reached somewhere other than the flagged
- * channel -- rather than repeating the gate question they already answered. */
-export const COMPROMISE_ACKNOWLEDGE_LABEL =
-  "Partner confirmed on another channel";
-
-/** The heading over a response this device could not save. */
-export const COMPROMISE_RESPONSE_UNSAVED_TITLE = "Your answer was not saved";
-
-/** What an unsaved response holds: this page until the operator leaves it or
- * starts a run, and nothing past that. */
-export const COMPROMISE_RESPONSE_UNSAVED_REASON =
-  "Your answer holds on this page until you leave it or start a run. Answer " +
-  "again next time this exchange asks; if it will not save, remove the " +
-  "exchange.";
+/** What to do where the answer could not turn the schedule off. */
+export const SCHEDULE_STILL_ON_REASON =
+  "This device could not save the change, so scheduled runs still start. Turn " +
+  "the schedule off under Local settings. If that does not save either, remove " +
+  "the exchange.";

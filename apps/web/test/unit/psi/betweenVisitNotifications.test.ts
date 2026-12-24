@@ -77,7 +77,6 @@ function entry(
   return {
     id: ID,
     caughtUpMisses: 0,
-    caughtUpSkips: 0,
     attempts: 1,
     ...overrides,
   };

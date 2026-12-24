@@ -6,12 +6,10 @@ import { triggerBlobDownload } from "@components/blobDownload";
 
 import {
   ManagedExchangeSecretChangedError,
-  ManagedReinviteWithheldError,
   clearManagedExchangeStandingCondition,
   getManagedExchange,
   persistManagedExchangeWorkingDirectory,
   readRecordAndMarkBackedUp,
-  recordManagedExchangeCompromiseResponse,
   trustManagedExchangePartnerCertificate,
   updateManagedExchangeLocalFields,
 } from "@psi/managed/managedExchangeStore";
@@ -81,7 +79,6 @@ import {
   managedRunSurfaceReducer,
 } from "./managedRunSurfaceModel";
 import {
-  managedCompromiseResponseActive,
   managedReinviteInFlight,
   managedReinviteTermsRefusal,
 } from "./managedRunRecoveryModel";
@@ -94,7 +91,6 @@ import type {
 import type { BrowserHostKeyTrustDeps } from "@psi/transport/browserSsh/browserHostKeyTrust";
 import type { DivergentPartnerCertificate } from "@alcove/core/exchange/signingChecks";
 import type { ManagedBackupMarker } from "@psi/managed/managedBackupState";
-import type { ManagedCompromiseGate } from "./managedRunRecoveryModel";
 import type { ManagedExchangeLocalEdits } from "@psi/managed/managedRecordLocalEdits";
 import type { ManagedInputSource } from "@psi/managed/managedInputHandle";
 import type { ManagedRunHolder } from "./managedRunHolder";
@@ -141,8 +137,6 @@ export interface ManagedRunSurfaceHost {
   liveFailure: ReturnType<typeof managedRunLiveFailure>;
   /** What the run finished with, once it has. */
   runCompletion: ReturnType<typeof managedRunCompletion>;
-  /** Whether the record's compromise response is in force. */
-  compromiseResponse: boolean;
   /** Whether a re-invite is being minted. */
   reinviting: boolean;
   /** The completion surface's backup affordance for a finished run. */
@@ -160,9 +154,8 @@ export interface ManagedRunSurfaceHost {
   stopRunAndReinvite: (source: "recovery" | "detail") => void;
   /** Route the reply to the live failure's confirmation gate. */
   resolveConfirmation: (outcome: ConfirmationReply) => void;
-  /** Clear the standing condition; `pastResponse` when taken from under a
-   * compromise response. */
-  clearStanding: (pastResponse: boolean) => void;
+  /** Clear the standing condition. */
+  clearStanding: () => void;
   /** Route the reply to the standing condition's confirmation gate. */
   resolveStanding: (outcome: ConfirmationReply) => void;
   /** Make the fingerprint the stored record's last run refused the
@@ -206,6 +199,8 @@ export interface ManagedRunSurfaceHost {
   settleTermsProposal: (apply: boolean) => Promise<void>;
   /** Load the record again after a change elsewhere on the page wrote it. */
   rereadRecord: () => void;
+  /** Drop the compromise advice once the partner's new invitation is taken. */
+  invitationTaken: () => void;
   /** Adopt the record the configuration surface saved. */
   editConfiguration: (configuration: ManagedExchangeRecord) => void;
 }
@@ -263,11 +258,7 @@ export function useManagedRunSurface(
   } = useManagedRunInFlight(id, running);
   // How many runs this visit has started, so each failure gets a number of its own.
   const runsStarted = useRef(0);
-  // The compromise response is the record's own, written at whichever gate the
-  // operator answered and read back off the record this page holds, so one answer
-  // covers both gates and is still in force at the next visit.
-  const compromiseResponse = managedCompromiseResponseActive(recovery, record);
-  const respondingCompromise = recovery.compromise.write.kind === "writing";
+  const answering = recovery.compromiseAnswer === "writing";
   const clearingStanding = recovery.standing.clear.kind === "clearing";
   const reinviting = managedReinviteInFlight(recovery);
 
@@ -632,14 +623,10 @@ export function useManagedRunSurface(
   // a subsequent run derives the rendezvous from the fresh one, and clearing the
   // consumed failure shows "fresh invitation sent" rather than the recovered tier.
   function reinviteNow(source: "recovery" | "detail") {
-    // Closed at the mint rather than at each control that reaches it, whichever part
-    // of the page asked: while a compromise response stands, a fresh invitation on
-    // this channel would hand the new secret to whoever is interfering, and a run in
-    // flight is connecting on the secret the mint replaces. Both halves are a second
-    // check over the driver's own refusals, which are decided on the record it reads
-    // and the lock a run holds rather than on this page's copy.
-    if (record === undefined || reinviting || compromiseResponse || runInFlight)
-      return;
+    // Closed at the mint rather than at each control that reaches it: a run in
+    // flight is connecting on the secret the mint replaces. It is a second check
+    // over the driver's own refusal, which is decided on the lock a run holds.
+    if (record === undefined || reinviting || runInFlight) return;
     mint(record, source, false);
   }
 
@@ -648,7 +635,7 @@ export function useManagedRunSurface(
   // lock the stopped run releases before any later scheduled attempt can. A
   // run past that point keeps going, and the next reading states it.
   function stopRunAndReinvite(source: "recovery" | "detail") {
-    if (record === undefined || reinviting || compromiseResponse) return;
+    if (record === undefined || reinviting) return;
     if (stopWaitingManagedWindowRun(record.id) !== "stopped") {
       void recheckLock();
       return;
@@ -683,12 +670,7 @@ export function useManagedRunSurface(
           record: runnableManagedExchangeOrRefuse(result.record),
         });
       } catch (error) {
-        // The store refuses the rotation over an answer this page has not read, and
-        // that is not a failure to retry: the page adopts the withhold and offers the
-        // acknowledgement instead.
-        if (error instanceof ManagedReinviteWithheldError) {
-          dispatchSurface({ type: "reinvite-withheld" });
-        } else if (error instanceof ManagedExchangeLockUnavailableError) {
+        if (error instanceof ManagedExchangeLockUnavailableError) {
           // The reading counts as held until the next poll, which then says
           // which run holds the exchange.
           lockRefused();
@@ -715,37 +697,31 @@ export function useManagedRunSurface(
     })();
   }
 
-  // Write the operator's answer that nothing adds up onto the record, so the mint
-  // stays withheld past this visit. Both gates route here; the record the store
-  // holds is what the write attaches the answer to, and the page adopts it.
-  function respondCompromise(gate: ManagedCompromiseGate) {
-    if (record === undefined || respondingCompromise) return;
-    dispatchSurface({ type: "compromise-answer-started", gate });
-    void recordManagedExchangeCompromiseResponse(
-      record.id,
-      new Date().toISOString(),
-    )
+  // The operator's answer that something does not add up, from either gate:
+  // turning the schedule off is all it stores, so no scheduled run starts between
+  // the answer and its effect.
+  function respondCompromise() {
+    if (record === undefined || answering) return;
+    dispatchSurface({ type: "compromise-answered", answer: "writing" });
+    void updateManagedExchangeLocalFields(record.id, { schedule: null })
       .then((updated) => {
         adoptRecord(updated);
-        dispatchSurface({ type: "compromise-answer-written" });
+        dispatchSurface({ type: "compromise-answered", answer: "written" });
       })
       .catch((error) => {
         whenDiagnostic(() => console.error(error));
-        dispatchSurface({ type: "compromise-answer-failed" });
+        dispatchSurface({ type: "compromise-answered", answer: "failed" });
       });
   }
 
   // The two-outcome gate: a confirmed real partner-side failure proceeds to re-invite;
-  // anything that does not add up routes to the compromise response (no quiet
-  // re-invite on the possibly-compromised channel). The inviter side mints the fresh
-  // invitation right away; the acceptor side cannot mint one from its mirrored
-  // document, so the gated recovery names asking the partner instead.
+  // anything that does not add up turns the schedule off and mints nothing. The
+  // inviter side mints the fresh invitation right away; the acceptor side cannot
+  // mint one from its mirrored document, so the gated recovery names asking the
+  // partner instead.
   function resolveConfirmation(outcome: ConfirmationReply) {
-    // No reply mints while a compromise response stands, including one raised at the
-    // standing condition's gate: that channel is the one the operator flagged.
-    if (compromiseResponse) return;
     if (routeConfirmationReply(outcome) === "compromise-response") {
-      respondCompromise({ kind: "failure", runNumber: liveFailure?.runNumber });
+      respondCompromise();
       return;
     }
     dispatchSurface({
@@ -760,19 +736,10 @@ export function useManagedRunSurface(
   // only clearance a page offers (a re-invite drops the condition in its own rotation
   // write, and deleting the exchange takes it with the record). The re-invite stays
   // offered afterwards, which is why the section holds its place rather than
-  // disappearing on the write. `pastResponse` is the same act taken from under a
-  // compromise response, which the write clears along with the condition holding it.
-  function clearStanding(pastResponse: boolean) {
-    // The answer's own write has to land first: a clear that overtook it would be
-    // reverted by the answer arriving after it, leaving a response the operator has
-    // already settled.
-    if (record === undefined || clearingStanding || respondingCompromise)
-      return;
-    // The gate is not put again to an operator who answered it and then settled
-    // it out-of-band: the failure they answered offers the mint again. Only that
-    // failure -- a run since then raised one they have answered nothing about,
-    // and it keeps its own gate.
-    dispatchSurface({ type: "standing-clear-started", pastResponse });
+  // disappearing on the write.
+  function clearStanding() {
+    if (record === undefined || clearingStanding) return;
+    dispatchSurface({ type: "standing-clear-started" });
     clearManagedExchangeStandingCondition(record.id)
       .then((updated) =>
         dispatchSurface({
@@ -790,14 +757,11 @@ export function useManagedRunSurface(
   // failure takes: a confirmed partner-side failure clears the condition, and a reply
   // that does not add up clears nothing and routes to the compromise response.
   function resolveStanding(outcome: ConfirmationReply) {
-    // The refusal the live gate's reply takes, for the same reason: no reply clears
-    // or mints on a channel the operator has already flagged.
-    if (compromiseResponse) return;
     if (routeConfirmationReply(outcome) === "compromise-response") {
-      respondCompromise({ kind: "standing" });
+      respondCompromise();
       return;
     }
-    clearStanding(false);
+    clearStanding();
   }
 
   // A refusal replaced in the store after the page showed it writes nothing:
@@ -942,7 +906,6 @@ export function useManagedRunSurface(
     running,
     liveFailure,
     runCompletion,
-    compromiseResponse,
     reinviting,
     reselected,
     reselect: setReselected,
@@ -970,6 +933,7 @@ export function useManagedRunSurface(
     dropUnrecordedRunFlag,
     settleTermsProposal,
     rereadRecord: () => dispatchSurface({ type: "record-read-requested" }),
+    invitationTaken: () => dispatchSurface({ type: "invitation-taken" }),
     editConfiguration: (configuration) =>
       dispatchSurface({ type: "configuration-edited", configuration }),
   };

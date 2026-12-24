@@ -32,10 +32,8 @@ import {
   applyManagedExchangeImportReplace,
 } from "./managedRecordImport";
 import {
-  applyManagedExchangeCompromiseResponse,
   applyManagedExchangeLastRun,
   applyManagedExchangeStandingConditionCleared,
-  standingCompromiseResponse,
 } from "./managedRecordLastRun";
 import {
   applyManagedExchangeLocalEdits,
@@ -88,7 +86,6 @@ import { applyManagedExchangeHostKeyPin } from "./managedRecordConnection";
 import { applyManagedExchangeScheduleAdvance } from "./managedRecordSchedule";
 import { automaticBackupOnMarker } from "./managedBackupState";
 import { buildManagedExchangeRecord } from "./managedRecordBuild";
-import { foldElapsedWindowsUnderResponse } from "./managedSchedule";
 
 import type {
   DivergentPartnerCertificate,
@@ -1246,26 +1243,6 @@ export async function clearManagedExchangeRotationInFlight(
 }
 
 /**
- * Raised when a re-invite's rotation is refused because the record the store holds
- * has a standing compromise response: a fresh secret on the channel the operator
- * flagged is the act the response names as the wrong one, and the rotation would
- * clear the response along with the condition holding it. A page that read the
- * record before the answer was written has a live control over a record that no
- * longer admits the mint, so the refusal is made against the record inside the
- * transaction rather than against any page's copy. The clear-and-acknowledge
- * ({@link clearManagedExchangeStandingCondition}) is what puts the mint back on
- * offer.
- */
-export class ManagedReinviteWithheldError extends Error {
-  constructor(id: string) {
-    super(
-      `a compromise response stands on managed exchange ${id}, so no fresh invitation is minted`,
-    );
-    this.name = "ManagedReinviteWithheldError";
-  }
-}
-
-/**
  * Persist a re-invite's rotation to the stored record: advance the fresh setup
  * secret, re-derive the `expires` bound, and record the retired secret in the
  * rotation history exactly as
@@ -1280,11 +1257,6 @@ export class ManagedReinviteWithheldError extends Error {
  * the inviter's later runs register. The record write is field-scoped through
  * {@link applyManagedExchangeReinviteRotation} (which re-validates), so it cannot
  * include a stale secret or document.
- *
- * The record read inside the transaction is what the refusal above is decided on,
- * so this is the one place the compromise response holds the mint: a caller's own
- * check is over a record read before the answer may have been written (see
- * docs/spec/MANAGED_EXCHANGE_RECORD.md, the response's rules).
  *
  * On a record whose relay registrar holds the key of the secret this replaces
  * ({@link reinviteLosesRegistrarKey}), the write stores the registration as
@@ -1303,9 +1275,6 @@ export class ManagedReinviteWithheldError extends Error {
  * @throws {Error} if no record with `id` exists, or if the stored record holds a
  *   configuration only, narrowed inside the transaction exactly as
  *   {@link persistManagedExchangeRotation} narrows it.
- * @throws {ManagedReinviteWithheldError} if the stored record has a standing
- *   compromise response; the transaction aborts, leaving the secret and the
- *   response as they were.
  * @throws {ManagedExchangeSecretChangedError} if the stored secret is not
  *   `expectedSharedSecret`; the transaction aborts and nothing is written.
  * @throws {ZodError} if the stored value is not a valid v4 record or the rotation
@@ -1325,8 +1294,6 @@ export async function persistManagedExchangeReinvite(
   const written = await modifyStoredRecord(
     id,
     (existing) => {
-      if (standingCompromiseResponse(existing) !== undefined)
-        throw new ManagedReinviteWithheldError(id);
       refuseChangedSecret(existing, expectedSharedSecret);
       read.replaced = existing;
       return applyManagedExchangeReinviteRotation(
@@ -1391,10 +1358,9 @@ function holdsCheckedTerms(
  * {@link applyManagedExchangeAcceptedReinvite} in the cross-store transaction
  * that also clears the backup and import markers, as
  * {@link persistManagedExchangeReinvite} persists a re-invite. The same
- * refusals hold, decided on the record read inside the transaction: a
- * standing compromise response, and a secret other than
- * `expectedSharedSecret`, the one the caller checked the invitation against
- * under the record's run+rotate lock. Then terms other than `checkedTerms`,
+ * refusal holds, decided on the record read inside the transaction: a secret
+ * other than `expectedSharedSecret`, the one the caller checked the invitation
+ * against under the record's run+rotate lock. Then terms other than `checkedTerms`,
  * the ones the invitation was checked against, are refused, since a terms
  * write takes no lock. On a record whose relay registrar holds the key of the
  * secret this replaces, the write stores the registration as pending for the
@@ -1404,8 +1370,6 @@ function holdsCheckedTerms(
  * @throws {Error} if no record with `id` exists, it holds a configuration
  *   only, it does not take a partner's re-invite, or it holds a partner
  *   signing fingerprint other than the one the rotation replaces or keeps;
- *   nothing is written.
- * @throws {ManagedReinviteWithheldError} if a compromise response stands;
  *   nothing is written.
  * @throws {ManagedExchangeSecretChangedError} if the stored secret is not
  *   `expectedSharedSecret`; nothing is written.
@@ -1423,8 +1387,6 @@ export async function persistManagedExchangeAcceptedReinvite(
   return modifyStoredRecord(
     id,
     (existing) => {
-      if (standingCompromiseResponse(existing) !== undefined)
-        throw new ManagedReinviteWithheldError(id);
       refuseChangedSecret(existing, expectedSharedSecret);
       if (!holdsCheckedTerms(existing.exchangeFile, checkedTerms))
         throw new ManagedReinviteTermsChangedError(id);
@@ -1789,63 +1751,20 @@ export async function removeManagedExchangeReplacedFingerprint(
 
 /**
  * Clear the stored record's standing condition -- the operator's explicit
- * clear-and-acknowledge -- advancing that field and the schedule bookkeeping the
- * response it holds earned ({@link foldElapsedWindowsUnderResponse}) inside one
+ * clear-and-acknowledge -- advancing only that field inside one
  * strict-durability readwrite transaction, so the acknowledgement cannot carry a
  * stale secret or a stale document back over a concurrent rotation write.
  *
- * The fold and the clear are one write because the fold is only computable while
- * the answer is still on the record: every window that elapsed under the response
- * is recorded skipped here, so the next wake -- reading a record the answer has
- * left -- cannot count those windows as the partner's misses and tell the
- * operator to check with them. It is the acknowledgement that folds them because
- * it is the clearer a standing response admits: the re-invite's own write refuses
- * while one stands, and deleting the exchange takes the schedule with the record
- * (docs/spec/MANAGED_EXCHANGE_RECORD.md, the `standingCondition` row).
- *
  * This is the only clear that is not part of another write.
  *
- * @param now The clearing instant, UTC milliseconds, which the fold walks the
- *   schedule up to; defaults to the clock.
  * @throws {Error} if no record with `id` exists.
  * @throws {ZodError} if the stored value or the resulting record is invalid.
  */
 export async function clearManagedExchangeStandingCondition(
   id: string,
-  now: number = Date.now(),
 ): Promise<ManagedExchangeRecord> {
   return modifyStoredRecord(id, (existing) =>
-    applyManagedExchangeStandingConditionCleared(
-      foldElapsedWindowsUnderResponse(existing, now),
-    ),
-  );
-}
-
-/**
- * Record the operator's compromise response -- "something does not add up" at a
- * failure gate -- on the stored record, advancing only the standing-condition
- * field through {@link applyManagedExchangeCompromiseResponse} inside one
- * strict-durability readwrite transaction, so the answer cannot carry a stale
- * secret or a stale document back over a concurrent rotation write.
- *
- * The answer is written against the record the STORE holds, not the one the page
- * mounted with: a condition raised by a run since the mount is the one the answer
- * attaches to, and the carrier this write raises where none stands is a last
- * resort rather than a second condition beside it.
- *
- * It has no clear of its own. The three acts that clear a standing condition
- * clear the answer with it, each by the whole-field write it already performs
- * (docs/spec/MANAGED_EXCHANGE_RECORD.md, the `standingCondition` row).
- *
- * @throws {Error} if no record with `id` exists.
- * @throws {ZodError} if the stored value or the resulting record is invalid.
- */
-export async function recordManagedExchangeCompromiseResponse(
-  id: string,
-  at: string,
-): Promise<ManagedExchangeRecord> {
-  return modifyStoredRecord(id, (existing) =>
-    applyManagedExchangeCompromiseResponse(existing, at),
+    applyManagedExchangeStandingConditionCleared(existing),
   );
 }
 

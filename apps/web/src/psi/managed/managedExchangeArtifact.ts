@@ -73,6 +73,7 @@ import {
   parseManagedExchangeRecord,
   scheduleSchema,
   standingConditionSchema,
+  withoutStoredHold,
 } from "./managedExchangeRecord";
 import { buildManagedExchangeRecord } from "./managedRecordBuild";
 import { raisedStandingCondition } from "./managedRecordLastRun";
@@ -114,11 +115,10 @@ interface ManagedExchangeArtifactLocal {
   schedule?: ManagedExchangeSchedule;
   /** The run bookkeeping retained from the imported record. */
   lastRun?: ManagedExchangeLastRun;
-  /** The standing condition the source record held, with the operator's answer
-   * to it where one was given; omitted where none stood. Both travel because an
-   * export that dropped either would be another way to clear a condition, and
-   * only the operator's acknowledgement, a re-invite, a delete, and, for a
-   * partner-storage condition, a successful run may. */
+  /** The standing condition the source record held; omitted where none stood.
+   * It travels because an export that dropped it would be another way to clear
+   * a condition, and only the operator's acknowledgement, a re-invite, a
+   * delete, and, for a partner-storage condition, a successful run may. */
   standingCondition?: ManagedStandingCondition;
   /** The max-token-age policy, when the operator opted in. */
   tokenMaxAgeDays?: number;
@@ -370,9 +370,18 @@ export function parseManagedExchangeArtifact(
   migrations: FormatMigrations<string> = MANAGED_EXCHANGE_ARTIFACT_MIGRATIONS,
 ): ManagedExchangeArtifact {
   const raw = parseSensitiveJson(source, "managed exchange backup");
-  const parsed = artifactSchema.safeParse(migrateOnRead(raw, migrations));
+  const parsed = artifactSchema.safeParse(
+    localWithoutStoredHold(migrateOnRead(raw, migrations)),
+  );
   if (parsed.success) return parsed.data;
   throw new z.ZodError(parsed.error.issues.map(unknownMembersNamedForDisplay));
+}
+
+/** The backup with an earlier build's hold dropped from its `local` block
+ * ({@link withoutStoredHold}). */
+function localWithoutStoredHold(raw: unknown): unknown {
+  if (typeof raw !== "object" || raw === null || !("local" in raw)) return raw;
+  return { ...raw, local: withoutStoredHold(raw.local) };
 }
 
 const BACKUP_FILE_NEWER_REMEDY =

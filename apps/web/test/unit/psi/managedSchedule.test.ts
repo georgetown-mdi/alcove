@@ -6,7 +6,6 @@ import {
   advanceManagedScheduleAfterWindow,
   catchUpManagedSchedule,
   firstUnclosedManagedScheduleWindow,
-  foldElapsedWindowsUnderResponse,
   localCadenceFromAnchor,
   managedScheduleWindow,
   managedScheduleWindowStateAt,
@@ -23,12 +22,9 @@ import {
   reconstructRecordFromArtifact,
 } from "@psi/managed/managedExchangeArtifact";
 import {
-  parseManagedExchangeRecord,
   runnableManagedExchangeOrRefuse,
   scheduleSchema,
 } from "@psi/managed/managedExchangeRecord";
-import { applyManagedExchangeCompromiseResponse } from "@psi/managed/managedRecordLastRun";
-import { repeatedMissCoordination } from "@psi/managed/managedFailureCopy";
 import { withTimeZone } from "../../utils/hostTimeZone";
 
 import type {
@@ -395,7 +391,7 @@ describe("nextConsecutiveMisses", () => {
     // A window the single-writer lock was held through is neither an attempt nor
     // a miss.
     expect(nextConsecutiveMisses(4, "unattempted")).toBe(4);
-    // Nor is a window the runner skipped over the operator's own answer: no
+    // Nor is a window an earlier build skipped over the operator's own answer: no
     // partner was absent from it.
     expect(nextConsecutiveMisses(4, "skipped")).toBe(4);
   });
@@ -484,7 +480,7 @@ describe("catch-up on wake", () => {
     });
   });
 
-  test("an elapsed window the runner skipped counts no miss", () => {
+  test("an elapsed window an earlier build recorded as skipped counts no miss", () => {
     // The skip's own stamp is what the walk reads, so a window this device
     // withheld is accounted for rather than counted against a partner who was
     // never waited for.
@@ -499,30 +495,12 @@ describe("catch-up on wake", () => {
     expect(caught.caughtUpLastRun).toBeUndefined();
   });
 
-  test("elapsed windows that opened under the response count no miss", () => {
-    const caught = catchUpManagedSchedule(
-      { ...weekly, nextWindow: "2026-01-13T14:00:00.000Z" },
-      undefined,
-      at("2026-02-03T15:00:00.000Z"),
-      at("2026-01-07T09:00:00.000Z"),
-    );
-    expect(caught.skippedWindows).toBe(3);
-    expect(caught.missedWindows).toBe(0);
-    expect(caught.schedule.consecutiveMisses).toBe(0);
-    expect(caught.dueWindow?.index).toBe(4);
-    expect(caught.caughtUpLastRun).toEqual({
-      at: "2026-01-27T17:00:00.000Z",
-      outcome: "skipped",
-    });
-  });
-
-  test("the same wake with no response standing counts every window a miss", () => {
+  test("a wake past several unattempted windows counts each a miss", () => {
     const caught = catchUpManagedSchedule(
       { ...weekly, nextWindow: "2026-01-13T14:00:00.000Z" },
       undefined,
       at("2026-02-03T15:00:00.000Z"),
     );
-    expect(caught.skippedWindows).toBe(0);
     expect(caught.missedWindows).toBe(3);
     expect(caught.schedule.consecutiveMisses).toBe(3);
     expect(caught.dueWindow?.index).toBe(4);
@@ -530,32 +508,6 @@ describe("catch-up on wake", () => {
       at: "2026-01-27T17:00:00.000Z",
       outcome: "missed",
     });
-  });
-
-  test("a window that opened before the response is still a miss", () => {
-    const caught = catchUpManagedSchedule(
-      { ...weekly, nextWindow: "2026-01-13T14:00:00.000Z" },
-      undefined,
-      at("2026-02-03T15:00:00.000Z"),
-      at("2026-01-16T09:00:00.000Z"),
-    );
-    // Window 1 opened before the operator answered, so a partner's absence is
-    // what passed it; windows 2 and 3 opened under the answer.
-    expect(caught.missedWindows).toBe(1);
-    expect(caught.skippedWindows).toBe(2);
-    expect(caught.schedule.consecutiveMisses).toBe(1);
-  });
-
-  test("a window opening at the response instant itself is held back", () => {
-    const caught = catchUpManagedSchedule(
-      { ...weekly, nextWindow: "2026-01-13T14:00:00.000Z" },
-      undefined,
-      at("2026-01-20T13:00:00.000Z"),
-      at("2026-01-13T14:00:00.000Z"),
-    );
-    expect(caught.skippedWindows).toBe(1);
-    expect(caught.missedWindows).toBe(0);
-    expect(caught.schedule.consecutiveMisses).toBe(0);
   });
 
   test("multiple elapsed windows count one miss each and land on a live one", () => {
@@ -975,126 +927,6 @@ describe("catch-up on the import path", () => {
     expect(caught.schedule.nextWindow).toBe("2026-02-03T14:00:00.000Z");
     expect(caught.missedWindows).toBe(3);
     expect(caught.schedule.consecutiveMisses).toBe(2);
-  });
-});
-
-describe("folding the windows a compromise response held", () => {
-  const linkageTerms = getDefaultLinkageTerms("County Health Dept");
-
-  /** A record whose standing condition holds the operator's answer, given at
-   * `respondedAt`. */
-  function respondedRecord(options: {
-    schedule: ManagedExchangeSchedule;
-    lastRun?: ManagedExchangeRecord["lastRun"];
-    respondedAt?: string;
-  }): RunnableManagedExchangeRecord {
-    const built = runnableRecord({
-      label: "Riverbend quarterly",
-      exchangeFile: composeManagedExchangeFile({
-        connection: { channel: "webrtc", host: "signaling.example.org" },
-        linkageTerms,
-      }),
-      side: "inviter",
-      sharedSecret: generateSharedSecret(),
-      schedule: options.schedule,
-      ...(options.lastRun !== undefined ? { lastRun: options.lastRun } : {}),
-    });
-    return runnableManagedExchangeOrRefuse(
-      applyManagedExchangeCompromiseResponse(
-        parseManagedExchangeRecord({
-          ...built,
-          standingCondition: {
-            since: "2026-01-06T08:00:00.000Z",
-            kind: "auth",
-          },
-        }),
-        options.respondedAt ?? "2026-01-06T09:00:00.000Z",
-      ),
-    );
-  }
-
-  test("records every window the answer held as skipped, leaving the count", () => {
-    // The runner skipped one window and stamped it; two more elapsed with
-    // nothing running, and the clear is where those two are accounted for.
-    const record = respondedRecord({
-      schedule: { ...weekly, nextWindow: "2026-01-13T14:00:00.000Z" },
-      lastRun: { at: "2026-01-06T14:30:00.000Z", outcome: "skipped" },
-    });
-
-    const folded = foldElapsedWindowsUnderResponse(
-      record,
-      at("2026-01-27T12:00:00.000Z"),
-    );
-
-    const schedule = requireSchedule(folded);
-    expect(schedule.nextWindow).toBe("2026-01-27T14:00:00.000Z");
-    expect(schedule.consecutiveMisses).toBe(0);
-    expect(folded.lastRun).toEqual({
-      at: "2026-01-20T17:00:00.000Z",
-      outcome: "skipped",
-    });
-    // The count never moved, so the next visit puts no line about checking with
-    // the partner over windows this device withheld -- which counting the same
-    // two windows as misses would have reached.
-    expect(repeatedMissCoordination(schedule, folded)).toBeUndefined();
-    expect(
-      repeatedMissCoordination({ ...schedule, consecutiveMisses: 2 }, folded),
-    ).toBeDefined();
-    // The fold is bookkeeping alone: the answer is still there for the clear
-    // that follows it to remove.
-    expect(folded.standingCondition).toEqual(record.standingCondition);
-  });
-
-  test("leaves a record with nothing elapsed exactly as it stands", () => {
-    const record = respondedRecord({ schedule: weekly });
-
-    expect(
-      foldElapsedWindowsUnderResponse(record, at("2026-01-06T15:00:00.000Z")),
-    ).toEqual(record);
-  });
-
-  test("folds nothing where no answer stands", () => {
-    const record = runnableRecord({
-      label: "Riverbend quarterly",
-      exchangeFile: composeManagedExchangeFile({
-        connection: { channel: "webrtc", host: "signaling.example.org" },
-        linkageTerms,
-      }),
-      side: "inviter",
-      sharedSecret: generateSharedSecret(),
-      schedule: { ...weekly, nextWindow: "2026-01-13T14:00:00.000Z" },
-    });
-
-    // Two windows elapsed, and they are the runner's to count as misses at its
-    // own wake: the fold is the answer's bookkeeping and nothing else's.
-    expect(
-      foldElapsedWindowsUnderResponse(record, at("2026-01-27T12:00:00.000Z")),
-    ).toEqual(record);
-  });
-
-  test("leaves the record alone where the walk cannot read the schedule", () => {
-    // The window after this one falls past the last instant a stored record
-    // holds. The operator's clear is not the act to refuse over that.
-    const record = respondedRecord({
-      schedule: {
-        ...weekly,
-        anchor: "9999-12-31T14:00:00.000Z",
-        nextWindow: "9999-12-31T14:00:00.000Z",
-      },
-      respondedAt: "9999-12-30T09:00:00.000Z",
-    });
-
-    expect(() =>
-      catchUpManagedSchedule(
-        requireSchedule(record),
-        record.lastRun,
-        at("9999-12-31T18:00:00.000Z"),
-        at("9999-12-30T09:00:00.000Z"),
-      ),
-    ).toThrow(RangeError);
-    expect(
-      foldElapsedWindowsUnderResponse(record, at("9999-12-31T18:00:00.000Z")),
-    ).toEqual(record);
   });
 });
 

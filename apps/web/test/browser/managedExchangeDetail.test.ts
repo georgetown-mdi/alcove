@@ -188,11 +188,11 @@ function managedDetail({
       saveLocalFields: () => Promise.resolve(),
       grantWorkingFolder: () => Promise.resolve(),
       stopUsingWorkingFolder: () => Promise.resolve(),
-      compromiseResponse: false,
       runInFlight: false,
       runHolder: undefined,
       runLockRefused: () => undefined,
       reinviting: false,
+      invitationTaken: () => undefined,
       ...host,
     },
   });
@@ -1108,6 +1108,40 @@ describe("managed exchange detail local fields against the real store", () => {
     expect(saved?.schedule?.consecutiveMisses).toBe(0);
     expect(saved?.schedule?.anchor).toBe(schedule.anchor);
   });
+
+  test("a schedule turned off behind the open form is not turned on by the next save", async () => {
+    const stored = await createManagedExchange({
+      label: "Riverbend quarterly",
+      exchangeFile: exchangeFile(),
+      side: "inviter",
+      sharedSecret: "A".repeat(43),
+      schedule: dailySchedule(),
+    });
+    const show = (shown: ManagedExchangeRecord) =>
+      app.render(
+        managedDetail({
+          record: shown,
+          host: { saveLocalFields: savingTo(stored.id) },
+        }),
+      );
+    const box = page.getByRole("checkbox", {
+      name: "Run this exchange on an agreed schedule",
+    });
+    show(stored);
+    await expect.element(box).toBeChecked();
+
+    show(await updateManagedExchangeLocalFields(stored.id, { schedule: null }));
+    await expect.element(box).not.toBeChecked();
+    await page
+      .getByRole("textbox", { name: "Label" })
+      .fill("Riverbend monthly");
+    await page.getByRole("button", { name: "Save settings" }).click();
+    await expect.element(page.getByText("Settings saved.")).toBeInTheDocument();
+
+    const saved = await getManagedExchange(stored.id);
+    expect(saved?.label).toBe("Riverbend monthly");
+    expect(saved?.schedule).toBeUndefined();
+  });
 });
 
 describe("managed exchange detail run schedule", () => {
@@ -1923,9 +1957,6 @@ describe("managed exchange detail run history", () => {
         record: record("inviter", {
           lastRun: { at: "2026-07-01T09:00:00.000Z", outcome: "skipped" },
         }),
-        host: {
-          compromiseResponse: true,
-        },
       }),
     );
 

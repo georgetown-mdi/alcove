@@ -447,12 +447,11 @@ the repeat, and the window length); and names this machine's clock as the second
 check. Each miss before that gets its own notification (see [The between-visit
 notification](#the-between-visit-notification)).
 
-Repeated misses do not pause the schedule. Two things stop the attempts:
-removing the exchange (see [Removing a managed
-exchange](#removing-a-managed-exchange)), and answering "something does not add
-up" at a failure check, which skips every window after it until you clear it
+Repeated misses do not pause the schedule. Three things stop the attempts:
+turning the schedule off under **Local settings**; removing the exchange (see
+[Removing a managed exchange](#removing-a-managed-exchange)); and answering
+"something does not add up" at a failure check, which turns the schedule off
 (see [Telling a desync from an attack](#telling-a-desync-from-an-attack)).
-Skipped windows are not recorded as missed.
 
 ### Where a scheduled run's results go
 
@@ -546,9 +545,6 @@ fires for each of these:
   exchange that never saved its rotated secret, or a restore from a backup, it
   names the cause and the re-invite, once (see [A missed window is neither
   desync nor attack](#a-missed-window-is-neither-desync-nor-attack)).
-- **A window was skipped.** While a compromise response stands, it names the
-  answer that stopped the runs, the date it was given, and where to clear it,
-  once.
 - **A run failed and needs you.** The title says what comes next, and the text
   says what happened and the step. At your next visit, the recurring exchanges
   list names the cause.
@@ -1264,9 +1260,7 @@ window passes with the partner absent; an attended run, when its own wait for
 the partner runs out. It is recorded as a benign `"missed"` outcome
 ([MANAGED_EXCHANGE_RECORD.md](spec/MANAGED_EXCHANGE_RECORD.md)) and never leads
 to the out-of-band confirmation below. The recovery is another attempt with both
-parties present. A window skipped under a compromise response is not a no-show
-either (see [Telling a desync from an
-attack](#telling-a-desync-from-an-attack)).
+parties present.
 
 Over WebRTC, a no-show is no evidence for or against a desync: both rendezvous
 ids derive from the shared secret, so two sides holding different secrets each
@@ -1334,7 +1328,7 @@ kept secret is not in a backup or a command-line export, so a copy moved that
 way cannot heal and is recovered by a fresh invitation. A handshake that
 fails closed replaces the report as the standing condition and takes the
 confirmation below, because the partner's report is the other side's claim and
-not local evidence. A report that holds a compromise response stays in place.
+not local evidence.
 
 Where this device could not save the new secret, the run says the next run can
 still reach the partner
@@ -1398,11 +1392,9 @@ next.
 the new secret in that run, which answers a save failure this device recorded
 or one your partner reported. Where that run used the secret from before the
 failed save, its heal note asks whether the exchange also runs from another
-copy. A successful run does not clear a save failure in two cases:
-
-- you answered it as a possible compromise;
-- a handshake failed closed, or this device could not save a new secret, after
-  it, among the last 10 runs.
+copy. A successful run does not clear a save failure where a handshake failed
+closed, or this device could not save a new secret, after it, among the last 10
+runs.
 
 A handshake that fails closed after that success is not explained by the save
 failure: it raises its own standing condition and gets the full confirmation.
@@ -1445,24 +1437,19 @@ compromise and routes to the [compromise
 response](SECURITY_DESIGN.md#compromise-response). You make the call, with your
 partner.
 
-A compromise response is kept with the exchange. While it stands:
+The answer turns the exchange's schedule off, and the page says so and shows the
+advice: treat the secret as exposed, stop running the exchange, and do not send
+a new invitation the way you sent the last one. Nothing else changes. You can
+still run the exchange by hand, create an invitation, use one your partner
+sends, or turn the schedule on again under **Local settings**, and the failure
+check stays until you clear it. If this device could not save the change, the
+page says the schedule is still on. A run already under way when you answer is
+not stopped.
 
-- a later run that fails the same way does not ask again;
-- no control on the exchange's page creates a fresh invitation, including a page
-  left open from before the answer;
-- every window that falls due is **skipped**: nothing connects and nothing
-  rotates. A skip counts toward no miss pattern; the run history names it, and a
-  notification reports it once;
-- running the exchange from the page stays available, with the warning shown
-  over the control.
-
-The three acts that clear a standing condition clear the response too, and
-nothing else does. The one the page offers is the acknowledgement that your
-partner confirmed the failure on another channel: it clears both, the schedule
-resumes at the next due window, and the fresh invitation is offered again. Reach
-your partner another way first, then re-invite. Where a later run has failed the
-same way since the answer, the acknowledgement asks the gate for that failure
-first.
+Versions 0.9.0-beta.1 and 0.9.0-beta.2 instead put the exchange on hold: they
+skipped its scheduled runs and refused invitations until you cleared the answer.
+An exchange still on hold from one of them, or a backup of one, opens with its
+schedule off, and its page says so.
 
 While a run of the exchange is under way anywhere in the browser profile, no
 control creates an invitation either, and the page says where the run is:
@@ -1542,9 +1529,6 @@ terms match the invitation's, as a run checks them.
 - Over SFTP, using it takes the invitation's secret and expiry, and the
   exchange keeps everything else, as for an invitation pasted on its page
   below.
-- A saved exchange answering a possible compromise is listed with that reason,
-  and while it is chosen the page does not offer to use the invitation for it.
-  Resolve the possible compromise on the exchange's page first.
 - An SFTP invitation is offered only to a saved exchange that handles the
   files the same way: both keep the exchange files, or both delete them.
 - Using it takes the exchange's run lock, so a run of the exchange refuses it.
@@ -1584,9 +1568,7 @@ than an invitation's lifetime, that refusal lasts only until the secret the
 invitation set would have expired here. Using the invitation after that
 takes it, replacing the exchange's secret with one the partner no longer
 holds, so the next run fails and the recovery is another re-invite. An expired
-invitation is refused. While the exchange is answering a possible compromise,
-the field and **Use this invitation** are turned off and the page says why.
-Resolve the possible compromise first.
+invitation is refused.
 
 On either channel, the exchange also takes the partner's signed-receipt key
 the invitation names. Where that key differs from the one the exchange holds

@@ -115,11 +115,11 @@ function detail(
       saveLocalFields,
       grantWorkingFolder: () => Promise.resolve(),
       stopUsingWorkingFolder: () => Promise.resolve(),
-      compromiseResponse: false,
       runInFlight: false,
       runHolder: undefined,
       runLockRefused: () => undefined,
       reinviting: false,
+      invitationTaken: () => undefined,
     } satisfies DetailProps["host"],
   });
 }

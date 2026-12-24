@@ -42,52 +42,27 @@ const TAKE_EFFECT: Readonly<Record<SavedExchangeOfferChannel, string>> = {
     "Otherwise, accept it as a new exchange.",
 };
 
-/** What the line beside a saved exchange states where a compromise response
- * stands on it. */
-export const SAVED_EXCHANGE_COMPROMISE_LABEL =
-  "Takes no invitation while your answer that something does not add up stands";
-
-/** Why the take is withheld while the chosen exchange holds a standing
- * compromise response, and what to do about it. */
-export const SAVED_EXCHANGE_COMPROMISE_REASON =
-  "You answered that something does not add up for this exchange, so it " +
-  "takes no invitation. Reach your partner on a different trusted channel. " +
-  "Once they confirm, clear that answer on the exchange's page and open " +
-  "this invitation again.";
-
 /** The name an exchange is listed by: its label, or a stand-in for none. */
 export function savedExchangeName(match: SavedExchangeForInvitation): string {
   return match.label === "" ? "(unnamed exchange)" : match.label;
 }
 
-/** The line beside an exchange's name that tells two apart: its last run,
- * and, where a compromise response stands on it, that it takes nothing. */
+/** The line beside an exchange's name that tells two apart: its last run. */
 export function savedExchangeDescription(
   match: SavedExchangeForInvitation,
 ): string {
-  const lastRun =
-    match.lastRunAt === undefined
-      ? "Not run yet"
-      : `Last run ${dateTimeLabel(new Date(match.lastRunAt))}`;
-  return match.compromiseResponse
-    ? `${lastRun}. ${SAVED_EXCHANGE_COMPROMISE_LABEL}.`
-    : lastRun;
+  return match.lastRunAt === undefined
+    ? "Not run yet"
+    : `Last run ${dateTimeLabel(new Date(match.lastRunAt))}`;
 }
 
 /** What the offer states for the exchanges an invitation on `channel`
- * matches. A single match that holds a compromise response is stated as
- * taking no invitation, in place of the take. */
+ * matches. */
 export function savedExchangeOfferText(
   matches: ReadonlyArray<SavedExchangeForInvitation>,
   channel: SavedExchangeOfferChannel,
 ): string {
   const [only] = matches;
-  if (matches.length === 1 && only.compromiseResponse)
-    return (
-      `Its terms match those of "${savedExchangeName(only)}", an exchange ` +
-      "saved in this browser, which takes no invitation while your answer " +
-      "that something does not add up stands."
-    );
   if (matches.length === 1)
     return (
       `Its terms match those of "${savedExchangeName(only)}", an exchange ` +
@@ -109,26 +84,17 @@ function chosenMatch(
   return state.matches.find((match) => match.id === state.chosenId);
 }
 
-/** Whether the chosen exchange holds a standing compromise response, so the
- * offer withholds the take and says why. */
-export function savedExchangeOfferWithheld(
-  state: SavedExchangeOfferState,
-): boolean {
-  return chosenMatch(state)?.compromiseResponse === true;
-}
-
 /**
  * The note before the take of `token` into the chosen exchange: that the
  * exchange keeps its partner pin where the invitation names no signing
- * fingerprint and the exchange holds one, and nothing otherwise, nor where
- * the take is withheld.
+ * fingerprint and the exchange holds one, and nothing otherwise.
  */
 export function savedExchangeOfferKeepsPinNote(
   state: SavedExchangeOfferState,
   token: Pick<InvitationToken, "inviterSigningFingerprint">,
 ): string | undefined {
   const chosen = chosenMatch(state);
-  return chosen === undefined || chosen.compromiseResponse
+  return chosen === undefined
     ? undefined
     : partnerReinviteKeepsPinNote(
         token.inviterSigningFingerprint,
@@ -167,20 +133,17 @@ export type SavedExchangeOfferState =
     }
   | { kind: "taken"; match: SavedExchangeForInvitation; message: string };
 
-/** The state once the saved exchanges are read: offered, the first one
- * that can take the invitation chosen, or the first where none can, or
- * none. */
+/** The state once the saved exchanges are read: offered with the first one
+ * chosen, or none. */
 export function savedExchangeOfferRead(
   matches: ReadonlyArray<SavedExchangeForInvitation>,
 ): SavedExchangeOfferState {
-  const [first] = matches;
-  const chosen = matches.find((match) => !match.compromiseResponse) ?? first;
   return matches.length === 0
     ? { kind: "none" }
     : {
         kind: "offered",
         matches,
-        chosenId: chosen.id,
+        chosenId: matches[0].id,
         view: NO_PARTNER_REINVITE_VIEW,
         busy: false,
       };

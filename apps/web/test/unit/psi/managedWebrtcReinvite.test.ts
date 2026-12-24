@@ -657,13 +657,11 @@ describe("the saved exchanges an opened invitation is offered to", () => {
         id: "first",
         label: "First",
         holdsPartnerPin: false,
-        compromiseResponse: false,
       },
       {
         id: "second",
         label: "",
         holdsPartnerPin: false,
-        compromiseResponse: false,
         lastRunAt: "2026-07-01T09:00:00.000Z",
       },
     ]);
@@ -712,33 +710,6 @@ describe("the saved exchanges an opened invitation is offered to", () => {
         list: () => Promise.resolve([holding, retired]),
       }),
     ).toEqual([]);
-  });
-
-  test("mark an exchange answering a possible compromise, which the take refuses", async () => {
-    const { token } = await inviterReinvite();
-    const answered = webrtcRecord("acceptor", {
-      id: "answered",
-      standingCondition: {
-        since: "2026-07-01T09:00:00.000Z",
-        kind: "auth",
-        response: { kind: "compromise", at: "2026-07-01T10:00:00.000Z" },
-      },
-    });
-    const raisedOnly = webrtcRecord("acceptor", {
-      id: "raised",
-      standingCondition: { since: "2026-07-01T09:00:00.000Z", kind: "auth" },
-    });
-
-    expect(
-      (
-        await savedExchangesForInvitation(token, {
-          list: () => Promise.resolve([answered, raisedOnly]),
-        })
-      ).map(({ id, compromiseResponse }) => [id, compromiseResponse]),
-    ).toEqual([
-      ["answered", true],
-      ["raised", false],
-    ]);
   });
 
   test("are none for an invitation whose inviter keeps the exchange files", async () => {

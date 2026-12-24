@@ -24,7 +24,6 @@ import styles from "@styles/app.module.css";
 
 import {
   NO_PARTNER_REINVITE_VIEW,
-  PARTNER_REINVITE_COMPROMISE_REASON,
   PARTNER_REINVITE_EXPIRED,
   PARTNER_REINVITE_IN_USE,
   PARTNER_REINVITE_OPEN_FILE_LABEL,
@@ -69,12 +68,10 @@ import type { RunnableManagedExchangeRecord } from "@psi/managed/managedExchange
  * fingerprint, reach the store, through the driver's write. The write
  * takes the exchange's run lock, so the control waits out a run, and a run of
  * this window still waiting for its partner can be stopped to use the
- * invitation at once. A compromise response withholds it. `onChanged` is told
- * once the stored exchange changed.
+ * invitation at once. `onChanged` is told once the stored exchange changed.
  */
 export function PartnerReinvite({
   record,
-  compromiseResponse,
   runInFlight,
   runHolder,
   onRunLockRefused,
@@ -82,7 +79,6 @@ export function PartnerReinvite({
   onChanged,
 }: {
   record: RunnableManagedExchangeRecord;
-  compromiseResponse: boolean;
   runInFlight: boolean;
   runHolder: ManagedRunHolder | undefined;
   onRunLockRefused: () => void;
@@ -171,12 +167,12 @@ export function PartnerReinvite({
           autoComplete="off"
           value={input}
           onChange={(event) => edit(event.currentTarget.value)}
-          disabled={busy || readingFile || compromiseResponse}
+          disabled={busy || readingFile}
         />
         <div>
           <FileButton
             resetRef={resetFileChoice}
-            disabled={busy || compromiseResponse}
+            disabled={busy}
             onChange={(file) => {
               resetFileChoice.current?.();
               if (file !== null) void openFile(file);
@@ -197,7 +193,7 @@ export function PartnerReinvite({
         <SigningChangeAlert
           pending={view.pending}
           busy={busy}
-          confirmBlocked={compromiseResponse || runInFlight}
+          confirmBlocked={runInFlight}
           onConfirm={(change) => void take(false, change)}
           onCancel={() => setView(partnerReinviteViewAfterCancel())}
         />
@@ -213,22 +209,18 @@ export function PartnerReinvite({
             variant="default"
             onClick={() => void take(false)}
             loading={busy}
-            disabled={input.trim() === "" || compromiseResponse || runInFlight}
+            disabled={input.trim() === "" || runInFlight}
           >
             Use this invitation
           </Button>
         </div>
-        {compromiseResponse ? (
-          <p className={styles.small}>{PARTNER_REINVITE_COMPROMISE_REASON}</p>
-        ) : (
-          <ManagedRunHolderNote
-            holder={runHolder}
-            text={PARTNER_REINVITE_HELD_BY_RUN_TEXT}
-            stopLabel={partnerReinviteStopLabel(view)}
-            busy={busy}
-            onStop={stopRunAndTake}
-          />
-        )}
+        <ManagedRunHolderNote
+          holder={runHolder}
+          text={PARTNER_REINVITE_HELD_BY_RUN_TEXT}
+          stopLabel={partnerReinviteStopLabel(view)}
+          busy={busy}
+          onStop={stopRunAndTake}
+        />
       </Stack>
     </div>
   );

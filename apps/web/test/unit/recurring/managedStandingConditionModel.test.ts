@@ -431,31 +431,6 @@ describe("managedStandingConditionView", () => {
         expect(notKept?.reinvite).toBeUndefined();
       },
     );
-
-    test.each([
-      ["kept", {}],
-      ["not kept", { previousSharedSecret: undefined }],
-    ])(
-      "does not say it clears itself where the operator answered a possible compromise, secret %s",
-      (_case, overrides) => {
-        const view = managedStandingConditionView(
-          partnerStorage({
-            ...overrides,
-            standingCondition: {
-              since: RAISED_AT,
-              kind: "partner-storage",
-              response: { kind: "compromise", at: LATER_AT },
-            },
-          }),
-          undefined,
-          NOW,
-        );
-        expect(view?.message).not.toMatch(/clears itself/);
-        expect(view?.message).toMatch(
-          /A later run, even a successful one, does not clear this\.$/,
-        );
-      },
-    );
   });
 
   test("the acknowledge control's label is short and states what the click does", () => {
