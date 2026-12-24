@@ -361,7 +361,7 @@ type JobSigningMode = "none" | "certificate";
  * segments the server resolves against `JOB_SECRETS_DIR`, never a path. Absent
  * means the default ({@link SIGNING_IDENTITY_FILE_NAME}), created on demand; a
  * named location is read, never created. Contract:
- * docs/spec/SERVER_JOB_API.md, "Where the identity is: the console's option".
+ * docs/spec/SERVER_JOB_HANDOFF.md, "Where the identity is: the console's option".
  */
 export interface JobSigningIdentityLocation {
   mount: "secrets";

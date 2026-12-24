@@ -38,6 +38,7 @@ one operator, one exchange at a time -- and there the server's runtime role is a
 larger one: it drives that party's `alcove` CLI as a subprocess. The job
 API is what does it (`apps/console/src/server/routes/`, specified in
 [SERVER_JOB_API.md](../spec/SERVER_JOB_API.md),
+[SERVER_JOB_HANDOFF.md](../spec/SERVER_JOB_HANDOFF.md),
 [SERVER_JOB_CONNECTIONS.md](../spec/SERVER_JOB_CONNECTIONS.md),
 [SERVER_JOB_CONFIGURATION.md](../spec/SERVER_JOB_CONFIGURATION.md), and
 [SERVER_JOB_SUBPROCESS.md](../spec/SERVER_JOB_SUBPROCESS.md)). A create request composes the

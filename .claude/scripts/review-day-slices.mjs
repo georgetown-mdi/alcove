@@ -265,6 +265,7 @@ const BOUNDARIES = [
     except: [],
     specs: [
       "SERVER_JOB_API",
+      "SERVER_JOB_HANDOFF",
       "SERVER_JOB_CONNECTIONS",
       "SERVER_JOB_CONFIGURATION",
       "SERVER_JOB_SUBPROCESS",

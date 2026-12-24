@@ -6,7 +6,7 @@
 // apps/cli/package.json's version -- the canonical release version
 // (docs/RELEASES.md) -- is what the image build bakes into the client bundle as
 // VITE_ALCOVE_VERSION, and that is the version the partner accept kit prints in
-// every `docker run` line it hands the partner (docs/spec/SERVER_JOB_API.md).
+// every `docker run` line it hands the partner (docs/spec/SERVER_JOB_HANDOFF.md).
 // They agree only if the release checklist's manifest bump comes before the
 // tag push. A tag pushed without the bump publishes an image whose kit names the
 // previous release, a tag that exists, so the partner runs a build other than
@@ -31,7 +31,7 @@
 //   - Any build off the release path. It runs on a tag push, so an image built
 //     from a non-release tree, or from a release branch before its tag is
 //     pushed, is outside it -- the accept kit's remaining release-version limits,
-//     which docs/spec/SERVER_JOB_API.md states.
+//     which docs/spec/SERVER_JOB_HANDOFF.md states.
 //   - The shape the accept kit admits. `0.0.0` is the marker the unversioned
 //     manifests hold and the kit refuses it, so a `v0.0.0` tag agreeing with a
 //     `0.0.0` manifest passes here and still yields a kit naming the floating

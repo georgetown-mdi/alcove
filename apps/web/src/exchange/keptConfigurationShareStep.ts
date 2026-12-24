@@ -4,7 +4,7 @@
  * folder follows that file, not the page's steps, so the share step states
  * the terms and the transport the minted token states, and names the file as
  * what sets the values the token does not state
- * (docs/spec/SERVER_JOB_API.md, The partner accept kit).
+ * (docs/spec/SERVER_JOB_HANDOFF.md, The partner accept kit).
  */
 
 import { directionForOutput } from "@psi/authoring/advancedInviteTypes";

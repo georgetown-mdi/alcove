@@ -6,7 +6,7 @@
  * it, and nothing else.
  *
  * Pure: explicit inputs in, one string out -- no React, no I/O, no clock. Its
- * partner-facing invariants are specified in `docs/spec/SERVER_JOB_API.md`
+ * partner-facing invariants are specified in `docs/spec/SERVER_JOB_HANDOFF.md`
  * ("The partner accept kit").
  *
  * The sheet is a DISCLOSURE SURFACE: whatever it interpolates is written to
