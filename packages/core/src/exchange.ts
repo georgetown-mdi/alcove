@@ -180,8 +180,10 @@ import {
 import { buildOwedExchangeRecord } from "./internal/exchange/owedRecord.ts";
 import { runPsiPhase } from "./internal/exchange/psiPhase.ts";
 import {
+  reportingPartnerWait,
   stillWorkingLayer,
   type PartnerProgressReporter,
+  type PartnerWaitReporter,
 } from "./exchange/stillWorking.ts";
 import type {
   DualSignedRecord,
@@ -1212,6 +1214,13 @@ export interface RunExchangeOptions {
    * parties exchange still-working frames reports one.
    */
   onPartnerProgress?: PartnerProgressReporter;
+  /**
+   * Called with `true` as this party starts to wait for the partner's next
+   * frame, from the first PSI step on, and with `false` as that wait ends.
+   * Only a connection whose parties exchange no still-working frames, so whose
+   * partner's progress is not known, reports it.
+   */
+  onPartnerWait?: PartnerWaitReporter;
   /** Called for each non-fatal warning produced during terms exchange. */
   onWarning?: (msg: string) => void;
   /**
@@ -2139,6 +2148,8 @@ export async function runExchange(
             },
       ),
     );
+    if (options.onPartnerWait !== undefined)
+      conn = reportingPartnerWait(conn, options.onPartnerWait);
   }
   const {
     associationTable,

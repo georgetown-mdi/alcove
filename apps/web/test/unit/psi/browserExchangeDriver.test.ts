@@ -95,15 +95,16 @@ describe("createBrowserExchangeDriver", () => {
     );
   });
 
-  test("forwards the partner's progress slot", async () => {
+  test("forwards the partner's progress and wait slots", async () => {
     const onPartnerProgress = vi.fn();
+    const onPartnerWait = vi.fn();
 
     await createBrowserExchangeDriver(driverConfig()).run(
-      driverEvents({ onPartnerProgress }),
+      driverEvents({ onPartnerProgress, onPartnerWait }),
     );
 
     expect(mockedRunLifecycle).toHaveBeenCalledWith(
-      expect.objectContaining({ onPartnerProgress }),
+      expect.objectContaining({ onPartnerProgress, onPartnerWait }),
     );
   });
 

@@ -131,6 +131,51 @@ function logWaits(conn: MessageConnection) {
   return { logged, log };
 }
 
+describe("the partner waits an exchange reports", () => {
+  test.each([
+    ["cascade", false],
+    ["single-pass", false],
+    ["cascade", true],
+  ] as const)(
+    "a %s exchange, still-working frames %s",
+    async (strategy, stillWorkingFrames) => {
+      const [first, second] = createMessagePipe({ stillWorkingFrames });
+      const reports: Array<boolean> = [];
+      const events: Array<string> = [];
+      await Promise.all([
+        runExchange(
+          first,
+          "initiator",
+          rows("Local Co", LOCAL_ROWS, strategy),
+          {
+            psiLibrary,
+            onPartnerWait: (waiting) => {
+              reports.push(waiting);
+              events.push(waiting ? "waiting" : "arrived");
+              // A display that throws ends neither the wait nor the exchange.
+              throw new Error("display fault");
+            },
+            onPsiProgress: ({ state }) => events.push(state),
+          },
+        ),
+        runExchange(second, "responder", rows("Partner Co", 4, strategy), {
+          psiLibrary,
+        }),
+      ]);
+      if (stillWorkingFrames) {
+        expect(reports).toEqual([]);
+        return;
+      }
+      expect(reports.length).toBeGreaterThan(0);
+      // Each wait ends before the next, and no crypto step runs inside one.
+      events.forEach((event, i) => {
+        if (event === "waiting") expect(events[i + 1]).toBe("arrived");
+      });
+      expect(events.at(-1)).toBe("arrived");
+    },
+  );
+});
+
 describe("the wait an exchange sets for its partner's PSI steps", () => {
   // An unsigned run ends on the payload exchange, one part each way.
   test.each(["cascade", "single-pass"] as const)(

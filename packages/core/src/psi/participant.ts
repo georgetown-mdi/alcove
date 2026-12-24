@@ -613,12 +613,9 @@ export class PSIParticipant {
   }
 
   // Report one crypto operation's element count and duration around the engine
-  // call that runs it, for a caller rendering a progress display. The timing is
-  // taken here, on the participant's own thread, rather than inside the engine:
-  // a worker-backed engine runs each chunk of the masking inside a blocking
-  // library call, so the elapsed figure a display ticks against has to come
-  // from the thread that is free. The engine's own mid-operation counts are
-  // reported against the operation named here (see reportProcessed).
+  // call that runs it, for a caller rendering a progress display. The engine's
+  // own mid-operation counts are reported against the operation named here (see
+  // reportProcessed).
   private async reportProgress<T>(
     operation: PsiOperation,
     elements: number,

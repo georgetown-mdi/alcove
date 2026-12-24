@@ -13,6 +13,7 @@ import {
   runWithCompletion,
   runWithFailure,
   runWithPartnerProgress,
+  runWithPartnerWait,
   runWithPsiProgress,
   runWithStage,
 } from "@exchange/exchangeRun";
@@ -71,6 +72,14 @@ test("a waiting party reads the partner's figure in its own status region", asyn
   );
 });
 
+test("a wait on a partner that sends no progress is announced with no time", async () => {
+  await mountedText(runWithPartnerWait(waitingRun(), true));
+
+  expect(app.container.querySelector('[role="status"]')?.textContent).toBe(
+    "Waiting for your partner",
+  );
+});
+
 test("a figure of 0 reads as a calculation that has started", async () => {
   await mountedText(runWithPartnerProgress(waitingRun(), 0));
 
@@ -96,7 +105,7 @@ test("this party's own line is not a status region", async () => {
     new Date(),
   );
 
-  expect(await mountedText(running)).toContain("1,204 values");
+  expect(await mountedText(running)).toContain("Step 2 of 2, working");
   expect(app.container.querySelector('[role="status"]')?.textContent).toBe("");
 });
 
@@ -108,7 +117,7 @@ test("this party's own operation takes the line over the partner's figure", asyn
   );
 
   const text = await mountedText(running);
-  expect(text).toContain("1,204 values");
+  expect(text).toContain("Step 2 of 2, working");
   expect(text).not.toContain(FIGURE_TEXT);
 });
 

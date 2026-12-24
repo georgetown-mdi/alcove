@@ -2,16 +2,23 @@ import {
   CONFIRMING_PROTOCOL_STAGE_ID,
   describeExchangeStages,
 } from "@alcove/core/exchange";
+import {
+  KEY_STAGE_ID,
+  WAITING_FOR_PARTNER_TEXT,
+  partnerProgressText,
+  stepProgressText,
+  withStepReport,
+} from "@alcove/core/exchange/stepTimeLeft";
 import { ProcessState } from "@alcove/core/psi/participant";
 import { SINGLE_PASS_STAGE_IDS } from "@alcove/core/psi/link";
-import { formatCount } from "@alcove/failure-causes/formatCount";
 import { isProgressPercent } from "@alcove/cli-contract";
 
-import type { PsiOperation, PsiProgress } from "@alcove/core/psi/participant";
 import type { PreparedExchange } from "@alcove/core/exchange";
+import type { PsiProgress } from "@alcove/core/psi/participant";
 import type { ResolvedMatching } from "@alcove/linkage-terms/linkageTermsPolicy";
 import type { SinglePassStageId } from "@alcove/core/psi/link";
 import type { StageDefinition } from "@psi/exchangeLifecycle";
+import type { StepReports } from "@alcove/core/exchange/stepTimeLeft";
 
 /**
  * The pure model behind the console's post-create flow: the run's stage tree and
@@ -42,9 +49,6 @@ const WAITING_STAGE_LABEL: Record<ExchangeSeat, string> = {
 
 const GETTING_READY_LABEL = "Getting ready";
 const CHECKING_SETTINGS_LABEL = "Checking settings match";
-
-/** Core's per-key stage id, `stage N / K`, for a cascade run. */
-const KEY_STAGE_ID = /^stage (\d+) \/ (\d+)$/;
 
 /** The label the run screen shows for a stage core describes, so the protocol
  * names core and the CLI event stream use stay out of the browser's copy. */
@@ -140,24 +144,13 @@ export interface ExchangeRun {
    * report, between two operations, and once the run ends -- which is what
    * leaves the status panel showing its stage label alone. A console-conducted
    * run reports none, so it shows that static state throughout. */
-  psiOperation?: RunningPsiOperation;
+  psiOperation?: StepReports;
   /** The partner's progress through its current crypto operation, an integer
    * from 0 to 100, while this party waits for it. Unset when the driver clears
    * it, at each stage change, and once the run ends. */
   partnerPercent?: number;
-}
-
-/** The figures a live PSI progress line states: which operation is running, how
- * many encrypted values it covers, how many of them it has finished, and when
- * this browser saw it start. The elapsed figure is derived at render against
- * the clock rather than stored, so it ticks without a state write per second.
- * `processed` is unset until the operation reports one, which an operation over
- * a set too small for the engine to split never does. */
-export interface RunningPsiOperation {
-  operation: PsiOperation;
-  elements: number;
-  startedAt: Date;
-  processed?: number;
+  /** Set while this party waits on a partner that sends no progress. */
+  waitingForPartner?: true;
 }
 
 export function initialRun(seat: ExchangeSeat = "inviter"): ExchangeRun {
@@ -189,38 +182,18 @@ function closedVisits(visits: Array<StageVisit>, at: Date): Array<StageVisit> {
  * history row states the run is under way rather than rendering empty. */
 const UNNAMED_STAGE_LABEL = "Working";
 
-/** The four phrases a stage row and a PSI progress line both name a step by, so
- * the two surfaces cannot drift into two names for one step. */
-const ENCRYPTING_OWN_DATA_LABEL = "Encrypting your data";
-const ENCRYPTING_PARTNER_DATA_LABEL = "Encrypting your partner's data";
-const FINDING_MATCHES_LABEL = "Finding matches";
-const COUNTING_SHARED_VALUES_LABEL = "Counting shared values";
-
 /** Display labels for the stage events single-pass linkage emits mid-run. A
  * single-pass stage tree enumerates the protocol-confirmation step alone --
  * which encrypt and match stages a party emits follows the role the handshake
  * resolves -- so those rows take their label from here instead of the tree. */
 const SINGLE_PASS_STAGE_LABELS = new Map<string, string>(
   Object.entries({
-    [SINGLE_PASS_STAGE_IDS.encryptingOwnData]: ENCRYPTING_OWN_DATA_LABEL,
+    [SINGLE_PASS_STAGE_IDS.encryptingOwnData]: "Encrypting your data",
     [SINGLE_PASS_STAGE_IDS.encryptingPartnerData]:
-      ENCRYPTING_PARTNER_DATA_LABEL,
-    [SINGLE_PASS_STAGE_IDS.identifyingSharedValues]: FINDING_MATCHES_LABEL,
+      "Encrypting your partner's data",
+    [SINGLE_PASS_STAGE_IDS.identifyingSharedValues]: "Finding matches",
   } satisfies Record<SinglePassStageId, string>),
 );
-
-/** What each PSI crypto operation is called on the progress line. The two
- * operations that mask this party's own set are one step to the operator --
- * which of them runs follows the role the handshake resolved -- so they share a
- * phrase. */
-const PSI_OPERATION_LABELS: Record<PsiOperation, string> = {
-  createServerSetup: ENCRYPTING_OWN_DATA_LABEL,
-  createClientRequest: ENCRYPTING_OWN_DATA_LABEL,
-  processClientRequest: ENCRYPTING_PARTNER_DATA_LABEL,
-  computeAssociationTable: FINDING_MATCHES_LABEL,
-  computeIntersectionCardinality: COUNTING_SHARED_VALUES_LABEL,
-  countFirstRoundValues: "Counting the values to send",
-};
 
 /** The label a stage event shows in the status panel and the run history: the
  * stage tree's, then the single-pass label, then the id itself. */
@@ -269,7 +242,7 @@ export function runWithStage(
  * recorded for the completion header. */
 export function runWithCompletion(run: ExchangeRun, at: Date): ExchangeRun {
   return {
-    ...withoutPartnerPercent(withoutPsiOperation(run)),
+    ...withoutProgressLines(run),
     stageId: DONE_STAGE_ID,
     visits: [
       ...closedVisits(run.visits, at),
@@ -289,7 +262,7 @@ export function runWithMatching(
 }
 
 /** Take one PSI progress report: a `started` report opens the live line on that
- * operation, a `progress` one advances its processed count, and a `finished` or
+ * operation, a `progress` one updates its time left, and a `finished` or
  * `failed` one closes it. Returns the run unchanged where nothing moves, so a
  * settle report with no line open, or a mid-operation count arriving after the
  * line closed, costs no re-render. */
@@ -298,24 +271,11 @@ export function runWithPsiProgress(
   progress: PsiProgress,
   at: Date,
 ): ExchangeRun {
-  if (progress.state === "progress") {
-    const running = run.psiOperation;
-    if (running === undefined || progress.processed === undefined) return run;
-    return {
-      ...run,
-      psiOperation: { ...running, processed: progress.processed },
-    };
-  }
-  if (progress.state !== "started")
-    return run.psiOperation === undefined ? run : withoutPsiOperation(run);
-  return {
-    ...run,
-    psiOperation: {
-      operation: progress.operation,
-      elements: progress.elements,
-      startedAt: at,
-    },
-  };
+  const running = withStepReport(run.psiOperation, progress, at.getTime());
+  if (running === run.psiOperation) return run;
+  return running === undefined
+    ? withoutPsiOperation(run)
+    : { ...run, psiOperation: running };
 }
 
 function withoutPsiOperation(run: ExchangeRun): ExchangeRun {
@@ -342,13 +302,34 @@ function withoutPartnerPercent(run: ExchangeRun): ExchangeRun {
   return rest;
 }
 
+/** Take whether this party is waiting on a partner that sends no progress. */
+export function runWithPartnerWait(
+  run: ExchangeRun,
+  waiting: boolean,
+): ExchangeRun {
+  return waiting
+    ? { ...run, waitingForPartner: true }
+    : withoutPartnerWait(run);
+}
+
+function withoutPartnerWait(run: ExchangeRun): ExchangeRun {
+  if (run.waitingForPartner === undefined) return run;
+  const { waitingForPartner: _ended, ...rest } = run;
+  return rest;
+}
+
+/** The run with no line of its own or its partner's showing, as it ends. */
+function withoutProgressLines(run: ExchangeRun): ExchangeRun {
+  return withoutPartnerWait(withoutPartnerPercent(withoutPsiOperation(run)));
+}
+
 /** Mark the run failed: the timeline and history freeze where they stand, the
  * status panel stops presenting the open stage as in flight, and the live PSI
  * line and the partner's figure close -- a run that failed inside an
  * operation, or was cut short of the report settling it, has none running. */
 export function runWithFailure(run: ExchangeRun): ExchangeRun {
   return {
-    ...withoutPartnerPercent(withoutPsiOperation(run)),
+    ...withoutProgressLines(run),
     failed: true,
   };
 }
@@ -452,77 +433,28 @@ export function currentStageLabel(run: ExchangeRun): string {
   return run.visits[run.visits.length - 1].label;
 }
 
-/** `count` with the unit the operator reads it in, grouped in threes so a
- * millions figure stays readable. The first-round count walks this party's
- * records, so its figures count records rather than values. */
-function valueCountLabel(count: number, operation: PsiOperation): string {
-  const grouped = formatCount(Math.trunc(count));
-  const [one, many] =
-    operation === "countFirstRoundValues"
-      ? ["record", "records"]
-      : ["value", "values"];
-  return `${grouped} ${count === 1 ? one : many}`;
-}
-
-/** `elapsedMs` as the largest two units that hold it -- `42s`, `1m 12s`,
- * `2h 05m` -- so a multi-hour operation's figure stays as short as a
- * multi-second one's. */
-function elapsedLabel(elapsedMs: number): string {
-  const totalSeconds = Math.max(0, Math.floor(elapsedMs / 1000));
-  const seconds = totalSeconds % 60;
-  const totalMinutes = Math.floor(totalSeconds / 60);
-  if (totalMinutes === 0) return `${seconds}s`;
-  const minutes = totalMinutes % 60;
-  const hours = Math.floor(totalMinutes / 60);
-  if (hours === 0) return `${minutes}m ${seconds}s`;
-  return `${hours}h ${String(minutes).padStart(2, "0")}m`;
-}
-
-/** How far into its set the running operation is -- `4,000 of 10,000 values
- * (40%)` -- or the total alone until it reports a count. The share is rounded
- * down and held at 100, so a count that overshoots its total by a rounding
- * step cannot put the line past that total. */
-function processedLabel(running: RunningPsiOperation): string {
-  const { operation, elements, processed } = running;
-  if (processed === undefined) return valueCountLabel(elements, operation);
-  const share =
-    elements <= 0
-      ? 100
-      : Math.min(100, Math.floor((processed / elements) * 100));
-  const grouped = formatCount(Math.trunc(processed));
-  return `${grouped} of ${valueCountLabel(elements, operation)} (${share}%)`;
-}
-
-/** The status panel's live PSI line as of `now`: how far the running operation
- * has got through the values it covers and how long it has run, preceded by the
- * operation's own name where the stage label above does not already state it.
- * Undefined when no operation is running, which is what leaves the stage label
- * standing alone. */
+/** The status panel's live PSI line as of `now`: the step running and about
+ * how long it has left. Undefined when no operation is running, which leaves
+ * the stage label on its own. */
 export function psiProgressLabel(
   run: ExchangeRun,
   now: Date,
 ): string | undefined {
-  const running = run.psiOperation;
-  if (running === undefined) return undefined;
-  const figures =
-    `${processedLabel(running)}, ` +
-    `${elapsedLabel(now.getTime() - running.startedAt.getTime())} elapsed`;
-  const operationLabel = PSI_OPERATION_LABELS[running.operation];
-  return operationLabel === currentStageLabel(run)
-    ? figures
-    : `${operationLabel}: ${figures}`;
+  return run.psiOperation === undefined
+    ? undefined
+    : stepProgressText(run.psiOperation, run.stageId, now.getTime());
 }
 
-/** The status panel's line for the partner's progress while this party waits
- * on it. Undefined while this party's own operation has the line, and when
- * the partner states no figure. */
+/** The status panel's line while this party waits on its partner: the
+ * partner's progress where it sends any, else only that this party is waiting.
+ * Undefined while this party's own operation has the line, and when it is not
+ * waiting. */
 export function partnerProgressLabel(run: ExchangeRun): string | undefined {
   if (run.psiOperation !== undefined) return undefined;
   const percent = run.partnerPercent;
-  if (!isProgressPercent(percent)) return undefined;
-  return percent === 0
-    ? "Waiting for your partner: their current calculation has started"
-    : `Waiting for your partner: their current calculation is ${percent}% done`;
+  if (!isProgressPercent(percent))
+    return run.waitingForPartner ? WAITING_FOR_PARTNER_TEXT : undefined;
+  return partnerProgressText(percent);
 }
 
 /** A history row's completion time, e.g. `2:43 PM`. */

@@ -14,6 +14,7 @@ import { describeResolvedRunShape } from "@alcove/core/pairTableProjection";
 import { exchangeRecordFromFailure } from "@alcove/core/exchange/failureRecords";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import { runExchange } from "@alcove/core/exchange";
+import { settledPartnerWait } from "@alcove/core/exchange/stepTimeLeft";
 
 import {
   PARTNER_ML_DSA_87_NOT_CHECKED_RUN_NOTICE,
@@ -444,6 +445,9 @@ interface RunExchangeLifecycleOptions<
    * party waits for it, an integer from 0 to 100, or `undefined` when the
    * figure no longer applies. Optional. */
   onPartnerProgress?: (percent: number | undefined) => void;
+  /** Whether this party is waiting on a partner that sends no progress, as
+   * over SFTP. Optional. */
+  onPartnerWait?: (waiting: boolean) => void;
 }
 
 /**
@@ -499,6 +503,7 @@ export async function runExchangeLifecycle<
     onResolvedMatching,
     onPsiProgress,
     onPartnerProgress,
+    onPartnerWait,
   } = options;
 
   // Every owner-driven React callback is a no-op once the signal aborts, so an
@@ -538,9 +543,13 @@ export async function runExchangeLifecycle<
   const emitResolvedMatching = ifLive((matching: ResolvedMatching) =>
     onResolvedMatching?.(matching),
   );
-  const emitPsiProgress = ifLive((progress: PsiProgress) =>
-    onPsiProgress?.(progress),
+  const partnerWait = settledPartnerWait(
+    ifLive((waiting: boolean) => onPartnerWait?.(waiting)),
   );
+  const emitPsiProgress = ifLive((progress: PsiProgress) => {
+    if (progress.state === "started") partnerWait.end();
+    onPsiProgress?.(progress);
+  });
   const emitPartnerProgress = ifLive((percent: number | undefined) =>
     onPartnerProgress?.(percent),
   );
@@ -742,6 +751,9 @@ export async function runExchangeLifecycle<
       ...(onPartnerProgress !== undefined
         ? { onPartnerProgress: emitPartnerProgress }
         : {}),
+      ...(onPartnerWait !== undefined
+        ? { onPartnerWait: partnerWait.report }
+        : {}),
     });
     abortMarkerLive = false;
     // The privacy-sensitive exchange has succeeded here. A failure building the
@@ -795,6 +807,7 @@ export async function runExchangeLifecycle<
       ...(record !== undefined ? { record } : {}),
     });
   } finally {
+    partnerWait.end();
     signal.removeEventListener("abort", onAbort);
     await teardown();
   }

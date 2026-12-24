@@ -13,22 +13,19 @@ import {
 
 import type { ExchangeRun } from "./exchangeRun";
 
-/** How often the running operation's elapsed figure is redrawn. A second is the
- * resolution the figure itself is stated at, so a shorter interval would redraw
- * the same text. */
-const PSI_ELAPSED_TICK_MS = 1000;
+/** How often the progress line is checked against the clock, so that it stops
+ * stating a time left once the operation's reports stop. */
+const PSI_PROGRESS_TICK_MS = 1000;
 
-/** The clock the running operation's elapsed figure is read against: a fresh
- * reading each second while an operation runs, and no timer at all when none
- * does. Re-read at the start of each operation so the first line a long one
- * draws is its own elapsed time rather than the previous one's. */
-function useElapsedClock(run: ExchangeRun): Date {
-  const startedAtMs = run.psiOperation?.startedAt.getTime();
+/** The clock the progress line is read against: a fresh reading each second
+ * while an operation runs, and no timer at all when none does. */
+function useProgressClock(run: ExchangeRun): Date {
+  const startedAtMs = run.psiOperation?.startedAtMs;
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
     if (startedAtMs === undefined) return;
     setNow(new Date());
-    const timer = setInterval(() => setNow(new Date()), PSI_ELAPSED_TICK_MS);
+    const timer = setInterval(() => setNow(new Date()), PSI_PROGRESS_TICK_MS);
     return () => clearInterval(timer);
   }, [startedAtMs]);
   return now;
@@ -55,8 +52,8 @@ export function StatusPanel({
 }) {
   const percent = progressPercent(run);
   const lastVisit = run.visits[run.visits.length - 1];
-  const elapsedClock = useElapsedClock(run);
-  const ownProgress = psiProgressLabel(run, elapsedClock);
+  const progressClock = useProgressClock(run);
+  const ownProgress = psiProgressLabel(run, progressClock);
   const partnerProgress = partnerProgressLabel(run);
   const live = !done && !halted;
   // runExchange emits stage ids from the same prepared exchange the tree was built
@@ -85,15 +82,15 @@ export function StatusPanel({
         </span>
       </p>
       {ownProgress !== undefined && live && (
-        // Not a live region: this line's elapsed clock changes every second,
-        // and announcing it would talk over everything else a screen reader is
-        // reading. It is read on demand like any other text.
+        // Not a live region: this line's time left can change every minute for
+        // hours, and announcing each change would talk over everything else a
+        // screen reader is reading. It is read on demand like any other text.
         <p className={styles.psiProgress}>{ownProgress}</p>
       )}
       {live && (
         // Mounted for the whole live run, empty with no figure, because a
         // region mounted together with its text is often not announced. Its
-        // text changes only when the partner's figure does.
+        // text changes only when the partner's figure or the wait does.
         <p className={styles.psiProgress} role="status" aria-atomic="true">
           {partnerProgress ?? ""}
         </p>

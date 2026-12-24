@@ -20,6 +20,7 @@ import {
   runWithCompletion,
   runWithFailure,
   runWithPartnerProgress,
+  runWithPartnerWait,
   runWithPsiProgress,
   runWithStage,
   runWithStages,
@@ -553,43 +554,51 @@ describe("PSI progress", () => {
     expect(psiProgressLabel(initialRun(), startedAt)).toBeUndefined();
   });
 
-  test("a started report states the count and the elapsed time", () => {
-    const run = running(
+  function progressed(processed: number): PsiProgress {
+    return {
+      operation: "createServerSetup",
+      elements: 10_000,
+      state: "progress",
+      processed,
+    };
+  }
+
+  test("the line says the step is working until its reports support a time left", () => {
+    const opened = running(
       SINGLE_PASS_STAGE_IDS.encryptingOwnData,
       "createServerSetup",
-      1204,
+      10_000,
     );
-    expect(psiProgressLabel(run, secondsLater(4))).toBe(
-      "1,204 values, 4s elapsed",
+    expect(psiProgressLabel(opened, secondsLater(4))).toBe(
+      "Step 1 of 2, working",
+    );
+    const reported = runWithPsiProgress(
+      runWithPsiProgress(opened, progressed(1000), secondsLater(600)),
+      progressed(2000),
+      secondsLater(1200),
+    );
+    expect(psiProgressLabel(reported, secondsLater(1200))).toBe(
+      "Step 1 of 2, about 1 h 20 min left",
+    );
+    // The reports stop.
+    expect(psiProgressLabel(reported, secondsLater(1800))).toBe(
+      "Step 1 of 2, about 1 h 20 min left",
+    );
+    expect(psiProgressLabel(reported, secondsLater(7200))).toBe(
+      "Step 1 of 2, still working",
+    );
+    // The next operation starts with none of those reports.
+    const next = runWithPsiProgress(
+      reported,
+      started("processClientRequest", 990),
+      secondsLater(7200),
+    );
+    expect(psiProgressLabel(next, secondsLater(7202))).toBe(
+      "Step 2 of 2, working",
     );
   });
 
-  test("the elapsed figure follows the clock, not a second report", () => {
-    const run = running(
-      SINGLE_PASS_STAGE_IDS.identifyingSharedValues,
-      "computeAssociationTable",
-      2,
-    );
-    expect(psiProgressLabel(run, secondsLater(72))).toBe(
-      "2 values, 1m 12s elapsed",
-    );
-    expect(psiProgressLabel(run, secondsLater(7500))).toBe(
-      "2 values, 2h 05m elapsed",
-    );
-  });
-
-  test("one value is stated in the singular", () => {
-    const run = running(
-      SINGLE_PASS_STAGE_IDS.encryptingOwnData,
-      "createClientRequest",
-      1,
-    );
-    expect(psiProgressLabel(run, secondsLater(1))).toBe("1 value, 1s elapsed");
-  });
-
-  test("the operation is named where the stage label does not state it", () => {
-    // The cascade's stage rows are numbered by linkage key, so which step of the
-    // round is running is the progress line's to say.
+  test("a run over several linkage keys names the key", () => {
     const seeded = runWithStages(
       initialRun(),
       stagesFor(preparedWith("cascade", 3)),
@@ -600,22 +609,7 @@ describe("PSI progress", () => {
       startedAt,
     );
     expect(psiProgressLabel(run, secondsLater(9))).toBe(
-      "Encrypting your partner's data: 40 values, 9s elapsed",
-    );
-  });
-
-  test("a count-only round names the operation the stage rows never do", () => {
-    const seeded = runWithStages(
-      initialRun(),
-      stagesFor(preparedWith("cascade", 1)),
-    );
-    const run = runWithPsiProgress(
-      runWithStage(seeded, "stage 1 / 1", startedAt),
-      started("computeIntersectionCardinality", 500),
-      startedAt,
-    );
-    expect(psiProgressLabel(run, secondsLater(3))).toBe(
-      "Counting shared values: 500 values, 3s elapsed",
+      "Key 2 of 3, step 2 of 2, working",
     );
   });
 
@@ -673,57 +667,6 @@ describe("PSI progress", () => {
     ).toBeUndefined();
   });
 
-  test("a mid-operation count states how far into the set the run is", () => {
-    const run = running(
-      SINGLE_PASS_STAGE_IDS.encryptingOwnData,
-      "createServerSetup",
-      10_000,
-    );
-    const advanced = runWithPsiProgress(
-      run,
-      {
-        operation: "createServerSetup",
-        elements: 10_000,
-        state: "progress",
-        processed: 4000,
-      },
-      secondsLater(9),
-    );
-    expect(psiProgressLabel(advanced, secondsLater(9))).toBe(
-      "4,000 of 10,000 values (40%), 9s elapsed",
-    );
-    // The elapsed figure still runs from the operation's own start, so a count
-    // arriving mid-operation does not restart it.
-    expect(psiProgressLabel(advanced, secondsLater(72))).toBe(
-      "4,000 of 10,000 values (40%), 1m 12s elapsed",
-    );
-  });
-
-  test("the next operation opens on its own total, with no count from the one before", () => {
-    const run = runWithPsiProgress(
-      running(
-        SINGLE_PASS_STAGE_IDS.encryptingOwnData,
-        "createServerSetup",
-        10_000,
-      ),
-      {
-        operation: "createServerSetup",
-        elements: 10_000,
-        state: "progress",
-        processed: 4000,
-      },
-      secondsLater(9),
-    );
-    const next = runWithPsiProgress(
-      run,
-      started("processClientRequest", 990),
-      secondsLater(30),
-    );
-    expect(psiProgressLabel(next, secondsLater(32))).toBe(
-      "Encrypting your partner's data: 990 values, 2s elapsed",
-    );
-  });
-
   test("a mid-operation count with no line open leaves the run untouched", () => {
     const run = initialRun();
     expect(
@@ -738,22 +681,6 @@ describe("PSI progress", () => {
         startedAt,
       ),
     ).toBe(run);
-  });
-
-  test("a second operation restarts the elapsed figure", () => {
-    const first = running(
-      SINGLE_PASS_STAGE_IDS.encryptingOwnData,
-      "createServerSetup",
-      1204,
-    );
-    const second = runWithPsiProgress(
-      first,
-      started("processClientRequest", 990),
-      secondsLater(30),
-    );
-    expect(psiProgressLabel(second, secondsLater(32))).toBe(
-      "Encrypting your partner's data: 990 values, 2s elapsed",
-    );
   });
 });
 
@@ -774,6 +701,25 @@ describe("the partner's progress", () => {
     expect(
       partnerProgressLabel(runWithPartnerProgress(shown, undefined)),
     ).toBeUndefined();
+  });
+
+  test("a wait on a partner that sends no progress is stated with no time, until it ends", () => {
+    const run = runWithPartnerWait(waiting(), true);
+    expect(partnerProgressLabel(run)).toBe("Waiting for your partner");
+    for (const ended of [
+      runWithPartnerWait(run, false),
+      runWithCompletion(run, at),
+      runWithFailure(run),
+      runWithPsiProgress(
+        run,
+        { operation: "createServerSetup", elements: 10, state: "started" },
+        at,
+      ),
+    ])
+      expect(partnerProgressLabel(ended)).toBeUndefined();
+    expect(partnerProgressLabel(runWithPartnerProgress(run, 40))).toBe(
+      "Waiting for your partner: their current calculation is 40% done",
+    );
   });
 
   test("a figure of 0 reads as a calculation that has started", () => {

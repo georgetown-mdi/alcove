@@ -1,26 +1,28 @@
 // What the operator sees while the PSI phase masks or matches a whole set: a
-// live line on the terminal naming the operation in flight, how many values it
-// covers and how long it has run, and one line per completed operation with its
-// rate. Fed by core's onPsiProgress reports (RunExchangeOptions), wired in
-// protocol.ts.
-//
-// An operation over a set large enough for core to split reports how many
-// values it has finished part-way through, and the line states that against the
-// operation's total; one over a smaller set reports the total alone, and the
-// elapsed figure is all that moves. Either way the elapsed time is drawn from
-// the reporting thread's own clock rather than from anything the crypto
-// reports, and the rate is measured only once the operation returns.
+// live line on the terminal stating the step in flight and about how long it
+// has left (core's stepProgressText), and one line per completed operation
+// with its rate. Fed by core's onPsiProgress reports (RunExchangeOptions),
+// wired in protocol.ts.
 //
 // While this party waits on its partner, the live line states the partner's
-// progress through its own operation instead (onPartnerProgress).
+// progress through its own operation instead (onPartnerProgress), or only that
+// this party is waiting where the partner sends none (onPartnerWait).
 //
-// Every line is composed from fixed literals, an element count, a duration and
-// an integer from 0 to 100 that core parsed from the partner's frame, so no
-// partner-supplied text reaches the terminal through it and no display escape
-// is needed on the way.
+// Every line is composed from fixed literals, an element count, a duration,
+// the key numbers of a stage id core composed and an integer from 0 to 100
+// that core parsed from the partner's frame, so no partner-supplied text
+// reaches the terminal through it and no display escape is needed on the way.
 
 import logLibrary from "loglevel";
 
+import {
+  partnerProgressText,
+  settledPartnerWait,
+  stepProgressText,
+  WAITING_FOR_PARTNER_TEXT,
+  withStepReport,
+  type StepReports,
+} from "@alcove/core/exchange/stepTimeLeft";
 import { SINGLE_PASS_STAGE_IDS } from "@alcove/core/psi/link";
 import {
   type PsiOperation,
@@ -33,9 +35,9 @@ import { isProgressPercent } from "@alcove/cli-contract";
 
 import { runBeforeEachLogLine } from "./util/logging";
 
-// How the operator is told which operation is running: the exchange's own stage
-// ids, except for the count-only round, whose stage lines are numbered rather
-// than named.
+// What a completion line calls its operation: the exchange's own stage ids,
+// except for the count-only round, whose stage lines are numbered rather than
+// named.
 const OPERATION_LABELS: Record<PsiOperation, string> = {
   createServerSetup: SINGLE_PASS_STAGE_IDS.encryptingOwnData,
   createClientRequest: SINGLE_PASS_STAGE_IDS.encryptingOwnData,
@@ -86,6 +88,10 @@ export interface PsiProgressDisplay {
    * of this party's runs, or `undefined` to clear it.
    */
   partnerProgress(percent: number | undefined): void;
+  /** Whether this party is waiting on a partner that sends no progress. */
+  partnerWait(waiting: boolean): void;
+  /** The exchange stage the run has entered, which numbers the linkage key. */
+  stage(id: string): void;
   /** Drop the live line and stop redrawing it. Call when the PSI phase ends. */
   close(): void;
 }
@@ -105,9 +111,9 @@ export interface PsiProgressDisplayOptions {
    */
   clearBeforeLogLine?: (clearLine: () => void) => () => void;
   /**
-   * The clock the elapsed figures are read from. Defaults to
-   * `performance.now`, the monotonic clock core measures `durationMs` on, so a
-   * clock adjustment mid-operation cannot move the elapsed figure.
+   * The clock the time left is worked out on. Defaults to `performance.now`,
+   * the monotonic clock core measures `durationMs` on, so a clock adjustment
+   * mid-operation cannot move the figure.
    */
   now?: () => number;
   /** Redraw interval. Defaults to {@link TICK_MS}. */
@@ -149,49 +155,6 @@ function formatRate(
 }
 
 /**
- * How far into its set an operation is: `4,000 of 10,000 values (40%)`, or the
- * total alone where nothing has been reported yet. The share is rounded down
- * and held at 100 so a count that overshoots its total by a rounding step
- * cannot put the line past that total.
- */
-function formatProcessed(
-  elements: number,
-  processed: number | undefined,
-  unit: Unit,
-): string {
-  if (processed === undefined) return formatValues(elements, unit);
-  const share =
-    elements <= 0
-      ? 100
-      : Math.min(100, Math.floor((processed / elements) * 100));
-  return `${formatCount(Math.trunc(processed))} of ${formatValues(elements, unit)} (${share}%)`;
-}
-
-/**
- * The live line's text for an operation that has run `elapsedMs`, having
- * finished `processed` of its values where core has reported a count.
- */
-export function psiStatusText(
-  operation: PsiOperation,
-  elements: number,
-  elapsedMs: number,
-  processed?: number,
-): string {
-  return (
-    `${OPERATION_LABELS[operation]}: ` +
-    `${formatProcessed(elements, processed, unitOf(operation))}, ` +
-    `${formatDuration(elapsedMs)} elapsed`
-  );
-}
-
-/** The live line's text while this party waits on a partner `percent` through its crypto operation. */
-export function partnerWaitingText(percent: number): string {
-  return percent === 0
-    ? "waiting for your partner: their current calculation has started"
-    : `waiting for your partner: their current calculation is ${percent}% done`;
-}
-
-/**
  * The completion line for `progress`, or `undefined` where there is nothing to
  * report: an operation that failed rather than finished, one whose report holds
  * no duration, and one quick enough that its figures are noise.
@@ -221,15 +184,10 @@ export function createPsiProgressDisplay(
   const now = options.now ?? ((): number => performance.now());
   const tickMs = options.tickMs ?? TICK_MS;
   const statusLine = options.statusLine;
-  let running:
-    | {
-        operation: PsiOperation;
-        elements: number;
-        startedAt: number;
-        processed?: number;
-      }
-    | undefined;
+  let running: StepReports | undefined;
+  let stageId: string | undefined;
   let partnerPercent: number | undefined;
+  let waiting = false;
   let ticker: ReturnType<typeof setInterval> | undefined;
   let drawn = false;
   let closed = false;
@@ -244,7 +202,8 @@ export function createPsiProgressDisplay(
   // put back at the next tick.
   const startTickerIfDrawing = (): void => {
     if (statusLine === undefined || ticker !== undefined) return;
-    if (running === undefined && partnerPercent === undefined) return;
+    if (running === undefined && partnerPercent === undefined && !waiting)
+      return;
     ticker = setInterval(draw, tickMs);
     // An operation holds the process open on its own (the PSI worker is
     // ref'd while it runs), so the redraw timer must not: a report that
@@ -267,42 +226,43 @@ export function createPsiProgressDisplay(
     if (statusLine === undefined) return;
     if (running !== undefined) {
       drawn = true;
-      statusLine.draw(
-        psiStatusText(
-          running.operation,
-          running.elements,
-          Math.max(0, now() - running.startedAt),
-          running.processed,
-        ),
-      );
+      statusLine.draw(stepProgressText(running, stageId, now()));
     } else if (partnerPercent !== undefined) {
       drawn = true;
-      statusLine.draw(partnerWaitingText(partnerPercent));
+      statusLine.draw(partnerProgressText(partnerPercent));
+    } else if (waiting) {
+      drawn = true;
+      statusLine.draw(WAITING_FOR_PARTNER_TEXT);
     }
   };
+
+  const partnerWaitLine = settledPartnerWait((settled) => {
+    waiting = settled;
+    if (running !== undefined || partnerPercent !== undefined) return;
+    if (waiting) {
+      draw();
+      startTickerIfDrawing();
+      return;
+    }
+    stopTicker();
+    clearLine();
+  });
 
   return {
     report(progress: PsiProgress): void {
       if (closed) return;
+      running = withStepReport(running, progress, now());
       if (progress.state === "started") {
-        running = {
-          operation: progress.operation,
-          elements: progress.elements,
-          startedAt: now(),
-        };
+        partnerWaitLine.end();
         stopTicker();
         clearLine();
         startTickerIfDrawing();
         return;
       }
-      if (progress.state === "progress") {
-        // Recorded for the next redraw rather than drawn here: an operation
-        // that settles inside the first tick still draws nothing, which is
-        // what keeps a short run from flickering a line it cannot read.
-        if (running !== undefined) running.processed = progress.processed;
-        return;
-      }
-      running = undefined;
+      // Shown at the next redraw rather than drawn here: an operation that
+      // settles inside the first tick still draws nothing, which is what keeps
+      // a short run from flickering a line it cannot read.
+      if (progress.state === "progress") return;
       stopTicker();
       clearLine();
       const line = psiMilestoneText(progress);
@@ -321,8 +281,16 @@ export function createPsiProgressDisplay(
       draw();
       startTickerIfDrawing();
     },
+    partnerWait(partnerWaiting: boolean): void {
+      if (closed) return;
+      partnerWaitLine.report(partnerWaiting);
+    },
+    stage(id: string): void {
+      stageId = id;
+    },
     close(): void {
       closed = true;
+      partnerWaitLine.end();
       running = undefined;
       partnerPercent = undefined;
       stopTicker();

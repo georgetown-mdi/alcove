@@ -7,6 +7,7 @@ import {
   runWithCompletion,
   runWithMatching,
   runWithPartnerProgress,
+  runWithPartnerWait,
   runWithPsiProgress,
   runWithStage,
   runWithStages,
@@ -113,6 +114,8 @@ export function buildRunEvents({
       setRun((current) => runWithPsiProgress(current, progress, new Date())),
     onPartnerProgress: (percent) =>
       setRun((current) => runWithPartnerProgress(current, percent)),
+    onPartnerWait: (waiting) =>
+      setRun((current) => runWithPartnerWait(current, waiting)),
     onError: ({ category, error, record }) => {
       // Dev-gated: the raw Error object's message/cause can embed partner-/
       // server-controlled bytes, so a production console holds none of it,

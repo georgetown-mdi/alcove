@@ -59,6 +59,8 @@ vi.mock("@alcove/core/exchange", async (importActual) => {
 vi.mock("../../src/psiProgressDisplay", () => ({
   createPsiProgressDisplay: () => ({
     report: () => {},
+    partnerWait: () => {},
+    stage: () => {},
     close: () => runEvents.ordered.push("progress display closed"),
   }),
   terminalPsiStatusLine: () => undefined,

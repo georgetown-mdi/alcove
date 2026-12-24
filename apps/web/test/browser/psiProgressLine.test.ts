@@ -6,6 +6,7 @@ import { createElement } from "react";
 
 import "@mantine/core/styles.css";
 
+import { PARTNER_SILENCE_BOUND_MS } from "@alcove/connection-settings/waitDefaults";
 import { SINGLE_PASS_STAGE_IDS } from "@alcove/core/psi/link";
 
 import {
@@ -20,12 +21,11 @@ import { createAppMount, flushPendingUpdates } from "./renderApp";
 
 import type { ExchangeRun } from "@exchange/exchangeRun";
 
-// What the operator reads while a PSI operation runs. The figures are derived
-// against the clock rather than stored, so what this measures is the rendered
-// text: that the line is there at all, that it advances between reports, that
-// it is gone whenever no operation runs, and that it sits outside the region a
-// screen reader announces -- a line restating itself every second inside that
-// region would talk over everything else the screen says.
+// What the operator reads while a PSI operation runs: that the line is there at
+// all, that it stops stating a time left once the reports stop, that it is gone
+// whenever no operation runs, and that it sits outside the region a screen
+// reader announces -- a line restating itself for hours inside that region
+// would talk over everything else the screen says.
 
 const app = createAppMount();
 
@@ -34,18 +34,33 @@ afterEach(async () => {
   app.unmount();
 });
 
-/** A run whose PSI operation started `secondsAgo` seconds before now. */
-function runningFor(secondsAgo: number): ExchangeRun {
-  const opened = runWithStage(
+const MINUTE_MS = 60_000;
+
+/** A run whose PSI operation started 20 minutes before its latest report,
+ * `sinceReportMs` ago, with four fifths of its values still to do. */
+function reported(sinceReportMs: number): ExchangeRun {
+  const operation = "createServerSetup";
+  const lastReportAt = Date.now() - sinceReportMs;
+  let run = runWithStage(
     initialRun(),
     SINGLE_PASS_STAGE_IDS.encryptingOwnData,
     new Date(),
   );
-  return runWithPsiProgress(
-    opened,
-    { operation: "createServerSetup", elements: 1204, state: "started" },
-    new Date(Date.now() - secondsAgo * 1000),
+  run = runWithPsiProgress(
+    run,
+    { operation, elements: 1000, state: "started" },
+    new Date(lastReportAt - 20 * MINUTE_MS),
   );
+  for (const [processed, minutesBefore] of [
+    [100, 10],
+    [200, 0],
+  ])
+    run = runWithPsiProgress(
+      run,
+      { operation, elements: 1000, state: "progress", processed },
+      new Date(lastReportAt - minutesBefore * MINUTE_MS),
+    );
+  return run;
 }
 
 /** The mounted panel's whole text, once React has painted it. */
@@ -61,9 +76,22 @@ async function mountedText(
   });
 }
 
-test("a running operation states its count and elapsed time", async () => {
-  expect(await mountedText(runningFor(4))).toContain(
-    "1,204 values, 4s elapsed",
+test("a running operation states its step and the time left", async () => {
+  expect(await mountedText(reported(0))).toContain(
+    "Step 1 of 2, about 1 h 20 min left",
+  );
+});
+
+test("the time left gives way to words once the reports stop", async () => {
+  // A 10 minute gap between reports, and the bound on a silent partner.
+  const overdueAfterMs = 10 * MINUTE_MS + PARTNER_SILENCE_BOUND_MS;
+  expect(await mountedText(reported(overdueAfterMs - 1500))).toContain("left");
+
+  await vi.waitFor(
+    () => {
+      expect(app.container.textContent).toContain("Step 1 of 2, still working");
+    },
+    { timeout: 6000, interval: 100 },
   );
 });
 
@@ -79,30 +107,19 @@ test("the stage label alone stands where no operation runs", async () => {
   );
 
   expect(text).toContain("Encrypting your data");
-  expect(text).not.toContain("elapsed");
-});
-
-test("the elapsed figure advances without a second report", async () => {
-  await mountedText(runningFor(7));
-
-  await vi.waitFor(
-    () => {
-      expect(app.container.textContent).toContain("8s elapsed");
-    },
-    { timeout: 4000, interval: 100 },
-  );
+  expect(text).not.toContain("Step");
 });
 
 test("the line is gone once the run completes", async () => {
-  const finished = runWithCompletion(runningFor(4), new Date());
+  const finished = runWithCompletion(reported(0), new Date());
 
   const text = await mountedText(finished, { done: true, halted: false });
 
-  expect(text).not.toContain("elapsed");
+  expect(text).not.toContain("Step");
 });
 
 test("the figures sit outside the announced region", async () => {
-  await mountedText(runningFor(4));
+  await mountedText(reported(0));
 
   const announced = app.container.querySelector("[aria-live]");
   expect(announced?.textContent).toBe("Encrypting your data");

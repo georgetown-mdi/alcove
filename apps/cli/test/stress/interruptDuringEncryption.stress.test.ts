@@ -38,7 +38,7 @@ const ATTEMPT_TIMEOUT_MS = 15 * 60_000;
 const CTRL_C = "\x03";
 
 const MASKING_LINE =
-  /(?:encrypting my data|doubly-encrypting partner's data|identifying shared elements): [^\r\n]*elapsed/;
+  /(?:Key \d+ of \d+, step|Step) [12] of 2, [^\r\n]*(?:working|left)/;
 
 interface Party {
   child: ChildProcess;
