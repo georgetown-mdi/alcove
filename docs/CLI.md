@@ -690,11 +690,18 @@ This works like [offline acceptance](#offline-acceptance), but it connects and r
 - **A kept configuration that signs** signs the run with the identity file it names, or your signing identity where it names none, checked before anything is written ([Signing at acceptance](#signing-at-acceptance)).
 - **A kept configuration's own settings** apply to the run as they do to `alcove exchange`:
   - [`connection.options`](EXCHANGE_REFERENCE.md#shared-options), where your URL is on the configuration's channel. A flag overrides the file for this run.
-  - `connection.server.host_key_fingerprint` and `connection.provider_options`, where your URL and flags name the configuration's SFTP server, the same host and port ([SFTP host-key trust](#sftp-host-key-trust)).
+  - `connection.server.host_key_fingerprint`, a start-mode `connection.server.provision`, and `connection.provider_options`, where no key is stored beside the configuration yet and your URL and flags name the configuration's SFTP server, the same host and port ([SFTP host-key trust](#sftp-host-key-trust), [Starting the server on demand](#starting-the-server-on-demand)). `--server-host-key-fingerprint` and `--server-provision` override the file for this run. Where the file pins a host key and the flag gives another, one line says so and that the file is unchanged.
   - [`include_own_columns`](EXCHANGE_REFERENCE.md#include_own_columns), [`include_matching_key`](EXCHANGE_REFERENCE.md#include_matching_key), and [`retention_disposition`](EXCHANGE_REFERENCE.md#retention_disposition). `--include-matching-key` and `--no-include-matching-key` override the file for this run.
   - [`linkage_terms.deduplicate`](EXCHANGE_REFERENCE.md#linkage_termsdeduplicate). `--deduplicate` does not override it.
   - [`authentication.token_max_age_days`](EXCHANGE_REFERENCE.md#authenticationtoken_max_age_days), which sets when the key this run saves expires.
   - [`signing.mode: session-derived`](EXCHANGE_REFERENCE.md#signingmode), which is refused as in [Existing files](#existing-files).
+- **A kept configuration's connection settings a first acceptance does not use.** Where no key is stored beside the configuration yet, your URL and flags give these instead, and a later `alcove exchange` uses the file's. With a key stored, the run [uses the configuration's own connection block](#taking-a-new-invitation-into-a-kept-configuration).
+  - The sign-in settings: `username`, `password`, `private_key`, `private_key_passphrase`, and `keyboard_interactive` under `connection.server`.
+  - The server and folders: `host`, `port`, `path`, `inbound_path`, and `outbound_path`, under `connection.server` or, for a shared folder, `connection`.
+  - Where your URL names another port: `host_key_fingerprint`, `provision`, and `provider_options` too.
+  - Where your URL is on another channel: the whole `connection` block.
+
+  No run, `alcove exchange` included, uses `connection.sftp_relay` or a create-mode `provision`; `alcove invite` does.
 
 **Whose folders the run uses.** Your URL names the folder. When the invitation's endpoint names a split inbound/outbound directory pair and you pass no `--outbound-path`, the pair replaces the path in your URL only where your URL names the place the pair is in. The pair then gives the mirrored roles -- where the inviter writes, you read -- and the terms display names both directories. The host, port, and credentials still come from your own URL and flags, never from the endpoint.
 
@@ -1298,7 +1305,7 @@ A server kept down between exchanges is started through an HTTPS endpoint before
 
 - **`--server-provision URL`** is an `https://` URL with a host and, optionally, a port and path. A URL with a user, query, or fragment, or with a host the URL parser would rewrite, is a usage error (exit 64).
 - **The credential is read first.** The command reads the `@path` file before it does anything else, so a missing or empty file is a usage error (exit 64) before an invitation is printed. The configuration it writes records the reference, not the secret.
-- **Where the flags apply.** On the `sftp` and `webrtc` channels; a `file://` URL refuses them, and an offline `invite` or `accept` reports them ignored. On `alcove exchange`, `--server-provision` replaces the configuration's block for that run. The call and its exit codes: [How `alcove exchange` calls a start-mode endpoint](EXCHANGE_REFERENCE.md#how-alcove-exchange-calls-a-start-mode-endpoint).
+- **Where the flags apply.** On the `sftp` and `webrtc` channels; a `file://` URL refuses them, and an offline `invite` or `accept` reports them ignored. On `alcove exchange`, and on an [online `alcove accept`](#online-acceptance) that uses a kept configuration's block, `--server-provision` replaces the block for that run. The call and its exit codes: [How `alcove exchange` calls a start-mode endpoint](EXCHANGE_REFERENCE.md#how-alcove-exchange-calls-a-start-mode-endpoint).
 
 ## SFTP host-key trust
 

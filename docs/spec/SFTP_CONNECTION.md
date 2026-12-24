@@ -72,6 +72,8 @@ A create-mode block sends nothing at exchange time: the run connects to the stat
 A create-mode `server` stating no `host` has had no invite write one, and the connection schema refuses it wherever a configuration is read to connect (`UNALLOCATED_SERVER_HOST_MESSAGE`, `packages/connection-settings/src/connection.ts`), so `alcove exchange` and `alcove accept` stop at the configuration load; only the invite's own read of the connection block (`safeParseConnectionConfigAwaitingAddress`) admits it.
 
 An online `alcove invite` or `alcove accept`, and a zero-setup run, send the same start-mode call (`wakeServerThrough`) from the block `--server-provision` states, its auth `@path` references read at argument parsing, before an invitation is printed or any file written.
+Without that flag, an online `alcove accept` over a kept configuration whose SFTP host and port are the ones it connects to (`namesKeptSftpServer`) sends the call from that configuration's start-mode block, its auth `@path` references read before the terms are shown.
+No part of the block comes from the invitation.
 The online paths run `preflightRun` and `assertHostKeyTrustCanBeEstablished` inside `runOnlineBootstrap` ahead of it; the zero-setup run has no shared secret or key file, so its local checks are the dataset preparation, the first round's size, and the host-key refusal.
 
 An offline `alcove invite` from a configuration sends a create-mode call once (`createProvisionedServer`), after the configuration, key-file conflict, input, and linkage-terms checks and before the invitation is minted, so a failed call leaves no invitation printed and no key file written.
