@@ -568,8 +568,8 @@ function rendezvousHoldsDataRoot(
  * Resolve this console's whole rendezvous provisioning from the environment: both
  * legs, their names and locators, the reason a filedrop exchange cannot run when
  * the pair is incoherent, whether a leg holds the data root, and whether one was
- * set or mounted. Reads the filesystem for the whole console rather than per exchange; the memoized entry
- * point is {@link useJobRendezvousProvisioning}.
+ * set or mounted. Reads the filesystem for the whole console rather than per
+ * exchange; the memoized entry point is {@link useJobRendezvousProvisioning}.
  */
 export function resolveJobRendezvousProvisioning(
   env: NodeJS.ProcessEnv,

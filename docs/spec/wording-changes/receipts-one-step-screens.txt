@@ -18,6 +18,7 @@
 - - -> Always present on a `configured: true` body, a bare boolean like `sharesDataRoot`.
 - - -> A folder set or mounted is one the operator syncs whatever exchange runs, while the fallback is known to be synced only for a `filedrop` run.
 - - -> The browser reads an absent or non-boolean value as `false`.
+- - -> A `problem` body holds none of these fields, so while the two folders are set wrongly an SFTP or WebRTC run raises no shared-mount warning, even where one of them holds the working folder.
 - - -> That choice sends nothing where the exchange states no party name, where the configuration run in place names an identity file other than the one the card shows, or where the identity would be created in the working folder and `GET /api/jobs/rendezvous` establishes that the shared folder holds it (`sharesDataRoot` true and `sharesDataRootUncertain` false).
 - - -> For a run over any channel but `filedrop`, that case applies only where the report's `hasOwnSharedFolder` is true.
 - - -> Where no shared folder was set or mounted and the data root stands in for one, the card names it on a `filedrop` run only.
