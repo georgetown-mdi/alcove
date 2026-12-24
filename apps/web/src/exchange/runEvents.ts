@@ -6,6 +6,7 @@ import { isExchangeBusyError, reattachOnBusy } from "./reattachOnBusy";
 import {
   runWithCompletion,
   runWithMatching,
+  runWithOwnProgress,
   runWithPartnerProgress,
   runWithPartnerWait,
   runWithPsiProgress,
@@ -112,6 +113,8 @@ export function buildRunEvents({
       setRun((current) => runWithMatching(current, matching)),
     onPsiProgress: (progress) =>
       setRun((current) => runWithPsiProgress(current, progress, new Date())),
+    onOwnProgress: (shown) =>
+      setRun((current) => runWithOwnProgress(current, shown)),
     onPartnerProgress: (percent) =>
       setRun((current) => runWithPartnerProgress(current, percent)),
     onPartnerWait: (waiting) =>

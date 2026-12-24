@@ -12,6 +12,7 @@ import { SINGLE_PASS_STAGE_IDS } from "@alcove/core/psi/link";
 import {
   initialRun,
   runWithCompletion,
+  runWithOwnProgress,
   runWithPsiProgress,
   runWithStage,
 } from "@exchange/exchangeRun";
@@ -123,4 +124,16 @@ test("the figures sit outside the announced region", async () => {
 
   const announced = app.container.querySelector("[aria-live]");
   expect(announced?.textContent).toBe("Encrypting your data");
+});
+
+test("a console run's own line comes from the CLI and is not a status region", async () => {
+  const run = runWithOwnProgress(initialRun(), {
+    step: "first",
+    minutesLeft: 130,
+  });
+
+  expect(await mountedText(run)).toContain(
+    "Step 1 of 2, about 2 h 10 min left",
+  );
+  expect(app.container.querySelector('[role="status"]')?.textContent).toBe("");
 });

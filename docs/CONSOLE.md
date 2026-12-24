@@ -478,6 +478,14 @@ An SFTP or shared-folder exchange puts the partner on the command line, so the c
 
 Its contents and invariants are in [SERVER_JOB_HANDOFF.md](spec/SERVER_JOB_HANDOFF.md#the-partner-accept-kit).
 
+## Watching a long run
+
+While your side works through a long matching step, the run screen shows a line under the current stage with the step and about how long it has left, for example `Step 1 of 2, about 2 h 10 min left`.
+These are the words of the command line's own [live line](CLI.md#progress-while-a-long-run-works).
+
+- The line appears once there is enough progress to work out a time, and covers that step only.
+- While your side waits for your partner on a WebRTC run, a line beginning `Waiting for your partner` shows how far their current calculation has got. The two lines are never shown together.
+
 ## Where a run's files land
 
 Each run gets a folder of its own in your working folder (`JOB_DATA_ROOT`), named by the run's id -- the id the run screen's discard confirm names. The console runs `alcove exchange` with that folder as its output folder, so the files are named as the command line names them, `<time>` being the time of the run's exchange record:

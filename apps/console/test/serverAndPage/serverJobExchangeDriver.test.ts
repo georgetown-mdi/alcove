@@ -291,6 +291,29 @@ describe("createServerJobExchangeDriver event mapping", () => {
     },
   );
 
+  test("an ownProgress event reaches onOwnProgress, and one with no step or a bad one clears it", async () => {
+    const step = { step: "first", key: 1, keys: 3, minutesLeft: 40 };
+    const { client } = scriptedClient([
+      { v: 1, type: "ownProgress", ...step },
+      { v: 1, type: "ownProgress" },
+      { v: 1, type: "ownProgress", ...step, minutesLeft: "40" },
+      result(true),
+    ]);
+    const driver = createServerJobExchangeDriver(driverConfig(), client);
+    const onOwnProgress = vi.fn();
+
+    await driver.run({
+      ...driverEvents(new AbortController().signal),
+      onOwnProgress,
+    });
+
+    expect(onOwnProgress.mock.calls).toEqual([
+      [step],
+      [undefined],
+      [undefined],
+    ]);
+  });
+
   test("a written result maps to onResult with the console result url", async () => {
     const { client } = scriptedClient([result(true)]);
     const driver = createServerJobExchangeDriver(driverConfig(), client);

@@ -11,6 +11,7 @@ import type {
 import type { HandshakeRole } from "@alcove/connection/handshakeRole";
 import type { PsiProgress } from "@alcove/core/psi/participant";
 import type { ResolvedMatching } from "@alcove/linkage-terms/linkageTermsPolicy";
+import type { ShownStepProgress } from "@alcove/core/exchange/stepTimeLeft";
 import type { SigningKeyHandle } from "@alcove/core/records/signingIdentity";
 
 /** The typed lifecycle events a driver emits over a single run, plus the run's
@@ -73,9 +74,13 @@ export interface ExchangeDriverEvents<
    * as one starts and again as it settles, so the consumer can show live
    * figures through the minutes an operation over a large set can run. Optional
    * on both sides -- a consumer with no progress line omits it, and a
-   * console-conducted run reports none, leaving that consumer its static
-   * in-progress state -- and never terminal. */
+   * console-conducted run reports {@link onOwnProgress} instead -- and never
+   * terminal. */
   onPsiProgress?: (progress: PsiProgress) => void;
+  /** What the CLI's live line states of this party's own step, or `undefined`
+   * once the step ends. Reported by the console driver alone, from the CLI's
+   * `ownProgress` event. Optional on both sides and never terminal. */
+  onOwnProgress?: (shown: ShownStepProgress | undefined) => void;
   /** The partner's progress through its current crypto operation while this
    * party waits for it, an integer from 0 to 100, or `undefined` when the
    * figure no longer applies. Reported by the in-browser driver from core and

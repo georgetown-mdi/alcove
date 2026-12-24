@@ -19,6 +19,7 @@ import {
   psiProgressLabel,
   runWithCompletion,
   runWithFailure,
+  runWithOwnProgress,
   runWithPartnerProgress,
   runWithPartnerWait,
   runWithPsiProgress,
@@ -681,6 +682,45 @@ describe("PSI progress", () => {
         startedAt,
       ),
     ).toBe(run);
+  });
+});
+
+describe("this party's own progress on a console run", () => {
+  const at = new Date(2026, 6, 8, 14, 30, 0);
+  const shown = runWithOwnProgress(initialRun(), {
+    step: "first",
+    key: 2,
+    keys: 3,
+    minutesLeft: 40,
+  });
+
+  test("nothing shows before the CLI states a time, then the CLI's own words", () => {
+    expect(psiProgressLabel(initialRun(), at)).toBeUndefined();
+    expect(psiProgressLabel(shown, at)).toBe(
+      "Key 2 of 3, step 1 of 2, about 40 min left",
+    );
+    expect(
+      psiProgressLabel(runWithOwnProgress(shown, { step: "second" }), at),
+    ).toBe("Step 2 of 2, still working");
+  });
+
+  test("a clear, completion and failure each take the line off", () => {
+    for (const ended of [
+      runWithOwnProgress(shown, undefined),
+      runWithCompletion(shown, at),
+      runWithFailure(shown),
+    ])
+      expect(psiProgressLabel(ended, at)).toBeUndefined();
+    const run = initialRun();
+    expect(runWithOwnProgress(run, undefined)).toBe(run);
+  });
+
+  test("the partner's line waits while this party's own shows", () => {
+    const both = runWithPartnerProgress(shown, 40);
+    expect(partnerProgressLabel(both)).toBeUndefined();
+    expect(partnerProgressLabel(runWithOwnProgress(both, undefined))).toBe(
+      "Waiting for your partner: their current calculation is 40% done",
+    );
   });
 });
 

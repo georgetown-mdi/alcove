@@ -468,8 +468,14 @@ async function checkRunLocalInputs(params: {
   // A first round over the protocol's per-set maximum is refused before the
   // rendezvous is resolved, before the transport is built, and before anything
   // is sent.
-  await withFirstRoundCountDisplay({ verbosity, logFile, log }, (report) =>
-    assertFirstRoundFits(prepared, report),
+  await withFirstRoundCountDisplay(
+    {
+      verbosity,
+      logFile,
+      log,
+      onOwnProgress: (shown) => emit((e) => e.ownProgress(shown)),
+    },
+    (report) => assertFirstRoundFits(prepared, report),
   );
   if (connection.channel !== "webrtc") return { keyStore };
   // Resolve the rendezvous -- broker location, ICE servers, role, and the

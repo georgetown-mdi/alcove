@@ -1,6 +1,8 @@
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import logLibrary from "loglevel";
 
+import { shownStepProgressText } from "@alcove/core/exchange/stepTimeLeft";
+import type { ShownStepProgress } from "@alcove/core/exchange/stepTimeLeft";
 import type { PsiProgress } from "@alcove/core/psi/participant";
 
 import {
@@ -96,6 +98,7 @@ test("the first-round count display logs one line as the count starts, and none 
     verbosity: 0,
     logFile: undefined,
     log: { info: (line: string) => lines.push(line) },
+    onOwnProgress: undefined,
   };
   await withFirstRoundCountDisplay(params, () => Promise.resolve());
   expect(lines).toEqual([]);
@@ -740,4 +743,146 @@ test("a display with no status line logs nothing for the partner's figure", () =
   display.partnerProgress(40);
   display.partnerProgress(undefined);
   expect(milestones).toStrictEqual([]);
+});
+
+describe("this party's own progress, reported", () => {
+  /** A display with no line whose reports of its own step are recorded. */
+  function reportingDisplay(statusLine?: PsiStatusLine) {
+    const reported: Array<ShownStepProgress | undefined> = [];
+    const clock = { ms: 0 };
+    const display = createPsiProgressDisplay({
+      milestone: () => {},
+      statusLine,
+      onOwnProgress: (shown) => reported.push(shown),
+      now: () => clock.ms,
+      tickMs: 1000,
+    });
+    /** Moves the clock to `minutes` in, then lets one redraw pass. */
+    const tickAt = (minutes: number): void => {
+      clock.ms = minutes * 60_000;
+      vi.advanceTimersByTime(1000);
+    };
+    return { display, reported, clock, tickAt };
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  test("with no terminal, nothing is reported before a time left, then each change once, then a clear", () => {
+    const { display, reported, clock, tickAt } = reportingDisplay();
+    display.stage("stage 2 / 3");
+    display.report(started(100));
+    tickAt(1);
+    display.report(progressed(100, 10));
+    tickAt(1.5);
+    expect(reported).toStrictEqual([]);
+
+    clock.ms = 2 * 60_000;
+    display.report(progressed(100, 20));
+    // Reported at the redraw, as the line is drawn.
+    expect(reported).toStrictEqual([]);
+    tickAt(2);
+    const step = { step: "second", key: 2, keys: 3 };
+    expect(reported).toStrictEqual([{ ...step, minutesLeft: 8 }]);
+    tickAt(2.1);
+    expect(reported).toHaveLength(1);
+
+    tickAt(5000);
+    tickAt(5001);
+    expect(reported.slice(1)).toStrictEqual([step]);
+
+    display.report(finished(100, 60_000));
+    expect(reported.slice(2)).toStrictEqual([undefined]);
+    vi.advanceTimersByTime(5000);
+    expect(reported).toHaveLength(3);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  test("a step that ends before it has a time left reports nothing", () => {
+    const { display, reported, tickAt } = reportingDisplay();
+    display.report(started(100));
+    tickAt(1);
+    display.report(finished(100, 60_000));
+    expect(reported).toStrictEqual([]);
+  });
+
+  test("what is reported gives the words the terminal's line shows", () => {
+    const { line, draws } = recordingStatusLine();
+    const { display, reported, clock, tickAt } = reportingDisplay(line);
+    display.report(started(100));
+    for (const minute of [1, 2, 3, 4]) {
+      clock.ms = minute * 60_000;
+      display.report(progressed(100, minute * 10));
+      tickAt(minute);
+    }
+    expect(
+      reported.map((shown) => shownStepProgressText(shown!)),
+    ).toStrictEqual(draws.filter((text) => text.endsWith(" left")));
+    expect(reported).toHaveLength(3);
+  });
+
+  test("many reports within a second make one report at the redraw", () => {
+    const { display, reported, clock, tickAt } = reportingDisplay();
+    display.report(started(1000));
+    clock.ms = 60_000;
+    display.report(progressed(1000, 10));
+    for (let done = 11; done < 500; done += 1) {
+      clock.ms = 120_000 + done;
+      display.report(progressed(1000, done));
+    }
+    tickAt(2.1);
+    expect(reported).toHaveLength(1);
+  });
+
+  test("close stops the reports and sends no clear", () => {
+    const { display, reported, clock, tickAt } = reportingDisplay();
+    display.report(started(100));
+    clock.ms = 60_000;
+    display.report(progressed(100, 10));
+    clock.ms = 120_000;
+    display.report(progressed(100, 20));
+    tickAt(2);
+    display.close();
+    tickAt(5000);
+    expect(reported).toHaveLength(1);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  test("the first-round count reports its own step", async () => {
+    const reported: Array<ShownStepProgress | undefined> = [];
+    const count = (
+      state: PsiProgress["state"],
+      processed?: number,
+    ): PsiProgress => ({
+      operation: "countFirstRoundValues",
+      elements: 100,
+      state,
+      ...(processed !== undefined && { processed }),
+    });
+    await withFirstRoundCountDisplay(
+      {
+        verbosity: 0,
+        logFile: undefined,
+        log: { info: () => {} },
+        onOwnProgress: (shown) => reported.push(shown),
+      },
+      async (report) => {
+        report(count("started"));
+        await vi.advanceTimersByTimeAsync(60_000);
+        report(count("progress", 10));
+        await vi.advanceTimersByTimeAsync(60_000);
+        report(count("progress", 20));
+        await vi.advanceTimersByTimeAsync(1000);
+        report(count("finished"));
+      },
+    );
+    expect(reported).toStrictEqual([
+      { step: "count", minutesLeft: 8 },
+      undefined,
+    ]);
+  });
 });

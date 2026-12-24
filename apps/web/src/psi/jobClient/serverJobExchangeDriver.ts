@@ -4,6 +4,7 @@ import {
   isEventType,
   isOlderVersionSide,
   isProgressPercent,
+  ownProgressStep,
   unknownEventNotice,
 } from "@alcove/cli-contract";
 import {
@@ -969,11 +970,11 @@ interface SseFrame {
  *
  * A stream that ends before its terminal event is a drop, not a completion:
  * the connection re-opens from the last id delivered so the run continues
- * where it left off, and the resume loses nothing but a superseded
- * `partnerProgress` event, since the server drops those. A failure on the
- * FIRST connect is not
- * retried (nothing exists yet to resume), and a confirmed 404 (the job is
- * gone from the console) stops retries immediately. */
+ * where it left off, and the resume loses nothing but superseded
+ * `partnerProgress` and `ownProgress` events, since the server drops those. A
+ * failure on the first connect is not retried (nothing exists yet to resume),
+ * and a confirmed 404 (the job is gone from the console) stops retries
+ * immediately. */
 async function* streamJobEvents(
   fetchImpl: typeof fetch,
   jobId: string,
@@ -1830,6 +1831,7 @@ async function consumeJobStream(
     onWarning,
     onNotice,
     onPartnerProgress,
+    onOwnProgress,
   }: ExchangeDriverEvents<RunOutputs>,
 ): Promise<void> {
   // Read the live abort state through a call so the re-checks across each
@@ -1879,6 +1881,9 @@ async function consumeJobStream(
           onPartnerProgress?.(isProgressPercent(percent) ? percent : undefined);
           break;
         }
+        case "ownProgress":
+          onOwnProgress?.(ownProgressStep(event));
+          break;
         case "result": {
           const outputs = baseResultOutputs(event, jobId);
           const final = await queryFinalRunStatus(client, jobId, signal);

@@ -34,6 +34,7 @@ import {
   isOlderVersionSide,
   isProgressPercent,
   isWarningEventPartnerCertificateMove,
+  ownProgressStep,
   unknownEventNotice,
 } from "@alcove/cli-contract";
 
@@ -649,6 +650,9 @@ function unknownCliEventNotice(value: unknown): string {
  * canonical fingerprints the CLI emits there, and dropped otherwise, and its
  * `mlDsa87SelfSignature` only as the one value the CLI emits.
  *
+ * An `ownProgress` event is rebuilt from its known fields, and one that is not
+ * the shape the CLI emits becomes the event that clears it.
+ *
  * A `payloadReceiveTaken` warning's `columns` is the other field left unescaped
  * ({@link relayedTakenColumnNames}): the console composes its notice from those
  * names for the run view's single escape, and escapes the served field itself
@@ -661,6 +665,7 @@ export function validateAndSanitizeEvent(value: unknown): RelayEvent | null {
   if (record.v !== 1) return null;
   const type = record.type;
   if (!isEventType(type)) return null;
+  if (type === "ownProgress") return { v: 1, type, ...ownProgressStep(record) };
   const sanitized: Record<string, unknown> = {};
   for (const [key, field] of Object.entries(record)) {
     const outKey: string = sanitizeForDisplay(key);

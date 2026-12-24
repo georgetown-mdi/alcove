@@ -4044,6 +4044,7 @@ test("a completed run ends with one outcome line naming the count, the paths and
     stage: record("stage"),
     stageEnd: record("stageEnd"),
     partnerProgress: record("partnerProgress"),
+    ownProgress: record("ownProgress"),
     warning: record("warning"),
     payloadReceiveTaken: record("payloadReceiveTaken"),
     logFileLoss: record("logFileLoss"),
@@ -10485,6 +10486,56 @@ test("a withheld result's terminal event has no count at all", async () => {
   expect("countReportedByPartner" in lines[lines.length - 1]).toBe(false);
 }, 20_000);
 
+test("a run with no terminal sends its own step's time left on the stream", async () => {
+  const pause = (ms: number) =>
+    new Promise((resolve) => setTimeout(resolve, ms));
+  vi.mocked(runExchange).mockImplementation((async (
+    ...args: Parameters<typeof runExchange>
+  ) => {
+    const report = args[3]!.onPsiProgress!;
+    const step = { operation: "createServerSetup", elements: 40 } as const;
+    report({ ...step, state: "started" });
+    await pause(20);
+    report({ ...step, state: "progress", processed: 10 });
+    await pause(100);
+    report({ ...step, state: "progress", processed: 20 });
+    // Past the display's one-second redraw.
+    await pause(1100);
+    report({ ...step, state: "finished", durationMs: 1220 });
+    return defaultRunExchange();
+  }) as never);
+
+  mockFd3Open();
+  try {
+    await Promise.all(
+      [true, undefined].map((eventStream, index) =>
+        runProtocol({
+          connection: {
+            channel: "filedrop",
+            path: dropDir,
+            options: TWO_PARTY_OPTIONS,
+          },
+          auth: null,
+          prepared: minimalPrepared,
+          output: undefined,
+          verbosity: -1,
+          loggerName: `test-${index}`,
+          fileSyncRuntime: { eventStream },
+        }),
+      ),
+    );
+  } finally {
+    vi.mocked(fs.fstatSync).mockRestore();
+  }
+
+  expect(
+    takeFd3Lines().filter((line) => line.type === "ownProgress"),
+  ).toStrictEqual([
+    { v: 1, type: "ownProgress", step: "first", minutesLeft: 0 },
+    { v: 1, type: "ownProgress" },
+  ]);
+}, 20_000);
+
 test("an emitter passed instead of the flag receives every event, and no second stream is opened", async () => {
   // The object-reuse branch, which the online bootstrap takes: that caller opens
   // the stream itself (it emits persistence warnings from outside this frame)
@@ -10505,6 +10556,7 @@ test("an emitter passed instead of the flag receives every event, and no second 
     stage: record("stage"),
     stageEnd: record("stageEnd"),
     partnerProgress: record("partnerProgress"),
+    ownProgress: record("ownProgress"),
     warning: record("warning"),
     payloadReceiveTaken: record("payloadReceiveTaken"),
     logFileLoss: record("logFileLoss"),
@@ -10586,6 +10638,7 @@ test("a --log-file that stopped taking lines mid-run is counted on the stream on
     stage: recordB("stage"),
     stageEnd: recordB("stageEnd"),
     partnerProgress: recordB("partnerProgress"),
+    ownProgress: recordB("ownProgress"),
     warning: recordB("warning"),
     payloadReceiveTaken: recordB("payloadReceiveTaken"),
     logFileLoss: recordB("logFileLoss"),

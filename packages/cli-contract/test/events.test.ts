@@ -5,6 +5,7 @@ import {
   isErrorEventPartnerCertificate,
   isEventType,
   isProgressPercent,
+  ownProgressStep,
 } from "../src/events.ts";
 
 describe("isProgressPercent", () => {
@@ -27,6 +28,40 @@ describe("isProgressPercent", () => {
       {},
     ])
       expect(isProgressPercent(value)).toBe(false);
+  });
+});
+
+describe("ownProgressStep", () => {
+  it("takes each step the CLI emits, and only its known fields", () => {
+    for (const fields of [
+      { step: "count", minutesLeft: 0 },
+      { step: "first", minutesLeft: 130 },
+      { step: "second", key: 2, keys: 3, minutesLeft: 40 },
+      { step: "second", key: 3, keys: 3 },
+    ])
+      expect(
+        ownProgressStep({ v: 1, type: "ownProgress", extra: "x", ...fields }),
+      ).toStrictEqual(fields);
+  });
+
+  it("refuses the whole step where any field is not one the CLI emits", () => {
+    for (const fields of [
+      {},
+      { minutesLeft: 5 },
+      { step: "third" },
+      { step: 1 },
+      { step: "first", minutesLeft: -1 },
+      { step: "first", minutesLeft: 4.5 },
+      { step: "first", minutesLeft: "5" },
+      { step: "first", minutesLeft: null },
+      { step: "first", minutesLeft: Infinity },
+      { step: "first", key: 1 },
+      { step: "first", keys: 3 },
+      { step: "first", key: 0, keys: 3 },
+      { step: "first", key: 4, keys: 3 },
+      { step: "first", key: "1", keys: "3" },
+    ])
+      expect(ownProgressStep(fields)).toBeUndefined();
   });
 });
 
