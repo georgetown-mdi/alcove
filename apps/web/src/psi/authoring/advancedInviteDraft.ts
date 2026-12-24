@@ -27,8 +27,8 @@ import {
   buildAdvancedTerms,
   columnlessConditionField,
 } from "./advancedInviteTerms";
-import { isMatchedCommonId } from "./commonIdFieldName";
 import { directionForOutput } from "./advancedInviteTypes";
+import { isMatchedCommonId } from "./commonIdFieldName";
 
 import type {
   LinkageField,
