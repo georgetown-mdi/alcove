@@ -1042,49 +1042,62 @@ export const keyPairFieldsSchema: ZodType<ManagedExchangeKeyPair> = z
   })
   .strict();
 
-/**
- * The fields the configuration-only rule binds to the secret's presence, each
- * with the name its refusal gives it: a record without a `sharedSecret` holds
- * none of them, and holds the condition fields and the signing identity in
- * their none form only.
- */
-const SECRET_BOUND_FIELDS = [
-  { field: "expires", named: "expires" },
-  { field: "schedule", named: "schedule" },
-  { field: "lastRun", named: "lastRun" },
-  { field: "recentRuns", named: "recentRuns" },
-  { field: "rotationInFlightSince", named: "rotationInFlightSince" },
-  { field: "relayRegistrar", named: "relayRegistrar" },
-  {
-    field: "relayRegistrationPendingSince",
-    named: "relayRegistrationPendingSince",
-  },
-  { field: "ownRelay", named: "ownRelay" },
-  { field: "defaultRelayOn", named: "defaultRelayOn" },
-  { field: "rotationHistory", named: "rotationHistory" },
-  { field: "previousSharedSecret", named: "previousSharedSecret" },
-  { field: "heldAppUpdate", named: "held app update" },
-  { field: "defaultRelayRefusal", named: "default relay refusal" },
-  { field: "signingIdentity", named: "signing identity" },
-  { field: "workingDirectoryHandle", named: "platform handle" },
-] as const satisfies ReadonlyArray<{
-  field: keyof ManagedExchangeRecord;
-  named: string;
-}>;
+/** The record fields whose empty state is the form `{ kind: "none" }`. */
+type NoneFormField = {
+  [K in keyof ManagedExchangeRecord]-?: [
+    Extract<ManagedExchangeRecord[K], { kind: "none" }>,
+  ] extends [never]
+    ? never
+    : K;
+}[keyof ManagedExchangeRecord];
 
-/** Whether `record` holds the secret-bound `field`: present, or for the three
- * fields with a none form, in another form. */
+/** A field the configuration-only rule binds to the secret's presence, with
+ * the name its refusal gives it where that is not the field's own. `noneForm`
+ * marks a field whose empty state is its none form rather than absence. */
+type SecretBoundField = { named?: string } & (
+  | { field: NoneFormField; noneForm: true }
+  | {
+      field: Exclude<keyof ManagedExchangeRecord, NoneFormField>;
+      noneForm?: undefined;
+    }
+);
+
+/**
+ * The fields the configuration-only rule binds to the secret's presence: a
+ * record without a `sharedSecret` holds none of them ({@link
+ * secretBoundFieldHeld}).
+ */
+const SECRET_BOUND_FIELDS: ReadonlyArray<SecretBoundField> = [
+  { field: "expires" },
+  { field: "schedule" },
+  { field: "lastRun" },
+  { field: "recentRuns" },
+  { field: "rotationInFlightSince" },
+  { field: "relayRegistrar" },
+  { field: "relayRegistrationPendingSince" },
+  { field: "ownRelay" },
+  { field: "defaultRelayOn" },
+  { field: "rotationHistory" },
+  { field: "previousSharedSecret" },
+  { field: "heldAppUpdate", noneForm: true, named: "held app update" },
+  {
+    field: "defaultRelayRefusal",
+    noneForm: true,
+    named: "default relay refusal",
+  },
+  { field: "signingIdentity", noneForm: true, named: "signing identity" },
+  { field: "workingDirectoryHandle", named: "platform handle" },
+];
+
+/** Whether `record` holds the secret-bound field `bound` names: present, or
+ * where the field has a none form, in another form. */
 function secretBoundFieldHeld(
   record: ManagedExchangeRecord,
-  field: (typeof SECRET_BOUND_FIELDS)[number]["field"],
+  bound: SecretBoundField,
 ): boolean {
-  if (
-    field === "heldAppUpdate" ||
-    field === "defaultRelayRefusal" ||
-    field === "signingIdentity"
-  )
-    return record[field].kind !== "none";
-  return record[field] !== undefined;
+  return bound.noneForm === true
+    ? record[bound.field].kind !== "none"
+    : record[bound.field] !== undefined;
 }
 
 /** The server fields an sftp document states a credential in. */
@@ -1205,12 +1218,12 @@ const ManagedExchangeRecordSchema: ZodType<ManagedExchangeRecord> = z
     (record) =>
       record.sharedSecret !== undefined ||
       SECRET_BOUND_FIELDS.every(
-        ({ field }) => !secretBoundFieldHeld(record, field),
+        (bound) => !secretBoundFieldHeld(record, bound),
       ),
     {
       message:
         "a record without a sharedSecret is configuration only and must hold " +
-        `no ${SECRET_BOUND_FIELDS.map(({ named }) => named)
+        `no ${SECRET_BOUND_FIELDS.map(({ field, named }) => named ?? field)
           .join(", ")
           .replace(/, (?=[^,]*$)/u, ", or ")}`,
     },

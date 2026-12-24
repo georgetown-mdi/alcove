@@ -8,6 +8,7 @@ import {
   NO_DEFAULT_RELAY_REFUSAL,
   lastRunSchema,
   parseManagedExchangeRecord,
+  parseStoredInstant,
   runnableManagedExchangeOrRefuse,
   setOrDelete,
   withoutUndefinedValues,
@@ -175,7 +176,9 @@ function newerLastRun(
 ): ManagedExchangeLastRun | undefined {
   if (stored === undefined) return imported;
   if (imported === undefined) return stored;
-  return Date.parse(imported.at) > Date.parse(stored.at) ? imported : stored;
+  return parseStoredInstant(imported.at) > parseStoredInstant(stored.at)
+    ? imported
+    : stored;
 }
 
 /** Both records' run lists in one, newest first, an entry the two share kept
@@ -196,6 +199,6 @@ function mergedRecentRuns(
     merged.push(parsed.data);
   }
   return merged
-    .sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
+    .sort((a, b) => parseStoredInstant(b.at) - parseStoredInstant(a.at))
     .slice(0, MAX_RECENT_RUNS);
 }

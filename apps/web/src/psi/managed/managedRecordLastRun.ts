@@ -9,6 +9,7 @@ import {
   NO_STANDING_CONDITION,
   lastRunSchema,
   parseManagedExchangeRecord,
+  parseStoredInstant,
 } from "./managedExchangeRecord";
 
 import type {
@@ -73,12 +74,15 @@ export function applyManagedExchangeLastRun(
     lastRun,
   );
   const stored = lastRunNotAfter(record.lastRun, nowMs);
-  if (stored !== undefined && Date.parse(stored.at) > Date.parse(lastRun.at))
+  if (
+    stored !== undefined &&
+    parseStoredInstant(stored.at) > parseStoredInstant(lastRun.at)
+  )
     return parseManagedExchangeRecord(raised);
   if (
     lastRun.outcome !== "succeeded" &&
     stored?.outcome === "succeeded" &&
-    Date.parse(stored.at) >= runStartedAtMs
+    parseStoredInstant(stored.at) >= runStartedAtMs
   )
     return parseManagedExchangeRecord(raised);
   return parseManagedExchangeRecord(withRecordedRun(raised, lastRun));
@@ -124,9 +128,9 @@ function secretVerdictListedSince(
   record: Pick<ManagedExchangeRecord, "lastRun" | "recentRuns">,
   since: string,
 ): boolean {
-  const sinceMs = Date.parse(since);
+  const sinceMs = parseStoredInstant(since);
   return recentRunsOf(record).some(
-    (run) => runHoldsSecretVerdict(run) && Date.parse(run.at) > sinceMs,
+    (run) => runHoldsSecretVerdict(run) && parseStoredInstant(run.at) > sinceMs,
   );
 }
 
@@ -137,9 +141,9 @@ export function runSucceededSince(
   since: string,
   notAfterMs: number = Number.POSITIVE_INFINITY,
 ): boolean {
-  const sinceMs = Date.parse(since);
+  const sinceMs = parseStoredInstant(since);
   return recentRunsOf(record).some((run) => {
-    const atMs = Date.parse(run.at);
+    const atMs = parseStoredInstant(run.at);
     return run.outcome === "succeeded" && atMs > sinceMs && atMs <= notAfterMs;
   });
 }
@@ -162,7 +166,7 @@ function lastRunNotAfter(
   stored: ManagedExchangeLastRun | undefined,
   nowMs: number,
 ): ManagedExchangeLastRun | undefined {
-  return stored !== undefined && Date.parse(stored.at) > nowMs
+  return stored !== undefined && parseStoredInstant(stored.at) > nowMs
     ? undefined
     : stored;
 }
@@ -178,7 +182,7 @@ export function answersRotationInFlight(
   lastRun: ManagedExchangeLastRun,
   since: string,
 ): boolean {
-  if (Date.parse(lastRun.at) < Date.parse(since)) return false;
+  if (parseStoredInstant(lastRun.at) < parseStoredInstant(since)) return false;
   return (
     lastRun.outcome === "succeeded" ||
     lastRun.failureKind === "terms-change" ||
@@ -265,7 +269,11 @@ function authRaiseReplaces(
   if (standing.kind === "partner-storage") return true;
   return (
     standing.kind === "storage" &&
-    runSucceededSince(record, standing.since, Date.parse(condition.since))
+    runSucceededSince(
+      record,
+      standing.since,
+      parseStoredInstant(condition.since),
+    )
   );
 }
 
@@ -304,7 +312,7 @@ function withoutConditionAnsweredBySuccess(
     return record;
   const succeededSince =
     (lastRun?.outcome === "succeeded" &&
-      Date.parse(lastRun.at) > Date.parse(standing.since)) ||
+      parseStoredInstant(lastRun.at) > parseStoredInstant(standing.since)) ||
     runSucceededSince(record, standing.since, nowMs);
   return succeededSince
     ? { ...record, standingCondition: NO_STANDING_CONDITION }

@@ -108,6 +108,7 @@ import {
 } from "@psi/managed/managedFailureTiers";
 import {
   partnerCertificateTrust,
+  recordedPartnerCertificateTrust,
   replacedPartnerCertificateOn,
 } from "@psi/managed/managedRecordPartnerCertificate";
 import { ManagedSignalingEndpointRefusedError } from "@psi/managed/managedRendezvous";
@@ -863,14 +864,10 @@ export function recordedPartnerCertificateRefusal(
 ):
   | { failure: ManagedRunFailure; refused: DivergentPartnerCertificate }
   | undefined {
-  const { lastRun } = record;
-  const refused =
-    lastRun?.failureKind === "refused-partner-certificate"
-      ? lastRun.partnerCertificate
-      : undefined;
+  const refused = record.lastRun?.partnerCertificate;
   if (
     refused === undefined ||
-    partnerCertificateTrust(record, refused) === undefined
+    recordedPartnerCertificateTrust(record) === undefined
   )
     return undefined;
   return {
@@ -1094,6 +1091,11 @@ function savedAddressRefusedFailure(
   };
 }
 
+/** The opening sentence of the transport and missed states. */
+const RUN_NOT_COMPLETED =
+  "This run could not be completed - usually a temporary connection problem " +
+  "rather than an issue with your data.";
+
 /** The recorded transport state: a connection or data-exchange drop, not a
  * failed-closed handshake. Fixed, friendly copy, which accounts for nothing
  * about why this run stopped; the error itself reaches the operator escaped, in
@@ -1103,8 +1105,7 @@ const TRANSPORT_FAILURE: ManagedRunFailure = {
   kind: "transport",
   title: "The run could not be completed",
   message:
-    "This run could not be completed - usually a temporary connection problem " +
-    "rather than an issue with your data. Try again; if it keeps failing, " +
+    `${RUN_NOT_COMPLETED} Try again; if it keeps failing, ` +
     "re-invite your partner.",
   recovery: "retry",
 };
@@ -1114,8 +1115,7 @@ const TRANSPORT_FAILURE: ManagedRunFailure = {
 const RECORDED_MISSED_FAILURE: ManagedRunFailure = {
   ...TRANSPORT_FAILURE,
   message:
-    "This run could not be completed - usually a temporary connection problem " +
-    `rather than an issue with your data. ${RAN_ELSEWHERE_IMPORT_REMEDY} ` +
+    `${RUN_NOT_COMPLETED} ${RAN_ELSEWHERE_IMPORT_REMEDY} ` +
     "Otherwise try again; if it keeps failing, re-invite your partner.",
 };
 

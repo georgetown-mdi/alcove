@@ -201,6 +201,38 @@ export function pendingRelayRegistrationAfterRotation(
 }
 
 /**
+ * A copy of `record` holding `rotation`'s secret and bound, with the retired
+ * secret's history entry added where `retiresSharedSecret`
+ * ({@link rotationHistoryAfterRetiring}), `previous` as the previous secret,
+ * the pending relay registration the rotation leaves, and no
+ * rotation-in-flight marker. The caller validates it.
+ */
+export function withRotatedSecret(
+  record: RunnableManagedExchangeRecord,
+  rotation: ManagedExchangeRotation,
+  retired: RetiredSecret,
+  retiresSharedSecret: boolean,
+  previous: ManagedExchangeRunRotation["previous"],
+): ManagedExchangeRecord {
+  const next: ManagedExchangeRecord = {
+    ...record,
+    sharedSecret: rotation.sharedSecret,
+  };
+  setOrDelete(next, "expires", rotation.expires);
+  setRotationHistory(
+    next,
+    rotationHistoryAfterRetiring(record, retired, retiresSharedSecret),
+  );
+  setPreviousSecret(next, previous);
+  delete next.rotationInFlightSince;
+  setPendingRelayRegistration(
+    next,
+    pendingRelayRegistrationAfterRotation(record, rotation),
+  );
+  return next;
+}
+
+/**
  * Apply a rotation to a record, producing a validated new record with only the
  * rotated secret, the `expires` bound, the rotation history, the previous
  * secret, and the pending relay registration changed and the
@@ -221,26 +253,17 @@ export function applyManagedExchangeRotation(
   rotation: ManagedExchangeRunRotation,
   retired: RetiredSecret,
 ): RunnableManagedExchangeRecord {
-  const next: ManagedExchangeRecord = {
-    ...record,
-    sharedSecret: rotation.sharedSecret,
-  };
-  setOrDelete(next, "expires", rotation.expires);
-  setRotationHistory(
-    next,
-    rotationHistoryAfterRetiring(
-      record,
-      retired,
-      rotation.usedPrevious !== true,
+  return runnableManagedExchangeOrRefuse(
+    parseManagedExchangeRecord(
+      withRotatedSecret(
+        record,
+        rotation,
+        retired,
+        rotation.usedPrevious !== true,
+        rotation.previous,
+      ),
     ),
   );
-  setPreviousSecret(next, rotation.previous);
-  delete next.rotationInFlightSince;
-  setPendingRelayRegistration(
-    next,
-    pendingRelayRegistrationAfterRotation(record, rotation),
-  );
-  return runnableManagedExchangeOrRefuse(parseManagedExchangeRecord(next));
 }
 
 /**
