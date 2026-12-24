@@ -8,3 +8,4 @@
 - - -> Once the operator changes one of those blocks on the steps, the browser checks the steps as it does for a new invitation, before the save that writes them.
 - - -> Where only the party's name differs, that start sends the file's own terms, metadata, and standardization with `identity` changed.
 - - -> Opening the file fills the steps from it alone: where it states no `metadata` or `standardization`, they take what the browser infers from the input, not what an earlier open or the operator had set.
+- - -> The matching and sharing step still names a `common_id` column that no key reads ([`common_id`](DEFAULT_STANDARDIZATION.md#common_id)), which holds nothing.

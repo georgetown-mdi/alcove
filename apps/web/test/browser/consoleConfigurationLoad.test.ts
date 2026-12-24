@@ -13,11 +13,13 @@ import {
   precisionFloorLabel,
 } from "@alcove/standardization/builtInLinkageTerms";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
+import { unusedCommonIdNote } from "@alcove/standardization/standardization";
 
 import {
   IDENTITY_OPENED_SHARED_FOLDER_REFUSAL_ADVISORY,
   IDENTITY_SHARED_MOUNT_REFUSAL_ADVISORY,
 } from "@psi/receiptsModel";
+import { COMMON_ID_NEEDS_KEY_MESSAGE } from "@psi/authoring/advancedInviteValidation";
 import { USE_BUILT_IN_RULES_LABEL } from "@psi/authoring/advancedInvite";
 
 import {
@@ -58,6 +60,8 @@ import { APPLY_TERMS_LABEL } from "@console/termsChangeRecoveryModel";
 import { CONSOLE_ALGORITHM_GUIDE_URL } from "@exchange/userGuide";
 import { InviterScreen } from "@exchange/InviterScreen";
 import { OPENED_SHARED_FOLDER_EXPOSURE_NOTICE } from "@console/filedropRendezvousChoice";
+import { RETAIN_FILES_LABEL } from "@console/exchangeFilesModel";
+import { SPLIT_DIRECTORY_RETAIN_REQUIREMENT } from "@console/sftpConnectionForm";
 import { TERMS_UPDATE_BROWSE_PURPOSE } from "@alcove/console-job-api/mountBrowsePurpose";
 import { isolatedColumnName } from "@components/ColumnName";
 
@@ -1617,6 +1621,7 @@ describe("an opened configuration over an input no built-in key covers", () => {
     channel: keyof typeof DOCUMENTS,
     answered: Record<string, unknown> = {},
     profile: unknown = UNCOVERED_PROFILE,
+    sftp?: unknown,
   ): Promise<void> {
     stubConfigRoute(
       {
@@ -1626,7 +1631,11 @@ describe("an opened configuration over an input no built-in key covers", () => {
           ...answered,
         },
       },
-      { files: [CLIENTS_FILE], profile },
+      {
+        files: [CLIENTS_FILE],
+        profile,
+        ...(sftp !== undefined ? { sftp } : {}),
+      },
     );
     app.render(createElement(InviterScreen));
     await openConfiguration();
@@ -1855,6 +1864,147 @@ describe("an opened configuration over an input no built-in key covers", () => {
     await expect
       .poll(() => document.querySelector('section[aria-label="Problems"]'))
       .not.toBeNull();
+  });
+
+  /** An input holding a common ID beside `columns`. */
+  const commonIdProfile = (...columns: Array<string>) => ({
+    ...CLIENTS_PROFILE,
+    columns: ["Medicaid ID", ...columns],
+    columnSamples: ["Medicaid ID", ...columns].map((column) => ({
+      column,
+      values: ["1", "2"],
+    })),
+  });
+
+  test.each(CHANNELS)(
+    "a %s file whose key reads a Common ID runs as written, and the page asks for no key",
+    async (channel) => {
+      const linkageTerms = {
+        ...CONFIG_DOCUMENT.linkageTerms,
+        linkageFields: [{ name: "member", type: "common_id" }],
+        linkageKeys: [{ name: "Member", elements: [{ field: "member" }] }],
+      };
+      const { metadata: _metadata, ...unstated } = DOCUMENTS[channel];
+      const spoken: Array<string> = [];
+      const observer = new MutationObserver(() => {
+        for (const region of document.querySelectorAll("[aria-live]"))
+          spoken.push(region.textContent);
+      });
+      observer.observe(document.body, {
+        subtree: true,
+        childList: true,
+        characterData: true,
+      });
+      try {
+        await openOverUncoveredInput(
+          channel,
+          { document: { ...unstated, linkageTerms } },
+          commonIdProfile("last_name", "dob"),
+        );
+        expect(unmatchable()).toBeNull();
+        await page
+          .getByRole("button", { name: "Continue to matching & sharing" })
+          .click();
+        await expect
+          .element(page.getByRole("heading", { name: "Matching & sharing" }))
+          .toBeInTheDocument();
+        expect(page.getByText(/^No matching key uses/).query()).toBeNull();
+        await page
+          .getByRole("button", { name: "Continue to review & create" })
+          .click();
+        await expect.element(start()).toBeEnabled();
+        expect(page.getByText(COMMON_ID_NEEDS_KEY_MESSAGE).query()).toBeNull();
+        await start().click();
+        await vi.waitFor(() => expect(createdBodies).toHaveLength(1));
+      } finally {
+        observer.disconnect();
+      }
+      expect(spoken.join("\n")).toContain(
+        "Loaded the configuration's matching terms",
+      );
+      expect(spoken.join("\n")).not.toContain(COMMON_ID_NEEDS_KEY_MESSAGE);
+      expect(savedBodies[0]).not.toHaveProperty("linkageTerms");
+      expect(createdBodies[0]).toMatchObject({ channel, linkageTerms });
+    },
+  );
+
+  test("a Common ID no key of the file reads is named on the columns step and holds nothing", async () => {
+    const { metadata: _metadata, ...unstated } = DOCUMENTS.sftp;
+    await openOverUncoveredInput(
+      "sftp",
+      { document: unstated },
+      commonIdProfile("first_name", "last_name", "dob"),
+    );
+    await page
+      .getByRole("button", { name: "Continue to matching & sharing" })
+      .click();
+    await expect
+      .element(
+        page.getByText(
+          unusedCommonIdNote(
+            "matching key",
+            isolatedColumnName("Medicaid ID"),
+            "expert authoring under Customize > Matching keys",
+          ),
+        ),
+      )
+      .toBeInTheDocument();
+    await page
+      .getByRole("button", { name: "Continue to review & create" })
+      .click();
+    await expect.element(start()).toBeEnabled();
+  });
+
+  test("an sftp file with separate folders runs as written, and is held once its files are not kept", async () => {
+    const { server } = DOCUMENTS.sftp;
+    await openOverUncoveredInput("sftp", {
+      document: {
+        ...DOCUMENTS.sftp,
+        server: { ...server, inboundPath: "/in", outboundPath: "/out" },
+        options: { retainFiles: true },
+      },
+    });
+    await continueToReview();
+    await expect.element(start()).toBeEnabled();
+    await openDisclosure(/How files are handled/);
+    const retain = page.getByRole("checkbox", {
+      name: RETAIN_FILES_LABEL,
+    });
+    await expect.element(retain).toBeChecked();
+    await retain.click();
+    await expect
+      .element(page.getByText(SPLIT_DIRECTORY_RETAIN_REQUIREMENT).first())
+      .toBeInTheDocument();
+    await expect.element(start()).toBeDisabled();
+    await retain.click();
+
+    await start().click();
+    await vi.waitFor(() => expect(createdBodies).toHaveLength(1));
+    expect(savedBodies).toEqual([{}]);
+    expect(createdBodies[0]).toMatchObject({ options: { retainFiles: true } });
+  });
+
+  test("separate folders on the console's own connection do not keep the files of an opened one-folder file", async () => {
+    await openOverUncoveredInput("sftp", {}, UNCOVERED_PROFILE, {
+      configured: true,
+      host: "other.example.org",
+      port: 22,
+      inboundPath: "/in",
+      outboundPath: "/out",
+    });
+    await continueToReview();
+    await openDisclosure(/How files are handled/);
+    const retain = page.getByRole("checkbox", {
+      name: RETAIN_FILES_LABEL,
+    });
+    await expect.element(retain).not.toBeChecked();
+    await expect.element(retain).toBeEnabled();
+
+    await start().click();
+    await vi.waitFor(() => expect(createdBodies).toHaveLength(1));
+    expect(JSON.stringify([savedBodies[0], createdBodies[0]])).not.toContain(
+      '"retainFiles":true',
+    );
   });
 
   test("closing the configuration checks the input again", async () => {

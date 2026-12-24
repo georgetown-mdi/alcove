@@ -1999,9 +1999,10 @@ export function InviterScreen() {
         alert: draftCanBeMatched(seeded.draft)
           ? undefined
           : unmatchableFileAlert(),
-        // A kept alcove.yaml states the terms, and no Problem is shown.
+        // A kept or opened alcove.yaml states the terms, and no Problem is
+        // shown.
         announcement:
-          keptTerms === undefined
+          keptTerms === undefined && loadedConfiguration === undefined
             ? readFileAnnouncement(seeded.draft, reseedAnnouncement)
             : reseedAnnouncement,
       });
