@@ -91,7 +91,7 @@ export type DoctorCheck = {
   remedy?: CheckRemedy;
   /**
    * Beside each `remedy`: whether the partner's invitation names the relay or
-   * registrar, so the partner is asked about it.
+   * registrar, so the partner is the one to ask where the action asks anyone.
    */
   partner_runs_relay?: boolean;
 };

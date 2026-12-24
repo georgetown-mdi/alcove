@@ -38,7 +38,7 @@ Each entry of `checks`:
 | `registrar` | string | `relay` mode's `enrollment` check only | The registrar `invitation_relay` names: the one the check enrolled at, or, on a `skipped` check, the one it did not contact. |
 | `lapses_at` | string | `relay` mode's `enrollment` check, `ok` only | When the enrollment lapses, as the registrar stated it: a UTC timestamp, `YYYY-MM-DDTHH:MM:SSZ`. Omitted when the registrar states no lapse. |
 | `remedy` | object | `relay` mode's `fail` and `warn` checks only | What to do, as data: the remedy `alcove check --relay` reports for the same answer from the same relay or registrar, with `kind` one of the [remedies](CLI_EVENTS.md#remedies) and the members that kind names. The `action` states the same step in words. |
-| `partner_runs_relay` | boolean | `relay` mode's checks with a `remedy` only | Whether the partner runs the relay or registrar the check asked, so is the one its `action` asks about it: `partnerRunsRelay` of [a problem's cause](CLI_EVENTS.md#problem-causes) for the same relay or registrar. |
+| `partner_runs_relay` | boolean | `relay` mode's checks with a `remedy` only | Whether the partner runs the relay or registrar the check asked, so is the one to ask where its `action` asks anyone: `partnerRunsRelay` of [a problem's cause](CLI_EVENTS.md#problem-causes) for the same relay or registrar. |
 
 No other member appears on either object. An optional field that has nothing to say is omitted rather than emitted as `null`, so a consumer tests presence, never a null value.
 
