@@ -343,7 +343,9 @@ The full rule is in [EXCHANGE_FILE.md](EXCHANGE_FILE.md#channel-binding-semantic
 **Terms.**
 The accepting party's terms are derived from the inviter's by `deriveAcceptedLinkageTerms` (`packages/standardization/src/acceptedLinkageTerms.ts`), which refuses `psi-c` terms outside the count-only shape (`assertCountOnlyTermsShape`), a `deduplicate` under a strategy that matches no deduplicating cardinality (`assertDeduplicateImplemented`), and an element transform that does not compile (`assertTransformsCompile`).
 `alcove accept` derives the terms through it before its confirmation prompt.
-The web application derives them through it in `prepareAcceptedInvitation` before its consent screen, and again for the run through `acceptorExchangeDataSpec`.
+The hosted web application derives them through it in `prepareAcceptedInvitation` before its consent screen, and again for the run through `acceptorExchangeDataSpec`.
+Terms whose derived document is not valid (`AcceptedTermsShapeError`) are not refused there but at its review step, through `acceptorDeduplicateRefusal`.
+**Limit:** an acceptance that only writes files, the console's included, does not refuse such terms; the run that follows is refused at the terms exchange, after it has contacted the partner.
 `alcove accept`, ahead of a run or over a kept configuration, and the hosted web application in `prepareAcceptedInvitation` also refuse, through `adoptedTermsRefusals` (`packages/core/src/linkageTermsNegotiation.ts`), terms that leave neither party expecting a result or whose legal agreement has expired.
 `alcove exchange --invitation` writes no terms from the token.
 Where it writes the key, it applies the expiry check and compares the token's terms with the configuration's through `termsDifferencesTheRunRefuses` (`apps/cli/src/keptConfigurationTake.ts`), the comparison `alcove accept` makes taking an invitation into a kept configuration (`refuseInvitationTermsMismatch` in `apps/cli/src/invitationProvisioning.ts`).

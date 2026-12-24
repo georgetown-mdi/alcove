@@ -1,14 +1,10 @@
 import { AcceptedTermsShapeError, UsageError } from "@alcove/errors/errors";
-import {
-  assertDeduplicateImplemented,
-  countOnlyShapeViolation,
-} from "@alcove/linkage-terms/linkageTermsPolicy";
+import { countOnlyShapeViolation } from "@alcove/linkage-terms/linkageTermsPolicy";
 import {
   decodeInvitation,
   isInvitationExpired,
 } from "@alcove/core/config/invitation";
 import { adoptedTermsRefusals } from "@alcove/core/linkageTermsNegotiation";
-import { assertTransformsCompile } from "@alcove/standardization/linkageSatisfiability";
 import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLinkageTerms";
 import { isBareSftpHost } from "@alcove/connection-settings/sftpUrl";
 import { resolveLinkageCardinality } from "@alcove/core/exchange";
@@ -128,11 +124,6 @@ export async function prepareAcceptedInvitation(
     const refusal = browserSftpEndpointRefusal(endpoint);
     if (refusal !== undefined) throw new Error(refusal);
   }
-
-  // The two refusals `deriveAcceptedLinkageTerms` applies on the launch path,
-  // raised here before the consent screen.
-  assertDeduplicateImplemented(token.linkageTerms);
-  assertTransformsCompile(token.linkageTerms);
 
   const refusals = everyRunRefusals(token.linkageTerms);
   if (refusals.length > 0)
