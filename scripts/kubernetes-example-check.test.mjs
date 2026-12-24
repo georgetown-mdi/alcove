@@ -445,9 +445,9 @@ describe("the admission policies in docs/DEPLOYMENT.md", () => {
     }
   });
 
-  it("denies on the signature check and audits the attestation check", () => {
+  it("denies on the signature check and on the attestation check", () => {
     expect(signature.spec.validationActions).toEqual(["Deny"]);
-    expect(attestation.spec.validationActions).toEqual(["Audit"]);
+    expect(attestation.spec.validationActions).toEqual(["Deny"]);
   });
 
   it("matches the same pods and images in both policies", () => {
@@ -468,7 +468,7 @@ describe("the admission policies in docs/DEPLOYMENT.md", () => {
     expect(
       signature.spec.validations.map(({ expression }) => expression),
     ).toEqual([
-      `images.containers.map(image, verifyImageSignatures(image, [attestors.${signer.name}])).all(e, e > 0)`,
+      `(images.containers + images.initContainers).map(image, verifyImageSignatures(image, [attestors.${signer.name}])).all(e, e > 0)`,
     ]);
     expect(attestation.spec.attestations).toEqual([
       {
@@ -479,7 +479,7 @@ describe("the admission policies in docs/DEPLOYMENT.md", () => {
     expect(
       attestation.spec.validations.map(({ expression }) => expression),
     ).toEqual([
-      `images.containers.map(image, verifyAttestationSignatures(image, attestations.provenance, [attestors.${attestor.name}])).all(e, e > 0)`,
+      `(images.containers + images.initContainers).map(image, verifyAttestationSignatures(image, attestations.provenance, [attestors.${attestor.name}])).all(e, e > 0)`,
     ]);
     expect(attestation.spec.attestations[0].intoto.type).toBe(
       PROVENANCE_PREDICATE_TYPE,

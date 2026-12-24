@@ -888,7 +888,7 @@ closure their helper scripts were written against.
 
 From the release after v0.9.0-beta.1, each published image carries in its registry, beside its Cosign signature, its SLSA build provenance attestation, both under the release workflow's identity. The commands that check them are in [RELEASES.md](../RELEASES.md#verifying-a-release).
 
-Limit: whether `cosign verify` and the Kyverno example's signature rule accept the provenance attestation's bundle in place of the Cosign signature has not been measured; until it is, neither shows that the Cosign signature itself is present.
+Limit: the Kyverno example's signature rule admits an image that has the provenance attestation and no Cosign signature, so it does not by itself show that the Cosign signature is present. `cosign verify` refuses such an image ([the evidence](../notes/cosign-keyless-signing.md#admission)).
 
 ## Measured inventories
 

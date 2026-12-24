@@ -154,6 +154,37 @@ both registries. Five runs, read from their logs:
 OpenShift's own `ClusterImagePolicy` was not tried. The probe branch was
 deleted, and the runs' logs expire.
 
+A run on the maintainer's machine on 2026-12-23 applied both policies in
+`docs/DEPLOYMENT.md` to release v0.9.0-beta.2's image,
+`sha256:b3f194da9ec181d491875fa76828334535d58acd142eda9d568592dfe4e0e5f4`:
+Kubernetes 1.37.0 (kind v0.33.0), Kyverno chart 3.10.0 (app v1.20.0), and
+Cosign v3.1.6.
+
+Besides the release on ghcr.io and on Docker Hub, the run used three copies of
+the image in a registry of its own: one with the signature and the
+attestation, one with the attestation only, and one with neither.
+
+The policies differed from the published ones in two ways: each had one more
+image pattern, for that registry, and the registry served plain HTTP.
+
+| Image | `cosign verify` | `cosign verify-attestation` | Signature policy | Attestation policy |
+|---|---|---|---|---|
+| Release, on ghcr.io and on Docker Hub | not part of this run | not part of this run | admitted | admitted |
+| Copy with both | passes | passes | admitted | admitted |
+| Copy with the attestation only | exit 1, no matching signatures | passes | admitted | admitted |
+| Copy with neither | exit 10, no signatures found | exit 1, no matching attestations | refused | refused |
+
+- Under each policy, a pod with the release image from ghcr.io in its container
+  and its init container was admitted. With the copy with neither in the init
+  container, it was refused with the policy's own message.
+- With the expression reading `images.containers` alone, that unsigned init
+  container was also refused, by Kyverno's own check that no policy had
+  verified the image.
+- The attestation-only pod ran after pods of the same digest under the same
+  policy, and no run applied the policy afresh for it, so a verification cache
+  in Kyverno is not ruled out as the reason it was admitted.
+- An init container whose image no pattern names was not run.
+
 ## The Docker Hub copy
 
 Two runs on the maintainer's machine on 2026-10-31, with Cosign v3.1.4 against
