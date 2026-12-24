@@ -46,6 +46,7 @@ import {
   validZeroSetupSftpIntent,
 } from "../utils/jobFixtures";
 
+import type * as NodeUrlModule from "node:url";
 import type { JobManager as JobManagerType } from "@jobs/jobManager";
 
 type Handlers = Record<
@@ -495,6 +496,39 @@ describe("buildJobHandoff composes a portable, secret-free template", () => {
       handoff.template.kind === "command" ? handoff.template.argv : [];
     expect(argv).toContain("file:///rendezvous");
     expect(argv.slice(-2)).toEqual(["input.csv", "./"]);
+  });
+
+  test("a filedrop zero-setup run's locator holds no drive letter where the console resolves paths as Windows does", async () => {
+    vi.resetModules();
+    vi.doMock("node:url", async (importOriginal) => {
+      const original = await importOriginal<typeof NodeUrlModule>();
+      return {
+        ...original,
+        pathToFileURL: (file: string) =>
+          original.pathToFileURL(path.win32.resolve("C:\\", file), {
+            windows: true,
+          }),
+      };
+    });
+    try {
+      const { zeroSetupFiledropArgv } = await import("@jobs/intentArgv");
+      expect(zeroSetupFiledropArgv("/rendezvous")).toEqual([
+        "file:///C:/rendezvous",
+      ]);
+      const windowsConsole = await import("@jobs/handoff");
+      const { argv } = windowsConsole.buildJobHandoff(
+        validZeroSetupIntent(),
+        undefined,
+        { credentialPasted: false, filedropSplit: true },
+      ).template;
+      expect(argv.slice(1, 3)).toEqual([
+        "file:///rendezvous",
+        "--outbound-path=/rendezvous-out",
+      ]);
+    } finally {
+      vi.doUnmock("node:url");
+      vi.resetModules();
+    }
   });
 
   // The hand-off is what the operator graduates to cron with, so a run that kept

@@ -19,11 +19,7 @@ import {
 import { CONSOLE_MOUNT_POINTS } from "@alcove/printed-run-commands/containerMountPoints";
 import { isAcceptanceIntent } from "@alcove/console-job-api/intentSchemas";
 
-import {
-  zeroSetupFiledropArgv,
-  zeroSetupOptionsArgv,
-  zeroSetupSftpArgv,
-} from "./intentArgv";
+import { zeroSetupOptionsArgv, zeroSetupSftpArgv } from "./intentArgv";
 
 import {
   composeFiledropConfigSpec,
@@ -329,9 +325,13 @@ function buildZeroSetupHandoffTemplate(
     connectionArgs = zeroSetupSftpArgv(placeholdered);
     bindPaths = uniqueAbsoluteBindPaths(credentialBindPaths(placeholdered));
   } else {
-    connectionArgs = zeroSetupFiledropArgv(
-      ...sharedFolderMountPoints(filedropSplit),
-    );
+    // Written literally: zeroSetupFiledropArgv reads a path as this host's,
+    // and adds a drive letter to a container path on Windows.
+    const [inbound, outbound] = sharedFolderMountPoints(filedropSplit);
+    connectionArgs = [
+      `file://${inbound}`,
+      ...(outbound !== undefined ? [`--outbound-path=${outbound}`] : []),
+    ];
     bindPaths = sharedFolderBindPaths(filedropSplit);
   }
   const argv: Array<string> = [

@@ -15,7 +15,9 @@ import {
 
 import {
   HANDOFF_PATH_PLACEHOLDERS,
+  WINDOWS_SHARED_FOLDER_PLACEHOLDERS,
   bindPathHostSource,
+  windowsBindPathHostSource,
 } from "@alcove/printed-run-commands/handoffBindPaths";
 import {
   IMAGE_ACCOUNT_ID,
@@ -252,19 +254,29 @@ function installedCronLine(
 
 /**
  * The `docker run` argv for Windows, which Docker Desktop runs without an
- * account option. It mounts the folder alone; the panel names each bind path
- * to mount by hand. Undefined when a bind path cannot be mounted.
+ * account option. It mounts the exchange folder and the shared folders; the
+ * panel names each other bind path to mount by hand. Undefined when a bind path
+ * cannot be mounted.
  */
 function windowsRunArgv(source: ScheduledRunSource): Array<string> | undefined {
   return dockerRunArgv(source, "docker", WINDOWS_EXCHANGE_FOLDER_PLACEHOLDER, {
-    mountBindPaths: false,
+    bindPathSource: (path) => windowsBindPathHostSource(path, source.bindPaths),
   });
 }
 
-/** Whether a Windows line's token holds the exchange folder placeholder, which
- * is quoted so a folder path with a space stays one argument. */
+/** The folder placeholders a Windows line names, which the operator
+ * replaces. */
+const WINDOWS_FOLDER_PLACEHOLDERS: ReadonlyArray<string> = [
+  WINDOWS_EXCHANGE_FOLDER_PLACEHOLDER,
+  ...WINDOWS_SHARED_FOLDER_PLACEHOLDERS,
+];
+
+/** Whether a Windows line's token holds a folder placeholder, which is quoted
+ * so a folder path with a space stays one argument. */
 function holdsWindowsFolderPlaceholder(token: string): boolean {
-  return token.includes(WINDOWS_EXCHANGE_FOLDER_PLACEHOLDER);
+  return WINDOWS_FOLDER_PLACEHOLDERS.some((placeholder) =>
+    token.includes(placeholder),
+  );
 }
 
 /** The `docker run` command a person runs once by hand on Windows, in
@@ -415,8 +427,8 @@ function joinedWithAnd(items: ReadonlyArray<string>): string {
 
 /**
  * The caveat for the paths outside the exchange folder the Docker lines mount,
- * a shared folder at its fixed mount point and any other path at itself, all
- * of which the Task Scheduler line leaves to the operator.
+ * a shared folder at its fixed mount point and any other path at itself, the
+ * latter of which the Windows lines leave to the operator.
  */
 export function bindPathsCaveat(
   bindPaths: ReadonlyArray<HandoffBindPath>,
@@ -430,25 +442,24 @@ export function bindPathsCaveat(
   const sentences: Array<string> = [];
   if (fixed.length > 0)
     sentences.push(
-      "The Docker commands for Linux and macOS mount " +
+      "The Docker commands mount " +
         joinedWithAnd(fixed.map(({ path, source }) => `${source} at ${path}`)) +
-        ". Replace each /path/to/your/ path with your own folder, and leave " +
+        ". Replace each /path/to/your/ path (C:\\path\\to\\your\\ in the " +
+        "Windows commands) with your own folder, and leave " +
         `${joinedWithAnd(fixed.map(({ path }) => path))} as written.`,
     );
-  if (samePath.length > 0)
+  if (samePath.length > 0) {
+    const paths = samePath.map(({ path }) => path).join(", ");
     sentences.push(
-      "The Docker commands for Linux and macOS mount " +
-        `${samePath.map(({ path }) => path).join(", ")} at the same path ` +
-        "inside the container, so Alcove finds each where this hand-off " +
+      `The Docker commands for Linux and macOS mount ${paths} at the same ` +
+        "path inside the container, so Alcove finds each where this hand-off " +
         "names it. When you set one of these paths, set it the same way in " +
-        "the Docker commands.",
+        "the Docker commands. The Windows command and the Task Scheduler " +
+        "line do not mount these paths: for each, add " +
+        "--mount type=bind,src=FILE,dst=PATH before the image name, with " +
+        "FILE the folder or file on your machine and PATH its path inside " +
+        `the container (${paths}).`,
     );
-  sentences.push(
-    "The Windows command and the Task Scheduler line mount only the " +
-      "exchange folder: for each path, add " +
-      "--mount type=bind,src=FILE,dst=PATH before the image name, with FILE " +
-      "the folder or file on your machine and PATH its path inside the " +
-      `container (${mounts.map(({ path }) => path).join(", ")}).`,
-  );
+  }
   return sentences.join(" ");
 }

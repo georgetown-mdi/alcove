@@ -92,6 +92,32 @@ export function bindPathHostSource(
     : HANDOFF_SHARED_DIRECTORY_PLACEHOLDER;
 }
 
+/** A shared folder placeholder as a Windows line names it. */
+function windowsPlaceholder(placeholder: string): string {
+  return `C:${placeholder.replaceAll("/", "\\")}`;
+}
+
+/** The shared folder placeholders a Windows line names, which the operator
+ * replaces with paths on the scheduling machine. */
+export const WINDOWS_SHARED_FOLDER_PLACEHOLDERS: ReadonlyArray<string> = [
+  HANDOFF_SHARED_DIRECTORY_PLACEHOLDER,
+  HANDOFF_INBOUND_DIRECTORY_PLACEHOLDER,
+  HANDOFF_OUTBOUND_DIRECTORY_PLACEHOLDER,
+].map(windowsPlaceholder);
+
+/**
+ * {@link bindPathHostSource} on a Windows scheduling machine: the placeholder
+ * for a shared folder at a fixed mount point, and undefined for any other
+ * path, since a Windows path cannot be the same path inside the container.
+ */
+export function windowsBindPathHostSource(
+  path: string,
+  bindPaths: ReadonlyArray<HandoffBindPath>,
+): string | undefined {
+  const source = bindPathHostSource(path, bindPaths);
+  return source === path ? undefined : windowsPlaceholder(source);
+}
+
 /**
  * The absolute paths `handoffSpec` names outside the folder the run starts in
  * (`JobHandoff.bindPaths` in `@alcove/console-job-api/jobHandoff`): each sftp
