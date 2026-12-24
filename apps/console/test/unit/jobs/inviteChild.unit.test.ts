@@ -9,7 +9,6 @@ import {
   MAX_INVITATION_LIFETIME_SECONDS,
 } from "@alcove/core/config/invitation";
 
-import { HANDOFF_CREDENTIAL_PATH_PLACEHOLDER } from "@jobs/handoff";
 import {
   InvitationRefusedError,
   JobIntentUncomposableError,
@@ -23,6 +22,7 @@ import {
   jobInvitationRequestSchema,
 } from "@alcove/console-job-api/intentSchemas";
 import { invitationTokenOf, inviteArgv } from "@jobs/inviteChild";
+import { HANDOFF_CREDENTIAL_PATH_PLACEHOLDER } from "@jobs/handoff";
 import { JobManager } from "@jobs/jobManager";
 import { WorkingFolderFilesRefusedError } from "@jobs/workingFolderExchangeFiles";
 
