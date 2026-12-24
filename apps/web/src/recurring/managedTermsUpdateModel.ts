@@ -15,12 +15,12 @@ import { ManagedTermsUpdateNotAppliedError } from "@psi/managed/managedTermsUpda
 import { managedNewFileColumns } from "@psi/managed/managedRecordTerms";
 import { matchingKeyTurnedOffNotice } from "@psi/matchingKeyModel";
 
+import type { ColumnMetadata, Metadata } from "@alcove/linkage-terms/metadata";
 import type {
   ManagedTermsUpdateApplyRefusal,
   ManagedTermsUpdateReading,
   ManagedTermsUpdateRefusal,
 } from "@psi/managed/managedTermsUpdate";
-import type { ColumnMetadata, Metadata } from "@alcove/linkage-terms/metadata";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 
 export const CHANGE_TERMS_TITLE = "Change terms";
