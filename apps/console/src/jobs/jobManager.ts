@@ -634,9 +634,9 @@ export interface JobRecord {
    * shared exchange directory ({@link CliRunDiagnostics.transportTeardownOverran}).
    *
    * Set when the child's exit is reconciled, for every run: the report reaches
-   * this console on the stderr tail, after the run's terminal event. A client
-   * learns it from the status body, since the run's own terminal has closed the
-   * event stream by the time the report exists.
+   * this console on the stderr tail, and a client learns it from the status
+   * body. Where the run emitted its own terminal event, that event has closed
+   * the event stream by the time the report exists.
    */
   transportTeardownOverran: boolean;
   /** The reconciled terminal state, once the child has exited. */
