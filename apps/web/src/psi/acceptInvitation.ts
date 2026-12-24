@@ -1,10 +1,10 @@
 import { AcceptedTermsShapeError, UsageError } from "@alcove/errors/errors";
-import { countOnlyShapeViolation } from "@alcove/linkage-terms/linkageTermsPolicy";
 import {
   decodeInvitation,
   isInvitationExpired,
 } from "@alcove/core/config/invitation";
 import { adoptedTermsRefusals } from "@alcove/core/linkageTermsNegotiation";
+import { countOnlyShapeViolation } from "@alcove/linkage-terms/linkageTermsPolicy";
 import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLinkageTerms";
 import { isBareSftpHost } from "@alcove/connection-settings/sftpUrl";
 import { resolveLinkageCardinality } from "@alcove/core/exchange";
