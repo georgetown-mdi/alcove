@@ -68,6 +68,7 @@ export async function webSocketRelayDialsFor(
   const derivedExchangeId = await deriveRelayExchangeId(sharedSecret);
   const dials = relays.map((relay) => ({
     url: relay.url,
+    source: relay.source,
     exchangeId: relay.exchangeId ?? derivedExchangeId,
     relayKey,
     role,
@@ -81,6 +82,7 @@ export async function webSocketRelayDialsFor(
     ...dials,
     ...derivedOnly.map((relay) => ({
       url: relay.url,
+      source: relay.source,
       exchangeId: previousExchangeId,
       relayKey: previousKey,
       role,

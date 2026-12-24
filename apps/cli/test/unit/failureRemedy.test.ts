@@ -16,6 +16,7 @@ import {
   type FailureCause,
   type FailureCauseKind,
   type FailureCauseOfKind,
+  type RelaySource,
 } from "@alcove/failure-causes/failureCause";
 import {
   PARTNER_CERTIFICATE_ABSENT_ABORT_REASON,
@@ -976,26 +977,45 @@ test("an expired proof names this computer's clock only before the relay's clock
   );
   for (const cause of [used!, unusable!])
     expect(remedyForCause(cause)).toBe(
-      "Run the exchange again; if the relay refuses it the same way, ask " +
-        "whoever runs the relay to check it.",
+      "Run the exchange again; if it fails the same way, ask whoever runs " +
+        "the relay to check it.",
     );
 });
 
-test("a relay connection that could not be made or took no message names connection.websocket_relay", () => {
-  const byFailure = (failure: string) =>
-    SAMPLES["relay-connection-failed"].find(
+test("a relay connection that could not be made or took no message names where the relay's address came from", () => {
+  const byFailure = (failure: string, relaySource?: RelaySource) => ({
+    ...SAMPLES["relay-connection-failed"].find(
       (cause) => cause.failure === failure,
-    )!;
-  expect(rendered(byFailure("no-connection"))).toBe(
+    )!,
+    ...(relaySource !== undefined && { relaySource }),
+  });
+  expect(rendered(byFailure("no-connection", "own"))).toBe(
     "This computer could not connect to the WebSocket relay.\n" +
       "Check that this computer can reach the relay and that " +
       "connection.websocket_relay names its address and path, then run the " +
       "exchange again.",
   );
-  for (const failure of ["refused-message", "unexpected-message"])
-    expect(remedyForCause(byFailure(failure))).toContain(
-      "connection.websocket_relay names an Alcove WebSocket relay",
+  for (const source of ["invitation", undefined] as const)
+    expect(remedyForCause(byFailure("no-connection", source))).toBe(
+      "Check that this computer can reach the WebSocket relay, then run the " +
+        "exchange again; if it keeps failing, ask whoever runs that relay to " +
+        "check it.",
     );
+  for (const failure of ["refused-message", "unexpected-message"]) {
+    expect(remedyForCause(byFailure(failure, "own"))).toBe(
+      "Check that connection.websocket_relay names an Alcove WebSocket " +
+        "relay, then run the exchange again.",
+    );
+    expect(remedyForCause(byFailure(failure, "invitation"))).toBe(
+      "The relay came from your partner's invitation " +
+        "(connection.invitation_relay). Ask them to check it or to send a " +
+        "new invitation.",
+    );
+    expect(remedyForCause(byFailure(failure))).toBe(
+      "Run the exchange again; if it fails the same way, ask whoever runs " +
+        "the relay to check it.",
+    );
+  }
   expect(rendered(byFailure("lost"))).toMatch(
     /^The connection to the WebSocket relay was lost \(close code 1006\)\.\n/,
   );

@@ -18,6 +18,8 @@ import {
   PARTNER_STOPPED_AT_MATCHING_REMEDY,
   RELAY_CLOCKS,
   RELAY_CONNECTION_FAILURES,
+  RELAY_SOURCES,
+  relayConnectionFailedRemedy,
   relayProofExpiredRemedy,
   relayRegistrarUnreachableRemedy,
   markFailureCause,
@@ -357,6 +359,19 @@ const SAMPLES: {
       failure,
     })),
     { kind: "relay-connection-failed", failure: "lost", closeCode: 1006 },
+    ...RELAY_SOURCES.flatMap((relaySource) => [
+      {
+        kind: "relay-connection-failed" as const,
+        relaySource,
+        failure: "refused-message" as const,
+      },
+      {
+        kind: "relay-connection-failed" as const,
+        relaySource,
+        failure: "lost" as const,
+        closeCode: 1006,
+      },
+    ]),
   ],
   "partner-channel-not-reliable": [{ kind: "partner-channel-not-reliable" }],
   "sftp-host-key-not-pinned": [{ kind: "sftp-host-key-not-pinned" }],
@@ -653,7 +668,9 @@ describe("the failure-cause catalog", () => {
         "relay-connection-failed",
       ] as const
     ).flatMap((kind) =>
-      SAMPLES[kind].map((cause: FailureCause) => failureCauseSentence(cause)),
+      SAMPLES[kind]
+        .filter((cause: FailureCause) => !("relaySource" in cause))
+        .map((cause: FailureCause) => failureCauseSentence(cause)),
     );
     expect(sentences).toEqual([
       "The WebSocket relay holds no key for this exchange.",
@@ -779,6 +796,22 @@ describe("the failure-cause catalog", () => {
       expect(
         relayProofExpiredRemedy({ kind: "relay-proof-expired", relayClock }),
       ).not.toMatch(/clock/);
+  });
+
+  test("a relay that takes no message is the partner's to check where their invitation named it, and otherwise its operator's", () => {
+    for (const failure of ["refused-message", "unexpected-message"] as const) {
+      const cause = { kind: "relay-connection-failed", failure } as const;
+      expect(
+        relayConnectionFailedRemedy({ ...cause, relaySource: "invitation" }),
+      ).toBe(
+        "The relay came from your partner's invitation. Ask them to check it " +
+          "or to send a new invitation.",
+      );
+      expect(relayConnectionFailedRemedy(cause)).toBe(
+        "Run the exchange again; if it fails the same way, ask whoever runs " +
+          "the relay to check it.",
+      );
+    }
   });
 
   test("the remedies the apps share for the run-ending refusals name no setting", () => {
@@ -1527,6 +1560,23 @@ describe("failureCauseFromUntrusted", () => {
     [
       "a relay connection failure off the list",
       { kind: "relay-connection-failed", failure: "refused" },
+    ],
+    [
+      "a relay source off the list",
+      {
+        kind: "relay-connection-failed",
+        relaySource: "partner",
+        failure: "full",
+      },
+    ],
+    [
+      "a lost relay connection with a relay source off the list",
+      {
+        kind: "relay-connection-failed",
+        relaySource: null,
+        failure: "lost",
+        closeCode: 1006,
+      },
     ],
     [
       "a lost relay connection with no close code",

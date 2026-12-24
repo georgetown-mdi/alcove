@@ -749,6 +749,38 @@ describe("beginManagedRendezvous: relay", () => {
     expect(await stunListed(2)).toEqual(["stun:stun.l.google.com:19302"]);
   });
 
+  test("a record's plan states which side's settings named each WebSocket relay it lists", async () => {
+    const own = "wss://own-relay.example.org/relay";
+    const named = "wss://partner-relay.example.org/relay";
+    const listed = async (
+      side: ManagedExchangeSide,
+      file: ExchangeSpec,
+      local: Pick<ManagedRendezvousRecord, "ownRelay"> = {},
+    ) => {
+      const { websocketRelays } = await managedRunRelayPlan({
+        id: "rendezvous-record",
+        side,
+        sharedSecret: generateSharedSecret(),
+        exchangeFile: file,
+        label: LABEL,
+        ...local,
+      });
+      return websocketRelays.map(({ url, source }) => [url, source]);
+    };
+
+    expect(
+      await listed("inviter", exchangeFile(), {
+        ownRelay: { turn: [], stun: [], websocket: own },
+      }),
+    ).toEqual([[own, "own"]]);
+    expect(
+      await listed(
+        "acceptor",
+        exchangeFile({ ...webrtcLocator, relay: { websocket: named } }),
+      ),
+    ).toEqual([[named, "invitation"]]);
+  });
+
   test("with no own relay the flows get none", async () => {
     stubAppLocation();
     const { flows, acceptorCalls } = recordingFlows();

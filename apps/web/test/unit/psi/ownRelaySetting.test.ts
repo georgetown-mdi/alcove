@@ -479,8 +479,8 @@ describe("the WebSocket relays a run's plan lists", () => {
       },
     );
     expect(plan.websocketRelays).toEqual([
-      { url: WEBSOCKET, exchangeId: "own-weekly" },
-      { url: PARTNER, exchangeId: "partner-weekly" },
+      { url: WEBSOCKET, exchangeId: "own-weekly", source: "own" },
+      { url: PARTNER, exchangeId: "partner-weekly", source: "invitation" },
       { url: SITE_WEBSOCKET, exchangeId: derived },
     ]);
   });
@@ -498,8 +498,8 @@ describe("the WebSocket relays a run's plan lists", () => {
       },
     );
     expect(plan.websocketRelays).toEqual([
-      { url: WEBSOCKET, exchangeId: derived },
-      { url: PARTNER, exchangeId: derived },
+      { url: WEBSOCKET, exchangeId: derived, source: "own" },
+      { url: PARTNER, exchangeId: derived, source: "invitation" },
     ]);
   });
 
@@ -521,12 +521,13 @@ describe("the WebSocket relays a run's plan lists", () => {
     const derived = await deriveRelayExchangeId(current);
     const derivedPrevious = await deriveRelayExchangeId(previous);
     expect(plan.websocketRelays).toEqual([
-      { url: WEBSOCKET, exchangeId: derived },
-      { url: PARTNER, exchangeId: "partner-weekly" },
+      { url: WEBSOCKET, exchangeId: derived, source: "own" },
+      { url: PARTNER, exchangeId: "partner-weekly", source: "invitation" },
       { url: SITE_WEBSOCKET, exchangeId: derived },
       {
         url: WEBSOCKET,
         exchangeId: derivedPrevious,
+        source: "own",
         underPreviousSecret: true,
       },
       {
@@ -558,7 +559,7 @@ describe("the WebSocket relays a run's plan lists", () => {
     ]);
   });
 
-  test("a url both name is listed once, under the invitation's exchange id", async () => {
+  test("a url both name is listed once, as the exchange's own, under the invitation's exchange id", async () => {
     const plan = await relayPlanForRun(
       generateSharedSecret(),
       { websocket: WEBSOCKET, websocketExchangeId: "partner-weekly" },
@@ -570,7 +571,7 @@ describe("the WebSocket relays a run's plan lists", () => {
       },
     );
     expect(plan.websocketRelays).toEqual([
-      { url: WEBSOCKET, exchangeId: "partner-weekly" },
+      { url: WEBSOCKET, exchangeId: "partner-weekly", source: "own" },
     ]);
   });
 
@@ -607,6 +608,7 @@ describe("the WebSocket relays a run's plan lists", () => {
       {
         url: site.websocketUrl,
         exchangeId: await deriveRelayExchangeId(secret),
+        source: "invitation",
       },
     ]);
     const leftOut = [...OWN.turn, SITE.turnUrl, WEBSOCKET];

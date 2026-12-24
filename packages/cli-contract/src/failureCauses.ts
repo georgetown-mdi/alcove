@@ -322,14 +322,15 @@ export const FAILURE_CAUSE_STREAM_FIELDS: {
     kind: "relay-proof-expired",
     ...(relayClock !== undefined ? { relayClock } : {}),
   }),
-  "relay-connection-failed": (cause) =>
-    cause.failure === "lost"
-      ? {
-          kind: "relay-connection-failed",
-          failure: cause.failure,
-          closeCode: toStreamCount(cause.closeCode),
-        }
-      : { kind: "relay-connection-failed", failure: cause.failure },
+  "relay-connection-failed": (cause) => ({
+    kind: "relay-connection-failed",
+    ...(cause.relaySource !== undefined
+      ? { relaySource: cause.relaySource }
+      : {}),
+    ...(cause.failure === "lost"
+      ? { failure: cause.failure, closeCode: toStreamCount(cause.closeCode) }
+      : { failure: cause.failure }),
+  }),
   "partner-channel-not-reliable": () => ({
     kind: "partner-channel-not-reliable",
   }),

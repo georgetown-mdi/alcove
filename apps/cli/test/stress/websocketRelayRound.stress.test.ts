@@ -143,6 +143,7 @@ async function openParty(
 ): Promise<MessageConnection> {
   return openWebSocketRelayMessageConnection({
     url: relay.url,
+    source: "own",
     exchangeId: EXCHANGE_ID,
     relayKey,
     role,

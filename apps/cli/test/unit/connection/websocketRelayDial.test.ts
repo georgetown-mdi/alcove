@@ -44,9 +44,16 @@ describe("webSocketRelayDialsFor", () => {
         "acceptor",
       ),
     ).toEqual([
-      { url: OWN, exchangeId: "own-weekly", relayKey, role: "acceptor" },
+      {
+        url: OWN,
+        source: "own",
+        exchangeId: "own-weekly",
+        relayKey,
+        role: "acceptor",
+      },
       {
         url: PARTNER,
+        source: "invitation",
         exchangeId: "partner-weekly",
         relayKey,
         role: "acceptor",
@@ -67,7 +74,22 @@ describe("webSocketRelayDialsFor", () => {
     ]);
   });
 
-  test("a url both sides name is dialed once, under the invitation's exchange id", async () => {
+  test("each relay dialed again under a previous secret keeps its source", async () => {
+    const dials = await webSocketRelayDialsFor(
+      { websocketRelay: OWN, invitationRelay: { websocket: PARTNER } },
+      SECRET,
+      "acceptor",
+      Buffer.alloc(32, 7).toString("base64url"),
+    );
+    expect(dials.map((dial) => [dial.url, dial.source])).toEqual([
+      [OWN, "own"],
+      [PARTNER, "invitation"],
+      [OWN, "own"],
+      [PARTNER, "invitation"],
+    ]);
+  });
+
+  test("a url both sides name is dialed once, as the connection's own, under the invitation's exchange id", async () => {
     const dials = await webSocketRelayDialsFor(
       {
         websocketRelay: PARTNER,
@@ -80,9 +102,9 @@ describe("webSocketRelayDialsFor", () => {
       SECRET,
       "acceptor",
     );
-    expect(dials.map((dial) => [dial.url, dial.exchangeId])).toEqual([
-      [PARTNER, "partner-weekly"],
-    ]);
+    expect(
+      dials.map((dial) => [dial.url, dial.source, dial.exchangeId]),
+    ).toEqual([[PARTNER, "own", "partner-weekly"]]);
   });
 
   test("lists only the relays allowed_relays keeps", async () => {

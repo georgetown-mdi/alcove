@@ -867,23 +867,56 @@ describe("a console run that failed on a catalog cause", () => {
     });
   });
 
-  test("a relay that sent a message out of turn shows the relay's copy, not a partner refusal", () => {
-    const cause = SAMPLES["relay-connection-failed"][2];
-    const failure = failureFor(
-      "exchange",
-      relayed("the CLI's text", {
-        failureCause: cause,
-        exitCode: PARTNER_REFUSED_EXIT_CODE,
-      }),
-      { channel: "webrtc" },
-    );
-    expect(failure.title).toBe("The connection to the WebSocket relay failed");
-    expect(failure.message).toBe(
-      "The WebSocket relay sent a message this side does not take at that " +
-        "point. Check that the relay address names an Alcove WebSocket " +
-        "relay, then run the exchange again.",
-    );
-  });
+  test.each([
+    [
+      "own",
+      "Check that the WebSocket relay url in this exchange's settings names " +
+        "an Alcove WebSocket relay, then try again.",
+    ],
+    [
+      "invitation",
+      "The relay came from your partner's invitation. Ask them to check it " +
+        "or to send a new invitation.",
+    ],
+    [
+      undefined,
+      "Run the exchange again; if it fails the same way, ask whoever runs " +
+        "the relay to check it.",
+    ],
+  ] as const)(
+    "a relay that took no message shows the relay's copy, not a partner refusal, with the step for its source (%s)",
+    (relaySource, step) => {
+      for (const [failure, sentence] of [
+        [
+          "unexpected-message",
+          "The WebSocket relay sent a message this side does not take at " +
+            "that point.",
+        ],
+        [
+          "refused-message",
+          "The WebSocket relay refused a message this side sent.",
+        ],
+      ] as const)
+        for (const seat of ["inviter", "acceptor"] as const) {
+          const shown = failureFor(
+            "exchange",
+            relayed("the CLI's text", {
+              failureCause: {
+                kind: "relay-connection-failed",
+                failure,
+                ...(relaySource !== undefined && { relaySource }),
+              },
+              exitCode: PARTNER_REFUSED_EXIT_CODE,
+            }),
+            { seat, channel: "webrtc" },
+          );
+          expect(shown).toMatchObject({
+            title: "The connection to the WebSocket relay failed",
+            message: `${sentence} ${step}`,
+          });
+        }
+    },
+  );
 
   test("a relay key refused after a cut rotation names no step that replaces the key", () => {
     const failure = failureFor(

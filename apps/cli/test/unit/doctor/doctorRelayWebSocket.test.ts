@@ -579,6 +579,7 @@ test("a configuration with only a WebSocket relay is checked, naming the relay b
   expect(asked.map(({ dial }) => dial)).toEqual([
     {
       url: OWN_WEBSOCKET,
+      source: "own",
       exchangeId: await deriveRelayExchangeId(SECRET),
       relayKey: await deriveRelayKey(SECRET),
       role: "inviter",

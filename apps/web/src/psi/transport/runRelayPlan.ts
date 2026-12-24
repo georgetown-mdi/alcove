@@ -29,6 +29,7 @@ import type {
 } from "./defaultRelay";
 import type { OwnRelayRead, RelayUrls } from "./ownRelaySetting";
 import type { RelayLocator } from "./rendezvous";
+import type { RelaySource } from "@alcove/failure-causes/failureCause";
 
 /** One WebSocket relay a browser run lists, and the exchange id its proof to
  * that relay is made under. */
@@ -37,6 +38,9 @@ export interface WebSocketRelayForRun {
   url: string;
   /** The id the relay holds the exchange's relay key under. */
   exchangeId: string;
+  /** Which side's settings named the relay; unset for the build's default
+   * relay, where neither did. */
+  source?: RelaySource;
   /** The id and the proof's key are derived from the run's previous secret
    * rather than its current one. */
   underPreviousSecret?: true;
@@ -409,6 +413,17 @@ function namedExchangeId(
   return url === ownUrl ? sources.ownRelayExchangeId : undefined;
 }
 
+// Which side's settings name `url`, as the field to spread into its entry: an
+// address both name is this side's own, which it can change.
+function relaySourceField(
+  url: string,
+  { invitationRelay, own }: WebSocketRelaySources,
+): Pick<WebSocketRelayForRun, "source"> {
+  if (own.kind === "set" && url === own.relay.websocket)
+    return { source: "own" };
+  return url === invitationRelay?.websocket ? { source: "invitation" } : {};
+}
+
 // The WebSocket relays a run lists under its current secret.
 async function webSocketRelaysWithExchangeIds(
   sharedSecret: string,
@@ -420,6 +435,7 @@ async function webSocketRelaysWithExchangeIds(
   return urls.map((url) => ({
     url,
     exchangeId: namedExchangeId(url, sources) ?? derived,
+    ...relaySourceField(url, sources),
   }));
 }
 
@@ -437,6 +453,7 @@ async function webSocketRelaysUnderPreviousSecret(
   return urls.map((url) => ({
     url,
     exchangeId: derived,
+    ...relaySourceField(url, sources),
     underPreviousSecret: true as const,
   }));
 }

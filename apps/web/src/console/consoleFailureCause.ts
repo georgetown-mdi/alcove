@@ -33,6 +33,7 @@ import {
   RELAY_PROOF_EXPIRED_TITLE,
   SFTP_LOCK_FILE_NOT_CREATED_TITLE,
   UNREAD_MESSAGES_OVER_LIMIT_TITLE,
+  ownRelayTakesNoMessage,
   turnCredentialNotMintedTitle,
   turnKeyRefusedTitle,
 } from "@exchange/webFailureRemedy";
@@ -399,7 +400,10 @@ const CONSOLE_FAILURE_REMEDIES: {
   }),
   "relay-connection-failed": (cause) => ({
     title: RELAY_CONNECTION_FAILED_TITLE,
-    remedy: relayConnectionFailedRemedy(cause),
+    remedy: ownRelayTakesNoMessage(cause)
+      ? "Check that the WebSocket relay url in this exchange's settings " +
+        "names an Alcove WebSocket relay, then try again."
+      : relayConnectionFailedRemedy(cause),
   }),
   "partner-channel-not-reliable": () => ({
     title: PARTNER_CHANNEL_NOT_RELIABLE_TITLE,

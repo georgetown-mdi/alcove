@@ -161,6 +161,15 @@ const PARTNER_REFUSED_CERTIFICATE_REMEDIES = {
     "to trust it on their side, then run again.",
 } as const;
 
+/**
+ * The remedy for a WebSocket relay address the partner's invitation set,
+ * naming where this side's configuration keeps it.
+ */
+export const INVITATION_RELAY_SETTING_REMEDY =
+  "The relay came from your partner's invitation " +
+  "(connection.invitation_relay). Ask them to check it or to send a new " +
+  "invitation.";
+
 // After a cut rotation the relay may hold the partner's key, which replacing
 // it would refuse (docs/spec/WEBSOCKET_RELAY.md, "A one-sided allocation").
 const RELAY_KEY_REFUSED_REMEDIES = {
@@ -369,22 +378,23 @@ export const CLI_FAILURE_REMEDIES: {
   "relay-key-refused": ({ state }) => RELAY_KEY_REFUSED_REMEDIES[state],
   "relay-proof-expired": relayProofExpiredRemedy,
   "relay-connection-failed": (cause) => {
-    switch (cause.failure) {
-      case "no-connection":
-        return (
-          "Check that this computer can reach the relay and that " +
-          "connection.websocket_relay names its address and path, then run " +
-          "the exchange again."
-        );
-      case "refused-message":
-      case "unexpected-message":
-        return (
-          "Check that connection.websocket_relay names an Alcove WebSocket " +
-          "relay, then run the exchange again."
-        );
-      default:
-        return relayConnectionFailedRemedy(cause);
-    }
+    const relayTakesNoMessage =
+      cause.failure === "refused-message" ||
+      cause.failure === "unexpected-message";
+    if (relayTakesNoMessage && cause.relaySource === "invitation")
+      return INVITATION_RELAY_SETTING_REMEDY;
+    if (relayTakesNoMessage && cause.relaySource === "own")
+      return (
+        "Check that connection.websocket_relay names an Alcove WebSocket " +
+        "relay, then run the exchange again."
+      );
+    if (cause.failure === "no-connection" && cause.relaySource === "own")
+      return (
+        "Check that this computer can reach the relay and that " +
+        "connection.websocket_relay names its address and path, then run " +
+        "the exchange again."
+      );
+    return relayConnectionFailedRemedy(cause);
   },
   "partner-channel-not-reliable": () => PARTNER_CHANNEL_NOT_RELIABLE_REMEDY,
   "sftp-host-key-not-pinned": hostKeyNotPinned,

@@ -330,6 +330,15 @@ export const RELAY_KEY_STATES = [
  */
 export const RELAY_CLOCKS = ["used", "unusable"] as const;
 
+/**
+ * Where the address of the WebSocket relay a run dialed came from: this side's
+ * own settings, or the partner's invitation.
+ */
+export const RELAY_SOURCES = ["own", "invitation"] as const;
+
+/** One of {@link RELAY_SOURCES}. */
+export type RelaySource = (typeof RELAY_SOURCES)[number];
+
 /** Every way a WebSocket relay connection fails but a loss with a close code. */
 export const RELAY_CONNECTION_FAILURES = [
   "no-connection",
@@ -637,8 +646,12 @@ export type FailureCause =
       readonly relayClock?: (typeof RELAY_CLOCKS)[number];
     }
   | ({
-      /** The connection to a WebSocket relay failed or ended. */
+      /**
+       * The connection to a WebSocket relay failed or ended. `relaySource` is
+       * unset for a relay neither party set, the web app's default one.
+       */
       readonly kind: "relay-connection-failed";
+      readonly relaySource?: RelaySource;
     } & RelayConnectionFailure)
   | {
       /**
@@ -1173,13 +1186,16 @@ const FROM_UNTRUSTED: {
       ? { kind: "relay-proof-expired", relayClock }
       : undefined;
   },
-  "relay-connection-failed": ({ failure, closeCode }) => {
+  "relay-connection-failed": ({ failure, closeCode, relaySource }) => {
+    if (relaySource !== undefined && !oneOf(RELAY_SOURCES, relaySource))
+      return undefined;
+    const source = relaySource === undefined ? {} : { relaySource };
     if (failure === "lost")
       return isWholeNumber(closeCode)
-        ? { kind: "relay-connection-failed", failure, closeCode }
+        ? { kind: "relay-connection-failed", ...source, failure, closeCode }
         : undefined;
     return oneOf(RELAY_CONNECTION_FAILURES, failure)
-      ? { kind: "relay-connection-failed", failure }
+      ? { kind: "relay-connection-failed", ...source, failure }
       : undefined;
   },
   "partner-channel-not-reliable": () => ({
@@ -1935,8 +1951,16 @@ export const PARTNER_STOPPED_RESPONDING_REMEDY =
   "Ask your partner to check their run, then run the exchange again.";
 
 const RELAY_OPERATOR_CHECK_STEP =
-  "Run the exchange again; if the relay refuses it the same way, ask whoever " +
-  "runs the relay to check it.";
+  "Run the exchange again; if it fails the same way, ask whoever runs the " +
+  "relay to check it.";
+
+/**
+ * The remedy for a WebSocket relay address the partner's invitation set and
+ * this side cannot change.
+ */
+export const INVITATION_RELAY_REMEDY =
+  "The relay came from your partner's invitation. Ask them to check it or to " +
+  "send a new invitation.";
 
 /**
  * The remedy for a WebSocket relay's refusal of an expired proof: no setting
@@ -1952,8 +1976,8 @@ export function relayProofExpiredRemedy({
 
 /**
  * The remedy for a WebSocket relay connection that failed or ended, naming no
- * setting; an app whose operator sets the relay's address names that setting
- * for `no-connection`, `refused-message` and `unexpected-message`.
+ * setting; where `relaySource` is `own`, each app names the setting that holds
+ * the address for `refused-message` and `unexpected-message`.
  */
 export function relayConnectionFailedRemedy(
   cause: FailureCauseOfKind<"relay-connection-failed">,
@@ -1974,10 +1998,9 @@ export function relayConnectionFailedRemedy(
       return "Check this computer's network connection, then run the exchange again.";
     case "refused-message":
     case "unexpected-message":
-      return (
-        "Check that the relay address names an Alcove WebSocket relay, then " +
-        "run the exchange again."
-      );
+      return cause.relaySource === "invitation"
+        ? INVITATION_RELAY_REMEDY
+        : RELAY_OPERATOR_CHECK_STEP;
     case "shut-down":
       return "Run the exchange again once the relay is back.";
     case "idle":

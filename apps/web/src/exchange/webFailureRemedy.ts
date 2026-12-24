@@ -39,6 +39,7 @@ import {
   TURN_PROVIDER_TOKEN_LABEL,
 } from "@psi/transport/providerTurn";
 import { FINAL_MESSAGE_UNCONFIRMED_WEB_REMEDY } from "@psi/runWarnings";
+import { WEBSOCKET_RELAY_URL_SETTING } from "@psi/transport/ownRelaySetting";
 
 import type {
   FailureCause,
@@ -103,6 +104,19 @@ export const RELAY_PROOF_EXPIRED_TITLE =
  * ended; shared by the one-shot exchange and the console. */
 export const RELAY_CONNECTION_FAILED_TITLE =
   "The connection to the WebSocket relay failed";
+
+/** Whether `cause` is a relay set in this side's own settings that refused a
+ * message or sent one out of turn, as an address naming another service does;
+ * shared by this app's remedies and the console's. */
+export function ownRelayTakesNoMessage(
+  cause: FailureCauseOfKind<"relay-connection-failed">,
+): boolean {
+  return (
+    cause.relaySource === "own" &&
+    (cause.failure === "refused-message" ||
+      cause.failure === "unexpected-message")
+  );
+}
 
 // After a cut rotation the relay may hold the partner's key, so no step
 // replaces it (docs/spec/WEBSOCKET_RELAY.md, "A one-sided allocation").
@@ -188,7 +202,11 @@ const WEB_FAILURE_REMEDIES: {
   "turn-credential-not-minted": turnCredentialNotMintedRemedy,
   "relay-key-refused": ({ state }) => WEB_RELAY_KEY_REFUSED_REMEDIES[state],
   "relay-proof-expired": relayProofExpiredRemedy,
-  "relay-connection-failed": relayConnectionFailedRemedy,
+  "relay-connection-failed": (cause) =>
+    ownRelayTakesNoMessage(cause)
+      ? `Check that ${WEBSOCKET_RELAY_URL_SETTING} names an Alcove WebSocket ` +
+        "relay, then run the exchange again."
+      : relayConnectionFailedRemedy(cause),
   "partner-channel-not-reliable": () => PARTNER_CHANNEL_NOT_RELIABLE_REMEDY,
   // Raised by a scheduled run, whose exchange page runs it attended.
   "sftp-host-key-not-pinned": () =>

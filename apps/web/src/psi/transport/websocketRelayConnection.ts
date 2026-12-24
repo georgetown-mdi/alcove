@@ -8,6 +8,11 @@ import {
   chainDetailCauses,
 } from "@alcove/errors/errors";
 import {
+  INVITATION_RELAY_REMEDY,
+  failureCauseSentence,
+  markFailureCause,
+} from "@alcove/failure-causes/failureCause";
+import {
   PeerJsFrameEncoder,
   packCloseSentinel,
   toFrameBytes,
@@ -21,20 +26,19 @@ import {
   webSocketRelayCloseName,
   webSocketRelayRedialsOn,
 } from "@alcove/relay-protocol/websocketRelayCloseCodes";
-import {
-  failureCauseSentence,
-  markFailureCause,
-} from "@alcove/failure-causes/failureCause";
 import { BROWSER_PSI_SET_MAX_ELEMENTS } from "@alcove/connection/frameSize";
 import { BoundedInboundFrames } from "@alcove/core/connection/webrtcInboundBounds";
 import { DEFAULT_WEBRTC_PEER_TIMEOUT_MS } from "@alcove/connection-settings/connection";
 import { parseBoundedJson } from "@alcove/untrusted-text/boundedJson";
+import { toStreamCount } from "@alcove/cli-contract";
 
 import { DEFAULT_PEER_CLOSE_TIMEOUT_MS } from "./waitForPeerClose";
+import { WEBSOCKET_RELAY_URL_SETTING } from "./ownRelaySetting";
 
 import type {
   FailureCause,
   FailureCauseOfKind,
+  RelaySource,
 } from "@alcove/failure-causes/failureCause";
 import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type { ParkedRelay } from "@alcove/core/connection/relayFallback";
@@ -95,6 +99,9 @@ const CLOSE_ABNORMAL = 4000;
 export interface WebSocketRelayConnectionOptions {
   /** The relay's `wss` url, its `/relay` path included. */
   url: string;
+  /** Which side's settings named the relay, which a failure's remedy follows;
+   * unset where neither did. */
+  relaySource?: RelaySource;
   /** The id the exchange's relay key is enrolled under at the relay. */
   exchangeId: string;
   /** This party's rendezvous role. */
@@ -169,19 +176,38 @@ function ownedBytes(bytes: Uint8Array): Uint8Array<ArrayBuffer> {
     : new Uint8Array(bytes);
 }
 
-function relaySocketUrl(url: string): string {
+// What to do about a relay address no socket can be opened to: `ownStep`
+// where this side set it, and otherwise a step for who did.
+function relayAddressStep(
+  relaySource: RelaySource | undefined,
+  ownStep = `Check ${WEBSOCKET_RELAY_URL_SETTING}`,
+): string {
+  switch (relaySource) {
+    case "own":
+      return `${ownStep}, then start the exchange again.`;
+    case "invitation":
+      return INVITATION_RELAY_REMEDY;
+    case undefined:
+      return "Ask whoever runs this site to check its relay address.";
+  }
+}
+
+function relaySocketUrl(
+  url: string,
+  relaySource: RelaySource | undefined,
+): string {
   let parsed: URL;
   try {
     parsed = new URL(url);
   } catch {
     throw new ConnectionError(
-      "The WebSocket relay address is not a valid URL. Check the relay address, then start the exchange again.",
+      `The WebSocket relay address is not a valid URL. ${relayAddressStep(relaySource)}`,
       "usage",
     );
   }
   if (parsed.protocol !== "wss:")
     throw new ConnectionError(
-      "The WebSocket relay address does not start with wss://. Check the relay address, then start the exchange again.",
+      `The WebSocket relay address does not start with wss://. ${relayAddressStep(relaySource)}`,
       "usage",
     );
   // `hash` is empty for a bare trailing `#`, which the WebSocket constructor
@@ -190,7 +216,7 @@ function relaySocketUrl(url: string): string {
   // the partner's invitation, and its path, query and fragment are free text.
   if (parsed.href.includes("#"))
     throw new ConnectionError(
-      `The WebSocket relay address for ${parsed.origin} has a fragment, a part starting with #. Remove the fragment from the relay address, then start the exchange again.`,
+      `The WebSocket relay address for ${parsed.origin} has a fragment, a part starting with #. ${relayAddressStep(relaySource, `Remove it from ${WEBSOCKET_RELAY_URL_SETTING}`)}`,
       "usage",
     );
   return parsed.href;
@@ -212,23 +238,38 @@ function relayFailure(
   );
 }
 
+function relaySourceFact(
+  relaySource: RelaySource | undefined,
+): Pick<FailureCauseOfKind<"relay-connection-failed">, "relaySource"> {
+  return relaySource === undefined ? {} : { relaySource };
+}
+
 function relayConnectionFailed(
+  relaySource: RelaySource | undefined,
   failure: Exclude<
     FailureCauseOfKind<"relay-connection-failed">["failure"],
     "lost"
   >,
 ): ConnectionError {
   return relayFailure(
-    { kind: "relay-connection-failed", failure },
+    {
+      kind: "relay-connection-failed",
+      ...relaySourceFact(relaySource),
+      failure,
+    },
     failure === "refused-message" ? "protocol" : "transport",
   );
 }
 
-function relayConnectionLost(closeCode: number): ConnectionError {
+function relayConnectionLost(
+  relaySource: RelaySource | undefined,
+  closeCode: number,
+): ConnectionError {
   return relayFailure({
     kind: "relay-connection-failed",
+    ...relaySourceFact(relaySource),
     failure: "lost",
-    closeCode,
+    closeCode: toStreamCount(closeCode),
   });
 }
 
@@ -276,7 +317,7 @@ function openRelaySocket(
     return (options.createSocket ?? ((at) => new WebSocket(at)))(url);
   } catch (err) {
     throw new ConnectionError(
-      `The browser refused to open a connection to the WebSocket relay at ${new URL(url).origin}. Check the relay address, then start the exchange again.`,
+      `The browser refused to open a connection to the WebSocket relay at ${new URL(url).origin}. ${relayAddressStep(options.relaySource)}`,
       "usage",
       { cause: err },
     );
@@ -288,24 +329,38 @@ type RelayControlFrame = "paired" | "start";
 
 /** A message from the relay this side does not take at that point, with what
  * the relay did as its cause link. */
-function relayProtocolError(detail: string): ConnectionError {
+function relayProtocolError(
+  relaySource: RelaySource | undefined,
+  detail: string,
+): ConnectionError {
   return relayFailure(
-    { kind: "relay-connection-failed", failure: "unexpected-message" },
+    {
+      kind: "relay-connection-failed",
+      ...relaySourceFact(relaySource),
+      failure: "unexpected-message",
+    },
     "protocol",
     { cause: chainDetailCauses([`The WebSocket relay ${detail}.`]) },
   );
 }
 
-function readRelayControlFrame(text: string): RelayControlFrame {
+function readRelayControlFrame(
+  text: string,
+  relaySource: RelaySource | undefined,
+): RelayControlFrame {
   if (text.length > MAX_RELAY_CONTROL_FRAME_LENGTH)
     throw relayProtocolError(
+      relaySource,
       `sent a control message longer than the ${MAX_RELAY_CONTROL_FRAME_LENGTH} characters a control message may be`,
     );
   let value: unknown;
   try {
     value = parseBoundedJson(text);
   } catch {
-    throw relayProtocolError("sent a control message that is not JSON");
+    throw relayProtocolError(
+      relaySource,
+      "sent a control message that is not JSON",
+    );
   }
   if (
     typeof value === "object" &&
@@ -316,7 +371,10 @@ function readRelayControlFrame(text: string): RelayControlFrame {
     const type = (value as Record<string, unknown>).type;
     if (type === "paired" || type === "start") return type;
   }
-  throw relayProtocolError("sent a control message this side does not know");
+  throw relayProtocolError(
+    relaySource,
+    "sent a control message this side does not know",
+  );
 }
 
 /**
@@ -339,8 +397,10 @@ class ProofExpiredRefusal extends ConnectionError {
   }
 }
 
-function couldNotConnectError(): ConnectionError {
-  return relayConnectionFailed("no-connection");
+function couldNotConnectError(
+  relaySource: RelaySource | undefined,
+): ConnectionError {
+  return relayConnectionFailed(relaySource, "no-connection");
 }
 
 /**
@@ -354,7 +414,7 @@ function couldNotConnectError(): ConnectionError {
 function setupCloseError(
   event: CloseEvent,
   opened: boolean,
-  afterCutRotation: boolean,
+  { afterCutRotation, relaySource }: WebSocketRelayConnectionOptions,
 ): ConnectionError {
   const name = webSocketRelayCloseName(event.code);
   switch (name) {
@@ -370,28 +430,30 @@ function setupCloseError(
     case "roleTaken":
       return relayFailure({ kind: "role-taken", at: "relay" });
     case "relayFull":
-      return relayConnectionFailed("full");
+      return relayConnectionFailed(relaySource, "full");
     case "internalError":
-      return relayConnectionFailed("proof-not-checked");
+      return relayConnectionFailed(relaySource, "proof-not-checked");
     case "helloTimeout":
-      return relayConnectionFailed("hello-timed-out");
+      return relayConnectionFailed(relaySource, "hello-timed-out");
     case "tooManyFragments":
     case "messageTooBig":
     case "helloMalformed":
     case "unexpectedMessage":
     case "controlFrameLimit":
-      return relayConnectionFailed("refused-message");
+      return relayConnectionFailed(relaySource, "refused-message");
     case "goingAway":
-      return relayConnectionFailed("shut-down");
+      return relayConnectionFailed(relaySource, "shut-down");
     case "idle":
-      return relayConnectionFailed("idle");
+      return relayConnectionFailed(relaySource, "idle");
     case "queueLimit":
-      return relayConnectionFailed("partner-stopped-receiving");
+      return relayConnectionFailed(relaySource, "partner-stopped-receiving");
     case "normal":
     case "partnerEnded":
       return relayFailure({ kind: "partner-left-before-start", at: "relay" });
     case undefined:
-      return opened ? relayConnectionLost(event.code) : couldNotConnectError();
+      return opened
+        ? relayConnectionLost(relaySource, event.code)
+        : couldNotConnectError(relaySource);
     default: {
       const unhandled: never = name;
       return unhandled;
@@ -401,18 +463,21 @@ function setupCloseError(
 
 /** The failure for a close the relay sent once forwarding had started, other
  * than the partner's clean close. */
-function forwardingCloseError(event: CloseEvent): ConnectionError {
+function forwardingCloseError(
+  event: CloseEvent,
+  relaySource: RelaySource | undefined,
+): ConnectionError {
   switch (event.code) {
     case WebSocketRelayCloseCode.partnerEnded:
-      return relayConnectionFailed("partner-dropped");
+      return relayConnectionFailed(relaySource, "partner-dropped");
     case WebSocketRelayCloseCode.idle:
-      return relayConnectionFailed("idle");
+      return relayConnectionFailed(relaySource, "idle");
     case WebSocketRelayCloseCode.goingAway:
-      return relayConnectionFailed("shut-down");
+      return relayConnectionFailed(relaySource, "shut-down");
     case WebSocketRelayCloseCode.queueLimit:
-      return relayConnectionFailed("partner-stopped-receiving");
+      return relayConnectionFailed(relaySource, "partner-stopped-receiving");
     default:
-      return relayConnectionLost(event.code);
+      return relayConnectionLost(relaySource, event.code);
   }
 }
 
@@ -521,7 +586,7 @@ class RelayParking implements ParkedRelay {
     this.url = options.url;
     let socketUrl = "";
     try {
-      socketUrl = relaySocketUrl(options.url);
+      socketUrl = relaySocketUrl(options.url, options.relaySource);
     } catch (err) {
       this.fail(asConnectionError(err, "usage"));
     }
@@ -652,7 +717,7 @@ class RelayParking implements ParkedRelay {
     current.detach();
     this.current = undefined;
     current.socket.close(CLOSE_ABNORMAL);
-    this.redial(couldNotConnectError());
+    this.redial(couldNotConnectError(this.options.relaySource));
   }
 
   private sendStart(current: RelaySocket): void {
@@ -667,7 +732,13 @@ class RelayParking implements ParkedRelay {
   private armStartWait(current: RelaySocket): void {
     clearTimeout(current.timer);
     current.timer = setTimeout(
-      () => this.fail(relayConnectionFailed("partner-not-started")),
+      () =>
+        this.fail(
+          relayConnectionFailed(
+            this.options.relaySource,
+            "partner-not-started",
+          ),
+        ),
       this.options.startTimeoutMs ?? DEFAULT_RELAY_START_TIMEOUT_MS,
     );
   }
@@ -676,6 +747,7 @@ class RelayParking implements ParkedRelay {
     if (typeof event.data !== "string") {
       this.fail(
         relayProtocolError(
+          this.options.relaySource,
           "passed on exchange data before both parties had started",
         ),
       );
@@ -683,14 +755,19 @@ class RelayParking implements ParkedRelay {
     }
     let frame: RelayControlFrame;
     try {
-      frame = readRelayControlFrame(event.data);
+      frame = readRelayControlFrame(event.data, this.options.relaySource);
     } catch (err) {
       this.fail(asConnectionError(err, "protocol"));
       return;
     }
     if (frame === "paired") {
       if (current.phase === "paired") {
-        this.fail(relayProtocolError("paired this side twice"));
+        this.fail(
+          relayProtocolError(
+            this.options.relaySource,
+            "paired this side twice",
+          ),
+        );
         return;
       }
       current.phase = "paired";
@@ -702,12 +779,20 @@ class RelayParking implements ParkedRelay {
     }
     if (current.phase !== "paired") {
       this.fail(
-        relayProtocolError("passed on the partner's start before pairing"),
+        relayProtocolError(
+          this.options.relaySource,
+          "passed on the partner's start before pairing",
+        ),
       );
       return;
     }
     if (this.partnerStarted) {
-      this.fail(relayProtocolError("passed on the partner's start twice"));
+      this.fail(
+        relayProtocolError(
+          this.options.relaySource,
+          "passed on the partner's start twice",
+        ),
+      );
       return;
     }
     this.partnerStarted = true;
@@ -725,7 +810,7 @@ class RelayParking implements ParkedRelay {
     const error = setupCloseError(
       event,
       current.phase !== "connecting",
-      this.options.afterCutRotation === true,
+      this.options,
     );
     if (error instanceof ProofExpiredRefusal) {
       if (this.relayClockOffsetMs !== undefined)
@@ -765,7 +850,9 @@ class RelayParking implements ParkedRelay {
     this.pairingWaitEnded = true;
     if (this.state !== "dialing" || this.paired) return;
     if (this.current?.phase !== "awaiting-pair") {
-      this.fail(this.lastSetupError ?? couldNotConnectError());
+      this.fail(
+        this.lastSetupError ?? couldNotConnectError(this.options.relaySource),
+      );
       return;
     }
     this.fail(
@@ -893,6 +980,7 @@ function forwardingConnection(
           settleCloseWait?.("peer-gone");
           controls.fail(
             relayProtocolError(
+              options.relaySource,
               "sent a control message after the exchange started",
             ),
           );
@@ -930,7 +1018,7 @@ function forwardingConnection(
           controls.finish(
             new ConnectionError("peer connection closed", "transport"),
           );
-        else controls.fail(forwardingCloseError(event));
+        else controls.fail(forwardingCloseError(event, options.relaySource));
       };
 
       const waitForRelayedClose = () =>

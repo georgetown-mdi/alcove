@@ -241,7 +241,6 @@ Its values are working values, as the relay's are.
 - **The clean close.** It sends the close sentinel behind its last frame and waits up to 5 minutes, the close drain budget, for the partner's close to reach it through the relay or for the partner's own sentinel. On reading the partner's sentinel it closes its socket with 1000, the signal the partner's own close waits for. Any other end of its socket, an error or a wait that ran out, closes with 4000.
 - **Keepalive.** It sends no ping, since a browser `WebSocket` cannot; the relay's pings keep its socket open through a parked receive ([Keepalive](#keepalive)).
 - **A stated limit: the web application's relay text says both "this computer" and "this device".** It shows the relay failure sentences and remedies shared with the command-line application, which say "this computer", while its own copy says "this device".
-- **A stated limit: a relay that refuses the hello or answers outside the protocol gets the same remedy for either party.** For a relay that refuses the hello message or answers outside the protocol, the web application shows the remedy to check that the relay address names an Alcove WebSocket relay, including to an acceptor whose relay came from the invitation and who cannot change it.
 
 ## The command-line client
 

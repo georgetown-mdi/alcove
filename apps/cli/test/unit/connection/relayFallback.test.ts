@@ -330,6 +330,7 @@ test("a listed relay is dialed as the WebRTC rendezvous starts", async () => {
     [
       {
         url: "wss://relay.test/relay",
+        source: "own",
         exchangeId: "exchange",
         relayKey: "0".repeat(64),
         role: "acceptor",

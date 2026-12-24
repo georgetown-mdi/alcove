@@ -200,6 +200,28 @@ test.each<[FailureCause, string, string]>([
     "The connection to the WebSocket relay failed",
     "Ask your partner to check their run, then run the exchange again.",
   ],
+  ...(["refused-message", "unexpected-message"] as const).flatMap(
+    (failure): Array<[FailureCause, string, string]> => [
+      [
+        { kind: "relay-connection-failed", relaySource: "own", failure },
+        "The connection to the WebSocket relay failed",
+        "Check that the WebSocket relay url under Connection settings names " +
+          "an Alcove WebSocket relay, then run the exchange again.",
+      ],
+      [
+        { kind: "relay-connection-failed", relaySource: "invitation", failure },
+        "The connection to the WebSocket relay failed",
+        "The relay came from your partner's invitation. Ask them to check it " +
+          "or to send a new invitation.",
+      ],
+      [
+        { kind: "relay-connection-failed", failure },
+        "The connection to the WebSocket relay failed",
+        "Run the exchange again; if it fails the same way, ask whoever runs " +
+          "the relay to check it.",
+      ],
+    ],
+  ),
 ])(
   "a WebSocket relay failure in this browser (%j) states the catalog's sentence and this app's remedy, and offers a retry",
   (cause, title, remedy) => {
