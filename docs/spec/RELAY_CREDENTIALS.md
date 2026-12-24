@@ -233,7 +233,7 @@ The web application checks the relays of an exchange an acceptor is reviewing, a
   - a url that does not answer as a relay -- a request that threw, whose line says the check could not start, an answer no WebSocket relay sends, or a refusal of a message the check sent -- takes correcting the url for the user's own, asking the partner to check it for the invitation's, and checking again later for the default relay;
   - a relay that passed no message takes checking or removing it for the user's own, asking the partner to check it for the invitation's, and checking again later for the default relay;
   - a TURN credential the browser could not make is not reached on every TURN url, and its line says so and asks for a reload;
-  - a relay not reached takes checking that this computer reaches it, and a WebSocket relay's other refusals take checking again, correcting this computer's clock, checking the network path, or asking whoever runs the relay, as the cause calls for.
+  - a relay not reached takes checking that this device reaches it, and a WebSocket relay's other refusals take checking again, correcting this device's clock, checking the network path, or asking whoever runs the relay, as the cause calls for.
 
   A url shown is escaped and bounded for display.
 - **The stated limit.** A browser reports a TURN relay's refusal only through the peer connection's candidate errors, so a refusal it does not report is not reached.

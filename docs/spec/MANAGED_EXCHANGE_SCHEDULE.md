@@ -584,7 +584,7 @@ the operator at, resolved by fixing the machine's time source, not by the app.
 ## The offline reading on an exchange's page
 
 An exchange's page holds **Run exchange** with the offline reason, and its
-readiness check reports this computer offline, from one status: the browser's
+readiness check reports this device offline, from one status: the browser's
 `navigator.onLine`, and what the last request to this page's own server found
 (`isOnlineByRequests` in `apps/web/src/utils/networkStatus.ts`). Safari keeps
 `navigator.onLine` true with the network off, while that request fails with a

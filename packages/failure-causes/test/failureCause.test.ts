@@ -583,10 +583,10 @@ describe("the failure-cause catalog", () => {
     );
     const [unreadBytes, unreadMessage] = SAMPLES["unread-messages-over-limit"];
     expect(failureCauseSentence(unreadBytes)).toBe(
-      "Messages from your partner arrived faster than this computer read them, and the unread messages went over the limit of 1,879,048,192 bytes.",
+      "Messages from your partner arrived faster than this side read them, and the unread messages went over the limit of 1,879,048,192 bytes.",
     );
     expect(failureCauseSentence(unreadMessage)).toBe(
-      "Messages from your partner arrived faster than this computer read them, and the unread messages went over the limit of 1 message.",
+      "Messages from your partner arrived faster than this side read them, and the unread messages went over the limit of 1 message.",
     );
   });
 
@@ -603,7 +603,7 @@ describe("the failure-cause catalog", () => {
       SAMPLES[kind].map((cause: FailureCause) => failureCauseSentence(cause)),
     );
     expect(sentences).toEqual([
-      "This computer could not connect to the coordination server.",
+      "Could not connect to the coordination server.",
       "The connection to the coordination server failed while this side waited for your partner.",
       "The coordination server closed the connection before it accepted this side.",
       "The coordination server closed the connection while this side waited for your partner.",
@@ -614,7 +614,7 @@ describe("the failure-cause catalog", () => {
       "The coordination server already holds a connection in this side's role for this exchange, 30 seconds after this run's previous connection attempt ended.",
       "The WebSocket relay already holds a connection in this side's role for this exchange.",
       "The coordination server refused this side's API key.",
-      "The coordination server's TLS certificate did not verify on this computer.",
+      "The coordination server's TLS certificate did not verify.",
       "The connection to the coordination server failed, and this run's connections may go through a proxy, so this run did not check whether the server's TLS certificate was the cause.",
       "Your partner left the coordination server before the connection to them opened.",
       "Your partner left the WebSocket relay before the exchange started.",
@@ -642,7 +642,7 @@ describe("the failure-cause catalog", () => {
       "Cloudflare refused the TURN key id or its API token: it answered HTTP 403.",
       "Cloudflare refused the TURN key id or its API token: it answered HTTP 404.",
       "Cloudflare did not issue a TURN credential for this run: it answered HTTP 503.",
-      "Cloudflare did not issue a TURN credential for this run: this computer could not reach it.",
+      "Cloudflare did not issue a TURN credential for this run: it could not be reached.",
       "Cloudflare did not issue a TURN credential for this run: it did not answer within 15 seconds.",
       "Cloudflare did not issue a TURN credential for this run: its answer was not a list of TURN servers.",
       "Cloudflare did not issue a TURN credential for this run: its answer listed no TURN server this run can use.",
@@ -653,8 +653,8 @@ describe("the failure-cause catalog", () => {
       ),
     ).toEqual([
       "Run the exchange again later.",
-      "Check that this computer can reach Cloudflare over HTTPS, then run the exchange again.",
-      "Check that this computer can reach Cloudflare over HTTPS, then run the exchange again.",
+      "Check that this device can reach Cloudflare over HTTPS, then run the exchange again.",
+      "Check that this device can reach Cloudflare over HTTPS, then run the exchange again.",
       "Run the exchange again later.",
       "Run the exchange again later.",
     ]);
@@ -676,10 +676,10 @@ describe("the failure-cause catalog", () => {
       "The WebSocket relay holds no key for this exchange.",
       "The WebSocket relay refused this side's proof: the key it holds for this exchange is not the one this side's shared secret derives.",
       "The WebSocket relay refused this side's proof: the key it holds for this exchange is not the one this side's shared secret derives, and may be the one your partner's derives, since a run stopped before both of you saved a new shared secret.",
-      "The WebSocket relay refused this side's proof as expired, so this computer's clock and the relay's differ.",
+      "The WebSocket relay refused this side's proof as expired, so this device's clock and the relay's differ.",
       "The WebSocket relay refused this side's proof as expired again, after this side made it on the relay's own clock.",
       "The WebSocket relay refused this side's proof as expired, and the time it stated as its clock is one this side cannot make a proof at.",
-      "This computer could not connect to the WebSocket relay.",
+      "Could not connect to the WebSocket relay.",
       "The WebSocket relay is serving as many exchanges as it allows.",
       "The WebSocket relay could not check this side's proof.",
       "The WebSocket relay closed the connection before this side's proof reached it.",
@@ -718,7 +718,7 @@ describe("the failure-cause catalog", () => {
       "The SFTP server did not identify itself: the first bytes it sent were an HTTP response, not an SSH identification string - most likely a web server, or a proxy or gateway intercepting this port.",
       "The SFTP server did not identify itself: the first bytes it sent were a TLS alert record, not an SSH identification string - most likely a service speaking TLS, or a TLS-terminating proxy.",
       "The SFTP server did not identify itself: the first bytes it sent were not an SSH identification string - most likely something other than an SSH server answering this port.",
-      "The SFTP server accepts no key exchange this computer can perform: its crypto provider offers no X25519.",
+      "The SFTP server accepts no key exchange this device can perform: its crypto provider offers no X25519.",
       "The SFTP server did not complete the connection within 30 seconds, so no SFTP session was established.",
       "The SFTP server accepted this connection's key and then did not start SFTP within 1.5 seconds, so no SFTP session was established.",
       "The SFTP server could not create the lock file, and no file is there, so the server failed rather than your partner taking the lock first.",
@@ -790,7 +790,7 @@ describe("the failure-cause catalog", () => {
 
   test("a relay remedy names a clock step only for a refusal this side's own clock can explain", () => {
     expect(relayProofExpiredRemedy({ kind: "relay-proof-expired" })).toMatch(
-      /^Correct this computer's clock/,
+      /^Correct this device's clock/,
     );
     for (const relayClock of RELAY_CLOCKS)
       expect(
@@ -891,9 +891,9 @@ describe("the failure-cause catalog", () => {
         relayRegistrarUnreachableRemedy(cause),
       ),
     ).toEqual([
-      "This computer needs outbound access to relay.example.org on TCP port 8443: if this network allows only some ports out, have that port opened or run from a network that allows it.",
-      "This computer needs outbound access to relay.example.org on TCP port 8443: if this network allows only some ports out, have that port opened or run from a network that allows it.",
-      "Check the registrar address this exchange is configured with and that this computer's DNS resolves relay.example.org, then run again.",
+      "This device needs outbound access to relay.example.org on TCP port 8443: if this network allows only some ports out, have that port opened or run from a network that allows it.",
+      "This device needs outbound access to relay.example.org on TCP port 8443: if this network allows only some ports out, have that port opened or run from a network that allows it.",
+      "Check the registrar address this exchange is configured with and that this device's DNS resolves relay.example.org, then run again.",
       "The registrar did not complete the request: ask whoever runs the relay to check that its registrar is running and reachable from this network, then run again.",
       "The registrar did not complete the request: ask whoever runs the relay to check that its registrar is running and reachable from this network, then run again.",
     ]);

@@ -484,7 +484,7 @@ describe("what the share screen says to do", () => {
         "try again.",
       keepsTrying: "This page keeps trying, so check again shortly.",
       clock:
-        "Correct this computer's clock, then choose Replace this invitation.",
+        "Correct this device's clock, then choose Replace this invitation.",
       slowPath:
         "Check the network path to the relay, including any proxy, then " +
         "choose Replace this invitation.",
@@ -492,17 +492,17 @@ describe("what the share screen says to do", () => {
         "Ask whoever runs the relay to check it, then choose Replace this " +
         "invitation.",
       notReachedTrying:
-        "Check that this computer can reach the relay. This page keeps " +
+        "Check that this device can reach the relay. This page keeps " +
         "trying, so check again afterwards.",
       notReachedTryingOwn:
-        "Check that this computer can reach the relay. This page keeps " +
+        "Check that this device can reach the relay. This page keeps " +
         "trying, so check again afterwards. If the url is wrong, choose " +
         "Replace this invitation and correct it under Connection settings.",
       notReachedEnded:
-        "Check that this computer can reach the relay, then choose Replace " +
+        "Check that this device can reach the relay, then choose Replace " +
         "this invitation.",
       notReachedEndedOwn:
-        "Check that this computer can reach the relay, then choose Replace " +
+        "Check that this device can reach the relay, then choose Replace " +
         "this invitation and correct this url under Connection settings if " +
         "it is wrong.",
     });

@@ -48,9 +48,9 @@ import type {
 } from "@alcove/failure-causes/failureCause";
 
 /** The title over a run whose partner's messages arrived faster than this
- * computer read them; shared by the one-shot exchange and the console. */
+ * side read them; shared by the one-shot exchange and the console. */
 export const UNREAD_MESSAGES_OVER_LIMIT_TITLE =
-  "This computer could not keep up with your partner";
+  "This device could not keep up with your partner";
 
 export { PARTNER_CHANNEL_NOT_RELIABLE_TITLE } from "@psi/managed/managedFailureCopy";
 

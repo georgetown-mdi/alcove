@@ -193,7 +193,7 @@ test.each<[FailureCause, string, string]>([
   [
     { kind: "relay-proof-expired" },
     "The WebSocket relay refused this side's proof",
-    "Correct this computer's clock, then run the exchange again.",
+    "Correct this device's clock, then run the exchange again.",
   ],
   [
     { kind: "relay-connection-failed", failure: "partner-dropped" },
@@ -302,10 +302,10 @@ test.each(["inviter", "acceptor"] as const)(
         channel: "webrtc",
       });
       expect(failure.title).toBe(
-        "This computer could not keep up with your partner",
+        "This device could not keep up with your partner",
       );
       expect(failure.message).toBe(
-        "Messages from your partner arrived faster than this computer read " +
+        "Messages from your partner arrived faster than this side read " +
           "them, and the unread messages went over the limit of 10 bytes. " +
           UNREAD_MESSAGES_OVER_LIMIT_REMEDY,
       );

@@ -21,7 +21,7 @@ Most users do not need this: the hosted web app at [https://psi.alcoveproject.or
 
 5. Visit [http://localhost:3000](http://localhost:3000).
 
-An invitation created on this server carries `localhost` as its address, so it only works on this computer, and the share screen says so. To practice a full exchange, play both parties in two browser windows on the same machine, each with one of the files in [`test_data/`](../../test_data/).
+An invitation created on this server carries `localhost` as its address, so it only works on this device, and the share screen says so. To practice a full exchange, play both parties in two browser windows on the same machine, each with one of the files in [`test_data/`](../../test_data/).
 
 ## Source layout
 

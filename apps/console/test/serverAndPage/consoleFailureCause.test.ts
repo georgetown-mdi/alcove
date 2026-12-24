@@ -805,7 +805,7 @@ describe("a console run that failed on a catalog cause", () => {
   test("messages past the inbound queue's bound state the CLI's sentence and step, with the retry", () => {
     const cause = SAMPLES["unread-messages-over-limit"][0];
     const sentence =
-      "Messages from your partner arrived faster than this computer read " +
+      "Messages from your partner arrived faster than this side read " +
       "them, and the unread messages went over the limit of 1,879,048,192 " +
       "bytes.";
     const failure = failureFor(
@@ -820,7 +820,7 @@ describe("a console run that failed on a catalog cause", () => {
     );
     expect(failure).toMatchObject({
       category: "exchange",
-      title: "This computer could not keep up with your partner",
+      title: "This device could not keep up with your partner",
       message: `${sentence} ${UNREAD_MESSAGES_OVER_LIMIT_REMEDY}`,
       retry: "offered",
     });
@@ -829,8 +829,7 @@ describe("a console run that failed on a catalog cause", () => {
 
   test("a failed connection to the coordination server reads as the CLI's sentence and step, with the retry", () => {
     const cause = SAMPLES["coordination-server-connection-failed"][0];
-    const sentence =
-      "This computer could not connect to the coordination server.";
+    const sentence = "Could not connect to the coordination server.";
     const failure = failureFor(
       "exchange",
       relayedFromCli({
@@ -1002,7 +1001,7 @@ describe("a console run that failed on a catalog cause", () => {
       "Cloudflare did not issue a TURN credential for this run: it did not " +
       "answer within 15 seconds.";
     const step =
-      "Check that this computer can reach Cloudflare over HTTPS, then run " +
+      "Check that this device can reach Cloudflare over HTTPS, then run " +
       "the exchange again.";
     expect(failureCauseSentence(cause)).toBe(sentence);
     expect(turnCredentialNotMintedRemedy(cause)).toBe(step);
@@ -1472,7 +1471,7 @@ describe("a console run that failed on a catalog cause", () => {
     expect(failure.title).toBe("The relay registrar could not be reached");
     expect(failure.message).toBe(
       "The relay registrar at relay.example.org port 8443 could not be " +
-        "reached (ECONNREFUSED). This computer needs outbound access to " +
+        "reached (ECONNREFUSED). This device needs outbound access to " +
         "relay.example.org on TCP port 8443: if this network allows only " +
         "some ports out, have that port opened or run from a network that " +
         "allows it.",
@@ -1490,7 +1489,7 @@ describe("a console run that failed on a catalog cause", () => {
     );
     expect(resolved.message).toContain(
       "Check the registrar address this exchange is configured with and " +
-        "that this computer's DNS resolves relay.example.org, then run again.",
+        "that this device's DNS resolves relay.example.org, then run again.",
     );
     const silent = failureFor(
       "exchange",

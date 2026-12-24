@@ -445,7 +445,7 @@ describe("a refused hello", () => {
     [
       4007,
       { kind: "relay-connection-failed", failure: "hello-timed-out" },
-      "Check this computer's network connection",
+      "Check the network connection",
     ],
     [
       4008,
@@ -743,7 +743,7 @@ describe("a refused hello", () => {
         const error = await pending.catch((e: unknown) => e);
         expectRelayCause(error, { kind: "relay-proof-expired" });
         expect(webFailureMessage(error)).toContain(
-          "Correct this computer's clock",
+          "Correct this device's clock",
         );
         expect(webFailureMessage(error)).not.toContain("spoofed");
         expect(sockets).toHaveLength(1);

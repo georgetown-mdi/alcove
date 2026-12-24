@@ -497,7 +497,7 @@ describe("a registrar that does not answer", () => {
   });
 
   const outbound = (port: number): string =>
-    `This computer needs outbound access to 127.0.0.1 on TCP port ${port}: ` +
+    `This device needs outbound access to 127.0.0.1 on TCP port ${port}: ` +
     "if this network allows only some ports out, have that port opened or " +
     "run from a network that allows it.";
 

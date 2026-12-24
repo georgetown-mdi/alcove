@@ -921,7 +921,7 @@ test("a proof refused as expired is made again once on the relay's clock", async
   await expect(opening).resolves.toBeDefined();
 });
 
-test("a proof refused as expired twice is refused naming the relay's clock, not this computer's", async () => {
+test("a proof refused as expired twice is refused naming the relay's clock, not this device's", async () => {
   const { sockets, options } = harness();
   const opening = openWebSocketRelayMessageConnection(
     await relayDial(),
@@ -956,7 +956,7 @@ test("a proof refused as expired with a relay clock past any date is not made ag
   expectRelayCause(
     error,
     { kind: "relay-proof-expired" },
-    "Correct this computer's clock",
+    "Correct this device's clock",
   );
   expect(sockets).toHaveLength(1);
 });
@@ -974,7 +974,7 @@ test("a proof refused as expired with no relay clock is not made again", async (
   expectRelayCause(
     error,
     { kind: "relay-proof-expired" },
-    "Correct this computer's clock",
+    "Correct this device's clock",
   );
   expect(sockets).toHaveLength(1);
 });
@@ -993,7 +993,7 @@ test("an expired-proof close after the rendezvous budget ends the attempt withou
   socket.closedByRelay(4005, String(NOW_SECONDS + 3_600));
   expect(relay.failure).toBeInstanceOf(ConnectionError);
   expect(relay.failure?.message).toContain(
-    "refused this side's proof as expired, so this computer's clock",
+    "refused this side's proof as expired, so this device's clock",
   );
   await sleep(20);
   expect(sockets).toHaveLength(1);

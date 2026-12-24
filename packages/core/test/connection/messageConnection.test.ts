@@ -89,7 +89,7 @@ test("exceeding capacity fails the connection with the unread-messages cause at 
     limitMessages: 2,
   });
   expect(refusal.message).toBe(
-    "Messages from your partner arrived faster than this computer read " +
+    "Messages from your partner arrived faster than this side read " +
       "them, and the unread messages went over the limit of 2 messages.",
   );
 });
@@ -111,7 +111,7 @@ test("frames under the count bound but over the byte bound fail the connection w
     limitBytes: 10,
   });
   expect(refusal.message).toBe(
-    "Messages from your partner arrived faster than this computer read " +
+    "Messages from your partner arrived faster than this side read " +
       "them, and the unread messages went over the limit of 10 bytes.",
   );
 });

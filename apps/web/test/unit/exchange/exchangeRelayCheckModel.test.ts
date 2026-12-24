@@ -71,11 +71,11 @@ describe("each outcome's message and remedy", () => {
       cause: "not_reached",
       summary: "no connection through this relay within 30 s.",
       meaning:
-        "this computer could not reach it, the relay refused this " +
-        "exchange, or the relay presented a certificate this computer " +
+        "this device could not reach it, the relay refused this " +
+        "exchange, or the relay presented a certificate this device " +
         "does not trust; the browser does not report which.",
       action:
-        "Check that this computer can reach the relay, then check again. " +
+        "Check that this device can reach the relay, then check again. " +
         "If it still fails, check this relay, or remove it from " +
         "Connection settings.",
     });
@@ -91,28 +91,28 @@ describe("each outcome's message and remedy", () => {
     const tls = shown({ relay: "turn", url: OWN_TURN, result: "not_reached" });
     if (plain.works || tls.works) throw new Error("expected a failing line");
     expect(plain.meaning).toBe(
-      "this computer could not reach it, or the relay refused this " +
+      "this device could not reach it, or the relay refused this " +
         "exchange; the browser does not report which.",
     );
     expect(plain.meaning).not.toContain("certificate");
-    expect(tls.meaning).toContain("certificate this computer does not trust");
+    expect(tls.meaning).toContain("certificate this device does not trust");
   });
 
   test.each([
     [
       OWN_TURN,
-      "Check that this computer can reach the relay, then check again. " +
+      "Check that this device can reach the relay, then check again. " +
         "If it still fails, check this relay, or remove it from " +
         "Connection settings.",
     ],
     [
       INVITED_TURN,
-      "Check that this computer can reach the relay, then check again. " +
+      "Check that this device can reach the relay, then check again. " +
         "If it still fails, ask your partner to check this relay.",
     ],
     [
       DEFAULT_TURN,
-      "Check that this computer can reach the relay, then check again.",
+      "Check that this device can reach the relay, then check again.",
     ],
   ])(
     "a TURN relay not reached at %s ends its step by whose relay it is",
@@ -289,12 +289,12 @@ describe("each outcome's message and remedy", () => {
       false,
       {
         cause: "credential_refused",
-        summary: "the relay refused this computer's request as expired.",
+        summary: "the relay refused this device's request as expired.",
         meaning:
-          "this computer's clock and the relay's may differ by more than " +
+          "this device's clock and the relay's may differ by more than " +
           "five minutes.",
         action:
-          "Correct this computer's clock, then check again. If the relay " +
+          "Correct this device's clock, then check again. If the relay " +
           "still refuses, ask whoever runs it to check its clock.",
       },
     ],
@@ -304,7 +304,7 @@ describe("each outcome's message and remedy", () => {
       {
         cause: "credential_refused",
         summary:
-          "the relay refused this computer's request as expired, even when " +
+          "the relay refused this device's request as expired, even when " +
           "timed by the relay's own clock.",
         action:
           "Check again. If the relay still refuses, ask whoever runs it to " +
@@ -316,7 +316,7 @@ describe("each outcome's message and remedy", () => {
       false,
       {
         cause: "not_reached",
-        summary: "the relay did not hear from this computer in time.",
+        summary: "the relay did not hear from this device in time.",
         action:
           "Check the network path to the relay, including any proxy, then " +
           "check again.",
@@ -354,7 +354,7 @@ describe("each outcome's message and remedy", () => {
       false,
       {
         cause: "not_reached",
-        summary: "the relay refused a message from this computer.",
+        summary: "the relay refused a message from this device.",
         meaning: "the url may not name an Alcove WebSocket relay.",
         action: CORRECT_OWN,
       },
@@ -535,7 +535,7 @@ describe("each outcome's message and remedy", () => {
       cause: "not_reached",
       summary: "not reached within 30 s.",
       action:
-        "Check that this computer can reach the relay and that its url is " +
+        "Check that this device can reach the relay and that its url is " +
         "correct, then check again.",
     });
     expect(
@@ -672,7 +672,7 @@ describe("the verdict", () => {
   test("says whether every relay works, or at least one", () => {
     expect(exchangeRelayCheckVerdict([works])).toBe("Every relay works.");
     expect(exchangeRelayCheckVerdict([works, refused])).toBe(
-      "At least one relay works from this computer. " +
+      "At least one relay works from this device. " +
         "The steps below fix the others.",
     );
   });

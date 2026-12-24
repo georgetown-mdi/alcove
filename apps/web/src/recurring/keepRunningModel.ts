@@ -31,9 +31,9 @@ export function installOffer(options: {
 export const INSTALL_OFFER_COPY: Record<InstallOffer, string> = {
   installedRuntime: "This page is the installed Alcove app.",
   installedFromThisPage:
-    "Alcove is installed. Open it from your computer's apps and open this exchange there.",
+    "Alcove is installed. Open it from your device's apps and open this exchange there.",
   button:
-    "Install Alcove as an app on this computer. The installed app runs this exchange at each window while it is open.",
+    "Install Alcove as an app on this device. The installed app runs this exchange at each window while it is open.",
   instructions:
     "To install Alcove, click the install icon at the end of the address bar in Chrome or Edge, or in Edge's menu choose More tools > Apps > Install Alcove. In Safari on a Mac, choose File > Add to Dock. Scheduled runs need desktop Chrome or Edge.",
 };
@@ -82,7 +82,7 @@ export function keepRunningChecklist(options: {
     {
       id: "stayAwake",
       instruction:
-        "Keep this computer awake and online while each window is open.",
+        "Keep this device awake and online while each window is open.",
     },
     {
       id: "browserProfile",
@@ -186,7 +186,7 @@ const SIGNALING_LINES: Record<SignalingReadiness, Omit<ReadinessLine, "id">> = {
   offline: {
     ok: false,
     message:
-      "This computer is offline. Connect it to a network before the window opens.",
+      "This device is offline. Connect it to a network before the window opens.",
   },
   inviterAddressRefused: {
     ok: false,
