@@ -605,7 +605,7 @@ export async function startNativeSshdServer(
       // So a refused password does not get the next loopback connection refused.
       directives.push("PerSourcePenalties no");
     }
-    for(const directive of options.extraDirectives ?? []) {
+    for (const directive of options.extraDirectives ?? []) {
       if (/[\r\n]/.test(directive))
         throw new Error(
           `an extra sshd directive must be one line; got ${JSON.stringify(directive)}`,
