@@ -1,4 +1,5 @@
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -12,8 +13,14 @@ import { tmpdir } from "node:os";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 
 import { getDefaultStandardization } from "@alcove/standardization/builtInStandardization";
+import { inferMetadata } from "@alcove/linkage-terms/metadata";
 import { parseSensitiveYaml } from "@alcove/document-schema/sensitiveFile";
 
+import {
+  AcceptanceChoicesRefusedError,
+  AcceptanceRefusedError,
+  InvitationNotHeldError,
+} from "@jobs/jobErrors";
 import { JOB_FILE_NAMES } from "@alcove/console-job-api/intentSchemas";
 import { JobManager } from "@jobs/jobManager";
 
@@ -24,14 +31,17 @@ import {
   fillInFileDropConnection,
   invitationFrom,
   pairsFromResultCsv,
+  pairsFromResultText,
   resultFileIn,
   startCli,
 } from "@alcove/testkit/cliParty";
+import { waitFor } from "@alcove/testkit/waitFor";
 
 import {
   TEST_HOST_KEY_FINGERPRINT,
   awaitJobSucceeded,
   validFiledropAcceptanceIntent,
+  validIntent,
   validLinkageTerms,
   validSftpAcceptanceIntent,
 } from "../utils/jobFixtures";
@@ -48,6 +58,10 @@ import type { Metadata } from "@alcove/linkage-terms/metadata";
  * connection, leaves an `alcove.yaml` naming that connection and its
  * host-key pin; one naming a directory pair on the console's own SFTP server
  * leaves the console's one directory.
+ *
+ * The files the real `alcove accept` wrote stay in the working folder when a
+ * run fails or is discarded, and a later create or a restarted console runs
+ * over them.
  */
 
 // Two rows in common at different offsets on each side, so a party reading
@@ -401,5 +415,216 @@ describe("a console acceptance on its own connection, through the real alcove", 
     expect(connection.server).not.toHaveProperty("inbound_path");
     expect(connection.server).not.toHaveProperty("outbound_path");
     expect(connection.options).toMatchObject({ retain_files: true });
+  });
+});
+
+describe("the files a console acceptance wrote, through the real alcove", () => {
+  const OPTIONS = {
+    pollIntervalMs: POLL_INTERVAL_MS,
+    peerTimeoutMs: PEER_TIMEOUT_MS,
+  };
+  const FILES = [JOB_FILE_NAMES.config, JOB_FILE_NAMES.key];
+
+  function folderText(name: string): string {
+    return readFileSync(path.join(workspace.dataRoot, name), "utf8");
+  }
+
+  function filedropConsole(): JobManager {
+    const manager = new JobManager({
+      dataRoot: workspace.dataRoot,
+      binaryPath: cliEntry,
+      jobInputDir: workspace.inputs,
+      jobRendezvousDir: workspace.dropDir,
+    });
+    managers.push(manager);
+    return manager;
+  }
+
+  /** An invitation whose sender can run on the shared folder. */
+  async function filedropPartnerInvitation(): Promise<string> {
+    const invitation = await partnerInvitation("sftp://partner.sftp.test/drop");
+    fillInFileDropConnection({
+      configPath: path.join(workspace.partnerDir, JOB_FILE_NAMES.config),
+      dropDir: workspace.dropDir,
+      pollIntervalMs: POLL_INTERVAL_MS,
+      peerTimeoutMs: PEER_TIMEOUT_MS,
+    });
+    return invitation;
+  }
+
+  async function discard(manager: JobManager, id: string): Promise<void> {
+    expect(await manager.deleteJob(id)).toBe(true);
+    await waitFor(() => manager.occupiedSlotId() === null, {
+      timeoutMs: JOB_DEADLINE_MS,
+      message: "the discarded run did not end",
+    });
+  }
+
+  /** The text of the console's result file, once its run `id` and the
+   * partner's have linked. */
+  async function linkedResult(
+    manager: JobManager,
+    id: string,
+  ): Promise<string> {
+    const partner = startCli({
+      args: ["exchange", "input.csv", "out/"],
+      cwd: workspace.partnerDir,
+      timeoutMs: CLI_DEADLINE_MS,
+    });
+    await awaitJobSucceeded(manager, id, JOB_DEADLINE_MS);
+    expectCliSucceeded(await partner, "exchange");
+    return readFileSync(manager.getJobView(id)!.outputPath!, "utf8");
+  }
+
+  test("an accept that fails leaves no files, and trying again accepts and links", async () => {
+    const invitation = await filedropPartnerInvitation();
+    const manager = filedropConsole();
+    const intent = validFiledropAcceptanceIntent({
+      invitationReference: await reviewedReference(manager, invitation),
+      inputFile: { name: "empty.csv" },
+      options: OPTIONS,
+    });
+    writeFileSync(path.join(workspace.inputs, "empty.csv"), "");
+    const refusal: unknown = await manager
+      .createJob(intent)
+      .catch((error: unknown) => error);
+    expect(refusal).toBeInstanceOf(AcceptanceRefusedError);
+    expect((refusal as AcceptanceRefusedError).cliMessage).toContain(
+      "empty.csv",
+    );
+    expect((refusal as AcceptanceRefusedError).filesKept).toEqual([]);
+    for (const name of FILES)
+      expect(existsSync(path.join(workspace.dataRoot, name))).toBe(false);
+
+    const id = await manager.createJob({
+      ...intent,
+      inputFile: { name: "input.csv" },
+    });
+    expect(pairsFromResultText(await linkedResult(manager, id))).toEqual(
+      CONSOLE_PAIRS,
+    );
+  });
+
+  test("the files stay past a run nobody met, a refused choice and a discard, and a changed column and setting reach the next run", async () => {
+    writeFileSync(
+      path.join(workspace.inputs, "input.csv"),
+      "old_ssn,ssn,first_name,last_name,date_of_birth\n" +
+        "900111111,444556666,erin,park,1970-07-07\n" +
+        "900222222,111223333,bob,smith,1990-01-02\n" +
+        "900333333,222334444,carol,jones,1985-11-30\n",
+    );
+    const columns = (ssnColumn: string) => {
+      const metadata: Metadata = [
+        ...inferMetadata(["first_name", "last_name", "date_of_birth"], []),
+        { name: ssnColumn, type: "ssn", role: "linkage", isPayload: false },
+      ];
+      return {
+        metadata,
+        standardization: getDefaultStandardization(
+          metadata,
+          validLinkageTerms(),
+          { dateInputFormat: "YYYY-MM-DD" },
+        ),
+      };
+    };
+    const invitation = await filedropPartnerInvitation();
+    const manager = filedropConsole();
+    const intent = validFiledropAcceptanceIntent({
+      invitationReference: await reviewedReference(manager, invitation),
+      inputFile: { name: "input.csv" },
+      options: OPTIONS,
+    });
+    const firstChoices = {
+      ...columns("old_ssn"),
+      retentionDisposition: "Delete after a year",
+      options: { ...OPTIONS, peerTimeoutMs: 1000 },
+    };
+
+    const missed = await manager.createJob({ ...intent, ...firstChoices });
+    const [accepted, key] = FILES.map(folderText);
+    await waitFor(() => manager.getJob(missed)?.terminal != null, {
+      timeoutMs: JOB_DEADLINE_MS,
+      message: "the run did not end",
+    });
+    expect(manager.getJob(missed)?.terminal?.outcome).toBe("failed");
+    expect(FILES.map(folderText)).toEqual([accepted, key]);
+    await discard(manager, missed);
+    expect(FILES.map(folderText)).toEqual([accepted, key]);
+
+    await expect(
+      manager.createJob({
+        ...intent,
+        options: { ...OPTIONS, peerTimeoutMs: 2500 },
+      }),
+    ).rejects.toBeInstanceOf(AcceptanceChoicesRefusedError);
+    expect(FILES.map(folderText)).toEqual([accepted, key]);
+
+    await discard(
+      manager,
+      await manager.createJob({
+        ...intent,
+        ...firstChoices,
+        signing: { mode: "certificate" },
+        options: { ...OPTIONS, retainFiles: true },
+      }),
+    );
+    expect(acceptedConnection().options).toMatchObject({ retain_files: true });
+    expect(folderText(JOB_FILE_NAMES.key)).toBe(key);
+
+    const id = await manager.createJob({
+      ...intent,
+      ...columns("ssn"),
+      identity: "Renamed Org",
+      includeOwnColumns: "all",
+    });
+    const edited = folderText(JOB_FILE_NAMES.config);
+    expect(edited).toContain("identity: Renamed Org");
+    expect(edited).not.toContain("old_ssn");
+    expect(edited).not.toContain("retention_disposition");
+    expect(acceptedConnection().options).toEqual({
+      poll_interval_ms: POLL_INTERVAL_MS,
+      peer_timeout_ms: PEER_TIMEOUT_MS,
+    });
+    expect((await linkedResult(manager, id)).trim().split("\n")).toEqual([
+      "your_row,partner_row,first_name,last_name,date_of_birth,ssn",
+      "1,0,bob,smith,1990-01-02,111223333",
+      "2,1,carol,jones,1985-11-30,222334444",
+    ]);
+  });
+
+  test("a console restarted after the accept opens the files and links over them", async () => {
+    const invitation = await filedropPartnerInvitation();
+    const first = filedropConsole();
+    const intent = validFiledropAcceptanceIntent({
+      invitationReference: await reviewedReference(first, invitation),
+      inputFile: { name: "input.csv" },
+      options: OPTIONS,
+    });
+    await discard(first, await first.createJob(intent));
+    await first.shutdown();
+    const written = FILES.map(folderText);
+
+    const manager = filedropConsole();
+    await expect(manager.createJob(intent)).rejects.toBeInstanceOf(
+      InvitationNotHeldError,
+    );
+    expect(
+      await manager.reviewInvitation({ kind: "pasted", invitation }),
+    ).toMatchObject({ kind: "refused", reason: "keptConfiguration" });
+    expect(FILES.map(folderText)).toEqual(written);
+
+    manager.openMountedConfiguration();
+    const {
+      sharedSecret: _secret,
+      inputCsv: _csv,
+      ...run
+    } = validIntent({ inputFile: { name: "input.csv" } });
+    const id = await manager.createJob({
+      ...run,
+      mountedConfigurationOpened: true,
+    });
+    expect(pairsFromResultText(await linkedResult(manager, id))).toEqual(
+      CONSOLE_PAIRS,
+    );
   });
 });
