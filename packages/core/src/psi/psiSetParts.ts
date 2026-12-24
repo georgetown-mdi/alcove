@@ -179,10 +179,10 @@ export function* psiSetParts(
 }
 
 /**
- * Sends one part of a set. Where the send fails and the partner's abort had
- * arrived, the abort is raised in place of the failure: a partner that refuses
- * a set at its first part closes the connection while this party is still
- * sending the parts after it.
+ * Sends one part of a set. Where the send fails and the partner's abort is
+ * queued on an encrypted connection, the abort is raised in place of the
+ * failure: a partner that refuses a set at its first part closes the
+ * connection while this party is still sending the parts after it.
  */
 export async function sendPsiSetPart(
   conn: MessageConnection,
@@ -191,8 +191,9 @@ export async function sendPsiSetPart(
   try {
     await conn.send(part);
   } catch (error) {
-    // The failed send ended the connection, so this waits for nothing.
-    throwIfPartnerAbort(await conn.receive().catch(() => undefined));
+    // Only a frame already queued: a receive on an empty queue could wait.
+    if (conn.nextQueuedMessageBytes?.() !== undefined)
+      throwIfPartnerAbort(await conn.receive().catch(() => undefined));
     throw error;
   }
 }

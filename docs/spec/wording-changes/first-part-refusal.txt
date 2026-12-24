@@ -1,5 +1,5 @@
 - Over WebRTC no part is weighed before it is read: a single-pass message is weighed whole at the terms exchange, where a shortfall is a warning, and each partner set again before the worker takes it, where one is refused. -> Over WebRTC no part is weighed before it is read.
-- A partner whose send fails on the closed channel before it reads the abort ends on the channel close instead of the abort. -> A partner whose send fails on the closed channel then reads what had arrived before the close, and ends on the abort where it is there (`sendPsiSetPart`, `packages/core/src/psi/psiSetParts.ts`).
+- A partner whose send fails on the closed channel before it reads the abort ends on the channel close instead of the abort. -> On an encrypted connection, which every WebRTC run has, a partner whose send fails on the closed channel reads the next frame that had arrived before the close, and ends on the abort where that frame is one (`sendPsiSetPart`, `packages/core/src/psi/psiSetParts.ts`).
 - That check only warns, and the reply is not weighed again until the PSI worker takes it, so a partner that sends a reply far larger than this party has memory for can end this party's run by exhausting that memory. -> That check only warns.
 - - -> **Frames queued before a failed send.**
 - - -> When the inner connection fails a send, every later send rejects with that error.

@@ -889,7 +889,7 @@ test.each([
       },
     );
     const [own, partner] = (
-      refusing === "the receiver" ? settled : settled.toReversed()
+      refusing === "the receiver" ? settled : [...settled].reverse()
     ).map((run) => (run.status === "rejected" ? run.reason : undefined));
     expect(own).toBe(refusal);
     expect(partner).toBeInstanceOf(PeerAbortError);
