@@ -271,6 +271,20 @@ survive being an argument to a subroutine. An engine command is therefore set in
 `WORDS` before `call :engine`, and `:value` takes the name of the variable to
 print.
 
+**A substring of an undefined variable can end the script.** `cmd` expands a
+whole line before it runs any of it. Where `NAME` is not defined, `%NAME:~2%`
+does not become empty: `cmd` drops `%NAME:`, leaves `~2`, and pairs the next `%`
+with whatever follows. A line such as `if defined NAME if "%NAME:~2%"=="" ...`
+then does not parse, and the script ends with exit 255 and only `cmd`'s own
+message on standard error. The `if defined` is on the same line, so it is too
+late. A `goto` past the line is what protects it. In CI this ended the runs with
+one folder, and the runs with no subfolder. The same goes for `%NAME:a=b%`.
+
+**A double quote in an answer unbalances the line that reads it.** `"%ANSWER%"`
+with a `"` in it can hide the `==` inside quotes, which ends the script the same
+way. The folder, yes-or-no, username, and domain answers have theirs removed as
+soon as they are read. The password keeps its own, and is refused for it.
+
 **`%errorlevel%` on an `&`-joined line reads 0.** It expands when the line is
 parsed, before the command has run. In a batch file with one command per line
 it is correct -- measured at 2 and 0 against a failing and a succeeding

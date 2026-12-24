@@ -185,7 +185,10 @@ public static class AlcoveCmdEngineStandIn {
     function Invoke-CmdSetup {
         <#  Run the script with the named stand-ins installed and the named
             ones stopped, and return its exit code, its output, and the calls
-            the stand-ins recorded. Standard input is a file holding the
+            the stand-ins recorded. Lines ends with what the run wrote to
+            standard error, where cmd reports a line it cannot parse, and
+            Shape is that with the exit code and the calls, for a failure to
+            print. Standard input is a file holding the
             password, the one prompt the arguments leave; at its end a prompt
             reads nothing, so a run that reaches another one ends.
             -Arguments and -Answers replace the arguments and the lines of
@@ -260,6 +263,9 @@ public static class AlcoveCmdEngineStandIn {
         if ($exited) { $exitCode = $process.ExitCode }
         $output = Get-Content -LiteralPath $outFile -Raw
         if ($null -eq $output) { $output = '' }
+        $said = [string] (Get-Content -LiteralPath $errFile -Raw)
+        $lines = @(([string] $output).TrimEnd() -split '\r?\n' | ForEach-Object { $_.TrimEnd() })
+        if ($said.Trim()) { $lines += @('', 'standard error:') + @($said.Trim() -split '\r?\n') }
         $calls = @()
         if (Test-Path -LiteralPath $log) { $calls = @(Get-Content -LiteralPath $log) }
         $given = @()
@@ -268,7 +274,8 @@ public static class AlcoveCmdEngineStandIn {
             TimedOut = (-not $exited)
             Exit     = $exitCode
             Output   = [string] $output
-            Lines    = (@(([string] $output).TrimEnd() -split '\r?\n' | ForEach-Object { $_.TrimEnd() }) -join "`n")
+            Lines    = ($lines -join "`n")
+            Shape    = "exit=$exitCode timedout=$(-not $exited) stderr=$($said.Trim()) calls=$($calls -join ' | ')"
             Calls    = $calls
             Given    = $given
         }
@@ -313,6 +320,7 @@ public static class AlcoveCmdEngineStandIn {
             foreach ($name in $saved.Keys) { Set-ProcessVariable -Name $name -Value $saved[$name] }
         }
         if (Test-Path -LiteralPath $log) { return @(Get-Content -LiteralPath $log) }
+        throw "docker was not reached from the pasted lines: $(Get-Content -LiteralPath (Join-Path $folder 'stderr.txt') -Raw)"
     }
 
     function Get-CallEngine {
@@ -345,7 +353,7 @@ Describe 'The Command Prompt setup script choosing its engine' {
         @{ Case = 'docker is not installed and podman answers'; Installed = @('podman'); Stopped = @(); Expected = 'podman'; Asked = 'podman'; Running = 'Podman is running.' }
     ) {
         $run = Invoke-CmdSetup -Installed $Installed -Stopped $Stopped
-        $shape = "exit=$($run.Exit) timedout=$($run.TimedOut) calls=$($run.Calls -join ' | ')"
+        $shape = $run.Shape
         $versionCalls = @($run.Calls | Where-Object { Test-VersionCall -Call $_ })
         $laterCalls = @($run.Calls | Where-Object { -not (Test-VersionCall -Call $_) })
         $printed = @([regex]::Matches($run.Output, '\b(docker|podman) (run|volume|pull|ps)\b') |
@@ -432,7 +440,7 @@ Describe 'The Command Prompt setup script running its release''s image' {
 
     It 'names its release, and runs and prints the image by the digest stamped into it' {
         $run = Invoke-CmdSetup -Installed @('docker')
-        $shape = "exit=$($run.Exit) calls=$($run.Calls -join ' | ')"
+        $shape = $run.Shape
         $lines = @($run.Lines -split "`n")
 
         $run.Exit | Should -Be 0 -Because $shape
@@ -452,7 +460,7 @@ Describe 'The Command Prompt setup script running its release''s image' {
     It 'downloads the image from ghcr.io when Docker Hub cannot send it, and runs that copy' {
         $run = Invoke-CmdSetup -Installed @('docker') -Answers @('y', 'hunter2') -Environment @{
             ALCOVE_STANDIN_IMAGE_ABSENT = '1'; ALCOVE_STANDIN_PULL_REFUSED = 'docker.io/' }
-        $shape = "exit=$($run.Exit) calls=$($run.Calls -join ' | ')"
+        $shape = $run.Shape
 
         $run.Exit | Should -Be 0 -Because $shape
         (@($run.Calls | Where-Object { $_ -like 'docker pull *' }) -join "`n") | Should -BeExactly (@(
@@ -481,7 +489,7 @@ Describe 'The Command Prompt setup script running its release''s image' {
     It 'tries only the registry ALCOVE_IMAGE_REGISTRY names' {
         $run = Invoke-CmdSetup -Installed @('docker') -Answers @('y') -Environment @{
             ALCOVE_IMAGE_REGISTRY = 'ghcr.io'; ALCOVE_STANDIN_IMAGE_ABSENT = '1'; ALCOVE_STANDIN_PULL_REFUSED = 'ghcr.io/' }
-        $shape = "exit=$($run.Exit) calls=$($run.Calls -join ' | ')"
+        $shape = $run.Shape
 
         $run.Exit | Should -Be 1 -Because $shape
         $run.Lines | Should -Match ([regex]::Escape(
@@ -493,7 +501,7 @@ Describe 'The Command Prompt setup script running its release''s image' {
     It 'stops on an image that does not match the digest, without trying the other registry' {
         $run = Invoke-CmdSetup -Installed @('docker') -Answers @('y', 'hunter2') -Environment @{
             ALCOVE_STANDIN_IMAGE_ABSENT = '1'; ALCOVE_STANDIN_PULL_MISMATCH = '1' }
-        $shape = "exit=$($run.Exit) calls=$($run.Calls -join ' | ')"
+        $shape = $run.Shape
 
         $run.Exit | Should -Be 1 -Because $shape
         $run.Lines | Should -Match 'manifest digest did not match'
@@ -510,9 +518,10 @@ Describe 'The Command Prompt setup script given a DOMAIN\user username' {
     It 'creates the volume for the user alone, with <Domain> as its domain, when <Case>' -ForEach @(
         @{ Case = 'the domain prompt is left empty'; Arguments = '-Server fs-04.agency.gov -Share exchange -SubPath dropbox -Username AGENCY\alcoveci'; Answers = @('', 'hunter2'); Domain = 'AGENCY' }
         @{ Case = 'a domain is given as well'; Arguments = '-Server fs-04.agency.gov -Share exchange -SubPath dropbox -Username AGENCY\alcoveci -Domain OTHER'; Answers = @('hunter2'); Domain = 'OTHER' }
+        @{ Case = 'both are typed in double quotes'; Arguments = '-Server fs-04.agency.gov -Share exchange -SubPath dropbox'; Answers = @('"AGENCY\alcoveci"', '"OTHER"', 'hunter2'); Domain = 'OTHER' }
     ) {
         $run = Invoke-CmdSetup -Installed @('docker') -Arguments $Arguments -Answers $Answers
-        $shape = "exit=$($run.Exit) calls=$($run.Calls -join ' | ')"
+        $shape = $run.Shape
 
         $run.Exit | Should -Be 0 -Because $shape
         $run.Lines | Should -Match ([regex]::Escape("Using domain '$Domain' and username 'alcoveci'."))
@@ -558,7 +567,7 @@ Describe 'The Command Prompt setup script showing and asking' {
     }
 
     It 'asks before it writes to the shared folder, and stops on a no with nothing written' {
-        $run = Invoke-CmdSetup -Installed @('docker') -Answers @('hunter2', 'maybe', 'n')
+        $run = Invoke-CmdSetup -Installed @('docker') -Answers @('hunter2', 'maybe', '"', 'n')
 
         $run.Exit | Should -Be 0 -Because $run.Lines
         $run.Lines | Should -Match 'Write test files to the shared folder\? \[Y/n\]:'
@@ -583,7 +592,7 @@ Describe 'The Command Prompt setup script''s volume' {
         $run = Invoke-CmdSetup -Installed @('docker')
 
         $run.Given | Should -Contain 'names //fs-04.agency.gov/exchange/dropbox ' -Because $run.Lines
-        Get-VolumeChange -Run $run | Should -Be 'create alcove-one-00000001'
+        Get-VolumeChange -Run $run | Should -Be 'create alcove-one-00000001' -Because $run.Lines
     }
 
     It 'handles <Case>' -ForEach @(
@@ -635,7 +644,7 @@ Describe 'The Command Prompt setup script''s volume' {
         $run = Invoke-CmdSetup -Installed @('docker') -Environment @{ ALCOVE_STANDIN_MOUNT_EXIT = '78' }
 
         $run.Exit | Should -Be 1 -Because $run.Lines
-        Get-VolumeChange -Run $run | Should -Be 'create alcove-one-00000001, rm alcove-one-00000001'
+        Get-VolumeChange -Run $run | Should -Be 'create alcove-one-00000001, rm alcove-one-00000001' -Because $run.Lines
         $run.Lines | Should -Match ([regex]::Escape(
                 "        //fs-04.agency.gov/exchange/dropbox. Delete it if you do not run this script again."))
     }
@@ -738,7 +747,7 @@ Describe 'The commands the Command Prompt setup script prints' {
     It 'mount a certificate authority file only for the console' {
         $caFile = Join-Path $script:Root 'agency root.pem'
         Set-Content -LiteralPath $caFile -Value 'certificate' -Encoding Ascii
-        $run = Invoke-CmdSetup -Installed @('docker') -Arguments "-Server fs-04.agency.gov -Share exchange -Username alcoveci -Domain AGENCY -CaFile `"$caFile`""
+        $run = Invoke-CmdSetup -Installed @('docker') -Arguments "-Server fs-04.agency.gov -Share exchange -SubPath / -Username alcoveci -Domain AGENCY -CaFile `"$caFile`""
         $console = (Get-PrintedCommand -Run $run -Start 'docker run --rm -p') -join "`n"
 
         $run.Exit | Should -Be 0 -Because $run.Lines
@@ -768,5 +777,13 @@ Describe 'The commands the Command Prompt setup script prints' {
         $run.Given | Should -Contain "names $($drop.Replace('\', '/')) "
         (Get-PrintedCommand -Run $run -Start 'docker run --rm --network none') | Should -Contain "    -v `"${drop}:/rendezvous`" ^"
         $run.Lines | Should -Not -Match 'Password:'
+    }
+
+    It 'mount the root of a drive on this PC with its backslash' {
+        $run = Invoke-CmdSetup -Installed @('docker', 'podman') -SystemFolder -Arguments "-DropPath $env:SystemDrive\" -Answers @('')
+
+        $run.Exit | Should -Be 0 -Because $run.Lines
+        $run.Given | Should -Contain "names $env:SystemDrive " -Because $run.Lines
+        (Get-PrintedCommand -Run $run -Start 'docker run --rm --network none') | Should -Contain "    -v `"$env:SystemDrive\:/rendezvous`" ^" -Because $run.Lines
     }
 }

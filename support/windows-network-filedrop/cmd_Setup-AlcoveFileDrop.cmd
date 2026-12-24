@@ -36,6 +36,11 @@ rem ==========================================================================
 rem Delayed expansion is off wherever a password is read or used: with it on, a
 rem password containing "!" silently loses part of itself. The few places that
 rem turn it on only print, or read a drive letter.
+rem
+rem cmd expands a whole line before it runs any of it, and a substring or a
+rem replacement of a variable that is not defined leaves a line that may not
+rem parse, which ends the script. An "if defined" on that line is too late, so
+rem a "goto" skips the line instead.
 setlocal disabledelayedexpansion
 
 rem The release workflow rewrites the version and digest lines below, whole, to
@@ -318,11 +323,13 @@ if errorlevel 1 goto helper_failed
 :names_known
 
 rem ============================================ part 4: make and check volumes
-set "SOURCE1=%LOCATION1:/=\%"
-if defined LOCATION2 set "SOURCE2=%LOCATION2:/=\%"
 rem A drive root is resolved to "E:", which leaves -v an empty field.
+set "SOURCE1=%LOCATION1:/=\%"
 if "%SOURCE1:~2%"=="" set "SOURCE1=%SOURCE1%\"
-if defined SOURCE2 if "%SOURCE2:~2%"=="" set "SOURCE2=%SOURCE2%\"
+if not defined LOCATION2 goto sources_known
+set "SOURCE2=%LOCATION2:/=\%"
+if "%SOURCE2:~2%"=="" set "SOURCE2=%SOURCE2%\"
+:sources_known
 if not "%KIND1%"=="Network" if not "%KIND2%"=="Network" goto volumes_ready
 
 call :head "Part 4: creating the volume"
@@ -647,6 +654,8 @@ rem Exits 0 for yes and 1 for no.
 set "ANSWER="
 set /p "ANSWER=%~1 "
 if not defined ANSWER set "ANSWER=%~2"
+rem A double quote in the answer would unbalance the ones below.
+set "ANSWER=%ANSWER:"=%"
 if /i "%ANSWER%"=="y"   exit /b 0
 if /i "%ANSWER%"=="yes" exit /b 0
 if /i "%ANSWER%"=="n"   exit /b 1
@@ -832,7 +841,9 @@ if not "%RAW:~1,1%"==":" exit /b 1
 
 set "DL=%RAW:~0,1%"
 set "REST=%RAW:~2%"
+if not defined REST goto rest_known
 if "%REST:~0,1%"=="\" set "REST=%REST:~1%"
+:rest_known
 call :resolve_mapped "%DL%" MAPPED
 if defined MAPPED goto resolve_drive
 
@@ -906,10 +917,12 @@ rem NAME is its last part, which the console puts in the invitation. DEVICE is
 rem what a volume of its own would mount.
 if not "%KIND%"=="Network" goto keep_name
 if defined WINDOWS_PATH set "TO_CONFIRM=1"
-if defined SUBPATH set "SUBPATH=%SUBPATH:\=/%"
-if defined SUBPATH if "%SUBPATH:~0,1%"=="/" set "SUBPATH=%SUBPATH:~1%"
-if defined SUBPATH if "%SUBPATH:~-1%"=="/" set "SUBPATH=%SUBPATH:~0,-1%"
 set "LOCATION=//%SERVER%/%SHARE%"
+if not defined SUBPATH goto keep_name
+set "SUBPATH=%SUBPATH:\=/%"
+if "%SUBPATH:~0,1%"=="/" set "SUBPATH=%SUBPATH:~1%"
+if not defined SUBPATH goto keep_name
+if "%SUBPATH:~-1%"=="/" set "SUBPATH=%SUBPATH:~0,-1%"
 if defined SUBPATH set "LOCATION=%LOCATION%/%SUBPATH%"
 :keep_name
 set "NAME="
@@ -1080,12 +1093,14 @@ echo(
 
 if not defined SMB_USER set /p "SMB_USER=Username: "
 if defined ASK_DOMAIN set /p "SMB_DOMAIN=Domain (press Enter if you do not have one): "
-if not defined SMB_USER (
-  call :bad "No username entered."
-  call :note "The container signs in to the share with a username of its own."
-  call :note "Run this again and enter one."
-  exit /b 1
-)
+rem No Windows account name has a double quote, and one typed around the name
+rem would end the quoted mount options early.
+if not defined SMB_DOMAIN goto domain_read
+set "SMB_DOMAIN=%SMB_DOMAIN:"=%"
+:domain_read
+if not defined SMB_USER goto no_username
+set "SMB_USER=%SMB_USER:"=%"
+if not defined SMB_USER goto no_username
 call :split_username
 
 rem The password is read straight into the variable the container inherits, and
@@ -1115,6 +1130,12 @@ if "%PWWARN%"=="LEADSPACE" (
   call :note "below say LOGON_FAILURE, that is why, and it is not your mistake."
 )
 exit /b 0
+
+:no_username
+call :bad "No username entered."
+call :note "The container signs in to the share with a username of its own."
+call :note "Run this again and enter one."
+exit /b 1
 
 :pw_empty
 call :bad "No password entered."
@@ -1192,7 +1213,9 @@ set "SPLIT_DOMAIN="
 for /f "tokens=1 eol=\ delims=\" %%d in ("%SMB_USER%") do set "SPLIT_DOMAIN=%%d"
 if not defined SMB_DOMAIN set "SMB_DOMAIN=%SPLIT_DOMAIN%"
 set "SMB_USER=%SPLIT_USER%"
-call :note "Using domain '%SMB_DOMAIN%' and username '%SMB_USER%'."
+setlocal enabledelayedexpansion
+echo(        Using domain '!SMB_DOMAIN!' and username '!SMB_USER!'.
+endlocal
 exit /b 0
 
 rem ============================================================== the volumes
