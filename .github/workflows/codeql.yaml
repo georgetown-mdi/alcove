@@ -100,9 +100,9 @@ jobs:
         with:
           category: "/language:javascript-typescript"
 
-  # The PSI engine's C++ under engine/: the core, the vendored Private Join and
-  # Compute code, the WebAssembly bindings and the native addon. A job of its
-  # own, so the required context above keeps its name.
+  # The PSI engine's C++ under engine/: the core, the WebAssembly bindings and
+  # the native addon. A job of its own, so the required context above keeps its
+  # name.
   analyze-cpp:
     name: Analyze (C/C++)
     runs-on: ubuntu-26.04
