@@ -677,8 +677,8 @@ export function undeclaredColumnsForOwnResult(
  * @param singlePassValueSlotCeiling The most value slots a single-pass run of
  *                this party's may declare before contact: a browser party's
  *                receive ceiling, `BROWSER_PSI_SET_MAX_ELEMENTS`. Absent for a
- *                command-line party, whose run the memory check at the terms
- *                exchange holds instead.
+ *                command-line party, for which the memory check at the terms
+ *                exchange warns instead.
  */
 export function prepareForExchange(
   exchangeDataSpec: ExchangeDataSpec,

@@ -2214,10 +2214,10 @@ export async function linkViaSinglePassPSI(
   // already applied at the terms exchange ahead of the memory checks. The
   // verdict is on the per-party budget, so the two parties' breach labels
   // mirror each other while the abort decision is the same on both. Between
-  // two command-line parties the memory check at the terms exchange is the
-  // gate, and over file-sync the limits are the set maximum, met before
-  // masking, and the AEAD's limit on one frame, which a frame's real size
-  // meets after it (refuseSinglePassFrameOverCeiling).
+  // two command-line parties this gate does not apply: the memory check at the
+  // terms exchange warns instead, and over file-sync the limits are the set
+  // maximum, met before masking, and the AEAD's limit on one frame, which a
+  // frame's real size meets after it (refuseSinglePassFrameOverCeiling).
   if (!fileSync)
     refuseSinglePassOverCeiling(
       numLinkageKeys,
