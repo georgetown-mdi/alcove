@@ -834,7 +834,8 @@ versions production has served. From that release on:
   then names the record as a newer version's, as Later above states: it states
   the reload and offers no remove. Raising a number's maximum is the exception:
   it moves no version, and an older page refuses a record holding a value above
-  its own maximum as one it cannot read, without naming the setting.
+  its own maximum as one it cannot read: it offers that record's remove, not the
+  reload, and does not name the setting.
 - **A version production has not served absorbs later changes.** A version
   only staging or a development build wrote takes them without a literal of
   its own.

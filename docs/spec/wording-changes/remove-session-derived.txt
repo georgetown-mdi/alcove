@@ -35,6 +35,6 @@
 - - -> Raising a number's maximum is the exception: it moves no version, and an older build refuses a value above its own maximum, naming the setting.
 - - -> A `signing.mode` of `session-derived` is refused at load from this build on.
 - - -> `0.9.0-beta.2` `alcove config set` wrote it, and no release from `0.9.0-beta.1` on signed a receipt in that mode.
-- - -> Raising a number's maximum is the exception: it moves no version, and an older page refuses a record holding a value above its own maximum as one it cannot read, without naming the setting.
+- - -> Raising a number's maximum is the exception: it moves no version, and an older page refuses a record holding a value above its own maximum as one it cannot read: it offers that record's remove, not the reload, and does not name the setting.
 - - -> A `signing.mode` of `session-derived` in it, or in a backup's embedded document, is read as `none` with the rest of the document unchanged, since no run signed in that mode.
 - - -> An imported `alcove.yaml` stating the mode is refused.
