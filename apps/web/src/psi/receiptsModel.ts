@@ -692,9 +692,10 @@ export const IDENTITY_AT_REST_NOTICE =
  * to create and to look after. The one write the spec accepts there is the
  * fingerprint request's -- its presence check and the child's load are two
  * steps, so a file removed between them is created by that child at the picked
- * path (`docs/spec/SERVER_JOB_API.md`) -- and it is stated with the read-only
- * mount that closes it. The exchange run creates nothing anywhere: it refuses
- * when nothing is at the identity file (`resolveSigningPersist` in `apps/cli`).
+ * path (`docs/spec/SERVER_JOB_CONNECTIONS.md`) -- and it is stated with the
+ * read-only mount that closes it. The exchange run creates nothing anywhere: it
+ * refuses when nothing is at the identity file (`resolveSigningPersist` in
+ * `apps/cli`).
  *
  * An `info`: the key this run loads is not in the mounted working directory, so
  * neither shared-mount warning is about it. A picked location inside a folder

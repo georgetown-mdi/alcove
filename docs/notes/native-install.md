@@ -190,7 +190,7 @@ Each place the container does work for the console or CLI, with its resolution.
 
 ### The console's credential scratch folder
 
-- **Today (measured).** A pasted SFTP secret is written under `/run/alcove/sftp-credentials` (`apps/console/src/jobs/sftpScratch.ts`), relocatable with `JOB_SFTP_CREDENTIAL_DIR` ([SERVER_JOB_API.md](../spec/SERVER_JOB_API.md)). Owner-only access is `chmod` to `0700` and `0600` alone (`sftpScratch.ts`, `apps/console/src/jobs/workdir.ts`). On Windows `chmod` does not narrow the access list (advisory).
+- **Today (measured).** A pasted SFTP secret is written under `/run/alcove/sftp-credentials` (`apps/console/src/jobs/sftpScratch.ts`), relocatable with `JOB_SFTP_CREDENTIAL_DIR` ([SERVER_JOB_CONNECTIONS.md](../spec/SERVER_JOB_CONNECTIONS.md)). Owner-only access is `chmod` to `0700` and `0600` alone (`sftpScratch.ts`, `apps/console/src/jobs/workdir.ts`). On Windows `chmod` does not narrow the access list (advisory).
 - **Resolution.** The launcher sets `JOB_SFTP_CREDENTIAL_DIR` to `%LOCALAPPDATA%\alcove\sftp-credentials`, outside any synced folder and outside the working folder ([The working folder](#the-working-folder) states what that rules out). The secret is written by the CLI, whose owner-only writer already sets a restricted access list on Windows (`writeFileOwnerOnly` and `restrictNewFileToOwnerOnWindows`, `apps/cli/src/fileUtils.ts`): a CLI command takes the secret on standard input and writes it. That keeps the console from doing the CLI's work, as the decided console design asks ([console-cli-view.md](console-cli-view.md)). The alternative, moving the writer into a package the console imports, keeps a second writer of secrets in console code.
 - The same applies to the console's job workdirs (`workdir.ts`), which hold run files at `0600`.
 
@@ -206,7 +206,7 @@ Each place the container does work for the console or CLI, with its resolution.
 ### The working folder
 
 - **Today.** The console works on one mounted working folder (`JOB_DATA_ROOT`), with optional separate input and shared-folder mounts ([CONSOLE.md](../CONSOLE.md)).
-- **The constraint (measured).** At start the console refuses a credential scratch folder nested in the working folder in either direction ([SERVER_JOB_API.md](../spec/SERVER_JOB_API.md), Boot sweep and containment assertion). Every per-user location on Windows, `%LOCALAPPDATA%` and `%TEMP%` among them, is under `%USERPROFILE%` by default (advisory). So the working folder cannot be `%USERPROFILE%`, a drive root, or any other folder that contains `%LOCALAPPDATA%\alcove\sftp-credentials`.
+- **The constraint (measured).** At start the console refuses a credential scratch folder nested in the working folder in either direction ([SERVER_JOB_CONNECTIONS.md](../spec/SERVER_JOB_CONNECTIONS.md), Boot sweep and containment assertion). Every per-user location on Windows, `%LOCALAPPDATA%` and `%TEMP%` among them, is under `%USERPROFILE%` by default (advisory). So the working folder cannot be `%USERPROFILE%`, a drive root, or any other folder that contains `%LOCALAPPDATA%\alcove\sftp-credentials`.
 
 The owner, 2026-12-21: "Presumably, a native app won't be locked into pre-set paths and will support changing them. We can start with a reasonable default and resume to wherever it was last used?"
 So:

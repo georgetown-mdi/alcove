@@ -1,8 +1,8 @@
 /**
  * The SFTP connection as the job API states it: the authored server block, the
  * `PUT /api/jobs/sftp` body, and the `GET /api/jobs/sftp` projection.
- * Contract: docs/spec/SERVER_JOB_API.md, "The authored SFTP connection" and
- * "Authoring the SFTP connection".
+ * Contract: docs/spec/SERVER_JOB_CONNECTIONS.md, "The authored SFTP
+ * connection" and "Authoring the SFTP connection".
  */
 
 import type { ZeroSetupSftpRefusalReason } from "./jobCreateRefusal.ts";
@@ -54,7 +54,7 @@ export interface AuthoredMountRefCredential {
 /**
  * A pasted credential value, for one that is not a file on the console. The
  * server writes it to a server-owned 0600 file and uses that `@path`
- * (docs/spec/SERVER_JOB_API.md, "Materializing a pasted credential").
+ * (docs/spec/SERVER_JOB_CONNECTIONS.md, "Materializing a pasted credential").
  */
 export interface AuthoredRawCredential {
   kind: "raw";

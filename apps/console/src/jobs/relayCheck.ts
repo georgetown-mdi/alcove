@@ -58,7 +58,7 @@ import type { CapturedChildStop } from "./capturedCliChild";
  * from those fields, and it and the `meaning` and `action` escaped and
  * bounded. A url or a registrar
  * can come from the partner's invitation, so none crosses unescaped.
- * Contract: docs/spec/SERVER_JOB_API.md, Checking the relay.
+ * Contract: docs/spec/SERVER_JOB_CONNECTIONS.md, Checking the relay.
  */
 
 /**

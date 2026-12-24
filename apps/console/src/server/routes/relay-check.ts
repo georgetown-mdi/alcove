@@ -34,8 +34,8 @@ function offerEnvelope(offer: RelayCheckOffer): Record<string, unknown> {
  * check. `POST /api/jobs/relay-check` -- run the CLI's `relay check --json`
  * over that pair, when the file is still the one the digest names, and
  * answer the verdict with each check's headline composed by core and every
- * string escaped and bounded (docs/spec/SERVER_JOB_API.md, Checking the
- * relay).
+ * string escaped and bounded (docs/spec/SERVER_JOB_CONNECTIONS.md,
+ * Checking the relay).
  *
  * The POST body is `{ configurationDigest }` alone, under a tight byte cap.
  * `409` (empty body) while a check runs, `409 { "reason": "exchange-running" }`

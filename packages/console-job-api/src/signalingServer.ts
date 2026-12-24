@@ -21,7 +21,7 @@ import type {
  * credential, so the run mints its credential from the shared secret, a
  * WebSocket relay url, written as `connection.websocket_relay`, and the
  * registrar that relay keeps the exchange's relay key at, where it runs one.
- * Contract: docs/spec/SERVER_JOB_API.md, "The coordination server".
+ * Contract: docs/spec/SERVER_JOB_CONNECTIONS.md, "The coordination server".
  */
 export interface JobOwnRelay {
   /** Non-empty when present; absent where the relay is a WebSocket relay
@@ -99,7 +99,7 @@ export function ownRelayInvitationLocator(
 /**
  * The coordination server a console webrtc job dials, as `GET` and `PUT
  * /api/jobs/webrtc` report it. Nothing in it is a credential. Contract:
- * docs/spec/SERVER_JOB_API.md, "The coordination server".
+ * docs/spec/SERVER_JOB_CONNECTIONS.md, "The coordination server".
  */
 export interface SignalingServerProjection {
   host: string;

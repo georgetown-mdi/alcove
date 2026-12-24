@@ -19,8 +19,8 @@ import { isPathWithin } from "./pathContainment";
  * at server start, so a credential orphaned by a restart never lingers --
  * unlike a workdir, an SSH credential must not inherit the "lingers until
  * deleted" behavior. `/run` is the conventional runtime-state location; a
- * tmpfs keeps secrets off disk: docs/spec/SERVER_JOB_API.md, "A tmpfs for
- * the scratch directory".
+ * tmpfs keeps secrets off disk: docs/spec/SERVER_JOB_CONNECTIONS.md,
+ * "A tmpfs for the scratch directory".
  */
 export const SFTP_CREDENTIAL_SCRATCH_DIR = "/run/alcove/sftp-credentials";
 

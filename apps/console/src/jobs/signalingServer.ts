@@ -24,8 +24,8 @@ import type { RelayLocator } from "@alcove/connection-settings/connection";
  * run dials, as its `connection.server` states it, plus the web app the
  * address was resolved through and the relay a run uses: for an accepted
  * invitation the one it names, and for this console's own invitations the
- * one the operator set. Contract: docs/spec/SERVER_JOB_API.md, "The
- * coordination server".
+ * one the operator set. Contract: docs/spec/SERVER_JOB_CONNECTIONS.md,
+ * "The coordination server".
  */
 export interface AuthoredSignalingServer {
   host: string;

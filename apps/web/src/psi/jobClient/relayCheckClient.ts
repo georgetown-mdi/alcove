@@ -19,9 +19,9 @@ import type {
 
 /**
  * The console's relay check (`GET` and `POST /api/jobs/relay-check`,
- * docs/spec/SERVER_JOB_API.md, Checking the relay): the hosts a check of the
- * working folder's configuration contacts, and the verdict of one. Every
- * string the server sends is already escaped and bounded there, so it is
+ * docs/spec/SERVER_JOB_CONNECTIONS.md, Checking the relay): the hosts a check
+ * of the working folder's configuration contacts, and the verdict of one.
+ * Every string the server sends is already escaped and bounded there, so it is
  * shown as given.
  */
 

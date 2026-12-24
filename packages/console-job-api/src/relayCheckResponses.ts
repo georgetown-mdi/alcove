@@ -7,7 +7,7 @@ import type {
 /**
  * The relay check's response types and closed sets, which the console server
  * sends and the browser client accepts (`/api/jobs/relay-check`,
- * docs/spec/SERVER_JOB_API.md, Checking the relay).
+ * docs/spec/SERVER_JOB_CONNECTIONS.md, Checking the relay).
  */
 
 /** The status of one check, as the CLI's verdict states it. */
