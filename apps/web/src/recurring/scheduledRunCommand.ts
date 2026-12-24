@@ -14,13 +14,13 @@ import {
 } from "@alcove/printed-run-commands/dockerRunCommand";
 
 import {
-  IMAGE_ACCOUNT_ID,
-  OPERATOR_USER_FLAG,
-} from "@alcove/printed-run-commands/containerAccount";
-import {
   HANDOFF_PATH_PLACEHOLDERS,
   bindPathHostSource,
 } from "@alcove/printed-run-commands/handoffBindPaths";
+import {
+  IMAGE_ACCOUNT_ID,
+  OPERATOR_USER_FLAG,
+} from "@alcove/printed-run-commands/containerAccount";
 import { CONTAINER_WORK_FOLDER } from "@alcove/printed-run-commands/containerMountPoints";
 
 import {
