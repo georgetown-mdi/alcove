@@ -4,3 +4,4 @@
 - - -> Each binds to the accepting party's first `common_id` column unless that party's own standardization binds it to another.
 - - -> In the web app, an inviter with two common ID columns who binds a `common_id` field to the other column, then turns its key off and on, loses the name typed for it: the page shows the field's default name again.
 - The fields the keys match on are summarized above the matching detail; that summary and each key's one-liner are derived from the schema-validated field types, not the partner's key or field names. -> The fields the keys match on are summarized above the matching detail; that summary and each key's one-liner are derived from the schema-validated field types, not the partner's key or field names, except that a common ID is followed by its field name, escaped and in quotes.
+- - -> While the page refuses one typed name, the keys it shows and the terms it downloads use the default name for every common ID.

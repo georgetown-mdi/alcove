@@ -970,6 +970,8 @@ party's own standardization binds it to another.
 In the web app, an inviter with two common ID columns who binds a `common_id`
 field to the other column, then turns its key off and on, loses the name typed
 for it: the page shows the field's default name again.
+While the page refuses one typed name, the keys it shows and the terms it
+downloads use the default name for every common ID.
 
 Only the column names the `common_id` row lists infer this type
 ([Type inference from column names](#type-inference-from-column-names)).
