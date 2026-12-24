@@ -676,7 +676,7 @@ describe("applying a pasted terms update to the opened configuration", () => {
     );
     expect(
       await manager.saveOpenedConfigurationSettings({ peerTimeoutMs: 60_000 }),
-    ).toEqual({ kind: "unchanged" });
+    ).toEqual({ kind: "saved", warnings: [] });
     const id = await manager.createJob({
       ...openedIntent(),
       linkageTerms: { ...validLinkageTerms(), date: "2026-12-09" },
@@ -726,7 +726,7 @@ describe("applying a pasted terms update to the opened configuration", () => {
         await manager.saveOpenedConfigurationSettings({
           peerTimeoutMs: 60_000,
         }),
-      ).toEqual({ kind: "unchanged" });
+      ).toEqual({ kind: "saved", warnings: [] });
     },
   );
 

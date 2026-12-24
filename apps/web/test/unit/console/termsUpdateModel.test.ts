@@ -614,7 +614,7 @@ describe("the edited-terms warning's save and make action", () => {
     const save = {
       status: "failed",
       message: "The save was refused.",
-      cliMessage: "linkage_terms: unknown field",
+      detail: "linkage_terms: unknown field",
     } as const;
     expect(termsSaveAndMakeAfterSave(save)).toEqual({
       status: "not-saved",

@@ -1,9 +1,11 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { afterEach, describe, expect, test } from "vitest";
-import { stringify as stringifyYaml } from "yaml";
+import { afterEach, describe, expect, test, vi } from "vitest";
+import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 
+import { generateSigningIdentity } from "@alcove/core/records/signingIdentity";
+import { saveSigningIdentity } from "@alcove/party-files/signingIdentityFile";
 import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
 import { waitFor } from "@alcove/testkit/waitFor";
 
@@ -19,8 +21,9 @@ import {
   ConfigurationSaveBusyError,
   TermsApplyBusyError,
 } from "@jobs/jobErrors";
-import { configSetArgv, runConfigSetChild } from "@jobs/settingsChild";
+import { ConfigurationLoadRefusedError } from "@jobs/configLoad";
 import { JOB_FILE_NAMES } from "@alcove/console-job-api/intentSchemas";
+import { signingIdentityPath } from "@jobs/signingIdentity";
 
 import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
 
@@ -41,7 +44,6 @@ import type {
   JobFiledropExchangeIntent,
   JobFiledropInvitationRequest,
 } from "@alcove/console-job-api/intentSchemas";
-import type { ConfigSetSettings } from "@jobs/settingsChild";
 import type { JobRecord } from "@jobs/jobManager";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 
@@ -103,158 +105,104 @@ async function settledRun(manager: JobManager, id: string): Promise<JobRecord> {
   return record;
 }
 
-function recorded(file: string): { argv: Array<string>; cwd: string } {
-  return JSON.parse(fs.readFileSync(file, "utf8")) as {
-    argv: Array<string>;
-    cwd: string;
-  };
+/** The document `alcove.yaml` in `root` holds now. */
+function savedDocument(root: string): Record<string, unknown> {
+  return parseYaml(
+    fs.readFileSync(path.join(root, "alcove.yaml"), "utf8"),
+  ) as Record<string, unknown>;
 }
-
-describe("the alcove config set argv", () => {
-  test("names each setting by the command's own flag or key, and removes one by --unset", () => {
-    expect(
-      configSetArgv({
-        binaryPath: "/opt/alcove/index.js",
-        configPath: "/data/alcove.yaml",
-        settings: {
-          pollIntervalMs: 100,
-          peerTimeoutMs: 600_000,
-          inactivityTimeoutMs: 2500,
-          serverConnectTimeoutMs: null,
-          maxReconnectAttempts: 0,
-          retainFiles: true,
-          timestampInFilename: false,
-          locklessRendezvous: null,
-          peerId: "site-a",
-          unexpectedFiles: "warn",
-          writeWithoutRenaming: true,
-          connectionPerPoll: false,
-          ignoreFilesOlderThanMs: "infinite",
-          csvDelimiter: "|",
-          includeMatchingKey: true,
-          includeOwnColumns: null,
-          retentionDisposition: "--filed under case 12",
-          tokenMaxAgeDays: 30,
-          signingMode: "certificate",
-        },
-      }),
-    ).toEqual([
-      "/opt/alcove/index.js",
-      "config",
-      "set",
-      "--config-file=/data/alcove.yaml",
-      "--polling-frequency=100ms",
-      "--peer-timeout=600s",
-      // Not whole seconds: the CLI refuses it in its own words.
-      "--inactivity-timeout=2500ms",
-      "--unset=connection-timeout",
-      "--max-reconnect-attempts=0",
-      "--retain-files=true",
-      "--timestamp-in-filename=false",
-      "--unset=lockless-rendezvous",
-      "--peer-id=site-a",
-      "connection.options.unexpected_files=warn",
-      "--write-without-renaming=true",
-      "--connection-per-poll=false",
-      "--ignore-files-older-than=infinite",
-      "--csv-delimiter=|",
-      "--include-matching-key=true",
-      "--unset=include_own_columns",
-      "retention_disposition=--filed under case 12",
-      "authentication.token_max_age_days=30",
-      "signing.mode=certificate",
-    ]);
-  });
-
-  test("names the webrtc connection settings by key, a list as its entries joined by commas", () => {
-    const argv = (settings: ConfigSetSettings) =>
-      configSetArgv({
-        binaryPath: "/opt/alcove/index.js",
-        configPath: "/data/alcove.yaml",
-        settings,
-      }).slice(4);
-    expect(
-      argv({
-        allowedRelays: ["relay.example.org", "other.example.org:443"],
-        serverSecure: false,
-      }),
-    ).toEqual([
-      "connection.allowed_relays=relay.example.org,other.example.org:443",
-      "connection.server.secure=false",
-    ]);
-    expect(argv({ allowedRelays: [] })).toEqual(["connection.allowed_relays="]);
-    expect(argv({ allowedRelays: null })).toEqual([
-      "--unset=connection.allowed_relays",
-    ]);
-  });
-
-  test("a field the request does not name is no key or flag at all", () => {
-    const argv = configSetArgv({
-      binaryPath: "/opt/alcove/index.js",
-      configPath: "/data/alcove.yaml",
-      settings: { "connection.server.password": "x" } as never,
-    });
-    expect(argv).toEqual([
-      "/opt/alcove/index.js",
-      "config",
-      "set",
-      "--config-file=/data/alcove.yaml",
-    ]);
-  });
-
-  test("a child killed before it exits is a failure, not a refusal", async () => {
-    const stop = new AbortController();
-    const running = runConfigSetChild({
-      binaryPath: STUB_CLI_PATH,
-      configPath: path.join(mountedRoot(), "alcove.yaml"),
-      settings: { pollIntervalMs: 100 },
-      cwd: scratchDir("cwd"),
-      childEnv: { STUB_CONFIG_SET_DELAY_MS: "5000" },
-      stop: { signal: stop.signal, sigkillGraceMs: 100 },
-    });
-    stop.abort();
-    expect(await running).toEqual({ kind: "failed" });
-  });
-});
 
 const METADATA = [
   { name: "dob", type: "date_of_birth", role: "linkage", isPayload: false },
 ] as const satisfies Metadata;
 
 describe("saving an opened configuration's settings", () => {
-  test("runs alcove config set in the working folder on the mounted file, then opens what it wrote", async () => {
+  test("changes the settings asked for, keeping every other line, then opens what it wrote", async () => {
     const root = mountedRoot();
-    const record = path.join(scratchDir("record"), "config-set.json");
-    const manager = managerFor(root, {
-      STUB_CONFIG_SET_RECORD_FILE: record,
-      STUB_CONFIG_SET_CONTENT: documentText({ pollIntervalMs: 100 }),
-    });
+    const configPath = path.join(root, "alcove.yaml");
+    const commented =
+      "# agreed with the county in March\n" +
+      documentText({ peerTimeoutMs: 60_000 }).replace(
+        "path: /srv/exchange",
+        "path: /srv/exchange # the folder both mount",
+      );
+    fs.writeFileSync(configPath, commented);
+    const manager = managerFor(root);
     manager.openMountedConfiguration();
     expect(
-      await manager.saveOpenedConfigurationSettings({ pollIntervalMs: 100 }),
-    ).toEqual({ kind: "saved" });
-    const { argv, cwd } = recorded(record);
-    expect(argv).toEqual([
-      "config",
-      "set",
-      `--config-file=${path.join(root, "alcove.yaml")}`,
-      "--polling-frequency=100ms",
-    ]);
-    expect(fs.realpathSync(cwd)).toBe(fs.realpathSync(root));
+      await manager.saveOpenedConfigurationSettings({ peerTimeoutMs: 120_000 }),
+    ).toEqual({ kind: "saved", warnings: [] });
+    expect(fs.readFileSync(configPath, "utf8")).toBe(
+      commented.replace("peer_timeout_ms: 60000", "peer_timeout_ms: 120000"),
+    );
     // Opened again from the written bytes, so a second save is not refused as
     // a file changed since it was opened.
     expect(
-      await manager.saveOpenedConfigurationSettings({ pollIntervalMs: 100 }),
+      await manager.saveOpenedConfigurationSettings({ peerTimeoutMs: 120_000 }),
     ).toEqual({ kind: "unchanged" });
   });
 
-  test("the terms, metadata and cleaning go through --terms-file, after the settings", async () => {
+  test("writes each setting at its own key, and removes one sent as null", async () => {
     const root = mountedRoot();
-    const record = path.join(scratchDir("record"), "config-set.json");
-    const manager = managerFor(root, {
-      STUB_CONFIG_SET_RECORD_FILE: record,
-      STUB_CONFIG_SET_CONTENT: documentText({ pollIntervalMs: 100 }),
+    fs.writeFileSync(
+      path.join(root, "alcove.yaml"),
+      documentText({ serverConnectTimeoutMs: 30_000 }),
+    );
+    const manager = managerFor(root);
+    manager.openMountedConfiguration();
+    expect(
+      await manager.saveOpenedConfigurationSettings({
+        pollIntervalMs: 100,
+        peerTimeoutMs: 600_000,
+        inactivityTimeoutMs: 20_000,
+        serverConnectTimeoutMs: null,
+        maxReconnectAttempts: 0,
+        timestampInFilename: true,
+        locklessRendezvous: true,
+        peerId: "site-a",
+        unexpectedFiles: "warn",
+        writeWithoutRenaming: true,
+        ignoreFilesOlderThanMs: "infinite",
+        csvDelimiter: "|",
+        includeMatchingKey: true,
+        includeOwnColumns: "all",
+        retentionDisposition: "--filed under case 12",
+        tokenMaxAgeDays: 30,
+        signingMode: "session-derived",
+      }),
+    ).toMatchObject({ kind: "saved" });
+    expect(savedDocument(root)).toMatchObject({
+      connection: {
+        channel: "filedrop",
+        path: "/srv/exchange",
+        options: {
+          poll_interval_ms: 100,
+          peer_timeout_ms: 600_000,
+          inactivity_timeout_ms: 20_000,
+          max_reconnect_attempts: 0,
+          timestamp_in_filename: true,
+          lockless_rendezvous: true,
+          peer_id: "site-a",
+          unexpected_files: "warn",
+          write_without_renaming: true,
+          ignore_files_older_than_ms: "infinite",
+        },
+      },
+      csv_delimiter: "|",
+      include_matching_key: true,
+      include_own_columns: "all",
+      retention_disposition: "--filed under case 12",
+      authentication: { token_max_age_days: 30 },
+      signing: { mode: "session-derived" },
     });
+    expect(
+      fs.readFileSync(path.join(root, "alcove.yaml"), "utf8"),
+    ).not.toContain("server_connect_timeout_ms");
+  });
+
+  test("the terms, metadata and cleaning replace the file's blocks", async () => {
+    const root = mountedRoot();
+    const manager = managerFor(root);
     manager.openMountedConfiguration();
     const linkageTerms = {
       ...validLinkageTerms(),
@@ -262,93 +210,121 @@ describe("saving an opened configuration's settings", () => {
     };
     expect(
       await manager.saveOpenedConfigurationSettings({
-        pollIntervalMs: 100,
         linkageTerms,
         metadata: METADATA,
       }),
-    ).toEqual({ kind: "saved" });
-    const { argv, terms, termsMode } = JSON.parse(
-      fs.readFileSync(record, "utf8"),
-    ) as { argv: Array<string>; terms?: string; termsMode?: number };
-    expect(argv.slice(0, 4)).toEqual([
-      "config",
-      "set",
-      `--config-file=${path.join(root, "alcove.yaml")}`,
-      "--polling-frequency=100ms",
+    ).toEqual({ kind: "saved", warnings: [] });
+    const saved = savedDocument(root);
+    expect(saved.linkage_terms).toEqual(snakeizeKeys(linkageTerms));
+    expect(saved.metadata).toEqual([
+      {
+        name: "dob",
+        type: "date_of_birth",
+        role: "linkage",
+        is_payload: false,
+      },
     ]);
-    expect(argv).toHaveLength(5);
-    expect(argv[4]).toMatch(/^--terms-file=/);
-    const termsPath = argv[4].slice("--terms-file=".length);
-    expect(fs.existsSync(path.dirname(termsPath))).toBe(false);
-    expect(termsMode).toBe(0o600);
-    expect(JSON.parse(terms!)).toEqual({
-      linkage_terms: snakeizeKeys(linkageTerms),
-      metadata: [
-        {
-          name: "dob",
-          type: "date_of_birth",
-          role: "linkage",
-          is_payload: false,
-        },
-      ],
-      standardization: null,
-    });
+    expect(saved).not.toHaveProperty("standardization");
   });
 
-  test("terms alone run the command", async () => {
+  test.each([
+    ["nothing to change", {}],
+    ["what the file states", { linkageTerms: validLinkageTerms() }],
+  ])("%s answers unchanged and writes nothing", async (_label, save) => {
     const root = mountedRoot();
-    const record = path.join(scratchDir("record"), "config-set.json");
-    const manager = managerFor(root, { STUB_CONFIG_SET_RECORD_FILE: record });
+    const configPath = path.join(root, "alcove.yaml");
+    const before = fs.statSync(configPath, { bigint: true });
+    const manager = managerFor(root);
     manager.openMountedConfiguration();
-    await manager.saveOpenedConfigurationSettings({
-      linkageTerms: validLinkageTerms(),
-    });
-    expect(recorded(record).argv.at(-1)).toMatch(/^--terms-file=/);
-  });
-
-  test("nothing to change answers unchanged and runs no child", async () => {
-    const root = mountedRoot();
-    const record = path.join(scratchDir("record"), "config-set.json");
-    const manager = managerFor(root, { STUB_CONFIG_SET_RECORD_FILE: record });
-    manager.openMountedConfiguration();
-    expect(await manager.saveOpenedConfigurationSettings({})).toEqual({
+    expect(await manager.saveOpenedConfigurationSettings(save)).toEqual({
       kind: "unchanged",
     });
-    expect(fs.existsSync(record)).toBe(false);
+    const after = fs.statSync(configPath, { bigint: true });
+    expect([after.ino, after.mtimeNs]).toEqual([before.ino, before.mtimeNs]);
   });
 
-  test("a command that left the file as it was answers unchanged", async () => {
-    const manager = managerFor(mountedRoot());
+  test("a save naming an identity bound to another name than the terms' answers that warning", async () => {
+    const root = mountedRoot();
+    saveSigningIdentity(
+      signingIdentityPath(root),
+      await generateSigningIdentity("Another Agency"),
+    );
+    const manager = managerFor(root);
     manager.openMountedConfiguration();
     expect(
-      await manager.saveOpenedConfigurationSettings({ peerTimeoutMs: 60_000 }),
-    ).toEqual({ kind: "unchanged" });
+      await manager.saveOpenedConfigurationSettings({
+        signingMode: "certificate",
+      }),
+    ).toEqual({
+      kind: "saved",
+      warnings: [
+        expect.stringContaining(
+          'the signing identity is bound to "Another Agency"',
+        ),
+      ],
+    });
   });
 
-  test("a refusal by the command answers its stderr and leaves the file as opened", async () => {
+  test("no console source names the config set command as a child's arguments", () => {
+    const sources = path.resolve(import.meta.dirname, "../../../src");
+    const naming = fs
+      .readdirSync(sources, { recursive: true, encoding: "utf8" })
+      .filter((name) => name.endsWith(".ts"))
+      .filter((name) =>
+        /"config",\s*"set"/.test(
+          fs.readFileSync(path.join(sources, name), "utf8"),
+        ),
+      );
+    expect(naming).toEqual([]);
+  });
+
+  test("a refused edit answers why, naming no command, and leaves the file as opened", async () => {
     const root = mountedRoot();
     const before = fs.readFileSync(path.join(root, "alcove.yaml"));
-    const manager = managerFor(root, {
-      STUB_CONFIG_SET_EXIT_CODE: "64",
-      STUB_CONFIG_SET_STDERR:
-        '--peer-timeout: invalid duration "2500ms": expected a positive ' +
-        "integer followed by a unit (s, m, h, or d)\n",
-    });
+    const manager = managerFor(root);
     manager.openMountedConfiguration();
     const result = await manager.saveOpenedConfigurationSettings({
       peerTimeoutMs: 2500,
+      pollIntervalMs: 100,
     });
-    expect(result.kind).toBe("cli-refused");
-    expect(
-      result.kind === "cli-refused" ? String(result.stderrTail) : "",
-    ).toContain("invalid duration");
+    expect(result).toEqual({
+      kind: "edit-refused",
+      detail:
+        "connection.options.peer_timeout_ms takes a whole number of " +
+        "seconds, at most 7 days. Nothing was written.",
+    });
     expect(fs.readFileSync(path.join(root, "alcove.yaml"))).toEqual(before);
   });
 
-  test("is refused, running nothing, where the console restarted or the file changed since it was opened", async () => {
+  test("a setting under a YAML anchor is refused in the console's own words", async () => {
     const root = mountedRoot();
-    const record = path.join(scratchDir("record"), "config-set.json");
-    const manager = managerFor(root, { STUB_CONFIG_SET_RECORD_FILE: record });
+    const configPath = path.join(root, "alcove.yaml");
+    fs.writeFileSync(
+      configPath,
+      documentText({ peerTimeoutMs: 60_000 }).replace(
+        "peer_timeout_ms: 60000",
+        "peer_timeout_ms: &wait 60000",
+      ),
+    );
+    const before = fs.readFileSync(configPath, "utf8");
+    const manager = managerFor(root);
+    manager.openMountedConfiguration();
+    const result = await manager.saveOpenedConfigurationSettings({
+      peerTimeoutMs: 120_000,
+    });
+    expect(result).toEqual({
+      kind: "edit-refused",
+      detail: expect.stringContaining(
+        "Alcove does not change it. Edit that line by hand.",
+      ) as unknown,
+    });
+    expect(JSON.stringify(result)).not.toContain("config set");
+    expect(fs.readFileSync(configPath, "utf8")).toBe(before);
+  });
+
+  test("is refused, writing nothing, where the console restarted or the file changed since it was opened", async () => {
+    const root = mountedRoot();
+    const manager = managerFor(root);
     const refusal = {
       kind: "refused",
       message: CONFIGURATION_CHANGED_SINCE_OPENED_MESSAGE,
@@ -362,10 +338,12 @@ describe("saving an opened configuration's settings", () => {
     expect(
       await manager.saveOpenedConfigurationSettings({ pollIntervalMs: 100 }),
     ).toEqual(refusal);
-    expect(fs.existsSync(record)).toBe(false);
+    expect(fs.readFileSync(path.join(root, "alcove.yaml"), "utf8")).toBe(
+      `${documentText()}# edited by hand\n`,
+    );
   });
 
-  test("is refused, running nothing, for an opened configuration on another channel", async () => {
+  test("is refused, writing nothing, for an opened configuration on another channel", async () => {
     const root = mountedRoot();
     fs.writeFileSync(
       path.join(root, "alcove.yaml"),
@@ -380,68 +358,70 @@ describe("saving an opened configuration's settings", () => {
         }),
       ),
     );
-    const record = path.join(scratchDir("record"), "config-set.json");
-    const manager = managerFor(root, { STUB_CONFIG_SET_RECORD_FILE: record });
+    const manager = managerFor(root);
     manager.openMountedConfiguration();
     expect(
       await manager.saveOpenedConfigurationSettings({ pollIntervalMs: 100 }),
     ).toEqual({ kind: "refused", message: SETTINGS_SAVE_CHANNEL_MESSAGE });
-    expect(fs.existsSync(record)).toBe(false);
+    expect(savedDocument(root).connection).not.toHaveProperty("options");
   });
 
   test("a written file the console cannot open again answers saved, with the open's refusal", async () => {
     const root = mountedRoot();
-    const manager = managerFor(root, {
-      STUB_CONFIG_SET_CONTENT: "not_an_exchange: true\n",
-    });
+    const manager = managerFor(root);
     manager.openMountedConfiguration();
+    vi.spyOn(manager, "openMountedConfiguration").mockImplementation(() => {
+      throw new ConfigurationLoadRefusedError("Fix it, then open it again.");
+    });
     const result = await manager.saveOpenedConfigurationSettings({
       pollIntervalMs: 100,
     });
     expect(result).toEqual({
       kind: "saved",
-      reopenRefusal: expect.stringContaining("open it again") as unknown,
+      warnings: [],
+      reopenRefusal: "Fix it, then open it again.",
     });
-    expect(fs.readFileSync(path.join(root, "alcove.yaml"), "utf8")).toBe(
-      "not_an_exchange: true\n",
-    );
+    expect(savedDocument(root).connection).toMatchObject({
+      options: { poll_interval_ms: 100 },
+    });
   });
 
   test("is refused while a run of the opened configuration is in progress", async () => {
     const root = mountedRoot();
-    const record = path.join(scratchDir("record"), "config-set.json");
-    const manager = managerFor(root, {
-      STUB_CONFIG_SET_RECORD_FILE: record,
-      STUB_DELAY_MS: "5000",
-    });
+    const manager = managerFor(root, { STUB_DELAY_MS: "5000" });
     manager.openMountedConfiguration();
     await manager.createJob(openedIntent());
     expect(
       await manager.saveOpenedConfigurationSettings({ pollIntervalMs: 100 }),
     ).toEqual({ kind: "refused", message: EXCHANGE_RUNNING_SAVE_MESSAGE });
-    expect(fs.existsSync(record)).toBe(false);
+    expect(savedDocument(root).connection).not.toHaveProperty("options");
   });
 
   test("runs one at a time, and holds a new run off while it runs", async () => {
     const root = mountedRoot();
-    const manager = managerFor(root, { STUB_CONFIG_SET_DELAY_MS: "300" });
+    const manager = managerFor(root);
     manager.openMountedConfiguration();
+    // Each is asked for before the first save settles.
     const first = manager.saveOpenedConfigurationSettings({
       pollIntervalMs: 100,
     });
-    expect(
-      await manager.saveOpenedConfigurationSettings({ pollIntervalMs: 200 }),
-    ).toEqual({ kind: "busy" });
-    await expect(manager.createJob(openedIntent())).rejects.toBeInstanceOf(
-      ConfigurationSaveBusyError,
-    );
-    expect(
-      await manager.handBackOpenedConfiguration({
-        linkageTerms: validLinkageTerms(),
-        signing: { mode: "certificate" },
-      }),
-    ).toEqual({ kind: "busy" });
-    expect(await first).toEqual({ kind: "unchanged" });
+    const second = manager.saveOpenedConfigurationSettings({
+      peerId: "site-a",
+    });
+    const handBack = manager.handBackOpenedConfiguration({
+      linkageTerms: validLinkageTerms(),
+      signing: { mode: "certificate" },
+    });
+    const run = expect(
+      manager.createJob(openedIntent()),
+    ).rejects.toBeInstanceOf(ConfigurationSaveBusyError);
+    expect(await second).toEqual({ kind: "busy" });
+    expect(await handBack).toEqual({ kind: "busy" });
+    await run;
+    expect(await first).toEqual({ kind: "saved", warnings: [] });
+    expect(savedDocument(root).connection).toMatchObject({
+      options: { poll_interval_ms: 100 },
+    });
   });
 
   test("a terms apply and a save each wait for the other", async () => {
@@ -450,7 +430,8 @@ describe("saving an opened configuration's settings", () => {
       STUB_EXIT_CODE: "64",
       STUB_TERMS_PROPOSAL: "proposal",
       STUB_APPLY_DELAY_MS: "300",
-      STUB_CONFIG_SET_DELAY_MS: "300",
+      // Refused, so the proposal can still be asked for again.
+      STUB_APPLY_EXIT_CODE: "64",
       STUB_FD3_EVENTS: JSON.stringify([
         {
           v: 1,
@@ -465,17 +446,17 @@ describe("saving an opened configuration's settings", () => {
     const id = await manager.createJob(openedIntent());
     await settledRun(manager, id);
 
+    const applying = manager.applyTermsProposal(id);
+    expect(
+      await manager.saveOpenedConfigurationSettings({ pollIntervalMs: 100 }),
+    ).toEqual({ kind: "refused", message: CONFIGURATION_TERMS_APPLY_MESSAGE });
+    expect(await applying).toMatchObject({ kind: "refused" });
+
     const saving = manager.saveOpenedConfigurationSettings({
       pollIntervalMs: 100,
     });
     expect(await manager.applyTermsProposal(id)).toEqual({ kind: "busy" });
     await saving;
-
-    const applying = manager.applyTermsProposal(id);
-    expect(
-      await manager.saveOpenedConfigurationSettings({ pollIntervalMs: 100 }),
-    ).toEqual({ kind: "refused", message: CONFIGURATION_TERMS_APPLY_MESSAGE });
-    expect(await applying).toEqual({ kind: "applied" });
   });
 });
 
@@ -499,11 +480,12 @@ describe("one request at a time holds the working folder's files", () => {
   }
 
   /** A manager over a working folder holding the unused filedrop invitation
-   * it minted, opened, whose `invite` and `config set` children each run for
-   * a while after they read and write. */
-  async function mintedFolder(
-    stub: NodeJS.ProcessEnv = {},
-  ): Promise<{ manager: JobManager; root: string }> {
+   * it minted, opened, whose `invite` child runs for a while after it reads
+   * and writes. */
+  async function mintedFolder(): Promise<{
+    manager: JobManager;
+    root: string;
+  }> {
     const root = scratchDir("config-save-minted");
     const manager = new JobManager({
       dataRoot: root,
@@ -513,8 +495,6 @@ describe("one request at a time holds the working folder's files", () => {
       childEnv: {
         ...(await inviteStubEnv()),
         STUB_DELAY_MS: "300",
-        STUB_CONFIG_SET_DELAY_MS: "300",
-        ...stub,
       },
     });
     managers.push(manager);
@@ -532,16 +512,17 @@ describe("one request at a time holds the working folder's files", () => {
     await expect(
       manager.mintInvitation(filedropInvitationRequest()),
     ).rejects.toBeInstanceOf(ConfigurationSaveBusyError);
-    expect(folderBytes(root)).toEqual(before);
-    expect(await saving).toEqual({ kind: "unchanged" });
-    expect(folderBytes(root)).toEqual(before);
+    expect(await saving).toEqual({ kind: "saved", warnings: [] });
+    expect(folderBytes(root)).toEqual({
+      ...before,
+      [JOB_FILE_NAMES.config]: expect.stringContaining(
+        "poll_interval_ms: 100",
+      ) as unknown,
+    });
   });
 
   test("a settings save and a hand-back are refused while a mint runs, and neither writes", async () => {
-    const record = path.join(scratchDir("record"), "config-set.json");
-    const { manager, root } = await mintedFolder({
-      STUB_CONFIG_SET_RECORD_FILE: record,
-    });
+    const { manager, root } = await mintedFolder();
     // With no key file beside the opened alcove.yaml, the mint runs
     // alcove invite over it.
     fs.rmSync(path.join(root, JOB_FILE_NAMES.key));
@@ -563,7 +544,9 @@ describe("one request at a time holds the working folder's files", () => {
     });
     const minted = await minting;
     expect(minted.token).not.toBe("");
-    expect(fs.existsSync(record)).toBe(false);
+    expect(folderBytes(root)[JOB_FILE_NAMES.config]).not.toContain(
+      "poll_interval_ms: 100",
+    );
     expect(Object.keys(folderBytes(root)).sort()).toEqual(
       [JOB_FILE_NAMES.config, JOB_FILE_NAMES.key].sort(),
     );
@@ -616,7 +599,6 @@ describe("one request at a time holds the working folder's files", () => {
       childEnv: {
         ...acceptStubEnv({ connection: { channel: "filedrop", path: "/x" } }),
         STUB_FD3_EVENTS: JSON.stringify([]),
-        STUB_CONFIG_SET_DELAY_MS: "300",
       },
     });
     managers.push(manager);
@@ -629,8 +611,12 @@ describe("one request at a time holds the working folder's files", () => {
       pollIntervalMs: 100,
     });
     expect(await manager.deleteJob(id)).toBe(true);
-    expect(folderBytes(root)).toEqual(before);
-    expect(await saving).toEqual({ kind: "unchanged" });
-    expect(folderBytes(root)).toEqual(before);
+    expect(await saving).toEqual({ kind: "saved", warnings: [] });
+    expect(folderBytes(root)).toEqual({
+      ...before,
+      [JOB_FILE_NAMES.config]: expect.stringContaining(
+        "poll_interval_ms: 100",
+      ) as unknown,
+    });
   });
 });

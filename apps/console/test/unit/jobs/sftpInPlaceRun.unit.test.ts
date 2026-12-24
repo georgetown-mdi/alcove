@@ -75,10 +75,12 @@ function argvFlag(argvFile: string, flag: string): string {
   return argv[argv.indexOf(flag) + 1];
 }
 
-/** What the stub recorded of an `alcove config set` run. */
-function configSetArgv(file: string): Array<string> {
-  return (JSON.parse(fs.readFileSync(file, "utf8")) as { argv: Array<string> })
-    .argv;
+/** The alcove.yaml in `dataRoot` as it is now. */
+function savedConfiguration(dataRoot: string): Record<string, unknown> {
+  return parseYaml(fs.readFileSync(configPathIn(dataRoot), "utf8")) as Record<
+    string,
+    unknown
+  >;
 }
 
 /** A password file outside the working folder, as an operator keeps one. */
@@ -388,16 +390,12 @@ describe("a run of the sftp configuration the operator opened", () => {
   });
 
   test("a save is refused while the run uses the file", async () => {
-    const record = path.join(scratchDir("config-set"), "record.json");
-    const { manager } = opened({
-      STUB_DELAY_MS: "5000",
-      STUB_CONFIG_SET_RECORD_FILE: record,
-    });
+    const { manager, dataRoot } = opened({ STUB_DELAY_MS: "5000" });
     await manager.createJob(openedRun);
     expect(
       await manager.saveOpenedConfigurationSettings({ csvDelimiter: ";" }),
     ).toEqual({ kind: "refused", message: EXCHANGE_RUNNING_SAVE_MESSAGE });
-    expect(fs.existsSync(record)).toBe(false);
+    expect(savedConfiguration(dataRoot)).not.toHaveProperty("csv_delimiter");
   });
 });
 
@@ -412,30 +410,21 @@ describe("an sftp file whose server states a provision block", () => {
 
   test("opens, runs in place, and a save leaves its connection block as the file states it", async () => {
     const argvFile = path.join(scratchDir("sftp-argv"), "argv.json");
-    const record = path.join(scratchDir("config-set"), "record.json");
     const configuration = operatorConfiguration(PROVISIONED);
     const saved = parseYaml(configuration) as Record<string, unknown>;
-    const { manager, dataRoot } = opened({
-      ...failingRunEnv(argvFile),
-      STUB_CONFIG_SET_RECORD_FILE: record,
-      STUB_CONFIG_SET_CONTENT: stringifyYaml({ ...saved, csv_delimiter: ";" }),
-    });
+    const { manager, dataRoot } = opened(
+      failingRunEnv(argvFile),
+      configuration,
+    );
     expect(manager.openMountedConfiguration().present).toBe(true);
-    const connectionBefore = saved.connection;
 
     expect(
       await manager.saveOpenedConfigurationSettings({ csvDelimiter: ";" }),
-    ).toEqual({ kind: "saved" });
-    expect(configSetArgv(record)).toEqual([
-      "config",
-      "set",
-      `--config-file=${configPathIn(dataRoot)}`,
-      "--csv-delimiter=;",
-    ]);
-    const written = parseYaml(
-      fs.readFileSync(configPathIn(dataRoot), "utf8"),
-    ) as Record<string, unknown>;
-    expect(written.connection).toEqual(connectionBefore);
+    ).toEqual({ kind: "saved", warnings: [] });
+    expect(savedConfiguration(dataRoot)).toEqual({
+      ...saved,
+      csv_delimiter: ";",
+    });
 
     const id = await manager.createJob(openedRun);
     await exited(manager, id);
@@ -448,59 +437,62 @@ describe("a signed save of an opened sftp file", () => {
     ["names no signing block", {}],
     ["names no identity file", { signing: { mode: "none" } }],
   ])(
-    "over a file that %s gives alcove config set the console's identity",
+    "over a file that %s writes the console's identity",
     async (_label, settings) => {
       const dataRoot = scratchDir("sftp-folder");
-      const record = path.join(scratchDir("config-set"), "record.json");
-      const { manager } = opened(
-        { STUB_CONFIG_SET_RECORD_FILE: record },
-        operatorConfiguration({}, settings),
-        { dataRoot },
-      );
+      const { manager } = opened({}, operatorConfiguration({}, settings), {
+        dataRoot,
+      });
       await manager.saveOpenedConfigurationSettings({
         signingMode: "certificate",
       });
-      expect(configSetArgv(record)).toContain(
-        `--identity-file=${signingIdentityPath(dataRoot)}`,
-      );
+      expect(savedConfiguration(dataRoot).signing).toEqual({
+        mode: "certificate",
+        identity_file: path.basename(signingIdentityPath(dataRoot)),
+      });
     },
   );
 
-  test("gives alcove config set the secrets-mount identity the card holds", async () => {
+  test("writes the secrets-mount identity the card holds, warning that it is outside the folder", async () => {
     const secretsDir = scratchDir("sftp-secrets");
     fs.writeFileSync(path.join(secretsDir, "identity.json"), "{}\n");
     const identityPath = fs.realpathSync(
       path.join(secretsDir, "identity.json"),
     );
-    const record = path.join(scratchDir("config-set"), "record.json");
-    const { manager } = opened(
-      { STUB_CONFIG_SET_RECORD_FILE: record },
-      operatorConfiguration(),
-      { jobSecretsDir: secretsDir },
-    );
-    await manager.saveOpenedConfigurationSettings({
-      signingMode: "certificate",
-      identityLocation: { mount: "secrets", subPath: ["identity.json"] },
+    const { manager, dataRoot } = opened({}, operatorConfiguration(), {
+      jobSecretsDir: secretsDir,
     });
-    expect(configSetArgv(record)).toContain(`--identity-file=${identityPath}`);
+    expect(
+      await manager.saveOpenedConfigurationSettings({
+        signingMode: "certificate",
+        identityLocation: { mount: "secrets", subPath: ["identity.json"] },
+      }),
+    ).toEqual({
+      kind: "saved",
+      warnings: [
+        expect.stringContaining("the file is outside the configuration's"),
+      ],
+    });
+    expect(savedConfiguration(dataRoot).signing).toEqual({
+      mode: "certificate",
+      identity_file: identityPath,
+    });
   });
 
-  test("refuses an identity location naming nothing in the secrets mount, running nothing", async () => {
-    const record = path.join(scratchDir("config-set"), "record.json");
-    const { manager } = opened({ STUB_CONFIG_SET_RECORD_FILE: record });
+  test("refuses an identity location naming nothing in the secrets mount, writing nothing", async () => {
+    const { manager, dataRoot } = opened({});
     await expect(
       manager.saveOpenedConfigurationSettings({
         signingMode: "certificate",
         identityLocation: { mount: "secrets", subPath: ["identity.json"] },
       }),
     ).rejects.toBeInstanceOf(SigningIdentityLocationError);
-    expect(fs.existsSync(record)).toBe(false);
+    expect(savedConfiguration(dataRoot)).not.toHaveProperty("signing");
   });
 
-  test("over a file naming an identity file gives none", async () => {
-    const record = path.join(scratchDir("config-set"), "record.json");
-    const { manager } = opened(
-      { STUB_CONFIG_SET_RECORD_FILE: record },
+  test("over a file naming an identity file keeps it", async () => {
+    const { manager, dataRoot } = opened(
+      {},
       operatorConfiguration(
         {},
         {
@@ -512,11 +504,10 @@ describe("a signed save of an opened sftp file", () => {
       ),
     );
     await manager.saveOpenedConfigurationSettings({ csvDelimiter: ";" });
-    expect(
-      configSetArgv(record).some((token) =>
-        token.startsWith("--identity-file"),
-      ),
-    ).toBe(false);
+    expect(savedConfiguration(dataRoot).signing).toEqual({
+      mode: "certificate",
+      identity_file: "/home/operator/identity.json",
+    });
   });
 });
 

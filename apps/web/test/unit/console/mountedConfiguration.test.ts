@@ -19,9 +19,11 @@ import {
   SETTINGS_SAVED_REOPEN_REFUSED,
   carriedThroughNotice,
   columnsNotCoveredNotice,
+  configurationNotSavedLine,
   configurationRewritten,
   configurationSaveShown,
   configurationSaveState,
+  configurationSaveWarnings,
   configurationSavedLine,
   connectionSettingsHeldNotice,
   consoleOwnedCredentialNotice,
@@ -342,16 +344,39 @@ describe("a webrtc configuration stating a relay", () => {
       configurationSaveState(
         {
           kind: "refused",
-          error: "alcove config set did not save your changes.",
-          cliMessage: "invalid duration",
+          error: "Your changes were not saved to alcove.yaml.",
+          detail: "peer_id takes no slash",
         },
         HAND_BACK,
       ),
     ).toEqual({
       status: "failed",
-      message: "alcove config set did not save your changes.",
-      cliMessage: "invalid duration",
+      message: "Your changes were not saved to alcove.yaml.",
+      detail: "peer_id takes no slash",
     });
+  });
+
+  test("a written save keeps its warnings, each shown as one escaped sentence", () => {
+    const warnings = ["the identity file is\u001b[31m outside this folder"];
+    expect(
+      configurationSaveState({ kind: "written", warnings }, HAND_BACK),
+    ).toMatchObject({ status: "saved", warnings });
+    const [shown] = configurationSaveWarnings(warnings);
+    expect(shown).toMatch(/^The identity file is.* outside this folder\.$/);
+    expect(shown).not.toContain("\u001b");
+    expect(configurationSaveWarnings(undefined)).toEqual([]);
+  });
+
+  test("a save that was not made is one line, the reason after the message", () => {
+    expect(
+      configurationNotSavedLine({
+        message: "Your changes were not saved to alcove.yaml.",
+        detail: "connection.options.peer_id takes no slash",
+      }),
+    ).toBe(
+      "Your changes were not saved to alcove.yaml. " +
+        "Connection.options.peer_id takes no slash.",
+    );
   });
 
   test("a written save is shown while the steps hold what it sent", () => {
@@ -828,7 +853,7 @@ describe("a webrtc configuration stating no relay settings", () => {
   test("the review step says the run saves any change first, then runs it", () => {
     expect(OPENED_EXCHANGE_RUNS_IN_PLACE).toMatch(/saves any change/);
     expect(OPENED_EXCHANGE_RUNS_IN_PLACE).toMatch(
-      /with alcove config set, which keeps the file's comments/,
+      /keeping the file's comments/,
     );
     expect(OPENED_EXCHANGE_RUNS_IN_PLACE).toMatch(/as alcove exchange does/);
     expect(OPENED_SIGNALING_SERVER_NOTE).toMatch(/^From your alcove\.yaml/);

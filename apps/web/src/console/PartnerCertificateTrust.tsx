@@ -10,6 +10,7 @@ import {
   TRUSTED_PRESENTED_FINGERPRINT_STEP,
   TRUST_PRESENTED_FINGERPRINT_LABEL,
 } from "./partnerCertificateRefusal";
+import { configurationNotSavedLine } from "./mountedConfiguration";
 
 import type { DivergentPartnerCertificate } from "@alcove/core/exchange/signingChecks";
 
@@ -21,6 +22,7 @@ type TrustState =
   | {
       status: "failed";
       outcome: Exclude<PartnerCertificateTrustOutcome, "trusted">;
+      detail?: string;
     };
 
 /**
@@ -53,11 +55,11 @@ export function PartnerCertificateTrust({
 
   async function trust(): Promise<void> {
     setState({ status: "trusting" });
-    const outcome = await trustJobPartnerCertificate(jobId);
+    const { outcome, detail } = await trustJobPartnerCertificate(jobId);
     if (outcome === "trusted" || outcome === "pin-changed") {
       setState({ status: "idle" });
       onAnswered(outcome);
-    } else setState({ status: "failed", outcome });
+    } else setState({ status: "failed", outcome, detail });
   }
 
   return (
@@ -91,7 +93,10 @@ export function PartnerCertificateTrust({
           </Group>
           {state.status === "failed" && (
             <Text size="sm" mt="xs" role="status">
-              {PARTNER_CERTIFICATE_TRUST_FAILURE[state.outcome]}
+              {configurationNotSavedLine({
+                message: PARTNER_CERTIFICATE_TRUST_FAILURE[state.outcome],
+                detail: state.detail,
+              })}
             </Text>
           )}
         </>

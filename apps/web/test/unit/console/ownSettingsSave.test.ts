@@ -84,7 +84,7 @@ const OPTION_NAMES = [
   "ignoreFilesOlderThanMs",
 ] as const;
 
-/** The document as the file reads once `alcove config set` wrote `settings`
+/** The document as the file reads once a save wrote `settings`
  * (docs/EXCHANGE_REFERENCE.md): a value set, null removed. */
 function withSettings(
   document: DisclosedExchangeDocument,

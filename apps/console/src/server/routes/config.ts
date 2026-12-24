@@ -12,7 +12,6 @@ import { ConfigurationLoadRefusedError } from "@jobs/configLoad";
 import { ConsoleShuttingDownError } from "@jobs/jobErrors";
 import { SigningIdentityLocationError } from "@jobs/signingIdentity";
 import { formatFirstIssue } from "@jobs/schemaIssueMessage";
-import { refusalCliMessage } from "@jobs/consoleRelayRewrite";
 
 import { defineJobRoute } from "../jobRoute";
 
@@ -25,17 +24,8 @@ const SIGNING_IDENTITY_LOCATION_UNRESOLVED_MESSAGE =
   "Receipts and record keeping in your secrets folder. Choose the file " +
   "again, then try again.";
 
-/** What leads the CLI's own reason when `alcove config set` refused. */
-const CONFIG_SET_REFUSED_MESSAGE =
-  "alcove config set did not save your changes to alcove.yaml.";
-
-/** The cause link's head for the CLI's reason. */
-const CONFIG_SET_CAUSE_HEAD = "alcove config set";
-
-/** The save's failure where the command could not be run or did not finish. */
-const CONFIG_SET_FAILED_MESSAGE =
-  "The console could not run alcove config set, so your changes were not " +
-  "saved. Save again.";
+/** What leads the reason where the edit was refused. */
+const EDIT_REFUSED_MESSAGE = "Your changes were not saved to alcove.yaml.";
 
 /**
  * `GET /api/jobs/config` -- the command-line configuration the operator mounted
@@ -65,21 +55,21 @@ const CONFIG_SET_FAILED_MESSAGE =
  * is not.
  *
  * `PUT /api/jobs/config` writes the operator's edits into an opened webrtc
- * configuration by running `alcove config set` on it: the body is a
+ * configuration, editing the file in place: the body is a
  * {@link jobConfigurationHandBackSchema} hand-back, the file's `connection`
  * and every setting no step edits are kept from the file itself. `POST
  * /api/jobs/config` does the same for the own-side settings the steps changed
  * on an opened sftp or filedrop configuration, and the terms where they changed
  * them, with a {@link jobConfigurationSettingsSaveSchema} body. Both answer
  * `{ written: true }`,
- * with `unchanged: true` where nothing was changed, and `reopenRefusal` where
- * the file was written but the console could not open it again -- nothing of
- * the document crosses back. A save already running is a `409`. A refusal
- * before the command runs is a `400 { error, reason? }`, with `reason:
- * "configuration-changed"` over a file that changed since it was opened or
- * last saved here; a save whose identity location names nothing in the
- * secrets mount is one too. A refusal by the command adds `cliMessage`, its
- * labelled stderr tail, or null where it wrote none.
+ * with `unchanged: true` where nothing was changed, `warnings` where the edit
+ * warns of something, and `reopenRefusal` where the file was written but the
+ * console could not open it again; of the document, only what those texts
+ * name crosses back. A save already running is a `409`. A refusal before the
+ * edit is a `400 { error, reason? }`, with `reason: "configuration-changed"`
+ * over a file that changed since it was opened or last saved here; a save
+ * whose identity location names nothing in the secrets mount is one too. A
+ * refused edit wrote nothing and adds `detail`, why it was refused.
  */
 export const route = defineJobRoute({
   path: "/api/jobs/config",
@@ -168,11 +158,13 @@ function saveErrorResponse(error: unknown): Response {
 function saveResponse(result: ConfigurationSettingsSaveResult): Response {
   switch (result.kind) {
     case "saved":
-      return jobJsonResponse(
-        result.reopenRefusal !== undefined
-          ? { written: true, reopenRefusal: result.reopenRefusal }
-          : { written: true },
-      );
+      return jobJsonResponse({
+        written: true,
+        ...(result.warnings.length > 0 ? { warnings: result.warnings } : {}),
+        ...(result.reopenRefusal !== undefined
+          ? { reopenRefusal: result.reopenRefusal }
+          : {}),
+      });
     case "unchanged":
       return jobJsonResponse({ written: true, unchanged: true });
     case "busy":
@@ -185,18 +177,10 @@ function saveResponse(result: ConfigurationSettingsSaveResult): Response {
         },
         400,
       );
-    case "cli-refused":
+    case "edit-refused":
       return jobJsonResponse(
-        {
-          error: CONFIG_SET_REFUSED_MESSAGE,
-          cliMessage: refusalCliMessage(
-            CONFIG_SET_CAUSE_HEAD,
-            result.stderrTail,
-          ),
-        },
+        { error: EDIT_REFUSED_MESSAGE, detail: result.detail },
         400,
       );
-    case "failed":
-      return jobJsonResponse({ error: CONFIG_SET_FAILED_MESSAGE }, 400);
   }
 }

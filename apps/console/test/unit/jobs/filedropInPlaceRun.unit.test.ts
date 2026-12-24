@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { stringify as stringifyYaml } from "yaml";
+import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
@@ -72,10 +72,11 @@ function argvFlag(argvFile: string, flag: string): string {
   return argv[argv.indexOf(flag) + 1];
 }
 
-/** What the stub recorded of an `alcove config set` run. */
-function configSetArgv(file: string): Array<string> {
-  return (JSON.parse(fs.readFileSync(file, "utf8")) as { argv: Array<string> })
-    .argv;
+/** The alcove.yaml in `dataRoot` as it is now. */
+function savedConfiguration(dataRoot: string): Record<string, unknown> {
+  return parseYaml(
+    fs.readFileSync(path.join(dataRoot, JOB_FILE_NAMES.config), "utf8"),
+  ) as Record<string, unknown>;
 }
 
 /** The operator's own shared-folder alcove.yaml over `connection`. */
@@ -408,11 +409,11 @@ describe("opening and saving a shared-folder file", () => {
   });
 
   test("a save turning the receipt off writes signing.mode none and leaves the folders alone", async () => {
-    const record = path.join(scratchDir("config-set"), "record.json");
-    const { manager } = opened(
-      { STUB_CONFIG_SET_RECORD_FILE: record },
+    const folder = scratchDir("partner-drop");
+    const { manager, dataRoot } = opened(
+      {},
       operatorConfiguration(
-        { path: scratchDir("partner-drop") },
+        { path: folder },
         {
           signing: {
             mode: "certificate",
@@ -422,30 +423,28 @@ describe("opening and saving a shared-folder file", () => {
       ),
     );
     await manager.saveOpenedConfigurationSettings({ signingMode: "none" });
-    const argv = configSetArgv(record);
-    expect(argv).toContain("signing.mode=none");
-    expect(
-      argv.some((token) =>
-        /^(--)?(path|inbound[-_]path|outbound[-_]path|connection\.)/.test(
-          token,
-        ),
-      ),
-    ).toBe(false);
+    expect(savedConfiguration(dataRoot)).toMatchObject({
+      connection: { channel: "filedrop", path: folder },
+      signing: {
+        mode: "none",
+        identity_file: "/home/operator/.alcove/identity.json",
+      },
+    });
   });
 
-  test("a signed save of a file naming no identity gives alcove config set the console's", async () => {
+  test("a signed save of a file naming no identity writes the console's", async () => {
     const dataRoot = scratchDir("filedrop-folder");
-    const record = path.join(scratchDir("config-set"), "record.json");
     const { manager } = opened(
-      { STUB_CONFIG_SET_RECORD_FILE: record },
+      {},
       operatorConfiguration({ path: scratchDir("partner-drop") }),
       { dataRoot },
     );
     await manager.saveOpenedConfigurationSettings({
       signingMode: "certificate",
     });
-    expect(configSetArgv(record)).toContain(
-      `--identity-file=${signingIdentityPath(dataRoot)}`,
-    );
+    expect(savedConfiguration(dataRoot).signing).toEqual({
+      mode: "certificate",
+      identity_file: path.basename(signingIdentityPath(dataRoot)),
+    });
   });
 });

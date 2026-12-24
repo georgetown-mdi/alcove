@@ -31,9 +31,13 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-/** The console's trust endpoint answering `status`, recording each request.
+/** The console's trust endpoint answering `status`, with `detail` where
+ * given, recording each request.
  * `"unreachable"` rejects the request, as a dropped connection does. */
-function stubTrust(status: string): Array<RequestInit | undefined> {
+function stubTrust(
+  status: string,
+  detail?: string,
+): Array<RequestInit | undefined> {
   const requests: Array<RequestInit | undefined> = [];
   vi.stubGlobal(
     "fetch",
@@ -44,7 +48,7 @@ function stubTrust(status: string): Array<RequestInit | undefined> {
       if (status === "unreachable")
         return Promise.reject(new TypeError("Failed to fetch"));
       return Promise.resolve(
-        new Response(JSON.stringify({ status }), {
+        new Response(JSON.stringify({ status, detail }), {
           status: 200,
           headers: { "Content-Type": "application/json" },
         }),
@@ -106,6 +110,24 @@ describe("PartnerCertificateTrust", () => {
       app.container.querySelector("button"),
       "the pin on file is the operator's, so nothing is left to trust",
     ).toBeNull();
+  });
+
+  test("a refused edit says why, escaped, and keeps the control", async () => {
+    stubTrust("refused", "alcove.yaml is \u001b[31mread-only");
+    app.render(createElement(Seat));
+
+    await page
+      .getByRole("button", { name: TRUST_PRESENTED_FINGERPRINT_LABEL })
+      .click();
+
+    await expect
+      .element(page.getByRole("status"))
+      .toHaveTextContent(
+        PARTNER_CERTIFICATE_TRUST_FAILURE.refused +
+          " Alcove.yaml is \\x1b[31mread-only.",
+      );
+    expect(app.container.textContent).not.toContain("\u001b");
+    expect(app.container.querySelector("button")).not.toBeNull();
   });
 
   test("a request that did not complete says it could not confirm the save and keeps the control", async () => {

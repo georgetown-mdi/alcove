@@ -29,7 +29,6 @@ import {
   mintedInvitation,
 } from "@psi/invitation";
 import {
-  cliMessageSentence,
   consoleInvitationMintAlert,
   keptFilesMintNotice,
 } from "@console/consoleInvitationModel";
@@ -166,6 +165,7 @@ import {
   OPENED_SETTINGS_UNREADY,
   OPENED_SIGNALING_SERVER_UNREADABLE,
   REOPEN_CONFIGURATION_LABEL,
+  configurationNotSavedLine,
   configurationRewritten,
   configurationSaveShown,
   configurationSaveState,
@@ -738,6 +738,10 @@ export function InviterScreen() {
   useEffect(() => {
     setConfigurationSave({ status: "idle" });
   }, [mountedConfiguration.status]);
+
+  // What the save a start of the opened configuration makes first warned of,
+  // shown with the run, or on the review step where the start then failed.
+  const [startSaveWarnings, setStartSaveWarnings] = useState<Array<string>>([]);
 
   // The hand-back the steps hold now, where the opened configuration is a
   // webrtc one, which the console saves before it runs it in place, or saves
@@ -2046,6 +2050,7 @@ export function InviterScreen() {
   async function createInvitation() {
     const source = mintSource();
     if (editor === undefined || source === undefined) return;
+    setStartSaveWarnings([]);
     // The Create button is disabled on any open problem; this repeats the gate
     // because spineProblems covers the identifier conflict and coverageProblems
     // the silent-empty coverage, neither of which canGenerate alone captures.
@@ -2136,10 +2141,12 @@ export function InviterScreen() {
             title: "Your changes were not saved to alcove.yaml",
             message:
               saved.kind === "refused"
-                ? sanitizeForDisplay(saved.error) +
-                  (saved.cliMessage !== undefined
-                    ? ` ${cliMessageSentence(saved.cliMessage)}`
-                    : "")
+                ? configurationNotSavedLine({
+                    message: saved.error,
+                    ...(saved.detail !== undefined
+                      ? { detail: saved.detail }
+                      : {}),
+                  })
                 : saved.kind === "busy"
                   ? CONFIGURATION_SAVE_BUSY
                   : CONFIGURATION_SAVE_UNAVAILABLE,
@@ -2151,6 +2158,7 @@ export function InviterScreen() {
         dispatch({ type: "mint-finished" });
         return;
       }
+      setStartSaveWarnings(saved.warnings ?? []);
       if (saved.unchanged !== true) await rereadMountedConfiguration();
     } else if (
       (transport === "sftp" || transport === "filedrop") &&
@@ -2176,11 +2184,7 @@ export function InviterScreen() {
             type: "mint-failed",
             alert: {
               title: "Your changes were not saved to alcove.yaml",
-              message:
-                sanitizeForDisplay(written.save.message) +
-                (written.save.cliMessage !== undefined
-                  ? ` ${cliMessageSentence(written.save.cliMessage)}`
-                  : ""),
+              message: configurationNotSavedLine(written.save),
               ...(written.save.reopens === true
                 ? { reopensConfiguration: true as const }
                 : {}),
@@ -2189,6 +2193,7 @@ export function InviterScreen() {
         dispatch({ type: "mint-finished" });
         return;
       }
+      setStartSaveWarnings(written.save.warnings ?? []);
       if (written.save.unchanged !== true) await rereadMountedConfiguration();
     } else if (transport === "webrtc") {
       // The endpoint names the coordination server the console run dials and
@@ -2946,6 +2951,7 @@ export function InviterScreen() {
                   onSaveAndMake: () => void saveAndMakeTermsUpdate(),
                   onReopen: () => void openMountedConfiguration(),
                 }}
+                {...(createAlert !== undefined ? { startSaveWarnings } : {})}
                 configurationSave={configurationSaveShown(
                   configurationSave,
                   currentOwnSettings ?? currentHandBack,
@@ -3269,6 +3275,7 @@ export function InviterScreen() {
                 acceptKitExchange === undefined ? undefined : downloadAcceptKit
               }
               {...(keptFilesNotice !== undefined ? { keptFilesNotice } : {})}
+              startSaveWarnings={startSaveWarnings}
               serverJob={chosenRunMode === "server-job"}
               continuesOpenedExchange={continuesOpenedExchange}
               runsInWorkingFolder={

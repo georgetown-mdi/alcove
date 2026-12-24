@@ -45,18 +45,19 @@ The CLI exposes an interface for the console, declared once in `@alcove/cli-cont
 - `alcove config describe --json`: the settings themselves (type, allowed values, help, editable).
 - `alcove check --json`: everything a run needs, checked against this file (files present, folders reachable inside the container, signing identity, the relay if asked), each problem with a cause and a remedy.
 - Remedies as data: change setting X, run command Y, ask your partner, mount folder Z. Each app keeps one wording per remedy kind.
-- The action commands as they are (`invite`, `accept`, `config set`, `exchange`, `verify`, `identity fingerprint`) and their event stream.
+- The action commands as they are (`invite`, `accept`, `exchange`, `verify`, `identity fingerprint`) and their event stream.
 
 ### 2. A server that decides nothing
 
 The console server runs those commands as children in the working folder and passes their JSON through.
+Changing a setting is the exception: editing a text file talks to no partner and checks no run, so the server makes the edit itself, through the code `alcove config set` uses (`@alcove/party-files`), with that command's checks, refusals and warnings.
 
 ### 3. An interface that holds the last answer
 
 The console interface holds only the CLI's last answer:
 
 - Opening a folder runs `config show` and `check`.
-- An edit runs `config set`, then `config show`.
+- An edit changes `alcove.yaml` in the server's own process, then runs `config show`.
 - Start runs `exchange` on the file as written, which is what a scheduled job runs.
 - A graduation screen shows the command that runs the folder unattended.
 
@@ -84,7 +85,6 @@ The paths are listed in [CONSOLE.md](../CONSOLE.md#running-the-container).
 - The "Use the console's paths" conversion.
 - The run's own copy of the configuration.
 - Folder substitution.
-- The credential chooser.
 - Console reads of the signing-identity file.
 - The pre-mint read of a kept `alcove.yaml`.
 - Per-kind console remedy binding.

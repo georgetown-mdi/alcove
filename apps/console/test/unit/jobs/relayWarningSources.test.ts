@@ -1,4 +1,5 @@
 import { PassThrough } from "node:stream";
+import fs from "node:fs";
 import path from "node:path";
 
 import { afterEach, describe, expect, test } from "vitest";
@@ -16,9 +17,14 @@ import { tempDataRoot, trackScratchDirs } from "@alcove/testkit/scratchDirs";
 
 import {
   STUB_CLI_PATH,
+  TEST_SIGNALING_ADDRESS,
+  acceptStubEnv,
   awaitJobTerminalState,
   awaitTerminalEmitted,
+  inviteInputDir,
+  testHeldInvitations,
   validIntent,
+  validWebrtcAcceptanceIntent,
 } from "../../utils/jobFixtures";
 
 import type { CliDriverHandlers, RelayWarningSource } from "@jobs/cliDriver";
@@ -117,6 +123,9 @@ const FD3_LINE_CAP = 1_048_576;
 /** The value the filedrop rendezvous preflight's notices are stamped with. */
 const PREFLIGHT_SOURCE: RelayWarningSource = "relayRendezvousPreflight";
 
+/** The value the notes of an acceptance's own edit are stamped with. */
+const SETTINGS_EDIT_SOURCE: RelayWarningSource = "relaySettingsEdit";
+
 /** One degradation site, the fault that reaches it, and the value it claims. */
 const DEGRADATION_SITES: Array<{
   site: string;
@@ -181,7 +190,7 @@ describe("the relay stamps its own source on each degradation", () => {
 
   test("every declared source has a site pinned above", () => {
     const pinned = [...DEGRADATION_SITES.map((entry) => entry.source)];
-    expect([...pinned, PREFLIGHT_SOURCE].sort()).toEqual(
+    expect([...pinned, PREFLIGHT_SOURCE, SETTINGS_EDIT_SOURCE].sort()).toEqual(
       [...RELAY_WARNING_SOURCES].sort(),
     );
   });
@@ -341,6 +350,45 @@ describe("the stamped source reaches the job's event stream", () => {
     expect(warnings.map((event) => event.source)).toContain(
       "relayUnparsableEvent",
     );
+  });
+
+  test("a warning of an acceptance's own edit names that edit and is not degraded", async () => {
+    const secretsDir = scratchDir("relay-source-secrets");
+    fs.writeFileSync(path.join(secretsDir, "identity.json"), "{}\n");
+    const manager = new JobManager({
+      dataRoot: scratchDir("relay-source-root"),
+      jobInputDir: inviteInputDir(scratchDir),
+      jobSecretsDir: secretsDir,
+      binaryPath: STUB_CLI_PATH,
+      heldInvitations: testHeldInvitations(),
+      childEnv: {
+        ...acceptStubEnv(),
+        STUB_FD3_EVENTS: JSON.stringify([
+          { v: 1, type: "result", resultWritten: true },
+        ]),
+      },
+    });
+    managers.push(manager);
+    await manager.authorSignalingServer({ address: TEST_SIGNALING_ADDRESS });
+    const id = await manager.createJob(
+      validWebrtcAcceptanceIntent({
+        signing: {
+          mode: "certificate",
+          identityLocation: { mount: "secrets", subPath: ["identity.json"] },
+        },
+      }),
+    );
+    const warnings = await warningsOf(manager.getJob(id)!);
+    expect(warnings).toEqual([
+      expect.objectContaining({
+        type: "warning",
+        source: SETTINGS_EDIT_SOURCE,
+        message: expect.stringContaining(
+          "the file is outside the configuration's",
+        ),
+      }),
+    ]);
+    expect(warnings[0].degraded).toBeUndefined();
   });
 
   test("a CLI warning keeps the source the child put on fd 3", async () => {

@@ -320,19 +320,24 @@ export async function dropSuppliedCredentials(
 export type ConfigurationHandBackAnswer =
   /** The console wrote the settings into the `alcove.yaml` in the folder, or,
    * with `unchanged`, found the file already states them and left it.
-   * `reopenRefusal` where it wrote the file but could not open it again: the
-   * console's reason, in its own words. */
-  | { kind: "written"; unchanged?: true; reopenRefusal?: string }
+   * `warnings` where the edit warns of something, each raw apart from redacted
+   * key material. `reopenRefusal` where it wrote the file but could not open
+   * it again: the console's reason, in its own words. */
+  | {
+      kind: "written";
+      unchanged?: true;
+      warnings?: Array<string>;
+      reopenRefusal?: string;
+    }
   /** The console refused, in its own words: what stopped it and what to do.
    * `changedSinceOpened` where the file is not the one the console opened or
-   * last saved, which opening it again resolves. `cliMessage` where
-   * `alcove config set` refused: its labelled stderr tail, raw apart from
-   * control characters, or null where it wrote none. */
+   * last saved, which opening it again resolves. `detail` where the edit
+   * itself was refused: why, raw apart from redacted key material. */
   | {
       kind: "refused";
       error: string;
       changedSinceOpened?: true;
-      cliMessage?: string | null;
+      detail?: string;
     }
   /** Another save is running. */
   | { kind: "busy" }
@@ -348,7 +353,7 @@ const UNNAMED_HAND_BACK_REFUSAL =
 /**
  * Hand the settings the authoring steps edit back into the configuration the
  * operator opened (`PUT /api/jobs/config`): a webrtc configuration, which the
- * console writes by running `alcove config set` on the file. The file's
+ * console edits in place. The file's
  * connection is kept as it is, so nothing of it is sent or read back.
  */
 export async function saveOpenedConfiguration(
@@ -361,8 +366,7 @@ export async function saveOpenedConfiguration(
 /**
  * Write the own-side settings the steps changed, and the terms where they
  * changed them, into the opened sftp or filedrop configuration (`POST
- * /api/jobs/config`), which the console does by running `alcove config set`
- * on the file.
+ * /api/jobs/config`), which the console edits in place.
  */
 export async function saveOpenedConfigurationSettings(
   save: JobConfigurationSettingsSave,
@@ -390,7 +394,7 @@ async function sendConfigurationSave(
         MAX_JOB_STATUS_RESPONSE_BYTES,
       );
       const error = isRecord(body) ? body.error : undefined;
-      const cliMessage = isRecord(body) ? body.cliMessage : undefined;
+      const detail = isRecord(body) ? body.detail : undefined;
       return {
         kind: "refused",
         error:
@@ -400,9 +404,7 @@ async function sendConfigurationSave(
         ...(isRecord(body) && body.reason === CONFIGURATION_CHANGED_SAVE_REFUSAL
           ? { changedSinceOpened: true as const }
           : {}),
-        ...(typeof cliMessage === "string" || cliMessage === null
-          ? { cliMessage }
-          : {}),
+        ...(typeof detail === "string" && detail.length > 0 ? { detail } : {}),
       };
     }
     if (!response.ok) return { kind: "unavailable" };
@@ -413,9 +415,13 @@ async function sendConfigurationSave(
     if (!isRecord(body) || body.written !== true)
       return { kind: "unavailable" };
     const { reopenRefusal } = body;
+    const warnings = Array.isArray(body.warnings)
+      ? body.warnings.filter((warning) => typeof warning === "string")
+      : [];
     return {
       kind: "written",
       ...(body.unchanged === true ? { unchanged: true as const } : {}),
+      ...(warnings.length > 0 ? { warnings } : {}),
       ...(typeof reopenRefusal === "string" && reopenRefusal.length > 0
         ? { reopenRefusal }
         : {}),

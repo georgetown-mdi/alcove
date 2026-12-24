@@ -538,7 +538,7 @@ describe("the console acceptance's alerts", () => {
     ).toEqual({
       title: "The invitation was not accepted",
       message:
-        "The CLI refused to accept the invitation, and nothing was left in " +
+        "Alcove refused to accept the invitation, and nothing was left in " +
         "your working folder. The CLI last wrote on stderr: invitation " +
         "expired at 2020-01-01T00:00:00.000Z; ask your partner for a new " +
         "invitation.",
@@ -552,7 +552,7 @@ describe("the console acceptance's alerts", () => {
         ["alcove.yaml", ".alcove.key"],
       ).message,
     ).toBe(
-      "The CLI refused to accept the invitation. The CLI last wrote on " +
+      "Alcove refused to accept the invitation. The CLI last wrote on " +
         "stderr: this CSV has no column of type ssn. The console could not " +
         "remove alcove.yaml and .alcove.key from your working folder. " +
         "Remove them before you continue.",
@@ -569,7 +569,7 @@ describe("the console acceptance's alerts", () => {
     ).toEqual({
       title: "The invitation was not accepted",
       message:
-        "The CLI refused to accept the invitation. The CLI last wrote on " +
+        "Alcove refused to accept the invitation. The CLI last wrote on " +
         "stderr: refusing to overwrite existing file: /data/.alcove.key. " +
         "Your working folder already has .alcove.key, and the console left " +
         "it as it is. To start a new exchange instead, move .alcove.key out " +
@@ -595,7 +595,7 @@ describe("the console acceptance's alerts", () => {
 
   test("a refusal with no message says the CLI gave no reason", () => {
     expect(consoleAcceptanceRefusedAlert(null, []).message).toBe(
-      "The CLI refused to accept the invitation, and nothing was left in " +
+      "Alcove refused to accept the invitation, and nothing was left in " +
         "your working folder. It gave no reason.",
     );
   });

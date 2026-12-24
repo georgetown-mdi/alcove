@@ -287,7 +287,7 @@ describe("making a terms update from the opened configuration", () => {
     );
     expect(
       await manager.saveOpenedConfigurationSettings({ peerTimeoutMs: 60_000 }),
-    ).toEqual({ kind: "unchanged" });
+    ).toEqual({ kind: "saved", warnings: [] });
     expect((await manager.makeTermsUpdate()).kind).toBe("made");
   });
 
@@ -310,7 +310,7 @@ describe("making a terms update from the opened configuration", () => {
     );
     expect(
       await manager.saveOpenedConfigurationSettings({ peerTimeoutMs: 60_000 }),
-    ).toEqual({ kind: "unchanged" });
+    ).toEqual({ kind: "saved", warnings: [] });
   });
 
   test("a refusal by the command answers its stderr and leaves the file as opened", async () => {
@@ -454,7 +454,6 @@ describe("a terms update holds the working folder's files", () => {
     const record = path.join(scratchDir("record"), "update.json");
     const manager = managerFor(root, {
       STUB_UPDATE_RECORD_FILE: record,
-      STUB_CONFIG_SET_DELAY_MS: "300",
       STUB_EXIT_CODE: "64",
       STUB_TERMS_PROPOSAL: "proposal",
       STUB_APPLY_DELAY_MS: "300",

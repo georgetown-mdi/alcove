@@ -209,7 +209,8 @@ export class InvitationFilesLeftError extends Error {
 /**
  * Thrown by {@link JobManager.createJob} when an acceptance's
  * `alcove accept` exited non-zero, carrying the CLI's message and the files
- * left and kept as {@link InvitationRefusedError} does.
+ * left and kept as {@link InvitationRefusedError} does, or when the edit
+ * writing this party's choices was refused, carrying why.
  */
 export class AcceptanceRefusedError extends Error {
   constructor(
@@ -374,15 +375,15 @@ export class MountedSigningIdentityMismatchError extends Error {
  * Thrown by {@link JobManager.createJob} when core refuses the configuration or
  * the hand-off composed from a schema-valid intent: a cross-field rule the
  * intent schema does not restate (a split sftp connection run without retain
- * mode), or a composed document past core's size bounds; or when the CLI
- * refused to write a run's allowed relays into the working folder's
- * `alcove.yaml`. The route maps it to a 400 whose body is
+ * mode), or a composed document past core's size bounds; or when the edit
+ * writing a run's allowed relays into the working folder's `alcove.yaml` was
+ * refused. The route maps it to a 400 whose body is
  * {@link JobIntentUncomposableError.detail}.
  */
 export class JobIntentUncomposableError extends Error {
   /** The refusal as `<field>: <reason>`, `<field>` naming a field of the
-   * composed configuration, core's fixed message when it names none, or the
-   * CLI's own message. */
+   * composed configuration, core's fixed message when it names none, or why
+   * the edit was refused. */
   readonly detail: string;
 
   constructor(detail: string, options?: ErrorOptions) {

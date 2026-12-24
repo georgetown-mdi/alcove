@@ -1,4 +1,8 @@
-import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
+import {
+  COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
+  WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
+  sanitizeForDisplay,
+} from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import {
   SAVE_AND_MAKE_TERMS_UPDATE_LABEL,
@@ -159,10 +163,10 @@ export const OPENED_EXCHANGE_CONTINUES =
  * place. */
 export const OPENED_EXCHANGE_RUNS_IN_PLACE =
   "Starting the exchange first saves any change on these steps to " +
-  "alcove.yaml in your working folder, with alcove config set, which keeps " +
-  "the file's comments. The run then uses alcove.yaml and the .alcove.key " +
-  "beside it, as alcove exchange does in that folder. No new invitation is " +
-  "made: your partner runs their side as they usually do.";
+  "alcove.yaml in your working folder, keeping the file's comments. The run " +
+  "then uses alcove.yaml and the .alcove.key beside it, as alcove exchange " +
+  "does in that folder. No new invitation is made: your partner runs their " +
+  "side as they usually do.";
 
 /** What the review step says under the coordination server and relay of an
  * opened configuration it runs in place. */
@@ -687,9 +691,10 @@ export function connectionSettingsHeldNotice(
  * still hold what was saved is derived by comparison
  * ({@link configurationSaveShown}); `unchanged` where the file already held
  * those settings and was left as it is, and `reopenRefusal` where the console
- * wrote the file but could not open it again. A failed save sets `reopens`
- * where opening the configuration again is the way on, and `cliMessage` where
- * `alcove config set` refused, shown after `message`. */
+ * wrote the file but could not open it again. `warnings` holds what a written
+ * save warns of. A failed save sets `reopens` where opening the configuration
+ * again is the way on, and `detail`, shown after `message`, where the edit was
+ * refused. */
 export type ConfigurationSaveState =
   | { status: "idle" }
   | { status: "saving" }
@@ -697,14 +702,16 @@ export type ConfigurationSaveState =
       status: "saved";
       handBack: string;
       unchanged?: true;
+      warnings?: Array<string>;
       reopenRefusal?: string;
     }
-  | {
-      status: "failed";
-      message: string;
-      reopens?: true;
-      cliMessage?: string | null;
-    };
+  | ({ status: "failed"; reopens?: true } & RefusedSave);
+
+/** Why a save was not made: `message`, then the refused edit's `detail`. */
+interface RefusedSave {
+  message: string;
+  detail?: string;
+}
 
 /** What the review step says once the settings are written to the folder. */
 export const CONFIGURATION_SAVED =
@@ -743,6 +750,10 @@ export const SETTINGS_SAVED_REOPEN_REFUSED =
   "Saved your changes to alcove.yaml in your working folder, but the " +
   "console could not open it again.";
 
+/** What titles a written save's warnings. */
+export const CONFIGURATION_SAVE_WARNED_TITLE =
+  "Your changes were saved to alcove.yaml. Check this before you go on.";
+
 /** What the review step says when a save is already running. */
 export const CONFIGURATION_SAVE_BUSY =
   "A save is already running. Wait for it to finish, then save again.";
@@ -778,6 +789,7 @@ export function configurationSaveState(
         status: "saved",
         handBack: JSON.stringify(sent),
         ...(answer.unchanged === true ? { unchanged: true as const } : {}),
+        ...(answer.warnings !== undefined ? { warnings: answer.warnings } : {}),
         ...(answer.reopenRefusal !== undefined
           ? { reopenRefusal: answer.reopenRefusal }
           : {}),
@@ -789,9 +801,7 @@ export function configurationSaveState(
         ...(answer.changedSinceOpened === true
           ? { reopens: true as const }
           : {}),
-        ...(answer.cliMessage !== undefined
-          ? { cliMessage: answer.cliMessage }
-          : {}),
+        ...(answer.detail !== undefined ? { detail: answer.detail } : {}),
       };
     case "busy":
       return { status: "failed", message: CONFIGURATION_SAVE_BUSY };
@@ -815,6 +825,36 @@ export function configurationSaveShown(
   )
     return { status: "idle" };
   return save;
+}
+
+/** What a page says of a save that was not made, the console's and the edit's
+ * own reasons escaped here. */
+export function configurationNotSavedLine({
+  message,
+  detail,
+}: RefusedSave): string {
+  return (
+    sanitizeForDisplay(message) +
+    (detail === undefined
+      ? ""
+      : ` ${savedFileSentence(detail, COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH)}`)
+  );
+}
+
+/** What a page says of each of a written save's `warnings`, escaped here. */
+export function configurationSaveWarnings(
+  warnings: ReadonlyArray<string> | undefined,
+): Array<string> {
+  return (warnings ?? []).map((warning) =>
+    savedFileSentence(warning, WARNING_MESSAGE_MAX_DISPLAY_LENGTH),
+  );
+}
+
+/** `text`, one the edit of `alcove.yaml` gave, escaped as a sentence. */
+function savedFileSentence(text: string, maxLength: number): string {
+  const escaped = sanitizeForDisplay(text, { maxLength }).trim();
+  const shown = `${escaped.charAt(0).toUpperCase()}${escaped.slice(1)}`;
+  return /[.!?]$/.test(shown) ? shown : `${shown}.`;
 }
 
 /** What the review step says of a written save: `savesOwnSettings` where it

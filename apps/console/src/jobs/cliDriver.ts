@@ -66,6 +66,7 @@ export const RELAY_WARNING_SOURCES = [
   "relayUnknownEvent",
   "relayProcessError",
   "relayRendezvousPreflight",
+  "relaySettingsEdit",
 ] as const;
 
 /** One {@link RELAY_WARNING_SOURCES} value; see that list. */

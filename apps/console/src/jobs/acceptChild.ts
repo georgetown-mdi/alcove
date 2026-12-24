@@ -4,8 +4,8 @@
  * by hand: the online form, with the URL of the connection the console
  * holds, for an SFTP or shared-folder acceptance, and the offline form for
  * WebRTC. The CLI decodes and checks the invitation, writes `alcove.yaml`
- * and `.alcove.key` there, and stops; `alcove config set` then writes this
- * party's other choices into that `alcove.yaml` ({@link acceptanceConfigSet}),
+ * and `.alcove.key` there, and stops; the console then writes this party's
+ * other choices into that `alcove.yaml` ({@link acceptanceEdit}),
  * and the console's exchange child runs the pair. Contract:
  * docs/spec/SERVER_JOB_SUBPROCESS.md, "Accept invocation".
  */
@@ -25,7 +25,7 @@ import { runCapturedCliChild } from "./capturedCliChild";
 import type { JobAcceptanceIntent } from "@alcove/console-job-api/intentSchemas";
 import type { PartnerOriginText } from "@alcove/untrusted-text/partnerOriginText";
 
-import type { ConfigSetSettings, ConfigSetTerms } from "./settingsChild";
+import type { OwnSettingValues, OwnSettingsEdit } from "./ownSettingsEdit";
 import type { AcceptedConnection } from "./intentConfig";
 import type { CapturedChildStop } from "./capturedCliChild";
 
@@ -110,7 +110,7 @@ export function acceptArgv(args: AcceptChildArgs): Array<string> {
  * takes `--keep-url-folder`, so the written folders are always the held
  * ones and never a pair the invitation names. A webrtc
  * acceptance takes the offline form, so none: what the console adds to that
- * connection is written by `alcove config set` ({@link acceptanceConfigSet}).
+ * connection it writes into the file itself ({@link acceptanceEdit}).
  *
  * @throws {Error} @alcove/connection-settings's refusal of an authored host, port, or directory
  *   with no `sftp://` URL form.
@@ -164,34 +164,25 @@ function heldFoldersArgv(outboundPath: string | undefined): Array<string> {
     : ["--retain-files", `--outbound-path=${outboundPath}`];
 }
 
-/** What an acceptance writes with `alcove config set` into the
- * `alcove.yaml` `alcove accept` wrote ({@link acceptanceConfigSet}). */
-export interface AcceptanceConfigSet {
-  settings: ConfigSetSettings;
-  terms?: ConfigSetTerms;
-  identityFile?: string;
-}
-
 /**
- * This party's choices `alcove accept` takes no flag for, as one
- * `alcove config set` run writes them: the connection options, the output
- * and record-keeping settings, and the signing mode and identity file, each
- * a setting of its own, so the inviter's fingerprint `alcove accept` pinned
- * is kept; the metadata and standardization blocks through its terms file;
- * and on webrtc the intent's allowed relays and, for a coordination server
- * reached without TLS, `connection.server.secure: false`, which an
- * invitation cannot state. A choice the intent leaves unset is not written,
+ * This party's choices `alcove accept` takes no flag for, as one edit of the
+ * `alcove.yaml` it wrote: the connection options, the output and
+ * record-keeping settings, and the signing mode and identity file, each a
+ * setting of its own, so the inviter's fingerprint `alcove accept` pinned is
+ * kept; the metadata and standardization blocks; and on webrtc the intent's
+ * allowed relays and, for a coordination server reached without TLS,
+ * `connection.server.secure: false`, which an invitation cannot state. A choice the intent leaves unset is not written,
  * so the file keeps what the CLI wrote. `identityFile` is the console's
  * path for this party's signing identity, read only under `certificate`
  * mode.
  */
-export function acceptanceConfigSet(
+export function acceptanceEdit(
   intent: JobAcceptanceIntent,
   connection: AcceptedConnection,
   identityFile?: string,
-): AcceptanceConfigSet {
+): OwnSettingsEdit {
   const signing = composedSigning(intent, identityFile);
-  const settings: ConfigSetSettings = {
+  const settings: OwnSettingValues = {
     ...intent.options,
     ...(intent.includeOwnColumns !== undefined
       ? { includeOwnColumns: intent.includeOwnColumns }

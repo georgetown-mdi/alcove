@@ -40,8 +40,8 @@ import type { JobRecord } from "@jobs/jobManager";
 // `alcove accept`: the connection the console holds is its URL and flags,
 // whatever server or folders the invitation names, and the CLI writes the
 // working folder's alcove.yaml and .alcove.key from them. The console sets
-// this party's other choices with `alcove config set`, then runs the
-// exchange over the pair.
+// this party's other choices in that alcove.yaml, then runs the exchange over
+// the pair.
 
 const AUTHORED_HOST = "authored.sftp.test";
 const PARTNER_HOST = "partner.sftp.test";
@@ -418,34 +418,23 @@ describe("an SFTP acceptance", () => {
     expect(accepted.argv.join(" ")).not.toContain("s3cret");
   });
 
-  test("sets this party's other choices with alcove config set, and the run keeps its pasted credential", async () => {
-    const record = path.join(scratchDir("config-set-record"), "set.json");
-    const { manager, dataRoot, pastedPath } = sftpConsole({
-      STUB_CONFIG_SET_RECORD_FILE: record,
-    });
+  test("writes this party's other choices into the accepted file, and the run keeps its pasted credential", async () => {
+    const { manager, dataRoot, pastedPath } = sftpConsole();
     const id = await manager.createJob(
       validSftpAcceptanceIntent({ options: { pollIntervalMs: 5000 } }),
     );
     const job = await exited(manager, id);
     expect(job.runsInWorkingFolder).toBe(true);
     expect(
-      (JSON.parse(fs.readFileSync(record, "utf8")) as { argv: unknown }).argv,
-    ).toEqual([
-      "config",
-      "set",
-      `--config-file=${path.join(dataRoot, JOB_FILE_NAMES.config)}`,
-      "--polling-frequency=5000ms",
-    ]);
+      fs.readFileSync(path.join(dataRoot, JOB_FILE_NAMES.config), "utf8"),
+    ).toContain("poll_interval_ms: 5000");
     expect(manager.getJobHandoff(id)?.credentialPasted).toBe(true);
     manager.clearAuthoredSftpServer();
     expect(fs.existsSync(pastedPath!)).toBe(true);
   });
 
-  test("over an alcove.yaml already there keeps its connection: no alcove config set, and the run and its hand-off use the credential it names", async () => {
-    const record = path.join(scratchDir("config-set-record"), "set.json");
-    const { manager, dataRoot, pastedPath } = sftpConsole({
-      STUB_CONFIG_SET_RECORD_FILE: record,
-    });
+  test("over an alcove.yaml already there keeps its connection and settings, and the run and its hand-off use the credential it names", async () => {
+    const { manager, dataRoot, pastedPath } = sftpConsole();
     const operatorCredential = path.join(scratchDir("operator"), "password");
     fs.writeFileSync(operatorCredential, "operator-password\n");
     const kept = acceptedConfigDocument({
@@ -465,7 +454,6 @@ describe("an SFTP acceptance", () => {
       validSftpAcceptanceIntent({ options: { pollIntervalMs: 5000 } }),
     );
     await exited(manager, id);
-    expect(fs.existsSync(record)).toBe(false);
     expect(
       fs.readFileSync(path.join(dataRoot, JOB_FILE_NAMES.config), "utf8"),
     ).toBe(kept);
@@ -474,20 +462,16 @@ describe("an SFTP acceptance", () => {
     expect(fs.existsSync(pastedPath!)).toBe(false);
   });
 
-  test("a refused alcove config set keeps nothing and runs nothing, with the command's message", async () => {
-    const { manager, dataRoot } = sftpConsole({
-      STUB_CONFIG_SET_EXIT_CODE: "64",
-      STUB_CONFIG_SET_STDERR:
-        "error: config file alcove.yaml was left unchanged: with these settings it would not load\n",
-    });
+  test("a refused edit of the accepted file keeps nothing and runs nothing, with its reason", async () => {
+    const { manager, dataRoot } = sftpConsole();
     const refusal = await manager
       .createJob(
-        validSftpAcceptanceIntent({ options: { pollIntervalMs: 5000 } }),
+        validSftpAcceptanceIntent({ options: { peerTimeoutMs: 2500 } }),
       )
       .catch((error: unknown) => error);
     expect(refusal).toBeInstanceOf(AcceptanceRefusedError);
     expect((refusal as AcceptanceRefusedError).cliMessage).toContain(
-      "with these settings it would not load",
+      "connection.options.peer_timeout_ms takes a whole number of seconds",
     );
     expect((refusal as AcceptanceRefusedError).filesLeft).toEqual([]);
     expect(fs.readdirSync(dataRoot)).toEqual([]);
@@ -565,12 +549,9 @@ describe("an SFTP acceptance", () => {
 });
 
 describe("a shared-folder acceptance", () => {
-  test("on a pair of shared folders sets retain mode with alcove config set", async () => {
-    const setRecord = path.join(scratchDir("config-set-record"), "set.json");
-    const { manager, dataRoot } = consoleHolding(
-      "filedrop-split",
-      (folders) => writtenConnection("filedrop-split", undefined, folders),
-      { STUB_CONFIG_SET_RECORD_FILE: setRecord },
+  test("on a pair of shared folders writes retain mode into the accepted file", async () => {
+    const { manager, dataRoot } = consoleHolding("filedrop-split", (folders) =>
+      writtenConnection("filedrop-split", undefined, folders),
     );
     await exited(
       manager,
@@ -579,13 +560,7 @@ describe("a shared-folder acceptance", () => {
       ),
     );
     expect(
-      (JSON.parse(fs.readFileSync(setRecord, "utf8")) as { argv: unknown })
-        .argv,
-    ).toEqual([
-      "config",
-      "set",
-      `--config-file=${path.join(dataRoot, JOB_FILE_NAMES.config)}`,
-      "--retain-files=true",
-    ]);
+      fs.readFileSync(path.join(dataRoot, JOB_FILE_NAMES.config), "utf8"),
+    ).toContain("retain_files: true");
   });
 });

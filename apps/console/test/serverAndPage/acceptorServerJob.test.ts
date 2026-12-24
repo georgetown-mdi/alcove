@@ -1,21 +1,25 @@
-import { describe, expect, test } from "vitest";
+import fs from "node:fs";
+import path from "node:path";
+
+import { afterEach, describe, expect, test } from "vitest";
 
 import { parse as parseYaml } from "yaml";
 
 import { disclosedColumnNames } from "@alcove/linkage-terms/metadata";
-import { editSensitiveYamlDocument } from "@alcove/document-schema/sensitiveFile";
 import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
-import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
 
 import {
   acceptorColumnsEditorState,
   acceptorInitialColumnsState,
   acceptorLaunchPayload,
 } from "@exchange/acceptorColumnsModel";
-import { acceptanceConfigSet } from "@jobs/acceptChild";
+import { acceptanceEdit } from "@jobs/acceptChild";
 import { acceptanceIntentFor } from "@psi/jobClient/serverJobExchangeDriver";
 import { acceptorServerJobConfig } from "@exchange/useAcceptorExchange";
+import { editOwnSettings } from "@jobs/ownSettingsEdit";
 import { jobExchangeIntentSchema } from "@alcove/console-job-api/intentSchemas";
+
+import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
 
 import { acceptedConfigDocument } from "../utils/jobFixtures";
 
@@ -229,7 +233,12 @@ describe("acceptorServerJobConfig", () => {
 describe("the accepting party's cleaning settings in the accepted configuration", () => {
   // The console sets the Cleaning tab's rules in the alcove.yaml `alcove
   // accept` wrote, so what the tab holds is what the command line reads back.
-  function acceptedFrom(
+  const { scratchDir, cleanup } = trackScratchDirs();
+  afterEach(() => {
+    cleanup();
+  });
+
+  async function acceptedFrom(
     settingsOverrides: AcceptorColumnsState["settingsOverrides"],
   ) {
     const columns = ["first_name", "last_name"];
@@ -256,24 +265,23 @@ describe("the accepting party's cleaning settings in the accepted configuration"
     );
     if (intent.channel !== "filedrop" || !("invitationReference" in intent))
       throw new Error("expected a filedrop acceptance");
-    const document = editSensitiveYamlDocument(
+    const configPath = path.join(scratchDir("accepted-terms"), "alcove.yaml");
+    fs.writeFileSync(
+      configPath,
       acceptedConfigDocument({
         connection: { channel: "filedrop", path: "/rendezvous" },
       }),
-      "the accepted configuration",
-      (doc) => {
-        // The blocks of the terms file `alcove config set` is given, each
-        // set whole as that command sets it.
-        const { terms } = acceptanceConfigSet(intent, {
+    );
+    expect(
+      await editOwnSettings(
+        configPath,
+        acceptanceEdit(intent, {
           channel: "filedrop",
           rendezvousPath: "/rendezvous",
-        });
-        for (const [block, value] of Object.entries(
-          snakeizeKeys(terms ?? {}) as Record<string, unknown>,
-        ))
-          doc.setIn([block], value);
-      },
-    );
+        }),
+      ),
+    ).toEqual({ kind: "set", warnings: [] });
+    const document = fs.readFileSync(configPath, "utf8");
     return {
       launched: launched.standardization,
       document,
@@ -281,8 +289,8 @@ describe("the accepting party's cleaning settings in the accepted configuration"
     };
   }
 
-  test("a limit and last-name rule set on the tab are written and read back unchanged", () => {
-    const { launched, document, read } = acceptedFrom(
+  test("a limit and last-name rule set on the tab are written and read back unchanged", async () => {
+    const { launched, document, read } = await acceptedFrom(
       new Map([
         [
           "firstName",
@@ -302,8 +310,8 @@ describe("the accepting party's cleaning settings in the accepted configuration"
     });
   });
 
-  test("settings cleared on the tab are left out of the file", () => {
-    const { document, read } = acceptedFrom(new Map([["firstName", {}]]));
+  test("settings cleared on the tab are left out of the file", async () => {
+    const { document, read } = await acceptedFrom(new Map([["firstName", {}]]));
     expect(document).not.toContain("null_if_last_name");
     expect(read?.find((t) => t.output === "firstName")).not.toHaveProperty(
       "nullIfLastName",

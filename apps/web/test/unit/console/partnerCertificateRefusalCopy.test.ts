@@ -371,12 +371,12 @@ describe("the certificate the partner replaced", () => {
 });
 
 describe("why a trust of the presented fingerprint changed nothing", () => {
-  test("a refused write names the command that prints why, with the fingerprint shown on screen", () => {
+  test("a refused write names the setting to write, with the fingerprint shown on screen", () => {
     expect(PARTNER_CERTIFICATE_TRUST_FAILURE.refused).toBe(
-      "Alcove refused to write the fingerprint, so the alcove.yaml in your " +
-        "working folder was not changed. To see why, run 'alcove config set " +
-        "--partner-fingerprint' in the working folder with the presented " +
-        "fingerprint shown above.",
+      "Alcove could not write the fingerprint, so the alcove.yaml in your " +
+        "working folder was not changed. To trust it, set " +
+        "signing.partner_fingerprint in that file to the presented fingerprint " +
+        "shown above.",
     );
   });
 
