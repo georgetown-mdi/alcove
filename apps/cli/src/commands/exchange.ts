@@ -459,7 +459,6 @@ export async function prepareDataset(
   logFile: string | undefined,
   connection: ProtocolConnectionConfig,
   csvDelimiter?: string,
-  allowMemoryShortfall = false,
   inputRows?: InputRows,
   disclosureShown = false,
 ): Promise<PreparedExchange> {
@@ -471,7 +470,6 @@ export async function prepareDataset(
       allowStdin: true,
       csvDelimiter,
       runsExchange: true,
-      allowMemoryShortfall,
     }));
 
   // Resolve the metadata this run transmits, carrying the positions this read
@@ -723,7 +721,6 @@ export async function runExchangeFromConfiguration(
     sweepExchangeFiles,
     forceRetainSweep,
     eventStream: _eventStream,
-    allowMemoryShortfall,
     invitation,
     includeMatchingKey,
     ...options
@@ -908,7 +905,6 @@ export async function runExchangeFromConfiguration(
     logFile,
     connection,
     csvDelimiter,
-    allowMemoryShortfall === true,
     context.inputRows,
     context.noticesShownBeforeRun === true,
   );
@@ -990,7 +986,6 @@ export async function runExchangeFromConfiguration(
     loggerName,
     logFile,
     eventStream: openedEventStream,
-    allowMemoryShortfall,
   });
   assertHostKeyTrustCanBeEstablished(connection, hostKeyPersistence);
 
@@ -1118,7 +1113,6 @@ export async function runExchangeFromConfiguration(
       }),
       signingWithoutRecordWarned,
       undeclaredColumnsWarned,
-      allowMemoryShortfall,
       memoryBudgetReported,
       writeOutcomeLine: outcomeLineWriter(log, writePlainLine),
     });

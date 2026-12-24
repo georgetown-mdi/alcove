@@ -5265,7 +5265,6 @@ describe("handler: the matched on line names the column a common ID reads", () =
             undefined,
             CONNECTION,
             undefined,
-            false,
             undefined,
             true,
           ),

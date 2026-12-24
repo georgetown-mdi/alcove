@@ -135,14 +135,18 @@ import {
   type PsiProgressDisplay,
 } from "./psiProgressDisplay";
 import {
-  checkPartnerRoundMemory,
-  checkSinglePassOwnValuesHeap,
-  checkSinglePassPartnerMemory,
   inboundFrameMemoryCheck,
+  memoryWarning,
+  partnerRoundShortfall,
   psiWorkerHeapNeedBytes,
   readMemory,
+  singlePassOwnValuesShortfall,
+  singlePassPartnerShortfall,
+  unstatedShortfalls,
+  type MemoryShortfall,
   type PsiBackend,
 } from "./psiMemoryBudget";
+import { ownInputShortfalls } from "./inputHeapCheck";
 import {
   createPsiEngine,
   offerExitAtOnceWhilePsiWorkersStop,
@@ -585,7 +589,6 @@ async function runExchangeStage(params: {
   onTermsChange: ((change: TermsChange) => Promise<void>) | undefined;
   onTermsExchanged: (() => Promise<void>) | undefined;
   writeRecord: boolean;
-  allowMemoryShortfall: boolean;
   stageTimer: { open: (id: string) => void; close: () => void };
   psiProgress: PsiProgressDisplay;
   onRunPhase: () => void;
@@ -610,7 +613,6 @@ async function runExchangeStage(params: {
     onTermsChange,
     onTermsExchanged,
     writeRecord,
-    allowMemoryShortfall,
     stageTimer,
     psiProgress,
     onRunPhase,
@@ -631,17 +633,25 @@ async function runExchangeStage(params: {
   // from here on is a "run" fault (until output, marked below).
   emit((e) => e.stages(stageDefinitions));
   onRunPhase();
-  const warnMemoryShortfall = (message: string): void => {
+  // What the warning before contact stated, and each one since.
+  const statedShortfalls = ownInputShortfalls(prepared.rowCount, {
+    runsExchange: true,
+  });
+  const warnMemoryShortfall = (
+    shortfall: MemoryShortfall | undefined,
+  ): void => {
+    if (shortfall === undefined) return;
+    const unstated = unstatedShortfalls([shortfall], statedShortfalls);
+    if (unstated.length === 0) return;
+    statedShortfalls.push(...unstated);
+    const message = memoryWarning(unstated);
     log.warn(message);
     emit((e) => e.warning("memoryShortfall", message));
   };
   // Set at the terms exchange of a single-pass run, before the PSI worker
   // starts.
   let psiWorkerHeapBytes: number | undefined;
-  const psiFrameMemoryCheck = inboundFrameMemoryCheck({
-    allowShortfall: allowMemoryShortfall,
-    onShortfallWarning: warnMemoryShortfall,
-  });
+  const psiFrameMemoryCheck = inboundFrameMemoryCheck();
   return runExchange(
     // Every authenticated run reaches here with `secure`, the AEAD
     // decorator over mc, since authenticateRun refuses a handshake that
@@ -817,36 +827,31 @@ async function runExchangeStage(params: {
       // terms say how large it can be, beside this party's input, as the
       // pre-contact check weighs its own round.
       checkPartnerRoundCapacity: (partnerRoundValues) => {
-        checkPartnerRoundMemory({
-          partnerRoundValues,
-          inputRecords: prepared.rowCount,
-          allowShortfall: allowMemoryShortfall,
-          readings: readMemory(psiEngineRunsInWorker()),
-          onShortfallWarning: warnMemoryShortfall,
-        });
+        warnMemoryShortfall(
+          partnerRoundShortfall({
+            partnerRoundValues,
+            inputRecords: prepared.rowCount,
+            readings: readMemory(psiEngineRunsInWorker()),
+          }),
+        );
       },
       checkSinglePassPartnerSize: (size) => {
-        checkSinglePassPartnerMemory({
-          size,
-          encrypted: run.secure !== undefined,
-          envelopeVersion: run.secure?.envelopeVersion,
-          psiBackend,
-          allowShortfall: allowMemoryShortfall,
-          availableBytes: process.availableMemory(),
-          log,
-          onShortfallWarning: warnMemoryShortfall,
-        });
+        warnMemoryShortfall(
+          singlePassPartnerShortfall({
+            size,
+            encrypted: run.secure !== undefined,
+            envelopeVersion: run.secure?.envelopeVersion,
+            psiBackend,
+            availableBytes: process.availableMemory(),
+            log,
+          }),
+        );
         psiWorkerHeapBytes = psiWorkerHeapNeedBytes(
           Math.max(size.localValueSlots, size.partnerValueSlots),
         );
       },
-      checkSinglePassOwnValues: (distinctValues) => {
-        checkSinglePassOwnValuesHeap({
-          distinctValues,
-          allowShortfall: allowMemoryShortfall,
-          onShortfallWarning: warnMemoryShortfall,
-        });
-      },
+      checkSinglePassOwnValues: (distinctValues) =>
+        warnMemoryShortfall(singlePassOwnValuesShortfall(distinctValues)),
       onProtocolConfirmed: (partnerTerms, resolvedRole, runShape) => {
         run.termsAgreed = true;
         // identity is partner-controlled free text with no consistency
@@ -2146,15 +2151,7 @@ export interface RunProtocolOptions {
    */
   undeclaredColumnsWarned?: boolean;
   /**
-   * `--allow-memory-shortfall`: warn rather than refuse a run whose matching
-   * and input need more memory than the process has
-   * ({@link checkRunMemoryBudget}). The checks from the terms exchange on
-   * read it too, so a caller that sets {@link memoryBudgetReported} still
-   * passes it.
-   */
-  allowMemoryShortfall?: boolean;
-  /**
-   * Whether the caller already ran {@link checkRunMemoryBudget} for this run,
+   * Whether the caller already ran {@link reportRunMemory} for this run,
    * through {@link preflightRun}
    * ({@link PreflightRunResult.memoryBudgetReported}) or its own call, so
    * `runProtocol`'s own pass does not repeat it. Omit when the caller did
@@ -2281,7 +2278,6 @@ export async function runProtocol(
     onTermsChange,
     signingWithoutRecordWarned = false,
     undeclaredColumnsWarned = false,
-    allowMemoryShortfall = false,
     memoryBudgetReported = false,
     arrivalWait = "exchange",
     onSignalingRegistered,
@@ -2361,7 +2357,6 @@ export async function runProtocol(
       writeRecord,
       signingWithoutRecordWarned,
       undeclaredColumnsWarned,
-      allowMemoryShortfall,
       memoryBudgetReported,
       verbosity,
       logFile,
@@ -2653,7 +2648,6 @@ export async function runProtocol(
               })
           : undefined,
       writeRecord,
-      allowMemoryShortfall,
       stageTimer,
       psiProgress,
       onRunPhase: () => {

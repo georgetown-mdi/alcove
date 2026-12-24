@@ -77,12 +77,7 @@ import { errnoClause } from "./persist";
  */
 export type ExchangeConfigOptions = Omit<
   CommonBootstrapOptions,
-  | "logLevel"
-  | "logFile"
-  | "verbosity"
-  | "eventStream"
-  | "allowMemoryShortfall"
-  | "record"
+  "logLevel" | "logFile" | "verbosity" | "eventStream" | "record"
 >;
 
 // The runtime-injected authentication fields: their values come only from

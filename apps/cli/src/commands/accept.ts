@@ -1850,7 +1850,6 @@ export async function validateAccept(params: {
       allowStdin: consentToTerms,
       csvDelimiter,
       runsExchange: run && !partnerSigns,
-      allowMemoryShortfall: options.allowMemoryShortfall,
     });
     const { dataSpec, columnTypesToSet } = acceptedDataSpec({
       myTerms,
@@ -2095,7 +2094,6 @@ export async function validateAccept(params: {
             !partnerSigns &&
             endpointRoleConnection.channel === "webrtc" &&
             (!reuseExistingConfig || mayRunKept),
-          allowMemoryShortfall: options.allowMemoryShortfall,
         })
       : undefined;
   const { dataSpec, columnTypesToSet } = acceptedDataSpec({
@@ -3784,7 +3782,6 @@ export async function handler(argv: Arguments): Promise<void> {
           logFile: options.logFile,
           writeRecord: options.record,
           eventStream,
-          allowMemoryShortfall: options.allowMemoryShortfall,
           reuseExistingConfig: ready.reuseExistingConfig,
           provision: options.serverProvisionRead,
           ...(ready.mode === "online"

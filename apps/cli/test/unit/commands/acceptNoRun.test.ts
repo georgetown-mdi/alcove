@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import v8 from "node:v8";
 import { pathToFileURL } from "node:url";
 
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
@@ -282,19 +283,24 @@ async function accept(params: {
 const sftpUrl = (): URL => new URL("sftp://host/drop");
 const fileUrl = (): URL => pathToFileURL(path.join(dir, "share"));
 
-describe("validateAccept: an input over the run's memory", () => {
+describe("validateAccept: an input the heap can never hold", () => {
   const online = (input: string): Form => ({
     mode: "online",
     url: sftpUrl(),
     input,
   });
-  const shortOfMemory = { kind: "memory-shortfall", check: "own-round" };
+  const shortOfMemory = { kind: "memory-shortfall", check: "own-input" };
 
+  // Under what one record takes through an exchange, and over what it takes to
+  // read.
   beforeEach(() => {
-    vi.spyOn(process, "constrainedMemory").mockReturnValue(1);
+    vi.spyOn(v8, "getHeapStatistics").mockReturnValue({
+      ...v8.getHeapStatistics(),
+      heap_size_limit: 100,
+    });
   });
   afterEach(() => {
-    vi.mocked(process.constrainedMemory).mockRestore();
+    vi.mocked(v8.getHeapStatistics).mockRestore();
   });
 
   test("is refused on each form that goes on to run the exchange", async () => {
@@ -318,10 +324,7 @@ describe("validateAccept: an input over the run's memory", () => {
       });
       return {} as EventStreamEmitter;
     });
-    // The read refuses a file with no data rows, so only a refusal ahead of it
-    // is memory.
-    const input = path.join(dir, "header-only.csv");
-    fs.writeFileSync(input, "first_name,last_name\n");
+    const input = writeInput();
     const flags = {
       "consent-to-terms": true,
       "event-stream": true,

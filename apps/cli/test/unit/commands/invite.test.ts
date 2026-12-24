@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import v8 from "node:v8";
 
 import { afterEach, describe, expect, test, vi } from "vitest";
 import type { Arguments } from "yargs";
@@ -423,9 +424,14 @@ test("validateInvite: online aborts on a pre-existing key file and leaves it unt
   expect(fs.readFileSync(options.keyFile, "utf8")).toBe(existing);
 });
 
-test("validateInvite: an input over the run's memory is refused online, where the exchange follows, and not offline", async () => {
+test("validateInvite: an input whose exchange the heap can never hold is refused online, where the exchange follows, and not offline", async () => {
   const { input, options } = onlineFixture();
-  const limit = vi.spyOn(process, "constrainedMemory").mockReturnValue(1);
+  // Under what one record takes through an exchange, and over what it takes to
+  // read.
+  const limit = vi.spyOn(v8, "getHeapStatistics").mockReturnValue({
+    ...v8.getHeapStatistics(),
+    heap_size_limit: 100,
+  });
   try {
     const refusal: unknown = await validateInvite({
       resolved: { mode: "online", url: new URL("sftp://host/drop"), input },
@@ -435,7 +441,7 @@ test("validateInvite: an input over the run's memory is refused online, where th
     }).catch((error: unknown) => error);
     expect(failureCauseOf(refusal)).toMatchObject({
       kind: "memory-shortfall",
-      check: "own-round",
+      check: "own-input",
     });
     await expect(
       validateInvite({

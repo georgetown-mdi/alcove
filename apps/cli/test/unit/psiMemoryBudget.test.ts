@@ -11,23 +11,17 @@ import {
   WEBRTC_PART_MEMORY_MULTIPLES,
   type InboundPsiFrameUse,
 } from "@alcove/core/connection/inboundFrameMemory";
-import {
-  RoundCapacityError,
-  UsageError,
-  statesItsOwnNextStep,
-} from "@alcove/errors/errors";
+import { UsageError, statesItsOwnNextStep } from "@alcove/errors/errors";
 import { failureCauseOf } from "@alcove/core/failureCause";
 
 import {
   assessPsiMemory,
-  checkPartnerRoundMemory,
-  checkSinglePassOwnValuesHeap,
-  checkSinglePassPartnerMemory,
-  checkPsiMemoryBudget,
   IMAGE_HEAP_LIMIT_MIB,
   inboundFrameMemoryCheck,
   INPUT_BYTES_PER_RECORD,
   inputMemoryNeedBytes,
+  memoryWarning,
+  partnerRoundShortfall,
   PSI_HEAP_CEILING_BYTES,
   PSI_HEAP_CEILING_MIB,
   PSI_ROUND_BYTES_PER_ELEMENT,
@@ -44,7 +38,11 @@ import {
   SINGLE_PASS_OWN_SETUP_COST,
   singlePassMainHeapNeedBytes,
   singlePassOwnSetupBytes,
+  singlePassOwnValuesShortfall,
+  singlePassPartnerShortfall,
+  unstatedShortfalls,
   type MemoryReadings,
+  type MemoryShortfall,
   type PsiBackend,
 } from "../../src/psiMemoryBudget";
 import { startPsiWorkerThread } from "../../src/psiWorkerHost";
@@ -54,16 +52,6 @@ import { renderFailureForOperator } from "../../src/util/exit";
 function shown(refusal: unknown): string {
   expect(failureCauseOf(refusal)?.kind).toBe("memory-shortfall");
   return renderFailureForOperator(refusal);
-}
-
-// What `run` throws, as the CLI shows it.
-function shownThrown(run: () => unknown): string {
-  try {
-    run();
-  } catch (error) {
-    return shown(error);
-  }
-  throw new Error("expected a refusal");
 }
 
 const REPO_ROOT = path.resolve(__dirname, "../../../..");
@@ -260,51 +248,7 @@ describe("the readings", () => {
   });
 });
 
-describe("the check", () => {
-  const smallHost: MemoryReadings = {
-    engineHeapLimitBytes: 4_395_630_592,
-    engineInWorker: false,
-    mainThreadHeapLimitBytes: 4_395_630_592,
-    hostBytes: 2e9,
-    containerLimitBytes: 512e6,
-  };
-
-  function run(records: number, allowShortfall: boolean) {
-    const debugs: string[] = [];
-    const infos: string[] = [];
-    const warnings: string[] = [];
-    const outcome = (() => {
-      try {
-        return checkPsiMemoryBudget({
-          records,
-          allowShortfall,
-          readings: smallHost,
-          log: {
-            debug: (m) => debugs.push(m),
-            info: (m) => infos.push(m),
-          },
-          onShortfallWarning: (m) => warnings.push(m),
-        });
-      } catch (error) {
-        return error;
-      }
-    })();
-    return { outcome, debugs, infos, warnings };
-  }
-
-  it("passes a small input on a small container, stating the figures once at debug", () => {
-    const { outcome, debugs, infos, warnings } = run(1_000, false);
-    expect(outcome).not.toBeInstanceOf(Error);
-    expect(warnings).toEqual([]);
-    expect(infos).toEqual([]);
-    expect(debugs).toEqual([
-      "memory: the PSI engine runs on this process's main thread under a " +
-        "heap limit of 4.40 GB; matching this run's 1,000 records needs " +
-        "about 0.36 GB and holding them as its input about 0.00 GB, with " +
-        "host memory 2.00 GB and container memory limit 0.51 GB",
-    ]);
-  });
-
+describe("the memory statement", () => {
   // The installed CLI's two threads: the worker at the ceiling the flag sets,
   // and the main thread at whatever limit it measures.
   const inWorker = (mainThreadHeapLimitBytes: number): MemoryReadings => ({
@@ -340,35 +284,52 @@ describe("the check", () => {
     );
     expect(statement).toContain("under 4.40 GB; matching");
   });
+});
 
-  it("refuses a run short of memory, naming both parts of the need and the override", () => {
-    const { outcome, infos, warnings } = run(2_000_000, false);
-    expect(outcome).toBeInstanceOf(UsageError);
-    expect(shown(outcome)).toBe(
-      "This run needs about 0.97 GB of memory to match its 2,000,000 " +
-        "records, plus 2.12 GB to hold them as its input, 3.09 GB in all, " +
-        "and this process has 0.51 GB (its container's memory limit), so " +
-        "nothing was sent.\nGive the run more memory - a larger host, or a " +
-        "larger docker run --memory - or split the input into smaller files " +
-        "and run one exchange for each. Pass --allow-memory-shortfall to run " +
-        "anyway; the exchange may then run out of memory partway through, " +
-        "which fails it for both parties.",
+describe("the memory warning", () => {
+  const heap: MemoryShortfall = {
+    what: "your 5,000,000 records need",
+    needBytes: 4_675_000_000,
+    availableBytes: 4_395_630_592,
+    limitedBy: "heap",
+    split: "split the input into smaller files",
+  };
+  const memory: MemoryShortfall = {
+    ...heap,
+    needBytes: 7_193_000_000,
+    availableBytes: 4e9,
+    limitedBy: "container",
+  };
+
+  it("states what may happen, each need against its limit, and what to change", () => {
+    expect(memoryWarning([memory, heap])).toBe(
+      "This run may run out of memory before it finishes: your 5,000,000 " +
+        "records need about 7.19 GB of memory, and this container's limit is " +
+        "4.00 GB; your 5,000,000 records need about 4.67 GB of heap, and " +
+        "this process's limit is 4.40 GB. If it does, give the container " +
+        "more memory, set " +
+        `NODE_OPTIONS=--max-old-space-size=${IMAGE_HEAP_LIMIT_MIB} in the ` +
+        "environment, or split the input into smaller files.",
     );
-    expect(infos).toHaveLength(1);
-    expect(warnings).toEqual([]);
   });
 
-  it("warns instead under the override, and still states the figures", () => {
-    const { outcome, infos, warnings } = run(2_000_000, true);
-    expect(outcome).not.toBeInstanceOf(Error);
-    expect(infos).toHaveLength(1);
-    expect(warnings).toEqual([
-      "running with --allow-memory-shortfall: this run needs about 0.97 GB " +
-        "of memory to match its 2,000,000 records, plus 2.12 GB to hold " +
-        "them as its input, 3.09 GB in all, and this process has 0.51 GB " +
-        "(its container's memory limit). The exchange may run out of memory partway through, which fails it for both " +
-        "parties.",
-    ]);
+  it.each([
+    ["host", "this machine has 4.00 GB", "use a machine with more memory"],
+    [
+      "available",
+      "this machine has 4.00 GB free now",
+      "use a machine with more memory",
+    ],
+  ] as const)("names the %s limit", (limitedBy, limit, step) => {
+    const text = memoryWarning([{ ...memory, limitedBy, split: undefined }]);
+    expect(text).toContain(`and ${limit}. If it does, ${step}.`);
+  });
+
+  it("leaves out a need no larger than one of its kind already stated", () => {
+    expect(unstatedShortfalls([heap, memory], [heap])).toEqual([memory]);
+    expect(unstatedShortfalls([heap, memory], [memory])).toEqual([heap]);
+    const larger = { ...memory, needBytes: memory.needBytes + 1 };
+    expect(unstatedShortfalls([memory, larger], [memory])).toEqual([larger]);
   });
 });
 
@@ -381,55 +342,31 @@ describe("the partner's round", () => {
     containerLimitBytes: 512e6,
   };
 
-  function run(
-    partnerRoundValues: number,
-    allowShortfall: boolean,
-    inputRecords = 1_000_000,
-  ) {
-    const warnings: string[] = [];
-    let outcome: unknown;
-    try {
-      outcome = checkPartnerRoundMemory({
-        partnerRoundValues,
-        inputRecords,
-        allowShortfall,
-        readings: smallHost,
-        onShortfallWarning: (m) => warnings.push(m),
-      });
-    } catch (error) {
-      outcome = error;
-    }
-    return { outcome, warnings };
-  }
+  const run = (partnerRoundValues: number, inputRecords = 1_000_000) =>
+    partnerRoundShortfall({
+      partnerRoundValues,
+      inputRecords,
+      readings: smallHost,
+    });
 
   it("passes a partner round the process has memory for", () => {
-    const { outcome, warnings } = run(1_000, false, 1_000);
-    expect(outcome).not.toBeInstanceOf(Error);
-    expect(warnings).toEqual([]);
+    expect(run(1_000, 1_000)).toBeUndefined();
   });
 
   it("counts this party's own input beside the partner's round", () => {
-    expect(run(1_000, false, 1_000_000).outcome).toBeInstanceOf(
-      RoundCapacityError,
-    );
+    expect(run(1_000, 1_000_000)).toBeDefined();
   });
 
-  it("refuses a partner round short of memory as this party's capacity, naming both figures and the remedies", () => {
-    const { outcome, warnings } = run(2_000_000, false);
-    expect(outcome).toBeInstanceOf(RoundCapacityError);
-    expect(outcome).toBeInstanceOf(UsageError);
-    expect(shown(outcome)).toBe(
-      "Your partner's set for one linkage key can hold up to 2,000,000 " +
-        "values, matching that many needs about 0.97 GB of memory, plus " +
-        "1.06 GB to hold your own input, 2.03 GB in all, and this process " +
-        "has 0.51 GB (its container's memory limit), so the exchange stopped before any linkage key was sent and told your " +
-        "partner.\nRun the exchange on a host with more memory, or with a " +
-        "larger docker run --memory, or ask your partner to split their " +
-        "input into smaller files and run one exchange for each. Pass " +
-        "--allow-memory-shortfall to run anyway; the exchange may then run " +
-        "out of memory partway through, which fails it for both parties.",
+  it("warns of a partner round short of memory, naming the values and both figures", () => {
+    const shortfall = run(2_000_000);
+    expect(shortfall).toBeDefined();
+    expect(memoryWarning([shortfall!])).toBe(
+      "This run may run out of memory before it finishes: matching the up to " +
+        "2,000,000 values your partner sends for a linkage key needs about " +
+        "2.03 GB of memory, and this container's limit is 0.51 GB. If it " +
+        "does, give the container more memory, or ask your partner to split " +
+        "their input into smaller files.",
     );
-    expect(warnings).toEqual([]);
   });
 
   it("passes the per-set maximum on a host with exactly the memory a round of it and this party's input need", () => {
@@ -438,12 +375,10 @@ describe("the partner's round", () => {
     const need =
       psiRoundMemoryNeedBytes(MAX_PSI_DECODE_ELEMENTS) +
       inputMemoryNeedBytes(1_000_000);
-    const warnings: string[] = [];
-    expect(() =>
-      checkPartnerRoundMemory({
+    expect(
+      partnerRoundShortfall({
         partnerRoundValues: MAX_PSI_DECODE_ELEMENTS,
         inputRecords: 1_000_000,
-        allowShortfall: false,
         readings: {
           engineHeapLimitBytes: need,
           engineInWorker: false,
@@ -451,22 +386,8 @@ describe("the partner's round", () => {
           hostBytes: need,
           containerLimitBytes: undefined,
         },
-        onShortfallWarning: (m) => warnings.push(m),
       }),
-    ).not.toThrow();
-    expect(warnings).toEqual([]);
-  });
-
-  it("warns instead under the override", () => {
-    const { outcome, warnings } = run(2_000_000, true);
-    expect(outcome).not.toBeInstanceOf(Error);
-    expect(warnings).toEqual([
-      "running with --allow-memory-shortfall: your partner's set for one " +
-        "linkage key can hold up to 2,000,000 values, matching that many " +
-        "needs about 0.97 GB of memory, plus 1.06 GB to hold your own " +
-        "input, 2.03 GB in all, and this process has 0.51 GB (its container's memory limit). The exchange may run out of memory " +
-        "partway through, which fails it for both parties.",
-    ]);
+    ).toBeUndefined();
   });
 });
 
@@ -623,11 +544,9 @@ describe("the single-pass partner size at the terms exchange", () => {
       };
     },
     availableBytes: number,
-    allowShortfall = false,
   ) => {
     const lines: Array<string> = [];
-    const shortfall: Array<string> = [];
-    checkSinglePassPartnerMemory({
+    const shortfall = singlePassPartnerShortfall({
       size: {
         partnerValueSlots: 10_500_000,
         localValueSlots: OWN_SLOTS,
@@ -640,10 +559,8 @@ describe("the single-pass partner size at the terms exchange", () => {
       encrypted: params.encrypted ?? true,
       envelopeVersion: params.envelopeVersion,
       psiBackend: params.psiBackend ?? "native",
-      allowShortfall,
       availableBytes,
       log: { info: (message) => lines.push(message) },
-      onShortfallWarning: (message) => shortfall.push(message),
     });
     return { lines, shortfall };
   };
@@ -653,7 +570,7 @@ describe("the single-pass partner size at the terms exchange", () => {
       { irreducibleReplyBytes: 15_000_000 },
       15_000_000,
     );
-    expect(shortfall).toEqual([]);
+    expect(shortfall).toBeUndefined();
     expect(lines).toEqual([
       "your partner declared 10,500,000 value slots, so it can test up to " +
         "that many values against yours; at worst this run needs about " +
@@ -661,12 +578,16 @@ describe("the single-pass partner size at the terms exchange", () => {
     ]);
   });
 
-  it("refuses a reply whose index table alone cannot fit what is available", () => {
-    const over = () => run({ irreducibleReplyBytes: 15_000_001 }, 15_000_000);
-    expect(over).toThrow(RoundCapacityError);
-    expect(shownThrown(over)).toMatch(
-      /could take up to 0\.0\d GB of memory, but this machine has 0\.0\d GB available now.*--allow-memory-shortfall/s,
+  it("weighs a reply's index table alone, and still states the worst case", () => {
+    const { lines, shortfall } = run(
+      { irreducibleReplyBytes: 15_000_001 },
+      15_000_000,
     );
+    expect(shortfall).toMatchObject({
+      needBytes: 15_000_001,
+      availableBytes: 15_000_000,
+    });
+    expect(lines).toHaveLength(1);
   });
 
   // A reply read with its decryption under each envelope version, a reply
@@ -760,8 +681,8 @@ describe("the single-pass partner size at the terms exchange", () => {
         encrypted,
         envelopeVersion,
       };
-      expect(() => run(size, needBytes)).not.toThrow();
-      expect(() => run(size, needBytes - 1)).toThrow(RoundCapacityError);
+      expect(run(size, needBytes).shortfall).toBeUndefined();
+      expect(run(size, needBytes - 1).shortfall?.needBytes).toBe(needBytes);
     },
   );
 
@@ -825,63 +746,22 @@ describe("the single-pass partner size at the terms exchange", () => {
           inboundInParts: webRtc.inboundInParts,
         },
       };
-      expect(() => run(size, needBytes)).not.toThrow();
-      expect(() => run(size, needBytes - 1)).toThrow(RoundCapacityError);
+      expect(run(size, needBytes).shortfall).toBeUndefined();
+      expect(run(size, needBytes - 1).shortfall?.needBytes).toBe(needBytes);
     },
   );
 
-  it.each([
-    ["decode", "sending your reply"],
-    ["stream", "sending your values"],
-  ] as const)(
-    "names what this party sends when sending it is the larger need (%s)",
-    (inboundFrameUse, what) => {
-      expect(() =>
-        run(
-          {
-            inboundFrameBytes: 1_000,
-            inboundFrameUse,
-            webRtc: {
-              partBytes: PART,
-              outboundFrameBytes: 900_000_000,
-              inboundInParts: false,
-            },
-          },
-          1_000_000_000,
-        ),
-      ).toThrow(`declared 150,000 records, and ${what} could take up`);
-    },
-  );
-
-  it("refuses with one plain message naming the override", () => {
-    expect(
-      shownThrown(() =>
-        run(
-          { inboundFrameBytes: 500_000_000, inboundFrameUse: "stream" },
-          1_200_000_000,
-        ),
-      ),
-    ).toBe(
-      "Your partner declared 150,000 records, and reading what they send " +
-        "could take up to 2.00 GB of memory, but this machine has 1.20 GB " +
-        "available now, so the exchange stopped before any value was masked " +
-        "and told your partner.\nRun the exchange on a host with more memory, " +
-        "or ask your partner to split their input into smaller files and run " +
-        "one exchange for each. Pass --allow-memory-shortfall to run anyway; " +
-        "the exchange may then run out of memory partway through, which " +
-        "fails it for both parties.",
+  it("warns naming both parties' records and what to split", () => {
+    const { shortfall } = run(
+      { inboundFrameBytes: 500_000_000, inboundFrameUse: "stream" },
+      1_200_000_000,
     );
-  });
-
-  it("runs past that refusal under --allow-memory-shortfall, and still states the worst case", () => {
-    const { lines, shortfall } = run(
-      { irreducibleReplyBytes: 15_000_001 },
-      15_000_000,
-      true,
+    expect(memoryWarning([shortfall!])).toBe(
+      "This run may run out of memory before it finishes: your partner's " +
+        "150,000 records and yours can need about 2.00 GB of memory, and " +
+        "this machine has 1.20 GB free now. If it does, use a machine with " +
+        "more memory, or split the larger input into smaller files.",
     );
-    expect(shortfall).toHaveLength(1);
-    expect(shortfall[0]).toMatch(/^running with --allow-memory-shortfall: /);
-    expect(lines).toHaveLength(1);
   });
 
   describe("where this party sends, the partner's request with its masking", () => {
@@ -898,20 +778,15 @@ describe("the single-pass partner size at the terms exchange", () => {
       REQUEST_BYTES +
       REQUEST_BYTES * INBOUND_FRAME_MEMORY_MULTIPLES.handedOverRequest;
     const masked = maskedWithoutOwnSetup + ownIncrement;
-    const heldTwice = 2 * REQUEST_BYTES;
 
     it("proceeds when the masking and what this party's own setup adds fit what is available", () => {
-      const { shortfall } = run(request, masked);
-      expect(shortfall).toEqual([]);
+      expect(run(request, masked).shortfall).toBeUndefined();
     });
 
     it("charges a large request at the request charge plus the setup's masking increment", () => {
       expect(ownIncrement).toBe(51_450_000);
       expect(ownSetupCharges("native").buildPeak).toBeLessThan(masked);
-      expect(() => run(request, maskedWithoutOwnSetup)).toThrow(
-        RoundCapacityError,
-      );
-      expect(() => run(request, masked - 1)).toThrow(RoundCapacityError);
+      expect(run(request, masked - 1).shortfall?.needBytes).toBe(masked);
     });
 
     // A small request on an unencrypted connection, whose masking is the
@@ -928,20 +803,9 @@ describe("the single-pass partner size at the terms exchange", () => {
     it("charges a small partner set at the setup's build peak", () => {
       const buildPeak = ownSetupCharges("native").buildPeak;
       expect(buildPeak).toBe(133_000_000);
-      expect(() => run(smallRequest, buildPeak)).not.toThrow();
-      expect(() => run(smallRequest, buildPeak - 1)).toThrow(
-        RoundCapacityError,
-      );
-    });
-
-    it("names the masking of this party's own values where the build peak is the larger charge", () => {
-      expect(shownThrown(() => run(smallRequest, 100_000_000))).toContain(
-        "Your partner declared 150,000 records, and masking your own values " +
-          "to answer your partner's request could take up to 0.13 GB of " +
-          "memory, but this machine has 0.10 GB available now, so the " +
-          "exchange stopped before any value was masked and told your " +
-          "partner.\nRun the exchange on a host with more memory, or split " +
-          "your input into smaller files and run one exchange for each.",
+      expect(run(smallRequest, buildPeak).shortfall).toBeUndefined();
+      expect(run(smallRequest, buildPeak - 1).shortfall?.needBytes).toBe(
+        buildPeak,
       );
     });
 
@@ -959,10 +823,10 @@ describe("the single-pass partner size at the terms exchange", () => {
           [smallRequest, buildPeak],
           [request, maskedWithoutOwnSetup + maskingIncrement],
         ] as const) {
-          expect(() => run({ ...size, psiBackend }, need)).not.toThrow();
-          expect(() => run({ ...size, psiBackend }, need - 1)).toThrow(
-            RoundCapacityError,
-          );
+          expect(run({ ...size, psiBackend }, need).shortfall).toBeUndefined();
+          expect(
+            run({ ...size, psiBackend }, need - 1).shortfall?.needBytes,
+          ).toBe(need);
         }
       },
     );
@@ -996,18 +860,16 @@ describe("the single-pass partner size at the terms exchange", () => {
         expect(ownSetup.maskingIncrementBytes).toBeGreaterThanOrEqual(
           maskingPeak - maskedAlone,
         );
-        const check = (availableBytes: number) =>
-          checkSinglePassPartnerMemory({
+        expect(
+          singlePassPartnerShortfall({
             size,
             encrypted: true,
             envelopeVersion: CHUNKED_ENVELOPE,
             psiBackend: "wasm",
-            allowShortfall: false,
-            availableBytes,
+            availableBytes: buildPeak - 1,
             log: { info: () => {} },
-            onShortfallWarning: () => {},
-          });
-        expect(() => check(buildPeak - 1)).toThrow(RoundCapacityError);
+          }),
+        ).toBeDefined();
       },
     );
 
@@ -1016,45 +878,8 @@ describe("the single-pass partner size at the terms exchange", () => {
       const replyNeed =
         REQUEST_BYTES +
         REQUEST_BYTES * INBOUND_FRAME_MEMORY_MULTIPLES.handedOverReply;
-      expect(() => run(reply, replyNeed)).not.toThrow();
-      expect(() => run(reply, replyNeed - 1)).toThrow(RoundCapacityError);
-    });
-
-    it("refuses a request whose masking is over what is available, naming both shares, the total and the override", () => {
-      expect(shownThrown(() => run(request, heldTwice))).toBe(
-        "Your partner declared 150,000 records, and reading and masking what " +
-          "they send could take up to 0.56 GB of memory, plus 0.05 GB for " +
-          "your own masked values, 0.61 GB in all, but this machine has " +
-          "0.28 GB available now, so the exchange stopped before any value " +
-          "was masked and told your partner.\nRun the exchange on a host with " +
-          "more memory, or split your input, or ask your partner to split " +
-          "theirs, into smaller files and run one exchange for each. Pass " +
-          "--allow-memory-shortfall to run anyway; the exchange may then run " +
-          "out of memory partway through, which fails it for both parties.",
-      );
-    });
-
-    it("names this party's own share only where it has one", () => {
-      const ownShare =
-        /plus 0\.05 GB for your own masked values, 0\.61 GB in all/;
-      expect(() => run(request, maskedWithoutOwnSetup)).toThrow(ownShare);
-      const reply = { ...request, inboundFrameUse: "stream" as const };
-      expect(shownThrown(() => run(reply, 1))).toMatch(
-        /could take up to 0\.31 GB of memory, but this machine has .*ask your partner to split their input/s,
-      );
-      expect(() => run(reply, 1)).not.toThrow(/your own masked values/);
-    });
-
-    it("warns instead under --allow-memory-shortfall", () => {
-      const { shortfall } = run(request, heldTwice, true);
-      expect(shortfall).toEqual([
-        "running with --allow-memory-shortfall: your partner declared " +
-          "150,000 records, and reading and masking what they send could " +
-          "take up to 0.56 GB of memory, plus 0.05 GB for your own masked " +
-          "values, 0.61 GB in all, but this machine has 0.28 GB available " +
-          "now. The exchange may run out of memory partway through, which " +
-          "fails it for both parties.",
-      ]);
+      expect(run(reply, replyNeed).shortfall).toBeUndefined();
+      expect(run(reply, replyNeed - 1).shortfall?.needBytes).toBe(replyNeed);
     });
 
     it("over WebRTC, weighs the request copied to the worker and masked", () => {
@@ -1070,8 +895,8 @@ describe("the single-pass partner size at the terms exchange", () => {
         REQUEST_BYTES +
         REQUEST_BYTES * INBOUND_FRAME_MEMORY_MULTIPLES.copiedRequest +
         ownIncrement;
-      expect(() => run(overWebRtc, copied)).not.toThrow();
-      expect(() => run(overWebRtc, copied - 1)).toThrow(RoundCapacityError);
+      expect(run(overWebRtc, copied).shortfall).toBeUndefined();
+      expect(run(overWebRtc, copied - 1).shortfall?.needBytes).toBe(copied);
     });
   });
 });
@@ -1082,17 +907,15 @@ describe("the partner's round in a cascade or count-only exchange", () => {
       engineHeapLimitBytes: 64e9,
       engineInWorker: true,
       mainThreadHeapLimitBytes: 64e9,
-      hostBytes: 64e9,
+      hostBytes: 1e9,
       containerLimitBytes: undefined,
     };
     expect(
-      checkPartnerRoundMemory({
+      partnerRoundShortfall({
         partnerRoundValues: 4_000_000,
         inputRecords: 0,
-        allowShortfall: false,
         readings,
-        onShortfallWarning: () => undefined,
-      }).needBytes,
+      })?.needBytes,
     ).toBe(PSI_ROUND_FIXED_BYTES + 4_000_000 * PSI_ROUND_BYTES_PER_ELEMENT);
     expect(PSI_ROUND_BYTES_PER_ELEMENT).toBe(307);
     expect(PSI_ROUND_FIXED_BYTES).toBe(358_000_000);
@@ -1100,24 +923,13 @@ describe("the partner's round in a cascade or count-only exchange", () => {
 });
 
 describe("the memory check before a partner message is read or handed to the worker", () => {
-  const check = (availableBytes: number, allowShortfall = false) => {
-    const warnings: Array<string> = [];
-    const weigh = inboundFrameMemoryCheck({
-      allowShortfall,
-      onShortfallWarning: (message) => warnings.push(message),
-      availableBytes: () => availableBytes,
-    });
-    return { weigh, warnings };
-  };
-
   it("lets a message through when what it needs is available", () => {
-    const { weigh, warnings } = check(2_000_000_000);
+    const weigh = inboundFrameMemoryCheck(() => 2_000_000_000);
     expect(() => weigh(500_000_000, 2_000_000_000)).not.toThrow();
-    expect(warnings).toEqual([]);
   });
 
   it("refuses a message that needs more, saying what to do", () => {
-    const { weigh } = check(1_200_000_000);
+    const weigh = inboundFrameMemoryCheck(() => 1_200_000_000);
     let refusal: unknown;
     try {
       weigh(480_000_000, 1_920_000_000);
@@ -1128,36 +940,13 @@ describe("the memory check before a partner message is read or handed to the wor
     expect(shown(refusal)).toBe(
       "Your partner's message is 480.0 MB and needs about 1.92 GB of memory " +
         "to process, but this machine has 1.20 GB available now, so the " +
-        "exchange stopped.\nRun the exchange on a host with more memory, or " +
-        "pass --allow-memory-shortfall to run anyway; the exchange may then " +
-        "run out of memory, which fails it for both parties.",
+        "exchange stopped.\nRun the exchange on a host with more memory.",
     );
     expect(statesItsOwnNextStep(refusal)).toBe(true);
   });
 
-  it("warns instead under --allow-memory-shortfall", () => {
-    const { weigh, warnings } = check(1_200_000_000, true);
-    expect(() => weigh(480_000_000, 1_920_000_000)).not.toThrow();
-    expect(warnings).toEqual([
-      "running with --allow-memory-shortfall: your partner's message is " +
-        "480.0 MB and needs about 1.92 GB of memory to process, but this " +
-        "machine has 1.20 GB available now. The exchange may run out of " +
-        "memory, which fails it for both parties.",
-    ]);
-  });
-
-  it("warns once under --allow-memory-shortfall however many messages fall short", () => {
-    const { weigh, warnings } = check(1_200_000_000, true);
-    weigh(480_000_000, 1_920_000_000);
-    weigh(490_000_000, 1_960_000_000);
-    expect(warnings).toHaveLength(1);
-  });
-
   it("reads the memory available when no reading is given", () => {
-    const weigh = inboundFrameMemoryCheck({
-      allowShortfall: false,
-      onShortfallWarning: () => undefined,
-    });
+    const weigh = inboundFrameMemoryCheck();
     expect(() => weigh(1, 1)).not.toThrow();
     expect(() => weigh(1, Number.MAX_SAFE_INTEGER)).toThrow(UsageError);
   });
@@ -1213,87 +1002,32 @@ describe("the main thread's heap, from this party's distinct values", () => {
       );
   });
 
-  const check = (heapLimitBytes: number, allowShortfall = false) => {
-    const warnings: Array<string> = [];
-    const run = () =>
-      checkSinglePassOwnValuesHeap({
-        distinctValues: 2_000_000,
-        allowShortfall,
-        onShortfallWarning: (message) => warnings.push(message),
-        heapLimitBytes,
-      });
-    return { run, warnings };
-  };
-
   it("lets a run through when its heap limit is enough", () => {
-    const { run, warnings } = check(390_000_000);
-    expect(run).not.toThrow();
-    expect(warnings).toEqual([]);
-  });
-
-  it("refuses a run whose heap limit is short, naming the setting", () => {
-    const { run } = check(300_000_000);
-    let refusal: unknown;
-    try {
-      run();
-    } catch (err) {
-      refusal = err;
-    }
-    expect(refusal).toBeInstanceOf(UsageError);
-    expect(shown(refusal)).toBe(
-      "Matching your 2,000,000 distinct values needs about 0.39 GB of heap, " +
-        "more than this process's limit of 0.30 GB, so the exchange stopped " +
-        "and told your partner.\nSet NODE_OPTIONS=--max-old-space-size=" +
-        `${IMAGE_HEAP_LIMIT_MIB} in the environment and run the exchange ` +
-        "again, or pass --allow-memory-shortfall to run anyway; the exchange " +
-        "may then run out of memory, which fails it for both parties.",
+    expect(singlePassOwnValuesShortfall(2_000_000, 390_000_000)).toBe(
+      undefined,
     );
-    expect(statesItsOwnNextStep(refusal)).toBe(true);
   });
 
-  it("states the heap figure its remedy names as a fact of the cause, never under the images' limit", () => {
-    const causeOf = (distinctValues: number, heapLimitBytes: number) => {
-      try {
-        checkSinglePassOwnValuesHeap({
-          distinctValues,
-          allowShortfall: false,
-          onShortfallWarning: () => undefined,
-          heapLimitBytes,
-        });
-      } catch (err) {
-        return failureCauseOf(err);
-      }
-      return undefined;
-    };
-    expect(causeOf(2_000_000, 300_000_000)).toMatchObject({
-      check: "own-values-heap",
-      suggestedHeapMiB: IMAGE_HEAP_LIMIT_MIB,
-    });
+  it("warns of a heap limit that is short, naming the setting", () => {
+    const shortfall = singlePassOwnValuesShortfall(2_000_000, 300_000_000);
+    expect(memoryWarning([shortfall!])).toBe(
+      "This run may run out of memory before it finishes: matching your " +
+        "2,000,000 distinct values needs about 0.39 GB of heap, and this " +
+        "process's limit is 0.30 GB. If it does, set NODE_OPTIONS=" +
+        `--max-old-space-size=${IMAGE_HEAP_LIMIT_MIB} in the environment, ` +
+        "or split the input into smaller files.",
+    );
+  });
+
+  it("names a larger heap than the images' limit for values that need one", () => {
     const huge = 1_000_000_000;
-    expect(causeOf(huge, 300_000_000)).toMatchObject({
-      check: "own-values-heap",
-      suggestedHeapMiB: Math.ceil(singlePassMainHeapNeedBytes(huge) / 2 ** 20),
-    });
-  });
-
-  it("warns instead under --allow-memory-shortfall", () => {
-    const { run, warnings } = check(300_000_000, true);
-    expect(run).not.toThrow();
-    expect(warnings).toEqual([
-      "running with --allow-memory-shortfall: matching your 2,000,000 " +
-        "distinct values needs about 0.39 GB of heap, more than this " +
-        "process's limit of 0.30 GB. The exchange may run out of memory, " +
-        "which fails it for both parties.",
-    ]);
+    const shortfall = singlePassOwnValuesShortfall(huge, 300_000_000);
+    expect(memoryWarning([shortfall!])).toContain(
+      `=${Math.ceil(singlePassMainHeapNeedBytes(huge) / 2 ** 20)} in`,
+    );
   });
 
   it("reads this thread's heap limit when none is given", () => {
-    expect(() =>
-      checkSinglePassOwnValuesHeap({
-        distinctValues: 1,
-        allowShortfall: false,
-        onShortfallWarning: () => undefined,
-      }),
-    ).not.toThrow();
+    expect(singlePassOwnValuesShortfall(1)).toBeUndefined();
   });
 });

@@ -97,10 +97,7 @@ import {
 } from "../config";
 import { resolveConfigFilePath } from "../config/configFilePaths";
 import { expandTilde } from "../fileUtils";
-import {
-  checkInputFitsMainThreadHeap,
-  csvRecordCounts,
-} from "../inputHeapCheck";
+import { checkInputFiles } from "../inputHeapCheck";
 import {
   addCsvDelimiterOption,
   addLoggingOptions,
@@ -1476,9 +1473,9 @@ export async function handler(argv: Arguments): Promise<void> {
       // exchange wrote, and the paths named here need not be those files.
       // Nothing later reads by this value, so a difference is not reported.
       const csvDelimiter = csvDelimiterArg ?? localSource?.csvDelimiter;
-      await checkInputFitsMainThreadHeap(
+      await checkInputFiles(
         [inputFile, resultFile].filter((file) => file !== undefined),
-        { offerOverride: false, counts: csvRecordCounts(csvDelimiter) },
+        { runsExchange: false, csvDelimiter },
       );
       const inputParse =
         inputFile === undefined

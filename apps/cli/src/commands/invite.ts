@@ -1220,7 +1220,6 @@ async function validateOnlineInvite(
     allowStdin: true,
     csvDelimiter,
     runsExchange: true,
-    allowMemoryShortfall: options.allowMemoryShortfall,
   });
   const dataSpec = authorTermsFromInput({
     identity,
@@ -1362,7 +1361,6 @@ async function validateInviteFromConfig(
     const rows = await loadInputRows(resolved.input, {
       allowStdin: true,
       csvDelimiter: runCsvDelimiter,
-      allowMemoryShortfall: options.allowMemoryShortfall,
     });
     // The input only validated compatibility; the invitation's terms come from
     // the config, not the input. Say so ahead of the check below, so a user who
@@ -1654,7 +1652,6 @@ async function validateInviteFromInput(
   const rows = await loadInputRows(resolved.input, {
     allowStdin: true,
     csvDelimiter,
-    allowMemoryShortfall: options.allowMemoryShortfall,
   });
   const dataSpec = authorTermsFromInput({
     identity,
@@ -1887,7 +1884,6 @@ export async function handler(argv: Arguments): Promise<void> {
           logFile: options.logFile,
           writeRecord: options.record,
           eventStream: openedEventStream,
-          allowMemoryShortfall: options.allowMemoryShortfall,
           // The wait for the partner to arrive runs on --accept-timeout; the
           // configuration saved at acceptance does not, so an unattended
           // recurring run is never handed a budget sized for one operator

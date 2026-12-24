@@ -151,12 +151,10 @@ export const REPRESENTATIVE_FAILURE_CAUSES: {
   },
   "memory-shortfall": {
     kind: "memory-shortfall",
-    check: "single-pass-partner",
-    partnerRecords: 150_000,
-    task: "reading-and-masking",
-    taskBytes: 2_400_000_000,
-    ownMaskingBytes: 300_000_000,
-    availableBytes: 2_000_000_000,
+    check: "partner-message",
+    messageBytes: 480_000_000,
+    needBytes: 1_920_000_000,
+    availableBytes: 1_200_000_000,
   },
   "final-message-unconfirmed": {
     kind: "final-message-unconfirmed",
