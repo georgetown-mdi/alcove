@@ -669,8 +669,36 @@ test("a relay that refuses the proof as not enrolled fails the check with the co
   expect(record.meaning).toContain(
     "The likely cause is the failed enrollment above.",
   );
-  expect(record.action).toMatch(/^Run this check again\./);
+  expect(record.action).toBe(
+    "Run this check again. If the relay still holds no key, ask your " +
+      "partner whether the relay registrar their invitation names is up, " +
+      "since either of you enrolling the exchange there lets the relay " +
+      "admit it.",
+  );
   expect(overallOf(report)).toBe("fix_and_retry");
+});
+
+test("the invitation's relay holding no key after an enrollment that succeeded asks the partner about the relay, not the registrar", async () => {
+  writeConfig(
+    webrtcConnection({
+      invitation_relay: {
+        websocket: INVITATION_WEBSOCKET,
+        registrar: REGISTRAR,
+      },
+    }),
+  );
+
+  const { report } = await check(
+    { [INVITATION_WEBSOCKET]: { outcome: "not_admitted", closeCode: 4003 } },
+    { fetch: fakeRegistrar([registrationAnswer()]).fetch },
+  );
+
+  const record = only(report, "websocket_1");
+  expect(record.meaning).not.toContain("failed enrollment");
+  expect(record.action).toBe(
+    "Run this check again. If the relay still holds no key, ask your " +
+      "partner whether the relay their invitation names is working.",
+  );
 });
 
 /**
@@ -1085,7 +1113,8 @@ test("a second expired refusal, of a proof made on the relay's clock, does not b
   );
   expect(record.action).toBe(
     "Run this check again. If the relay refuses the proof the same way, " +
-      "check the relay and the exchange's enrollment at its registrar.",
+      "ask the relay's operator to check the relay and the exchange's " +
+      "enrollment at its registrar.",
   );
   expect(record.summary).toBe(
     `${OWN_WEBSOCKET}, a WebSocket relay a run dials: not admitted; the ` +
@@ -1192,6 +1221,7 @@ test("a relay that sends a message the run's relay client does not take is that 
           kind: "changeSetting",
           setting: "connection.websocket_relay",
         },
+        partner_runs_relay: false,
       },
     ],
   });
@@ -1255,6 +1285,7 @@ test("a relay that is not reached fails the check, distinct from not admitted", 
         port: 443,
         protocol: "tcp",
       },
+      partner_runs_relay: false,
     },
   ]);
   expect(record.summary).toBe(
@@ -1269,7 +1300,7 @@ test("a relay that is not reached fails the check, distinct from not admitted", 
   );
 });
 
-test("the invitation's relay this host made no connection to is remedied by outbound access alone", async () => {
+test("the invitation's relay this host made no connection to is remedied by outbound access, else asking the partner", async () => {
   writeConfig(
     webrtcConnection({ invitation_relay: { websocket: INVITATION_WEBSOCKET } }),
   );
@@ -1285,7 +1316,8 @@ test("the invitation's relay this host made no connection to is remedied by outb
   expect(only(report, "websocket_1").action).toBe(
     "Give this host outbound access to relay.example.org on TCP port 443: " +
       "have that port opened in this network's firewall or proxy, or run " +
-      "from a network that allows it, then run this check again.",
+      "from a network that allows it. If this host already has that access, " +
+      "ask your partner whether the relay is up, then run this check again.",
   );
 });
 
@@ -1349,7 +1381,9 @@ test.each([false, true])(
     const access =
       "Give this host outbound access to relay.example.org on TCP port " +
       "443: have that port opened in this network's firewall or proxy, or " +
-      "run from a network that allows it, then run this check again.";
+      "run from a network that allows it. If this host already has that " +
+      "access, ask your partner whether the relay is up, then run this " +
+      "check again.";
     expect(only(report, "websocket_1").action).toBe(
       certificateNotChecked
         ? `${access} If a proxy intercepts TLS, set the ` +

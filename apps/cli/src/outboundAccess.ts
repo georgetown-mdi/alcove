@@ -29,8 +29,11 @@ export const TRUST_THE_NETWORK_CA =
  */
 export function askAboutRelayCertificate(partnerRunsRelay: boolean): string {
   return (
-    `ask ${partnerRunsRelay ? "your partner" : "the relay's operator"} whether ` +
-    "its certificate is current and issued for its host."
+    "ask " +
+    (partnerRunsRelay
+      ? "your partner whether the relay's certificate"
+      : "the relay's operator whether its certificate") +
+    " is current and issued for its host."
   );
 }
 
@@ -111,5 +114,19 @@ export function outboundAccessStep({
     `give this host outbound access to ${host} on ` +
     `${protocol.toUpperCase()} port ${port}: have that port opened in this ` +
     "network's firewall or proxy, or run from a network that allows it"
+  );
+}
+
+/**
+ * The step at a relay this host already has outbound access to, as a sentence
+ * with no full stop: the partner is asked about a relay they run, and the url
+ * of one's own is checked.
+ */
+export function accessAlreadyOpenStep(partnerRunsRelay: boolean): string {
+  return (
+    "If this host already has that access, " +
+    (partnerRunsRelay
+      ? "ask your partner whether the relay is up"
+      : "check that the url names the relay's address and port")
   );
 }

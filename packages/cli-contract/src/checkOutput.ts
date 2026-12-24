@@ -47,7 +47,8 @@ export type CheckOutboundProtocol = "tcp" | "udp";
  * A problem's remedy, one of {@link CHECK_REMEDY_KINDS} with its parameters:
  * the `setting` to change, as the configuration file spells it; the `command`
  * to run, as its words, the first `alcove`; the `setting` whose value came from
- * the partner; the `folder` to mount, as an absolute path; the `path` of the
+ * the partner's invitation or names the same relay as it; the `folder` to
+ * mount, as an absolute path; the `path` of the
  * file or folder to give this process access to; nothing for the newer
  * version of Alcove, for the name, for a new invitation, for the clock, for
  * running the check again, for the network path, for the relay's operator,
@@ -143,11 +144,13 @@ export type CheckCauseKind = (typeof CHECK_CAUSE_KINDS)[number];
 /**
  * A problem's cause: one of {@link CHECK_PATH_CAUSE_KINDS} with the absolute
  * `path` of the file or folder this process checked, or one of
- * {@link CHECK_RELAY_CAUSE_KINDS} with the `url` of the relay it asked.
+ * {@link CHECK_RELAY_CAUSE_KINDS} with the `url` of the relay or registrar it
+ * asked, and in `partnerRunsRelay` whether the partner's invitation names that
+ * url, so the partner is the one to ask where the remedy asks anyone.
  */
 export type CheckCause =
   | { kind: CheckPathCauseKind; path: string }
-  | { kind: CheckRelayCauseKind; url: string };
+  | { kind: CheckRelayCauseKind; url: string; partnerRunsRelay: boolean };
 
 /**
  * One problem the check found: the `setting` it is in, as the configuration

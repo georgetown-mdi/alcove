@@ -122,11 +122,14 @@ function relayEnrollRemedy(
 }
 
 /**
- * Asking the partner about a relay setting the invitation named, else
- * changing one's own.
+ * Asking the partner about the setting of a relay they run, else changing
+ * one's own.
  */
-function settingRemedy(setting: string, fromInvitation: boolean): CheckRemedy {
-  return fromInvitation
+function settingRemedy(
+  setting: string,
+  partnerRunsRelay: boolean,
+): CheckRemedy {
+  return partnerRunsRelay
     ? { kind: "askPartner", setting }
     : { kind: "changeSetting", setting };
 }
@@ -156,97 +159,75 @@ export interface TurnRelayAsked {
   /** The provider that minted the url's credential, where one did. */
   mintedBy?: TurnProviderEntry["provider"];
   setting: string;
-  /** `turnServerEnrollsAtInvitationRegistrar` for this url. */
-  enrollsAtInvitationRegistrar: boolean;
+  /** The partner runs the relay, as the plan states. */
+  partnerRunsRelay: boolean;
 }
 
 /**
- * The remedy of the TURN relay a run allocates on, given the cause of an
- * answer that gave no relay address. A relay not reached is remedied by
- * opening outbound access to it: its answer does not tell a host name that
- * did not resolve from no answer. A relay of one's own that refused the
- * credential derived from the shared secret is remedied by enrolling the
- * exchange there ({@link relayEnrollRemedy}), unless a run enrolls on its
- * url's account at the invitation's registrar, which the partner is asked
- * about. A relay that gave no address and no cause is remedied by asking its
- * operator, or the partner where the invitation named it or a run enrolls at
- * the invitation's registrar on its url's account.
+ * The remedy of the TURN relay a run allocates on, given why it gave no relay
+ * address. A relay not reached gets outbound access alone, since its answer
+ * does not tell a host name that did not resolve from no answer. A refused
+ * username and credential, the entry's own or a provider's, is remedied at
+ * that entry whoever runs the relay.
  */
 export function turnRelayRemedy(
   asked: TurnRelayAsked,
   cause: Exclude<TurnAnswerCause, "gathered">,
   context: RelayRemedyContext,
 ): CheckRemedy {
-  const { server, mintedBy, setting, enrollsAtInvitationRegistrar } = asked;
-  const fromInvitation = server.source === "invitation";
-  const partnersRelay = fromInvitation || enrollsAtInvitationRegistrar;
+  const { server, mintedBy, setting, partnerRunsRelay } = asked;
   switch (cause) {
     case "notReached":
       return (
         turnRelayOutboundAccess(server.url) ??
-        settingRemedy(setting, fromInvitation)
+        settingRemedy(setting, partnerRunsRelay)
       );
     case "credentialRefused":
       if (server.credential !== undefined || mintedBy !== undefined)
-        return settingRemedy(setting, fromInvitation);
-      return partnersRelay
+        return { kind: "changeSetting", setting };
+      return partnerRunsRelay
         ? { kind: "askPartner", setting }
         : relayEnrollRemedy(context);
     case "causeNotReported":
-      return partnersRelay
+      return partnerRunsRelay
         ? { kind: "askPartner", setting }
         : { kind: "askRelayOperator" };
   }
 }
 
 /**
- * The remedy of a WebSocket relay a run dials, given an answer other than an
- * admission. A relay this host made no connection to is remedied by opening
- * outbound access to it. A relay of one's own that holds no key for the
- * exchange is remedied by enrolling it there, and one that holds another key
- * by replacing that key ({@link relayEnrollRemedy}). Where its url is the
- * invitation's WebSocket relay's and a run enrolls at the invitation's
- * registrar or dials it under the exchange id the invitation names, either
- * is the partner's to ask about, as at the invitation's own relay: the key
- * is held on the partner's account, or at a registrar where an enrollment
- * without a token cannot replace it. A certificate that does not verify is
- * remedied by trusting the certificate authority of the network that
- * intercepts TLS, at either relay. Every other refusal takes the step
- * `webSocketRelayRefusalWords` names for its close code.
+ * The remedy of a WebSocket relay a run dials, given an answer that is not an
+ * admission. The partner is asked about the keys of a relay they run, held on
+ * their account or not replaceable without a token. A proof made on the
+ * relay's own clock and refused as expired is not this clock's fault, so
+ * whoever runs the relay is asked.
  */
 export function webSocketRelayRemedy(
-  relay: Pick<
-    RelayCheckWebSocketRelay,
-    | "source"
-    | "url"
-    | "enrollsAtInvitationRegistrar"
-    | "partnersUnderInvitationExchangeId"
-  >,
+  relay: Pick<RelayCheckWebSocketRelay, "source" | "url" | "partnerRunsRelay">,
   answer: Exclude<WebSocketRelayAnswer, { outcome: "admitted" }>,
   context: RelayRemedyContext,
 ): CheckRemedy {
   const setting = webSocketRelaySetting(relay);
-  const fromInvitation = relay.source === "invitation";
-  const partnersRelay =
-    fromInvitation ||
-    relay.enrollsAtInvitationRegistrar ||
-    relay.partnersUnderInvitationExchangeId;
+  const { partnerRunsRelay } = relay;
+  const askWhoRunsIt: CheckRemedy = partnerRunsRelay
+    ? { kind: "askPartner", setting }
+    : { kind: "askRelayOperator" };
   switch (answer.outcome) {
     case "not_reached":
       return (
         unreachedUrlOutboundAccess(relay.url, answer.failure) ??
-        settingRemedy(setting, fromInvitation)
+        settingRemedy(setting, partnerRunsRelay)
       );
     case "not_admitted":
       switch (answer.closeCode) {
         case NOT_ENROLLED:
         case PROOF_REFUSED:
-          return partnersRelay
+          return partnerRunsRelay
             ? { kind: "askPartner", setting }
             : relayEnrollRemedy(context, answer.closeCode === PROOF_REFUSED);
         case PROOF_EXPIRED:
           return answer.proofRemadeOnRelayClock === true
-            ? { kind: "runAgainLater" }
+            ? askWhoRunsIt
             : { kind: "fixClock" };
         case HELLO_TIMEOUT:
           return { kind: "checkNetworkPath" };
@@ -254,15 +235,13 @@ export function webSocketRelayRemedy(
         case GOING_AWAY:
           return { kind: "runAgainLater" };
         case INTERNAL_ERROR:
-          return partnersRelay
-            ? { kind: "askPartner", setting }
-            : { kind: "askRelayOperator" };
+          return askWhoRunsIt;
         default:
-          return settingRemedy(setting, fromInvitation);
+          return settingRemedy(setting, partnerRunsRelay);
       }
     case "certificate_not_verified":
       return { kind: "trustCertificateAuthority" };
     case "unexpected_message":
-      return settingRemedy(setting, fromInvitation);
+      return settingRemedy(setting, partnerRunsRelay);
   }
 }

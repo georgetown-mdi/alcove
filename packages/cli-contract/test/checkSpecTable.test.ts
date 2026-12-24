@@ -39,32 +39,32 @@ type CauseMember<Kinds extends CheckCauseKind> = Exclude<
   "kind"
 >;
 
-/** Each cause kind's member past `kind`, as the type declares it. */
+/** Each cause kind's members past `kind`, as the type declares them. */
 const CAUSE_MEMBERS: {
   [K in CheckCauseKind]: K extends CheckPathCauseKind
-    ? CauseMember<CheckPathCauseKind>
-    : CauseMember<CheckRelayCauseKind>;
+    ? Array<CauseMember<CheckPathCauseKind>>
+    : Array<CauseMember<CheckRelayCauseKind>>;
 } = {
-  fileMissing: "path",
-  notAFile: "path",
-  fileUnreadable: "path",
-  folderMissing: "path",
-  notAFolder: "path",
-  folderUnreachable: "path",
-  identityMalformed: "path",
-  identityFormatNewer: "path",
-  identityFormatOlder: "path",
-  identityKeyUnsupported: "path",
-  identityNameDiffers: "path",
-  keyMalformed: "path",
-  keyFormatNewer: "path",
-  keyExpired: "path",
-  keyFileMounted: "path",
-  relayNotReached: "url",
-  relayNoAddress: "url",
-  relayRefused: "url",
-  relayCertificateNotVerified: "url",
-  relayUnexpectedAnswer: "url",
+  fileMissing: ["path"],
+  notAFile: ["path"],
+  fileUnreadable: ["path"],
+  folderMissing: ["path"],
+  notAFolder: ["path"],
+  folderUnreachable: ["path"],
+  identityMalformed: ["path"],
+  identityFormatNewer: ["path"],
+  identityFormatOlder: ["path"],
+  identityKeyUnsupported: ["path"],
+  identityNameDiffers: ["path"],
+  keyMalformed: ["path"],
+  keyFormatNewer: ["path"],
+  keyExpired: ["path"],
+  keyFileMounted: ["path"],
+  relayNotReached: ["url", "partnerRunsRelay"],
+  relayNoAddress: ["url", "partnerRunsRelay"],
+  relayRefused: ["url", "partnerRunsRelay"],
+  relayCertificateNotVerified: ["url", "partnerRunsRelay"],
+  relayUnexpectedAnswer: ["url", "partnerRunsRelay"],
 };
 
 /** Each remedy kind's members past `kind`, as the type declares them. */
@@ -106,7 +106,7 @@ describe("the CLI_EVENTS.md configuration check tables", () => {
     );
   });
 
-  it("lists exactly the causes CHECK_CAUSE_KINDS declares, each once, with its member", () => {
+  it("lists exactly the causes CHECK_CAUSE_KINDS declares, each once, with its members", () => {
     expect([...CHECK_CAUSE_KINDS].sort()).toEqual(
       Object.keys(CAUSE_MEMBERS).sort(),
     );
@@ -119,9 +119,11 @@ describe("the CLI_EVENTS.md configuration check tables", () => {
       "### Problem causes",
     );
     for (const row of rows) {
-      const member = row.description.split("|")[0].trim();
-      expect(member, row.source).toBe(
-        `\`${CAUSE_MEMBERS[row.source as CheckCauseKind]}\``,
+      const members = row.description.split("|")[0].trim();
+      expect(members, row.source).toBe(
+        CAUSE_MEMBERS[row.source as CheckCauseKind]
+          .map((member) => `\`${member}\``)
+          .join(", "),
       );
     }
   });

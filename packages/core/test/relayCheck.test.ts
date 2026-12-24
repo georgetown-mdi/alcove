@@ -43,6 +43,7 @@ describe("relayCheckPlan", () => {
       server: { source: "invitation", url: INVITATION_TURN },
       transport: "tls",
       enrollsAtInvitationRegistrar: true,
+      partnerRunsRelay: true,
     });
     expect(plan.notContacted).toEqual([]);
     expect(plan.leftOut.map((server) => server.url)).toEqual([OWN_TURN]);
@@ -115,13 +116,13 @@ describe("relayCheckPlan", () => {
         source: "own",
         url: OWN_WEBSOCKET,
         enrollsAtInvitationRegistrar: false,
-        partnersUnderInvitationExchangeId: false,
+        partnerRunsRelay: false,
       },
       {
         source: "invitation",
         url: INVITATION_WEBSOCKET,
         enrollsAtInvitationRegistrar: true,
-        partnersUnderInvitationExchangeId: false,
+        partnerRunsRelay: true,
       },
     ]);
     expect(plan.websocketLeftOut).toEqual([]);
@@ -144,7 +145,7 @@ describe("relayCheckPlan", () => {
         source: "own",
         url: INVITATION_WEBSOCKET,
         enrollsAtInvitationRegistrar: true,
-        partnersUnderInvitationExchangeId: false,
+        partnerRunsRelay: true,
       },
     ]);
     expect(plan.registrar?.contacted).toBe(true);
@@ -160,7 +161,7 @@ describe("relayCheckPlan", () => {
     [
       "the invitation's relay under no exchange id: the run enrolls at the invitation's registrar",
       { websocketRelay: INVITATION_WEBSOCKET },
-      { enrolls: true, partners: false },
+      { enrolls: true, partners: true },
     ],
     [
       "the invitation's relay under the exchange id it names: the partner's",
@@ -195,9 +196,66 @@ describe("relayCheckPlan", () => {
       );
       const relay = plan.websocket[0];
       expect(relay?.enrollsAtInvitationRegistrar).toBe(flags.enrolls);
-      expect(relay?.partnersUnderInvitationExchangeId).toBe(flags.partners);
+      expect(relay?.partnerRunsRelay).toBe(flags.partners);
     },
   );
+
+  test.each<[string, Partial<WebRTCConnectionConfig>, boolean]>([
+    ["an own entry, no invitation", { turn: [{ url: OWN_TURN }] }, false],
+    [
+      "an own entry beside an invitation naming a WebSocket relay alone",
+      {
+        turn: [{ url: OWN_TURN }],
+        invitationRelay: { websocket: INVITATION_WEBSOCKET },
+      },
+      false,
+    ],
+    [
+      "the invitation's url",
+      { invitationRelay: { turn: [INVITATION_TURN] } },
+      true,
+    ],
+    [
+      "an own entry at the invitation's url, no registrar named",
+      {
+        turn: [{ url: INVITATION_TURN }],
+        invitationRelay: { turn: [INVITATION_TURN] },
+      },
+      true,
+    ],
+    [
+      "an own entry at the invitation's url with a static pair",
+      {
+        turn: [{ url: INVITATION_TURN, username: "u", credential: "c" }],
+        invitationRelay: { turn: [INVITATION_TURN], registrar: REGISTRAR },
+      },
+      true,
+    ],
+  ])(
+    "whether the partner runs the first TURN url: %s",
+    (_label, extra, partner) => {
+      expect(
+        relayCheckPlan(connection(extra)).contacted?.partnerRunsRelay,
+      ).toBe(partner);
+    },
+  );
+
+  test("the partner runs an own WebSocket relay at the invitation's url, no registrar or exchange id named", () => {
+    const plan = relayCheckPlan(
+      connection({
+        websocketRelay: INVITATION_WEBSOCKET,
+        invitationRelay: { websocket: INVITATION_WEBSOCKET },
+      }),
+    );
+    expect(plan.websocket).toEqual([
+      {
+        source: "own",
+        url: INVITATION_WEBSOCKET,
+        enrollsAtInvitationRegistrar: false,
+        partnerRunsRelay: true,
+      },
+    ]);
+  });
 
   test("a WebSocket relay allowed_relays leaves out is not contacted", () => {
     const plan = relayCheckPlan(

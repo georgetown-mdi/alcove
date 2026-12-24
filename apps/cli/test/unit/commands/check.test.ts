@@ -1123,15 +1123,6 @@ describe("alcove check's report", () => {
       { kind: "updateAlcove" },
       "To fix, run the newer version of Alcove that wrote it.",
     ],
-    [
-      {
-        kind: "openOutboundAccess",
-        host: "relay.example.org",
-        port: 3478,
-        protocol: "udp",
-      },
-      "To fix, give this host outbound access to relay.example.org on UDP port 3478: have that port opened in this network's firewall or proxy, or run from a network that allows it.",
-    ],
   ];
 
   test.each(REMEDY_LINES)("words the %o remedy", (remedy, line) => {
@@ -1144,6 +1135,68 @@ describe("alcove check's report", () => {
     ]);
     expect(report.split("\n")[2]).toBe(`    ${line}`);
   });
+
+  test.each<[string, boolean, string]>([
+    [
+      "connection.turn[0]",
+      false,
+      " If this host already has that access, check that the url names the relay's address and port.",
+    ],
+    [
+      "connection.turn[0]",
+      true,
+      " If this host already has that access, ask your partner whether the relay is up.",
+    ],
+    ["connection.invitation_relay.registrar", true, ""],
+  ])(
+    "words outbound access at %s, partnerRunsRelay %s",
+    (setting, partnerRunsRelay, ending) => {
+      const report = problemsReport("alcove.yaml", [
+        {
+          setting,
+          cause: {
+            kind: "relayNotReached",
+            url: "turn:relay.example.org",
+            partnerRunsRelay,
+          },
+          remedy: {
+            kind: "openOutboundAccess",
+            host: "relay.example.org",
+            port: 3478,
+            protocol: "udp",
+          },
+        },
+      ]);
+      expect(report.split("\n")[2]).toBe(
+        "    To fix, give this host outbound access to relay.example.org on UDP port 3478: have that port opened in this network's firewall or proxy, or run from a network that allows it." +
+          ending,
+      );
+    },
+  );
+
+  test.each([
+    [true, "ask your partner to have the relay's operator check its clock."],
+    [false, "ask the relay's operator to check its clock."],
+  ])(
+    "words a clock to correct, partnerRunsRelay %s",
+    (partnerRunsRelay, asked) => {
+      const report = problemsReport("alcove.yaml", [
+        {
+          setting: "connection.websocket_relay",
+          cause: {
+            kind: "relayRefused",
+            url: "wss://relay.example.org",
+            partnerRunsRelay,
+          },
+          remedy: { kind: "fixClock" },
+        },
+      ]);
+      expect(report.split("\n")[2]).toBe(
+        "    To fix, correct this computer's clock, then run the check again. " +
+          `If the relay still refuses, ${asked}`,
+      );
+    },
+  );
 
   test.each<[string, CheckProblem["cause"]["kind"], CheckRemedy, string[]]>([
     [
@@ -1195,7 +1248,11 @@ describe("alcove check's report", () => {
       },
       {
         setting: "connection.invitation_relay.turn[0]",
-        cause: { kind: "relayNotReached", url: "turn:relay.example.org" },
+        cause: {
+          kind: "relayNotReached",
+          url: "turn:relay.example.org",
+          partnerRunsRelay: true,
+        },
         remedy: {
           kind: "openOutboundAccess",
           host: "relay\u001b[2J\u202Eexample.org",

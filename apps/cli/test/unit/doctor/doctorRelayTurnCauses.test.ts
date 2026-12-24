@@ -623,8 +623,9 @@ describe("a relay not reached, error code 701", () => {
       action:
         "Give this host outbound access to relay.example.org on TCP port " +
         "443: have that port opened in this network's firewall or proxy, or " +
-        "run from a network that allows it, then run this check again. If " +
-        "this network intercepts TLS, set the NODE_EXTRA_CA_CERTS " +
+        "run from a network that allows it. If this host already has that " +
+        "access, ask your partner whether the relay is up, then run this " +
+        "check again. If this network intercepts TLS, set the NODE_EXTRA_CA_CERTS " +
         "environment variable to the path of its certificate authority's " +
         "file (in a container, mount the file read-only and use its path " +
         "there).",
@@ -642,7 +643,9 @@ describe("a relay not reached, error code 701", () => {
       action:
         "Give this host outbound access to relay.example.org on UDP port " +
         "3478: have that port opened in this network's firewall or proxy, " +
-        "or run from a network that allows it, then run this check again.",
+        "or run from a network that allows it. If this host already has " +
+        "that access, ask your partner whether the relay is up, then run " +
+        "this check again.",
     });
   });
 });
