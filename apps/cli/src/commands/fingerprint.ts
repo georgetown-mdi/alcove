@@ -63,6 +63,7 @@ import {
   EXCHANGE_CONFIG_FILE_DESCRIPTION,
   namedConfigFileFlag,
 } from "../optionDefinitions";
+import { optionalIdentity } from "../partyIdentity";
 import type { SharedFolderConnection } from "../resultFile";
 import { parseSensitiveJson } from "../sensitiveFile";
 import {
@@ -832,7 +833,9 @@ export async function handler(
       // a repeated flag raises a UsageError mapped to exit 64.
       // `force` and `upgrade` are booleans (last-one-wins on repeat), so they
       // keep a plain cast.
-      const identityArg = singleValue(argv, "identity") as string | undefined;
+      const identityArg = optionalIdentity(
+        singleValue(argv, "identity") as string | undefined,
+      );
       const identityFileArg = singleValue(argv, "identity-file") as
         string | undefined;
       const configFileArg = namedConfigFileFlag(argv);

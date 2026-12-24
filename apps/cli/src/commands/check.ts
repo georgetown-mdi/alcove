@@ -20,6 +20,7 @@ import { DEFAULT_SERVER_CONNECT_TIMEOUT_MS } from "@alcove/connection-settings/c
 import { keyFileRefusedAsNewer } from "@alcove/core/config/keyFile";
 import { WebSocketRelayCloseCode } from "@alcove/relay-protocol/websocketRelayCloseCodes";
 import { reasonTermsCannotStateIdentity } from "@alcove/linkage-terms/linkageTermsSchema";
+import { unnamedPartyIdentity } from "@alcove/linkage-terms/partyIdentityLabel";
 import { normalizeFiledropPath } from "@alcove/core/connection/fileSyncConnection";
 import { classifyFailure } from "@alcove/core/failureClass";
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
@@ -351,6 +352,7 @@ const IDENTITY_SETTING = "signing.identity_file";
  * since a re-key otherwise keeps the label the old identity is bound to. With
  * no terms identity, and no name in the file the command would keep
  * (`keptName`), the command has no name to bind, so the remedy is to give one.
+ * A label naming no party ({@link unnamedPartyIdentity}) counts as none.
  */
 function identityCommand(
   configFile: string,
@@ -358,9 +360,13 @@ function identityCommand(
   termsIdentity: string | undefined,
   keptName: () => string | undefined = () => undefined,
 ): CheckRemedy {
+  const named =
+    unnamedPartyIdentity(termsIdentity) === undefined
+      ? termsIdentity
+      : undefined;
   if (
-    (termsIdentity === undefined || termsIdentity.length === 0) &&
-    (!replacing || keptName() === undefined)
+    named === undefined &&
+    (!replacing || unnamedPartyIdentity(keptName()) !== undefined)
   )
     return { kind: "nameIdentity" };
   return {
@@ -371,12 +377,7 @@ function identityCommand(
       "fingerprint",
       `--config-file=${configFile}`,
       ...(replacing
-        ? [
-            "--force",
-            ...(termsIdentity === undefined || termsIdentity.length === 0
-              ? []
-              : [`--identity=${termsIdentity}`]),
-          ]
+        ? ["--force", ...(named === undefined ? [] : [`--identity=${named}`])]
         : []),
     ],
   };

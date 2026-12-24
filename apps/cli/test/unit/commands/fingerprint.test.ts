@@ -20,6 +20,11 @@ import { locateOwnSigningIdentity } from "@alcove/party-files/signingIdentityLoc
 import * as idFile from "@alcove/party-files/signingIdentityFile";
 import { FileExistsError } from "@alcove/party-files/fileUtils";
 import { handler, readConfigHints } from "../../../src/commands/fingerprint";
+import {
+  IDENTITY_EXAMPLE,
+  IDENTITY_STILL_EXAMPLE,
+  IDENTITY_STILL_PLACEHOLDER,
+} from "../../../src/partyIdentity";
 import { resolveSigningIdentity } from "../../../src/signingKey";
 import {
   argv,
@@ -1371,20 +1376,157 @@ test.each([
     const text = `linkage_terms:\n  identity: "${name}"\n`;
     try {
       fs.writeFileSync(path.join(dir, "alcove.yaml"), text);
-      for (const options of [{}, { identity: name }]) {
+      const unavailable = "no identity available to create a signing identity";
+      for (const [options, refusal] of [
+        [{}, unavailable],
+        [
+          { identity: name },
+          name.trim() === "" ? unavailable : IDENTITY_STILL_PLACEHOLDER,
+        ],
+      ] as const) {
         const { stderr, thrown } = await withConfigHome(configHome, () =>
           runFingerprint(options),
         );
         expect(String(thrown)).toContain("exit:64");
-        expect(stderr).toContain(
-          "no identity available to create a signing identity",
-        );
+        expect(stderr).toContain(refusal);
       }
       expectNoSigningFolder(configHome);
       expect(fs.readdirSync(dir)).toEqual(["alcove.yaml"]);
       expect(fs.readFileSync(path.join(dir, "alcove.yaml"), "utf8")).toBe(text);
     } finally {
       fs.rmSync(configHome, { recursive: true, force: true });
+    }
+  },
+);
+
+test.each([
+  ["the placeholder", "REPLACE_WITH_YOUR_IDENTITY", IDENTITY_STILL_PLACEHOLDER],
+  ["the example", IDENTITY_EXAMPLE, IDENTITY_STILL_EXAMPLE],
+])(
+  "--identity that is %s exits 64 and changes no file, with or without --force",
+  async (_, identity, refusal) => {
+    fs.writeFileSync(
+      path.join(dir, "alcove.yaml"),
+      "linkage_terms:\n  identity: Party C\n",
+    );
+    const idPath = path.join(dir, "id.json");
+    for (const force of [false, true]) {
+      const { stdout, stderr, thrown } = await runFingerprint({
+        identity,
+        "identity-file": idPath,
+        force,
+      });
+      expect((thrown as Error).message).toBe("exit:64");
+      expect(stdout).toBe("");
+      expect(stderr).toContain(refusal);
+    }
+    expect(fs.readdirSync(dir)).toEqual(["alcove.yaml"]);
+  },
+);
+
+test("a blank --identity counts as absent", async () => {
+  fs.writeFileSync(
+    path.join(dir, "alcove.yaml"),
+    "linkage_terms:\n  identity: Party C\n",
+  );
+  const idPath = path.join(dir, "id.json");
+  const options = { identity: "   ", "identity-file": idPath };
+  const made = await runFingerprint(options);
+  expect(made.thrown).toBeUndefined();
+  expect((await loadSigningIdentity(idPath))?.certificate.identity).toBe(
+    "Party C",
+  );
+  const loaded = await runFingerprint(options);
+  expect(loaded.thrown).toBeUndefined();
+  expect(loaded.stderr).not.toContain("--identity is ignored");
+});
+
+test("a padded --identity is bound trimmed", async () => {
+  const idPath = path.join(dir, "id.json");
+  const { thrown } = await runFingerprint({
+    identity: "  Party A  ",
+    "identity-file": idPath,
+  });
+  expect(thrown).toBeUndefined();
+  expect((await loadSigningIdentity(idPath))?.certificate.identity).toBe(
+    "Party A",
+  );
+});
+
+describe.each([
+  ["the placeholder", "REPLACE_WITH_YOUR_IDENTITY"],
+  ["blank", "   "],
+])("--force over a key bound to a name that is %s", (_, bound) => {
+  async function writeBound(): Promise<string> {
+    const idPath = path.join(dir, "id.json");
+    idFile.saveSigningIdentity(idPath, await generateSigningIdentity(bound));
+    return idPath;
+  }
+
+  test("binds the configuration's name", async () => {
+    const idPath = await writeBound();
+    fs.writeFileSync(
+      path.join(dir, "alcove.yaml"),
+      "linkage_terms:\n  identity: Party C\n",
+    );
+    const { thrown } = await runFingerprint({
+      "identity-file": idPath,
+      force: true,
+    });
+    expect(thrown).toBeUndefined();
+    expect((await loadSigningIdentity(idPath))?.certificate.identity).toBe(
+      "Party C",
+    );
+  });
+
+  test("with no other name, is refused with the file unchanged", async () => {
+    const idPath = await writeBound();
+    const before = fs.readFileSync(idPath);
+    const { stdout, stderr, thrown } = await runFingerprint({
+      "identity-file": idPath,
+      force: true,
+    });
+    expect((thrown as Error).message).toBe("exit:64");
+    expect(stdout).toBe("");
+    expect(stderr).toContain(
+      "no identity available to create a signing identity",
+    );
+    expect(fs.readFileSync(idPath).equals(before)).toBe(true);
+  });
+});
+
+test.each([false, true])(
+  "a program that did not start while a key is written is thrown as it is (force: %s)",
+  async (force) => {
+    const idPath = path.join(dir, "id.json");
+    if (force)
+      idFile.saveSigningIdentity(
+        idPath,
+        await generateSigningIdentity("Party A"),
+      );
+    const failure = Object.assign(new Error("spawnSync whoami ENOENT"), {
+      code: "ENOENT",
+      errno: -2,
+      syscall: "spawnSync whoami",
+    });
+    const openSync = fs.openSync;
+    const opened = vi
+      .spyOn(fs, "openSync")
+      .mockImplementation((...args: Parameters<typeof fs.openSync>) => {
+        if (String(args[0]).includes(".tmp.")) throw failure;
+        return openSync(...args);
+      });
+    try {
+      await expect(
+        resolveSigningIdentity({
+          identityPath: idPath,
+          identityArg: "Party A",
+          force,
+          log: noopLog,
+        }),
+      ).rejects.toBe(failure);
+    } finally {
+      opened.mockRestore();
     }
   },
 );
@@ -1405,16 +1547,27 @@ test("an identity already there is loaded under a placeholder name, unchanged an
   expect(fs.readFileSync(idPath).equals(before)).toBe(true);
 });
 
-test.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
-  "an identity folder that cannot be written names the path and the reason, exit 69",
-  async () => {
+test
+  .skipIf(process.platform === "win32" || process.getuid?.() === 0)
+  .each([false, true])(
+  "an identity folder that cannot be written names the path and the reason, exit 69 (force: %s)",
+  async (force) => {
     const folder = path.join(dir, "read-only");
-    fs.mkdirSync(folder, { mode: 0o500 });
+    fs.mkdirSync(folder, { mode: 0o700 });
     const idPath = path.join(folder, "id.json");
+    if (force)
+      idFile.saveSigningIdentity(
+        idPath,
+        await generateSigningIdentity("Party A"),
+      );
+    const entries = fs.readdirSync(folder);
+    const before = force ? fs.readFileSync(idPath, "utf8") : undefined;
+    fs.chmodSync(folder, 0o500);
     try {
       const { stdout, stderr, thrown } = await runFingerprint({
         identity: "Party A",
         "identity-file": idPath,
+        force,
       });
       expect(String(thrown)).toContain("exit:69");
       expect(stdout).toBe("");
@@ -1422,7 +1575,9 @@ test.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
         `the signing key could not be written to ${idPath}: permission ` +
           "denied (EACCES). Check that you can write to that folder.",
       );
-      expect(fs.readdirSync(folder)).toEqual([]);
+      expect(fs.readdirSync(folder)).toEqual(entries);
+      if (before !== undefined)
+        expect(fs.readFileSync(idPath, "utf8")).toBe(before);
     } finally {
       fs.chmodSync(folder, 0o700);
     }
@@ -2181,17 +2336,20 @@ describe("--force over an identity file this version cannot load", () => {
     );
   });
 
-  test("binds linkage_terms.identity where the file states no name", async () => {
-    const idPath = path.join(dir, "unloadable.json");
-    await writeUnloadable(idPath, NEWER_IDENTITY_VERSION, undefined);
-    const { identity } = await resolveSigningIdentity({
-      identityPath: idPath,
-      configIdentity: "Party C",
-      force: true,
-      log: noopLog,
-    });
-    expect(identity.certificate.identity).toBe("Party C");
-  });
+  test.each([undefined, "REPLACE_WITH_YOUR_IDENTITY", "   "])(
+    "binds linkage_terms.identity where the file states no name (%j)",
+    async (label) => {
+      const idPath = path.join(dir, "unloadable.json");
+      await writeUnloadable(idPath, NEWER_IDENTITY_VERSION, label);
+      const { identity } = await resolveSigningIdentity({
+        identityPath: idPath,
+        configIdentity: "Party C",
+        force: true,
+        log: noopLog,
+      });
+      expect(identity.certificate.identity).toBe("Party C");
+    },
+  );
 
   test.each([
     {

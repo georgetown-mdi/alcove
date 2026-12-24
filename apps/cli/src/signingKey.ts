@@ -329,8 +329,8 @@ interface ResolveSigningIdentityInput {
  * same bound identity unless `--identity` overrides; one that does not load,
  * under the name {@link readableBoundLabel} reads from it, else
  * `configIdentity`, and with a warning that the key is new before it is
- * replaced (`newKeyWarned`). An `identityArg` or `configIdentity` that names
- * no party ({@link unnamedPartyIdentity}) counts as none. Every path warns
+ * replaced (`newKeyWarned`). A label from any source that names no party
+ * ({@link unnamedPartyIdentity}) counts as none. Every path warns
  * and proceeds when the identity it resolves differs from `configIdentity`, a
  * created binding and a loaded one alike (see
  * {@link warnOnIdentityDivergence}). Returns the identity and the action
@@ -340,7 +340,7 @@ interface ResolveSigningIdentityInput {
  *   a replacement is announced or a file is written, or if the one available fails
  *   {@link assertBindableIdentity}.
  * @throws {Error} naming `identityPath`, where the file system refuses a new
- *   identity's owner-only folder or its first write.
+ *   identity's owner-only folder or its write.
  * @internal exported for testing
  */
 export async function resolveSigningIdentity(
@@ -405,11 +405,13 @@ export async function resolveSigningIdentity(
   const identityString =
     input.identityArg !== undefined
       ? namingLabel(input.identityArg)
-      : existing !== undefined
-        ? existing.certificate.identity
-        : ((unloadable !== undefined
-            ? readableBoundLabel(input.identityPath)
-            : undefined) ?? configIdentity);
+      : (namingLabel(
+          existing !== undefined
+            ? existing.certificate.identity
+            : unloadable !== undefined
+              ? readableBoundLabel(input.identityPath)
+              : undefined,
+        ) ?? configIdentity);
   if (identityString === undefined || identityString.length === 0) {
     if (unloadable !== undefined)
       throw cannotReplaceUnnamedError(input.identityPath, unloadable.error);
@@ -488,7 +490,11 @@ export async function resolveSigningIdentity(
     "signing private key",
     input.log,
   );
-  saveSigningIdentity(input.identityPath, identity);
+  try {
+    saveSigningIdentity(input.identityPath, identity);
+  } catch (err) {
+    throw keyWriteFailure(input.identityPath, err);
+  }
   warnIfDivergent(identity);
   return {
     identity,
@@ -504,7 +510,14 @@ export async function resolveSigningIdentity(
  */
 function keyWriteFailure(identityPath: string, err: unknown): unknown {
   const { code, errno, syscall } = err as NodeJS.ErrnoException;
-  if (typeof code !== "string" || typeof syscall !== "string") return err;
+  // A child process that did not start (`spawnSync whoami`) is no refusal of
+  // the folder.
+  if (
+    typeof code !== "string" ||
+    typeof syscall !== "string" ||
+    syscall.startsWith("spawn")
+  )
+    return err;
   const reason = getSystemErrorMap().get(errno ?? 0)?.[1];
   const message = messageWithOperatorText`the signing key could not be written to ${operatorSuppliedText(
     identityPath,
