@@ -10,11 +10,11 @@ import {
   RunDownloads,
   RunWarningsAlert,
 } from "./RunSurface";
-import { awaitingPartner } from "./exchangeRun";
 import { DiagnosticLogPanel } from "./DiagnosticLogPanel";
 import { ReceiptDownload } from "./ReceiptDownload";
 import { RecordDownload } from "./RecordDownload";
 import { StatusPanel } from "./StatusPanel";
+import { awaitingPartner } from "./exchangeRun";
 
 import type { DiscardFolder } from "./discardFolder";
 import type { ExchangeRun } from "./exchangeRun";

@@ -795,6 +795,10 @@ const ROUTING: {
     action: { type: "warning-raised", escapedWarning: displayText`notice` },
     owns: ["run"],
   },
+  "data-exchange-started": {
+    action: { type: "data-exchange-started" },
+    owns: ["run"],
+  },
   "matching-resolved": {
     action: { type: "matching-resolved", matching: MATCHING },
     owns: ["run"],

@@ -249,10 +249,7 @@ export function ManagedRunSurface({ id }: { id: string }) {
   const relayUrlHold =
     record !== undefined ? managedRelayUrlHold(record) : undefined;
 
-  const shownWarnings = runWarningsToShow(
-    runWarnings,
-    running && !partnerMet,
-  );
+  const shownWarnings = runWarningsToShow(runWarnings, running && !partnerMet);
   // The run view shows a run's notices while it goes on and beside its failure;
   // at any other time the state still holds the previous run's.
   const runViewWarnings =
