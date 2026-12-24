@@ -1218,6 +1218,39 @@ describe("a webrtc acceptor's saved exchange taking an opened invitation", () =>
   });
 });
 
+describe("a stored record naming the session-derived signing mode", () => {
+  test("lists beside an ordinary one with signing off, all else kept", async () => {
+    const ordinary = await createRunnable();
+    const { sharedSecret: _none, ...configurationOnly } = newExchange({
+      label: "Imported configuration",
+    });
+    const imported = await createManagedExchange(configurationOnly);
+    const signing = {
+      partnerFingerprint: `${"P".repeat(42)}A`,
+      identityFile: "identity.json",
+    };
+    const stored = storedRecord(imported.id) as {
+      exchangeFile: Record<string, unknown>;
+    };
+    stored.exchangeFile.signing = { mode: "session-derived", ...signing };
+
+    const listed = await listManagedExchanges();
+
+    expect(listed).toHaveLength(2);
+    expect(listed).toContainEqual(ordinary);
+    expect(listed).toContainEqual({
+      ...imported,
+      exchangeFile: {
+        ...imported.exchangeFile,
+        signing: { mode: "none", ...signing },
+      },
+    });
+    expect(stored.exchangeFile.signing).toMatchObject({
+      mode: "session-derived",
+    });
+  });
+});
+
 describe("a stored record holding a relay url that is not valid", () => {
   const BAD_STUN = "stun:a.example.org,ftp:SECRET.example.org";
 

@@ -1316,24 +1316,20 @@ describe("a signing block whose mode is none", () => {
     expect(restored.sharedSecret).toBe(record.sharedSecret);
   });
 
-  test.each([
-    ["certificate", ManagedImportSigningIdentityNeededError],
-    ["session-derived", ManagedConfigurationRefusedError],
-  ] as const)(
-    "a %s block is a configuration only alone, and its key file alone does not run it",
-    (mode, withKeyFile) => {
-      const document = commandLineDocument({ signing: { mode } });
+  test("a certificate block is a configuration only alone, and its key file alone does not run it", () => {
+    const document = commandLineDocument({
+      signing: { mode: "certificate" },
+    });
 
-      expect(() =>
-        readManagedCommandLinePair(configText(document), keyText()),
-      ).toThrow(withKeyFile);
-      const alone = readManagedCommandLineConfiguration(configText(document));
-      expect(runnableManagedExchange(alone)).toBe(false);
-      expect(documentPartsThisAppDoesNotRun(alone.exchangeFile)).toEqual([
-        "signing",
-      ]);
-    },
-  );
+    expect(() =>
+      readManagedCommandLinePair(configText(document), keyText()),
+    ).toThrow(ManagedImportSigningIdentityNeededError);
+    const alone = readManagedCommandLineConfiguration(configText(document));
+    expect(runnableManagedExchange(alone)).toBe(false);
+    expect(documentPartsThisAppDoesNotRun(alone.exchangeFile)).toEqual([
+      "signing",
+    ]);
+  });
 });
 
 describe("routing a file to its leg", () => {

@@ -187,6 +187,34 @@ export function relayUrlRefusalSentences(error: ZodError): Array<string> {
 }
 
 /**
+ * The values each setting with a fixed set of them takes, for each a schema
+ * refusal holds: `Set <field> to <value> or <value>.`, or `Set each of
+ * <fields> to ...` where several fields take one set, which is stated once. The
+ * first {@link MAX_REFUSED_FIELDS_NAMED} sets, each naming that many of its
+ * fields and counting the rest. The values are the schema's own, never the
+ * file's.
+ */
+export function allowedValueSentences(error: ZodError): Array<string> {
+  const fieldsByValues = new Map<string, Set<string>>();
+  for (const issue of error.issues) {
+    if (issue.code !== "invalid_value") continue;
+    const values = issue.values.map(String).join(" or ");
+    const fields = fieldsByValues.get(values) ?? new Set<string>();
+    fieldsByValues.set(values, fields.add(documentFieldPath(issue.path)));
+  }
+  return [...fieldsByValues]
+    .slice(0, MAX_REFUSED_FIELDS_NAMED)
+    .map(([values, fields]) => {
+      const named = [...fields].slice(0, MAX_REFUSED_FIELDS_NAMED);
+      const beyond = fields.size - named.length;
+      const listed = new Intl.ListFormat("en-US").format(
+        beyond > 0 ? [...named, `${beyond} more`] : named,
+      );
+      return `Set ${fields.size > 1 ? "each of " : ""}${listed} to ${values}.`;
+    });
+}
+
+/**
  * A field list as a refusal states it: the first
  * {@link MAX_REFUSED_FIELDS_NAMED} names, then a count of the rest.
  */

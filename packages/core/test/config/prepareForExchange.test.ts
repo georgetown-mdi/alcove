@@ -9,7 +9,6 @@ import {
   assertCertificateModeNamesLocalParty,
   assertCertificateModePinsPartner,
   assertSignedReceiptNamesBothParties,
-  assertSigningModeImplemented,
 } from "../../src/exchange/signingChecks.ts";
 import {
   assertPartnerCertificateTrusted,
@@ -45,7 +44,7 @@ import type {
   LinkageTerms,
 } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
-import type { SigningConfig, SigningMode } from "../../src/config/signing.ts";
+import type { SigningConfig } from "../../src/config/signing.ts";
 import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 import type { CSVRow } from "@alcove/csv/file";
 
@@ -844,13 +843,13 @@ describe("prepareForExchange: the single-pass ceiling pre-flight", () => {
   });
 });
 
-// --- An unimplemented signing mode fails closed before connecting -------------
+// --- Each signing mode prepares -----------------------------------------------
 
 // A canonical partner pin: 43 unpadded base64url characters whose last is in the
 // canonical final-character set, so it is a value SigningConfigSchema admits.
 const partnerFingerprint = "iWD-ZB69Oz6gOpaX_OoC7sD8ohIZj2lETC9qbl-IbPg";
 
-describe("prepareForExchange: an unimplemented signing mode is refused", () => {
+describe("prepareForExchange: each signing mode prepares", () => {
   const prepareWithSigning = (signing?: SigningConfig) =>
     prepareForExchange(
       { linkageTerms: terms, metadata, signing },
@@ -858,20 +857,6 @@ describe("prepareForExchange: an unimplemented signing mode is refused", () => {
       rawRows,
       columns,
     );
-
-  test("mode: session-derived is refused before connecting", () => {
-    // Only certificate mode signs a receipt, so a session-derived config would
-    // otherwise run to completion and leave the operator the unsigned record.
-    // An OperatorConfigError, not a plain UsageError: the signing block is only
-    // ever this party's own config, so both front ends report the message as
-    // an actionable config fault (and the CLI still exits 64 through the base).
-    expect(() => prepareWithSigning({ mode: "session-derived" })).toThrow(
-      OperatorConfigError,
-    );
-    expect(() => prepareWithSigning({ mode: "session-derived" })).toThrow(
-      /session-derived/,
-    );
-  });
 
   test("mode: certificate prepares normally", () => {
     const prepared = prepareWithSigning({
@@ -923,10 +908,9 @@ describe("runExchange: an unpinned certificate-mode run that cannot pin is refus
     );
 
   test("an unpinned block is refused before anything is sent", async () => {
-    // It throws OperatorConfigError, like the unimplemented-mode sibling,
-    // because the signing block is always this party's own config (CLI exit
-    // 64). The unusable connection is what holds "before anything is sent":
-    // any send would throw its own error instead.
+    // It throws OperatorConfigError because the signing block is always this
+    // party's own config (CLI exit 64). The unusable connection is what holds
+    // "before anything is sent": any send would throw its own error instead.
     await expect(runWithSigning({ mode: "certificate" })).rejects.toThrow(
       OperatorConfigError,
     );
@@ -1015,9 +999,6 @@ describe("assertCertificateModePinsPartner", () => {
   test("passes every mode that verifies no partner certificate", () => {
     expect(() =>
       assertCertificateModePinsPartner({ mode: "none" }, false),
-    ).not.toThrow();
-    expect(() =>
-      assertCertificateModePinsPartner({ mode: "session-derived" }, false),
     ).not.toThrow();
     expect(() =>
       assertCertificateModePinsPartner(undefined, false),
@@ -1138,12 +1119,6 @@ describe("assertCertificateModeNamesLocalParty", () => {
       assertCertificateModeNamesLocalParty({ mode: "none" }, unnamedTerms),
     ).not.toThrow();
     expect(() =>
-      assertCertificateModeNamesLocalParty(
-        { mode: "session-derived" },
-        unnamedTerms,
-      ),
-    ).not.toThrow();
-    expect(() =>
       assertCertificateModeNamesLocalParty(undefined, unnamedTerms),
     ).not.toThrow();
   });
@@ -1220,30 +1195,6 @@ describe("assertSignedReceiptNamesBothParties", () => {
   });
 });
 
-// --- assertSigningModeImplemented (the shared guard) -------------------------
-
-describe("assertSigningModeImplemented", () => {
-  test("refuses session-derived", () => {
-    expect(() => assertSigningModeImplemented("session-derived")).toThrow(
-      OperatorConfigError,
-    );
-  });
-
-  test("passes the implemented modes and an absent one", () => {
-    expect(() => assertSigningModeImplemented("certificate")).not.toThrow();
-    expect(() => assertSigningModeImplemented("none")).not.toThrow();
-    expect(() => assertSigningModeImplemented(undefined)).not.toThrow();
-  });
-
-  test("refuses a mode outside the allowlist", () => {
-    // The guard allowlists the implemented modes, so a member later added to
-    // SigningModeSchema is refused until it is implemented and allowed here.
-    expect(() =>
-      assertSigningModeImplemented("authority-backed" as SigningMode),
-    ).toThrow(OperatorConfigError);
-  });
-});
-
 // --- The class every prepare-time refusal holds -----------------------------
 
 // The base terms with their identity dropped, which is what the receipt-naming
@@ -1302,17 +1253,6 @@ const refusalCases: Array<{
     columnNames: [...columns, "note"],
     errorClass: UsageError,
     messageRendered: false,
-  },
-  {
-    what: "a signing mode with no run path",
-    says: /this signing.mode is not supported/,
-    spec: {
-      linkageTerms: terms,
-      metadata,
-      signing: { mode: "session-derived" },
-    },
-    errorClass: OperatorConfigError,
-    messageRendered: true,
   },
   {
     what: "certificate mode naming no local party",

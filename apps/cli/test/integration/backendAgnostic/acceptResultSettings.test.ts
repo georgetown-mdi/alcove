@@ -383,11 +383,6 @@ test.each<{
       "linkage_terms.output.share_with_partner: existing false vs required true",
   },
   {
-    setting: "signing.mode: session-derived in a kept file",
-    provisioned: { settings: { signing: { mode: "session-derived" } } },
-    refusal: '"session-derived" is not built',
-  },
-  {
     setting: "a placeholder retention_disposition in a kept file",
     provisioned: { settings: { retentionDisposition: "REPLACE_WITH_NOTE" } },
     refusal:

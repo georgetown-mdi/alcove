@@ -272,9 +272,7 @@ export function handBackWithoutTerms(
  * to them, the delimiter, and the receipt card's mode, identity location, and
  * retention note.
  *
- * The receipt mode is sent as the card holds it, `session-derived` included,
- * so a file stating a mode the card offers disabled keeps it. Pure, so the
- * mapping is tested without the screen.
+ * Pure, so the mapping is tested without the screen.
  */
 export function configurationHandBack({
   editor,

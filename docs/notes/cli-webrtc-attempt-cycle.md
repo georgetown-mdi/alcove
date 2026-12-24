@@ -15,7 +15,7 @@ is normative: the behavior and every budget are specified in
 
 ## What it replaced
 
-A CLI party's `peer_timeout_ms` can run to seven days. The wait used to hold
+A CLI party's `peer_timeout_ms` can run to days. The wait used to hold
 one broker registration for all of it, and a run presenting a minted relay
 credential rebuilt its peer connection in place every 30 minutes, re-offering
 under a new connection id while the replaced offer stayed answerable for a
@@ -105,7 +105,7 @@ also included an inviter that had answered and was torn down anyway, the
 failure then naming a partner who "did not offer". An attempt that reaches its
 bound with the partner's description in hand gets the channel-open budget
 instead. A channel that does not open within that budget ends only the
-attempt, unless it is the last: a seven-day wait should not end on one
+attempt, unless it is the last: a wait of days should not end on one
 negotiation that found no path.
 
 **An inviter offered a new connection id after answering starts a new

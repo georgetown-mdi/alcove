@@ -226,7 +226,7 @@ describe("alcove check, a configuration with no problems", () => {
   test("does not check a file a run with the other settings does not read", async () => {
     writeConfig({
       ...filedropConfig(),
-      signing: { mode: "session-derived", identity_file: "./absent.json" },
+      signing: { mode: "none", identity_file: "./absent.json" },
     });
     expect((await checkJson()).problems).toEqual([]);
   });
@@ -922,7 +922,7 @@ describe("alcove check, the signing identity", () => {
     writeIdentity(path.join(dir, "identity.json"), { version: "unread" });
     writeConfig({
       ...filedropConfig(),
-      signing: { mode: "session-derived", identity_file: "./identity.json" },
+      signing: { mode: "none", identity_file: "./identity.json" },
     });
     expect((await checkJson()).problems).toEqual([]);
   });

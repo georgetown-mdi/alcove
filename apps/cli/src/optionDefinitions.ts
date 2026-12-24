@@ -5,7 +5,6 @@ import {
   CONNECTION_PER_POLL_SHORT_INTERVAL_WARN_MS,
   HOST_KEY_FINGERPRINT_REGEX,
   LOW_POLLING_FREQUENCY_WARN_MS,
-  MAX_RECONNECT_ATTEMPTS,
   IGNORE_FILES_OLDER_THAN_INFINITE,
 } from "@alcove/connection-settings/connection";
 import { provisionRequest } from "@alcove/core/config/serverProvision";
@@ -30,6 +29,7 @@ import {
 import {
   durationFlagMs,
   durationFlagSeconds,
+  MAX_TIMEOUT_HELP,
   MAX_TIMEOUT_SECONDS,
   nonNegativeIntFlag,
   singleValue,
@@ -619,7 +619,7 @@ export function addConnectionTuningOptions(cmd: Argv): Argv {
       type: "string",
       describe:
         "how long to wait for EACH attempt to connect to the primary " +
-        `exchange server (maximum: ${MAX_TIMEOUT_SECONDS / 86_400}d); an ` +
+        `exchange server (${MAX_TIMEOUT_HELP}); an ` +
         "unreachable server is re-dialed, so the whole wait is this once per " +
         "attempt plus a second between attempts; set --max-reconnect-attempts " +
         "0 to make it the whole wait. " +
@@ -630,7 +630,7 @@ export function addConnectionTuningOptions(cmd: Argv): Argv {
       type: "string",
       describe:
         "how long to wait for your partner to arrive before giving up " +
-        `(maximum: ${MAX_TIMEOUT_SECONDS / 86_400}d). ` +
+        `(${MAX_TIMEOUT_HELP}). ` +
         DURATION_VALUE_HELP,
     })
     .option("inactivity-timeout", {
@@ -640,7 +640,7 @@ export function addConnectionTuningOptions(cmd: Argv): Argv {
         "(on sftp and filedrop) one operation on the server or shared " +
         "folder may go unanswered, " +
         "before the exchange fails " +
-        `(maximum: ${MAX_TIMEOUT_SECONDS / 86_400}d); its key in ` +
+        `(${MAX_TIMEOUT_HELP}); its key in ` +
         "alcove.yaml is connection.options.inactivity_timeout_ms. It " +
         "defaults to 1h; on sftp and filedrop, longer while matching a " +
         "large exchange, set from both parties' record counts, and a value " +
@@ -729,8 +729,8 @@ export function addFileHandlingOptions(
         "with --retain-files, a run ignores an unanswered file an earlier " +
         "attempt left, yours or your partner's, once it is older than this " +
         "duration, so the run can start " +
-        "(default: this side's peer timeout; maximum: " +
-        `${MAX_TIMEOUT_SECONDS / 86_400}d), or infinite to never ignore one; ` +
+        "(default: this side's peer timeout; " +
+        `${MAX_TIMEOUT_HELP}), or infinite to never ignore one; ` +
         "its key in alcove.yaml is " +
         "connection.options.ignore_files_older_than_ms. " +
         DURATION_VALUE_HELP,
@@ -877,11 +877,7 @@ export function parseCommonBootstrapArgs(
     // Read in milliseconds (durationFlagMs, not durationFlagSeconds) so a
     // sub-second demo value survives.
     pollingFrequencyMs: durationFlagMs(argv, "polling-frequency"),
-    maxReconnectAttempts: nonNegativeIntFlag(
-      argv,
-      "max-reconnect-attempts",
-      MAX_RECONNECT_ATTEMPTS,
-    ),
+    maxReconnectAttempts: nonNegativeIntFlag(argv, "max-reconnect-attempts"),
     locklessRendezvous: argv["lockless-rendezvous"] as boolean | undefined,
     peerId: singleValue(argv, "peer-id") as string | undefined,
     timestampInFilename: argv["timestamp-in-filename"] as boolean | undefined,

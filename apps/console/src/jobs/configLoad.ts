@@ -53,6 +53,7 @@ import {
   parseSensitiveYaml,
 } from "@alcove/document-schema/sensitiveFile";
 import {
+  allowedValueSentences,
   namedFieldList,
   refusedDocumentFields,
   refusesUnallocatedServerHost,
@@ -504,6 +505,7 @@ function parsedDocument(raw: unknown): ExchangeSpec {
         " in the file, then open it again: " +
         namedFieldList(fields) +
         ".",
+      ...allowedValueSentences(parsed.error),
       ...relayUrlRefusalSentences(parsed.error),
       ...(awaitingServerAddress ? [unallocatedServerHostRemedy] : []),
     ].join(" "),

@@ -65,7 +65,7 @@ const SFTP_CONFIG = {
     token_max_age_days: 90,
     shared_secret: TYPED_SHARED_SECRET,
   },
-  signing: { mode: "session-derived", identity_file: "./identity.json" },
+  signing: { mode: "none", identity_file: "./identity.json" },
   key_store: {
     backend: "vault",
     address: "https://vault.example.org:8200",
@@ -196,7 +196,7 @@ describe("alcove config show --json", () => {
         { source: "file", value: "trim" },
       ],
       ["authentication.token_max_age_days", { source: "file", value: 90 }],
-      ["signing.mode", { source: "file", value: "session-derived" }],
+      ["signing.mode", { source: "file", value: "none" }],
       ["signing.partner_fingerprint", { source: "default" }],
       [
         "key_store.address",

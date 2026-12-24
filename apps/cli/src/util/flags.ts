@@ -6,8 +6,9 @@ import type { Arguments } from "yargs";
 
 import { USAGE_EXIT_CODE } from "@alcove/cli-contract";
 import {
-  MAX_TIMEOUT_SECONDS,
   IGNORE_FILES_OLDER_THAN_INFINITE,
+  MAX_TIMEOUT_SECONDS,
+  MAX_TIMEOUT_WHOLE_DAYS,
 } from "@alcove/connection-settings/connection";
 import {
   csvDelimiterRefusal,
@@ -57,6 +58,9 @@ export function assertNoUnknownOptions(positionals: Array<unknown>): void {
  */
 export { MAX_TIMEOUT_SECONDS };
 
+/** The `--help` fragment stating {@link MAX_TIMEOUT_SECONDS}. */
+export const MAX_TIMEOUT_HELP = `maximum: about ${MAX_TIMEOUT_WHOLE_DAYS}d`;
+
 /**
  * Read a duration-valued CLI option as whole seconds, or `undefined` when
  * absent. A repeat, a malformed or bare-integer value, or a value above
@@ -79,7 +83,12 @@ export function durationFlagSeconds(
       maxSeconds % 86_400 === 0
         ? `${String(maxSeconds / 86_400)}d`
         : `${String(maxSeconds)}s`;
-    const meaning = ceilingMeaning === undefined ? "" : ` (${ceilingMeaning})`;
+    const stated =
+      ceilingMeaning ??
+      (maxSeconds === MAX_TIMEOUT_SECONDS
+        ? `about ${String(MAX_TIMEOUT_WHOLE_DAYS)} days`
+        : undefined);
+    const meaning = stated === undefined ? "" : ` (${stated})`;
     throw new UsageError(
       `--${name} must not exceed ${maximum}${meaning}; got ${String(raw)}`,
     );
@@ -126,25 +135,20 @@ export function durationFlagMs(
 
 /**
  * Read a count-valued CLI option as a non-negative safe integer, matching the
- * schema's `z.int().nonnegative()`, or `undefined` when absent; `maxValue` is
- * an inclusive ceiling. A rejected value is echoed in the error, so route no
+ * schema's `z.int().nonnegative()`, or `undefined` when absent. A rejected
+ * value is echoed in the error, so route no
  * secret-valued flag through here: {@link sanitizeErrorForDisplay} redacts PEM
  * blocks, not a bare token.
  */
 export function nonNegativeIntFlag(
   argv: Arguments,
   name: string,
-  maxValue?: number,
 ): number | undefined {
   const raw = singleValue(argv, name);
   if (raw === undefined) return undefined;
   if (typeof raw !== "number" || !Number.isSafeInteger(raw) || raw < 0)
     throw new UsageError(
       `--${name} must be a non-negative whole number; got ${String(raw)}`,
-    );
-  if (maxValue !== undefined && raw > maxValue)
-    throw new UsageError(
-      `--${name} must not exceed ${maxValue}; got ${String(raw)}`,
     );
   return raw;
 }

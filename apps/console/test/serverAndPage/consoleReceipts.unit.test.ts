@@ -33,7 +33,6 @@ import {
   RECEIPT_LOCATION_NOTICE,
   RETENTION_NOTE_CONTROL_CHAR_PROBLEM,
   RETENTION_NOTE_PROBLEM,
-  SESSION_DERIVED_PROBLEM,
   SIGNING_IDENTITY_DIVERGENCE_POINTER,
   UNNAMED_PARTY_PROBLEM,
   fingerprintCommand,
@@ -285,7 +284,7 @@ describe("the intent boundary admits only a mode an exchange honors", () => {
     expect(parsed.success).toBe(true);
   });
 
-  test("the unimplemented session-derived mode is refused, not accepted and dropped", () => {
+  test("a mode the format does not have is refused, not accepted and dropped", () => {
     const parsed = jobExchangeIntentSchema.safeParse({
       ...validIntent(),
       signing: { mode: "session-derived" },
@@ -1435,9 +1434,6 @@ describe("the receipts card's model", () => {
     expect(problemsFor(draft({ mode: "certificate" }))).toContain(
       IDENTITY_MISSING_PROBLEM,
     );
-    expect(problemsFor(draft({ mode: "session-derived" }))).toContain(
-      SESSION_DERIVED_PROBLEM,
-    );
     expect(
       problemsFor(
         draft({ retentionDisposition: "x".repeat(MAX_TEXT_LENGTH + 1) }),
@@ -2231,12 +2227,6 @@ describe("the signing identity's bound name against the agreed terms", () => {
     expect(
       signingIdentityDivergence(
         draft({ mode: "none", boundIdentity: "County Registrar" }),
-        THIS_PARTY,
-      ),
-    ).toBeUndefined();
-    expect(
-      signingIdentityDivergence(
-        draft({ mode: "session-derived", boundIdentity: "County Registrar" }),
         THIS_PARTY,
       ),
     ).toBeUndefined();

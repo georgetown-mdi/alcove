@@ -174,11 +174,7 @@ const RETAIN_MODE_SETTINGS = [
   "timestamp_in_filename",
 ] as const satisfies ReadonlyArray<ReviewedRetainModeSetting>;
 
-const SIGNING_MODES = [
-  "none",
-  "session-derived",
-  "certificate",
-] as const satisfies ReadonlyArray<
+const SIGNING_MODES = ["none", "certificate"] as const satisfies ReadonlyArray<
   ReviewedKeptConfiguration["signing"]["mode"]
 >;
 

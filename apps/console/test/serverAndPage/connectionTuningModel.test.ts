@@ -8,7 +8,6 @@ import {
   DEFAULT_SERVER_CONNECT_TIMEOUT_MS,
   DEFAULT_WEBRTC_PEER_TIMEOUT_MS,
   LOW_POLLING_FREQUENCY_WARN_MS,
-  MAX_RECONNECT_ATTEMPTS,
   MAX_TIMEOUT_SECONDS,
 } from "@alcove/connection-settings/connection";
 import {
@@ -189,7 +188,7 @@ describe("the silence wait", () => {
       ).toEqual(["--inactivity-timeout=5400s"]);
   });
 
-  test("is held to the same shape and seven-day ceiling as the partner wait", () => {
+  test("is held to the same shape and ceiling as the partner wait", () => {
     expect(
       connectionTuningProblems(
         draft({ inactivityTimeout: { magnitude: "0", unit: "m" } }),
@@ -199,8 +198,8 @@ describe("the silence wait", () => {
       connectionTuningProblems(
         draft({
           inactivityTimeout: {
-            magnitude: String(MAX_TIMEOUT_SECONDS / 3600 + 1),
-            unit: "h",
+            magnitude: String(MAX_TIMEOUT_SECONDS + 1),
+            unit: "s",
           },
         }),
       ),
@@ -209,8 +208,8 @@ describe("the silence wait", () => {
       connectionTuningProblems(
         draft({
           inactivityTimeout: {
-            magnitude: String(MAX_TIMEOUT_SECONDS / 3600),
-            unit: "h",
+            magnitude: String(MAX_TIMEOUT_SECONDS),
+            unit: "s",
           },
         }),
       ),
@@ -251,7 +250,7 @@ describe("the ignore-files-older-than age", () => {
     ).toEqual([]);
   });
 
-  test("offers no zero, and holds to the seven-day ceiling", () => {
+  test("offers no zero, and holds to the ceiling", () => {
     expect(
       connectionTuningProblems(
         draft({ ignoreFilesOlderThan: { magnitude: "0", unit: "m" } }),
@@ -261,8 +260,8 @@ describe("the ignore-files-older-than age", () => {
       connectionTuningProblems(
         draft({
           ignoreFilesOlderThan: {
-            magnitude: String(MAX_TIMEOUT_SECONDS / 3600 + 1),
-            unit: "h",
+            magnitude: String(MAX_TIMEOUT_SECONDS + 1),
+            unit: "s",
           },
         }),
       ),
@@ -415,34 +414,31 @@ describe("a malformed value is a form problem, not a failed job", () => {
     ).toBeUndefined();
   });
 
-  test("a retry budget past core's ceiling is refused, in its terms", () => {
+  test("a retry budget is any whole number, 0 or more", () => {
     const problems = connectionTuningProblems(
-      draft({ maxReconnectAttempts: String(MAX_RECONNECT_ATTEMPTS + 1) }),
+      draft({ maxReconnectAttempts: "-1" }),
     );
     expect(problems.length).toBe(1);
-    expect(problems[0]).toContain(String(MAX_RECONNECT_ATTEMPTS));
+    expect(problems[0]).toContain("0 or more");
     expect(problems[0]).toContain(String(DEFAULT_MAX_RECONNECT_ATTEMPTS));
     expect(
-      connectionTuningProblems(
-        draft({ maxReconnectAttempts: String(MAX_RECONNECT_ATTEMPTS) }),
-      ),
-    ).toEqual([]);
+      connectionTuningOptions(draft({ maxReconnectAttempts: "1000000" })),
+    ).toEqual({ maxReconnectAttempts: 1_000_000 });
   });
 
-  test("a wait past the command line's seven-day ceiling is refused, in days", () => {
-    const ceilingHours = MAX_TIMEOUT_SECONDS / 3600;
+  test("a wait past the command line's ceiling is refused, in days", () => {
     const past = draft({
-      peerTimeout: { magnitude: String(ceilingHours + 1), unit: "h" },
+      peerTimeout: { magnitude: String(MAX_TIMEOUT_SECONDS + 1), unit: "s" },
     });
     const problems = connectionTuningProblems(past);
     expect(problems.length).toBe(1);
-    expect(problems[0]).toContain("7 days");
+    expect(problems[0]).toContain("about 24 days");
     // A refused field never reaches an option block, so the job is never created
     // on a value the spawned CLI would exit 64 on.
     expect(connectionTuningOptions(past)).toBeUndefined();
     // The ceiling itself is admissible: the CLI's own cap is inclusive.
     const atCeiling = draft({
-      peerTimeout: { magnitude: String(ceilingHours), unit: "h" },
+      peerTimeout: { magnitude: String(MAX_TIMEOUT_SECONDS), unit: "s" },
     });
     expect(connectionTuningProblems(atCeiling)).toEqual([]);
     expect(connectionTuningOptions(atCeiling)).toEqual({
@@ -451,10 +447,10 @@ describe("a malformed value is a form problem, not a failed job", () => {
   });
 
   test("the connection attempt wait has the same ceiling", () => {
-    const pastHours = String(MAX_TIMEOUT_SECONDS / 3600 + 1);
+    const past = String(MAX_TIMEOUT_SECONDS + 1);
     expect(
       connectionTuningProblems(
-        draft({ serverConnectTimeout: { magnitude: pastHours, unit: "h" } }),
+        draft({ serverConnectTimeout: { magnitude: past, unit: "s" } }),
       ).length,
     ).toBe(1);
   });

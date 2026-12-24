@@ -473,38 +473,6 @@ describe("accept --review-only over a kept configuration", () => {
     },
   );
 
-  test("a kept session-derived signing mode is refused, and reviewed where accepting turns signing on", async () => {
-    const identityFile = path.join(dir, "signing-identity.json");
-    saveSigningIdentity(
-      identityFile,
-      await generateSigningIdentity("Agency B"),
-    );
-    const folder = keptFolder({
-      extra: { signing: { mode: "session-derived", identityFile } },
-      keyFile: false,
-    });
-    const before = snapshot();
-    const token = sampleToken(FUTURE(), SFTP_ENDPOINT);
-
-    const refused = await review(folder, token);
-    expect(refused.exitCodes).toEqual([64]);
-    expect(outputOf(refused)).toMatchObject({
-      status: "refused",
-      reason: "keptConfiguration",
-    });
-    expect(refused.stderr).toContain('"session-derived" is not built');
-
-    const signing = await review(folder, {
-      ...token,
-      inviterSigningFingerprint: INVITER_FINGERPRINT,
-    });
-    expect(keptConfigurationOf(signing).setsCertificateSigning).toEqual({
-      identityFile: path.basename(identityFile),
-    });
-    expect(snapshot()).toEqual(before);
-    expectNothingAskedOrDialed();
-  });
-
   test("a kept grouping the invitation's terms cannot hold is refused as accept refuses it", async () => {
     const folder = keptFolder({
       extra: {

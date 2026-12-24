@@ -868,12 +868,12 @@ export function configurationSavedLine(
 ): string {
   if (!savesOwnSettings)
     return save.reopenRefusal !== undefined
-      ? `${SETTINGS_SAVED_REOPEN_REFUSED} ${sanitizeForDisplay(save.reopenRefusal)}`
+      ? `${SETTINGS_SAVED_REOPEN_REFUSED} ${sanitizeForDisplay(save.reopenRefusal, { maxLength: COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH })}`
       : save.unchanged === true
         ? CONFIGURATION_ALREADY_SAVED
         : CONFIGURATION_SAVED;
   return save.reopenRefusal !== undefined
-    ? `${SETTINGS_SAVED_REOPEN_REFUSED} ${sanitizeForDisplay(save.reopenRefusal)}`
+    ? `${SETTINGS_SAVED_REOPEN_REFUSED} ${sanitizeForDisplay(save.reopenRefusal, { maxLength: COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH })}`
     : save.unchanged === true
       ? SETTINGS_ALREADY_SAVED
       : SETTINGS_SAVED;

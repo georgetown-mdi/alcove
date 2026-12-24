@@ -167,7 +167,7 @@ describe("saving an opened configuration's settings", () => {
         includeOwnColumns: "all",
         retentionDisposition: "--filed under case 12",
         tokenMaxAgeDays: 30,
-        signingMode: "session-derived",
+        signingMode: "none",
       }),
     ).toMatchObject({ kind: "saved" });
     expect(savedDocument(root)).toMatchObject({
@@ -191,7 +191,7 @@ describe("saving an opened configuration's settings", () => {
       include_own_columns: "all",
       retention_disposition: "--filed under case 12",
       authentication: { token_max_age_days: 30 },
-      signing: { mode: "session-derived" },
+      signing: { mode: "none" },
     });
     expect(
       fs.readFileSync(path.join(root, "alcove.yaml"), "utf8"),
@@ -289,7 +289,7 @@ describe("saving an opened configuration's settings", () => {
       kind: "edit-refused",
       detail:
         "connection.options.peer_timeout_ms takes a whole number of " +
-        "seconds, at most 7 days. Nothing was written.",
+        "seconds, at most about 24 days. Nothing was written.",
     });
     expect(fs.readFileSync(path.join(root, "alcove.yaml"))).toEqual(before);
   });

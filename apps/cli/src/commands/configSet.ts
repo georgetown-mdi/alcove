@@ -83,12 +83,17 @@ function knownName(keyPath: readonly string[]): string {
 
 /**
  * The change of the setting `given` to `text`, or its removal where `text` is
- * `undefined`.
+ * `undefined`. `where` says which argument `given` is, for a refusal that may
+ * not repeat its text.
  *
  * @throws {UsageError} for a setting this command does not change, and for a
  *   credential given as itself rather than as the file that holds it.
  */
-function requestOf(given: string, text: string | undefined): OwnSettingRequest {
+function requestOf(
+  given: string,
+  text: string | undefined,
+  where: string,
+): OwnSettingRequest {
   // An index is its own segment, so the list it is in is still found.
   const keyPath = given.replaceAll("[", ".[").split(".").map(snakeizeKey);
   const name = keyPath.join(".");
@@ -118,9 +123,7 @@ function requestOf(given: string, text: string | undefined): OwnSettingRequest {
     );
   if (known !== name)
     throw new UsageError(
-      (known === ""
-        ? "An argument you gave names no setting."
-        : `${known} has no setting by the name you gave.`) +
+      `${where} names no setting${known === "" ? "" : ` in ${known}`}.` +
         " Run 'alcove config show' for the names of the settings, or edit " +
         "alcove.yaml.",
     );
@@ -156,18 +159,22 @@ function listOf(value: unknown): string[] {
 function requestsOf(argv: Arguments): OwnSettingRequest[] {
   const given = new Set<string>();
   const requests = [
-    ...listOf(argv["unset"]).map((name) => requestOf(name, undefined)),
-    ...listOf(argv["settings"]).map((token) => {
+    ...listOf(argv["unset"]).map((name, index) =>
+      requestOf(name, undefined, `--unset argument ${index + 1}`),
+    ),
+    ...listOf(argv["settings"]).map((token, index) => {
+      const where = `NAME=VALUE argument ${index + 1}`;
       const equals = token.indexOf("=");
       // The token is not echoed: it may be a value pasted on its own.
       if (equals <= 0)
         throw new UsageError(
-          "An argument you gave is not NAME=VALUE. Give each setting as " +
+          `${where} has no "=" after a name. Give each setting as ` +
             `NAME=VALUE, such as ${POLL_INTERVAL}=5000.`,
         );
       const request = requestOf(
         token.slice(0, equals),
         token.slice(equals + 1),
+        where,
       );
       if (given.has(request.label))
         throw new UsageError(

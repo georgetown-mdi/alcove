@@ -6,9 +6,7 @@ import { fromBase64Url, toBase64Url } from "@alcove/crypto-primitives/crypto";
 
 import {
   MAX_PEER_ID_BYTES,
-  MAX_RECONNECT_ATTEMPTS,
   MAX_RELAY_LOCATOR_URL_LENGTH,
-  MAX_TIMEOUT_SECONDS,
   SHARED_SECRET_REGEX,
   StunUrlSchema,
   TurnUrlSchema,
@@ -457,28 +455,31 @@ test("server_connect_timeout_ms of zero is rejected", () => {
   expect(result.success).toBe(false);
 });
 
-test.each(["poll_interval_ms", "server_connect_timeout_ms"])(
-  "%s is capped at the timer ceiling",
-  (field) => {
-    const at = safeParseConnectionConfig({
+test.each([
+  "poll_interval_ms",
+  "server_connect_timeout_ms",
+  "peer_timeout_ms",
+  "inactivity_timeout_ms",
+  "ignore_files_older_than_ms",
+])("%s is capped at the timer ceiling", (field) => {
+  const at = safeParseConnectionConfig({
+    ...sftpBase,
+    options: { [field]: MAX_TIMER_MS },
+  });
+  expect(at.success).toBe(true);
+  for (const over of [MAX_TIMER_MS + 1, 30 * 86_400_000]) {
+    const result = safeParseConnectionConfig({
       ...sftpBase,
-      options: { [field]: MAX_TIMER_MS },
+      options: { [field]: over },
     });
-    expect(at.success).toBe(true);
-    for (const over of [MAX_TIMER_MS + 1, 30 * 86_400_000]) {
-      const result = safeParseConnectionConfig({
-        ...sftpBase,
-        options: { [field]: over },
-      });
-      expect(result.success).toBe(false);
-      if (result.success) continue;
-      expect(result.error.issues[0]?.message).toContain(String(MAX_TIMER_MS));
-    }
-  },
-);
+    expect(result.success).toBe(false);
+    if (result.success) continue;
+    expect(result.error.issues[0]?.message).toContain(String(MAX_TIMER_MS));
+  }
+});
 
 test("max_reconnect_attempts of zero is still accepted", () => {
-  // Contrast with the two budgets above: zero is meaningful here ("connect once,
+  // Contrast with the budgets above: zero is meaningful here ("connect once,
   // do not reconnect"), so it must remain valid.
   const result = safeParseConnectionConfig({
     ...sftpBase,
@@ -489,43 +490,12 @@ test("max_reconnect_attempts of zero is still accepted", () => {
   expect(result.data.options?.maxReconnectAttempts).toBe(0);
 });
 
-test("max_reconnect_attempts at the ceiling is accepted", () => {
-  // The ceiling is inclusive: exactly MAX_RECONNECT_ATTEMPTS, the largest in-range
-  // value, parses unchanged -- the schema floor and ceiling agree with the CLI
-  // parse guard at both ends of the range.
-  const result = safeParseConnectionConfig({
+test("max_reconnect_attempts has no ceiling of its own", () => {
+  const result = parsedConnectionConfig({
     ...sftpBase,
-    options: { max_reconnect_attempts: MAX_RECONNECT_ATTEMPTS },
+    options: { max_reconnect_attempts: 1_000_000 },
   });
-  expect(result.success).toBe(true);
-  if (!result.success) return;
-  expect(result.data.options?.maxReconnectAttempts).toBe(
-    MAX_RECONNECT_ATTEMPTS,
-  );
-});
-
-test("max_reconnect_attempts above the ceiling is rejected", () => {
-  const result = safeParseConnectionConfig({
-    ...sftpBase,
-    options: { max_reconnect_attempts: MAX_RECONNECT_ATTEMPTS + 1 },
-  });
-  expect(result.success).toBe(false);
-});
-
-test("peer_timeout_ms is capped at the --peer-timeout ceiling", () => {
-  const ceiling = MAX_TIMEOUT_SECONDS * 1000;
-  const at = safeParseConnectionConfig({
-    ...sftpBase,
-    options: { peer_timeout_ms: ceiling },
-  });
-  expect(at.success).toBe(true);
-  for (const over of [ceiling + 1, 2 ** 31]) {
-    const result = safeParseConnectionConfig({
-      ...sftpBase,
-      options: { peer_timeout_ms: over },
-    });
-    expect(result.success).toBe(false);
-  }
+  expect(result.options?.maxReconnectAttempts).toBe(1_000_000);
 });
 
 test.each(["sftp", "filedrop", "webrtc"])(
@@ -556,22 +526,6 @@ test("inactivity_timeout_ms of zero is rejected", () => {
     options: { inactivity_timeout_ms: 0 },
   });
   expect(result.success).toBe(false);
-});
-
-test("inactivity_timeout_ms is capped at the same seven-day ceiling", () => {
-  const ceiling = MAX_TIMEOUT_SECONDS * 1000;
-  const at = safeParseConnectionConfig({
-    ...sftpBase,
-    options: { inactivity_timeout_ms: ceiling },
-  });
-  expect(at.success).toBe(true);
-  for (const over of [ceiling + 1, 2 ** 31]) {
-    const result = safeParseConnectionConfig({
-      ...sftpBase,
-      options: { inactivity_timeout_ms: over },
-    });
-    expect(result.success).toBe(false);
-  }
 });
 
 test("a positive peer_timeout_ms is still accepted", () => {
@@ -2157,13 +2111,12 @@ test("a persisted options block resolves neither sweep flag", () => {
 
 // --- FileSyncOptions: ignore_files_older_than_ms -----------------------------
 
-test("ignore_files_older_than_ms takes a positive count of milliseconds up to seven days, or infinite", () => {
+test("ignore_files_older_than_ms takes a positive count of milliseconds, or infinite", () => {
   const window = (value: unknown) =>
     safeParseFileSyncOptions({ ignore_files_older_than_ms: value });
   expect(window(3_600_000).data?.ignoreFilesOlderThanMs).toBe(3_600_000);
-  expect(window(7 * 86_400_000).success).toBe(true);
   expect(window("infinite").data?.ignoreFilesOlderThanMs).toBe("infinite");
-  for (const refused of [0, -1, 1.5, 7 * 86_400_000 + 1, "never", "1h"])
+  for (const refused of [0, -1, 1.5, "never", "1h"])
     expect(window(refused).success).toBe(false);
 });
 

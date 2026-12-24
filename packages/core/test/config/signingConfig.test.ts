@@ -16,7 +16,7 @@ const FINGERPRINT = "iWD-ZB69Oz6gOpaX_OoC7sD8ohIZj2lETC9qbl-IbPg";
 
 describe("parseSigningConfig", () => {
   test("accepts each signing mode", () => {
-    for (const mode of ["none", "session-derived", "certificate"] as const) {
+    for (const mode of ["none", "certificate"] as const) {
       expect(parseSigningConfig({ mode }).mode).toBe(mode);
     }
   });
@@ -34,9 +34,15 @@ describe("parseSigningConfig", () => {
     });
   });
 
-  test("rejects an unknown mode", () => {
-    expect(safeParseSigningConfig({ mode: "x509" }).success).toBe(false);
-  });
+  test.each(["x509", "session-derived"])(
+    "rejects the mode %s, naming the two that work",
+    (mode) => {
+      const result = safeParseSigningConfig({ mode });
+      expect(result.error?.issues.map(({ message }) => message)).toEqual([
+        'Invalid option: expected one of "none"|"certificate"',
+      ]);
+    },
+  );
 
   test("rejects a missing mode", () => {
     expect(safeParseSigningConfig({ identity_file: "/k.json" }).success).toBe(

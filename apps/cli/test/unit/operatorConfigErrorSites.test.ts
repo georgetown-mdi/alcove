@@ -137,14 +137,6 @@ const RECORDED_SITES: readonly ConfigErrorSite[] = [
   },
   {
     file: "packages/core/src/exchange/signingChecks.ts",
-    anchor: "assertSigningModeImplemented",
-    raises: "OperatorConfigError",
-    interpolates: [],
-    provenance:
-      "fixed prose over the signing.mode enum literals; no value is quoted.",
-  },
-  {
-    file: "packages/core/src/exchange/signingChecks.ts",
     anchor: "assertCertificateModePinsPartner",
     raises: "OperatorConfigError",
     interpolates: [],

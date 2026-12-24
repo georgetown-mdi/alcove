@@ -1162,10 +1162,7 @@ copy that falls behind can no longer connect to your partner. The pair import:
 - **Takes only an exchange this browser runs.** A filedrop configuration is
   refused with its key file, and so is an sftp one whose server is not a
   plain address; import the `alcove.yaml` on its own to edit it here. A `signing` block with `mode: none` asks for no
-  receipt, so it runs here and is kept as written. One with
-  `mode: session-derived` is refused, since Alcove does not sign that kind of
-  receipt: set the mode to `certificate` or `none`, then import both files
-  again.
+  receipt, so it runs here and is kept as written.
 - **Asks which identity signs a `certificate` block.** The import stops and
   asks for the signing identity whose certificate names your party, as
   `linkage_terms.identity` states it: one already in this browser, or the
@@ -1201,10 +1198,9 @@ you export one.
 A configuration imported alone **does not run in this browser**: its row in the
 list says so, and its page says why. A webrtc configuration has no
 secret here, and an sftp one neither a secret nor an SFTP relay; this
-browser runs no filedrop exchange; a webrtc
+browser runs no filedrop exchange; and a webrtc
 configuration's `signing` block in `certificate` mode runs here only with the
-identity chosen when its key file is imported with it; and Alcove signs no
-`session-derived` receipt.
+identity chosen when its key file is imported with it.
 Importing a configuration changes nothing on the other machine.
 
 What the import accepts:

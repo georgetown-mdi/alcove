@@ -116,8 +116,6 @@ const UNRUNNABLE_PART_REASONS: Record<
   (record: ManagedExchangeRecord) => string
 > = {
   signing: (record) => {
-    if (record.exchangeFile.signing?.mode === "session-derived")
-      return "Alcove does not sign session-derived receipts";
     if (connectionNotRunHere(record) !== undefined)
       return "this app does not sign receipts for an exchange it does not run";
     return (

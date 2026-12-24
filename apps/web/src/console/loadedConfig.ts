@@ -71,7 +71,7 @@ import type {
 import type { CsvDelimiterChoice } from "@components/csvDelimiterChoice";
 import type { DisclosureChoice } from "@psi/metadataEditing";
 import type { OwnColumnsChoice } from "@psi/ownColumnsModel";
-import type { ReceiptsSigningMode } from "@psi/receiptsModel";
+import type { SigningMode } from "@alcove/core/config/signing";
 import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 
 import type {
@@ -86,13 +86,9 @@ import type { SftpConnectionFormValues } from "./sftpConnectionForm";
  * The receipt and record-keeping settings a loaded configuration supplies. The
  * rest of `ReceiptsDraft` is run state the console reads from its own signing
  * identity, never from the file.
- *
- * `mode` is the mode the file states, `session-derived` included: the card
- * offers that one disabled, so a configuration naming it shows what it names and
- * blocks the run, rather than reopening as an unsigned exchange.
  */
 interface LoadedReceiptsChoices {
-  mode: ReceiptsSigningMode;
+  mode: SigningMode;
   retentionDisposition: string;
   /** Whether the file states `authentication.token_max_age_days`. */
   maxAgeEnabled: boolean;

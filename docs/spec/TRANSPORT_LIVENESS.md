@@ -111,14 +111,8 @@ It is terminal at one window rather than retried: the request went unanswered on
 A stalled SFTP attempt therefore ends within roughly two `serverConnectTimeoutMs` windows plus a forced-close wait of at most one second, rather than one.
 Both halves of the assumption behind the bound - where the phase begins, and that nothing in the pinned stack ends it - are driven against a real server in `apps/cli/test/integration/sftpStackPremises.test.ts`, and the bound itself in `apps/cli/test/integration/subsystemOpenBound.test.ts`.
 
-The per-attempt windows above bound each connect attempt; the *count* of attempts has a ceiling of its own, because a `max_reconnect_attempts` validated only as a non-negative integer (up to `Number.MAX_SAFE_INTEGER`) bounds nothing.
-Against an endpoint that refuses fast - `ECONNREFUSED` on `sftp`, `EACCES` on `filedrop`, exactly the fast transients the retry budget exists to ride out - the retry loop spaces attempts with a fixed one-second inter-attempt delay, and the fast-fail attempts themselves are near-instant.
-The wall clock is therefore essentially the delay total (the `maxReconnectAttempts` delays across the `maxReconnectAttempts + 1` attempts above) - about that many seconds, a linear self-inflicted hang.
-The count is therefore capped at `MAX_RECONNECT_ATTEMPTS = 604800` (defined in `packages/connection-settings/src/connection.ts`), derived as the seven-day timeout-flag ceiling `MAX_TIMEOUT_SECONDS` (defined in the same file) divided by the one-second delay (`604800 s / 1 s = 604800`): the largest count whose fast-fail delay total stays within the same seven days the duration flags already cap.
-A value past it is rejected with a flag-named `UsageError` (exit 64) at both validation boundaries that already agree on this field - the connection schema's `.max()` and the CLI's `nonNegativeIntFlag` parse guard, which imports the constant - so an over-ceiling value is refused whether it arrives from `alcove.yaml` or `--max-reconnect-attempts`.
-This bounds a proxy: the count equals wall clock only at the one-second floor (the fast-fail case), so it does not tightly bound a slow-but-answering endpoint, whose attempts each run up to `serverConnectTimeoutMs` and are already bounded per attempt by it.
-A direct wall-clock deadline on the whole connect phase is the stronger control left for if that case ever proves to matter.
-This is a usability/self-DoS sanity bound, not a cross-party control - the operator only hangs their own command - in the same class as the `MAX_TIMEOUT_SECONDS` duration-flag cap.
+The per-attempt windows above bound each connect attempt; the *count* of attempts is the operator's own setting and has no ceiling.
+Against an endpoint that refuses fast - `ECONNREFUSED` on `sftp`, `EACCES` on `filedrop`, exactly the fast transients the retry budget exists to ride out - the retry loop spaces attempts with a fixed one-second inter-attempt delay, and the fast-fail attempts themselves are near-instant, so the retries last about `maxReconnectAttempts` seconds.
 
 ## Consumer-side terminal-error rule
 

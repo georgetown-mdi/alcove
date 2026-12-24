@@ -4816,19 +4816,6 @@ describe("an exchange that signs its receipts", () => {
     ).toThrow(/states no part this app cannot run/);
   });
 
-  test("refuses a secret beside a session-derived block, an identity notwithstanding", () => {
-    expect(() =>
-      buildManagedExchangeRecord(
-        signingFields(PARTNER_FINGERPRINT, {
-          exchangeFile: {
-            ...exchangeFile(),
-            signing: { mode: "session-derived" },
-          },
-        }),
-      ),
-    ).toThrow();
-  });
-
   test("holds an identity only beside a certificate block", () => {
     expect(() =>
       buildManagedExchangeRecord(

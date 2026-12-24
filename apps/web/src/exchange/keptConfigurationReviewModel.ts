@@ -302,11 +302,6 @@ function signingLine(kept: ReviewedKeptConfiguration): KeptReviewLine {
             { code: kept.signing.identityFile },
             ".",
           ];
-    case "session-derived":
-      return [
-        "Receipts: a session-derived check, which is not built yet, so a " +
-          "run over the file is refused.",
-      ];
     default:
       return ["Receipts: none, only the ordinary unsigned record."];
   }

@@ -5,8 +5,7 @@ import {
   DEFAULT_WEBRTC_PEER_TIMEOUT_MS,
   IGNORE_FILES_OLDER_THAN_INFINITE,
   LOW_POLLING_FREQUENCY_WARN_MS,
-  MAX_RECONNECT_ATTEMPTS,
-  MAX_TIMEOUT_SECONDS,
+  MAX_TIMEOUT_WHOLE_DAYS,
 } from "@alcove/connection-settings/connection";
 import {
   DEFAULT_PEER_INACTIVITY_TIMEOUT_MS,
@@ -132,16 +131,6 @@ export interface DurationField {
   unit: DurationUnit;
 }
 
-/**
- * The longest wait a timeout field may state: @alcove/connection-settings's seven-day
- * {@link MAX_TIMEOUT_SECONDS}, in the milliseconds the job intent speaks. On a
- * zero-setup run each timeout is passed as the CLI's `--peer-timeout`,
- * `--inactivity-timeout` or `--connection-timeout`, where the same ceiling is
- * a usage error (exit 64); a larger value here would create a job whose child
- * exits immediately.
- */
-const MAX_TIMEOUT_MS = MAX_TIMEOUT_SECONDS * 1000;
-
 /** The draft fields that are plain timeouts, in the card's order. */
 const TIMEOUT_FIELD_NAMES = [
   "peerTimeout",
@@ -169,8 +158,6 @@ interface TimeoutFieldRow {
   defaultDraft: DurationField;
   /** Core's default for the field on the flow's channel. */
   defaultMs: (capabilities: ConnectionTuningCapabilities) => number;
-  /** The longest value the field may state, in milliseconds. */
-  ceilingMs: number;
   description: (capabilities: ConnectionTuningCapabilities) => string;
 }
 
@@ -195,7 +182,6 @@ const TIMEOUT_FIELDS: {
     units: TIMEOUT_UNITS,
     defaultDraft: { magnitude: "", unit: "m" },
     defaultMs: peerTimeoutDefaultMs,
-    ceilingMs: MAX_TIMEOUT_MS,
     description: () =>
       "How long this side waits for the other to start its half before it gives up.",
   },
@@ -207,7 +193,6 @@ const TIMEOUT_FIELDS: {
     units: TIMEOUT_UNITS,
     defaultDraft: { magnitude: "", unit: "m" },
     defaultMs: () => DEFAULT_PEER_INACTIVITY_TIMEOUT_MS,
-    ceilingMs: MAX_TIMEOUT_MS,
     description: inactivityTimeoutDescription,
   },
   serverConnectTimeout: {
@@ -218,7 +203,6 @@ const TIMEOUT_FIELDS: {
     units: TIMEOUT_UNITS,
     defaultDraft: { magnitude: "", unit: "s" },
     defaultMs: () => DEFAULT_SERVER_CONNECT_TIMEOUT_MS,
-    ceilingMs: MAX_TIMEOUT_MS,
     description: () =>
       "How long one attempt to reach the server may take before it counts as failed. Applies to each attempt, not to all of them together.",
   },
@@ -347,35 +331,20 @@ function durationMs(field: DurationField): number | undefined | null {
 }
 
 /**
- * The poll interval's value in milliseconds, held to @alcove/connection-settings's
- * {@link MAX_TIMER_MS}: the CLI refuses a longer `--polling-frequency` with a
+ * {@link durationMs} held to @alcove/connection-settings's {@link MAX_TIMER_MS},
+ * past which the CLI refuses the duration flag a quick exchange passes with a
  * usage error (exit 64), so a job holding one would exit at once. `null` for
  * either refusal, distinguished by {@link connectionTuningProblems}.
  */
-function pollIntervalMsOf(field: DurationField): number | undefined | null {
+function timerMs(field: DurationField): number | undefined | null {
   const ms = durationMs(field);
   if (typeof ms !== "number") return ms;
   return ms > MAX_TIMER_MS ? null : ms;
 }
 
 /**
- * A timeout field's value in milliseconds, held to `ceilingMs` on top of
- * {@link durationMs}'s shape rule. `null` for either refusal;
- * {@link connectionTuningProblems} distinguishes the two so the operator is told
- * which rule the value broke.
- */
-function timeoutMs(
-  field: DurationField,
-  ceilingMs: number = MAX_TIMEOUT_MS,
-): number | undefined | null {
-  const ms = durationMs(field);
-  if (typeof ms !== "number") return ms;
-  return ms > ceilingMs ? null : ms;
-}
-
-/**
  * The retry budget the draft states, or `undefined` when blank. `null` for a value
- * that is not an integer within the schema's accepted range, reported as a form problem.
+ * that is not a non-negative integer, reported as a form problem.
  * Zero is admissible and meaningful -- "connect once, do not reconnect" -- so this
  * is a nonnegative check, not a positive one, exactly as core's field is.
  */
@@ -384,7 +353,7 @@ function reconnectAttempts(raw: string): number | undefined | null {
   if (trimmed === "") return undefined;
   if (!/^\d+$/.test(trimmed)) return null;
   const value = Number(trimmed);
-  return value <= MAX_RECONNECT_ATTEMPTS ? value : null;
+  return Number.isSafeInteger(value) ? value : null;
 }
 
 /**
@@ -399,13 +368,13 @@ export function connectionTuningOptions(
   capabilities: ConnectionTuningCapabilities = SFTP_CONNECTION_TUNING,
 ): JobExchangeOptions | undefined {
   const pollIntervalMs = capabilities.pollInterval
-    ? pollIntervalMsOf(draft.pollInterval)
+    ? timerMs(draft.pollInterval)
     : undefined;
   const maxReconnectAttempts = reconnectAttempts(draft.maxReconnectAttempts);
   const ignoreFilesOlderThanMs = ignoreFilesOlderThanOf(draft, capabilities);
   const timeouts: JobExchangeOptions = {};
   for (const row of TIMEOUT_FIELD_ROWS) {
-    const ms = timeoutMs(draft[row.field], row.ceilingMs);
+    const ms = timerMs(draft[row.field]);
     if (typeof ms === "number") timeouts[row.optionKey] = ms;
   }
   const stated: JobExchangeOptions = {
@@ -445,7 +414,7 @@ function ignoreFilesOlderThanOf(
   if (!holdsExchangeFolder(capabilities)) return undefined;
   if (draft.ignoreFilesOlderThanInfinite)
     return IGNORE_FILES_OLDER_THAN_INFINITE;
-  return timeoutMs(draft.ignoreFilesOlderThan);
+  return timerMs(draft.ignoreFilesOlderThan);
 }
 
 /**
@@ -473,11 +442,10 @@ function durationProblem(label: string): string {
   return `${label} must be a whole number greater than zero, or left blank for the default.`;
 }
 
-/** The problem a timeout field past its ceiling reports, stated in the whole
- * days the ceiling is set in. */
-function timeoutCeilingProblem(label: string, ceilingMs: number): string {
+/** The problem a timeout field past {@link MAX_TIMER_MS} reports. */
+function timeoutCeilingProblem(label: string): string {
   return (
-    `${label} cannot be longer than ${ceilingMs / 86_400_000} days, ` +
+    `${label} cannot be longer than about ${MAX_TIMEOUT_WHOLE_DAYS} days, ` +
     "the longest wait an exchange accepts."
   );
 }
@@ -490,11 +458,9 @@ function timeoutCeilingProblem(label: string, ceilingMs: number): string {
 function timeoutProblem(
   field: DurationField,
   label: string,
-  ceilingMs: number = MAX_TIMEOUT_MS,
 ): string | undefined {
   if (durationMs(field) === null) return durationProblem(label);
-  if (timeoutMs(field, ceilingMs) === null)
-    return timeoutCeilingProblem(label, ceilingMs);
+  if (timerMs(field) === null) return timeoutCeilingProblem(label);
   return undefined;
 }
 
@@ -505,8 +471,7 @@ function timeoutProblem(
  * time.
  *
  * These are shape rules on what the operator typed, plus the ceilings
- * the run itself refuses ({@link MAX_RECONNECT_ATTEMPTS}, the seven-day
- * {@link MAX_TIMEOUT_MS}, {@link MAX_TIMER_MS} on the poll interval) --
+ * the run itself refuses ({@link MAX_TIMER_MS}) --
  * never a judgement about a value both accept: that draws an advisory
  * ({@link connectionTuningAdvisories}) instead.
  */
@@ -518,19 +483,15 @@ export function connectionTuningProblems(
   if (capabilities.pollInterval) {
     if (durationMs(draft.pollInterval) === null)
       problems.push(durationProblem("The check interval"));
-    else if (pollIntervalMsOf(draft.pollInterval) === null)
+    else if (timerMs(draft.pollInterval) === null)
       problems.push(
         `The check interval cannot be longer than ${MAX_TIMER_MS} ms ` +
-          `(about ${Math.floor(MAX_TIMER_MS / 86_400_000)} days), ` +
+          `(about ${MAX_TIMEOUT_WHOLE_DAYS} days), ` +
           "the longest interval an exchange accepts.",
       );
   }
   for (const row of TIMEOUT_FIELD_ROWS) {
-    const problem = timeoutProblem(
-      draft[row.field],
-      row.problemSubject,
-      row.ceilingMs,
-    );
+    const problem = timeoutProblem(draft[row.field], row.problemSubject);
     if (problem !== undefined) problems.push(problem);
   }
   if (
@@ -546,7 +507,7 @@ export function connectionTuningProblems(
   if (reconnectAttempts(draft.maxReconnectAttempts) === null)
     problems.push(
       "The number of times to retry a failed connection must be a whole " +
-        `number from 0 to ${MAX_RECONNECT_ATTEMPTS}. Enter one, or leave it ` +
+        "number, 0 or more. Enter one, or leave it " +
         `blank for the default (${DEFAULT_MAX_RECONNECT_ATTEMPTS}).`,
     );
   return problems;
@@ -691,7 +652,7 @@ export function ignoreFilesOlderThanDefaultMs(
   draft: ConnectionTuningDraft,
   capabilities: ConnectionTuningCapabilities,
 ): number {
-  const authored = timeoutMs(draft.peerTimeout);
+  const authored = timerMs(draft.peerTimeout);
   return typeof authored === "number"
     ? authored
     : peerTimeoutDefaultMs(capabilities);

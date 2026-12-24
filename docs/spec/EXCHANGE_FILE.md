@@ -450,7 +450,9 @@ release shipped, or a page production served
 - **Forward.** A change that a served build would refuse or misread in a file
   this build writes moves that file's version, `format_version` for
   `alcove.yaml` and `version` for the key file, with a migration step from each
-  earlier version.
+  earlier version. Raising a number's maximum is the exception: it moves no
+  version, and an older build refuses a value above its own maximum, naming the
+  setting.
 - **The step for `alcove.yaml`.** A version that only adds fields reads every
   earlier version's file as written, through the version table
   ([The format version](#the-format-version)), and a writer states it only in a
@@ -481,6 +483,9 @@ Limits:
 - An `allowed_relays` entry holding a comma is refused at load with the
   `allowed_relays` form message. `0.9.0-beta.1` read it as one host, which
   matched no relay.
+- A `signing.mode` of `session-derived` is refused at load from this build on.
+  `0.9.0-beta.2` `alcove config set` wrote it, and no release from
+  `0.9.0-beta.1` on signed a receipt in that mode.
 
 ## What a consumer does with a setting it cannot honor
 

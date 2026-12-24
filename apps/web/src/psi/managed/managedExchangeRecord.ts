@@ -295,7 +295,7 @@ export type DocumentPartThisAppDoesNotRun =
 /** Whether `part`, as `exchangeFile` states it, asks for something this app
  * does not do. A `signing` block asks for a receipt unless its mode is `none`,
  * which this app meets by signing nothing; a `certificate` block is met where
- * the record names a browser identity, and `session-derived` never is. */
+ * the record names a browser identity. */
 function partAsksWhatThisAppLacks(
   exchangeFile: ExchangeSpec,
   part: DocumentPartThisAppDoesNotRun,
@@ -303,7 +303,7 @@ function partAsksWhatThisAppLacks(
 ): boolean {
   const stated = exchangeFile[part];
   if (stated === undefined || stated.mode === "none") return false;
-  return !(stated.mode === "certificate" && signingIdentity.kind === "browser");
+  return signingIdentity.kind !== "browser";
 }
 
 /**
@@ -991,6 +991,20 @@ const defaultRelayRefusalFieldSchema: ZodType<ManagedDefaultRelayRefusalField> =
   ]);
 
 /**
+ * `document`, the exchange-file document of a stored record or a backup, with a
+ * signing mode of `session-derived` read as `none`. Builds that knew the mode
+ * stored it and never signed with it. An imported alcove.yaml does not pass
+ * through here, so one naming the mode is refused.
+ */
+export function withSessionDerivedSigningOff(document: unknown): unknown {
+  if (typeof document !== "object" || document === null) return document;
+  const { signing } = document as { signing?: { mode?: unknown } | null };
+  return signing?.mode === "session-derived"
+    ? { ...document, signing: { ...signing, mode: "none" } }
+    : document;
+}
+
+/**
  * The persisted exchange-file document, validated when a record is read back: a
  * full {@link ExchangeSpec} that additionally must hold no `authentication`
  * block. The secret lives in {@link ManagedExchangeRecord.sharedSecret}, never in
@@ -1002,9 +1016,12 @@ const defaultRelayRefusalFieldSchema: ZodType<ManagedDefaultRelayRefusalField> =
  * ({@link StoredRecordExchangeSpecSchema}), and {@link managedRelayUrlHold}
  * holds the record's runs while it stands.
  */
-const persistedExchangeFileSchema = StoredRecordExchangeSpecSchema.refine(
-  (spec) => spec.authentication === undefined,
-  { message: "exchangeFile must not contain an authentication block" },
+const persistedExchangeFileSchema = z.preprocess(
+  withSessionDerivedSigningOff,
+  StoredRecordExchangeSpecSchema.refine(
+    (spec) => spec.authentication === undefined,
+    { message: "exchangeFile must not contain an authentication block" },
+  ),
 );
 
 /**

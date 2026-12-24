@@ -386,26 +386,30 @@ describe("a refused name", () => {
     ],
     [
       "a misspelled name",
-      ["retention_dispositon=hunter2"],
-      "An argument you gave names no setting. Run 'alcove config show' for " +
+      ["retention_disposition=note", "retention_dispositon=hunter2"],
+      "NAME=VALUE argument 2 names no setting. Run 'alcove config show' for " +
         "the names of the settings, or edit alcove.yaml.",
     ],
     [
       "a misspelled name to unset",
       ["--unset", "retention_dispositon"],
-      "An argument you gave names no setting.",
+      "--unset argument 1 names no setting.",
     ],
     [
       "a key an older configuration may hold",
       ["connection.options.unexpected_files=hunter2"],
-      "connection.options has no setting by the name you gave.",
+      "NAME=VALUE argument 1 names no setting in connection.options.",
     ],
     [
       "a removed flag",
       ["--vault-path", "hunter2"],
       "Unknown option --vault-path",
     ],
-    ["a value on its own", ["hunter2"], "is not NAME=VALUE"],
+    [
+      "a value on its own",
+      ["retention_disposition=note", "hunter2"],
+      'NAME=VALUE argument 2 has no "=" after a name.',
+    ],
     [
       "a setting given twice",
       [
@@ -427,9 +431,8 @@ describe("a refused name", () => {
 });
 
 describe("typed text that is not a setting's name", () => {
-  const NO_SETTING = "An argument you gave names no setting.";
-  const NOT_IN_SERVER =
-    "connection.server has no setting by the name you gave.";
+  const NO_SETTING = "argument 1 names no setting.";
+  const NOT_IN_SERVER = "argument 1 names no setting in connection.server.";
   // A name is matched in snake_case, so a repeat of it may gain underscores.
   const folded = (text: string): string =>
     text.replaceAll("_", "").toLowerCase();

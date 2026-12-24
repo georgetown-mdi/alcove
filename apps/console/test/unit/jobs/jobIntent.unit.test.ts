@@ -7,7 +7,6 @@ import {
   MAX_TRANSFORM_PATTERN_LENGTH,
 } from "@alcove/linkage-terms/linkageTermsSchema";
 import {
-  MAX_RECONNECT_ATTEMPTS,
   MAX_TIMEOUT_SECONDS,
   MAX_TOKEN_MAX_AGE_DAYS,
 } from "@alcove/connection-settings/connection";
@@ -1329,43 +1328,6 @@ describe("the connection-tuning settings reach the composed config", () => {
   });
 });
 
-// The retry-budget ceiling is imported from @alcove/connection-settings rather than a copied
-// literal, so these bind to @alcove/connection-settings's own MAX_RECONNECT_ATTEMPTS: a schema that
-// drifted back to a stale literal would fail one of the two assertions below.
-describe("maxReconnectAttempts is bounded by the schema's own MAX_RECONNECT_ATTEMPTS", () => {
-  test("refuses a value past the ceiling on the exchange and zero-setup arms", () => {
-    for (const result of [
-      jobExchangeIntentSchema.safeParse(
-        validIntent({
-          options: { maxReconnectAttempts: MAX_RECONNECT_ATTEMPTS + 1 },
-        }),
-      ),
-      jobZeroSetupIntentSchema.safeParse(
-        validZeroSetupIntent({
-          options: { maxReconnectAttempts: MAX_RECONNECT_ATTEMPTS + 1 },
-        }),
-      ),
-    ])
-      expect(result.success).toBe(false);
-  });
-
-  test("admits the ceiling itself on both arms", () => {
-    for (const result of [
-      jobExchangeIntentSchema.safeParse(
-        validIntent({
-          options: { maxReconnectAttempts: MAX_RECONNECT_ATTEMPTS },
-        }),
-      ),
-      jobZeroSetupIntentSchema.safeParse(
-        validZeroSetupIntent({
-          options: { maxReconnectAttempts: MAX_RECONNECT_ATTEMPTS },
-        }),
-      ),
-    ])
-      expect(result.success).toBe(true);
-  });
-});
-
 // peer_id is the one free-text option: it becomes a filename prefix in a
 // server-owned directory, so its shape is bounded here, while every rule ABOUT it
 // (the timestamp dependency, the reserved value) stays core's and is enforced by
@@ -1872,7 +1834,7 @@ describe("the zero-setup arms admit only what their argv can hold", () => {
       ).toBe(false);
   });
 
-  test("refuses a timeout past the seven-day ceiling its flag is capped at", () => {
+  test("refuses a timeout past the ceiling its flag is capped at", () => {
     // Accepting one would create a job -- occupying the console's single run
     // slot -- whose spawned CLI refuses the argv it was created to run.
     const overCeilingMs = (MAX_TIMEOUT_SECONDS + 1) * 1000;
@@ -1910,7 +1872,7 @@ describe("the zero-setup arms admit only what their argv can hold", () => {
             peerTimeoutMs: 7_200_000,
             inactivityTimeoutMs: 5_400_000,
             serverConnectTimeoutMs: 45_000,
-            maxReconnectAttempts: 12,
+            maxReconnectAttempts: 1_000_000,
             connectionPerPoll: true,
           },
         }),

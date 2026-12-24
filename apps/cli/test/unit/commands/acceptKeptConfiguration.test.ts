@@ -2655,7 +2655,7 @@ describe("alcove accept over a kept configuration and its key file", () => {
       "$form that would run a kept session-derived file is refused, and nothing is written",
       async ({ webrtc, keyFile }) => {
         const files = keptFiles({
-          extra: { signing: { mode: "session-derived" } },
+          extra: { signing: { mode: "session-derived" as never } },
           webrtc,
           keyFile,
         });
@@ -2671,57 +2671,15 @@ describe("alcove accept over a kept configuration and its key file", () => {
           webrtc ? { input } : { url: "sftp://sftp.example.org/drop", input },
         );
         expect(exitCalls).toEqual([[64]]);
-        expect(stderr).toContain('"session-derived" is not built');
+        expect(stderr).toContain(
+          'signing.mode: Invalid option: expected one of "none"|"certificate"',
+        );
         expect(promptConfirmMock).not.toHaveBeenCalled();
         expect(runOnlineBootstrapMock).not.toHaveBeenCalled();
         expect(runExchangeMock).not.toHaveBeenCalled();
         expect(fs.readFileSync(files.configFile, "utf8")).toBe(files.config);
         expect(fs.existsSync(files.keyFile)).toBe(keyFile);
         if (keyFile) expectUnchanged(files);
-      },
-    );
-
-    test.each([
-      { form: "online", webrtc: false },
-      { form: "offline webrtc", webrtc: true },
-    ])(
-      "an $form acceptance whose --identity-file turns signing on over a kept session-derived file runs",
-      async ({ webrtc }) => {
-        const identityFile = path.join(dir, "signing-identity.json");
-        saveSigningIdentity(
-          identityFile,
-          await generateSigningIdentity("Agency B"),
-        );
-        const files = keptFiles({
-          extra: { signing: { mode: "session-derived" } },
-          webrtc,
-          keyFile: false,
-        });
-        runOnlineBootstrapMock.mockResolvedValue({
-          outcome: "completed",
-          configWriteError: undefined,
-        });
-        const input = inputFile();
-        const { exitCalls } = await accept(
-          files,
-          webrtc
-            ? signingToken({
-                connectionEndpoint: { channel: "webrtc", ...KEPT_SERVER },
-              })
-            : signingToken(),
-          "yes",
-          webrtc ? { input } : { url: "sftp://sftp.example.org/drop", input },
-          { "identity-file": identityFile },
-        );
-        expect(exitCalls).toEqual([]);
-        expect(
-          webrtc ? runExchangeMock : runOnlineBootstrapMock,
-        ).toHaveBeenCalledTimes(1);
-        expect(keptConfig(files)["signing"]).toEqual({
-          mode: "certificate",
-          partner_fingerprint: INVITER_FINGERPRINT,
-          identity_file: path.basename(identityFile),
-        });
       },
     );
 
@@ -3236,28 +3194,6 @@ describe("alcove accept over a kept configuration every run would refuse", () =>
         form.keyFile,
       );
       expectNothingWrittenOrAsked(files);
-    },
-  );
-
-  test.each(FORMS)(
-    "$form, $stored: a kept session-derived signing mode is refused, and none is accepted",
-    async (form) => {
-      const kept = (mode: "none" | "session-derived"): KeptFiles =>
-        keptFiles({
-          extra: { signing: { mode } },
-          webrtc: form.webrtc,
-          keyFile: form.keyFile,
-        });
-      const files = kept("session-derived");
-      const refused = await acceptAs(form, files);
-      expect(refused.exitCalls).toEqual([[64]]);
-      expect(refused.stderr).toContain(
-        '"session-derived" is not built. Set signing.mode to "certificate"',
-      );
-      expectNothingWrittenOrAsked(files);
-
-      const accepted = await acceptAs(form, kept("none"));
-      expect(accepted.exitCalls, accepted.stderr).toEqual([]);
     },
   );
 

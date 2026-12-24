@@ -181,8 +181,7 @@ key file otherwise.
 **A record whose document states a `signing` block asking for a receipt this
 app cannot sign is one.** This app signs a receipt only with a browser signing
 identity the record names in `signingIdentity`, so a run here would complete
-without the receipt a `session-derived` block, or a `certificate` block beside
-no such identity, asks for. The
+without the receipt a `certificate` block beside no such identity asks for. The
 record schema refuses a `sharedSecret` beside such a block on the same terms as
 beside another channel, so the one narrowing withholds the run, and an artifact
 holding both is refused whole rather than installed, under the generic
@@ -331,9 +330,8 @@ and the rotation history, and no rotation-in-flight marker or previous secret.
   this app runs the exchange, and the operator chose the key file to run it
   here, so the pair is refused, naming the reason and the configuration-only
   import as the way to edit it here, rather than installed without the key.
-- A configuration stating a `signing` block in `session-derived` mode, which
-  this app does not sign, and one in `certificate` mode whose terms name no
-  party (`linkage_terms.identity`) for a certificate to name. The refusal
+- A configuration stating a `signing` block in `certificate` mode whose terms
+  name no party (`linkage_terms.identity`) for a certificate to name. The refusal
   names the setting to change and says to import both files again.
 - A configuration in `certificate` mode imported with no signing identity
   chosen. The import stops after reading both files and asks for the browser
@@ -834,7 +832,10 @@ versions production has served. From that release on:
   production has served. A migration step leads from each served version, one
   that changes only the version where the change adds no member. The older page
   then names the record as a newer version's, as Later above states: it states
-  the reload and offers no remove.
+  the reload and offers no remove. Raising a number's maximum is the exception:
+  it moves no version, and an older page refuses a record holding a value above
+  its own maximum as one it cannot read: it offers that record's remove, not the
+  reload, and does not name the setting.
 - **A version production has not served absorbs later changes.** A version
   only staging or a development build wrote takes them without a literal of
   its own.
@@ -847,6 +848,9 @@ fingerprint in its document's signing block, with no literal of its own
 The persisted document inside the record states its own format version and is
 read under the exchange file's policy (see
 [EXCHANGE_FILE.md](EXCHANGE_FILE.md#versioning-and-compatibility-policy)).
+A `signing.mode` of `session-derived` in it, or in a backup's embedded document,
+is read as `none` with the rest of the document unchanged, since no run signed
+in that mode. An imported `alcove.yaml` stating the mode is refused.
 
 The shape grows the same way: a schema revision adds its fields under a new
 `schemaVersion`, required on that new shape, rather than as optional,

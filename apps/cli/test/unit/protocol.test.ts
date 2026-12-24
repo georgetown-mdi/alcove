@@ -834,7 +834,7 @@ test("peerSilenceGuidance at the default says a set value replaces the longer wa
   expect(
     sanitizeErrorForDisplay(
       new ConnectionError(
-        "no message arrived within 604800000 ms (the limit " +
+        "no message arrived within 2147483000 ms (the limit " +
           "inactivity_timeout_ms sets); the partner appears to have gone " +
           `silent. ${guidance}`,
         "transport",

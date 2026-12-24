@@ -73,6 +73,7 @@ import {
   parseManagedExchangeRecord,
   scheduleSchema,
   standingConditionSchema,
+  withSessionDerivedSigningOff,
   withoutStoredHold,
 } from "./managedExchangeRecord";
 import { buildManagedExchangeRecord } from "./managedRecordBuild";
@@ -425,9 +426,11 @@ function unknownMembersNamedForDisplay(
 export function reconstructRecordFromArtifact(
   artifact: ManagedExchangeArtifact,
 ): ManagedExchangeRecord {
-  const document = parseSensitiveYaml(
-    artifact.exchangeDocument,
-    "managed exchange backup document",
+  const document = withSessionDerivedSigningOff(
+    parseSensitiveYaml(
+      artifact.exchangeDocument,
+      "managed exchange backup document",
+    ),
   );
   const exchangeFile: ExchangeSpec = parseExchangeSpec(document);
   refuseDocumentNotHeld(exchangeFile, document);

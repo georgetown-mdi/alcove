@@ -12,8 +12,8 @@ import { z } from "zod";
 import {
   AllowedRelaySchema,
   IGNORE_FILES_OLDER_THAN_INFINITE,
-  MAX_RECONNECT_ATTEMPTS,
   MAX_TIMEOUT_SECONDS,
+  MAX_TIMEOUT_WHOLE_DAYS,
   SHARED_SECRET_REGEX,
   relayLocatorSchema,
   safeParseFileSyncOptions,
@@ -217,12 +217,7 @@ const jobExchangeOptionsFields = {
   peerTimeoutMs: z.number().int().positive().optional(),
   inactivityTimeoutMs: z.number().int().positive().optional(),
   serverConnectTimeoutMs: z.number().int().positive().optional(),
-  maxReconnectAttempts: z
-    .number()
-    .int()
-    .min(0)
-    .max(MAX_RECONNECT_ATTEMPTS)
-    .optional(),
+  maxReconnectAttempts: z.number().int().min(0).optional(),
   timestampInFilename: z.boolean().optional(),
   locklessRendezvous: z.boolean().optional(),
   peerId: z
@@ -294,8 +289,8 @@ function wholeSecondFlagMs(field: string) {
     .positive()
     .max(
       MAX_TIMEOUT_SECONDS * 1000,
-      `${field} must not exceed ${MAX_TIMEOUT_SECONDS / 86_400} days on a ` +
-        "quick exchange: the duration flag that passes it to the run " +
+      `${field} must not exceed about ${MAX_TIMEOUT_WHOLE_DAYS} days on ` +
+        "a quick exchange: the duration flag that passes it to the run " +
         "refuses a longer value",
     )
     .refine((ms) => ms % 1000 === 0, {
@@ -346,13 +341,6 @@ export interface JobInputFileReference {
 }
 
 /**
- * The signing modes an exchange implements, as core's
- * `assertSigningModeImplemented` allows: `session-derived`, and any mode core
- * adds later, is refused here rather than failing the run with exit 64.
- */
-type JobSigningMode = "none" | "certificate";
-
-/**
  * Where this party's signing identity file is: a secrets mount id and path
  * segments the server resolves against `JOB_SECRETS_DIR`, never a path. Absent
  * means the default ({@link SIGNING_IDENTITY_FILE_NAME}), created on demand; a
@@ -380,7 +368,7 @@ export const jobSigningIdentityLocationSchema: z.ZodType<JobSigningIdentityLocat
  * Contract: docs/spec/SERVER_JOB_CONFIGURATION.md, "The exchange intent".
  */
 export interface JobSigningChoice {
-  mode: JobSigningMode;
+  mode: SigningConfig["mode"];
   identityLocation?: JobSigningIdentityLocation;
 }
 
@@ -1393,16 +1381,6 @@ function termsBlocksNeedLinkageTerms(save: {
   );
 }
 
-/** The signing choice a hand-back states: any mode the file may hold
- * (`session-derived` included), and under `certificate` the console's
- * identity location. A file naming an identity path keeps it; the location is
- * the one written into a file that names none. No partner pin is
- * representable: the file keeps its own. */
-export interface JobHandBackSigning {
-  mode: SigningConfig["mode"];
-  identityLocation?: JobSigningIdentityLocation;
-}
-
 /**
  * The settings the console's steps edit, written into an opened webrtc
  * configuration by an edit in place (`PUT /api/jobs/config`). Every other
@@ -1419,24 +1397,11 @@ export interface JobConfigurationHandBack {
   includeOwnColumns?: OwnColumnSelection;
   includeMatchingKey?: boolean;
   csvDelimiter?: string;
-  signing: JobHandBackSigning;
+  /** A file naming an identity path or a partner pin keeps it; the location
+   * is the one written into a file that names no identity. */
+  signing: JobSigningChoice;
   retentionDisposition?: string;
 }
-
-const jobHandBackSigningSchema: z.ZodType<JobHandBackSigning> = z
-  .strictObject({
-    mode: z.enum(["none", "session-derived", "certificate"]),
-    identityLocation: jobSigningIdentityLocationSchema.optional(),
-  })
-  .refine(
-    (signing) =>
-      signing.mode === "certificate" || signing.identityLocation === undefined,
-    {
-      message:
-        "identityLocation is only admissible with signing mode 'certificate'",
-      path: ["identityLocation"],
-    },
-  );
 
 /** Zod schema for a {@link JobConfigurationHandBack}: strict, and each field
  * bounded as on the job intent. */
@@ -1449,7 +1414,7 @@ export const jobConfigurationHandBackSchema: z.ZodType<JobConfigurationHandBack>
       includeOwnColumns: jobExchangeIntentCommonFields.includeOwnColumns,
       includeMatchingKey: jobExchangeIntentCommonFields.includeMatchingKey,
       csvDelimiter: jobExchangeIntentCommonFields.csvDelimiter,
-      signing: jobHandBackSigningSchema,
+      signing: jobSigningChoiceSchema,
       retentionDisposition: jobExchangeIntentCommonFields.retentionDisposition,
     })
     .refine(certificateModeNamesThisParty, UNNAMED_CERTIFICATE_PARTY_ISSUE)
@@ -1530,10 +1495,7 @@ const jobConfigurationSettingsFields = {
   retentionDisposition:
     jobExchangeIntentCommonFields.retentionDisposition.nullable(),
   tokenMaxAgeDays: jobExchangeIntentCommonFields.tokenMaxAgeDays.nullable(),
-  signingMode: z
-    .enum(["none", "session-derived", "certificate"])
-    .optional()
-    .nullable(),
+  signingMode: z.enum(["none", "certificate"]).optional().nullable(),
 };
 
 /** Zod schema for {@link JobConfigurationSettings}: strict, each value bounded

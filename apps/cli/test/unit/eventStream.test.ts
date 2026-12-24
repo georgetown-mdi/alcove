@@ -23,10 +23,7 @@ import {
   WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
   renderedDisplayCost,
 } from "@alcove/untrusted-text/sanitizeForDisplay";
-import {
-  assertLocalCertificateAuthorizesAgreedIdentity,
-  assertSigningModeImplemented,
-} from "@alcove/core/exchange/signingChecks";
+import { assertLocalCertificateAuthorizesAgreedIdentity } from "@alcove/core/exchange/signingChecks";
 import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import {
@@ -539,17 +536,6 @@ test("classifies a PREPARE-phase OperatorConfigError as config", () => {
     classifyTerminalError(new StandardizationTermsError("x"), "prepare"),
   ).toBe("config");
   expect(buildErrorEvent(err, "prepare").category).toBe("config");
-
-  // Core's prepare-time signing-mode refusal is raised from this party's own
-  // config, so the error it actually throws reaches this category rather than
-  // the generic, retryable-looking `exchange` one.
-  let signingRefusal: unknown;
-  try {
-    assertSigningModeImplemented("session-derived");
-  } catch (thrown) {
-    signingRefusal = thrown;
-  }
-  expect(classifyTerminalError(signingRefusal, "prepare")).toBe("config");
 });
 
 test("classifies a mid-RUN OperatorConfigError as config, agreeing with its exit code", () => {

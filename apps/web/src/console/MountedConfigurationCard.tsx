@@ -5,7 +5,10 @@ import {
   IconInfoCircle,
 } from "@tabler/icons-react";
 
-import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
+import {
+  COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
+  sanitizeForDisplay,
+} from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import { SAVE_AND_MAKE_TERMS_UPDATE_LABEL } from "@psi/termsUpdateLabels";
 import { useDeferredAnnouncement } from "@components/useDeferredAnnouncement";
@@ -342,7 +345,11 @@ export function MountedConfigurationCard({
           icon={<IconAlertCircle aria-hidden />}
           title={REFUSED_TITLE}
         >
-          <Text size="sm">{sanitizeForDisplay(state.error)}</Text>
+          <Text size="sm">
+            {sanitizeForDisplay(state.error, {
+              maxLength: COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
+            })}
+          </Text>
         </Alert>
       )}
     </Stack>

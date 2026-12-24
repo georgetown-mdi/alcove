@@ -204,15 +204,6 @@ describe("a signing block this app cannot run", () => {
       if (value !== "certificate") expect(lead).not.toContain(value);
   });
 
-  test("session-derived signing names Alcove's limit, not the key file", () => {
-    const lead = configurationOnlyLead(
-      configuration("webrtc", { signing: { mode: "session-derived" } }),
-    );
-
-    expect(lead).toContain("Alcove does not sign session-derived receipts");
-    expect(lead).not.toContain(".alcove.key");
-  });
-
   test("on filedrop, the lead names the channel and the block, and offers no import with the key file", () => {
     const lead = configurationOnlyLead(configuration("filedrop", { signing }));
 

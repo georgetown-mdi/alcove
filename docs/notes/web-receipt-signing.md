@@ -18,6 +18,8 @@ A CLI or console party that signs stops at the terms exchange against a web part
 The work is in four stages: this model, a core signer over a key handle, the browser identity and its controls, and the saved-exchange format.
 This note decides what the later three build on.
 
+The configuration once named a second kind of receipt, `session-derived`: a MAC under the session key, which either party could forge. It was dropped before it was built, because few agencies have a use for it once a signed receipt is easy to make.
+
 Line references are to `staging` at `256e68cf8`.
 
 ## What was measured

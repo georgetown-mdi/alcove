@@ -1228,6 +1228,39 @@ describe("the signing identity", () => {
     expect(read.local.schedule).toEqual(schedule);
   });
 
+  test("a backup naming the session-derived mode restores with signing off, all else kept", () => {
+    const source = runnableRecord(
+      newExchange({
+        schedule,
+        exchangeFile: composeManagedExchangeFile({
+          connection: webrtcLocator,
+          linkageTerms,
+          signing: { mode: "none", partnerFingerprint: PARTNER },
+        }),
+      }),
+    );
+    const artifact = encodeManagedExchangeArtifact(source);
+    const exchangeDocument = artifact.exchangeDocument.replace(
+      "mode: none",
+      "mode: session-derived",
+    );
+    expect(exchangeDocument).not.toBe(artifact.exchangeDocument);
+
+    const { record } = importManagedExchangeArtifact(
+      JSON.stringify({ ...artifact, exchangeDocument }),
+    );
+
+    const unedited = importManagedExchangeArtifact(JSON.stringify(artifact));
+    expect(record).toEqual({ ...unedited.record, id: record.id });
+    expect(record.exchangeFile.signing).toEqual({
+      mode: "none",
+      partnerFingerprint: PARTNER,
+    });
+    expect(() => readManagedCommandLineConfiguration(exchangeDocument)).toThrow(
+      "Set signing.mode to none or certificate.",
+    );
+  });
+
   test("an identity that is not a fingerprint is refused", () => {
     const artifact = JSON.parse(
       serializeManagedExchangeArtifact(

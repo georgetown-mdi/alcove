@@ -70,7 +70,7 @@ describe("the settings a webrtc save writes", () => {
           linkageTerms: document.linkageTerms,
           csvDelimiter: "tab",
           includeMatchingKey: true,
-          signing: { mode: "session-derived" },
+          signing: { mode: "none" },
           retentionDisposition: "Destroyed after 90 days.",
         },
         document,
@@ -80,7 +80,7 @@ describe("the settings a webrtc save writes", () => {
       includeMatchingKey: true,
       includeOwnColumns: null,
       retentionDisposition: "Destroyed after 90 days.",
-      signingMode: "session-derived",
+      signingMode: "none",
     });
   });
 

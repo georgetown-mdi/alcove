@@ -222,7 +222,7 @@ function documentSettings(variant: Variant) {
     ],
     authentication: { tokenMaxAgeDays: doubled(variant, 30) },
     signing: {
-      mode: pick(variant, "certificate", "session-derived"),
+      mode: pick(variant, "certificate", "none"),
       identityFile: text(
         variant,
         platformAbsolutePath("/home/county/identity.json"),
