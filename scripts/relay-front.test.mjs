@@ -107,6 +107,13 @@ const HOP = `127.0.0.1:${portOf("HOP_PORT")}`;
 const WEBSOCKET_TLS = `127.0.0.1:${portOf("WEBSOCKET_TLS_PORT")}`;
 const ACME_TLS = `127.0.0.1:${portOf("ACME_TLS_PORT")}`;
 
+// The bound on every connection of one client address at the server on 443,
+// which clients reach directly, so the key is the connection's own address.
+const FRONT_ZONE =
+  "limit_conn_zone $binary_remote_addr zone=alcove_front_client:1m;";
+const FRONT_LIMIT = "limit_conn alcove_front_client 64;";
+const FRONT_LIMIT_LOG_LEVEL = "limit_conn_log_level warn;";
+
 // The front's bound on the WebSocket relay sockets of one client address,
 // keyed on the address set_real_ip_from takes from the PROXY header.
 const WEBSOCKET_ZONE =
@@ -144,7 +151,14 @@ describe("render-front.sh", () => {
     ).toBe(false);
     expect(
       settings(result.stdout).filter((line) => line.startsWith("limit_conn")),
-    ).toEqual([HOP_ZONE, HOP_LIMIT, HOP_LIMIT_LOG_LEVEL]);
+    ).toEqual([
+      FRONT_ZONE,
+      FRONT_LIMIT,
+      FRONT_LIMIT_LOG_LEVEL,
+      HOP_ZONE,
+      HOP_LIMIT,
+      HOP_LIMIT_LOG_LEVEL,
+    ]);
   });
 
   it("routes the WebSocket relay's name to the front's WebSocket relay server, which passes it to the relay's port", () => {
@@ -172,7 +186,7 @@ describe("render-front.sh", () => {
       settings(result.stdout).filter((line) =>
         line.startsWith("limit_conn_zone "),
       ),
-    ).toEqual([HOP_ZONE, WEBSOCKET_ZONE]);
+    ).toEqual([FRONT_ZONE, HOP_ZONE, WEBSOCKET_ZONE]);
     expect(result.stdout).not.toContain("__WEBSOCKET");
   });
 
@@ -207,13 +221,22 @@ describe("render-front.sh", () => {
         settings(result.stdout).filter((line) =>
           line.startsWith("limit_conn_zone "),
         ),
-      ).toEqual(serverCount === 4 ? [HOP_ZONE, WEBSOCKET_ZONE] : [HOP_ZONE]);
+      ).toEqual(
+        serverCount === 4
+          ? [FRONT_ZONE, HOP_ZONE, WEBSOCKET_ZONE]
+          : [FRONT_ZONE, HOP_ZONE],
+      );
       for (const server of servers.filter((other) => other !== hop)) {
         const isWebsocket = server.includes(
           `listen ${WEBSOCKET_TLS} ssl proxy_protocol;`,
         );
+        const isFront = server.includes("listen 443;");
         expect(server.filter((line) => line.startsWith("limit_conn"))).toEqual(
-          isWebsocket ? [WEBSOCKET_LIMIT, WEBSOCKET_LIMIT_LOG_LEVEL] : [],
+          isWebsocket
+            ? [WEBSOCKET_LIMIT, WEBSOCKET_LIMIT_LOG_LEVEL]
+            : isFront
+              ? [FRONT_LIMIT, FRONT_LIMIT_LOG_LEVEL]
+              : [],
         );
       }
     },
@@ -646,13 +669,13 @@ describe("front.conf.tmpl", () => {
       WEBSOCKET_LIMIT,
       WEBSOCKET_LIMIT_LOG_LEVEL,
     ]);
-    for (const server of servers.slice(0, 2)) {
-      expect(server.some((line) => line.startsWith("limit_conn"))).toBe(false);
-    }
+    expect(servers[1].some((line) => line.startsWith("limit_conn"))).toBe(
+      false,
+    );
     const text = read("front.conf.tmpl");
     expect(
       settings(text).filter((line) => line.startsWith("limit_conn_zone ")),
-    ).toEqual([HOP_ZONE, WEBSOCKET_ZONE]);
+    ).toEqual([FRONT_ZONE, HOP_ZONE, WEBSOCKET_ZONE]);
     const begin = text.indexOf("\n  # __WEBSOCKET_SERVER_BEGIN__\n");
     const end = text.indexOf("\n  # __WEBSOCKET_SERVER_END__\n");
     expect(settings(text.slice(begin, end))).toContain(WEBSOCKET_ZONE);
@@ -662,6 +685,23 @@ describe("front.conf.tmpl", () => {
     expect(WEBSOCKET_LIMIT).toBe(
       `limit_conn alcove_websocket_relay ${probeLimit};`,
     );
+  });
+
+  it("holds 64 connections to 443 from each client address, a quarter of the front's connections", () => {
+    const [first] = serverBlocks();
+    expect(first).toContain("listen 443;");
+    expect(first.filter((line) => line.startsWith("limit_conn"))).toEqual([
+      FRONT_LIMIT,
+      FRONT_LIMIT_LOG_LEVEL,
+    ]);
+    const limitOf = (setting) => Number(/ (\d+);$/.exec(setting)[1]);
+    const events = template.find((line) => line.startsWith("events "));
+    const connections = Number(/worker_connections (\d+);/.exec(events)[1]);
+    // A client counts at most four connections across the front's hops.
+    expect(limitOf(FRONT_LIMIT) * 4).toBeLessThanOrEqual(connections / 4);
+    // As many again as the route hop's bound, for the other services.
+    expect(limitOf(FRONT_LIMIT)).toBeGreaterThanOrEqual(limitOf(HOP_LIMIT) * 2);
+    expect(limitOf(HOP_LIMIT)).toBeGreaterThanOrEqual(limitOf(WEBSOCKET_LIMIT));
   });
 
   // A connection through the hop reaches its service from 127.0.0.1, so the
@@ -831,9 +871,9 @@ describe("front.conf.tmpl", () => {
     );
     // Four connections for each TURN or routed-service client, room for every
     // allocation the total quota admits, and room for every WebSocket client
-    // the broker's front admits at two connections each.
+    // the broker's front admits at four connections each.
     expect(connections / 4).toBeGreaterThanOrEqual(totalQuota);
-    expect(connections / 4).toBeGreaterThanOrEqual(brokerConnections / 2);
+    expect(connections / 4).toBeGreaterThanOrEqual(brokerConnections / 4);
     expect(connections).toBeLessThanOrEqual(1024);
   });
 

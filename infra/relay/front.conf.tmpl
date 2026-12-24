@@ -65,8 +65,17 @@ stream {
     acme-tls/1 127.0.0.1:444;
     default $alcove_route;
   }
+  # The server on 443 holds at most 64 connections from one client address at
+  # once, every service counted together and each counted as it opens; a
+  # further one is closed unanswered and logged at warn, naming that address.
+  # At four connections each, 64 is 256, a quarter of the 1024. It is the route
+  # hop's 32 and as many again for TURN, the WebSocket relay and the
+  # registrar. A working value, raised on request.
+  limit_conn_zone $binary_remote_addr zone=alcove_front_client:1m;
   server {
     listen 443;
+    limit_conn alcove_front_client 64;
+    limit_conn_log_level warn;
     ssl_preread on;
     preread_timeout 10s;
     proxy_connect_timeout 5s;
