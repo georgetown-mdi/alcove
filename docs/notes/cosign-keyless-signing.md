@@ -139,8 +139,8 @@ both registries. Five runs, read from their logs:
   signatures is not yet implemented". `cosign verify` v3.1.4 with the published
   pair verifies both digests.
 - Run 48643928602, Kyverno chart 3.10.0 (app v1.20.0): the
-  `ImageValidatingPolicy` holding the signature check alone, the signature
-  policy in `docs/DEPLOYMENT.md`, admits a pod for each
+  `ImageValidatingPolicy` holding the signature check alone, written with
+  `verifyImageSignatures`, admits a pod for each
   registry's image. The same policy with the subject regexp
   `...release\.yaml@refs/heads/main$` refuses both. Kyverno reports the
   certificate's identity as the release workflow at `refs/tags/v0.9.0-beta.1`.
@@ -154,8 +154,9 @@ both registries. Five runs, read from their logs:
 OpenShift's own `ClusterImagePolicy` was not tried. The probe branch was
 deleted, and the runs' logs expire.
 
-A run on the maintainer's machine on 2026-12-23 applied both policies in
-`docs/DEPLOYMENT.md` to release v0.9.0-beta.2's image,
+A run on the maintainer's machine on 2026-12-23 applied an attestation policy
+and a signature policy written with `verifyImageSignatures` to release
+v0.9.0-beta.2's image,
 `sha256:b3f194da9ec181d491875fa76828334535d58acd142eda9d568592dfe4e0e5f4`:
 Kubernetes 1.37.0 (kind v0.33.0), Kyverno chart 3.10.0 (app v1.20.0), and
 Cosign v3.1.6.
@@ -164,7 +165,7 @@ Besides the release on ghcr.io and on Docker Hub, the run used three copies of
 the image in a registry of its own: one with the signature and the
 attestation, one with the attestation only, and one with neither.
 
-The policies differed from the published ones in two ways, both for that
+The policies differed from the guide's in two ways, both for that
 registry, which served plain HTTP: each had one more image pattern, and
 `credentials.allowInsecureRegistry: true`.
 
@@ -193,8 +194,69 @@ A second run on the same machine and versions, on 2026-12-23 US Eastern:
   whose only referrer there is the signature: "required predicate type
   https://slsa.dev/provenance/v1 not found". The signature policy admitted it.
 - With the signature policy applied, `kubectl set image` changed a running
-  pod's image to the copy with neither, and was not refused. The policies match
-  pod creation only.
+  pod's image to the copy with neither, and was not refused. The policies as
+  run matched pod creation only.
+
+A run on the maintainer's machine on 2026-12-24 applied each policy on its own,
+matching `operations: [CREATE, UPDATE]`: Kubernetes 1.37.0 (kind v0.33.0),
+linux/arm64, and Kyverno chart 3.10.0 (app v1.20.0). It used the same release
+image, the same three copies, and release v0.9.0-beta.1's image from ghcr.io.
+The policies differed from the ones in `docs/DEPLOYMENT.md` only in the two
+additions for the run's own registry.
+
+The signature policy verifies the `https://sigstore.dev/cosign/sign/v1` bundle
+with `verifyAttestationSignatures`, and requires the Cosign signature itself:
+
+| Pod created under the signature policy | Result |
+|---|---|
+| Release, on ghcr.io and on Docker Hub | admitted |
+| Copy with both | admitted |
+| v0.9.0-beta.1's image, signature only | admitted |
+| busybox, which no pattern names | admitted |
+| Copy with the attestation only | refused: "required predicate type https://sigstore.dev/cosign/sign/v1 not found" |
+| Copy with neither | refused |
+| Release, the identity naming `refs/heads/main`, on both registries | refused |
+
+Under each policy, on pod updates:
+
+- `kubectl set image` to the copy with neither was refused, and the pod kept
+  its image: for the container and the init container of a running release
+  pod, and for a running busybox pod.
+- Label changes, image changes among the two registries' release image and
+  busybox, and deletion were not refused. A Job running the release image
+  completed.
+
+A pod and a Job were already running v0.9.0-beta.1's image when the
+attestation policy was applied:
+
+- A new pod of that image was refused, and so was a label on the running one.
+  The running pod could be deleted.
+- The Job did not complete in the 230 seconds the run waited. Its pod reached
+  `Succeeded` and kept the `batch.kubernetes.io/job-tracking` finalizer, and
+  Kyverno posted a `PolicyViolation` event on the Job.
+
+Cost, from the API server's admission webhook counters, whose counts can be one
+or two above the commands issued:
+
+- The 5-second Job took 9 seconds with no policy, 8 under the signature policy,
+  and 9 under the attestation policy.
+- An admitted update took about 4 to 6 ms in Kyverno, and a refused one about
+  0.7 s; about 2.7 s each while the Job controller retried.
+- Creating a pod took about 1 s where its attestation was verified for the
+  first time, and about 3 ms under the signature policy, whose images had been
+  verified a minute earlier.
+
+Each policy was also run with a `matchConditions` entry that sends Kyverno an
+update only when it changes an image:
+
+```
+request.operation == 'CREATE' || object.spec.containers.map(c, c.image) != oldObject.spec.containers.map(c, c.image) || object.spec.?initContainers.orValue([]).map(c, c.image) != oldObject.spec.?initContainers.orValue([]).map(c, c.image)
+```
+
+The same changes to the unsigned image were refused, and no other update was.
+Under the attestation policy, the pod already running v0.9.0-beta.1's image
+could be labelled, and its Job completed. The policies in
+`docs/DEPLOYMENT.md` do not have this entry.
 
 ## The Docker Hub copy
 

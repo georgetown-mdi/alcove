@@ -450,6 +450,18 @@ describe("the admission policies in docs/DEPLOYMENT.md", () => {
     expect(attestation.spec.validationActions).toEqual(["Deny"]);
   });
 
+  it("checks pods when they are created and when they are updated", () => {
+    for (const policy of [signature, attestation])
+      expect(policy.spec.matchConstraints.resourceRules).toEqual([
+        {
+          apiGroups: [""],
+          apiVersions: ["v1"],
+          operations: ["CREATE", "UPDATE"],
+          resources: ["pods"],
+        },
+      ]);
+  });
+
   it("matches the same pods and images in both policies", () => {
     expect(attestation.spec.matchConstraints).toEqual(
       signature.spec.matchConstraints,
@@ -459,16 +471,22 @@ describe("the admission policies in docs/DEPLOYMENT.md", () => {
     );
   });
 
-  // The predicate type the release's attest action writes, which the release
-  // reads back with `cosign verify-attestation --type`.
+  // The signature's type is the one Cosign 3 writes. The provenance type is the
+  // one the release's attest action writes, which the release reads back with
+  // `cosign verify-attestation --type`.
   it("checks the signature in one policy and the build provenance attestation in the other, each from the attestor", () => {
     const [signer] = signature.spec.attestors;
     const [attestor] = attestation.spec.attestors;
-    expect(signature.spec.attestations).toBeUndefined();
+    expect(signature.spec.attestations).toEqual([
+      {
+        name: "signature",
+        intoto: { type: "https://sigstore.dev/cosign/sign/v1" },
+      },
+    ]);
     expect(
       signature.spec.validations.map(({ expression }) => expression),
     ).toEqual([
-      `(images.containers + images.initContainers).map(image, verifyImageSignatures(image, [attestors.${signer.name}])).all(e, e > 0)`,
+      `(images.containers + images.initContainers).map(image, verifyAttestationSignatures(image, attestations.signature, [attestors.${signer.name}])).all(e, e > 0)`,
     ]);
     expect(attestation.spec.attestations).toEqual([
       {

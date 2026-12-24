@@ -1257,9 +1257,10 @@ A cluster can refuse to run an Alcove image that this project's release workflow
 
 The example is two [Kyverno](https://kyverno.io/) `ImageValidatingPolicy` objects, one for each check. What has been run on a cluster ([the evidence](notes/cosign-keyless-signing.md#admission)):
 
-- **Both policies** have been run on Kubernetes 1.37 with Kyverno 1.20 against release v0.9.0-beta.2's image from Docker Hub and from ghcr.io. Each admits the release image and refuses one with neither signature nor attestation, and an init container is held to the same check. The attestation policy also refuses v0.9.0-beta.1's image from ghcr.io, which has a signature and no attestation in the registry.
-- **Limit: the signature policy also admits an image that has only the attestation**, though `cosign verify` refuses it. The attestation comes from the same release workflow at a release tag. So the signature policy does not by itself show that the Cosign signature is on the image; run [`cosign verify`](RELEASES.md#container-image) for that.
-- **Kyverno 1.19.** On 1.19.2, a policy holding the signature check alone admitted release v0.9.0-beta.1's image from both registries, and refused both once its identity named a branch instead of a release tag. The older `ClusterPolicy` admits that image only with `type: SigstoreBundle` on its `verifyImages` rule; Kyverno 1.20 no longer accepts a `ClusterPolicy`.
+- **Both policies** have been run on Kubernetes 1.37 with Kyverno 1.20 against release v0.9.0-beta.2's image from Docker Hub and from ghcr.io. Each admits the release image and refuses one with neither signature nor attestation, whether it arrives in a new pod or as a change to a running pod's container or init container. An ordinary pod update and a Job running the release image were not refused.
+- **The signature policy requires the Cosign signature itself.** It refuses an image that has only the attestation, as `cosign verify` does. It admits v0.9.0-beta.1's image from ghcr.io, which has a signature and no attestation in the registry; the attestation policy refuses that one.
+- **Limit: a policy can block pods and Jobs that were already running.** It checks every later update of them too. With the attestation policy applied while v0.9.0-beta.1's image was running, the pod could not be labelled, though it could be deleted, and a Job running that image did not complete. Apply a policy when nothing it refuses is running.
+- **Kyverno 1.19.** Neither policy below has been run on it. A `ClusterPolicy`, which Kyverno 1.20 no longer accepts, admitted release v0.9.0-beta.1's image on 1.19.2 only with `type: SigstoreBundle` on its `verifyImages` rule.
 
 The release signs with Cosign 3, which stores the signature as a Sigstore bundle. The Sigstore policy-controller does not yet verify that format: version 0.13.1 refuses the release image. Whether OpenShift's own `ClusterImagePolicy` verifies it has not been tried.
 
@@ -1283,7 +1284,7 @@ spec:
     resourceRules:
       - apiGroups: [""]
         apiVersions: [v1]
-        operations: [CREATE]
+        operations: [CREATE, UPDATE]
         resources: [pods]
   matchImageReferences:
     - glob: "docker.io/gumdi/alcove*"
@@ -1298,9 +1299,13 @@ spec:
               subjectRegExp: '^https://github\.com/georgetown-mdi/alcove/\.github/workflows/release\.yaml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+(-(beta|rc)\.[0-9]+)?$'
         ctlog:
           url: https://rekor.sigstore.dev
+  attestations:
+    - name: signature
+      intoto:
+        type: https://sigstore.dev/cosign/sign/v1
   validations:
-    - expression: "(images.containers + images.initContainers).map(image, verifyImageSignatures(image, [attestors.cosign])).all(e, e > 0)"
-      message: the image has no verified release signature
+    - expression: "(images.containers + images.initContainers).map(image, verifyAttestationSignatures(image, attestations.signature, [attestors.cosign])).all(e, e > 0)"
+      message: the image has no verified Cosign release signature
 ```
 
 The attestation policy:
@@ -1316,7 +1321,7 @@ spec:
     resourceRules:
       - apiGroups: [""]
         apiVersions: [v1]
-        operations: [CREATE]
+        operations: [CREATE, UPDATE]
         resources: [pods]
   matchImageReferences:
     - glob: "docker.io/gumdi/alcove*"
@@ -1340,7 +1345,7 @@ spec:
       message: the image has no verified release build provenance attestation
 ```
 
-Kyverno checks each pod as it is created, in the namespaces it watches. It does not check a pod again when its image is changed in place: with `kubectl set image` on a running pod, the signature policy let an unsigned Alcove image in. Both policies check a pod's containers and its init containers: the manifests above run the image as a container, and as an init container too to copy a signing identity ([Mounting the signing identity](#mounting-the-signing-identity)). An image the globs do not name is admitted, alone or beside the release image in the same pod.
+Kyverno checks each pod when it is created and each time it is updated, in the namespaces it watches. A `kubectl set image` that puts an unsigned Alcove image in a running pod is refused, and the pod keeps the image it had. Both policies check a pod's containers and its init containers: the manifests above run the image as a container, and as an init container too to copy a signing identity ([Mounting the signing identity](#mounting-the-signing-identity)). An image the globs do not name is admitted, alone or beside the release image in the same pod.
 
 ## See also
 
