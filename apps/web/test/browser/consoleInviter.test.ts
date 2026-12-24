@@ -51,6 +51,7 @@ import {
   writePendingInvitation,
 } from "@exchange/pendingInvitation";
 import { CONFIG_SHOW_OUTPUT_VERSION } from "@alcove/cli-contract";
+import { DISCARD_KEEPS_EXCHANGE_FILES } from "@exchange/discardFolder";
 import { INVITATION_REFUSED_REASON } from "@alcove/console-job-api/consoleInvitation";
 import { InviterScreen } from "@exchange/InviterScreen";
 import { KEPT_SHARED_FOLDER_UNMOUNTED } from "@exchange/keptConfigurationSettingsModel";
@@ -3330,6 +3331,9 @@ describe("console inviter exchange record on a terminated run", () => {
     api.releaseStatus();
     await expect
       .element(page.getByText(NO_RECORD_CONFIRM_BODY))
+      .toBeInTheDocument();
+    await expect
+      .element(page.getByText(DISCARD_KEEPS_EXCHANGE_FILES))
       .toBeInTheDocument();
     expect(page.getByText(PENDING_RECORD_CONFIRM_BODY).query()).toBeNull();
     // The recovery is still the operator's to take or leave: the answer landing

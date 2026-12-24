@@ -11,16 +11,18 @@ import {
   generateSigningIdentity,
 } from "@alcove/core/records/signingIdentity";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
+import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import { saveSigningIdentity } from "@alcove/party-files/signingIdentityFile";
-import { stringify as stringifyYaml } from "yaml";
 import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
 
-import { editOwnSettings } from "@jobs/ownSettingsEdit";
+import { editOwnSettings, statedSettings } from "@jobs/ownSettingsEdit";
 
 import { acceptedConfigDocument } from "../../utils/jobFixtures";
 
 import type * as SigningIdentityModule from "@alcove/core/records/signingIdentity";
 import type { MlDsa87Support } from "@alcove/core/records/mlDsa87";
+import type { OwnSettingValues } from "@jobs/ownSettingsEdit";
 
 // This runtime signs with ML-DSA-87; a test puts the loader on one that
 // verifies it and cannot sign with it.
@@ -221,3 +223,95 @@ test("a refusal naming a mapping key that holds private key material redacts it"
   });
   expect(pemBodyPartsIn(JSON.stringify(result))).toEqual([]);
 });
+
+test("a changed SFTP server value starting with @ is a file path only for a credential", async () => {
+  fs.writeFileSync(
+    configPath,
+    acceptedConfigDocument({
+      connection: {
+        channel: "sftp",
+        server: {
+          host: "sftp.example.org",
+          username: "linkage",
+          path: "/drop",
+        },
+      },
+    }),
+  );
+  expect(
+    await editOwnSettings(configPath, {
+      settings: {},
+      server: {
+        username: "@bob",
+        path: "@drop2",
+        password: "@credentials/password",
+      },
+    }),
+  ).toMatchObject({ kind: "set" });
+  expect(parseYaml(fs.readFileSync(configPath, "utf8"))).toMatchObject({
+    connection: {
+      server: {
+        username: "@bob",
+        path: "@drop2",
+        password: `@${path.join(process.cwd(), "credentials/password")}`,
+      },
+    },
+  });
+});
+
+/** A value for every setting an edit writes to a shared-folder or SFTP
+ * configuration, and for those only a webrtc one has. */
+const FILE_SYNC_VALUES: Required<
+  Omit<OwnSettingValues, "allowedRelays" | "serverSecure">
+> = {
+  pollIntervalMs: 7000,
+  peerTimeoutMs: 60_000,
+  inactivityTimeoutMs: 120_000,
+  serverConnectTimeoutMs: 20_000,
+  maxReconnectAttempts: 4,
+  retainFiles: true,
+  timestampInFilename: true,
+  locklessRendezvous: true,
+  peerId: "county-health",
+  writeWithoutRenaming: true,
+  connectionPerPoll: true,
+  ignoreFilesOlderThanMs: "infinite",
+  csvDelimiter: ";",
+  includeMatchingKey: true,
+  includeOwnColumns: "all",
+  retentionDisposition: "Destroyed after 30 days",
+  tokenMaxAgeDays: 30,
+  signingMode: "none",
+  partnerFingerprint: "E".repeat(42) + "A",
+};
+const WEBRTC_VALUES: Required<
+  Pick<OwnSettingValues, "allowedRelays" | "serverSecure">
+> = { allowedRelays: ["relay.example.org"], serverSecure: false };
+
+test.each([
+  [
+    "an SFTP",
+    FILE_SYNC_VALUES,
+    {
+      channel: "sftp",
+      server: { host: "sftp.example.org", username: "linkage", path: "/drop" },
+    },
+  ],
+  ["a WebRTC", WEBRTC_VALUES, undefined],
+])(
+  "every setting an edit writes to %s configuration is read back as it was given",
+  async (_, settings, connection) => {
+    fs.writeFileSync(
+      configPath,
+      acceptedConfigDocument(connection !== undefined ? { connection } : {}),
+    );
+    expect(await editOwnSettings(configPath, { settings })).toMatchObject({
+      kind: "set",
+    });
+    expect(
+      statedSettings(
+        parseExchangeSpec(parseYaml(fs.readFileSync(configPath, "utf8"))),
+      ),
+    ).toEqual(settings);
+  },
+);

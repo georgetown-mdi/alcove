@@ -7,7 +7,6 @@ import {
   WorkingFolderFilesRefusedError,
   createWorkingFolderExchangeFiles,
   invitationIdOf,
-  removeUnchangedWorkingFolderExchangeFiles,
   workingFolderExchangeFileDigests,
   workingFolderExchangeFilesMatch,
   workingFolderExchangeFilesPresent,
@@ -216,36 +215,5 @@ describe("workingFolderExchangeFilesMatch", () => {
     expect(workingFolderExchangeFilesMatch(root, written, invitation)).toBe(
       false,
     );
-  });
-});
-
-describe("removeUnchangedWorkingFolderExchangeFiles", () => {
-  test("removes a pair with the bytes written", () => {
-    const root = folder();
-    const written = createWorkingFolderExchangeFiles(root, {
-      config: CONFIG,
-      key: KEY,
-    });
-    expect(removeUnchangedWorkingFolderExchangeFiles(root, written)).toBe(true);
-    expect(fs.readdirSync(root)).toEqual([]);
-  });
-
-  test.each([
-    [JOB_FILE_NAMES.config, `${CONFIG}# edited\n`],
-    [JOB_FILE_NAMES.key, ROTATED_KEY],
-  ])("leaves both files when %s changed", (name, content) => {
-    const root = folder();
-    const written = createWorkingFolderExchangeFiles(root, {
-      config: CONFIG,
-      key: KEY,
-    });
-    fs.writeFileSync(path.join(root, name), content);
-    expect(removeUnchangedWorkingFolderExchangeFiles(root, written)).toBe(
-      false,
-    );
-    expect(fs.readdirSync(root).sort()).toEqual(
-      [JOB_FILE_NAMES.config, JOB_FILE_NAMES.key].sort(),
-    );
-    expect(fs.readFileSync(path.join(root, name), "utf8")).toBe(content);
   });
 });

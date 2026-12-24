@@ -1,4 +1,5 @@
 import {
+  ACCEPTANCE_CHOICES_REFUSED_REASON,
   ACCEPTANCE_REFUSED_REASON,
   INVITATION_REFUSED_REASON,
   WORKING_FOLDER_EXCHANGE_FILE_NAMES,
@@ -79,13 +80,11 @@ export function createdJobFilesKeptOf(
   return isRecord(body) ? filesLeftOf(body.filesKept) : [];
 }
 
-/** A refused acceptance's CLI message, the files left after it, and those
- * kept from before it, read off a create's `400` body, or undefined where the
- * body is not one. */
+/** A refused acceptance's CLI message and the files kept from before it, read
+ * off a create's `400` body, or undefined where the body is not one. */
 export function acceptanceRefusalOf(body: unknown):
   | {
       cliMessage: string | null;
-      filesLeft: ReadonlyArray<WorkingFolderExchangeFileName>;
       filesKept: ReadonlyArray<WorkingFolderExchangeFileName>;
     }
   | undefined {
@@ -97,23 +96,18 @@ export function acceptanceRefusalOf(body: unknown):
     return undefined;
   return {
     cliMessage: body.cliMessage,
-    filesLeft: filesLeftOf(body.filesLeft),
     filesKept: filesLeftOf(body.filesKept),
   };
 }
 
-/** The files a failed acceptance left, read off a create's `500` body, with
- * the refusal token the failure answered where the body names one this
- * bundle knows; `filesLeft` is empty where it names none. */
-export function acceptanceFilesLeftOf(body: unknown): {
-  filesLeft: ReadonlyArray<WorkingFolderExchangeFileName>;
-  reason?: JobCreateRefusalReason;
-} {
-  if (!isRecord(body)) return { filesLeft: [] };
-  return {
-    filesLeft: filesLeftOf(body.filesLeft),
-    ...(isJobCreateRefusalReason(body.reason) ? { reason: body.reason } : {}),
-  };
+/** Why the choices of an accepted invitation could not be saved, raw, read off
+ * a create's `400` body, or undefined where the body is not that refusal. */
+export function acceptanceChoicesRefusalOf(body: unknown): string | undefined {
+  return isRecord(body) &&
+    body.reason === ACCEPTANCE_CHOICES_REFUSED_REASON &&
+    typeof body.detail === "string"
+    ? body.detail
+    : undefined;
 }
 
 function refusalOf(status: number, body: unknown): ConsoleInvitationRefusal {

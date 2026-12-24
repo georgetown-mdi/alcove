@@ -33,6 +33,7 @@ import {
 import { failureFor } from "./runFailure";
 
 import {
+  DISCARD_KEEPS_EXCHANGE_FILES,
   DiscardFolderList,
   discardFolderFor,
   useDiscardFolder,
@@ -504,6 +505,7 @@ export function RecoveredExchangePanel() {
         {discardFolder !== undefined && (
           <DiscardFolderList folder={discardFolder} />
         )}
+        <p>{DISCARD_KEEPS_EXCHANGE_FILES}</p>
         <Group mt="md">
           <Button variant="default" onClick={() => setConfirming(false)}>
             Cancel

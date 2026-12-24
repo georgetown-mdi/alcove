@@ -39,7 +39,7 @@ import {
 
 import {
   ACCEPTANCE_REFUSED_MESSAGE,
-  AcceptanceFilesLeftError,
+  AcceptanceChoicesRefusedError,
   AcceptanceRefusedError,
   ConfigurationSaveBusyError,
   ConsoleShuttingDownError,
@@ -70,7 +70,6 @@ import {
   WorkingFolderFilesRefusedError,
   createWorkingFolderConfiguration,
   invitationIdOf,
-  removeUnchangedWorkingFolderExchangeFiles,
   removeWorkingFolderExchangeFiles,
   workingFolderConfigurationText,
   workingFolderConnection,
@@ -88,6 +87,8 @@ import {
 import {
   acceptConnectionArgv,
   acceptanceEdit,
+  acceptedConfigurationEdit,
+  changedServerSettings,
   runAcceptChild,
 } from "./acceptChild";
 import {
@@ -205,6 +206,7 @@ import type {
   TermsUpdatePreview,
   TermsUpdateSource,
 } from "@alcove/console-job-api/termsUpdate";
+import type { OwnSettingsEdit, OwnSettingsEditResult } from "./ownSettingsEdit";
 import type {
   PastedTermsApplyChildResult,
   PastedTermsPreviewChildResult,
@@ -248,7 +250,6 @@ import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { HeldInvitation } from "./heldInvitations";
 import type { JobFolderView } from "@alcove/console-job-api/jobFolderContents";
 import type { JobHandoff } from "@alcove/console-job-api/jobHandoff";
-import type { OwnSettingsEdit } from "./ownSettingsEdit";
 import type { RecordUnavailableReason } from "@alcove/console-job-api/recordUnavailableReason";
 import type { RelayEvent } from "@alcove/console-job-api/relayEvent";
 import type { RendezvousLeg } from "./jobRendezvous";
@@ -422,38 +423,15 @@ export type ConfigurationSettingsSaveResult =
     }
   | { kind: "edit-refused"; detail: string };
 
-/** The errors naming the exchange files a failed mint or acceptance left:
- * the CLI's refusal, and any other failure. */
-type FilesLeftErrors =
-  | {
-      Refused: typeof InvitationRefusedError;
-      FilesLeft: typeof InvitationFilesLeftError;
-    }
-  | {
-      Refused: typeof AcceptanceRefusedError;
-      FilesLeft: typeof AcceptanceFilesLeftError;
-    };
-
-const INVITATION_ERRORS: FilesLeftErrors = {
-  Refused: InvitationRefusedError,
-  FilesLeft: InvitationFilesLeftError,
-};
-
-const ACCEPTANCE_ERRORS: FilesLeftErrors = {
-  Refused: AcceptanceRefusedError,
-  FilesLeft: AcceptanceFilesLeftError,
-};
-
-/** `error`, a failed mint's or acceptance's, as the one of `errors` naming the
- * exchange files left after it. */
+/** `error`, a failed mint's, as the one naming the exchange files left after
+ * it. */
 function withFilesLeft(
   error: unknown,
   filesLeft: ReadonlyArray<WorkingFolderExchangeFileName>,
-  { Refused, FilesLeft }: FilesLeftErrors,
 ): Error {
-  return error instanceof Refused
-    ? new Refused(error.cliMessage, filesLeft, error.filesKept)
-    : new FilesLeft(filesLeft, error);
+  return error instanceof InvitationRefusedError
+    ? new InvitationRefusedError(error.cliMessage, filesLeft, error.filesKept)
+    : new InvitationFilesLeftError(filesLeft, error);
 }
 
 /** `stop`, aborted by `requestSignal` as well where the request has one. */
@@ -567,26 +545,29 @@ export interface WorkingFolderPair {
    * from ({@link HeldInvitation.invitationId}), which a retry, or a new review
    * of the same invitation in whatever text, states. */
   acceptedInvitation?: string;
-  /** For an acceptance's pair, the held invitation the latest exchange over
-   * it was started from, which the console holds again where the pair is
-   * removed unchanged, so a retry accepts it again. */
-  acceptedFrom?: { invitationReference: string; invitation: HeldInvitation };
+  /** For an acceptance's pair, the reference its latest exchange named the
+   * invitation by, which the console stopped holding once that started. */
+  acceptedReference?: string;
+  /** For an acceptance's pair, `alcove.yaml` as `alcove accept` wrote it,
+   * which a choice a retry leaves unset goes back to. Absent over kept files,
+   * where the console writes no choice. */
+  accepted?: ExchangeSpec;
+  /** For an sftp acceptance's pair, the connection its `alcove.yaml` was last
+   * written with, by the accept or by a retry's edit. */
+  acceptedServer?: JobSftpServerEntry;
   /** Whether `alcove invite` or `alcove accept` ran over an `alcove.yaml` or
-   * `.alcove.key` already in the working folder, which the console never
-   * removes, and whose settings, not the review's, the runs over the pair
-   * use. */
+   * `.alcove.key` already in the working folder, whose settings, not the
+   * review's, the runs over the pair use. */
   overKeptFiles?: boolean;
-  /** For an acceptance's pair over kept files, which of `alcove.yaml` and
-   * `.alcove.key` were in the working folder before the request, so a request
-   * that fails to start removes only the files its own accept wrote. */
-  keptFiles?: ReadonlyArray<WorkingFolderExchangeFileName>;
-  /** The bytes written when the pair was created. */
-  written: ExchangeFileDigests;
-  /** The bytes when the pair was created, a retry set its allowed relays, or
-   * the latest run over it ended; undefined where either file was gone then. */
+  /** Whether the CLI saved the secret in the `key_store` a kept `alcove.yaml`
+   * names, so the pair has no `.alcove.key`. */
+  keyStored: boolean;
+  /** The bytes when the pair was created, the console last edited its
+   * `alcove.yaml`, or the latest run over it ended; undefined where either
+   * file was gone then. */
   latest: ExchangeFileDigests | undefined;
   /** The scratch file of the pasted credential the minted `alcove.yaml`
-   * names, which is kept while the pair is held
+   * names, which is kept while the pair is held and names it
    * ({@link AuthoredResources.releasePastedCredential}). */
   pastedCredentialPath?: string;
 }
@@ -635,8 +616,7 @@ export interface JobRecord {
    */
   exchangeFiles: ExchangeFilePaths | null;
   /** For a run over the pair the console or its mint wrote, that pair; null
-   * for every other run, a run of the opened configuration among them, whose
-   * files the console never removes. */
+   * for every other run, a run of the opened configuration among them. */
   workingFolderPair: WorkingFolderPair | null;
   /** Whether the run's configuration is the working folder's `alcove.yaml`,
    * as every webrtc run's and every minted inviter's is, so what the CLI
@@ -1081,7 +1061,7 @@ export class JobManager {
       const accepted = this.acceptedInvitation(intent.invitationReference);
       if (accepted === undefined) throw new InvitationNotHeldError();
       const pairToRunOver = this.heldPairToRunOver(
-        (pair) => pair.acceptedInvitation === accepted.invitationId,
+        (pair) => pair.acceptedInvitation === accepted,
       );
       if (
         pairToRunOver === undefined &&
@@ -1119,8 +1099,9 @@ export class JobManager {
     // working folder's alcove.yaml.
     const referenceBase = this.dataRoot;
     // A run over a minted pair or of the opened configuration runs the
-    // connection its alcove.yaml names, whatever the console holds now; every
-    // other sftp run composes the authored one.
+    // connection its alcove.yaml names, whatever the console holds now, except
+    // that a retry of an acceptance first writes a changed one there
+    // (changedAcceptanceServer); every other sftp run composes the authored one.
     let serverEntry: JobSftpServerEntry | undefined;
     const credential: RunCredential = { pasted: false, fields: {}, args: [] };
     if (
@@ -1155,6 +1136,22 @@ export class JobManager {
     return { serverEntry, credential };
   }
 
+  /** The authored connection a retry over an acceptance's pair writes into its
+   * `alcove.yaml`: undefined where none is authored, or where it is the one
+   * the file was written with. */
+  private changedAcceptanceServer(
+    intent: JobCreateIntent,
+    pair: WorkingFolderPair | undefined,
+  ): JobSftpServerEntry | undefined {
+    const held = this.authoredResources.authoredSftpServer;
+    return isAcceptanceIntent(intent) &&
+      intent.channel === "sftp" &&
+      pair?.acceptedServer !== undefined &&
+      !isDeepStrictEqual(pair.acceptedServer, held)
+      ? held
+      : undefined;
+  }
+
   /**
    * {@link createJob}, answering the created job's id with the exchange files
    * `alcove accept` took the invitation into where they were already in the
@@ -1179,6 +1176,7 @@ export class JobManager {
     if (runWorkdir === null)
       throw new Error("job id did not resolve to a path under the data root");
     const { serverEntry, credential } = this.runCredential(intent, source);
+    const changedServer = this.changedAcceptanceServer(intent, pairToRunOver);
     // A filedrop run in place uses the folders its file names, as written,
     // whatever this console mounted; the CLI refuses a folder it cannot use.
     // Refused here, before the slot is claimed, so the operator meets a 400
@@ -1243,12 +1241,14 @@ export class JobManager {
       this.runWouldPublishSigningIdentity(identityPath, sharedFolderPaths)
     )
       throw new JobSigningIdentityExposedError();
-    // A run over a minted pair is not checked: the mint checked the credential
-    // it wrote into that pair's alcove.yaml. A run in place is not checked:
-    // its credential line is the operator's, which the load warns about.
-    if (serverEntry !== undefined)
+    // A run over the console's pair is checked only where it writes another
+    // connection there: the mint or the accept checked the credential already
+    // in that alcove.yaml. A run in place is not checked: its credential line
+    // is the operator's, which the load warns about.
+    const writtenServer = serverEntry ?? changedServer;
+    if (writtenServer !== undefined)
       this.refuseConsoleOwnedCredential(
-        credential.fields,
+        writtenServer,
         runWorkdir,
         identityPath,
       );
@@ -1260,15 +1260,13 @@ export class JobManager {
     };
 
     let workdir: string | null = null;
-    let pairCreated: WorkingFolderPair | undefined;
     let filesKept: ReadonlyArray<WorkingFolderExchangeFileName> = [];
     let settingsWarnings: ReadonlyArray<string> = [];
-    // Held from the accept until the run holds its pair, so clearing the
-    // connection meanwhile leaves the credential that pair's file names.
+    // Held from the accept, or a retry's edit, until the run holds its pair, so
+    // clearing the connection meanwhile leaves the credential that pair's file
+    // names.
     const acceptanceCredentialPath =
-      isAcceptanceIntent(intent) &&
-      intent.channel === "sftp" &&
-      pairToRunOver === undefined
+      isAcceptanceIntent(intent) && writtenServer !== undefined
         ? this.authoredResources.authoredMaterializedCredentialPath
         : undefined;
     this.authoredResources.pendingPairCredentialPath = acceptanceCredentialPath;
@@ -1280,36 +1278,65 @@ export class JobManager {
           ? this.resolveWorkInputPath(intent.inputFile)
           : undefined;
       let workingFolderPair = pairToRunOver;
-      if (
+      if (isAcceptanceIntent(intent)) {
+        const { signalingServer } = source;
+        const choices = composedFromIntent(() =>
+          acceptanceEdit(
+            intent,
+            signalingServer !== undefined
+              ? { channel: "webrtc", signalingServer }
+              : undefined,
+            identityPath,
+          ),
+        );
+        if (workingFolderPair === undefined) {
+          if (mountedInputPath === undefined)
+            throw new Error("an acceptance reached its files without an input");
+          const accepted = await this.acceptIntoWorkingFolder(
+            intent,
+            this.acceptedConnection(intent, signalingServer, serverEntry),
+            mountedInputPath,
+            acceptanceCredentialPath,
+          );
+          workingFolderPair = accepted.pair;
+          filesKept = accepted.filesKept;
+          // A kept alcove.yaml keeps its own connection, so the run signs in
+          // with the credential it names, as a retry over the pair does.
+          if (
+            workingFolderPair.overKeptFiles === true &&
+            intent.channel === "sftp"
+          ) {
+            credential.fields = workingFolderServerCredentials(this.dataRoot);
+            credential.pasted = this.authoredResources.namesPastedCredential(
+              credential.fields,
+              this.dataRoot,
+            );
+          }
+        }
+        if (workingFolderPair.accepted !== undefined)
+          settingsWarnings = await this.saveAcceptanceChoices(
+            workingFolderPair,
+            workingFolderPair.accepted,
+            intent,
+            choices,
+            signalingServer,
+            changedServer !== undefined
+              ? {
+                  server: changedServer,
+                  pastedCredentialPath: acceptanceCredentialPath,
+                }
+              : undefined,
+          );
+        if (changedServer !== undefined) {
+          credential.fields = workingFolderServerCredentials(this.dataRoot);
+          credential.pasted = acceptanceCredentialPath !== undefined;
+        }
+      } else if (
         pairToRunOver !== undefined &&
         pairToRunOver.overKeptFiles !== true &&
         intent.channel === "webrtc"
       )
         await this.setPairAllowedRelays(pairToRunOver, intent.allowedRelays);
-      if (isAcceptanceIntent(intent) && workingFolderPair === undefined) {
-        if (mountedInputPath === undefined)
-          throw new Error("an acceptance reached its files without an input");
-        const accepted = await this.acceptIntoWorkingFolder(
-          intent,
-          this.acceptedConnection(intent, source.signalingServer, serverEntry),
-          identityPath,
-          mountedInputPath,
-          acceptanceCredentialPath,
-        );
-        pairCreated = accepted.pair;
-        filesKept = accepted.filesKept;
-        settingsWarnings = accepted.warnings;
-        workingFolderPair = pairCreated;
-        // A kept alcove.yaml keeps its own connection, so the run signs in
-        // with the credential it names, as a retry over the pair does.
-        if (pairCreated.overKeptFiles === true && intent.channel === "sftp") {
-          credential.fields = workingFolderServerCredentials(this.dataRoot);
-          credential.pasted = this.authoredResources.namesPastedCredential(
-            credential.fields,
-            this.dataRoot,
-          );
-        }
-      }
       const created = await createWorkdir(this.dataRoot, id);
       workdir = created.workdir;
       const started = await this.startJobInWorkdir({
@@ -1326,14 +1353,8 @@ export class JobManager {
         sharedFolders,
         settingsWarnings,
       });
-      if (workingFolderPair !== undefined) {
-        this.holdPair(workingFolderPair);
-        if (isAcceptanceIntent(intent))
-          this.takeHeldInvitation(
-            workingFolderPair,
-            intent.invitationReference,
-          );
-      }
+      if (workingFolderPair !== undefined && isAcceptanceIntent(intent))
+        this.takeHeldInvitation(workingFolderPair, intent.invitationReference);
       return { id: started, filesKept: [...filesKept] };
     } catch (error) {
       // spawnExchangeJob is the final fallible step of startJobInWorkdir, so
@@ -1346,10 +1367,6 @@ export class JobManager {
           "createJob cleanup reached with a spawned child; refusing to free the slot",
         );
       this.slot = null;
-      const reported =
-        pairCreated !== undefined
-          ? this.withCreatedPairRemoved(error, pairCreated)
-          : error;
       if (workdir !== null)
         await removeWorkdir(workdir).catch((cleanupError: unknown) => {
           log.warn(
@@ -1357,7 +1374,7 @@ export class JobManager {
             sanitizeErrorForDisplay(cleanupError),
           );
         });
-      throw reported;
+      throw error;
     } finally {
       this.authoredResources.pendingPairCredentialPath = undefined;
       this.authoredResources.releasePastedCredential(acceptanceCredentialPath);
@@ -1507,30 +1524,27 @@ export class JobManager {
     );
   }
 
-  /** The invitation an acceptance's `invitationReference` names: the one the
-   * console holds under it, else the one the held pair's latest exchange was
-   * started from under it, which that start stopped holding. */
-  private acceptedInvitation(
-    invitationReference: string,
-  ): HeldInvitation | undefined {
+  /** The digest of the invitation an acceptance's `invitationReference` names
+   * ({@link HeldInvitation.invitationId}): the one the console holds under it,
+   * else the one the held pair's latest exchange was started from under it,
+   * which that start stopped holding. */
+  private acceptedInvitation(invitationReference: string): string | undefined {
     const held = this.heldInvitations.get(invitationReference);
-    if (held !== undefined) return held;
-    const from = this.workingFolderPair?.acceptedFrom;
-    return from?.invitationReference === invitationReference
-      ? from.invitation
+    if (held !== undefined) return held.invitationId;
+    const pair = this.workingFolderPair;
+    return pair?.acceptedReference === invitationReference
+      ? pair.acceptedInvitation
       : undefined;
   }
 
   /** Stop holding the invitation under `invitationReference`, which an
-   * exchange over `pair` has started from, keeping it on `pair` for the
-   * console to hold again where the pair is removed unchanged. */
+   * exchange over `pair` has started from, and which `pair` then answers
+   * for. */
   private takeHeldInvitation(
     pair: WorkingFolderPair,
     invitationReference: string,
   ): void {
-    const held = this.heldInvitations.get(invitationReference);
-    if (held === undefined) return;
-    pair.acceptedFrom = { invitationReference, invitation: held };
+    pair.acceptedReference = invitationReference;
     this.heldInvitations.drop(invitationReference);
   }
 
@@ -1574,25 +1588,133 @@ export class JobManager {
     pair: WorkingFolderPair,
     allowedRelays: ReadonlyArray<string> | undefined,
   ): Promise<void> {
-    const { latest } = pair;
+    const result = await this.editPair(pair, () => ({
+      settings: { allowedRelays: allowedRelays ?? null },
+    }));
+    if (result.kind === "refused")
+      throw new JobIntentUncomposableError(result.reason);
+  }
+
+  /**
+   * Write this request's choices into the `alcove.yaml` an acceptance wrote
+   * ({@link acceptedConfigurationEdit}), with the `changed` sftp connection of
+   * a retry where there is one, so its run, a first one or a retry, uses what
+   * the operator's screens show. The pair then keeps the credential the file
+   * names, and the pasted one it named before is deleted. On webrtc the
+   * coordination server that file names is first held against
+   * `signalingServer`. The files stay whatever fails here, for the next create
+   * to run over.
+   *
+   * @returns what the edit warns of.
+   * @throws {SignalingServerChangedError} when the file names another server
+   *   or relay than the console holds.
+   * @throws {WorkingFolderFilesRefusedError} `present` where the file is not
+   *   the bytes the pair's latest run left.
+   * @throws {AcceptanceChoicesRefusedError} stating why the edit was refused.
+   */
+  private async saveAcceptanceChoices(
+    pair: WorkingFolderPair,
+    accepted: ExchangeSpec,
+    intent: JobAcceptanceIntent,
+    choices: OwnSettingsEdit,
+    signalingServer: AuthoredSignalingServer | undefined,
+    changed:
+      | {
+          server: JobSftpServerEntry;
+          pastedCredentialPath: string | undefined;
+        }
+      | undefined,
+  ): Promise<ReadonlyArray<string>> {
+    const { connection } = accepted;
+    if (
+      signalingServer !== undefined &&
+      (connection.channel !== "webrtc" ||
+        !namesSignalingServer(
+          {
+            host: connection.server.host,
+            ...(connection.server.port !== undefined
+              ? { port: connection.server.port }
+              : {}),
+            path: connection.server.path ?? "/",
+            ...(connection.invitationRelay !== undefined
+              ? { relay: connection.invitationRelay }
+              : {}),
+          },
+          signalingServer,
+          "acceptor",
+        ))
+    )
+      throw new SignalingServerChangedError();
+    const before = pair.latest?.config;
+    const result = await this.editPair(pair, () => ({
+      ...acceptedConfigurationEdit(
+        intent,
+        choices,
+        accepted,
+        this.workingFolderConfiguration(),
+      ),
+      ...(changed !== undefined && pair.acceptedServer !== undefined
+        ? { server: changedServerSettings(pair.acceptedServer, changed.server) }
+        : {}),
+    }));
+    // A refused edit whose folder could not be flushed has written the file.
+    if (
+      changed !== undefined &&
+      (result.kind === "set" || pair.latest?.config !== before)
+    ) {
+      const replaced = pair.pastedCredentialPath;
+      pair.acceptedServer = changed.server;
+      pair.pastedCredentialPath = changed.pastedCredentialPath;
+      this.authoredResources.releasePastedCredential(replaced);
+    }
+    if (result.kind === "refused")
+      throw new AcceptanceChoicesRefusedError(result.reason);
+    return result.warnings;
+  }
+
+  /**
+   * Edit the `alcove.yaml` of the console's pair, and record the bytes it then
+   * holds as the pair's latest, after a refusal too: an edit whose folder
+   * could not be flushed is refused with the new file in place.
+   *
+   * @throws {WorkingFolderFilesRefusedError} `present` where the file is not
+   *   the bytes the pair's latest run left.
+   */
+  private async editPair(
+    pair: WorkingFolderPair,
+    compose: () => OwnSettingsEdit,
+  ): Promise<OwnSettingsEditResult> {
+    const { latest, keyStored } = pair;
     if (latest === undefined)
       throw new Error("a run reached the console's pair with no content held");
-    const keyStored = latest.key === null;
     if (
       workingFolderExchangeFileDigests(this.dataRoot, keyStored)?.config !==
       latest.config
     )
       throw new WorkingFolderFilesRefusedError("present");
+    const edit = compose();
+    if (!changesAnything(edit)) return { kind: "set", warnings: [] };
     const result = await editOwnSettings(
       workingFolderExchangeFilePaths(this.dataRoot).configPath,
-      { settings: { allowedRelays: allowedRelays ?? null } },
+      edit,
     );
-    if (result.kind === "refused")
-      throw new JobIntentUncomposableError(result.reason);
-    const written = workingFolderExchangeFileDigests(this.dataRoot, keyStored);
-    if (written === undefined)
-      throw new Error("the allowed relays edit left no exchange files");
-    pair.latest = { ...latest, config: written.config };
+    const edited = workingFolderExchangeFileDigests(this.dataRoot, keyStored);
+    if (edited === undefined)
+      throw new Error("an edit of alcove.yaml left no exchange files");
+    pair.latest = { ...latest, config: edited.config };
+    return result;
+  }
+
+  /** The working folder's `alcove.yaml`, loaded. */
+  private workingFolderConfiguration(): ExchangeSpec {
+    return composedFromIntent(() =>
+      parseExchangeSpec(
+        parseSensitiveYaml(
+          workingFolderConfigurationText(this.dataRoot),
+          "the accepted exchange configuration",
+        ),
+      ),
+    );
   }
 
   /** The connection the console holds for an acceptance on `intent`'s
@@ -1623,42 +1745,31 @@ export class JobManager {
    * checks the invitation and writes the working folder's `alcove.yaml` and
    * `.alcove.key`: on sftp and filedrop with the connection the console holds
    * as the URL and flags of the online form, whatever the invitation names,
-   * and on webrtc from the invitation's endpoint. The console then edits this
-   * party's other choices into that `alcove.yaml` ({@link acceptanceEdit},
-   * {@link editOwnSettings}). Where no pair results, nothing is left in the
-   * working folder, unless the removal fails, which the error thrown names.
+   * and on webrtc from the invitation's endpoint. The files it wrote stay
+   * whatever happens next, as they do on the command line, and the console
+   * holds them as its pair, which a retry runs over
+   * ({@link saveAcceptanceChoices}).
    *
    * Where either file is already in the working folder, the command runs
    * over the folder as it is, as it does on the command line: it takes the
    * invitation into a kept `alcove.yaml`, which keeps its connection and
    * settings, so the console edits nothing there and no server is compared,
-   * or refuses. The console removes none of those files then, and `filesKept`
-   * names them. `warnings` holds what the edit of the written file warns of.
+   * or refuses. `filesKept` names the files that were there.
    *
-   * @throws {AcceptanceRefusedError} when `alcove accept` exited non-zero, or
-   *   the edit writing this party's choices was refused.
-   * @throws {AcceptanceFilesLeftError} when any other failure left files the
-   *   console could not remove.
-   * @throws {SignalingServerChangedError} when a webrtc invitation names
-   *   another server or relay than the console holds.
+   * @throws {AcceptanceRefusedError} when `alcove accept` exited non-zero.
    * @throws {JobIntentUncomposableError} when core refuses the configuration
-   *   with this party's choices set in it, or the authored SFTP server has no
-   *   `sftp://` URL form, which is checked before `alcove accept` runs.
+   *   written, or the authored SFTP server has no `sftp://` URL form, which is
+   *   checked before `alcove accept` runs.
    */
   private async acceptIntoWorkingFolder(
     intent: JobAcceptanceIntent,
     connection: AcceptedConnection,
-    identityPath: string,
     inputPath: string,
     pastedCredentialPath: string | undefined,
   ): Promise<{
     pair: WorkingFolderPair;
     filesKept: ReadonlyArray<WorkingFolderExchangeFileName>;
-    warnings: ReadonlyArray<string>;
   }> {
-    const choices = composedFromIntent(() =>
-      acceptanceEdit(intent, connection, identityPath),
-    );
     const connectionArgv = acceptedConnectionArgv(connection);
     const held = this.heldInvitations.get(intent.invitationReference);
     if (held === undefined) throw new InvitationNotHeldError();
@@ -1691,153 +1802,77 @@ export class JobManager {
             : {}),
           connectionArgv,
         });
-        if (kept.length > 0) {
-          try {
-            return {
-              pair: this.acceptedOverKeptFiles(result, kept, held.invitationId),
-              filesKept: kept,
-              warnings: [],
-            };
-          } catch (error) {
-            throw this.withAcceptedFilesRemoved(error, kept);
-          }
-        }
-        try {
-          return {
-            ...(await this.acceptedPair(
-              result,
-              held.invitationId,
-              connection,
-              choices,
-              pastedCredentialPath,
-            )),
-            filesKept: [],
-          };
-        } catch (error) {
-          throw this.withAcceptedFilesRemoved(error);
-        }
+        const pair = this.acceptedPair(
+          result,
+          held.invitationId,
+          kept,
+          connection,
+          pastedCredentialPath,
+        );
+        this.holdPair(pair);
+        return { pair, filesKept: kept };
       } finally {
         fs.rmSync(invitationDir, { recursive: true, force: true });
       }
     });
   }
 
-  /** The pair an accept child took the invitation `invitationId` identifies
-   * into, over the files `kept` names, which were in the working folder
-   * before it ran: recorded as the CLI left them, and never removed. Where
-   * the kept `alcove.yaml` names a `key_store`, the CLI saved the secret
-   * there and wrote no key file, and its exit alone says the take
-   * succeeded. */
-  private acceptedOverKeptFiles(
+  /** The pair an accept child that exited 0 left, as the CLI wrote it, `kept`
+   * naming the files that were in the working folder before it ran. Where a
+   * kept `alcove.yaml` names a `key_store`, the CLI saved the secret there and
+   * wrote no key file, and its exit alone says the take succeeded. */
+  private acceptedPair(
     result: AcceptChildResult,
-    kept: ReadonlyArray<WorkingFolderExchangeFileName>,
     invitationId: string,
+    kept: ReadonlyArray<WorkingFolderExchangeFileName>,
+    connection: AcceptedConnection,
+    pastedCredentialPath: string | undefined,
   ): WorkingFolderPair {
     if (result.kind === "refused")
       throw new AcceptanceRefusedError(
         refusalCliMessage(ACCEPTANCE_REFUSED_MESSAGE, result.stderrTail),
-        [],
         kept,
       );
     if (result.kind === "failed")
       throw new Error("alcove accept did not complete");
-    const keyStored = workingFolderNamesKeyStore(this.dataRoot);
+    const overKeptFiles = kept.length > 0;
+    const keyStored =
+      overKeptFiles && workingFolderNamesKeyStore(this.dataRoot);
     const secret = keyStored
       ? undefined
       : workingFolderKeySecret(this.dataRoot);
-    const written = workingFolderExchangeFileDigests(this.dataRoot, keyStored);
-    if ((!keyStored && secret === undefined) || written === undefined)
+    const latest = workingFolderExchangeFileDigests(this.dataRoot, keyStored);
+    if ((!keyStored && secret === undefined) || latest === undefined)
       throw new Error("alcove accept left no key file");
-    const pastedCredentialPath = this.keptPastedCredentialPath();
+    const credentialPath = overKeptFiles
+      ? this.keptPastedCredentialPath()
+      : pastedCredentialPath;
     return {
       minted: false,
       invitation: secret === undefined ? undefined : invitationIdOf(secret),
       acceptedInvitation: invitationId,
-      overKeptFiles: true,
-      keptFiles: [...kept],
-      written,
-      latest: written,
-      ...(pastedCredentialPath !== undefined ? { pastedCredentialPath } : {}),
+      ...(overKeptFiles
+        ? { overKeptFiles }
+        : {
+            accepted: this.workingFolderConfiguration(),
+            ...(connection.channel === "sftp"
+              ? { acceptedServer: connection.serverEntry }
+              : {}),
+          }),
+      keyStored,
+      latest,
+      ...(credentialPath !== undefined
+        ? { pastedCredentialPath: credentialPath }
+        : {}),
     };
   }
 
-  /** The pair an accept child that exited 0 wrote, once `choices` are
-   * written into its `alcove.yaml` and, on webrtc, its server is held
-   * against `held`, and what writing them warns of. */
-  private async acceptedPair(
-    result: AcceptChildResult,
-    invitationId: string,
-    held: AcceptedConnection,
-    choices: OwnSettingsEdit,
-    pastedCredentialPath: string | undefined,
-  ): Promise<{ pair: WorkingFolderPair; warnings: ReadonlyArray<string> }> {
-    if (result.kind === "refused")
-      throw new AcceptanceRefusedError(
-        refusalCliMessage(ACCEPTANCE_REFUSED_MESSAGE, result.stderrTail),
-      );
-    if (result.kind === "failed")
-      throw new Error("alcove accept did not complete");
-    let warnings: ReadonlyArray<string> = [];
-    if (changesAnything(choices)) {
-      const edit = await editOwnSettings(
-        workingFolderExchangeFilePaths(this.dataRoot).configPath,
-        choices,
-      );
-      if (edit.kind === "refused")
-        throw new AcceptanceRefusedError(edit.reason);
-      warnings = edit.warnings;
-    }
-    const config = workingFolderConfigurationText(this.dataRoot);
-    const { connection } = composedFromIntent(() =>
-      parseExchangeSpec(
-        parseSensitiveYaml(config, "the accepted exchange configuration"),
-      ),
-    );
-    if (
-      held.channel === "webrtc" &&
-      (connection.channel !== "webrtc" ||
-        !namesSignalingServer(
-          {
-            host: connection.server.host,
-            ...(connection.server.port !== undefined
-              ? { port: connection.server.port }
-              : {}),
-            path: connection.server.path ?? "/",
-            ...(connection.invitationRelay !== undefined
-              ? { relay: connection.invitationRelay }
-              : {}),
-          },
-          held.signalingServer,
-          "acceptor",
-        ))
-    )
-      throw new SignalingServerChangedError();
-    const secret = workingFolderKeySecret(this.dataRoot);
-    const written = workingFolderExchangeFileDigests(this.dataRoot);
-    if (secret === undefined || written === undefined)
-      throw new Error("alcove accept wrote no key file");
-    return {
-      pair: {
-        minted: false,
-        invitation: invitationIdOf(secret),
-        acceptedInvitation: invitationId,
-        written,
-        latest: written,
-        ...(pastedCredentialPath !== undefined ? { pastedCredentialPath } : {}),
-      },
-      warnings,
-    };
-  }
-
-  /** `error`, a failed mint's or acceptance's, once the files it wrote are
-   * removed, or, as `errors` states it, naming those the removal left, which
-   * the log reports under `warning`. A file `kept` names was there before the
-   * child ran and is never removed. */
+  /** `error`, a failed mint's, once the files it wrote are removed, or naming
+   * those the removal left. A file `kept` names was there before the child ran
+   * and is never removed. */
   private withWrittenFilesRemoved(
     error: unknown,
     kept: ReadonlyArray<WorkingFolderExchangeFileName>,
-    warning: string,
-    errors: FilesLeftErrors,
   ): unknown {
     try {
       removeWorkingFolderExchangeFiles(
@@ -1848,64 +1883,15 @@ export class JobManager {
       );
       return error;
     } catch (cleanupError) {
-      log.warn(warning, sanitizeErrorForDisplay(cleanupError));
+      log.warn(
+        "Could not remove alcove.yaml and .alcove.key from the working folder after alcove invite created no invitation:",
+        sanitizeErrorForDisplay(cleanupError),
+      );
       return withFilesLeft(
         error,
         workingFolderExchangeFilesLeft(this.dataRoot).filter(
           (name) => !kept.includes(name),
         ),
-        errors,
-      );
-    }
-  }
-
-  /** `error`, an acceptance's that left no pair
-   * ({@link withWrittenFilesRemoved}). */
-  private withAcceptedFilesRemoved(
-    error: unknown,
-    kept: ReadonlyArray<WorkingFolderExchangeFileName> = [],
-  ): unknown {
-    return this.withWrittenFilesRemoved(
-      error,
-      kept,
-      "Could not remove alcove.yaml and .alcove.key from the working folder after an acceptance:",
-      ACCEPTANCE_ERRORS,
-    );
-  }
-
-  /** `error`, a create's that failed to start after its acceptance wrote
-   * `pair`, once that pair is removed where unchanged, or, where the accept
-   * ran over kept files, the files it wrote are removed and the kept ones
-   * stay; or naming the files the removal left. */
-  private withCreatedPairRemoved(
-    error: unknown,
-    pair: WorkingFolderPair,
-  ): unknown {
-    if (pair.overKeptFiles === true)
-      return pair.keptFiles === undefined
-        ? error
-        : this.withAcceptedFilesRemoved(error, pair.keptFiles);
-    try {
-      if (
-        !removeUnchangedWorkingFolderExchangeFiles(
-          this.dataRoot,
-          pair.written,
-        ) &&
-        workingFolderExchangeFilesPresent(this.dataRoot)
-      )
-        log.info(
-          "Left alcove.yaml and .alcove.key in the working folder after an exchange failed to start: they changed since the acceptance wrote them.",
-        );
-      return error;
-    } catch (cleanupError) {
-      log.warn(
-        "Could not remove alcove.yaml and .alcove.key from the working folder after an exchange failed to start:",
-        sanitizeErrorForDisplay(cleanupError),
-      );
-      return withFilesLeft(
-        error,
-        workingFolderExchangeFilesLeft(this.dataRoot),
-        ACCEPTANCE_ERRORS,
       );
     }
   }
@@ -2023,12 +2009,7 @@ export class JobManager {
           error instanceof InvitationRefusedError
             ? new InvitationRefusedError(error.cliMessage, [], kept)
             : error;
-        throw this.withWrittenFilesRemoved(
-          keptError,
-          kept,
-          "Could not remove alcove.yaml and .alcove.key from the working folder after alcove invite created no invitation:",
-          INVITATION_ERRORS,
-        );
+        throw this.withWrittenFilesRemoved(keptError, kept);
       }
     });
   }
@@ -2217,7 +2198,7 @@ export class JobManager {
       minted: true,
       invitation: invitationIdOf(secret),
       ...(overKeptFiles ? { overKeptFiles } : {}),
-      written,
+      keyStored,
       latest: written,
       ...(pastedCredentialPath !== undefined ? { pastedCredentialPath } : {}),
     });
@@ -2229,63 +2210,6 @@ export class JobManager {
    * that file. */
   private keptPastedCredentialPath(): string | undefined {
     return this.workingFolderPair?.pastedCredentialPath;
-  }
-
-  /**
-   * Remove the working folder's pair `pair` describes where both files still
-   * have the bytes written when it was created, which a run that never
-   * reached its partner leaves. Anything else is left in place, and the log
-   * says so.
-   */
-  private removeUnchangedPair(pair: WorkingFolderPair, outcome: string): void {
-    let removed: boolean;
-    try {
-      removed = removeUnchangedWorkingFolderExchangeFiles(
-        this.dataRoot,
-        pair.written,
-      );
-    } catch (error) {
-      log.warn(
-        `Could not remove alcove.yaml and .alcove.key from the working folder after an exchange ${outcome}:`,
-        sanitizeErrorForDisplay(error),
-      );
-      return;
-    }
-    if (removed) {
-      if (this.workingFolderPair === pair) this.holdPair(undefined);
-      if (pair.acceptedFrom !== undefined)
-        this.heldInvitations.restore(
-          pair.acceptedFrom.invitationReference,
-          pair.acceptedFrom.invitation,
-        );
-    } else if (workingFolderExchangeFilesPresent(this.dataRoot))
-      log.info(
-        `Left alcove.yaml and .alcove.key in the working folder after an exchange ${outcome}: they changed since the exchange started.`,
-      );
-  }
-
-  /**
-   * Handle the pair of a discarded run: an acceptor's is removed where
-   * unchanged ({@link removeUnchangedPair}), unless a child holds the files
-   * ({@link workingFolderFilesHolder}) or `alcove accept` took it into kept
-   * files; a minted invitation's stays, as `alcove invite`'s files do, for a
-   * retry to run over.
-   */
-  private discardPair(pair: WorkingFolderPair): void {
-    if (pair.minted) return;
-    if (pair.overKeptFiles === true) {
-      log.info(
-        "Left alcove.yaml and .alcove.key in the working folder after an exchange was discarded: the acceptance ran over files already there.",
-      );
-      return;
-    }
-    if (this.workingFolderFilesHolder() !== undefined) {
-      log.info(
-        "Left alcove.yaml and .alcove.key in the working folder after an exchange was discarded: the console was changing them.",
-      );
-      return;
-    }
-    this.removeUnchangedPair(pair, "was discarded");
   }
 
   /**
@@ -2376,9 +2300,9 @@ export class JobManager {
     this.authoredResources.clearSuppliedServerCredentials();
   }
 
-  /** Hold `pair` as the working folder's, or none, deleting the pasted
+  /** Hold `pair` as the working folder's, deleting the pasted
    * credential of the pair it replaces where nothing else names it. */
-  private holdPair(pair: WorkingFolderPair | undefined): void {
+  private holdPair(pair: WorkingFolderPair): void {
     const previous = this.workingFolderPair;
     this.workingFolderPair = pair;
     if (previous !== pair)
@@ -3687,7 +3611,7 @@ export class JobManager {
       opened !== undefined &&
       mountedConfigurationUnchanged(this.dataRoot, opened.source);
     const pair = this.workingFolderPair;
-    const keyStored = pair?.written.key === null;
+    const keyStored = pair?.keyStored === true;
     const pairCurrent =
       pair?.latest !== undefined &&
       workingFolderExchangeFileDigests(this.dataRoot, keyStored)?.config ===
@@ -3803,9 +3727,8 @@ export class JobManager {
     if (record.workingFolderPair !== null) {
       record.workingFolderPair.latest = workingFolderExchangeFileDigests(
         this.dataRoot,
-        record.workingFolderPair.written.key === null,
+        record.workingFolderPair.keyStored,
       );
-      if (this.slotDeleted(record)) this.discardPair(record.workingFolderPair);
     }
     if (!record.runStampResolved) {
       record.runStamp = latestRunStampIn(record.workdir);
@@ -3879,17 +3802,6 @@ export class JobManager {
 
     this.maybeFreeSlot(record);
     this.shutdownWaits.get(record)?.resolveExited();
-  }
-
-  /** Whether the slot holds this record, deleted. */
-  private slotDeleted(record: JobRecord): boolean {
-    const slot = this.slot;
-    return (
-      slot !== null &&
-      slot.phase === "active" &&
-      slot.record === record &&
-      slot.deleted
-    );
   }
 
   /**
@@ -4001,10 +3913,6 @@ export class JobManager {
       this.clearCancelTimers(record);
       if (record.handle?.isRunning()) record.handle.signal("SIGKILL");
       slot.deleted = true;
-      // A child still running is gone only once reconcileTerminal sees it
-      // exit, which removes the pair then.
-      if (record.workingFolderPair !== null && record.terminal !== null)
-        this.discardPair(record.workingFolderPair);
       const workdir = resolveWorkdir(this.dataRoot, id);
       if (workdir !== null) await removeWorkdir(workdir);
       this.maybeFreeSlot(record);

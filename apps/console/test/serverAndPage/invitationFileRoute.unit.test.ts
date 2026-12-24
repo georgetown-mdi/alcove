@@ -412,7 +412,7 @@ describe("POST /api/jobs/invitation/file", () => {
       cliRefuses(reason, `the CLI's reason for ${reason}`);
       const answer = (await readFile(root, `${reason}.txt`, `${token}\n`)) as {
         status: string;
-        reason: string;
+        reason: typeof reason;
         cliMessage: string;
       };
       expect(answer.status, reason).toBe("refused");
@@ -421,7 +421,7 @@ describe("POST /api/jobs/invitation/file", () => {
       expect(JSON.stringify(answer)).not.toContain(token);
       expect(invitationFileReview(clientRead(answer), false)).toEqual({
         kind: "refused",
-        message: invitationRefusedByCliText(answer.cliMessage),
+        message: invitationRefusedByCliText(answer),
       });
     }
   });
@@ -686,12 +686,15 @@ describe("POST /api/jobs/invitation/paste", () => {
     });
 
     cliRefuses("schema", "invalid invitation: made by a newer Alcove");
-    const newer = (await readPaste(token)) as { cliMessage: string };
+    const newer = (await readPaste(token)) as {
+      reason: "schema";
+      cliMessage: string;
+    };
     expect(newer).toMatchObject({ status: "refused", reason: "schema" });
     expect(newer.cliMessage).toContain("made by a newer Alcove");
     expect(invitationPasteReview(clientRead(newer), false)).toEqual({
       kind: "refused",
-      message: invitationRefusedByCliText(newer.cliMessage),
+      message: invitationRefusedByCliText(newer),
     });
   });
 

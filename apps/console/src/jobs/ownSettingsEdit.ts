@@ -2,17 +2,27 @@
  * The edit of this party's choices into the working folder's configuration,
  * made in this process with the code `alcove config set` edits the file with
  * (@alcove/party-files): the steps' edits to an opened configuration, an
- * acceptance's choices on the file `alcove accept` wrote, a retry's allowed
- * relays, and a trusted partner certificate's fingerprint. Contract:
+ * acceptance's choices and corrected SFTP connection on the file
+ * `alcove accept` wrote, and a trusted partner certificate's fingerprint.
+ * Contract:
  * docs/spec/SERVER_JOB_CONFIGURATION.md, "Saving settings to an opened
  * configuration" and "Saving an opened configuration back", and
  * docs/spec/SERVER_JOB_SUBPROCESS.md, "Accept invocation".
  */
 
 import {
+  CREDENTIAL_FILE_FIELDS,
+  credentialFileReference,
+} from "@alcove/printed-run-commands/connectionPathFields";
+import {
   IdentityFormatVersionError,
   signingIdentityRefusalReason,
 } from "@alcove/party-files/signingIdentityFile";
+import {
+  camelizeKey,
+  snakeizeKey,
+  snakeizeKeys,
+} from "@alcove/document-schema/camelizeKeys";
 import {
   changeOwnSettings,
   ownSetting,
@@ -29,7 +39,7 @@ import {
 } from "@alcove/untrusted-text/operatorSuppliedText";
 import { DEFAULT_MAX_DISPLAY_LENGTH } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { UsageError } from "@alcove/errors/errors";
-import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
+import { pathToWriteInConfigFile } from "@alcove/party-files/configFilePaths";
 
 import { rawChainLinks } from "./consoleRelayRewrite";
 
@@ -41,7 +51,9 @@ import type {
   OwnSettingName,
   OwnSettingRequest,
 } from "@alcove/party-files/ownSettings";
+import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { JobConfigurationSettings } from "@alcove/console-job-api/intentSchemas";
+import type { JobSftpServerEntry } from "@alcove/console-job-api/sftpConnection";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { SettingValue } from "@alcove/party-files/settingsEdit";
@@ -56,7 +68,7 @@ import type { Standardization } from "@alcove/linkage-terms/standardizationSchem
  */
 export interface OwnSettingValues extends JobConfigurationSettings {
   allowedRelays?: ReadonlyArray<string> | null;
-  serverSecure?: boolean;
+  serverSecure?: boolean | null;
   partnerFingerprint?: string;
 }
 
@@ -91,6 +103,22 @@ const SETTING_KEYS: {
   partnerFingerprint: "signing.partner_fingerprint",
 };
 
+/** The settings `document` states, by the names an edit gives them. */
+export function statedSettings(document: ExchangeSpec): OwnSettingValues {
+  return Object.fromEntries(
+    Object.entries(SETTING_KEYS).flatMap(([field, name]) => {
+      const value = name
+        .split(".")
+        .reduce<unknown>(
+          (block, key) =>
+            (block as Record<string, unknown> | undefined)?.[camelizeKey(key)],
+          document,
+        );
+      return value === undefined ? [] : [[field, value]];
+    }),
+  );
+}
+
 function request(
   name: OwnSettingName,
   value: SettingValue | undefined,
@@ -103,6 +131,36 @@ function settingRequests(settings: OwnSettingValues): Array<OwnSettingRequest> {
   return Object.entries(SETTING_KEYS).flatMap(([field, name]) => {
     const value = settings[field as keyof OwnSettingValues];
     return value === undefined ? [] : [request(name, value ?? undefined)];
+  });
+}
+
+/** The `connection.server` settings of an sftp file an edit writes, each
+ * credential an `@path` reference. A null value removes the setting. */
+export type OwnServerSettings = {
+  [Name in keyof JobSftpServerEntry]?: JobSftpServerEntry[Name] | null;
+};
+
+/** What `server` asks for. A credential's path is written to name the same
+ * file from the configuration's folder, as `alcove accept` writes it. */
+function serverRequests(
+  configPath: string,
+  server: OwnServerSettings,
+): Array<OwnSettingRequest> {
+  return Object.entries(server).map(([field, value]) => {
+    const label = `connection.server.${snakeizeKey(field)}`;
+    const credentialPath =
+      typeof value === "string" &&
+      (CREDENTIAL_FILE_FIELDS as ReadonlyArray<string>).includes(field)
+        ? credentialFileReference(value)
+        : undefined;
+    return {
+      setting: { keyPath: label.split("."), channels: ["sftp"] },
+      label,
+      value:
+        credentialPath !== undefined
+          ? `@${pathToWriteInConfigFile(configPath, label, credentialPath).written}`
+          : (value ?? undefined),
+    };
   });
 }
 
@@ -120,6 +178,7 @@ export interface OwnTermsBlocks {
 /** What one edit writes. */
 export interface OwnSettingsEdit {
   settings: OwnSettingValues;
+  server?: OwnServerSettings;
   terms?: OwnTermsBlocks;
   /** The absolute path of this party's signing identity file. */
   identityFile?: string;
@@ -128,12 +187,14 @@ export interface OwnSettingsEdit {
 /** Whether `edit` asks for any change at all. */
 export function changesAnything({
   settings,
+  server = {},
   terms,
   identityFile,
 }: OwnSettingsEdit): boolean {
   return (
     terms !== undefined ||
     identityFile !== undefined ||
+    Object.keys(server).length > 0 ||
     settingRequests(settings).length > 0
   );
 }
@@ -226,7 +287,7 @@ export type OwnSettingsEditResult =
  */
 export async function editOwnSettings(
   configPath: string,
-  { settings, terms, identityFile }: OwnSettingsEdit,
+  { settings, server = {}, terms, identityFile }: OwnSettingsEdit,
 ): Promise<OwnSettingsEditResult> {
   const warnings: Array<string> = [];
   const log = { warn: (message: string) => void warnings.push(message) };
@@ -235,6 +296,7 @@ export async function editOwnSettings(
       configPath,
       requests: [
         ...settingRequests(settings),
+        ...serverRequests(configPath, server),
         ...(identityFile !== undefined
           ? [request("signing.identity_file", identityFile)]
           : []),

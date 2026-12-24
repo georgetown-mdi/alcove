@@ -15,12 +15,13 @@ import { inferMetadata } from "@alcove/linkage-terms/metadata";
 
 import {
   ConsoleInvitationMintError,
-  acceptanceFilesLeftOf,
+  acceptanceChoicesRefusalOf,
+  acceptanceRefusalOf,
   mintConsoleInvitation,
 } from "@psi/jobClient/consoleInvitationClient";
 import {
   INVITATION_CREATION_FAILED_ALERT,
-  consoleAcceptanceFilesLeftAlert,
+  consoleAcceptanceChoicesRefusedAlert,
   consoleAcceptanceRefusedAlert,
   consoleInvitationMintAlert,
   keptFilesAcceptanceNotice,
@@ -585,37 +586,20 @@ describe("the console acceptance's alerts", () => {
     expect(
       consoleAcceptanceRefusedAlert(
         "the CLI last wrote on stderr: invitation expired at 2020-01-01T00:00:00.000Z; ask your partner for a new invitation",
-        [],
       ),
     ).toEqual({
       title: "The invitation was not accepted",
       message:
-        "Alcove refused to accept the invitation, and nothing was left in " +
-        "your working folder. The CLI last wrote on stderr: invitation " +
-        "expired at 2020-01-01T00:00:00.000Z; ask your partner for a new " +
-        "invitation.",
+        "Alcove refused to accept the invitation. The CLI last wrote on " +
+        "stderr: invitation expired at 2020-01-01T00:00:00.000Z; ask your " +
+        "partner for a new invitation.",
     });
-  });
-
-  test("a refusal names the CLI's message, then the files the console could not remove", () => {
-    expect(
-      consoleAcceptanceRefusedAlert(
-        "the CLI last wrote on stderr: this CSV has no column of type ssn",
-        ["alcove.yaml", ".alcove.key"],
-      ).message,
-    ).toBe(
-      "Alcove refused to accept the invitation. The CLI last wrote on " +
-        "stderr: this CSV has no column of type ssn. The console could not " +
-        "remove alcove.yaml and .alcove.key from your working folder. " +
-        "Remove them before you continue.",
-    );
   });
 
   test("a refusal over a kept key file with no configuration says what to do with it", () => {
     expect(
       consoleAcceptanceRefusedAlert(
         "the CLI last wrote on stderr: refusing to overwrite existing file: /data/.alcove.key",
-        [],
         [".alcove.key"],
       ),
     ).toEqual({
@@ -631,92 +615,96 @@ describe("the console acceptance's alerts", () => {
   });
 
   test("a refusal over a kept configuration points to opening it", () => {
-    const { message } = consoleAcceptanceRefusedAlert(
-      null,
-      [],
-      ["alcove.yaml"],
-    );
+    const { message } = consoleAcceptanceRefusedAlert(null, ["alcove.yaml"]);
     expect(message).toContain(
       "Your working folder already has alcove.yaml, and the console left it " +
         "as it is. To run the exchange set up there, choose Open the " +
         "configuration in my folder",
     );
-    expect(message).not.toContain("nothing was left");
     expect(message).not.toContain("Keep the .alcove.key");
   });
 
   test("a refusal with no message says the CLI gave no reason", () => {
-    expect(consoleAcceptanceRefusedAlert(null, []).message).toBe(
-      "Alcove refused to accept the invitation, and nothing was left in " +
-        "your working folder. It gave no reason.",
+    expect(consoleAcceptanceRefusedAlert(null).message).toBe(
+      "Alcove refused to accept the invitation. It gave no reason.",
     );
   });
 
-  test.each<[string, ReadonlyArray<"alcove.yaml" | ".alcove.key">]>([
-    ["nothing was left", []],
-    ["files were left", [".alcove.key"]],
-  ])("a refusal escapes the CLI's message once where %s", (_, filesLeft) => {
+  test("a refusal escapes the CLI's message once", () => {
     const { message } = consoleAcceptanceRefusedAlert(
       "the CLI last wrote on stderr: bad \u0007 input.",
-      filesLeft,
     );
     expect(message).not.toContain("\u0007");
     expect(message).toContain(sanitizeForDisplay("bad \u0007 input."));
-    expect(message).not.toContain("If the reason is");
   });
 
-  test("any other failure names the files the console could not remove", () => {
-    expect(consoleAcceptanceFilesLeftAlert([".alcove.key"])).toEqual({
-      title: "The exchange did not start",
-      message:
-        "The console could not remove .alcove.key from your working folder. " +
-        "Remove it, then choose Back to your columns and start the exchange " +
-        "again.",
-    });
-  });
-
-  test("a failure with an alert of its own keeps its title and follows the files with its message", () => {
+  test("choices alcove.yaml did not take say the files stay, why, and what to do", () => {
     expect(
-      consoleAcceptanceFilesLeftAlert(["alcove.yaml", ".alcove.key"], {
-        title: "The coordination server changed",
-        message: "The console did not start this exchange. Set it up again.",
-      }),
+      consoleAcceptanceChoicesRefusedAlert(
+        "connection.options.peer_timeout_ms takes a whole number of seconds",
+      ),
     ).toEqual({
-      title: "The coordination server changed",
+      title: "Your choices were not saved",
       message:
-        "The console could not remove alcove.yaml and .alcove.key from your " +
-        "working folder. Remove them first. The console did not start this " +
-        "exchange. Set it up again.",
+        "The invitation was accepted, and its files are in your working " +
+        "folder. Your choices could not be saved into alcove.yaml: " +
+        "connection.options.peer_timeout_ms takes a whole number of " +
+        "seconds. Change your choices, then start the exchange again.",
     });
   });
 
-  test.each<[string, unknown, ReturnType<typeof acceptanceFilesLeftOf>]>([
+  test("refused choices escape the reason once", () => {
+    const { message } =
+      consoleAcceptanceChoicesRefusedAlert("bad \u0007 name.");
+    expect(message).not.toContain("\u0007");
+    expect(message).toContain(sanitizeForDisplay("bad \u0007 name."));
+  });
+
+  test.each<[string, unknown, ReturnType<typeof acceptanceRefusalOf>]>([
     [
-      "the files a failure names that it knows",
-      { filesLeft: [".alcove.key", "secrets.txt", "alcove.yaml"] },
-      { filesLeft: ["alcove.yaml", ".alcove.key"] },
-    ],
-    [
-      "a refusal token beside a files list",
-      { reason: "coordination-server-changed", filesLeft: ["alcove.yaml"] },
-      { filesLeft: ["alcove.yaml"], reason: "coordination-server-changed" },
-    ],
-    [
-      "a refusal token with no files list",
-      { reason: "working-folder-unwritable" },
-      { filesLeft: [], reason: "working-folder-unwritable" },
-    ],
-    [
-      "an unknown token, dropped",
+      "the message and the kept files it knows",
       {
-        reason: "coordination-server-changed\u0007",
-        filesLeft: [".alcove.key"],
+        reason: "acceptance-refused",
+        cliMessage: "expired",
+        filesKept: [".alcove.key", "secrets.txt", "alcove.yaml"],
       },
-      { filesLeft: [".alcove.key"] },
+      { cliMessage: "expired", filesKept: ["alcove.yaml", ".alcove.key"] },
     ],
-    ["an empty body", null, { filesLeft: [] }],
-  ])("reads %s off a create's 500", (_, body, read) => {
-    expect(acceptanceFilesLeftOf(body)).toEqual(read);
+    [
+      "a refusal the CLI gave no message for",
+      { reason: "acceptance-refused", cliMessage: null },
+      { cliMessage: null, filesKept: [] },
+    ],
+    [
+      "no refusal where the message is no text",
+      { reason: "acceptance-refused", cliMessage: 7 },
+      undefined,
+    ],
+    ["no refusal under another reason", { reason: "other" }, undefined],
+    ["no refusal off an empty body", null, undefined],
+  ])("reads %s off a create's 400", (_, body, read) => {
+    expect(acceptanceRefusalOf(body)).toEqual(read);
+  });
+
+  test.each<[string, unknown, string | undefined]>([
+    [
+      "why the choices were not saved",
+      { reason: "acceptance-choices-refused", detail: "bad value" },
+      "bad value",
+    ],
+    [
+      "nothing where the reason is no text",
+      { reason: "acceptance-choices-refused", detail: 7 },
+      undefined,
+    ],
+    [
+      "nothing under another reason",
+      { reason: "acceptance-refused", detail: "bad value" },
+      undefined,
+    ],
+    ["nothing off an empty body", null, undefined],
+  ])("reads %s off a create's 400", (_, body, read) => {
+    expect(acceptanceChoicesRefusalOf(body)).toBe(read);
   });
 });
 

@@ -11,7 +11,11 @@ import { readInvitationText } from "@alcove/core/config/invitation";
 import { INVITATION_TEXT_REFUSAL_TEXT } from "@psi/invitationToken";
 import { MAX_INVITATION_FILE_BYTES } from "@alcove/console-job-api/invitationFile";
 
-import { cliMessageSentence } from "@console/consoleInvitationModel";
+import {
+  cliMessageSentence,
+  moveOutOfWorkingFolderStep,
+} from "@console/consoleInvitationModel";
+import { OPEN_CONFIGURATION_LABEL } from "@console/mountedConfiguration";
 import { triggerBlobDownload } from "@components/blobDownload";
 
 import type {
@@ -217,11 +221,28 @@ export const INVITATION_PASTE_NOT_READ_TEXT = {
   string
 >;
 
-/** The start page's error for an invitation the console's CLI read and
- * refused, with the CLI's message, escaped here, its one sink. */
-export function invitationRefusedByCliText(cliMessage: string | null): string {
-  return `The CLI refused this invitation. ${cliMessageSentence(cliMessage)}`;
+/** The error for an invitation the console's CLI read and refused, with the
+ * CLI's message, escaped here, its one sink. An invitation refused over the
+ * working folder's `alcove.yaml`, as one already accepted into it is, adds
+ * what to do with that file on the console. */
+export function invitationRefusedByCliText({
+  reason,
+  cliMessage,
+}: Pick<
+  Extract<InvitationFileRead, { kind: "refused" }>,
+  "reason" | "cliMessage"
+>): string {
+  const refusal = `The CLI refused this invitation. ${cliMessageSentence(cliMessage)}`;
+  return reason === "keptConfiguration"
+    ? `${refusal} ${KEPT_CONFIGURATION_STEPS}`
+    : refusal;
 }
+
+/** What to do with the exchange already set up in the working folder. */
+const KEPT_CONFIGURATION_STEPS =
+  "To run the exchange already set up in your working folder, choose " +
+  `${OPEN_CONFIGURATION_LABEL} on the first step of a new exchange. To start ` +
+  `a new exchange instead, ${moveOutOfWorkingFolderStep()} first.`;
 
 /** What the start page does with a read of an invitation file: its text, or
  * the held invitation the console's CLI review gave, is taken as
@@ -241,7 +262,7 @@ export function invitationFileReview(
   if (read.kind === "refused")
     return {
       kind: "refused",
-      message: invitationRefusedByCliText(read.cliMessage),
+      message: invitationRefusedByCliText(read),
     };
   return {
     kind: "refused",
@@ -262,7 +283,7 @@ export function invitationPasteReview(
     case "refused":
       return {
         kind: "refused",
-        message: invitationRefusedByCliText(read.cliMessage),
+        message: invitationRefusedByCliText(read),
       };
     case "not-invitation":
     case "cut-off-link":

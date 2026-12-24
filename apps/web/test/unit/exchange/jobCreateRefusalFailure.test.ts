@@ -121,6 +121,28 @@ describe("the job-create refusal copy", () => {
     );
   });
 
+  test("an invitation no longer held points to the configuration its first acceptance left, or to opening it again", () => {
+    expect(
+      failureFor(
+        "config",
+        new JobApiRequestError(
+          400,
+          "refused",
+          undefined,
+          "invitation-not-held",
+        ),
+        { inputSource: WORK_FILE, channel: "webrtc", seat: "acceptor" },
+      ).message,
+    ).toBe(
+      "The console did not start this exchange. It no longer has the " +
+        "invitation you opened. It lets go of one when its exchange starts " +
+        "or the console restarts. Go back to the start page. If this " +
+        "invitation's alcove.yaml is in your working folder, choose Open " +
+        "the configuration in my folder on the first step of a new " +
+        "exchange. Otherwise, open the invitation again.",
+    );
+  });
+
   test("a busy create keeps its own copy whatever token it states", () => {
     const failure = failureFor(
       "exchange",

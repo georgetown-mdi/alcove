@@ -1,5 +1,9 @@
 import {
-  AcceptanceFilesLeftError,
+  ACCEPTANCE_CHOICES_REFUSED_REASON,
+  ACCEPTANCE_REFUSED_REASON,
+} from "@alcove/console-job-api/consoleInvitation";
+import {
+  AcceptanceChoicesRefusedError,
   AcceptanceRefusedError,
   ConfigurationSaveBusyError,
   ConsoleShuttingDownError,
@@ -44,7 +48,6 @@ import {
   readJobRequestBody,
 } from "@jobs/routeSupport";
 import { jobEmptyResponse, jobJsonResponse } from "@jobs/gate";
-import { ACCEPTANCE_REFUSED_REASON } from "@alcove/console-job-api/consoleInvitation";
 import { JobInputNotFoundError } from "@jobs/workInputs";
 import { MountedKeyFileRefusedError } from "@jobs/mountedKeyFile";
 import { SigningIdentityLocationError } from "@jobs/signingIdentity";
@@ -55,7 +58,7 @@ import { jobCreateIntentSchema } from "@alcove/console-job-api/intentSchemas";
 import { defineJobRoute } from "../jobRoute";
 
 import type {
-  AcceptanceFailedBody,
+  AcceptanceChoicesRefusedBody,
   AcceptanceRefusedBody,
   CreatedJob,
 } from "@alcove/console-job-api/consoleInvitation";
@@ -72,11 +75,10 @@ const MOUNTED_KEY_FILE_REFUSALS: Record<
 };
 
 /** What a create answers an error with: a status and a JSON body, or no
- * body. `reason` is the refusal token the body names, where it names one. */
+ * body. */
 interface CreateErrorAnswer {
   status: number;
   body?: object;
-  reason?: JobCreateRefusalReason;
 }
 
 /** A create rejection naming its refusal with a token and nothing else. */
@@ -84,7 +86,7 @@ function refusalAnswer(
   reason: JobCreateRefusalReason,
   status = 400,
 ): CreateErrorAnswer {
-  return { status, body: { reason }, reason };
+  return { status, body: { reason } };
 }
 
 function answerJson(body: object, status: number): CreateErrorAnswer {
@@ -124,28 +126,25 @@ const CREATE_ERROR_RESPONSES: ReadonlyArray<CreateErrorResponse> = [
   // A terms update is being made from the working folder's file.
   answering(TermsUpdateBusyError, () => answerEmpty(409)),
   // `alcove accept` refused the invitation: its message, which the one sink
-  // showing it escapes, the files the console could not remove, and those
-  // already in the working folder before it ran.
+  // showing it escapes, and the files already in the working folder before it
+  // ran.
   answering(AcceptanceRefusedError, (error) => {
     const refused: AcceptanceRefusedBody = {
       reason: ACCEPTANCE_REFUSED_REASON,
       cliMessage: error.cliMessage,
-      filesLeft: [...error.filesLeft],
       filesKept: [...error.filesKept],
     };
     return answerJson(refused, 400);
   }),
-  // Any other failure of an acceptance after which the console could not
-  // remove the files its child wrote: the names, and the refusal token the
-  // failure answers on its own, so the alert can name its cause and next
-  // step. Nothing else of the failure.
-  answering(AcceptanceFilesLeftError, (error) => {
-    const reason = createErrorAnswer(error.cause)?.reason;
-    const failed: AcceptanceFailedBody = {
-      ...(reason !== undefined ? { reason } : {}),
-      filesLeft: [...error.filesLeft],
+  // The invitation is accepted and its files stay, and this party's choices
+  // could not be written into the alcove.yaml there: why, which the one sink
+  // showing it escapes.
+  answering(AcceptanceChoicesRefusedError, (error) => {
+    const refused: AcceptanceChoicesRefusedBody = {
+      reason: ACCEPTANCE_CHOICES_REFUSED_REASON,
+      detail: error.detail,
     };
-    return answerJson(failed, 500);
+    return answerJson(refused, 400);
   }),
   answering(JobSigningIdentityExposedError, () =>
     refusalAnswer(SIGNING_IDENTITY_IN_RENDEZVOUS_REFUSAL),
@@ -165,7 +164,6 @@ const CREATE_ERROR_RESPONSES: ReadonlyArray<CreateErrorResponse> = [
       reason: SFTP_SERVER_CHANGED_REFUSAL,
       ...(error.server !== undefined ? { server: error.server } : {}),
     },
-    reason: SFTP_SERVER_CHANGED_REFUSAL,
   })),
   // The key file beside the opened configuration is missing, is not a key
   // file, or a newer Alcove wrote it. The token says which, and nothing read
@@ -318,7 +316,7 @@ export const route = defineJobRoute({
         created = await gate.manager.createJobWithFilesKept(parsed.data);
       } catch (error) {
         // Workdir creation or an input write failed (the manager has already
-        // cleaned up); no internal detail crosses the boundary.
+        // freed the slot); no internal detail crosses the boundary.
         return createErrorResponse(error) ?? jobEmptyResponse(500);
       }
       return jobJsonResponse(created, 201);

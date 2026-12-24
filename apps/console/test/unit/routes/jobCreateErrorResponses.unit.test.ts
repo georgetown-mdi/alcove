@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import {
-  AcceptanceFilesLeftError,
+  AcceptanceChoicesRefusedError,
   AcceptanceRefusedError,
   ConfigurationSaveBusyError,
   ConsoleShuttingDownError,
@@ -187,14 +187,11 @@ describe("POST /api/jobs maps each create error to its answer", () => {
     ["no coordination server", new SignalingServerUnavailableError(), 400, ""],
     [
       "acceptance refused",
-      new AcceptanceRefusedError("the CLI last wrote on stderr: expired", [
-        ".alcove.key",
-      ]),
+      new AcceptanceRefusedError("the CLI last wrote on stderr: expired"),
       400,
       JSON.stringify({
         reason: "acceptance-refused",
         cliMessage: "the CLI last wrote on stderr: expired",
-        filesLeft: [".alcove.key"],
         filesKept: [],
       }),
     ],
@@ -202,7 +199,6 @@ describe("POST /api/jobs maps each create error to its answer", () => {
       "acceptance refused over files already in the working folder",
       new AcceptanceRefusedError(
         "the CLI last wrote on stderr: refusing to overwrite existing file",
-        [],
         [".alcove.key"],
       ),
       400,
@@ -210,39 +206,17 @@ describe("POST /api/jobs maps each create error to its answer", () => {
         reason: "acceptance-refused",
         cliMessage:
           "the CLI last wrote on stderr: refusing to overwrite existing file",
-        filesLeft: [],
         filesKept: [".alcove.key"],
       }),
     ],
     [
-      "acceptance files left",
-      new AcceptanceFilesLeftError(
-        ["alcove.yaml"],
-        new Error("disk full at /data/x"),
-      ),
-      500,
-      JSON.stringify({ filesLeft: ["alcove.yaml"] }),
-    ],
-    [
-      "acceptance files left after a refusal with a token",
-      new AcceptanceFilesLeftError(
-        ["alcove.yaml", ".alcove.key"],
-        new SignalingServerChangedError(),
-      ),
-      500,
+      "acceptance choices refused",
+      new AcceptanceChoicesRefusedError("connection.path: too long"),
+      400,
       JSON.stringify({
-        reason: "coordination-server-changed",
-        filesLeft: ["alcove.yaml", ".alcove.key"],
+        reason: "acceptance-choices-refused",
+        detail: "connection.path: too long",
       }),
-    ],
-    [
-      "acceptance files left after a refusal core named",
-      new AcceptanceFilesLeftError(
-        [".alcove.key"],
-        new JobIntentUncomposableError("connection.path: too long"),
-      ),
-      500,
-      JSON.stringify({ filesLeft: [".alcove.key"] }),
     ],
     [
       "signing identity location",

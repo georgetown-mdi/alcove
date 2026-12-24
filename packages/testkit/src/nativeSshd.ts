@@ -598,6 +598,12 @@ export async function startNativeSshdServer(
       if (await sshdSupportsPerSourcePenalties(sshd, hostKeyPath, workDir)) {
         directives.push("PerSourcePenalties yes");
       }
+    } else if (
+      options.password !== undefined &&
+      (await sshdSupportsPerSourcePenalties(sshd, hostKeyPath, workDir))
+    ) {
+      // So a refused password does not get the next loopback connection refused.
+      directives.push("PerSourcePenalties no");
     }
     for (const directive of options.extraDirectives ?? []) {
       if (/[\r\n]/.test(directive))

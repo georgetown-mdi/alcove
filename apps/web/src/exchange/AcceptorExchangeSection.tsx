@@ -4,6 +4,7 @@ import { PasswordInput } from "@mantine/core";
 import { describeResolvedMatching } from "@alcove/core/pairTableProjection";
 
 import { PartnerCertificateTrust } from "@console/PartnerCertificateTrust";
+import { moveOutOfWorkingFolderStep } from "@console/consoleInvitationModel";
 import styles from "@styles/app.module.css";
 
 import {
@@ -43,6 +44,15 @@ import type { RunFailure } from "./runFailure";
 export const CHANGE_SFTP_CONNECTION_ACCEPTOR_BODY =
   "The invitation stays valid until it expires.";
 
+/** What the alert says beside the fresh-invitation link on the console, where
+ * the files the accepted invitation has in the working folder stay: `alcove
+ * accept` takes the next invitation into them, and refuses one with another
+ * channel or terms their runs would not take. */
+export const CONSOLE_FRESH_INVITATION_BODY =
+  "Any alcove.yaml and .alcove.key of this invitation stay in your working " +
+  "folder. To set up a different exchange, " +
+  `${moveOutOfWorkingFolderStep()} first.`;
+
 /** The callout body while the console checks a WebRTC invitation against the
  * operator's file, before the run exists: leaving the page then loses it. */
 export const CONSOLE_ACCEPT_CHECK_BODY =
@@ -63,7 +73,8 @@ export const CONSOLE_ACCEPT_CHECK_BODY =
  * with its one concrete way forward -- an acceptor seat cannot mint, so every
  * non-retryable recovery is a link to the quick path to paste a fresh
  * invitation, and a config fault returns to the confirm-columns step. A fault
- * no settings change resolves takes the fresh-invitation link instead. A
+ * no settings change resolves takes the fresh-invitation link instead, named
+ * for the start page where the console no longer holds the invitation. A
  * failure fixed in this party's SFTP connection returns to the confirm-columns
  * step too, where that connection is set, and offers no fresh invitation; one
  * whose step is outside this app offers no action. No failure clears any
@@ -311,13 +322,22 @@ export function AcceptorExchangeSection({
             />
           )}
           {offersFreshInvitation && (
-            <FailureRecoveryButton
-              label="Start over with a fresh invitation"
-              onAct={onAbandon}
-              to="/quick"
-              recordConfirm={recordConfirm}
-              folder={discardFolder}
-            />
+            <>
+              {serverJob && jobId !== undefined && (
+                <p>{CONSOLE_FRESH_INVITATION_BODY}</p>
+              )}
+              <FailureRecoveryButton
+                label={
+                  failure.invitationNotHeld === true
+                    ? "Go to the start page"
+                    : "Start over with a fresh invitation"
+                }
+                onAct={onAbandon}
+                to="/quick"
+                recordConfirm={recordConfirm}
+                folder={discardFolder}
+              />
+            </>
           )}
           {connectionCanResolve && (
             <>

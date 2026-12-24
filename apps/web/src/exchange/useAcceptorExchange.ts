@@ -11,13 +11,13 @@ import {
   putSignalingServer,
 } from "@psi/jobClient/signalingServerClient";
 import {
-  JobAcceptanceFilesLeftError,
+  JobAcceptanceChoicesRefusedError,
   JobAcceptanceRefusedError,
   createFetchJobApiClient,
   createServerJobExchangeDriver,
 } from "@psi/jobClient/serverJobExchangeDriver";
 import {
-  consoleAcceptanceFilesLeftAlert,
+  consoleAcceptanceChoicesRefusedAlert,
   consoleAcceptanceRefusedAlert,
   keptFilesAcceptanceNotice,
 } from "@console/consoleInvitationModel";
@@ -51,11 +51,7 @@ import {
   runWithFailure,
   stagesFor,
 } from "./exchangeRun";
-import {
-  failureFor,
-  jobCreateRefusalFailure,
-  withPartnerCertificateAnswered,
-} from "./runFailure";
+import { failureFor, withPartnerCertificateAnswered } from "./runFailure";
 import { acceptorSentIdentity } from "./keptConfigurationReviewModel";
 import { buildRunEvents } from "./runEvents";
 import { openHostedSftpRun } from "./hostedSftpRun";
@@ -750,34 +746,16 @@ export function useAcceptorExchange({
       if (error instanceof JobAcceptanceRefusedError) {
         setFailure({
           category: "config",
-          ...consoleAcceptanceRefusedAlert(
-            error.cliMessage,
-            error.filesLeft,
-            error.filesKept,
-          ),
+          ...consoleAcceptanceRefusedAlert(error.cliMessage, error.filesKept),
           invitationMayResolve: true,
           retry: "withheld",
         });
         return;
       }
-      if (error instanceof JobAcceptanceFilesLeftError) {
-        // The refusal token the failure answered selects its own alert, with
-        // that alert's recovery; the files to remove come first.
-        if (error.refusalReason !== undefined) {
-          const cause = jobCreateRefusalFailure(error.refusalReason, {
-            seat: "acceptor",
-            identityLocationPicked:
-              receipts?.signing?.identityLocation !== undefined,
-          });
-          setFailure({
-            ...cause,
-            ...consoleAcceptanceFilesLeftAlert(error.filesLeft, cause),
-          });
-          return;
-        }
+      if (error instanceof JobAcceptanceChoicesRefusedError) {
         setFailure({
           category: "config",
-          ...consoleAcceptanceFilesLeftAlert(error.filesLeft),
+          ...consoleAcceptanceChoicesRefusedAlert(error.detail),
           retry: "withheld",
         });
         return;

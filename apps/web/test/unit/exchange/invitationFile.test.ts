@@ -279,12 +279,27 @@ describe("taking an invitation from a file", () => {
       const shown = review(refused, false);
       expect(shown).toEqual({
         kind: "refused",
-        message: invitationRefusedByCliText(refused.cliMessage),
+        message: invitationRefusedByCliText(refused),
       });
       expect(JSON.stringify(shown)).not.toContain("\u001b");
     }
-    expect(invitationRefusedByCliText(null)).toBe(
-      "The CLI refused this invitation. It gave no reason.",
+    expect(
+      invitationRefusedByCliText({ reason: "expired", cliMessage: null }),
+    ).toBe("The CLI refused this invitation. It gave no reason.");
+  });
+
+  test("an invitation refused over the folder's alcove.yaml says how to run the exchange there", () => {
+    expect(
+      invitationRefusedByCliText({
+        reason: "keptConfiguration",
+        cliMessage: "already hold this invitation's secret",
+      }),
+    ).toBe(
+      "The CLI refused this invitation. Already hold this invitation's " +
+        "secret. To run the exchange already set up in your working folder, " +
+        "choose Open the configuration in my folder on the first step of a " +
+        "new exchange. To start a new exchange instead, move alcove.yaml and " +
+        ".alcove.key out of your working folder first.",
     );
   });
 });

@@ -32,6 +32,10 @@ import {
   acceptUnsupported,
 } from "@exchange/acceptorModel";
 import {
+  CONSOLE_ACCEPT_CHECK_BODY,
+  CONSOLE_FRESH_INVITATION_BODY,
+} from "@exchange/AcceptorExchangeSection";
+import {
   RETAIN_MODE_BILATERAL_NOTICE,
   SPLIT_PAIR_RETAIN_LOCKED_REASON,
 } from "@console/exchangeFilesModel";
@@ -46,8 +50,8 @@ import {
   UNDESCRIBABLE_RECORD_LEAD,
 } from "@exchange/RecordDownload";
 import { AcceptorScreen } from "@exchange/AcceptorScreen";
-import { CONSOLE_ACCEPT_CHECK_BODY } from "@exchange/AcceptorExchangeSection";
 import { COORDINATION_SERVER_CHANGED_REFUSAL } from "@alcove/console-job-api/jobCreateRefusal";
+import { DISCARD_KEEPS_EXCHANGE_FILES } from "@exchange/discardFolder";
 import { INVITATION_REFERENCE_PATTERN } from "@alcove/console-job-api/invitationFile";
 import { SPLIT_RENDEZVOUS_RETAIN_REQUIREMENT } from "@console/filedropRendezvousChoice";
 
@@ -698,7 +702,7 @@ describe("console acceptor of a webrtc invitation", () => {
         reason: "acceptance-refused",
         cliMessage:
           "the CLI last wrote on stderr: this CSV has no column of type \u001b[31mssn",
-        filesLeft: [],
+        filesKept: [],
       },
     });
     window.location.hash = await encodeToken(WEBRTC_ENDPOINT);
@@ -726,6 +730,7 @@ describe("console acceptor of a webrtc invitation", () => {
       "Back to your columns",
       "Start over with a fresh invitation",
     ]);
+    expect(page.getByText(CONSOLE_FRESH_INVITATION_BODY).query()).toBeNull();
     expect(page.getByRole("button", { name: "Try again" }).query()).toBeNull();
     await page.getByRole("button", { name: "Back to your columns" }).click();
     await expect
@@ -733,71 +738,28 @@ describe("console acceptor of a webrtc invitation", () => {
       .toBeInTheDocument();
   });
 
-  test("an acceptance whose files the console could not remove names them and leads back to the columns", async () => {
+  test("an invitation the console no longer has leads to the start page", async () => {
     expectConsole(
       "error",
-      "JobAcceptanceFilesLeftError: the console could not remove a failed acceptance's files",
+      "JobApiRequestError: POST /api/jobs failed with status 400",
     );
     stubServerJobAccept({
-      createFailureOnce: { filesLeft: ["alcove.yaml", ".alcove.key"] },
+      createRefusalOnce: { reason: "invitation-not-held" },
     });
-    window.location.hash = await encodeToken(WEBRTC_ENDPOINT);
+    window.location.hash = await encodeToken(FILEDROP_ENDPOINT);
     app.render(createElement(AcceptorScreen));
     await reachAcceptStart();
 
     await expect
-      .element(page.getByText("The exchange did not start"))
+      .element(page.getByText("The console no longer has this invitation"))
       .toBeInTheDocument();
-    await expect
-      .element(
-        page.getByText(
-          "The console could not remove alcove.yaml and .alcove.key from your working folder. Remove them,",
-          { exact: false },
-        ),
-      )
-      .toBeInTheDocument();
-    await expect
-      .element(page.getByRole("button", { name: "Back to your columns" }))
-      .toBeInTheDocument();
-    expect(
-      page.getByText("Start over with a fresh invitation").query(),
-    ).toBeNull();
-    expect(page.getByRole("button", { name: "Try again" }).query()).toBeNull();
-  });
-
-  test("an acceptance whose files were left after a refusal names the refusal, the files, then the refusal's next step", async () => {
-    expectConsole(
-      "error",
-      "JobAcceptanceFilesLeftError: the console could not remove a failed acceptance's files",
+    const actions = Array.from(
+      document.querySelectorAll('[role="alert"] button, [role="alert"] a'),
     );
-    stubServerJobAccept({
-      createFailureOnce: {
-        reason: COORDINATION_SERVER_CHANGED_REFUSAL,
-        filesLeft: [".alcove.key"],
-      },
-    });
-    window.location.hash = await encodeToken(WEBRTC_ENDPOINT);
-    app.render(createElement(AcceptorScreen));
-    await reachAcceptStart();
-
-    await expect
-      .element(page.getByText("The coordination server changed"))
-      .toBeInTheDocument();
-    await expect
-      .element(
-        page.getByText(
-          "The console could not remove .alcove.key from your working " +
-            "folder. Remove it first. The console did not start this " +
-            "exchange. Its coordination server was changed in another tab " +
-            "while the exchange was starting. Try again, and leave that " +
-            "setting alone until this exchange finishes.",
-        ),
-      )
-      .toBeInTheDocument();
-    await expect
-      .element(page.getByRole("button", { name: "Try again" }))
-      .toBeInTheDocument();
-    expect(page.getByText("The exchange did not start").query()).toBeNull();
+    expect(actions.map((action) => action.textContent.trim())).toEqual([
+      "Go to the start page",
+    ]);
+    expect(actions[0].getAttribute("href")).toBe("/quick");
   });
 
   test("offers Try again when the server changed between setting it and creating the run", async () => {
@@ -830,6 +792,89 @@ describe("console acceptor of a webrtc invitation", () => {
           request.url === "/api/jobs/webrtc" && request.method === "PUT",
       ),
     ).toHaveLength(2);
+  });
+});
+
+describe("console acceptor once the invitation is accepted", () => {
+  test("choices the accepted alcove.yaml did not take say why and lead back to the columns, and the next start sends the changed ones", async () => {
+    expectConsole(
+      "error",
+      "JobAcceptanceChoicesRefusedError: the accepted exchange's choices were not saved",
+    );
+    const api = stubServerJobAccept({
+      createRefusalOnce: {
+        reason: "acceptance-choices-refused",
+        detail: "retain_files cannot be \u001b[31mset",
+      },
+    });
+    window.location.hash = await encodeToken(FILEDROP_ENDPOINT);
+    app.render(createElement(AcceptorScreen));
+    await reachAcceptStart();
+
+    await expect
+      .element(page.getByText("Your choices were not saved"))
+      .toBeInTheDocument();
+    const alertText = document.querySelector('[role="alert"]')?.textContent;
+    expect(alertText).toContain(
+      sanitizeForDisplay("retain_files cannot be \u001b[31mset"),
+    );
+    expect(alertText).not.toContain("\u001b");
+    expect(
+      Array.from(
+        document.querySelectorAll('[role="alert"] button, [role="alert"] a'),
+        (control) => control.textContent.trim(),
+      ),
+    ).toEqual(["Back to your columns"]);
+
+    await page.getByRole("button", { name: "Back to your columns" }).click();
+    await page.getByRole("button", { name: /How files are handled/ }).click();
+    await page.getByLabelText("Keep every exchange file").click();
+    await page.getByRole("button", { name: "Start the exchange" }).click();
+    await vi.waitFor(() => expect(api.hasEventStream()).toBe(true));
+    const [refused, retried] = api.captured
+      .filter(
+        (request) => request.url === "/api/jobs" && request.method === "POST",
+      )
+      .map(
+        (request) =>
+          JSON.parse(String(request.body)) as {
+            invitationReference: string;
+            options?: { retainFiles?: boolean };
+          },
+      );
+    expect(refused.options?.retainFiles).not.toBe(true);
+    expect(retried).toMatchObject({
+      invitationReference: refused.invitationReference,
+      options: { retainFiles: true },
+    });
+  });
+
+  test("starting over after a run says the accepted invitation's files stay", async () => {
+    expectConsole(
+      "error",
+      "RelayedTerminalError: the partner could not be verified",
+    );
+    const api = stubServerJobAccept({ jobStatus: "failed" });
+    window.location.hash = await encodeToken(FILEDROP_ENDPOINT);
+    app.render(createElement(AcceptorScreen));
+    await reachAcceptStart();
+    await vi.waitFor(() => expect(api.hasEventStream()).toBe(true));
+    api.emitEvent({
+      v: 1,
+      type: "error",
+      category: "security",
+      message: "the partner could not be verified",
+    });
+    api.closeEvents();
+
+    await expect
+      .element(
+        page.getByRole("link", { name: "Start over with a fresh invitation" }),
+      )
+      .toBeInTheDocument();
+    await expect
+      .element(page.getByText(CONSOLE_FRESH_INVITATION_BODY))
+      .toBeInTheDocument();
   });
 });
 
@@ -1109,9 +1154,6 @@ interface AcceptStubOptions {
   /** When set, the first `POST /api/jobs` is held until `releaseCreate()`,
    * as while the console's `alcove accept` runs inside the create. */
   holdCreate?: boolean;
-  /** When set, the first `POST /api/jobs` is a 500 with this body; later
-   * ones create the run. */
-  createFailureOnce?: Record<string, unknown>;
 }
 
 // The full same-origin job API a console server-job accept drives: a mounted
@@ -1147,7 +1189,6 @@ function stubServerJobAccept(options: AcceptStubOptions = {}): {
   let firstProbeHeld = false;
   let signalingSupersededPending = options.signalingSupersededOnce === true;
   let createRefusalPending = options.createRefusalOnce;
-  let createFailurePending = options.createFailureOnce;
   let releaseCreateGate: (() => void) | undefined;
   const createGate = new Promise<void>((resolve) => {
     releaseCreateGate = resolve;
@@ -1229,11 +1270,6 @@ function stubServerJobAccept(options: AcceptStubOptions = {}): {
               400,
             ),
           );
-        }
-        if (createFailurePending !== undefined) {
-          const failure = createFailurePending;
-          createFailurePending = undefined;
-          return Promise.resolve(jsonResponse(failure, 500));
         }
         if (createHeld) {
           createHeld = false;
@@ -1967,6 +2003,9 @@ describe("console acceptor recoveries against the run's exchange record", () => 
     await page.getByRole("button", { name: "Try again" }).click();
     await expect
       .element(page.getByText(UNTAKEN_RECORD_CONFIRM_BODY))
+      .toBeInTheDocument();
+    await expect
+      .element(page.getByText(DISCARD_KEEPS_EXCHANGE_FILES))
       .toBeInTheDocument();
     expect(api.captured.some((r) => r.method === "DELETE")).toBe(false);
 
