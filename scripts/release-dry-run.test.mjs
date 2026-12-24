@@ -382,7 +382,9 @@ describe("the images built per architecture", () => {
     const output = join(scratch, "output");
     writeFileSync(log, "");
     writeFileSync(output, "");
-    const result = spawnSync("bash", ["-c", DOCKER_STUB + run], {
+    // --norc: bash also reads ~/.bashrc when its input is a socket, as it is
+    // on macOS.
+    const result = spawnSync("bash", ["--norc", "-c", DOCKER_STUB + run], {
       env: {
         PATH: process.env.PATH,
         RUNNER_TEMP: scratch,
@@ -800,7 +802,7 @@ describe("the Docker Hub copy's signature", () => {
     const log = join(scratch, "cosign");
     writeFileSync(log, "");
     const stub = 'cosign() { echo "${@: -1}" >>"$ALCOVE_COSIGN_LOG"; }\n';
-    const result = spawnSync("bash", ["-c", stub + step.run], {
+    const result = spawnSync("bash", ["--norc", "-c", stub + step.run], {
       env: {
         PATH: process.env.PATH,
         ALCOVE_COSIGN_LOG: log,
@@ -894,7 +896,7 @@ exit 10
 `,
       );
       command("sleep", 'echo "sleep $1" >>"$ALCOVE_LOG"\n');
-      const result = spawnSync("bash", ["-c", step.run], {
+      const result = spawnSync("bash", ["--norc", "-c", step.run], {
         env: {
           PATH: `${scratch}:${process.env.PATH}`,
           ALCOVE_LOG: log,
