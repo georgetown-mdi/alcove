@@ -726,8 +726,9 @@ export function addFileHandlingOptions(
     .option("ignore-files-older-than", {
       type: "string",
       describe:
-        "with --retain-files, a run ignores an unanswered file your partner " +
-        "left once it is older than this duration, so the run can start " +
+        "with --retain-files, a run ignores an unanswered file an earlier " +
+        "attempt left, yours or your partner's, once it is older than this " +
+        "duration, so the run can start " +
         "(default: this side's peer timeout; maximum: " +
         `${MAX_TIMEOUT_SECONDS / 86_400}d), or infinite to never ignore one; ` +
         "its key in alcove.yaml is " +

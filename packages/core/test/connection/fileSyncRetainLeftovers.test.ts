@@ -465,7 +465,7 @@ describe("an own hello nobody answered, in a separate outbound folder", () => {
     const { files, modifyTimes } = foldersAfter(60_000);
     const a = await openParty(
       files,
-      { peerTimeoutMs: 500 },
+      { peerTimeoutMs: 5_000 },
       modifyTimes,
       -1,
       {},
@@ -535,6 +535,8 @@ describe("an own hello nobody answered, in a separate outbound folder", () => {
       ignoredPastAgeMs: 120_000,
     });
     expect(sanitizeErrorForDisplay(err)).toContain(hello("earlier"));
+    expect((err as Error).message).toContain("more than 2 minutes old");
+    expect((err as Error).message).not.toContain("--sweep-exchange-files");
   });
 
   test.each([
@@ -558,6 +560,8 @@ describe("an own hello nobody answered, in a separate outbound folder", () => {
       );
       expect(err).toBeInstanceOf(UnfinishedHelloAtEntryError);
       expect(err).toMatchObject({ ignoredPastAgeMs: undefined });
+      expect((err as Error).message).toContain("did not finish. Remove it");
+      expect((err as Error).message).not.toContain("--sweep-exchange-files");
     },
   );
 

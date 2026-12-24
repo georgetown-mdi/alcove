@@ -203,9 +203,10 @@ export function ConnectionTuningCard({
                 label={IGNORE_FILES_OLDER_THAN_LABEL}
                 description={
                   "Applies only when exchange files are kept. " +
-                  "An unanswered file your partner left is ignored once it is " +
-                  "older than this, so a run can start. Blank uses how long " +
-                  "this side waits for your partner."
+                  "An unanswered file an earlier attempt left, yours or your " +
+                  "partner's, is ignored once it is older than this, so a run " +
+                  "can start. Blank uses how long this side waits for your " +
+                  "partner."
                 }
                 units={DURATION_FIELD_UNITS.ignoreFilesOlderThan}
                 defaultMs={ignoreFilesOlderThanDefaultMs(draft, capabilities)}

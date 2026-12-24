@@ -174,6 +174,18 @@ const FORCE_RETAIN_SWEEP_STEP =
   "uses this folder, re-run with --force-retain-sweep to delete this " +
   "exchange's files in it, including any retained transcript.";
 
+// The refusal of this side's own leftover hellos in its outbound folder. It
+// names no sweep flag: retain mode, which a folder pair needs, refuses
+// --sweep-exchange-files by itself.
+const unfinishedHelloRefusal = (ignoredPastAgeMs: number | undefined): string =>
+  "the folder this side writes to still holds a file from an earlier run " +
+  "that did not finish. " +
+  (ignoredPastAgeMs === undefined
+    ? "Remove it "
+    : `Run again once it is more than ${formatWaitDuration(ignoredPastAgeMs)} ` +
+      "old, or remove it ") +
+  "after confirming no other session is using this path";
+
 // Chains the step as a cause link of its own, so the display cap on a link
 // holding partner-chosen text cannot cut it: behind the class's own next step
 // (its first cause link) and ahead of every detail fragment.
@@ -1514,10 +1526,24 @@ export class FileSyncRendezvous {
         // The shared-name refusal is a catalog cause: each app's remedy map
         // names its setting and its way to clear the files.
         const sharedName = { kind: "shared-name-at-entry" } as const;
+        const onlyOutboundHellos =
+          split &&
+          unexpectedProtocol.every(
+            ({ file, dir }) =>
+              dir === outboundPath &&
+              peerIdFromControlName(file.name, "hello") !== undefined,
+          );
+        const ignoredPastAgeMs = unexpectedProtocol.some(({ file }) =>
+          isOwnPatternHelloName(file.name, deps.isOwnId),
+        )
+          ? undefined
+          : windowMs;
         const refusal = entryGuardRefusal(
           holdsOwnPatternHello
             ? failureCauseSentence(sharedName)
-            : "the exchange directory must be empty except for a single " +
+            : onlyOutboundHellos
+              ? unfinishedHelloRefusal(ignoredPastAgeMs)
+              : "the exchange directory must be empty except for a single " +
                 "peer hello, but holds unexpected protocol files. Remove them " +
                 "after confirming no other session is using this path, or " +
                 "re-run with --sweep-exchange-files to clear every protocol " +
@@ -1530,23 +1556,12 @@ export class FileSyncRendezvous {
           unexpectedProtocol.map((e) => e.file.name),
         );
         if (holdsOwnPatternHello) throw markFailureCause(refusal, sharedName);
-        const onlyOutboundHellos =
-          split &&
-          unexpectedProtocol.every(
-            ({ file, dir }) =>
-              dir === outboundPath &&
-              peerIdFromControlName(file.name, "hello") !== undefined,
-          );
         if (!onlyOutboundHellos) throw refusal;
         throw new UnfinishedHelloAtEntryError(refusal.message, {
           cause: refusal.cause,
           folder: outboundPath,
           fileNames: unexpectedProtocol.map(({ file }) => file.name),
-          ignoredPastAgeMs: unexpectedProtocol.some(({ file }) =>
-            isOwnPatternHelloName(file.name, deps.isOwnId),
-          )
-            ? undefined
-            : windowMs,
+          ignoredPastAgeMs,
         });
       }
 
