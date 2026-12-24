@@ -126,7 +126,7 @@ export function KeepRunningSection({
         onClick={() => void check()}
         mt="xs"
       >
-        Check readiness for the next window
+        Check readiness for next window
       </Button>
       {report !== undefined && resultColor !== undefined && (
         <Alert

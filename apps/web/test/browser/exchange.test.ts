@@ -1124,6 +1124,13 @@ describe("inviter screen", () => {
     await expect.element(page.getByText("second.csv")).toBeInTheDocument();
     await expect.element(firstRows).toHaveAttribute("aria-expanded", "false");
     expect(document.body.textContent).not.toContain("Cara");
+
+    await userEvent.selectOptions(
+      page.getByLabelText("How your file separates fields"),
+      "other",
+    );
+    await expect.element(firstRows).not.toBeInTheDocument();
+    await expect.element(page.getByText("second.csv")).toBeInTheDocument();
   });
 
   test("navigation never writes the file to storage or disk", async () => {

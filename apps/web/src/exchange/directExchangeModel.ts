@@ -61,7 +61,7 @@ export type DirectStep = "file" | "server" | "confirm" | "run";
 export const DIRECT_STEP_LABELS: Record<DirectStep, string> = {
   file: "Your file",
   server: "Agreed server",
-  confirm: "Confirm & run",
+  confirm: "Confirm & start",
   run: "Results",
 };
 

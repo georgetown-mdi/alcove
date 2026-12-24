@@ -216,7 +216,7 @@ export function DirectConfirmSection({
   return (
     <Stack gap="lg">
       <div>
-        <h1 tabIndex={-1}>Confirm and run</h1>
+        <h1 tabIndex={-1}>Confirm and start</h1>
         <Text size="sm" c="dimmed">
           Alcove read your file and inferred the terms below - what your file is
           expected to contribute. The exchange re-reads the file when it runs,

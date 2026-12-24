@@ -47,7 +47,7 @@ const record = managedRecordFixture({
   signingIdentity: { kind: "browser", fingerprint: `${"S".repeat(42)}A` },
 });
 
-const TRUST_LABEL = "Trust the presented fingerprint";
+const TRUST_LABEL = "Trust presented fingerprint";
 
 /** The alert a live run shows for core's refusal of `certificate` presented
  * against the record's pin. */

@@ -390,7 +390,7 @@ async function reachConfirm() {
     .getByRole("button", { name: "Continue to confirm and run" })
     .click();
   await expect
-    .element(page.getByRole("heading", { level: 1, name: "Confirm and run" }))
+    .element(page.getByRole("heading", { level: 1, name: "Confirm and start" }))
     .toBeInTheDocument();
 }
 
@@ -665,6 +665,9 @@ describe("direct exchange confirm and run", () => {
     await expect
       .element(page.getByRole("heading", { level: 1, name: "Your file" }))
       .toBeInTheDocument();
+    expect(
+      page.getByRole("button", { name: "Show the first rows" }).query(),
+    ).toBeNull();
 
     // Nothing stands behind that stage either: the listing marks no file, and
     // its own actions are closed while the choice is refused.
@@ -973,7 +976,7 @@ describe("direct exchange confirm and run", () => {
       .getByRole("button", { name: "Continue to confirm and run" })
       .click();
     await expect
-      .element(page.getByRole("heading", { level: 1, name: "Confirm and run" }))
+      .element(page.getByRole("heading", { level: 1, name: "Confirm and start" }))
       .toBeInTheDocument();
     await trustAffirmation().click();
     await expect

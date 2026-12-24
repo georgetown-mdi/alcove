@@ -279,7 +279,7 @@ describe("the readiness check", () => {
       }),
     );
     await page
-      .getByRole("button", { name: "Check readiness for the next window" })
+      .getByRole("button", { name: "Check readiness for next window" })
       .click();
     await expect
       .element(page.getByRole("status"))
@@ -308,7 +308,7 @@ describe("the readiness check", () => {
       }),
     );
     await page
-      .getByRole("button", { name: "Check readiness for the next window" })
+      .getByRole("button", { name: "Check readiness for next window" })
       .click();
     await expect
       .element(page.getByRole("status"))
@@ -346,7 +346,7 @@ describe("the readiness check", () => {
       }),
     );
     await page
-      .getByRole("button", { name: "Check readiness for the next window" })
+      .getByRole("button", { name: "Check readiness for next window" })
       .click();
     await expect
       .element(page.getByText("This device is offline", { exact: false }))
@@ -366,7 +366,7 @@ describe("the readiness check", () => {
       }),
     );
     await page
-      .getByRole("button", { name: "Check readiness for the next window" })
+      .getByRole("button", { name: "Check readiness for next window" })
       .click();
     await expect
       .element(

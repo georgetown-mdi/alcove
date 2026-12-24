@@ -286,6 +286,7 @@ export function ServerFilePicker({
             name={selectedName}
             profile={profile}
             csvDelimiter={csvDelimiter}
+            delimiterRefused={delimiterRefused}
             commitWithheld={commitWithheld === true}
             onUse={useProfiled}
             onCancel={cancelSelection}
@@ -468,10 +469,13 @@ function ListingView({
 export function FileProfileSummary({
   profile,
   csvDelimiter,
+  delimiterRefused = false,
 }: {
   profile: ProfiledJobInput;
   /** The field delimiter the file was profiled by. */
   csvDelimiter: string | undefined;
+  /** Set while the delimiter choice is refused: no read is offered by it. */
+  delimiterRefused?: boolean;
 }) {
   return (
     <>
@@ -507,11 +511,13 @@ export function FileProfileSummary({
           </Table.Tr>
         </Table.Tbody>
       </Table>
-      <FirstRows
-        file={profile}
-        csvDelimiter={csvDelimiter}
-        readRows={() => fetchJobInputFirstRows(profile.name, csvDelimiter)}
-      />
+      {!delimiterRefused && (
+        <FirstRows
+          file={profile}
+          csvDelimiter={csvDelimiter}
+          readRows={() => fetchJobInputFirstRows(profile.name, csvDelimiter)}
+        />
+      )}
     </>
   );
 }
@@ -522,6 +528,7 @@ function ConfirmPanel({
   name,
   profile,
   csvDelimiter,
+  delimiterRefused,
   commitWithheld,
   onUse,
   onCancel,
@@ -530,6 +537,7 @@ function ConfirmPanel({
   name: string;
   profile: JobInputProfileResult | "loading" | undefined;
   csvDelimiter: string | undefined;
+  delimiterRefused: boolean;
   /** Set while the parent will not take a commit: the control is disabled with
    * no second message, the parent stating the reason beside its own gate. */
   commitWithheld: boolean;
@@ -587,7 +595,11 @@ function ConfirmPanel({
   return (
     <Stack gap="sm">
       <h2 style={{ margin: 0 }}>Confirm this file</h2>
-      <FileProfileSummary profile={profiled} csvDelimiter={csvDelimiter} />
+      <FileProfileSummary
+        profile={profiled}
+        csvDelimiter={csvDelimiter}
+        delimiterRefused={delimiterRefused}
+      />
       <Group>
         <Button disabled={commitWithheld} onClick={() => onUse(profiled)}>
           Use this file

@@ -950,7 +950,9 @@ export function ReviewCreateSection({
           <p className={`${styles.small} ${styles.sub}`}>
             {continuesOpenedExchange
               ? "Check every term before you start the exchange. Once it starts, you cannot change its terms."
-              : "Check every term before you create the invitation. After you create it, you cannot change its terms."}
+              : makesInvitation
+                ? "Check every term before you create the invitation. After you create it, you cannot change its terms."
+                : "Check every term before you save your changes."}
           </p>
           <div className={styles.tableScroll}>
             <table className={`${styles.dataTable} ${styles.answers}`}>
@@ -1079,9 +1081,9 @@ export function ReviewCreateSection({
       )}
       <div className={styles.workFoot}>
         <Button disabled={!canCreate} loading={minting} onClick={onCreate}>
-          {continuesOpenedExchange
-            ? START_OPENED_EXCHANGE_LABEL
-            : CREATE_INVITATION_LABEL}
+          {makesInvitation
+            ? CREATE_INVITATION_LABEL
+            : START_OPENED_EXCHANGE_LABEL}
         </Button>
         <ResetToDefaultsButton
           variant="default"

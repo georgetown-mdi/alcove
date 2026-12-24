@@ -156,4 +156,15 @@ describe("Show the first rows", () => {
     expect(app.container.textContent).not.toContain("111223333");
     await expectStepAccessible(app.container);
   });
+
+  test("says a file with no columns is empty, with no table", async () => {
+    render(() => Promise.resolve({ columns: [], rows: [] }), { empty: true });
+    await control().click();
+    await expect
+      .element(page.getByText("This file is empty."))
+      .toBeInTheDocument();
+    expect(table().query()).toBeNull();
+    expect(app.container.textContent).not.toContain("column headers");
+    await expectStepAccessible(app.container);
+  });
 });

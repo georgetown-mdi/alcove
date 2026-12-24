@@ -80,7 +80,7 @@ You should see: on both pages, the same **Next run window**, each on its own clo
 Once the schedule is saved, **Keep it running** appears on the exchange's page.
 Choose **Install Alcove**. If there is no button, use the browser's own command, which the page names: in Chrome or Edge, the install icon at the end of the address bar; in Edge, also the menu > More tools > Apps > Install Alcove.
 Open this exchange in the installed app. Turn on start at sign-in in the installed app's settings (in Chrome, the app's menu > App info > Settings > "Start app when you sign in"; in Edge, the app's menu > App settings > "Auto-start on device login"), or open the app before each window.
-Choose **Check readiness for the next window**.
+Choose **Check readiness for next window**.
 
 > [!NOTE]
 > Firefox and Safari cannot hold a folder for a site. In them, a window passes with no run unless you open the exchange and run it yourself, choosing the file each time.

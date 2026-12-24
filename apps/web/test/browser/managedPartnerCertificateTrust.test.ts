@@ -132,7 +132,7 @@ async function workingFolder(): Promise<FileSystemDirectoryHandle> {
 const app = createAppMount();
 
 const trustButton = () =>
-  page.getByRole("button", { name: "Trust the presented fingerprint" });
+  page.getByRole("button", { name: "Trust presented fingerprint" });
 
 async function storedPin(id: string): Promise<string | undefined> {
   return (await getManagedExchange(id))?.exchangeFile.signing

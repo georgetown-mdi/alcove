@@ -221,15 +221,15 @@ export function keptTermsBeforeMint({
   return sealed || continuesOpenedExchange ? undefined : kept;
 }
 
-/** Why Run is withheld over a kept file on a shared folder, where this
- * console has none mounted. */
+/** Why Create invitation is withheld over a kept file on a shared folder,
+ * where this console has none mounted. */
 export const KEPT_SHARED_FOLDER_UNMOUNTED =
   "Your alcove.yaml runs over a shared folder, and none is mounted on this " +
   "console. Start the console again with the shared folder mounted at " +
   `${CONSOLE_MOUNT_POINTS.sharedFolder}, then create the invitation.`;
 
-/** Why Run is held over a kept file on a shared folder while the console's
- * report of its mount has not arrived. */
+/** Why Create invitation is held over a kept file on a shared folder while
+ * the console's report of its mount has not arrived. */
 export const KEPT_SHARED_FOLDER_LOADING = "Checking the shared folder.";
 
 /**
@@ -268,8 +268,8 @@ export function keptConfigurationRefusal(
  * place, and holds nothing back on them: neither an SFTP connection still to
  * be set up (`connectionIncomplete`), nor a coordination server not yet set
  * (`coordinationServerHeld`), nor a transport card it does not show that is
- * disabled (`transportUnavailable`). It holds Run only where the console
- * cannot run the file ({@link keptRunWithheld}).
+ * disabled (`transportUnavailable`). It holds the create only where the
+ * console cannot run the file ({@link keptRunWithheld}).
  */
 export function reviewCreateKeptControls({
   keptConfiguration: kept,

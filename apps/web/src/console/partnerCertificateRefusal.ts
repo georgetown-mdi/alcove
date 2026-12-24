@@ -86,7 +86,7 @@ export const DIVERGENT_CERTIFICATE_TITLE =
 
 /** The label of the control that makes the presented fingerprint the pin. */
 export const TRUST_PRESENTED_FINGERPRINT_LABEL =
-  "Trust the presented fingerprint";
+  "Trust presented fingerprint";
 
 /** What the console says once the working folder's `alcove.yaml` pins the
  * presented fingerprint. */

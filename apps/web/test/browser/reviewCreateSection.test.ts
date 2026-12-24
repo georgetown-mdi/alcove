@@ -388,6 +388,18 @@ describe("ReviewCreateSection: a run of an opened configuration", () => {
       page.getByRole("rowheader", { name: "Invitation duration" }).query(),
     ).toBeNull();
     expect(app.container.textContent).not.toContain("Shared now, it expires");
+    await expect
+      .element(page.getByRole("button", { name: START_OPENED_EXCHANGE_LABEL }))
+      .toBeDisabled();
+    expect(
+      page.getByRole("button", { name: "Create invitation" }).query(),
+    ).toBeNull();
+    expect(app.container.textContent).toContain(
+      "Check every term before you save your changes.",
+    );
+    expect(app.container.textContent).not.toContain(
+      "before you create the invitation",
+    );
   });
 
   test("changed terms are warned of, and the run can still start", async () => {

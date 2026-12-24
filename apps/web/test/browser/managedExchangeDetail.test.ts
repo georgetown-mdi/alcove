@@ -1201,7 +1201,7 @@ describe("managed exchange detail run schedule", () => {
     await expect
       .element(
         page.getByRole("button", {
-          name: "Check readiness for the next window",
+          name: "Check readiness for next window",
         }),
       )
       .toBeInTheDocument();

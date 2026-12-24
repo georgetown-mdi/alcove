@@ -84,7 +84,13 @@ function FirstRowsBody({ read }: { read: FirstRowsRead | undefined }) {
     return (
       <Text size="sm" c="error" role="alert" mt="xs">
         The first rows could not be read. Check that the file is still there and
-        is a CSV, then close this and open it again.
+        is a CSV, then choose it again.
+      </Text>
+    );
+  if (read.columns.length === 0)
+    return (
+      <Text size="sm" mt="xs">
+        This file is empty.
       </Text>
     );
   return (

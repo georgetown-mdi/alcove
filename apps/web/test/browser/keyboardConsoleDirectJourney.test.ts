@@ -101,7 +101,7 @@ async function runByKeyboard(api: ConsoleJobApi): Promise<void> {
   await expectStepAccessible(app.container);
   await activate(control("button", "Continue to confirm and run"));
 
-  await expectHeadingFocused("Confirm and run");
+  await expectHeadingFocused("Confirm and start");
   await typeInto(control("textbox", "Your identity (optional)"), "County");
   await toggle(
     control("checkbox", /^I trust the server my partner and I agreed on/),

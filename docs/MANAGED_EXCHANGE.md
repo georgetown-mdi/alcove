@@ -301,7 +301,7 @@ A scheduled exchange's page has a **Keep it running** section:
   window, the computer awake and online during the window, the same browser
   profile in an ordinary window, and the exchange's folder holding `input.csv`.
   The section marks the items the page can see (installed, folder chosen).
-- **Check readiness for the next window** reports whether this page is the
+- **Check readiness for next window** reports whether this page is the
   installed app, whether the folder can be read without a prompt and holds
   `input.csv`, and whether this browser can connect to the coordination server
   the exchange saved, the one its runs use. Where a run would refuse that
@@ -1997,7 +1997,7 @@ names them all and offers three answers:
   [accounting of disclosures](#the-accounting-of-disclosures). It is refused
   while a run of that exchange is in progress. A configuration-only copy can be
   replaced by a backup of that exchange.
-- **Keep the saved copy**, when the backup is older: nothing is imported.
+- **Keep saved copy**, when the backup is older: nothing is imported.
 - **Add as a new exchange**, when the backup is a separate exchange with the
   same terms.
 

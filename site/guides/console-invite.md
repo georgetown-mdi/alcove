@@ -24,7 +24,7 @@ Screen: Step 1 of 3 - Your file
 
 Enter **Your name or agency**. Your partner sees it in the terms.
 Leave **How your file separates fields** at **Comma** unless your file uses tabs, pipes or semicolons.
-Under **Choose a file from your folder**, choose **Select** beside your CSV file, check the columns it shows, and choose **Use this file**. **Show the first rows** shows how the file was read.
+Under **Choose a file from your folder**, choose **Select** beside your CSV file and check its columns. **Show the first rows** shows how the file was read. Then choose **Use this file**.
 Choose **Continue to matching & sharing**.
 
 ### 3. Matching & sharing
