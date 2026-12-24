@@ -88,6 +88,7 @@ import {
   sampleToken,
 } from "../../invitationDisplayTestSupport";
 import { captureStdio } from "../../loggingTestSupport";
+import { configHomeVariables } from "../../signingEnvironment";
 import {
   pathAsDisplayed,
   pathAsShellWord,
@@ -159,6 +160,7 @@ afterEach(() => {
   // Back to the module's own function, dropping a queued refusal.
   prepareMock.mockReset();
   wakeMock.mockReset();
+  vi.unstubAllEnvs();
   vi.unstubAllGlobals();
   if (isTTY !== undefined) Object.defineProperty(process.stdin, "isTTY", isTTY);
   else delete (process.stdin as { isTTY?: boolean }).isTTY;
@@ -2091,12 +2093,20 @@ describe("alcove accept over a kept configuration and its key file", () => {
     );
 
     test.each([
-      { identity: "--identity-file names", flag: true },
-      { identity: "the kept file names", flag: false },
+      { identity: "--identity-file names", flag: true, named: true },
+      { identity: "the kept file names", flag: false, named: true },
+      { identity: "at the default location", flag: false, named: false },
     ])(
       "the kept partner_predecessor reaches a first online run signing with the identity $identity",
-      async ({ flag }) => {
-        const identityFile = path.join(dir, "signing-identity.json");
+      async ({ flag, named }) => {
+        const identityFile = named
+          ? path.join(dir, "signing-identity.json")
+          : path.join(dir, "alcove", "alcove-signing-identity.json");
+        if (!named) {
+          fs.mkdirSync(path.dirname(identityFile), { mode: 0o700 });
+          for (const [name, value] of Object.entries(configHomeVariables(dir)))
+            vi.stubEnv(name, value);
+        }
         saveSigningIdentity(
           identityFile,
           await generateSigningIdentity("Agency B"),
@@ -2110,7 +2120,7 @@ describe("alcove accept over a kept configuration and its key file", () => {
             signing: {
               mode: "none",
               partnerPredecessor,
-              ...(!flag && { identityFile }),
+              ...(named && !flag && { identityFile }),
             },
           },
           keyFile: false,
@@ -2129,7 +2139,10 @@ describe("alcove accept over a kept configuration and its key file", () => {
         expect(exitCalls).toEqual([]);
         expect(
           runOnlineBootstrapMock.mock.calls[0]?.[0].acceptorSigning?.persist,
-        ).toMatchObject({ partnerPredecessor });
+        ).toMatchObject({
+          identityFilePath: identityFile,
+          partnerPredecessor,
+        });
       },
     );
 

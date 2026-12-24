@@ -42,6 +42,7 @@ import {
 import { SINGLE_PASS_STAGE_IDS } from "@alcove/core/psi/link";
 import { redactAndDisplayPartyIdentity } from "@alcove/core/records/partyIdentityDisplay";
 import { ReceiptVerificationError } from "@alcove/core/records/signedReceipt";
+import { signingKeyHandleFromIdentity } from "@alcove/core/records/signingIdentity";
 import {
   allowedRelaysLeaveOutInvitationRelay,
   runEnrollsAtInvitationRegistrar,
@@ -82,7 +83,10 @@ import type {
   ReleasableTermsRotation,
   TermsChange,
 } from "@alcove/core/protocolSetup";
-import type { SigningKeyHandle } from "@alcove/core/records/signingIdentity";
+import type {
+  SigningIdentity,
+  SigningKeyHandle,
+} from "@alcove/core/records/signingIdentity";
 import type { RotationHistoryEntry } from "@alcove/core/rotationHistory";
 
 import {
@@ -260,6 +264,28 @@ export interface SigningPersist {
   /** The configuration file this exchange was given, and the only file a
    * freshly adopted partner fingerprint is written into. */
   configPath: string;
+}
+
+/**
+ * The {@link SigningPersist} of a run signing with `identity`, read from
+ * `identityFilePath`. The partner's pin and replaced fingerprint are required
+ * members, `undefined` where the run has none, so no caller leaves one out.
+ */
+export async function signingPersistFor(params: {
+  identity: SigningIdentity;
+  identityFilePath: string;
+  partnerFingerprint: string | undefined;
+  partnerPredecessor: PartnerPredecessor | undefined;
+  configPath: string;
+}): Promise<SigningPersist> {
+  const { identity, partnerFingerprint, partnerPredecessor } = params;
+  return {
+    signer: await signingKeyHandleFromIdentity(identity),
+    identityFilePath: params.identityFilePath,
+    ...(partnerFingerprint !== undefined && { partnerFingerprint }),
+    ...(partnerPredecessor !== undefined && { partnerPredecessor }),
+    configPath: params.configPath,
+  };
 }
 
 /**

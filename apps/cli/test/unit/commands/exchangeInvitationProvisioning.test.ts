@@ -50,7 +50,10 @@ vi.mock("@alcove/untrusted-text/logger", async (importActual) => {
   };
 });
 
-vi.mock("../../../src/protocol", () => ({ runProtocol: vi.fn() }));
+vi.mock("../../../src/protocol", async (importActual) => ({
+  ...(await importActual<typeof import("../../../src/protocol")>()),
+  runProtocol: vi.fn(),
+}));
 
 // Run after the pin write, so a test can make the key store refuse the key
 // that follows it.

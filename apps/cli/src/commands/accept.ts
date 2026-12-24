@@ -148,6 +148,7 @@ import {
   displayInvitation,
   KEPT_SETTING_LABEL,
   renderDialedBroker,
+  type ConsentSurfaceSink,
 } from "../invitationDisplay";
 import {
   readConnectionCredentials,
@@ -516,12 +517,14 @@ export function reviewOnlyInvitation(
 }
 
 /**
- * The `--review-only` checks over a configuration at `options.configFile`:
+ * The `--review-only` checks over a configuration at `options.configFile`,
  * those {@link validateAccept} runs over a kept configuration and the key
- * stored for it before its prompt, in its order, and then what accepting
+ * stored for it before its prompt ({@link openKeptAcceptance}, {@link
+ * checkAcceptance}, {@link reconcileAcceptConfig}), and then what accepting
  * `token` would write ({@link keptConfigurationReviewOf}). Undefined where no
- * configuration is there. It writes nothing; a refusal of the configuration
- * or its key is told to `refused` as `keptConfiguration`.
+ * configuration is there. It writes nothing. A refusal is told to `refused`
+ * once: under the reason {@link checkDecodedInvitation} gives its own, else as
+ * `keptConfiguration`.
  */
 async function reviewKeptConfiguration(params: {
   token: InvitationToken;
@@ -530,72 +533,54 @@ async function reviewKeptConfiguration(params: {
   refused: (reason: InvitationRefusalReason) => void;
 }): Promise<ReviewedKeptConfiguration | undefined> {
   const { token, options, log, refused } = params;
-  const { configFile: configPath, keyFile: keyPath } = options;
-  const keptRefusal = async <T>(step: () => T | Promise<T>): Promise<T> => {
-    try {
-      return await step();
-    } catch (error) {
-      if (error instanceof UsageError) refused("keptConfiguration");
-      throw error;
-    }
+  let told = false;
+  const refuseOnce = (reason: InvitationRefusalReason): void => {
+    if (told) return;
+    told = true;
+    refused(reason);
   };
-  const kept = await keptRefusal(() =>
-    readExistingAcceptConfig(configPath, reconciliationSources(false)),
-  );
-  if (kept === undefined) return undefined;
-  const keptStore = await keptRefusal(() => {
-    assertNoProvisionConflicts({ configPath, keyPath }, []);
-    return openKeptKey(kept, configPath, keyPath);
-  });
-  const keptKey: KeptKey | undefined =
-    keptStore.current !== undefined
-      ? { store: keptStore.store, current: keptStore.current }
-      : undefined;
-  if (keptKey !== undefined)
-    await keptRefusal(async () => {
-      await refuseUsedSecret(keptKey, token.sharedSecret, configPath);
-      refuseInvitationNotTakenInPlace(token, kept, configPath, keptKey.store);
+  try {
+    const kept = await openKeptAcceptance({
+      token,
+      options,
+      comparesConnectionUrl: false,
+      keyStoreConfig: undefined,
     });
-  const identity = await keptRefusal(
-    () =>
-      keptConfigurationIdentity({
-        configured: kept.linkageTerms.identity,
-        supplied: undefined,
-        configPath,
-      }).identity,
-  );
-  const { accepted } = checkDecodedInvitation(token, {
-    identity,
-    checksEndpointBroker: false,
-    onRefusal: refused,
-  });
-  const signing = await keptRefusal(async () => {
+    if (kept === undefined) return undefined;
+    const { identity } = keptConfigurationIdentity({
+      configured: kept.config.linkageTerms.identity,
+      supplied: undefined,
+      configPath: options.configFile,
+    });
+    const { accepted, signing, keptTake } = await checkAcceptance({
+      token,
+      kept,
+      identity,
+      options,
+      log,
+      emit: () => {},
+      onRefusal: refuseOnce,
+    });
     reconcileAcceptConfig({
-      configPath,
-      existing: kept,
+      configPath: options.configFile,
+      existing: kept.config,
       token,
       identity,
       myTerms: accepted.linkageTerms,
-      ...(keptKey !== undefined ? { takenInvitation: token } : {}),
+      ...(keptTake !== undefined && { takenInvitation: token }),
       log,
     });
-    return foundAcceptSigningIdentity({
-      inviterSigningFingerprint: token.inviterSigningFingerprint,
-      keptIdentityFile: kept.signing?.identityFile,
-      keptSigningMode: kept.signing?.mode,
-      keptConfiguration: true,
-      keptPartnerPredecessor: kept.signing?.partnerPredecessor,
-      termsIdentity: identity,
-      configPath,
-      emit: () => {},
-      log,
+    return keptConfigurationReviewOf({
+      kept: kept.config,
+      token,
+      accepted,
+      take: keptTake,
+      signing,
     });
-  });
-  const take =
-    keptKey !== undefined
-      ? await keptConfigurationTakeFor({ kept, keptKey, token, accepted })
-      : undefined;
-  return keptConfigurationReviewOf({ kept, token, accepted, take, signing });
+  } catch (error) {
+    if (error instanceof UsageError) refuseOnce("keptConfiguration");
+    throw error;
+  }
 }
 
 /**
@@ -1468,56 +1453,32 @@ export async function validateAccept(params: {
   // Existing files, but never linkage_terms.identity -- see the "handler:
   // accept-reuse leaves the kept configuration's identity untouched" test), so
   // the label this party runs under is that file's own and nothing is asked
-  // here. The parsed spec is threaded into reconcileAcceptConfig below rather
-  // than read a second time.
-  const keptConfig = readExistingAcceptConfig(
-    options.configFile,
-    reconciliationSources(resolved.mode === "online"),
-  );
-  // The same-path guard alone, ahead of reading a key at a path the
-  // configuration may share.
-  if (keptConfig !== undefined) {
-    assertNoProvisionConflicts(keyFileConflicts, []);
-    refuseKeyStoreFlagsBesideKeptConfig(
-      keyStoreConfig,
-      keptConfig.keyStore,
-      options.configFile,
-    );
-  }
-  const keptStore =
-    keptConfig !== undefined
-      ? await openKeptKey(keptConfig, options.configFile, options.keyFile)
-      : undefined;
-  const keptKey: KeptKey | undefined =
-    keptStore?.current !== undefined
-      ? { store: keptStore.store, current: keptStore.current }
-      : undefined;
+  // here.
+  const kept = await openKeptAcceptance({
+    token,
+    options,
+    comparesConnectionUrl: resolved.mode === "online",
+    keyStoreConfig,
+  });
+  const keptConfig = kept?.config;
   // An acceptance over a kept configuration naming a key_store that holds no
   // key, or writing a new configuration with the key_store the Vault flags
   // name, saves the secret there, whether it runs or stops, and the key file
   // at --key-file is neither read nor written.
   const keptKeyStore =
-    keptKey === undefined && keptConfig?.keyStore !== undefined
-      ? keptStore?.store
-      : keptConfig === undefined && keyStoreConfig !== undefined
+    kept !== undefined
+      ? kept.key === undefined && kept.config.keyStore !== undefined
+        ? kept.store
+        : undefined
+      : keyStoreConfig !== undefined
         ? await openEmptyKeyStore(keyStoreConfig)
         : undefined;
-  if (keptKeyStore === undefined && keptKey === undefined)
+  if (keptKeyStore === undefined && kept?.key === undefined)
     assertNoProvisionConflicts(keyFileConflicts, ["key"]);
-  if (keptConfig !== undefined && keptKey !== undefined) {
-    await refuseUsedSecret(keptKey, token.sharedSecret, options.configFile);
-    refuseInvitationNotTakenInPlace(
-      token,
-      keptConfig,
-      options.configFile,
-      keptKey.store,
-    );
-  }
   const pinReplacement = partnerPinReplacement(
     keptConfig?.signing?.partnerFingerprint,
     token.inviterSigningFingerprint,
   );
-  const takesKept = keptConfig !== undefined && keptKey !== undefined;
   // Ahead of the identity question, which neither the connection nor the
   // invitation's folders depend on, so a refusal asks the operator nothing.
   const online =
@@ -1531,7 +1492,7 @@ export async function validateAccept(params: {
             run,
             consentToTerms,
             keepUrlFolder,
-            keptTake: takesKept,
+            keptTake: kept?.key !== undefined,
             log,
           })),
         }
@@ -1549,91 +1510,36 @@ export async function validateAccept(params: {
     resolveIdentity(
       await identityFromFlagOrPrompt(options.identity, askIdentity),
     );
-  const signing =
-    identityFile !== undefined
-      ? await acceptSigningIdentity({
+  const { accepted, brokerAuthority, signing, csvDelimiter, keptTake } =
+    await checkAcceptance({
+      token,
+      kept,
+      identity: myIdentity,
+      options,
+      log,
+      ...(identityFile !== undefined && {
+        identityFlag: {
           identityFile,
-          inviterSigningFingerprint: token.inviterSigningFingerprint,
-          keptIdentityFile: keptConfig?.signing?.identityFile,
-          keptSigningMode: keptConfig?.signing?.mode,
-          keptConfiguration: keptConfig !== undefined,
-          keptPartnerPredecessor: keptConfig?.signing?.partnerPredecessor,
           runsSigned:
             run &&
             keptConfig?.signing?.mode === "certificate" &&
             (resolved.mode === "online" ||
               (keptConfig.connection.channel === "webrtc" &&
                 resolved.input !== undefined)),
-          termsIdentity: myIdentity,
-          configPath: options.configFile,
-          emit: consentSurfaceSink({ log, toPromptStream: !consentToTerms }),
-          log,
-        })
-      : await foundAcceptSigningIdentity({
-          inviterSigningFingerprint: token.inviterSigningFingerprint,
-          keptIdentityFile: keptConfig?.signing?.identityFile,
-          keptSigningMode: keptConfig?.signing?.mode,
-          keptConfiguration: keptConfig !== undefined,
-          keptPartnerPredecessor: keptConfig?.signing?.partnerPredecessor,
-          termsIdentity: myIdentity,
-          configPath: options.configFile,
-          emit: consentSurfaceSink({ log, toPromptStream: !consentToTerms }),
-          log,
-        });
-  if (
-    token.inviterSigningFingerprint === undefined &&
-    keptConfig?.signing?.mode === "certificate"
-  )
-    consentSurfaceSink({ log, toPromptStream: !consentToTerms })(
-      partnerSigningUnknownLine(options.configFile),
-    );
+        },
+      }),
+      suppliedCsvDelimiter: csvDelimiterArg,
+      ownDeduplicate: keptConfig === undefined && ownDeduplicate === true,
+      checksEndpointBroker:
+        resolved.mode !== "online" && keptConfig === undefined,
+      emit: consentSurfaceSink({ log, toPromptStream: !consentToTerms }),
+    });
   const partnerSigns =
     signing === undefined &&
     partnerSignsWhereYouDoNot(
       token.inviterSigningFingerprint,
       keptConfig?.signing?.mode,
     );
-  // A kept file reads this acceptance's input where the command line names no
-  // delimiter, and a flag naming a different one is reported: that file, not
-  // this acceptance, runs every later exchange. The report goes on the logger
-  // rather than the consent surface -- the delimiter is a local file-format
-  // choice, not a term this acceptance agrees to.
-  const csvDelimiter = csvDelimiterForRun({
-    configured: keptConfig?.csvDelimiter,
-    supplied: csvDelimiterArg,
-    configPath: options.configFile,
-    report: (message) => log.info(message),
-  });
-  // Adopt the invitation's agreed linkage fields/keys/algorithm, but record this
-  // party's own identity (the invitation's identity is the inviter's) and MIRROR
-  // the output direction rather than copying it: validateCompatibility compares
-  // output as a mirror, so a verbatim copy only happens to agree in the symmetric
-  // both-receive case and would abort any one-sided exchange. The shared core
-  // helper also backs the web acceptor (see deriveAcceptedLinkageTerms).
-  // `accept --review-only` runs the same checks, so the two refuse the same
-  // invitations. A kept configuration exempts the broker check, since its own
-  // connection block governs the exchange; reconcileAcceptConfig below either
-  // keeps it or refuses.
-  const { accepted: derived, brokerAuthority } = checkDecodedInvitation(token, {
-    identity: myIdentity,
-    ownDeduplicate: keptConfig === undefined && ownDeduplicate === true,
-    checksEndpointBroker:
-      resolved.mode !== "online" && keptConfig === undefined,
-  });
-  const accepted =
-    keptConfig === undefined
-      ? derived
-      : withKeptDeduplicate(derived, keptConfig);
-  const myTerms: LinkageTerms = accepted.linkageTerms;
-  const keptTake =
-    keptConfig !== undefined && keptKey !== undefined
-      ? await keptConfigurationTakeFor({
-          kept: keptConfig,
-          keptKey,
-          token,
-          accepted,
-        })
-      : undefined;
   if (
     keptConfig !== undefined &&
     ownDeduplicate !== undefined &&
@@ -1649,7 +1555,8 @@ export async function validateAccept(params: {
   // file lists each of them, unsent where inference does not send it, so
   // sending one is the operator's own edit, and an acceptance that would run
   // with one unsent stops instead, since the inviting party refuses that run.
-  const requestedColumns = myTerms.payload?.send?.map(({ name }) => name) ?? [];
+  const requestedColumns =
+    accepted.linkageTerms.payload?.send?.map(({ name }) => name) ?? [];
   const validation: AcceptValidation = {
     options,
     log,
@@ -1688,6 +1595,158 @@ export async function validateAccept(params: {
   return online !== undefined
     ? validateOnlineAccept(validation, online)
     : validateOfflineAccept(validation, resolved, brokerAuthority);
+}
+
+/** The configuration already at the path, which an acceptance keeps. */
+interface KeptAcceptance {
+  config: ExchangeSpec;
+  /** The opened store the configuration's runs read their key from. */
+  store: KeyStore;
+  /** The key stored there; undefined where there is none yet. */
+  key: KeptKey | undefined;
+}
+
+/**
+ * The configuration already at `options.configFile` and the key stored for
+ * it, opened and checked against `token` as far as neither this party's name
+ * nor an online acceptance's URL is needed. Undefined where no configuration
+ * is there. {@link checkAcceptance} makes the checks that follow. Both are
+ * shared by {@link validateAccept} and {@link reviewKeptConfiguration}, so an
+ * invitation failing two checks is refused for the same one on either.
+ *
+ * @throws {UsageError} for a configuration or key that cannot be read, Vault
+ *   flags the configuration does not take, a secret already used, or an
+ *   invitation that is not taken in place.
+ */
+async function openKeptAcceptance(params: {
+  token: InvitationToken;
+  options: CommonBootstrapOptions;
+  /** Whether the configuration is compared against a connection URL too. */
+  comparesConnectionUrl: boolean;
+  /** The `key_store` block the Vault flags name, if any. */
+  keyStoreConfig: KeyStoreConfig | undefined;
+}): Promise<KeptAcceptance | undefined> {
+  const { token, options, comparesConnectionUrl, keyStoreConfig } = params;
+  const { configFile: configPath, keyFile: keyPath } = options;
+  const config = readExistingAcceptConfig(
+    configPath,
+    reconciliationSources(comparesConnectionUrl),
+  );
+  if (config === undefined) return undefined;
+  // The same-path guard alone, ahead of reading a key at a path the
+  // configuration may share.
+  assertNoProvisionConflicts({ configPath, keyPath }, []);
+  refuseKeyStoreFlagsBesideKeptConfig(
+    keyStoreConfig,
+    config.keyStore,
+    configPath,
+  );
+  const { store, current } = await openKeptKey(config, configPath, keyPath);
+  if (current === undefined) return { config, store, key: undefined };
+  const key: KeptKey = { store, current };
+  await refuseUsedSecret(key, token.sharedSecret, configPath);
+  refuseInvitationNotTakenInPlace(token, config, configPath, store);
+  return { config, store, key };
+}
+
+/** What {@link checkAcceptance} takes from an invitation it passes. */
+interface CheckedAcceptance {
+  accepted: AcceptedInvitationTerms;
+  brokerAuthority: DialedBrokerHostAndPort | undefined;
+  /** The signing identity this acceptance signs with, if any. */
+  signing: AcceptSigning | undefined;
+  /** The delimiter this acceptance reads its input by. */
+  csvDelimiter: string | undefined;
+  /** What taking the invitation into the kept configuration and its stored
+   * key writes; undefined where there is no such key. */
+  keptTake: KeptConfigurationTake | undefined;
+}
+
+/**
+ * The checks of an acceptance made under the name `identity`, over the
+ * configuration `kept` where there is one ({@link openKeptAcceptance}), in
+ * this order: the signing identity, then the invitation's own terms, then
+ * what a take of it writes. `emit` shows what the signing lines state.
+ *
+ * @throws {UsageError} for a signing identity or terms refused, telling
+ *   `onRefusal` the reason of the terms' refusal alone.
+ */
+async function checkAcceptance(params: {
+  token: InvitationToken;
+  kept: KeptAcceptance | undefined;
+  identity: string;
+  options: CommonBootstrapOptions;
+  log: ReturnType<typeof getLogger>;
+  /** `--identity-file`, and whether this acceptance runs signed with the kept
+   * configuration's identity (see {@link acceptSigningIdentity}). */
+  identityFlag?: { identityFile: string; runsSigned: boolean };
+  suppliedCsvDelimiter?: string | undefined;
+  ownDeduplicate?: boolean;
+  checksEndpointBroker?: boolean;
+  emit: ConsentSurfaceSink;
+  onRefusal?: (reason: InvitationRefusalReason) => void;
+}): Promise<CheckedAcceptance> {
+  const { token, kept, identity, options, log, identityFlag, emit } = params;
+  const { configFile: configPath } = options;
+  const keptSettings = kept?.config.signing;
+  const signingParams = {
+    inviterSigningFingerprint: token.inviterSigningFingerprint,
+    keptIdentityFile: keptSettings?.identityFile,
+    keptSigningMode: keptSettings?.mode,
+    keptConfiguration: kept !== undefined,
+    keptPartnerPredecessor: keptSettings?.partnerPredecessor,
+    termsIdentity: identity,
+    configPath,
+    emit,
+    log,
+  };
+  const signing =
+    identityFlag !== undefined
+      ? await acceptSigningIdentity({ ...signingParams, ...identityFlag })
+      : await foundAcceptSigningIdentity(signingParams);
+  if (
+    token.inviterSigningFingerprint === undefined &&
+    keptSettings?.mode === "certificate"
+  )
+    emit(partnerSigningUnknownLine(configPath));
+  // A kept file reads this acceptance's input where the command line names no
+  // delimiter, and a flag naming a different one is reported: that file, not
+  // this acceptance, runs every later exchange. The report goes on the logger
+  // rather than the consent surface -- the delimiter is a local file-format
+  // choice, not a term this acceptance agrees to.
+  const csvDelimiter = csvDelimiterForRun({
+    configured: kept?.config.csvDelimiter,
+    supplied: params.suppliedCsvDelimiter,
+    configPath,
+    report: (message) => log.info(message),
+  });
+  // Adopt the invitation's agreed linkage fields/keys/algorithm, but record this
+  // party's own identity (the invitation's identity is the inviter's) and mirror
+  // the output direction rather than copying it: validateCompatibility compares
+  // output as a mirror, so a verbatim copy only happens to agree in the symmetric
+  // both-receive case and would abort any one-sided exchange. The shared core
+  // helper also backs the web acceptor (see deriveAcceptedLinkageTerms).
+  // A kept configuration exempts the broker check, since its own connection
+  // block governs the exchange; reconcileAcceptConfig either keeps it or
+  // refuses.
+  const { accepted: derived, brokerAuthority } = checkDecodedInvitation(token, {
+    identity,
+    ownDeduplicate: params.ownDeduplicate ?? false,
+    checksEndpointBroker: params.checksEndpointBroker ?? false,
+    ...(params.onRefusal !== undefined && { onRefusal: params.onRefusal }),
+  });
+  const accepted =
+    kept === undefined ? derived : withKeptDeduplicate(derived, kept.config);
+  const keptTake =
+    kept?.key !== undefined
+      ? await keptConfigurationTakeFor({
+          kept: kept.config,
+          keptKey: kept.key,
+          token,
+          accepted,
+        })
+      : undefined;
+  return { accepted, brokerAuthority, signing, csvDelimiter, keptTake };
 }
 
 /**
@@ -2484,9 +2543,9 @@ const RECONCILE_RETRY_REMEDY =
  * file is there. Throws a {@link UsageError} naming the path and what to do
  * about it when a file is there but cannot be read as an exchange spec.
  *
- * Called once per acceptance, by {@link validateAccept}, which threads the
- * result to everything that needs it: the label the run proceeds under and the
- * terms {@link reconcileAcceptConfig} compares then act on one read of one file.
+ * Called once per acceptance, by {@link openKeptAcceptance}, whose result goes
+ * to everything that needs it: the label the run proceeds under and the terms
+ * {@link reconcileAcceptConfig} compares then act on one read of one file.
  *
  * Read through {@link readConfigDocument}, then validated: on a read or parse
  * failure this reports the path and reconciliation guidance, never the
@@ -2655,7 +2714,7 @@ const KEPT_TERMS_DIFFER_REMEDY = `This invitation is not taken into it or its ke
 function reconcileAcceptConfig(params: {
   configPath: string;
   /**
-   * The configuration already at `configPath` as {@link validateAccept} read
+   * The configuration already at `configPath` as {@link openKeptAcceptance} read
    * it, or `undefined` where none is there. Passed in rather than read here so
    * the label this acceptance runs under and the terms compared below come from
    * one read of one file.

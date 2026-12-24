@@ -7,7 +7,6 @@ import { InternalConsistencyError, UsageError } from "@alcove/errors/errors";
 import {
   certificateAuthorizesIdentity,
   computeCertificateFingerprint,
-  signingKeyHandleFromIdentity,
 } from "@alcove/core/records/signingIdentity";
 import {
   keepOperatorSuppliedText,
@@ -29,7 +28,7 @@ import {
 import { expandTilde } from "../fileUtils";
 import type { ConsentSurfaceSink } from "../invitationDisplay";
 import { defaultKeyFileFor } from "../keyFile";
-import type { SigningPersist } from "../protocol";
+import { signingPersistFor, type SigningPersist } from "../protocol";
 import {
   locateOwnSigningIdentity,
   namedIdentityFile,
@@ -296,6 +295,7 @@ export async function acceptSigningIdentity(params: {
     termsIdentity,
     keptConfiguration: params.keptConfiguration,
     configPath,
+    whenMissing: "refuse",
   });
   const fingerprint = await computeCertificateFingerprint(identity.certificate);
   // Where the kept configuration already names this file, its spelling is the
@@ -314,15 +314,13 @@ export async function acceptSigningIdentity(params: {
     identityFile: writtenIdentityFile,
     savedIdentityFile,
     keptByConfiguration: keptIdentityFile !== undefined,
-    persist: {
-      signer: await signingKeyHandleFromIdentity(identity),
+    persist: await signingPersistFor({
+      identity,
       identityFilePath: identityPath,
       partnerFingerprint: inviterSigningFingerprint,
-      ...(params.keptPartnerPredecessor !== undefined && {
-        partnerPredecessor: params.keptPartnerPredecessor,
-      }),
+      partnerPredecessor: params.keptPartnerPredecessor,
       configPath,
-    },
+    }),
   };
 }
 
@@ -356,25 +354,16 @@ export async function foundAcceptSigningIdentity(params: {
   )
     return undefined;
   const location = acceptIdentityLocation(keptIdentityFile, configPath);
-  const namedBy =
-    keptIdentityFile === undefined ? "default" : "keptConfiguration";
-  const identity = await loadExistingCertificateModeIdentity(
-    location.path,
-    params.termsIdentity,
-    keptIdentityFile,
-    (certificate) => {
-      if (certificateAuthorizesIdentity(certificate, params.termsIdentity))
-        return;
-      throw acceptWrongNameRefusal({
-        identityFile: location.path,
-        namedBy,
-        boundName: certificate.identity,
-        termsIdentity: params.termsIdentity,
-        keptConfiguration: params.keptConfiguration,
-        configPath,
-      });
-    },
-  );
+  const identity = await loadAcceptSigningIdentity({
+    identityPath: location.path,
+    shownFile: location.path,
+    asWritten: keptIdentityFile,
+    namedBy: keptIdentityFile === undefined ? "default" : "keptConfiguration",
+    termsIdentity: params.termsIdentity,
+    keptConfiguration: params.keptConfiguration,
+    configPath,
+    whenMissing: "findNone",
+  });
   if (identity === undefined) return undefined;
   warnOfSigningIdentityLocation(location, params.log);
   const fingerprint = await computeCertificateFingerprint(identity.certificate);
@@ -392,15 +381,13 @@ export async function foundAcceptSigningIdentity(params: {
       ? { identityFile: keptIdentityFile, savedIdentityFile: keptIdentityFile }
       : { defaultIdentityFile: location.path }),
     keptByConfiguration: keptIdentityFile !== undefined,
-    persist: {
-      signer: await signingKeyHandleFromIdentity(identity),
+    persist: await signingPersistFor({
+      identity,
       identityFilePath: location.path,
       partnerFingerprint: inviterSigningFingerprint,
-      ...(params.keptPartnerPredecessor !== undefined && {
-        partnerPredecessor: params.keptPartnerPredecessor,
-      }),
+      partnerPredecessor: params.keptPartnerPredecessor,
       configPath,
-    },
+    }),
   };
 }
 
@@ -429,18 +416,8 @@ function acceptIdentityLocation(
   return location;
 }
 
-/**
- * This party's signing identity at `identityPath`, loaded as `alcove invite`
- * loads a configuration's ({@link loadExistingCertificateModeIdentity}): a
- * file that is malformed, unreadable, or bound to a name other than
- * `termsIdentity` is refused, and so is a missing one, naming the `alcove
- * identity fingerprint` command that creates it. The refusals name `shownFile`
- * and where its path came from (`namedBy`).
- *
- * @throws {UsageError} for a missing, malformed, unreadable, or wrongly named
- *   file.
- */
-async function loadAcceptSigningIdentity(params: {
+/** What {@link loadAcceptSigningIdentity} reads. */
+interface AcceptIdentityFile {
   identityPath: string;
   shownFile: string;
   /** The path as the configuration file writes it, where it came from one. */
@@ -450,7 +427,28 @@ async function loadAcceptSigningIdentity(params: {
   /** The acceptance keeps a configuration already at `configPath`. */
   keptConfiguration: boolean;
   configPath: string;
-}): Promise<SigningIdentity> {
+}
+
+/**
+ * This party's signing identity at `identityPath`, loaded as `alcove invite`
+ * loads a configuration's ({@link loadExistingCertificateModeIdentity}): a
+ * file that is malformed, unreadable, or bound to a name other than
+ * `termsIdentity` is refused. Where no file is there, `whenMissing` decides:
+ * `refuse`, naming the `alcove identity fingerprint` command that creates
+ * one, or `findNone`, undefined. The refusals name `shownFile` and where its
+ * path came from (`namedBy`).
+ *
+ * @throws {UsageError} for each refusal above.
+ */
+async function loadAcceptSigningIdentity(
+  params: AcceptIdentityFile & { whenMissing: "refuse" },
+): Promise<SigningIdentity>;
+async function loadAcceptSigningIdentity(
+  params: AcceptIdentityFile & { whenMissing: "findNone" },
+): Promise<SigningIdentity | undefined>;
+async function loadAcceptSigningIdentity(
+  params: AcceptIdentityFile & { whenMissing: "refuse" | "findNone" },
+): Promise<SigningIdentity | undefined> {
   const { shownFile, namedBy, termsIdentity, configPath } = params;
   const identity = await loadExistingCertificateModeIdentity(
     params.identityPath,
@@ -469,7 +467,8 @@ async function loadAcceptSigningIdentity(params: {
       });
     },
   );
-  if (identity !== undefined) return identity;
+  if (identity !== undefined || params.whenMissing === "findNone")
+    return identity;
   const message = messageWithOperatorText`no signing identity file is at ${namedIdentityFile(
     shownFile,
     params.identityPath,
@@ -519,21 +518,18 @@ export async function keptConfigurationSigning(params: {
     termsIdentity,
     keptConfiguration: true,
     configPath,
+    whenMissing: "refuse",
   });
   return {
     run: {
       ...(written !== undefined && { identityFile: written }),
-      persist: {
-        signer: await signingKeyHandleFromIdentity(identity),
+      persist: await signingPersistFor({
+        identity,
         identityFilePath: location.path,
-        ...(params.partnerFingerprint !== undefined && {
-          partnerFingerprint: params.partnerFingerprint,
-        }),
-        ...(kept.partnerPredecessor !== undefined && {
-          partnerPredecessor: kept.partnerPredecessor,
-        }),
+        partnerFingerprint: params.partnerFingerprint,
+        partnerPredecessor: kept.partnerPredecessor,
         configPath,
-      },
+      }),
     },
     settings: kept,
   };

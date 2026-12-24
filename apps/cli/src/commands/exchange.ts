@@ -6,7 +6,6 @@ import {
   prepareForExchange,
   resolveExchangeInputs,
 } from "@alcove/core/exchange";
-import { signingKeyHandleFromIdentity } from "@alcove/core/records/signingIdentity";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import type { InvitationToken } from "@alcove/core/config/invitation";
@@ -117,6 +116,7 @@ import {
 import { warnOnValueConstraints } from "./valueConstraintWarnings";
 import {
   runProtocol,
+  signingPersistFor,
   type AuthPersist,
   type ProtocolConnectionConfig,
   type SigningPersist,
@@ -623,13 +623,13 @@ export async function resolveSigningPersist(
     configPath,
     identityFileAsWritten,
   );
-  return {
-    signer: await signingKeyHandleFromIdentity(identity),
+  return signingPersistFor({
+    identity,
     identityFilePath: identityLocation.path,
     partnerFingerprint: signing.partnerFingerprint,
     partnerPredecessor: signing.partnerPredecessor,
     configPath,
-  };
+  });
 }
 
 const EXCHANGE_INVITATION_PROVISIONING_COMMAND: OfflineProvisioningCommand = {

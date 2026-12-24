@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { Arguments } from "yargs";
 import { encodeInvitation } from "@alcove/core/config/invitation";
 import { serializeKeyFile } from "@alcove/core/config/keyFile";
+import { generateSigningIdentity } from "@alcove/core/records/signingIdentity";
 import { inferMetadataForEveryColumn } from "@alcove/linkage-terms/metadata";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type {
@@ -54,6 +55,7 @@ import {
   generateSharedSecret,
   runOnlineBootstrap,
 } from "../../../src/onlineBootstrap";
+import { saveSigningIdentity } from "../../../src/signingIdentityFile";
 import { promptConfirmOrClosed } from "../../../src/util/prompt";
 import { captureProcessExit, runToExit } from "../../exitCapture";
 import {
@@ -142,10 +144,12 @@ interface ReviewRun {
   stderr: string;
 }
 
-/** Run `alcove accept --review-only` over `token` with the folder's paths. */
+/** Run `alcove accept --review-only` over `token` with the folder's paths, or
+ * `alcove accept` with `flags` in place of `--review-only`. */
 async function review(
   folder: KeptFolder,
   token: InvitationToken,
+  flags: Record<string, unknown> = { "review-only": true },
 ): Promise<ReviewRun> {
   const invitationFile = path.join(
     fs.mkdtempSync(path.join(tmpdir(), "alcove-review-kept-invitation-")),
@@ -156,7 +160,7 @@ async function review(
     _: [],
     $0: "alcove",
     args: [`@${invitationFile}`],
-    "review-only": true,
+    ...flags,
     "config-file": folder.configFile,
     "key-file": folder.keyFile,
     "log-level": "info",
@@ -178,6 +182,11 @@ async function review(
     stdout: stdio.stdoutWrites.join(""),
     stderr: stdio.stderrWrites.join(""),
   };
+}
+
+/** The lines on stderr without their log times, to compare two runs. */
+function untimed(run: ReviewRun): string {
+  return run.stderr.replace(/^\[[0-9T:.-]+Z\] /gm, "");
 }
 
 function outputOf(run: ReviewRun): InvitationReviewOutput {
@@ -387,6 +396,65 @@ describe("accept --review-only over a kept configuration", () => {
       reason: "keptConfiguration",
     });
     expect(run.stderr).toContain("clear your own deduplicate setting");
+    expect(snapshot()).toEqual(before);
+    expectNothingAskedOrDialed();
+  });
+
+  test("an invitation failing the signing identity and the terms checks is refused for the first as accept refuses it", async () => {
+    const identityFile = path.join(dir, "signing-identity.json");
+    saveSigningIdentity(
+      identityFile,
+      await generateSigningIdentity("Agency Z"),
+    );
+    const folder = keptFolder({
+      extra: { signing: { mode: "none", identityFile } },
+    });
+    const before = snapshot();
+    const base = sampleToken(FUTURE(), SFTP_ENDPOINT);
+    const key = base.linkageTerms.linkageKeys[0];
+    const failsTerms: InvitationToken = {
+      ...base,
+      linkageTerms: {
+        ...base.linkageTerms,
+        linkageKeys: [
+          {
+            ...key,
+            elements: [
+              { ...key.elements[0], transform: [{ function: "pad_left" }] },
+            ],
+          },
+        ],
+      },
+    };
+    const failsBoth: InvitationToken = {
+      ...failsTerms,
+      inviterSigningFingerprint: INVITER_FINGERPRINT,
+    };
+    const accepting = { "consent-to-terms": true };
+    const wrongName = 'is bound to the name "Agency Z"';
+
+    const termsReviewed = await review(folder, failsTerms);
+    const termsAccepted = await review(folder, failsTerms, accepting);
+    const bothReviewed = await review(folder, failsBoth);
+    const bothAccepted = await review(folder, failsBoth, accepting);
+
+    expect(outputOf(termsReviewed)).toMatchObject({ reason: "terms" });
+    expect(termsReviewed.stderr).toContain("pad_left");
+    expect(untimed(termsReviewed)).toBe(untimed(termsAccepted));
+    expect(outputOf(bothReviewed)).toMatchObject({
+      status: "refused",
+      reason: "keptConfiguration",
+    });
+    expect(bothReviewed.stderr).toContain(wrongName);
+    expect(bothReviewed.stderr).not.toContain("pad_left");
+    expect(untimed(bothReviewed)).toBe(untimed(bothAccepted));
+    for (const run of [
+      termsReviewed,
+      termsAccepted,
+      bothReviewed,
+      bothAccepted,
+    ])
+      expect(run.exitCodes).toEqual([64]);
     expect(snapshot()).toEqual(before);
     expectNothingAskedOrDialed();
   });
