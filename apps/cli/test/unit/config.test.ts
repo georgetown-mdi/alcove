@@ -22,6 +22,10 @@ import {
 } from "@alcove/linkage-terms/linkageTermsSchema";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { OperatorConfigError, UsageError } from "@alcove/errors/errors";
+import {
+  failureCauseOf,
+  failureCauseSentence,
+} from "@alcove/failure-causes/failureCause";
 import { StandardizedField } from "@alcove/standardization/standardization";
 import {
   MAX_NESTING_DEPTH,
@@ -63,7 +67,9 @@ import {
   readInviteConfigSource,
   saveConfig,
 } from "../../src/config";
+import { remedyForCause } from "../../src/failureRemedy";
 import { diffConnectionAgainstTarget } from "../../src/reconcile";
+import { renderFailureForOperator } from "../../src/util/exit";
 import type { RunnableConnectionConfig } from "../../src/connectionFromUrl";
 import type { ReconcileDiff } from "../../src/config";
 import type {
@@ -1430,10 +1436,21 @@ describe("persistFilledPayloadReceive", () => {
     expect(fs.readFileSync(configPath, "utf8")).toBe(before);
   });
 
-  test("a failure names the file and says the run stopped before any data moved", () => {
+  test("a failure states the catalog's cause, then the file and the reason, then the CLI's remedy", () => {
     const configPath = path.join(dir, "missing", "alcove.yaml");
-    expect(() => persistFilledPayloadReceive(configPath, ["program"])).toThrow(
-      /could not be recorded as linkage_terms\.payload\.receive .*so the run stopped before any data moved/s,
+    let thrown: unknown;
+    try {
+      persistFilledPayloadReceive(configPath, ["program"]);
+    } catch (err) {
+      thrown = err;
+    }
+    expect(thrown).toBeInstanceOf(OperatorConfigError);
+    const cause = { kind: "payload-columns-not-recorded" } as const;
+    expect(failureCauseOf(thrown)).toEqual(cause);
+    expect(renderFailureForOperator(thrown)).toBe(
+      `${failureCauseSentence(cause)}\n` +
+        `caused by: ${configPath} (ENOENT)\n` +
+        `${remedyForCause(cause)}`,
     );
   });
 });

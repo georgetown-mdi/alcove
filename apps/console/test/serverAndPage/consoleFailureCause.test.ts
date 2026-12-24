@@ -291,6 +291,7 @@ const SAMPLES: {
   "payload-columns-declined": [
     { kind: "payload-columns-declined", configuration: "not-recorded" },
   ],
+  "payload-columns-not-recorded": [{ kind: "payload-columns-not-recorded" }],
   "memory-shortfall": [
     {
       kind: "memory-shortfall",
@@ -471,6 +472,18 @@ describe("a console run that failed on a catalog cause", () => {
   test("declined payload columns take no console remedy", () => {
     for (const cause of SAMPLES["payload-columns-declined"])
       expect(consoleFailureForCause(cause)).toBeUndefined();
+  });
+
+  test("payload columns not recorded name the working folder's alcove.yaml", () => {
+    const cause = { kind: "payload-columns-not-recorded" } as const;
+    expect(consoleFailureForCause(cause)).toEqual({
+      title: "Your partner's columns could not be saved",
+      message:
+        `${failureCauseSentence(cause)} ` +
+        "Make your working folder's alcove.yaml writable, or list the " +
+        "columns you expect under linkage_terms.payload.receive in that " +
+        "file yourself, then run the exchange again.",
+    });
   });
 
   test("a memory shortfall names the console's heap limit or host", () => {
@@ -698,6 +711,13 @@ describe("a console run that failed on a catalog cause", () => {
         "/x/a-1.json",
       "Re-run the exchange in a clean directory; both parties must start " +
         "the new exchange fresh.",
+    ],
+    [
+      "payload columns not recorded",
+      { kind: "payload-columns-not-recorded" },
+      "/work/alcove.yaml (EACCES)",
+      "Make the configuration file writable and run again, or list the " +
+        "columns you expect under linkage_terms.payload.receive yourself.",
     ],
     [
       "a file of this side's name at entry",

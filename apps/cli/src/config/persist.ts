@@ -17,6 +17,10 @@ import {
   partnerPinIsPresent,
 } from "@alcove/core/config/signing";
 import { OperatorConfigError, UsageError } from "@alcove/errors/errors";
+import {
+  failureCauseSentence,
+  markFailureCause,
+} from "@alcove/failure-causes/failureCause";
 import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
 import {
   keepOperatorSuppliedText,
@@ -450,8 +454,8 @@ export function persistPartnerCertificateMove(
  *
  * A document that already states the list, or holds no `linkage_terms`
  * mapping, is refused and left unchanged. Any failure stops the run before a
- * linkage key or payload row moves, so the refusal says so and how to state
- * the list by hand.
+ * linkage key or payload row moves, as the catalog's
+ * `payload-columns-not-recorded` cause, over the file and the reason.
  *
  * @throws {OperatorConfigError} when the list cannot be written.
  */
@@ -482,13 +486,13 @@ export function persistFilledPayloadReceive(
       { writes: [field] },
     );
   } catch (err) {
-    const message = messageWithOperatorText`the payload columns your partner declares it sends could not be recorded as linkage_terms.payload.receive in ${failedAt(
-      configPath,
-      err,
-    )}, so the run stopped before any data moved. Make the file writable and run again, or list the columns you expect under linkage_terms.payload.receive yourself.`;
-    throw keepOperatorSuppliedText(
-      new OperatorConfigError(message.text),
-      message,
+    const reason = messageWithOperatorText`${failedAt(configPath, err)}`;
+    const cause = { kind: "payload-columns-not-recorded" } as const;
+    throw markFailureCause(
+      new OperatorConfigError(failureCauseSentence(cause), {
+        cause: keepOperatorSuppliedText(new Error(reason.text), reason),
+      }),
+      cause,
     );
   }
 }

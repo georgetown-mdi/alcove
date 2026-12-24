@@ -426,6 +426,9 @@ export const CLI_FAILURE_REMEDIES: {
     configuration === "not-written"
       ? "Ask your partner about the columns."
       : `${ASKED_AGAIN_STEP} your partner about the columns.`,
+  "payload-columns-not-recorded": () =>
+    "Make the configuration file writable and run again, or list the " +
+    "columns you expect under linkage_terms.payload.receive yourself.",
   "memory-shortfall": memoryShortfall,
   "final-message-unconfirmed": () => FINAL_MESSAGE_UNCONFIRMED_REMEDY,
 };

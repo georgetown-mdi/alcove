@@ -1,0 +1,1 @@
+- - -> `payload-columns-not-recorded` | none | The run took the payload columns the partner declares it sends, on a run whose configuration lists none it receives, and could not write them into that configuration, so it stopped before any linkage key or data moved. The CLI exits 64 under the `config` category, and the `message` names the file and the reason.

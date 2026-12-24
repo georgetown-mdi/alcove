@@ -3719,7 +3719,7 @@ describe("runOnlineBootstrap", () => {
       await expect(
         runOnlineBootstrap(onlineBootstrapParams(configPath)),
       ).rejects.toThrow(
-        /could not be recorded as linkage_terms.payload.receive/,
+        /could not be recorded in the configuration, so the run stopped before any data moved/,
       );
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });

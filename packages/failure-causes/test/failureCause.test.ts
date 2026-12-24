@@ -437,6 +437,7 @@ const SAMPLES: {
     { kind: "payload-columns-declined", configuration: "not-written" },
     { kind: "payload-columns-declined", configuration: "not-recorded" },
   ],
+  "payload-columns-not-recorded": [{ kind: "payload-columns-not-recorded" }],
   "memory-shortfall": [
     {
       kind: "memory-shortfall",
@@ -766,6 +767,12 @@ describe("the failure-cause catalog", () => {
       "You did not accept the payload columns your partner declares it sends you, so the exchange stopped before sending any of your linkage keys or data, and no configuration was written.",
       "You did not accept the payload columns your partner declares it sends you, so the exchange stopped before sending any of your linkage keys or data, and no columns you receive were recorded in the configuration.",
     ]);
+  });
+
+  test("payload columns not recorded read as expected", () => {
+    expect(failureCauseSentence({ kind: "payload-columns-not-recorded" })).toBe(
+      "The payload columns your partner declares it sends you could not be recorded in the configuration, so the run stopped before any data moved.",
+    );
   });
 
   test("a memory shortfall reads as expected", () => {

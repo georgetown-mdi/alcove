@@ -463,6 +463,13 @@ const CONSOLE_FAILURE_REMEDIES: {
   // The console's command-line tool asks no question, so it takes the
   // partner's declared columns without one.
   "payload-columns-declined": undefined,
+  "payload-columns-not-recorded": () => ({
+    title: "Your partner's columns could not be saved",
+    remedy:
+      "Make your working folder's alcove.yaml writable, or list the " +
+      "columns you expect under linkage_terms.payload.receive in that " +
+      "file yourself, then run the exchange again.",
+  }),
   "memory-shortfall": consoleMemoryShortfall,
   // The command-line tool states it on stderr after a completed run, never
   // on its terminal event.

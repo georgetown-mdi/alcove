@@ -244,6 +244,7 @@ const WEB_FAILURE_REMEDIES: {
   // Raised only by the command-line tool, at the terms exchange.
   "terms-change-not-taken": undefined,
   "payload-columns-declined": undefined,
+  "payload-columns-not-recorded": undefined,
   // Raised only by the command-line tool's memory checks: this browser
   // checks no memory a run needs.
   "memory-shortfall": undefined,

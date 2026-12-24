@@ -1085,10 +1085,12 @@ function relayedTerminalContent(
         ? { sharedName: true }
         : {}),
       // What only the CLI's report states: why the count failed, the
-      // transport's own error, or the files the entry check found.
+      // transport's own error, the files the entry check found, or why
+      // the configuration could not be written.
       ...((cause.kind === "set-over-limit" && cause.limit === "uncounted") ||
       cause.kind === "message-write-unconfirmed" ||
-      cause.kind === "shared-name-at-entry"
+      cause.kind === "shared-name-at-entry" ||
+      cause.kind === "payload-columns-not-recorded"
         ? reportedCauseFields(causeChainReport(error))
         : {}),
     };

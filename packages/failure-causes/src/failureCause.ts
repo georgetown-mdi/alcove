@@ -739,6 +739,13 @@ export type FailureCause =
       readonly kind: "payload-columns-declined";
       readonly configuration: (typeof PAYLOAD_COLUMNS_DECLINED_CONFIGURATIONS)[number];
     }
+  | {
+      /**
+       * The run took the payload columns the partner declares it sends and
+       * could not write them into its configuration, so it stopped.
+       */
+      readonly kind: "payload-columns-not-recorded";
+    }
   | ({
       /** A run needs more memory than this process has, as `check` found. */
       readonly kind: "memory-shortfall";
@@ -805,6 +812,7 @@ export const FAILURE_CAUSE_KINDS = [
   "result-not-delivered",
   "terms-change-not-taken",
   "payload-columns-declined",
+  "payload-columns-not-recorded",
   "memory-shortfall",
   "final-message-unconfirmed",
 ] as const satisfies ReadonlyArray<FailureCauseKind>;
@@ -1262,6 +1270,9 @@ const FROM_UNTRUSTED: {
     oneOf(PAYLOAD_COLUMNS_DECLINED_CONFIGURATIONS, configuration)
       ? { kind: "payload-columns-declined", configuration }
       : undefined,
+  "payload-columns-not-recorded": () => ({
+    kind: "payload-columns-not-recorded",
+  }),
   "memory-shortfall": (fields) => {
     const failure = memoryShortfallFromUntrusted(fields);
     return failure === undefined
@@ -1860,6 +1871,9 @@ const SENTENCES: {
     "you, so the exchange stopped before sending any of your linkage keys " +
     "or data" +
     PAYLOAD_COLUMNS_DECLINED_CONFIGURATION_CLAUSES[configuration],
+  "payload-columns-not-recorded": () =>
+    "The payload columns your partner declares it sends you could not be " +
+    "recorded in the configuration, so the run stopped before any data moved.",
   "memory-shortfall": memoryShortfallSentence,
   "final-message-unconfirmed": ({ ending }) =>
     ending === "wait-expired"

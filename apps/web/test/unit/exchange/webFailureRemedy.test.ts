@@ -419,6 +419,7 @@ test("the SFTP host-key, server and file causes take the remedy this app can act
       invalidTerm: "linkage_terms",
     },
     { kind: "payload-columns-declined", configuration: "none" },
+    { kind: "payload-columns-not-recorded" },
     {
       kind: "memory-shortfall",
       check: "partner-message",
