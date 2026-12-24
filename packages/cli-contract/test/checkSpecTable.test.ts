@@ -65,6 +65,7 @@ const CAUSE_MEMBERS: {
   relayRefused: ["url", "partnerRunsRelay"],
   relayCertificateNotVerified: ["url", "partnerRunsRelay"],
   relayUnexpectedAnswer: ["url", "partnerRunsRelay"],
+  relaysNotAsked: [],
 };
 
 /** Each remedy kind's members past `kind`, as the type declares them. */
@@ -111,7 +112,7 @@ describe("the CLI_EVENTS.md configuration check tables", () => {
       Object.keys(CAUSE_MEMBERS).sort(),
     );
     expect(new Set(CHECK_CAUSE_KINDS).size).toBe(
-      CHECK_PATH_CAUSE_KINDS.length + CHECK_RELAY_CAUSE_KINDS.length,
+      CHECK_PATH_CAUSE_KINDS.length + CHECK_RELAY_CAUSE_KINDS.length + 1,
     );
     expectSpecTableLists(SPEC_PATH, "### Problem causes", CHECK_CAUSE_KINDS);
     const rows = specTableRows(
@@ -120,10 +121,11 @@ describe("the CLI_EVENTS.md configuration check tables", () => {
     );
     for (const row of rows) {
       const members = row.description.split("|")[0].trim();
+      const declared = CAUSE_MEMBERS[row.source as CheckCauseKind];
       expect(members, row.source).toBe(
-        CAUSE_MEMBERS[row.source as CheckCauseKind]
-          .map((member) => `\`${member}\``)
-          .join(", "),
+        declared.length === 0
+          ? "none"
+          : declared.map((member) => `\`${member}\``).join(", "),
       );
     }
   });

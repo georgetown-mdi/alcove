@@ -624,7 +624,7 @@ export function relayCheckHeadline(
     try {
       if (status === "ok")
         return `${invitationRelayEnrolledNotice(registrar, check.lapses_at ?? null)}.`;
-      if (status === "warn")
+      if (status === "fail")
         return invitationRelayNotEnrolledStatement(
           registrar,
           options.registrarAnswer,

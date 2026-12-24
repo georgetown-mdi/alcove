@@ -97,8 +97,8 @@ export function relayCheckVerdictSummary(
 ): string {
   return overall === "ok"
     ? "Every relay the check asked answered this console as a run needs."
-    : "A relay the check asked did not answer this console as a run needs. " +
-        "Follow the steps below, then check again.";
+    : "A relay or registrar the check asked did not answer this console as " +
+        "a run needs. Follow the steps below, then check again.";
 }
 
 /** What a started check that gave no verdict came to. */

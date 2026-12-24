@@ -403,7 +403,7 @@ describe("relayCheckHeadline", () => {
         "2026-01-01T01:10:00Z.",
     ],
     [
-      { id: "enrollment", status: "warn", registrar: REGISTRAR },
+      { id: "enrollment", status: "fail", registrar: REGISTRAR },
       "the relay registrar at https://registrar.example.org that your " +
         "partner's invitation names did not enroll this exchange.",
     ],
@@ -517,7 +517,7 @@ describe("relayCheckHeadline", () => {
   test("a refused enrollment holds the registrar's answer only where it is given", () => {
     expect(
       relayCheckHeadline(
-        { id: "enrollment", status: "warn", registrar: REGISTRAR },
+        { id: "enrollment", status: "fail", registrar: REGISTRAR },
         { registrarAnswer: "HTTP 409: no" },
       ),
     ).toBe(
@@ -538,7 +538,7 @@ describe("relayCheckHeadline", () => {
 
   test.each([
     { id: "enrollment", status: "ok" },
-    { id: "enrollment", status: "fail", registrar: REGISTRAR },
+    { id: "enrollment", status: "warn", registrar: REGISTRAR },
     { id: "enrollment", status: "ok", registrar: "not a url" },
     { id: "turn_1", status: "ok", url: OWN_TURN },
     { id: "turn_1", status: "skipped", url: OWN_TURN, transport: "tcp" },
@@ -606,7 +606,7 @@ describe("relayCheckHeadline", () => {
     },
     {
       id: "enrollment",
-      status: "warn",
+      status: "fail",
       registrar: REGISTRAR,
       outcome: "not_reached",
     },

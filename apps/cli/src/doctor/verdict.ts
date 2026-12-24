@@ -85,7 +85,7 @@ export type DoctorCheck = {
   /** The close the WebSocket relay refused the proof with, where it did. */
   close_code?: number;
   /**
-   * The remedy of a `relay` run's `fail` or `warn` check, the one
+   * The remedy of a `relay` run's `fail` check, the one
    * `alcove check --relay` reports for the same answer.
    */
   remedy?: CheckRemedy;

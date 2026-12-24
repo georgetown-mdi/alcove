@@ -18,8 +18,10 @@ import { defaultSigningFolder } from "@alcove/cli-contract/signing-identity-loca
 import { CONSOLE_MOUNT_POINTS } from "@alcove/printed-run-commands/containerMountPoints";
 import { DEFAULT_SERVER_CONNECT_TIMEOUT_MS } from "@alcove/connection-settings/connection";
 import { keyFileRefusedAsNewer } from "@alcove/core/config/keyFile";
+import { WebSocketRelayCloseCode } from "@alcove/relay-protocol/websocketRelayCloseCodes";
 import { reasonTermsCannotStateIdentity } from "@alcove/linkage-terms/linkageTermsSchema";
 import { normalizeFiledropPath } from "@alcove/core/connection/fileSyncConnection";
+import { classifyFailure } from "@alcove/core/failureClass";
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import { withTimeout } from "@alcove/connection-settings/promise";
 import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
@@ -81,6 +83,7 @@ import {
 } from "../optionDefinitions";
 import {
   REGISTRAR_SETTING,
+  RELAY_REGISTRAR_SETTING,
   registrarRemedy,
   turnRelayRemedy,
   webSocketRelayRemedy,
@@ -98,7 +101,7 @@ import {
 } from "../outboundAccess";
 import { assertIdentityMatchesAgreedTerms } from "@alcove/party-files/signingIdentityDivergence";
 import { settleWithinCeiling } from "../util/ceiling";
-import { runOrExit } from "../util/exit";
+import { renderFailureForOperator, runOrExit } from "../util/exit";
 import { PROCESS_RETURN_BUDGET_MS } from "../util/exitGate";
 import { singleValue } from "../util/flags";
 import { asciiSafeJsonText } from "../util/jsonLine";
@@ -108,7 +111,7 @@ import {
   serviceAccountTokenReference,
 } from "../vaultKeyStore";
 import { certificateModeIdentityLocation } from "./exchange";
-import { prepareRelayCheck } from "./relayCheck";
+import { prepareRelayCheck, type PreparedRelayCheck } from "./relayCheck";
 
 /** The setting each folder field of a `filedrop` connection is written at. */
 const FOLDER_SETTINGS = [
@@ -704,27 +707,72 @@ function registrarProblem(
   };
 }
 
+/** What `alcove check --relay` learned of the relays beside their problems. */
+export interface RelayFindings {
+  /** The url of each relay that answered and took what a run presents. */
+  answered: string[];
+  /** Why no relay was asked, where a `relaysNotAsked` problem is reported. */
+  refusal?: unknown;
+  /** The problems of a WebSocket relay holding another key for the exchange,
+   * which the problem's members do not tell from one holding none. */
+  otherKeyHeld?: ReadonlySet<CheckProblem>;
+}
+
 /**
- * The problems a run of `spec` meets at the relays it uses, asked as
- * `alcove relay check` asks them ({@link prepareRelayCheck}, {@link askRelays}),
- * each with the remedy that check reports: none for a connection that is not
- * webrtc, which uses no relay. A failed enrollment at the invitation's
- * registrar comes first.
+ * {@link prepareRelayCheck}, or, where `reported` problems were found before
+ * it, the refusal it threw, so that the refusal does not hide them.
  *
- * @throws {UsageError} for each configuration `alcove relay check` refuses.
+ * @throws what the preparation throws where nothing was found before it, and a
+ *   fault in Alcove itself always.
  */
-async function relayProblems(
-  spec: ExchangeSpec,
+async function prepareRelays(
   files: RelayCheckFiles,
   asking: RelayAsking,
-): Promise<CheckProblem[]> {
-  if (spec.connection.channel !== "webrtc") return [];
-  const { plan, enrollment, enrollMissing } = await prepareRelayCheck({
-    ...files,
-    writeStatementLine: asking.writeStatementLine,
-    ...(asking.fetch !== undefined && { fetch: asking.fetch }),
-    ...(asking.now !== undefined && { now: asking.now }),
-  });
+  reported: readonly CheckProblem[],
+): Promise<PreparedRelayCheck | { refusal: unknown }> {
+  try {
+    return await prepareRelayCheck({
+      ...files,
+      writeStatementLine: asking.writeStatementLine,
+      ...(asking.fetch !== undefined && { fetch: asking.fetch }),
+      ...(asking.now !== undefined && { now: asking.now }),
+    });
+  } catch (err) {
+    if (reported.length === 0 || classifyFailure(err) === "internal-fault")
+      throw err;
+    return { refusal: err };
+  }
+}
+
+/** The problem of a configuration `alcove relay check` refuses. */
+function relaysNotAskedProblem(files: RelayCheckFiles): CheckProblem {
+  return {
+    setting: "connection",
+    cause: { kind: "relaysNotAsked" },
+    remedy: {
+      kind: "runCommand",
+      command: [
+        "alcove",
+        "relay",
+        "check",
+        `--config-file=${files.configFile}`,
+        `--key-file=${files.keyFile}`,
+      ],
+    },
+  };
+}
+
+/**
+ * The problems a run meets at the relays it uses, asked as
+ * `alcove relay check` asks them ({@link askRelays}), each with the remedy that
+ * check reports, and the relays with none. A failed enrollment at the
+ * invitation's registrar comes first.
+ */
+async function askPreparedRelays(
+  { plan, enrollment, enrollMissing }: PreparedRelayCheck,
+  files: RelayCheckFiles,
+  asking: RelayAsking,
+): Promise<{ problems: CheckProblem[] } & Omit<RelayFindings, "refusal">> {
   const context: RelayRemedyContext = { files, enrollMissing };
   const answers = await askRelays(
     plan,
@@ -736,27 +784,31 @@ async function relayProblems(
     enrollment?.outcome.kind === "failed"
       ? [registrarProblem(enrollment.registrar, enrollment.outcome)]
       : [];
+  const answered: string[] = [];
+  const otherKeyHeld = new Set<CheckProblem>();
   const { contacted } = plan;
-  const turnCause =
-    answers.turn === undefined ? undefined : turnAnswerCause(answers.turn);
-  if (
-    contacted !== undefined &&
-    turnCause !== undefined &&
-    turnCause !== "gathered"
-  )
-    problems.push({
-      setting: contacted.setting,
-      cause: {
-        kind: TURN_CAUSES[turnCause],
-        url: contacted.server.url,
-        partnerRunsRelay: contacted.partnerRunsRelay,
-      },
-      remedy: turnRelayRemedy(contacted, turnCause, context),
-    });
+  if (contacted !== undefined && answers.turn !== undefined) {
+    const turnCause = turnAnswerCause(answers.turn);
+    if (turnCause === "gathered") answered.push(contacted.server.url);
+    else
+      problems.push({
+        setting: contacted.setting,
+        cause: {
+          kind: TURN_CAUSES[turnCause],
+          url: contacted.server.url,
+          partnerRunsRelay: contacted.partnerRunsRelay,
+        },
+        remedy: turnRelayRemedy(contacted, turnCause, context),
+      });
+  }
   plan.websocket.forEach((relay, index) => {
     const answer = answers.websocket[index];
-    if (answer === undefined || answer.outcome === "admitted") return;
-    problems.push({
+    if (answer === undefined) return;
+    if (answer.outcome === "admitted") {
+      answered.push(relay.url);
+      return;
+    }
+    const found: CheckProblem = {
       setting: webSocketRelaySetting(relay),
       cause: {
         kind: WEBSOCKET_CAUSES[answer.outcome],
@@ -764,9 +816,15 @@ async function relayProblems(
         partnerRunsRelay: relay.partnerRunsRelay,
       },
       remedy: webSocketRelayRemedy(relay, answer, context),
-    });
+    };
+    problems.push(found);
+    if (
+      answer.outcome === "not_admitted" &&
+      answer.closeCode === WebSocketRelayCloseCode.proofRefused
+    )
+      otherKeyHeld.add(found);
   });
-  return problems;
+  return { problems, answered, otherKeyHeld };
 }
 
 /** What {@link configurationProblems} checks beyond the files and folders. */
@@ -783,21 +841,26 @@ export interface CheckOptions {
  * the signing identity's load, then the key file, then, with `options.relay`
  * and a key file with no problem, a failed enrollment at the invitation's
  * registrar and each relay a run uses, with whether any check of a file or
- * folder was abandoned on its time limit. Each file and folder is checked
- * under the connection's `server_connect_timeout_ms`, the bound a run's
- * folder check has. Nothing is written, and of the files only the signing
- * identity and the key file are read.
+ * folder was abandoned on its time limit, and what was learned of the relays
+ * where a run uses them and they were to be asked. Each file and folder is
+ * checked under the connection's `server_connect_timeout_ms`, the bound a
+ * run's folder check has. Nothing is written, and of the files only the
+ * signing identity and the key file are read.
  *
  * @throws {OperatorConfigError} where the file is missing, cannot be read or
  *   parsed, or is not a valid configuration, naming the file and the cause.
  * @throws {UsageError} for a path written in a form that cannot name a file
- *   here, as a run refuses it, and for a configuration whose relays
- *   `alcove relay check` refuses to ask.
+ *   here, as a run refuses it, and, where no other problem was found, for a
+ *   configuration whose relays `alcove relay check` refuses to ask.
  */
 export async function configurationProblems(
   configFile: string,
   options: CheckOptions = {},
-): Promise<{ problems: CheckProblem[]; abandoned: boolean }> {
+): Promise<{
+  problems: CheckProblem[];
+  abandoned: boolean;
+  relays?: RelayFindings;
+}> {
   const { spec } = readConfigAsWritten(configFile);
   const timeoutMs =
     spec.connection.options?.serverConnectTimeoutMs ??
@@ -828,18 +891,39 @@ export async function configurationProblems(
       `The channel is ${spec.connection.channel}, which uses no relay, so --relay has nothing to check.`,
     );
   const key = await keyFileProblem(spec, keyFile, timeoutMs);
+  let relays: RelayFindings | undefined;
   if (key.found !== undefined) problems.push(key.found);
-  else if (options.relay !== undefined)
-    problems.push(
-      ...(await relayProblems(spec, { configFile, keyFile }, options.relay)),
-    );
+  else if (
+    options.relay !== undefined &&
+    spec.connection.channel === "webrtc"
+  ) {
+    const relayFiles = { configFile, keyFile };
+    const prepared = await prepareRelays(relayFiles, options.relay, problems);
+    if ("refusal" in prepared) {
+      problems.push(relaysNotAskedProblem(relayFiles));
+      relays = { answered: [], refusal: prepared.refusal };
+    } else {
+      const asked = await askPreparedRelays(
+        prepared,
+        relayFiles,
+        options.relay,
+      );
+      const { problems: atRelays, ...findings } = asked;
+      problems.push(...atRelays);
+      relays = findings;
+    }
+  }
   return {
     problems,
     abandoned: [...checked, identity, key].some(({ abandoned }) => abandoned),
+    ...(relays !== undefined && { relays }),
   };
 }
 
-/** What each cause tells the operator happened, at the path or url shown. */
+/**
+ * What each cause tells the operator happened, at the path or url shown, or
+ * for the refusal shown.
+ */
 const CAUSE_TEXT: Readonly<Record<CheckCauseKind, (shown: string) => string>> =
   {
     fileMissing: (shown) => `There is no file at ${shown}.`,
@@ -882,6 +966,7 @@ const CAUSE_TEXT: Readonly<Record<CheckCauseKind, (shown: string) => string>> =
       "verify on this host.",
     relayUnexpectedAnswer: (shown) =>
       `${shown} did not answer as an Alcove WebSocket relay does.`,
+    relaysNotAsked: (shown) => `The relays were not checked: ${shown}`,
   };
 
 /** What a cause at the invitation's registrar tells the operator happened. */
@@ -970,14 +1055,35 @@ function mountPointToOffer(
 }
 
 /**
+ * `command` ending a line of the report, followed by the files `given` names.
+ * With none it ends in a full stop, which after a path would be read as part
+ * of it.
+ */
+function commandOverGivenFiles(
+  command: string,
+  given: Partial<RelayCheckFiles>,
+): string {
+  const words = [
+    ...(given.configFile === undefined
+      ? []
+      : [`--config-file=${given.configFile}`]),
+    ...(given.keyFile === undefined ? [] : [`--key-file=${given.keyFile}`]),
+  ].map((word) => ` ${shownCommandWord(word)}`);
+  return `${command}${words.join("") || "."}`;
+}
+
+/**
  * What each remedy tells the operator to do about a problem of `cause` in the
- * configuration at `configFile`.
+ * configuration at `configFile`. `given` and `replaceRelayKey` shape the
+ * `alcove relay enroll` that follows setting a `relay_registrar`.
  */
 function remedyText(
   remedy: CheckRemedy,
   setting: string,
   cause: CheckProblem["cause"],
   configFile: string,
+  given: Partial<RelayCheckFiles>,
+  replaceRelayKey: boolean,
 ): string {
   const partnerRunsRelay = "url" in cause && cause.partnerRunsRelay;
   switch (remedy.kind) {
@@ -989,9 +1095,22 @@ function remedyText(
         "by your name, organization, and contact."
       );
     case "changeSetting":
-      return `set ${sanitizeForDisplay(remedy.setting)} in the config file.`;
+      return (
+        `set ${sanitizeForDisplay(remedy.setting)} in the config file` +
+        (remedy.setting === RELAY_REGISTRAR_SETTING
+          ? `, then run ${commandOverGivenFiles(
+              replaceRelayKey
+                ? "alcove relay enroll --replace-relay-key"
+                : "alcove relay enroll",
+              given,
+            )}`
+          : ".")
+      );
     case "runCommand":
-      return `run ${remedy.command.map(shownCommandWord).join(" ")}`;
+      return (
+        (cause.kind === "relaysNotAsked" ? "follow that message, then " : "") +
+        `run ${remedy.command.map(shownCommandWord).join(" ")}`
+      );
     case "askPartner":
       return (
         `ask your partner about ${sanitizeForDisplay(remedy.setting)}, ` +
@@ -1085,19 +1204,27 @@ const WRITE_UNCHECKED_LINE = "Write access to folders was not checked.";
  * The report `alcove check` prints for the configuration at `configFile`: a
  * line naming the file and the count, then each problem as its setting and
  * cause, with the remedy on a line under it, and under a remedy that replaces
- * the signing identity, what that means for partners.
+ * the signing identity, what that means for partners. Where the relays were
+ * asked, a line then names each that answered. `given` holds the files the
+ * command line named, for the `alcove relay` commands this report words
+ * itself.
  */
 export function problemsReport(
   configFile: string,
   problems: readonly CheckProblem[],
+  relays?: RelayFindings,
+  given: Partial<RelayCheckFiles> = {},
 ): string {
   const file = shownPath(configFile);
-  if (problems.length === 0)
-    return `Checked config file ${file}: no problems found.`;
   const count =
-    problems.length === 1 ? "1 problem" : `${problems.length} problems`;
+    problems.length === 0
+      ? "no problems"
+      : problems.length === 1
+        ? "1 problem"
+        : `${problems.length} problems`;
   const lines = [`Checked config file ${file}: ${count} found.`];
-  for (const { setting, cause, remedy } of problems) {
+  for (const found of problems) {
+    const { setting, cause, remedy } = found;
     lines.push(
       `  ${sanitizeForDisplay(setting)}: ${causeText(
         setting,
@@ -1105,13 +1232,32 @@ export function problemsReport(
       )(
         "path" in cause
           ? shownPath(cause.path)
-          : redactAndSanitizeForDisplay(cause.url),
+          : "url" in cause
+            ? redactAndSanitizeForDisplay(cause.url)
+            : renderFailureForOperator(relays?.refusal).replaceAll(
+                "\n",
+                "\n    ",
+              ),
       )}`,
-      `    To fix, ${remedyText(remedy, setting, cause, configFile)}`,
+      `    To fix, ${remedyText(
+        remedy,
+        setting,
+        cause,
+        configFile,
+        given,
+        relays?.otherKeyHeld?.has(found) === true,
+      )}`,
     );
     if (replacesIdentity(remedy, cause.kind))
       lines.push(`    ${FORCE_MAKES_A_NEW_KEY}`);
   }
+  if (relays !== undefined && relays.refusal === undefined)
+    lines.push(
+      ...relays.answered.map(
+        (url) => `The relay at ${redactAndSanitizeForDisplay(url)} answered.`,
+      ),
+      `For more on each relay, run ${commandOverGivenFiles("alcove relay check", given)}`,
+    );
   return lines.join("\n");
 }
 
@@ -1129,8 +1275,10 @@ export function builder(cmd: Argv): Argv {
           "folders is not checked. With --relay, also ask each relay a run\n" +
           "uses whether it answers, as alcove relay check does. Each\n" +
           "problem is printed with its setting, its cause, and what to do,\n" +
-          "and the command then exits 78. Runs no exchange and writes\n" +
-          "nothing; without --relay it contacts no host, and reads no\n" +
+          "and the command then exits 78. Runs no exchange and writes no\n" +
+          "file. --relay can enroll the exchange's relay key at the\n" +
+          "registrar your partner's invitation names, as a run does;\n" +
+          "without it, the command contacts no host, and reads no\n" +
           "credential file's contents.",
       )
       .epilog(`See ${CHECK_DOC_URL}`)
@@ -1177,29 +1325,40 @@ export async function handler(argv: Arguments): Promise<void> {
   let writtenBeforeExit: Promise<void> | undefined;
   try {
     await runOrExit("check", async () => {
-      const { writePlainLine, close } = configureLogging({
+      const { log, writePlainLine, close } = configureLogging({
         logLevel: logLevelFlag(argv),
         logFile: singleValue(argv, "log-file") as string | undefined,
         name: "check",
       });
       closeLogging = close;
       const configPath = configFileFlag(argv);
-      const { problems, abandoned } = await configurationProblems(configPath, {
-        keyFile: keyFileFlag(argv),
-        ...(argv["relay"] === true && {
-          relay: {
-            writeStatementLine: (line) =>
-              writePlainLine(redactAndSanitizeForDisplay(line)),
-          },
-        }),
-      });
+      const keyFile = keyFileFlag(argv);
+      const { problems, abandoned, relays } = await configurationProblems(
+        configPath,
+        {
+          keyFile,
+          ...(argv["relay"] === true && {
+            relay: {
+              writeStatementLine: (line) =>
+                writePlainLine(redactAndSanitizeForDisplay(line)),
+            },
+          }),
+        },
+      );
+      if (argv["json"] === true && relays?.refusal !== undefined)
+        log.error(renderFailureForOperator(relays.refusal));
       const output: CheckOutput = { version: CHECK_OUTPUT_VERSION, problems };
       const unchecked =
         process.platform === "win32" ? `${WRITE_UNCHECKED_LINE}\n` : "";
       const written = writeToStdout(
         argv["json"] === true
           ? `${asciiSafeJsonText(JSON.stringify(output))}\n`
-          : `${problemsReport(configPath, problems)}\n${unchecked}`,
+          : `${problemsReport(configPath, problems, relays, {
+              ...(argv["config-file"] !== undefined && {
+                configFile: configPath,
+              }),
+              ...(argv["key-file"] !== undefined && { keyFile }),
+            })}\n${unchecked}`,
       );
       // Not process.exit: the report may still be draining to a pipe.
       if (problems.length > 0) process.exitCode = CHECK_PROBLEMS_EXIT_CODE;

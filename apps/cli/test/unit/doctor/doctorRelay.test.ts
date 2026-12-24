@@ -997,7 +997,7 @@ test("an enrollment with no lapse states none, on the line and in the verdict", 
   );
 });
 
-test("a refused enrollment is a WARN line that, with the first url reached and a later one skipped, leaves the verdict ok", async () => {
+test("a refused enrollment is a FAIL line that fails the check, with the first url reached and a later one skipped", async () => {
   writeInvitationFirstConfig();
   const requests: Array<RTCIceServer> = [];
 
@@ -1011,7 +1011,7 @@ test("a refused enrollment is a WARN line that, with the first url reached and a
 
   expect(requests).toHaveLength(1);
   expect(report.checks.map((check) => [check.id, check.status])).toEqual([
-    [ENROLLMENT_CHECK_ID, "warn"],
+    [ENROLLMENT_CHECK_ID, "fail"],
     ["turn_1", "ok"],
     ["turn_2", "skipped"],
   ]);
@@ -1023,7 +1023,7 @@ test("a refused enrollment is a WARN line that, with the first url reached and a
   });
   expect(verdictOf(report).checks[0]).toEqual({
     id: ENROLLMENT_CHECK_ID,
-    status: "warn",
+    status: "fail",
     meaning: enrollment?.meaning,
     action: ENROLLMENT_FAILED_ACTION,
     registrar: REGISTRAR,
@@ -1034,11 +1034,11 @@ test("a refused enrollment is a WARN line that, with the first url reached and a
     partner_runs_relay: true,
   });
   expect(verdictLines(report)[0]).toBe(
-    `WARN: the relay registrar at ${REGISTRAR} that your partner's ` +
+    `FAIL: the relay registrar at ${REGISTRAR} that your partner's ` +
       "invitation names did not enroll this exchange (HTTP 409: no).",
   );
-  expect(overallOf(report)).toBe("ok");
-  expect(DOCTOR_EXIT_CODE[overallOf(report)]).toBe(0);
+  expect(overallOf(report)).toBe("fix_and_retry");
+  expect(DOCTOR_EXIT_CODE[overallOf(report)]).toBe(78);
 });
 
 test("a refused enrollment with the first url not reached fails the check on that url's line", async () => {
@@ -1053,7 +1053,7 @@ test("a refused enrollment with the first url not reached fails the check on tha
   });
 
   expect(report.checks.map((check) => [check.id, check.status])).toEqual([
-    [ENROLLMENT_CHECK_ID, "warn"],
+    [ENROLLMENT_CHECK_ID, "fail"],
     ["turn_1", "fail"],
     ["turn_2", "skipped"],
   ]);
@@ -1082,7 +1082,7 @@ test("a failed enrollment's action is to retry, then ask the partner about the r
   );
 });
 
-test("a registrar that cannot be reached is a WARN line, and the relay is still asked", async () => {
+test("a registrar that cannot be reached is a FAIL line, and the relay is still asked", async () => {
   writeInvitationFirstConfig();
   const requests: Array<RTCIceServer> = [];
 
@@ -1096,13 +1096,13 @@ test("a registrar that cannot be reached is a WARN line, and the relay is still 
 
   expect(requests).toHaveLength(1);
   const enrollment = report.checks[0];
-  expect(enrollment?.status).toBe("warn");
+  expect(enrollment?.status).toBe("fail");
   expect(enrollment?.summary).toMatch(
     /^the relay registrar at https:\/\/registrar\.example\.org that your partner's invitation names did not enroll this exchange \(.+\)\.$/,
   );
   expect(enrollment?.action).toBe(ENROLLMENT_FAILED_ACTION);
   expect(checkFor(report, INVITATION_TURN).status).toBe("ok");
-  expect(overallOf(report)).toBe("ok");
+  expect(overallOf(report)).toBe("fix_and_retry");
 });
 
 test.each([
@@ -1131,7 +1131,7 @@ test.each([
 
     expect(report.checks[0]).toMatchObject({
       id: ENROLLMENT_CHECK_ID,
-      status: "warn",
+      status: "fail",
       action: opensAccess
         ? "Give this host outbound access to registrar.example.org on TCP " +
           "port 443: have that port opened in this network's firewall or " +
@@ -1200,6 +1200,65 @@ test.each([
     }
   },
 );
+
+/** What `run` writes to stderr, and the exit code it leaves. */
+async function stderrAndExitCode(
+  run: () => Promise<void>,
+): Promise<{ stderr: string; exitCode: typeof process.exitCode }> {
+  const { stderrWrites, restore } = captureStdio();
+  const previousExitCode = process.exitCode;
+  try {
+    await run();
+    return { stderr: stderrWrites.join(""), exitCode: process.exitCode };
+  } finally {
+    process.exitCode = previousExitCode;
+    restore();
+  }
+}
+
+test.each([
+  ["warn", false, true],
+  ["error", false, true],
+  ["silent", false, false],
+  ["warn", true, false],
+] as const)(
+  "at --log-level=%s, with the relay reached %s, the handler prints the check lines: %s",
+  async (level, reached, printed) => {
+    writeOwnFirstConfig();
+    handlerGathering.stub = scriptedGathering({ [OWN_TURN]: reached }, []);
+    try {
+      const { stderr, exitCode } = await stderrAndExitCode(() =>
+        relayHandler(
+          argv({
+            "config-file": configFile,
+            "key-file": keyFile,
+            "log-level": level,
+          }),
+        ),
+      );
+      expect(exitCode).toBe(reached ? 0 : 78);
+      expect(stderr.includes(`FAIL: ${OWN_TURN}`)).toBe(printed);
+      expect(stderr.includes("ACTION: ")).toBe(printed);
+      expect(stderr.includes("NOT READY YET")).toBe(printed);
+      expect(stderr).not.toContain("ALL CHECKS PASSED");
+    } finally {
+      handlerGathering.stub = undefined;
+    }
+  },
+);
+
+test("doctor mount that fails at --log-level=warn prints no check lines", async () => {
+  const missing = path.join(dir, "not-there");
+  const run = (level: string) =>
+    stderrAndExitCode(() =>
+      mountHandler(argv({ directory: missing, "log-level": level })),
+    );
+  const atInfo = await run("info");
+  expect(atInfo.stderr).toContain("FAIL: ");
+  const atWarn = await run("warn");
+  expect(atWarn.exitCode).toBe(atInfo.exitCode);
+  expect(atWarn.stderr).toBe("");
+});
 
 test("the handler writes the host statement to the log file before its first request, at silent and under --json", async () => {
   writeOwnFirstConfig();

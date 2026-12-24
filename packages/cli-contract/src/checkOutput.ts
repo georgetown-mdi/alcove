@@ -132,10 +132,15 @@ export const CHECK_RELAY_CAUSE_KINDS = [
 /** One of {@link CHECK_RELAY_CAUSE_KINDS}. */
 export type CheckRelayCauseKind = (typeof CHECK_RELAY_CAUSE_KINDS)[number];
 
-/** Every cause kind: {@link CHECK_PATH_CAUSE_KINDS}, then {@link CHECK_RELAY_CAUSE_KINDS}. */
+/**
+ * Every cause kind: {@link CHECK_PATH_CAUSE_KINDS}, then
+ * {@link CHECK_RELAY_CAUSE_KINDS}, then `relaysNotAsked`, where
+ * `alcove relay check` refuses the configuration, so no relay was asked.
+ */
 export const CHECK_CAUSE_KINDS = [
   ...CHECK_PATH_CAUSE_KINDS,
   ...CHECK_RELAY_CAUSE_KINDS,
+  "relaysNotAsked",
 ] as const;
 
 /** One of {@link CHECK_CAUSE_KINDS}. */
@@ -146,11 +151,13 @@ export type CheckCauseKind = (typeof CHECK_CAUSE_KINDS)[number];
  * `path` of the file or folder this process checked, or one of
  * {@link CHECK_RELAY_CAUSE_KINDS} with the `url` of the relay or registrar it
  * asked, and in `partnerRunsRelay` whether the partner's invitation names that
- * url, so the partner is the one to ask where the remedy asks anyone.
+ * url, so the partner is the one to ask where the remedy asks anyone. Or no
+ * relay was asked (`relaysNotAsked`), with no member beside its kind.
  */
 export type CheckCause =
   | { kind: CheckPathCauseKind; path: string }
-  | { kind: CheckRelayCauseKind; url: string; partnerRunsRelay: boolean };
+  | { kind: CheckRelayCauseKind; url: string; partnerRunsRelay: boolean }
+  | { kind: "relaysNotAsked" };
 
 /**
  * One problem the check found: the `setting` it is in, as the configuration

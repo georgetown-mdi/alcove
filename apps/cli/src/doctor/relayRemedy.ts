@@ -61,10 +61,10 @@ export function relayEnrollMissing(
         "credential a run mints passed the configuration's load",
     );
   return {
-    setting: "connection.relay_registrar",
+    setting: RELAY_REGISTRAR_SETTING,
     words: hasMintedTurnEntry(webrtc?.turn)
-      ? "connection.relay_registrar"
-      : `connection.relay_registrar and ${MINTED_TURN_ENTRY}`,
+      ? RELAY_REGISTRAR_SETTING
+      : `${RELAY_REGISTRAR_SETTING} and ${MINTED_TURN_ENTRY}`,
   };
 }
 
@@ -86,6 +86,9 @@ const {
 } = WebSocketRelayCloseCode;
 
 export const REGISTRAR_SETTING = "connection.invitation_relay.registrar";
+
+/** The setting naming the registrar `alcove relay enroll` enrolls at. */
+export const RELAY_REGISTRAR_SETTING = "connection.relay_registrar";
 
 /** The setting a WebSocket relay a run dials is written at. */
 export function webSocketRelaySetting(
