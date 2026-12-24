@@ -127,7 +127,6 @@ export type PartnerReinviteResult =
       encoded: string;
     } & PartnerSigningChange)
   | { kind: "expired" }
-  | { kind: "retained-files" }
   | { kind: PartnerReinviteUsedSecret }
   | { kind: "unreadable"; detail: Displayable; readerRefusal: boolean };
 
@@ -238,8 +237,7 @@ export async function takePartnerReinvite(
         deps.now(),
         confirmedSigningChange,
       );
-      if (reading.kind === "expired" || reading.kind === "retained-files")
-        return reading;
+      if (reading.kind === "expired") return reading;
       if (reading.kind === "new-exchange")
         return { kind: "new-exchange", reason: reading.reason, encoded };
       if (reading.kind === "signing-change")
@@ -318,11 +316,10 @@ const defaultScanDeps: SavedExchangesForInvitationDeps = {
 /**
  * The saved exchanges in this browser that `token` can be taken into: each
  * acceptor-side record that runs here ({@link takesPartnerInvitationInPlace})
- * whose channel and terms the invitation matches
+ * whose channel, file handling and terms the invitation matches
  * ({@link partnerReinviteMatchesRecord}) and whose current or retired
  * secrets do not include the invitation's, since taking it there writes
- * nothing. An invitation whose inviter keeps the exchange files yields none,
- * since every take refuses it. An entry this build cannot read is skipped,
+ * nothing. An entry this build cannot read is skipped,
  * and a store that cannot be read yields none, so the accept flow goes on as
  * for any other invitation. A record with a standing compromise response is
  * returned marked, for the page to say why it takes nothing. Nothing is
@@ -338,7 +335,6 @@ export async function savedExchangesForInvitation(
   >,
   deps: SavedExchangesForInvitationDeps = defaultScanDeps,
 ): Promise<Array<SavedExchangeForInvitation>> {
-  if (token.inviterRetainsFiles === true) return [];
   let records: ReadonlyArray<ManagedExchangeRecord>;
   try {
     records = await deps.list();

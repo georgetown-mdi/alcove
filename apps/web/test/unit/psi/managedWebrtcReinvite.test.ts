@@ -741,7 +741,7 @@ describe("the saved exchanges an opened invitation is offered to", () => {
     ]);
   });
 
-  test("are none for an invitation whose inviter keeps the exchange files, which every take refuses", async () => {
+  test("are none for an invitation whose inviter keeps the exchange files", async () => {
     const { token } = await inviterReinvite();
     expect(
       await savedExchangesForInvitation(

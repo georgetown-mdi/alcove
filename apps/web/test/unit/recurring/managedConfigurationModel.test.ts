@@ -129,29 +129,35 @@ describe("why nothing here runs the exchange", () => {
 
   test.each([
     [
-      "separate inbound and outbound directories",
+      "separate folders",
       { path: undefined, inboundPath: "/in", outboundPath: "/out" },
-      {
-        options: {
-          retainFiles: true,
-          locklessRendezvous: true,
-          timestampInFilename: true,
-        },
-      },
-      "uses separate inbound and outbound SFTP directories",
     ],
+    ["kept exchange files", {}],
+  ])(
+    "an sftp configuration with %s offers its key file as the way to run it here",
+    (_name, server) => {
+      expect(
+        configurationOnlyStatus(
+          sftpConfiguration(server, {
+            options: {
+              retainFiles: true,
+              locklessRendezvous: true,
+              timestampInFilename: true,
+            },
+          }),
+        ),
+      ).toBe(
+        "Configuration only - import it with its .alcove.key to run it here",
+      );
+    },
+  );
+
+  test.each([
     [
       "a server that is not a plain address",
       { host: "sftp://sftp.example.org" },
       {},
       "names an SFTP server that is not a plain address",
-    ],
-    [
-      "exchange files kept on the server",
-      {},
-      { options: { locklessRendezvous: true } },
-      "keeps the exchange files on the SFTP server (retain_files or " +
-        "lockless_rendezvous)",
     ],
   ] as const)(
     "an sftp configuration with %s, which the pair import refuses, offers no run here",

@@ -82,6 +82,9 @@ const NEW_EXCHANGE_SENTENCE: Readonly<
   Record<PartnerReinviteNewExchangeReason, string>
 > = {
   channel: "This invitation does not run over SFTP, so it is a new exchange.",
+  "file-handling":
+    "This invitation and this exchange differ on whether the exchange files " +
+    "are kept, so it is a new exchange.",
   terms:
     "This invitation's terms differ from this exchange's, so it is a new " +
     "exchange.",
@@ -259,13 +262,6 @@ function takenRelayLeftOut(record: RunnableManagedExchangeRecord): boolean {
 /** What an expired invitation states. */
 export const PARTNER_REINVITE_EXPIRED =
   "This invitation has expired. Ask your partner to send a new one.";
-
-/** What an invitation whose inviter keeps the exchange files states: the
- * accept page's own refusal of it. */
-export const PARTNER_REINVITE_RETAINED_FILES =
-  "This invitation keeps the exchange files on the SFTP server after the " +
-  "exchange, which this browser does not run. Accept it with the Alcove " +
-  "command-line tool instead.";
 
 /** What an invitation whose secret this exchange already uses states. */
 export const PARTNER_REINVITE_IN_USE =
