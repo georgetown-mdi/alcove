@@ -832,7 +832,9 @@ versions production has served. From that release on:
   production has served. A migration step leads from each served version, one
   that changes only the version where the change adds no member. The older page
   then names the record as a newer version's, as Later above states: it states
-  the reload and offers no remove.
+  the reload and offers no remove. Raising a number's maximum is the exception:
+  it moves no version, and an older page refuses a record holding a value above
+  its own maximum as one it cannot read, without naming the setting.
 - **A version production has not served absorbs later changes.** A version
   only staging or a development build wrote takes them without a literal of
   its own.
@@ -845,6 +847,9 @@ fingerprint in its document's signing block, with no literal of its own
 The persisted document inside the record states its own format version and is
 read under the exchange file's policy (see
 [EXCHANGE_FILE.md](EXCHANGE_FILE.md#versioning-and-compatibility-policy)).
+A `signing.mode` of `session-derived` in it, or in a backup's embedded document,
+is read as `none` with the rest of the document unchanged, since no run signed
+in that mode. An imported `alcove.yaml` stating the mode is refused.
 
 The shape grows the same way: a schema revision adds its fields under a new
 `schemaVersion`, required on that new shape, rather than as optional,

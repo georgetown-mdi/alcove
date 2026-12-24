@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 
 import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
+import { SEMANTIC_TYPES } from "@alcove/linkage-terms/semanticType";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 
 import {
@@ -46,5 +47,35 @@ test("a setting with a fixed set of values is refused with the values, never the
   if (parsed.success) throw new Error("the document was not refused");
   expect(allowedValueSentences(parsed.error)).toEqual([
     "Set signing.mode to none or certificate.",
+  ]);
+});
+
+test("a list of values several settings share is stated once, naming each", () => {
+  const column = { role: "linkage", is_payload: false };
+  const refusedTypes = (types: Array<string>) => {
+    const parsed = safeParseExchangeSpec({
+      linkage_terms: snakeizeKeys(getDefaultLinkageTerms("Test Party")),
+      connection: { channel: "filedrop", path: "/rendezvous" },
+      metadata: types.map((type, index) => ({
+        ...column,
+        name: `column_${index}`,
+        type,
+      })),
+      signing: { mode: "certificat" },
+    });
+    if (parsed.success) throw new Error("the document was not refused");
+    return allowedValueSentences(parsed.error);
+  };
+  const types = SEMANTIC_TYPES.join(" or ");
+  const signing = "Set signing.mode to none or certificate.";
+
+  expect(refusedTypes(["frist_name", "last_name", "date_of_brith"])).toEqual([
+    `Set each of metadata[0].type and metadata[2].type to ${types}.`,
+    signing,
+  ]);
+  expect(refusedTypes(Array<string>(7).fill("frist_name"))).toEqual([
+    "Set each of metadata[0].type, metadata[1].type, metadata[2].type, " +
+      `metadata[3].type, metadata[4].type, and 2 more to ${types}.`,
+    signing,
   ]);
 });
