@@ -171,7 +171,7 @@ test("mintExchangeFile: FileSyncOptions, metadata, standardization, and the part
       channel: "sftp",
       host: "sftp.example.org",
       path: "/drop",
-      options: { pollIntervalMs: 3000, unexpectedFiles: "warn" },
+      options: { pollIntervalMs: 3000, connectionPerPoll: true },
     },
     linkageTerms: baseTerms,
     metadata: baseMetadata,
@@ -186,7 +186,7 @@ test("mintExchangeFile: FileSyncOptions, metadata, standardization, and the part
   if (reparsed.connection.channel !== "sftp")
     throw new Error("expected sftp connection");
   expect(reparsed.connection.options?.pollIntervalMs).toBe(3000);
-  expect(reparsed.connection.options?.unexpectedFiles).toBe("warn");
+  expect(reparsed.connection.options?.connectionPerPoll).toBe(true);
   expect(reparsed.metadata).toEqual(baseMetadata);
   expect(reparsed.standardization).toBeDefined();
   // The terms-side commitment survives the snake_case wire form as `false`

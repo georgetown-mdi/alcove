@@ -83,7 +83,6 @@ const RULES = {
     channels: SHARED_FOLDER_CHANNELS,
   },
   "connection.options.connection_per_poll": { channels: ["sftp"] },
-  "connection.options.unexpected_files": { channels: SHARED_FOLDER_CHANNELS },
   "connection.allowed_relays": { channels: ["webrtc"] },
   "connection.server.secure": { channels: ["webrtc"] },
   csv_delimiter: { channels: EVERY_CHANNEL },

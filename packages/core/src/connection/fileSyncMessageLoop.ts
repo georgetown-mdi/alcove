@@ -1,9 +1,8 @@
 // The file-sync message loop (Phase 2), in two parts.
 //
 // First, pure classification helpers with no instance state and no I/O: the
-// outgoing-message filename builder, the mid-loop unexpected-file policy
-// resolver, and the loop-file recognizer that judges whether a name found on
-// disk belongs to the running exchange.
+// outgoing-message filename builder and the loop-file recognizer that judges
+// whether a name found on disk belongs to the running exchange.
 //
 // Second, the FileSyncMessageLoop coordinator: the stateful poll/ack/seq loop.
 // It owns the ten message-loop counters, mutated as plain field writes, and
@@ -195,24 +194,6 @@ export function messageFilename({
   return `${id}-${timestamp}-${counter}-${byteCount}.json`;
 }
 
-// Resolves the effective mid-loop unexpected-file policy. An explicit
-// `unexpectedFiles` always wins; when unset, the default is mode-coupled:
-// `warn` on sync-mediated transports (retain mode or lockless rendezvous),
-// which legitimately produce transient conflict copies and partial downloads
-// mid-session, and `error` on plain delete-mode transports. Computed at the
-// use site rather than stored, so it never depends on option-assignment order.
-// The policy is unilateral -- a local observation of one's own directory view
-// -- so the two parties may resolve to different values.
-/** @internal */
-export function resolveUnexpectedFilesPolicy(options: {
-  unexpectedFiles?: "error" | "warn" | "ignore";
-  retainFiles: boolean;
-  locklessRendezvous: boolean;
-}): "error" | "warn" | "ignore" {
-  if (options.unexpectedFiles !== undefined) return options.unexpectedFiles;
-  return options.retainFiles || options.locklessRendezvous ? "warn" : "error";
-}
-
 // True when `name` is a file legitimately present during the message loop
 // (Phase 2), judged against the two known party ids and the filename grammar.
 // Recognized: an in-flight `temp-<uuidv4()>.tmp` write; the two hellos
@@ -230,7 +211,7 @@ export function resolveUnexpectedFilesPolicy(options: {
 // Anchored to the grammar discriminant, not a bare `<id>-*` glob, so a
 // conflict copy or partial download (e.g.
 // `<peerId>-100 (conflicted copy 2026-...).json`) is not recognized and falls
-// to the unexpected-file policy.
+// to the unexpected-file warning.
 //
 // The single extensible baseline for site 3. Foreign files present at entry
 // are snapshotted and tolerated here too (see the foreignFileSnapshot check),
@@ -238,7 +219,7 @@ export function resolveUnexpectedFilesPolicy(options: {
 // grammar-failing names, since a matching `<peerId>-<digits>.json` is a
 // protocol file, never snapshotted. A protocol-shaped file reaching the loop
 // by another path (after entry, or surviving a sweep) escapes the
-// unexpected-file policy either way and is not fixable by name: it is
+// unexpected-file warning either way and is not fixable by name: it is
 // indistinguishable from a legitimately retained, already-consumed peer
 // message.
 /** @internal */
@@ -257,15 +238,15 @@ export function isRecognizedLoopFile(
   // recognized here.
   if (foreignFileSnapshot.has(name)) return true;
   // Only the protocol's own temp shape (temp-<uuidv4()>.tmp) is recognized; a
-  // foreign temp-*.tmp with a non-UUID stem is not a loop file and falls to
-  // the foreign-file policy, the same as any other foreign name.
+  // foreign temp-*.tmp with a non-UUID stem is not a loop file and draws
+  // the unexpected-file warning, the same as any other foreign name.
   if (isProtocolTempName(name)) return true;
   // The two expected abort markers (this party's and the peer's) are
   // recognized by exact name, byte count included, unconditionally -- so a
-  // not-yet-armed reader still recognizes an abort-named file (it cannot trip
-  // the unexpected-files policy on one) even though it does not verify it. A
+  // not-yet-armed reader still recognizes an abort-named file (it does not
+  // warn about one) even though it does not verify it. A
   // foreign `<other>-abort-<n>.json`, or either id's with another count, is
-  // not exact-name and falls through to the policy.
+  // not exact-name and draws the warning.
   if (isExpectedAbortName(name, selfId, peerId)) return true;
   if (!name.endsWith(".json")) return false;
   const ownPrefixed = name.startsWith(`${selfId}-`);
@@ -350,10 +331,8 @@ function isDeleteTargetAbsentError(err: unknown): boolean {
 /** @internal */
 export interface MessageLoopOptions {
   retainFiles: boolean;
-  locklessRendezvous: boolean;
   timestampInFilename: boolean;
   pollingFrequency: number;
-  unexpectedFiles?: "error" | "warn" | "ignore";
   inactivityTimeoutGuidance?: (limit: InactivityLimitSource) => string;
   writeWithoutRenaming?: boolean;
   renameRefusedGuidance?: string;
@@ -537,9 +516,7 @@ export class FileSyncMessageLoop {
   // second message under a seq the peer may already have consumed one under.
   private indeterminateWrite:
     { seq: number; error: TransportWriteIndeterminateError } | undefined;
-  // Distinct names already warned about under `unexpectedFiles: "warn"`. poll()
-  // re-lists every cycle, so a recurring unexpected file would log on each pass
-  // without this; membership caps it at one warning per name. Reset per session
+  // Unexpected names already warned about. Reset per session
   // (resetSessionState) so a name reused across exchanges on the same instance
   // can warn again.
   private warnedUnexpectedFiles = new Set<string>();
@@ -867,37 +844,20 @@ export class FileSyncMessageLoop {
     this.seq = seq + 1;
   }
 
-  private handleUnexpectedFiles(names: string[], path: string): void {
+  // Once per name: poll() re-lists every cycle, and an unrecognized file stays
+  // where it is.
+  private warnUnexpectedFiles(names: string[], path: string): void {
     const { deps } = this;
-    const policy = resolveUnexpectedFilesPolicy(deps.options());
-    if (policy === "ignore") return;
-    if (policy === "error")
-      throw new UsageError(
-        `unexpected file(s) appeared in ${redactPrivateKeyMaterial(path)} ` +
-          `during the exchange: ` +
-          `${names.map(redactPrivateKeyMaterial).join(", ")}. The ` +
-          `directory must be dedicated to a single ` +
-          'exchange between exactly two parties (see EXCHANGE_REFERENCE.md "Directory ' +
-          'exclusivity"); a foreign file usually means another process or ' +
-          "session is writing to this path, or a sync tool produced a conflict " +
-          "copy or partial download. Remove the file, or set " +
-          'connection.options.unexpected_files to "warn" or "ignore" if the ' +
-          "directory cannot be dedicated.",
-      );
-    // warn: log each distinct name at most once per session (warnedUnexpected-
-    // Files), since poll() re-lists every cycle and a persisting file would
-    // otherwise log on each pass.
     for (const name of names) {
       if (this.warnedUnexpectedFiles.has(name)) continue;
       this.warnedUnexpectedFiles.add(name);
       deps
         .log()
         .warn(
-          `[${deps.role()}] unexpected file ${redactAndSanitizeForDisplay(name)} in ` +
-            `${redactAndSanitizeForDisplay(path)} during the ` +
-            "exchange; continuing (unexpected_files: warn). If this directory is " +
-            "dedicated to the exchange, this may be a conflict copy, a partial " +
-            "download, or another session sharing the path.",
+          `[${deps.role()}] ${redactAndSanitizeForDisplay(name)} appeared in ` +
+            `${redactAndSanitizeForDisplay(path)} during the exchange and is ` +
+            "not part of it. The exchange continues. Something else may be " +
+            "using this folder.",
         );
     }
   }
@@ -933,7 +893,7 @@ export class FileSyncMessageLoop {
           if (deps.options().retainFiles) {
             const nnn = parseTimestampedMessageNNN(name);
             if (nnn === undefined) {
-              // Terminal whatever `unexpectedFiles` says, and ahead of the
+              // Terminal, unlike an unexpected file, and ahead of the
               // recvSeq selection (docs/spec/FILE_SYNC.md, The five
               // enforcement sites, site 3). Names only this file: the throw
               // fires mid-scan, so any other unexpected files this cycle
@@ -953,7 +913,7 @@ export class FileSyncMessageLoop {
             // NNN < recvSeq is an already-consumed retained message; higher
             // is not yet current. Either way, skip it. A foreign
             // message-shaped file with a non-matching NNN is skipped here
-            // too and escapes the unexpected-file policy: it is
+            // too and escapes the unexpected-file warning: it is
             // indistinguishable by name from a retained message, and the
             // snapshot does not cover it (a matching name is a protocol
             // file, never snapshotted).
@@ -968,7 +928,7 @@ export class FileSyncMessageLoop {
       }
 
       // Foreign-file detection: a file neither recognized for the loop nor an
-      // in-flight temp write is unexpected and handled per `unexpectedFiles`.
+      // in-flight temp write is unexpected and warned about.
       if (
         !isRecognizedLoopFile(
           name,
@@ -1454,14 +1414,9 @@ export class FileSyncMessageLoop {
         path,
       );
 
-      // Apply the mid-loop unexpected-file policy before processing messages:
-      // `error` throws here (terminal), `warn` logs once per name and falls
-      // through, `ignore` is a no-op. Malformed protocol files (the unparseable-
-      // NNN case above) are handled separately and unconditionally.
-      if (unexpected.length > 0) this.handleUnexpectedFiles(unexpected, path);
+      this.warnUnexpectedFiles(unexpected, path);
 
-      // Authenticated cross-party abort detection, after the scan and the
-      // unexpected-files policy. A present-and-verified <peerId>-abort-<n>.json
+      // Authenticated cross-party abort detection, after the scan. A present-and-verified <peerId>-abort-<n>.json
       // is a definitive peer-abort signal, so fast-fail with a
       // PeerAbortError rather than riding to the peer-silence timeout.
       // Clearing pollerActive and returning before any further emit keeps

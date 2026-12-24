@@ -6,7 +6,6 @@ import type { FileDropConnectionConfig } from "@alcove/connection-settings/conne
 import {
   PeerAbortError,
   ConnectionError,
-  UsageError,
   statesItsOwnNextStep,
 } from "@alcove/errors/errors";
 import {
@@ -21,6 +20,7 @@ import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import { exchangeTerms } from "../../src/protocolSetup.ts";
 import { PROTOCOL_VERSION } from "@alcove/connection/versionHello";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import { withCapturedLogs } from "@alcove/untrusted-text/testing/capturedLogs";
 import { toBase64Url } from "@alcove/crypto-primitives/crypto";
 import {
   abortMarkerBody,
@@ -73,7 +73,6 @@ async function makeArmedConn(
     inactivityTimeoutMs?: number;
     arm?: boolean;
     peerId?: string;
-    unexpectedFiles?: "error" | "warn" | "ignore";
   },
 ): Promise<FileSyncConnection> {
   const conn = new FileSyncConnection(client, {
@@ -86,9 +85,6 @@ async function makeArmedConn(
     options: {
       inactivityTimeoutMs: opts?.inactivityTimeoutMs ?? 200,
       ...(opts?.retainFiles ? { retainFiles: true } : {}),
-      ...(opts?.unexpectedFiles
-        ? { unexpectedFiles: opts.unexpectedFiles }
-        : {}),
     },
   };
   await conn.open(config);
@@ -451,22 +447,17 @@ test.each([
 
 test("a verifying marker named for a byte count other than the genuine one is not read, and is an unexpected file", async () => {
   const { client, files, ops } = makeAbortTestClient();
-  const conn = await makeArmedConn(client, {
-    peerId: PEER_ID,
-    unexpectedFiles: "error",
-  });
   const padded = paddedPeerMarker(PEER_MARKER_BYTES + 1);
   const name = abortNameFor(PEER_ID, padded);
-  files.set(`${TEST_DIR}/${name}`, padded);
 
-  // Only the exact name is an expected abort name, so the strict policy fires
-  // on this one; it is never read.
-  const errors = await pollAndCollectErrors(conn);
-  expect(errors).toHaveLength(1);
-  expect(errors[0]).toBeInstanceOf(UsageError);
-  expect((errors[0] as Error).message).toContain(
-    `during the exchange: ${name}.`,
-  );
+  const [errors, logs] = await withCapturedLogs(async () => {
+    const conn = await makeArmedConn(client, { peerId: PEER_ID });
+    files.set(`${TEST_DIR}/${name}`, padded);
+    return pollAndCollectErrors(conn);
+  });
+
+  expect(errors).toEqual([]);
+  expect(logs.filter((l) => l.message.includes(name))).toHaveLength(1);
   expect(ops).not.toContain(`get:${name}`);
 });
 
@@ -510,36 +501,31 @@ test("a token from a different session does not validate (no cross-session repla
 
 // --- unarmed window ----------------------------------------------------------
 
-test("an unarmed reader recognizes (does not error on) a peer abort name but does not verify it", async () => {
+test("an unarmed reader recognizes a peer abort name without a warning and does not verify it", async () => {
   const { client, files } = makeAbortTestClient();
-  // Not armed (no session key yet), strictest unexpected-files policy.
-  const conn = await makeArmedConn(client, {
-    peerId: PEER_ID,
-    arm: false,
-    unexpectedFiles: "error",
+  const [errors, logs] = await withCapturedLogs(async () => {
+    // Not armed: no session key yet.
+    const conn = await makeArmedConn(client, { peerId: PEER_ID, arm: false });
+    plantPeerMarker(files, TOKEN_PEER);
+    return pollAndCollectErrors(conn);
   });
-  plantPeerMarker(files, TOKEN_PEER);
-  // Recognized by exact name -> not an unexpected_files error; and unverified
-  // (no key) -> no PeerAbortError either.
-  const errors = await pollAndCollectErrors(conn);
-  expect(errors).toHaveLength(0);
+  expect(errors).toEqual([]);
+  expect(logs).toEqual([]);
 });
 
-test("a foreign <other>-abort-<n>.json is not exempted and still hits the unexpected-files policy", async () => {
+test("a foreign <other>-abort-<n>.json is an unexpected file, not an abort", async () => {
   const { client, files } = makeAbortTestClient();
-  const conn = await makeArmedConn(client, {
-    peerId: PEER_ID,
-    unexpectedFiles: "error",
-  });
-  // An id that is neither self nor peer: exact-name recognition does not exempt
-  // it, so the strict policy fires.
   const body = Buffer.from(
     JSON.stringify({ version: 1, token: toBase64Url(TOKEN_PEER) }),
   );
-  files.set(`${TEST_DIR}/${abortNameFor("attacker", body)}`, body);
-  const errors = await pollAndCollectErrors(conn);
-  expect(errors.length).toBeGreaterThan(0);
-  expect(errors.every((e) => !(e instanceof PeerAbortError))).toBe(true);
+  const name = abortNameFor("attacker", body);
+  const [errors, logs] = await withCapturedLogs(async () => {
+    const conn = await makeArmedConn(client, { peerId: PEER_ID });
+    files.set(`${TEST_DIR}/${name}`, body);
+    return pollAndCollectErrors(conn);
+  });
+  expect(errors).toEqual([]);
+  expect(logs.filter((l) => l.message.includes(name))).toHaveLength(1);
 });
 
 // --- message suppression hook ------------------------------------------------

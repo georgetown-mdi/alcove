@@ -9,10 +9,11 @@ import { FileSyncConnection } from "../../src/connection/fileSyncConnection.ts";
 import { isPeerWaitTimeout } from "@alcove/errors/errors";
 import { LOCK_HELLO_BODY } from "../utils/fileSyncConnectionFixture.ts";
 import { makeMockClient } from "../utils/support.ts";
-import { UsageError } from "@alcove/errors/errors";
+import { withCapturedLogs } from "@alcove/untrusted-text/testing/capturedLogs";
 import {
-  driveUntilError,
   makeConnectedConn,
+  notifyAfterListings,
+  runPoller,
 } from "../utils/fileSyncConnectionFixture.ts";
 
 const SELF = "ffffffff-ffff-4fff-bfff-ffffffffffff";
@@ -70,21 +71,20 @@ describe("a control file name with no byte count", () => {
 
 describe("a control file name with no byte count written mid-run", () => {
   for (const name of EARLIER_NAMES) {
-    test(`${name} is an unexpected file under the default policy: the run ends with a UsageError and the file stays`, async () => {
+    test(`${name} is an unexpected file: it is warned about once and stays`, async () => {
       const { client, files } = makeMockClient();
-      const conn = await makeConnectedConn(client, { pollingFrequency: 10 });
-      conn.id = SELF;
-      conn.peerId = PEER;
+      const errors: unknown[] = [];
+      const [, logs] = await withCapturedLogs(async () => {
+        const conn = await makeConnectedConn(client, { pollingFrequency: 5 });
+        conn.id = SELF;
+        conn.peerId = PEER;
+        conn.on("error", (err) => errors.push(err));
+        files.set(`/test/${name}`, LOCK_HELLO_BODY);
+        await runPoller(conn, notifyAfterListings(client, 5).reached);
+      });
 
-      files.set(`/test/${name}`, LOCK_HELLO_BODY);
-
-      const { errors, pollerActiveBeforeDriverStop } =
-        await driveUntilError(conn);
-
-      expect(errors).toHaveLength(1);
-      expect(errors[0]).toBeInstanceOf(UsageError);
-      expect((errors[0] as Error).message).toContain(name);
-      expect(pollerActiveBeforeDriverStop).toBe(false);
+      expect(errors).toEqual([]);
+      expect(logs.filter((l) => l.message.includes(name))).toHaveLength(1);
       expect(files.has(`/test/${name}`)).toBe(true);
     });
   }

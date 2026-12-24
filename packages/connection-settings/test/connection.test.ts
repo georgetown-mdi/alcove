@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { expect, test } from "vitest";
+import { describe, expect, test } from "vitest";
 
 import { MAX_TIMER_MS } from "../src/promise.ts";
 import { fromBase64Url, toBase64Url } from "@alcove/crypto-primitives/crypto";
@@ -2063,45 +2063,23 @@ test("parses snake_case peer_id from disk", () => {
   expect(result.options?.peerId).toBe("agency-a");
 });
 
-// --- FileSyncOptions: unexpected_files ---------------------------------------
+// --- FileSyncOptions: the removed unexpected_files ---------------------------
 
-test.each(["error", "warn", "ignore"] as const)(
-  "unexpected_files accepts the enum value %s",
-  (value) => {
-    const result = safeParseConnectionConfig({
-      ...sftpBase,
-      options: { unexpectedFiles: value },
-    });
-    expect(result.success).toBe(true);
-    if (!result.success || result.data.channel !== "sftp") return;
-    expect(result.data.options?.unexpectedFiles).toBe(value);
-  },
-);
-
-test("unexpected_files rejects a value outside the enum", () => {
-  const result = safeParseConnectionConfig({
-    ...sftpBase,
-    options: { unexpectedFiles: "abort" },
-  });
-  expect(result.success).toBe(false);
-});
-
-test("parses snake_case unexpected_files from disk", () => {
-  const result = parsedConnectionConfig({
-    ...sftpBase,
-    options: { unexpected_files: "warn" },
-  });
-  if (result.channel !== "sftp") return;
-  expect(result.options?.unexpectedFiles).toBe("warn");
-});
-
-test("unexpected_files is accepted on filedrop", () => {
-  const result = safeParseConnectionConfig({
-    channel: "filedrop",
-    path: "/mnt/share",
-    options: { unexpectedFiles: "ignore" },
-  });
-  expect(result.success).toBe(true);
+describe.each([
+  ["sftp", sftpBase],
+  ["filedrop", { channel: "filedrop", path: "/mnt/share" }],
+])("a %s configuration that still holds unexpected_files", (_channel, base) => {
+  test.each(["error", "warn", "ignore"])(
+    "loads with %s and drops the key",
+    (value) => {
+      const result = safeParseConnectionConfig({
+        ...base,
+        options: { poll_interval_ms: 3000, unexpected_files: value },
+      });
+      expect(result.success).toBe(true);
+      expect(result.data?.options).toEqual({ pollIntervalMs: 3000 });
+    },
+  );
 });
 
 // --- FileSyncOptions: connection_per_poll ------------------------------------

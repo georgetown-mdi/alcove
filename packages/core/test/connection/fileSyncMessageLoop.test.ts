@@ -6,7 +6,6 @@ import { default as EventEmitter } from "eventemitter3";
 import {
   MAX_MESSAGE_SEQ,
   messageFilename,
-  resolveUnexpectedFilesPolicy,
   isRecognizedLoopFile,
   FileSyncMessageLoop,
   type MessageLoopDeps,
@@ -105,52 +104,6 @@ describe("messageFilename", () => {
         ts,
       }),
     ).toBe("bob-20260102T030405-1000-7.json");
-  });
-});
-
-describe("resolveUnexpectedFilesPolicy", () => {
-  test("an explicit policy always wins over the mode default", () => {
-    expect(
-      resolveUnexpectedFilesPolicy({
-        unexpectedFiles: "ignore",
-        retainFiles: true,
-        locklessRendezvous: true,
-      }),
-    ).toBe("ignore");
-    expect(
-      resolveUnexpectedFilesPolicy({
-        unexpectedFiles: "error",
-        retainFiles: true,
-        locklessRendezvous: false,
-      }),
-    ).toBe("error");
-  });
-
-  test("retain mode defaults to warn", () => {
-    expect(
-      resolveUnexpectedFilesPolicy({
-        retainFiles: true,
-        locklessRendezvous: false,
-      }),
-    ).toBe("warn");
-  });
-
-  test("lockless rendezvous defaults to warn", () => {
-    expect(
-      resolveUnexpectedFilesPolicy({
-        retainFiles: false,
-        locklessRendezvous: true,
-      }),
-    ).toBe("warn");
-  });
-
-  test("plain delete mode defaults to error", () => {
-    expect(
-      resolveUnexpectedFilesPolicy({
-        retainFiles: false,
-        locklessRendezvous: false,
-      }),
-    ).toBe("error");
   });
 });
 
@@ -315,12 +268,10 @@ interface LoopFixture {
 
 const baseOptions = (): MessageLoopOptions => ({
   retainFiles: false,
-  locklessRendezvous: false,
   timestampInFilename: false,
   // Set huge so a success-path reschedule never fires during a test; stop()
   // clears the one pending timer.
   pollingFrequency: 3_600_000,
-  unexpectedFiles: undefined,
 });
 
 function makeLoop(
@@ -927,9 +878,7 @@ describe("FileSyncMessageLoop poller lifecycle", () => {
   for (const retainFiles of [false, true]) {
     test(`${retainFiles ? "retain" : "delete"}: a fully synced peer message is delivered before a verified peer marker is acted on`, async () => {
       const f = makeLoop(
-        retainFiles
-          ? { retainFiles, locklessRendezvous: true, timestampInFilename: true }
-          : {},
+        retainFiles ? { retainFiles, timestampInFilename: true } : {},
       );
       f.state.abortArmed = true;
       f.state.verify = async () => true;
@@ -1343,22 +1292,21 @@ describe("FileSyncMessageLoop control names", () => {
     "a same-id control file with another byte count is unexpected: %s",
     async (stray) => {
       const files = new Map<string, Buffer>();
-      const f = makeLoop({ unexpectedFiles: "error" }, {}, files);
+      const f = makeLoop({}, {}, files);
       files.set(`${DIR}/${stray}`, Buffer.from("{}"));
 
       await f.pollOnce();
 
-      expect(f.emitted).toHaveLength(1);
-      expect(f.emitted[0].arg).toBeInstanceOf(UsageError);
-      expect((f.emitted[0].arg as Error).message).toContain(
-        `during the exchange: ${stray}.`,
-      );
+      f.loop.stop();
+
+      expect(f.emitted).toEqual([]);
+      expect([...internals(f.loop).warnedUnexpectedFiles]).toEqual([stray]);
     },
   );
 
   test("the agreed hellos, their sentinels and both exact abort names are not unexpected", async () => {
     const files = new Map<string, Buffer>();
-    const f = makeLoop({ unexpectedFiles: "error" }, {}, files);
+    const f = makeLoop({}, {}, files);
     for (const name of [
       HELLO_NAMES.self,
       HELLO_NAMES.peer,
@@ -1373,6 +1321,7 @@ describe("FileSyncMessageLoop control names", () => {
     f.loop.stop();
 
     expect(f.emitted).toEqual([]);
+    expect(internals(f.loop).warnedUnexpectedFiles.size).toBe(0);
   });
 });
 
@@ -1706,7 +1655,6 @@ function installConnectionPerPoll(
 const RETAIN_OPTIONS: Partial<MessageLoopOptions> = {
   retainFiles: true,
   timestampInFilename: true,
-  locklessRendezvous: true,
 };
 
 // Plants the peer's retain-mode message for a given NNN, which retain never
@@ -1812,11 +1760,7 @@ describe("FileSyncMessageLoop across connection-per-poll session boundaries", ()
   test("retain-mode foreign and responsible-file bookkeeping is unchanged across cycles", async () => {
     const files = new Map<string, Buffer>();
     const trace: string[] = [];
-    const f = makeLoop(
-      { ...RETAIN_OPTIONS, unexpectedFiles: "error" },
-      {},
-      files,
-    );
+    const f = makeLoop(RETAIN_OPTIONS, {}, files);
     installConnectionPerPoll(f.client, trace);
     // A foreign file the rendezvous entry scan snapshotted before the loop
     // started.
@@ -1828,9 +1772,8 @@ describe("FileSyncMessageLoop across connection-per-poll session boundaries", ()
     for (let cycle = 0; cycle < 4; cycle++) await runCycle(f);
 
     // Four release/re-dial boundaries introduced no foreign-file false
-    // positive: the entry snapshot still classifies the same name as tolerated
-    // under the strictest policy.
-    expect(f.emitted.filter((e) => e.event === "error")).toEqual([]);
+    // positive: the entry snapshot still classifies the same name as tolerated.
+    expect(internals(f.loop).warnedUnexpectedFiles.size).toBe(0);
     expect(f.emitted.map((e) => e.arg)).toEqual([{ n: 0 }, { n: 1 }]);
     // Retain tracks nothing for cleanup, boundary or not.
     expect([...f.responsibleFiles]).toEqual([]);
@@ -1843,10 +1786,10 @@ describe("FileSyncMessageLoop across connection-per-poll session boundaries", ()
     files.set(`${DIR}/after-entry.txt`, Buffer.from("y"));
     await runCycle(f);
 
-    const errors = f.emitted.filter((e) => e.event === "error");
-    expect(errors).toHaveLength(1);
-    expect(errors[0].arg).toBeInstanceOf(UsageError);
-    expect((errors[0].arg as UsageError).message).toContain("after-entry.txt");
+    expect(f.emitted.filter((e) => e.event === "error")).toEqual([]);
+    expect([...internals(f.loop).warnedUnexpectedFiles]).toEqual([
+      "after-entry.txt",
+    ]);
   });
 });
 
@@ -2545,43 +2488,35 @@ test("retain mode: writeAck is deterministic and idempotent by name (hyphen-cont
   expect(files.get(`/shared/${first}`)!.length).toBe(0);
 });
 
-test("retain mode: a peer message with a valid byte count but unparseable NNN is a terminal error regardless of unexpected_files", async () => {
-  for (const policy of ["error", "warn", "ignore"] as const) {
-    const { client, files } = makeMockClient();
-    const conn = new FileSyncConnection(client, {
-      pollingFrequency: 10,
-      timeToLive: new Date(Date.now() + 5_000),
-      verbose: -1,
-      locklessRendezvous: true,
-      timestampInFilename: true,
-      retainFiles: true,
-      unexpectedFiles: policy,
-    });
-    conn.id = "me";
-    conn.connected = true;
-    conn.path = "/test";
-    conn.peerId = "peer";
+test("retain mode: a peer message with a valid byte count but unparseable NNN is a terminal error", async () => {
+  const { client, files } = makeMockClient();
+  const conn = new FileSyncConnection(client, {
+    pollingFrequency: 10,
+    timeToLive: new Date(Date.now() + 5_000),
+    verbose: -1,
+    locklessRendezvous: true,
+    timestampInFilename: true,
+    retainFiles: true,
+  });
+  conn.id = "me";
+  conn.connected = true;
+  conn.path = "/test";
+  conn.peerId = "peer";
 
-    // Byte-count terminal (5) but the NNN segment ("foo") is non-numeric.
-    files.set("/test/peer-foo-5.json", Buffer.from("xxxxx"));
+  // Byte-count terminal (5) but the NNN segment ("foo") is non-numeric.
+  files.set("/test/peer-foo-5.json", Buffer.from("xxxxx"));
 
-    const { errors, pollerActiveBeforeDriverStop } = await driveUntilError(
-      conn,
-      {
-        timeoutMessage: `timed out (policy=${policy})`,
-      },
-    );
+  const { errors, pollerActiveBeforeDriverStop } = await driveUntilError(conn);
 
-    expect(errors).toHaveLength(1);
-    // A malformed-protocol UsageError, NOT a bilateral-mismatch: both sides
-    // already agreed on retain/timestamp at rendezvous, so a "your settings
-    // disagree" message would misdirect the operator.
-    expect(errors[0]).toBeInstanceOf(UsageError);
-    expect(errors[0]).not.toBeInstanceOf(BilateralModeMismatchError);
-    expect((errors[0] as Error).message).toContain("peer-foo-5.json");
-    expect((errors[0] as Error).message).toContain("NNN");
-    expect(pollerActiveBeforeDriverStop).toBe(false);
-  }
+  expect(errors).toHaveLength(1);
+  // A malformed-protocol UsageError, NOT a bilateral-mismatch: both sides
+  // already agreed on retain/timestamp at rendezvous, so a "your settings
+  // disagree" message would misdirect the operator.
+  expect(errors[0]).toBeInstanceOf(UsageError);
+  expect(errors[0]).not.toBeInstanceOf(BilateralModeMismatchError);
+  expect((errors[0] as Error).message).toContain("peer-foo-5.json");
+  expect((errors[0] as Error).message).toContain("NNN");
+  expect(pollerActiveBeforeDriverStop).toBe(false);
 });
 
 describe("message-name grammar", () => {
