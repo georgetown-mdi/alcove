@@ -1,6 +1,5 @@
 import fs from "node:fs";
-
-import { systemRealPath } from "./util/realPath";
+import { systemRealPath } from "@alcove/party-files/realPath";
 
 /** What a directory entry that is not a regular file is, in the words a refusal uses. */
 export type NotRegularEntry = "directory" | "non-regular filesystem entry";

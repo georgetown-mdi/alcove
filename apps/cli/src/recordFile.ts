@@ -16,8 +16,7 @@ import type {
   ExchangeRecord,
   VerificationKeys,
 } from "@alcove/core/records/exchangeRecord";
-
-import { writeFileOwnerOnly } from "./fileUtils";
+import { writeFileOwnerOnly } from "@alcove/party-files/fileUtils";
 
 /** Basename stem of the record file. */
 export const DEFAULT_RECORD_BASENAME = "alcove-record";

@@ -71,7 +71,7 @@ A native Windows install therefore ships an addon with a weaker supply-chain che
 ## What already runs on Windows (measured)
 
 - The nightly Platform Tests workflow runs the CLI's unit project on `windows-latest` (`.github/workflows/nightly_platform.yaml`). The run of 2026-12-21 passed.
-- The CLI has Windows code: an owner-only writer and an over-permissive check through PowerShell and `icacls` (`apps/cli/src/fileUtils.ts`), and a signing-identity default of `%LOCALAPPDATA%\alcove` (`packages/cli-contract/src/signingIdentityLocation.ts`).
+- The CLI has Windows code: an owner-only writer and an over-permissive check through PowerShell and `icacls` (`packages/party-files/src/fileUtils.ts`), and a signing-identity default of `%LOCALAPPDATA%\alcove` (`packages/cli-contract/src/signingIdentityLocation.ts`).
 - The web app renders a Task Scheduler line (`apps/web/src/recurring/scheduleTemplates.ts`).
 
 Never run on Windows:
@@ -180,7 +180,7 @@ The owner accepted this order on 2026-12-21 ("That sounds fine"):
 
 1. **Windows x64, now.** The agencies asking run Windows. The `win32-x64` prebuild exists and the CLI's unit suite runs nightly there.
 2. **Windows on ARM, tested, not built.** There is no `win32-arm64` prebuild. The x64 install may run under the system's x64 emulation and load the x64 addon (advisory); an arm64 runtime would run PSI in WebAssembly, roughly ten times slower. The release ships x64 only, item 12 tests it under emulation on a real host, and the native page states the result.
-3. **macOS (arm64 and x64), when a Mac user without Docker asks.** The prebuilds exist and the CLI's unit suite runs nightly on macOS. A macOS install needs a Developer ID signature and Apple notarization of the runtime, the launcher and the addon (advisory), which needs an Apple Developer account. The console would also need the CLI's macOS extended-ACL strip (`stripExtendedAcls`, `apps/cli/src/fileUtils.ts`) for anything it writes.
+3. **macOS (arm64 and x64), when a Mac user without Docker asks.** The prebuilds exist and the CLI's unit suite runs nightly on macOS. A macOS install needs a Developer ID signature and Apple notarization of the runtime, the launcher and the addon (advisory), which needs an Apple Developer account. The console would also need the CLI's macOS extended-ACL strip (`stripExtendedAcls`, `packages/party-files/src/fileUtils.ts`) for anything it writes.
 4. **No Linux build.** A Linux user already runs the container natively, so a native build adds little convenience.
 5. **No WSL distribution** ([Set aside](#set-aside)).
 
@@ -191,7 +191,7 @@ Each place the container does work for the console or CLI, with its resolution.
 ### The console's credential scratch folder
 
 - **Today (measured).** A pasted SFTP secret is written under `/run/alcove/sftp-credentials` (`apps/console/src/jobs/sftpScratch.ts`), relocatable with `JOB_SFTP_CREDENTIAL_DIR` ([SERVER_JOB_CONNECTIONS.md](../spec/SERVER_JOB_CONNECTIONS.md)). Owner-only access is `chmod` to `0700` and `0600` alone (`sftpScratch.ts`, `apps/console/src/jobs/workdir.ts`). On Windows `chmod` does not narrow the access list (advisory).
-- **Resolution.** The launcher sets `JOB_SFTP_CREDENTIAL_DIR` to `%LOCALAPPDATA%\alcove\sftp-credentials`, outside any synced folder and outside the working folder ([The working folder](#the-working-folder) states what that rules out). The secret is written by the CLI, whose owner-only writer already sets a restricted access list on Windows (`writeFileOwnerOnly` and `restrictNewFileToOwnerOnWindows`, `apps/cli/src/fileUtils.ts`): a CLI command takes the secret on standard input and writes it. That keeps the console from doing the CLI's work, as the decided console design asks ([console-cli-view.md](console-cli-view.md)). The alternative, moving the writer into a package the console imports, keeps a second writer of secrets in console code.
+- **Resolution.** The launcher sets `JOB_SFTP_CREDENTIAL_DIR` to `%LOCALAPPDATA%\alcove\sftp-credentials`, outside any synced folder and outside the working folder ([The working folder](#the-working-folder) states what that rules out). The secret is written by the CLI, whose owner-only writer already sets a restricted access list on Windows (`writeFileOwnerOnly` and `restrictNewFileToOwnerOnWindows`, `packages/party-files/src/fileUtils.ts`): a CLI command takes the secret on standard input and writes it. That keeps the console from doing the CLI's work, as the decided console design asks ([console-cli-view.md](console-cli-view.md)). The alternative, moving the writer into a package the console imports, keeps a second writer of secrets in console code.
 - The same applies to the console's job workdirs (`workdir.ts`), which hold run files at `0600`.
 
 ### How the console starts the CLI child

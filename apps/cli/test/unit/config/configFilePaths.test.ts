@@ -6,7 +6,6 @@ import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import { UsageError } from "@alcove/errors/errors";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
-
 import {
   assertPathsSavable,
   assertSavablePathForm,
@@ -21,7 +20,8 @@ import {
   resolveKeyStorePaths,
   settingsUnreadBy,
   warnOfNonPortableSavedPaths,
-} from "../../../src/config/configFilePaths";
+} from "@alcove/party-files/configFilePaths";
+
 import { parentThroughLink, platformAbsolutePath } from "../../platformPaths";
 
 let root: string;

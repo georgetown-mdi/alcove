@@ -2,14 +2,17 @@ import {
   partnerCommandsSentence,
   partnerTermsApplyCommands,
 } from "@alcove/failure-causes/partnerCommands";
-import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
+import {
+  configurationNotSavedLine,
+  configurationSaveWarnings,
+  configurationSavedLine,
+} from "./mountedConfiguration";
 import {
   workingFolderFileListingAnnouncement,
   workingFolderFileUseLabel,
 } from "./workingFolderFileChooserModel";
 import { cliMessageSentence } from "./consoleInvitationModel";
-import { configurationSavedLine } from "./mountedConfiguration";
 
 import type {
   ConfigurationSaveState,
@@ -75,21 +78,18 @@ export function termsSaveAndMakeAfterSave(
   return TERMS_SAVE_AND_MAKE_IDLE;
 }
 
-/** What the warning says of a save that did not lead to an update, the
- * console's and the command line's own reasons escaped here:
+/** What the warning says of a save that did not lead to an update:
  * `savesOwnSettings` for an sftp or filedrop configuration. */
 export function termsSaveNotSavedLine(
   save: TermsSaveNotSaved,
   savesOwnSettings: boolean,
 ): string {
-  if (save.status === "saved")
-    return configurationSavedLine(save, savesOwnSettings);
-  return (
-    sanitizeForDisplay(save.message) +
-    (save.cliMessage !== undefined
-      ? ` ${cliMessageSentence(save.cliMessage)}`
-      : "")
-  );
+  return save.status === "saved"
+    ? [
+        configurationSavedLine(save, savesOwnSettings),
+        ...configurationSaveWarnings(save.warnings),
+      ].join(" ")
+    : configurationNotSavedLine(save);
 }
 
 /** Whether opening the configuration again is the way on after `save`. */

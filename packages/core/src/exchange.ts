@@ -53,7 +53,6 @@ import {
   redactPrivateKeyMaterial,
 } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { rawDecodeErrorDescription } from "@alcove/untrusted-text/describeDecodeError";
-import { snakeizeKey } from "@alcove/document-schema/camelizeKeys";
 import type { CSVRow } from "@alcove/csv/file";
 import {
   PREVIOUS_SECRET_DROP_FAILED_ABORT_REASON,
@@ -136,6 +135,7 @@ import {
   UsageError,
   AlgorithmDivergenceError,
 } from "@alcove/errors/errors";
+import { snakeizeKeyForDisplay } from "@alcove/document-schema/camelizeKeys";
 import type {
   Metadata,
   MetadataInferenceMode,
@@ -521,7 +521,7 @@ function assertTermsPassPartnerParse(linkageTerms: LinkageTerms): void {
   if (parsed.success) return;
   const [first, ...rest] = parsed.error.issues;
   const pathAsWritten = first.path.map((segment) =>
-    typeof segment === "string" ? snakeizeKey(segment) : segment,
+    typeof segment === "string" ? snakeizeKeyForDisplay(segment) : segment,
   );
   const reason = redactPrivateKeyMaterial(
     rawDecodeErrorDescription({

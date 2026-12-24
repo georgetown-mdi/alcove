@@ -6,10 +6,10 @@ import { serializeKeyFile } from "@alcove/core/config/keyFile";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { UsageError } from "@alcove/errors/errors";
 import { deriveHistoryVerifier } from "@alcove/core/rotationHistory";
+import { FileExistsError } from "@alcove/party-files/fileUtils";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 
 import { keyFileWriteFailure } from "../../src/failureRemedy";
-import { FileExistsError } from "../../src/fileUtils";
 import {
   invitedKeyContents,
   keyFileFromInvitation,

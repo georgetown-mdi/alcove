@@ -8,11 +8,11 @@ import {
   generateSigningIdentity,
   isDualCertificate,
 } from "@alcove/core/records/signingIdentity";
+import { saveSigningIdentity } from "@alcove/party-files/signingIdentityFile";
 
 import { buildCli } from "../../../src/cliParser";
 import { configurationProblems } from "../../../src/commands/check";
 import { saveKeyFile } from "../../../src/keyFile";
-import { saveSigningIdentity } from "../../../src/signingIdentityFile";
 import { captureProcessExit } from "../../exitCapture";
 import { captureStdio } from "../../loggingTestSupport";
 

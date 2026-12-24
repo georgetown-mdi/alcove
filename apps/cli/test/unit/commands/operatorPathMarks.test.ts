@@ -30,6 +30,8 @@ import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { ConnectionEndpoint } from "@alcove/core/config/invitation";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { ReceiptContent } from "@alcove/core/records/signedReceipt";
+import * as fileUtils from "@alcove/party-files/fileUtils";
+import * as identityFile from "@alcove/party-files/signingIdentityFile";
 
 import {
   handler as acceptHandler,
@@ -73,10 +75,8 @@ import {
   readVerificationKeysFile,
 } from "../../../src/commands/verifyReceipt";
 import { finalizeBootstrap } from "../../../src/commands/zeroSetup";
-import * as fileUtils from "../../../src/fileUtils";
 import type { CommonBootstrapOptions } from "../../../src/optionDefinitions";
 import { saveKeyFile } from "../../../src/keyFile";
-import * as identityFile from "../../../src/signingIdentityFile";
 import {
   captureStdio,
   snapshotDiagnosticSinkAndLevel,

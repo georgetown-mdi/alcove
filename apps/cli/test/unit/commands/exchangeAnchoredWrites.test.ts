@@ -6,12 +6,12 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { Arguments } from "yargs";
 
 import { generateSigningIdentity } from "@alcove/core/records/signingIdentity";
+import { saveSigningIdentity } from "@alcove/party-files/signingIdentityFile";
 
 import { handler } from "../../../src/commands/exchange";
 import { establishHostKeyTrust } from "../../../src/hostKeyTrust";
 import { saveKeyFile } from "../../../src/keyFile";
 import { runProtocol } from "../../../src/protocol";
-import { saveSigningIdentity } from "../../../src/signingIdentityFile";
 import { captureFd3 } from "../../eventStreamTestSupport";
 import { captureProcessExit } from "../../exitCapture";
 import { captureStdio } from "../../loggingTestSupport";

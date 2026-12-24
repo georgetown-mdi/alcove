@@ -6,10 +6,10 @@ import { afterEach, beforeEach, expect, test } from "vitest";
 import YAML from "yaml";
 
 import { generateSigningIdentity } from "@alcove/core/records/signingIdentity";
+import { saveSigningIdentity } from "@alcove/party-files/signingIdentityFile";
 
 import { handler } from "../../../src/commands/exchange";
 import { saveKeyFile } from "../../../src/keyFile";
-import { saveSigningIdentity } from "../../../src/signingIdentityFile";
 import { captureFd3 } from "../../eventStreamTestSupport";
 import { captureProcessExit } from "../../exitCapture";
 

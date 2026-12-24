@@ -7,15 +7,15 @@ import {
   computeCertificateFingerprint,
   generateSigningIdentity,
 } from "@alcove/core/records/signingIdentity";
+import {
+  loadSigningIdentity,
+  saveSigningIdentity,
+} from "@alcove/party-files/signingIdentityFile";
 
 import { handler as inviteHandler } from "../../../src/commands/invite";
 import { handler as initHandler } from "../../../src/commands/init";
 import { handler as fingerprintHandler } from "../../../src/commands/fingerprint";
 import { mountHandler as doctorMountHandler } from "../../../src/commands/doctor";
-import {
-  loadSigningIdentity,
-  saveSigningIdentity,
-} from "../../../src/signingIdentityFile";
 import {
   captureStdio,
   snapshotDiagnosticSinkAndLevel,

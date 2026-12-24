@@ -7,8 +7,8 @@ import { UsageError } from "@alcove/errors/errors";
 import { type getLogger } from "@alcove/untrusted-text/logger";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { operatorSuppliedSpans } from "@alcove/untrusted-text/operatorSuppliedText";
+import { writeFileOwnerOnly } from "@alcove/party-files/fileUtils";
 
-import { writeFileOwnerOnly } from "../../src/fileUtils";
 import { preflightKeyFilePath } from "../../src/keyFilePreflight";
 import { exitCodeForError } from "../../src/util/exit";
 

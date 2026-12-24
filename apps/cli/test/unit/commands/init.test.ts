@@ -75,14 +75,14 @@ const promptFreeTextMock = vi.mocked(promptFreeText);
 // writeFileOwnerOnly is wrapped in a spy that delegates to the real impl, so most
 // tests write for real and the fail-closed test can force a FileExistsError (the
 // post-decision race) without an actual filesystem race.
-vi.mock("../../../src/fileUtils", async () => {
-  const actual = await vi.importActual<typeof import("../../../src/fileUtils")>(
-    "../../../src/fileUtils",
-  );
+vi.mock("@alcove/party-files/fileUtils", async () => {
+  const actual = await vi.importActual<
+    typeof import("@alcove/party-files/fileUtils")
+  >("@alcove/party-files/fileUtils");
   return { ...actual, writeFileOwnerOnly: vi.fn(actual.writeFileOwnerOnly) };
 });
 const { writeFileOwnerOnly, FileExistsError } =
-  await import("../../../src/fileUtils");
+  await import("@alcove/party-files/fileUtils");
 const writeFileOwnerOnlyMock = vi.mocked(writeFileOwnerOnly);
 
 const log = getLogger("init");

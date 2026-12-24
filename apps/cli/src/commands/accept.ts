@@ -48,6 +48,10 @@ import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { SemanticType } from "@alcove/linkage-terms/semanticType";
 import type { ExchangeDataSpec, PreparedExchange } from "@alcove/core/exchange";
+import { detectFileConflicts } from "@alcove/party-files/fileUtils";
+import { assertPathsSavable } from "@alcove/party-files/configFilePaths";
+import { persistOwnSettings } from "@alcove/party-files/settingsEdit";
+import { shownPath } from "@alcove/party-files/commandLine";
 
 import {
   acceptedSigningBlock,
@@ -78,7 +82,6 @@ import {
   diffKeptLinkageTerms,
   type AcceptedInvitationTerms,
 } from "../acceptedTermsRecords";
-import { detectFileConflicts } from "../fileUtils";
 import { KeyStoreWriteConflictError, type KeyStore } from "../keyStore";
 import {
   addKeyStoreOptions,
@@ -115,9 +118,7 @@ import {
   type KeptKey,
   type RetainModeSetting,
 } from "../keptConfigurationTake";
-import { assertPathsSavable } from "../config/configFilePaths";
 import { assertNoConnectionPlaceholder } from "../config/exchangeConfig";
-import { persistOwnSettings } from "../config/settingsEdit";
 import {
   assertMatchingKeyAvailable,
   runExchangeFromConfiguration,
@@ -158,7 +159,6 @@ import {
   readConnectionCredentials,
   type ResolvedConnectionCredentials,
 } from "../util/atSignRefs";
-import { shownPath } from "../util/commandLine";
 import { runOrExit } from "../util/exit";
 import { openEventStream } from "../eventStream";
 import {

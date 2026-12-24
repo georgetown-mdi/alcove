@@ -42,27 +42,14 @@ import type {
   SigningIdentity,
   SigningIdentityV2,
 } from "@alcove/core/records/signingIdentity";
-
-import { DEFAULT_CONFIG_PATH, readConfigDocument } from "../config";
-import { resolveConfigFilePath } from "../config/configFilePaths";
+import { resolveConfigFilePath } from "@alcove/party-files/configFilePaths";
 import {
   expandTilde,
   FileExistsError,
   rewriteFileOwnerOnly,
   warnIfHardLinked,
   writeFileAtomic,
-} from "../fileUtils";
-import {
-  addLoggingOptions,
-  EXCHANGE_CONFIG_FILE_DESCRIPTION,
-  namedConfigFileFlag,
-} from "../optionDefinitions";
-import { classifyKeyPath } from "../keyPathClassification";
-import { sharedFolderHolding } from "../resultFile";
-import type { SharedFolderConnection } from "../resultFile";
-import { parseSensitiveJson } from "../sensitiveFile";
-import { declarePositionals } from "../util/positionals";
-import { warnOnIdentityDivergence } from "../signingIdentityDivergence";
+} from "@alcove/party-files/fileUtils";
 import {
   FORCE_MAKES_A_NEW_KEY,
   IdentityFormatVersionError,
@@ -71,8 +58,8 @@ import {
   readableBoundLabel,
   saveSigningIdentity,
   signingIdentityRefusalReason,
-} from "../signingIdentityFile";
-import type { LoadedSigningIdentityFile } from "../signingIdentityFile";
+} from "@alcove/party-files/signingIdentityFile";
+import type { LoadedSigningIdentityFile } from "@alcove/party-files/signingIdentityFile";
 import {
   identityInSharedFolderError,
   identityInUnmountedFolderError,
@@ -84,12 +71,25 @@ import {
   unavailableSigningIdentityError,
   unmountedSigningFolderHolding,
   warnOfSigningIdentityLocation,
-} from "../signingIdentityLocation";
-import type { SigningIdentityLocation } from "../signingIdentityLocation";
+} from "@alcove/party-files/signingIdentityLocation";
+import type { SigningIdentityLocation } from "@alcove/party-files/signingIdentityLocation";
+import { systemRealPath } from "@alcove/party-files/realPath";
+
+import { DEFAULT_CONFIG_PATH, readConfigDocument } from "../config";
+import {
+  addLoggingOptions,
+  EXCHANGE_CONFIG_FILE_DESCRIPTION,
+  namedConfigFileFlag,
+} from "../optionDefinitions";
+import { classifyKeyPath } from "../keyPathClassification";
+import { sharedFolderHolding } from "../resultFile";
+import type { SharedFolderConnection } from "../resultFile";
+import { parseSensitiveJson } from "../sensitiveFile";
+import { declarePositionals } from "../util/positionals";
+import { warnOnIdentityDivergence } from "@alcove/party-files/signingIdentityDivergence";
 import { runOrExit } from "../util/exit";
 import { parseOrExit, singleValue } from "../util/flags";
 import { configureLogging, logLevelFlag } from "../util/logging";
-import { systemRealPath } from "../util/realPath";
 
 // `alcove identity fingerprint` is the front door to the signing identity:
 // generation is lazy and anchored here, not at exchange time, since an

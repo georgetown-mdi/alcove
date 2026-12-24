@@ -17,6 +17,7 @@ import {
   operatorSuppliedText,
 } from "@alcove/untrusted-text/operatorSuppliedText";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import { writeFileOwnerOnly } from "@alcove/party-files/fileUtils";
 
 import {
   describeConfigSchemaError,
@@ -24,7 +25,6 @@ import {
   readConfigDocument,
   type ConfigLinkageSource,
 } from "./config";
-import { writeFileOwnerOnly } from "./fileUtils";
 import { checkKeyFileExpiry, type KeyFile } from "./keyFile";
 import type { KeyStore } from "./keyStore";
 import {

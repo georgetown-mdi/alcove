@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { Arguments } from "yargs";
+import { loadSigningIdentity } from "@alcove/party-files/signingIdentityFile";
 
 import { mountHandler } from "../../../src/commands/doctor";
 import { handler as enrollRelayHandler } from "../../../src/commands/enrollRelay";
@@ -16,7 +17,6 @@ import { handler as verifyReceiptHandler } from "../../../src/commands/verifyRec
 import { explainPeerIdentificationFailure } from "../../../src/connection/sftpPeerIdentification";
 import { runMountChecks } from "../../../src/doctor/mount";
 import { parseSensitiveJson } from "../../../src/sensitiveFile";
-import { loadSigningIdentity } from "../../../src/signingIdentityFile";
 import { captureProcessExit } from "../../exitCapture";
 import { ERROR_CLASS_EXIT_CODES } from "../../exitCodeCases";
 import { snapshotDiagnosticSinkAndLevel } from "../../loggingTestSupport";
@@ -40,9 +40,11 @@ const probeState = vi.hoisted(() => ({ error: undefined as unknown }));
 // run reaches before the planted error.
 vi.mock("../../../src/doctor/mount", () => ({ runMountChecks: vi.fn() }));
 
-vi.mock("../../../src/signingIdentityFile", async (importActual) => {
+vi.mock("@alcove/party-files/signingIdentityFile", async (importActual) => {
   const actual =
-    await importActual<typeof import("../../../src/signingIdentityFile")>();
+    await importActual<
+      typeof import("@alcove/party-files/signingIdentityFile")
+    >();
   return { ...actual, loadSigningIdentity: vi.fn(actual.loadSigningIdentity) };
 });
 

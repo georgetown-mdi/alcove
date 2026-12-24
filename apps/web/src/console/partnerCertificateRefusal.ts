@@ -101,10 +101,10 @@ export const PARTNER_CERTIFICATE_TRUST_FAILURE: Record<
   string
 > = {
   refused:
-    "Alcove refused to write the fingerprint, so the alcove.yaml in your " +
-    "working folder was not changed. To see why, run 'alcove config set " +
-    "--partner-fingerprint' in the working folder with the presented " +
-    "fingerprint shown above.",
+    "Alcove could not write the fingerprint, so the alcove.yaml in your " +
+    "working folder was not changed. To trust it, set " +
+    "signing.partner_fingerprint in that file to the presented fingerprint " +
+    "shown above.",
   "pin-changed":
     "The pin on file in your working folder changed since this run, so the " +
     "fingerprint was not written. Choose Try again to check your partner " +

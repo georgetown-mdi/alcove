@@ -85,6 +85,16 @@ import {
   RECEIPT_VERIFICATION_FAILED_EXIT_CODE,
   RECEIPT_VERIFICATION_INCOMPLETE_EXIT_CODE,
 } from "@alcove/cli-contract";
+import { resolveConfigFilePath } from "@alcove/party-files/configFilePaths";
+import { expandTilde } from "@alcove/party-files/fileUtils";
+import { loadOwnCertificateFingerprints } from "@alcove/party-files/signingIdentityFile";
+import {
+  anchoringWithLine,
+  locateOwnSigningIdentity,
+  namedIdentityFile,
+  resolveNamedFile,
+  warnOfSigningIdentityLocation,
+} from "@alcove/party-files/signingIdentityLocation";
 
 import {
   configLinkageSourceFrom,
@@ -95,8 +105,6 @@ import {
   readConfigLinkageSource,
   type ConfigLinkageSource,
 } from "../config";
-import { resolveConfigFilePath } from "../config/configFilePaths";
-import { expandTilde } from "../fileUtils";
 import { checkInputFiles, checkInputRecords } from "../inputHeapCheck";
 import {
   addCsvDelimiterOption,
@@ -105,15 +113,7 @@ import {
 } from "../optionDefinitions";
 import { agreedTermsPathFor, keysPathFor } from "../recordFile";
 import { parseSensitiveJson } from "../sensitiveFile";
-import { loadOwnCertificateFingerprints } from "../signingIdentityFile";
 import { openInputSource } from "../util/dataIo";
-import {
-  anchoringWithLine,
-  locateOwnSigningIdentity,
-  namedIdentityFile,
-  resolveNamedFile,
-  warnOfSigningIdentityLocation,
-} from "../signingIdentityLocation";
 import {
   runOrExit,
   withCommandsToCopyBeneath,

@@ -6,7 +6,7 @@ import { afterEach, describe, expect, test } from "vitest";
 import {
   acceptArgv,
   acceptConnectionArgv,
-  acceptanceConfigSet,
+  acceptanceEdit,
   runAcceptChild,
 } from "@jobs/acceptChild";
 
@@ -25,7 +25,7 @@ import type { JobAcceptanceIntent } from "@alcove/console-job-api/intentSchemas"
 // delimiter each one token, and the invitation read from a file. An SFTP or
 // shared-folder acceptance takes the online form, the connection the console
 // holds as its URL and the CLI's own flags; a WebRTC one the offline form.
-// Its other choices are an `alcove config set` run's settings.
+// Its other choices are one edit of the alcove.yaml the command wrote.
 
 const { scratchDir, cleanup } = trackScratchDirs();
 
@@ -226,7 +226,7 @@ describe("the alcove accept connection argv", () => {
   });
 });
 
-describe("the alcove config set an acceptance runs", () => {
+describe("the edit an acceptance makes", () => {
   const base = {
     side: "acceptor",
     invitation: "QUJD",
@@ -249,7 +249,7 @@ describe("the alcove config set an acceptance runs", () => {
       ],
     } as unknown as JobAcceptanceIntent;
     expect(
-      acceptanceConfigSet(
+      acceptanceEdit(
         intent,
         { channel: "filedrop", rendezvousPath: "/rendezvous" },
         "/secrets/identity.json",
@@ -272,7 +272,7 @@ describe("the alcove config set an acceptance runs", () => {
       identityFile: "/secrets/identity.json",
     });
     expect(
-      acceptanceConfigSet(
+      acceptanceEdit(
         { ...base, channel: "sftp" } as unknown as JobAcceptanceIntent,
         { channel: "filedrop", rendezvousPath: "/rendezvous" },
       ),
@@ -285,11 +285,11 @@ describe("the alcove config set an acceptance runs", () => {
       channel: "webrtc",
       allowedRelays: ["relay.example.org"],
     } as unknown as JobAcceptanceIntent;
-    expect(acceptanceConfigSet(intent, WEBRTC).settings).toEqual({
+    expect(acceptanceEdit(intent, WEBRTC).settings).toEqual({
       allowedRelays: ["relay.example.org"],
     });
     expect(
-      acceptanceConfigSet(intent, {
+      acceptanceEdit(intent, {
         channel: "webrtc",
         signalingServer: { host: "localhost", path: "/", secure: false },
       }).settings,

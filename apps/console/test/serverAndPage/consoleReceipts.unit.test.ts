@@ -2139,7 +2139,8 @@ describe("the receipts card's model", () => {
 
 describe("the signing identity's bound name against the agreed terms", () => {
   // The console's half of the CLI's own refusal
-  // (assertIdentityMatchesAgreedTerms, apps/cli/src/signingIdentityDivergence.ts):
+  // (assertIdentityMatchesAgreedTerms,
+  // packages/party-files/src/signingIdentityDivergence.ts):
   // the identity is bound to a party name when it is created and reusing it does
   // not rebind, so an exchange naming this party something else signs receipts
   // the partner rejects, and the run is refused at identity load. The console

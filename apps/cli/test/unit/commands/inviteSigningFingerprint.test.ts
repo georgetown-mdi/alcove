@@ -15,13 +15,13 @@ import {
 } from "@alcove/core/records/signingIdentity";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import type { SigningConfig } from "@alcove/core/config/signing";
+import { saveSigningIdentity } from "@alcove/party-files/signingIdentityFile";
 
 import {
   handler as inviteHandler,
   validateInvite,
 } from "../../../src/commands/invite";
 import { saveConfig } from "../../../src/config";
-import { saveSigningIdentity } from "../../../src/signingIdentityFile";
 import { nextStepBeneathFailure } from "../../../src/util/exit";
 import { captureProcessExit } from "../../exitCapture";
 import { captureStdio } from "../../loggingTestSupport";

@@ -4,10 +4,13 @@ import fs from "node:fs";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
+import {
+  stripExtendedAcls,
+  writeFileOwnerOnly,
+} from "@alcove/party-files/fileUtils";
 
 import { windowsTroubleshootingSection } from "../docLinks";
 import { MAX_DIRECTORY_ENTRIES } from "../connection/listingGuard";
-import { stripExtendedAcls, writeFileOwnerOnly } from "../fileUtils";
 import { writeStderrLine } from "../util/exitGate";
 import type { CommandResult, CommandRunner } from "./runner";
 import { nodeCommandRunner } from "./runner";

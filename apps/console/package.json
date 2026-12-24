@@ -28,6 +28,7 @@
     "@alcove/failure-causes": "file:../../packages/failure-causes",
     "@alcove/linkage-terms": "file:../../packages/linkage-terms",
     "@alcove/page-serving": "file:../../packages/page-serving",
+    "@alcove/party-files": "file:../../packages/party-files",
     "@alcove/printed-run-commands": "file:../../packages/printed-run-commands",
     "@alcove/sample-data": "file:../../packages/sample-data",
     "@alcove/standardization": "file:../../packages/standardization",

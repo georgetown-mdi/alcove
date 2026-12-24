@@ -10,6 +10,7 @@ import {
   REOPEN_CONFIGURATION_LABEL,
 } from "@console/mountedConfiguration";
 import { dateTimeLabel, invitationUsable } from "@psi/formatting";
+import { ConfigurationSaveWarnings } from "@console/MountedConfigurationCard";
 import { PartnerCertificateTrust } from "@console/PartnerCertificateTrust";
 import { RelayCheckPanel } from "@console/RelayCheckPanel";
 import { TermsChangeRecovery } from "@console/TermsChangeRecovery";
@@ -113,6 +114,7 @@ export function InviterExchangeSection({
   webAppPartner = false,
   onDownloadAcceptKit,
   keptFilesNotice,
+  startSaveWarnings = [],
   serverJob,
   continuesOpenedExchange = false,
   runsInWorkingFolder = false,
@@ -172,6 +174,8 @@ export function InviterExchangeSection({
    * `alcove.yaml` already in its working folder, shown with the invitation;
    * omitted for every other invitation. */
   keptFilesNotice?: string;
+  /** What saving the opened configuration before this run warned of. */
+  startSaveWarnings?: ReadonlyArray<string>;
   /** Whether this run executes on the console (a server-job run) rather
    * than in this browser. On the console the CLI child conducts the exchange
    * while the tab stays open, so the keep-open callout names the running exchange
@@ -474,6 +478,7 @@ export function InviterExchangeSection({
         continuesOpenedExchange &&
         failure === undefined &&
         !recovering && <p>{OPENED_EXCHANGE_CONTINUES}</p>}
+      <ConfigurationSaveWarnings warnings={startSaveWarnings} />
       {phase === "share" &&
         minted !== undefined &&
         (failure === undefined || retryable) &&

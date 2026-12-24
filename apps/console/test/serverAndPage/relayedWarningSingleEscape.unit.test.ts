@@ -1,3 +1,6 @@
+import fs from "node:fs";
+import path from "node:path";
+
 import {
   DISPLAY_TRUNCATION_MARKER,
   WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
@@ -17,10 +20,14 @@ import {
   redactAndFitUnescaped,
   redactAndSanitizeForDisplay,
 } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import { generateSigningIdentity } from "@alcove/core/records/signingIdentity";
 import { reconcileHostKeyFingerprints } from "@alcove/core/hostKeyReconciliation";
+import { saveSigningIdentity } from "@alcove/party-files/signingIdentityFile";
+import { stringify as stringifyYaml } from "yaml";
 
 import {
   UNESCAPED_MESSAGE_FIELD,
+  buildSynthesizedWarningEvent,
   validateAndSanitizeEvent,
 } from "@jobs/cliDriver";
 import {
@@ -30,6 +37,9 @@ import {
 import { ERROR_MESSAGE_CHAIN_FIELD } from "@alcove/console-job-api/relayErrorChain";
 import { JobManager } from "@jobs/jobManager";
 import { appendSanitizedRunWarning } from "@psi/runWarnings";
+import { configurationSaveWarnings } from "@console/mountedConfiguration";
+import { editOwnSettings } from "@jobs/ownSettingsEdit";
+import { renderSseFrame } from "@jobs/sse";
 
 import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
 
@@ -37,6 +47,7 @@ import { route as EventsRoute } from "../../src/server/routes/$jobId/events";
 
 import {
   STUB_CLI_PATH,
+  acceptedConfigDocument,
   awaitTerminalEmitted,
   validIntent,
 } from "../utils/jobFixtures";
@@ -327,6 +338,121 @@ describe("each CLI warning source renders in a console seat escaped once", () =>
     expect(relayed).toHaveLength(CLI_WARNING_TEXT.length + 1);
     for (const event of relayed)
       expect(event).not.toHaveProperty(UNESCAPED_MESSAGE_FIELD);
+  });
+});
+
+describe("each warning of a console edit renders on both screens escaped once", () => {
+  /** What an edit warns of that replaces the identity file `before` with one
+   * outside the configuration's folder, bound to another name than the terms
+   * state, every path and name holding {@link PARTNER_VALUE}. */
+  async function editWarnings(
+    writeBefore: (file: string) => Promise<void> | void,
+  ): Promise<Array<string>> {
+    const root = scratchDir("edit-escape");
+    const folder = path.join(root, `exchange ${PARTNER_VALUE}`);
+    fs.mkdirSync(folder);
+    const configPath = path.join(folder, "alcove.yaml");
+    const before = path.join(folder, `before ${PARTNER_VALUE}.json`);
+    const after = path.join(root, `after ${PARTNER_VALUE}.json`);
+    await writeBefore(before);
+    saveSigningIdentity(after, await generateSigningIdentity(PARTNER_VALUE));
+    fs.writeFileSync(
+      configPath,
+      acceptedConfigDocument({
+        connection: { channel: "filedrop", path: "/rendezvous" },
+      }) +
+        stringifyYaml({
+          signing: { mode: "certificate", identity_file: before },
+        }),
+    );
+    const result = await editOwnSettings(configPath, {
+      settings: {},
+      identityFile: after,
+    });
+    if (result.kind !== "set") throw new Error(result.reason);
+    return result.warnings;
+  }
+
+  /** The warnings as the save's answer and as the run's stream show them. */
+  async function onBothScreens(
+    warnings: ReadonlyArray<string>,
+  ): Promise<Array<Array<string>>> {
+    const body = warnings
+      .map((warning, index) =>
+        renderSseFrame(
+          index + 1,
+          buildSynthesizedWarningEvent("relaySettingsEdit", warning),
+        ),
+      )
+      .concat(
+        renderSseFrame(warnings.length + 1, {
+          v: 1,
+          type: "result",
+          resultWritten: true,
+        }),
+      )
+      .join("");
+    return [
+      configurationSaveWarnings(warnings),
+      await seatWarnings("edit", body),
+    ];
+  }
+
+  test.each<[string, (file: string) => Promise<void> | void]>([
+    [
+      "an identity file replaced by another identity's",
+      async (file) =>
+        saveSigningIdentity(file, await generateSigningIdentity("Other")),
+    ],
+    [
+      "an identity file replaced that did not load",
+      (file) => fs.writeFileSync(file, "not json", { mode: 0o600 }),
+    ],
+  ])("%s", async (_label, writeBefore) => {
+    const screens = await onBothScreens(await editWarnings(writeBefore));
+    for (const shown of screens) {
+      expect(shown).toHaveLength(3);
+      for (const warning of shown) expectEscapedOnce(warning);
+      const text = shown.join("\n");
+      expect(text).toContain(`before ${ESCAPED_ONCE}.json`);
+      expect(text).toContain(`after ${ESCAPED_ONCE}.json`);
+      expect(text).toContain(`is bound to "${ESCAPED_ONCE}", which differs`);
+      expect(text).toContain(
+        `exchange ${ESCAPED_ONCE}/alcove.yaml is saved as`,
+      );
+    }
+  });
+
+  test("key material in a path is redacted, and a long name leaves the next step shown", async () => {
+    const root = scratchDir("edit-fragments");
+    const configPath = path.join(root, "alcove.yaml");
+    const file = path.join(root, "identity.json");
+    saveSigningIdentity(
+      file,
+      await generateSigningIdentity("\u00e9".repeat(200)),
+    );
+    fs.writeFileSync(
+      configPath,
+      acceptedConfigDocument({
+        connection: { channel: "filedrop", path: "/rendezvous" },
+      }) +
+        stringifyYaml({
+          signing: {
+            mode: "certificate",
+            identity_file: "-----BEGIN PRIVATE KEY-----MIIB",
+          },
+        }),
+    );
+    const result = await editOwnSettings(configPath, {
+      settings: {},
+      identityFile: file,
+    });
+    if (result.kind !== "set") throw new Error(result.reason);
+    const [notice, divergence] = configurationSaveWarnings(result.warnings);
+    expect(notice).toContain("at [redacted private key], is not there, so");
+    expect(notice).not.toContain("MIIB");
+    expect(divergence).toContain(DISPLAY_TRUNCATION_MARKER);
+    expect(divergence).toMatch(/so your partner must pin the new one\.$/);
   });
 });
 

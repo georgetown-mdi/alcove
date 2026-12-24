@@ -8,8 +8,7 @@ import {
   boundIdentityOf,
   certificateOnlyLoadCases,
 } from "@alcove/core/testing/records/signingIdentityDocuments";
-
-import { loadSigningCertificate } from "../../src/signingIdentityFile";
+import { loadSigningCertificate } from "@alcove/party-files/signingIdentityFile";
 
 // This is the CLI half of the certificate-only load parity set
 // (the core module imported above states what it holds).

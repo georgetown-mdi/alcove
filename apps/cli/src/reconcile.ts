@@ -5,8 +5,8 @@ import type {
   FileDropConnectionConfig,
   SFTPConnectionConfig,
 } from "@alcove/connection-settings/connection";
+import { referencesNameOneFile } from "@alcove/party-files/configFilePaths";
 
-import { referencesNameOneFile } from "./config/configFilePaths";
 import {
   DEFAULT_CONFIG_PATH,
   RECONCILE_UNSET,

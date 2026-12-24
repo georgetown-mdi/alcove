@@ -287,7 +287,7 @@ export interface SigningKeyHandle {
 | `SigningPersist.identity`, `apps/cli/src/protocol.ts:204`, threaded at `:517` | `SigningIdentity` | `signer: SigningKeyHandle` |
 | `resolveSigningPersist`, `apps/cli/src/commands/exchange.ts:632` | passes the loaded document on | converts it with `signingKeyHandleFromIdentity` |
 
-Unchanged: the certificate body and its schemas, `SIGNING_CERTIFICATE_VERSION`, `SIGNED_RECEIPT_VERSION` and `SIGNING_IDENTITY_VERSION`, `parseSigningIdentity`, `serializeSigningIdentity`, `loadSigningIdentity` and `saveSigningIdentity` (`apps/cli/src/signingIdentityFile.ts:179-238`), `alcove identity fingerprint`'s create-or-reuse (`apps/cli/src/commands/fingerprint.ts:260-392`), every verifier and its report, and every refusal.
+Unchanged: the certificate body and its schemas, `SIGNING_CERTIFICATE_VERSION`, `SIGNED_RECEIPT_VERSION` and `SIGNING_IDENTITY_VERSION`, `parseSigningIdentity`, `serializeSigningIdentity`, `loadSigningIdentity` and `saveSigningIdentity` (`packages/party-files/src/signingIdentityFile.ts:179-238`), `alcove identity fingerprint`'s create-or-reuse (`apps/cli/src/commands/fingerprint.ts:260-392`), every verifier and its report, and every refusal.
 
 ### Its tests
 

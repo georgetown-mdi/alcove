@@ -19,6 +19,7 @@ import { USE_BUILT_IN_RULES_LABEL } from "@psi/authoring/advancedInvite";
 import {
   CLOSE_CONFIGURATION_LABEL,
   CONFIGURATION_SAVED,
+  CONFIGURATION_SAVE_WARNED_TITLE,
   CONFIGURATION_TERMS_NOT_SAVED,
   EDITED_TERMS_TITLE,
   IN_PLACE_IDENTITY_FILE_NOTICE,
@@ -336,9 +337,13 @@ function stubConfigRoute(
   mount: {
     files?: Array<unknown>;
     sftp?: unknown;
-    saveRefusal?: { error: string; reason?: string };
+    saveRefusal?: { error: string; reason?: string; detail?: string };
     /** The body a written save answers, `{ written: true }` by default. */
-    saveAnswer?: { written: true; unchanged?: true };
+    saveAnswer?: {
+      written: true;
+      unchanged?: true;
+      warnings?: Array<string>;
+    };
     createRefusal?: string;
     /** The body `GET /api/jobs/rendezvous` answers, no mount by default. */
     rendezvous?: unknown;
@@ -889,7 +894,7 @@ describe("the open configuration over the files it is derived across", () => {
    * as once the start's save wrote it. */
   async function reviewInPlaceRun(
     refusals: {
-      saveRefusal?: { error: string; reason?: string };
+      saveRefusal?: { error: string; reason?: string; detail?: string };
       createRefusal?: string;
       secretsEntries?: Array<{ name: string; kind: "dir" | "file" }>;
     } = {},
@@ -1253,7 +1258,7 @@ describe("the open configuration over the files it is derived across", () => {
   async function reviewOpenedRun(
     channel: "sftp" | "filedrop",
     createRefusal?: string,
-    saveRefusal?: { error: string; reason?: string },
+    saveRefusal?: { error: string; reason?: string; detail?: string },
     answered: Record<string, unknown> = {},
   ): Promise<void> {
     stubConfigRoute(
@@ -1457,8 +1462,12 @@ describe("the review step of an opened configuration's run", () => {
   async function goToReview(
     stated: object = {},
     afterApply?: unknown,
-    saveAnswer?: { written: true; unchanged?: true },
-    saveRefusal?: { error: string; reason?: string },
+    saveAnswer?: {
+      written: true;
+      unchanged?: true;
+      warnings?: Array<string>;
+    },
+    saveRefusal?: { error: string; reason?: string; detail?: string },
   ): Promise<void> {
     stubConfigRoute(
       {
@@ -1851,6 +1860,39 @@ describe("the review step of an opened configuration's run", () => {
   test("a settings save that changed nothing keeps the list held for the pasted text", async () => {
     await goToReview({}, undefined, { written: true, unchanged: true });
     await expectSaveKeepsPreview(SETTINGS_ALREADY_SAVED);
+  });
+
+  test("a settings save shows what the edit of alcove.yaml warned of", async () => {
+    await goToReview({}, undefined, {
+      written: true,
+      warnings: ["the identity file is\u001b[31m outside this folder"],
+    });
+    await page.getByRole("button", { name: SAVE_CONFIGURATION_LABEL }).click();
+    await expect
+      .element(page.getByText(CONFIGURATION_SAVE_WARNED_TITLE))
+      .toBeInTheDocument();
+    await expect
+      .element(page.getByText(/^The identity file is.* outside this folder\.$/))
+      .toBeInTheDocument();
+    expect(app.container.textContent).not.toContain("\u001b");
+  });
+
+  test("a refused settings save shows why after the console's line", async () => {
+    await goToReview({}, undefined, undefined, {
+      error: "Your changes were not saved to alcove.yaml.",
+      detail: "peer_timeout_ms takes whole seconds.",
+    });
+    await page.getByRole("button", { name: SAVE_CONFIGURATION_LABEL }).click();
+    await expect
+      .element(
+        page
+          .getByText(
+            "Your changes were not saved to alcove.yaml. " +
+              "Peer_timeout_ms takes whole seconds.",
+          )
+          .first(),
+      )
+      .toBeInTheDocument();
   });
 
   /** Change the terms and return to the review step, which warns of it. */

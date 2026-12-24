@@ -135,7 +135,7 @@ export function internalFaultStopMessage(
  * module), so the field holds the same shape whichever route filled it and no
  * chain can walk without end.
  */
-function rawChainLinks(error: Error): Array<string> {
+export function rawChainLinks(error: Error): Array<string> {
   const links: Array<string> = [];
   let link: unknown = error;
   while (link instanceof Error && links.length < MAX_ERROR_CAUSE_DEPTH) {

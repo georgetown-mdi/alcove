@@ -1,6 +1,10 @@
 import { describe, expect, test } from "vitest";
 import { stringify as stringifyYaml } from "yaml";
 
+import {
+  PEM_MAPPING_KEY,
+  pemBodyPartsIn,
+} from "@alcove/core/testing/pemMappingKey";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 
 import {
@@ -384,4 +388,17 @@ describe("importLinkageTerms on a pasted configuration's cleaning steps", () => 
     expect(result.success).toBe(true);
     expect(result.success && result.standardization).toBeUndefined();
   });
+});
+
+test("an imported document's refusal redacts a private-key mapping key", () => {
+  const result = importLinkageTerms(
+    JSON.stringify({
+      ...JSON.parse(exportLinkageTerms(TERMS, "json")),
+      [PEM_MAPPING_KEY]: { a_b: 1, aB: 2 },
+    }),
+  );
+  expect(result.success).toBe(false);
+  if (result.success) return;
+  expect(result.error).toContain("[redacted private key]");
+  expect(pemBodyPartsIn(result.error)).toEqual([]);
 });

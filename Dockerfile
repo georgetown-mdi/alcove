@@ -24,6 +24,7 @@ COPY packages/connection/package.json packages/connection/
 COPY packages/peerjs-broker/package.json packages/peerjs-broker/
 COPY packages/websocket-service/package.json packages/websocket-service/
 COPY packages/cli-contract/package.json packages/cli-contract/
+COPY packages/party-files/package.json packages/party-files/
 COPY packages/console-job-api/package.json packages/console-job-api/
 COPY packages/printed-run-commands/package.json packages/printed-run-commands/
 COPY packages/page-serving/package.json packages/page-serving/
@@ -44,7 +45,7 @@ COPY lib lib
 # it is locally and in CI; what that does and does not reach is in
 # docs/spec/THIRD_PARTY_CODE.md.
 RUN --mount=type=cache,target=/root/.npm \
-  npm ci -w packages/core -w packages/crypto-primitives -w packages/errors -w packages/large-collections -w packages/untrusted-text -w packages/relay-protocol -w packages/document-schema -w packages/linkage-terms -w packages/csv -w packages/connection-settings -w packages/failure-causes -w packages/standardization -w packages/connection -w packages/peerjs-broker -w packages/websocket-service -w packages/cli-contract -w packages/console-job-api -w packages/printed-run-commands -w packages/page-serving -w packages/sample-data -w apps/cli -w apps/web -w apps/console
+  npm ci -w packages/core -w packages/crypto-primitives -w packages/errors -w packages/large-collections -w packages/untrusted-text -w packages/relay-protocol -w packages/document-schema -w packages/linkage-terms -w packages/csv -w packages/connection-settings -w packages/failure-causes -w packages/standardization -w packages/connection -w packages/peerjs-broker -w packages/websocket-service -w packages/cli-contract -w packages/party-files -w packages/console-job-api -w packages/printed-run-commands -w packages/page-serving -w packages/sample-data -w apps/cli -w apps/web -w apps/console
 
 COPY tsconfig.base.json tsconfig.library.json tsconfig.json ./
 # The plugins that write the license text of each package the CLI, console server
@@ -79,6 +80,8 @@ COPY packages/connection/tsconfig.json packages/connection/
 COPY packages/connection/src packages/connection/src/
 COPY packages/cli-contract/tsconfig.json packages/cli-contract/
 COPY packages/cli-contract/src packages/cli-contract/src/
+COPY packages/party-files/tsconfig.json packages/party-files/
+COPY packages/party-files/src packages/party-files/src/
 COPY apps/cli/tsconfig.json apps/cli/rollup.config.mjs apps/cli/
 COPY apps/cli/src apps/cli/src/
 # The CLI and the web build bundle the workspace packages from their source

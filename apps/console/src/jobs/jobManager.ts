@@ -87,7 +87,7 @@ import {
 } from "./workingFolderExchangeFiles";
 import {
   acceptConnectionArgv,
-  acceptanceConfigSet,
+  acceptanceEdit,
   runAcceptChild,
 } from "./acceptChild";
 import {
@@ -153,7 +153,7 @@ import {
   spawnExchangeJob,
   spawnZeroSetupJob,
 } from "./cliDriver";
-import { changesAnySetting, runConfigSetChild } from "./settingsChild";
+import { changesAnything, editOwnSettings } from "./ownSettingsEdit";
 import {
   namesSigningIdentity,
   resolveSigningIdentityPath,
@@ -214,7 +214,6 @@ import type { TermsProposalApplyResult } from "./termsProposal";
 import type { TermsUpdateChildResult } from "./termsUpdateChild";
 import type { WorkingFolderFileStatus } from "@alcove/console-job-api/mountBrowsePurpose";
 
-import type { AcceptChildResult, AcceptanceConfigSet } from "./acceptChild";
 import type {
   CreatedJob,
   MintedConsoleInvitation,
@@ -238,10 +237,10 @@ import type {
   RunSharedFolders,
 } from "./configLoad";
 import type { RelayCheckOffer, RelayCheckResult } from "./relayCheck";
+import type { AcceptChildResult } from "./acceptChild";
 import type { AcceptedConnection } from "./intentConfig";
 import type { AuthoredSignalingServer } from "./signalingServer";
 import type { CapturedChildStop } from "./capturedCliChild";
-import type { ConfigSetTerms } from "./settingsChild";
 import type { ConfigShowChildResult } from "./configShowChild";
 import type { CredentialFileField } from "@alcove/printed-run-commands/connectionPathFields";
 import type { ExchangeRecordOutcome } from "@alcove/core/records/exchangeRecord";
@@ -249,7 +248,7 @@ import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { HeldInvitation } from "./heldInvitations";
 import type { JobFolderView } from "@alcove/console-job-api/jobFolderContents";
 import type { JobHandoff } from "@alcove/console-job-api/jobHandoff";
-import type { PartnerOriginText } from "@alcove/untrusted-text/partnerOriginText";
+import type { OwnSettingsEdit } from "./ownSettingsEdit";
 import type { RecordUnavailableReason } from "@alcove/console-job-api/recordUnavailableReason";
 import type { RelayEvent } from "@alcove/console-job-api/relayEvent";
 import type { RendezvousLeg } from "./jobRendezvous";
@@ -361,15 +360,10 @@ export const HAND_BACK_CHANNEL_MESSAGE =
   "The alcove.yaml in your working folder does not exchange over WebRTC, so " +
   "your changes were not saved to it. Open alcove.yaml again, then save.";
 
-/** What one save of the opened configuration runs `alcove config set` with,
- * or why it refuses the opened document. */
+/** What one save of the opened configuration writes, or why it refuses the
+ * opened document. */
 type OpenedConfigurationSave =
-  | {
-      kind: "run";
-      settings: JobConfigurationSettings;
-      terms?: ConfigSetTerms;
-      identityFile?: string;
-    }
+  | { kind: "edit"; edit: OwnSettingsEdit }
   | { kind: "refused"; message: string };
 
 /**
@@ -408,17 +402,17 @@ export function handBackSettings(
 /**
  * How a settings save of the opened configuration ended
  * ({@link JobManager.saveOpenedConfigurationSettings}):
- * - `saved`: `alcove config set` changed the file; `reopenRefusal` where the
- *   console could not open what it wrote, in the refusal's own words.
+ * - `saved`: the file was changed; `warnings` holds what the edit warns of,
+ *   and `reopenRefusal`, where the console could not open what it wrote, the
+ *   refusal's own words.
  * - `unchanged`: there was nothing to change, or the file already stated it.
  * - `busy`: another save is running.
- * - `refused`: the console refused before running anything; `message` says
+ * - `refused`: the console refused before editing anything; `message` says
  *   why, and `reason` is set where opening the file again is the way on.
- * - `cli-refused`: the command exited non-zero, with its stderr tail.
- * - `failed`: the command could not be run, or ran past its budget.
+ * - `edit-refused`: the edit was refused, for `detail`, and wrote nothing.
  */
 export type ConfigurationSettingsSaveResult =
-  | { kind: "saved"; reopenRefusal?: string }
+  | { kind: "saved"; warnings: Array<string>; reopenRefusal?: string }
   | { kind: "unchanged" }
   | { kind: "busy" }
   | {
@@ -426,14 +420,7 @@ export type ConfigurationSettingsSaveResult =
       message: string;
       reason?: typeof CONFIGURATION_CHANGED_SAVE_REFUSAL;
     }
-  | { kind: "cli-refused"; stderrTail: PartnerOriginText | null }
-  | { kind: "failed" };
-
-const ACCEPTANCE_SETTINGS_REFUSED_MESSAGE =
-  "alcove config set did not write this party's choices";
-
-const ALLOWED_RELAYS_REFUSED_MESSAGE =
-  "alcove config set did not write the allowed relays";
+  | { kind: "edit-refused"; detail: string };
 
 /** The errors naming the exchange files a failed mint or acceptance left:
  * the CLI's refusal, and any other failure. */
@@ -723,13 +710,13 @@ export interface JobRecord {
  * How trusting the partner certificate a run refused ended
  * ({@link JobManager.trustPresentedPartnerCertificate}): `trusted` once the
  * working folder's `alcove.yaml` pins the presented fingerprint; `refused`
- * where `alcove config set` exited non-zero; `failed` where it could not be
- * run; or why nothing ran -- `unavailable`, `busy`, or `pin-changed`.
+ * where the edit of that file was refused, for `detail`; `failed` where the
+ * console could not resolve the file; or why nothing was edited --
+ * `unavailable`, `busy`, or `pin-changed`.
  */
-export type PartnerCertificateTrustResult = {
-  kind:
-    "trusted" | "refused" | "failed" | "unavailable" | "busy" | "pin-changed";
-};
+export type PartnerCertificateTrustResult =
+  | { kind: "trusted" | "failed" | "unavailable" | "busy" | "pin-changed" }
+  | { kind: "refused"; detail: string };
 
 /**
  * The single-exchange slot. `starting` is claimed synchronously at the top of
@@ -786,6 +773,8 @@ interface RunPlan {
   inPlace: RunSource["inPlace"];
   workingFolderPair: WorkingFolderPair | undefined;
   sharedFolders: RunSharedFolders | undefined;
+  /** What writing an acceptance's choices into its `alcove.yaml` warned of. */
+  settingsWarnings: ReadonlyArray<string>;
 }
 
 /**
@@ -1273,6 +1262,7 @@ export class JobManager {
     let workdir: string | null = null;
     let pairCreated: WorkingFolderPair | undefined;
     let filesKept: ReadonlyArray<WorkingFolderExchangeFileName> = [];
+    let settingsWarnings: ReadonlyArray<string> = [];
     // Held from the accept until the run holds its pair, so clearing the
     // connection meanwhile leaves the credential that pair's file names.
     const acceptanceCredentialPath =
@@ -1308,6 +1298,7 @@ export class JobManager {
         );
         pairCreated = accepted.pair;
         filesKept = accepted.filesKept;
+        settingsWarnings = accepted.warnings;
         workingFolderPair = pairCreated;
         // A kept alcove.yaml keeps its own connection, so the run signs in
         // with the credential it names, as a retry over the pair does.
@@ -1333,6 +1324,7 @@ export class JobManager {
         inPlace,
         workingFolderPair,
         sharedFolders,
+        settingsWarnings,
       });
       if (workingFolderPair !== undefined) {
         this.holdPair(workingFolderPair);
@@ -1569,16 +1561,14 @@ export class JobManager {
 
   /**
    * Write the allowed relays a run over the console's pair commits into the
-   * pair's `alcove.yaml` by running `alcove config set` on it
-   * ({@link runConfigSetChild}), removing the list where the intent states
-   * none, so the run uses the list its review showed, and record the bytes
-   * the file then holds as the pair's latest. The CLI leaves a file already
-   * stating that list as it is.
+   * pair's `alcove.yaml` ({@link editOwnSettings}), removing the list where
+   * the intent states none, so the run uses the list its review showed, and
+   * record the bytes the file then holds as the pair's latest. A file already
+   * stating that list is left as it is.
    *
    * @throws {WorkingFolderFilesRefusedError} `present` where the file is not
    *   the bytes the pair's latest run left.
-   * @throws {JobIntentUncomposableError} carrying the CLI's message when it
-   *   refused the list.
+   * @throws {JobIntentUncomposableError} stating why the edit was refused.
    */
   private async setPairAllowedRelays(
     pair: WorkingFolderPair,
@@ -1593,23 +1583,15 @@ export class JobManager {
       latest.config
     )
       throw new WorkingFolderFilesRefusedError("present");
-    const result = await this.runStoppableChild((stop) =>
-      runConfigSetChild({
-        ...this.workingFolderChild(stop),
-        configPath: workingFolderExchangeFilePaths(this.dataRoot).configPath,
-        settings: { allowedRelays: allowedRelays ?? null },
-      }),
+    const result = await editOwnSettings(
+      workingFolderExchangeFilePaths(this.dataRoot).configPath,
+      { settings: { allowedRelays: allowedRelays ?? null } },
     );
     if (result.kind === "refused")
-      throw new JobIntentUncomposableError(
-        refusalCliMessage(ALLOWED_RELAYS_REFUSED_MESSAGE, result.stderrTail) ??
-          ALLOWED_RELAYS_REFUSED_MESSAGE,
-      );
-    if (result.kind === "failed")
-      throw new Error("alcove config set did not complete");
+      throw new JobIntentUncomposableError(result.reason);
     const written = workingFolderExchangeFileDigests(this.dataRoot, keyStored);
     if (written === undefined)
-      throw new Error("alcove config set left no exchange files");
+      throw new Error("the allowed relays edit left no exchange files");
     pair.latest = { ...latest, config: written.config };
   }
 
@@ -1641,21 +1623,20 @@ export class JobManager {
    * checks the invitation and writes the working folder's `alcove.yaml` and
    * `.alcove.key`: on sftp and filedrop with the connection the console holds
    * as the URL and flags of the online form, whatever the invitation names,
-   * and on webrtc from the invitation's endpoint. It then runs
-   * `alcove config set` on that `alcove.yaml` with this party's other choices
-   * ({@link acceptanceConfigSet}). The console composes and edits neither
-   * file. Where no pair results, nothing is left in the working folder,
-   * unless the removal fails, which the error thrown names.
+   * and on webrtc from the invitation's endpoint. The console then edits this
+   * party's other choices into that `alcove.yaml` ({@link acceptanceEdit},
+   * {@link editOwnSettings}). Where no pair results, nothing is left in the
+   * working folder, unless the removal fails, which the error thrown names.
    *
    * Where either file is already in the working folder, the command runs
    * over the folder as it is, as it does on the command line: it takes the
    * invitation into a kept `alcove.yaml`, which keeps its connection and
-   * settings, so no `alcove config set` runs and no server is compared, or
-   * refuses. The console removes none of those files then, and `filesKept`
-   * names them.
+   * settings, so the console edits nothing there and no server is compared,
+   * or refuses. The console removes none of those files then, and `filesKept`
+   * names them. `warnings` holds what the edit of the written file warns of.
    *
-   * @throws {AcceptanceRefusedError} when `alcove accept` or
-   *   `alcove config set` exited non-zero.
+   * @throws {AcceptanceRefusedError} when `alcove accept` exited non-zero, or
+   *   the edit writing this party's choices was refused.
    * @throws {AcceptanceFilesLeftError} when any other failure left files the
    *   console could not remove.
    * @throws {SignalingServerChangedError} when a webrtc invitation names
@@ -1673,9 +1654,10 @@ export class JobManager {
   ): Promise<{
     pair: WorkingFolderPair;
     filesKept: ReadonlyArray<WorkingFolderExchangeFileName>;
+    warnings: ReadonlyArray<string>;
   }> {
-    const configSet = composedFromIntent(() =>
-      acceptanceConfigSet(intent, connection, identityPath),
+    const choices = composedFromIntent(() =>
+      acceptanceEdit(intent, connection, identityPath),
     );
     const connectionArgv = acceptedConnectionArgv(connection);
     const held = this.heldInvitations.get(intent.invitationReference);
@@ -1714,6 +1696,7 @@ export class JobManager {
             return {
               pair: this.acceptedOverKeptFiles(result, kept, held.invitationId),
               filesKept: kept,
+              warnings: [],
             };
           } catch (error) {
             throw this.withAcceptedFilesRemoved(error, kept);
@@ -1721,14 +1704,13 @@ export class JobManager {
         }
         try {
           return {
-            pair: await this.acceptedPair(
+            ...(await this.acceptedPair(
               result,
               held.invitationId,
               connection,
-              configSet,
+              choices,
               pastedCredentialPath,
-              stop,
-            ),
+            )),
             filesKept: [],
           };
         } catch (error) {
@@ -1779,42 +1761,31 @@ export class JobManager {
     };
   }
 
-  /** The pair an accept child that exited 0 wrote, once `configSet` is
+  /** The pair an accept child that exited 0 wrote, once `choices` are
    * written into its `alcove.yaml` and, on webrtc, its server is held
-   * against `held`. */
+   * against `held`, and what writing them warns of. */
   private async acceptedPair(
     result: AcceptChildResult,
     invitationId: string,
     held: AcceptedConnection,
-    configSet: AcceptanceConfigSet,
+    choices: OwnSettingsEdit,
     pastedCredentialPath: string | undefined,
-    stop: CapturedChildStop,
-  ): Promise<WorkingFolderPair> {
+  ): Promise<{ pair: WorkingFolderPair; warnings: ReadonlyArray<string> }> {
     if (result.kind === "refused")
       throw new AcceptanceRefusedError(
         refusalCliMessage(ACCEPTANCE_REFUSED_MESSAGE, result.stderrTail),
       );
     if (result.kind === "failed")
       throw new Error("alcove accept did not complete");
-    if (
-      configSet.terms !== undefined ||
-      configSet.identityFile !== undefined ||
-      changesAnySetting(configSet.settings)
-    ) {
-      const set = await runConfigSetChild({
-        ...this.workingFolderChild(stop),
-        configPath: workingFolderExchangeFilePaths(this.dataRoot).configPath,
-        ...configSet,
-      });
-      if (set.kind === "refused")
-        throw new AcceptanceRefusedError(
-          refusalCliMessage(
-            ACCEPTANCE_SETTINGS_REFUSED_MESSAGE,
-            set.stderrTail,
-          ),
-        );
-      if (set.kind === "failed")
-        throw new Error("alcove config set did not complete");
+    let warnings: ReadonlyArray<string> = [];
+    if (changesAnything(choices)) {
+      const edit = await editOwnSettings(
+        workingFolderExchangeFilePaths(this.dataRoot).configPath,
+        choices,
+      );
+      if (edit.kind === "refused")
+        throw new AcceptanceRefusedError(edit.reason);
+      warnings = edit.warnings;
     }
     const config = workingFolderConfigurationText(this.dataRoot);
     const { connection } = composedFromIntent(() =>
@@ -1846,12 +1817,15 @@ export class JobManager {
     if (secret === undefined || written === undefined)
       throw new Error("alcove accept wrote no key file");
     return {
-      minted: false,
-      invitation: invitationIdOf(secret),
-      acceptedInvitation: invitationId,
-      written,
-      latest: written,
-      ...(pastedCredentialPath !== undefined ? { pastedCredentialPath } : {}),
+      pair: {
+        minted: false,
+        invitation: invitationIdOf(secret),
+        acceptedInvitation: invitationId,
+        written,
+        latest: written,
+        ...(pastedCredentialPath !== undefined ? { pastedCredentialPath } : {}),
+      },
+      warnings,
     };
   }
 
@@ -2696,6 +2670,7 @@ export class JobManager {
     inPlace,
     workingFolderPair,
     sharedFolders,
+    settingsWarnings,
   }: RunPlan): Promise<string> {
     // Exchange composes a config document and a key file into the workdir;
     // zero-setup writes NEITHER -- its connection rides argv and it has no
@@ -2837,6 +2812,11 @@ export class JobManager {
             record,
             buildSynthesizedWarningEvent("relayRendezvousPreflight", message),
           );
+    for (const message of settingsWarnings)
+      this.appendEvent(
+        record,
+        buildSynthesizedWarningEvent("relaySettingsEdit", message),
+      );
 
     const handlers: CliDriverHandlers = {
       onEvent: (event) => this.appendEvent(record, event),
@@ -3073,14 +3053,14 @@ export class JobManager {
 
   /**
    * Write the steps' edits into an opened webrtc configuration's file by
-   * running `alcove config set` on it, as
-   * {@link saveOpenedConfigurationSettings} does for sftp and filedrop, with
-   * its refusals: the terms, metadata, and cleaning through `--terms-file`
-   * where the hand-back states terms, and each own setting the hand-back
-   * states otherwise than the file ({@link handBackSettings}). A signed save of a file that names no
-   * identity file, or the hand-off's placeholder, also writes the path
-   * `signing.identityLocation` resolves to, which the command refuses over
-   * the placeholder. The partner's pin is never written.
+   * editing it as {@link saveOpenedConfigurationSettings} does for sftp and
+   * filedrop, with its refusals: the terms, metadata, and cleaning where the
+   * hand-back states terms, and each own setting the hand-back states
+   * otherwise than the file ({@link handBackSettings}). A signed save of a
+   * file that names no identity file, or the hand-off's placeholder, also
+   * writes the path `signing.identityLocation` resolves to, which is refused
+   * over the placeholder where no identity loads from it. The partner's pin
+   * is never written.
    *
    * @throws {ConsoleShuttingDownError} after {@link shutdown}.
    * @throws {SigningIdentityLocationError} when that location does not resolve
@@ -3094,38 +3074,39 @@ export class JobManager {
         return { kind: "refused", message: HAND_BACK_CHANNEL_MESSAGE };
       const { linkageTerms, metadata, standardization } = handBack;
       return {
-        kind: "run",
-        settings: handBackSettings(handBack, document),
-        ...(linkageTerms !== undefined
-          ? {
-              terms: {
-                linkageTerms,
-                metadata: metadata ?? null,
-                standardization: standardization ?? null,
-              },
-            }
-          : {}),
-        ...(handBack.signing.mode === "certificate" &&
-        inPlaceSigningIdentityFile(document) === undefined
-          ? {
-              identityFile: resolveSigningIdentityPath({
-                dataRoot: this.dataRoot,
-                secretsDir: this.jobSecretsDir,
-                location: handBack.signing.identityLocation,
-              }),
-            }
-          : {}),
+        kind: "edit",
+        edit: {
+          settings: handBackSettings(handBack, document),
+          ...(linkageTerms !== undefined
+            ? {
+                terms: {
+                  linkageTerms,
+                  metadata: metadata ?? null,
+                  standardization: standardization ?? null,
+                },
+              }
+            : {}),
+          ...(handBack.signing.mode === "certificate" &&
+          inPlaceSigningIdentityFile(document) === undefined
+            ? {
+                identityFile: resolveSigningIdentityPath({
+                  dataRoot: this.dataRoot,
+                  secretsDir: this.jobSecretsDir,
+                  location: handBack.signing.identityLocation,
+                }),
+              }
+            : {}),
+        },
       };
     });
   }
 
   /**
    * Write the own-side settings the steps changed into the opened
-   * configuration's file by running `alcove config set` on it
-   * ({@link runConfigSetChild}), one save at a time, with the terms, metadata,
-   * and cleaning through `--terms-file` where `save` states the terms, as
+   * configuration's file ({@link editOwnSettings}), one save at a time, with
+   * the terms, metadata, and cleaning where `save` states the terms, as
    * {@link handBackOpenedConfiguration} writes them. Refused, with nothing
-   * run, while an exchange occupies the slot or a terms apply, a mint or a
+   * written, while an exchange occupies the slot or a terms apply, a mint or a
    * terms update runs, where the file is not the bytes this console opened
    * or last saved, and where it is not an sftp or filedrop configuration.
    * After a write, the configuration is opened again from the new bytes, so a
@@ -3165,28 +3146,30 @@ export class JobManager {
           ? document.signing?.mode
           : settings.signingMode;
       return {
-        kind: "run",
-        settings,
-        ...(terms !== undefined ? { terms } : {}),
-        ...(runsInPlaceHere(document) &&
-        signingMode === "certificate" &&
-        inPlaceSigningIdentityFile(document) === undefined
-          ? {
-              identityFile: resolveSigningIdentityPath({
-                dataRoot: this.dataRoot,
-                secretsDir: this.jobSecretsDir,
-                location: identityLocation,
-              }),
-            }
-          : {}),
+        kind: "edit",
+        edit: {
+          settings,
+          ...(terms !== undefined ? { terms } : {}),
+          ...(runsInPlaceHere(document) &&
+          signingMode === "certificate" &&
+          inPlaceSigningIdentityFile(document) === undefined
+            ? {
+                identityFile: resolveSigningIdentityPath({
+                  dataRoot: this.dataRoot,
+                  secretsDir: this.jobSecretsDir,
+                  location: identityLocation,
+                }),
+              }
+            : {}),
+        },
       };
     });
   }
 
   /**
-   * One save of the opened configuration through `alcove config set`, with
-   * what `compose` asks of the opened document, once nothing else holds the
-   * file and the file is still the bytes this console opened or last saved.
+   * One save of the opened configuration ({@link editOwnSettings}), with what
+   * `compose` asks of the opened document, once nothing else holds the file
+   * and the file is still the bytes this console opened or last saved.
    */
   private async saveOpenedConfiguration(
     compose: (document: ExchangeSpec) => OpenedConfigurationSave,
@@ -3215,34 +3198,29 @@ export class JobManager {
       opened.document ?? mountedConfigurationDocument(opened.source),
     );
     if (save.kind === "refused") return save;
-    const { kind: _run, ...request } = save;
-    if (
-      request.terms === undefined &&
-      request.identityFile === undefined &&
-      !changesAnySetting(request.settings)
-    )
-      return { kind: "unchanged" };
+    if (!changesAnything(save.edit)) return { kind: "unchanged" };
     const configPath = resolveWorkdirFile(this.dataRoot, JOB_FILE_NAMES.config);
-    if (configPath === null) return { kind: "failed" };
-    return this.runSingleFlight("configSave", async (stop) => {
-      const result = await runConfigSetChild({
-        ...this.workingFolderChild(stop),
-        configPath,
-        ...request,
-      });
-      if (result.kind === "failed") return { kind: "failed" };
+    if (configPath === null)
+      return {
+        kind: "refused",
+        message: CONFIGURATION_CHANGED_SINCE_OPENED_MESSAGE,
+        reason: CONFIGURATION_CHANGED_SAVE_REFUSAL,
+      };
+    return this.runSingleFlight("configSave", async () => {
+      const result = await editOwnSettings(configPath, save.edit);
       if (result.kind === "refused")
-        return { kind: "cli-refused", stderrTail: result.stderrTail };
+        return { kind: "edit-refused", detail: result.reason };
       if (mountedConfigurationUnchanged(this.dataRoot, opened.source))
         return { kind: "unchanged" };
+      const { warnings } = result;
       try {
         this.openMountedConfiguration();
       } catch (error) {
         if (error instanceof ConfigurationLoadRefusedError)
-          return { kind: "saved", reopenRefusal: error.message };
+          return { kind: "saved", warnings, reopenRefusal: error.message };
         throw error;
       }
-      return { kind: "saved" };
+      return { kind: "saved", warnings };
     });
   }
 
@@ -3668,10 +3646,9 @@ export class JobManager {
   }
 
   /**
-   * Trust the partner certificate a run refused as other than the pin, as an
-   * operator does on the command line: run `alcove config set
-   * --partner-fingerprint=<presented>` on the working folder's `alcove.yaml`
-   * ({@link runConfigSetChild}). The fingerprint is the one the run's
+   * Trust the partner certificate a run refused as other than the pin: write
+   * the presented fingerprint as `signing.partner_fingerprint` in the working
+   * folder's `alcove.yaml` ({@link editOwnSettings}). It is the one the run's
    * terminal event stated ({@link JobRecord.partnerCertificateRefusal}); a
    * request carries none.
    *
@@ -3727,13 +3704,13 @@ export class JobManager {
       return { kind: "trusted" };
     };
     if (alreadyPinsPresented) return recordTrusted();
-    return this.runSingleFlight("configSave", async (stop) => {
-      const result = await runConfigSetChild({
-        ...this.workingFolderChild(stop),
-        configPath,
+    return this.runSingleFlight("configSave", async () => {
+      const result = await editOwnSettings(configPath, {
         settings: { partnerFingerprint: refusal.presented },
       });
-      return result.kind === "set" ? recordTrusted() : { kind: result.kind };
+      return result.kind === "set"
+        ? recordTrusted()
+        : { kind: "refused", detail: result.reason };
     });
   }
 

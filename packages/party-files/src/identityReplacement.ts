@@ -1,39 +1,30 @@
-import { UsageError } from "@alcove/errors/errors";
 import { computeCertificateFingerprint } from "@alcove/core/records/signingIdentity";
-import {
-  keepOperatorSuppliedText,
-  messageWithOperatorText,
-} from "@alcove/untrusted-text/operatorSuppliedText";
-import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import type {
   CertificateBody,
   OwnCertificateFingerprints,
 } from "@alcove/core/records/signingIdentity";
 
+import { configFileArgument } from "./commandLine.ts";
+import { pathsNameOneFile, resolveConfigFilePath } from "./configFilePaths.ts";
 import {
-  pathsNameOneFile,
-  resolveConfigFilePath,
-} from "../config/configFilePaths";
-import { expandTilde } from "../fileUtils";
+  CONFIG_SET_WORDS,
+  type EditWords,
+  type UnloadedIdentity,
+} from "./editWords.ts";
+import { expandTilde } from "./fileUtils.ts";
 import {
   loadOwnCertificateFingerprints,
   loadSigningIdentityFile,
-} from "../signingIdentityFile";
+} from "./signingIdentityFile.ts";
 import {
   locateOwnSigningIdentity,
   namedIdentityFile,
   resolveNamedFile,
   signingIdentitySourceWords,
-} from "../signingIdentityLocation";
-import {
-  configFileArgument,
-  shownCommandArgument,
-  shownPath,
-} from "../util/commandLine";
-import { withCommandsToCopy } from "../util/exit";
+} from "./signingIdentityLocation.ts";
 
-// What `alcove config set` checks and says where it replaces or removes the
-// signing identity file a configuration states: a partner pins the
+// What a change of a party's own settings checks and says where it replaces or
+// removes the signing identity file a configuration states: a partner pins the
 // fingerprint of the identity there, so a different one breaks their pin.
 
 const IDENTITY_FILE_SETTING = "signing.identity_file";
@@ -41,8 +32,7 @@ const IDENTITY_FILE_SETTING = "signing.identity_file";
 /** What reading a signing identity file found. */
 export type IdentityRead =
   | { kind: "found"; fingerprints: OwnCertificateFingerprints }
-  | { kind: "missing" }
-  | { kind: "refused"; error: unknown };
+  | UnloadedIdentity;
 
 async function settle(
   load: () => Promise<OwnCertificateFingerprints | undefined>,
@@ -59,7 +49,7 @@ async function settle(
 
 /** What reading the signing identity file `--identity-file` names found. */
 export type GivenIdentityRead =
-  | Exclude<IdentityRead, { kind: "found" }>
+  | UnloadedIdentity
   | {
       kind: "found";
       fingerprints: OwnCertificateFingerprints;
@@ -97,37 +87,30 @@ export async function readGivenIdentity(
 }
 
 /**
- * Refuse `--identity-file given` in place of `stated`, the signing identity
+ * Refuse the identity file `given` in place of `stated`, the signing identity
  * file the configuration file `configPath` states, where no identity loaded
- * from `given` (`read`): with the load's own refusal, or for a missing file,
- * the command that makes one there.
+ * from `given` (`read`), with the refusal of `words`.
  */
 export function refuseUnloadedReplacement(params: {
   configPath: string;
   stated: string | undefined;
   given: string;
   read: IdentityRead;
+  words?: EditWords;
 }): void {
-  const { configPath, stated, given, read } = params;
+  const { configPath, stated, given, read, words = CONFIG_SET_WORDS } = params;
   if (
     read.kind === "found" ||
     stated === undefined ||
     pathsNameOneFile(stated, configPath, given)
   )
     return;
-  if (read.kind === "refused") throw read.error;
-  const message = messageWithOperatorText`no signing identity file is at ${namedIdentityFile(
+  throw words.unloadedIdentity({
+    named: namedIdentityFile(given, resolveNamedFile(expandTilde(given))),
     given,
-    resolveNamedFile(expandTilde(given)),
-  )}, the path --identity-file names, so nothing was written. Create one there with the command below, then run this command again.`;
-  throw withCommandsToCopy(
-    keepOperatorSuppliedText(new UsageError(message.text), message),
-    [
-      `alcove identity fingerprint --identity-file=${shownCommandArgument(
-        given,
-      )}${configFileArgument(configPath)}`,
-    ],
-  );
+    configPath,
+    read,
+  });
 }
 
 /**
@@ -145,12 +128,6 @@ function sameIdentity(
   );
 }
 
-function unreadReason(read: IdentityRead): string {
-  return read.kind === "refused"
-    ? `could not be read (${sanitizeErrorForDisplay(read.error)})`
-    : "is not there";
-}
-
 /**
  * What the operator is told once `signing.identity_file` in the
  * configuration file `configPath` changed from `before`, as the file wrote
@@ -164,8 +141,10 @@ export async function identityFileChangeNotice(params: {
   before: string;
   after: string | undefined;
   afterRead: IdentityRead | undefined;
+  words?: EditWords;
 }): Promise<string | undefined> {
-  const { configPath, before, after } = params;
+  const { configPath, before, after, words = CONFIG_SET_WORDS } = params;
+  const { shownPath } = words;
   const beforeRead = await settle(() =>
     loadOwnCertificateFingerprints(
       resolveNamedFile(
@@ -206,9 +185,7 @@ export async function identityFileChangeNotice(params: {
       : "the fingerprint of the identity it named before";
   const consequence =
     `A partner who pinned ${pinned} refuses your signed exchanges until ` +
-    "they check your new fingerprint with you and trust it on their side " +
-    "with alcove config set --partner-fingerprint, or accept a new " +
-    "invitation you create with alcove invite.";
+    `they check your new fingerprint with you and ${words.partnerTrusts}.`;
   if (beforeRead.kind === "found" && afterRead.kind === "found") {
     if (sameIdentity(beforeRead.fingerprints, afterRead.fingerprints))
       return undefined;
@@ -225,12 +202,12 @@ export async function identityFileChangeNotice(params: {
       ? `${now}, fingerprint ${afterRead.fingerprints.certificate}.`
       : afterRead.kind === "missing"
         ? `${now}, where there is no signing identity yet.`
-        : `${now}, where the signing identity ${unreadReason(afterRead)}.`);
+        : `${now}, where the signing identity ${words.unloadedReason(afterRead)}.`);
   const beforeLost =
     beforeRead.kind === "found"
       ? ""
       : ` The identity it named before, at ${shownPath(before)}, ` +
-        `${unreadReason(beforeRead)}, so the two cannot be shown to be the ` +
+        `${words.unloadedReason(beforeRead)}, so the two cannot be shown to be the ` +
         "same identity.";
   return `${nowFound}${beforeLost} ${consequence}`;
 }

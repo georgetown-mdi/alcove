@@ -16,9 +16,9 @@ import {
 } from "@alcove/core/records/signingIdentity";
 import type { MlDsa87Support } from "@alcove/core/records/mlDsa87";
 import type { SigningIdentity } from "@alcove/core/records/signingIdentity";
+import { loadSigningIdentity } from "@alcove/party-files/signingIdentityFile";
 
 import { handler } from "../../../src/commands/fingerprint";
-import { loadSigningIdentity } from "../../../src/signingIdentityFile";
 import { captureProcessExit } from "../../exitCapture";
 import {
   captureStdio,

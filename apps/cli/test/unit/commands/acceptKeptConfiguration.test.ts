@@ -23,6 +23,7 @@ import type {
 } from "@alcove/core/config/invitation";
 import type { KeyFile } from "@alcove/core/config/keyFile";
 import type { SFTPConnectionConfig } from "@alcove/connection-settings/connection";
+import { saveSigningIdentity } from "@alcove/party-files/signingIdentityFile";
 
 vi.mock("../../../src/util/prompt", async () => {
   const actual = await vi.importActual<
@@ -84,7 +85,6 @@ import { handler as acceptHandler } from "../../../src/commands/accept";
 import { runExchangeFromConfiguration } from "../../../src/commands/exchange";
 import { saveConfig } from "../../../src/config";
 import { loadKeyFile, saveKeyFile } from "../../../src/keyFile";
-import { saveSigningIdentity } from "../../../src/signingIdentityFile";
 import { promptConfirm, promptConfirmOrClosed } from "../../../src/util/prompt";
 import { captureProcessExit, runToExit } from "../../exitCapture";
 import { fakeVault } from "../../fakeVault";

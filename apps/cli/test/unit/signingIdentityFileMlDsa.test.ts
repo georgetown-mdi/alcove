@@ -5,12 +5,12 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { UsageError } from "@alcove/errors/errors";
 import { generateSigningIdentity } from "@alcove/core/records/signingIdentity";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
-import { nextStepBeneathFailure } from "../../src/util/exit";
 import {
   loadSigningCertificate,
   loadSigningIdentity,
   saveSigningIdentity,
-} from "../../src/signingIdentityFile";
+} from "@alcove/party-files/signingIdentityFile";
+import { nextStepBeneathFailure } from "../../src/util/exit";
 import { pathAsShellWord } from "../platformPaths";
 
 // This runtime does ML-DSA-87; the loader is put on one that verifies it and

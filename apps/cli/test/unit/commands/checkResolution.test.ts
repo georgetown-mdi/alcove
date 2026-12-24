@@ -5,10 +5,10 @@ import path from "node:path";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import YAML from "yaml";
 import { generateSigningIdentity } from "@alcove/core/records/signingIdentity";
+import { saveSigningIdentity } from "@alcove/party-files/signingIdentityFile";
 
 import { configurationProblems } from "../../../src/commands/check";
 import { saveKeyFile } from "../../../src/keyFile";
-import { saveSigningIdentity } from "../../../src/signingIdentityFile";
 
 // A relative path into a mount that is slow to answer: resolving it stats it
 // synchronously, so the call holds the process for longer than a check's time
@@ -16,10 +16,10 @@ import { saveSigningIdentity } from "../../../src/signingIdentityFile";
 const RESOLVE_BLOCKS_MS = 600;
 const TIME_LIMIT_MS = 250;
 
-vi.mock("../../../src/config/configFilePaths", async (importOriginal) => {
+vi.mock("@alcove/party-files/configFilePaths", async (importOriginal) => {
   const actual =
     await importOriginal<
-      typeof import("../../../src/config/configFilePaths")
+      typeof import("@alcove/party-files/configFilePaths")
     >();
   return {
     ...actual,

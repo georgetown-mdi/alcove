@@ -230,7 +230,7 @@ export function signingIdentityTargetExists(identityPath: string): boolean {
  * whether a diverging run may proceed.
  *
  * The CERTIFICATE half of the file, on the terms the CLI's own
- * `loadSigningCertificate` reads it (`apps/cli/src/signingIdentityFile.ts`):
+ * `loadSigningCertificate` reads it (`packages/party-files/src/signingIdentityFile.ts`):
  * the version literal around the certificate is checked so an unrecognized
  * format is not mined for one, and the private key beside it is never imported.
  * The document holds that key, so it is parsed through the sensitive-file

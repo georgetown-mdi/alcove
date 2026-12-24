@@ -10,7 +10,7 @@ import * as hostKeyTrust from "../../../src/hostKeyTrust";
 import * as keyFilePreflight from "../../../src/keyFilePreflight";
 import * as linkagePreflight from "../../../src/commands/linkagePreflight";
 import * as optionDefinitions from "../../../src/optionDefinitions";
-import * as signingIdentityDivergence from "../../../src/signingIdentityDivergence";
+import * as signingIdentityDivergence from "@alcove/party-files/signingIdentityDivergence";
 import * as valueConstraintWarnings from "../../../src/commands/valueConstraintWarnings";
 import { applyConnectionOverrides } from "../../../src/config";
 

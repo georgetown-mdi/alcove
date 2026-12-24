@@ -22,6 +22,17 @@ import type {
 } from "@alcove/connection-settings/connection";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { ExchangeDataSpec } from "@alcove/core/exchange";
+import {
+  pathsAsWritten,
+  resolveConfigFilePaths,
+  settingsUnreadBy,
+} from "@alcove/party-files/configFilePaths";
+import {
+  describeConfigSchemaError,
+  readConfigDocument,
+  type ConfigDocumentFailure,
+} from "@alcove/party-files/configDocument";
+import { errnoClause } from "@alcove/party-files/configInPlaceEdit";
 
 import { applyConnectionOverrides, assertNoConfigPlaceholder } from "../config";
 import {
@@ -52,18 +63,7 @@ import { literalTurnProviderTokenWarning } from "../literalCredentials";
 import type { AuthPersist, ProtocolConnectionConfig } from "../protocol";
 import { resolveExchangeSpecRefsReadBy } from "../util/atSignRefs";
 
-import {
-  pathsAsWritten,
-  resolveConfigFilePaths,
-  settingsUnreadBy,
-} from "./configFilePaths";
-import {
-  describeConfigSchemaError,
-  loadConfigKeyStore,
-  readConfigDocument,
-  type ConfigDocumentFailure,
-} from "./loaders";
-import { errnoClause } from "./persist";
+import { loadConfigKeyStore } from "./loaders";
 
 // The recurring-exchange configuration loader: `alcove exchange` reads its
 // configuration and key file through here, and so do `doctor` and

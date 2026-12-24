@@ -95,6 +95,7 @@ import {
   TERMINATED_EXIT_CODE,
   type ErrorPhase,
 } from "@alcove/cli-contract";
+import { pathForSystem } from "@alcove/party-files/realPath";
 
 import { LocalFSClient } from "./connection/localFSClient";
 import {
@@ -181,7 +182,6 @@ import {
 } from "./util/exit";
 import { noteSignalOwnsExit } from "./util/exitGate";
 import { runBeforeEachLogLine } from "./util/logging";
-import { pathForSystem } from "./util/realPath";
 import { logRuntimeEnv } from "./util/runtimeEnv";
 import {
   emitTo,

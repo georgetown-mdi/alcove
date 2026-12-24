@@ -617,11 +617,11 @@ import {
   PARTNER_REFUSED_NEXT_STEP,
   renderFailureForOperator,
   runOrExit,
-  withCommandsToCopy,
 } from "../../src/util/exit";
 import { loadKeyFile, saveKeyFile } from "../../src/keyFile";
 import type { KeyStore } from "../../src/keyStore";
 import { serializeKeyFile } from "@alcove/core/config/keyFile";
+import { withCommandsToCopy } from "@alcove/errors/commandsToCopy";
 import { vaultKeyStore } from "../../src/vaultKeyStore";
 import { fakeVault, type FakeVault } from "../fakeVault";
 import {

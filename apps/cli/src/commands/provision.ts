@@ -9,13 +9,16 @@ import {
   type MessageWithOperatorText,
 } from "@alcove/untrusted-text/operatorSuppliedText";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import {
+  detectFileConflicts,
+  FileExistsError,
+} from "@alcove/party-files/fileUtils";
 
 import { ConfigWriteError, DEFAULT_CONFIG_PATH, saveConfig } from "../config";
 import {
   configLeftWithoutKeyOf,
   markConfigLeftWithoutKey,
 } from "../failureRemedy";
-import { detectFileConflicts, FileExistsError } from "../fileUtils";
 import { defaultKeyFileFor, saveKeyFile, type KeyFile } from "../keyFile";
 import { KeyStoreWriteConflictError, type KeyStore } from "../keyStore";
 import {

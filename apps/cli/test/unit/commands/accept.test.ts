@@ -68,6 +68,7 @@ import type {
 } from "@alcove/core/config/invitation";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
+import { saveSigningIdentity } from "@alcove/party-files/signingIdentityFile";
 
 // Mock only the two terminal reads; the rest of util/prompt, and every other
 // util module (util/dataIo's openInputSource, which the `-` stdin tests exercise
@@ -119,7 +120,6 @@ import {
 import { saveConfig } from "../../../src/config";
 import { loadConfig } from "../../../src/config/exchangeConfig";
 import { loadKeyFile } from "../../../src/keyFile";
-import { saveSigningIdentity } from "../../../src/signingIdentityFile";
 import { webRtcDialFrom } from "../../../src/run/prepare";
 import { exitCodeForError, InputNotFoundError } from "../../../src/util/exit";
 import {

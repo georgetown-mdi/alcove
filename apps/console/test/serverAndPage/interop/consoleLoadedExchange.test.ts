@@ -279,7 +279,7 @@ describe("a configuration Alcove wrote, opened in the console and run", () => {
     const intent = intentFromOpen(manager);
     expect(
       await manager.saveOpenedConfigurationSettings({ tokenMaxAgeDays: 30 }),
-    ).toEqual({ kind: "saved" });
+    ).toEqual({ kind: "saved", warnings: [] });
     const id = await manager.createJob({ ...intent, tokenMaxAgeDays: 30 });
     const createdAt = Date.now();
     const partner = startCli({
@@ -367,7 +367,7 @@ describe("the artifacts one console run leaves in its folder", () => {
       await manager.saveOpenedConfigurationSettings({
         signingMode: "certificate",
       }),
-    ).toEqual({ kind: "saved" });
+    ).toEqual({ kind: "saved", warnings: [] });
     const { record, partner } = await runAgainstPartner(manager, {
       ...intent,
       signing: { mode: "certificate" },

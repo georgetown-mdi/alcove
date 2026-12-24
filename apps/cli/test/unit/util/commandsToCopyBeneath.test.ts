@@ -1,9 +1,11 @@
+import {
+  withCommandBlockToCopy,
+  withCommandsToCopy,
+} from "@alcove/errors/commandsToCopy";
 import { expect, test } from "vitest";
 
 import {
   nextStepBeneathFailure,
-  withCommandBlockToCopy,
-  withCommandsToCopy,
   withCommandsToCopyBeneath,
 } from "../../../src/util/exit";
 

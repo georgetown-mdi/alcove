@@ -90,18 +90,8 @@ import {
   openEmptyKeyStore,
   refuseKeyStoreFlagsBesideKeptConfig,
 } from "../keyStoreOptions";
-import {
-  assertPathsSavable,
-  resolveConfigFilePath,
-  resolveProvisionPaths,
-} from "../config/configFilePaths";
 import { resolveIdentity, resolveInvitationIdentity } from "../partyIdentity";
 import { loadCertificateModeIdentity } from "../certificateModeIdentity";
-import {
-  locateOwnSigningIdentity,
-  signingWithLine,
-  warnOfSigningIdentityLocation,
-} from "../signingIdentityLocation";
 import {
   createModeProvisionOf,
   createProvisionedServer,
@@ -126,6 +116,16 @@ import {
 import { configureLogging } from "../util/logging";
 import { stdinAnswersPrompts } from "../util/prompt";
 import { redactUrlCredentials } from "@alcove/connection-settings/urlComponents";
+import {
+  assertPathsSavable,
+  resolveConfigFilePath,
+  resolveProvisionPaths,
+} from "@alcove/party-files/configFilePaths";
+import {
+  locateOwnSigningIdentity,
+  signingWithLine,
+  warnOfSigningIdentityLocation,
+} from "@alcove/party-files/signingIdentityLocation";
 import {
   checkLinkageSatisfiability,
   COVER_REQUIRED_FIELD_TYPES,

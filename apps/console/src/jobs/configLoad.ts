@@ -24,8 +24,8 @@
  *   composed here could not state back ({@link assertRecordsSurvive}).
  *
  * No opened configuration is composed into a job folder: the browser edits
- * its settings, `alcove config set` writes the edits into the file
- * ({@link ./settingsChild}), and a run here runs that file in place. Its
+ * its settings, the console writes the edits into the file
+ * ({@link ./ownSettingsEdit}), and a run here runs that file in place. Its
  * `connection` is not measured, since no run here composes or replaces it. Of
  * a webrtc one, only its coordination server's address, the TURN urls its run
  * relays through ({@link relayTurnUrls}) and its allowed relays are

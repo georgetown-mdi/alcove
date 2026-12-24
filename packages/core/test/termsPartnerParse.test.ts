@@ -3,6 +3,10 @@ import { expect, test } from "vitest";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { prepareForExchange } from "../src/exchange.ts";
 import { OperatorConfigError } from "@alcove/errors/errors";
+import {
+  PEM_MAPPING_KEY,
+  pemBodyPartsIn,
+} from "../src/testing/pemMappingKey.ts";
 
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
@@ -77,4 +81,15 @@ test("valid terms still prepare", () => {
   expect(prepared.linkageTerms.linkageFields).toEqual([
     { name: "short_id", type: "ssn" },
   ]);
+});
+
+test("a refusal path through a private-key mapping key redacts the key", () => {
+  const err = refusalOf({
+    ...identifierTerms,
+    [PEM_MAPPING_KEY]: { a_b: 1, aB: 2 },
+  } as unknown as LinkageTerms);
+  expect(err).toBeInstanceOf(OperatorConfigError);
+  const message = (err as Error).message;
+  expect(message).toContain("[redacted private key]");
+  expect(pemBodyPartsIn(message)).toEqual([]);
 });

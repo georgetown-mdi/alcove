@@ -10,7 +10,7 @@ import {
  * docs/spec/SERVER_JOB_API.md):
  * - `trusted`: the working folder's `alcove.yaml` pins the presented
  *   fingerprint.
- * - `refused`: `alcove config set` refused and changed nothing.
+ * - `refused`: the edit of that file was refused and changed nothing.
  * - `pin-changed`: that file no longer pins the fingerprint the run was
  *   refused against, so nothing was changed.
  * - `busy`: another change to the working folder's files is running, or the
@@ -21,6 +21,12 @@ import {
 export type PartnerCertificateTrustOutcome =
   "trusted" | "refused" | "pin-changed" | "busy" | "unavailable" | "error";
 
+/** The console's answer: `detail` is why a refused edit was refused, raw. */
+export interface PartnerCertificateTrustAnswer {
+  outcome: PartnerCertificateTrustOutcome;
+  detail?: string;
+}
+
 const ANSWERED_STATUSES: ReadonlySet<string> = new Set([
   "trusted",
   "refused",
@@ -29,13 +35,13 @@ const ANSWERED_STATUSES: ReadonlySet<string> = new Set([
 
 /**
  * Ask the console to trust the partner certificate job `jobId` refused. The
- * console runs `alcove config set` with the fingerprint it recorded for the
- * run; the request carries nothing but the job id.
+ * console writes the fingerprint it recorded for the run; the request
+ * carries nothing but the job id.
  */
 export async function trustJobPartnerCertificate(
   jobId: string,
   fetchImpl: typeof fetch = fetch,
-): Promise<PartnerCertificateTrustOutcome> {
+): Promise<PartnerCertificateTrustAnswer> {
   let response: Response;
   try {
     response = await fetchImpl(
@@ -43,14 +49,17 @@ export async function trustJobPartnerCertificate(
       { method: "POST" },
     );
   } catch {
-    return "error";
+    return { outcome: "error" };
   }
-  if (response.status === 404) return "unavailable";
-  if (response.status === 409) return "busy";
-  if (!response.ok) return "error";
+  if (response.status === 404) return { outcome: "unavailable" };
+  if (response.status === 409) return { outcome: "busy" };
+  if (!response.ok) return { outcome: "error" };
   const body = await readJsonOrNull(response, MAX_JOB_STATUS_RESPONSE_BYTES);
-  const status = isRecord(body) ? body.status : undefined;
+  const { status, detail } = isRecord(body) ? body : {};
   return typeof status === "string" && ANSWERED_STATUSES.has(status)
-    ? (status as PartnerCertificateTrustOutcome)
-    : "error";
+    ? {
+        outcome: status as PartnerCertificateTrustOutcome,
+        ...(typeof detail === "string" ? { detail } : {}),
+      }
+    : { outcome: "error" };
 }

@@ -395,6 +395,17 @@ describe("saving an opened configuration's settings", () => {
     });
   });
 
+  test("a write that warns carries the warnings", async () => {
+    const { fetchImpl } = answering(200, {
+      written: true,
+      warnings: ["the identity file is outside this folder"],
+    });
+    expect(await saveOpenedConfigurationSettings({}, fetchImpl)).toEqual({
+      kind: "written",
+      warnings: ["the identity file is outside this folder"],
+    });
+  });
+
   test("a save already running is busy", async () => {
     const { fetchImpl } = answering(409, undefined);
     expect(await saveOpenedConfigurationSettings({}, fetchImpl)).toEqual({
@@ -402,15 +413,15 @@ describe("saving an opened configuration's settings", () => {
     });
   });
 
-  test("a refusal by alcove config set carries its own message", async () => {
+  test("a refused edit carries why", async () => {
     const { fetchImpl } = answering(400, {
-      error: "alcove config set did not save your changes.",
-      cliMessage: "invalid duration",
+      error: "Your changes were not saved to alcove.yaml.",
+      detail: "peer_id takes no slash",
     });
     expect(await saveOpenedConfigurationSettings({}, fetchImpl)).toEqual({
       kind: "refused",
-      error: "alcove config set did not save your changes.",
-      cliMessage: "invalid duration",
+      error: "Your changes were not saved to alcove.yaml.",
+      detail: "peer_id takes no slash",
     });
   });
 });

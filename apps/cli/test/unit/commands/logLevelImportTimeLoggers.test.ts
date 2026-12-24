@@ -6,9 +6,9 @@ import { beforeEach, afterEach, expect, test, vi } from "vitest";
 import logLibrary from "loglevel";
 import { generateSigningIdentity } from "@alcove/core/records/signingIdentity";
 import { setDiagnosticSink } from "@alcove/untrusted-text/logger";
+import { saveSigningIdentity } from "@alcove/party-files/signingIdentityFile";
 
 import { handler } from "../../../src/commands/fingerprint";
-import { saveSigningIdentity } from "../../../src/signingIdentityFile";
 import {
   captureStdio,
   snapshotDiagnosticSinkAndLevel,

@@ -1,7 +1,7 @@
 # alcove-console
 
 The console's server: a local, single-owner graphical interface for the Alcove command line, serving one person on their own machine.
-It serves the console's page and its job API, and does its work by running `alcove` as a child process in the folder it is given.
+It serves the console's page and its job API, and does its work by running `alcove` as a child process in the folder it is given, except that it edits settings in `alcove.yaml` itself, through `@alcove/party-files`.
 What it is for and how to run it: [docs/CONSOLE.md](../../docs/CONSOLE.md).
 Its HTTP contract: [docs/spec/SERVER_JOB_API.md](../../docs/spec/SERVER_JOB_API.md), [docs/spec/SERVER_JOB_HANDOFF.md](../../docs/spec/SERVER_JOB_HANDOFF.md), [docs/spec/SERVER_JOB_CONNECTIONS.md](../../docs/spec/SERVER_JOB_CONNECTIONS.md), and [docs/spec/SERVER_JOB_CONFIGURATION.md](../../docs/spec/SERVER_JOB_CONFIGURATION.md).
 

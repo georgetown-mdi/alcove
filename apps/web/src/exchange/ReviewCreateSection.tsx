@@ -32,7 +32,6 @@ import {
   signingIdentityDivergence,
 } from "@psi/receiptsModel";
 import { browserSigningProblem } from "@psi/browserSigning";
-import { cliMessageSentence } from "@console/consoleInvitationModel";
 import { runDiagnosticsProblems } from "@psi/runDiagnosticsModel";
 import { runsInPlace } from "@alcove/console-job-api/intentSchemas";
 
@@ -48,6 +47,7 @@ import {
   OPENED_SIGNALING_SERVER_UNREADABLE,
   REOPEN_CONFIGURATION_LABEL,
   START_OPENED_EXCHANGE_LABEL,
+  configurationNotSavedLine,
   configurationSavedLine,
 } from "@console/mountedConfiguration";
 import {
@@ -58,6 +58,10 @@ import {
   COORDINATION_SERVER_LOADING,
   COORDINATION_SERVER_MISSING,
 } from "@console/signalingServerModel";
+import {
+  ConfigurationSaveWarnings,
+  EditedTermsNotice,
+} from "@console/MountedConfigurationCard";
 import {
   OpenedSharedFolderExposureNotice,
   SharedFolderExposureNotice,
@@ -71,7 +75,6 @@ import {
   splitDirectoryRetainProblem,
 } from "@console/sftpConnectionChoice";
 import { ConnectionTuningCard } from "@console/ConnectionTuningCard";
-import { EditedTermsNotice } from "@console/MountedConfigurationCard";
 import { ExchangeFilesCard } from "@console/ExchangeFilesCard";
 import { ReceiptsCard } from "@console/ReceiptsCard";
 import { RelayCheckPanel } from "@console/RelayCheckPanel";
@@ -202,6 +205,7 @@ export function ReviewCreateSection({
   onCreate,
   onNavigate,
   configurationSave,
+  startSaveWarnings,
   onSaveConfiguration,
   savesOwnSettings = false,
   termsNotSaved = false,
@@ -342,13 +346,15 @@ export function ReviewCreateSection({
   /** Where saving the opened configuration back to the folder stands, beside
    * {@link onSaveConfiguration}. */
   configurationSave?: ConfigurationSaveState;
+  /** What the save of a start that then failed warned of. */
+  startSaveWarnings?: ReadonlyArray<string>;
   /** Save the settings these steps edit into the opened configuration's file.
    * Offered where that configuration withholds the run ({@link runWithheld}),
    * since a run hands back its own configuration, and for an opened sftp or
    * filedrop configuration ({@link savesOwnSettings}). */
   onSaveConfiguration?: () => void;
   /** The save writes an sftp or filedrop configuration's own settings through
-   * `alcove config set`, which its saved copy states. */
+   * its settings save, which its saved copy states. */
   savesOwnSettings?: boolean;
   /** The steps hold terms the opened file does not, and the save leaves them
    * out: a written save says so after its saved line. */
@@ -563,7 +569,7 @@ export function ReviewCreateSection({
   // partner-facing accept kit for a rendezvous the run would then refuse. Read
   // only where this console conducts the run, since the file-handling choices
   // reach no other transport's run. An opened filedrop file's own folder pair
-  // is the file's, which `alcove config set` refuses to leave without retain
+  // is the file's, which the save refuses to leave without retain
   // mode.
   const splitDirectoryProblem =
     !fileSyncRun || runsOpenedSharedFolders
@@ -1045,10 +1051,7 @@ export function ReviewCreateSection({
               ? configurationSavedLine(configurationSave, savesOwnSettings) +
                 (termsNotSaved ? ` ${CONFIGURATION_TERMS_NOT_SAVED}` : "")
               : configurationSave?.status === "failed"
-                ? sanitizeForDisplay(configurationSave.message) +
-                  (configurationSave.cliMessage !== undefined
-                    ? ` ${cliMessageSentence(configurationSave.cliMessage)}`
-                    : "")
+                ? configurationNotSavedLine(configurationSave)
                 : ""}
           </p>
           {((configurationSave?.status === "failed" &&
@@ -1061,6 +1064,13 @@ export function ReviewCreateSection({
             )}
         </div>
       )}
+      <ConfigurationSaveWarnings
+        warnings={
+          configurationSave?.status === "saved"
+            ? configurationSave.warnings
+            : startSaveWarnings
+        }
+      />
       <EditedTermsNotice
         warning={editedTermsWarning}
         {...(termsSaveAndMake !== undefined

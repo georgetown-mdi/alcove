@@ -12,10 +12,10 @@ import {
 } from "@alcove/core/records/signingIdentity";
 import type { InvitationToken } from "@alcove/core/config/invitation";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
+import { saveSigningIdentity } from "@alcove/party-files/signingIdentityFile";
 
 import { handler } from "../../../src/commands/exchange";
 import { runProtocol } from "../../../src/protocol";
-import { saveSigningIdentity } from "../../../src/signingIdentityFile";
 import { captureProcessExit } from "../../exitCapture";
 
 import type { Arguments } from "yargs";

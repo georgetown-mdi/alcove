@@ -4,6 +4,7 @@ import path from "node:path";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { operatorSuppliedSpans } from "@alcove/untrusted-text/operatorSuppliedText";
+import { loadSigningIdentity } from "@alcove/party-files/signingIdentityFile";
 
 import { loadConfig } from "../../src/config/exchangeConfig";
 import { readConfigHints } from "../../src/commands/fingerprint";
@@ -12,7 +13,6 @@ import {
   readSignedRecordFile,
 } from "../../src/commands/verifyReceipt";
 import { loadKeyFile } from "../../src/keyFile";
-import { loadSigningIdentity } from "../../src/signingIdentityFile";
 
 // Each reader below names the document it could not parse by a label it
 // composes through the mark, so the sensitive-parse chokepoint's refusal shows

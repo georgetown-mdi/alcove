@@ -27,7 +27,11 @@ import {
   UNALLOCATED_SERVER_HOST_MESSAGE,
   isRelayUrlRefusalIssue,
 } from "@alcove/connection-settings/connection";
-import { snakeizeKey } from "@alcove/document-schema/camelizeKeys";
+import {
+  snakeizeKey,
+  snakeizeKeyForDisplay,
+} from "@alcove/document-schema/camelizeKeys";
+import { redactPrivateKeyMaterial } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 /**
  * How many offending fields a refusal names before it counts the rest. A
@@ -77,16 +81,17 @@ export function documentValueAt(
 }
 
 /**
- * One Zod issue path as the FILE spells it: snake_case keys ({@link snakeizeKey},
- * since the schema parses the camelized shape), array indices in brackets, and
- * the path cut at a `params` segment -- the key inside that free-form record is
- * the author's own text, and the block locates the problem well enough.
+ * One Zod issue path as the FILE spells it: snake_case keys
+ * ({@link snakeizeKeyForDisplay}, since the schema parses the camelized shape),
+ * array indices in brackets, and the path cut at a `params` segment -- the key
+ * inside that free-form record is the author's own text, and the block locates
+ * the problem well enough.
  *
  * `writtenKey` is a key the schema does not name, joined onto that path as the
  * file spells it and NOT snakeized: it is read back out of the document rather
  * than derived from the camelized shape, and rewriting it would name a line the
- * file does not hold (`Mystery-Key` renders as `_mystery-_key`). A cut path
- * drops it, for the reason the cut has.
+ * file does not hold (`Mystery-Key` renders as `_mystery-_key`). It is redacted
+ * as every segment is. A cut path drops it, for the reason the cut has.
  */
 function documentFieldPath(
   path: ReadonlyArray<PropertyKey>,
@@ -98,12 +103,12 @@ function documentFieldPath(
     (renderedPath, segment) =>
       typeof segment === "number"
         ? `${renderedPath}[${segment}]`
-        : joinFieldPath(renderedPath, snakeizeKey(String(segment))),
+        : joinFieldPath(renderedPath, snakeizeKeyForDisplay(String(segment))),
     "",
   );
   return writtenKey === undefined || paramsIndex >= 0
     ? rendered
-    : joinFieldPath(rendered, writtenKey);
+    : joinFieldPath(rendered, redactPrivateKeyMaterial(writtenKey));
 }
 
 /**

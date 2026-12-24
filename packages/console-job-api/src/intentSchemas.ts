@@ -737,7 +737,7 @@ export type JobCreateIntent = JobExchangeIntent | JobZeroSetupIntent;
 
 /**
  * The channels whose opened configuration's own settings the console saves
- * through `alcove config set` (`POST /api/jobs/config`). An opened
+ * by editing it in place (`POST /api/jobs/config`). An opened
  * configuration on either runs in place ({@link runsInPlace}).
  */
 export type JobChannel = Extract<
@@ -1409,7 +1409,7 @@ export interface JobHandBackSigning {
 
 /**
  * The settings the console's steps edit, written into an opened webrtc
- * configuration by `alcove config set` (`PUT /api/jobs/config`). Every other
+ * configuration by an edit in place (`PUT /api/jobs/config`). Every other
  * setting comes from the mounted file. The terms blocks are present only
  * where the save is made to send them to the partner; an absent `metadata` or
  * `standardization` beside `linkageTerms` removes the file's, and neither is
@@ -1461,7 +1461,7 @@ export const jobConfigurationHandBackSchema: z.ZodType<JobConfigurationHandBack>
 
 /**
  * This party's own settings the console's steps changed on an opened sftp or
- * filedrop configuration, written into it by `alcove config set` (`POST
+ * filedrop configuration, written into it by an edit in place (`POST
  * /api/jobs/config`). A field is present only where the steps changed it
  * since the open or the last save: a value writes it, `null` removes it so its
  * default applies, and an absent field is left as the file states it. No field
@@ -1543,7 +1543,7 @@ const jobConfigurationSettingsFields = {
 };
 
 /** Zod schema for {@link JobConfigurationSettings}: strict, each value bounded
- * as on the job intent. The CLI checks the edited file as a whole. */
+ * as on the job intent. The edit checks the resulting file as a whole. */
 export const jobConfigurationSettingsSchema: z.ZodType<JobConfigurationSettings> =
   z.strictObject(jobConfigurationSettingsFields);
 

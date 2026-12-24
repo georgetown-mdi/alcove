@@ -313,6 +313,20 @@ const cliSourceRestrictedSyntax = [
   ...cliSourceDisplayRestrictedSyntax,
 ];
 
+// What every library package's source is held to.
+const librarySourceRestrictedSyntax = [
+  {
+    selector:
+      "CallExpression[callee.object.name='YAML'][callee.property.name=/^(parse|parseDocument|parseAllDocuments)$/]",
+    message:
+      "Parse operator/credential files through packages/document-schema/src/sensitiveFile.ts (parseSensitiveYaml / editSensitiveYamlDocument); raw YAML.parse leaks source into errors and the warning channel. Non-sensitive parse: eslint-disable-next-line with a one-line justification.",
+  },
+  noBareRootLoglevelEmit,
+  ...noRawErrorAtDisplaySink,
+  ...noDisplayableAsErrorArgument,
+  ...noBareStringLengthBound,
+];
+
 // The named-import route to the raw YAML parsers, closed across
 // packages/core/src. Factored out so the narrower core block below that sets
 // its own no-restricted-imports options can re-carry it.
@@ -584,19 +598,7 @@ export default tseslint.config(
     // turned off on an untrusted parse (a bare `eslint .` only warns).
     linterOptions: { reportUnusedDisableDirectives: "error" },
     rules: {
-      "no-restricted-syntax": [
-        "error",
-        {
-          selector:
-            "CallExpression[callee.object.name='YAML'][callee.property.name=/^(parse|parseDocument|parseAllDocuments)$/]",
-          message:
-            "Parse operator/credential files through packages/document-schema/src/sensitiveFile.ts (parseSensitiveYaml / editSensitiveYamlDocument); raw YAML.parse leaks source into errors and the warning channel. Non-sensitive parse: eslint-disable-next-line with a one-line justification.",
-        },
-        noBareRootLoglevelEmit,
-        ...noRawErrorAtDisplaySink,
-        ...noDisplayableAsErrorArgument,
-        ...noBareStringLengthBound,
-      ],
+      "no-restricted-syntax": ["error", ...librarySourceRestrictedSyntax],
       // Close the named-import bypass (`import { parse } from "yaml"`); the
       // chokepoint imports the YAML default, so this never hits legitimate code.
       "no-restricted-imports": [
@@ -623,6 +625,20 @@ export default tseslint.config(
           message:
             "Parse untrusted JSON (a partner frame, transport file, or invitation token) through packages/untrusted-text/src/boundedJson.ts (parseBoundedJson); it structurally bounds the body before JSON.parse so a pathological object/array cannot crash the parser. A trusted parse: eslint-disable-next-line with a one-line justification.",
         },
+      ],
+    },
+  },
+  {
+    // The files a party keeps, read and written for the CLI and the console:
+    // the paths in their messages are the operator's, so the ban on an
+    // unmarked one that apps/cli/src is held to covers them.
+    files: ["packages/party-files/src/**/*.ts"],
+    linterOptions: { reportUnusedDisableDirectives: "error" },
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        ...librarySourceRestrictedSyntax,
+        ...noUnmarkedOperatorPath,
       ],
     },
   },

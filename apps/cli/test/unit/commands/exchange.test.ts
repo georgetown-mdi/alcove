@@ -35,6 +35,10 @@ import type { InvitationToken } from "@alcove/core/config/invitation";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { PreparedExchange } from "@alcove/core/exchange";
 import {
+  loadSigningIdentity,
+  saveSigningIdentity,
+} from "@alcove/party-files/signingIdentityFile";
+import {
   announceRetainMode,
   readConfigLinkageSource,
   applyConnectionOverrides,
@@ -45,10 +49,6 @@ import {
   saveInvitedKeyFile,
   saveKeyFile,
 } from "../../../src/keyFile";
-import {
-  loadSigningIdentity,
-  saveSigningIdentity,
-} from "../../../src/signingIdentityFile";
 import { preflightKeyFilePath } from "../../../src/keyFilePreflight";
 import { loadInputRows } from "../../../src/inputRows";
 import { runProtocol } from "../../../src/protocol";
@@ -227,9 +227,11 @@ vi.mock("../../../src/keyFile", async (importActual) => {
 // The signing-identity load is spy-WRAPPED for the same reason: the ordering
 // test below needs to observe when the handler reaches it, while every test that
 // seeds an identity file keeps loading the real one.
-vi.mock("../../../src/signingIdentityFile", async (importActual) => {
+vi.mock("@alcove/party-files/signingIdentityFile", async (importActual) => {
   const actual =
-    await importActual<typeof import("../../../src/signingIdentityFile")>();
+    await importActual<
+      typeof import("@alcove/party-files/signingIdentityFile")
+    >();
   return { ...actual, loadSigningIdentity: vi.fn(actual.loadSigningIdentity) };
 });
 

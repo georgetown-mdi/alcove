@@ -5,7 +5,6 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { stringify as stringifyYaml } from "yaml";
 
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
-import { partnerOriginText } from "@alcove/untrusted-text/partnerOriginText";
 import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
 
 import { JobManager } from "@jobs/jobManager";
@@ -274,7 +273,7 @@ describe("the webrtc connection's credentials never reach the browser", () => {
       });
       expect(response.status).toBe(200);
       const text = await response.text();
-      expect(JSON.parse(text)).toEqual({ written: true, unchanged: true });
+      expect(JSON.parse(text)).toEqual({ written: true });
       expectNoWebrtcCredential(text);
     }
   });
@@ -300,34 +299,28 @@ describe("PUT /api/jobs/config", () => {
     expect((await handBack(settings)).status).toBe(409);
   });
 
-  test("a refusal by alcove config set leads with the console's line and adds the CLI's own", async () => {
+  test("a refused edit leads with the console's line and adds why", async () => {
     enable();
     vi.spyOn(
       JobManager.prototype,
       "handBackOpenedConfiguration",
     ).mockResolvedValue({
-      kind: "cli-refused",
-      stderrTail: partnerOriginText(
-        "signing.identity_file is already set in alcove.yaml",
-      ),
+      kind: "edit-refused",
+      detail: "signing.identity_file names no identity",
     });
     const response = await handBack(settings);
     expect(response.status).toBe(400);
-    const body = (await response.json()) as {
-      error: string;
-      cliMessage: string;
-    };
-    expect(body.error).toBe(
-      "alcove config set did not save your changes to alcove.yaml.",
-    );
-    expect(body.cliMessage).toContain("identity_file");
+    expect(await response.json()).toEqual({
+      error: "Your changes were not saved to alcove.yaml.",
+      detail: "signing.identity_file names no identity",
+    });
   });
 
   test("admits a save that states no terms, and passes it on without any", async () => {
     enable();
     const save = vi
       .spyOn(JobManager.prototype, "handBackOpenedConfiguration")
-      .mockResolvedValue({ kind: "saved" });
+      .mockResolvedValue({ kind: "saved", warnings: [] });
     const response = await handBack({
       csvDelimiter: ";",
       signing: { mode: "none" },
@@ -428,6 +421,7 @@ describe("PUT /api/jobs/config", () => {
       "handBackOpenedConfiguration",
     ).mockResolvedValue({
       kind: "saved",
+      warnings: [],
       reopenRefusal: "Check the file, then open it again.",
     });
     const response = await handBack(settings);
@@ -493,27 +487,38 @@ describe("POST /api/jobs/config", () => {
     expect(await response.json()).toEqual({ written: true, unchanged: true });
   });
 
-  test("a refusal by alcove config set leads with the console's line and adds the CLI's own", async () => {
+  test("a refused edit leads with the console's line and adds why", async () => {
     enable();
     vi.spyOn(
       JobManager.prototype,
       "saveOpenedConfigurationSettings",
     ).mockResolvedValue({
-      kind: "cli-refused",
-      stderrTail: partnerOriginText(
-        '--peer-timeout: invalid duration "2500ms"',
-      ),
+      kind: "edit-refused",
+      detail: "connection.options.peer_timeout_ms takes whole seconds",
     });
     const response = await saveSettings({ peerTimeoutMs: 2500 });
     expect(response.status).toBe(400);
-    const body = (await response.json()) as {
-      error: string;
-      cliMessage: string;
-    };
-    expect(body.error).toBe(
-      "alcove config set did not save your changes to alcove.yaml.",
-    );
-    expect(body.cliMessage).toContain("invalid duration");
+    expect(await response.json()).toEqual({
+      error: "Your changes were not saved to alcove.yaml.",
+      detail: "connection.options.peer_timeout_ms takes whole seconds",
+    });
+  });
+
+  test("a save answers what the edit warned of", async () => {
+    enable();
+    vi.spyOn(
+      JobManager.prototype,
+      "saveOpenedConfigurationSettings",
+    ).mockResolvedValue({
+      kind: "saved",
+      warnings: ["the identity file is outside the configuration's folder"],
+    });
+    const response = await saveSettings({ pollIntervalMs: 100 });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      written: true,
+      warnings: ["the identity file is outside the configuration's folder"],
+    });
   });
 
   test("a save already running is a 409", async () => {
@@ -529,7 +534,7 @@ describe("POST /api/jobs/config", () => {
     enable();
     const save = vi
       .spyOn(JobManager.prototype, "saveOpenedConfigurationSettings")
-      .mockResolvedValue({ kind: "saved" });
+      .mockResolvedValue({ kind: "saved", warnings: [] });
     const linkageTerms = getDefaultLinkageTerms("County Health");
     const response = await saveSettings({ pollIntervalMs: 100, linkageTerms });
     expect(response.status).toBe(200);
@@ -556,6 +561,7 @@ describe("POST /api/jobs/config", () => {
       "saveOpenedConfigurationSettings",
     ).mockResolvedValue({
       kind: "saved",
+      warnings: [],
       reopenRefusal: "Check the file, then open it again.",
     });
     const response = await saveSettings({ pollIntervalMs: 100 });

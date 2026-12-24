@@ -35,7 +35,7 @@ import {
   composeSftpConfigDocument,
   composeWebrtcConfigDocument,
 } from "@jobs/intentConfig";
-import { acceptanceConfigSet } from "@jobs/acceptChild";
+import { acceptanceEdit } from "@jobs/acceptChild";
 import { runArtifactNames } from "@alcove/console-job-api/runArtifactNames";
 
 import {
@@ -866,19 +866,19 @@ describe("a webrtc run's allowed relays", () => {
   });
 });
 
-describe("the alcove config set an acceptance runs on the alcove.yaml alcove accept wrote", () => {
+describe("the edit an acceptance makes of the alcove.yaml alcove accept wrote", () => {
   const SERVER: AcceptedConnection = {
     channel: "webrtc",
     signalingServer: { host: "peers.test", path: "/psi/", secure: true },
   };
 
   test("sets nothing where the intent states no choice and the server takes TLS", () => {
-    expect(acceptanceConfigSet(validWebrtcAcceptanceIntent(), SERVER)).toEqual({
+    expect(acceptanceEdit(validWebrtcAcceptanceIntent(), SERVER)).toEqual({
       settings: {},
     });
   });
 
-  test("states each choice as a setting, and the terms blocks through its terms file", () => {
+  test("states each choice as a setting, and the terms blocks beside them", () => {
     const metadata: Metadata = [
       { name: "ssn", type: "ssn", role: "linkage", isPayload: false },
       { name: "notes", type: "other", role: "payload", isPayload: true },
@@ -896,7 +896,7 @@ describe("the alcove config set an acceptance runs on the alcove.yaml alcove acc
       allowedRelays: ["relay.example.org"],
       options: { peerTimeoutMs: 120_000 },
     });
-    expect(acceptanceConfigSet(intent, SERVER)).toEqual({
+    expect(acceptanceEdit(intent, SERVER)).toEqual({
       settings: {
         peerTimeoutMs: 120_000,
         includeOwnColumns: "all",
@@ -910,7 +910,7 @@ describe("the alcove config set an acceptance runs on the alcove.yaml alcove acc
 
   test("states secure: false for a server that takes no TLS", () => {
     expect(
-      acceptanceConfigSet(validWebrtcAcceptanceIntent(), {
+      acceptanceEdit(validWebrtcAcceptanceIntent(), {
         channel: "webrtc",
         signalingServer: {
           host: "127.0.0.1",
@@ -924,7 +924,7 @@ describe("the alcove config set an acceptance runs on the alcove.yaml alcove acc
 
   test("names the identity file for a certificate-signed acceptance", () => {
     expect(
-      acceptanceConfigSet(
+      acceptanceEdit(
         validWebrtcAcceptanceIntent({ signing: { mode: "certificate" } }),
         SERVER,
         "/data/identity.json",
@@ -937,7 +937,7 @@ describe("the alcove config set an acceptance runs on the alcove.yaml alcove acc
 
   test("an sftp or filedrop acceptance states its options, and nothing of its connection", () => {
     expect(
-      acceptanceConfigSet(
+      acceptanceEdit(
         validSftpAcceptanceIntent({ options: { pollIntervalMs: 5000 } }),
         {
           channel: "sftp",
@@ -949,7 +949,7 @@ describe("the alcove config set an acceptance runs on the alcove.yaml alcove acc
       ),
     ).toEqual({ settings: { pollIntervalMs: 5000 } });
     expect(
-      acceptanceConfigSet(validFiledropAcceptanceIntent(), {
+      acceptanceEdit(validFiledropAcceptanceIntent(), {
         channel: "filedrop",
         rendezvousPath: "/rendezvous",
       }),

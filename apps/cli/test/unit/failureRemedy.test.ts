@@ -27,6 +27,7 @@ import {
 } from "@alcove/cli-contract";
 import { createMessagePipe } from "@alcove/connection/messageConnection";
 import { resolvePartnerCertificateOrAbort } from "@alcove/core/exchange/signingChecks";
+import { withCommandsToCopy } from "@alcove/errors/commandsToCopy";
 
 import {
   FILE_URL_SOURCE,
@@ -59,7 +60,6 @@ import {
   nextStepBeneathFailure,
   PARTNER_REFUSED_NEXT_STEP,
   renderFailureForOperator,
-  withCommandsToCopy,
 } from "../../src/util/exit";
 import { inboundFrameMemoryCheck } from "../../src/psiMemoryBudget";
 const MEMORY_SHORTFALLS = [

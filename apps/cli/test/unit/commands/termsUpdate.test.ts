@@ -24,6 +24,7 @@ import {
   TERMS_UPDATE_FILE_NAME_PATTERN,
   TERMS_UPDATE_OUTPUT_VERSION,
 } from "@alcove/cli-contract";
+import { PEM_MAPPING_KEY } from "@alcove/core/testing/pemMappingKey";
 
 vi.mock("../../../src/util/prompt", async () => {
   const actual = await vi.importActual<
@@ -36,6 +37,7 @@ import { handler as applyHandler } from "../../../src/commands/apply";
 import { handler as updateHandler } from "../../../src/commands/update";
 import { saveConfig } from "../../../src/config";
 import { saveKeyFile } from "../../../src/keyFile";
+import { termsUpdateInvalidTerm } from "../../../src/config/termsUpdate";
 import { termsProposalPath } from "../../../src/termsChange";
 import { promptConfirmOrClosed } from "../../../src/util/prompt";
 import { captureProcessExit } from "../../exitCapture";
@@ -1565,4 +1567,16 @@ describe("a configuration naming a key_store", () => {
       `${VAULT_LOCATION} holds no key to authenticate a terms update`,
     );
   });
+});
+
+test("the term an edited configuration fails on is not named by private key material", () => {
+  fs.appendFileSync(
+    partnership.a.config,
+    YAML.stringify({ [PEM_MAPPING_KEY]: { a_b: 1, aB: 2 } }),
+  );
+  const term = termsUpdateInvalidTerm(partnership.a.config, {
+    linkageTerms: partnership.aTerms,
+    expectedPartnerDeduplicate: "unchanged",
+  });
+  expect(term).toBe("[redacted private key]");
 });

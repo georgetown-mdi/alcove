@@ -5,7 +5,6 @@ import path from "node:path";
 import { afterEach, describe, expect, test } from "vitest";
 import { stringify as stringifyYaml } from "yaml";
 
-import { editSensitiveYamlDocument } from "@alcove/document-schema/sensitiveFile";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
 
@@ -38,6 +37,7 @@ import {
 } from "@jobs/intentConfig";
 import { HANDOFF_SIGNING_IDENTITY_PLACEHOLDER } from "@alcove/printed-run-commands/handoffBindPaths";
 import { authoringStateFromDocument } from "@console/loadedConfig";
+import { editOwnSettings } from "@jobs/ownSettingsEdit";
 import { fetchMountedConfiguration } from "@psi/jobClient/mountedConfigClient";
 import { signingIdentityPath } from "@jobs/signingIdentity";
 
@@ -913,20 +913,18 @@ describe("an accepted invitation's allowed relays through alcove.yaml", () => {
 
   /** The folder an acceptor's console run leaves, opened as the browser
    * opens it: the alcove.yaml alcove accept wrote, with the run's allowed
-   * relays set in it as `alcove config set` sets the list. */
+   * relays written into it. */
   async function openedAcceptorRun(allowedRelays?: Array<string>) {
     const dir = scratchDir("accepted-relays");
+    const configPath = path.join(dir, "alcove.yaml");
     fs.writeFileSync(
-      path.join(dir, "alcove.yaml"),
-      editSensitiveYamlDocument(
-        acceptedConfigDocument({ relay: { turn: [KEPT_URL, LEFT_OUT_URL] } }),
-        "the accepted configuration",
-        (doc) => {
-          if (allowedRelays !== undefined)
-            doc.setIn(["connection", "allowed_relays"], allowedRelays);
-        },
-      ),
+      configPath,
+      acceptedConfigDocument({ relay: { turn: [KEPT_URL, LEFT_OUT_URL] } }),
     );
+    if (allowedRelays !== undefined)
+      expect(
+        await editOwnSettings(configPath, { settings: { allowedRelays } }),
+      ).toEqual({ kind: "set", warnings: [] });
     fs.writeFileSync(
       path.join(dir, ".alcove.key"),
       JSON.stringify({ sharedSecret: VALID_SHARED_SECRET }),

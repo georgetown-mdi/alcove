@@ -215,19 +215,13 @@ const ACCEPTED_RUN_ENV = {
   STUB_DELAY_MS: "5000",
 };
 
-/** A path in a directory of its own for the stub's `config set` record. */
-function configSetRecordPath(): string {
-  const dir = tempDataRoot("config-set-record");
-  roots.push(dir);
-  fs.mkdirSync(dir, { recursive: true });
-  return path.join(dir, "set.json");
-}
-
-/** The argv the stub's last `config set` ran with, after the binary. */
-function configSetArgvIn(record: string): Array<string> {
+/** The connection block of the alcove.yaml in `root`. */
+function connectionIn(root: string): Record<string, unknown> {
   return (
-    JSON.parse(fs.readFileSync(record, "utf8")) as { argv: Array<string> }
-  ).argv;
+    parseYaml(
+      fs.readFileSync(path.join(root, JOB_FILE_NAMES.config), "utf8"),
+    ) as { connection: Record<string, unknown> }
+  ).connection;
 }
 
 function seedAccepting(
@@ -702,12 +696,8 @@ describe("POST /api/jobs on the webrtc channel", () => {
     });
   });
 
-  test("sets the allowed relays its review committed in the accepted alcove.yaml with alcove config set", async () => {
-    const record = configSetRecordPath();
-    const { manager, root } = seedAccepting(
-      { relay: INVITATION_RELAY },
-      { ...ACCEPTED_RUN_ENV, STUB_CONFIG_SET_RECORD_FILE: record },
-    );
+  test("sets the allowed relays its review committed in the accepted alcove.yaml", async () => {
+    const { manager, root } = seedAccepting({ relay: INVITATION_RELAY });
     await manager.authorSignalingServer({
       address: TEST_SIGNALING_ADDRESS,
       invitationRelay: INVITATION_RELAY,
@@ -716,20 +706,11 @@ describe("POST /api/jobs on the webrtc channel", () => {
       validWebrtcAcceptanceIntent({ allowedRelays: ["Relay.Test:3478"] }),
     );
     expect(response.status).toBe(201);
-    expect(configSetArgvIn(record)).toEqual([
-      "config",
-      "set",
-      `--config-file=${path.join(root, JOB_FILE_NAMES.config)}`,
-      "connection.allowed_relays=relay.test:3478",
-    ]);
+    expect(connectionIn(root).allowed_relays).toEqual(["relay.test:3478"]);
   });
 
   test("refuses an allowed relay holding a comma before any child runs", async () => {
-    const record = configSetRecordPath();
-    const { manager, root } = seedAccepting(
-      { relay: INVITATION_RELAY },
-      { ...ACCEPTED_RUN_ENV, STUB_CONFIG_SET_RECORD_FILE: record },
-    );
+    const { manager, root } = seedAccepting({ relay: INVITATION_RELAY });
     await manager.authorSignalingServer({
       address: TEST_SIGNALING_ADDRESS,
       invitationRelay: INVITATION_RELAY,
@@ -740,7 +721,6 @@ describe("POST /api/jobs on the webrtc channel", () => {
       }),
     );
     expect(response.status).toBe(400);
-    expect(fs.existsSync(record)).toBe(false);
     expect(fs.readdirSync(root)).toEqual([]);
     expect(manager.occupiedSlotId()).toBeNull();
   });
@@ -1075,21 +1055,14 @@ describe("POST /api/jobs on the webrtc channel", () => {
     expect(response.status).toBe(201);
   });
 
-  test("sets secure: false for a ws:// server, which an invitation does not state, with alcove config set", async () => {
-    const record = configSetRecordPath();
-    const { manager, root } = seedAccepting(
-      { server: { host: "127.0.0.1", port: 9000, path: "/" } },
-      { ...ACCEPTED_RUN_ENV, STUB_CONFIG_SET_RECORD_FILE: record },
-    );
+  test("sets secure: false for a ws:// server, which an invitation does not state", async () => {
+    const { manager, root } = seedAccepting({
+      server: { host: "127.0.0.1", port: 9000, path: "/" },
+    });
     await manager.authorSignalingServer({ address: "ws://127.0.0.1:9000/" });
     const response = await postJob(validWebrtcAcceptanceIntent());
     expect(response.status).toBe(201);
-    expect(configSetArgvIn(record)).toEqual([
-      "config",
-      "set",
-      `--config-file=${path.join(root, JOB_FILE_NAMES.config)}`,
-      "connection.server.secure=false",
-    ]);
+    expect(connectionIn(root).server).toMatchObject({ secure: false });
   });
 
   test.each([
@@ -1535,10 +1508,10 @@ describe("POST /api/jobs/invitation (an alcove invite mint)", () => {
   });
 
   test("a mint over an alcove.yaml with no .alcove.key, as an opened configuration offers, runs alcove invite over that file unchanged, and the invitation's run uses it", async () => {
-    const argvFile = path.join(
-      path.dirname(configSetRecordPath()),
-      "invite.json",
-    );
+    const argvDir = tempDataRoot("invite-argv");
+    roots.push(argvDir);
+    fs.mkdirSync(argvDir, { recursive: true });
+    const argvFile = path.join(argvDir, "invite.json");
     const { manager, root } = await seedMinting({
       ...(await inviteStubEnv()),
       STUB_ARGV_FILE: argvFile,

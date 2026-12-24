@@ -17,11 +17,13 @@ import {
   CONFIGURATION_LOAD_SEALED,
   CONFIGURATION_OPENED,
   CONFIGURATION_READ_UNAVAILABLE,
+  CONFIGURATION_SAVE_WARNED_TITLE,
   EDITED_TERMS_TITLE,
   NO_CONFIGURATION_IN_FOLDER,
   OPEN_CONFIGURATION_INVITATION,
   OPEN_CONFIGURATION_LABEL,
   REOPEN_CONFIGURATION_LABEL,
+  configurationSaveWarnings,
   keyFileNotice,
   mountedConfigurationNotices,
   mountedConfigurationOfferable,
@@ -196,6 +198,39 @@ export function EditedTermsNotice({
         </Alert>
       )}
     </>
+  );
+}
+
+/** What a save of the opened configuration warned of, in a polite region that
+ * stays mounted, so warnings arriving later are announced. */
+export function ConfigurationSaveWarnings({
+  warnings,
+}: {
+  /** The warnings as the console answered them. */
+  warnings?: ReadonlyArray<string>;
+}) {
+  const shown = configurationSaveWarnings(warnings);
+  return (
+    <div role="status">
+      {shown.length > 0 && (
+        <Alert
+          color="warn"
+          role="presentation"
+          classNames={{ body: styles.wrapLongText }}
+          icon={<IconAlertTriangle aria-hidden />}
+          title={CONFIGURATION_SAVE_WARNED_TITLE}
+          mb="md"
+        >
+          <Stack gap="xs">
+            {shown.map((warning) => (
+              <Text size="sm" key={warning}>
+                {warning}
+              </Text>
+            ))}
+          </Stack>
+        </Alert>
+      )}
+    </div>
   );
 }
 

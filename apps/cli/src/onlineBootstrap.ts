@@ -15,6 +15,10 @@ import { redactAndRenderOperatorSuppliedText } from "@alcove/untrusted-text/sani
 import type { ServerProvision } from "@alcove/connection-settings/connection";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { PreparedExchange } from "@alcove/core/exchange";
+import {
+  detectFileConflicts,
+  FileExistsError,
+} from "@alcove/party-files/fileUtils";
 
 import {
   acceptedSigningBlock,
@@ -30,7 +34,6 @@ import {
   markConfigAppearedLate,
 } from "./failureRemedy";
 import type { ResolvedDataSpec } from "./dataSpec";
-import { detectFileConflicts, FileExistsError } from "./fileUtils";
 import { fileKeyStore, type KeyStore } from "./keyStore";
 import {
   acceptedPinNotice,

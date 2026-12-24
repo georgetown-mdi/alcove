@@ -1,10 +1,10 @@
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
-
-import { applyConnectionOverrides } from "../config";
 import {
   pathsAsWritten,
   resolveConfigFilePaths,
-} from "../config/configFilePaths";
+} from "@alcove/party-files/configFilePaths";
+
+import { applyConnectionOverrides } from "../config";
 import type { RunnableConnectionConfig } from "../connectionFromUrl";
 import {
   connectionOverridesFrom,

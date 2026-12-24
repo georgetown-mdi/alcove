@@ -18,31 +18,31 @@ import type { SigningConfig } from "@alcove/core/config/signing";
 import type { SigningIdentity } from "@alcove/core/records/signingIdentity";
 import type { getLogger } from "@alcove/untrusted-text/logger";
 import type { MessageWithOperatorText } from "@alcove/untrusted-text/operatorSuppliedText";
-
-import { loadExistingCertificateModeIdentity } from "../certificateModeIdentity";
 import {
   pathsNameOneFile,
   pathToWriteInConfigFile,
   resolveConfigFilePath,
-} from "../config/configFilePaths";
-import { expandTilde } from "../fileUtils";
-import type { ConsentSurfaceSink } from "../invitationDisplay";
-import { defaultKeyFileFor } from "../keyFile";
-import { signingPersistFor, type SigningPersist } from "../protocol";
+} from "@alcove/party-files/configFilePaths";
+import { expandTilde } from "@alcove/party-files/fileUtils";
 import {
   locateOwnSigningIdentity,
   namedIdentityFile,
   resolveNamedFile,
   signingIdentitySourceWords,
   warnOfSigningIdentityLocation,
-} from "../signingIdentityLocation";
-import type { SigningIdentityLocation } from "../signingIdentityLocation";
+} from "@alcove/party-files/signingIdentityLocation";
+import type { SigningIdentityLocation } from "@alcove/party-files/signingIdentityLocation";
 import {
   configFileArgument,
   shownCommandArgument,
   shownPath,
-} from "../util/commandLine";
-import { withCommandsToCopy } from "../util/exit";
+} from "@alcove/party-files/commandLine";
+import { withCommandsToCopy } from "@alcove/errors/commandsToCopy";
+
+import { loadExistingCertificateModeIdentity } from "../certificateModeIdentity";
+import type { ConsentSurfaceSink } from "../invitationDisplay";
+import { defaultKeyFileFor } from "../keyFile";
+import { signingPersistFor, type SigningPersist } from "../protocol";
 
 /**
  * What an online acceptance's run signs with, and the identity file a fresh

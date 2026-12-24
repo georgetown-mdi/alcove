@@ -14,7 +14,7 @@ import {
   sanitizeErrorForDisplay,
 } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
-import { systemRealPath } from "./util/realPath";
+import { systemRealPath } from "./realPath.ts";
 
 const log = getLogger("file-utils");
 
@@ -455,12 +455,15 @@ export function detectFileConflicts(paths: string[]): string[] {
  * than treating the lost race as a hard error.
  */
 export class FileExistsError extends Error {
-  constructor(public readonly path: string) {
+  readonly path: string;
+
+  constructor(path: string) {
     const message = messageWithOperatorText`refusing to overwrite ${operatorSuppliedText(
       path,
     )}${FILE_EXISTS_REASON}`;
     super(message.text);
     this.name = "FileExistsError";
+    this.path = path;
     keepOperatorSuppliedText(this, message);
   }
 }

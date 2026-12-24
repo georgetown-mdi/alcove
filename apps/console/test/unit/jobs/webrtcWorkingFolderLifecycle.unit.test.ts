@@ -4,7 +4,9 @@ import path from "node:path";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 
+import { generateSigningIdentity } from "@alcove/core/records/signingIdentity";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
+import { saveSigningIdentity } from "@alcove/party-files/signingIdentityFile";
 import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
 
 import {
@@ -154,23 +156,18 @@ function argvFlag(argvFile: string, flag: string): string {
   return argv[argv.indexOf(flag) + 1];
 }
 
-/** Where the stub records an `alcove config set` run. */
-function configSetRecordFile(): string {
-  return path.join(scratchDir("config-set"), "record.json");
+/** The alcove.yaml in `dataRoot` as it is now. */
+function configurationIn(dataRoot: string): Record<string, unknown> {
+  return parseYaml(fs.readFileSync(configPathIn(dataRoot), "utf8")) as Record<
+    string,
+    unknown
+  >;
 }
 
-/** What the stub recorded of an `alcove config set` run: its argv after the
- * binary, and the `--terms-file` it was given, with that file's mode. */
-function configSetRecord(file: string): {
-  argv: Array<string>;
-  terms?: string;
-  termsMode?: number;
-} {
-  return JSON.parse(fs.readFileSync(file, "utf8")) as {
-    argv: Array<string>;
-    terms?: string;
-    termsMode?: number;
-  };
+/** The relay hosts the alcove.yaml in `dataRoot` allows. */
+function allowedRelaysIn(dataRoot: string): unknown {
+  return (configurationIn(dataRoot).connection as Record<string, unknown>)
+    .allowed_relays;
 }
 
 async function refusalOf(
@@ -232,10 +229,8 @@ describe("when the run starts", () => {
   });
 
   test("an alcove.yaml already there alone is the one alcove accept takes the invitation into, keeping its connection and settings", async () => {
-    const record = configSetRecordFile();
     const { manager, dataRoot } = await managerFor({
       STUB_FD3_EVENTS: JSON.stringify([]),
-      STUB_CONFIG_SET_RECORD_FILE: record,
     });
     // Another coordination server than the console holds, which the console
     // would refuse in a configuration it wrote itself.
@@ -250,7 +245,6 @@ describe("when the run starts", () => {
     await exited(manager, id);
     expect(fs.readFileSync(configPathIn(dataRoot), "utf8")).toBe(kept);
     expect(fs.readFileSync(keyPathIn(dataRoot), "utf8")).toBe(ORIGINAL_KEY);
-    expect(fs.existsSync(record)).toBe(false);
 
     await discard(manager, id);
     expect(exchangeFilesIn(dataRoot)).toEqual(BOTH_FILES);
@@ -561,56 +555,28 @@ describe("before the handshake", () => {
 });
 
 describe("the run's allowed relays", () => {
-  /** The argv the last `alcove config set` child ran with, after the
-   * binary. */
-  function configSetArgvIn(record: string): Array<string> {
-    return (
-      JSON.parse(fs.readFileSync(record, "utf8")) as { argv: Array<string> }
-    ).argv;
-  }
-
-  function configSetOf(dataRoot: string, ...tokens: Array<string>) {
-    return [
-      "config",
-      "set",
-      `--config-file=${configPathIn(dataRoot)}`,
-      ...tokens,
-    ];
-  }
-
-  test("are set by alcove config set on the accepted alcove.yaml, and a retry runs over the pair as the run left it", async () => {
+  test("are written into the accepted alcove.yaml, and a retry runs over the pair as the run left it", async () => {
     const argvFile = path.join(scratchDir("webrtc-argv"), "argv.json");
-    const record = path.join(scratchDir("config-set-record"), "set.json");
     const { manager, dataRoot } = await managerFor({
       STUB_PARTNER_PIN: ADOPTED_FINGERPRINT,
       STUB_ARGV_FILE: argvFile,
       STUB_FD3_EVENTS: JSON.stringify([DROPPED]),
       STUB_EXIT_CODE: "69",
-      STUB_CONFIG_SET_RECORD_FILE: record,
     });
     const intent = validWebrtcAcceptanceIntent({
       allowedRelays: ["relay.example.org", "other.example.org:443"],
     });
     const first = await manager.createJob(intent);
     await exited(manager, first);
-    expect(configSetArgvIn(record)).toEqual(
-      configSetOf(
-        dataRoot,
-        "connection.allowed_relays=relay.example.org,other.example.org:443",
-      ),
-    );
+    expect(allowedRelaysIn(dataRoot)).toEqual([
+      "relay.example.org",
+      "other.example.org:443",
+    ]);
     const config = fs.readFileSync(configPathIn(dataRoot), "utf8");
     await discard(manager, first);
-    fs.rmSync(record);
 
     const retry = await manager.createJob(intent);
     await exited(manager, retry);
-    expect(configSetArgvIn(record)).toEqual(
-      configSetOf(
-        dataRoot,
-        "connection.allowed_relays=relay.example.org,other.example.org:443",
-      ),
-    );
     expect(argvFlag(argvFile, "--config-file")).toBe(configPathIn(dataRoot));
     expect(fs.readFileSync(configPathIn(dataRoot), "utf8")).toBe(config);
   });
@@ -642,34 +608,26 @@ describe("the run's allowed relays", () => {
   }
 
   test("a retry stating an empty list sets one, and a retry stating none removes the list", async () => {
-    const record = path.join(scratchDir("config-set-record"), "set.json");
-    const { manager, dataRoot } = await afterRunWithAllowedRelays(
-      ["relay.example.org"],
-      { STUB_CONFIG_SET_RECORD_FILE: record },
-    );
+    const { manager, dataRoot } = await afterRunWithAllowedRelays([
+      "relay.example.org",
+    ]);
     const empty = await manager.createJob(
       validWebrtcAcceptanceIntent({ allowedRelays: [] }),
     );
-    expect(configSetArgvIn(record)).toEqual(
-      configSetOf(dataRoot, "connection.allowed_relays="),
-    );
+    expect(allowedRelaysIn(dataRoot)).toEqual([]);
     await exited(manager, empty);
     await discard(manager, empty);
 
     const cleared = await manager.createJob(validWebrtcAcceptanceIntent());
-    expect(configSetArgvIn(record)).toEqual(
-      configSetOf(dataRoot, "--unset=connection.allowed_relays"),
-    );
+    expect(allowedRelaysIn(dataRoot)).toBeUndefined();
     await exited(manager, cleared);
     expect(exchangeFilesIn(dataRoot)).toEqual(BOTH_FILES);
   });
 
-  test("a retry that fails before its run holds the bytes alcove config set wrote for the next retry", async () => {
-    const { manager, dataRoot, env } = await afterRunWithAllowedRelays([
+  test("a retry that fails before its run holds the bytes its edit wrote for the next retry", async () => {
+    const { manager, dataRoot } = await afterRunWithAllowedRelays([
       "relay.example.org",
     ]);
-    const rewritten = `${fs.readFileSync(configPathIn(dataRoot), "utf8")}# set by alcove config set\n`;
-    env.STUB_CONFIG_SET_CONTENT = rewritten;
     // No child runs, so only the write itself records the new bytes.
     vi.spyOn(
       manager as unknown as { startJobInWorkdir: () => Promise<string> },
@@ -681,41 +639,38 @@ describe("the run's allowed relays", () => {
     await expect(manager.createJob(changed)).rejects.toThrow(
       "the run did not start",
     );
-    expect(fs.readFileSync(configPathIn(dataRoot), "utf8")).toBe(rewritten);
+    expect(allowedRelaysIn(dataRoot)).toEqual(["other.example.org:443"]);
 
     const retry = await manager.createJob(changed);
     await exited(manager, retry);
     expect(exchangeFilesIn(dataRoot)).toEqual(BOTH_FILES);
   });
 
-  test("a refused alcove config set refuses the retry with the command's message, leaving the pair and the slot free", async () => {
-    const { manager, dataRoot, env } = await afterRunWithAllowedRelays([
+  test("a refused edit refuses the retry with its reason, leaving the pair as it was and the slot free", async () => {
+    const { manager, dataRoot } = await afterRunWithAllowedRelays([
       "relay.example.org",
     ]);
-    env.STUB_CONFIG_SET_EXIT_CODE = "64";
-    env.STUB_CONFIG_SET_STDERR =
-      "error: connection.allowed_relays takes relay hosts separated by commas\n";
+    const before = fs.readFileSync(configPathIn(dataRoot), "utf8");
     const refusal = await manager
       .createJob(
-        validWebrtcAcceptanceIntent({ allowedRelays: ["relay.example.org"] }),
+        validWebrtcAcceptanceIntent({ allowedRelays: ["turn:not a host"] }),
       )
       .catch((error: unknown) => error);
     expect(refusal).toBeInstanceOf(JobIntentUncomposableError);
     expect((refusal as JobIntentUncomposableError).detail).toContain(
-      "takes relay hosts separated by commas",
+      "connection.allowed_relays",
     );
+    expect(fs.readFileSync(configPathIn(dataRoot), "utf8")).toBe(before);
     expect(exchangeFilesIn(dataRoot)).toEqual(BOTH_FILES);
     expect(manager.occupiedSlotId()).toBeNull();
   });
 
-  test("a retry over files alcove accept took into a kept alcove.yaml runs no alcove config set and leaves that file as it is", async () => {
+  test("a retry over files alcove accept took into a kept alcove.yaml leaves that file as it is", async () => {
     const argvFile = path.join(scratchDir("webrtc-argv"), "argv.json");
-    const record = path.join(scratchDir("config-set-record"), "set.json");
     const { manager, dataRoot } = await managerFor({
       STUB_ARGV_FILE: argvFile,
       STUB_FD3_EVENTS: JSON.stringify([DROPPED]),
       STUB_EXIT_CODE: "69",
-      STUB_CONFIG_SET_RECORD_FILE: record,
     });
     const kept = acceptedConfigDocument();
     fs.writeFileSync(configPathIn(dataRoot), kept);
@@ -737,25 +692,22 @@ describe("the run's allowed relays", () => {
       await discard(manager, retry);
       fs.rmSync(argvFile);
     }
-    expect(fs.existsSync(record)).toBe(false);
     expect(fs.readFileSync(configPathIn(dataRoot), "utf8")).toBe(kept);
     expect(exchangeFilesIn(dataRoot)).toEqual(BOTH_FILES);
   });
 
-  test("a retry over a pair whose alcove.yaml changed since the run is not run over it, and alcove config set does not run", async () => {
-    const record = path.join(scratchDir("config-set-record"), "set.json");
-    const { manager, dataRoot } = await afterRunWithAllowedRelays(
-      ["relay.example.org"],
-      { STUB_CONFIG_SET_RECORD_FILE: record },
-    );
-    fs.rmSync(record);
+  test("a retry over a pair whose alcove.yaml changed since the run is not run over it, and leaves the file as changed", async () => {
+    const { manager, dataRoot } = await afterRunWithAllowedRelays([
+      "relay.example.org",
+    ]);
     fs.appendFileSync(configPathIn(dataRoot), "# the operator's note\n");
+    const noted = fs.readFileSync(configPathIn(dataRoot), "utf8");
     await expect(
       manager.createJob(
-        validWebrtcAcceptanceIntent({ allowedRelays: ["relay.example.org"] }),
+        validWebrtcAcceptanceIntent({ allowedRelays: ["other.example.org"] }),
       ),
     ).rejects.toBeInstanceOf(InvitationNotHeldError);
-    expect(fs.existsSync(record)).toBe(false);
+    expect(fs.readFileSync(configPathIn(dataRoot), "utf8")).toBe(noted);
   });
 });
 
@@ -1131,13 +1083,11 @@ describe("alcove accept", () => {
     expect(fs.existsSync(path.dirname(accepted.invitationPath))).toBe(false);
   });
 
-  test("this party's choices the command takes no flag for are set by alcove config set on the alcove.yaml it wrote", async () => {
+  test("this party's choices the command takes no flag for are written into the alcove.yaml it wrote", async () => {
     const acceptRecord = path.join(scratchDir("webrtc-accept"), "accept.json");
-    const setRecord = path.join(scratchDir("config-set-record"), "set.json");
     const { manager, dataRoot } = await managerFor({
       STUB_FD3_EVENTS: JSON.stringify([]),
       STUB_ACCEPT_RECORD_FILE: acceptRecord,
-      STUB_CONFIG_SET_RECORD_FILE: setRecord,
     });
     const metadata = [
       {
@@ -1168,20 +1118,10 @@ describe("alcove accept", () => {
         }
       ).argv,
     ).toContain("--deduplicate");
-    const set = JSON.parse(fs.readFileSync(setRecord, "utf8")) as {
-      argv: Array<string>;
-      terms: string;
-      termsMode: number;
-    };
-    expect(set.argv.slice(0, -1)).toEqual([
-      "config",
-      "set",
-      `--config-file=${configPathIn(dataRoot)}`,
-      "--include-matching-key=true",
-    ]);
-    expect(set.argv.at(-1)).toMatch(/^--terms-file=/);
-    expect(JSON.parse(set.terms)).toEqual({ metadata: snakeizeKeys(metadata) });
-    expect(set.termsMode).toBe(0o600);
+    expect(configurationIn(dataRoot)).toMatchObject({
+      include_matching_key: true,
+      metadata: snakeizeKeys(metadata),
+    });
   });
 
   describe("of an invitation stating the inviter's signing fingerprint", () => {
@@ -1194,54 +1134,35 @@ describe("alcove accept", () => {
     ): Promise<{
       signing: unknown;
       dataRoot: string;
-      configSet: Array<string> | undefined;
     }> {
-      const record = path.join(scratchDir("config-set-record"), "set.json");
       const { manager, dataRoot } = await managerFor({
         ...acceptStubEnv({ inviterSigningFingerprint: INVITER_FINGERPRINT }),
         STUB_FD3_EVENTS: JSON.stringify([]),
-        STUB_CONFIG_SET_RECORD_FILE: record,
       });
       const id = await manager.createJob(
         validWebrtcAcceptanceIntent({ signing }),
       );
       await exited(manager, id);
-      const document = parseYaml(
-        fs.readFileSync(configPathIn(dataRoot), "utf8"),
-      ) as { signing?: unknown };
-      return {
-        signing: document.signing,
-        dataRoot,
-        configSet: fs.existsSync(record)
-          ? (
-              JSON.parse(fs.readFileSync(record, "utf8")) as {
-                argv: Array<string>;
-              }
-            ).argv
-          : undefined,
-      };
+      return { signing: configurationIn(dataRoot).signing, dataRoot };
     }
 
     test("a signed acceptance sets the mode and identity file one setting each, so the pin alcove accept wrote is kept", async () => {
-      const { configSet, dataRoot } = await acceptedSigning({
+      const { signing, dataRoot } = await acceptedSigning({
         mode: "certificate",
       });
-      expect(configSet).toEqual([
-        "config",
-        "set",
-        `--config-file=${configPathIn(dataRoot)}`,
-        "signing.mode=certificate",
-        `--identity-file=${signingIdentityPath(dataRoot)}`,
-      ]);
+      expect(signing).toEqual({
+        mode: "certificate",
+        identity_file: path.basename(signingIdentityPath(dataRoot)),
+        partner_fingerprint: INVITER_FINGERPRINT,
+      });
     });
 
-    test("an unsigned acceptance leaves the block alcove accept wrote, running no alcove config set", async () => {
-      const { signing, configSet } = await acceptedSigning({ mode: "none" });
+    test("an unsigned acceptance leaves the block alcove accept wrote", async () => {
+      const { signing } = await acceptedSigning({ mode: "none" });
       expect(signing).toEqual({
         mode: "none",
         partner_fingerprint: INVITER_FINGERPRINT,
       });
-      expect(configSet).toBeUndefined();
     });
 
     test("no partner pin on the intent replaces it, and the create schema refuses one", async () => {
@@ -1254,11 +1175,10 @@ describe("alcove accept", () => {
           validWebrtcAcceptanceIntent({ signing: entered }),
         ).success,
       ).toBe(false);
-      const { signing, configSet } = await acceptedSigning(entered);
+      const { signing } = await acceptedSigning(entered);
       expect(signing).toMatchObject({
         partner_fingerprint: INVITER_FINGERPRINT,
       });
-      expect(configSet?.join(" ")).not.toContain("fingerprint");
     });
   });
 
@@ -1538,57 +1458,47 @@ describe("a run of the webrtc configuration the operator opened", () => {
       },
     };
 
-    test("a signed start over a file naming the hand-off's placeholder gives the console's identity, and saves what the command wrote", async () => {
+    /** The signing block in `dataRoot` once it names the console's own
+     * identity file. */
+    function signedByConsole(dataRoot: string): Record<string, unknown> {
+      return {
+        mode: "certificate",
+        identity_file: path.basename(signingIdentityPath(dataRoot)),
+      };
+    }
+
+    test("a signed start over a file naming the hand-off's placeholder writes the console's identity, and answers the replacement notice", async () => {
       const dataRoot = scratchDir("webrtc-folder");
-      const record = configSetRecordFile();
-      const { manager } = await opened(
-        {
-          STUB_CONFIG_SET_RECORD_FILE: record,
-          STUB_CONFIG_SET_CONTENT: operatorConfiguration(
-            {},
-            signedBy(signingIdentityPath(dataRoot)),
-          ),
-          STUB_CONFIG_SET_STDERR:
-            "alcove: signing.identity_file now names the console's identity. " +
-            "The identity it named before is not there, so the two cannot " +
-            "be shown to be the same identity.\n",
-        },
-        {},
-        signedByPlaceholder,
-        dataRoot,
-      );
-      expect(await manager.handBackOpenedConfiguration(signedSave)).toEqual({
-        kind: "saved",
-      });
-      expect(configSetRecord(record).argv).toContain(
-        `--identity-file=${signingIdentityPath(dataRoot)}`,
-      );
-      expect(fs.readFileSync(configPathIn(dataRoot), "utf8")).toContain(
+      const { manager } = await opened({}, {}, signedByPlaceholder, dataRoot);
+      saveSigningIdentity(
         signingIdentityPath(dataRoot),
+        await generateSigningIdentity("County Health"),
+      );
+      const saved = await manager.handBackOpenedConfiguration(signedSave);
+      expect(saved).toEqual({
+        kind: "saved",
+        warnings: [
+          expect.stringMatching(
+            /signing\.identity_file now names .* cannot be shown to be the same identity/s,
+          ),
+        ],
+      });
+      expect(configurationIn(dataRoot).signing).toEqual(
+        signedByConsole(dataRoot),
       );
     });
 
-    test("a signed start over a file naming the hand-off's placeholder answers the command's refusal where the console has no identity yet", async () => {
-      const dataRoot = scratchDir("webrtc-folder");
-      const record = configSetRecordFile();
-      const { manager } = await opened(
-        {
-          STUB_CONFIG_SET_RECORD_FILE: record,
-          STUB_CONFIG_SET_EXIT_CODE: "64",
-          STUB_CONFIG_SET_STDERR:
-            "alcove: no signing identity file is at the console's identity, " +
-            "the path --identity-file names, so nothing was written.\n",
-        },
-        {},
-        signedByPlaceholder,
-        dataRoot,
-      );
+    test("a signed start over a file naming the hand-off's placeholder is refused where the console has no identity yet, naming its own screen", async () => {
+      const { manager, dataRoot } = await opened({}, {}, signedByPlaceholder);
       const before = fs.readFileSync(configPathIn(dataRoot), "utf8");
-      const saved = await manager.handBackOpenedConfiguration(signedSave);
-      expect(saved.kind).toBe("cli-refused");
-      expect(configSetRecord(record).argv).toContain(
-        `--identity-file=${signingIdentityPath(dataRoot)}`,
-      );
+      const refused = await manager.handBackOpenedConfiguration(signedSave);
+      expect(refused).toEqual({
+        kind: "edit-refused",
+        detail: expect.stringContaining(
+          "Create or show your fingerprint under Receipts and record keeping, then try again.",
+        ),
+      });
+      expect(JSON.stringify(refused)).not.toMatch(/config set|--identity-file/);
       expect(fs.readFileSync(configPathIn(dataRoot), "utf8")).toBe(before);
     });
 
@@ -1596,54 +1506,41 @@ describe("a run of the webrtc configuration the operator opened", () => {
       ["names no signing block", {}],
       ["names no identity file", { signing: { mode: "none" } }],
     ])(
-      "a signed start over a file that %s gives alcove config set the console's identity, and runs what it wrote",
+      "a signed start over a file that %s writes the console's identity, and runs the file",
       async (_label, settings) => {
-        const dataRoot = scratchDir("webrtc-folder");
-        const record = configSetRecordFile();
-        const { manager } = await opened(
+        const { manager, dataRoot } = await opened(
           {
-            STUB_CONFIG_SET_RECORD_FILE: record,
-            STUB_CONFIG_SET_CONTENT: operatorConfiguration(
-              {},
-              signedBy(signingIdentityPath(dataRoot)),
-            ),
             STUB_FD3_EVENTS: JSON.stringify([DROPPED]),
             STUB_EXIT_CODE: "69",
           },
           {},
           settings,
-          dataRoot,
         );
         expect(await manager.handBackOpenedConfiguration(signedSave)).toEqual({
           kind: "saved",
+          warnings: [],
         });
-        expect(configSetRecord(record).argv).toContain(
-          `--identity-file=${signingIdentityPath(dataRoot)}`,
+        expect(configurationIn(dataRoot).signing).toEqual(
+          signedByConsole(dataRoot),
         );
         const id = await manager.createJob(signedRun);
         await exited(manager, id);
       },
     );
 
-    test("a signed start gives alcove config set the secrets-mount identity the card holds", async () => {
+    test("a signed start writes the secrets-mount identity the card holds", async () => {
       const dataRoot = scratchDir("webrtc-folder");
       const secretsDir = scratchDir("webrtc-secrets");
       fs.writeFileSync(path.join(secretsDir, "identity.json"), "{}\n");
       const identityPath = fs.realpathSync(
         path.join(secretsDir, "identity.json"),
       );
-      const record = configSetRecordFile();
       const manager = new JobManager({
         dataRoot,
         jobSecretsDir: secretsDir,
         binaryPath: STUB_CLI_PATH,
         heldInvitations: testHeldInvitations(),
         childEnv: {
-          STUB_CONFIG_SET_RECORD_FILE: record,
-          STUB_CONFIG_SET_CONTENT: operatorConfiguration(
-            {},
-            signedBy(identityPath),
-          ),
           STUB_FD3_EVENTS: JSON.stringify([DROPPED]),
           STUB_EXIT_CODE: "69",
         },
@@ -1661,10 +1558,11 @@ describe("a run of the webrtc configuration the operator opened", () => {
           ...signedSave,
           signing: { mode: "certificate", identityLocation },
         }),
-      ).toEqual({ kind: "saved" });
-      expect(configSetRecord(record).argv).toContain(
-        `--identity-file=${identityPath}`,
-      );
+      ).toMatchObject({ kind: "saved" });
+      expect(configurationIn(dataRoot).signing).toEqual({
+        mode: "certificate",
+        identity_file: identityPath,
+      });
       const id = await manager.createJob({
         ...signedRun,
         signing: { mode: "certificate", identityLocation },
@@ -1672,19 +1570,19 @@ describe("a run of the webrtc configuration the operator opened", () => {
       await exited(manager, id);
     });
 
-    test("a signed start over a file naming an identity file gives no identity", async () => {
-      const record = configSetRecordFile();
-      const { manager } = await opened(
-        { STUB_CONFIG_SET_RECORD_FILE: record },
+    test("a signed start over a file naming an identity file keeps it", async () => {
+      const signing = signedBy("/home/operator/identity.json");
+      const { manager, dataRoot } = await opened(
         {},
-        { csv_delimiter: ";", ...signedBy("/home/operator/identity.json") },
+        {},
+        {
+          csv_delimiter: ";",
+          ...signing,
+        },
       );
       await manager.handBackOpenedConfiguration(signedSave);
-      expect(
-        configSetRecord(record).argv.some((token) =>
-          token.startsWith("--identity-file"),
-        ),
-      ).toBe(false);
+      expect(configurationIn(dataRoot)).toMatchObject(signing);
+      expect(configurationIn(dataRoot)).not.toHaveProperty("csv_delimiter");
     });
 
     test("is refused over a file signing with another identity, whatever the intent's signing says", async () => {
@@ -1806,12 +1704,10 @@ describe("a run of the webrtc configuration the operator opened", () => {
 
   test("opened again after a run recorded a pin, the next start leaves the pin and runs", async () => {
     const folder = scratchDir("webrtc-folder");
-    const record = configSetRecordFile();
     const { manager, dataRoot } = await opened(
       {
         STUB_PARTNER_PIN: ADOPTED_FINGERPRINT,
         STUB_FD3_EVENTS: JSON.stringify([HANDSHAKE, RESULT]),
-        STUB_CONFIG_SET_RECORD_FILE: record,
       },
       {},
       {
@@ -1833,8 +1729,6 @@ describe("a run of the webrtc configuration the operator opened", () => {
         signing: { mode: "certificate" },
       }),
     ).toEqual({ kind: "unchanged" });
-    const { argv } = configSetRecord(record);
-    expect(argv.some((token) => token.includes("fingerprint"))).toBe(false);
     expect(fs.readFileSync(configPathIn(dataRoot), "utf8")).toBe(pinned);
     const second = await manager.createJob(openedRun);
     await exited(manager, second);
@@ -1854,74 +1748,56 @@ describe("a run of the webrtc configuration the operator opened", () => {
     expect(fs.readdirSync(dataRoot).sort()).toEqual(names);
   });
 
-  test("a save gives alcove config set the steps' terms in an owner-only file, removed once it exits, and the settings that changed", async () => {
-    const record = configSetRecordFile();
-    const { manager, dataRoot } = await opened({
-      STUB_CONFIG_SET_RECORD_FILE: record,
-    });
+  test("a save writes the steps' terms and the settings that changed, keeping the file's comments and other settings", async () => {
+    const { manager, dataRoot } = await opened({});
+    const before = configurationIn(dataRoot);
+    fs.appendFileSync(configPathIn(dataRoot), "# the operator's note\n");
+    manager.openMountedConfiguration();
     const linkageTerms = {
       ...getDefaultLinkageTerms("County Health"),
       identity: "County Health West",
     };
-    await manager.handBackOpenedConfiguration({
-      linkageTerms,
-      csvDelimiter: ";",
-      signing: { mode: "none" },
-    });
-    const { argv, terms, termsMode } = configSetRecord(record);
-    const termsToken = argv.at(-1)!;
-    expect(argv).toEqual([
-      "config",
-      "set",
-      `--config-file=${configPathIn(dataRoot)}`,
-      "--csv-delimiter=;",
-      termsToken,
-    ]);
-    expect(termsToken.startsWith("--terms-file=")).toBe(true);
-    const termsPath = termsToken.slice("--terms-file=".length);
-    expect(path.dirname(path.dirname(termsPath))).not.toBe(dataRoot);
-    expect(fs.existsSync(path.dirname(termsPath))).toBe(false);
-    expect(termsMode).toBe(0o600);
-    expect(JSON.parse(terms!)).toEqual({
+    expect(
+      await manager.handBackOpenedConfiguration({
+        linkageTerms,
+        csvDelimiter: ";",
+        signing: { mode: "none" },
+      }),
+    ).toEqual({ kind: "saved", warnings: [] });
+    expect(configurationIn(dataRoot)).toEqual({
+      ...before,
       linkage_terms: snakeizeKeys(linkageTerms),
-      metadata: null,
-      standardization: null,
+      csv_delimiter: ";",
     });
+    expect(fs.readFileSync(configPathIn(dataRoot), "utf8")).toContain(
+      "# the operator's note\n",
+    );
   });
 
-  test("a save that states no terms writes the own settings and gives alcove config set no terms file", async () => {
-    const record = configSetRecordFile();
-    const { manager, dataRoot } = await opened({
-      STUB_CONFIG_SET_RECORD_FILE: record,
-    });
+  test("a save that states no terms writes the own settings alone", async () => {
+    const { manager, dataRoot } = await opened({});
+    const before = configurationIn(dataRoot);
     await manager.handBackOpenedConfiguration({
       csvDelimiter: ";",
       signing: { mode: "none" },
     });
-    const { argv, terms } = configSetRecord(record);
-    expect(argv).toEqual([
-      "config",
-      "set",
-      `--config-file=${configPathIn(dataRoot)}`,
-      "--csv-delimiter=;",
-    ]);
-    expect(terms).toBeUndefined();
+    expect(configurationIn(dataRoot)).toEqual({
+      ...before,
+      csv_delimiter: ";",
+    });
   });
 
-  test("a save that states no terms and changes no setting runs nothing", async () => {
-    const record = configSetRecordFile();
-    const { manager } = await opened({ STUB_CONFIG_SET_RECORD_FILE: record });
+  test("a save that states no terms and changes no setting writes nothing", async () => {
+    const { manager, dataRoot } = await opened({});
+    const before = fs.statSync(configPathIn(dataRoot));
     expect(
       await manager.handBackOpenedConfiguration({ signing: { mode: "none" } }),
     ).toEqual({ kind: "unchanged" });
-    expect(fs.existsSync(record)).toBe(false);
+    expect(fs.statSync(configPathIn(dataRoot)).ino).toBe(before.ino);
   });
 
-  test("a save over a filedrop configuration is refused, running nothing", async () => {
-    const record = configSetRecordFile();
-    const { manager, dataRoot } = await managerFor({
-      STUB_CONFIG_SET_RECORD_FILE: record,
-    });
+  test("a save over a filedrop configuration is refused, writing nothing", async () => {
+    const { manager, dataRoot } = await managerFor({});
     fs.writeFileSync(
       configPathIn(dataRoot),
       stringifyYaml({
@@ -1929,6 +1805,7 @@ describe("a run of the webrtc configuration the operator opened", () => {
         linkage_terms: snakeizeKeys(getDefaultLinkageTerms("County Health")),
       }),
     );
+    const before = fs.readFileSync(configPathIn(dataRoot), "utf8");
     manager.openMountedConfiguration();
     expect(
       await manager.handBackOpenedConfiguration({
@@ -1936,6 +1813,6 @@ describe("a run of the webrtc configuration the operator opened", () => {
         signing: { mode: "none" },
       }),
     ).toEqual({ kind: "refused", message: HAND_BACK_CHANNEL_MESSAGE });
-    expect(fs.existsSync(record)).toBe(false);
+    expect(fs.readFileSync(configPathIn(dataRoot), "utf8")).toBe(before);
   });
 });

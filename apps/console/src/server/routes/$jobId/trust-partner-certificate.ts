@@ -6,9 +6,9 @@ import { defineJobRoute } from "../../jobRoute";
 
 /**
  * `POST /api/jobs/:jobId/trust-partner-certificate` -- trust the partner
- * certificate a run refused as other than the pin, by running the CLI's
- * `alcove config set --partner-fingerprint` in the working folder with the
- * fingerprint the run's terminal event stated
+ * certificate a run refused as other than the pin, by writing the
+ * fingerprint the run's terminal event stated into the working folder's
+ * `alcove.yaml`
  * (docs/spec/SERVER_JOB_SUBPROCESS.md, "Trusting a refused partner
  * certificate").
  *
@@ -17,7 +17,8 @@ import { defineJobRoute } from "../../jobRoute";
  * that ended on no such refusal; `409` (empty body) while a child holds the
  * working folder's files or the run's child has not exited; `503` once the
  * console is shutting down. A completed attempt is `200 { "status" }`:
- * `trusted`, `refused`, `failed`, or `pin-changed`.
+ * `trusted`, `refused` with the edit's reason as `detail`, `failed`, or
+ * `pin-changed`.
  */
 export const route = defineJobRoute({
   path: "/api/jobs/$jobId/trust-partner-certificate",
@@ -40,7 +41,10 @@ export const route = defineJobRoute({
       }
       if (result.kind === "unavailable") return jobEmptyResponse(404);
       if (result.kind === "busy") return jobEmptyResponse(409);
-      return jobJsonResponse({ status: result.kind });
+      return jobJsonResponse({
+        status: result.kind,
+        ...(result.kind === "refused" ? { detail: result.detail } : {}),
+      });
     },
   },
 });

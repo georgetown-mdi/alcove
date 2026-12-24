@@ -7,11 +7,12 @@ import {
   computeCertificateFingerprint,
   generateSigningIdentity,
 } from "@alcove/core/records/signingIdentity";
+import { saveSigningIdentity } from "../src/signingIdentityFile.ts";
 
-vi.mock("../../../src/signingIdentityLocation", async () => {
+vi.mock("../src/signingIdentityLocation.ts", async () => {
   const actual = await vi.importActual<
-    typeof import("../../../src/signingIdentityLocation")
-  >("../../../src/signingIdentityLocation");
+    typeof import("../src/signingIdentityLocation.ts")
+  >("../src/signingIdentityLocation.ts");
   return {
     ...actual,
     locateOwnSigningIdentity: () => ({
@@ -25,9 +26,7 @@ import {
   identityFileChangeNotice,
   readGivenIdentity,
   refuseUnloadedReplacement,
-} from "../../../src/commands/configSetIdentity";
-import { saveSigningIdentity } from "../../../src/signingIdentityFile";
-import { pathAsShellWord } from "../../platformPaths";
+} from "../src/identityReplacement.ts";
 
 let dir: string;
 
@@ -56,7 +55,7 @@ test("a removal with no default location says a signed exchange cannot run until
     "signing.identity_file is removed, and there is no default location " +
       "for a signing identity, so a signed exchange cannot run until you " +
       "name an identity file with alcove config set --config-file=" +
-      `${pathAsShellWord(configPath)} --identity-file PATH. A partner who ` +
+      `${configPath} --identity-file PATH. A partner who ` +
       `pinned ${fingerprint} refuses your signed exchanges until they ` +
       "check your new fingerprint with you and trust it on their side with " +
       "alcove config set --partner-fingerprint, or accept a new invitation " +
