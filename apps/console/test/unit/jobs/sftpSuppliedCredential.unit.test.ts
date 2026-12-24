@@ -450,9 +450,11 @@ describe("a credential supplied for an opened sftp configuration", () => {
     const heldCredentials = () =>
       (
         manager as unknown as {
-          suppliedServerCredentials: Map<string, unknown>;
+          authoredResources: {
+            suppliedServerCredentials: Map<string, unknown>;
+          };
         }
-      ).suppliedServerCredentials;
+      ).authoredResources.suppliedServerCredentials;
     manager.supplyServerCredential({
       setting: PASSWORD,
       credential: { kind: "raw", value: PASTED_VALUE },
