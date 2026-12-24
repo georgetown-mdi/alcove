@@ -444,10 +444,10 @@ function closedSummary(state: InviterScreenState): string {
 describe("the receipts card's partner line follows the opened configuration", () => {
   const FROM_FILE =
     `From alcove.yaml (signing.partner_fingerprint): ${PARTNER_FINGERPRINT}. ` +
-    "The exchange accepts only this signing certificate from your partner.";
+    "The exchange accepts only this signing key from your partner.";
   const NONE_YET =
-    "None yet. The first exchange accepts the signing certificate your " +
-    "partner presents and shows you its fingerprint.";
+    "None yet. The first exchange accepts the signing key your " +
+    "partner signs with and shows you its fingerprint.";
   const SAVED_SUMMARY =
     "Signed receipt, retention note, partner fingerprint set at first exchange";
   const noPin = (

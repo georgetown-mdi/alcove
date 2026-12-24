@@ -68,10 +68,11 @@ function summaryOf(choice: BrowserSigningChoice): string {
  * The signed receipt of an exchange this browser runs, and the identity that
  * signs it: one already in this browser, a new one, or one loaded from a
  * file, all through the browser's identity store. Turning the receipt on
- * chooses the one usable identity there, or makes one where there is none. Choosing an identity sets
- * the exchange's party name to the one its certificate states, through
- * `onChoice`. A new identity is named `partyName`, and its file is offered
- * until Done, another make or load, or the card unmounting.
+ * chooses the one usable identity there, or makes one where there is none.
+ * Choosing an identity sets the exchange's party name to the one its
+ * certificate states, through `onChoice`. A new identity is named `partyName`,
+ * and its file is offered until the receipt is turned off, Done, another make
+ * or load, or the card unmounting.
  */
 export function SignedReceiptCard({
   choice,
@@ -101,7 +102,6 @@ export function SignedReceiptCard({
   const resetFileChoice = useRef<() => void>(null);
   const fixedRef = useRef(fixed);
   fixedRef.current = fixed;
-
   const partyNameRef = useRef(partyName);
   partyNameRef.current = partyName;
   // Superseded once the setting is off, so a listing, a make, or a load that

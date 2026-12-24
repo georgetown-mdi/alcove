@@ -606,10 +606,10 @@ describe("a console run that failed on a catalog cause", () => {
       "inviter",
       SAMPLES["partner-refused-certificate"][1],
       "Your partner has a different fingerprint for you",
-      "If you still have the identity they pinned, start over, copy its " +
+      "If you still have the key they pinned, start over, copy its " +
         "file into your secrets folder and choose it under 'Where your " +
-        "signing identity is kept', and run the exchange again. If you " +
-        "changed signing identity, their run stopped too and shows them the " +
+        "signing key is kept', and run the exchange again. If you " +
+        "changed signing keys, their run stopped too and shows them the " +
         "fingerprint you presented: check it with them (it is under 'Your " +
         "fingerprint'), and once they trust it on their side, choose Try " +
         "again.",
@@ -618,11 +618,10 @@ describe("a console run that failed on a catalog cause", () => {
       "acceptor",
       SAMPLES["partner-refused-certificate"][1],
       "Your partner has a different fingerprint for you",
-      "If you still have the identity they pinned, ask your partner for a " +
+      "If you still have the key they pinned, ask your partner for a " +
         "new invitation, choose Start over with a fresh invitation, and copy " +
         "its file into your secrets folder and choose it under 'Where your " +
-        "signing identity is kept' when you accept it. If you changed " +
-        "signing identity, their run stopped too and shows them the " +
+        "signing key is kept' when you accept it. If you changed signing keys, their run stopped too and shows them the " +
         "fingerprint you presented: check it with them (it is under 'Your " +
         "fingerprint'), and once they trust it on their side, choose Try " +
         "again.",
