@@ -5,10 +5,11 @@
  * docs/INCIDENT_RESPONSE.md, "Clear stored files from users' browsers".
  *
  * It takes over at once, deletes every cache of the origin, and loads each open
- * page again at the address it was first loaded at. It answers no request from
- * storage, and leaves IndexedDB and the rest of the browser's storage alone. It
- * cannot stop script already running in a page it cannot load again; what
- * survives it is measured in
+ * page again at the address it was first loaded at. While it is in place, pages
+ * and build files come from the server, not from a cache the browser keeps. It
+ * leaves IndexedDB and the rest of the browser's storage alone. It cannot stop
+ * script already running in a page it cannot load again; what survives it is
+ * measured in
  * `apps/web/test/integration/emergencyServiceWorker.test.ts`.
  */
 
@@ -32,10 +33,10 @@ self.addEventListener("fetch", (event) => {
   )
     event.waitUntil(deleteAllCaches());
   const request = event.request;
-  if (request.method !== "GET" || request.mode === "navigate") return;
+  if (request.method !== "GET") return;
   if (new URL(request.url).origin !== self.location.origin) return;
-  // Build files are served with a year-long lifetime, so without this the
-  // browser's HTTP cache could answer with what a harmful deploy served.
+  // Without this the browser's HTTP cache could answer with what a harmful
+  // deploy served: a build file, or a page it gave a long lifetime.
   event.respondWith(fetch(request, { cache: "reload" }));
 });
 
@@ -49,7 +50,12 @@ async function takeOver() {
     // open, which would leave its script running.
     const address = new URL(page.url);
     address.hash = "";
-    page.navigate(address.href).catch(() => undefined);
+    // Chromium can keep the page this replaces and run it again on Back. It
+    // drops a kept page that is sent a message; the content does not matter.
+    page
+      .navigate(address.href)
+      .catch(() => undefined)
+      .then(() => page.postMessage(""));
   }
 }
 

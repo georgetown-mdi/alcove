@@ -209,15 +209,15 @@ After a deploy-token incident, rotate the token first ([Rotate a leaked credenti
 
 ### Clear stored files from users' browsers
 
-Do this when a build the pages served may have run a harmful script in users' browsers. A rollback alone does not end such a script: it can copy itself into the files the application's service worker stores, which later loads run without checking them ([SECURITY_DESIGN.md](SECURITY_DESIGN.md#what-it-protects-and-from-whom)). The emergency service worker, `apps/web/hosted/emergencyServiceWorker.js`, deletes every stored file, loads each open page again from the network, and keeps saved exchanges. The load interrupts a running exchange, and it opens the address the page was first loaded at, so a user may have to find their place or open an invitation link again.
+Do this when a build the pages served may have run a harmful script in users' browsers. A rollback alone does not end such a script: it can copy itself into the files the application's service worker stores, which later loads run without checking them ([SECURITY_DESIGN.md](SECURITY_DESIGN.md#what-it-protects-and-from-whom)). The emergency service worker, `apps/web/hosted/emergencyServiceWorker.js`, deletes every stored file, loads each open page again from the server, past the browser's own cache, and keeps saved exchanges. The load interrupts a running exchange, and it opens the address the page was first loaded at, so a user may have to find their place or open an invitation link again.
 
 **Put it in place**, after [the pages are rolled back](#stop-or-roll-back-the-pages):
 
 1. In `apps/web/hosted/deployedServiceWorker.ts`, set `EMERGENCY_WORKER_FILES` to `["serviceWorker.js"]`. The build then writes the emergency file as `/serviceWorker.js`, on the site and the demo site alike.
-2. Look in the harmful build for any other file at the site's root that a page could register as a service worker. The emergency file reaches a browser only at the address its worker was registered from, so add each one's name to the same list.
+2. Look in every directory of the harmful build for any other file a page could register as a service worker. The emergency file reaches a browser only at the address its worker was registered from, so add each one's path from the site's root to the same list, such as `"saved/w.js"`.
 3. Merge the change into `staging` in the same pull request as the fix or the revert, and promote `main`. Until the normal service worker is to return, deploy nothing built from a commit without this change: a re-run of an older `pages_deploy.yaml` run puts the normal service worker back.
 
-**Confirm it is live**, from a checkout of the deployed commit, for each address the pages answer at. The command prints nothing when the site serves the emergency file. Run it for each name in the list:
+**Confirm it is live**, from a checkout of the deployed commit, for each address the pages answer at. The command prints nothing when the site serves the emergency file. Run it for each file in the list:
 
 ```sh
 curl -fsS https://<site>/serviceWorker.js | diff - apps/web/hosted/emergencyServiceWorker.js
@@ -229,7 +229,7 @@ Then load the site in a browser that has used it before, wait for the page to re
 
 **Return to the normal service worker** in one pull request into `staging`, then promote `main`:
 
-1. Take `"serviceWorker.js"` out of `EMERGENCY_WORKER_FILES`. Leave any other name in it, for browsers that have not come back yet.
+1. Take `"serviceWorker.js"` out of `EMERGENCY_WORKER_FILES`. Leave any other file in it, for browsers that have not come back yet.
 2. In `apps/web/public/serviceWorker.js`, change `CACHE_VERSION` to a value that has never been used and cannot be guessed, such as `v3-` followed by the output of `openssl rand -hex 8`. Storage names are built from it. A copy of the script written under the old names could otherwise be served again, and one written ahead of time under a name like `v3` could be too.
 3. Change `PINNED_CACHE_VERSION` in `apps/web/test/unit/serviceWorkerCacheVersionPin.test.ts` to the same value. The spec paragraph that test points at already covers this change. In a browser that never ran the emergency service worker, the returned one deletes the old build's stored files when it takes over, and a window still open on that build may fail to load a screen it has not opened yet until it is reloaded.
 4. After the deploy, compare the served file with `apps/web/public/serviceWorker.js` as above. Load the site twice, closing every tab of it in between, then check that it opens with the network off.
@@ -239,7 +239,8 @@ Then load the site in a browser that has used it before, wait for the page to re
 - A page that does not reload, because its user chose to stay at the browser's leave-page prompt or because the script registered the service worker again for that page's address. The script runs there until the page is closed.
 - A window the script opened on a blank page or on content of its own (an `about:blank` or `blob:` address). The emergency service worker cannot reach it, and a script file running there goes on, and can write to storage, until the window is closed.
 - For about five minutes, a script that keeps the old service worker busy or that runs in a shared worker.
-- A file a harmful deploy served under a name the fixed build also uses, where the application did not load it again while the emergency service worker was deployed. It stays in the browser's HTTP cache for up to a year. Compare the harmful build's files with the fixed build's: when any name matches with different content, as a forged upload can arrange, also ask users to clear their browser's cached images and files, and not its site data, which holds their saved exchanges.
+- A service worker the script registered from another path. It goes on answering that path's pages, also after they are closed, until the emergency file is served there too (step 2).
+- A page or build file the harmful deploy let the browser keep, at an address the fixed build also uses, where the browser did not load it again while the emergency service worker was deployed. It stays in the browser's HTTP cache for as long as that deploy set: a year for a build file, and any time a forged upload chose for a page. Compare the harmful build with the fixed build. When a build file has the same name and different content, or the harmful build's `_headers` file gave pages a lifetime, also ask users to clear their browser's cached images and files, and not its site data, which holds their saved exchanges.
 
 What each limit was measured with: [app-shell-service-worker.md](notes/app-shell-service-worker.md#the-emergency-worker).
 

@@ -29,7 +29,7 @@ With `_headers`, the headers reach every response, assets included. `/api/*` on 
 
 ## Which service worker it writes
 
-The build copies `public/serviceWorker.js`, and writes the emergency worker over it, or under any other name at the site's root, for each file `EMERGENCY_WORKER_FILES` in `hosted/deployedServiceWorker.ts` lists; the list is empty in a normal build ([app-shell-service-worker.md](app-shell-service-worker.md#the-emergency-worker)). The integration suites that load the built app are served the normal worker either way, so the deploy gate passes with the emergency one in the build.
+The build copies `public/serviceWorker.js`, and writes the emergency worker over it, or at any other path, for each file `EMERGENCY_WORKER_FILES` in `hosted/deployedServiceWorker.ts` lists; the list is empty in a normal build ([app-shell-service-worker.md](app-shell-service-worker.md#the-emergency-worker)). The integration suites that load the built app are served the normal worker either way, so the deploy gate passes with the emergency one in the build.
 
 ## Server-only modules
 

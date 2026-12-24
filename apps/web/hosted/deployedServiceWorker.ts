@@ -4,9 +4,10 @@ import { readFileSync } from "node:fs";
 import type { Plugin } from "vite";
 
 /**
- * The files at the site's root that the hosted build writes as the emergency
- * worker (`emergencyServiceWorker.js` beside this file). Empty in a normal
- * build; `["serviceWorker.js"]` puts it in place of `public/serviceWorker.js`.
+ * The files the hosted build writes as the emergency worker
+ * (`emergencyServiceWorker.js` beside this file), each a path from the site's
+ * root with no leading slash, such as `saved/w.js`. Empty in a normal build;
+ * `["serviceWorker.js"]` puts it in place of `public/serviceWorker.js`.
  * When to change it, and what else to change on the way back:
  * docs/INCIDENT_RESPONSE.md, "Clear stored files from users' browsers".
  */

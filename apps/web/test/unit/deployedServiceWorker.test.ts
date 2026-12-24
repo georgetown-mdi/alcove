@@ -24,7 +24,7 @@ import { hostedOutput } from "../integration/prodServer";
 
 import { hostedBuildAvailable } from "./hostedBuildGate";
 
-/** What a site built with `fileNames` serves at its root, by file name. */
+/** The service workers of a site built with `fileNames`, by path. */
 const expectedWorkers = (fileNames: ReadonlyArray<string>) => ({
   "serviceWorker.js": serviceWorkerSource(),
   ...Object.fromEntries(
@@ -32,11 +32,12 @@ const expectedWorkers = (fileNames: ReadonlyArray<string>) => ({
   ),
 });
 
-/** The script files at the root of the site in `directory`, by file name. */
-const rootScripts = (directory: string) =>
+/** The script files of the site in `directory` outside `assets/`, where the
+ * build writes its own, by path. */
+const scriptsOutsideAssets = (directory: string) =>
   Object.fromEntries(
-    readdirSync(directory)
-      .filter((name) => name.endsWith(".js"))
+    readdirSync(directory, { recursive: true, encoding: "utf8" })
+      .filter((name) => name.endsWith(".js") && !name.startsWith("assets/"))
       .map((name) => [name, readFileSync(join(directory, name), "utf8")]),
   );
 
@@ -50,7 +51,7 @@ describe("the service workers a hosted build writes", () => {
   test.each([
     { fileNames: [] },
     { fileNames: ["serviceWorker.js"] },
-    { fileNames: ["serviceWorker.js", "other.js"] },
+    { fileNames: ["serviceWorker.js", "other.js", "saved/w.js"] },
   ])(
     "are the emergency one under $fileNames, and the normal one otherwise",
     async ({ fileNames }) => {
@@ -71,7 +72,7 @@ describe("the service workers a hosted build writes", () => {
         build: { rollupOptions: { input: "virtual:entry" } },
       });
 
-      expect(rootScripts(join(root, "dist"))).toEqual(
+      expect(scriptsOutsideAssets(join(root, "dist"))).toEqual(
         expectedWorkers(fileNames),
       );
     },
@@ -81,7 +82,7 @@ describe("the service workers a hosted build writes", () => {
 test.skipIf(!hostedBuildAvailable())(
   "the built site serves the service workers the list names",
   () => {
-    expect(rootScripts(hostedOutput)).toEqual(
+    expect(scriptsOutsideAssets(hostedOutput)).toEqual(
       expectedWorkers(EMERGENCY_WORKER_FILES),
     );
   },

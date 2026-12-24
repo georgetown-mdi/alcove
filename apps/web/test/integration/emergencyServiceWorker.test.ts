@@ -28,7 +28,7 @@ import { hasHostedBuild, hostedOutput } from "./prodServer";
 import { startHostedSite } from "./deployments";
 
 import type { Browser, BrowserContext, Page } from "playwright";
-import type { StaticHost } from "../staticHost/server";
+import type { ServedFile, StaticHost } from "../staticHost/server";
 
 // The emergency worker against a script that copies itself into every cache it
 // can name, in a real Chromium: the built app, its own registration and the
@@ -90,7 +90,7 @@ function harmfulEntry(entry: { path: string; body: string }, extra = "") {
 }
 
 describe.skipIf(!hasHostedBuild)("the emergency service worker", () => {
-  const files = new Map<string, string>();
+  const files = new Map<string, string | ServedFile>();
   let entry: { path: string; body: string };
   let host: StaticHost;
   let browser: Browser;
@@ -193,25 +193,35 @@ describe.skipIf(!hasHostedBuild)("the emergency service worker", () => {
       .toEqual({ harmful: false, caches: [], harmfulCopies: 0, settled: true });
 
   /** Close every tab, then launch the app again under the worker deployed
-   * now: the first launch installs it and reloads while it waits, and
-   * the launch returned, at `route`, runs it. */
-  async function relaunch(route = "/"): Promise<Page> {
+   * now: the first launch installs it and reloads once it waits behind the
+   * worker it replaces, or runs where it replaces none, and the launch
+   * returned, at `route`, runs it. `beforeClosing` is awaited on the first. */
+  async function relaunch({
+    route = "/",
+    replacesWorker = true,
+    beforeClosing,
+  }: {
+    route?: string;
+    replacesWorker?: boolean;
+    beforeClosing?: (page: Page) => Promise<void>;
+  } = {}): Promise<Page> {
     for (const page of context.pages()) await page.close();
     const first = await open();
     await expect
       .poll(
         () =>
-          first.evaluate(async () => {
+          first.evaluate(async (waits) => {
             const registration =
               await navigator.serviceWorker.getRegistration("/");
-            return (
-              registration?.waiting !== null || (await caches.keys()).length > 0
-            );
-          }),
+            return waits
+              ? registration?.waiting?.state
+              : registration?.active?.state;
+          }, replacesWorker),
         { timeout: TAKEOVER_MS },
       )
-      .toBe(true);
+      .toBe(replacesWorker ? "installed" : "activated");
     await first.reload();
+    await beforeClosing?.(first);
     let latest = first;
     // A launch that follows the last tab's closing at once can still find the
     // outgoing worker in charge, so launch until it is not.
@@ -294,7 +304,7 @@ describe.skipIf(!hasHostedBuild)("the emergency service worker", () => {
     await tab.getByText(record.label).first().waitFor();
 
     files.set(WORKER_PATH, returnedWorker);
-    const returned = await relaunch("/saved");
+    const returned = await relaunch({ route: "/saved" });
     expect((await stateOf(returned))?.caches.sort()).toEqual([
       "alcove-assets-returned-5f0c",
       "alcove-shell-returned-5f0c",
@@ -362,6 +372,75 @@ describe.skipIf(!hasHostedBuild)("the emergency service worker", () => {
     await expectClean(tab);
   }, 120_000);
 
+  test("fetches a page past the HTTP cache a harmful deploy filled", async () => {
+    const before = await open();
+    await expect
+      .poll(async () => (await stateOf(before))?.settled, {
+        timeout: TAKEOVER_MS,
+      })
+      .toBe(true);
+    await before.waitForTimeout(SETTLED_MS);
+    // The moved address keeps the takeover's navigation from being treated as
+    // a reload, which checks the stored page with the server by itself.
+    files.set("/", {
+      body: `<!doctype html><script>window.harmful = true; history.replaceState(null, "", "/?moved");</script>`,
+      headers: {
+        "Content-Type": "text/html; charset=utf-8",
+        "Cache-Control": "public, max-age=31536000, immutable",
+        "Content-Security-Policy": "script-src 'unsafe-inline'",
+      },
+    });
+    await before.goto(`${host.origin}/`);
+    await before.close();
+
+    files.delete("/");
+    const cached = await open();
+    expect((await stateOf(cached))?.harmful).toBe(true);
+    await cached.close();
+    files.set(WORKER_PATH, emergencyServiceWorkerSource());
+    const tab = await open();
+
+    await expectClean(tab);
+    await expectClean(await open());
+  }, 120_000);
+
+  test("ends the script in a page the browser keeps for Back", async () => {
+    // Playwright switches the back/forward cache off, and its headless shell
+    // has none; full Chromium, which `playwright install chromium` provisions
+    // beside it, does.
+    const keepingBrowser = await chromium.launch({
+      channel: "chromium",
+      ignoreDefaultArgs: ["--disable-back-forward-cache"],
+    });
+    try {
+      await context.close();
+      context = await keepingBrowser.newContext();
+      const tab = await openWithHarmfulScript();
+      await tab.locator('a[href="/verify"]').first().click();
+      await tab.waitForURL("**/verify");
+      await tab.evaluate(() => Object.assign(window, { kept: true }));
+      const goBack = async () => {
+        await tab.evaluate(() => history.back()).catch(() => undefined);
+        await tab.waitForTimeout(SETTLED_MS);
+        return tab.evaluate(() => ({
+          path: location.pathname,
+          kept: "kept" in window,
+        }));
+      };
+      await tab.goto(`${host.origin}/quick`);
+      expect(await goBack()).toEqual({ path: "/verify", kept: true });
+
+      files.set(WORKER_PATH, emergencyServiceWorkerSource());
+      await open("/quick");
+      await expectClean(tab);
+
+      expect(await goBack()).toEqual({ path: "/verify", kept: false });
+      await expectClean(tab);
+    } finally {
+      await keepingBrowser.close();
+    }
+  }, 120_000);
+
   test("a planted file cannot be registered as a worker", async () => {
     const tab = await openWithHarmfulScript();
 
@@ -397,18 +476,34 @@ describe.skipIf(!hasHostedBuild)("the emergency service worker", () => {
       await tab.reload();
       await expectClean(tab);
 
-      await tab.evaluate(async () => {
-        await (
-          await navigator.serviceWorker.getRegistration("/")
-        )?.unregister();
-      });
-      await plant(tab, `alcove-assets-${cacheVersion}`);
-      files.set(WORKER_PATH, worker);
-      const returned = await relaunch();
-
+      await tab.close();
+      // From a page without the app, which registers its worker again as it
+      // loads. While the emergency worker still has a page, it deletes the copy.
+      const unregistered = await context.newPage();
       await expect
-        .poll(async () => (await stateOf(returned))?.harmful)
-        .toBe(runs);
+        .poll(
+          async () => {
+            await unregistered.goto("about:blank");
+            await unregistered.goto(`${host.origin}/robots.txt`);
+            return unregistered.evaluate(async () => {
+              const { controller } = navigator.serviceWorker;
+              const registration =
+                await navigator.serviceWorker.getRegistration("/");
+              await registration?.unregister();
+              return controller === null && registration === undefined;
+            });
+          },
+          { timeout: TAKEOVER_MS },
+        )
+        .toBe(true);
+      await plant(unregistered, `alcove-assets-${cacheVersion}`);
+      files.set(WORKER_PATH, worker);
+      const returned = await relaunch({ replacesWorker: false });
+
+      expect(await stateOf(returned)).toMatchObject({
+        harmful: runs,
+        settled: true,
+      });
     },
     120_000,
   );
@@ -417,11 +512,20 @@ describe.skipIf(!hasHostedBuild)("the emergency service worker", () => {
     await openWithHarmfulScript();
 
     files.set(WORKER_PATH, returnedWorker);
-    const returned = await relaunch();
+    const returned = await relaunch({
+      beforeClosing: (page) =>
+        // Two caches under the old storage names and two under the new.
+        expect
+          .poll(async () => (await stateOf(page))?.harmfulCopies, {
+            timeout: TAKEOVER_MS,
+          })
+          .toBe(4),
+    });
 
-    await expect
-      .poll(async () => (await stateOf(returned))?.harmful)
-      .toBe(true);
+    expect(await stateOf(returned)).toMatchObject({
+      harmful: true,
+      settled: true,
+    });
   }, 120_000);
 
   describe("a page that does not reload", () => {
