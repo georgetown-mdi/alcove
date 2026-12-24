@@ -1065,9 +1065,7 @@ async function defaultPeerConnection(
  * (docs/spec/WEBRTC_STACK.md).
  */
 function peerConnectionUp(peer: RTCPeerConnection): boolean {
-  return (
-    peer.connectionState !== "failed" && peer.connectionState !== "closed"
-  );
+  return peer.connectionState !== "failed" && peer.connectionState !== "closed";
 }
 
 async function closePeer(peer: RTCPeerConnection): Promise<void> {
