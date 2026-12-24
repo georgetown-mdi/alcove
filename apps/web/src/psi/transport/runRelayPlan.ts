@@ -38,8 +38,8 @@ export interface WebSocketRelayForRun {
   url: string;
   /** The id the relay holds the exchange's relay key under. */
   exchangeId: string;
-  /** Which side's settings named the relay; unset for the build's default
-   * relay unless this side set it, even where the invitation names it. */
+  /** Which side's settings named the relay; unset where the run uses the
+   * build's default relay, unless this side set it. */
   source?: RelaySource;
   /** The id and the proof's key are derived from the run's previous secret
    * rather than its current one. */

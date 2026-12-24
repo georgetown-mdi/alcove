@@ -100,8 +100,8 @@ export interface WebSocketRelayConnectionOptions {
   /** The relay's `wss` url, its `/relay` path included. */
   url: string;
   /** Which side's settings named the relay, which a failure's remedy follows;
-   * unset for the build's default relay unless this side set it, even where
-   * the invitation names it. */
+   * unset where the run uses the build's default relay, unless this side set
+   * it. */
   relaySource?: RelaySource;
   /** The id the exchange's relay key is enrolled under at the relay. */
   exchangeId: string;
