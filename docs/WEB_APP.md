@@ -74,7 +74,7 @@ The steps are in [Accept the invitation](../site/guides/web-accept.md#accept-the
   - **Your account.** The username and password for your account on that server. The password is used for this run only: the page holds it in memory and never saves it.
   - **The server's key.** As on the inviting side: enter the fingerprint the server's administrator gave you, and the run checks the server against it, or leave it blank and the run asks whether to trust the key the server presents, through either relay. A key you trust is kept for this invitation until you close the page, and is never saved.
   - **A retry.** The alert asks for the password again beside **Try again**, and a refused password or a changed key goes back to **Confirm your columns**, where the connection is set. The invitation stays valid until it expires.
-  - **While it runs.** Keep the tab open. If the exchange fails after the two sides have connected, your partner's run is told and stops at once rather than waiting out its own time limit.
+  - **While it runs.** Keep the tab open. Your partner can have started long before you: while the invitation is valid, the run takes their waiting file however old it is. If the exchange fails after the two sides have connected, your partner's run is told and stops at once rather than waiting out its own time limit.
 
 **If the link does not open an invitation**, the page says what went wrong:
 

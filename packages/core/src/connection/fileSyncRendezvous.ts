@@ -777,6 +777,8 @@ export interface RendezvousOptions {
   forceRetainSweep: boolean;
   joinerRecoveryMs: number;
   ignoreFilesOlderThanMs?: number | typeof IGNORE_FILES_OLDER_THAN_INFINITE;
+  meetLonePartnerOfAnyAge?: boolean;
+  onPartnerHelloTooOld?: () => void;
   writeWithoutRenaming?: boolean;
   renameRefusedGuidance?: string;
 }
@@ -1609,6 +1611,8 @@ export class FileSyncRendezvous {
       " in the outbound directory " + redactAndSanitizeForDisplay(outboundPath),
     );
 
+    if (unansweredHello !== undefined && peerHellos.length === 0)
+      deps.options().onPartnerHelloTooOld?.();
     return { peerHellos, unansweredHello };
   }
 
@@ -1653,6 +1657,7 @@ export class FileSyncRendezvous {
       ownHelloName: this.ownControlName("hello"),
       isOwnId: deps.isOwnId,
       windowMs,
+      keepLonePartnerHello: deps.options().meetLonePartnerOfAnyAge === true,
       now,
     });
     if (leftovers.ownNameAnswered !== undefined)

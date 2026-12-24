@@ -22,6 +22,7 @@ import {
   getManagedExchange,
   listManagedExchanges,
 } from "@psi/managed/managedExchangeStore";
+import { PARTNER_FILE_TOO_OLD_RUN_NOTICE } from "@psi/runWarnings";
 import { runManagedExchangeInBrowser } from "@psi/managed/managedRunDriver";
 import { runnableManagedExchangeOrRefuse } from "@psi/managed/managedExchangeRecord";
 
@@ -41,6 +42,7 @@ declare module "vitest/internal/browser" {
       options?: CliSftpPartyRerunOptions,
     ) => Promise<void>;
     waitForSharedDirectoryHello: (targetId: number) => Promise<string>;
+    ageSharedDirectoryHello: (targetId: number, ageMs: number) => Promise<void>;
     sharedDirectoryFiles: (targetId: number) => Promise<Record<string, string>>;
   }
 }
@@ -506,4 +508,35 @@ describe("the hosted acceptor screen against a real SFTP server", () => {
       },
       3 * EXCHANGE_TEST_TIMEOUT_MS,
     );
+
+  passwordTest(
+    "accepts the invitation of a CLI that keeps the exchange files and has waited two hours",
+    async () => {
+      const target = await commands.startSshTarget({
+        origin: location.origin,
+        password: TEST_PASSWORD,
+        tls: true,
+      });
+      cleanups.push(() => commands.stopSshTarget(target.id));
+      const cli = await commands.startCliSftpParty(target.id, {
+        seat: "inviter",
+        remotePath: target.remoteRoot,
+        sftpRelay: target.relayUrl,
+        fileHandling: "kept-files",
+      });
+      cleanups.push(() => commands.stopCliSftpParty(cli.id));
+      await commands.ageSharedDirectoryHello(target.id, 2 * 60 * 60 * 1000);
+
+      await acceptInScreen(
+        cli.invitation ?? "",
+        target.username,
+        target.hostKeyFingerprints.ed25519 ?? "",
+      );
+      await expectCompletedWith(cli.id);
+      expect(document.body.textContent).not.toContain(
+        PARTNER_FILE_TOO_OLD_RUN_NOTICE,
+      );
+    },
+    2 * EXCHANGE_TEST_TIMEOUT_MS,
+  );
 });

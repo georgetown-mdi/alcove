@@ -128,6 +128,7 @@ describe("classifyRetainLeftovers", () => {
     extra: {
       outbound?: ReturnType<typeof at>[];
       windowMs?: number;
+      keepLonePartnerHello?: boolean;
       isOwnId?: (id: string) => boolean;
     } = {},
   ) =>
@@ -138,6 +139,7 @@ describe("classifyRetainLeftovers", () => {
       ownHelloName: hello("me"),
       isOwnId: extra.isOwnId ?? ((id) => id === "me"),
       windowMs: "windowMs" in extra ? extra.windowMs : 60_000,
+      keepLonePartnerHello: extra.keepLonePartnerHello ?? false,
       now: NOW,
     });
   const ignoredNames = (result: ReturnType<typeof classify>) =>
@@ -184,6 +186,39 @@ describe("classifyRetainLeftovers", () => {
     expect(ignoredNames(result)).toEqual([old.name]);
     expect(result.unansweredHellos).toEqual([old]);
   });
+
+  test("keeps the only unanswered partner hello of any age where asked to", () => {
+    const old = at(hello("old"), 0);
+    const answered = [
+      at(hello("done"), 0),
+      at(ackMarkerName("q1", stem(hello("done"))), 0),
+    ];
+    const outbound = at(hello("run-1"), 0);
+    const result = classify([old, ...answered], {
+      keepLonePartnerHello: true,
+      outbound: [outbound],
+    });
+    expect(ignoredNames(result)).toEqual(
+      [...answered, outbound].map((file) => file.name),
+    );
+    expect(result.unansweredHellos).toEqual([]);
+  });
+
+  test.each([
+    ["a younger one", NOW],
+    ["another old one", 0],
+  ])(
+    "ignores an old partner hello beside %s, even where asked to keep a lone one",
+    (_, modifyTime) => {
+      const old = at(hello("old"), 0);
+      const result = classify([old, at(hello("other"), modifyTime)], {
+        keepLonePartnerHello: true,
+      });
+      expect(ignoredNames(result)).toContain(old.name);
+      expect(result.unansweredHellos).toContain(old);
+      expect(ignoredNames(result)).toHaveLength(modifyTime === NOW ? 1 : 2);
+    },
+  );
 
   test("an infinite window keeps every unanswered partner hello", () => {
     const result = classify([at(hello("old"), 0)], { windowMs: undefined });

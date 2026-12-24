@@ -423,6 +423,7 @@ describe("a run whose stored record takes no key", () => {
   ): Promise<unknown> {
     return openManagedSftpRunConnection(record, {
       signal: new AbortController().signal,
+      onRunNotice: () => {},
     }).then(
       () => undefined,
       (error: unknown) => error,

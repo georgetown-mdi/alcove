@@ -7,12 +7,14 @@ import {
 import { payloadReceiveFilledNotice } from "@alcove/linkage-terms/recurringTerms";
 
 import {
+  PARTNER_FILE_TOO_OLD_RUN_NOTICE,
   SAVED_UNDECLARED_COLUMNS_REMEDY,
   SAVED_WITHOUT_COLUMN_CHOICE_REMEDY,
   appendSanitizedRunWarning,
   partnerCertificateMoveRecordedRunNotice,
   partnerCertificateMoveUnrecordedRunNotice,
   partnerCertificateMovedRunNotice,
+  runWarningsToShow,
   undeclaredColumnsRunNotice,
 } from "@psi/runWarnings";
 
@@ -150,6 +152,24 @@ describe("undeclaredColumnsRunNotice", () => {
     expect(notice).toBeDefined();
     const [shown] = appendSanitizedRunWarning([], notice ?? "");
     expect(shown).not.toContain("\u0007");
+  });
+});
+
+describe("runWarningsToShow", () => {
+  const warnings = appendSanitizedRunWarning(
+    appendSanitizedRunWarning([], PARTNER_FILE_TOO_OLD_RUN_NOTICE),
+    "another notice",
+  );
+
+  test("shows every warning while the run waits for the partner", () => {
+    expect(runWarningsToShow(warnings, true)).toEqual([
+      PARTNER_FILE_TOO_OLD_RUN_NOTICE,
+      "another notice",
+    ]);
+  });
+
+  test("drops only the waiting notice once the run no longer waits", () => {
+    expect(runWarningsToShow(warnings, false)).toEqual(["another notice"]);
   });
 });
 

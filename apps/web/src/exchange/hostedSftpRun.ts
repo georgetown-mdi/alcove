@@ -10,6 +10,7 @@ import { useState } from "react";
 
 import { DEFAULT_PEER_TIMEOUT_MS } from "@alcove/connection-settings/waitDefaults";
 
+import { PARTNER_FILE_TOO_OLD_RUN_NOTICE } from "@psi/runWarnings";
 import { establishBrowserHostKeyTrust } from "@psi/transport/browserSsh/browserHostKeyTrust";
 import { invitationUsable } from "@psi/formatting";
 import { withRunPeerWait } from "@psi/transport/sftpRunPeerWait";
@@ -115,20 +116,30 @@ export interface HostedSftpRun {
   onSignedIn?: (connection: SFTPConnectionConfig) => void;
 }
 
+/** What {@link openHostedSftpRun} takes beside the run and its invitation. */
+export interface HostedSftpRunOptions {
+  signal: AbortSignal;
+  /** Shows the person at the page a notice about the run. */
+  onRunNotice: (message: string) => void;
+  /** Takes the time the wait for the partner ends. */
+  onWaitUntil?: (until: Date) => void;
+  /** This run accepts the invitation, so it meets the inviter's waiting file
+   * however old it is. */
+  accepting?: boolean;
+}
+
 /**
  * Open a hosted SFTP run's connection: use the key confirmed earlier on this
  * invitation where one is kept, otherwise check the server's key with the
  * operator and keep it on a yes, then sign in with the typed password and
  * meet the partner in the exchange's folders. The wait for the partner ends at
- * the core peer wait or the invitation's expiry, whichever is first, and is
- * reported through `onWaitUntil`. The SSH client loads here, on the first
- * SFTP run.
+ * the core peer wait or the invitation's expiry, whichever is first. The SSH
+ * client loads here, on the first SFTP run.
  */
 export async function openHostedSftpRun(
   hosted: HostedSftpRun,
   invitation: { basis: object; expires: string | undefined },
-  signal: AbortSignal,
-  onWaitUntil: (until: Date) => void = () => {},
+  { signal, onRunNotice, onWaitUntil, accepting }: HostedSftpRunOptions,
 ): Promise<RunConnection> {
   const { openSftpRunConnection, browserSftpHostKeyProbe } =
     await import("@psi/transport/sftpRunConnection");
@@ -161,7 +172,7 @@ export async function openHostedSftpRun(
       ? Infinity
       : Date.parse(invitation.expires),
   );
-  onWaitUntil(new Date(waitUntil));
+  onWaitUntil?.(new Date(waitUntil));
   const opened = await openSftpRunConnection({
     ...endpoint,
     connection: withRunPeerWait(
@@ -169,6 +180,8 @@ export async function openHostedSftpRun(
       Math.max(1, waitUntil - Date.now()),
     ),
     signal,
+    meetLonePartnerOfAnyAge: accepting === true,
+    onPartnerFileTooOld: () => onRunNotice(PARTNER_FILE_TOO_OLD_RUN_NOTICE),
   });
   hosted.onSignedIn?.(connection);
   return opened;

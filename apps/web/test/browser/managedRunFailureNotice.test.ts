@@ -15,6 +15,7 @@ import {
   createManagedExchange,
 } from "@psi/managed/managedExchangeStore";
 import { ManagedRunSurface } from "@recurring/ManagedRunSurface";
+import { PARTNER_FILE_TOO_OLD_RUN_NOTICE } from "@psi/runWarnings";
 import { STOPPED_DISCLOSURE_NOT_FILED_WARNING } from "@psi/managed/managedRunDriver";
 import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 
@@ -23,14 +24,18 @@ import { expectConsole } from "./expectedConsole";
 
 import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
 
-// A run that stopped after sending raises its own notice when the disclosure
-// could not be filed, and then fails. The notice has to reach the operator on the
-// state that run lands in: the completion surface that renders the run's notices
-// is the one surface such a run never gets to, so a failed run that dropped them
-// would leave the accounting's own promise -- every run that sent your columns
-// files its record here, and warns you if it cannot -- unkept.
+// A run's notices show from the moment they are raised: during the wait for the
+// partner, and then once on the state the run lands in. A run that stopped after
+// sending raises one when its disclosure could not be filed, so a failed run
+// that dropped it would leave the accounting's own promise unkept.
 
-const raised = vi.hoisted(() => ({ notice: "" }));
+const raised = vi.hoisted(() => ({
+  notice: "",
+  /** Holds the run before it meets the partner, where one is set. */
+  meet: undefined as Promise<"meet" | "fail"> | undefined,
+  /** Holds the run unsettled until the test ends it, where one is set. */
+  hold: undefined as Promise<"complete" | "fail"> | undefined,
+}));
 
 vi.mock("@tanstack/react-router", async () =>
   (await import("./moduleMocks")).reactRouterMock(),
@@ -40,20 +45,33 @@ vi.mock("@psi/transport/rendezvous", async () =>
   (await import("./moduleMocks")).rendezvousMock(),
 );
 
-// The driver is stubbed to the shape of a run cut past its payload send: the
-// notice through the caller's own slot, then the failure. Nothing dials a
-// partner, and the notice is the driver's real constant rather than a literal.
+// The driver is stubbed to the notice through the caller's own slot, then the
+// failure of a run cut past its payload send, or the end the test holds it for.
+// Nothing dials a partner, and each notice is the app's real constant.
 vi.mock("@psi/managed/managedRunDriver", async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
   return {
     ...actual,
-    runManagedExchangeInBrowser: (config: {
+    runManagedExchangeInBrowser: async (config: {
       options?: { onDataExchangeStart?: () => void };
       onWarning?: (message: string) => void;
+      urls: { create: (blob: Blob) => string };
     }) => {
-      config.options?.onDataExchangeStart?.();
       if (raised.notice !== "") config.onWarning?.(raised.notice);
-      return Promise.reject(new Error("the data channel closed"));
+      if ((await raised.meet) === "fail")
+        throw new Error("the data channel closed");
+      config.options?.onDataExchangeStart?.();
+      if ((await raised.hold) === "complete")
+        return {
+          exchange: {
+            kind: "matched",
+            resultsUrl: config.urls.create(new Blob(["id\n"])),
+            matchedRecordCount: 1,
+          },
+          lastRun: { at: "2026-03-01T14:00:00.000Z", outcome: "succeeded" },
+          lastRunSaved: true,
+        };
+      throw new Error("the data channel closed");
     },
   };
 });
@@ -82,9 +100,8 @@ async function workingFolder(): Promise<FileSystemDirectoryHandle> {
 
 const app = createAppMount();
 
-/** Mount a saved exchange's run surface and press Run, returning once the stubbed
- * run has failed into the surface's classification. */
-async function runUntilItFails(): Promise<void> {
+/** Mount a saved exchange's run surface and press Run. */
+async function startRun(): Promise<void> {
   const created = await createManagedExchange(
     newExchange({ workingDirectoryHandle: await workingFolder() }),
   );
@@ -92,13 +109,51 @@ async function runUntilItFails(): Promise<void> {
   const runButton = page.getByRole("button", { name: "Run exchange" });
   await expect.element(runButton).toBeEnabled();
   await runButton.click();
+}
+
+/** Press Run and return once the stubbed run has failed into the surface's
+ * classification. */
+async function runUntilItFails(): Promise<void> {
+  await startRun();
   await expect
     .element(page.getByText("The run could not be completed"))
     .toBeInTheDocument();
 }
 
+/** How many copies of `notice` the page shows. */
+function copiesOf(notice: string): number {
+  return app.container.textContent.split(notice).length - 1;
+}
+
+/** A promise and the call that resolves it. */
+function gate<TEnd>(): { held: Promise<TEnd>; release: (end: TEnd) => void } {
+  let release!: (end: TEnd) => void;
+  const held = new Promise<TEnd>((resolve) => {
+    release = resolve;
+  });
+  return { held, release };
+}
+
+/** Hold the next run before it meets the partner, returning the call that
+ * moves it on. */
+function holdBeforeMeeting(): (end: "meet" | "fail") => void {
+  const { held, release } = gate<"meet" | "fail">();
+  raised.meet = held;
+  return release;
+}
+
+/** Hold the next run unsettled once it has met the partner, returning the call
+ * that ends it. */
+function holdRun(): (end: "complete" | "fail") => void {
+  const { held, release } = gate<"complete" | "fail">();
+  raised.hold = held;
+  return release;
+}
+
 beforeEach(async () => {
   raised.notice = "";
+  raised.meet = undefined;
+  raised.hold = undefined;
   await clearManagedExchanges();
 });
 
@@ -136,5 +191,53 @@ describe("a notice raised by a run that then failed", () => {
     expect(app.container.textContent).not.toContain(
       "could not be saved to this exchange's accounting of disclosures",
     );
+  });
+});
+
+describe("a notice raised while a run waits for the partner", () => {
+  test("shows during the wait, and goes when the run fails", async () => {
+    expectConsole("error", "Error: the data channel closed");
+    raised.notice = PARTNER_FILE_TOO_OLD_RUN_NOTICE;
+    const moveOn = holdBeforeMeeting();
+
+    await startRun();
+
+    await expect
+      .element(page.getByText(PARTNER_FILE_TOO_OLD_RUN_NOTICE))
+      .toBeVisible();
+    await expect
+      .element(page.getByTestId("run-warnings-announcement"))
+      .toHaveTextContent("The exchange reported a warning");
+    expect(app.container.textContent).toContain("Connecting to your partner");
+    expect(app.container.textContent).not.toContain("The run could not be");
+
+    moveOn("fail");
+    await expect
+      .element(page.getByText("The run could not be completed"))
+      .toBeInTheDocument();
+    expect(copiesOf(PARTNER_FILE_TOO_OLD_RUN_NOTICE)).toBe(0);
+  });
+
+  test("goes when the data exchange starts, and stays gone once the run completes", async () => {
+    raised.notice = PARTNER_FILE_TOO_OLD_RUN_NOTICE;
+    const moveOn = holdBeforeMeeting();
+    const end = holdRun();
+
+    await startRun();
+    await expect
+      .element(page.getByText(PARTNER_FILE_TOO_OLD_RUN_NOTICE))
+      .toBeVisible();
+
+    moveOn("meet");
+    await expect
+      .element(page.getByText(PARTNER_FILE_TOO_OLD_RUN_NOTICE))
+      .not.toBeInTheDocument();
+    expect(app.container.textContent).toContain("Connecting to your partner");
+
+    end("complete");
+    await expect
+      .element(page.getByRole("heading", { name: "Run complete" }))
+      .toBeInTheDocument();
+    expect(copiesOf(PARTNER_FILE_TOO_OLD_RUN_NOTICE)).toBe(0);
   });
 });

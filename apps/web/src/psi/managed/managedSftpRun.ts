@@ -10,6 +10,7 @@
 
 import { UsageError } from "@alcove/errors/errors";
 
+import { PARTNER_FILE_TOO_OLD_RUN_NOTICE } from "../runWarnings";
 import { establishBrowserHostKeyTrust } from "../transport/browserSsh/browserHostKeyTrust";
 import { withRunPeerWait } from "../transport/sftpRunPeerWait";
 
@@ -54,6 +55,8 @@ export interface ManagedSftpRunOptions {
    * first time. Absent, the run is unattended, and a record with no pin is
    * refused. */
   confirmPresentedKey?: BrowserHostKeyTrustDeps["confirmPresentedKey"];
+  /** Raises a notice on the run. */
+  onRunNotice: (message: string) => void;
 }
 
 /**
@@ -83,7 +86,8 @@ export async function openManagedSftpRunConnection(
   const { openSftpRunConnection, browserSftpHostKeyProbe } =
     await import("../transport/sftpRunConnection");
   const endpoint = { relayUrl: target.relayUrl, key };
-  const { confirmPresentedKey, peerWaitTimeoutMs, signal } = options;
+  const { confirmPresentedKey, onRunNotice, peerWaitTimeoutMs, signal } =
+    options;
   const { connection, newPin } = await establishBrowserHostKeyTrust(
     target.connection,
     { attended: confirmPresentedKey !== undefined },
@@ -103,5 +107,6 @@ export async function openManagedSftpRunConnection(
         ? connection
         : withRunPeerWait(connection, peerWaitTimeoutMs),
     signal,
+    onPartnerFileTooOld: () => onRunNotice(PARTNER_FILE_TOO_OLD_RUN_NOTICE),
   });
 }

@@ -26,6 +26,7 @@ import {
 } from "@psi/managed/managedBackupState";
 
 import { OFFLINE_EXCHANGE_REASON } from "@psi/offlineExchangeGate";
+import { runWarningsToShow } from "@psi/runWarnings";
 
 import {
   DonePanel,
@@ -145,7 +146,12 @@ export function ManagedRunSurface({ id }: { id: string }) {
   const finishedAt = runCompletion?.finishedAt;
   const runOutcomeUnsavedReason = runCompletion?.unsavedReason;
   const failure = liveFailure?.alert;
-  const { warnings: runWarnings, matching, termsChangeQuestion } = runState;
+  const {
+    warnings: runWarnings,
+    matching,
+    partnerMet,
+    termsChangeQuestion,
+  } = runState;
   // The record, its detail, and the backup affordances all read the browser's own
   // store and render offline; a run is a live two-party session and cannot. The
   // gate is the browser's signal plus requests to this page's own server, made in
@@ -243,6 +249,14 @@ export function ManagedRunSurface({ id }: { id: string }) {
   const relayUrlHold =
     record !== undefined ? managedRelayUrlHold(record) : undefined;
 
+  const shownWarnings = runWarningsToShow(runWarnings, running && !partnerMet);
+  // The run view shows a run's notices while it goes on and beside its failure;
+  // at any other time the state still holds the previous run's.
+  const runViewWarnings =
+    running || (failure !== undefined && reinvite === undefined)
+      ? shownWarnings
+      : [];
+
   // Which of the surface's views the main column shows, in the order the render
   // below chooses them. A change replaces the whole column, so focus moves to the
   // incoming h1 (each has tabIndex -1) rather than staying on a control that no
@@ -305,7 +319,7 @@ export function ManagedRunSurface({ id }: { id: string }) {
                 <div>Reason: {runOutcomeUnsavedReason}.</div>
               </Alert>
             )}
-            <RunWarningsAlert warnings={runWarnings} />
+            <RunWarningsAlert warnings={shownWarnings} />
             <RunDownloads
               outputs={outputs}
               resultNote={
@@ -369,47 +383,42 @@ export function ManagedRunSurface({ id }: { id: string }) {
               />
             ) : (
               failure !== undefined && (
-                <>
-                  <Alert
-                    role="alert"
-                    color="error"
-                    title={failure.title}
-                    mb="md"
-                  >
-                    <FailureBody failure={failure} />
-                  </Alert>
-                  {/* Below the failure, not in place of it: a run that stopped
-                      after sending raises its own notice when it could not file
-                      the disclosure, and that notice speaks for a run with no
-                      completion surface to show it on. */}
-                  <RunWarningsAlert warnings={runWarnings} />
-                  {failure.partnerCertificate !== undefined && (
-                    <PartnerCertificateTrustPanel
-                      record={load.record}
-                      runInFlight={runInFlight || running}
-                      onTrust={trustPartnerCertificate}
-                    />
-                  )}
-                  <FailureRecovery
-                    failure={failure}
-                    record={load.record}
-                    confirmationGated={confirmationGated}
-                    answering={answering}
-                    reinviting={reinviting}
-                    runInFlight={runInFlight}
-                    runHolder={runHolder}
-                    // The failed alert renders only at the site that triggered the
-                    // mint, so the recovery and the detail section do not both show it.
-                    reinviteFailure={managedReinviteFailureAt(
-                      recovery,
-                      "recovery",
-                    )}
-                    onReinvite={() => reinviteNow("recovery")}
-                    onStopRunAndReinvite={() => stopRunAndReinvite("recovery")}
-                    onResolveConfirmation={resolveConfirmation}
-                  />
-                </>
+                <Alert role="alert" color="error" title={failure.title} mb="md">
+                  <FailureBody failure={failure} />
+                </Alert>
               )
+            )}
+            {/* One mount for the run and its failure, so the polite region
+                stands before a notice arrives and none is shown twice. */}
+            <RunWarningsAlert warnings={runViewWarnings} />
+            {reinvite === undefined && failure !== undefined && (
+              <>
+                {failure.partnerCertificate !== undefined && (
+                  <PartnerCertificateTrustPanel
+                    record={load.record}
+                    runInFlight={runInFlight || running}
+                    onTrust={trustPartnerCertificate}
+                  />
+                )}
+                <FailureRecovery
+                  failure={failure}
+                  record={load.record}
+                  confirmationGated={confirmationGated}
+                  answering={answering}
+                  reinviting={reinviting}
+                  runInFlight={runInFlight}
+                  runHolder={runHolder}
+                  // The failed alert renders only at the site that triggered the
+                  // mint, so the recovery and the detail section do not both show it.
+                  reinviteFailure={managedReinviteFailureAt(
+                    recovery,
+                    "recovery",
+                  )}
+                  onReinvite={() => reinviteNow("recovery")}
+                  onStopRunAndReinvite={() => stopRunAndReinvite("recovery")}
+                  onResolveConfirmation={resolveConfirmation}
+                />
+              </>
             )}
             {reinvite === undefined &&
               recordedCertificateRefusal !== undefined && (

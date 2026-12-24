@@ -397,6 +397,7 @@ export function useManagedRunSurface(
             lock: { ifAvailable: true },
             onDataExchangeStart: () => {
               dataExchangeStarted = true;
+              dispatchSurface({ type: "data-exchange-started" });
             },
           },
           onWarning: (message) => {

@@ -310,6 +310,16 @@ describe("what the driver reports along the way", () => {
     expect(escapedTwice).not.toBe(state.warnings[0]);
   });
 
+  test("the partner is met once the data exchange starts, until the next run", () => {
+    expect(fold([{ type: "run-started" }]).partnerMet).toBe(false);
+    const met = fold([
+      { type: "run-started" },
+      { type: "data-exchange-started" },
+    ]);
+    expect(met.partnerMet).toBe(true);
+    expect(fold([{ type: "run-started" }], met).partnerMet).toBe(false);
+  });
+
   test("a new run starts with no notices and no resolved matching", () => {
     const state = fold([
       { type: "run-started" },
@@ -783,6 +793,10 @@ const ROUTING: {
   "run-started": { action: { type: "run-started" }, owns: ["run", "recovery"] },
   "warning-raised": {
     action: { type: "warning-raised", escapedWarning: displayText`notice` },
+    owns: ["run"],
+  },
+  "data-exchange-started": {
+    action: { type: "data-exchange-started" },
     owns: ["run"],
   },
   "matching-resolved": {
