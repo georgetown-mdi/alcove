@@ -971,7 +971,7 @@ Describe 'Replacing a volume already on this PC' {
         $result = Invoke-StubVolume
 
         $result.Made[0] | Should -BeFalse -Because $result.Said
-        $result.Said | Should -BeLike '*volumes on this PC could not be listed.*Start Docker Desktop*error during connect*'
+        $result.Said | Should -BeLike '*volumes on this PC could not be listed.*error during connect*If the message above says Docker is not running:*Start Docker Desktop*'
         $script:DockerCalls -join ' :: ' | Should -BeExactly 'volume ls --quiet'
         $script:SetupVolumesMade.Count | Should -Be 0
     }
@@ -1958,10 +1958,12 @@ Describe 'The setup flow, driven against a stub engine' {
             Assert-SetupEndsWith -Run $run -Exit 8 -Screen @(
                 '  > docker volume ls --quiet',
                 '  FAIL  The volumes on this PC could not be listed.',
-                '        Start Docker Desktop, wait for the whale icon to stop animating,',
-                '        and run this script again.',
                 '',
                 'error during connect: the engine is not running',
+                '',
+                '        If the message above says Docker is not running:',
+                '        Start Docker Desktop, wait for the whale icon to stop animating,',
+                '        and run this script again.',
                 '',
                 '        The test file alcove-setup-check.tmp may still be in',
                 '        //fs-04.agency.gov/exchange/dropbox. Delete it if you do not run this script again.')

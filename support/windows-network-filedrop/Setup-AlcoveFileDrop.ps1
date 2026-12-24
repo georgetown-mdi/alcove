@@ -571,9 +571,11 @@ function Get-VolumeOnPc {
     $listed = Invoke-Docker -Engine $Engine -DockerArgs @('volume', 'ls', '--quiet')
     if ($listed.ExitCode -ne 0) {
         Write-Bad 'The volumes on this PC could not be listed.'
-        Write-StartEngine -Engine $Engine
         Write-Host ''
         Write-Host $listed.Output
+        Write-Host ''
+        Write-Note "If the message above says $(Get-SetupEngineLabel -Engine $Engine) is not running:"
+        Write-StartEngine -Engine $Engine
         return
     }
     if (@($listed.Output -split '\r?\n' | Where-Object { $_.Trim() -eq $VolumeName }).Count -eq 0) {
