@@ -101,7 +101,14 @@ export function declaredNotice({ name, license, author, repository }) {
 const NOTICE_ENTRIES = new Map([
   [
     "@openmined/psi.js",
-    ["Emscripten", "musl", "libc++, libc++abi and libunwind", "fiat-crypto"],
+    [
+      "BoringSSL",
+      "Emscripten",
+      "musl",
+      "libc++, libc++abi, libunwind and compiler-rt",
+      "fiat-crypto",
+      "Abseil",
+    ],
   ],
 ]);
 

@@ -118,14 +118,15 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ---
 
-libc++, libc++abi and libunwind
+libc++, libc++abi, libunwind and compiler-rt
 Licensed under the Apache License, Version 2.0, with LLVM Exceptions
 Source: https://github.com/llvm/llvm-project
 
-These are the LLVM project's C++ runtime libraries. libc++ and libc++abi are
-compiled into the OpenMined PSI WebAssembly module, from Emscripten's copies,
-and into its four Linux prebuilds, from Zig's. libunwind is compiled into the
-four Linux prebuilds. engine/MODULE.bazel pins both toolchains.
+These are the LLVM project's runtime libraries. libc++, libc++abi and
+compiler-rt are compiled into the OpenMined PSI WebAssembly module, from
+Emscripten's copies, and into its four Linux prebuilds, from Zig's. libunwind
+is compiled into the four Linux prebuilds. engine/MODULE.bazel pins both
+toolchains.
 
 ---
 
@@ -222,9 +223,9 @@ the license, author, and source its package.json declares.
 text.
 
 The OpenMined PSI module's license file does not cover the code compiled into
-it, so a build that copies the module also includes the Emscripten, musl,
-libc++, libc++abi and libunwind, and fiat-crypto entries above, read from this
-file.
+it, so a build that copies the module also includes the BoringSSL, Emscripten,
+musl, libc++, libc++abi, libunwind and compiler-rt, fiat-crypto, and Abseil
+entries above, read from this file.
 
 The web app's SSH client library also ships no license file, so its notice is
 the license, author, and source its package.json declares, and its source
