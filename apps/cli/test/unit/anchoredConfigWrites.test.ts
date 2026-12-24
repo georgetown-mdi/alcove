@@ -382,6 +382,21 @@ describe("the pre-connection check of a run's writes", () => {
     ).toEqual([]);
   });
 
+  test("leaves out the host-key pin where the run does not write it", () => {
+    const spec = parseExchangeSpec(YAML.parse(SFTP));
+    expect(
+      exchangeRunConfigWrites({
+        connection: spec.connection,
+        linkageTerms: spec.linkageTerms,
+        acceptanceRecordWritten: true,
+        hostKeyPinWritten: false,
+      }),
+    ).toEqual([
+      ["linkage_terms", "payload", "receive"],
+      ["expected_partner_deduplicate"],
+    ]);
+  });
+
   test("leaves out the receive list where the terms fill none", () => {
     const spec = parseExchangeSpec(YAML.parse(FILEDROP));
     const terms = spec.linkageTerms!;

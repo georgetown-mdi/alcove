@@ -65,7 +65,10 @@ import {
   platformAbsolutePath,
   platformFileUrl,
 } from "../platformPaths";
-import { diffConnectionAgainstTarget } from "../../src/reconcile";
+import {
+  diffConnectionAgainstTarget,
+  namesKeptSftpServer,
+} from "../../src/reconcile";
 import {
   connectionOverridesFrom,
   parseCommonBootstrapArgs,
@@ -396,6 +399,33 @@ describe("connectionFromURL", () => {
     );
     expect(conflicts).toEqual([]);
     expect(warnings).toEqual([]);
+  });
+});
+
+describe("namesKeptSftpServer", () => {
+  const sftp = (host: string, port?: number): SFTPConnectionConfig => ({
+    channel: "sftp",
+    server: { host, ...(port !== undefined && { port }) },
+  });
+
+  test.each([
+    { case: "one host and port", kept: sftp("h", 2222), same: true },
+    { case: "a host in another case", kept: sftp("H", 2222), same: true },
+    { case: "another host", kept: sftp("other", 2222), same: false },
+    { case: "another port", kept: sftp("h", 2223), same: false },
+    { case: "no port", kept: sftp("h"), same: false },
+    {
+      case: "a shared folder",
+      kept: { channel: "filedrop" as const, path: "/h" },
+      same: false,
+    },
+  ])("$case: $same", ({ kept, same }) => {
+    expect(namesKeptSftpServer(kept, sftp("h", 2222))).toBe(same);
+  });
+
+  test("a port left out is 22", () => {
+    expect(namesKeptSftpServer(sftp("h"), sftp("h", 22))).toBe(true);
+    expect(namesKeptSftpServer(sftp("h", 22), sftp("h"))).toBe(true);
   });
 });
 
@@ -4256,6 +4286,67 @@ describe("runOnlineBootstrap", () => {
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  test.each([
+    {
+      keeps: "no configuration",
+      params: {},
+      persistence: (configPath: string) => ({
+        mode: "save-with-config",
+        configPath,
+      }),
+    },
+    {
+      keeps: "a configuration naming the server",
+      params: { reuseExistingConfig: true, namesKeptServer: true },
+      persistence: (configPath: string) => ({ mode: "write-now", configPath }),
+    },
+    {
+      keeps: "a configuration naming another server",
+      params: { reuseExistingConfig: true, namesKeptServer: false },
+      persistence: (configPath: string) => ({
+        mode: "ephemeral",
+        keptConfigPath: configPath,
+      }),
+    },
+    {
+      keeps: "a configuration not said to name the server",
+      params: { reuseExistingConfig: true },
+      persistence: (configPath: string) => ({
+        mode: "ephemeral",
+        keptConfigPath: configPath,
+      }),
+    },
+  ])(
+    "a run keeping $keeps saves a first-use pin accordingly",
+    async ({ params, persistence }) => {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-bootstrap-"));
+      const configPath = path.join(dir, "alcove.yaml");
+      const stopped = new Error("stopped at the host-key step");
+      vi.mocked(assertHostKeyTrustCanBeEstablished).mockImplementationOnce(
+        () => {},
+      );
+      vi.mocked(establishHostKeyTrust).mockClear();
+      vi.mocked(establishHostKeyTrust).mockRejectedValueOnce(stopped);
+      try {
+        await expect(
+          runOnlineBootstrap({
+            ...onlineBootstrapParams(configPath),
+            connection: {
+              channel: "sftp",
+              server: { host: "sftp.example.org" },
+            },
+            ...params,
+          }),
+        ).rejects.toBe(stopped);
+        expect(
+          vi.mocked(establishHostKeyTrust).mock.calls[0]?.[1].persistence,
+        ).toEqual(persistence(configPath));
+      } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    },
+  );
 
   test("names undeclared columns once, before the host-key step", async () => {
     // The host-key step's first-use probe opens a transport to the server, so

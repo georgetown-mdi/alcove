@@ -39,13 +39,15 @@ import { promptConfirm, writePromptLine } from "./util/prompt";
  *   after the handshake (the `invite`/`accept` online paths and `zero-setup
  *   --save`); the in-memory mutation flows into that write, so no separate write
  *   is needed here.
- * - `ephemeral`: nothing is persisted (a `zero-setup` run without `--save`); the
- *   key is trusted for this exchange only, the way `ssh` to an unsaved host is.
+ * - `ephemeral`: nothing is persisted (a `zero-setup` run without `--save`, or
+ *   an acceptance whose connection names another server than the kept
+ *   configuration at `keptConfigPath`); the key is trusted for this exchange
+ *   only, the way `ssh` to an unsaved host is.
  */
 export type HostKeyPersistence =
   | { mode: "write-now"; configPath: string }
   | { mode: "save-with-config"; configPath: string }
-  | { mode: "ephemeral" };
+  | { mode: "ephemeral"; keptConfigPath?: string };
 
 /**
  * The two external effects {@link establishHostKeyTrust} performs, injectable so
@@ -240,19 +242,33 @@ export async function establishHostKeyTrust(
     throw probeFailureRefusal(err);
   }
 
+  const keptConfigDisplay =
+    persistence.mode === "ephemeral" && persistence.keptConfigPath !== undefined
+      ? redactAndRenderOperatorSuppliedText(
+          operatorSuppliedText(persistence.keptConfigPath),
+        )
+      : undefined;
+
   // presented.keyType is the server's choice within the bound core's
   // keyTypeFromBlob applies, so escape it before it reaches the operator's
   // terminal/log (the same treatment fileSyncConnection's verifiers give it).
   // The fingerprint is base64. The question is answered against this line, so
   // it goes where the question is asked whatever the log level and sink; a
   // `--log-file` other than stderr also gets a copy.
+  const notPinned =
+    keptConfigDisplay === undefined
+      ? "no host_key_fingerprint is pinned"
+      : `the configuration at ${keptConfigDisplay} pins no key for this ` +
+        "host and port";
   const presentedKeyLine =
-    `The authenticity of host ${hostDisplay} cannot be established: no ` +
-    `host_key_fingerprint is pinned. It presented a ` +
+    `The authenticity of host ${hostDisplay} cannot be established: ` +
+    `${notPinned}. It presented a ` +
     `${redactAndSanitizeForDisplay(presented.keyType)} host key with ` +
     `fingerprint ${presented.fingerprint}. Verify this matches the server's ` +
-    `published fingerprint out-of-band if you can; confirming pins it for ` +
-    `this connection.`;
+    `published fingerprint out-of-band if you can; confirming ` +
+    (keptConfigDisplay === undefined
+      ? "pins it for this connection."
+      : "trusts it for this exchange only.");
   if (logFileSeparateFromStderr()) log.warn(presentedKeyLine);
   writePromptLine(presentedKeyLine);
   const trusted = await deps.confirm(`Trust this host key for ${hostDisplay}?`);
@@ -290,9 +306,11 @@ export async function establishHostKeyTrust(
     case "ephemeral":
       log.info(
         `trusting ${hostDisplay}'s host key (${presented.fingerprint}) for ` +
-          `this ` +
-          `exchange only; it is not saved. Use a saved configuration ` +
-          `(alcove invite/accept, or --save) to pin it for future runs.`,
+          `this exchange only; ` +
+          (keptConfigDisplay === undefined
+            ? "it is not saved. Use a saved configuration " +
+              "(alcove invite/accept, or --save) to pin it for future runs."
+            : `it is not saved in the configuration at ${keptConfigDisplay}.`),
       );
       break;
   }

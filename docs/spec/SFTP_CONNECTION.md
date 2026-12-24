@@ -203,7 +203,9 @@ Every CLI command that opens an `sftp` connection -- `exchange`, the online `inv
   This is the same fail-closed posture as the no-pin default, reported earlier and with CLI-specific guidance.
 
 How the confirmed pin reaches disk depends on the command: `exchange` reads an existing `alcove.yaml` and does not re-write it, so the pin is written there in place (preserving comments).
-The online `invite`/`accept` and a zero-setup run with `--save` include the in-memory pin in the configuration they write after the handshake; an online `invite`/`accept` that reuses an existing configuration, which the post-handshake step does not re-write, writes the pin there in place when it is confirmed.
+The online `invite`/`accept` and a zero-setup run with `--save` include the in-memory pin in the configuration they write after the handshake; an online `accept` that reuses an existing configuration, which the post-handshake step does not re-write, writes the pin there in place when it is confirmed, provided that configuration names the server the run connects to: an `sftp` connection with the same host, compared case-insensitively, and the same port, 22 where none is stated.
+A pin that configuration holds for that server is the one the run verifies, unless `--server-host-key-fingerprint` sets the pin for the run.
+Where the configuration names another server, the run trusts the confirmed key for that one exchange and does not write it to the configuration.
 A zero-setup run without `--save` trusts the key for that one exchange and persists nothing.
 The probe reuses the exact connect options (algorithms included) the real connection uses, so both negotiate the same host-key type and the pinned key is the one later runs verify.
 
