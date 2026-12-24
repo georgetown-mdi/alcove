@@ -19,6 +19,7 @@ import { ManagedRunSurface } from "@recurring/ManagedRunSurface";
 import { SFTP_RECORD_FIELDS } from "../utils/sftpNoShow";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
+import { holdRunLockElsewhere } from "./runLockReadings";
 
 import type { ManagedExchangeFailureKind } from "@psi/managed/managedExchangeRecord";
 
@@ -33,16 +34,30 @@ vi.mock("@psi/transport/rendezvous", async () =>
   (await import("./moduleMocks")).rendezvousMock(),
 );
 
+// A run started on the page stays in progress for the rest of its test.
+vi.mock("@psi/managed/managedRunDriver", async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  runManagedExchangeInBrowser: () => new Promise(() => {}),
+}));
+
 const app = createAppMount();
+
+/** A folder the page accepts as the working folder, so Run exchange is live
+ * without a picker gesture. */
+async function workingFolder(): Promise<FileSystemDirectoryHandle> {
+  const root = await navigator.storage.getDirectory();
+  return await root.getDirectoryHandle("managed-folder", { create: true });
+}
 
 async function visitAfter(
   failureKind: ManagedExchangeFailureKind,
-): Promise<void> {
+): Promise<string> {
   const created = await createManagedExchange({
     label: "Riverbend quarterly",
     ...SFTP_RECORD_FIELDS,
     side: "inviter",
     sharedSecret: generateSharedSecret(),
+    workingDirectoryHandle: await workingFolder(),
   });
   await recordManagedExchangeLastRun(
     created.id,
@@ -53,6 +68,7 @@ async function visitAfter(
   await expect
     .element(page.getByRole("button", { name: "Run exchange" }))
     .toBeInTheDocument();
+  return created.id;
 }
 
 beforeEach(async () => {
@@ -75,7 +91,7 @@ describe("the page of an exchange whose scheduled run failed over its SFTP folde
     [
       "message-write-unconfirmed",
       "You need to do something before the next run",
-      "Re-run the exchange in a clean folder",
+      "Remove this exchange's files from the exchange folder on the server",
     ],
   ] as const)("shows the %s step", async (failureKind, title, step) => {
     await visitAfter(failureKind);
@@ -84,6 +100,34 @@ describe("the page of an exchange whose scheduled run failed over its SFTP folde
     expect(app.container.textContent).not.toContain(
       "temporary connection problem",
     );
+  });
+
+  test.each(["shared-name", "message-write-unconfirmed"] as const)(
+    "takes the %s alert down while a run is in progress",
+    async (failureKind) => {
+      await visitAfter(failureKind);
+      await expect.element(page.getByText(/^You need to/)).toBeInTheDocument();
+      const runButton = page.getByRole("button", { name: "Run exchange" });
+      await expect.element(runButton).toBeEnabled();
+      await runButton.click();
+      await expect
+        .element(page.getByText(/^Connecting to your partner/))
+        .toBeInTheDocument();
+      expect(app.container.textContent).not.toContain("You need to");
+    },
+  );
+
+  test("takes the alert down while a run elsewhere holds the exchange", async () => {
+    const id = await visitAfter("message-write-unconfirmed");
+    const alert = page.getByText(/^You need to/);
+    await expect.element(alert).toBeInTheDocument();
+    const release = await holdRunLockElsewhere(id);
+    try {
+      await expect.element(alert).not.toBeInTheDocument();
+    } finally {
+      release();
+    }
+    await expect.element(alert).toBeInTheDocument();
   });
 
   test("shows no alert for a failed connection", async () => {

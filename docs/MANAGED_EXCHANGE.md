@@ -174,9 +174,9 @@ not saved.
   once the file is that old, or delete the file on the server.
 - **A name both sides use.** An imported `alcove.yaml` keeps its
   [`peer_id`](EXCHANGE_REFERENCE.md#fields-in-peer_id), this side's name in the
-  exchange files. If your partner's is the same, a run cannot meet them. One you
-  start on the exchange's page after your partner's run has started says so; one
-  that starts first can end as a plain no-show. If your partner keeps not
+  exchange files. If your partner's is the same, a run cannot meet them. A run
+  that starts after your partner's run has started says so, a scheduled one at
+  your next visit; one that starts first can end as a plain no-show. If your partner keeps not
   arriving at agreed times, compare the two names. Your partner changes theirs;
   this app does not edit it.
 
@@ -560,7 +560,8 @@ A failed run's title is one of these:
   (see [A Cloudflare TURN key](#a-cloudflare-turn-key)); your partner's
   terms changed (see [When your partner's terms
   change](#when-your-partners-terms-change)); or, over SFTP, a message may not
-  have reached your partner, so both of you start again in a clean folder.
+  have reached your partner, so you remove this exchange's files from the
+  exchange folder on the server and both of you start the exchange again.
 - **You need to settle something with your partner.** Their run refused your
   linkage terms (see [What the setup consent covers across
   runs](#what-the-setup-consent-covers-across-runs)); their set is [too large

@@ -1,7 +1,6 @@
 import { expect, test } from "vitest";
 
 import {
-  CLEAN_DIRECTORY_RESTART_REMEDY,
   COORDINATION_SERVER_CONNECTION_FAILED_REMEDY,
   MATCHES_OVER_LIMIT_REMEDY,
   PARTNER_CHANNEL_NOT_RELIABLE_REMEDY,
@@ -118,19 +117,14 @@ test("a single-pass or matched-list refusal raised in this browser states the ca
   );
 });
 
-test("a message write that was not confirmed takes the command line's remedy, in this app's word for the folder", () => {
+test("a message write that was not confirmed takes no remedy from this map", () => {
   const cause = {
     kind: "message-write-unconfirmed",
     failure: "rename-unconfirmed",
   } as const;
-  expect(webRemedyForCause(cause)).toBe(
-    CLEAN_DIRECTORY_RESTART_REMEDY.replace("directory", "folder"),
-  );
+  expect(webRemedyForCause(cause)).toBeUndefined();
   const err = markFailureCause(new Error(failureCauseSentence(cause)), cause);
-  expect(webFailureMessage(err)).toBe(
-    `${err.message} Re-run the exchange in a clean folder; both parties ` +
-      "must start the new exchange fresh.",
-  );
+  expect(webFailureMessage(err)).toBe(sanitizeErrorForDisplay(err));
 });
 
 test("a failure with no cause, or a cause this app states in its own copy, is rendered alone", () => {

@@ -168,9 +168,9 @@ const TIERS: Record<
   "message-write-unconfirmed": [
     FIX_HERE,
     ["failed"],
-    "A message may or may not have reached your partner. Re-run the " +
-      "exchange in a clean folder; both parties must start the new exchange " +
-      "fresh.",
+    "A message may or may not have reached your partner. Remove this " +
+      "exchange's files from the exchange folder on the server. Then you and " +
+      "your partner both start the exchange again.",
   ],
   "partner-stopped-responding": [RUN_AGAIN, []],
   "shard-stalled": [RUN_AGAIN, []],

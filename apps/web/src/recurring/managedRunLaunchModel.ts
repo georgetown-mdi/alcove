@@ -352,16 +352,21 @@ export function recordedPartnerCertificateRefusal(
  * live failure is: a refused partner certificate
  * ({@link recordedPartnerCertificateRefusal}), or an SFTP folder's shared name
  * or unconfirmed message write, whose step the run history does not state.
- * `undefined` for any other last run, or once the secret expired, which has a
- * state of its own.
+ * `undefined` for any other last run, and for a shared name or an unconfirmed
+ * write once the secret expired, which has a state of its own.
+ *
+ * Those two are also `undefined` while `runInProgress`; the refusal stays, with
+ * its trust control.
  */
 export function recordedRunFailure(
   record: ManagedExchangeRecord,
   local: ManagedLocalState | undefined,
   now: number,
+  runInProgress: boolean,
 ): ManagedRunFailure | undefined {
   const refusal = recordedPartnerCertificateRefusal(record);
   if (refusal !== undefined) return refusal.failure;
+  if (runInProgress) return undefined;
   const tier = deriveManagedFailureTier(record, local, now);
   return tier === "shared-name" || tier === "message-write-unconfirmed"
     ? managedRunTierFailure(tier, record, local, now)

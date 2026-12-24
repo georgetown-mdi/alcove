@@ -242,7 +242,12 @@ export function ManagedRunSurface({ id }: { id: string }) {
   // where no live failure speaks for a run.
   const recordedFailure =
     failure === undefined && record !== undefined
-      ? recordedRunFailure(record, localState, Date.now())
+      ? recordedRunFailure(
+          record,
+          localState,
+          Date.now(),
+          running || runInFlight,
+        )
       : undefined;
 
   const relayUrlHold =

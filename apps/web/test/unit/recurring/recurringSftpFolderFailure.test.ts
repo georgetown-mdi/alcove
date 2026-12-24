@@ -106,8 +106,17 @@ const SHARED_NAME_MESSAGE =
   "two names differ, then run again.";
 
 describe("the next visit to an exchange a scheduled run left in one of the kinds", () => {
-  const visited = (lastRun: ManagedExchangeLastRun, fields = {}) =>
-    recordedRunFailure(record({ lastRun, ...fields }), undefined, NOW);
+  const visited = (
+    lastRun: ManagedExchangeLastRun,
+    fields = {},
+    runInProgress = false,
+  ) =>
+    recordedRunFailure(
+      record({ lastRun, ...fields }),
+      undefined,
+      NOW,
+      runInProgress,
+    );
 
   test("shows the live shared-name message, with the step for a leftover file under a condition", async () => {
     const live = classifyManagedRunFailure(
@@ -140,6 +149,13 @@ describe("the next visit to an exchange a scheduled run left in one of the kinds
     const later = visited(stamped("message-write-unconfirmed"));
     expect(later).toEqual(live);
     expect(later && managedRunRetryable(later)).toBe(false);
+  });
+
+  test("shows neither while a run is in progress", () => {
+    expect(visited(stamped("shared-name"), {}, true)).toBeUndefined();
+    expect(
+      visited(stamped("message-write-unconfirmed"), {}, true),
+    ).toBeUndefined();
   });
 
   test("shows neither once the secret expired, nor for a run that failed another way or succeeded", () => {
@@ -201,7 +217,7 @@ describe("the message-write-unconfirmed kind", () => {
   test("the list row and the history name it, and leave a send open", () => {
     const stored = record({ lastRun: stamped("message-write-unconfirmed") });
     expect(savedExchangeRow(stored, undefined, NOW).status).toMatch(
-      /^Last run stopped: a message may or may not have reached your partner \(.*\); start again in a clean folder$/,
+      /^Last run stopped: a message may or may not have reached your partner \(.*\); clear the exchange folder on the server, then both start again$/,
     );
     const [entry] = runHistoryEntries(stored);
     expect(entry.failure).toBe(

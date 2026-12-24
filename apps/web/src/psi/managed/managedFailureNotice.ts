@@ -20,7 +20,7 @@ import { WHERE_A_PARTNER_FINDS_ITS_FINGERPRINT } from "@alcove/core/exchange/sig
 import { dateTimeLabel } from "../formatting";
 
 import {
-  CLEAN_FOLDER_RESTART_REMEDY,
+  CLEAR_EXCHANGE_FOLDER_STEP,
   OWN_LEFTOVER_FILE_STEP,
   PARTNER_KEPT_SECRET_NEXT_RUN_REACHES,
   PARTNER_MAY_HAVE_SECRET_NEXT_RUN_MAY_REACH,
@@ -611,7 +611,7 @@ const KINDS: Readonly<Record<ManagedFailedTier, FailureKind>> = {
     notified: "after-failure",
     describe: () => ({
       cause: "A message may or may not have reached your partner.",
-      step: CLEAN_FOLDER_RESTART_REMEDY,
+      step: CLEAR_EXCHANGE_FOLDER_STEP,
       recurs: false,
     }),
   },

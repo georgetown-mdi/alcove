@@ -989,7 +989,7 @@ describe("classifyManagedRunFailure: a run over SFTP whose message write was not
     [{ failure: "rename-unconfirmed" }, true],
     [{ failure: "sequence-spent", seq: 4 }, true],
   ] as const)(
-    "%o asks for a clean folder and offers no retry (data exchange started: %s)",
+    "%o asks to clear the exchange folder and offers no retry (data exchange started: %s)",
     (found, dataExchangeStarted) => {
       const cause = { kind: "message-write-unconfirmed", ...found } as const;
       const failure = classifyAgainstOneRecord(
@@ -1010,9 +1010,9 @@ describe("classifyManagedRunFailure: a run over SFTP whose message write was not
         kind: "message-write-unconfirmed",
         title: "You need to do something before the next run",
         message:
-          "A message may or may not have reached your partner. Re-run the " +
-          "exchange in a clean folder; both parties must start the new " +
-          "exchange fresh.",
+          "A message may or may not have reached your partner. Remove this " +
+          "exchange's files from the exchange folder on the server. Then you " +
+          "and your partner both start the exchange again.",
         recovery: "none",
       });
       expect(managedRunRetryable(failure)).toBe(false);

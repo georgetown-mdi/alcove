@@ -30,7 +30,6 @@ import { TURN_PROVIDER_NAMES } from "@alcove/connection-settings/turnProviders";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import {
-  CLEAN_FOLDER_RESTART_REMEDY,
   PARTNER_PINNED_OTHER_FINGERPRINT_REMEDY,
   RECURRING_CERTIFICATE_REMEDY,
 } from "@psi/managed/managedFailureCopy";
@@ -172,7 +171,9 @@ const WEB_FAILURE_REMEDIES: {
     certificate === "divergent"
       ? PARTNER_PINNED_OTHER_FINGERPRINT_REMEDY
       : RECURRING_CERTIFICATE_REMEDY,
-  "message-write-unconfirmed": () => CLEAN_FOLDER_RESTART_REMEDY,
+  // No web run reaches it here: a saved exchange's own notice states the step
+  // (managedFailureNotice.ts).
+  "message-write-unconfirmed": undefined,
   // Met only by a saved exchange whose imported alcove.yaml sets peer_id,
   // which states it in its own copy (sharedNameText in
   // managedFailureNotice.ts).

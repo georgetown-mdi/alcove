@@ -438,12 +438,12 @@ export const OWN_LEFTOVER_FILE_STEP =
   "If instead the file is left over from an earlier run of this side, remove " +
   "it after confirming no other session is using this folder";
 
-/** The web app's `CLEAN_DIRECTORY_RESTART_REMEDY`
- * (`@alcove/failure-causes/failureCause`), in its own word for the exchange
- * directory. */
-export const CLEAN_FOLDER_RESTART_REMEDY =
-  "Re-run the exchange in a clean folder; both parties must start the new " +
-  "exchange fresh.";
+/** The step after a message write that was not confirmed. A saved exchange
+ * always runs against its own folder on the server, and this app has no
+ * setting to move it to another. */
+export const CLEAR_EXCHANGE_FOLDER_STEP =
+  "Remove this exchange's files from the exchange folder on the server. Then " +
+  "you and your partner both start the exchange again.";
 
 /** The copy for a browser SFTP run refused because this side's own folder
  * still holds the first file of an earlier attempt that did not finish. The

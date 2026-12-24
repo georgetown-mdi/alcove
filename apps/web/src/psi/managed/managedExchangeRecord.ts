@@ -506,8 +506,8 @@ const MANAGED_EXCHANGE_FAILURE_KINDS = [
  * own name in the exchange folder, as it started or while it waited) is met
  * before the partner is and recurs until the two sides' names differ. A
  * `"message-write-unconfirmed"` stop (an SFTP run could not confirm a message
- * it wrote to that folder) can be met at any message, and the next run needs a
- * clean folder. */
+ * it wrote to that folder) can be met at any message, and the next run needs
+ * the exchange's files removed from that folder. */
 export type ManagedExchangeFailureKind =
   (typeof MANAGED_EXCHANGE_FAILURE_KINDS)[number];
 
