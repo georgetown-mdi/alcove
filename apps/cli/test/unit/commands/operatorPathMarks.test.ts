@@ -52,8 +52,8 @@ import {
 import {
   handler as fingerprintHandler,
   readConfigHints,
-  resolveSigningIdentity,
 } from "../../../src/commands/fingerprint";
+import { resolveSigningIdentity } from "../../../src/signingKey";
 import {
   buildTemplateData,
   decideOverwrite,

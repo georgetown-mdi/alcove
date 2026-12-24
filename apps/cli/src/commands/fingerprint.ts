@@ -5,15 +5,6 @@ import path from "node:path";
 import { FINGERPRINT_OUTPUT_VERSION } from "@alcove/cli-contract";
 import type { FingerprintOutput } from "@alcove/cli-contract";
 import { anchoredPath } from "@alcove/cli-contract/config-paths";
-import {
-  brokenIdentityRule,
-  LONE_SURROGATE_MESSAGE,
-  MAX_TEXT_LENGTH,
-  PRIVATE_KEY_IDENTITY_MESSAGE,
-  reasonTermsCannotStateIdentity,
-  TEXT_CONTROL_CHAR_MESSAGE,
-  TEXT_DIRECTION_MESSAGE,
-} from "@alcove/linkage-terms/linkageTermsSchema";
 import { UsageError } from "@alcove/errors/errors";
 import { RUNTIME_ML_DSA_87_SUPPORT } from "@alcove/core/records/mlDsa87";
 import { redactAndDisplayPartyIdentity } from "@alcove/core/records/partyIdentityDisplay";
@@ -35,7 +26,6 @@ import {
   operatorSuppliedText,
 } from "@alcove/untrusted-text/operatorSuppliedText";
 import { redactAndRenderOperatorSuppliedText } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
-import type { IdentityRule } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { MlDsa87Support } from "@alcove/core/records/mlDsa87";
 import type {
   SigningCertificate,
@@ -51,25 +41,17 @@ import {
   writeFileAtomic,
 } from "@alcove/party-files/fileUtils";
 import {
-  FORCE_MAKES_A_NEW_KEY,
-  IdentityFormatVersionError,
   loadSigningIdentity,
   loadSigningIdentityFile,
-  readableBoundLabel,
-  saveSigningIdentity,
-  signingIdentityRefusalReason,
 } from "@alcove/party-files/signingIdentityFile";
 import type { LoadedSigningIdentityFile } from "@alcove/party-files/signingIdentityFile";
 import {
-  identityInSharedFolderError,
-  identityInUnmountedFolderError,
   isDefaultLocation,
   locateOwnSigningIdentity,
   SIGNING_IDENTITY_EXPLAINED,
   signingFolderOptionalNote,
   signingIdentitySourceWords,
   unavailableSigningIdentityError,
-  unmountedSigningFolderHolding,
   warnOfSigningIdentityLocation,
 } from "@alcove/party-files/signingIdentityLocation";
 import type { SigningIdentityLocation } from "@alcove/party-files/signingIdentityLocation";
@@ -81,26 +63,31 @@ import {
   EXCHANGE_CONFIG_FILE_DESCRIPTION,
   namedConfigFileFlag,
 } from "../optionDefinitions";
-import { classifyKeyPath } from "../keyPathClassification";
-import { sharedFolderHolding } from "../resultFile";
 import type { SharedFolderConnection } from "../resultFile";
 import { parseSensitiveJson } from "../sensitiveFile";
+import {
+  assertBindableIdentity,
+  nothingAt,
+  ownerOnlySigningFolder,
+  resolveSigningIdentity,
+  signingKeyWriteRefusal,
+  usageErrorNamingPath,
+} from "../signingKey";
+import type { SigningIdentityAction } from "../signingKey";
 import { declarePositionals } from "../util/positionals";
-import { warnOnIdentityDivergence } from "@alcove/party-files/signingIdentityDivergence";
 import { runOrExit } from "../util/exit";
 import { parseOrExit, singleValue } from "../util/flags";
 import { configureLogging, logLevelFlag } from "../util/logging";
 
-// `alcove identity fingerprint` is the front door to the signing identity:
-// generation is lazy and anchored here, not at exchange time, since an
+// The signing identity is made here, and by `alcove config set` where it turns
+// signed receipts on (../signingKey), not at exchange time, since an
 // invitation states the inviter's fingerprint before any signed exchange.
 // Creation is announced, never silent; regeneration is a gated action
 // (`--force`) because it invalidates pins.
 //
 // Where the identity is kept: the path --identity-file or
 // signing.identity_file names, else the default location
-// (@alcove/cli-contract/signing-identity-location). This command is the only
-// one that creates an identity.
+// (@alcove/cli-contract/signing-identity-location).
 
 export function builder(cmd: Argv): Argv {
   const beforeLogging = declarePositionals(cmd, {
@@ -109,8 +96,8 @@ export function builder(cmd: Argv): Argv {
   })
     .usage(
       "Usage: $0 identity fingerprint [options]\n\n" +
-        "Print the fingerprint of this party's signing certificate, creating\n" +
-        "the signing identity first if it does not exist yet. It is kept in\n" +
+        "Print the fingerprint of this party's signing key, making the key\n" +
+        "first if there is none. It is kept in\n" +
         "~/.config/alcove (%LOCALAPPDATA%\\alcove on Windows, /run/signing in\n" +
         "the container image), or at --identity-file or signing.identity_file.\n" +
         "An invitation you create states the fingerprint, and a partner who\n" +
@@ -251,341 +238,6 @@ export function readConfigHints(
 }
 
 /**
- * Hold an identity label to the shape a linkage-terms document holds its
- * `identity` to, before it is bound into a certificate.
- *
- * The label reaches this command from `--identity` or `linkage_terms.identity`
- * without passing through `LinkageTermsSchema`, which is where every other
- * route into that field is bounded and refused its four content rules; the
- * console's fingerprint route applies all but the surrogate rule at its own
- * boundary.
- * Unchecked here, the CLI would mint certificates holding labels the terms
- * document itself refuses -- and this one is not a transient: it is bound into
- * a long-lived certificate, read back and DISPLAYED by whoever pinned the
- * fingerprint, long after the run that chose it.
- *
- * Applied to the value actually being bound, whichever source supplied it, the
- * binding continued by a `--force` re-key included: what a new certificate
- * holds is what the check is about.
- *
- * It holds the length bound and all four content rules the terms document
- * holds that field to ({@link brokenIdentityRule}): the control characters,
- * the nine text-direction embedding, override and isolate characters, one of
- * which opens a layout scope that reorders the copy the certificate's identity
- * is displayed beside, private key material, which a terms document refuses so
- * a redaction marker cannot stand where a party names itself, and an unpaired
- * UTF-16 surrogate, which no certificate can encode. The implicit marks
- * U+200E, U+200F and U+061C stay admitted, as they do there.
- *
- * No message echoes the label. The offending value is the operator's own text
- * and naming it back adds nothing to a rule about its shape, which is the
- * discipline the terms document's own refusals keep -- and a label holding a
- * key must not be written back out at all.
- *
- * An upgrade binds the label the identity already has, since no succession
- * statement renames a party, so its refusals name the new identity
- * `--force --identity` makes instead.
- */
-function assertBindableIdentity(identity: string, upgrade = false): void {
-  const rule = brokenIdentityRule(identity);
-  if (rule === undefined) return;
-  const refusal = (message: string, supply: string): string =>
-    "the identity to bind into the signing certificate cannot be used: " +
-    `${message}. ${upgrade ? UPGRADE_LABEL_REMEDY : supply}`;
-  const oneWithNone =
-    "Supply one that has none, through --identity or linkage_terms.identity.";
-  const refusals: Record<IdentityRule, string> = {
-    control: refusal(TEXT_CONTROL_CHAR_MESSAGE, oneWithNone),
-    direction: refusal(TEXT_DIRECTION_MESSAGE, oneWithNone),
-    "private-key": refusal(
-      PRIVATE_KEY_IDENTITY_MESSAGE,
-      "Supply this party's name, through --identity or " +
-        "linkage_terms.identity.",
-    ),
-    surrogate: refusal(LONE_SURROGATE_MESSAGE, oneWithNone),
-    length:
-      "the identity to bind into the signing certificate is too long: it must " +
-      `be at most ${MAX_TEXT_LENGTH} characters, the bound the linkage ` +
-      "terms hold the same value to." +
-      (upgrade ? ` ${UPGRADE_LABEL_REMEDY}` : ""),
-  };
-  throw new UsageError(refusals[rule]);
-}
-
-/** What an upgrade refused for the label it would keep says to do. */
-const UPGRADE_LABEL_REMEDY =
-  "An upgrade keeps the identity the certificate is bound to, so the " +
-  "identity was not upgraded. Make a new one with 'alcove identity " +
-  "fingerprint --force --identity NAME' instead, which every partner must " +
-  "pin again.";
-
-/** Why the identity file a `--force` run replaces did not load, as `err` says. */
-function whyNotLoaded(err: unknown): string {
-  if (err instanceof IdentityFormatVersionError)
-    return `${err.age === "newer" ? "a newer" : "an older"} version of Alcove wrote it`;
-  switch (signingIdentityRefusalReason(err)) {
-    case "unreadable":
-      return "it could not be read";
-    case "unmovable":
-      return "it is in an older format this version cannot use";
-    case "unsignable":
-      return "its ML-DSA-87 key cannot sign here";
-    default:
-      return "it is not a signing identity this version can read";
-  }
-}
-
-/**
- * The refusal of a `--force` run over an identity file that did not load
- * (`err`), where no name is available to bind the new key to.
- */
-function cannotReplaceUnnamedError(
-  identityPath: string,
-  err: unknown,
-): UsageError {
-  return usageErrorNamingPath(
-    messageWithOperatorText`Cannot replace the signing identity at ${operatorSuppliedText(
-      identityPath,
-    )}: ${whyNotLoaded(err)}, and it states no name this command can use. Nothing was changed. Run again with --force --identity "Name, Organization, contact".`,
-  );
-}
-
-/** The signing-identity action taken by {@link resolveSigningIdentity}. */
-type SigningIdentityAction = "Created" | "Regenerated" | "Loaded";
-
-/** Inputs to {@link resolveSigningIdentity}, with paths/strings already
- * resolved from CLI flags and config hints. */
-interface ResolveSigningIdentityInput {
-  identityPath: string;
-  /** `identityPath` as the config's `signing.identity_file` writes it. */
-  identityFileAsWritten?: string;
-  /** `--identity`; binds a new identity, or (with no existing file) names it. */
-  identityArg?: string;
-  /** `linkage_terms.identity` from the config, used when no `--identity`, and
-   * the value the resolved identity is checked for divergence against. */
-  configIdentity?: string;
-  /** `--force`: regenerate even if an identity already exists. */
-  force: boolean;
-  log: { warn: (message: string) => void; info: (message: string) => void };
-  /** The identity file as the caller already loaded it, read instead. */
-  onDisk?: { identity: SigningIdentity | undefined };
-  /** What this runtime does with ML-DSA-87; the process's probes by default.
-   * A new identity is dual where it signs, and ECDSA-only where it cannot. */
-  mlDsa87?: MlDsa87Support;
-  /** The default folder `identityPath` is in, made owner-only where it is
-   * missing before a new identity is written. */
-  ownerOnlyFolder?: string;
-}
-
-/**
- * The lazy load-or-create decision behind `alcove identity fingerprint`,
- * factored out so it is unit-testable without the CLI plumbing. Loads the
- * identity at `identityPath`; if absent (or `force`), generates and persists a
- * new v2 one, dual where this runtime signs with ML-DSA-87 and ECDSA-only where
- * not. A `--force` regeneration of an existing identity re-keys it under the
- * same bound identity unless `--identity` overrides; one that does not load,
- * under the name {@link readableBoundLabel} reads from it, else
- * `configIdentity`, and with a warning that the key is new before it is
- * replaced (`newKeyWarned`). Every path warns and proceeds when the identity
- * it resolves differs from `configIdentity`, a created binding and a loaded
- * one alike (see {@link warnOnIdentityDivergence}). Returns the identity and
- * the action taken; never auto-creates at any path other than this one.
- *
- * @throws {UsageError} if no identity is available to bind a new key, before
- *   a replacement is announced or a file is written, or if the one available fails
- *   {@link assertBindableIdentity}.
- * @internal exported for testing
- */
-export async function resolveSigningIdentity(
-  input: ResolveSigningIdentityInput,
-): Promise<{
-  identity: SigningIdentity;
-  action: SigningIdentityAction;
-  newKeyWarned?: true;
-}> {
-  const mlDsa87 = input.mlDsa87 ?? RUNTIME_ML_DSA_87_SUPPORT;
-  const warnIfDivergent = (identity: SigningIdentity): void => {
-    warnOnIdentityDivergence(
-      identity.certificate,
-      input.configIdentity,
-      input.log,
-    );
-  };
-
-  // With --force, a file that does not load is replaced rather than refused,
-  // under the name its certificate states where that can be read.
-  let existing: SigningIdentity | undefined;
-  let unloadable: { error: unknown } | undefined;
-  try {
-    existing =
-      input.onDisk !== undefined
-        ? input.onDisk.identity
-        : await loadSigningIdentity(
-            input.identityPath,
-            input.identityFileAsWritten,
-            { mlDsa87 },
-          );
-  } catch (err) {
-    if (!input.force) throw err;
-    unloadable = { error: err };
-  }
-
-  if (existing !== undefined && !input.force) {
-    if (
-      input.identityArg !== undefined &&
-      input.identityArg !== existing.certificate.identity
-    ) {
-      // The bound label is never written out raw. One the linkage terms cannot
-      // state is named by its class alone -- it may hold a private key -- and
-      // any other reaches this log sink under the redaction and single escape
-      // pass every party identity takes (CONTRIBUTING.md, Operator-facing
-      // escaping).
-      const unstatable = reasonTermsCannotStateIdentity(
-        existing.certificate.identity,
-      );
-      input.log.warn(
-        "--identity is ignored: the existing identity is bound to " +
-          (unstatable === undefined
-            ? `"${redactAndDisplayPartyIdentity(existing.certificate.identity)}"`
-            : `a label the linkage terms cannot state - ${unstatable}`) +
-          ". Use --force to regenerate (this invalidates any fingerprint your " +
-          "partner has pinned).",
-      );
-    }
-    warnIfDivergent(existing);
-    return { identity: existing, action: "Loaded" };
-  }
-  // Create (no existing file) or regenerate (--force). For a re-key the identity
-  // string defaults to the one already bound, so --force alone rotates the key
-  // without changing the identity.
-  const identityString =
-    input.identityArg ??
-    (existing !== undefined
-      ? existing.certificate.identity
-      : ((unloadable !== undefined
-          ? readableBoundLabel(input.identityPath)
-          : undefined) ?? input.configIdentity));
-  if (identityString === undefined || identityString.length === 0) {
-    if (unloadable !== undefined)
-      throw cannotReplaceUnnamedError(input.identityPath, unloadable.error);
-    throw new UsageError(
-      "no identity available to create a signing identity; pass " +
-        '--identity "Name, Organization, contact" or set ' +
-        "linkage_terms.identity in the config",
-    );
-  }
-  assertBindableIdentity(identityString);
-  assertIdentityPathCanBeWritten(input.identityPath);
-  if (unloadable !== undefined)
-    input.log.warn(
-      `Replacing the signing identity at ${redactAndRenderOperatorSuppliedText(
-        operatorSuppliedText(input.identityPath),
-      )}: ${whyNotLoaded(unloadable.error)}. ${FORCE_MAKES_A_NEW_KEY}`,
-    );
-  if (input.ownerOnlyFolder !== undefined)
-    fs.mkdirSync(input.ownerOnlyFolder, { recursive: true, mode: 0o700 });
-  const identity = await generateSigningIdentity(identityString, {
-    format: "v2",
-    mlDsa87,
-  });
-
-  // A genuine first creation (no file on disk at all) is exclusive, so two
-  // concurrent invocations cannot both generate and silently overwrite each
-  // other. A --force regenerate (over a valid OR an unreadable file) is an
-  // overwrite by design.
-  if (existing === undefined && unloadable === undefined) {
-    // The winner's file can vanish before it is read, so retries are bounded.
-    const MAX_CREATE_ATTEMPTS = 5;
-    for (let attempt = 1; ; attempt++) {
-      try {
-        saveSigningIdentity(input.identityPath, identity, { exclusive: true });
-        warnIfDivergent(identity);
-        return { identity, action: "Created" };
-      } catch (err) {
-        if (!(err instanceof FileExistsError)) throw err;
-        const winner = await loadSigningIdentity(
-          input.identityPath,
-          input.identityFileAsWritten,
-          { mlDsa87 },
-        );
-        if (winner !== undefined) {
-          input.log.info(
-            "another process created the signing identity concurrently; " +
-              "using the existing file rather than overwriting it.",
-          );
-          // The winner's binding is the one in effect, so it -- not this
-          // invocation's discarded intent -- is what the config is compared
-          // against.
-          warnIfDivergent(winner);
-          return { identity: winner, action: "Loaded" };
-        }
-        // The winner's file disappeared between our failed create and our read,
-        // so the path is free again; retry unless the flap persists.
-        if (attempt >= MAX_CREATE_ATTEMPTS) {
-          const message = messageWithOperatorText`the signing identity file at ${operatorSuppliedText(
-            input.identityPath,
-          )} is being created and removed concurrently; re-run the command once the conflicting process has finished.`;
-          throw keepOperatorSuppliedText(new UsageError(message.text), message);
-        }
-      }
-    }
-  }
-
-  warnIfHardLinked(
-    input.identityPath,
-    "signing identity file",
-    "signing private key",
-    input.log,
-  );
-  saveSigningIdentity(input.identityPath, identity);
-  warnIfDivergent(identity);
-  return {
-    identity,
-    action: "Regenerated",
-    ...(unloadable !== undefined && { newKeyWarned: true }),
-  };
-}
-
-/**
- * Refuse, before a key is generated, an identity path the write cannot
- * replace: a symbolic link that names no file or cannot be followed, or a path
- * (or the file a link at it names) that is not a regular file. An absent path
- * that is not a link passes, as does one this check cannot examine, which the
- * write then reports.
- *
- * @throws {UsageError} naming the path, with nothing written.
- */
-function assertIdentityPathCanBeWritten(identityPath: string): void {
-  const classification = classifyKeyPath(identityPath);
-  if (
-    classification.kind === "unreadable" ||
-    classification.kind === "regular-file"
-  )
-    return;
-  if (classification.kind === "not-regular-file") {
-    const through =
-      classification.target === identityPath
-        ? messageWithOperatorText``
-        : messageWithOperatorText`, through a link to ${operatorSuppliedText(classification.target)}`;
-    throw usageErrorNamingPath(
-      messageWithOperatorText`signing identity file ${operatorSuppliedText(
-        identityPath,
-      )} exists but is not a regular file (${classification.entry}${through}). Remove or rename it, or name another identity file; nothing was written.`,
-    );
-  }
-  const code = (classification.error as NodeJS.ErrnoException).code;
-  const why =
-    code === "ENOENT"
-      ? messageWithOperatorText`names no file`
-      : messageWithOperatorText`cannot be followed (${code ?? String(classification.error)})`;
-  throw usageErrorNamingPath(
-    messageWithOperatorText`signing identity file ${operatorSuppliedText(
-      identityPath,
-    )} is a symbolic link that ${why}. Point the link at the identity file, or name the identity file itself; nothing was written.`,
-  );
-}
-
-/**
  * What `alcove identity fingerprint` tells the operator of an identity without
  * an ML-DSA-87 key, only where this runtime signs with ML-DSA-87
  * (docs/spec/SIGNED_RECEIPT.md, "Earlier certificate and identity versions").
@@ -704,12 +356,6 @@ const UPGRADE_WITH_IDENTITY_REFUSAL =
   "the name the current one is bound to; nothing was changed. Run --upgrade " +
   "without --identity, or make a new identity under another name with " +
   "--force --identity NAME, which every partner must pin again.";
-
-function usageErrorNamingPath(
-  message: ReturnType<typeof messageWithOperatorText>,
-): UsageError {
-  return keepOperatorSuppliedText(new UsageError(message.text), message);
-}
 
 /**
  * Replace the v1 or ECDSA-only identity `loaded` with a dual successor under
@@ -1085,16 +731,6 @@ function writeExport(
     );
 }
 
-/** Whether no entry, not even a link, is at `filePath`. */
-function nothingAt(filePath: string): boolean {
-  try {
-    fs.lstatSync(filePath);
-    return false;
-  } catch {
-    return true;
-  }
-}
-
 /** Whether two stats describe one inode. */
 function sameInode(statA: fs.Stats, statB: fs.Stats): boolean {
   return statA.ino !== 0 && statA.dev === statB.dev && statA.ino === statB.ino;
@@ -1223,21 +859,7 @@ export async function handler(
         throw unavailableSigningIdentityError(location);
       const identityPath = location.path;
       const { identityFileAsWritten } = hints;
-      // Only the default location is refused inside a shared folder: a path
-      // the operator names is written where it names, but not under the
-      // image's signing folder with nothing mounted at it.
-      const sharedFolder =
-        location.source === "besideConfiguration" &&
-        hints.connection !== undefined
-          ? sharedFolderHolding(hints.connection, identityPath)
-          : undefined;
-      const unmountedFolder = unmountedSigningFolderHolding(location);
-      const writeRefusal =
-        sharedFolder !== undefined
-          ? identityInSharedFolderError(location, sharedFolder)
-          : unmountedFolder !== undefined
-            ? identityInUnmountedFolderError(location, unmountedFolder)
-            : undefined;
+      const writeRefusal = signingKeyWriteRefusal(location, hints.connection);
       if (
         writeRefusal !== undefined &&
         !upgrade &&
@@ -1305,10 +927,7 @@ export async function handler(
         log,
         mlDsa87,
         ...(onDisk !== undefined ? { onDisk } : {}),
-        ...(location.source === "signingFolder" &&
-          location.folder?.inImage === false && {
-            ownerOnlyFolder: path.dirname(identityPath),
-          }),
+        ownerOnlyFolder: ownerOnlySigningFolder(location),
       });
 
       const fingerprint = await computeCertificateFingerprint(

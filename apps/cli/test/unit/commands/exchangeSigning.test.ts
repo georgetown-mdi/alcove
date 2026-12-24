@@ -390,7 +390,7 @@ test("refuses when the loaded identity diverges from the run's terms identity", 
   expect(message).toContain('"Party A"');
   expect(message).toContain('"Party A, Agency A, a@agency-a.gov"');
   expect(message).toContain("linkage_terms.identity");
-  expect(message).toContain("so your partner would refuse the certificate");
+  expect(message).toContain("so your partner would refuse it");
 });
 
 test("the refusal offers the local config edit before the regeneration remedy, with the re-pin caution", async () => {

@@ -148,8 +148,8 @@ function acceptWrongNameRefusal(params: {
   const unstatable = reasonTermsCannotStateIdentity(boundName);
   const message =
     unstatable === undefined
-      ? messageWithOperatorText`the signing identity file ${file}, ${origin}, is bound to the name "${boundName}", but your name in these terms is "${termsIdentity}", so your partner would refuse its certificate and nothing was written. If "${boundName}" is your name in these terms, ${stateName} and run this command again; otherwise ${create}.`
-      : messageWithOperatorText`the signing identity file ${file}, ${origin}, is bound to a name linkage terms cannot hold (${unstatable}), so your partner would refuse its certificate and nothing was written. To proceed, ${create}.`;
+      ? messageWithOperatorText`the signing identity file ${file}, ${origin}, is bound to the name "${boundName}", but your name in these terms is "${termsIdentity}", so your partner would refuse it and nothing was written. If "${boundName}" is your name in these terms, ${stateName} and run this command again; otherwise ${create}.`
+      : messageWithOperatorText`the signing identity file ${file}, ${origin}, is bound to a name linkage terms cannot hold (${unstatable}), so your partner would refuse it and nothing was written. To proceed, ${create}.`;
   return withCommandsToCopy(
     keepOperatorSuppliedText(new UsageError(message.text), message),
     [
@@ -331,7 +331,7 @@ export async function acceptSigningIdentity(params: {
  * configuration's `signing.identity_file` names, else the one at the default
  * location. Undefined where the invitation states no fingerprint, the kept
  * configuration signs already, or no file is there, so the acceptance stops
- * with the commands that make one ({@link partnerSignsNote}). Nothing is
+ * with the command that makes one ({@link partnerSignsNote}). Nothing is
  * written for a default location's path.
  *
  * @throws {UsageError} for a malformed, unreadable, or wrongly named file.
@@ -538,11 +538,11 @@ export async function keptConfigurationSigning(params: {
 /**
  * The next step of an acceptance whose configuration -- the one it wrote, or
  * the one it kept -- does not sign where the invitation's inviter does: the
- * exchange is refused on both sides until this party signs, so the commands
- * that make a signing identity, turn signing on, and run the exchange, one
- * per line to copy. `keyPath` is the key file the exchange reads, undefined
- * where the key is in a key store. Where that is what stopped an acceptance
- * that would have run, it says so first.
+ * exchange is refused on both sides until this party signs, so the command
+ * that turns signed receipts on, making the signing key, and the one that
+ * runs the exchange, one per line to copy. `keyPath` is the key file the
+ * exchange reads, undefined where the key is in a key store. Where that is
+ * what stopped an acceptance that would have run, it says so first.
  */
 export function partnerSignsNote(params: {
   configPath: string;
@@ -567,12 +567,11 @@ export function partnerSignsNote(params: {
       ? "this acceptance did not run the exchange: "
       : "") +
     "your partner signs receipts and the exchange is refused until you sign " +
-    `too, but no signing identity of yours was found, so ${configuration} ` +
+    `too, but no signing key of yours was found, so ${configuration} ` +
     "does not sign. " +
     (params.namesIdentityFile
-      ? "To create the signing identity file it names and sign, run:\n"
-      : "To create a signing identity and sign, run:\n") +
-    `  alcove identity fingerprint${configFile}\n` +
+      ? "To turn signed receipts on, making the signing key it names, run:\n"
+      : "To turn signed receipts on, making your signing key, run:\n") +
     `  alcove config set${configFile} signing.mode=certificate\n` +
     `  alcove exchange${configFile}${keyFile} INPUT_FILE`
   );

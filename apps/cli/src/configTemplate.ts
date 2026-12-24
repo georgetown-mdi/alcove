@@ -448,9 +448,9 @@ export const OPTIONAL_SECTIONS = `# --- Optional sections (uncomment and edit to
 #     # mount: kubernetes  # the Kubernetes auth method's mount
 #     # service_account_token: "@/var/run/secrets/kubernetes.io/serviceaccount/token"
 
-# signing: receipt signing and partner-certificate trust. mode is none or
-# certificate (third-party verifiable). Create your signing identity with
-# 'alcove identity fingerprint': it is kept in
+# signing: signed receipts, which someone else can check later. mode is none or
+# certificate, which turns them on. 'alcove config set signing.mode=certificate'
+# sets it and makes your signing key if you have none. The key is kept in
 # ~/.config/alcove/alcove-signing-identity.json, or in the container image in
 # the folder mounted at /run/signing (with nothing mounted there, beside this
 # file). identity_file names another file instead. A signed run writes its

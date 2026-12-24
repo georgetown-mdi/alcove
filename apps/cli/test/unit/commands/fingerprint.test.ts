@@ -19,11 +19,8 @@ import { loadSigningIdentity } from "@alcove/party-files/signingIdentityFile";
 import { locateOwnSigningIdentity } from "@alcove/party-files/signingIdentityLocation";
 import * as idFile from "@alcove/party-files/signingIdentityFile";
 import { FileExistsError } from "@alcove/party-files/fileUtils";
-import {
-  handler,
-  readConfigHints,
-  resolveSigningIdentity,
-} from "../../../src/commands/fingerprint";
+import { handler, readConfigHints } from "../../../src/commands/fingerprint";
+import { resolveSigningIdentity } from "../../../src/signingKey";
 import {
   argv,
   captureStdio,
@@ -1352,7 +1349,7 @@ test("a linkage_terms.identity holding an unpaired surrogate is a usage error be
     );
     expect(String(thrown)).toContain("exit:64");
     expect(stderr).toContain(
-      "the identity to bind into the signing certificate cannot be used: " +
+      "the name to bind to the signing key cannot be used: " +
         "a linkage terms text value must not contain an unpaired UTF-16 " +
         "surrogate. Supply one that has none, through --identity or " +
         "linkage_terms.identity.",

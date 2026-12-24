@@ -2545,7 +2545,7 @@ test("handler exits 64 on a divergent signing identity, before runProtocol", asy
     const reported = mockState.errors.join("\n");
     expect(reported).toContain('"Someone Else"');
     expect(reported).toContain('"Test Party"');
-    expect(reported).toContain("so your partner would refuse the certificate");
+    expect(reported).toContain("so your partner would refuse it");
   } finally {
     exitSpy.mockRestore();
   }

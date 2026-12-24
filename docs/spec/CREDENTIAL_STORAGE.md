@@ -240,16 +240,25 @@ Stated limit: the link is resolved once, before the write. A link changed
 between that and the rename does not move the write, which lands beside the
 file first resolved.
 
+Two commands make a signing identity: alcove identity fingerprint, and alcove
+config set where it sets signing.mode to certificate and no file is at the
+location the changed configuration resolves to. Both make it with one function,
+under the same refusals. alcove config set never replaces or upgrades an
+identity: it loads one already there, and refuses a file that does not load,
+exiting 64 with the configuration unchanged. It makes the identity after every
+check of the changed configuration and before it writes that configuration, so
+a write that fails leaves an identity that the next try loads.
+
 An identity found beside the configuration is read from wherever the
 configuration is kept. A configuration kept in a folder a partner can write,
 such as an exchange's shared folder, lets that partner supply the identity this
-party signs with. In the image with nothing mounted at /run/signing, alcove
-identity fingerprint creates a new identity beside the configuration, except where that
+party signs with. In the image with nothing mounted at /run/signing, a
+command that makes the identity creates it beside the configuration, except where that
 file is inside a folder the configuration's filedrop connection shares (path,
 inbound_path or outbound_path), where a partner could read its private key and
 sign as this party. There it writes nothing and exits 64, naming /run/signing
-and signing.identity_file, and it refuses a --force regeneration or an upgrade
-of an identity already there the same way. It decides this with the test
+and signing.identity_file, and alcove identity fingerprint refuses a --force
+regeneration or an upgrade of an identity already there the same way. It decides this with the test
 alcove exchange warns by, over the folders the configuration file names; a
 folder a later run is given with --outbound-path is not checked. Where it
 creates the identity there, alcove identity fingerprint says once that a signing folder
@@ -264,9 +273,9 @@ the identity.
 
 A path named with --identity-file or signing.identity_file is resolved first,
 through the links and the current-folder and parent-folder segments of its
-folders. Every command reads and writes the resolved location. alcove identity
-fingerprint creates the folders missing on the way to that location. In the
-image with nothing mounted at /run/signing, it refuses a resolved path under
+folders. Every command reads and writes the resolved location. A command that
+makes the identity creates the folders missing on the way to that location. In
+the image with nothing mounted at /run/signing, it refuses a resolved path under
 /run/signing, before it makes a key, exiting 64 and naming both remedies. So
 /run/signing/../x is not refused, and /run//signing/x and an alias of
 /run/signing are. An identity written into any other part of the container's
