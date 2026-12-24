@@ -14,6 +14,7 @@ import {
 } from "@alcove/cli-contract";
 import { serializeKeyFile } from "@alcove/core/config/keyFile";
 import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import { shownCommandWord } from "@alcove/party-files/commandLine";
 
 import { buildCli } from "../../../src/cliParser";
 import { builder, configurationProblems } from "../../../src/commands/check";
@@ -182,6 +183,11 @@ async function run(words: string[]): Promise<{
 const check = (...args: string[]) =>
   run(["check", `--config-file=${configFile}`, ...args]);
 
+/** The report's closing line after a run that was given `--config-file`. */
+const forMoreOnEachRelay = () =>
+  "For more on each relay, run alcove relay check " +
+  shownCommandWord(`--config-file=${configFile}`);
+
 async function relayProblems(): Promise<CheckProblem[]> {
   const { problems } = await configurationProblems(configFile, {
     keyFile,
@@ -317,7 +323,7 @@ describe("alcove check --relay", () => {
         `The relay at ${OWN_TURN} answered.`,
         `The relay at ${OWN_WEBSOCKET} answered.`,
         `The relay at ${INVITATION_WEBSOCKET} answered.`,
-        "For more on each relay, run alcove relay check.",
+        forMoreOnEachRelay(),
       ),
     );
     gathered.websocket.set(OWN_WEBSOCKET, {
@@ -571,7 +577,7 @@ describe("alcove check --relay", () => {
           "or proxy, or run from a network that allows it. If this host " +
           "already has that access, check that the url names the relay's " +
           "address and port.",
-        "For more on each relay, run alcove relay check.",
+        forMoreOnEachRelay(),
       ),
     );
   });
@@ -1180,9 +1186,76 @@ describe("alcove check --relay", () => {
     });
     expect((await check("--relay")).stdout.split("\n")[2]).toBe(
       "    To fix, set connection.relay_registrar in the config file, then " +
-        "run alcove relay enroll.",
+        "run alcove relay enroll " +
+        shownCommandWord(`--config-file=${configFile}`),
     );
   });
+
+  /** Runs `alcove check --relay` with `args` from the test's folder. */
+  async function checkFromFolder(...args: string[]): Promise<string[]> {
+    const cwd = process.cwd();
+    try {
+      process.chdir(dir);
+      return (await run(["check", "--relay", ...args])).stdout.split("\n");
+    } finally {
+      process.chdir(cwd);
+    }
+  }
+
+  test.each([
+    [4003, "alcove relay enroll."],
+    [4004, "alcove relay enroll --replace-relay-key."],
+  ])(
+    "names, for an own WebSocket relay closing with %i and no relay_registrar, %s",
+    async (closeCode, command) => {
+      writeWebrtc(OWN_RELAYS);
+      gathered.websocket.set(OWN_WEBSOCKET, {
+        outcome: "not_admitted",
+        closeCode,
+      });
+      expect(await checkFromFolder()).toContain(
+        "    To fix, set connection.relay_registrar in the config file, then " +
+          `run ${command}`,
+      );
+    },
+  );
+
+  test.each<[string, boolean, boolean]>([
+    ["--config-file and --key-file", true, true],
+    ["--config-file alone", true, false],
+    ["--key-file alone", false, true],
+    ["neither flag", false, false],
+  ])(
+    "writes the relay commands over the files named by %s",
+    async (_label, giveConfig, giveKey) => {
+      const spaced = path.join(dir, "my exchange");
+      fs.mkdirSync(spaced);
+      configFile = path.join(giveConfig ? spaced : dir, "alcove.yaml");
+      keyFile = giveKey
+        ? path.join(spaced, "my.key")
+        : path.join(path.dirname(configFile), ".alcove.key");
+      writeWebrtc(OWN_RELAYS);
+      saveKeyFile(keyFile, { sharedSecret: SECRET });
+      gathered.websocket.set(OWN_WEBSOCKET, {
+        outcome: "not_admitted",
+        closeCode: 4004,
+      });
+      const given = [
+        ...(giveConfig ? [`--config-file=${configFile}`] : []),
+        ...(giveKey ? [`--key-file=${keyFile}`] : []),
+      ];
+      const files = given.map((word) => ` ${shownCommandWord(word)}`).join("");
+      const end = files === "" ? "." : files;
+      const lines = await checkFromFolder(...given);
+      expect(lines).toContain(
+        "    To fix, set connection.relay_registrar in the config file, then " +
+          `run alcove relay enroll --replace-relay-key${end}`,
+      );
+      expect(lines).toContain(
+        `For more on each relay, run alcove relay check${end}`,
+      );
+    },
+  );
 
   test("remedies an own relay refusing the derived credential by enrolling there", async () => {
     writeWebrtc({ turn: [{ url: OWN_TURN }], ...OWN_REGISTRAR });
