@@ -22,8 +22,9 @@ let takeoverRetry;
 
 self.addEventListener("install", (event) => {
   event.waitUntil(self.skipWaiting());
-  // Chromium can leave this worker waiting for five minutes when a page loads
-  // just as it installs. Asking again nearly always ends the wait.
+  // Chromium can leave this worker waiting for half a minute when a page loads
+  // just as it installs. Asking again nearly always ends the wait. The asking
+  // lasts while the browser keeps this worker running, about 30 seconds.
   takeoverRetry = setInterval(() => {
     void self.skipWaiting();
   }, TAKEOVER_RETRY_MS);

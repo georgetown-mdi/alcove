@@ -10,7 +10,7 @@ import { emergencyServiceWorkerSource } from "../../hosted/deployedServiceWorker
 beforeEach(() => void vi.useFakeTimers());
 afterEach(() => void vi.useRealTimers());
 
-test("asks to take over every second until it has", async () => {
+test("asks to take over every second, while it runs, until it has", async () => {
   const listeners = new Map<string, (event: unknown) => void>();
   const skipWaiting = vi.fn(() => Promise.resolve());
   const evaluate = new Function(
