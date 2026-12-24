@@ -532,7 +532,7 @@ Describe 'The Command Prompt setup script given a DOMAIN\user username' {
 
 Describe 'The Command Prompt setup script showing and asking' {
     It 'shows each engine command, with only the password hidden' {
-        # Every character cmd parses, and an account whose name is the password.
+        # Every character cmd parses.
         $password = 'Pa!ss&w%rd^1'
         $run = Invoke-CmdSetup -Installed @('docker') -Answers @($password)
         $lines = @($run.Lines -split "`n")
@@ -593,6 +593,26 @@ Describe 'The Command Prompt setup script''s volume' {
 
         $run.Given | Should -Contain 'names //fs-04.agency.gov/exchange/dropbox ' -Because $run.Lines
         Get-VolumeChange -Run $run | Should -Be 'create alcove-one-00000001' -Because $run.Lines
+    }
+
+    It 'names the volume from <Location> when given <Case>' -ForEach @(
+        @{ Case = 'a typed path with a space at each end'; Location = '//127.0.0.1/exchange/dropbox'; Arguments = ''; Answers = @(' \\127.0.0.1\exchange\dropbox ', '', 'hunter2') }
+        @{ Case = 'a typed path to a folder whose name starts with a space'; Location = '//127.0.0.1/exchange/ dropbox'; Arguments = ''; Answers = @('\\127.0.0.1\exchange\ dropbox', '', 'hunter2') }
+        @{ Case = 'a -SubPath with spaces and doubled slashes at its ends'; Location = '//127.0.0.1/exchange/dropbox'; Arguments = '-Server 127.0.0.1 -Share exchange -SubPath " //dropbox\\ "'; Answers = @('hunter2') }
+        @{ Case = 'a -SubPath of spaces alone'; Location = '//127.0.0.1/exchange'; Arguments = '-Server 127.0.0.1 -Share exchange -SubPath "  "'; Answers = @('hunter2') }
+    ) {
+        $run = Invoke-CmdSetup -Installed @('docker') -Answers $Answers -Arguments "$Arguments -Username alcoveci -Domain AGENCY -SkipConfirm"
+
+        $run.Exit | Should -Be 0 -Because $run.Lines
+        $run.Given | Should -Contain "names $Location " -Because $run.Lines
+        ($run.Calls -join "`n") | Should -Match ([regex]::Escape("--opt device=$Location --opt")) -Because $run.Lines
+    }
+
+    It 'stops at a typed path of spaces alone, naming it empty' {
+        $run = Invoke-CmdSetup -Installed @('docker') -Arguments '' -Answers @('  ')
+
+        $run.Exit | Should -Be 1 -Because $run.Lines
+        $run.Lines | Should -Match ([regex]::Escape("  FAIL  Could not use that path.`n`n        Empty path.")) -Because $run.Lines
     }
 
     It 'handles <Case>' -ForEach @(

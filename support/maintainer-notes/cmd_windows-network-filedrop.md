@@ -26,9 +26,11 @@ This script has no operator-facing page of its own. All three pages serve both
 scripts, giving both forms of a command wherever the two shells need different
 ones, and
 [the setup page](../windows-network-filedrop/README.md#which-version-to-run)
-carries the choice between them plus the two things this script does
-differently: it echoes the password as it is typed, and it refuses a double
-quote in it. The reasoning for folding its page back in is in
+carries the choice between them plus the three things this script does
+differently: it echoes the password as it is typed, it refuses a double quote
+in it, and it changes a folder name that has a variable's name between two
+percent signs when a command is pasted. The reasoning for folding its page back
+in is in
 [the PowerShell notes](windows-network-filedrop.md).
 
 ## What is here

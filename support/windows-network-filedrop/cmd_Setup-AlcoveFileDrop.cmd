@@ -831,10 +831,24 @@ rem A DFS path is not resolved, because Windows gives no reliable way to read
 rem its target here. The confirmation step covers it.
 set "RESOLVE_REASON=Empty path"
 if not defined RAW exit /b 1
+:raw_leading_space
+if not "%RAW:~0,1%"==" " goto raw_trailing_space
+set "RAW=%RAW:~1%"
+if not defined RAW exit /b 1
+goto raw_leading_space
+:raw_trailing_space
+if not "%RAW:~-1%"==" " goto raw_slashes
+set "RAW=%RAW:~0,-1%"
+goto raw_trailing_space
+:raw_slashes
 rem Windows accepts either slash; what follows sees one.
 set "RAW=%RAW:/=\%"
-if "%RAW:~-1%"=="\" set "RAW=%RAW:~0,-1%"
+:raw_trailing_slash
+if not "%RAW:~-1%"=="\" goto raw_trimmed
+set "RAW=%RAW:~0,-1%"
 if not defined RAW exit /b 1
+goto raw_trailing_slash
+:raw_trimmed
 set "RESOLVE_REASON=Could not interpret '%RAW%'"
 if "%RAW:~0,2%"=="\\" goto resolve_network
 if not "%RAW:~1,1%"==":" exit /b 1
@@ -919,11 +933,31 @@ if not "%KIND%"=="Network" goto keep_name
 if defined WINDOWS_PATH set "TO_CONFIRM=1"
 set "LOCATION=//%SERVER%/%SHARE%"
 if not defined SUBPATH goto keep_name
-set "SUBPATH=%SUBPATH:\=/%"
-if "%SUBPATH:~0,1%"=="/" set "SUBPATH=%SUBPATH:~1%"
+rem Only -SubPath, which is for folder 1, loses the spaces around it. In a
+rem folder read from a path, a space after a slash is part of a name.
+if not "%~1/%SUBPATH_GIVEN%"=="1/1" goto subpath_slashes
+:subpath_leading_space
+if not "%SUBPATH:~0,1%"==" " goto subpath_trailing_space
+set "SUBPATH=%SUBPATH:~1%"
 if not defined SUBPATH goto keep_name
-if "%SUBPATH:~-1%"=="/" set "SUBPATH=%SUBPATH:~0,-1%"
-if defined SUBPATH set "LOCATION=%LOCATION%/%SUBPATH%"
+goto subpath_leading_space
+:subpath_trailing_space
+if not "%SUBPATH:~-1%"==" " goto subpath_slashes
+set "SUBPATH=%SUBPATH:~0,-1%"
+goto subpath_trailing_space
+:subpath_slashes
+set "SUBPATH=%SUBPATH:\=/%"
+:subpath_leading_slash
+if not "%SUBPATH:~0,1%"=="/" goto subpath_trailing_slash
+set "SUBPATH=%SUBPATH:~1%"
+if not defined SUBPATH goto keep_name
+goto subpath_leading_slash
+:subpath_trailing_slash
+if not "%SUBPATH:~-1%"=="/" goto subpath_trimmed
+set "SUBPATH=%SUBPATH:~0,-1%"
+goto subpath_trailing_slash
+:subpath_trimmed
+set "LOCATION=%LOCATION%/%SUBPATH%"
 :keep_name
 set "NAME="
 set "TAIL=%LOCATION%"

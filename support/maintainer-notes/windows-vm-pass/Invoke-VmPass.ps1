@@ -708,7 +708,8 @@ function Invoke-LapInterrupt {
             $reasons += @(
                 Send-AtPrompt -Console $console -Prompt 'Username: ' -Text 'stalltest'
                 Send-AtPrompt -Console $console -Prompt 'Domain (press Enter' -Text ''
-                Send-AtPrompt -Console $console -Prompt 'Password: ' -Text 'stalltest')
+                Send-AtPrompt -Console $console -Prompt 'Password: ' -Text 'stalltest'
+                Send-AtPrompt -Console $console -Prompt 'Write test files to the shared folder?' -Text 'Y')
         }
         if (Wait-DoctorRunning) {
             $notes += "interrupt: $(Send-ConsoleInput -ProcessId $console.Process.Id -HelperArgs $case.Send)"
