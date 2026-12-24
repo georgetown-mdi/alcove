@@ -474,8 +474,10 @@ If `--config-file` is not used and a configuration file already exists at the de
 
 Two settings of the configuration also fail acceptance (exit 64), because every later `alcove exchange` from the file would be refused. Every form checks them, `--no-run` and `--review-only` included, and writes nothing:
 
-- **[`linkage_terms.output`](EXCHANGE_REFERENCE.md#linkage_termsoutput)**, where it does not match the invitation's: `expects_output` must be `true` exactly where your partner shares the result, and `share_with_partner` exactly where your partner expects it. The message names each setting to change, with the file's value and the one required. Change it in the file and accept again, or pass another configuration path. Where the invitation leaves neither party expecting a result, no edit helps: ask your partner for a new invitation in which at least one of you receives it.
+- **[`linkage_terms.output`](EXCHANGE_REFERENCE.md#linkage_termsoutput)**, where it does not match the invitation's: `expects_output` must be `true` exactly where your partner shares the result, and `share_with_partner` exactly where your partner expects it. The message names each setting to change, with the file's value and the one required. Change it in the file and accept again, or pass another configuration path.
 - **[`signing.mode: session-derived`](EXCHANGE_REFERENCE.md#signingmode)**, unless this acceptance [turns signing on](#signing-at-acceptance). Set it to `certificate` or `none`.
+
+Over a kept configuration, an invitation that leaves neither party expecting a result, or whose legal agreement has expired, is refused too. No edit to the file helps: ask your partner for a new invitation.
 
 A reused configuration keeps its connection block and linkage terms, its `linkage_terms.identity` included. An acceptance never changes those terms; a partnership changes them with [`alcove terms update` and `alcove terms apply`](#changing-the-terms-of-an-established-partnership). Three records are refreshed:
 
@@ -496,7 +498,7 @@ The confirmation is your consent to the take. The last lines before the question
 - **A different server, folder, or relay.** Where the invitation names an SFTP server, folder, or SFTP relay, or a WebRTC coordination server, other than the configuration's, the confirmation names each, and the configuration keeps its own. If your partner moved, change the configuration yourself. A shared-folder invitation's folders are not compared, since the configuration names your own paths.
 - **What it refuses** (exit 64), writing nothing:
   - an invitation holding the secret the key holds, or one the key held before and has since replaced, as far back as the key's [rotation history](spec/EXCHANGE_FILE.md#the-previous-secret-and-the-rotation-history) goes: an invitation already taken, or one sent again;
-  - an invitation whose terms differ from the configuration's, or that a run from the configuration would meet as a change of terms; the message names each difference, and for `linkage_terms.output` alone also how to change the file instead;
+  - an invitation whose terms differ from the configuration's, or that a run from the configuration would meet as a change of terms; the message names each difference. Where the only ones are in `linkage_terms.output`, alone or with `expected_partner_deduplicate`, it also says how to change the file instead;
   - an invitation naming a connection on another channel than the configuration's;
   - a key file that cannot be read.
 

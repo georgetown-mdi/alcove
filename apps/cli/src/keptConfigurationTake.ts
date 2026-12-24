@@ -178,13 +178,15 @@ export function termsDifferencesTheRunRefuses(
   ];
 }
 
+const shownBoolean = (value: boolean) =>
+  value ? compatibilityMessage`true` : compatibilityMessage`false`;
+
 /**
  * Each `linkage_terms.output` setting of `ownTerms` to change where a run
  * under them refuses `partnerTerms` over the output, as core's comparison
  * finds it: its value and the one `requiredOutput`, the output this party's
  * terms derived from the partner's state, has. Empty where the run would take
- * the two, and where `ownTerms` already have the required output and the run
- * still refuses, which {@link refuseOutputNoEditFixes} answers.
+ * the two.
  */
 export function outputDifferencesTheRunRefuses(
   ownTerms: LinkageTerms,
@@ -196,8 +198,6 @@ export function outputDifferencesTheRunRefuses(
     partnerTerms,
   ).otherTermDifferences.some(({ kind }) => kind === "output");
   if (!refused) return [];
-  const shown = (value: boolean) =>
-    value ? compatibilityMessage`true` : compatibilityMessage`false`;
   return (
     [
       ["linkage_terms.output.expects_output", "expectsOutput"],
@@ -207,66 +207,58 @@ export function outputDifferencesTheRunRefuses(
     .filter(([, key]) => ownTerms.output[key] !== requiredOutput[key])
     .map(([field, key]) => ({
       field,
-      existing: shown(ownTerms.output[key]),
-      incoming: shown(requiredOutput[key]),
+      existing: shownBoolean(ownTerms.output[key]),
+      incoming: shownBoolean(requiredOutput[key]),
     }));
 }
 
 /**
- * Refuse an invitation whose output no kept file can take: core's comparison
- * refuses it over the output even against `requiredTerms`, this party's terms
- * derived from the partner's.
- *
- * @throws {UsageError} with core's reason.
+ * The `expected_partner_deduplicate` of `kept` to change where a run from it
+ * refuses the `deduplicate` `partnerTerms` state, as core's comparison finds
+ * it. Empty where the run would take it.
  */
-export function refuseOutputNoEditFixes(
+export function partnerDeduplicateDifferenceTheRunRefuses(
+  kept: ExchangeSpec,
+  partnerTerms: LinkageTerms,
+): ReconcileDiff[] {
+  const refused = compareTerms(kept.linkageTerms, partnerTerms, {
+    partnerDeduplicate: kept.expectedPartnerDeduplicate,
+  }).delta.partnerDeduplicate;
+  if (refused === undefined) return [];
+  return [
+    {
+      field: "expected_partner_deduplicate",
+      existing: shownBoolean(refused.expected),
+      incoming: shownBoolean(refused.presented),
+    },
+  ];
+}
+
+/**
+ * Refuse an invitation no edit to a kept file makes runnable: core's comparison
+ * refuses it even against `requiredTerms`, this party's terms derived from the
+ * partner's.
+ *
+ * @throws {UsageError} with core's reasons.
+ */
+export function refuseTermsNoEditFixes(
   requiredTerms: LinkageTerms,
   partnerTerms: LinkageTerms,
   configPath: string,
 ): void {
-  const reasons = compareTerms(requiredTerms, partnerTerms)
-    .otherTermDifferences.filter(({ kind }) => kind === "output")
-    .map(({ message }) => message);
-  if (reasons.length === 0) return;
+  const differences = compareTerms(
+    requiredTerms,
+    partnerTerms,
+  ).otherTermDifferences;
+  if (differences.length === 0) return;
+  const reasons = differences.map((difference) => difference.message);
+  const wanted = differences.some(({ kind }) => kind === "output")
+    ? " in which at least one of you receives the result"
+    : "";
   const message = messageWithOperatorText`every exchange under this invitation would be refused: ${reasons.join("; ")}. No edit to the configuration at ${operatorSuppliedText(
     configPath,
-  )} changes that, so nothing was changed. Ask your partner for a new invitation in which at least one of you receives the result.`;
+  )} changes that, so nothing was changed. Ask your partner for a new invitation${wanted}.`;
   throw keepOperatorSuppliedText(new UsageError(message.text), message);
-}
-
-/**
- * Core's message for each difference a run from `kept` refuses against
- * `partnerTerms` that no line of `listed` states. Output differences are all
- * taken as stated: {@link refuseOutputNoEditFixes} and {@link
- * outputDifferencesTheRunRefuses} answer them.
- */
-export function termsRefusalsNotListed(
-  kept: ExchangeSpec,
-  partnerTerms: LinkageTerms,
-  listed: ReadonlyArray<ReconcileDiff>,
-): string[] {
-  const fields = new Set(listed.map(({ field }) => field));
-  const comparison = compareTerms(
-    kept.linkageTerms,
-    partnerTerms,
-    kept.expectedPartnerDeduplicate !== undefined
-      ? { partnerDeduplicate: kept.expectedPartnerDeduplicate }
-      : {},
-  );
-  const payload = fields.has("payload")
-    ? []
-    : [comparison.sentMessage, comparison.receivedMessage];
-  return [
-    ...comparison.otherTermDifferences
-      .filter(
-        ({ kind }) =>
-          kind !== "output" && !fields.has(kind.replaceAll("-", "_")),
-      )
-      .map(({ message }) => message),
-    ...[comparison.partnerDeduplicateMessage, ...payload].filter(
-      (message): message is string => message !== undefined,
-    ),
-  ];
 }
 
 /**

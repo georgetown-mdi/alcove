@@ -883,11 +883,8 @@ export function reconcileConflictMessage(params: {
   diffs: ReconcileDiff[];
   /** First-party steps in place of resolving the differences and retrying. */
   remedy?: string;
-  /** Core's message for each refused difference no line of `diffs` states,
-   * listed behind them. */
-  alsoRefused?: ReadonlyArray<string>;
 }): string {
-  const { against, retryWith, diffs, alsoRefused = [] } = params;
+  const { against, retryWith, diffs } = params;
   const configPath = clipToRenderedCost(
     replaceControlCharactersForDisplay(
       redactPrivateKeyMaterial(params.configPath),
@@ -901,12 +898,6 @@ export function reconcileConflictMessage(params: {
   const head =
     `the configuration file at ${configPath} disagrees with ${against}. ` +
     `${remedy} The differences:\n`;
-  const tail = alsoRefused
-    .map(
-      (message) =>
-        `\n${RECONCILE_LINE_PREFIX}${replaceControlCharactersForDisplay(message)}`,
-    )
-    .join("");
   return (
     head +
     formatReconcileDiffs(
@@ -914,10 +905,9 @@ export function reconcileConflictMessage(params: {
       Math.max(
         0,
         COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH -
-          renderedDisplayCostKeepingLineBreaks(head + tail),
+          renderedDisplayCostKeepingLineBreaks(head),
       ),
-    ) +
-    tail
+    )
   );
 }
 
@@ -944,7 +934,6 @@ export function reconcileConflictError(params: {
   retryWith: string;
   diffs: ReconcileDiff[];
   remedy?: string;
-  alsoRefused?: ReadonlyArray<string>;
 }): UsageError {
   const message = reconcileConflictMessage(params);
   return keepFirstPartyLineBreaks(new UsageError(message), message.split("\n"));

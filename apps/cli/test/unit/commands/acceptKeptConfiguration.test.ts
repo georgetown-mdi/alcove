@@ -2829,7 +2829,7 @@ describe("alcove accept over a kept configuration every run would refuse", () =>
   function acceptAs(
     { webrtc, url, input, flags }: Form,
     files: KeptFiles,
-    inviterOutput?: LinkageTerms["output"],
+    inviterTerms: Partial<LinkageTerms> = {},
   ): ReturnType<typeof accept> {
     const csv = path.join(dir, "input.csv");
     fs.writeFileSync(
@@ -2847,12 +2847,7 @@ describe("alcove accept over a kept configuration every run would refuse", () =>
     });
     return accept(
       files,
-      inviterOutput === undefined
-        ? token
-        : {
-            ...token,
-            linkageTerms: { ...token.linkageTerms, output: inviterOutput },
-          },
+      { ...token, linkageTerms: { ...token.linkageTerms, ...inviterTerms } },
       "yes",
       input ? { ...(url !== undefined && { url }), input: csv } : undefined,
       flags,
@@ -2879,7 +2874,9 @@ describe("alcove accept over a kept configuration every run would refuse", () =>
         webrtc: form.webrtc,
         keyFile: form.keyFile,
       });
-      const { exitCalls, stderr } = await acceptAs(form, files, RECEIVES);
+      const { exitCalls, stderr } = await acceptAs(form, files, {
+        output: RECEIVES,
+      });
       expect(exitCalls, stderr).toEqual([]);
       expect(promptConfirmMock).toHaveBeenCalledTimes(1);
     },
@@ -2895,7 +2892,9 @@ describe("alcove accept over a kept configuration every run would refuse", () =>
         webrtc: form.webrtc,
         keyFile: form.keyFile,
       });
-      const { exitCalls, stderr } = await acceptAs(form, files, RECEIVES);
+      const { exitCalls, stderr } = await acceptAs(form, files, {
+        output: RECEIVES,
+      });
       expect(exitCalls).toEqual([[64]]);
       expect(stderr).toContain(
         `the configuration file at ${files.configFile} disagrees with the ` +
@@ -2963,47 +2962,44 @@ describe("alcove accept over a kept configuration every run would refuse", () =>
   });
 
   test.each(FORMS)(
-    "$form, $stored: one refusal names a conflicting output and every other difference the run refuses",
+    "$form, $stored: a conflicting output and partner deduplicate are both named, and editing both is accepted",
     async (form) => {
-      const kept = (output: LinkageTerms["output"]): KeptFiles =>
+      const kept = (
+        output: LinkageTerms["output"],
+        expectedPartnerDeduplicate: boolean,
+      ): KeptFiles =>
         keptFiles({
           extra: {
             linkageTerms: { ...sampleTerms("Agency B"), output },
-            expectedPartnerDeduplicate: true,
+            expectedPartnerDeduplicate,
           },
           webrtc: form.webrtc,
           keyFile: form.keyFile,
         });
-      const files = kept(RECEIVES);
-      const { exitCalls, stderr } = await acceptAs(form, files, RECEIVES);
+      const files = kept(RECEIVES, true);
+      const { exitCalls, stderr } = await acceptAs(form, files, {
+        output: RECEIVES,
+      });
       expect(exitCalls).toEqual([[64]]);
-      const retry =
-        form.url === undefined
-          ? "the same invitation"
-          : "the same URL and invitation";
-      const dedup =
-        "  - deduplicate mismatch: you expect your partner's to be true, " +
-        "your partner's is false";
-      // Without a stored key the acceptance rewrites the record, so the output
-      // is the only difference and its edit the whole remedy.
-      expect(stderr.includes(dedup)).toBe(form.keyFile);
       expect(stderr).toContain(
-        form.keyFile
-          ? "To take it into this file instead, change each " +
-              "linkage_terms.output setting below in the file to the value " +
-              "required and resolve the other differences too, then retry " +
-              `with ${retry}.`
-          : "To fix it, change each setting below in the file to the value " +
-              `required, then retry with ${retry}.`,
+        "change each setting below in the file to the value required, then " +
+          "retry with ",
       );
       expect(stderr).toContain(
         "  - linkage_terms.output.share_with_partner: existing false vs " +
           "required true",
       );
+      // Without a stored key the acceptance rewrites the record itself.
+      expect(
+        stderr.includes(
+          "  - expected_partner_deduplicate: existing true vs required false",
+        ),
+      ).toBe(form.keyFile);
       expectNothingWrittenOrAsked(files);
 
-      if (form.keyFile) return;
-      const edited = await acceptAs(form, kept(SHARES), RECEIVES);
+      const edited = await acceptAs(form, kept(SHARES, false), {
+        output: RECEIVES,
+      });
       expect(edited.exitCalls, edited.stderr).toEqual([]);
     },
   );
@@ -3050,41 +3046,65 @@ describe("alcove accept over a kept configuration every run would refuse", () =>
         .filter((line) => line.startsWith("  - "));
       expect(lines, stderr).toEqual([
         expect.stringContaining(`  - ${field}: existing`),
-        "  - deduplicate mismatch: you expect your partner's to be true, " +
-          "your partner's is false",
+        "  - expected_partner_deduplicate: existing true vs required false",
       ]);
       expectUnchanged(files);
     },
   );
 
-  test("a take names an agreement expired on both sides beside a conflicting output", async () => {
-    const legalAgreement = {
-      reference: "DSA-1",
-      expirationDate: "2000-01-01",
-    };
-    const files = keptFiles({
-      extra: {
-        linkageTerms: { ...BASE, output: RECEIVES, legalAgreement },
-      },
-    });
-    const token = takeToken();
-    const { exitCalls, stderr } = await accept(files, {
-      ...token,
-      linkageTerms: {
-        ...token.linkageTerms,
-        output: RECEIVES,
-        legalAgreement,
-      },
-    });
-    expect(exitCalls).toEqual([[64]]);
-    expect(stderr).toContain(
-      "  - linkage_terms.output.share_with_partner: existing false vs " +
-        "required true",
-    );
-    expect(stderr).toContain("  - legal agreement expired on 2000-01-01");
-    expect(stderr).toContain("resolve the other differences too");
-    expectUnchanged(files);
-  });
+  const EXPIRED = { reference: "DSA-1", expirationDate: "2000-01-01" };
+
+  test.each(
+    FORMS.flatMap((form) =>
+      [
+        { keptTerms: "match it", kept: { legalAgreement: EXPIRED } },
+        {
+          keptTerms: "name another reference",
+          kept: { legalAgreement: { ...EXPIRED, reference: "DSA-2" } },
+        },
+        {
+          keptTerms: "conflict over the output",
+          kept: { legalAgreement: EXPIRED, output: RECEIVES },
+        },
+      ].map((terms) => ({ ...form, ...terms })),
+    ),
+  )(
+    "$form, $stored: an invitation whose agreement has expired is refused where the kept terms $keptTerms",
+    async (form) => {
+      const files = keptFiles({
+        extra: { linkageTerms: { ...BASE, ...form.kept } },
+        webrtc: form.webrtc,
+        keyFile: form.keyFile,
+      });
+      const { exitCalls, stderr } = await acceptAs(form, files, {
+        legalAgreement: EXPIRED,
+      });
+      expect(exitCalls).toEqual([[64]]);
+      expect(stderr).toContain(
+        "every exchange under this invitation would be refused: legal " +
+          "agreement expired on 2000-01-01. No edit to the configuration at " +
+          `${pathAsDisplayed(files.configFile)} changes that, so nothing was ` +
+          "changed. Ask your partner for a new invitation.",
+      );
+      expect(stderr).not.toContain("  - ");
+      expectNothingWrittenOrAsked(files);
+    },
+  );
+
+  test.each(FORMS)(
+    "$form, $stored: an agreement that has not expired is accepted",
+    async (form) => {
+      const files = keptFiles({
+        extra: { linkageTerms: { ...BASE, legalAgreement: AGREEMENT } },
+        webrtc: form.webrtc,
+        keyFile: form.keyFile,
+      });
+      const { exitCalls, stderr } = await acceptAs(form, files, {
+        legalAgreement: AGREEMENT,
+      });
+      expect(exitCalls, stderr).toEqual([]);
+    },
+  );
 
   const NEITHER: LinkageTerms["output"] = {
     expectsOutput: false,
@@ -3106,7 +3126,9 @@ describe("alcove accept over a kept configuration every run would refuse", () =>
         webrtc: form.webrtc,
         keyFile: form.keyFile,
       });
-      const { exitCalls, stderr } = await acceptAs(form, files, NEITHER);
+      const { exitCalls, stderr } = await acceptAs(form, files, {
+        output: NEITHER,
+      });
       expect(exitCalls).toEqual([[64]]);
       expect(stderr).toContain(
         "every exchange under this invitation would be refused: neither you " +
