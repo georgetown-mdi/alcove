@@ -97,9 +97,9 @@ const DECLARE_COLUMN_TYPE_REMEDY =
  * whole, so it lists the other fields too.
  */
 const BIND_FIELD_REMEDY =
-  "In its standardization block, give each of those fields an entry whose " +
-  "output is the field's name and whose input is its column. That block then " +
-  "lists every field the linkage keys read, each with its steps.";
+  "In its standardization block, give each common_id field named below an " +
+  "entry whose output is the field's name and whose input is its column. That " +
+  "block then lists every field the linkage keys read, each with its steps.";
 
 /** `clause` as the start of a sentence. */
 function asSentence(clause: string): string {
@@ -177,20 +177,26 @@ function needsDeclaredType({
   );
 }
 
-/** Whether `blocking` are fields the type alone does not give a column: several
- * of one type, or one with several columns of its type to choose from. */
+/** Whether the type alone does not give one of `blocking` a column: `terms`
+ * declare several fields of its type, whether or not a key reads each, or the
+ * metadata has several columns of it to choose from. */
 function needBinding(
+  terms: LinkageTerms,
   blocking: LinkageTermsVerdict["unsatisfiedFieldColumns"],
 ): boolean {
-  return blocking.length > 1 || blocking.some(({ undecided }) => undecided);
+  return blocking.some(
+    ({ field: { type }, undecided }) =>
+      undecided ||
+      terms.linkageFields.filter((field) => field.type === type).length > 1,
+  );
 }
 
 /**
  * The verdict once the operator declares on this CSV's columns the one `type`
  * its keys lack, for columns that leave every key its own; `undefined` where
  * name inference lacks no such type or no column does that, a header read as
- * one column with a separator in it included. `fields` names each field the
- * operator also has to bind to its column ({@link needBinding}).
+ * one column with a separator in it included. `fields` names each field a key
+ * reads that the operator also has to bind to its column ({@link needBinding}).
  */
 function gradeWithTypeDeclared(
   columns: string[],
@@ -213,7 +219,7 @@ function gradeWithTypeDeclared(
   if (type === undefined || otherTypes.length > 0) return undefined;
 
   const metadata = inferMetadataForEveryColumn(columns, []);
-  if (needBinding(blocking)) {
+  if (needBinding(terms, blocking)) {
     const read = new Set(
       matchedFieldColumns(metadata, terms, undefined).values(),
     );
@@ -421,7 +427,7 @@ export function checkLinkageSatisfiability(
       asClause(
         [
           DECLARE_COLUMN_TYPE_REMEDY,
-          ...(needBinding(blockingUnsatisfied.filter(needsDeclaredType))
+          ...(needBinding(terms, blockingUnsatisfied.filter(needsDeclaredType))
             ? [BIND_FIELD_REMEDY]
             : []),
           asSentence(

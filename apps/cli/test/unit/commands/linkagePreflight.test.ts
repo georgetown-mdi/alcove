@@ -402,6 +402,65 @@ describe("a key over a type whose column is declared in metadata", () => {
       expect(columnSettingsLeft(columns, twoIds)).toEqual(left);
     });
 
+    const [bothKey] = twoIds.linkageKeys;
+    const oneIdRead: LinkageTerms = {
+      ...twoIds,
+      linkageKeys: [
+        {
+          ...bothKey,
+          elements: [{ field: "case number" }, { field: "dob" }],
+        },
+      ],
+    };
+
+    test.each([
+      ["no column has the type", ["dob", "a"]],
+      ["one column has the type", ["dob", "CIN"]],
+    ])(
+      "of two fields, only the one a key reads is left to bind where %s",
+      (_label, columns) => {
+        expect(columnSettingsLeft(columns, oneIdRead)).toEqual({
+          types: ["common_id"],
+          fields: ["case number"],
+        });
+      },
+    );
+
+    test("a configuration that binds only the field a key reads passes", () => {
+      const settled = [
+        { output: "dob", input: "dob" },
+        { output: "case number", input: "a" },
+      ];
+      const metadata = [
+        {
+          name: "dob",
+          type: "date_of_birth",
+          role: "linkage",
+          isPayload: false,
+        },
+        { name: "a", type: "common_id", role: "linkage", isPayload: false },
+      ] satisfies Parameters<typeof checkLinkageSatisfiability>[4];
+      expect(() =>
+        checkLinkageSatisfiability(
+          ["dob", "a"],
+          oneIdRead,
+          messaging,
+          settled,
+          metadata,
+        ),
+      ).not.toThrow();
+      // The type alone does not bind it.
+      expect(() =>
+        checkLinkageSatisfiability(
+          ["dob", "a"],
+          oneIdRead,
+          messaging,
+          undefined,
+          metadata,
+        ),
+      ).toThrow(LinkageTermsUnsatisfiableError);
+    });
+
     test("one field is left to bind to one of several columns of the type", () => {
       expect(
         columnSettingsLeft(["dob", "CIN", "Medicaid ID"], commonIdTerms),
@@ -428,9 +487,10 @@ describe("a key over a type whose column is declared in metadata", () => {
         );
       expect(remedyOf(links)).toBe(
         `To fix: ${declareTypeStep} In its standardization block, give each ` +
-          "of those fields an entry whose output is the field's name and " +
-          "whose input is its column. That block then lists every field the " +
-          "linkage keys read, each with its steps. Request a fresh invitation.",
+          "common_id field named below an entry whose output is the field's " +
+          "name and whose input is its column. That block then lists every " +
+          "field the linkage keys read, each with its steps. Request a fresh " +
+          "invitation.",
       );
     });
 

@@ -1207,6 +1207,37 @@ describe("linkage pre-flight (block vs warn)", () => {
       },
     );
 
+    test("a first acceptance over two such fields states an entry only for the one a key reads", async () => {
+      const [both] = TWO_IDS_TOKEN.linkageTerms.linkageKeys;
+      const ready = await offlineReady({
+        columns: ["last_name", "case_no"],
+        token: {
+          ...TWO_IDS_TOKEN,
+          linkageTerms: {
+            ...TWO_IDS_TOKEN.linkageTerms,
+            linkageKeys: [
+              {
+                ...both,
+                elements: [{ field: "case_number" }, { field: "last_name" }],
+              },
+            ],
+          },
+        },
+      });
+      expect(ready.columnSettingsToMake).toEqual({
+        types: ["common_id"],
+        fields: ["case_number"],
+      });
+      expect(ready.dataSpec.standardization).toEqual([
+        expect.objectContaining({ output: "last_name", input: "last_name" }),
+        {
+          output: "case_number",
+          input: "REPLACE_WITH_YOUR_COLUMN",
+          steps: defaultStepsForType("common_id"),
+        },
+      ]);
+    });
+
     test("a file with one column for two such fields is refused", async () => {
       expect(
         await refusal({ columns: ["last_name", "CIN"], token: TWO_IDS_TOKEN }),
