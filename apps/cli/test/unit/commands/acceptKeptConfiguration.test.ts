@@ -22,7 +22,10 @@ import type {
   InvitationToken,
 } from "@alcove/core/config/invitation";
 import type { KeyFile } from "@alcove/core/config/keyFile";
-import type { SFTPConnectionConfig } from "@alcove/connection-settings/connection";
+import type {
+  ServerProvision,
+  SFTPConnectionConfig,
+} from "@alcove/connection-settings/connection";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import { saveSigningIdentity } from "@alcove/party-files/signingIdentityFile";
 
@@ -1341,6 +1344,248 @@ describe("alcove accept over a kept configuration and its key file", () => {
         },
         30_000,
       );
+
+      describe("the kept server.provision block", () => {
+        const BEARER = "kept-bearer-value";
+
+        /** The start-mode block, its bearer token in a file beside the
+         * configuration. */
+        function keptWake(): ServerProvision {
+          const bearerFile = path.join(dir, "wake-bearer");
+          fs.writeFileSync(bearerFile, `${BEARER}\n`);
+          return {
+            host: "wake.example.org",
+            path: "/kept",
+            auth: { bearer: `@${bearerFile}` },
+          };
+        }
+
+        /** Answer the wake call with `status`, recording each call and
+         * whether the server or the host-key question came before it. */
+        function answerWakeCall(status: number) {
+          const calls: {
+            url: string;
+            authorization: string | null;
+            beforeConnecting: boolean;
+          }[] = [];
+          vi.stubGlobal(
+            "fetch",
+            vi.fn((url: URL | RequestInfo, init?: RequestInit) => {
+              calls.push({
+                url: String(url),
+                authorization: new Headers(init?.headers).get("authorization"),
+                beforeConnecting:
+                  srv.authenticationEvents() === 0 &&
+                  hostKeyConfirmMock.mock.calls.length === 0,
+              });
+              return Promise.resolve(new Response(null, { status }));
+            }),
+          );
+          return calls;
+        }
+
+        const KEPT_CALL = {
+          url: "https://wake.example.org/kept",
+          authorization: `Bearer ${BEARER}`,
+          beforeConnecting: true,
+        };
+
+        test.each([
+          { pin: "pinned", pinned: true },
+          { pin: "unpinned", pinned: false },
+        ])(
+          "the endpoint is called once, before connecting to a server whose key is $pin",
+          async ({ pinned }) => {
+            hostKeyConfirmMock.mockResolvedValue(true);
+            const files = keptForServer(
+              pinned ? srv.handle.hostKeyFingerprint : undefined,
+              { keyFile: false, server: { provision: keptWake() } },
+            );
+            expect(files.config).toContain("@wake-bearer");
+            const calls = answerWakeCall(200);
+            const { stderr } = await acceptFirst(files, false);
+            expect(calls).toEqual([KEPT_CALL]);
+            expect(hostKeyConfirmMock).toHaveBeenCalledTimes(pinned ? 0 : 1);
+            expect(srv.authenticationEvents()).toBeGreaterThan(0);
+            expect(stderr).not.toContain(BEARER);
+            expect(fs.readFileSync(files.configFile, "utf8")).not.toContain(
+              BEARER,
+            );
+          },
+          30_000,
+        );
+
+        test("an endpoint that does not start the server stops the run before it connects", async () => {
+          const files = keptForServer(srv.handle.hostKeyFingerprint, {
+            keyFile: false,
+            server: { provision: keptWake() },
+          });
+          const calls = answerWakeCall(503);
+          const { exitCalls } = await acceptFirst(files, false);
+          expect(exitCalls).toEqual([[69]]);
+          expect(calls).toEqual([KEPT_CALL]);
+          expect(srv.authenticationEvents()).toBe(0);
+          expectNothingWritten(files);
+        }, 30_000);
+
+        test("--server-provision replaces the block, whose credential is not read", async () => {
+          const files = keptForServer(srv.handle.hostKeyFingerprint, {
+            keyFile: false,
+            server: {
+              provision: {
+                host: "wake.example.org",
+                auth: { bearer: "@no-such-bearer" },
+              },
+            },
+          });
+          const flagBearerFile = path.join(dir, "flag-bearer");
+          fs.writeFileSync(flagBearerFile, "flag-bearer-value");
+          const calls = answerWakeCall(200);
+          await acceptFirst(files, false, {
+            "server-provision": "https://flag.example.org/start",
+            "server-provision-bearer": `@${flagBearerFile}`,
+          });
+          expect(calls).toEqual([
+            {
+              url: "https://flag.example.org/start",
+              authorization: "Bearer flag-bearer-value",
+              beforeConnecting: true,
+            },
+          ]);
+          expect(srv.authenticationEvents()).toBeGreaterThan(0);
+          expectNothingWritten(files);
+        }, 30_000);
+
+        test("on another port, the endpoint is not called and its credential is not read", async () => {
+          hostKeyConfirmMock.mockResolvedValue(true);
+          const files = keptForServer(OTHER_PIN, {
+            keyFile: false,
+            server: {
+              port: srv.handle.port === 2222 ? 2223 : 2222,
+              provision: {
+                host: "wake.example.org",
+                auth: { bearer: "@no-such-bearer" },
+              },
+            },
+          });
+          const calls = answerWakeCall(200);
+          await acceptFirst(files, false);
+          expect(srv.authenticationEvents()).toBeGreaterThan(0);
+          expect(calls).toEqual([]);
+          expectNothingWritten(files);
+        }, 30_000);
+
+        test("a configuration on another host is refused and the endpoint is not called", async () => {
+          const files = keptForServer(srv.handle.hostKeyFingerprint, {
+            keyFile: false,
+            server: { host: "other.example.org", provision: keptWake() },
+          });
+          const calls = answerWakeCall(200);
+          const { exitCalls, stderr } = await acceptFirst(files, false);
+          expect(exitCalls).toEqual([[64]]);
+          expect(stderr).toContain("connection.server.host");
+          expect(calls).toEqual([]);
+          expect(srv.authenticationEvents()).toBe(0);
+        });
+
+        test("declining the acceptance calls nothing", async () => {
+          const files = keptForServer(srv.handle.hostKeyFingerprint, {
+            keyFile: false,
+            server: { provision: keptWake() },
+          });
+          const calls = answerWakeCall(200);
+          await accept(files, serverToken(), "no", {
+            url: serverUrl(),
+            input: inputFile(),
+          });
+          expect(promptConfirmMock).toHaveBeenCalledTimes(1);
+          expect(calls).toEqual([]);
+          expectNothingWritten(files);
+        });
+      });
+
+      describe("--server-host-key-fingerprint against the kept pin", () => {
+        const THIRD_PIN = `SHA256:${"E".repeat(43)}`;
+        const DIFFERS =
+          "--server-host-key-fingerprint gives a host key that differs from " +
+          "the one in the configuration at ";
+
+        /** Accept over a configuration pinning `kept`, giving `flag`. */
+        async function acceptGiving(
+          kept: string | string[] | undefined,
+          flag: string | string[] | undefined,
+          server: Partial<SFTPConnectionConfig["server"]> = {},
+        ): Promise<{ files: KeptFiles; stderr: string }> {
+          runOnlineBootstrapMock.mockResolvedValue({ outcome: "completed" });
+          const files = keptForServer(kept, { keyFile: false, server });
+          const { exitCalls, stderr } = await accept(
+            files,
+            serverToken(),
+            "yes",
+            { url: serverUrl(), input: inputFile() },
+            flag === undefined ? {} : { "server-host-key-fingerprint": flag },
+          );
+          expect(exitCalls).toEqual([]);
+          expectNothingWritten(files);
+          return { files, stderr };
+        }
+
+        test.each([
+          { form: "a key", kept: OTHER_PIN, flag: THIRD_PIN },
+          {
+            form: "one key among those given",
+            kept: OTHER_PIN,
+            flag: [OTHER_PIN, THIRD_PIN],
+          },
+        ])(
+          "$form the file does not pin is stated in one line naming the file",
+          async ({ kept, flag }) => {
+            const { files, stderr } = await acceptGiving(kept, flag);
+            expect(stderr.split(DIFFERS)).toHaveLength(2);
+            expect(stderr).toContain(
+              `${DIFFERS}${files.configFile}. This run uses the flag's, and ` +
+                "the file is unchanged.",
+            );
+          },
+        );
+
+        test("a pin the file reads by @path is compared by the key it holds", async () => {
+          const pinFile = path.join(dir, "server-pin");
+          fs.writeFileSync(pinFile, `${OTHER_PIN}\n`);
+          const same = await acceptGiving(`@${pinFile}`, OTHER_PIN);
+          expect(same.stderr).not.toContain(DIFFERS);
+          const other = await acceptGiving(`@${pinFile}`, THIRD_PIN);
+          expect(other.stderr).toContain(DIFFERS);
+        });
+
+        const otherPort = (): Partial<SFTPConnectionConfig["server"]> => ({
+          port: srv.handle.port === 2222 ? 2223 : 2222,
+        });
+        test.each([
+          { form: "the same key", kept: OTHER_PIN, flag: OTHER_PIN },
+          {
+            form: "a key the file lists",
+            kept: [OTHER_PIN, THIRD_PIN],
+            flag: THIRD_PIN,
+          },
+          { form: "no flag", kept: OTHER_PIN, flag: undefined },
+          { form: "a file pinning no key", kept: undefined, flag: THIRD_PIN },
+          {
+            form: "a file whose pin cannot be read",
+            kept: "@no-such-pin",
+            flag: THIRD_PIN,
+          },
+          {
+            form: "a file on another port",
+            kept: OTHER_PIN,
+            flag: THIRD_PIN,
+            server: otherPort,
+          },
+        ])("$form prints no such line", async ({ kept, flag, server }) => {
+          const { stderr } = await acceptGiving(kept, flag, server?.());
+          expect(stderr).not.toContain(DIFFERS);
+        });
+      });
 
       test("a configuration naming the server and pinning no key takes the confirmed one", async () => {
         hostKeyConfirmMock.mockResolvedValue(true);

@@ -1,8 +1,12 @@
+import type { SFTPConnectionConfig } from "@alcove/connection-settings/connection";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import { InternalConsistencyError, UsageError } from "@alcove/errors/errors";
 import {
   pathsAsWritten,
   resolveConfigFilePaths,
 } from "@alcove/party-files/configFilePaths";
+import { operatorSuppliedText } from "@alcove/untrusted-text/operatorSuppliedText";
+import { redactAndRenderOperatorSuppliedText } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 import { applyConnectionOverrides } from "../config";
 import type { RunnableConnectionConfig } from "../connectionFromUrl";
@@ -11,7 +15,38 @@ import {
   type CommonBootstrapOptions,
 } from "../optionDefinitions";
 import { namesKeptSftpServer } from "../reconcile";
+import { startModeProvisionOf } from "../serverProvision";
 import { resolveExchangeSpecRefsReadBy } from "../util/atSignRefs";
+
+/**
+ * `settings`, taken from the connection of the kept configuration `kept`, with
+ * each `@path` reference in them read from the folder of `configFile`.
+ *
+ * @throws {UsageError} for a reference it cannot read.
+ */
+function readKeptSettings(
+  kept: ExchangeSpec,
+  settings: Pick<SFTPConnectionConfig, "server" | "providerOptions">,
+  configFile: string,
+): SFTPConnectionConfig {
+  const carried: ExchangeSpec = {
+    ...kept,
+    signing: undefined,
+    keyStore: undefined,
+    connection: { channel: "sftp", ...settings },
+  };
+  const { connection } = resolveExchangeSpecRefsReadBy(
+    resolveConfigFilePaths(carried, configFile),
+    new Set(),
+    pathsAsWritten(carried),
+  );
+  if (connection.channel !== "sftp")
+    throw new InternalConsistencyError(
+      "internal error: reading an sftp connection's references changed its " +
+        "channel",
+    );
+  return connection;
+}
 
 /**
  * The connection an acceptance over the kept configuration `kept`, with no
@@ -19,10 +54,11 @@ import { resolveExchangeSpecRefsReadBy } from "../util/atSignRefs";
  * with that configuration's `connection.options` where the two are on one
  * channel, and this command line's flags over both. Where the result names
  * the kept configuration's SFTP server ({@link namesKeptSftpServer}), it also
- * takes that server's `provider_options`, and its host-key pin unless
- * `--server-host-key-fingerprint` sets the pin for this run. A kept `@path`
- * reference is read from the configuration's folder, and only for a setting
- * taken here.
+ * takes that server's `provider_options`, its host-key pin unless
+ * `--server-host-key-fingerprint` sets the pin for this run, and its
+ * start-mode `provision` block unless `--server-provision` sets one. A kept
+ * `@path` reference is read from the configuration's folder, and only for a
+ * setting taken here.
  *
  * @throws {UsageError} for a reference it reads and cannot read.
  */
@@ -47,27 +83,23 @@ export function connectionOverKeptServer(
   )
     return connection;
   const { host, hostKeyFingerprint } = kept.connection.server;
-  const carried: ExchangeSpec = {
-    ...kept,
-    signing: undefined,
-    keyStore: undefined,
-    connection: {
-      channel: "sftp",
+  const resolved = readKeptSettings(
+    kept,
+    {
       server: {
         host,
         ...(connection.server.hostKeyFingerprint === undefined && {
           hostKeyFingerprint,
         }),
+        ...(connection.server.provision === undefined && {
+          provision: startModeProvisionOf(kept.connection),
+        }),
       },
       providerOptions: kept.connection.providerOptions,
     },
-  };
-  const resolved = resolveExchangeSpecRefsReadBy(
-    resolveConfigFilePaths(carried, options.configFile),
-    new Set(),
-    pathsAsWritten(carried),
-  ).connection;
-  if (resolved.channel !== "sftp") return connection;
+    options.configFile,
+  );
+  const provision = connection.server.provision ?? resolved.server.provision;
   return {
     ...connection,
     server: {
@@ -75,9 +107,52 @@ export function connectionOverKeptServer(
       hostKeyFingerprint:
         connection.server.hostKeyFingerprint ??
         resolved.server.hostKeyFingerprint,
+      ...(provision !== undefined && { provision }),
     },
     ...(resolved.providerOptions !== undefined && {
       providerOptions: resolved.providerOptions,
     }),
   };
+}
+
+/**
+ * The line an acceptance running on `connection` prints where
+ * `--server-host-key-fingerprint` gives a key the kept configuration `kept`
+ * does not pin for that server. `undefined` where the flag is not given, the
+ * configuration names another server or pins no key, each key given is one it
+ * pins, or its pin cannot be read, since this run does not use it.
+ */
+export function keptHostKeyDiffersLine(
+  connection: RunnableConnectionConfig,
+  kept: ExchangeSpec,
+  options: CommonBootstrapOptions,
+): string | undefined {
+  const given = options.serverHostKeyFingerprint;
+  if (
+    given === undefined ||
+    kept.connection.channel !== "sftp" ||
+    kept.connection.server.hostKeyFingerprint === undefined ||
+    !namesKeptSftpServer(kept.connection, connection)
+  )
+    return undefined;
+  const { host, hostKeyFingerprint } = kept.connection.server;
+  let pinned: string | string[] | undefined;
+  try {
+    pinned = readKeptSettings(
+      kept,
+      { server: { host, hostKeyFingerprint } },
+      options.configFile,
+    ).server.hostKeyFingerprint;
+  } catch (err) {
+    if (err instanceof UsageError) return undefined;
+    throw err;
+  }
+  const pins = [pinned].flat();
+  if ([given].flat().every((key) => pins.includes(key))) return undefined;
+  return (
+    "--server-host-key-fingerprint gives a host key that differs from the " +
+    `one in the configuration at ${redactAndRenderOperatorSuppliedText(
+      operatorSuppliedText(options.configFile),
+    )}. This run uses the flag's, and the file is unchanged.`
+  );
 }

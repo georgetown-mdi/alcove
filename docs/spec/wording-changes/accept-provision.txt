@@ -1,0 +1,2 @@
+- - -> Without that flag, an online `alcove accept` over a kept configuration whose SFTP host and port are the ones it connects to (`namesKeptSftpServer`) sends the call from that configuration's start-mode block, its auth `@path` references read before the terms are shown.
+- - -> No part of the block comes from the invitation.

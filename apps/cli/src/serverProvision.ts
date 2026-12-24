@@ -40,9 +40,10 @@ export function startModeProvisionOf(
 
 /**
  * The start-mode block `connection` states, in the form `read` holds it: the
- * same block from `--server-provision` with its auth `@path` references read
- * at argument parsing (`serverProvisionRead`), while the connection keeps the
- * references so the configuration it saves records them and not the secret.
+ * same block with its auth `@path` references read. For a block from
+ * `--server-provision` that is done at argument parsing
+ * (`serverProvisionRead`), while the connection keeps the references so the
+ * configuration it saves records them and not the secret.
  * `undefined` when the connection states no start-mode block. A block the
  * connection states with no `read` is an {@link InternalConsistencyError}
  * rather than a wake call sending an unread reference.

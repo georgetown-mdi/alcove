@@ -153,7 +153,10 @@ import {
   type ExchangeOnlyFlags,
   type KeptRun,
 } from "./acceptKeptRun";
-import { connectionOverKeptServer } from "./acceptKeptServer";
+import {
+  connectionOverKeptServer,
+  keptHostKeyDiffersLine,
+} from "./acceptKeptServer";
 import {
   acceptSigningIdentity,
   foundAcceptSigningIdentity,
@@ -218,6 +221,7 @@ import {
 import type { DialedBrokerHostAndPort } from "../connection/webrtc/brokerClient";
 import { withWebRTCPeerRole } from "../webrtcPeerRole";
 import { diffConnectionAgainstTarget, namesKeptSftpServer } from "../reconcile";
+import { startModeProvisionOf } from "../serverProvision";
 import {
   addCommonBootstrapOptions,
   addCsvDelimiterOption,
@@ -796,6 +800,12 @@ interface OnlineAcceptReady extends AcceptReadyShared {
   /** Whether `connection` names the kept configuration's own SFTP server, so
    * a host key confirmed on first use is pinned there. */
   namesKeptServer: boolean;
+  /**
+   * The kept configuration's start-mode `server.provision` block, its auth
+   * `@path` references read, where `connection` names that configuration's
+   * SFTP server and no `--server-provision` replaces the block.
+   */
+  keptProvision?: ServerProvision;
 }
 
 /**
@@ -2037,8 +2047,11 @@ async function validateOnlineAccept(
   // update before their first.
   if (refusedRuns !== undefined) throw refusedRuns.refusal;
   // A kept take makes this check on its own run's connection (keptRunFor).
-  if (keptConfig !== undefined && keptTake === undefined)
+  if (keptConfig !== undefined && keptTake === undefined) {
     assertNoConnectionPlaceholder(connection, options.configFile);
+    const hostKeyLine = keptHostKeyDiffersLine(connection, keptConfig, options);
+    if (hostKeyLine !== undefined) log.info(hostKeyLine);
+  }
   const prepared = await prepareForOnlineExchange(
     keptConfig === undefined
       ? dataSpec
@@ -2112,6 +2125,9 @@ async function validateOnlineAccept(
   if (exchangeOnly.includeMatchingKey !== undefined)
     prepared.includeMatchingKey = exchangeOnly.includeMatchingKey;
   reportKeptIdentity(validation);
+  const namesKeptServer =
+    keptConfig !== undefined &&
+    namesKeptSftpServer(keptConfig.connection, connection);
   return {
     ...shared,
     mode: "online",
@@ -2126,9 +2142,11 @@ async function validateOnlineAccept(
     ...(keptConfig?.authentication?.tokenMaxAgeDays !== undefined && {
       tokenMaxAgeDays: keptConfig.authentication.tokenMaxAgeDays,
     }),
-    namesKeptServer:
-      keptConfig !== undefined &&
-      namesKeptSftpServer(keptConfig.connection, connection),
+    namesKeptServer,
+    ...(namesKeptServer &&
+      options.serverProvision === undefined && {
+        keptProvision: startModeProvisionOf(connection),
+      }),
   };
 }
 
@@ -3564,7 +3582,9 @@ async function runAcceptedExchange(
     namesKeptServer,
     writeWithoutRenamingNoticeShown:
       ready.mode === "online" && ready.reuseExistingConfig,
-    provision: options.serverProvisionRead,
+    provision:
+      options.serverProvisionRead ??
+      (ready.mode === "online" ? ready.keptProvision : undefined),
     ...(ready.mode === "online" ? { credentials: ready.credentials } : {}),
     ...(keptKeyStore !== undefined ? { keyStore: keptKeyStore } : {}),
     // Asked where the acceptance was: at a terminal, and not under

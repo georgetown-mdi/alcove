@@ -229,10 +229,11 @@ interface OnlineBootstrapParams {
   runOnlyPeerTimeoutSeconds?: number;
   /**
    * The start-mode `server.provision` block `connection` states, with its auth
-   * `@path` references already read by the command's argument parsing
+   * `@path` references already read: by the command's argument parsing
    * (`serverProvisionRead`), so an unreadable file ends the command before it
-   * prints an invitation. `connection` keeps the references, which the
-   * configuration saved below records.
+   * prints an invitation, or from the kept configuration an acceptance runs
+   * over. A block from the flag stays in `connection` with its references,
+   * which the configuration saved below records.
    */
   provision?: ServerProvision;
   /** Values behind `connection`'s `@path` references when the caller already read them; absent, read here. */
