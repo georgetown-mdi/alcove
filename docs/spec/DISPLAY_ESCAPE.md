@@ -4,7 +4,7 @@ title: "Escaping and Delimiting Text Shown to an Operator"
 
 # Escaping and delimiting text shown to an operator
 
-This document specifies the form in which text reaches an operator, with its enforcement points: the display sanitization escape format and the one place each fragment takes it, the operator-chosen fragments rendered as typed, the partner-origin text type and the abort-route layout, the decode description split per consumer, the routes that still escape twice and the console's relay, and the compatibility diagnostic value delimiting.
+This document specifies the form in which text reaches an operator, with its enforcement points: the display sanitization escape format and the one place each fragment takes it, the operator-chosen fragments rendered as typed, the partner-origin text type and the abort-route layout, the decode description split per consumer, the routes that still escape twice and the console's relay, the CLI's result cells on a terminal, and the compatibility diagnostic value delimiting.
 It is the implementation-level complement to the **Console and log hygiene** overview in [SECURITY_DESIGN.md](../SECURITY_DESIGN.md#console-and-log-hygiene), which covers the threat and the display boundary's rules.
 It does not cover the private-key redaction, the message display budgets, or the consent summary display types (see [DISPLAY_REDACTION.md](DISPLAY_REDACTION.md)).
 Intended readers are security auditors, implementors, and anyone writing an error, a log line or a prompt.
@@ -15,7 +15,8 @@ Every net-new control specified here is subject to the explicit pre-release secu
 
 The display sanitizer escapes a string for operator-facing output by replacing every byte or code point that is not printable ASCII - C0 and C1 control characters, DEL, and any non-ASCII code point - with a hex escape: `\xHH` for a code point <= 0xFF, `\uHHHH` for a code point <= 0xFFFF, and `\u{HHHHH}` or `\u{HHHHHH}` (unpadded) for an astral code point above 0xFFFF.
 A literal backslash is doubled (`\\`), and printable ASCII (0x20 to 0x7E) is otherwise left unchanged.
-The output is truncated to a bounded maximum length with a visible truncation marker, except a cell of the CLI's result on a terminal (`apps/cli/src/util/dataIo.ts`), which is escaped whole so no matched value is cut.
+The output is truncated to a bounded maximum length with a visible truncation marker.
+A cell of the CLI's result on a terminal does not take this format ([Result cells on a terminal](#result-cells-on-a-terminal)).
 It is a one-way display transform: the escaped form is never parsed back and never used to build a filesystem path.
 Matching and routing decisions use the original bytes, with one deliberate exception: the console's relay of CLI events (`apps/console/src/jobs/cliDriver.ts`) escapes an event's keys, compares the escaped key against the name of the field the relay itself owns (so a source key that would land as that name is dropped), and uses escaped keys as the keys of the relayed object.
 That use is fail-safe, since escaping can only make a key differ from the source's.
@@ -180,6 +181,32 @@ The whole set is pinned at the rendered boundary by `apps/console/test/serverAnd
 It fails unless the clause the operator acts on survives the seat and every notice the branch raised measures inside the budget.
 A console seat is therefore a whole-message delivery route up to that budget, which the divergence notice fits with all four of its fragments flooded -- pinned end to end, from a child's fd 3 to the string a seat renders, by `apps/console/test/serverAndPage/relayWarningBudget.test.ts`.
 What the budget does not cover is a notice composed near it on a route that escapes it more than once -- a supervisor re-escaping the event stream's escaped `message` ([CLI_EVENTS.md](CLI_EVENTS.md#sanitization)) -- where each further pass expands what it escapes, so a message close to the budget at one boundary is cut at the next.
+
+## Result cells on a terminal
+
+With no `OUTPUT_FOLDER` and a terminal on stdout, the CLI shows its result through a rule of its own, `replaceControlsInResultCell` (`packages/untrusted-text/src/sanitizeForDisplay.ts`), applied by `writeOutput` (`apps/cli/src/util/dataIo.ts`) to every header and every cell of every column.
+
+| Characters | Shown as |
+| --- | --- |
+| Every control character (`\p{Cc}`: U+0000 to U+001F and U+007F to U+009F) | `<HH>`, lowercase hex |
+| U+2028, U+2029, and an unpaired surrogate | `<HHHH>`, lowercase hex |
+| The nine controls of `BIDI_CONTROL_PATTERN` (U+202A to U+202E and U+2066 to U+2069) | `<HHHH>`, lowercase hex |
+| Everything else, non-ASCII letters and backslashes included | as sent |
+
+- A cell is never cut, whatever its length.
+- The replacement runs on the formatted RFC 4180 field, so a cell quoted for a line break or a delimiter keeps its quotes: a cell of `a`, LF, `b` is shown as `"a<0a>b"`, and every line on the screen is one result row.
+- A tab inside a cell is shown as `<09>`, so with a tab delimiter each tab on the screen separates two cells.
+- Where the delimiter is a character a marker contains (`<`, `>`, or a hex digit), a bare cell that gains one from a marker is quoted.
+- When any header or cell changed, one line on stderr after the result gives the count, headers included, and names a pipe, a redirect, or an `OUTPUT_FOLDER` as the way to the exact bytes. It is written at every `--log-level` and is not copied to a `--log-file`.
+- A pipe, a redirect, and a file in the `OUTPUT_FOLDER` get the exact bytes, and no such line is written.
+
+`apps/cli/test/unit/util/resultStdoutTerminal.test.ts` and `packages/untrusted-text/test/sanitizeForDisplay.test.ts` check these rules.
+
+What the rule does not cover:
+
+- **Text direction with no control character.** Right-to-left letters, and the implicit marks U+200E, U+200F, and U+061C, are shown as sent. A terminal that applies the Unicode Bidirectional Algorithm can therefore display digits or punctuation beside them, a neighboring cell's included, in a different order from the bytes. Which terminals do so, and how far the reordering reaches, has not been measured.
+- **Look-alike and invisible characters.** A confusable letter, a zero-width character, and a combining mark are shown as sent and are not counted.
+- **A cell that spells a marker.** A cell holding the four characters `<0a>` is shown as those characters, the same as a replaced line feed. The count on stderr does not include it.
 
 ## Compatibility diagnostic value delimiting
 

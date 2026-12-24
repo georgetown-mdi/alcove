@@ -11,6 +11,7 @@ import {
   renderedDisplayCost,
   renderOperatorSuppliedText,
   replaceControlCharactersForDisplay,
+  replaceControlsInResultCell,
   replaceUnrenderableForOperatorDisplay,
   trimPartialControlCharacterMarker,
   trimPartialControlCharacterMarkerAtStart,
@@ -355,6 +356,59 @@ describe("what an operator-supplied render replaces beyond the control class", (
       for (const fragment of fragments)
         expect(kept.endsWith(fragment)).toBe(false);
     }
+  });
+});
+
+describe("replaceControlsInResultCell", () => {
+  test.each([
+    ["a C0 control", "\u001b", "<1b>"],
+    ["a line feed", "\n", "<0a>"],
+    ["a carriage return", "\r", "<0d>"],
+    ["a tab", "\t", "<09>"],
+    ["DEL", "\u007f", "<7f>"],
+    ["a C1 control", "\u009b", "<9b>"],
+    ["the line separator", "\u2028", "<2028>"],
+    ["the paragraph separator", "\u2029", "<2029>"],
+    ["a lone high surrogate", "\ud83d", "<d83d>"],
+    ["a lone low surrogate", "\udc00", "<dc00>"],
+    ["LRE", "\u202a", "<202a>"],
+    ["RLE", "\u202b", "<202b>"],
+    ["PDF", "\u202c", "<202c>"],
+    ["LRO", "\u202d", "<202d>"],
+    ["RLO", "\u202e", "<202e>"],
+    ["LRI", "\u2066", "<2066>"],
+    ["RLI", "\u2067", "<2067>"],
+    ["FSI", "\u2068", "<2068>"],
+    ["PDI", "\u2069", "<2069>"],
+  ])("shows %s as a marker, at every occurrence", (_name, raw, marker) => {
+    expect(replaceControlsInResultCell(`a${raw}b${raw}`)).toBe(
+      `a${marker}b${marker}`,
+    );
+  });
+
+  test("replaces the whole control class", () => {
+    for (const character of CONTROL_CHARACTERS)
+      expect(replaceControlsInResultCell(character)).toBe(
+        controlCharacterMarker(character.codePointAt(0)!),
+      );
+  });
+
+  test.each([
+    ["a backslash", "C:\\data\\x1b"],
+    ["an accented letter", "Zoë Núñez"],
+    ["a non-Latin name", "姓名 имя"],
+    ["right-to-left letters", "\u0627\u0644\u0627\u0633\u0645"],
+    ["an implicit direction mark", "a\u200e\u200f\u061c"],
+    ["a zero-width space", "a\u200bb"],
+    ["an astral pair", "\u{1f600}"],
+    ["text spelling a marker", "<0a>"],
+  ])("leaves %s as sent", (_name, cell) => {
+    expect(replaceControlsInResultCell(cell)).toBe(cell);
+  });
+
+  test("does not cut a long cell", () => {
+    const long = "x".repeat(10 * DEFAULT_MAX_DISPLAY_LENGTH);
+    expect(replaceControlsInResultCell(`${long}\n`)).toBe(`${long}<0a>`);
   });
 });
 

@@ -15,12 +15,13 @@ import {
   messageWithOperatorText,
   operatorSuppliedText,
 } from "@alcove/untrusted-text/operatorSuppliedText";
-import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
+import { replaceControlsInResultCell } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import { createOwnerOnlyWriteStream } from "../fileUtils";
 import { settleWithinCeiling, type CeilingOutcome } from "./ceiling";
 import { redactUrlCredentials } from "@alcove/connection-settings/urlComponents";
 import { InputNotFoundError, withExitCode } from "./exit";
+import { writePromptLine } from "./prompt";
 import { UNAVAILABLE_EXIT_CODE } from "@alcove/cli-contract";
 
 /**
@@ -235,6 +236,12 @@ async function writeResultToStdout(
   let outcome: CeilingOutcome;
   // A row that fails to build is the row's own error, not a lost stdout.
   const rowErrors: Array<unknown> = [];
+  let changedCells = 0;
+  const showCell = (cell: string): string => {
+    const shown = terminalCell(cell, delimiter);
+    if (shown !== cell) changedCells += 1;
+    return shown;
+  };
   try {
     outcome = await settleWithinCeiling(
       idleCeilingMs,
@@ -250,7 +257,7 @@ async function writeResultToStdout(
             headers,
             rows,
             delimiter,
-            process.stdout.isTTY === true ? escapeCellForTerminal : undefined,
+            process.stdout.isTTY === true ? showCell : undefined,
           );
           const step = (): IteratorResult<string, void> | undefined => {
             try {
@@ -314,6 +321,7 @@ async function writeResultToStdout(
     } as const;
     throw markFailureCause(new Error(failureCauseSentence(cause)), cause);
   }
+  if (changedCells > 0) writePromptLine(changedCellsLine(changedCells));
 }
 
 /**
@@ -327,8 +335,8 @@ async function writeResultToStdout(
  * CR or LF and doubles that cell's embedded quotes. The file branch and a
  * piped or redirected stdout join the fields with `delimiter` and escape
  * nothing themselves -- a second pass there would double-escape and break the
- * verify path's re-supply. Stdout on a terminal escapes each cell for display,
- * and that output is not re-supplied. The caller must
+ * verify path's re-supply. Stdout on a terminal replaces the controls in
+ * each cell, and that output is not re-supplied. The caller must
  * pass the delimiter it built the table under: escaping against one delimiter
  * and joining with another writes a file that does not read back. Pinned by the
  * write-then-read round trip in `test/unit/util/resultCsvEscaping.test.ts`.
@@ -346,8 +354,9 @@ async function writeResultToStdout(
  * flushed write, arriving after `'finish'` -- which would report a truncated
  * result CSV as written.
  *
- * The stdout branch (no path given) writes to `process.stdout`, escaping each
- * cell with {@link sanitizeForDisplay} when stdout is a terminal and writing it
+ * The stdout branch (no path given) writes to `process.stdout`, showing each
+ * cell through {@link replaceControlsInResultCell} when stdout is a terminal,
+ * with one stderr line counting the cells that changed, and writing it
  * byte for byte to a pipe or a redirect, and resolves
  * once the last line has been flushed to the descriptor. A write to a pipe is
  * buffered, so resolving before the flush would hand the caller a result that
@@ -433,22 +442,36 @@ export function writeOutput(
   });
 }
 
-// A cell shown on a terminal, escaped without the display length cut, so the
-// delimiter and the line feed that end the line stay as written.
-function escapeCellForTerminal(cell: string): string {
-  return sanitizeForDisplay(cell, { maxLength: Infinity });
+// A bare field holds no delimiter, but a marker can add one where the delimiter
+// is `<`, `>` or a hex digit, so that field is quoted.
+function terminalCell(cell: string, delimiter: string): string {
+  const shown = replaceControlsInResultCell(cell);
+  return !cell.startsWith('"') && shown.includes(delimiter)
+    ? `"${shown}"`
+    : shown;
+}
+
+function changedCellsLine(count: number): string {
+  const cells =
+    count === 1
+      ? "1 result cell has characters"
+      : `${count.toLocaleString("en-US")} result cells have characters`;
+  return (
+    `${cells} shown as codes such as <0a>. For the exact values, pipe or ` +
+    "redirect the output, or name an OUTPUT_FOLDER."
+  );
 }
 
 // The result's lines: the header, then each row, every line ending in LF.
-// `escapeCell` is applied to each cell before the join.
+// `showCell` is applied to each cell before the join.
 function* resultLines(
   headers: ReadonlyArray<string>,
   rows: Iterable<ReadonlyArray<string>>,
   delimiter: string,
-  escapeCell: ((cell: string) => string) | undefined,
+  showCell: ((cell: string) => string) | undefined,
 ): Generator<string, void, undefined> {
   const line = (cells: ReadonlyArray<string>): string =>
-    (escapeCell === undefined ? cells : cells.map(escapeCell)).join(delimiter) +
+    (showCell === undefined ? cells : cells.map(showCell)).join(delimiter) +
     "\n";
   yield line(headers);
   for (const row of rows) yield line(row);

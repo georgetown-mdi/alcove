@@ -18,6 +18,7 @@ This changelog is a reader's summary of what Alcove does and how that changes pe
 
 - BREAKING: the private set intersection masks linkage values on P-384, with the RFC 9380 hash to the curve, in place of P-256. A party on an earlier release and one on this release cannot exchange: both stop before any linkage data is sent, with a message that the party on the older version must update. Update both parties. See `docs/spec/PROTOCOL.md`.
 - A signed receipt whose copy of your partner's terms a later version cannot read is no longer refused: `alcove receipt verify` and the web app verify its signatures and report the agreed-terms hash as not checked, naming the cause. See `docs/spec/SIGNED_RECEIPT.md`.
+- A result the CLI shows on a terminal has control characters, line breaks, and text-direction controls in its cells replaced with codes such as `<0a>`, and one line on stderr counts the cells changed. A pipe, a redirect, and `OUTPUT_FOLDER` get the exact bytes. See `docs/CLI.md`.
 - `alcove config set` replaces or removes the signing identity file a configuration names, and warns where the new identity is not the one your partner pinned. See `docs/CLI.md`.
 
 ### Fixed
