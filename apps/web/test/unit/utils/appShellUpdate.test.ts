@@ -1,6 +1,10 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 
 import {
+  APP_UPDATE_TAKEOVER_WAIT_MS,
+  applyWaitingAppUpdateOnReload,
+} from "@psi/managed/managedAppUpdate";
+import {
   SKIP_WAITING_MESSAGE,
   WARM_ROUTES_MESSAGE,
   appShellUpdateApplying,
@@ -14,10 +18,6 @@ import {
   takeAutomaticAppShellUpdateNotice,
   takeOverWaitingAppShell,
 } from "@utils/appShellUpdate";
-import {
-  APP_UPDATE_TAKEOVER_WAIT_MS,
-  applyWaitingAppUpdateOnReload,
-} from "@psi/managed/managedAppUpdate";
 import {
   holdAppShellUpdateAcrossWindows,
   holdAppShellUpdateHere,
