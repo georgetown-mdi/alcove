@@ -343,8 +343,8 @@ function offeredKeysKeepingFlags(
 }
 
 /** `draft` with `keys` in place of its own, and the cleaning a phone, email or
- * ZIP key holds following them. A common ID whose cleaning is withdrawn can
- * read another column, and keeps the name typed for it. */
+ * ZIP key holds following them. A common ID this leaves reading another column
+ * takes the name typed for it along. */
 function draftWithKeys(
   draft: AdvancedInviteDraft,
   keys: Array<DraftKey>,

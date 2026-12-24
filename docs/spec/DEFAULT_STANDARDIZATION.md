@@ -967,6 +967,9 @@ Two `common_id` fields in a partner's terms show as two entries, each with its
 name.
 Each binds to the accepting party's first `common_id` column unless that
 party's own standardization binds it to another.
+In the web app, an inviter with two common ID columns who binds a `common_id`
+field to the other column, then turns its key off and on, loses the name typed
+for it: the page shows the field's default name again.
 
 Only the column names the `common_id` row lists infer this type
 ([Type inference from column names](#type-inference-from-column-names)).
