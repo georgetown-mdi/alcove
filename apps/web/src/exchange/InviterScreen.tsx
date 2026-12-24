@@ -349,6 +349,7 @@ import type { AcceptKitEndpoint } from "./acceptKit";
 import type { RailStep } from "@psi/rail";
 
 import type {
+  CheckedInviterSettings,
   ConnectionEndpointRequest,
   ConsoleInvitationMint,
   GeneratedInvitation,
@@ -1103,8 +1104,9 @@ export function InviterScreen() {
     if (generation !== termsUpdateGeneration.current) return;
     setTermsUpdate({ status: "done", outcome });
   }
-  // The edited-terms warning's action: save the steps, terms included, then
-  // make the update from the saved file. A save that is written and opened
+  // The edited-terms warning's action: check the steps' terms as a start does,
+  // save the steps, terms included, then make the update from the saved file.
+  // Refused terms are not saved, and the review step shows why. A save that is written and opened
   // again takes the steps' terms as the file's, which clears the warning and
   // shows the update action, and the update is made at once. A save that ends
   // otherwise shows its own state in the warning and makes no update.
@@ -1117,7 +1119,19 @@ export function InviterScreen() {
     const offered = termsUpdateOffered(mountedConfiguration, {
       termsEdited: false,
     });
+    const source = mintSource();
+    if (editor === undefined || source === undefined) return;
     setTermsSaveAndMake({ status: "saving" });
+    setStartSaveWarnings([]);
+    const checked = await checkEditedTerms({
+      ...stepsSettings(editor, source),
+      ...buildAdvancedInvite(editor.draft),
+      allowedRelays: undefined,
+    });
+    if (checked === undefined) {
+      setTermsSaveAndMake(TERMS_SAVE_AND_MAKE_IDLE);
+      return;
+    }
     const written =
       ownSettingsDrafts !== undefined
         ? await writeOwnSettings({ savesTerms: true })
@@ -2095,6 +2109,38 @@ export function InviterScreen() {
     return sourceFile !== undefined ? { file: sourceFile } : undefined;
   }
 
+  // The settings of the steps, the terms and connection apart, that an
+  // invitation is made from and edited terms are checked with.
+  function stepsSettings(
+    session: InviterEditor,
+    source: NonNullable<ReturnType<typeof mintSource>>,
+  ): Omit<InviterSettingsInput, "allowedRelays"> {
+    return {
+      inviterName: session.draft.identity,
+      ...source,
+      includeOwnColumns: session.draft.includeOwnColumns ?? "none",
+      includeMatchingKey: session.draft.includeMatchingKey === true,
+      ...(csvDelimiter !== undefined ? { csvDelimiter } : {}),
+    };
+  }
+
+  // Terms the steps changed get an invitation's checks before a save writes
+  // them into the opened configuration. A refusal is shown on the review step
+  // and gives undefined.
+  async function checkEditedTerms(
+    settings: InviterSettingsInput,
+  ): Promise<CheckedInviterSettings | undefined> {
+    dispatch({ type: "mint-started" });
+    try {
+      return await checkInviterSettings(settings);
+    } catch (error) {
+      dispatch({ type: "mint-failed", alert: createFailureAlert(error) });
+      return undefined;
+    } finally {
+      dispatch({ type: "mint-finished" });
+    }
+  }
+
   // The console's mint of an invitation: the run's settings, as the run
   // states them, go to POST /api/jobs/invitation, whose alcove invite child
   // writes the key file and prints the token. A WebRTC one names the
@@ -2145,8 +2191,8 @@ export function InviterScreen() {
     };
   }
 
-  // What the review step says of an invitation, or of a start's checks of
-  // edited terms, that failed.
+  // What the review step says of an invitation, or of the checks of edited
+  // terms, that failed.
   function createFailureAlert(error: unknown): CreateAlert {
     // The mint re-parses the retained file, so it can fail in the same
     // user-actionable ways step 1 gates on (the file changed on disk, or its
@@ -2234,12 +2280,8 @@ export function InviterScreen() {
         ? allowedRelayLines.entries
         : undefined;
     const settings: InviterSettingsInput = {
-      inviterName: editor.draft.identity,
-      ...source,
+      ...stepsSettings(editor, source),
       ...(validation.canGenerate ? buildAdvancedInvite(editor.draft) : {}),
-      includeOwnColumns: editor.draft.includeOwnColumns ?? "none",
-      includeMatchingKey: editor.draft.includeMatchingKey === true,
-      ...(csvDelimiter !== undefined ? { csvDelimiter } : {}),
       allowedRelays: allowedRelaysCommitted,
       ...(connection?.ownRelay !== undefined
         ? { ownRelay: connection.ownRelay }
@@ -2248,9 +2290,8 @@ export function InviterScreen() {
     };
     // A run of the opened configuration runs under the key file beside it, as
     // alcove exchange runs that file, so nothing mints an invitation for it:
-    // alcove invite refuses a folder whose key file is already there. Terms the
-    // steps changed get an invitation's checks before the save below writes
-    // them; the file's own are left to alcove exchange.
+    // alcove invite refuses a folder whose key file is already there. The
+    // file's own terms are left to alcove exchange to check.
     let openedRun: OpenedExchangeRun | undefined;
     if (continuesOpenedExchange && openedTermsUnedited !== undefined)
       openedRun = openedExchangeRun({
@@ -2259,18 +2300,9 @@ export function InviterScreen() {
         columns: acquired?.columns ?? [],
       });
     else if (continuesOpenedExchange) {
-      dispatch({ type: "mint-started" });
-      try {
-        openedRun = {
-          ...(await checkInviterSettings(settings)),
-          continuesOpenedExchange: true,
-        };
-      } catch (error) {
-        dispatch({ type: "mint-failed", alert: createFailureAlert(error) });
-        return;
-      } finally {
-        dispatch({ type: "mint-finished" });
-      }
+      const checked = await checkEditedTerms(settings);
+      if (checked === undefined) return;
+      openedRun = { ...checked, continuesOpenedExchange: true };
     }
     // An invitation made over a kept alcove.yaml takes the file's transport
     // and connection, so none of this page's is read or checked for it.

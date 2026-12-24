@@ -1791,9 +1791,15 @@ describe("an opened configuration over an input no built-in key covers", () => {
     },
   );
 
-  test.each(CHANNELS)(
-    "edited terms a transform check refuses are not written into a %s file",
-    async (channel) => {
+  test.each(
+    CHANNELS.flatMap((channel) =>
+      [START_OPENED_EXCHANGE_LABEL, SAVE_AND_MAKE_TERMS_UPDATE_LABEL].map(
+        (action) => [channel, action] as const,
+      ),
+    ),
+  )(
+    "edited terms a transform check refuses are not written into a %s file by %s",
+    async (channel, action) => {
       const linkageTerms = {
         ...CONFIG_DOCUMENT.linkageTerms,
         linkageKeys: FILE_KEYS.map((key) => ({
@@ -1811,12 +1817,16 @@ describe("an opened configuration over an input no built-in key covers", () => {
       );
       await continueToReview();
       await changeTerms();
-      await start().click();
+      await page.getByRole("button", { name: action }).click();
       await expect
         .element(page.getByText("A transform step cannot be built"))
         .toBeInTheDocument();
       expect(savedBodies).toEqual([]);
       expect(createdBodies).toEqual([]);
+      expect(termsUpdateAnswer.requests).toBe(0);
+      await expect
+        .element(page.getByRole("button", { name: action }))
+        .toBeEnabled();
       await expect.element(start()).toBeEnabled();
     },
   );
