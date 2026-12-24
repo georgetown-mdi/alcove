@@ -1,4 +1,4 @@
-import { PSI_ELEMENT_BYTES } from "../connection/psiElementScan.ts";
+import { PSI_ELEMENT_BYTES } from "@alcove/connection/psiElementScan";
 import {
   InternalConsistencyError,
   PartnerProtocolRefusalError,

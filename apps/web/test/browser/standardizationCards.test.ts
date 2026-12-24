@@ -6,7 +6,7 @@ import { page, userEvent } from "vitest/browser";
 
 import { createElement, useState } from "react";
 
-import { authoredLinkageFields } from "@alcove/core/defaults/builtInLinkageTerms";
+import { authoredLinkageFields } from "@alcove/standardization/builtInLinkageTerms";
 
 import {
   MAX_PEOPLE_PER_VALUE_REFUSAL,

@@ -7,7 +7,7 @@ import {
 import {
   failureCauseSentence,
   markFailureCause,
-} from "@alcove/core/failureCause";
+} from "@alcove/failure-causes/failureCause";
 import { deriveRendezvousPeerId } from "@alcove/core/rendezvous";
 import { getLogger } from "@alcove/untrusted-text/logger";
 
@@ -40,7 +40,7 @@ import { mintedTurnIceServers } from "./providerTurn";
 import { turnIceServer } from "./turnIceServer";
 
 import type { DataConnection, PeerOptions } from "peerjs";
-import type { FailureCause } from "@alcove/core/failureCause";
+import type { FailureCause } from "@alcove/failure-causes/failureCause";
 import type { MintedTurnServer } from "@alcove/core/turnProvider";
 import type { WebRTCEndpoint } from "@alcove/core/config/invitation";
 import type { WebRtcPathFailure } from "./relayFallback";
@@ -155,8 +155,8 @@ function registrationCauseOf(
 }
 
 /**
- * What a registration that failed with `err` throws: core's sentence for the
- * cause of a PeerJS error from the coordination server, which holds none of
+ * What a registration that failed with `err` throws: the catalog's sentence for
+ * the cause of a PeerJS error from the coordination server, which holds none of
  * the server's text, else `err` itself.
  */
 function registrationFailure(err: unknown): unknown {

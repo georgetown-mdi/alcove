@@ -13,7 +13,7 @@
 // inputs, and freezing re2js's current output here turns a future re2js behavior
 // change (or an ESM/CJS build divergence) into a failing test. Replayed by:
 //
-//   - packages/core/test/transformRegexVectors.test.ts (Node re2js), and
+//   - packages/standardization/test/transformRegexVectors.test.ts (Node re2js), and
 //   - apps/web/test/browser/transformRegex.test.ts (browser re2js).
 //
 // Run:  node packages/testkit/vectors/generate-transform-regex-divergent-vectors.mjs

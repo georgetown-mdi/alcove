@@ -3,17 +3,17 @@ import { afterEach, expect, test, vi } from "vitest";
 import PSI from "@openmined/psi.js";
 
 import { prepareForExchange, runExchange } from "../src/exchange.ts";
-import { createMessagePipe } from "../src/connection/messageConnection.ts";
+import { createMessagePipe } from "@alcove/connection/messageConnection";
 import { PeerAbortError, ConnectionError } from "@alcove/errors/errors";
 import {
   TERMS_EXCHANGED_STEP_FAILED_ABORT_REASON,
   sendAbort,
-} from "../src/partnerAbortFrame.ts";
+} from "@alcove/connection/partnerAbortFrame";
 import { getLogger } from "@alcove/untrusted-text/logger";
 
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
-import type { MessageConnection } from "../src/connection/messageConnection.ts";
-import type { HandshakeRole } from "../src/connection/handshakeRole.ts";
+import type { MessageConnection } from "@alcove/connection/messageConnection";
+import type { HandshakeRole } from "@alcove/connection/handshakeRole";
 
 // A party that ends the exchange at any frame past the terms exchange, by
 // sending an abort in that frame's place or by dropping the connection: the

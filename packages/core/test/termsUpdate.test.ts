@@ -12,7 +12,7 @@ import {
 } from "../src/config/termsUpdate.ts";
 import { inferMetadata } from "@alcove/linkage-terms/metadata";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
-import { getDefaultLinkageTerms } from "../src/defaults/builtInLinkageTerms.ts";
+import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import {
   fromBase64Url,
   hkdfDerive,

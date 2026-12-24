@@ -10,10 +10,10 @@
 import {
   failureCauseSentence,
   markFailureCause,
-} from "@alcove/core/failureCause";
+} from "@alcove/failure-causes/failureCause";
 import { UsageError } from "@alcove/errors/errors";
 
-import type { FailureCause } from "@alcove/core/failureCause";
+import type { FailureCause } from "@alcove/failure-causes/failureCause";
 import type { PresentedHostKey } from "@alcove/core/utils/sshHostKey";
 import type { SFTPConnectionConfig } from "@alcove/connection-settings/connection";
 

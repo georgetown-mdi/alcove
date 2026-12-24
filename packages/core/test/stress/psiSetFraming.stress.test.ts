@@ -2,12 +2,12 @@ import { expect, test } from "vitest";
 
 import PSI from "@openmined/psi.js";
 
-import { MAX_PSI_DECODE_ELEMENTS } from "../../src/connection/frameSize.ts";
+import { MAX_PSI_DECODE_ELEMENTS } from "@alcove/connection/frameSize";
 import { PSI_ENGINE_SUITE } from "../../src/psi/psiEngine.ts";
 import {
   PSI_ENCODED_ELEMENT_BYTES,
   PSI_SET_MAX_FRAMING_BYTES,
-} from "../../src/connection/webrtcOutboundBound.ts";
+} from "@alcove/connection/webrtcOutboundBound";
 import { psiTestKey } from "../utils/fixedKeyPsiLibrary.ts";
 import { maskedSet } from "../utils/packedPsiReference.ts";
 

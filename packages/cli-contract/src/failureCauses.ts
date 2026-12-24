@@ -1,11 +1,11 @@
-// The `cause` field of the fd-3 `error` event: one row per kind in core's
+// The `cause` field of the fd-3 `error` event: one row per kind in the
 // failure-cause catalog, from which both the kinds the stream can state and
 // the field the CLI emits for a cause derive.
 
 import {
   FAILURE_CAUSE_PATH_MAX_LENGTH,
   INVALID_TERM_MAX_LENGTH,
-} from "@alcove/core/failureCause";
+} from "@alcove/failure-causes/failureCause";
 import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import type {
   FailureCause,
@@ -17,7 +17,7 @@ import type {
   SetOverLimitFailure,
   SinglePassOverLimitFailure,
   TurnCredentialNotMintedFailure,
-} from "@alcove/core/failureCause";
+} from "@alcove/failure-causes/failureCause";
 
 type SinglePassPartySizeField = Extract<
   SinglePassOverLimitFailure,
@@ -184,8 +184,8 @@ function matchesFailureFields(
  * The stream field for each cause kind: the kind's facts copied one by one, so
  * nothing beyond them widens the line, a path or host escaped as the stream's
  * other free text is, and a wait or age floored to a whole count. Total over
- * `FailureCauseKind`, so a cause core adds fails to compile here until it has
- * a row.
+ * `FailureCauseKind`, so a cause the catalog adds fails to compile here until
+ * it has a row.
  */
 export const FAILURE_CAUSE_STREAM_FIELDS: {
   readonly [K in FailureCauseKind]: (

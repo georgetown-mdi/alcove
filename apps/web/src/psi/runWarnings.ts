@@ -1,7 +1,7 @@
 import {
   FINAL_MESSAGE_UNCONFIRMED_REMEDY,
   failureCauseSentence,
-} from "@alcove/core/failureCause";
+} from "@alcove/failure-causes/failureCause";
 import {
   WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
   sanitizeForDisplay,
@@ -13,7 +13,7 @@ import type {
   PinnedCertificateSelfSignature,
 } from "@alcove/core/exchange/signingChecks";
 import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
-import type { FailureCauseOfKind } from "@alcove/core/failureCause";
+import type { FailureCauseOfKind } from "@alcove/failure-causes/failureCause";
 import type { PreparedExchange } from "@alcove/core/exchange";
 
 /**
@@ -64,7 +64,7 @@ export const FINAL_MESSAGE_UNCONFIRMED_WEB_REMEDY = `Your own results are comple
 
 /**
  * The run notice for a clean close whose wait for the partner's confirmation
- * of the last message ended as `ending`: core's sentence, then
+ * of the last message ended as `ending`: the catalog's sentence, then
  * {@link FINAL_MESSAGE_UNCONFIRMED_WEB_REMEDY}.
  */
 export function finalMessageUnconfirmedRunNotice(

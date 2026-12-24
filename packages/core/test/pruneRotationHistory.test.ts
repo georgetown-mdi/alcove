@@ -3,7 +3,7 @@ import { describe, expect, test, vi } from "vitest";
 import { AuthenticationSchema } from "@alcove/connection-settings/connection";
 import { decodeInvitation } from "../src/config/invitation.ts";
 import { KeyFileSchema, rotatedKeyExpires } from "../src/config/keyFile.ts";
-import { getDefaultLinkageTerms } from "../src/defaults/builtInLinkageTerms.ts";
+import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { pruneRotationHistory } from "../src/rotationHistory.ts";
 import { rotationHistoryPruneFixtures } from "../src/testing/rotationHistoryPruneFixtures.ts";
 import { encodeRawInvitation } from "./utils/support.ts";

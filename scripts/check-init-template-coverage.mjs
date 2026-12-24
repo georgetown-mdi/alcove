@@ -450,7 +450,7 @@ export const initTemplateInputs = () => ({
  */
 export async function renderTemplates() {
   const { getDefaultLinkageTerms } =
-    await import("@alcove/core/defaults/builtInLinkageTerms");
+    await import("@alcove/standardization/builtInLinkageTerms");
   const { renderConfigTemplate } = await import(
     pathToFileURL(resolve(root, CONFIG_TEMPLATE)).href
   );

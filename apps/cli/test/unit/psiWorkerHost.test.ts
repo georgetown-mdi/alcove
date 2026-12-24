@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { type InboundFrameMemoryCheck } from "@alcove/core/connection/fileSyncMessageLoop";
-import { INBOUND_FRAME_MEMORY_MULTIPLES } from "@alcove/core/connection/inboundFrameMemory";
+import { INBOUND_FRAME_MEMORY_MULTIPLES } from "@alcove/connection/inboundFrameMemory";
 import { type PsiEngineMode } from "@alcove/core/psi/psiEngine";
 import {
   WorkerPsiEngine,

@@ -4,7 +4,7 @@ import {
   SFTP_HOST_KEY_NOT_TRUSTED_REMEDY,
   failureCauseOf,
   failureCauseSentence,
-} from "@alcove/core/failureCause";
+} from "@alcove/failure-causes/failureCause";
 import { UsageError } from "@alcove/errors/errors";
 
 import {

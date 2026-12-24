@@ -4,7 +4,7 @@ import path from "node:path";
 
 import { vi, test, expect, beforeEach, afterEach } from "vitest";
 
-import type { MessageConnection } from "@alcove/core/connection/messageConnection";
+import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type { ExchangeResult, PreparedExchange } from "@alcove/core/exchange";
 import type { TermsRotation } from "@alcove/core/protocolSetup";
 import type { EventStreamEmitter } from "../../../src/eventStream";
@@ -117,14 +117,14 @@ vi.mock("@alcove/core/auth", async (importActual) => {
 vi.mock("@alcove/core/exchange", async (importActual) => {
   const actual = await importActual<typeof import("@alcove/core/exchange")>();
   const { getDefaultLinkageTerms } = await vi.importActual<
-    typeof import("@alcove/core/defaults/builtInLinkageTerms")
-  >("@alcove/core/defaults/builtInLinkageTerms");
+    typeof import("@alcove/standardization/builtInLinkageTerms")
+  >("@alcove/standardization/builtInLinkageTerms");
   const { PeerAbortError } = await vi.importActual<
     typeof import("@alcove/errors/errors")
   >("@alcove/errors/errors");
   const { NEXT_SECRET_STORE_FAILED_ABORT_REASON } = await vi.importActual<
-    typeof import("@alcove/core/partnerAbortFrame")
-  >("@alcove/core/partnerAbortFrame");
+    typeof import("@alcove/connection/partnerAbortFrame")
+  >("@alcove/connection/partnerAbortFrame");
   const { deriveNextSecret } = await import("@alcove/core/nextSecret");
   const stubLinkageTerms = getDefaultLinkageTerms("Acceptor");
   return {
@@ -284,7 +284,8 @@ const { failureRemedy, OLDER_KEY_FILE_NO_SHOW_REMEDY } =
   await import("../../../src/failureRemedy");
 const { ConnectionError, UsageError, RoundSetLimitError } =
   await import("@alcove/errors/errors");
-const { markFailureCause } = await import("@alcove/core/failureCause");
+const { markFailureCause } =
+  await import("@alcove/failure-causes/failureCause");
 const { NEW_INVITATION_REMEDY } = await import("@alcove/core/auth");
 const { DISPLAY_TRUNCATION_MARKER } =
   await import("@alcove/untrusted-text/sanitizeForDisplay");
@@ -304,12 +305,13 @@ const { prepareForExchange } = await import("@alcove/core/exchange");
 const { generateSharedSecret } =
   await import("@alcove/connection-settings/connection");
 const { getDefaultLinkageTerms } =
-  await import("@alcove/core/defaults/builtInLinkageTerms");
+  await import("@alcove/standardization/builtInLinkageTerms");
 const { sanitizeErrorForDisplay } =
   await import("@alcove/untrusted-text/sanitizeErrorForDisplay");
 const { fakeRegistrar, jsonResponse, registrationAnswer } =
   await import("../relayRegistrarFake");
-const { StandardizedDataset } = await import("@alcove/core/standardization");
+const { StandardizedDataset } =
+  await import("@alcove/standardization/standardization");
 
 /**
  * A pair of connections wired to each other: what one sends the other receives,

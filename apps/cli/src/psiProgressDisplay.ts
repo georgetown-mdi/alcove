@@ -27,7 +27,7 @@ import {
   type PsiProgress,
   type PsiProgressReporter,
 } from "@alcove/core/psi/participant";
-import { formatCount } from "@alcove/core/utils/formatCount";
+import { formatCount } from "@alcove/failure-causes/formatCount";
 
 import { isProgressPercent } from "@alcove/cli-contract";
 

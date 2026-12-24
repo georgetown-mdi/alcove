@@ -21,7 +21,7 @@ import {
   encodeHello,
   helloPrologue,
   type SupportedVersions,
-} from "../src/versionHello.ts";
+} from "@alcove/connection/versionHello";
 import { deriveNextSecret, importRotationValue } from "../src/nextSecret.ts";
 import { wrapRotationValue } from "../src/nextSecret.ts";
 import {
@@ -37,7 +37,7 @@ import {
 import {
   createMessagePipe,
   type MessageConnection,
-} from "../src/connection/messageConnection.ts";
+} from "@alcove/connection/messageConnection";
 
 // Key-exchange suite 4, P-256 ECDH with ML-KEM-1024
 // (docs/spec/KEY_EXCHANGE.md, "Suite 4: P-256 ECDH with ML-KEM-1024"), on

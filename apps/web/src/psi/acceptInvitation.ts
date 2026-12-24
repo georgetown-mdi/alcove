@@ -7,8 +7,8 @@ import {
   decodeInvitation,
   isInvitationExpired,
 } from "@alcove/core/config/invitation";
-import { assertTransformsCompile } from "@alcove/core/linkageSatisfiability";
-import { deriveAcceptedLinkageTerms } from "@alcove/core/config/acceptedLinkageTerms";
+import { assertTransformsCompile } from "@alcove/standardization/linkageSatisfiability";
+import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLinkageTerms";
 import { isBareSftpHost } from "@alcove/connection-settings/sftpUrl";
 import { resolveLinkageCardinality } from "@alcove/core/exchange";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";

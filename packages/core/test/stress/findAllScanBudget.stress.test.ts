@@ -11,7 +11,7 @@ import {
   StandardizedDataset,
   StandardizedField,
   transformWorkSpentDerivingKey,
-} from "../../src/standardization.ts";
+} from "@alcove/standardization/standardization";
 import { UsageError } from "@alcove/errors/errors";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import {

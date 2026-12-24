@@ -4,7 +4,7 @@ import path from "node:path";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import YAML from "yaml";
 import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
-import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { UsageError } from "@alcove/errors/errors";
 import { resolveExchangeInputs } from "@alcove/core/exchange";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";

@@ -7,7 +7,7 @@ import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { EncryptedMessageConnection } from "@alcove/core/connection/encryptedMessageConnection";
 import { PeerJsFrameEncoder } from "@alcove/core/connection/peerjsWire";
 import { ConnectionError } from "@alcove/errors/errors";
-import { failureCauseOf } from "@alcove/core/failureCause";
+import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import {
   deriveRelayExchangeId,
   deriveRelayKey,
@@ -29,7 +29,7 @@ import type {
   WebSocketRelayDial,
 } from "../../../src/connection/webrtc/websocketRelayConnection";
 import type { WebSocketRelayProcess } from "../../signaling/websocketRelayProcess";
-import type { MessageConnection } from "@alcove/core/connection/messageConnection";
+import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type { RendezvousRole } from "@alcove/relay-protocol/rendezvousRoles";
 
 /**

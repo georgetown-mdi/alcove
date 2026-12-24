@@ -1,7 +1,7 @@
 import { ConnectionError } from "@alcove/errors/errors";
 
 import type logLibrary from "loglevel";
-import type { MessageConnection } from "./messageConnection.ts";
+import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type { RendezvousRole } from "@alcove/relay-protocol/rendezvousRoles";
 
 /**

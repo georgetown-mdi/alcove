@@ -9,23 +9,26 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 
 import { FileSyncConnection } from "../../src/connection/fileSyncConnection.ts";
-import { fromEventConnection } from "../../src/connection/messageConnection.ts";
+import { fromEventConnection } from "@alcove/connection/messageConnection";
 import { ConnectionError } from "@alcove/errors/errors";
 import {
   MESSAGE_TYPE_OBJECT,
   serializeFileSyncMessage,
-} from "../../src/connection/fileSyncFraming.ts";
-import { failureCauseOf, markFailureCause } from "../../src/failureCause.ts";
+} from "@alcove/connection/fileSyncFraming";
+import {
+  failureCauseOf,
+  markFailureCause,
+} from "@alcove/failure-causes/failureCause";
 import {
   LOCAL_FAULT_ABORT_REASON,
   sendAbort,
-} from "../../src/partnerAbortFrame.ts";
+} from "@alcove/connection/partnerAbortFrame";
 import { MAX_TIMEOUT_SECONDS } from "@alcove/connection-settings/connection";
 import { messageLoopInternals } from "../utils/fileSyncConnectionFixture.ts";
 import { makeMockClient } from "../utils/support.ts";
 
 import type { FileTransportClient } from "../../src/connection/fileSyncConnection.ts";
-import type { InactivityLimitSource } from "../../src/connection/messageConnection.ts";
+import type { InactivityLimitSource } from "@alcove/connection/messageConnection";
 import type {
   FileDropConnectionConfig,
   SFTPConnectionConfig,

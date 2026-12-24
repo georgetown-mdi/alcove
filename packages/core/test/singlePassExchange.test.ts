@@ -10,7 +10,7 @@ import {
 import {
   createMessagePipe,
   type MessageConnection,
-} from "../src/connection/messageConnection.ts";
+} from "@alcove/connection/messageConnection";
 import {
   PeerAbortError,
   PayloadDisclosureDivergenceError,

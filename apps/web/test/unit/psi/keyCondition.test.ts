@@ -366,8 +366,8 @@ describe("whether a key can be supplied from the file", () => {
   });
 
   test("cannot supply a condition's field no cleaning names where the file has a date column", () => {
-    // Core would read that column into the field with no cleaning, so an
-    // empty date would count as a value.
+    // The pipeline would read that column into the field with no cleaning, so
+    // an empty date would count as a value.
     const withDob = draftWithNamesAndSsn4().draft;
     expect(
       keyIsSupplyable(

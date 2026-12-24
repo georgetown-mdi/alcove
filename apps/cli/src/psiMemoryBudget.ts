@@ -2,22 +2,22 @@ import { getHeapStatistics, setFlagsFromString } from "node:v8";
 
 import { IMAGE_HEAP_LIMIT_MIB, suggestedHeapMiB } from "@alcove/cli-contract";
 import { type InboundFrameMemoryCheck } from "@alcove/core/connection/fileSyncMessageLoop";
-import { MAX_PSI_DECODE_ELEMENTS } from "@alcove/core/connection/frameSize";
+import { MAX_PSI_DECODE_ELEMENTS } from "@alcove/connection/frameSize";
 import {
   inboundPsiFramePeakBytes,
   webRtcMessageReadBytes,
   webRtcMessageSendBytes,
   webRtcSinglePassHandOffBytes,
-} from "@alcove/core/connection/inboundFrameMemory";
+} from "@alcove/connection/inboundFrameMemory";
 import { UsageError, markStatesItsOwnNextStep } from "@alcove/errors/errors";
 import { type SinglePassPartnerSize } from "@alcove/core/exchange";
 import {
   failureCauseSentence,
   markFailureCause,
   type FailureCauseOfKind,
-} from "@alcove/core/failureCause";
+} from "@alcove/failure-causes/failureCause";
 import { type PsiBackendSelection } from "@alcove/core/psi/psiBackend";
-import { formatCount } from "@alcove/core/utils/formatCount";
+import { formatCount } from "@alcove/failure-causes/formatCount";
 
 import { readRuntimeEnv, type RuntimeEnvSnapshot } from "./util/runtimeEnv";
 

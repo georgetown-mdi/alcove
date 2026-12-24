@@ -8,7 +8,7 @@ import { createElement } from "react";
 
 import "@mantine/core/styles.css";
 
-import { deriveAcceptedLinkageTerms } from "@alcove/core/config/acceptedLinkageTerms";
+import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLinkageTerms";
 import { encodeInvitation } from "@alcove/core/config/invitation";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 

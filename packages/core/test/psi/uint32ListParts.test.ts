@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { createMessagePipe } from "../../src/connection/messageConnection.ts";
+import { createMessagePipe } from "@alcove/connection/messageConnection";
 import {
   ConnectionError,
   InternalConsistencyError,

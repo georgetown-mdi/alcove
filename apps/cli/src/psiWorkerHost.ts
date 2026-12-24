@@ -3,7 +3,7 @@ import * as path from "node:path";
 import { Worker, isMarkedAsUntransferable } from "node:worker_threads";
 
 import { type InboundFrameMemoryCheck } from "@alcove/core/connection/fileSyncMessageLoop";
-import { INBOUND_FRAME_MEMORY_MULTIPLES } from "@alcove/core/connection/inboundFrameMemory";
+import { INBOUND_FRAME_MEMORY_MULTIPLES } from "@alcove/connection/inboundFrameMemory";
 import {
   InProcessPsiEngine,
   type PsiEngine,

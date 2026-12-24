@@ -30,14 +30,14 @@ import {
 import {
   decideLinkageTermsVerdict,
   summarizeLinkageShortfall,
-} from "@alcove/core/linkageSatisfiability";
+} from "@alcove/standardization/linkageSatisfiability";
 import {
   descriptorFor,
   isStepValid,
-} from "@alcove/core/standardizationStepParams";
+} from "@alcove/standardization/standardizationStepParams";
 import { MAX_INVITATION_LIFETIME_SECONDS } from "@alcove/core/config/invitation";
 import { UsageError } from "@alcove/errors/errors";
-import { fieldSourceColumnTypes } from "@alcove/core/standardization";
+import { fieldSourceColumnTypes } from "@alcove/standardization/standardization";
 import { keyConditionRefusal } from "@alcove/linkage-terms/linkageKeyCondition";
 import { loneSurrogateIndex } from "@alcove/untrusted-text/wellFormedString";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
@@ -64,7 +64,7 @@ import { outputForDirection } from "./advancedInviteTypes";
 
 import type { CountOnlyShapeViolation } from "@alcove/linkage-terms/linkageTermsPolicy";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
-import type { LinkageTermsVerdict } from "@alcove/core/linkageSatisfiability";
+import type { LinkageTermsVerdict } from "@alcove/standardization/linkageSatisfiability";
 
 import type { RefusedCleaningFanOut } from "../standardizationAuthoring";
 
@@ -128,14 +128,14 @@ const UNENCODABLE_KEY_TRANSFORM_MESSAGE =
   "the step.";
 
 /** Shown when a linkage key's transform declares a step whose function this build
- * has no descriptor for. The descriptor table is core's own registry, so a name
- * absent from it is a name core's pipeline compile refuses at the mint
+ * has no descriptor for. The descriptor table is the pipeline's own registry,
+ * so a name absent from it is a name the pipeline's compile refuses at the mint
  * (`assertTransformsCompile`) -- this gate is that same refusal given at the
  * moment of choice, not a stricter reading, which is why it holds where the
- * descriptor param gate, stricter than core, does not. Names no function: an
- * element transform's `function` is partner-authored free text, the same reason
- * {@link UNSUPPLYABLE_KEY_MESSAGE} names no field. The step list marks the
- * offending row, which is where the removal happens. */
+ * descriptor param gate, stricter than the pipeline, does not. Names no
+ * function: an element transform's `function` is partner-authored free text,
+ * the same reason {@link UNSUPPLYABLE_KEY_MESSAGE} names no field. The step
+ * list marks the offending row, which is where the removal happens. */
 const UNRECOGNIZED_KEY_TRANSFORM_MESSAGE =
   "A linkage key's transform has a step Alcove does not recognize, so it " +
   "cannot run. Open that key and remove the highlighted step.";
@@ -634,7 +634,7 @@ export function validateAdvancedInvite(
 
   // The linkage grading: an exchange runs every key its terms declare, so Generate
   // is refused unless the file can produce all of them and none declares cleaning
-  // that drops every record -- core's `decideLinkageTermsVerdict`, the same verdict
+  // that drops every record -- @alcove/standardization's `decideLinkageTermsVerdict`, the same verdict
   // the mint re-checks and the run boundary enforces, so an invitation this editor
   // hands out is never one the inviter's own run refuses.
   if (enabledKeys.length > 0 && errors.keys === undefined) {
@@ -666,38 +666,39 @@ export function validateAdvancedInvite(
   // Every authored cleaning step must be well-formed before Generate -- the same
   // launch gate the acceptor applies (`acceptorLaunchBlockedReason`'s
   // step-validity clause). A step left mid-edit or a malformed/over-length raw
-  // pattern would otherwise reach the exchange, where core runs it as a silent
-  // full-field exclusion or throws at compile. Raw patterns are ungated for
-  // per-party cleaning, which makes this gate critical rather than defensive; it
-  // runs in this tested boundary, not only the component wrapper, so it cannot be
-  // bypassed.
+  // pattern would otherwise reach the exchange, where the pipeline runs it as a
+  // silent full-field exclusion or throws at compile. Raw patterns are ungated
+  // for per-party cleaning, which makes this gate critical rather than
+  // defensive; it runs in this tested boundary, not only the component wrapper,
+  // so it cannot be bypassed.
   //
   // Scoped to draft.standardization: a linkage-key element transform does NOT
   // take this descriptor gate. The descriptors are the authoring surface's own
-  // typing, stricter than what core runs, and an element transform can arrive by
-  // a second door -- an imported partner document whose params the operator
-  // cannot edit one by one. A descriptor-shaped refusal there would hard-block a
-  // document core runs (e.g. an empty `replace_regex` pattern, which the schema
-  // admits and the descriptors refuse), so on a key element the encoder is the
-  // gate, not the descriptors. A fan-out step is the exception, gated above: the
-  // key editor authors a split, and the schema's refusal of an emptied delimiter
-  // would otherwise be reported as no keys. A step core cannot compile at all is
-  // refused at the mint (`assertTransformsCompile`), which walks a whole document
-  // once per Generate and runs nowhere in this pass. The linkage grading above
-  // does compile: `pipelineAlwaysDrops` measures a `substring` run following a
-  // `parse_date` by probe on every pass, outside the mint walk's step-count and
-  // budget bounds.
+  // typing, stricter than what the pipeline runs, and an element transform can
+  // arrive by a second door -- an imported partner document whose params the
+  // operator cannot edit one by one. A descriptor-shaped refusal there would
+  // hard-block a document that runs (e.g. an empty `replace_regex` pattern,
+  // which the schema admits and the descriptors refuse), so on a key element
+  // the encoder is the gate, not the descriptors. A fan-out step is the
+  // exception, gated above: the key editor authors a split, and the schema's
+  // refusal of an emptied delimiter would otherwise be reported as no keys. A
+  // step that cannot compile at all is refused at the mint
+  // (`assertTransformsCompile`), which walks a whole document once per Generate
+  // and runs nowhere in this pass. The linkage grading above does compile:
+  // `pipelineAlwaysDrops` measures a `substring` run following a `parse_date`
+  // by probe on every pass, outside the mint walk's step-count and budget
+  // bounds.
   //
   // The exception is a param the pipeline drops value-INDEPENDENTLY -- a key that
-  // matches nothing for BOTH parties, refused in core instead: `pipelineAlwaysDrops`
-  // grades such an element dead, so the linkage grading above, the mint, and the
-  // run boundary all refuse the same terms, and the expert key editor has a
-  // "cleaning drops every value" badge covering both the authored draft and an
-  // imported document. Its measured instance is a `substring` window that reads
-  // nothing at any value length (an absent or zero bound); a present non-integer
-  // bound is rejected earlier, at schema parse. Verified in
-  // advancedInviteValidation.test.ts, stepListEditor.test.ts, invitation.test.ts,
-  // and prepareForExchange.test.ts.
+  // matches nothing for BOTH parties, refused there instead:
+  // `pipelineAlwaysDrops` grades such an element dead, so the linkage grading
+  // above, the mint, and the run boundary all refuse the same terms, and the
+  // expert key editor has a "cleaning drops every value" badge covering both
+  // the authored draft and an imported document. Its measured instance is a
+  // `substring` window that reads nothing at any value length (an absent or
+  // zero bound); a present non-integer bound is rejected earlier, at schema
+  // parse. Verified in advancedInviteValidation.test.ts,
+  // stepListEditor.test.ts, invitation.test.ts, and prepareForExchange.test.ts.
   if (
     !draft.standardization.every((transformation) =>
       (transformation.steps ?? []).every(isStepValid),
@@ -716,7 +717,7 @@ export function validateAdvancedInvite(
         "before generating.";
   }
 
-  // The cleaning fan-out gate, core's own refusal; a key-transform fan-out is
+  // The cleaning fan-out gate, the run's own refusal; a key-transform fan-out is
   // refused by the terms schema only under a strategy that resolves none.
   const refusedFanOut = refusedCleaningFanOut(terms, draft.standardization);
   if (refusedFanOut !== undefined)
@@ -728,9 +729,9 @@ export function validateAdvancedInvite(
     );
 
   // The unrecognized-step gate, the key-element counterpart of the descriptor
-  // gate above: a step whose function has no descriptor is one core's compile
-  // refuses at the mint, so the alert the element editor marks that step with
-  // stands beside a Generate that is shut rather than one that mints.
+  // gate above: a step whose function has no descriptor is one the pipeline's
+  // compile refuses at the mint, so the alert the element editor marks that
+  // step with stands beside a Generate that is shut rather than one that mints.
   if (
     errors.keys === undefined &&
     terms.linkageKeys.some((key) =>
@@ -743,10 +744,10 @@ export function validateAdvancedInvite(
   )
     errors.keys = UNRECOGNIZED_KEY_TRANSFORM_MESSAGE;
 
-  // The deduplicating-pair gate, run as core's own refusal rather than a second
+  // The deduplicating-pair gate, run as the library's refusal rather than a second
   // web-side copy of the pair it names, so a pair added there is refused here
   // with no second edit.
-  // Core refuses it symmetrically from the agreed terms, so an exchange configured
+  // A run refuses it symmetrically from the agreed terms, so an exchange configured
   // on it aborts both parties at the run boundary; refusing it at Generate puts the
   // answer where the operator still holds both controls. Written over whatever
   // else the key list reports; the count-only gate below writes over it in turn
@@ -949,7 +950,7 @@ function messageForField(field: AdvancedField): string {
  * field's own `constraints` (a non-default `exclude` denylist, `validOnly`,
  * `allowedCharacters`, or `affixesAllowed`) would be silently normalized away on
  * rebuild. Constraints are advisory (they govern the data-quality warning surface,
- * not which records match -- see core's `checkValueConstraints`), but they ARE
+ * not which records match -- see @alcove/standardization's `checkValueConstraints`), but they ARE
  * hashed into the cross-party agreement, so a silent normalization re-generates a
  * DIFFERENT agreement than the imported document declared, with no signal to the
  * operator.

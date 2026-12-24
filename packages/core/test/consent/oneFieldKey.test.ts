@@ -11,7 +11,7 @@ import { summarizeInvitation } from "../../src/consent/invitationSummary.ts";
 import {
   DEFAULT_LINKAGE_RULE_SET,
   getDefaultLinkageTerms,
-} from "../../src/defaults/builtInLinkageTerms.ts";
+} from "@alcove/standardization/builtInLinkageTerms";
 import { inferMetadata } from "@alcove/linkage-terms/metadata";
 
 import type {

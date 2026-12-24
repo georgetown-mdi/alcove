@@ -1,5 +1,5 @@
 import { INACTIVITY_TIMEOUT_KEY } from "@alcove/connection-settings/connection";
-import { QueuedMessageConnection } from "@alcove/core/connection/messageConnection";
+import { QueuedMessageConnection } from "@alcove/connection/messageConnection";
 import { packCloseSentinel } from "@alcove/core/connection/peerjsWire";
 import { fittedCauseLink } from "@alcove/core/connection/transportOperationBounds";
 import {
@@ -11,7 +11,7 @@ import {
 import {
   failureCauseSentence,
   markFailureCause,
-} from "@alcove/core/failureCause";
+} from "@alcove/failure-causes/failureCause";
 import { parseBoundedJson } from "@alcove/untrusted-text/boundedJson";
 import {
   WEBSOCKET_RELAY_PROOF_MAX_TTL_SECONDS,
@@ -37,13 +37,13 @@ import {
   DEFAULT_RENDEZVOUS_TIMEOUT_MS,
 } from "./weriftPeer";
 
-import type { MessageConnection } from "@alcove/core/connection/messageConnection";
+import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type { ParkedRelay } from "@alcove/core/connection/relayFallback";
 import type { BoundedInboundFrames } from "@alcove/core/connection/webrtcInboundBounds";
 import type {
   FailureCause,
   FailureCauseOfKind,
-} from "@alcove/core/failureCause";
+} from "@alcove/failure-causes/failureCause";
 import type { RendezvousRole } from "@alcove/relay-protocol/rendezvousRoles";
 
 /**
@@ -188,10 +188,10 @@ const MAX_RELAY_CONTROL_FRAME_LENGTH = JSON.stringify({
 const RELAY_ADDRESS_LINK_LABEL = "WebSocket relay address: ";
 
 /**
- * An error of `ErrorClass` stating core's sentence for `cause`, tagged with
- * it, with the address of the relay at `url` as its cause link. A `protocol`
- * one is marked as stating its own next step, so the CLI states the cause's
- * remedy beneath it in place of the partner-refusal step.
+ * An error of `ErrorClass` stating the catalog's sentence for `cause`, tagged
+ * with it, with the address of the relay at `url` as its cause link. A
+ * `protocol` one is marked as stating its own next step, so the CLI states the
+ * cause's remedy beneath it in place of the partner-refusal step.
  */
 function relayFailure<E extends ConnectionError>(
   ErrorClass: new (
@@ -242,11 +242,11 @@ function relayConnectionFailed(
 
 /**
  * The failure a relay close before the exchange starts becomes, on a socket
- * that had `opened` or not: core's sentence for the cause the code states.
- * After a cut rotation ({@link WebSocketRelayDial.afterCutRotation}) a refused
- * proof is the state docs/spec/WEBSOCKET_RELAY.md, "A one-sided allocation",
- * describes, where replacing the relay key would refuse the partner instead.
- * The close reason is read only as a 4005's time, never shown.
+ * that had `opened` or not: the catalog's sentence for the cause the code
+ * states. After a cut rotation ({@link WebSocketRelayDial.afterCutRotation}) a
+ * refused proof is the state docs/spec/WEBSOCKET_RELAY.md, "A one-sided
+ * allocation", describes, where replacing the relay key would refuse the
+ * partner instead. The close reason is read only as a 4005's time, never shown.
  *
  * @internal exported for testing
  */

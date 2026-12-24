@@ -1,6 +1,6 @@
 import type { ExchangeResult, PreparedExchange } from "../exchange.ts";
-import { getDefaultLinkageTerms } from "../defaults/builtInLinkageTerms.ts";
-import { StandardizedDataset } from "../standardization.ts";
+import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
+import { StandardizedDataset } from "@alcove/standardization/standardization";
 
 /**
  * The smallest complete {@link PreparedExchange}: empty metadata, the

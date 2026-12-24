@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { FileSyncConnection } from "@alcove/core/connection/fileSyncConnection";
-import { failureCauseOf } from "@alcove/core/failureCause";
+import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 
 import { openSftpRunConnection } from "@psi/transport/sftpRunConnection";
 

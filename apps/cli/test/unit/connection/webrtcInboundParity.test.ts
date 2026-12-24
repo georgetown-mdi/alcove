@@ -22,8 +22,8 @@ import type {
   WebrtcFrameFixture,
 } from "@alcove/core/testing/connection/webrtcInboundFrameFixtures";
 
-// The WebRTC inbound bound applies core's structural pre-scan
-// (packages/core/src/connection/binaryPackBounds.ts), which decides what a frame
+// The WebRTC inbound bound applies the structural pre-scan
+// (packages/connection/src/binaryPackBounds.ts), which decides what a frame
 // costs and which rule refuses it, through core's reassembler, which calls that
 // scan on each datagram and on each frame its chunks assemble into. The labelled
 // fixture set is driven through both below and every divergence fails: a frame the
@@ -141,7 +141,7 @@ describe("the WebRTC inbound frame fixtures", () => {
   });
 });
 
-describe("the CLI reassembler against core's pre-scan", () => {
+describe("the CLI reassembler against the pre-scan", () => {
   test("refuses exactly what the pre-scan refuses, naming the same rule", () => {
     for (const fixture of WEBRTC_INBOUND_FRAME_FIXTURES) {
       expect(

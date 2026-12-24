@@ -5,16 +5,16 @@ import { undeclaredColumnNames } from "@alcove/linkage-terms/metadata";
 import {
   DEFAULT_LINKAGE_RULE_SET,
   linkageTermsFromRuleSet,
-} from "@alcove/core/defaults/builtInLinkageTerms";
+} from "@alcove/standardization/builtInLinkageTerms";
 import { UsageError } from "@alcove/errors/errors";
-import { inferDateInputFormatFromSource } from "@alcove/core/inferDateInputFormat";
+import { inferDateInputFormatFromSource } from "@alcove/standardization/inferDateInputFormat";
 import {
   keepOperatorSuppliedText,
   messageWithOperatorText,
   operatorSuppliedText,
 } from "@alcove/untrusted-text/operatorSuppliedText";
 import { redactAndRenderOperatorSuppliedText } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
-import type { BuiltInLinkageRuleSet } from "@alcove/core/defaults/builtInLinkageTerms";
+import type { BuiltInLinkageRuleSet } from "@alcove/standardization/builtInLinkageTerms";
 
 import {
   configPlaceholderFields,

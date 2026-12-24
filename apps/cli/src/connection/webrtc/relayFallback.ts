@@ -1,6 +1,6 @@
 import { raceWebRtcAgainstRelays } from "@alcove/core/connection/relayFallback";
 import { AuthenticationError } from "@alcove/errors/errors";
-import { failureCauseOf } from "@alcove/core/failureCause";
+import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import {
   redactAndSanitizeForDisplay,
@@ -18,7 +18,7 @@ import type {
   WebSocketRelayDial,
 } from "./websocketRelayConnection";
 import type { WebRtcPeerOptions } from "./weriftPeer";
-import type { MessageConnection } from "@alcove/core/connection/messageConnection";
+import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type { RelayFallbackAdapter } from "@alcove/core/connection/relayFallback";
 
 /**

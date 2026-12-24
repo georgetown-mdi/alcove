@@ -5,8 +5,8 @@ import PSI from "@openmined/psi.js";
 import {
   createMessagePipe,
   type MessageConnection,
-} from "../../src/connection/messageConnection.ts";
-import { PSI_ELEMENT_BYTES } from "../../src/internal/connection/psiElementScan.ts";
+} from "@alcove/connection/messageConnection";
+import { PSI_ELEMENT_BYTES } from "@alcove/connection/psiElementScan";
 import {
   PartnerProtocolRefusalError,
   PeerAbortError,
@@ -15,7 +15,7 @@ import { classifyFailure } from "../../src/failureClass.ts";
 import {
   PSI_RESPONSE_LENGTH_ABORT_REASON,
   throwIfPartnerAbort,
-} from "../../src/partnerAbortFrame.ts";
+} from "@alcove/connection/partnerAbortFrame";
 import {
   encodeSinglePassReply,
   encodeSinglePassReplyTail,

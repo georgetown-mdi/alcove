@@ -34,13 +34,13 @@ import { linkageKeyOneFieldMark } from "../src/consent/oneFieldKey.ts";
 import {
   authoredLinkageFields,
   getDefaultLinkageTerms,
-} from "../src/defaults/builtInLinkageTerms.ts";
+} from "@alcove/standardization/builtInLinkageTerms";
 import {
   defaultStepsForType,
   getDefaultStandardization,
-} from "../src/defaults/builtInStandardization.ts";
-import { deriveAcceptedLinkageTerms } from "../src/config/acceptedLinkageTerms.ts";
-import { runPipeline } from "../src/standardization.ts";
+} from "@alcove/standardization/builtInStandardization";
+import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLinkageTerms";
+import { runPipeline } from "@alcove/standardization/standardization";
 import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
 
 const SECRET = "A".repeat(43);

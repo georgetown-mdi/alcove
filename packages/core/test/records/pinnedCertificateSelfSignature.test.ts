@@ -1,8 +1,8 @@
 import { describe, expect, test } from "vitest";
 
 import { resolvePartnerCertificateOrAbort } from "../../src/exchange/signingChecks.ts";
-import { createMessagePipe } from "../../src/connection/messageConnection.ts";
-import { getDefaultLinkageTerms } from "../../src/defaults/builtInLinkageTerms.ts";
+import { createMessagePipe } from "@alcove/connection/messageConnection";
+import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import {
   ReceiptVerificationError,
   exchangeSignedReceipt,

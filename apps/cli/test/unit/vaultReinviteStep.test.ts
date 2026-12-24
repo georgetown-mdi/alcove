@@ -9,8 +9,8 @@ import { NEW_INVITATION_REMEDY } from "@alcove/core/auth";
 import {
   failureCauseSentence,
   markFailureCause,
-} from "@alcove/core/failureCause";
-import { REPRESENTATIVE_FAILURE_CAUSES } from "@alcove/core/testing/failureCauseSamples";
+} from "@alcove/failure-causes/failureCause";
+import { REPRESENTATIVE_FAILURE_CAUSES } from "@alcove/failure-causes/testing/failureCauseSamples";
 
 import {
   failureRemedy,

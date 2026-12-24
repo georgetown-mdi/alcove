@@ -14,7 +14,7 @@ import {
 } from "vitest";
 
 import { UsageError } from "@alcove/errors/errors";
-import { failureCauseOf } from "@alcove/core/failureCause";
+import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import { loadCSVFile } from "@alcove/csv/file";
 import { getLogger } from "@alcove/untrusted-text/logger";
 

@@ -11,7 +11,7 @@ import logLibrary from "loglevel";
 import { afterEach, beforeEach, expect, test } from "vitest";
 
 import { prepareForExchange, runExchange } from "../src/exchange.ts";
-import { createMessagePipe } from "../src/connection/messageConnection.ts";
+import { createMessagePipe } from "@alcove/connection/messageConnection";
 import { payloadRow, payloadRowCount } from "../src/payloadExchange.ts";
 import {
   generateSigningIdentity,

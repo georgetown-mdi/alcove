@@ -24,7 +24,7 @@ const eslint = new ESLint({
 
 const GUARDED_FILES = [
   resolve(repoRoot, "packages/core/src/connection/binaryPackEncode.ts"),
-  resolve(repoRoot, "packages/core/src/connection/binaryPackBounds.ts"),
+  resolve(repoRoot, "packages/connection/src/binaryPackBounds.ts"),
 ];
 
 // Core's PeerJS framing unpacks with the library, so the ban must not reach it.

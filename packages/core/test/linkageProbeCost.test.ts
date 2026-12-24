@@ -7,25 +7,27 @@
 // vitest applies to the whole module for the whole file.
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
-vi.mock("../src/standardization.ts", async (importOriginal) => {
+vi.mock("@alcove/standardization/standardization", async (importOriginal) => {
   const actual =
-    await importOriginal<typeof import("../src/standardization.ts")>();
+    await importOriginal<
+      typeof import("@alcove/standardization/standardization")
+    >();
   return { ...actual, compileSteps: vi.fn(actual.compileSteps) };
 });
 
-import { compileSteps } from "../src/standardization.ts";
+import { compileSteps } from "@alcove/standardization/standardization";
 import {
   decideLinkageTermsVerdict,
   pipelineAlwaysDrops,
   pipelineCollapsesParsedDateToConstant,
-} from "../src/linkageSatisfiability.ts";
+} from "@alcove/standardization/linkageSatisfiability";
 import { summarizeInvitation } from "../src/consent/invitationSummary.ts";
 import { MAX_TRANSFORM_STEPS } from "@alcove/linkage-terms/linkageTermsSchema";
 import type {
   LinkageTerms,
   TransformStep,
 } from "@alcove/linkage-terms/linkageTermsSchema";
-import { getDefaultLinkageTerms } from "../src/defaults/builtInLinkageTerms.ts";
+import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 
 const compileStepsSpy = vi.mocked(compileSteps);
 

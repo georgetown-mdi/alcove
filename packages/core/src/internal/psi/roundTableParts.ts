@@ -23,7 +23,7 @@ import {
   wordListSource,
 } from "./uint32ListParts.ts";
 
-import type { MessageConnection } from "../../connection/messageConnection.ts";
+import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type { MatchedListBound, BinaryListSource } from "./matchedListParts.ts";
 import type {
   RoundGroupingBounds,

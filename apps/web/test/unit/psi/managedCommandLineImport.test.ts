@@ -13,7 +13,7 @@ import {
   snakeizeKeys,
 } from "@alcove/document-schema/camelizeKeys";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
-import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { parseSensitiveYaml } from "@alcove/document-schema/sensitiveFile";
 
 import { stringify as stringifyYaml } from "yaml";

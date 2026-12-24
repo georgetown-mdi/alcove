@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 
 import { expect, test } from "vitest";
 
-import { MAX_FRAME_SIZE_BYTES } from "../../src/connection/frameSize.ts";
+import { MAX_FRAME_SIZE_BYTES } from "@alcove/connection/frameSize";
 import type { ProbeCase, ProbeResult } from "./matchedListParts.probe.ts";
 import { stressMemory } from "./stressMemory.ts";
 

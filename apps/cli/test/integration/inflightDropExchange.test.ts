@@ -8,7 +8,7 @@ import {
   UsageError,
   statesItsOwnNextStep,
 } from "@alcove/errors/errors";
-import { failureCauseOf } from "@alcove/core/failureCause";
+import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { DISPLAY_TRUNCATION_MARKER } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { withCapturedLogs } from "@alcove/untrusted-text/testing/capturedLogs";

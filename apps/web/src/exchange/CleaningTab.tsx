@@ -3,7 +3,7 @@ import { useMemo } from "react";
 import { Alert, VisuallyHidden } from "@mantine/core";
 import { IconAlertCircle } from "@tabler/icons-react";
 
-import { isSilentEmpty } from "@alcove/core/fieldCoverage";
+import { isSilentEmpty } from "@alcove/standardization/fieldCoverage";
 
 import {
   FieldCoverage,
@@ -18,7 +18,7 @@ import styles from "@styles/app.module.css";
 
 import type { CleaningSettings } from "@psi/standardizationAuthoring";
 import type { ColumnSamples } from "@psi/columnSamples";
-import type { FieldValueCoverage } from "@alcove/core/fieldCoverage";
+import type { FieldValueCoverage } from "@alcove/standardization/fieldCoverage";
 import type { InviterEditor } from "@psi/inviterEditor";
 import type { LinkageField } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { OverlongColumnName } from "@psi/columnNames";

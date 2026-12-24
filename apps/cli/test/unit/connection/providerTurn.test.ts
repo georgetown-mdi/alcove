@@ -5,7 +5,7 @@ import { ConnectionError, UsageError } from "@alcove/errors/errors";
 import {
   failureCauseOf,
   failureCauseSentence,
-} from "@alcove/core/failureCause";
+} from "@alcove/failure-causes/failureCause";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import type {
   TurnProviderEntry,
@@ -138,7 +138,7 @@ describe("a mint that fails", () => {
     [429, ConnectionError, "again later"],
     [503, ConnectionError, "again later"],
   ])(
-    "a %i answer states core's sentence for its cause, and the remedy beneath it",
+    "a %i answer states the catalog's sentence for its cause, and the remedy beneath it",
     async (status, errorClass, nextStep) => {
       const failure = await mintProviderTurn(CONNECTION, {
         fetch: stubbedApi(status).fetch,

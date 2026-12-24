@@ -151,19 +151,19 @@ request is held back with a range cap (`>=1.17.0 <1.18.0`) or a Dependabot
   `peerjs-js-binarypack` is reviewed with `peerjs` because both sides of an
   exchange decode its wire format, not because Alcove uses its internals: Alcove
   calls only its public `pack` and `unpack`, and the bound's marker scan
-  (`packages/core/src/connection/binaryPackBounds.ts`) reads the wire format
+  (`packages/connection/src/binaryPackBounds.ts`) reads the wire format
   itself. `packages/core` declares it too, with the same range, because core's
   PeerJS framing (`packages/core/src/connection/peerjsWire.ts`) unpacks the wire
-  with it, and because the marker scan's differential test drives the real
-  encoder as its oracle -- so the guard over the shared bound holds whether or
-  not an app keeps the dependency.
+  with it. `packages/connection` declares it for its tests, because the marker
+  scan's differential test drives the real encoder as its oracle -- so the
+  guard over the shared bound holds whether or not an app keeps the dependency.
   Both applications' WebRTC transports read the wire through that framing and
   core's bounded reassembler, the web transport in place of PeerJS's own
   unpack (`apps/web/src/psi/transport/boundedReassembly.ts`).
   The shared WebRTC inbound frame fixtures both transports are held to are
   built with the real packer in core as well
-  (`packages/core/src/testing/connection/webrtcInboundFrameFixtures.ts`). Both declarations must move together -- a browser peer and a CLI
-  peer that pack differently cannot exchange a frame, and a core scan or a
+  (`packages/core/src/testing/connection/webrtcInboundFrameFixtures.ts`). The three declarations must move together -- a browser peer and a CLI
+  peer that pack differently cannot exchange a frame, and a scan or a
   shared fixture set differentiated against a different version than either app
   ships is not testing the shipped assumption.
 - **CLI WebRTC peer (`werift`).** The CLI drives werift's `RTCPeerConnection`
@@ -183,7 +183,7 @@ request is held back with a range cap (`>=1.17.0 <1.18.0`) or a Dependabot
   published tarball was first rebuilt byte for byte from the upstream tag
   `v0.27.0`, and it showed no install scripts and no new capability.
 - **Browser SSH client library (`@microsoft/dev-tunnels-ssh`).** The web app's SSH client reaches past its main entry. It is declared in `apps/web/package.json` at an exact version, the one exception to the ranges above, and pulled out of the routine Dependabot batch into the reviewed `crypto` group (`.github/dependabot.yml`). See [Upgrading the browser SSH client (@microsoft/dev-tunnels-ssh)](#upgrading-the-browser-ssh-client-microsoftdev-tunnels-ssh).
-- **Regex engine (`re2js`).** Not pinned: `packages/core/package.json` declares
+- **Regex engine (`re2js`).** Not pinned: `packages/linkage-terms/package.json` declares
   a range, and minor and patch updates arrive in the routine Dependabot batch.
   Each release reads what `re2js` changed since the previous one
   ([RELEASES.md](../RELEASES.md#read-what-re2js-changed)).

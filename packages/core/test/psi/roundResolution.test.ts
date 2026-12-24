@@ -11,7 +11,7 @@ import {
   largestPairingSize,
   type Pair,
 } from "../utils/largestPairingOracle.ts";
-import { mulberry32 } from "../utils/mulberry32.ts";
+import { mulberry32 } from "@alcove/testkit/mulberry32";
 
 // The record-level resolution both strategies call, exercised on the exact
 // input it governs: a round's candidate pairs as each party's own record

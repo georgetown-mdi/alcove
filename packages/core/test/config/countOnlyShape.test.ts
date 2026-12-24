@@ -7,7 +7,7 @@ import {
   countOnlyShapeViolation,
   runsSinglePassLink,
 } from "@alcove/linkage-terms/linkageTermsPolicy";
-import { deriveAcceptedLinkageTerms } from "../../src/config/acceptedLinkageTerms.ts";
+import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLinkageTerms";
 import {
   parseLinkageTerms,
   safeParseLinkageTerms,

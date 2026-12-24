@@ -50,7 +50,7 @@ a restatement.
 | [cross-workspace-test-material.md](cross-workspace-test-material.md) | Where cross-workspace test material lives | built |
 | [deduplicate-matching-semantics.md](deduplicate-matching-semantics.md) | Deduplicating matching semantics | built |
 | [default-linkage-rule-set.md](default-linkage-rule-set.md) | The built-in linkage rules and their provenance | built |
-| [failure-cause-catalog.md](failure-cause-catalog.md) | A failure's cause sentence from core | built |
+| [failure-cause-catalog.md](failure-cause-catalog.md) | A failure's cause sentence from one catalog | built |
 | [fan-out-matching-resolution.md](fan-out-matching-resolution.md) | Fan-out matching resolution | built |
 | [file-sync-rendezvous-structure.md](file-sync-rendezvous-structure.md) | File-sync rendezvous and poll structure | built |
 | [fips-provider-surface.md](fips-provider-surface.md) | A FIPS provider in the shipped image | measured |

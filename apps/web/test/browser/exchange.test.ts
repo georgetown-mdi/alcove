@@ -18,13 +18,13 @@ import {
 import {
   failureCauseSentence,
   markFailureCause,
-} from "@alcove/core/failureCause";
+} from "@alcove/failure-causes/failureCause";
 import { COUNT_ONLY_DISCLOSURE_STATEMENT } from "@alcove/core/consent/consentFacts";
 import { DEFAULT_PEER_TIMEOUT_MS } from "@alcove/connection-settings/waitDefaults";
-import { assertTransformsCompile } from "@alcove/core/linkageSatisfiability";
+import { assertTransformsCompile } from "@alcove/standardization/linkageSatisfiability";
 import { decodeInvitation } from "@alcove/core/config/invitation";
 import { describeResolvedMatching } from "@alcove/core/pairTableProjection";
-import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { minimalPreparedExchange } from "@alcove/core/testing/minimalExchange";
 
 import { STEP_STATE_KEY } from "@exchange/stepHistory";

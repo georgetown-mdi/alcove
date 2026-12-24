@@ -10,7 +10,7 @@ import {
   divergentPartnerCertificateMessage,
   resolvePartnerCertificateOrAbort,
 } from "../../src/exchange/signingChecks.ts";
-import { createMessagePipe } from "../../src/connection/messageConnection.ts";
+import { createMessagePipe } from "@alcove/connection/messageConnection";
 import {
   ReceiptVerificationError,
   SIGNED_RECEIPT_V2_VERSION,
@@ -23,12 +23,12 @@ import {
   PARTNER_CERTIFICATE_UNRECORDED_ABORT_REASON,
   PSI_SET_TOO_LARGE_ABORT_REASON,
   throwIfPartnerAbort,
-} from "../../src/partnerAbortFrame.ts";
+} from "@alcove/connection/partnerAbortFrame";
 import { PeerAbortError, statesItsOwnNextStep } from "@alcove/errors/errors";
 import {
   failureCauseOf,
   failureCauseSentence,
-} from "../../src/failureCause.ts";
+} from "@alcove/failure-causes/failureCause";
 import {
   computeCertificateFingerprint,
   generateSigningIdentity,
@@ -37,8 +37,8 @@ import {
 } from "../../src/records/signingIdentity.ts";
 import { MAX_TEXT_LENGTH } from "@alcove/linkage-terms/linkageTermsSchema";
 
-import type { HandshakeRole } from "../../src/connection/handshakeRole.ts";
-import type { MessageConnection } from "../../src/connection/messageConnection.ts";
+import type { HandshakeRole } from "@alcove/connection/handshakeRole";
+import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type { RunExchangeOptions } from "../../src/exchange.ts";
 import type { PartnerCertificateRefusalKind } from "../../src/exchange/signingChecks.ts";
 import { firstNameTerms, prepared } from "../utils/support.ts";

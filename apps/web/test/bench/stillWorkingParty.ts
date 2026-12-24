@@ -3,7 +3,7 @@ import {
   stillWorkingLayer,
 } from "@alcove/core/exchange/stillWorking";
 import { EncryptedMessageConnection } from "@alcove/core/connection/encryptedMessageConnection";
-import { failureCauseOf } from "@alcove/core/failureCause";
+import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 
 import { openPeerMessageConnection } from "../../src/psi/transport/peerMessageConnection";
 
@@ -11,8 +11,8 @@ import { runRound } from "./wrappedRoundParty";
 
 import type { RoundOutcome, RoundSide } from "./wrappedRoundParty";
 import type { DataConnection } from "peerjs";
-import type { HandshakeRole } from "@alcove/core/connection/handshakeRole";
-import type { MessageConnection } from "@alcove/core/connection/messageConnection";
+import type { HandshakeRole } from "@alcove/connection/handshakeRole";
+import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type { PsiEngine } from "@alcove/core/psi/psiEngine";
 
 // The page side both parties of browserStillWorking.ts share, bundled into each
@@ -143,7 +143,7 @@ export function timedEngine(inner: PsiEngine, log: PartyLog): PsiEngine {
  * Runs one PSI round over `conn` through core's still-working layer, as a
  * WebRTC exchange's PSI phase runs it: the layer starts before the round and
  * its phase ends after it. Never rejects: a failure comes back with the cause
- * core's failure-cause catalog gives it, where it has one.
+ * the failure-cause catalog gives it, where it has one.
  */
 export async function runStillWorkingRound(
   conn: MessageConnection,

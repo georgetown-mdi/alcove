@@ -1,6 +1,6 @@
 import "../../utils/zodJitless";
 
-import { computeFieldCoverage } from "@alcove/core/fieldCoverage";
+import { computeFieldCoverage } from "@alcove/standardization/fieldCoverage";
 
 import type {
   AggregateRequest,
@@ -14,7 +14,7 @@ import type { CSVRow } from "@alcove/csv/file";
  * full row set, it recomputes {@link computeFieldCoverage} for each standardization
  * the controller posts and returns the rates tagged with the request token. Bundled
  * by Vite from {@link ./nonEmptyAggregateWorkerClient}; it pulls in only the pure
- * compute and core's pipeline runner, nothing DOM.
+ * compute and the pipeline runner, nothing DOM.
  */
 
 // Worker globals are not in the app's DOM lib; narrow `globalThis` to the one

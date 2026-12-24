@@ -5,7 +5,7 @@ import { default as EventEmitter } from "eventemitter3";
 import {
   failureCauseOf,
   failureCauseSentence,
-} from "@alcove/core/failureCause";
+} from "@alcove/failure-causes/failureCause";
 import { ConnectionError } from "@alcove/errors/errors";
 import { deriveRendezvousPeerId } from "@alcove/core/rendezvous";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
@@ -25,7 +25,7 @@ import { failureFor } from "../../../src/exchange/runFailure.js";
 import { webRemedyForCause } from "../../../src/exchange/webFailureRemedy.js";
 
 import type { DataConnection, PeerOptions } from "peerjs";
-import type { FailureCause } from "@alcove/core/failureCause";
+import type { FailureCause } from "@alcove/failure-causes/failureCause";
 import type Peer from "peerjs";
 import type { WebRTCEndpoint } from "@alcove/core/config/invitation";
 
@@ -635,7 +635,7 @@ describe("a registration a PeerJS error ends", () => {
 
   describe.each(["inviter", "acceptor"] as const)("as the %s", (role) => {
     test.each(cases)(
-      "%s states core's sentence for its cause and none of the server's text",
+      "%s states the catalog's sentence for its cause and none of the server's text",
       async (_name, type, text, cause, kind) => {
         const rejection = await rejectionOf(role, peerJsError(type, text));
         expect(rejection).toBeInstanceOf(ConnectionError);

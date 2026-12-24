@@ -12,7 +12,7 @@ import type {
 import { TURN_KEY_REFUSED_STATUSES } from "@alcove/connection-settings/turnProviders";
 import { RELAY_CREDENTIAL_MAX_TTL_SECONDS } from "./relayCredential.ts";
 import { readBoundedJsonBody } from "@alcove/untrusted-text/boundedJsonBody";
-import type { FailureCauseOfKind } from "./failureCause.ts";
+import type { FailureCauseOfKind } from "@alcove/failure-causes/failureCause";
 
 /**
  * The minting of a TURN credential from a relay provider's API under the

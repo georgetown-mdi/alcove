@@ -821,9 +821,12 @@ describe("the boundary table", () => {
     expect(
       boundaryOf("packages/core/src/internal/connection/fileSyncWrite.ts")?.id,
     ).toBe("L2-sftp");
-    expect(
-      boundaryOf("packages/core/src/internal/connection/chunkedAead.ts")?.id,
-    ).toBe("L2-webrtc");
+    expect(boundaryOf("packages/connection/src/fileSyncFraming.ts")?.id).toBe(
+      "L2-sftp",
+    );
+    expect(boundaryOf("packages/connection/src/chunkedAead.ts")?.id).toBe(
+      "L2-webrtc",
+    );
     expect(boundaryOf("apps/cli/src/connection/webrtc/weriftPeer.ts")?.id).toBe(
       "L2-webrtc",
     );

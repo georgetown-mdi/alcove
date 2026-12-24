@@ -4,10 +4,10 @@
  */
 
 import { UsageError } from "@alcove/errors/errors";
-import { deriveAcceptedLinkageTerms } from "@alcove/core/config/acceptedLinkageTerms";
+import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLinkageTerms";
 import { matchingKeyUnavailableReason } from "@alcove/linkage-terms/matchingKeyAvailability";
 import { termsStatingDeclaredPayloadSend } from "@alcove/linkage-terms/metadata";
-import { withCommonIdAsRowLabel } from "@alcove/core/standardization";
+import { withCommonIdAsRowLabel } from "@alcove/standardization/standardization";
 
 import { z } from "zod";
 
@@ -93,7 +93,7 @@ export type ManagedTermsChangeWrite =
  *
  * @throws {UsageError} for an `apply` or `update` on a record whose terms
  *   name no identity for this party, or name one the terms cannot hold, or
- *   whose partner terms core's `deriveAcceptedLinkageTerms` refuses.
+ *   whose partner terms @alcove/standardization's `deriveAcceptedLinkageTerms` refuses.
  * @throws {ZodError} if the resulting record is invalid.
  */
 export function applyManagedExchangeTermsChange(

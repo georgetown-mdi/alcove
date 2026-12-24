@@ -6,9 +6,9 @@ import {
 } from "@alcove/errors/errors";
 import { supportedVersions, runKex } from "@alcove/core/kex";
 import { selectRendezvousVersions } from "@alcove/core/connection/fileSyncRendezvous";
-import { createMessagePipe } from "@alcove/core/connection/messageConnection";
+import { createMessagePipe } from "@alcove/connection/messageConnection";
 import type { OlderVersionSide } from "@alcove/errors/errors";
-import type { SupportedVersions } from "@alcove/core/versionHello";
+import type { SupportedVersions } from "@alcove/connection/versionHello";
 
 import { PARTNER_REFUSED_EXIT_CODE } from "@alcove/cli-contract";
 

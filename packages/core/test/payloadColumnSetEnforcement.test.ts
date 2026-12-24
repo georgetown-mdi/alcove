@@ -4,8 +4,8 @@ import { describe, expect, test } from "vitest";
 import PSI from "@openmined/psi.js";
 
 import { prepareForExchange, runExchange } from "../src/exchange.ts";
-import { deriveAcceptedLinkageTerms } from "../src/config/acceptedLinkageTerms.ts";
-import { createMessagePipe } from "../src/connection/messageConnection.ts";
+import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLinkageTerms";
+import { createMessagePipe } from "@alcove/connection/messageConnection";
 import {
   assertPayloadMatchesAgreedSend,
   buildOutputTable,
@@ -15,7 +15,7 @@ import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorFor
 
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
-import type { MessageConnection } from "../src/connection/messageConnection.ts";
+import type { MessageConnection } from "@alcove/connection/messageConnection";
 import { partFrame, readPartFrame } from "./utils/matchedListPartFrames.ts";
 
 // Both parties run the full exchange over an in-process pipe; one party's

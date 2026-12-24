@@ -1,14 +1,14 @@
 import { describe, expect, it } from "vitest";
 
 import { PeerJsFrameEncoder } from "@alcove/core/connection/peerjsWire";
-import { PEERJS_CHUNK_MTU } from "@alcove/core/connection/webrtcOutboundBound";
+import { PEERJS_CHUNK_MTU } from "@alcove/connection/webrtcOutboundBound";
 
 import { RELAY_MAX_MESSAGE_BYTES } from "../src/protocol.ts";
 
 // The widest envelope a chunk of core's framing takes around its slice: the
 // map header, the four keys, three integers at BinaryPack's widest integer
 // marker, and the slice's bin16 header (MAX_PEERJS_CHUNK_ENVELOPE_BYTES in
-// packages/core/src/connection/webrtcOutboundBound.ts).
+// packages/connection/src/webrtcOutboundBound.ts).
 const WIDEST_CHUNK_ENVELOPE_BYTES = 1 + 11 + 2 + 5 + 6 + 3 * 9 + 3;
 
 describe("the per-message cap", () => {

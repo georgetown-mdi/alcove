@@ -14,11 +14,11 @@ import {
   TRANSFORM_FUNCTION_GLOSSARY,
 } from "../src/consent/invitationSummary.ts";
 import { UnknownStandardizationFunctionError } from "@alcove/errors/errors";
-import { CONSENT_VERDICT_PARAM_NAMES } from "../src/linkageSatisfiability.ts";
+import { CONSENT_VERDICT_PARAM_NAMES } from "@alcove/standardization/linkageSatisfiability";
 import {
   runPipeline,
   STANDARDIZATION_FUNCTION_DESCRIPTORS,
-} from "../src/standardization.ts";
+} from "@alcove/standardization/standardization";
 
 // A transform step's `function` is free text a counterparty authors, and every
 // table below is keyed by one. Each is built with no prototype and frozen, so

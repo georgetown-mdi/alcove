@@ -4,7 +4,7 @@ import path from "node:path";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 
-import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
 
 import { EXCHANGE_RUNNING_SAVE_MESSAGE, JobManager } from "@jobs/jobManager";

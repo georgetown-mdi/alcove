@@ -32,7 +32,7 @@ import {
   partnerCommandsInline,
   partnerCommandsSentence,
   partnerFingerprintCommands,
-} from "@alcove/core/partnerCommands";
+} from "@alcove/failure-causes/partnerCommands";
 import {
   recordAlterationIsTheOnlyExplanation,
   recordedVersionMatches,

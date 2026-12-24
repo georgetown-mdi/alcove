@@ -471,7 +471,7 @@ export async function prepareDataset(
   // Pre-flight this run's CSV against the committed linkage terms before any
   // exchange work -- the same satisfiability gate accept applies, in
   // configuration-specific wording, ahead of the refusal prepareForExchange
-  // raises from the same core verdict below. Guards a recurring run whose CSV
+  // raises from the same verdict below. Guards a recurring run whose CSV
   // has drifted from the terms the configuration committed to. Gated on
   // explicit linkageTerms only; the config's standardization and metadata are
   // passed so the verdict matches what prepareForExchange grades.

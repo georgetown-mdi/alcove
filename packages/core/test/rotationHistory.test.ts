@@ -5,22 +5,22 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { authenticateConnection } from "../src/auth.ts";
 import type { RotationState } from "../src/auth.ts";
 import { runKex, supportedVersions } from "../src/kex.ts";
-import { encodeHello } from "../src/versionHello.ts";
+import { encodeHello } from "@alcove/connection/versionHello";
 import {
   ROTATION_HISTORY_MAX_ENTRIES,
   deriveHistoryVerifier,
   isHistoryVerifierOf,
 } from "../src/rotationHistory.ts";
 import type { RotationHistoryEntry } from "../src/rotationHistory.ts";
-import { createMessagePipe } from "../src/connection/messageConnection.ts";
-import type { MessageConnection } from "../src/connection/messageConnection.ts";
+import { createMessagePipe } from "@alcove/connection/messageConnection";
+import type { MessageConnection } from "@alcove/connection/messageConnection";
 import {
   AuthenticationError,
   LocalCopyBehindError,
   PartnerCopyBehindError,
 } from "@alcove/errors/errors";
 import { randomBytes, toBase64Url } from "@alcove/crypto-primitives/crypto";
-import type { HandshakeRole } from "../src/connection/handshakeRole.ts";
+import type { HandshakeRole } from "@alcove/connection/handshakeRole";
 
 // The key exchange's previous-secret trial verification and the history proofs
 // and behind notices (docs/spec/KEY_EXCHANGE.md, "Which secret a handshake uses",

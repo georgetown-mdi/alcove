@@ -6,7 +6,7 @@ import {
   FormatMigrationError,
   migrateOnRead,
 } from "@alcove/document-schema/formatMigration";
-import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { inferMetadata } from "@alcove/linkage-terms/metadata";
 
 import { page, userEvent } from "vitest/browser";

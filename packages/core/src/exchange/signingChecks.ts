@@ -12,7 +12,7 @@ import { partnerPinIsPresent } from "../config/signing.ts";
 import {
   partnerCommandsInline,
   partnerFingerprintCommands,
-} from "../partnerCommands.ts";
+} from "@alcove/failure-causes/partnerCommands";
 import {
   CERTIFICATE_DIVERGENCE_ABORT_REASON,
   PARTNER_CERTIFICATE_ABSENT_ABORT_REASON,
@@ -24,7 +24,7 @@ import {
   UNNAMED_PARTY_ABORT_REASON,
   sendAbort,
   type AbortReasonAfterTerms,
-} from "../partnerAbortFrame.ts";
+} from "@alcove/connection/partnerAbortFrame";
 import { ReceiptVerificationError } from "../records/signedReceipt.ts";
 import {
   boundedWireCertificateSchema,
@@ -42,7 +42,7 @@ import type {
   SigningConfig,
   SigningMode,
 } from "../config/signing.ts";
-import type { MessageConnection } from "../connection/messageConnection.ts";
+import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type { MlDsa87Support } from "../records/mlDsa87.ts";
 import type {
   CertificateBody,

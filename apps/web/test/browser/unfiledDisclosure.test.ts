@@ -10,7 +10,7 @@ import {
   vi,
 } from "vitest";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
-import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { getLogger } from "@alcove/untrusted-text/logger";
 
 import {

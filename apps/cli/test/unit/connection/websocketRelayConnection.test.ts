@@ -9,7 +9,7 @@ import {
   BoundedInboundFrames,
   boundedInboundFramesWithBounds,
 } from "@alcove/core/connection/webrtcInboundBounds";
-import { PEERJS_CHUNK_MTU } from "@alcove/core/connection/webrtcOutboundBound";
+import { PEERJS_CHUNK_MTU } from "@alcove/connection/webrtcOutboundBound";
 import {
   ConnectionError,
   UsageError,
@@ -18,7 +18,7 @@ import {
 import {
   failureCauseOf,
   failureCauseSentence,
-} from "@alcove/core/failureCause";
+} from "@alcove/failure-causes/failureCause";
 import {
   deriveRelayExchangeId,
   deriveRelayKey,
@@ -53,8 +53,8 @@ import type {
   WebSocketRelayConnectionOptions,
   WebSocketRelayDial,
 } from "../../../src/connection/webrtc/websocketRelayConnection";
-import type { MessageConnection } from "@alcove/core/connection/messageConnection";
-import type { FailureCause } from "@alcove/core/failureCause";
+import type { MessageConnection } from "@alcove/connection/messageConnection";
+import type { FailureCause } from "@alcove/failure-causes/failureCause";
 import type { InboundBoundOverrides } from "@alcove/core/connection/webrtcInboundBounds";
 
 /**
@@ -185,8 +185,8 @@ async function socketDialed(sockets: Array<FakeRelaySocket>, count = 1) {
 const RELAY_URL = "wss://relay.example.org/relay";
 
 /**
- * Assert `error` states core's sentence for `cause`, carries it, links the
- * relay's address, and has the CLI's remedy containing `remedy`.
+ * Assert `error` states the catalog's sentence for `cause`, carries it, links
+ * the relay's address, and has the CLI's remedy containing `remedy`.
  */
 function expectRelayCause(
   error: unknown,

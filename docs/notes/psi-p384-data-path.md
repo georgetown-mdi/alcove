@@ -252,7 +252,7 @@ For P-384:
 
 **The protocol version names the suite.**
 Version 1 is P-256 today and version 2 is P-384.
-Every build already lists its protocol versions in the version hello of the key exchange ([KEY_EXCHANGE.md](../spec/KEY_EXCHANGE.md#p-256-authenticated-key-exchange), **The version hello**), and in the rendezvous hello of a run with no key exchange, and selects the highest both parties have (`packages/core/src/versionHello.ts`).
+Every build already lists its protocol versions in the version hello of the key exchange ([KEY_EXCHANGE.md](../spec/KEY_EXCHANGE.md#p-256-authenticated-key-exchange), **The version hello**), and in the rendezvous hello of a run with no key exchange, and selects the highest both parties have (`packages/connection/src/versionHello.ts`).
 
 - A build released before the change already refuses a partner offering only version 2, at the first key-exchange message, with "the partner is running an Alcove version this one cannot exchange with; the party on the older version must update", and records that it is the older side.
   Its web application names the older side; its CLI and console do not, which stage A3 fixes on the new build.
@@ -273,7 +273,7 @@ A setup, a request and a response are each N points of 49 bytes, concatenated, a
   The length already travels in Alcove's part header and reply lengths.
 - The reveal flag is dropped: both of Alcove's modes set it, and the agreed terms fix the mode.
 - The framing is specified in [PROTOCOL.md](../spec/PROTOCOL.md) and implemented in `packages/core`; the engine defines no wire format.
-  The protobuf scanner Alcove wrote to bound the engine's format from outside (`packages/core/src/internal/connection/psiElementScan.ts`) becomes a length check.
+  The protobuf scanner Alcove wrote to bound the engine's format from outside (`packages/connection/src/psiElementScan.ts`) becomes a length check.
 - Constants that follow, each derived as today: the element and the encoded element are 49 bytes, the set framing 0, and the single-pass set ceiling is the count a 32-bit length allows at 49 bytes, 87,652,393.
 
 ### Migration

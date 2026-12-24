@@ -17,7 +17,7 @@ import { assertFirstRoundWithinSetMaximum } from "@alcove/core/exchange/firstRou
 import { deriveRelayKey } from "@alcove/core/relayCredential";
 import { describeResolvedRunShape } from "@alcove/core/pairTableProjection";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
-import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import { loadPsiBackend } from "@alcove/core/psi/psiBackend";
 import { payloadReceiveFilledNotice } from "@alcove/linkage-terms/recurringTerms";
@@ -107,15 +107,15 @@ import type { RunnableManagedExchangeRecord } from "../../../src/psi/managed/man
 import type { DataConnection } from "peerjs";
 import type Peer from "peerjs";
 
-import type * as BuiltInLinkageTermsModule from "@alcove/core/defaults/builtInLinkageTerms";
+import type * as BuiltInLinkageTermsModule from "@alcove/standardization/builtInLinkageTerms";
 import type * as ExchangeModule from "@alcove/core/exchange";
 import type * as FailureRecordsModule from "@alcove/core/exchange/failureRecords";
 import type * as FirstRoundCapacityModule from "@alcove/core/exchange/firstRoundCapacity";
 import type * as ManagedRelayRegistration from "../../../src/psi/managed/managedRelayRegistration.js";
 import type * as PsiBackendModule from "@alcove/core/psi/psiBackend";
 import type { BuiltExchangeRecord } from "@alcove/core/records/exchangeRecord";
-import type { HandshakeRole } from "@alcove/core/connection/handshakeRole";
-import type { MessageConnection } from "@alcove/core/connection/messageConnection";
+import type { HandshakeRole } from "@alcove/connection/handshakeRole";
+import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type { PinnedCertificateSelfSignature } from "@alcove/core/exchange/signingChecks";
 import type { PsiBackendSelection } from "@alcove/core/psi/psiBackend";
 import type { ReleasableTermsRotation } from "@alcove/core/protocolSetup";
@@ -364,7 +364,7 @@ vi.mock("@alcove/core/exchange", async (importOriginal) => {
   const actual = await importOriginal<typeof ExchangeModule>();
   const { getDefaultLinkageTerms: actualDefaultLinkageTerms } =
     await vi.importActual<typeof BuiltInLinkageTermsModule>(
-      "@alcove/core/defaults/builtInLinkageTerms",
+      "@alcove/standardization/builtInLinkageTerms",
     );
   const stubPartnerTerms = actualDefaultLinkageTerms(
     "Managed re-run partner fixture",
@@ -1256,7 +1256,7 @@ describe("runManagedExchangeInBrowser", () => {
 
   test("hands the run's signal to the transport, so a cancel cuts the drain", async () => {
     // The signal is the only route by which a cancel reaches the close's wait for
-    // the peer (core's MessageConnection.close() takes no arguments), and it
+    // the peer (@alcove/connection's MessageConnection.close() takes no arguments), and it
     // covers both closes this driver drives: the failed handshake's and the data
     // exchange's.
     const { mc } = makeParkedCloseMc();

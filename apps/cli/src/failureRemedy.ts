@@ -1,11 +1,12 @@
-// The CLI's remedy for each cause in core's failure-cause catalog: the sentence
-// stating what to do, naming only the flag that applies to this run. Core's
-// sentence states what happened (failureCauseSentence); this map is total over
-// FailureCauseKind, so a cause core adds fails to compile here until bound.
-// Also the steps for states only the CLI reaches: what a run left its key file
-// holding when it failed or was interrupted (keyFileStateStep), the failure of
-// a write to the key file (keyFileWriteFailure), and the lines the failure site
-// logs beside a failure (bothSweptStep, missingReceiptWarning).
+// The CLI's remedy for each cause in the failure-cause catalog: the sentence
+// stating what to do, naming only the flag that applies to this run. The
+// catalog's sentence states what happened (failureCauseSentence); this map is
+// total over FailureCauseKind, so a cause the catalog adds fails to compile
+// here until bound. Also the steps for states only the CLI reaches: what a run
+// left its key file holding when it failed or was interrupted
+// (keyFileStateStep), the failure of a write to the key file
+// (keyFileWriteFailure), and the lines the failure site logs beside a failure
+// (bothSweptStep, missingReceiptWarning).
 
 import { IGNORE_FILES_OLDER_THAN_KEY } from "@alcove/connection-settings/connection";
 import { TURN_PROVIDER_NAMES } from "@alcove/connection-settings/turnProviders";
@@ -38,7 +39,7 @@ import {
   type FailureCause,
   type FailureCauseKind,
   type FailureCauseOfKind,
-} from "@alcove/core/failureCause";
+} from "@alcove/failure-causes/failureCause";
 import {
   keepOperatorSuppliedText,
   messageWithOperatorText,

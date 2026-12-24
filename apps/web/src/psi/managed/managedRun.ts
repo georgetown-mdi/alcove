@@ -32,7 +32,7 @@ import {
 import {
   PSI_SET_REFUSED_ABORT_REASON,
   PSI_SET_TOO_LARGE_ABORT_REASON,
-} from "@alcove/core/partnerAbortFrame";
+} from "@alcove/connection/partnerAbortFrame";
 import {
   TermsChangeRefusedError,
   termsDifferenceRefusedBy,
@@ -45,7 +45,7 @@ import {
   isTrustBoundaryFailure,
 } from "@alcove/core/failureClass";
 import { ReceiptVerificationError } from "@alcove/core/records/signedReceipt";
-import { failureCauseOf } from "@alcove/core/failureCause";
+import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 
 import {
   PartnerSecretNotSavedError,
@@ -80,7 +80,7 @@ import { ManagedSigningIdentityMissingError } from "./managedSigningIdentity";
 import { ManagedTermsChangeTakenOnError } from "./managedTermsProposal";
 import { managedSftpRunTarget } from "./managedExchangeRecord";
 
-import type { HandshakeRole } from "@alcove/core/connection/handshakeRole";
+import type { HandshakeRole } from "@alcove/connection/handshakeRole";
 import type { RoundSetLimitError } from "@alcove/errors/errors";
 
 import type {
@@ -560,13 +560,13 @@ function ownPartnerCertificateRefusal(error: unknown): string | undefined {
  * this exchange's terms at the terms exchange ({@link termsDifferenceRefusedBy}
  * `"partner"`) records `partner-refused-terms`: the same terms refuse
  * identically until the two parties agree on them. The partner's abort over
- * this party's signing certificate (core's `partner-refused-certificate`
+ * this party's signing certificate (the catalog's `partner-refused-certificate`
  * cause) records `partner-refused-certificate`: the partner refuses the same
- * way until one side changes how it signs. A failure holding core's
- * `partner-channel-not-reliable` cause (this run refused the data channel the
- * partner opened) records `partner-channel-not-reliable` whether or not the
- * data exchange began: the refusal is made when the channel opens, and the
- * partner opens it the same way at every run. This run's own refusal of the
+ * way until one side changes how it signs. A failure holding the
+ * catalog's `partner-channel-not-reliable` cause (this run refused the data
+ * channel the partner opened) records `partner-channel-not-reliable` whether or
+ * not the data exchange began: the refusal is made when the channel opens, and
+ * the partner opens it the same way at every run. This run's own refusal of the
  * certificate the partner presented ({@link isRefusedPartnerCertificate})
  * records `refused-partner-certificate`: it is raised at the terms exchange
  * and refuses identically until the pin
@@ -582,11 +582,11 @@ function ownPartnerCertificateRefusal(error: unknown): string | undefined {
  * `partner-stop-at-matching-start`, and any other refusal records
  * `partner-protocol-refusal`. A trust-boundary failure
  * ({@link isTrustBoundaryFailure} of {@link classifyFailure}) before the data
- * exchange began records `auth`. A failure holding core's
- * `partner-stopped-responding` cause records `partner-stopped-responding`, and
- * a stalled split ({@link isShardStalled}) records `shard-stalled`. Everything
- * else -- including the three kinds below once the data exchange began --
- * records `transport`.
+ * exchange began records `auth`. A failure holding the
+ * catalog's `partner-stopped-responding` cause records
+ * `partner-stopped-responding`, and a stalled split ({@link isShardStalled})
+ * records `shard-stalled`. Everything else -- including the three kinds below
+ * once the data exchange began -- records `transport`.
  *
  * `terms-shortfall`, `auth`, and `missed` require `!dataExchangeStarted`: each
  * tells the operator nothing left this device. Every outcome here is `failed`

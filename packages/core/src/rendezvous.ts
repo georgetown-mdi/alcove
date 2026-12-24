@@ -7,7 +7,7 @@ import { SHARED_SECRET_REGEX } from "@alcove/connection-settings/connection";
 import { InternalConsistencyError } from "@alcove/errors/errors";
 import { RENDEZVOUS_ROLES } from "@alcove/relay-protocol/rendezvousRoles";
 import type { RendezvousRole } from "@alcove/relay-protocol/rendezvousRoles";
-import type { HandshakeRole } from "./connection/handshakeRole.ts";
+import type { HandshakeRole } from "@alcove/connection/handshakeRole";
 
 export { RENDEZVOUS_ROLES };
 export type { RendezvousRole };

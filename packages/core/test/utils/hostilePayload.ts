@@ -1,4 +1,4 @@
-import type { MessageConnection } from "../../src/connection/messageConnection.ts";
+import type { MessageConnection } from "@alcove/connection/messageConnection";
 import { partFrame, payloadPartBody } from "./matchedListPartFrames.ts";
 
 /**

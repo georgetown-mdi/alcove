@@ -14,15 +14,15 @@ import {
 } from "../src/kex.ts";
 import { deriveNextSecret } from "../src/nextSecret.ts";
 import { historyProof } from "../src/rotationHistory.ts";
-import { createMessagePipe } from "../src/connection/messageConnection.ts";
+import { createMessagePipe } from "@alcove/connection/messageConnection";
 import { AuthenticationError } from "@alcove/errors/errors";
 import { toBase64Url } from "@alcove/crypto-primitives/crypto";
-import { encodeHello } from "../src/versionHello.ts";
+import { encodeHello } from "@alcove/connection/versionHello";
 
 // The hello runKex sends by default, which these hand-rolled peers send too.
 const HELLO_WIRE = toBase64Url(encodeHello(supportedVersions()));
 const SUITE = String(supportedVersions().kex[0]);
-import type { HandshakeRole } from "../src/connection/handshakeRole.ts";
+import type { HandshakeRole } from "@alcove/connection/handshakeRole";
 
 // The key-agreement derivation: the one HKDF call over Z, its FixedInfo layout,
 // and what reaches it and what it reaches (docs/spec/KEY_EXCHANGE.md, "The

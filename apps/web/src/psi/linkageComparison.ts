@@ -1,4 +1,4 @@
-import { encodeForComparison } from "@alcove/core/defaults/builtInLinkageTerms";
+import { encodeForComparison } from "@alcove/standardization/builtInLinkageTerms";
 
 import type { LinkageKey } from "@alcove/linkage-terms/linkageTermsSchema";
 
@@ -23,11 +23,12 @@ import type { LinkageKey } from "@alcove/linkage-terms/linkageTermsSchema";
  * instead.
  *
  * A `no-restricted-imports` ban in `apps/web/eslint.config.js` routes the
- * editor's key compares through this module rather than core's encoder
- * directly, refusing an import of `encodeForComparison` from core
- * anywhere under `apps/web/src` but this module. It reads static import and
- * re-export specifiers -- a named import, a rename, a namespace binding and a
- * blanket re-export alike -- so an encoder reached through a runtime `import()`
+ * editor's key compares through this module rather than the encoder
+ * directly, refusing an import of `encodeForComparison` from
+ * `@alcove/standardization` anywhere under `apps/web/src` but this module. It
+ * reads static import and re-export specifiers -- a named import, a rename, a
+ * namespace binding and a blanket re-export alike -- so an encoder reached
+ * through a runtime `import()`
  * is past it; `scripts/eslint-linkage-comparison-ban.test.mjs` pins the shapes
  * it refuses.
  *

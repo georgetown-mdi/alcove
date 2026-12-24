@@ -4,9 +4,9 @@ import {
   inferMetadata,
   inferMetadataForEveryColumn,
 } from "@alcove/linkage-terms/metadata";
-import { assessLinkageSatisfiability } from "@alcove/core/linkageSatisfiability";
+import { assessLinkageSatisfiability } from "@alcove/standardization/linkageSatisfiability";
 import { computeTermsHash } from "@alcove/core/records/exchangeRecord";
-import { getDefaultStandardization } from "@alcove/core/defaults/builtInStandardization";
+import { getDefaultStandardization } from "@alcove/standardization/builtInStandardization";
 import { prepareForExchange } from "@alcove/core/exchange";
 import { validateCompatibility } from "@alcove/core/linkageTermsNegotiation";
 

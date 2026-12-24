@@ -38,7 +38,7 @@ import { parseSensitiveJson } from "./sensitiveFile";
 
 import type { InvitationToken } from "@alcove/core/config/invitation";
 import type { KeyFile } from "@alcove/core/config/keyFile";
-import type { HandshakeRole } from "@alcove/core/connection/handshakeRole";
+import type { HandshakeRole } from "@alcove/connection/handshakeRole";
 import type { RotationHistoryEntry } from "@alcove/core/rotationHistory";
 
 import type { KeyStore } from "./keyStore";

@@ -3,12 +3,12 @@ import { describe, expect, test } from "vitest";
 import {
   assertFanOutImplemented,
   assertStandardizationMatchesTerms,
-} from "@alcove/core/linkageSatisfiability";
+} from "@alcove/standardization/linkageSatisfiability";
 import {
   disclosedColumnNames,
   inferMetadataForEveryColumn,
 } from "@alcove/linkage-terms/metadata";
-import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { termsUpdateFor } from "@alcove/core/config/termsUpdate";
 
 import {

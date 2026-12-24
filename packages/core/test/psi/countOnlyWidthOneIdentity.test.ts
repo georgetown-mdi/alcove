@@ -5,7 +5,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import PSI from "@openmined/psi.js";
 import type { PackedEngine } from "@openmined/psi.js/packed";
 
-import { createMessagePipe } from "../../src/connection/messageConnection.ts";
+import { createMessagePipe } from "@alcove/connection/messageConnection";
 import type { CountOnlyRoundWidths } from "../../src/internal/psi/countOnlyRounds.ts";
 import { PSIParticipant } from "../../src/psi/participant.ts";
 import { InProcessPsiEngine, type PsiEngine } from "../../src/psi/psiEngine.ts";
@@ -22,7 +22,7 @@ import {
 import { fixedKeyPsiLibrary, psiTestKey } from "../utils/fixedKeyPsiLibrary.ts";
 import { UNBOUNDED_PSI_ELEMENTS } from "../utils/psiElementBounds.ts";
 
-import type { MessageConnection } from "../../src/connection/messageConnection.ts";
+import type { MessageConnection } from "@alcove/connection/messageConnection";
 
 // A count-only exchange whose every round has width 1 in both roles sends the
 // frames and reaches the count the construction with one element per record

@@ -7,7 +7,7 @@ import { expect, test } from "vitest";
 
 import { EncryptedMessageConnection } from "@alcove/core/connection/encryptedMessageConnection";
 import { FileSyncConnection } from "@alcove/core/connection/fileSyncConnection";
-import { fromEventConnection } from "@alcove/core/connection/messageConnection";
+import { fromEventConnection } from "@alcove/connection/messageConnection";
 
 import { LocalFSClient } from "../../src/connection/localFSClient";
 import { stressMemory } from "./stressMemory";

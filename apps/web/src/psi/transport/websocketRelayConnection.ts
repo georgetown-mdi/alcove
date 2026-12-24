@@ -1,7 +1,7 @@
 import {
   BROWSER_QUEUE_BYTE_CAPACITY,
   QueuedMessageConnection,
-} from "@alcove/core/connection/messageConnection";
+} from "@alcove/connection/messageConnection";
 import {
   ConnectionError,
   asConnectionError,
@@ -24,8 +24,8 @@ import {
 import {
   failureCauseSentence,
   markFailureCause,
-} from "@alcove/core/failureCause";
-import { BROWSER_PSI_SET_MAX_ELEMENTS } from "@alcove/core/connection/frameSize";
+} from "@alcove/failure-causes/failureCause";
+import { BROWSER_PSI_SET_MAX_ELEMENTS } from "@alcove/connection/frameSize";
 import { BoundedInboundFrames } from "@alcove/core/connection/webrtcInboundBounds";
 import { DEFAULT_WEBRTC_PEER_TIMEOUT_MS } from "@alcove/connection-settings/connection";
 import { parseBoundedJson } from "@alcove/untrusted-text/boundedJson";
@@ -35,8 +35,8 @@ import { DEFAULT_PEER_CLOSE_TIMEOUT_MS } from "./waitForPeerClose";
 import type {
   FailureCause,
   FailureCauseOfKind,
-} from "@alcove/core/failureCause";
-import type { MessageConnection } from "@alcove/core/connection/messageConnection";
+} from "@alcove/failure-causes/failureCause";
+import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type { ParkedRelay } from "@alcove/core/connection/relayFallback";
 import type { PeerCloseOutcome } from "./waitForPeerClose";
 import type { RendezvousRole } from "@alcove/relay-protocol/rendezvousRoles";
@@ -197,8 +197,8 @@ function relaySocketUrl(url: string): string {
 }
 
 /**
- * An error of `kind` stating core's sentence for `cause`, tagged with it. No
- * relay address goes in it: the address can come from the partner's
+ * An error of `kind` stating the catalog's sentence for `cause`, tagged with
+ * it. No relay address goes in it: the address can come from the partner's
  * invitation.
  */
 function relayFailure(
@@ -345,11 +345,11 @@ function couldNotConnectError(): ConnectionError {
 
 /**
  * The failure for a close the relay sent before forwarding started, on a
- * socket that had `opened` or not: core's sentence for the cause the code
- * states. The close reason is read only as a 4005's time, never shown. After
- * a cut rotation a refused proof is the state docs/spec/WEBSOCKET_RELAY.md, "A
- * one-sided allocation", describes, whose remedy names no step that replaces
- * or removes the relay's key.
+ * socket that had `opened` or not: the catalog's sentence for the cause the
+ * code states. The close reason is read only as a 4005's time, never shown.
+ * After a cut rotation a refused proof is the state
+ * docs/spec/WEBSOCKET_RELAY.md, "A one-sided allocation", describes, whose
+ * remedy names no step that replaces or removes the relay's key.
  */
 function setupCloseError(
   event: CloseEvent,

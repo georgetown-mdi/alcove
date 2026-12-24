@@ -28,12 +28,12 @@ import {
 import {
   DEFAULT_PRECISION_FLOOR_SELECTION,
   precisionFloorSelectionStatement,
-} from "@alcove/core/defaults/builtInLinkageTerms";
+} from "@alcove/standardization/builtInLinkageTerms";
 import { termsDeclareCandidateSet } from "@alcove/linkage-terms/fanOutFunctions";
 import {
   heldBackColumnNames,
   matchedFieldColumns,
-} from "@alcove/core/standardization";
+} from "@alcove/standardization/standardization";
 import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { redactUrlCredentials } from "@alcove/connection-settings/urlComponents";
 

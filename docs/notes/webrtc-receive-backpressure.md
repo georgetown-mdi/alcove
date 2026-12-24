@@ -182,8 +182,8 @@ A correct rule accepts a gap-filling chunk at zero window; the RFC reference for
 3. Repeat the update while the window has been closed, or add a zero-window probe to werift's sender, as dcSCTP did in 2021 ([3f981ee](https://webrtc.googlesource.com/src/+/3f981ee9797a3db969ece21263c07388a05eaa43)).
 4. Reach the werift peer's `RTCSctpTransport.sctp` from [weriftPeer.ts](../../apps/cli/src/connection/webrtc/weriftPeer.ts) to release by size.
 5. Account per frame without deadlock.
-   SCTP messages are 16,300-byte datagrams (`PEERJS_CHUNK_MTU`, [webrtcOutboundBound.ts](../../packages/core/src/connection/webrtcOutboundBound.ts)), but the queue's unit is a frame of up to 256 MiB reassembled above SCTP ([framedTransport.ts](../../apps/cli/src/connection/webrtc/framedTransport.ts)), so a 1 MiB window held until a whole frame is read deadlocks.
-   The research proposes releasing per datagram as the reassembler accepts it, debiting a whole frame when it completes, and crediting it when [`QueuedMessageConnection`](../../packages/core/src/connection/messageConnection.ts) dequeues it: the research's own analysis, not a documented technique.
+   SCTP messages are 16,300-byte datagrams (`PEERJS_CHUNK_MTU`, [webrtcOutboundBound.ts](../../packages/connection/src/webrtcOutboundBound.ts)), but the queue's unit is a frame of up to 256 MiB reassembled above SCTP ([framedTransport.ts](../../apps/cli/src/connection/webrtc/framedTransport.ts)), so a 1 MiB window held until a whole frame is read deadlocks.
+   The research proposes releasing per datagram as the reassembler accepts it, debiting a whole frame when it completes, and crediting it when [`QueuedMessageConnection`](../../packages/connection/src/messageConnection.ts) dequeues it: the research's own analysis, not a documented technique.
 
 It reaches only the command-line application as receiver.
 

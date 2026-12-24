@@ -5,7 +5,7 @@ import PSI from "@openmined/psi.js";
 import { PSIParticipant } from "../../src/psi/participant.ts";
 import type { PsiProgress } from "../../src/psi/participant.ts";
 import { InProcessPsiEngine, type PsiEngine } from "../../src/psi/psiEngine.ts";
-import { createMessagePipe } from "../../src/connection/messageConnection.ts";
+import { createMessagePipe } from "@alcove/connection/messageConnection";
 import { UNBOUNDED_PSI_ELEMENTS } from "../utils/psiElementBounds.ts";
 
 // What a progress display reads off a round: the element count each crypto

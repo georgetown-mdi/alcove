@@ -5,8 +5,8 @@ import {
 import { INACTIVITY_TIMEOUT_KEY } from "@alcove/connection-settings/connection";
 import { DEFAULT_PEER_INACTIVITY_TIMEOUT_MS } from "@alcove/connection-settings/waitDefaults";
 import { FileSyncConnection } from "@alcove/core/connection/fileSyncConnection";
-import { KEX_MESSAGE_MAX_BYTES } from "@alcove/core/connection/frameSize";
-import { fromEventConnection } from "@alcove/core/connection/messageConnection";
+import { KEX_MESSAGE_MAX_BYTES } from "@alcove/connection/frameSize";
+import { fromEventConnection } from "@alcove/connection/messageConnection";
 import { InternalConsistencyError, UsageError } from "@alcove/errors/errors";
 import { RUNTIME_ML_DSA_87_SUPPORT } from "@alcove/core/records/mlDsa87";
 import { isDualCertificate } from "@alcove/core/records/signingIdentity";
@@ -20,8 +20,8 @@ import type {
   SFTPConnectionConfig,
   WebRTCConnectionConfig,
 } from "@alcove/connection-settings/connection";
-import type { HandshakeRole } from "@alcove/core/connection/handshakeRole";
-import type { MessageConnection } from "@alcove/core/connection/messageConnection";
+import type { HandshakeRole } from "@alcove/connection/handshakeRole";
+import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type { PreparedExchange } from "@alcove/core/exchange";
 import type { MlDsa87Support } from "@alcove/core/records/mlDsa87";
 import type { RelayCredential } from "@alcove/core/relayCredential";

@@ -23,8 +23,8 @@ import { FAN_OUT_FUNCTION_NAMES } from "@alcove/linkage-terms/fanOutFunctions";
 import { MAX_NAME_LENGTH } from "@alcove/linkage-terms/linkageTermsSchema";
 import { MAX_RELAY_LOCATOR_URLS } from "@alcove/connection-settings/connection";
 import { assertPayloadSendDisclosed } from "@alcove/core/payloadExchange";
-import { deriveAcceptedLinkageTerms } from "@alcove/core/config/acceptedLinkageTerms";
-import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLinkageTerms";
+import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { runEnrollsAtInvitationRegistrar } from "@alcove/core/relayCredential";
 import { summarizeInvitation } from "@alcove/core/consent/invitationSummary";
 
@@ -1284,8 +1284,8 @@ describe("generateInvitation", () => {
   // most once, so a fan-out is refused there whatever the linkage strategy.
   // These hand-built shapes stand in for a caller that reaches the mint without
   // going through the editor's Generate gate, so no invitation for an exchange
-  // core already refuses ever reaches a partner. The function comes from core's
-  // own list, so a fan-out function added there is covered here.
+  // core already refuses ever reaches a partner. The function comes from the
+  // library's own list, so a fan-out function added there is covered here.
   const [fanOutFunction] = FAN_OUT_FUNCTION_NAMES;
   const fanOutStep = { function: fanOutFunction, params: { delimiter: "-" } };
   // The count-only shape: one linkage key, cascade, no deduplicate, no payload.

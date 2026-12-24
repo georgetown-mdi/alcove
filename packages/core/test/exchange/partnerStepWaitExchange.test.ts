@@ -7,14 +7,14 @@ import {
   MAX_PSI_DECODE_ELEMENTS,
   MAX_RECORD_COUNT,
   MAX_SINGLE_PASS_SET_ELEMENTS,
-} from "../../src/connection/frameSize.ts";
-import { createMessagePipe } from "../../src/connection/messageConnection.ts";
+} from "@alcove/connection/frameSize";
+import { createMessagePipe } from "@alcove/connection/messageConnection";
 import { partnerStepWaitMs } from "../../src/internal/connection/partnerStepWait.ts";
 import { runExchange } from "../../src/exchange.ts";
 import { prepared } from "../utils/support.ts";
 
 import type { LinkageStrategy } from "@alcove/linkage-terms/linkageTermsSchema";
-import type { MessageConnection } from "../../src/connection/messageConnection.ts";
+import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type { PreparedExchange } from "../../src/exchange.ts";
 
 // When the exchange tells its connection the partner may be in a PSI step, and

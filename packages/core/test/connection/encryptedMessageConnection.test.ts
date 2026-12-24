@@ -23,23 +23,23 @@ import {
   createMessagePipe,
   fromEventConnection,
   type MessageConnection,
-} from "../../src/connection/messageConnection.ts";
+} from "@alcove/connection/messageConnection";
 import { makeRendezvousPair } from "../utils/fileSyncConnectionFixture.ts";
 import {
   deriveAeadKey,
   AEAD_CONTEXTS,
   type AeadContext,
 } from "../../src/auth.ts";
-import type { HandshakeRole } from "../../src/connection/handshakeRole.ts";
+import type { HandshakeRole } from "@alcove/connection/handshakeRole";
 
 // The inbound frame-size bound, lowered for one describe block so a frame of
 // a few dozen bytes reaches it; every other test runs at the real bound.
 const frameBound = vi.hoisted(() => ({
   lowered: undefined as number | undefined,
 }));
-vi.mock("../../src/connection/frameSize.ts", async (importOriginal) => {
+vi.mock("@alcove/connection/frameSize", async (importOriginal) => {
   const actual =
-    await importOriginal<typeof import("../../src/connection/frameSize.ts")>();
+    await importOriginal<typeof import("@alcove/connection/frameSize")>();
   return {
     ...actual,
     get MAX_FRAME_SIZE_BYTES() {
@@ -52,11 +52,9 @@ vi.mock("../../src/connection/frameSize.ts", async (importOriginal) => {
 // view of every value, which reads the real length, so these few are handed
 // through as they are; every other value takes the real `binaryBytes`.
 const statedLengthViews = vi.hoisted(() => new WeakSet<object>());
-vi.mock("../../src/connection/binaryValue.ts", async (importOriginal) => {
+vi.mock("@alcove/connection/binaryValue", async (importOriginal) => {
   const actual =
-    await importOriginal<
-      typeof import("../../src/connection/binaryValue.ts")
-    >();
+    await importOriginal<typeof import("@alcove/connection/binaryValue")>();
   return {
     ...actual,
     binaryBytes: (value: unknown) =>

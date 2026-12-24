@@ -11,9 +11,9 @@ import {
 import {
   PSI_RESPONSE_LENGTH_ABORT_REASON,
   sendAbort,
-} from "../../partnerAbortFrame.ts";
+} from "@alcove/connection/partnerAbortFrame";
 
-import type { MessageConnection } from "../../connection/messageConnection.ts";
+import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type { PartnerProtocolRefusalError } from "@alcove/errors/errors";
 
 const RESPONSE_LENGTH_REFUSAL = annotationKey<true>(

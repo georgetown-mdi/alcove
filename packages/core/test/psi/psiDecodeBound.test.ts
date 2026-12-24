@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import PSI from "@openmined/psi.js";
 
-import { MAX_FRAME_SIZE_BYTES } from "../../src/connection/frameSize.ts";
-import { PSI_ELEMENT_BYTES } from "../../src/internal/connection/psiElementScan.ts";
+import { MAX_FRAME_SIZE_BYTES } from "@alcove/connection/frameSize";
+import { PSI_ELEMENT_BYTES } from "@alcove/connection/psiElementScan";
 import { ProtocolRefusalError } from "@alcove/errors/errors";
 import {
   prepareForExchange,

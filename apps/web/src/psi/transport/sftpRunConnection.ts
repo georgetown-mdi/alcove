@@ -13,10 +13,10 @@ import {
 } from "@alcove/errors/errors";
 import { DEFAULT_PEER_INACTIVITY_TIMEOUT_MS } from "@alcove/connection-settings/waitDefaults";
 import { FileSyncConnection } from "@alcove/core/connection/fileSyncConnection";
-import { KEX_MESSAGE_MAX_BYTES } from "@alcove/core/connection/frameSize";
+import { KEX_MESSAGE_MAX_BYTES } from "@alcove/connection/frameSize";
 import { deriveAbortToken } from "@alcove/core/auth";
-import { failureCauseOf } from "@alcove/core/failureCause";
-import { fromEventConnection } from "@alcove/core/connection/messageConnection";
+import { failureCauseOf } from "@alcove/failure-causes/failureCause";
+import { fromEventConnection } from "@alcove/connection/messageConnection";
 import { getLogger } from "@alcove/untrusted-text/logger";
 
 import {
@@ -31,7 +31,7 @@ import type { BrowserHostKeyTrustDeps } from "./browserSsh/browserHostKeyTrust";
 import type { BrowserSftpTransportOptions } from "./browserSsh/browserSftpTransport";
 import type { BrowserSshCredential } from "./browserSsh/browserSshClient";
 import type { FileTransportClient } from "@alcove/core/connection/fileSyncConnection";
-import type { HandshakeRole } from "@alcove/core/connection/handshakeRole";
+import type { HandshakeRole } from "@alcove/connection/handshakeRole";
 import type { PresentedHostKey } from "@alcove/core/utils/sshHostKey";
 import type { RunConnection } from "./runConnection";
 import type { SFTPConnectionConfig } from "@alcove/connection-settings/connection";

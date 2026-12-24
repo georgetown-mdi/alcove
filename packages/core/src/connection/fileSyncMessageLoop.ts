@@ -39,12 +39,15 @@ import {
   formatWaitDuration,
   markFailureCause,
   partnerStoppedRespondingError,
-} from "../failureCause.ts";
-import { inactivityLimitClause } from "./messageConnection.ts";
-import type { InactivityLimitSource } from "./messageConnection.ts";
-import type { FailureCauseOfKind } from "../failureCause.ts";
-import { MAX_DERIVED_FRAME_BYTES, MAX_FRAME_SIZE_BYTES } from "./frameSize.ts";
-import { inboundFrameReadBytes } from "./inboundFrameMemory.ts";
+} from "@alcove/failure-causes/failureCause";
+import { inactivityLimitClause } from "@alcove/connection/messageConnection";
+import type { InactivityLimitSource } from "@alcove/connection/messageConnection";
+import type { FailureCauseOfKind } from "@alcove/failure-causes/failureCause";
+import {
+  MAX_DERIVED_FRAME_BYTES,
+  MAX_FRAME_SIZE_BYTES,
+} from "@alcove/connection/frameSize";
+import { inboundFrameReadBytes } from "@alcove/connection/inboundFrameMemory";
 import { joinFileSyncPath } from "../internal/connection/fileSyncPath.ts";
 import { renameOwnTemp } from "../internal/connection/fileSyncWrite.ts";
 import {
@@ -57,9 +60,9 @@ import {
   serializeFileSyncMessageHeader,
   deserializeFileSyncMessage,
   IncompatibleEnvelopeVersionError,
-} from "./fileSyncFraming.ts";
-import { OFFERED_ENVELOPE_VERSIONS } from "../versionHello.ts";
-import type { DeserializedMessage } from "./fileSyncFraming.ts";
+} from "@alcove/connection/fileSyncFraming";
+import { OFFERED_ENVELOPE_VERSIONS } from "@alcove/connection/versionHello";
+import type { DeserializedMessage } from "@alcove/connection/fileSyncFraming";
 import {
   LOCK_SUFFIX,
   isMessageName,

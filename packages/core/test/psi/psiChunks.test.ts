@@ -3,8 +3,8 @@ import { expect, test } from "vitest";
 import {
   BROWSER_PSI_SET_MAX_ELEMENTS,
   MAX_PSI_DECODE_ELEMENTS,
-} from "../../src/connection/frameSize.ts";
-import { PSI_ELEMENT_BYTES } from "../../src/internal/connection/psiElementScan.ts";
+} from "@alcove/connection/frameSize";
+import { PSI_ELEMENT_BYTES } from "@alcove/connection/psiElementScan";
 import {
   PSI_CHUNK_MAX_ELEMENTS,
   PSI_CHUNK_MIN_ELEMENTS,

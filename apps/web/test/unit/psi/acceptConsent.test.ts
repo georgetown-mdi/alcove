@@ -6,7 +6,7 @@ import {
 } from "@alcove/core/consent/invitationSummary";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 
-import { STANDARDIZATION_FUNCTION_NAMES } from "@alcove/core/standardization";
+import { STANDARDIZATION_FUNCTION_NAMES } from "@alcove/standardization/standardization";
 
 import {
   RECEIPTS_DEFAULT,
@@ -620,11 +620,11 @@ describe("summarizeInvitation", () => {
     );
   });
 
-  test("the transform glossary stays in sync with core's function set", () => {
-    // Two-directional: every function core recognizes has a description, and the
-    // glossary has no entry for a function core does not (a stale key). A new
-    // core function therefore cannot ship without a consent-screen description,
-    // and a removed one cannot leave dead copy behind.
+  test("the transform glossary stays in sync with the standardization function set", () => {
+    // Two-directional: every function the pipeline recognizes has a
+    // description, and the glossary has no entry for a function it does not (a
+    // stale key). A new function therefore cannot ship without a consent-screen
+    // description, and a removed one cannot leave dead copy behind.
     expect(Object.keys(TRANSFORM_FUNCTION_GLOSSARY).sort()).toEqual(
       [...STANDARDIZATION_FUNCTION_NAMES].sort(),
     );
@@ -652,9 +652,10 @@ describe("summarizeInvitation", () => {
     // The header's collapse marker and this row are gated on the same core
     // predicate, so a step that substitutes nothing says so on both surfaces
     // rather than promising a fallback the run never applies. Two shapes reach
-    // that state -- a default core cannot substitute (only a string is one), and a
-    // position with no rule ahead of it that can empty a value -- and one line
-    // covers both, since it names the conditions rather than the one that failed.
+    // that state -- a default the pipeline cannot substitute (only a string is
+    // one), and a position with no rule ahead of it that can empty a value --
+    // and one line covers both, since it names the conditions rather than the
+    // one that failed.
     const slice = { function: "substring", params: { start: 1, length: 3 } };
     const nonStringDefault = transformsFor([
       { function: "coalesce", params: { default: 7 } },
@@ -676,8 +677,8 @@ describe("summarizeInvitation", () => {
     ).toBe("last name (partial)");
   });
 
-  test("omits a description for a function name core does not recognize", () => {
-    // A partner-declared name with no core match falls back to the bare
+  test("omits a description for a function name the pipeline does not recognize", () => {
+    // A partner-declared name with no match falls back to the bare
     // (sanitized) name with no description, rather than a misleading one.
     const unknown = transformFor("not_a_real_function");
     expect(unknown.function).toBe("not_a_real_function");
@@ -1734,9 +1735,9 @@ describe("summarizeInvitation", () => {
 
   test("names the collapse through a step between the parse_date and the slice", () => {
     // A case fold leaves a date of digits and separators exactly where the layout
-    // put it, so the runtime collapses every record onto "ACME" -- and core
-    // measures that rather than reading it off the intervening step's name, so
-    // the header names the collapse rather than the milder truncation.
+    // put it, so the runtime collapses every record onto "ACME" -- and the
+    // measurement reads that rather than reading it off the intervening step's
+    // name, so the header names the collapse rather than the milder truncation.
     const literalRegion = {
       function: "parse_date",
       params: { inputFormat: "MM/DD/YYYY", outputFormat: "ACME-YYYYMMDD" },
@@ -1797,11 +1798,12 @@ describe("summarizeInvitation", () => {
   });
 
   test("shows no breadth marker for a parse_date whose input drops every record", () => {
-    // A parse_date whose input format omits a component core requires (here no
-    // year) returns null for EVERY record -- the key matches nothing, a narrowing
-    // the separate dead-key advisory reports -- so the breadth marker, which
-    // signals BROADENING, stays silent rather than misreporting the drop as a
-    // widening (it showed "(partial)"/"(any date)" before this was fixed).
+    // A parse_date whose input format omits a component the pipeline requires
+    // (here no year) returns null for EVERY record -- the key matches nothing,
+    // a narrowing the separate dead-key advisory reports -- so the breadth
+    // marker, which signals BROADENING, stays silent rather than misreporting
+    // the drop as a widening (it showed "(partial)"/"(any date)" before this
+    // was fixed).
     expect(
       headerFor([
         {
@@ -2333,8 +2335,8 @@ describe("summarizeInvitation", () => {
       // the element matches on is its candidate set.
       split_on: "multiple",
     };
-    // Two-directional: the table covers exactly core's function set, so a new
-    // core function fails here until it gets a verdict.
+    // Two-directional: the table covers exactly the standardization function
+    // set, so a new function fails here until it gets a verdict.
     expect(Object.keys(MARKER_BEFORE_A_SUBSTRING).sort()).toEqual(
       [...STANDARDIZATION_FUNCTION_NAMES].sort(),
     );
@@ -2346,9 +2348,9 @@ describe("summarizeInvitation", () => {
     }
   });
 
-  test("classifies every core standardization function as marked or routine", () => {
-    // The header marker is a hand-maintained classification; pin it against core's
-    // full function set in both directions, so a new core function cannot ship
+  test("classifies every standardization function as marked or routine", () => {
+    // The header marker is a hand-maintained classification; pin it against the
+    // full function set in both directions, so a new function cannot ship
     // without an explicit marked/routine decision here (the glossary sync test
     // guards the one-expand-down description, not this always-visible marker).
     // Param-dependent edges (parse_date drops, substring positions) have their own
@@ -2400,7 +2402,8 @@ describe("summarizeInvitation", () => {
         substring: { start: 1, length: 3 },
         coalesce: { default: "X" },
       };
-    // Two-directional: the classification covers exactly core's function set.
+    // Two-directional: the classification covers exactly the standardization
+    // function set.
     expect(Object.keys(EXPECTED).sort()).toEqual(
       [...STANDARDIZATION_FUNCTION_NAMES].sort(),
     );

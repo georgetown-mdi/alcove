@@ -13,7 +13,7 @@
  * which sets the persistence-loss exit code.
  */
 
-import { deriveAcceptedLinkageTerms } from "@alcove/core/config/acceptedLinkageTerms";
+import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLinkageTerms";
 import {
   messageWithOperatorText,
   operatorSuppliedText,
@@ -46,7 +46,7 @@ export interface AcceptedInvitationTerms {
   /**
    * This party's linkage terms: the invitation's agreed fields, keys and
    * algorithm, under this party's own identity, with the output direction
-   * mirrored (see `deriveAcceptedLinkageTerms` in core).
+   * mirrored (see `deriveAcceptedLinkageTerms` in @alcove/standardization).
    */
   linkageTerms: LinkageTerms;
   /**
@@ -67,7 +67,7 @@ export interface AcceptedInvitationTerms {
 /**
  * Derive {@link AcceptedInvitationTerms} from a validated invitation, or a
  * verified terms update, and the identity this party runs under. Throws where
- * core refuses the terms for an acceptor (see `deriveAcceptedLinkageTerms`).
+ * the terms are refused for an acceptor (see `deriveAcceptedLinkageTerms`).
  *
  * `ownDeduplicate` is this party's own side of the cardinality, `false` where
  * omitted: an acceptance offers no control over it, while an applied terms

@@ -6,10 +6,10 @@ import {
   runExchange,
   type ExchangeResult,
 } from "../src/exchange.ts";
-import { createMessagePipe } from "../src/connection/messageConnection.ts";
+import { createMessagePipe } from "@alcove/connection/messageConnection";
 import { inferMetadata } from "@alcove/linkage-terms/metadata";
-import { getDefaultLinkageTerms } from "../src/defaults/builtInLinkageTerms.ts";
-import { decideLinkageTermsVerdict } from "../src/linkageSatisfiability.ts";
+import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
+import { decideLinkageTermsVerdict } from "@alcove/standardization/linkageSatisfiability";
 import { validateCompatibility } from "../src/linkageTermsNegotiation.ts";
 import { summarizeInvitation } from "../src/consent/invitationSummary.ts";
 import { missingFieldConditionStatement } from "../src/consent/consentFacts.ts";

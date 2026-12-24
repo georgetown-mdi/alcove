@@ -6,7 +6,7 @@
 // It exists because `peerjs-js-binarypack`'s own `pack` descends one call frame
 // per element, which overflows the stack a few thousand records into a matched
 // set -- on the sender, after both parties have paid for the PSI compute. The
-// receive side (connection/binaryPackBounds.ts and core's reassembler it
+// receive side (@alcove/connection/binaryPackBounds and core's reassembler it
 // parameterizes) already admits frames orders of magnitude larger.
 //
 // The wire is unchanged: this emits the bytes the pinned packer emits, marker

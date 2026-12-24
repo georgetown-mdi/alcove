@@ -31,13 +31,13 @@ import { fileURLToPath } from "node:url";
 
 import PSI from "@openmined/psi.js";
 
-import { createMessagePipe } from "@alcove/core/connection/messageConnection";
+import { createMessagePipe } from "@alcove/connection/messageConnection";
 import { linkViaPSI } from "@alcove/core/psi/link";
 import { PSIParticipant } from "@alcove/core/psi/participant";
 import {
   buildStandardizedDataset,
   StandardizedKeyIterable,
-} from "@alcove/core/standardization";
+} from "@alcove/standardization/standardization";
 
 // PSI element-count bounds that never reject; mirrors
 // test/utils/psiElementBounds.ts. These tests exercise PSI correctness, not the

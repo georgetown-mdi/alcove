@@ -23,7 +23,7 @@ import {
   DEFAULT_FILEDROP_POLLING_FREQUENCY_MS,
   DEFAULT_SFTP_POLLING_FREQUENCY_MS,
 } from "@alcove/connection-settings/waitDefaults";
-import { getDefaultLinkageTerms } from "../../src/defaults/builtInLinkageTerms.ts";
+import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 
 /** The placeholder connection block an offline `alcove invite` writes. */
 function placeholderSpec(): ExchangeSpec {

@@ -4,8 +4,8 @@ import {
 } from "@alcove/core/config/exchangeFile";
 import { describe, expect, test } from "vitest";
 import { LinkageTermsUnsatisfiableError } from "@alcove/errors/errors";
-import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
-import { getDefaultStandardization } from "@alcove/core/defaults/builtInStandardization";
+import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
+import { getDefaultStandardization } from "@alcove/standardization/builtInStandardization";
 import { inferMetadata } from "@alcove/linkage-terms/metadata";
 
 import {

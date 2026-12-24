@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { NEW_INVITATION_REMEDY } from "@alcove/core/auth";
 import { encodeInvitation } from "@alcove/core/config/invitation";
 import { KEY_FILE_SHARED_SECRET_FORMAT_MESSAGE } from "@alcove/core/config/keyFile";
-import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { InternalConsistencyError, UsageError } from "@alcove/errors/errors";
 import { deriveHistoryVerifier } from "@alcove/core/rotationHistory";
 import type { InvitationToken } from "@alcove/core/config/invitation";
@@ -476,7 +476,7 @@ function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-test("a version from a newer Alcove is refused with core's remedy alone, never advice to remove the key", async () => {
+test("a version from a newer Alcove is refused with the catalog's remedy alone, never advice to remove the key", async () => {
   const keyPath = path.join(dir, ".alcove.key");
   fs.writeFileSync(
     keyPath,

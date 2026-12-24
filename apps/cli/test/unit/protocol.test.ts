@@ -5,7 +5,7 @@ import path from "node:path";
 
 import { vi, test, expect, beforeEach, afterEach } from "vitest";
 import YAML from "yaml";
-import type { HandshakeRole } from "@alcove/core/connection/handshakeRole";
+import type { HandshakeRole } from "@alcove/connection/handshakeRole";
 import type { PreparedExchange } from "@alcove/core/exchange";
 import type {
   ReleasableTermsRotation,
@@ -488,8 +488,8 @@ import {
 } from "@alcove/core/auth";
 import { DEFAULT_PEER_INACTIVITY_TIMEOUT_MS } from "@alcove/connection-settings/waitDefaults";
 import { FileSyncConnection } from "@alcove/core/connection/fileSyncConnection";
-import { fromEventConnection } from "@alcove/core/connection/messageConnection";
-import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { fromEventConnection } from "@alcove/connection/messageConnection";
+import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { describeEntityClusters } from "@alcove/core/entityClusterReport";
 import {
   AuthenticationError,
@@ -520,7 +520,7 @@ import {
   failureCauseOf,
   failureCauseSentence,
   markFailureCause,
-} from "@alcove/core/failureCause";
+} from "@alcove/failure-causes/failureCause";
 import { KEX_HANDSHAKE_TIMEOUT_MESSAGE } from "@alcove/core/kex";
 import {
   describeResolvedMatching,
@@ -531,7 +531,7 @@ import {
   PSI_SET_REFUSED_ABORT_REASON,
   LOCAL_FAULT_ABORT_REASON,
   PARTNER_CERTIFICATE_DIVERGENT_ABORT_REASON,
-} from "@alcove/core/partnerAbortFrame";
+} from "@alcove/connection/partnerAbortFrame";
 import { buildOutputTableRows } from "@alcove/core/payloadExchange";
 import {
   parseAgreedTerms,
@@ -559,14 +559,14 @@ import { AEAD_ENVELOPE_VERSION } from "@alcove/core/connection/encryptedMessageC
 import {
   MESSAGE_HEADER_BYTES,
   MESSAGE_TYPE_BINARY,
-} from "@alcove/core/connection/fileSyncFraming";
+} from "@alcove/connection/fileSyncFraming";
 import { minimalPreparedExchange } from "@alcove/core/testing/minimalExchange";
 import { operatorSuppliedSpans } from "@alcove/untrusted-text/operatorSuppliedText";
-import { PROTOCOL_VERSION } from "@alcove/core/versionHello";
+import { PROTOCOL_VERSION } from "@alcove/connection/versionHello";
 import type {
   InactivityLimitSource,
   MessageConnection,
-} from "@alcove/core/connection/messageConnection";
+} from "@alcove/connection/messageConnection";
 import type { ResolvedRunShape } from "@alcove/core/pairTableProjection";
 import type { PartnerPayload } from "@alcove/core/payloadExchange";
 import type { AssociationTable } from "@alcove/core/psi/associationTable";
@@ -794,9 +794,9 @@ afterEach(async () => {
 // The receiver names its own cause locally, but the remote sender only sees the
 // inactivity timeout, so it shows guidance about likely receiver-side causes.
 // runProtocol threads this text to fromEventConnection's inactivityHint, which
-// the core layer appends to the peer-silence error (the append mechanism is
-// pinned in packages/core/test/connection/messageConnection.test.ts). This pins the wording
-// itself.
+// the connection layer appends to the peer-silence error (the append mechanism
+// is pinned in packages/connection/test/messageConnection.test.ts). This
+// pins the wording itself.
 test("peerSilenceGuidance names likely receiver-side causes without overclaiming", () => {
   const guidance = peerSilenceGuidance("unnamed");
   // Names the two probable receiver-side faults.
@@ -3138,11 +3138,11 @@ test("entryHelloResidueGuidance leads with the diagnosis and recovery, filename 
 });
 
 // A configured peer_id is not bounded to a uuid's 36 characters, and this
-// clause shares one 256-character cause-chain link with the core layer's own
-// peer-silence sentence, so the budget the fixed text leaves for the filename
-// is small. This test drives the real composite through the real renderer at
-// a name half again a uuid's length, since a text that grows past the budget
-// truncates the filename the recovery step names.
+// clause shares one 256-character cause-chain link with the connection layer's
+// own peer-silence sentence, so the budget the fixed text leaves for the
+// filename is small. This test drives the real composite through the real
+// renderer at a name half again a uuid's length, since a text that grows past
+// the budget truncates the filename the recovery step names.
 test("the residue guidance renders in full for a configured peer_id longer than a uuid", async () => {
   const err = await runIntoLeftoverPeerHello(
     "acme-health-2026-partner-exchange-north-region-01",
@@ -3785,8 +3785,8 @@ test.each([
   ],
 ])("%s", async (_, keyed) => {
   const { KEX_MESSAGE_MAX_BYTES } = await vi.importActual<
-    typeof import("@alcove/core/connection/frameSize")
-  >("@alcove/core/connection/frameSize");
+    typeof import("@alcove/connection/frameSize")
+  >("@alcove/connection/frameSize");
   const keyFile = path.join(tmpDir, "a.key");
   if (keyed) saveKeyFile(keyFile, { sharedSecret: TOKEN_A });
   let options: { maxJsonMessageBytes?: number } | undefined;

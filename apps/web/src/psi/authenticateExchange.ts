@@ -12,8 +12,8 @@ import { isPartnerProtocolRefusal } from "@alcove/core/failureClass";
 
 import type { AuthResult, RotationState } from "@alcove/core/auth";
 import type { ConnectionErrorKind } from "@alcove/errors/errors";
-import type { HandshakeRole } from "@alcove/core/connection/handshakeRole";
-import type { MessageConnection } from "@alcove/core/connection/messageConnection";
+import type { HandshakeRole } from "@alcove/connection/handshakeRole";
+import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type { RotationHistoryEntry } from "@alcove/core/rotationHistory";
 
 // ConnectionError kinds that are not a peer-trust problem and pass through

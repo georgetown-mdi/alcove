@@ -1,7 +1,7 @@
 import {
   partnerCommandsSentence,
   partnerTermsApplyCommands,
-} from "@alcove/core/partnerCommands";
+} from "@alcove/failure-causes/partnerCommands";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import {

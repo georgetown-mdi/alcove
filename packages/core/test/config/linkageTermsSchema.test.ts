@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import { validateCompatibility } from "../../src/linkageTermsNegotiation.ts";
-import { deriveAcceptedLinkageTerms } from "../../src/config/acceptedLinkageTerms.ts";
+import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLinkageTerms";
 import {
   parseLinkageTerms,
   safeParseLinkageTerms,
@@ -14,10 +14,10 @@ import {
   MAX_TRANSFORM_PATTERN_WEIGHTED_SIZE,
   transformPatternSizeMessage,
 } from "@alcove/linkage-terms/transformRegexDialect";
-import { STANDARDIZATION_FUNCTION_DESCRIPTORS } from "../../src/standardization.ts";
+import { STANDARDIZATION_FUNCTION_DESCRIPTORS } from "@alcove/standardization/standardization";
 
 import { MAX_ENCODED_INVITATION_LENGTH } from "../../src/config/invitation.ts";
-import { pipelineAlwaysDrops } from "../../src/linkageSatisfiability.ts";
+import { pipelineAlwaysDrops } from "@alcove/standardization/linkageSatisfiability";
 
 import { summarizeInvitation } from "../../src/consent/invitationSummary.ts";
 

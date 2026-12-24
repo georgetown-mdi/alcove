@@ -18,7 +18,7 @@ import { DEFAULT_SERVER_CONNECT_TIMEOUT_MS } from "@alcove/connection-settings/c
 import { keyFileRefusedAsNewer } from "@alcove/core/config/keyFile";
 import { reasonTermsCannotStateIdentity } from "@alcove/linkage-terms/linkageTermsSchema";
 import { normalizeFiledropPath } from "@alcove/core/connection/fileSyncConnection";
-import { failureCauseOf } from "@alcove/core/failureCause";
+import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import { withTimeout } from "@alcove/connection-settings/promise";
 import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";

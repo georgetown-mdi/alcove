@@ -5,8 +5,8 @@ import PSI from "@openmined/psi.js";
 import { prepareForExchange, runExchange } from "../../src/exchange.ts";
 import { verifyCommitmentOpening } from "../../src/records/exchangeRecord.ts";
 import { toCommittedPayload } from "../../src/payloadExchange.ts";
-import { createMessagePipe } from "../../src/connection/messageConnection.ts";
-import { StandardizedDataset } from "../../src/standardization.ts";
+import { createMessagePipe } from "@alcove/connection/messageConnection";
+import { StandardizedDataset } from "@alcove/standardization/standardization";
 import {
   LinkageTermsUnsatisfiableError,
   UsageError,

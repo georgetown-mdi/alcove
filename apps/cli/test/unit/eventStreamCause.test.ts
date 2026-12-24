@@ -6,10 +6,10 @@ import {
   failureCauseSentence,
   markFailureCause,
   FAILURE_CAUSE_KINDS,
-} from "@alcove/core/failureCause";
+} from "@alcove/failure-causes/failureCause";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
-import type { FailureCause } from "@alcove/core/failureCause";
+import type { FailureCause } from "@alcove/failure-causes/failureCause";
 
 import { buildErrorEvent } from "../../src/eventStream";
 import {

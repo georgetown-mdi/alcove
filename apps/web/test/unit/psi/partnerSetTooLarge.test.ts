@@ -1,12 +1,12 @@
 import {
   BROWSER_PSI_SET_MAX_ELEMENTS,
   MAX_PSI_DECODE_ELEMENTS,
-} from "@alcove/core/connection/frameSize";
+} from "@alcove/connection/frameSize";
 import {
   PARTNER_SET_OVER_CAPACITY_ABORT_REASON,
   PSI_SET_REFUSED_ABORT_REASON,
   PSI_SET_TOO_LARGE_ABORT_REASON,
-} from "@alcove/core/partnerAbortFrame";
+} from "@alcove/connection/partnerAbortFrame";
 import {
   PSI_SET_PART_HEADER_BYTES,
   partnerSetOverCeilingMessage,
@@ -48,7 +48,7 @@ import { savedExchangeRow } from "@recurring/savedExchangesModel";
 import { managedRecordFixture as record } from "../../utils/managedRecordFixture";
 
 import type { ManagedExchangeLastRun } from "@psi/managed/managedExchangeRecord";
-import type { MessageConnection } from "@alcove/core/connection/messageConnection";
+import type { MessageConnection } from "@alcove/connection/messageConnection";
 
 // A browser party's refusal, at a set's first part, of a partner whose set for
 // a linkage key holds more values than this browser can match: its own

@@ -8,10 +8,10 @@ import { FileSyncConnection } from "@alcove/core/connection/fileSyncConnection";
 import {
   fromEventConnection,
   createMessagePipe,
-} from "@alcove/core/connection/messageConnection";
+} from "@alcove/connection/messageConnection";
 import { statesItsOwnNextStep } from "@alcove/errors/errors";
-import type { HandshakeRole } from "@alcove/core/connection/handshakeRole";
-import type { MessageConnection } from "@alcove/core/connection/messageConnection";
+import type { HandshakeRole } from "@alcove/connection/handshakeRole";
+import type { MessageConnection } from "@alcove/connection/messageConnection";
 
 import { LocalFSClient } from "../../../src/connection/localFSClient";
 

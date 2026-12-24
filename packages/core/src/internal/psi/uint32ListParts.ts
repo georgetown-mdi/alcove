@@ -14,7 +14,7 @@ import {
   type BinaryListSource,
 } from "./matchedListParts.ts";
 
-import type { MessageConnection } from "../../connection/messageConnection.ts";
+import type { MessageConnection } from "@alcove/connection/messageConnection";
 
 /** The shape of a word list's entries. */
 export interface WordListLayout {

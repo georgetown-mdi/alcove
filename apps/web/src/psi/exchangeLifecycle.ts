@@ -43,9 +43,9 @@ import type { ProcessState, PsiProgress } from "@alcove/core/psi/participant";
 import type { BuiltExchangeRecord } from "@alcove/core/records/exchangeRecord";
 import type { EntityClusterSummary } from "@alcove/core/psi/entityClosure";
 import type { ExchangeErrorCategory } from "@alcove/cli-contract";
-import type { HandshakeRole } from "@alcove/core/connection/handshakeRole";
+import type { HandshakeRole } from "@alcove/connection/handshakeRole";
 import type { ImplementedKexSuite } from "@alcove/core/kex";
-import type { MessageConnection } from "@alcove/core/connection/messageConnection";
+import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type { PackedEngine } from "@openmined/psi.js/packed";
 import type { ResolvedMatching } from "@alcove/linkage-terms/linkageTermsPolicy";
 import type { SignedRunReceipt } from "./signedRunReceipt";
@@ -57,7 +57,7 @@ const log = getLogger("exchangeLifecycle");
  * Operator notice for a run that reported its result whose clean close then
  * waited for the peer up to the ceiling without the peer's take signal
  * arriving: this side's exchange finished, but the partner's may not have.
- * Core's `final-message-unconfirmed` sentence with this app's remedy,
+ * The catalog's `final-message-unconfirmed` sentence with this app's remedy,
  * composed raw and escaped once at the display boundary
  * (`apps/web/src/psi/runWarnings.ts`). Names no duration -- the operator
  * does not set or see the ceiling -- and directs the operator to confirm with

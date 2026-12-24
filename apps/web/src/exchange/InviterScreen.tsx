@@ -14,7 +14,7 @@ import { decodeInvitation } from "@alcove/core/config/invitation";
 import { mintExchangeFile } from "@alcove/core/config/exchangeFile";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
-import { transformRefusalIn } from "@alcove/core/linkageSatisfiability";
+import { transformRefusalIn } from "@alcove/standardization/linkageSatisfiability";
 
 import {
   ConsoleInvitationMintError,
@@ -389,7 +389,7 @@ import type { CSVRow } from "@alcove/csv/file";
 import type { SFTPConnectionConfig } from "@alcove/connection-settings/connection";
 import type { SemanticType } from "@alcove/linkage-terms/semanticType";
 import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
-import type { TransformRefusal } from "@alcove/core/linkageSatisfiability";
+import type { TransformRefusal } from "@alcove/standardization/linkageSatisfiability";
 
 /** Stable empty inputs for {@link useNonEmptyRates} before a file is acquired,
  * so the hook's controller is not rebuilt every render on a fresh `[]` identity
@@ -467,8 +467,8 @@ function invitationFileAlert(failure: InvitationFileFailure): AlertContent {
 /**
  * The alert for a mint the transform check refused. Both mint surfaces render this
  * one composition, as they do {@link invitationFileAlert}, and it is exhaustive over
- * {@link TransformRefusal}, so a refusal core adds cannot reach either surface as
- * the generic "something went wrong".
+ * {@link TransformRefusal}, so a refusal added there cannot reach either
+ * surface as the generic "something went wrong".
  *
  * The words are this app's own and interpolate only what core narrowed for it -- a
  * step label that is a build literal, and two counts -- so an imported terms

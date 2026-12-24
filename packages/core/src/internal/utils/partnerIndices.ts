@@ -16,7 +16,7 @@ import {
   UsageError,
   markStatesItsOwnNextStep,
 } from "@alcove/errors/errors";
-import { formatCount } from "../../utils/formatCount.ts";
+import { formatCount } from "@alcove/failure-causes/formatCount";
 
 /**
  * A partner-frame violation, tagged `"protocol"` so it is classified exactly like

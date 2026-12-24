@@ -4,10 +4,10 @@ import path from "node:path";
 
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import YAML from "yaml";
-import { deriveAcceptedLinkageTerms } from "@alcove/core/config/acceptedLinkageTerms";
+import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLinkageTerms";
 import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import { inferMetadata } from "@alcove/linkage-terms/metadata";
-import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { InvitationToken } from "@alcove/core/config/invitation";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";

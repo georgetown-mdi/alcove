@@ -6,19 +6,19 @@ import {
 } from "@alcove/errors/errors";
 import { deriveAeadKey, type AuthResult } from "../auth.ts";
 import { enc } from "@alcove/crypto-primitives/crypto";
-import { type MessageConnection } from "./messageConnection.ts";
-import { MAX_FRAME_SIZE_BYTES } from "./frameSize.ts";
-import { binaryBytes } from "./binaryValue.ts";
-import { fileSyncMessageFileBytes } from "../internal/connection/fileSyncOutboundBound.ts";
+import { type MessageConnection } from "@alcove/connection/messageConnection";
+import { MAX_FRAME_SIZE_BYTES } from "@alcove/connection/frameSize";
+import { binaryBytes } from "@alcove/connection/binaryValue";
+import { fileSyncMessageFileBytes } from "@alcove/connection/fileSyncOutboundBound";
 import {
   parseBoundedJson,
   JsonStructureBoundError,
 } from "@alcove/untrusted-text/boundedJson";
-import type { HandshakeRole } from "./handshakeRole.ts";
+import type { HandshakeRole } from "@alcove/connection/handshakeRole";
 import {
   ENVELOPE_VERSION,
   OFFERED_ENVELOPE_VERSIONS,
-} from "../versionHello.ts";
+} from "@alcove/connection/versionHello";
 import {
   AEAD_CHUNK_PLAINTEXT_BYTES,
   CHUNKED_ENVELOPE_HEADER_BYTES,
@@ -28,7 +28,7 @@ import {
   chunkedEnvelopeBytes,
   decryptChunkedInPlace,
   encryptChunked,
-} from "../internal/connection/chunkedAead.ts";
+} from "@alcove/connection/chunkedAead";
 
 // Leading byte of the binary AEAD envelope: the negotiated envelope version,
 // this build's latest by default. A frame whose first byte is not that

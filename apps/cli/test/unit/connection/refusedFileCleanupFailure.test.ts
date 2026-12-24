@@ -4,7 +4,7 @@ import path from "node:path";
 
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { FileSyncConnection } from "@alcove/core/connection/fileSyncConnection";
-import { fromEventConnection } from "@alcove/core/connection/messageConnection";
+import { fromEventConnection } from "@alcove/connection/messageConnection";
 import { ConnectionError } from "@alcove/errors/errors";
 import { firstLinkBehindTransportWraps } from "@alcove/core/failureClass";
 import type {

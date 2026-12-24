@@ -1,13 +1,13 @@
 import { expect, test } from "vitest";
 
 import { exchangeTerms } from "../src/protocolSetup.ts";
-import { PROTOCOL_VERSION } from "../src/versionHello.ts";
-import { MAX_PSI_DECODE_ELEMENTS } from "../src/connection/frameSize.ts";
+import { PROTOCOL_VERSION } from "@alcove/connection/versionHello";
+import { MAX_PSI_DECODE_ELEMENTS } from "@alcove/connection/frameSize";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import {
   createMessagePipe,
   type MessageConnection,
-} from "../src/connection/messageConnection.ts";
+} from "@alcove/connection/messageConnection";
 import { MAX_PARTNER_VALUES_SHOWN } from "@alcove/untrusted-text/partnerOriginText";
 import {
   COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,

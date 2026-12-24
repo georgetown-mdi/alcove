@@ -77,7 +77,7 @@ export interface JobInputProfile {
    * parsing it themselves, so the positions ride the wire for the notice they
    * show; `columns` already holds the stripped names. */
   sanitizedColumnPositions: Array<number>;
-  /** The date input format inferred for each column core's date-format
+  /** The date input format inferred for each column the date-format
    * inference infers one for, in column order: the console holds no rows, so
    * whichever column the operator binds as the date of birth takes its format
    * from here. */

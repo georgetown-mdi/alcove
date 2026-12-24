@@ -14,7 +14,7 @@ import {
   assertTransformsCompile,
   assessLinkageSatisfiability,
   decideLinkageTermsVerdict,
-} from "@alcove/core/linkageSatisfiability";
+} from "@alcove/standardization/linkageSatisfiability";
 import {
   inferMetadata,
   overlongDisclosedColumnPositions,
@@ -22,7 +22,7 @@ import {
 } from "@alcove/linkage-terms/metadata";
 import { assertPayloadSendDisclosed } from "@alcove/core/payloadExchange";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
-import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 
 import {
   ownRelayForInvitation,
@@ -236,7 +236,7 @@ export type InvitationFileFailure =
     }
   | {
       /** The file cannot satisfy every linkage key the terms declare, so the
-       * run would be refused after the partner accepted (core's
+       * run would be refused after the partner accepted (@alcove/standardization's
        * `assertLinkageTermsSatisfiable`). */
       kind: "unlinkable";
       /** Why, in the shape the operator-facing alert is total over. */
@@ -580,7 +580,8 @@ export async function generateInvitation(
  * @throws {UsageError} (from core) when authored `payload.send` does not match
  *                      the metadata's disclosed set, or a transform expands one
  *                      value into several match candidates.
- * @throws {StandardizationTermsError} (from core) when the reconciled
+ * @throws {StandardizationTermsError} (from @alcove/standardization) when the
+ * reconciled
  *                      standardization still contradicts the terms.
  */
 export async function checkInviterSettings(

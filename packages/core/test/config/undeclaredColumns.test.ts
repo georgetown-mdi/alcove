@@ -25,7 +25,7 @@ import {
   heldBackColumnNames,
   matchedFieldColumns,
   resolveFieldColumns,
-} from "../../src/standardization.ts";
+} from "@alcove/standardization/standardization";
 import {
   DISPLAY_TRUNCATION_MARKER,
   WARNING_MESSAGE_MAX_DISPLAY_LENGTH,

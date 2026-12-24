@@ -6,7 +6,7 @@ import {
   decodeTermsUpdate,
   encodeTermsUpdate,
 } from "../src/config/termsUpdate.ts";
-import { getDefaultLinkageTerms } from "../src/defaults/builtInLinkageTerms.ts";
+import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 
 const failure = vi.hoisted(() => ({ next: undefined as Error | undefined }));
 

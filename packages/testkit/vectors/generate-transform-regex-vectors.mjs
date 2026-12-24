@@ -6,7 +6,7 @@
 // -- using a from-scratch reimplementation of each factory's logic. The module
 // under test now runs the SAME steps on the linear-time engine (re2js), so:
 //
-//   - packages/core/test/transformRegexVectors.test.ts asserts the re2js factory
+//   - packages/standardization/test/transformRegexVectors.test.ts asserts the re2js factory
 //     reproduces these JS-RegExp outputs (byte-identical to the old engine), and
 //   - apps/web/test/browser/transformRegex.test.ts asserts the BROWSER build of
 //     @alcove/core reproduces the same outputs (the two build targets agree).

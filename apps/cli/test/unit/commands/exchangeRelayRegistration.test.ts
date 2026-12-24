@@ -47,7 +47,8 @@ vi.mock("@alcove/untrusted-text/logger", async (importActual) => {
 
 vi.mock("@alcove/core/exchange", async (importActual) => {
   const actual = await importActual<typeof import("@alcove/core/exchange")>();
-  const { StandardizedDataset } = await import("@alcove/core/standardization");
+  const { StandardizedDataset } =
+    await import("@alcove/standardization/standardization");
   return {
     ...actual,
     prepareForExchange: vi.fn(

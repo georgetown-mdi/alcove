@@ -20,7 +20,7 @@ import type {
   PeerConnectionFactory,
   WebSocketRelayParking,
 } from "../../../src/psi/transport/exchangeRelayCheck.js";
-import type { MessageConnection } from "@alcove/core/connection/messageConnection";
+import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type { RelayEnrollmentWithinWait } from "@alcove/core/relayRegistrarClient";
 import type { WebSocketRelayConnectionOptions } from "../../../src/psi/transport/websocketRelayConnection.js";
 

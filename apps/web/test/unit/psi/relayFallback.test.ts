@@ -25,7 +25,7 @@ import type {
   ParkedRelay,
   WebRtcPathFailure,
 } from "@alcove/core/connection/relayFallback";
-import type { MessageConnection } from "@alcove/core/connection/messageConnection";
+import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type Peer from "peerjs";
 import type { RendezvousRole } from "@alcove/relay-protocol/rendezvousRoles";
 import type { RunConnection } from "@psi/transport/runConnection";

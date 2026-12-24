@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 
 import { FAN_OUT_FUNCTION_NAMES } from "@alcove/linkage-terms/fanOutFunctions";
 import { OperatorConfigError } from "@alcove/errors/errors";
-import { assertFanOutImplemented } from "@alcove/core/linkageSatisfiability";
+import { assertFanOutImplemented } from "@alcove/standardization/linkageSatisfiability";
 
 import { buildAdvancedTerms } from "@psi/authoring/advancedInviteTerms";
 import { seedAdvancedInvite } from "@psi/authoring/advancedInviteDraft";
@@ -278,7 +278,7 @@ describe("the count-only fan-out gate at the Generate boundary", () => {
     );
   });
 
-  test("refuses a cleaning split exactly where core's mint assert does", () => {
+  test("refuses a cleaning split exactly where the mint assert does", () => {
     const { draft, seed } = countOnlyDraft();
     for (const algorithm of ["psi", "psi-c"] as const)
       for (const linkageStrategy of EVERY_STRATEGY) {

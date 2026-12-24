@@ -1,8 +1,8 @@
 import { describe, expect, test } from "vitest";
 
 import { inferMetadata } from "@alcove/linkage-terms/metadata";
-import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
-import { createMessagePipe } from "@alcove/core/connection/messageConnection";
+import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
+import { createMessagePipe } from "@alcove/connection/messageConnection";
 import { exchangeTerms } from "@alcove/core/protocolSetup";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Metadata } from "@alcove/linkage-terms/metadata";

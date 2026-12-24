@@ -8,9 +8,9 @@ import {
   PARTNER_STOPPED_RESPONDING_REMEDY,
   failureCauseSentence,
   markFailureCause,
-} from "@alcove/core/failureCause";
+} from "@alcove/failure-causes/failureCause";
 import { describe, expect, test, vi } from "vitest";
-import { LOCAL_FAULT_ABORT_REASON } from "@alcove/core/partnerAbortFrame";
+import { LOCAL_FAULT_ABORT_REASON } from "@alcove/connection/partnerAbortFrame";
 import { OLDER_PARTNER_AT_MATCHING_MESSAGE } from "@alcove/core/exchange/stillWorking";
 import { shardStalledError } from "@alcove/core/psi/shardedPsiEngine";
 
@@ -29,7 +29,7 @@ import { savedExchangeRow } from "@recurring/savedExchangesModel";
 
 import { managedRecordFixture as record } from "../../utils/managedRecordFixture";
 
-import type { FailureCause } from "@alcove/core/failureCause";
+import type { FailureCause } from "@alcove/failure-causes/failureCause";
 
 vi.mock("@utils/clientConfig", async (importOriginal) =>
   (await import("../../utils/clientConfigMock")).clientConfigMock(
@@ -134,7 +134,7 @@ function managedLive(
 
 describe("a partner that stopped responding during matching", () => {
   test.each(["inviter", "acceptor"] as const)(
-    "the %s seat's alert names it with core's remedy, and offers a retry",
+    "the %s seat's alert names it with the catalog's remedy, and offers a retry",
     (seat) => {
       for (const error of silenceErrors())
         expect(
@@ -148,7 +148,7 @@ describe("a partner that stopped responding during matching", () => {
     },
   );
 
-  test("a managed run's live alert names it with core's remedy, and offers a retry", () => {
+  test("a managed run's live alert names it with the catalog's remedy, and offers a retry", () => {
     for (const error of silenceErrors()) {
       const failure = managedLive(error);
       expect(failure).toMatchObject({
@@ -361,7 +361,7 @@ describe("a partner whose run stopped as matching started", () => {
 
 describe("a split operation whose PSI worker reported no progress", () => {
   test.each(["inviter", "acceptor"] as const)(
-    "the %s seat's alert names the stall with core's sentence, and offers a retry",
+    "the %s seat's alert names the stall with the error's own sentence, and offers a retry",
     (seat) => {
       for (const error of stalledErrors()) {
         const failure = failureFor("exchange", error, {

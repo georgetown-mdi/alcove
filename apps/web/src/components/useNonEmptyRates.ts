@@ -7,7 +7,7 @@ import { postJobInputCoverage } from "@psi/jobClient/workInputClient";
 import type { WorkInputRead } from "@psi/jobClient/workInputClient";
 
 import type { CSVRow } from "@alcove/csv/file";
-import type { FieldValueCoverage } from "@alcove/core/fieldCoverage";
+import type { FieldValueCoverage } from "@alcove/standardization/fieldCoverage";
 import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 
 /** Debounce (ms) before a standardization edit triggers a recompute, so a burst of

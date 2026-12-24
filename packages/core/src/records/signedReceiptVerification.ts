@@ -17,7 +17,7 @@ import type {
 import type { DualSignedRecord, SignedReceiptParty } from "./signedReceipt.ts";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { PartnerPredecessor } from "../config/signing.ts";
-import type { HandshakeRole } from "../connection/handshakeRole.ts";
+import type { HandshakeRole } from "@alcove/connection/handshakeRole";
 import { InternalConsistencyError } from "@alcove/errors/errors";
 import { CanonicalEncodingError } from "@alcove/document-schema/canonical";
 

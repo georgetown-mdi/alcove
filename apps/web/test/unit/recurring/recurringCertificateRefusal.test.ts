@@ -4,7 +4,7 @@ import {
   PARTNER_CERTIFICATE_ABSENT_ABORT_REASON,
   PARTNER_CERTIFICATE_DIVERGENT_ABORT_REASON,
   PSI_SET_REFUSED_ABORT_REASON,
-} from "@alcove/core/partnerAbortFrame";
+} from "@alcove/connection/partnerAbortFrame";
 import {
   assertPartnerCertificateTrusted,
   computeCertificateFingerprint,
@@ -13,7 +13,7 @@ import {
 import {
   failureCauseSentence,
   markFailureCause,
-} from "@alcove/core/failureCause";
+} from "@alcove/failure-causes/failureCause";
 import { PeerAbortError } from "@alcove/errors/errors";
 import { ReceiptVerificationError } from "@alcove/core/records/signedReceipt";
 
@@ -150,7 +150,7 @@ describe("a partner that stops a recurring run over this party's certificate", (
     },
   );
 
-  test("a partner that signs gets core's sentence, then the way to keep the exchange before the way to sign", () => {
+  test("a partner that signs gets the catalog's sentence, then the way to keep the exchange before the way to sign", () => {
     const failure = recurringFailure(partnerCertificateStop("absent"));
     expect(failure.message).toBe(
       "Your partner stopped the exchange because they sign receipts and " +

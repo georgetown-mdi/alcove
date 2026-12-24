@@ -296,7 +296,7 @@ That cap is a frame-size control, which puts the SFTP client under security revi
 The bounds in the table above are the file transport's, not the SFTP client's.
 The browser's file transport (`browserSftpTransport.ts`) takes each of them at core's figures, except the `put` retry and the heartbeat, and its `end` closes the session without waiting on the server ([TRANSPORT_LIVENESS.md, Browser SFTP transport liveness](../spec/TRANSPORT_LIVENESS.md#browser-sftp-transport-liveness)).
 
-Core's file-sync engine uses Node's global `Buffer` (`fileSyncConnection.ts`, `fileSyncFraming.ts`, `fileSyncMessageLoop.ts`, `abortMarker.ts`, `controlEnvelope.ts`), and the web application defines none; the SSH client provides the `buffer` package as one.
+The file-sync engine uses Node's global `Buffer` (`fileSyncConnection.ts`, `fileSyncFraming.ts`, `fileSyncMessageLoop.ts`, `abortMarker.ts`, `controlEnvelope.ts`), and the web application defines none; the SSH client provides the `buffer` package as one.
 `FileSyncConnection` runs in a browser on that global with two Node-only calls replaced: a timer's `unref`, and the frame header's `writeBigUInt64BE`, which the `buffer` package lacks before version 6 (the web app resolves 5.7.1).
 Driven on 2026-11-11 by `apps/web/test/browser/browserSftpTransport.test.ts`: two parties in one page rendezvous, exchange a 600,000-byte message and a reply, and clean up.
 

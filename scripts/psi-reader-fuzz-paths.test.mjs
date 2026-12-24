@@ -12,7 +12,6 @@ import { WORKFLOW_DIR, workflowDocument } from "./lib/workflows.mjs";
 // would change without a fuzz run.
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const FUZZ_WORKFLOW = `${WORKFLOW_DIR}/psi_reader_fuzz.yaml`;
-const CORE_SOURCE = "packages/core/src/";
 const ENGINE_PATHS = ["engine/**", "lib/openmined-psi.js-*"];
 const CORE_TEST = "packages/core/test/";
 const FUZZ_DIR = `${CORE_TEST}fuzz/`;
@@ -25,9 +24,7 @@ const isFile = (file) =>
 
 describe("the PSI reader fuzz workflow's path filter", () => {
   const triggers = workflowDocument(repoRoot, FUZZ_WORKFLOW).on;
-  const sources = [
-    ...new Set(TARGETS.flatMap(({ sources: files }) => files)),
-  ].map((file) => `${CORE_SOURCE}${file}`);
+  const sources = [...new Set(TARGETS.flatMap(({ sources: files }) => files))];
   // The test helpers the fuzz test imports at any depth, core's own and the
   // testkit's. What it imports from core's src/ is left to the targets'
   // `sources`.
@@ -46,7 +43,7 @@ describe("the PSI reader fuzz workflow's path filter", () => {
     expect(Object.keys(triggers)).toEqual(["pull_request"]);
   });
 
-  it("names the engine, itself, the fuzz test and every core file the targets drive, and no other", () => {
+  it("names the engine, itself, the fuzz test and every file the targets drive, and no other", () => {
     expect([...triggers.pull_request.paths].sort()).toEqual(
       [
         ...ENGINE_PATHS,

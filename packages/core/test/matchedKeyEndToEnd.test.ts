@@ -6,7 +6,7 @@ import {
   runExchange,
   type ExchangeResult,
 } from "../src/exchange.ts";
-import { createMessagePipe } from "../src/connection/messageConnection.ts";
+import { createMessagePipe } from "@alcove/connection/messageConnection";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 
 const psiLibrary = await PSI();

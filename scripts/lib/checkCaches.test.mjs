@@ -402,19 +402,21 @@ export default [
   },
 ];
 `;
-  const project = TYPECHECK_PROJECTS.find(({ dir }) => dir === "packages/core");
+  const project = TYPECHECK_PROJECTS.find(({ dirs }) =>
+    dirs.includes("packages/core"),
+  );
   let primary;
   let tree;
   beforeAll(() => {
     primary = repository({
       "eslint.config.mjs": COUNTING,
       "src/a.js": "export const a = 1;\n",
-      [project.name]: `{ "compilerOptions": { "noEmit": true }, "include": ["use.ts"] }\n`,
+      [project.name]: `{ "compilerOptions": { "noEmit": true }, "include": ["packages/core/use.ts"] }\n`,
       "packages/core/use.ts": "export const b: number = 1;\n",
     });
     git(primary, ["init", "-q"]);
     git(primary, ["add", "-A", "--", ".gitignore", "eslint.config.mjs"]);
-    git(primary, ["add", "src", "packages", "package-lock.json"]);
+    git(primary, ["add", project.name, "src", "packages", "package-lock.json"]);
     git(primary, ["commit", "-qm", "seed"]);
     const trees = mkdtempSync(join(tmpdir(), "check-caches-trees-"));
     scratch.push(trees);

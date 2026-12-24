@@ -40,12 +40,6 @@ export default defineConfig({
         test: {
           name: "unit",
           include: ["test/**/*.{test,spec}.?(c|m)[jt]s?(x)"],
-          // `--expose-gc` for the suites that measure a heap delta
-          // (test/connection/binaryPackRetention.test.ts and
-          // test/config/refusedPatternRetention.test.ts, which skip themselves
-          // without a collector). It exposes `globalThis.gc` and changes no
-          // collection behavior, so the rest of the project is unaffected.
-          execArgv: ["--expose-gc"],
           // Keep the stress tier and the corpus files out of the default run:
           // `npm run test:stress` and `npm run test:corpus` run them. Extend
           // (not replace) vitest's defaults so node_modules/dist stay excluded.

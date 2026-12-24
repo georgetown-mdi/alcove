@@ -5,7 +5,7 @@ import {
 import { BoundedInboundFrames } from "@alcove/core/connection/webrtcInboundBounds";
 import { ConnectionError, asConnectionError } from "@alcove/errors/errors";
 
-import type { QueuedMessageConnection } from "@alcove/core/connection/messageConnection";
+import type { QueuedMessageConnection } from "@alcove/connection/messageConnection";
 
 type TransportControls = Parameters<
   ConstructorParameters<typeof QueuedMessageConnection>[0]

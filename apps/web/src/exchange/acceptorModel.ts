@@ -448,7 +448,7 @@ export const ACCEPTOR_NAME_PRIVATE_KEY_PROBLEM =
 /**
  * The consent step's inline name problem, or undefined for a name this acceptance
  * can adopt. The committed name becomes the party `identity` of the terms the
- * acceptance derives, which core refuses outright for a control character, a
+ * acceptance derives, which are refused outright for a control character, a
  * text-direction character, and private key material (`deriveAcceptedLinkageTerms`),
  * so the field names it where the operator can still fix it rather than letting the
  * launch fail as an exchange the surface would attribute to the invitation or the

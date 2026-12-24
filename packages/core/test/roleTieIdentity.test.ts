@@ -16,14 +16,14 @@ import {
   runExchange,
   type ExchangeResult,
 } from "../src/exchange.ts";
-import { createMessagePipe } from "../src/connection/messageConnection.ts";
+import { createMessagePipe } from "@alcove/connection/messageConnection";
 import { PartnerProtocolRefusalError } from "@alcove/errors/errors";
 import type {
   LinkageStrategy,
   LinkageTerms,
   Output,
 } from "@alcove/linkage-terms/linkageTermsSchema";
-import type { HandshakeRole } from "../src/connection/handshakeRole.ts";
+import type { HandshakeRole } from "@alcove/connection/handshakeRole";
 import type { PsiRole } from "../src/internal/exchange/psiRole.ts";
 
 const psiLibrary = await PSI();

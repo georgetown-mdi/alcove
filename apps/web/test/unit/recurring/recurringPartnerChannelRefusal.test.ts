@@ -3,7 +3,7 @@ import { describe, expect, test, vi } from "vitest";
 import {
   PARTNER_CHANNEL_NOT_RELIABLE_REMEDY,
   failureCauseSentence,
-} from "@alcove/core/failureCause";
+} from "@alcove/failure-causes/failureCause";
 
 import {
   benignRerunOutcome,
@@ -81,7 +81,7 @@ describe("a recurring run that refuses the channel its partner opened", () => {
     },
   );
 
-  test("shows core's sentence and the remedy under its title, and offers no retry", () => {
+  test("shows the catalog's sentence and the remedy under its title, and offers no retry", () => {
     const failure = recurringFailure(refusal(), false);
     expect(failure.kind).toBe("partner-channel-not-reliable");
     expect(failure.title).toBe(PARTNER_CHANNEL_NOT_RELIABLE_TITLE);

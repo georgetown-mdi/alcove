@@ -9,7 +9,7 @@ import { safeParseLinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema"
 import { migrateOnRead } from "@alcove/document-schema/formatMigration";
 import { canonicalHmacSha256 } from "@alcove/document-schema/canonicalHmac";
 import { hkdfDerive, toBase64Url } from "@alcove/crypto-primitives/crypto";
-import { receiveAfterTerms } from "../partnerAbortFrame.ts";
+import { receiveAfterTerms } from "@alcove/connection/partnerAbortFrame";
 import {
   SIGNING_CERTIFICATE_VERSION,
   SigningError,
@@ -34,8 +34,8 @@ import {
   verifyWithMlDsa87,
 } from "./mlDsa87.ts";
 
-import type { HandshakeRole } from "../connection/handshakeRole.ts";
-import type { MessageConnection } from "../connection/messageConnection.ts";
+import type { HandshakeRole } from "@alcove/connection/handshakeRole";
+import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type { CanonicalValue } from "@alcove/document-schema/canonical";
 import type { CommittedPayload } from "./exchangeRecord.ts";
 import type { FormatMigrations } from "@alcove/document-schema/formatMigration";

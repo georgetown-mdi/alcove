@@ -29,7 +29,7 @@ import {
   type WordListLayout,
 } from "../../src/internal/psi/uint32ListParts.ts";
 
-import type { MessageConnection } from "../../src/connection/messageConnection.ts";
+import type { MessageConnection } from "@alcove/connection/messageConnection";
 
 /** One part's header fields. */
 export interface PartHeader {

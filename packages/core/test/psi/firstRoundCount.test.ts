@@ -6,12 +6,12 @@ import { assertFirstRoundWithinSetMaximum } from "../../src/exchange/firstRoundC
 import {
   failureCauseSentence,
   type RoundSetScope,
-} from "../../src/failureCause.ts";
+} from "@alcove/failure-causes/failureCause";
 import {
   StandardizedDataset,
   StandardizedField,
   StandardizedKeyIterable,
-} from "../../src/standardization.ts";
+} from "@alcove/standardization/standardization";
 import { getLogger } from "@alcove/untrusted-text/logger";
 
 import type { CSVRow } from "@alcove/csv/file";

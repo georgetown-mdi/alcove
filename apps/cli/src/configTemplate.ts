@@ -23,7 +23,7 @@ import {
   defaultPollingFrequencyMs,
 } from "@alcove/connection-settings/waitDefaults";
 import { commentBlock, commentKey } from "@alcove/document-schema/yamlComments";
-import { withCommonIdAsRowLabel } from "@alcove/core/standardization";
+import { withCommonIdAsRowLabel } from "@alcove/standardization/standardization";
 import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";

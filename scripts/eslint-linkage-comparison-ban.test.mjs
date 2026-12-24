@@ -13,8 +13,8 @@ import {
 // Coverage of the linkage-compare chokepoint ban in apps/web/eslint.config.js:
 // the draft-side key compare is asked through
 // apps/web/src/psi/linkageComparison.ts, which prunes explicitly-`undefined`
-// optional properties before handing the value to core's strict canonical
-// encoder, and nowhere else under apps/web/src. A direct import of core's
+// optional properties before handing the value to the strict canonical
+// encoder, and nowhere else under apps/web/src. A direct import of the
 // encoder skips the prune, and skips it silently -- the compare answers
 // `false` for a draft key that says exactly what an offered key says, dropping
 // its match rather than failing.
@@ -58,7 +58,7 @@ async function importHits(filePath, source) {
 }
 
 // The chokepoint, one of its src-side callers, and a test file. The test tree is
-// outside the ban by design: the suites that pin the prune's effect ask core's
+// outside the ban by design: the suites that pin the prune's effect ask the
 // strict encoder and the wrapper about the same key and compare the answers.
 const CHOKEPOINT = resolve(repoRoot, "apps/web/src/psi/linkageComparison.ts");
 const WEB_SRC = resolve(
@@ -70,11 +70,11 @@ const WEB_TEST = resolve(
   "apps/web/test/unit/psi/guidedCatalogKeys.test.ts",
 );
 
-/** The core encoder the wrapper in linkageComparison.ts stands in front of. */
+/** The encoder the wrapper in linkageComparison.ts stands in front of. */
 const BANNED_NAMES = ["encodeForComparison"];
 
-/** The core module that declares it. */
-const ENCODER_MODULE = "@alcove/core/defaults/builtInLinkageTerms";
+/** The module that declares it. */
+const ENCODER_MODULE = "@alcove/standardization/builtInLinkageTerms";
 
 // Loading the flat config and the typescript-eslint parser for the first time is
 // the expensive part of a lintText call, independent of which file or how much
@@ -121,16 +121,16 @@ describe("the linkage-compare chokepoint ban", { timeout: 60_000 }, () => {
         `${filePath}: a type-aware rule survived the strip`,
       ).toEqual([]);
       const [, options] = config.rules["no-restricted-imports"] ?? [];
-      const core = options?.paths?.find((path) => path.name === ENCODER_MODULE);
+      const ban = options?.paths?.find((path) => path.name === ENCODER_MODULE);
       expect(
-        core?.importNames,
+        ban?.importNames,
         `${filePath}: the resolved no-restricted-imports options do not match the expected ban, so linting it reports zero however the import is written`,
       ).toEqual(expected);
     }
   });
 
   for (const name of BANNED_NAMES) {
-    it(`refuses '${name}' imported from core in apps/web/src`, async () => {
+    it(`refuses '${name}' imported from its module in apps/web/src`, async () => {
       expect(
         await importHits(
           WEB_SRC,

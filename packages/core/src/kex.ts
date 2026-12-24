@@ -9,11 +9,11 @@ import {
   sha256,
   hkdfDerive,
 } from "@alcove/crypto-primitives/crypto";
-import type { HandshakeRole } from "./connection/handshakeRole.ts";
+import type { HandshakeRole } from "@alcove/connection/handshakeRole";
 import {
   isReceiveDeadlineFailure,
   type MessageConnection,
-} from "./connection/messageConnection.ts";
+} from "@alcove/connection/messageConnection";
 import {
   AuthenticationError,
   InternalConsistencyError,
@@ -21,7 +21,7 @@ import {
   PartnerCopyBehindError,
   markPeerWaitTimeout,
 } from "@alcove/errors/errors";
-import { markFailureCause } from "./failureCause.ts";
+import { markFailureCause } from "@alcove/failure-causes/failureCause";
 import {
   drawRotationValue,
   unwrapRotationValue,
@@ -48,7 +48,7 @@ import {
   type NegotiatedVersions,
   type ReceivedHello,
   type SupportedVersions,
-} from "./versionHello.ts";
+} from "@alcove/connection/versionHello";
 
 // The authenticated key exchange that produces the exchange session key: an
 // ephemeral P-256 Diffie-Hellman pinned to the Noise NNpsk0 pattern plus an

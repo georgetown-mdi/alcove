@@ -4,7 +4,7 @@ import {
 } from "@alcove/core/config/exchangeFile";
 import { describe, expect, test } from "vitest";
 import { UNNAMED_PARTY_LABEL } from "@alcove/core/records/partyIdentityDisplay";
-import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 
 import {
   DEFAULT_RELAY_REFUSAL_CAUSES,

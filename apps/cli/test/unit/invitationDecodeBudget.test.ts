@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { decodeInvitation } from "@alcove/core/config/invitation";
-import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { UsageError } from "@alcove/errors/errors";
 import { rawDecodeErrorDescription } from "@alcove/untrusted-text/describeDecodeError";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";

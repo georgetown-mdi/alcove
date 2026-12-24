@@ -18,7 +18,7 @@ import {
 import { MAX_TIMER_MS } from "@alcove/connection-settings/promise";
 import { editSensitiveYamlDocument } from "@alcove/document-schema/sensitiveFile";
 import { parseSftpUrl } from "@alcove/connection-settings/sftpUrl";
-import { runPipeline } from "@alcove/core/standardization";
+import { runPipeline } from "@alcove/standardization/standardization";
 import { safeParseExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import { selectRunRelay } from "@alcove/core/relayCredential";
 
@@ -405,7 +405,7 @@ describe("jobExchangeIntentSchema bounds the intent's sizes", () => {
   }
 });
 
-describe("the pattern cap reaches only the params core compiles", () => {
+describe("the pattern cap reaches only the params a step compiles", () => {
   const overCap = "a+".repeat(MAX_TRANSFORM_PATTERN_LENGTH);
 
   function oneStep(step: StandardizationStep): Standardization[number] {

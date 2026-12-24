@@ -19,7 +19,7 @@ import {
   compareTerms,
   termsDeltaIsEmpty,
 } from "@alcove/core/linkageTermsNegotiation";
-import { partnerTermsUpdateCommands } from "@alcove/core/partnerCommands";
+import { partnerTermsUpdateCommands } from "@alcove/failure-causes/partnerCommands";
 import {
   keepOperatorSuppliedText,
   messageWithOperatorText,

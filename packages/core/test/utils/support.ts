@@ -14,7 +14,7 @@ import type {
 import {
   createMessagePipe,
   type MessageConnection,
-} from "../../src/connection/messageConnection.ts";
+} from "@alcove/connection/messageConnection";
 import type {
   Output,
   LinkageStrategy,

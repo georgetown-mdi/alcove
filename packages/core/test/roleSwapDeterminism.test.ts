@@ -17,7 +17,7 @@ import {
   type ExchangeResult,
   type PreparedExchange,
 } from "../src/exchange.ts";
-import { createMessagePipe } from "../src/connection/messageConnection.ts";
+import { createMessagePipe } from "@alcove/connection/messageConnection";
 import { UsageError } from "@alcove/errors/errors";
 import type {
   LinkageKey,

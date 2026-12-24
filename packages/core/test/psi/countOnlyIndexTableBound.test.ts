@@ -3,25 +3,25 @@ import { expect, test } from "vitest";
 import PSI from "@openmined/psi.js";
 import type { PackedEngine } from "@openmined/psi.js/packed";
 
-import { MAX_WEBRTC_FRAME_BYTES } from "../../src/connection/binaryPackBounds.ts";
+import { MAX_WEBRTC_FRAME_BYTES } from "@alcove/connection/binaryPackBounds";
 import {
   AEAD_ENVELOPE_OVERHEAD_BYTES,
   CHUNKED_ENVELOPE_VERSION,
   aeadEnvelopeOverheadBytes,
 } from "../../src/connection/encryptedMessageConnection.ts";
-import { fileSyncMessageFileBytes } from "../../src/internal/connection/fileSyncOutboundBound.ts";
+import { fileSyncMessageFileBytes } from "@alcove/connection/fileSyncOutboundBound";
 import {
   MAX_FRAME_SIZE_BYTES,
   MAX_PSI_DECODE_ELEMENTS,
-} from "../../src/connection/frameSize.ts";
+} from "@alcove/connection/frameSize";
 import {
   createMessagePipe,
   type MessageConnection,
-} from "../../src/connection/messageConnection.ts";
+} from "@alcove/connection/messageConnection";
 import {
   binaryPackByteStringLength,
   webrtcFrameExceedsBound,
-} from "../../src/connection/webrtcOutboundBound.ts";
+} from "@alcove/connection/webrtcOutboundBound";
 import { RoundCapacityError, RoundSetLimitError } from "@alcove/errors/errors";
 import { assertFirstRoundWithinSetMaximum } from "../../src/exchange/firstRoundCapacity.ts";
 import { encodeIndexTable } from "../../src/internal/psi/countOnlyPermutation.ts";

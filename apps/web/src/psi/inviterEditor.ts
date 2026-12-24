@@ -11,11 +11,11 @@ import {
   authoredLinkageFields,
   getDefaultLinkageTerms,
   precisionFloorLabel,
-} from "@alcove/core/defaults/builtInLinkageTerms";
+} from "@alcove/standardization/builtInLinkageTerms";
 import {
   derivedFieldSteps,
   withCommonIdAsRowLabel,
-} from "@alcove/core/standardization";
+} from "@alcove/standardization/standardization";
 
 import { isolatedColumnName } from "@components/ColumnName";
 
@@ -66,7 +66,7 @@ import type {
 } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { CSVRow } from "@alcove/csv/file";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
-import type { PrecisionFloorSelection } from "@alcove/core/defaults/builtInLinkageTerms";
+import type { PrecisionFloorSelection } from "@alcove/standardization/builtInLinkageTerms";
 import type { SemanticType } from "@alcove/linkage-terms/semanticType";
 import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 
@@ -799,12 +799,12 @@ export function declaredFieldsFor(
 }
 
 /**
- * A per-key verdict for the expert editor's badges: core's own
+ * A per-key verdict for the expert editor's badges: @alcove/standardization's
  * `LinkageKeyFitness`, so a badge reads what the Generate gate, the mint, and
  * the run boundary all grade the key at. Its three outcomes -- `satisfiable`,
  * `unsatisfiable` (an element references a field the columns cannot produce), and
  * `dead` (the columns produce every element field, but an element's declared
- * cleaning can never yield a value) -- are documented on core's type. An
+ * cleaning can never yield a value) -- are documented on that type. An
  * `unsatisfiable` verdict names the first field the columns cannot produce.
  */
 export type KeyVerdict = AuthoredKeyGrade;

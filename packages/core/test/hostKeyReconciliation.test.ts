@@ -13,7 +13,7 @@ import {
 } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { keyTypeFromBlob } from "../src/utils/sshHostKey.ts";
 import { runExchange } from "../src/exchange.ts";
-import { createMessagePipe } from "../src/connection/messageConnection.ts";
+import { createMessagePipe } from "@alcove/connection/messageConnection";
 import type { PresentedHostKey } from "../src/utils/sshHostKey.ts";
 import { prepared } from "./utils/support.ts";
 

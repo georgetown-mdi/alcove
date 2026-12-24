@@ -14,7 +14,7 @@ import { linkViaPSI } from "../../src/psi/link.ts";
 import { describeLocalRoundGrouping } from "../../src/internal/psi/roundGrouping.ts";
 
 import type { ClosureBlock } from "../../src/psi/entityClosure.ts";
-import type { MessageConnection } from "../../src/connection/messageConnection.ts";
+import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type {
   PSIParticipant,
   RoundGroupingExchange,

@@ -4,7 +4,7 @@ import {
   DEFAULT_LINKAGE_RULE_SET,
   authoredLinkageFields,
   getDefaultLinkageTerms,
-} from "@alcove/core/defaults/builtInLinkageTerms";
+} from "@alcove/standardization/builtInLinkageTerms";
 import {
   MAX_NAME_LENGTH,
   safeParseLinkageTerms,
@@ -12,12 +12,12 @@ import {
 import {
   assessLinkageSatisfiability,
   validateStandardizationAgainstTerms,
-} from "@alcove/core/linkageSatisfiability";
+} from "@alcove/standardization/linkageSatisfiability";
 import { MAX_INVITATION_LIFETIME_SECONDS } from "@alcove/core/config/invitation";
 import { assertPayloadSendDisclosed } from "@alcove/core/payloadExchange";
 import { canonicalString } from "@alcove/document-schema/canonical";
-import { deriveAcceptedLinkageTerms } from "@alcove/core/config/acceptedLinkageTerms";
-import { getDefaultStandardization } from "@alcove/core/defaults/builtInStandardization";
+import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLinkageTerms";
+import { getDefaultStandardization } from "@alcove/standardization/builtInStandardization";
 import { inferMetadata } from "@alcove/linkage-terms/metadata";
 import { prepareForExchange } from "@alcove/core/exchange";
 import { validateCompatibility } from "@alcove/core/linkageTermsNegotiation";
@@ -565,7 +565,7 @@ describe("setDraftMetadata re-derives offerable keys", () => {
     // first_name seeds as role: linkage with a default cleaning transform. Re-rolling
     // it to payload (sent, not matched) drops that transform on reconcile, since
     // matching participation requires role: linkage -- a stale transform must not
-    // clean a column the core would no longer bind.
+    // clean a column the pipeline would no longer bind.
     const { draft } = seedAdvancedInvite("Org", COLS);
     expect(draft.standardization.some((t) => t.input === "first_name")).toBe(
       true,
@@ -1014,7 +1014,8 @@ describe("validateAdvancedInvite", () => {
     // The launch gate that catches ungated raw-pattern authoring: a step left
     // mid-edit (here a filter_regex with no pattern) must block Generate via
     // errors.standardization, so a malformed pattern never reaches the exchange,
-    // where core would run it as a silent full-field exclusion or throw at compile.
+    // where the pipeline would run it as a silent full-field exclusion or throw
+    // at compile.
     const { draft, seed } = seedAdvancedInvite("Org", ALL_COLUMNS);
     const withBadStep: AdvancedInviteDraft = {
       ...draft,

@@ -17,7 +17,7 @@ import {
   failureCauseSentence,
   formatWaitDuration,
   markFailureCause,
-} from "@alcove/core/failureCause";
+} from "@alcove/failure-causes/failureCause";
 import {
   mintRunRelayCredential,
   RELAY_CREDENTIAL_MAX_TTL_SECONDS,
@@ -61,7 +61,7 @@ import type {
 } from "./brokerClient";
 import type { SignalingCertificateProbe } from "./signalingTls";
 import type { WebRTCConnectionConfig } from "@alcove/connection-settings/connection";
-import type { FailureCause } from "@alcove/core/failureCause";
+import type { FailureCause } from "@alcove/failure-causes/failureCause";
 import type {
   RelayCredential,
   RunRelayConnection,

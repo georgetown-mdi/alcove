@@ -23,7 +23,7 @@ import {
   boundedWireCertificateSchema,
 } from "../../src/records/signingIdentity.ts";
 import { exchangePayloads } from "../../src/payloadExchange.ts";
-import { createMessagePipe } from "../../src/connection/messageConnection.ts";
+import { createMessagePipe } from "@alcove/connection/messageConnection";
 
 import type { ExchangeRecord } from "../../src/records/exchangeRecord.ts";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";

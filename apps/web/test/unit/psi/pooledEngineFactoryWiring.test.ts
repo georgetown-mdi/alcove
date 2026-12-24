@@ -2,14 +2,14 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 
 import { default as EventEmitter } from "eventemitter3";
 
-import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { runExchange } from "@alcove/core/exchange";
 
 import {
   minimalExchangeResult,
   minimalPreparedExchange,
 } from "@alcove/core/testing/minimalExchange";
-import { StandardizedDataset } from "@alcove/core/standardization";
+import { StandardizedDataset } from "@alcove/standardization/standardization";
 
 import {
   openOneShotPeerConnection,
@@ -24,12 +24,12 @@ import { runManagedExchangeInBrowser } from "../../../src/psi/managed/managedRun
 import type { DataConnection } from "peerjs";
 import type Peer from "peerjs";
 
-import type * as BuiltInLinkageTermsModule from "@alcove/core/defaults/builtInLinkageTerms";
+import type * as BuiltInLinkageTermsModule from "@alcove/standardization/builtInLinkageTerms";
 import type * as ExchangeModule from "@alcove/core/exchange";
 import type * as FailureRecordsModule from "@alcove/core/exchange/failureRecords";
 import type * as FirstRoundCapacityModule from "@alcove/core/exchange/firstRoundCapacity";
 import type * as PsiBackendModule from "@alcove/core/psi/psiBackend";
-import type { MessageConnection } from "@alcove/core/connection/messageConnection";
+import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type { PsiBackendSelection } from "@alcove/core/psi/psiBackend";
 
 import type { ManagedInputSource } from "../../../src/psi/managed/managedInputHandle.js";
@@ -188,7 +188,7 @@ vi.mock("@alcove/core/exchange", async (importOriginal) => {
   const actual = await importOriginal<typeof ExchangeModule>();
   const { getDefaultLinkageTerms: actualDefaultLinkageTerms } =
     await vi.importActual<typeof BuiltInLinkageTermsModule>(
-      "@alcove/core/defaults/builtInLinkageTerms",
+      "@alcove/standardization/builtInLinkageTerms",
     );
   return {
     ...actual,

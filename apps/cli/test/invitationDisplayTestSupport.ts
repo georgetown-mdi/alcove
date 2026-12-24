@@ -7,7 +7,7 @@ import {
 } from "@alcove/core/config/invitation";
 import { type LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import { inferMetadata } from "@alcove/linkage-terms/metadata";
-import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { getLogger } from "@alcove/untrusted-text/logger";
 
 import { displayInvitation } from "../src/invitationDisplay";

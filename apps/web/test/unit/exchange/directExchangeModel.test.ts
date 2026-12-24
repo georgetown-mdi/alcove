@@ -4,13 +4,13 @@ import {
   DEFAULT_PRECISION_FLOOR_SELECTION,
   getDefaultLinkageTerms,
   precisionFloorSelectionStatement,
-} from "@alcove/core/defaults/builtInLinkageTerms";
+} from "@alcove/standardization/builtInLinkageTerms";
 import {
   inferMetadata,
   inferredRecordIdentifierStatement,
 } from "@alcove/linkage-terms/metadata";
 import { MAX_NAME_LENGTH } from "@alcove/linkage-terms/linkageTermsSchema";
-import { decideLinkageTermsVerdict } from "@alcove/core/linkageSatisfiability";
+import { decideLinkageTermsVerdict } from "@alcove/standardization/linkageSatisfiability";
 
 import { disclosedColumnNames } from "@psi/metadataEditing";
 import { sanitizedColumnsAlert } from "@psi/columnNames";
@@ -285,7 +285,7 @@ describe("previewInferredTerms", () => {
     expect(disclosedColumnNames(metadata)).toEqual(["notes"]);
   });
 
-  test("names the rule selection in core's words, as the CLI display does", () => {
+  test("names the rule selection in the library's words, as the CLI display does", () => {
     expect(DIRECT_RULE_SELECTION_NOTICE).toBe(
       `Rules selected: ${precisionFloorSelectionStatement(
         DEFAULT_PRECISION_FLOOR_SELECTION,

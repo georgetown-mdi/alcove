@@ -14,7 +14,7 @@ import { randomBytes } from "node:crypto";
 import {
   BROWSER_PSI_SET_MAX_ELEMENTS,
   MAX_PSI_DECODE_ELEMENTS,
-} from "@alcove/core/connection/frameSize";
+} from "@alcove/connection/frameSize";
 import { InProcessPsiEngine } from "@alcove/core/psi/psiEngine";
 import { chromium } from "playwright";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";

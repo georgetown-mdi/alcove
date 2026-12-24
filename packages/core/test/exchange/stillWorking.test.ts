@@ -13,12 +13,12 @@ import {
   QueuedMessageConnection,
   type MessageConnection,
   type TransportControls,
-} from "../../src/connection/messageConnection.ts";
+} from "@alcove/connection/messageConnection";
 import {
   EncryptedMessageConnection,
   SINGLE_CALL_ENVELOPE_VERSION,
 } from "../../src/connection/encryptedMessageConnection.ts";
-import { failureCauseOf } from "../../src/failureCause.ts";
+import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import {
   isPartnerStopAtMatchingStart,
   olderVersionOf,
@@ -31,7 +31,7 @@ import {
   receiveAfterTerms,
   sendLocalFaultAbort,
   throwIfPartnerAbort,
-} from "../../src/partnerAbortFrame.ts";
+} from "@alcove/connection/partnerAbortFrame";
 import { sendTermsAbort } from "../../src/protocolSetup.ts";
 import {
   OLDER_PARTNER_AT_MATCHING_MESSAGE,
@@ -45,14 +45,14 @@ import {
 } from "../../src/exchange/stillWorking.ts";
 import { PARTNER_SILENCE_BOUND_MS } from "@alcove/connection-settings/waitDefaults";
 import { runPsiPhase } from "../../src/internal/exchange/psiPhase.ts";
-import { MAX_PSI_DECODE_ELEMENTS } from "../../src/connection/frameSize.ts";
+import { MAX_PSI_DECODE_ELEMENTS } from "@alcove/connection/frameSize";
 import {
   InProcessPsiEngine,
   type PsiEngine,
   type PsiEngineMode,
 } from "../../src/psi/psiEngine.ts";
 import { psiElementBounds } from "../../src/internal/psi/singlePassSizing.ts";
-import type { StandardizedKeyIterable } from "../../src/standardization.ts";
+import type { StandardizedKeyIterable } from "@alcove/standardization/standardization";
 import type { PsiOperation, PsiProgress } from "../../src/psi/participant.ts";
 import { prepared } from "../utils/support.ts";
 

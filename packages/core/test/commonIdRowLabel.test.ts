@@ -10,15 +10,15 @@ import type {
   MetadataInferenceMode,
 } from "@alcove/linkage-terms/metadata";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
-import { createMessagePipe } from "../src/connection/messageConnection.ts";
-import type { MessageConnection } from "../src/connection/messageConnection.ts";
+import { createMessagePipe } from "@alcove/connection/messageConnection";
+import type { MessageConnection } from "@alcove/connection/messageConnection";
 import {
   prepareForExchange,
   resolveExchangeInputs,
   runExchange,
 } from "../src/exchange.ts";
 import { buildOutputTable, preparePayload } from "../src/payloadExchange.ts";
-import { withCommonIdAsRowLabel } from "../src/standardization.ts";
+import { withCommonIdAsRowLabel } from "@alcove/standardization/standardization";
 
 const psiLibrary = await PSI();
 

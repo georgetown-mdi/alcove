@@ -9,7 +9,7 @@ import {
   linkViaPSI,
   linkViaSinglePassPSI,
 } from "../../psi/link.ts";
-import { connectionEndReader } from "../../connection/messageConnection.ts";
+import { connectionEndReader } from "@alcove/connection/messageConnection";
 import { InternalConsistencyError } from "@alcove/errors/errors";
 import { runsSinglePassLink } from "@alcove/linkage-terms/linkageTermsPolicy";
 import {
@@ -22,7 +22,7 @@ import { operationPercentTracker } from "../../exchange/stillWorking.ts";
 
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { PsiElementBounds } from "../psi/singlePassSizing.ts";
-import type { MessageConnection } from "../../connection/messageConnection.ts";
+import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type { RunExchangeOptions } from "../../exchange.ts";
 import type { EntityClusterSummary } from "../../psi/entityClosure.ts";
 import type { SinglePassSessionBounds } from "../../psi/link.ts";
@@ -33,7 +33,7 @@ import type {
   PsiEngineMode,
 } from "../../psi/psiEngine.ts";
 import type { StillWorkingLayer } from "../../exchange/stillWorking.ts";
-import type { StandardizedKeyIterable } from "../../standardization.ts";
+import type { StandardizedKeyIterable } from "@alcove/standardization/standardization";
 import type { AssociationTable } from "../../psi/associationTable.ts";
 
 /** The id a party's PSI participant and its messages name it by. */

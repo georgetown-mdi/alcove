@@ -13,7 +13,7 @@ import { EXCHANGE_RECORD_VERSION } from "@alcove/core/records/exchangeRecord";
 import { FormatMigrationError } from "@alcove/document-schema/formatMigration";
 import { ZodError } from "zod";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
-import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { getLogger } from "@alcove/untrusted-text/logger";
 
 import {

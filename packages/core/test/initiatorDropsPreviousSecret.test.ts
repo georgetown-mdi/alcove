@@ -3,20 +3,20 @@ import { afterEach, expect, test, vi } from "vitest";
 import PSI from "@openmined/psi.js";
 
 import { prepareForExchange, runExchange } from "../src/exchange.ts";
-import { createMessagePipe } from "../src/connection/messageConnection.ts";
-import type { MessageConnection } from "../src/connection/messageConnection.ts";
+import { createMessagePipe } from "@alcove/connection/messageConnection";
+import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type { TermsRotation } from "../src/protocolSetup.ts";
 import type { NextSecretInputs } from "../src/nextSecret.ts";
-import { PROTOCOL_VERSION } from "../src/versionHello.ts";
+import { PROTOCOL_VERSION } from "@alcove/connection/versionHello";
 import {
   NEXT_SECRET_STORE_FAILED_ABORT_REASON,
   PREVIOUS_SECRET_DROP_FAILED_ABORT_REASON,
-} from "../src/partnerAbortFrame.ts";
+} from "@alcove/connection/partnerAbortFrame";
 import { PeerAbortError } from "@alcove/errors/errors";
 import { randomBytes } from "@alcove/crypto-primitives/crypto";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
-import type { HandshakeRole } from "../src/connection/handshakeRole.ts";
+import type { HandshakeRole } from "@alcove/connection/handshakeRole";
 import type { PsiRole } from "../src/internal/exchange/psiRole.ts";
 
 // The initiator drops the previous secret it kept on the responder's first

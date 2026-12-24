@@ -6,7 +6,7 @@ import {
 } from "@alcove/errors/errors";
 import { describe, expect, test, vi } from "vitest";
 import { assertFirstRoundWithinSetMaximum } from "@alcove/core/exchange/firstRoundCapacity";
-import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { inferMetadata } from "@alcove/linkage-terms/metadata";
 
 import {
@@ -29,7 +29,7 @@ import {
   rerunFailureLastRun,
   tooLargeReadingOf,
 } from "@psi/managed/managedRun";
-import { StandardizedKeyIterable } from "@alcove/core/standardization";
+import { StandardizedKeyIterable } from "@alcove/standardization/standardization";
 import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 import { prepareManagedRerunExchange } from "@psi/managed/managedPreparedExchange";
 

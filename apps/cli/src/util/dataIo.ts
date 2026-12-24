@@ -9,7 +9,7 @@ import { UsageError } from "@alcove/errors/errors";
 import {
   failureCauseSentence,
   markFailureCause,
-} from "@alcove/core/failureCause";
+} from "@alcove/failure-causes/failureCause";
 import {
   keepOperatorSuppliedText,
   messageWithOperatorText,

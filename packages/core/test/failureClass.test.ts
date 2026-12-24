@@ -23,7 +23,7 @@ import {
   LOCAL_FAULT_ABORT_REASON,
   NEXT_SECRET_STORE_FAILED_ABORT_REASON,
   PSI_SET_TOO_LARGE_ABORT_REASON,
-} from "../src/partnerAbortFrame.ts";
+} from "@alcove/connection/partnerAbortFrame";
 import { shardStalledError } from "../src/psi/shardedPsiEngine.ts";
 import { ReceiptVerificationError } from "../src/records/signedReceipt.ts";
 import { MAX_ERROR_CAUSE_DEPTH } from "@alcove/untrusted-text/sanitizeErrorForDisplay";

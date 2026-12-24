@@ -18,18 +18,18 @@ import {
   declaredEffectiveKeyCount,
   FAN_OUT_CANDIDATES_PER_ELEMENT,
 } from "@alcove/linkage-terms/fanOutFunctions";
-import { BROWSER_PSI_SET_MAX_ELEMENTS } from "../src/connection/frameSize.ts";
+import { BROWSER_PSI_SET_MAX_ELEMENTS } from "@alcove/connection/frameSize";
 import {
   failureCauseOf,
   singlePassOverLimitRemedy,
-} from "../src/failureCause.ts";
-import { formatCount } from "../src/utils/formatCount.ts";
+} from "@alcove/failure-causes/failureCause";
+import { formatCount } from "@alcove/failure-causes/formatCount";
 import {
   singlePassReplyByteCap,
   singlePassRequestByteCap,
 } from "../src/internal/psi/singlePassSizing.ts";
 import { MAX_LINKAGE_ENTRIES } from "@alcove/linkage-terms/linkageTermsSchema";
-import { createMessagePipe } from "../src/connection/messageConnection.ts";
+import { createMessagePipe } from "@alcove/connection/messageConnection";
 import { UsageError, ConnectionError } from "@alcove/errors/errors";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { AssociationTable } from "../src/psi/associationTable.ts";

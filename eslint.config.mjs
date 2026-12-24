@@ -658,7 +658,7 @@ export default tseslint.config(
     // Coverage: scripts/eslint-binarypack-library-import-ban.test.mjs.
     files: [
       "packages/core/src/connection/binaryPackEncode.ts",
-      "packages/core/src/connection/binaryPackBounds.ts",
+      "packages/connection/src/binaryPackBounds.ts",
     ],
     rules: {
       "no-restricted-imports": [

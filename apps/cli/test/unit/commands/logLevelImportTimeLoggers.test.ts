@@ -16,10 +16,11 @@ import {
 
 // --log-level must govern loggers that already exist when a command parses its
 // flags, not only ones it builds afterwards. `file-utils` (CLI) and `cleaning`
-// (core) are constructed at import time and between them hold the
-// file-handling and data-cleaning warnings an operator silences or turns up.
-// These cases drive the real `fingerprint` command rather than a freshly built
-// logger, since only the pre-existing one proves the level reaches it.
+// (@alcove/standardization) are constructed at import time and between them
+// hold the file-handling and data-cleaning warnings an operator silences or
+// turns up. These cases drive the real `fingerprint` command rather than a
+// freshly built logger, since only the pre-existing one proves the level
+// reaches it.
 
 let dir: string;
 let identityPath: string;

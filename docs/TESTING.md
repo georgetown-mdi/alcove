@@ -577,7 +577,7 @@ others cannot. Which WCAG 2.1 criterion each one is evidence for is mapped in
 
 ## Cross-runtime interop suite
 
-The CLI and the web app share no code but `@alcove/core`, and their own suites
+The CLI and the web app share no code but the library packages, and their own suites
 never meet: each drives both sides of an exchange with itself. The `interop`
 project is the one place a real `alcove` process and a party assembled from the
 web app's own exchange modules complete a live exchange together, in both
@@ -889,7 +889,7 @@ A case fails when a reader ends in any way but these: it returns the value a ref
 
 The whole-run targets (`cascade-exchange`, `single-pass-exchange`) have no reference to compare with. They replay changed frames of an honest partner, recorded from exchanges drawn from the run's seed, and hold an accepted table to the rules the spec fixes for any partner.
 
-`.github/workflows/psi_reader_fuzz.yaml` runs every target over one fixed seed, in about a minute, on a pull request that changes `engine/`, the vendored engine archive, one of the core files the targets drive, the fuzz test (`packages/core/test/fuzz/` and the test helpers it imports) or the workflow itself, and on no other. It is on no schedule and is not a merge gate. `scripts/psi-reader-fuzz-paths.test.mjs` holds the workflow's paths to these: a target for a new reader adds its file to `sources` and to the workflow, and a new import of a test helper adds the helper to the workflow. The workflow fuzzes the vendored engine, so a change under `engine/` is fuzzed when a build of it is vendored.
+`.github/workflows/psi_reader_fuzz.yaml` runs every target over one fixed seed, in about a minute, on a pull request that changes `engine/`, the vendored engine archive, one of the package files the targets drive, the fuzz test (`packages/core/test/fuzz/` and the test helpers it imports) or the workflow itself, and on no other. It is on no schedule and is not a merge gate. `scripts/psi-reader-fuzz-paths.test.mjs` holds the workflow's paths to these: a target for a new reader adds its file to `sources` and to the workflow, and a new import of a test helper adds the helper to the workflow. The workflow fuzzes the vendored engine, so a change under `engine/` is fuzzed when a build of it is vendored.
 
 For a longer run, name other seeds and a time for each target:
 
@@ -1320,10 +1320,11 @@ changes), never an absolute whole-repo percentage -- and even that stays opt-in.
 
 ## Mutation testing
 
-A nightly leg mutates the four core security-bearing files --
-`packages/core/src/auth.ts`, `src/internal/connection/abortMarker.ts`,
-`src/internal/connection/chunkedAead.ts`, and
-`src/connection/encryptedMessageConnection.ts` -- and runs against every mutant
+A nightly leg mutates four security-bearing files --
+`packages/core/src/auth.ts`,
+`packages/core/src/internal/connection/abortMarker.ts`,
+`packages/core/src/connection/encryptedMessageConnection.ts`, and
+`packages/connection/src/chunkedAead.ts` -- and runs against every mutant
 the tests of `packages/core`'s unit tier that reach it. It measures something
 the coverage report above cannot: a line can be executed by a test that passes
 just as happily when the line's behavior is changed, and the mutation score

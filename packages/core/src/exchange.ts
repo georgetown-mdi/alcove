@@ -18,10 +18,13 @@ import {
   termsResolveCandidateSets,
   withholdsSenderAssociationTable,
 } from "@alcove/linkage-terms/linkageTermsPolicy";
-import { getDefaultLinkageTerms } from "./defaults/builtInLinkageTerms.ts";
+import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { quoteTermsValue } from "@alcove/linkage-terms/compatibilityMessage";
-import { getDefaultStandardization } from "./defaults/builtInStandardization.ts";
-import { lastNameColumn, personColumns } from "./personColumns.ts";
+import { getDefaultStandardization } from "@alcove/standardization/builtInStandardization";
+import {
+  lastNameColumn,
+  personColumns,
+} from "@alcove/standardization/personColumns";
 import {
   buildStandardizedDataset,
   DEFAULT_DATE_INPUT_FORMAT,
@@ -30,7 +33,7 @@ import {
   localFanOutFactor,
   roundKeyIterable,
   withCommonIdAsRowLabel,
-} from "./standardization.ts";
+} from "@alcove/standardization/standardization";
 import {
   assertKeyConditionsAdmitted,
   linkageRounds,
@@ -40,8 +43,11 @@ import {
   assertLinkageTermsSatisfiable,
   assertStandardizationMatchesTerms,
   assertTransformsCompile,
-} from "./linkageSatisfiability.ts";
-import { columnValues, inferDateFormatWithCounts } from "./utils/date.ts";
+} from "@alcove/standardization/linkageSatisfiability";
+import {
+  columnValues,
+  inferDateFormatWithCounts,
+} from "@alcove/standardization/date";
 import {
   redactAndSanitizeForDisplay,
   redactPrivateKeyMaterial,
@@ -57,7 +63,7 @@ import {
   TERMS_EXCHANGED_STEP_FAILED_ABORT_REASON,
   afterFirstFrameNotAbort,
   sendAbort,
-} from "./partnerAbortFrame.ts";
+} from "@alcove/connection/partnerAbortFrame";
 import type { PsiProgressReporter } from "./psi/participant.ts";
 import type {
   PackedEngine,
@@ -86,7 +92,7 @@ import type { ResolvedRunShape } from "./pairTableProjection.ts";
 import {
   MAX_DERIVED_FRAME_BYTES,
   MAX_PSI_DECODE_ELEMENTS,
-} from "./connection/frameSize.ts";
+} from "@alcove/connection/frameSize";
 import {
   partyFansOut,
   psiElementBounds,
@@ -98,9 +104,12 @@ import {
 import {
   singlePassDatasetExceedsCap,
   valueSlots,
-} from "./internal/singlePassSize.ts";
-import { failureCauseSentence, markFailureCause } from "./failureCause.ts";
-import type { InboundPsiFrameUse } from "./connection/inboundFrameMemory.ts";
+} from "@alcove/failure-causes/singlePassSize";
+import {
+  failureCauseSentence,
+  markFailureCause,
+} from "@alcove/failure-causes/failureCause";
+import type { InboundPsiFrameUse } from "@alcove/connection/inboundFrameMemory";
 import {
   preparePayload,
   exchangePayloads,
@@ -135,13 +144,13 @@ import type {
 import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 import { safeParseLinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
-import type { StandardizedDataset } from "./standardization.ts";
-import type { HandshakeRole } from "./connection/handshakeRole.ts";
+import type { StandardizedDataset } from "@alcove/standardization/standardization";
+import type { HandshakeRole } from "@alcove/connection/handshakeRole";
 import type { AssociationTable } from "./psi/associationTable.ts";
 import type { PsiRole } from "./internal/exchange/psiRole.ts";
 import type { Algorithm } from "@alcove/linkage-terms/algorithm";
 import { partnerStepWaitMs } from "./internal/connection/partnerStepWait.ts";
-import type { MessageConnection } from "./connection/messageConnection.ts";
+import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type { PresentedHostKey } from "./utils/sshHostKey.ts";
 import type { ExchangeSpec } from "./config/exchangeSpec.ts";
 import type { PartnerPayload } from "./payloadExchange.ts";

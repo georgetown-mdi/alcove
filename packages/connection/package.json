@@ -1,0 +1,32 @@
+{
+  "name": "@alcove/connection",
+  "version": "0.1.0",
+  "description": "The connection an exchange runs over, whatever the channel: framing and size bounds, the version hello, and the abort a party sends its partner",
+  "license": "Apache-2.0",
+  "author": "Vincent Dorie <vdorie@gmail.com>",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./*": "./src/*.ts",
+    "./internal/*": null
+  },
+  "scripts": {
+    "test": "vitest run --project unit",
+    "test:unit": "vitest run --project unit",
+    "coverage": "vitest run --project unit --coverage"
+  },
+  "dependencies": {
+    "@alcove/connection-settings": "file:../../packages/connection-settings",
+    "@alcove/crypto-primitives": "file:../../packages/crypto-primitives",
+    "@alcove/errors": "file:../../packages/errors",
+    "@alcove/failure-causes": "file:../../packages/failure-causes",
+    "@alcove/untrusted-text": "file:../../packages/untrusted-text",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@alcove/large-collections": "file:../../packages/large-collections",
+    "@alcove/linkage-terms": "file:../../packages/linkage-terms",
+    "@alcove/testkit": "file:../../packages/testkit",
+    "peerjs-js-binarypack": "^2.1.0"
+  }
+}

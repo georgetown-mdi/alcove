@@ -10,7 +10,7 @@ import type {
 import {
   PSI_ELEMENT_BYTES,
   psiSetElementCount,
-} from "../internal/connection/psiElementScan.ts";
+} from "@alcove/connection/psiElementScan";
 import {
   InternalConsistencyError,
   isPsiLibraryFailure,

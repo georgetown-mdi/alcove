@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { ConnectionError } from "@alcove/errors/errors";
 import { RELAY_PATH } from "@alcove/websocket-relay/protocol";
 import { attachWebSocketRelay } from "@alcove/websocket-relay";
-import { failureCauseOf } from "@alcove/core/failureCause";
+import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 
 import {
   openWebSocketRelayConnection,
@@ -20,7 +20,7 @@ import type {
   WebSocketRelayConnectionOptions,
 } from "../../../src/psi/transport/websocketRelayConnection.js";
 import type { AddressInfo } from "node:net";
-import type { MessageConnection } from "@alcove/core/connection/messageConnection";
+import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type { PeerCloseOutcome } from "../../../src/psi/transport/waitForPeerClose.js";
 import type { RendezvousRole } from "@alcove/relay-protocol/rendezvousRoles";
 

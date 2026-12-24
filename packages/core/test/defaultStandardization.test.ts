@@ -3,9 +3,9 @@ import { expect, test, describe, vi } from "vitest";
 import {
   dateOfBirthParseSteps,
   getDefaultStandardization,
-} from "../src/defaults/builtInStandardization.ts";
-import { getDefaultLinkageTerms } from "../src/defaults/builtInLinkageTerms.ts";
-import { SECONDARY_UNIT_DESIGNATORS } from "../src/internal/defaults/secondaryUnitDesignators.ts";
+} from "@alcove/standardization/builtInStandardization";
+import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
+import { SECONDARY_UNIT_DESIGNATORS } from "@alcove/standardization/secondaryUnitDesignators";
 import {
   createDateFormatInferrer,
   inferDateFormat,
@@ -13,14 +13,17 @@ import {
   columnValues,
   CANDIDATE_DATE_FORMATS,
   INFER_DATE_SCAN_CAP,
-} from "../src/utils/date.ts";
+} from "@alcove/standardization/date";
 import {
   buildKeyStrings,
   buildStandardizedDataset,
   runPipeline,
   titles,
-} from "../src/standardization.ts";
-import { lastNameColumn, personColumns } from "../src/personColumns.ts";
+} from "@alcove/standardization/standardization";
+import {
+  lastNameColumn,
+  personColumns,
+} from "@alcove/standardization/personColumns";
 import { safeParseStandardization } from "@alcove/linkage-terms/standardizationSchema";
 import { prepareForExchange } from "../src/exchange.ts";
 import {
@@ -2827,8 +2830,8 @@ describe("getDefaultStandardization — dateInputFormat option", () => {
 
   test("the inferred format for a 2-digit-year column feeds the default pipeline end to end", () => {
     // Inference selects MM/DD/YY for two-digit data (see inferDateFormat tests),
-    // and the format it selects is one core tokenizes, so the bound pipeline
-    // matches what core parses rather than dropping every record.
+    // and the format it selects is one the pipeline tokenizes, so the bound
+    // pipeline matches what it parses rather than dropping every record.
     const values = ["01/15/90", "12/31/00", "06/28/75"];
     const dateInputFormat = inferDateFormat(values);
     expect(dateInputFormat).toBe("MM/DD/YY");

@@ -1,4 +1,4 @@
-import { computeFieldCoverage } from "@alcove/core/fieldCoverage";
+import { computeFieldCoverage } from "@alcove/standardization/fieldCoverage";
 
 import { attachWorkerFailure } from "./workerEventError";
 import { shouldComputeOffThread } from "./nonEmptyAggregate";
@@ -6,7 +6,7 @@ import { shouldComputeOffThread } from "./nonEmptyAggregate";
 import type { WorkerFailureEvents } from "./workerEventError";
 
 import type { CSVRow } from "@alcove/csv/file";
-import type { FieldValueCoverage } from "@alcove/core/fieldCoverage";
+import type { FieldValueCoverage } from "@alcove/standardization/fieldCoverage";
 import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 
 /**

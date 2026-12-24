@@ -5,7 +5,7 @@ import {
   readInvitationText,
 } from "@alcove/core/config/invitation";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
-import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 
 import { invitationMessage } from "@exchange/invitationMessage";
 import { invitationReview } from "@exchange/invitationFile";

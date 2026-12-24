@@ -4,17 +4,17 @@ import PSI from "@openmined/psi.js";
 
 import { prepareForExchange, runExchange } from "../src/exchange.ts";
 import { validateCompatibility } from "../src/linkageTermsNegotiation.ts";
-import { deriveAcceptedLinkageTerms } from "../src/config/acceptedLinkageTerms.ts";
+import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLinkageTerms";
 import {
   disclosedColumnNames,
   termsStatingDeclaredPayloadSend,
 } from "@alcove/linkage-terms/metadata";
-import { createMessagePipe } from "../src/connection/messageConnection.ts";
+import { createMessagePipe } from "@alcove/connection/messageConnection";
 import { ProtocolRefusalError } from "@alcove/errors/errors";
 
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
-import type { MessageConnection } from "../src/connection/messageConnection.ts";
+import type { MessageConnection } from "@alcove/connection/messageConnection";
 
 // An inviter that declares `payload.receive: []` mirrors to a present, empty
 // `payload.send` on the acceptor. The acceptor's own metadata may still

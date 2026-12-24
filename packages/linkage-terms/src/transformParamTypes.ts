@@ -29,7 +29,7 @@ export type TransformParamType = "text" | "integer" | "boolean" | "text-list";
  * linkage key element's transform and `StandardizationStepSchema` in
  * `standardizationSchema.ts` for a cleaning step -- so a wrong-typed param is
  * refused where the document is decoded, on the invitation path and the
- * operator's own config path alike. The factories in core's `standardization.ts`
+ * operator's own config path alike. The factories in `@alcove/standardization`
  * refuse a wrong type at compile as well, which is what holds a caller that
  * builds steps without a decode. Each reads its params through a typed
  * accessor that checks its own reading against this table when the step is

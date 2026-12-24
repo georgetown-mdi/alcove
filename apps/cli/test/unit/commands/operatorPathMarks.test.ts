@@ -9,7 +9,7 @@ import YAML from "yaml";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { encodeInvitation } from "@alcove/core/config/invitation";
 import { inferMetadata } from "@alcove/linkage-terms/metadata";
-import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import {
   EXCHANGE_KEYS_VERSION,
   EXCHANGE_RECORD_VERSION,

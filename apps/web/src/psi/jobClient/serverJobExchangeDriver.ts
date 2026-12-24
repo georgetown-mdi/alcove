@@ -11,7 +11,7 @@ import {
   sanitizeForDisplay,
 } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { ProcessState } from "@alcove/core/psi/participant";
-import { failureCauseFromUntrusted } from "@alcove/core/failureCause";
+import { failureCauseFromUntrusted } from "@alcove/failure-causes/failureCause";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import { isImplementedKexSuite } from "@alcove/core/kex";
 import { joinErrorCauseChain } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
@@ -85,7 +85,7 @@ import type {
   TermsDelta,
 } from "@alcove/core/linkageTermsNegotiation";
 import type { DivergentPartnerCertificate } from "@alcove/core/exchange/signingChecks";
-import type { FailureCause } from "@alcove/core/failureCause";
+import type { FailureCause } from "@alcove/failure-causes/failureCause";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { OlderVersionSide } from "@alcove/errors/errors";
 import type { ReceiptsIntentFields } from "../receiptsModel";
@@ -447,7 +447,7 @@ export class RelayedTerminalError extends Error {
   /** The partner terms change the run stopped on, where the event states one
    * ({@link relayedTermsChangeOf}). */
   termsChange: RelayedTermsChange | undefined = undefined;
-  /** The cause from core's failure-cause catalog the event states, where it
+  /** The cause from the failure-cause catalog the event states, where it
    * states one the catalog names (docs/spec/CLI_EVENTS.md, the `error`
    * event). A path in it is display-safe: the CLI escaped it and the relay
    * escaped it again. */

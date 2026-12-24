@@ -5,7 +5,7 @@
 import {
   connectionEndReader,
   type MessageConnection,
-} from "../../connection/messageConnection.ts";
+} from "@alcove/connection/messageConnection";
 import { InternalConsistencyError } from "@alcove/errors/errors";
 import {
   declaredFanOutFunction,

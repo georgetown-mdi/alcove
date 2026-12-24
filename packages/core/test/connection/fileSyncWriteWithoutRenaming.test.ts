@@ -10,7 +10,7 @@ import {
   type FileTransportClient,
 } from "../../src/connection/fileSyncConnection.ts";
 import { DEFAULT_RENAME_REFUSED_GUIDANCE } from "../../src/internal/connection/fileSyncWrite.ts";
-import { fromEventConnection } from "../../src/connection/messageConnection.ts";
+import { fromEventConnection } from "@alcove/connection/messageConnection";
 import {
   TransportOperationStalledError,
   TransportWriteIndeterminateError,

@@ -22,7 +22,7 @@ import { startRefusingStunServer } from "./refusingStunServer";
 import type { BrokerProcess } from "../../signaling/brokerProcess";
 import type { WebSocketRelayProcess } from "../../signaling/websocketRelayProcess";
 import type { RefusingStunServer } from "./refusingStunServer";
-import type { MessageConnection } from "@alcove/core/connection/messageConnection";
+import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type { RendezvousRole } from "@alcove/relay-protocol/rendezvousRoles";
 import type { RTCIceServer } from "werift";
 

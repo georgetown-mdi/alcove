@@ -6,8 +6,8 @@ import {
   binaryByteLength,
   binaryBytes,
   inheritsFromBinaryWithoutBeingBinary,
-} from "./binaryValue.ts";
-import { PEERJS_CHUNK_MTU } from "./webrtcOutboundBound.ts";
+} from "@alcove/connection/binaryValue";
+import { PEERJS_CHUNK_MTU } from "@alcove/connection/webrtcOutboundBound";
 
 /**
  * The PeerJS DataConnection wire, written out rather than obtained by running

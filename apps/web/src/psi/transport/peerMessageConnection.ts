@@ -1,11 +1,11 @@
 import {
   BROWSER_QUEUE_BYTE_CAPACITY,
   QueuedMessageConnection,
-} from "@alcove/core/connection/messageConnection";
+} from "@alcove/connection/messageConnection";
 import { ConnectionError, asConnectionError } from "@alcove/errors/errors";
-import { BROWSER_PSI_SET_MAX_ELEMENTS } from "@alcove/core/connection/frameSize";
+import { BROWSER_PSI_SET_MAX_ELEMENTS } from "@alcove/connection/frameSize";
 import { BoundedInboundFrames } from "@alcove/core/connection/webrtcInboundBounds";
-import { failureCauseOf } from "@alcove/core/failureCause";
+import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 
 import {
   assertChunkReassemblySupported,
@@ -22,7 +22,7 @@ import { waitForConnectionOpen } from "./waitForOpen";
 import { waitForPeerClose } from "./waitForPeerClose";
 
 import type { DataConnection } from "peerjs";
-import type { MessageConnection } from "@alcove/core/connection/messageConnection";
+import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type { PeerCloseOutcome } from "./waitForPeerClose";
 import type { WebRtcPathFailure } from "./relayFallback";
 
@@ -74,7 +74,7 @@ const DEFAULT_WEBRTC_INACTIVITY_TIMEOUT_MS = 60 * 60 * 1000;
  *                 test-only, none is an operator-facing setting. `onCloseOutcome` reports
  *                 {@link PeerCloseOutcome} once per connection, left unwritten
  *                 to the operator here; a non-flushing close reports nothing.
- *                 `signal` cuts the close-drain wait short, since core's
+ *                 `signal` cuts the close-drain wait short, since @alcove/connection's
  *                 `MessageConnection.close()` takes no arguments of its own.
  *                 `onPathFailed` takes a failed open as a path failure
  *                 ({@link waitForConnectionOpen}). `partnerOpenedChannel`

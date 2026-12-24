@@ -10,8 +10,8 @@ import {
 } from "@alcove/csv/file";
 import { MAX_NAME_LENGTH } from "@alcove/linkage-terms/linkageTermsSchema";
 import { StandardizationSchema } from "@alcove/linkage-terms/standardizationSchema";
-import { createDateFormatInferrer } from "@alcove/core/utils/date";
-import { createFieldCoverageAccumulator } from "@alcove/core/fieldCoverage";
+import { createDateFormatInferrer } from "@alcove/standardization/date";
+import { createFieldCoverageAccumulator } from "@alcove/standardization/fieldCoverage";
 import { isProtocolGrammarName } from "@alcove/core/connection/fileSyncNames";
 import { maxCodeUnits } from "@alcove/document-schema/maxCodeUnits";
 
@@ -40,8 +40,8 @@ import type {
   JobInputProfile,
   JobInputProfileErrorCode,
 } from "@alcove/console-job-api/workInputResponses";
-import type { DateFormatInferrer } from "@alcove/core/utils/date";
-import type { FieldValueCoverage } from "@alcove/core/fieldCoverage";
+import type { DateFormatInferrer } from "@alcove/standardization/date";
+import type { FieldValueCoverage } from "@alcove/standardization/fieldCoverage";
 import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 
 export {
@@ -236,7 +236,7 @@ export function isSeparateInputDir(
  * the header, `rowCount` by counting, `columnSamples` as the first
  * {@link PREVIEW_SAMPLE_SIZE} non-empty values per column in row order (the
  * `sampleInputValues` semantics the browser preview uses), and `dateInputFormats`
- * by feeding every column's values to its own core date-format inferrer
+ * by feeding every column's values to its own date-format inferrer
  * ({@link createDateFormatInferrer}), which stops at its scan cap. Every
  * accumulator is constant-size per column, so peak memory is one parse chunk
  * regardless of the file's row count.

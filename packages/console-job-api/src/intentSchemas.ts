@@ -811,7 +811,7 @@ const boundedMetadataSchema = MetadataSchema.refine(
 );
 
 /**
- * The standardization functions whose named param core compiles to a regex
+ * The standardization functions whose named param is compiled to a regex
  * (`compileLinearRegex`): the only params the pattern cap applies to. A
  * plain-string param is never compiled, and `parse_date`'s format is bounded
  * by `isStepValid` in the coverage accumulator before any compile.

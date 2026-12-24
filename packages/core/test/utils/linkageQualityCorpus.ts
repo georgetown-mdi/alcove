@@ -10,8 +10,8 @@
 import {
   SSN4_FROM_SSN_STEPS,
   SSN_STEPS,
-} from "../../src/internal/defaults/ssnSteps.ts";
-import { runPipeline } from "../../src/standardization.ts";
+} from "@alcove/standardization/ssnSteps";
+import { runPipeline } from "@alcove/standardization/standardization";
 
 /** The input columns, each named for the field type it is inferred as. */
 export const CORPUS_COLUMNS = [

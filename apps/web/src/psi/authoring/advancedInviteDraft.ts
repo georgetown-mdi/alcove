@@ -5,15 +5,15 @@ import {
   authoredLinkageFields,
   getDefaultLinkageTerms,
   linkageTermsFromRuleSet,
-} from "@alcove/core/defaults/builtInLinkageTerms";
-import { columnValues, inferDateFormat } from "@alcove/core/utils/date";
+} from "@alcove/standardization/builtInLinkageTerms";
+import { columnValues, inferDateFormat } from "@alcove/standardization/date";
 import {
   inferMetadataForEveryColumn,
   linkageDateOfBirthColumn,
 } from "@alcove/linkage-terms/metadata";
 import { INVITATION_LIFETIME_SECONDS } from "@alcove/core/config/invitation";
-import { fieldSourceColumnTypes } from "@alcove/core/standardization";
-import { getDefaultStandardization } from "@alcove/core/defaults/builtInStandardization";
+import { fieldSourceColumnTypes } from "@alcove/standardization/standardization";
+import { getDefaultStandardization } from "@alcove/standardization/builtInStandardization";
 import { referencedLinkageFieldNames } from "@alcove/linkage-terms/linkageTermsSchema";
 
 import {
@@ -40,7 +40,7 @@ import type {
   OwnColumnSelection,
 } from "@alcove/linkage-terms/metadata";
 import type { CSVRow } from "@alcove/csv/file";
-import type { PrecisionFloorSelection } from "@alcove/core/defaults/builtInLinkageTerms";
+import type { PrecisionFloorSelection } from "@alcove/standardization/builtInLinkageTerms";
 import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 
 import type {
@@ -647,7 +647,7 @@ function seededKeyGatedCleaning(
  * kept when its input column is still present, `role: linkage`, and of the
  * same semantic type it had before the edit, and dropped when its column was
  * removed, re-roled off linkage, or retyped -- so a stale transformation
- * never cleans a column core would refuse to bind, nor declares a field
+ * never cleans a column the pipeline would refuse to bind, nor declares a field
  * whose type no longer matches its column. The type change is read from
  * `prevMetadata` versus `metadata`, not from the transformation's `output`
  * name, so a field named unlike its type is judged by its column alone. A
@@ -1217,7 +1217,7 @@ function standardizationForImportedTerms(
     // an extra same-typed field must not be able to auto-bind it to a column the
     // operator roled `identifier` (row-identifier) or `payload` (sent-to-partner)
     // and so hash that column's value into a PSI key without consent. The same
-    // rule holds on every path: core's `resolveFieldColumns` binds only a
+    // rule holds on every path: @alcove/standardization's `resolveFieldColumns` binds only a
     // `role: linkage` column, and the workbench's `addFieldForType` /
     // `columnsForType` likewise offer only linkage columns. An extra field with no
     // free `linkage` column stays undeclared (fail-closed); the operator

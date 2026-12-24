@@ -10,7 +10,7 @@
 
 import { isPartnerNextSecretStoreFailure } from "@alcove/core/failureClass";
 
-import type { HandshakeRole } from "@alcove/core/connection/handshakeRole";
+import type { HandshakeRole } from "@alcove/connection/handshakeRole";
 
 /**
  * The partner could not save the next shared secret. Its message is this

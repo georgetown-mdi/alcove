@@ -11,13 +11,13 @@ import {
 import {
   assertTransformsCompile,
   pipelineAlwaysDrops,
-} from "@alcove/core/linkageSatisfiability";
+} from "@alcove/standardization/linkageSatisfiability";
 import { DEDUPLICATE_IMPLEMENTED_BY_STRATEGY } from "@alcove/linkage-terms/linkageTermsPolicy";
 import { FAN_OUT_FUNCTION_NAMES } from "@alcove/linkage-terms/fanOutFunctions";
 import { MAX_DISPLAYED_PARAMS } from "@alcove/linkage-terms/transformParamDisplay";
 import { MAX_INVITATION_LIFETIME_SECONDS } from "@alcove/core/config/invitation";
-import { StandardizedField } from "@alcove/core/standardization";
-import { isStepValid } from "@alcove/core/standardizationStepParams";
+import { StandardizedField } from "@alcove/standardization/standardization";
+import { isStepValid } from "@alcove/standardization/standardizationStepParams";
 
 import {
   draftFromTerms,
@@ -761,14 +761,14 @@ describe("a free-text value holding a character the terms refuse", () => {
   });
 });
 
-describe("a key-element transform core cannot build", () => {
-  // The pass leaves the compile question to the mint (core's
-  // `assertTransformsCompile`, driven in invitation.test.ts and core's own
-  // suite): compiling a document's transforms costs seconds at the schema's caps
-  // and this pass runs several times per render, so an imported document would
-  // freeze the editor. These pin both halves of that split -- the pass admits
-  // what only the mint refuses, and its cost does not follow what the document's
-  // transforms cost to compile.
+describe("a key-element transform the pipeline cannot build", () => {
+  // The pass leaves the compile question to the mint (@alcove/standardization's
+  // `assertTransformsCompile`, driven in invitation.test.ts and that package's
+  // own suite): compiling a document's transforms costs seconds at the schema's
+  // caps and this pass runs several times per render, so an imported document
+  // would freeze the editor. These pin both halves of that split -- the pass
+  // admits what only the mint refuses, and its cost does not follow what the
+  // document's transforms cost to compile.
   const now = new Date("2026-01-01T00:00:00Z");
 
   // One step per shape a factory refuses whose function this build does have:
@@ -782,8 +782,8 @@ describe("a key-element transform core cannot build", () => {
   ];
 
   // The fourth shape a factory refuses: a function name outside the registry.
-  // It needs no compile to spot -- the descriptor table is core's own registry
-  // -- so it is the one the pass answers itself, below.
+  // It needs no compile to spot -- the descriptor table is the pipeline's own
+  // registry -- so it is the one the pass answers itself, below.
   const unrecognizedFunction: TransformStep = {
     function: "no_such_function",
     params: {},
@@ -865,8 +865,8 @@ describe("a key-element transform core cannot build", () => {
       // The other surface, and the reason the pass needs no compile of its own
       // for it: an authored cleaning step takes the descriptor gate, which
       // refuses every one of these shapes -- an unrecognized function name
-      // included, since the descriptor table is core's own registry -- and marks
-      // the field the operator edits.
+      // included, since the descriptor table is the pipeline's own registry --
+      // and marks the field the operator edits.
       const { draft, seed } = seedAdvancedInvite("Org", ALL_COLUMNS);
       expect(isStepValid(step)).toBe(false);
       const authored = {
@@ -1156,10 +1156,10 @@ describe("the swap pair whose two elements clean differently", () => {
 
 describe("the dead-key gate on a key-element transform that matches nothing", () => {
   // The gate one describe up -- the encoder, not the descriptors -- covers a
-  // param core tolerates at runtime, not one the pipeline drops regardless of
-  // the value: a `substring` whose window reads nothing at any length nulls
-  // every row for both parties, so the key matches nothing while the
-  // invitation mints green. Core grades such an element dead
+  // param the pipeline tolerates at runtime, not one the pipeline drops
+  // regardless of the value: a `substring` whose window reads nothing at any
+  // length nulls every row for both parties, so the key matches nothing while
+  // the invitation mints green. The verdict grades such an element dead
   // (`pipelineAlwaysDrops`), pinned here at both doors -- authoring and import.
   const now = new Date("2026-01-01T00:00:00Z");
 
@@ -1271,11 +1271,11 @@ describe("the dead-key gate on a key-element transform that matches nothing", ()
     ).toBe(true);
   });
 
-  test("every window core grades dead is one the element editor marks inline", () => {
+  test("every window the verdict grades dead is one the element editor marks inline", () => {
     // The badge and blocking message name the key; the step editor's own
     // per-param error (ParamInput -> validateParamValue -> isStepValid) marks
     // the offending input (render half pinned in stepListEditor.test.ts). That
-    // depends on every window core marks dead also being one the descriptors
+    // depends on every window it marks dead also being one the descriptors
     // reject -- two independently-edited rules -- so it is swept here rather
     // than asserted in a comment.
     const bounds: Array<number | undefined> = [undefined];

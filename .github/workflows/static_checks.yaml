@@ -9,9 +9,9 @@ name: Static Checks
 # conflict between two pull requests that were each green on their own shows on
 # the merged tip.
 #
-# `npm run typecheck` runs each workspace's noEmit tsconfig, including the
-# tsconfig.test.json files that cover test sources (the build/composite configs
-# exclude test/ so test code never reaches the emitted dist).
+# `npm run typecheck` checks the library packages as one program
+# (tsconfig.all-libraries.json) and every other workspace under a noEmit
+# tsconfig of its own, test sources included.
 #
 # Two jobs, two required-status-check identities. `Typecheck, Lint, Format`
 # carries only the three checks it names, so the context holding the merge

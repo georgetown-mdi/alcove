@@ -17,7 +17,7 @@ import type {
   InvitationToken,
   WebRTCEndpoint,
 } from "@alcove/core/config/invitation";
-import type { HandshakeRole } from "@alcove/core/connection/handshakeRole";
+import type { HandshakeRole } from "@alcove/connection/handshakeRole";
 import type { RendezvousRole } from "@alcove/relay-protocol/rendezvousRoles";
 
 /**

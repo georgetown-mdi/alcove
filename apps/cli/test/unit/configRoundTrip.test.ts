@@ -4,7 +4,7 @@ import path from "node:path";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import YAML from "yaml";
 import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
-import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { parseSensitiveYaml } from "@alcove/document-schema/sensitiveFile";
 import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
 import { saveConfig } from "../../src/config";

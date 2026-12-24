@@ -613,7 +613,7 @@ export class PeerAbortError extends ConnectionError {
    * (`PARTNER_CERTIFICATE_ABSENT_ABORT_REASON`,
    * `PARTNER_CERTIFICATE_DIVERGENT_ABORT_REASON`,
    * `PARTNER_CERTIFICATE_UNREADABLE_ABORT_REASON`), all in
-   * `packages/core/src/partnerAbortFrame.ts`; undefined for any other abort.
+   * `packages/connection/src/partnerAbortFrame.ts`; undefined for any other abort.
    */
   readonly partnerReason: string | undefined;
 

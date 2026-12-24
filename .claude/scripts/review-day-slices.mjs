@@ -154,13 +154,17 @@ const BOUNDARIES = [
     id: "L2-webrtc",
     paths: [
       "packages/core/src/connection/",
+      "packages/connection/src/",
       "apps/web/src/psi/transport/",
       "apps/web/src/psi/workers/",
       "apps/cli/src/connection/webrtc/",
       "apps/cli/src/webrtcPeerRole.ts",
       "apps/cli/src/transportTeardown.ts",
     ],
-    except: ["packages/core/src/connection/fileSync*"],
+    except: [
+      "packages/core/src/connection/fileSync*",
+      "packages/connection/src/fileSync*",
+    ],
     specs: ["WEBRTC_TRANSPORT", "TRANSPORT_BOUNDS", "TRANSPORT_LIVENESS"].map(
       spec,
     ),
@@ -172,6 +176,7 @@ const BOUNDARIES = [
     paths: [
       "apps/cli/src/connection/",
       "packages/core/src/connection/fileSync*",
+      "packages/connection/src/fileSync*",
       "apps/cli/src/hostKeyTrust.ts",
       "apps/cli/src/literalCredentials.ts",
       "apps/cli/src/serverProvision.ts",
@@ -282,7 +287,7 @@ const BOUNDARIES = [
     id: "L2-input",
     paths: [
       "packages/core/src/records/",
-      "packages/core/src/standardization.ts",
+      "packages/standardization/src/",
       "packages/core/src/config/",
       "packages/document-schema/src/",
       "packages/linkage-terms/src/",

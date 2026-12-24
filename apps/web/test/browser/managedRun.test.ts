@@ -12,9 +12,9 @@ import {
   exchangeTerms,
 } from "@alcove/core/protocolSetup";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
-import { createMessagePipe } from "@alcove/core/connection/messageConnection";
+import { createMessagePipe } from "@alcove/connection/messageConnection";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
-import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 
 import {
   ManagedExchangeLockUnavailableError,
@@ -479,7 +479,7 @@ describe("runManagedRerun: a rotation in flight across a crash", () => {
 });
 
 /** The initiator's error where the responder refused the terms: annotated as
- * the partner's refusal, as core raises it. */
+ * the partner's refusal, as the run raises it. */
 async function partnerRefusedTermsError(): Promise<unknown> {
   const terms = getDefaultLinkageTerms("County Health Dept");
   const [initiatorConn, responderConn] = createMessagePipe();

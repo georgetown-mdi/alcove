@@ -5,9 +5,9 @@ import { FileSyncConnection } from "../../src/connection/fileSyncConnection.ts";
 import {
   serializeFileSyncMessage,
   MESSAGE_TYPE_OBJECT,
-} from "../../src/connection/fileSyncFraming.ts";
+} from "@alcove/connection/fileSyncFraming";
 import type { FileTransportClient } from "../../src/connection/fileSyncConnection.ts";
-import { fromEventConnection } from "../../src/connection/messageConnection.ts";
+import { fromEventConnection } from "@alcove/connection/messageConnection";
 import { withCapturedLogs } from "@alcove/untrusted-text/testing/capturedLogs";
 import logLibrary from "loglevel";
 

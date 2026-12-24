@@ -161,9 +161,10 @@ test("configureStderrLogging: a trace line logged after close() is a plain stder
 
 test("configureStderrLogging: reroutes a logger created BEFORE the sink was installed", () => {
   // The payoff of resolving the sink per log call: a logger built before the sink
-  // exists -- as core's and the CLI's import-time loggers (cleaning, file-utils)
-  // are -- still routes to stderr once the sink is installed. A creation-time
-  // methodFactory swap could not reach a logger that already existed.
+  // exists -- as @alcove/standardization's and the CLI's import-time loggers
+  // (cleaning, file-utils) are -- still routes to stderr once the sink is
+  // installed. A creation-time methodFactory swap could not reach a logger that
+  // already existed.
   const stdoutWrites: string[] = [];
   const stderrWrites: string[] = [];
   const stdoutSpy = vi.spyOn(process.stdout, "write").mockImplementation(((

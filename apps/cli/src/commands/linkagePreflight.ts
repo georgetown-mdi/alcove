@@ -17,7 +17,7 @@ import { MAX_ERROR_CAUSE_DEPTH } from "@alcove/errors/failureAnnotation";
 import {
   decideLinkageTermsVerdict,
   summarizeLinkageShortfall,
-} from "@alcove/core/linkageSatisfiability";
+} from "@alcove/standardization/linkageSatisfiability";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import {
   keepFirstPartyLineBreaks,
@@ -31,7 +31,7 @@ import type { Standardization } from "@alcove/linkage-terms/standardizationSchem
 import type {
   LinkageTermsStanding,
   LinkageTermsVerdict,
-} from "@alcove/core/linkageSatisfiability";
+} from "@alcove/standardization/linkageSatisfiability";
 
 import { DECLARE_COLUMN_TYPE_DOC_URL } from "../docLinks";
 
@@ -227,7 +227,7 @@ export function columnTypesLeftToDeclare(
  * terms declare at least one linkage key and this CSV can satisfy every one of
  * them.
  *
- * Grading is core's {@link decideLinkageTermsVerdict}, the same verdict
+ * Grading is @alcove/standardization's {@link decideLinkageTermsVerdict}, the same verdict
  * `prepareForExchange` enforces at the run boundary -- this is advance notice of
  * a refusal that would fire anyway, before any connection or credential. The
  * offline accept and mint paths call no prepare, so here is the only place the

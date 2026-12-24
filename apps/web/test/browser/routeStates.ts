@@ -4,7 +4,7 @@ import { createElement } from "react";
 
 import { encodeInvitation } from "@alcove/core/config/invitation";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
-import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 
 import { SavedExchanges, SavedExchangesHome } from "@recurring/SavedExchanges";
 import {

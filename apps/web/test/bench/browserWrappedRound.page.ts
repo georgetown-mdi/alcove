@@ -9,7 +9,7 @@ import type {
   PsiProcessedElementsReporter,
 } from "@alcove/core/psi/psiEngine";
 import type { RoundOutcome, RoundSide } from "./wrappedRoundParty";
-import type { MessageConnection } from "@alcove/core/connection/messageConnection";
+import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type { PsiCryptoWorker } from "../../src/psi/workers/psiCryptoController";
 
 // The measured page of browserWrappedRound.ts, bundled by it: the web app's own

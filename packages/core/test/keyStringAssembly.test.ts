@@ -5,7 +5,7 @@ import {
   buildKeyStrings,
   StandardizedDataset,
   StandardizedField,
-} from "../src/standardization.ts";
+} from "@alcove/standardization/standardization";
 import type { LinkageKey } from "@alcove/linkage-terms/linkageTermsSchema";
 import {
   MAX_KEY_ELEMENTS,

@@ -4,8 +4,8 @@ import { openPeerMessageConnection } from "./peerMessageConnection";
 
 import type { ConnectionConfig } from "@alcove/connection-settings/connection";
 import type { DataConnection } from "peerjs";
-import type { HandshakeRole } from "@alcove/core/connection/handshakeRole";
-import type { MessageConnection } from "@alcove/core/connection/messageConnection";
+import type { HandshakeRole } from "@alcove/connection/handshakeRole";
+import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type Peer from "peerjs";
 import type { PeerCloseOutcome } from "./waitForPeerClose";
 import type { PresentedHostKey } from "@alcove/core/utils/sshHostKey";

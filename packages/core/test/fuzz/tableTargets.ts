@@ -61,7 +61,7 @@ import {
 } from "./harness.ts";
 
 import type { RoundGroupingField } from "../../src/internal/psi/roundGrouping.ts";
-import type { MessageConnection } from "../../src/connection/messageConnection.ts";
+import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type { Ending, FuzzTarget, Random } from "./harness.ts";
 import type { ListRules, ReferenceList, WordEntry } from "./partFrames.ts";
 
@@ -77,7 +77,10 @@ const strictlyAscending = (values: ReadonlyArray<number>): boolean =>
 
 const psiSetInParts: FuzzTarget = {
   name: "psi-set-in-parts",
-  sources: ["psi/psiSetParts.ts", "internal/psi/psiBinaryFrame.ts"],
+  sources: [
+    "packages/core/src/psi/psiSetParts.ts",
+    "packages/core/src/internal/psi/psiBinaryFrame.ts",
+  ],
   pullRequestCases: 40_000,
   async run(random) {
     const set = random.bytes(random.pick([0, 1, 48, 49, random.below(500)]));
@@ -313,11 +316,11 @@ const drawnWord = (random: Random): number =>
 const matchedListInParts: FuzzTarget = {
   name: "matched-list-in-parts",
   sources: [
-    "internal/psi/matchedListParts.ts",
-    "internal/psi/uint32ListParts.ts",
-    "internal/psi/roundTableParts.ts",
-    "internal/psi/psiBinaryFrame.ts",
-    "psi/link.ts",
+    "packages/core/src/internal/psi/matchedListParts.ts",
+    "packages/core/src/internal/psi/uint32ListParts.ts",
+    "packages/core/src/internal/psi/roundTableParts.ts",
+    "packages/core/src/internal/psi/psiBinaryFrame.ts",
+    "packages/core/src/psi/link.ts",
   ],
   pullRequestCases: 60_000,
   async run(random) {
@@ -446,7 +449,7 @@ function mutatedWords(random: Random, words: ArrayLike<number>): Uint32Array {
 
 const roundGrouping: FuzzTarget = {
   name: "round-grouping",
-  sources: ["internal/psi/roundGrouping.ts"],
+  sources: ["packages/core/src/internal/psi/roundGrouping.ts"],
   pullRequestCases: 100_000,
   async run(random) {
     const positionCount = random.below(9);
@@ -549,7 +552,7 @@ const nonDecreasing = (values: ReadonlyArray<number>): boolean =>
 
 const partnerIndexTables: FuzzTarget = {
   name: "partner-index-tables",
-  sources: ["internal/utils/partnerIndices.ts"],
+  sources: ["packages/core/src/internal/utils/partnerIndices.ts"],
   pullRequestCases: 150_000,
   async run(random) {
     const length = random.below(8);
@@ -673,7 +676,7 @@ const partnerIndexTables: FuzzTarget = {
 
 const returnedRuns: FuzzTarget = {
   name: "returned-runs",
-  sources: ["internal/utils/partnerIndices.ts"],
+  sources: ["packages/core/src/internal/utils/partnerIndices.ts"],
   pullRequestCases: 80_000,
   async run(random) {
     // This party's records, in entry order, each with a round and the ranks it
@@ -778,7 +781,7 @@ const returnedRuns: FuzzTarget = {
 
 const countOnlyIndexTable: FuzzTarget = {
   name: "count-only-index-table",
-  sources: ["internal/psi/countOnlyPermutation.ts"],
+  sources: ["packages/core/src/internal/psi/countOnlyPermutation.ts"],
   pullRequestCases: 80_000,
   async run(random) {
     const records = random.below(7);
@@ -825,7 +828,7 @@ const ELEMENT_BYTES = 49;
 
 const repeatedResponseElements: FuzzTarget = {
   name: "repeated-response-elements",
-  sources: ["internal/psi/countOnlyPermutation.ts"],
+  sources: ["packages/core/src/internal/psi/countOnlyPermutation.ts"],
   pullRequestCases: 40_000,
   async run(random) {
     // Few distinct bytes at few places, so elements agree in long prefixes.
@@ -893,7 +896,7 @@ function referenceCells(
 
 const singlePassReply: FuzzTarget = {
   name: "single-pass-reply",
-  sources: ["psi/link.ts"],
+  sources: ["packages/core/src/psi/link.ts"],
   pullRequestCases: 60_000,
   async run(random) {
     const records = random.below(6);
@@ -1032,7 +1035,7 @@ const LARGEST_RECORD_COUNT = 1_000_000_000_000;
 
 const countReport: FuzzTarget = {
   name: "count-report",
-  sources: ["internal/psi/countReport.ts"],
+  sources: ["packages/core/src/internal/psi/countReport.ts"],
   pullRequestCases: 40_000,
   async run(random) {
     const maxCount = random.pick([0, 1, 5, 2 ** 31, 2 ** 40]);

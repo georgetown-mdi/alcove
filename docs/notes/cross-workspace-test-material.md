@@ -257,7 +257,7 @@ edge, and the capabilities their neighbours on the main entry publish -- the
 codecs, the parsers, the display renderers -- stayed.
 
 `createMessagePipe` reached the same channel from a different starting point.
-It sits in a product module, `connection/messageConnection.ts`, but nothing in
+It sits in a product module, `packages/connection/src/messageConnection.ts`, but nothing in
 production builds one: outside `packages/core` its only callers are the two
 apps' test trees, and what a caller does is open a connection over a transport.
 It is on `./testing` beside the codecs.

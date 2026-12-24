@@ -263,10 +263,10 @@ async function onEachBackend(
 const engineRequest: FuzzTarget = {
   name: "engine-request",
   sources: [
-    "psi/psiEngine.ts",
-    "psi/shardedPsiEngine.ts",
-    "internal/psi/psiBinaryFrame.ts",
-    "internal/connection/psiElementScan.ts",
+    "packages/core/src/psi/psiEngine.ts",
+    "packages/core/src/psi/shardedPsiEngine.ts",
+    "packages/core/src/internal/psi/psiBinaryFrame.ts",
+    "packages/connection/src/psiElementScan.ts",
   ],
   pullRequestCases: 1_500,
   prepare: prepareKnownPoints,
@@ -347,9 +347,9 @@ const isAscendingSetup = (set: Uint8Array): boolean =>
 const engineMatch: FuzzTarget = {
   name: "engine-match",
   sources: [
-    "psi/psiEngine.ts",
-    "internal/psi/psiBinaryFrame.ts",
-    "internal/connection/psiElementScan.ts",
+    "packages/core/src/psi/psiEngine.ts",
+    "packages/core/src/internal/psi/psiBinaryFrame.ts",
+    "packages/connection/src/psiElementScan.ts",
   ],
   pullRequestCases: 1_500,
   prepare: prepareKnownPoints,
@@ -621,10 +621,10 @@ function blocksOf(
 const countOnlyRounds: FuzzTarget = {
   name: "count-only-rounds",
   sources: [
-    "psi/participant.ts",
-    "psi/psiEngine.ts",
-    "internal/psi/countOnlyPermutation.ts",
-    "psi/psiSetParts.ts",
+    "packages/core/src/psi/participant.ts",
+    "packages/core/src/psi/psiEngine.ts",
+    "packages/core/src/internal/psi/countOnlyPermutation.ts",
+    "packages/core/src/psi/psiSetParts.ts",
   ],
   pullRequestCases: 1_500,
   prepare: prepareKnownPoints,

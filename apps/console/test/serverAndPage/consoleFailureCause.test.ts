@@ -10,7 +10,7 @@ import {
   setOverLimitError,
   setOverLimitRemedy,
   turnCredentialNotMintedRemedy,
-} from "@alcove/core/failureCause";
+} from "@alcove/failure-causes/failureCause";
 import {
   PARTNER_REFUSED_EXIT_CODE,
   failureCauseStreamField,
@@ -25,7 +25,7 @@ import {
 } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { KEX_HANDSHAKE_TIMEOUT_MESSAGE } from "@alcove/core/kex";
 import { PeerAbortError } from "@alcove/errors/errors";
-import { REPRESENTATIVE_FAILURE_CAUSES } from "@alcove/core/testing/failureCauseSamples";
+import { REPRESENTATIVE_FAILURE_CAUSES } from "@alcove/failure-causes/testing/failureCauseSamples";
 
 import {
   CONNECTION_TUNING_HEADING,
@@ -54,11 +54,11 @@ import type {
   FailureCause,
   FailureCauseKind,
   FailureCauseOfKind,
-} from "@alcove/core/failureCause";
+} from "@alcove/failure-causes/failureCause";
 import type { FailureContext } from "@exchange/runFailure";
 
-// Every kind is a key, so a cause core adds fails to compile here until it
-// has samples, and the checks below run over its copy.
+// Every kind is a key, so a cause the catalog adds fails to compile here until
+// it has samples, and the checks below run over its copy.
 const SAMPLES: {
   readonly [K in FailureCauseKind]: ReadonlyArray<FailureCauseOfKind<K>>;
 } = {
@@ -394,7 +394,7 @@ describe("a console run that failed on a catalog cause", () => {
       .flat()
       .filter(hasConsoleRemedy)
       .map((cause) => [JSON.stringify(cause), cause] as const),
-  )("%s shows core's sentence and the console's remedy", (_, cause) => {
+  )("%s shows the catalog's sentence and the console's remedy", (_, cause) => {
     const failure = failureFor(
       "exchange",
       relayed("the CLI's text", { failureCause: cause, exitCode: 69 }),
@@ -780,11 +780,12 @@ describe("a console run that failed on a catalog cause", () => {
   });
 
   // The CLI's suite drives the same causes (runEndingRemedy.test.ts) and holds
-  // its message to core's sentence first, so the two state the cause alike.
+  // its message to the catalog's sentence first, so the two state the cause
+  // alike.
   test.each(
     Object.values(REPRESENTATIVE_FAILURE_CAUSES).filter(hasConsoleRemedy),
   )(
-    "the representative $kind, read off the CLI's event, leads with core's sentence",
+    "the representative $kind, read off the CLI's event, leads with the catalog's sentence",
     (cause) => {
       const streamed = failureCauseFromUntrusted(
         JSON.parse(JSON.stringify(failureCauseStreamField(cause))),
@@ -1446,7 +1447,7 @@ describe("a console run that failed on a catalog cause", () => {
     expect(failure.message).not.toContain(CONNECTION_TUNING_HEADING);
   });
 
-  test("a registrar name that does not resolve and a registrar that does not answer take core's remedy as is", () => {
+  test("a registrar name that does not resolve and a registrar that does not answer take the catalog's remedy as is", () => {
     const resolved = failureFor(
       "exchange",
       relayed("the CLI's text", {
@@ -1478,7 +1479,7 @@ describe("a console run that failed on a catalog cause", () => {
     expect(failure.title).toBe("Exchange failed");
   });
 
-  test("a single-pass or matched-list refusal takes a title naming the limit and core's remedy", () => {
+  test("a single-pass or matched-list refusal takes a title naming the limit and the catalog's remedy", () => {
     const [frame, distinct] = SAMPLES["single-pass-over-limit"];
     const tooLargeFrame = failureFor(
       "exchange",
@@ -1515,7 +1516,7 @@ describe("a console run that failed on a catalog cause", () => {
     );
   });
 
-  test("a set too large to send takes the browser's title for it and core's remedy", () => {
+  test("a set too large to send takes the browser's title for it and the catalog's remedy", () => {
     const [overMaximum, overCeiling] = SAMPLES["set-over-limit"];
     const tooLarge = failureFor(
       "exchange",
@@ -1567,7 +1568,7 @@ describe("a console run that failed on a catalog cause", () => {
       (cause) => [JSON.stringify(cause), cause] as const,
     ),
   )(
-    "%s, relayed as the CLI reports it, shows core's sentence and the remedy once",
+    "%s, relayed as the CLI reports it, shows the catalog's sentence and the remedy once",
     (_, cause) => {
       const countFailure =
         cause.limit === "uncounted"

@@ -2,7 +2,7 @@ import { expect } from "vitest";
 
 import type { PackedEngine } from "@openmined/psi.js/packed";
 
-import { PSI_ELEMENT_BYTES } from "../../src/internal/connection/psiElementScan.ts";
+import { PSI_ELEMENT_BYTES } from "@alcove/connection/psiElementScan";
 import { InProcessPsiEngine } from "../../src/psi/psiEngine.ts";
 import {
   isPsiLibraryFailure,

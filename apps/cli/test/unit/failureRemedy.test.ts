@@ -16,16 +16,16 @@ import {
   type FailureCause,
   type FailureCauseKind,
   type FailureCauseOfKind,
-} from "@alcove/core/failureCause";
+} from "@alcove/failure-causes/failureCause";
 import {
   PARTNER_CERTIFICATE_ABSENT_ABORT_REASON,
   PARTNER_CERTIFICATE_DIVERGENT_ABORT_REASON,
-} from "@alcove/core/partnerAbortFrame";
+} from "@alcove/connection/partnerAbortFrame";
 import {
   PARTNER_REFUSED_EXIT_CODE,
   UNAVAILABLE_EXIT_CODE,
 } from "@alcove/cli-contract";
-import { createMessagePipe } from "@alcove/core/connection/messageConnection";
+import { createMessagePipe } from "@alcove/connection/messageConnection";
 import { resolvePartnerCertificateOrAbort } from "@alcove/core/exchange/signingChecks";
 
 import {
@@ -80,8 +80,8 @@ const MEMORY_SHORTFALLS = [
   },
 ] as const satisfies ReadonlyArray<FailureCauseOfKind<"memory-shortfall">>;
 
-// Keyed on every kind, so a cause core adds fails to compile here until it has
-// samples, as CLI_FAILURE_REMEDIES fails until it has a remedy.
+// Keyed on every kind, so a cause the catalog adds fails to compile here until
+// it has samples, as CLI_FAILURE_REMEDIES fails until it has a remedy.
 const SAMPLES: {
   readonly [K in FailureCauseKind]: ReadonlyArray<FailureCauseOfKind<K>>;
 } = {
@@ -392,7 +392,7 @@ test("a key-exchange timeout states its report alone, with no remedy or next ste
   );
 });
 
-test("messages past the inbound queue's bound state core's sentence and the less-busy step, and exit 69 rather than as a partner refusal", async () => {
+test("messages past the inbound queue's bound state the catalog's sentence and the less-busy step, and exit 69 rather than as a partner refusal", async () => {
   const [sender, receiver] = createMessagePipe({ byteCapacity: 10 });
   for (let frame = 0; frame < 3; frame++) await sender.send(new Uint8Array(4));
   await receiver.receive();
@@ -474,7 +474,7 @@ test("a file-drop no-show on alcove exchange names --peer-timeout only", () => {
   );
 });
 
-test("a set-size refusal states core's sentence with the remedy beneath, after the count's own failure", () => {
+test("a set-size refusal states the catalog's sentence with the remedy beneath, after the count's own failure", () => {
   const err = setOverLimitError(
     { kind: "set-over-limit", stage: "before-contact", limit: "uncounted" },
     { cause: new RangeError("Map maximum size exceeded") },
@@ -487,7 +487,7 @@ test("a set-size refusal states core's sentence with the remedy beneath, after t
   );
 });
 
-test("a single-pass refusal and a matched-list refusal state core's sentence with the remedy beneath", () => {
+test("a single-pass refusal and a matched-list refusal state the catalog's sentence with the remedy beneath", () => {
   expect(rendered(SAMPLES["single-pass-over-limit"][0])).toBe(
     "This dataset is too large for single-pass linkage: you declared 2 " +
       "effective linkage keys across 5 records, which is 10 value slots, " +
@@ -504,7 +504,7 @@ test("a single-pass refusal and a matched-list refusal state core's sentence wit
   );
 });
 
-test("an unusable shared secret states core's sentence with the new-invitation step beneath", () => {
+test("an unusable shared secret states the catalog's sentence with the new-invitation step beneath", () => {
   const remedy =
     "Ask your partner for a new invitation, or create one with 'alcove " +
     "invite' and have your partner accept it.";
@@ -518,7 +518,7 @@ test("an unusable shared secret states core's sentence with the new-invitation s
   );
 });
 
-test("a partner stop at matching and an unconfirmed write state core's remedy beneath", () => {
+test("a partner stop at matching and an unconfirmed write state the catalog's remedy beneath", () => {
   expect(rendered(SAMPLES["partner-stopped-at-matching"][0])).toBe(
     "Matching could not start because your partner's run stopped.\nMake " +
       "sure you both run the current version of Alcove, then run the " +
@@ -557,7 +557,7 @@ test.each([
 ])(
   "a partner's refusal of this party's certificate (%s) states the remedy, not the generic partner step",
   (reason, cause, expected) => {
-    // Built as core's abort read builds it: the partner abort marks its own
+    // Built as the abort read builds it: the partner abort marks its own
     // next step, so only the catalog remedy follows it.
     const err = markFailureCause(
       new PeerAbortError(undefined, reason, failureCauseSentence(cause)),
@@ -1440,7 +1440,7 @@ test("a memory shortfall states the step for each check, with the heap limit tha
   ]);
 });
 
-test("a partner message over the memory states core's sentence with the remedy beneath, and keeps it above an online setup's step", () => {
+test("a partner message over the memory states the catalog's sentence with the remedy beneath, and keeps it above an online setup's step", () => {
   const cause = MEMORY_SHORTFALLS[1];
   let err: unknown;
   try {

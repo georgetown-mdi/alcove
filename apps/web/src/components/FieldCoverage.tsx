@@ -2,10 +2,10 @@ import { Alert, Text } from "@mantine/core";
 import { IconAlertCircle } from "@tabler/icons-react";
 
 import { SEMANTIC_TYPE_LABELS } from "@psi/metadataEditing";
-import { isSilentEmpty } from "@alcove/core/fieldCoverage";
+import { isSilentEmpty } from "@alcove/standardization/fieldCoverage";
 import { refusedColumnsSentence } from "@psi/columnNames";
 
-import type { FieldValueCoverage } from "@alcove/core/fieldCoverage";
+import type { FieldValueCoverage } from "@alcove/standardization/fieldCoverage";
 import type { LinkageField } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { OverlongColumnName } from "@psi/columnNames";
 import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";

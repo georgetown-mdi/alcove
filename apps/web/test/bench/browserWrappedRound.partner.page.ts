@@ -4,7 +4,7 @@ import { partyValues } from "./partyValues";
 
 import type { RoundOutcome, RoundSide } from "./wrappedRoundParty";
 import type { DataConnection } from "peerjs";
-import type { MessageConnection } from "@alcove/core/connection/messageConnection";
+import type { MessageConnection } from "@alcove/connection/messageConnection";
 
 // The partner's page of browserWrappedRound.ts, bundled by it: the other end of
 // the data channel, wrapped the same way, running core's participant whose

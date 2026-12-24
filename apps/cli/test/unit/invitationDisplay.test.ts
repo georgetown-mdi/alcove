@@ -26,7 +26,7 @@ import { summarizeInvitation } from "@alcove/core/consent/invitationSummary";
 import {
   DEFAULT_LINKAGE_RULE_SET,
   linkageKeysAtPrecisionFloor,
-} from "@alcove/core/defaults/builtInLinkageTerms";
+} from "@alcove/standardization/builtInLinkageTerms";
 import { UsageError } from "@alcove/errors/errors";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
@@ -1967,11 +1967,11 @@ function probeTermsWithTransform(
 
 describe("displayInvitation: linkage-key detail, heading order, and the repeated decision block", () => {
   test("displayInvitation: a transform this version cannot explain is marked as unrecognized", () => {
-    // A declared function name core does not recognize has neither a literal slice
-    // phrase nor a glossary description, so unmarked it prints in exactly the shape
-    // of a recognized rule minus one line -- indistinguishable from a rule Alcove
-    // understands. A rule this version cannot explain earns the same explicitness as
-    // one it cannot apply.
+    // A declared function name the pipeline does not recognize has neither a
+    // literal slice phrase nor a glossary description, so unmarked it prints in
+    // exactly the shape of a recognized rule minus one line --
+    // indistinguishable from a rule Alcove understands. A rule this version
+    // cannot explain earns the same explicitness as one it cannot apply.
     const log = getLogger("accept-display-unknown-transform-test");
     log.setLevel("silent");
     const render = (transform: Array<TransformStep>): string =>

@@ -11,7 +11,7 @@ import {
   InternalConsistencyError,
   UsageError,
 } from "@alcove/errors/errors";
-import { failureCauseOf } from "@alcove/core/failureCause";
+import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import { TimeoutError } from "@alcove/connection-settings/promise";
 
 import {

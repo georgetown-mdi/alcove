@@ -3,13 +3,13 @@ import {
   DEFAULT_DATE_INPUT_FORMAT,
   DEFAULT_DATE_OUTPUT_FORMAT,
   FAN_OUT_FUNCTION_NAMES,
-} from "../standardization.ts";
+} from "@alcove/standardization/standardization";
 import {
   coalesceSubstitutesConstant,
   CONSENT_VERDICT_PARAM_NAMES,
   gradeElementPipeline,
   parseDateInputDropsEveryRecord,
-} from "../linkageSatisfiability.ts";
+} from "@alcove/standardization/linkageSatisfiability";
 import {
   DEFAULT_MAX_DISPLAY_LENGTH,
   displayText,
@@ -39,8 +39,8 @@ import {
 import { endpointRequiresRetainedFiles } from "../config/invitation.ts";
 import type { InvitationToken } from "../config/invitation.ts";
 import { linkageKeyFieldNames } from "@alcove/linkage-terms/linkageTermsSchema";
-import { builtInRuleChoiceOf } from "../defaults/builtInLinkageTerms.ts";
-import type { PrecisionFloor } from "../defaults/builtInLinkageTerms.ts";
+import { builtInRuleChoiceOf } from "@alcove/standardization/builtInLinkageTerms";
+import type { PrecisionFloor } from "@alcove/standardization/builtInLinkageTerms";
 import {
   bothSidedDeduplicateRefused,
   declaresNoPayloadColumn,
@@ -49,7 +49,7 @@ import {
   termsResolveCandidateSets,
   withholdsSenderAssociationTable,
 } from "@alcove/linkage-terms/linkageTermsPolicy";
-import { deriveAcceptedLinkageTerms } from "../config/acceptedLinkageTerms.ts";
+import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLinkageTerms";
 import { termsDeclareCandidateSet } from "@alcove/linkage-terms/fanOutFunctions";
 import type {
   LinkageField,
@@ -126,9 +126,10 @@ const FUZZY_COMPARISON_LABELS: Record<
 
 /**
  * Description of what each transform function does to matching, keyed by its
- * raw `snake_case` name. A name core does not recognize has no entry and shows
- * as the bare sanitized name. Exported so the coverage test can assert its key
- * set equals {@link STANDARDIZATION_FUNCTION_NAMES} in both directions.
+ * raw `snake_case` name. A name the pipeline does not recognize has no entry
+ * and shows as the bare sanitized name. Exported so the coverage test can
+ * assert its key set equals {@link STANDARDIZATION_FUNCTION_NAMES} in both
+ * directions.
  * @internal
  */
 export const TRANSFORM_FUNCTION_GLOSSARY = frozenLookupTable({
@@ -683,8 +684,8 @@ function substringEffect(
  * sanitized and truncated as a whole, spelled as the document writes it
  * ({@link describedTransformParamEntry}), and the entry count is capped.
  * `positionalSafe` allows a literal slice phrase ({@link substringEffect});
- * `substitutesFallback` is core's verdict on whether a `coalesce` substitutes
- * where it sits, and picks between its two descriptions.
+ * `substitutesFallback` is `@alcove/standardization`'s verdict on whether a
+ * `coalesce` substitutes where it sits, and picks between its two descriptions.
  */
 function summarizeTransform(
   step: TransformStep,
@@ -725,8 +726,9 @@ function summarizeTransform(
   return summary;
 }
 
-// Core's parseDateFactory default input format (standardization.ts): an absent
-// inputFormat drops nothing. The output default is DEFAULT_DATE_OUTPUT_FORMAT.
+// The parse_date factory's default input format (@alcove/standardization): an
+// absent inputFormat drops nothing. The output default is
+// DEFAULT_DATE_OUTPUT_FORMAT.
 const DEFAULT_PARSE_DATE_INPUT = DEFAULT_DATE_INPUT_FORMAT;
 
 /**
@@ -742,7 +744,7 @@ const DEFAULT_PARSE_DATE_INPUT = DEFAULT_DATE_INPUT_FORMAT;
  * A later `substring` run can also collapse every date;
  * {@link elementBreadthMarker} takes that from {@link gradeElementPipeline}. An
  * input format missing a required component drops every record, a narrowing the
- * dead-key advisory reports, so it gets no marker (core's
+ * dead-key advisory reports, so it gets no marker (@alcove/standardization's
  * `parseDateInputDropsEveryRecord`). The returned word is one of two fixed
  * literals.
  */
@@ -750,10 +752,10 @@ function parseDateBreadth(
   step: TransformStep,
 ): "any date" | "partial" | undefined {
   if (step.function !== "parse_date") return undefined;
-  // An input format that cannot assemble a full date drops every record (core's
-  // check, which also covers a non-string format). Guarding per step also stops
-  // a dead parse_date that a later `coalesce` rescues from being labelled a
-  // date collapse; the right marker there is "fallback".
+  // An input format that cannot assemble a full date drops every record (the
+  // pipeline's check, which also covers a non-string format). Guarding per step
+  // also stops a dead parse_date that a later `coalesce` rescues from being
+  // labelled a date collapse; the right marker there is "fallback".
   if (parseDateInputDropsEveryRecord(step.params)) return undefined;
   const rawInput = step.params?.inputFormat;
   const rawOutput = step.params?.outputFormat;
@@ -832,13 +834,13 @@ function elementBreadthMarker(
   // Tier 1: fan-out outranks every marker below.
   if (declaresFanOut(element))
     return fanOutMatches ? displayText`multiple` : displayText`not supported`;
-  // Tier 2: a pipeline that matches nothing gets no marker, per core's drop
-  // verdict (which accounts for a rescuing `coalesce`). The grading also
+  // Tier 2: a pipeline that matches nothing gets no marker, per the pipeline's
+  // drop verdict (which accounts for a rescuing `coalesce`). The grading also
   // answers tier 3a, off one walk of the steps.
   const grading = gradeElementPipeline(steps);
   if (grading.alwaysDrops()) return undefined;
   // Tier 3a: "any date", the maximal collapse. The whole pipeline is offered at
-  // once because core decides which step ends a maximal substring run.
+  // once because the pipeline decides which step ends a maximal substring run.
   const parseDateBreadths = steps.map(parseDateBreadth);
   if (
     parseDateBreadths.includes("any date") ||

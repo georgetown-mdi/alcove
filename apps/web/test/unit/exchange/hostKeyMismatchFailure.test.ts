@@ -7,7 +7,7 @@ import {
 import {
   SFTP_HOST_KEY_NOT_TRUSTED_REMEDY,
   failureCauseSentence,
-} from "@alcove/core/failureCause";
+} from "@alcove/failure-causes/failureCause";
 
 import {
   BrowserSftpFileHandlingMismatchError,

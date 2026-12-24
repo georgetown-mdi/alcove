@@ -34,7 +34,7 @@ import { reviewValidation } from "@psi/inviterModel";
 import {
   CONTACT_AND_LOCATION_FIELD_TYPES,
   precisionFloorLabel,
-} from "@alcove/core/defaults/builtInLinkageTerms";
+} from "@alcove/standardization/builtInLinkageTerms";
 import {
   COUNT_ONLY_DECLARED_STRATEGY_STATEMENT,
   LESS_CERTAIN_KEY_COPY,

@@ -12,9 +12,9 @@ import {
   markFailureCause,
   setOverLimitError,
   turnCredentialNotMintedRemedy,
-} from "@alcove/core/failureCause";
+} from "@alcove/failure-causes/failureCause";
 import { ConnectionError } from "@alcove/errors/errors";
-import { createMessagePipe } from "@alcove/core/connection/messageConnection";
+import { createMessagePipe } from "@alcove/connection/messageConnection";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 import {
@@ -26,7 +26,7 @@ import { BrowserSftpConnectTimeoutError } from "@psi/transport/browserSsh/browse
 import { TEMPORARY_CONNECTION_PROBLEM } from "@console/consoleFailureCause";
 import { failureFor } from "@exchange/runFailure";
 
-import type { FailureCause } from "@alcove/core/failureCause";
+import type { FailureCause } from "@alcove/failure-causes/failureCause";
 
 const SPLIT =
   "Split the input into smaller files and run one exchange for each.";
@@ -71,7 +71,7 @@ test("the TURN provider causes name the saved exchange's own fields, and share t
   ).toBe("Run the exchange again later.");
 });
 
-test("a set too large to send states core's sentence, then the remedy", () => {
+test("a set too large to send states the catalog's sentence, then the remedy", () => {
   const err = setOverLimitError({
     kind: "set-over-limit",
     stage: "in-round",
@@ -82,7 +82,7 @@ test("a set too large to send states core's sentence, then the remedy", () => {
   expect(webFailureMessage(err)).toBe(`${err.message} ${SPLIT}`);
 });
 
-test("the remedy goes before the cause chain, where core composed it", () => {
+test("the remedy goes before the cause chain, where the error composed it", () => {
   const err = setOverLimitError(
     { kind: "set-over-limit", stage: "after-terms", limit: "uncounted" },
     { cause: new RangeError("Map maximum size exceeded\u001b[2J") },
@@ -94,7 +94,7 @@ test("the remedy goes before the cause chain, where core composed it", () => {
   expect(webFailureMessage(err)).not.toContain("\u001b");
 });
 
-test("a single-pass or matched-list refusal raised in this browser states core's sentence, then the remedy", () => {
+test("a single-pass or matched-list refusal raised in this browser states the catalog's sentence, then the remedy", () => {
   const cause = {
     kind: "matches-over-limit",
     list: "resolved",
@@ -159,7 +159,7 @@ test("the coordination-server causes take the remedy this app can act on, and no
   ).toBeUndefined();
 });
 
-test("a connection to the coordination server that failed in this browser states core's sentence and remedy, and offers a retry", () => {
+test("a connection to the coordination server that failed in this browser states the catalog's sentence and remedy, and offers a retry", () => {
   const cause = {
     kind: "coordination-server-connection-failed",
     failure: "no-confirmation",
@@ -201,7 +201,7 @@ test.each<[FailureCause, string, string]>([
     "Ask your partner to check their run, then run the exchange again.",
   ],
 ])(
-  "a WebSocket relay failure in this browser (%j) states core's sentence and this app's remedy, and offers a retry",
+  "a WebSocket relay failure in this browser (%j) states the catalog's sentence and this app's remedy, and offers a retry",
   (cause, title, remedy) => {
     const error = markFailureCause(
       new ConnectionError(failureCauseSentence(cause), "transport"),
@@ -265,7 +265,7 @@ async function unreadMessagesOverflows(): Promise<Array<Error>> {
 }
 
 test.each(["inviter", "acceptor"] as const)(
-  "messages past the inbound queue's bound on the %s seat state core's sentence and remedy, and offer a retry",
+  "messages past the inbound queue's bound on the %s seat state the catalog's sentence and remedy, and offer a retry",
   async (seat) => {
     for (const error of await unreadMessagesOverflows()) {
       const failure = failureFor("exchange", error, {
@@ -286,7 +286,7 @@ test.each(["inviter", "acceptor"] as const)(
 );
 
 test.each(["inviter", "acceptor"] as const)(
-  "a partner's channel refused as unreliable on the %s seat states core's sentence and remedy, and offers no retry",
+  "a partner's channel refused as unreliable on the %s seat states the catalog's sentence and remedy, and offers no retry",
   (seat) => {
     const cause = { kind: "partner-channel-not-reliable" } as const;
     const refusal = markFailureCause(
@@ -385,7 +385,7 @@ test.each([
       "again.",
   ],
 ] as const)(
-  "an SFTP connect that timed out at %s in this browser states core's sentence and this app's remedy, and offers a retry",
+  "an SFTP connect that timed out at %s in this browser states the catalog's sentence and this app's remedy, and offers a retry",
   (phase, message) => {
     const error = new BrowserSftpConnectTimeoutError(phase, 30_000);
     for (const seat of ["inviter", "acceptor"] as const) {
@@ -400,7 +400,7 @@ test.each([
   },
 );
 
-test("a lock file the SFTP server could not create in this browser states core's sentence and remedy, and offers a retry", () => {
+test("a lock file the SFTP server could not create in this browser states the catalog's sentence and remedy, and offers a retry", () => {
   const cause = { kind: "sftp-lock-file-not-created" } as const;
   const error = markFailureCause(new Error(failureCauseSentence(cause)), cause);
   for (const seat of ["inviter", "acceptor"] as const) {

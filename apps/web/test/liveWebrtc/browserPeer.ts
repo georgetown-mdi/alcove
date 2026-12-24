@@ -28,7 +28,7 @@ import type { CSVRow } from "@alcove/csv/file";
 import type { DataConnection } from "peerjs";
 import type { GeneratedInvitation } from "@psi/invitation";
 import type { MatchedPair } from "./legTypes";
-import type { MessageConnection } from "@alcove/core/connection/messageConnection";
+import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type { PackedEngine } from "@openmined/psi.js/packed";
 import type { PeerCloseOutcome } from "@psi/transport/waitForPeerClose";
 import type { PreparedExchange } from "@alcove/core/exchange";

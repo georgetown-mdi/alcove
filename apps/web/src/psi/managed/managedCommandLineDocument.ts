@@ -34,7 +34,7 @@
  */
 
 import { connectionFromLocator } from "@alcove/core/config/exchangeFile";
-import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { snakeizeKey } from "@alcove/document-schema/camelizeKeys";
 
 import {

@@ -8,7 +8,7 @@ import {
   StandardizedDataset,
   StandardizedField,
   StandardizedKeyIterable,
-} from "../../src/standardization.ts";
+} from "@alcove/standardization/standardization";
 import { psiTestKey } from "../utils/fixedKeyPsiLibrary.ts";
 import { loadNativeAddonOrSkip } from "../utils/nativeAddon.ts";
 import {

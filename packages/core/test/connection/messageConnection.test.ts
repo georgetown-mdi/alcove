@@ -1,23 +1,18 @@
-import {
-  ConnectionError,
-  asConnectionError,
-  errorMessage,
-} from "@alcove/errors/errors";
+import { ConnectionError } from "@alcove/errors/errors";
 import { expect, test, vi } from "vitest";
 import { z } from "zod";
 
-import { MAX_WEBRTC_FRAME_BYTES } from "../../src/connection/binaryPackBounds.ts";
-import { CHUNKED_ENVELOPE_VERSION } from "../../src/internal/connection/chunkedAead.ts";
+import { MAX_WEBRTC_FRAME_BYTES } from "@alcove/connection/binaryPackBounds";
+import { CHUNKED_ENVELOPE_VERSION } from "@alcove/connection/chunkedAead";
 import {
   AEAD_ENVELOPE_OVERHEAD_BYTES,
   aeadEnvelopeOverheadBytes,
 } from "../../src/connection/encryptedMessageConnection.ts";
 import {
   BROWSER_PSI_SET_MAX_ELEMENTS,
-  MAX_FRAME_SIZE_BYTES,
   MAX_PSI_DECODE_ELEMENTS,
-} from "../../src/connection/frameSize.ts";
-import { failureCauseOf } from "../../src/failureCause.ts";
+} from "@alcove/connection/frameSize";
+import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import { matchedListPartByteBound } from "../../src/internal/psi/matchedListParts.ts";
 import {
   psiSetByteBound,
@@ -35,45 +30,20 @@ import {
   DEFAULT_QUEUE_BYTE_CAPACITY,
   MAX_PSI_SET_WEBRTC_FRAMES,
   QueuedMessageConnection,
-  connectionEndReader,
-  countOnlyRunAheadBytes,
   createMessagePipe,
   fromEventConnection,
   isReceiveDeadlineFailure,
-  parseOrProtocolError,
   receiveParsed,
-} from "../../src/connection/messageConnection.ts";
+} from "@alcove/connection/messageConnection";
 
 import type {
   InactivityLimitSource,
   MessageConnection,
   TransportControls,
-} from "../../src/connection/messageConnection.ts";
-import {
-  EVENT_LOOP_HOLD_MS,
-  EventLoopPacer,
-} from "@alcove/large-collections/eventLoop";
+} from "@alcove/connection/messageConnection";
 
 import { expectRejectionKind } from "../utils/expectRejection.ts";
 import { PassthroughConnection } from "../utils/passthroughConnection.ts";
-
-// --- QueuedMessageConnection / pipe ------------------------------------------
-
-test("receive parks until a message arrives", async () => {
-  const [a, b] = createMessagePipe();
-  const received = b.receive();
-  await a.send("later");
-  expect(await received).toBe("later");
-});
-
-test("messages are delivered in FIFO order", async () => {
-  const [a, b] = createMessagePipe();
-  await a.send("one");
-  await a.send("two");
-  await Promise.resolve();
-  expect(await b.receive()).toBe("one");
-  expect(await b.receive()).toBe("two");
-});
 
 test("a terminal error rejects a parked receive and is sticky", async () => {
   const [a, b] = createMessagePipe();
@@ -99,17 +69,6 @@ test("close rejects a parked receive as cancelled, not usage", async () => {
   const parked = a.receive();
   await a.close();
   await expectRejectionKind(parked, "closed");
-});
-
-test("buffered messages drain before a clean close rejects receive", async () => {
-  const [a, b] = createMessagePipe();
-  await a.send("buffered");
-  await Promise.resolve();
-  await b.close();
-  // The already-arrived message is still delivered...
-  expect(await b.receive()).toBe("buffered");
-  // ...then further receives reject as closed.
-  await expect(b.receive()).rejects.toBeInstanceOf(ConnectionError);
 });
 
 test("exceeding capacity fails the connection with the unread-messages cause at the count bound", async () => {
@@ -157,18 +116,6 @@ test("frames under the count bound but over the byte bound fail the connection w
   );
 });
 
-test("frames within both bounds pass, and a received frame's bytes are released", async () => {
-  const [a, b] = createMessagePipe({ capacity: 4, byteCapacity: 10 });
-  await a.send(new Uint8Array(6));
-  await a.send(new ArrayBuffer(4)); // exactly 10 bytes queued
-  await Promise.resolve();
-  expect(await b.receive()).toHaveLength(6);
-  await a.send(new Uint8Array(6)); // 4 + 6 bytes queued
-  await Promise.resolve();
-  expect((await b.receive()) as ArrayBuffer).toHaveProperty("byteLength", 4);
-  expect(await b.receive()).toHaveLength(6);
-});
-
 test("a frame over the byte bound is queued when it arrives at an empty queue", async () => {
   const { conn, controls } = makeQueued({ byteCapacity: 10 });
   controls.deliver(new Uint8Array(100), 100);
@@ -177,17 +124,6 @@ test("a frame over the byte bound is queued when it arrives at an empty queue", 
   controls.deliver(new Uint8Array(1), 1); // behind a queued frame: refused
   expect(await conn.receive()).toHaveLength(100);
   await expectRejectionKind(conn.receive(), "transport");
-});
-
-test("a frame handed to a parked receive is not counted against the byte bound", async () => {
-  const { conn, controls } = makeQueued({ byteCapacity: 10 });
-  const parked = conn.receive();
-  controls.deliver(new Uint8Array(100), 100);
-  expect(await parked).toHaveLength(100);
-  controls.deliver(new Uint8Array(5), 5);
-  controls.deliver(new Uint8Array(5), 5);
-  expect(await conn.receive()).toHaveLength(5);
-  expect(await conn.receive()).toHaveLength(5);
 });
 
 test("a held byte bound admits frames up to it, never lowers the bound, and clears to the built one", async () => {
@@ -210,104 +146,6 @@ test("a held byte bound admits frames up to it, never lowers the bound, and clea
   await expectRejectionKind(conn.receive(), "transport");
 });
 
-test("clearing a held byte bound under frames the built bound would not have admitted fails the connection and drops them", async () => {
-  const { conn, controls } = makeQueued({ byteCapacity: 10 });
-  conn.holdInboundQueueBytes(20);
-  for (let frame = 0; frame < 3; frame++)
-    controls.deliver(new Uint8Array(5), 5); // 15 bytes queued
-  let refusal: unknown;
-  try {
-    conn.holdInboundQueueBytes(undefined);
-  } catch (error) {
-    refusal = error;
-  }
-  expect(refusal).toBeInstanceOf(ConnectionError);
-  expect((refusal as ConnectionError).kind).toBe("transport");
-  expect(String(refusal)).toContain("went over the limit of 10 bytes");
-  await expect(conn.receive()).rejects.toBe(refusal);
-});
-
-test("clearing a held byte bound on a connection that overflowed it raises that overflow, not one at the built bound", async () => {
-  const { conn, controls } = makeQueued({ byteCapacity: 10 });
-  conn.holdInboundQueueBytes(20);
-  for (let frame = 0; frame < 4; frame++)
-    controls.deliver(new Uint8Array(5), 5); // 20 bytes queued
-  controls.deliver(new Uint8Array(5), 5); // past the held 20: fails
-  expect(await conn.receive()).toHaveLength(5); // 15 bytes still queued
-  let refusal: unknown;
-  try {
-    conn.holdInboundQueueBytes(undefined);
-  } catch (error) {
-    refusal = error;
-  }
-  expect(refusal).toBeInstanceOf(ConnectionError);
-  expect(String(refusal)).toContain("went over the limit of 20 bytes");
-  await expect(conn.terminated()).resolves.toBe(refusal);
-  await expect(conn.receive()).rejects.toBe(refusal);
-});
-
-test("clearing a held byte bound on a connection that failed from a transport error keeps the queued frames to be read before it", async () => {
-  const { conn, controls } = makeQueued({ byteCapacity: 10 });
-  conn.holdInboundQueueBytes(20);
-  const abort = new Uint8Array(5);
-  controls.deliver(abort, 5);
-  const lost = new ConnectionError("partner lost", "transport");
-  controls.fail(lost);
-  expect(() => conn.holdInboundQueueBytes(undefined)).not.toThrow();
-  expect(await conn.receive()).toBe(abort);
-  await expect(conn.receive()).rejects.toBe(lost);
-});
-
-test("clearing a held byte bound on a connection that failed from a transport error over the built bound drops the frames and raises that error", async () => {
-  const { conn, controls } = makeQueued({ byteCapacity: 10 });
-  conn.holdInboundQueueBytes(20);
-  for (let frame = 0; frame < 3; frame++)
-    controls.deliver(new Uint8Array(5), 5); // 15 bytes queued
-  const lost = new ConnectionError("partner lost", "transport");
-  controls.fail(lost);
-  let raised: unknown;
-  try {
-    conn.holdInboundQueueBytes(undefined);
-  } catch (error) {
-    raised = error;
-  }
-  expect(raised).toBe(lost);
-  await expect(conn.terminated()).resolves.toBe(lost);
-  await expect(conn.receive()).rejects.toBe(lost);
-});
-
-test("clearing a held byte bound on a half-closed connection over the built bound drops the frames and raises the half-close error", async () => {
-  const { conn, controls } = makeQueued({ byteCapacity: 10 });
-  conn.holdInboundQueueBytes(20);
-  for (let frame = 0; frame < 3; frame++)
-    controls.deliver(new Uint8Array(5), 5); // 15 bytes queued
-  const closed = new ConnectionError("peer closed", "transport");
-  controls.finish(closed);
-  let raised: unknown;
-  try {
-    conn.holdInboundQueueBytes(undefined);
-  } catch (error) {
-    raised = error;
-  }
-  expect(raised).toBe(closed);
-  await expect(conn.terminated()).resolves.toBe(closed);
-  await expect(conn.receive()).rejects.toBe(closed);
-});
-
-test("clearing a held byte bound keeps the frames the built bound would have admitted", async () => {
-  const { conn, controls } = makeQueued({ byteCapacity: 10 });
-  conn.holdInboundQueueBytes(40);
-  controls.deliver(new Uint8Array(30), 30); // one frame, admitted at an empty queue
-  conn.holdInboundQueueBytes(undefined);
-  expect(await conn.receive()).toHaveLength(30);
-  conn.holdInboundQueueBytes(40);
-  controls.deliver(new Uint8Array(5), 5);
-  controls.deliver(new Uint8Array(5), 5); // 10 bytes queued
-  conn.holdInboundQueueBytes(undefined);
-  expect(await conn.receive()).toHaveLength(5);
-  expect(await conn.receive()).toHaveLength(5);
-});
-
 test("a structured message is charged the length it was received at, as a binary one is", async () => {
   const { conn, controls } = makeQueued({ byteCapacity: 10 });
   controls.deliver({ type: "hello" }, 4);
@@ -316,16 +154,6 @@ test("a structured message is charged the length it was received at, as a binary
   expect(await conn.receive()).toEqual({ type: "hello" });
   expect(await conn.receive()).toBe("text");
   await expectRejectionKind(conn.receive(), "transport");
-});
-
-test("a message delivered without its received length fails the connection", async () => {
-  for (const receivedBytes of [Number.NaN, -1, 1.5, undefined]) {
-    const { conn, controls } = makeQueued();
-    controls.deliver({ type: "hello" }, receivedBytes as number);
-    await expect(conn.receive()).rejects.toThrow(
-      "the transport delivered a message without the length it was received at",
-    );
-  }
 });
 
 test("the default byte bound holds the count-only crossing at the per-frame bound", async () => {
@@ -377,27 +205,6 @@ test("the PSI set frame counts are the part counts of the largest sets on an enc
   ).toBeLessThanOrEqual(BROWSER_PSI_SET_WEBRTC_FRAMES);
 });
 
-test("the byte capacities are the count-only crossing's frames at the per-frame bound", () => {
-  // Round r's response, at most this party's own request, so up to the
-  // largest set; round r+1's setup, held to the receive ceiling; and the index
-  // table, one frame (countOnlyIndexTableBound.test.ts).
-  expect(DEFAULT_QUEUE_BYTE_CAPACITY).toBe(
-    (MAX_PSI_SET_WEBRTC_FRAMES + MAX_PSI_SET_WEBRTC_FRAMES + 1) *
-      MAX_WEBRTC_FRAME_BYTES,
-  );
-  expect(BROWSER_QUEUE_BYTE_CAPACITY).toBe(
-    (MAX_PSI_SET_WEBRTC_FRAMES + BROWSER_PSI_SET_WEBRTC_FRAMES + 1) *
-      MAX_WEBRTC_FRAME_BYTES,
-  );
-  expect(DEFAULT_QUEUE_BYTE_CAPACITY).toBe(2_415_919_104);
-  expect(BROWSER_QUEUE_BYTE_CAPACITY).toBe(1_879_048_192);
-  // The same frames at a lowered receive bound, as the WebRTC suite runs the
-  // crossing (inboundQueueCapacity.test.ts).
-  expect(countOnlyRunAheadBytes(MAX_PSI_SET_WEBRTC_FRAMES, 16_384)).toBe(
-    9 * 16_384,
-  );
-});
-
 test("a round's association table, two index lists and grouping stay within both byte bounds", () => {
   // Each index list names at most the round's set, sent in one part on
   // WebRTC; the grouping is held to the frame bound over all its parts.
@@ -425,11 +232,6 @@ test("a round's association table, two index lists and grouping stay within both
   expect(table).toBe(402_653_232);
   expect(table).toBeLessThan(DEFAULT_QUEUE_BYTE_CAPACITY);
   expect(table).toBeLessThan(BROWSER_QUEUE_BYTE_CAPACITY);
-});
-
-test("file-sync read-ahead stays within the default byte bound", () => {
-  // The poll loop holds what it reads ahead to the static frame cap.
-  expect(MAX_FRAME_SIZE_BYTES).toBeLessThanOrEqual(DEFAULT_QUEUE_BYTE_CAPACITY);
 });
 
 // --- finish (drain-then-fail half-close) -------------------------------------
@@ -468,84 +270,6 @@ test("finish drains a buffered frame before reporting the transport error", asyn
   await expectRejectionKind(conn.receive(), "transport");
   // Promotion does not re-run teardown.
   expect(close).toHaveBeenCalledTimes(1);
-});
-
-// Whether `promise` has settled once pending callbacks have run.
-async function hasSettled(promise: Promise<unknown>): Promise<boolean> {
-  let settled = false;
-  void promise.then(
-    () => (settled = true),
-    () => (settled = true),
-  );
-  await new Promise((resolve) => setTimeout(resolve, 0));
-  return settled;
-}
-
-test("terminated stays pending while the connection is open", async () => {
-  const { conn, controls } = makeQueued();
-  controls.deliver("frame", 5);
-  await conn.receive();
-  await conn.send("reply");
-  expect(await hasSettled(conn.terminated())).toBe(false);
-});
-
-test("terminated resolves with the error an abnormal drop latched", async () => {
-  const { conn, controls } = makeQueued();
-  const ended = conn.terminated();
-  const dropped = new ConnectionError("dropped", "transport");
-  controls.fail(dropped);
-  expect(await ended).toBe(dropped);
-  await expect(conn.send("x")).rejects.toBe(dropped);
-});
-
-test("terminated resolves at a half-close, before the buffered frame drains", async () => {
-  const { conn, controls } = makeQueued();
-  controls.deliver("tail", 4);
-  const closed = new ConnectionError("peer closed", "transport");
-  controls.finish(closed);
-  expect(await conn.terminated()).toBe(closed);
-  expect(await conn.receive()).toBe("tail");
-});
-
-// A half-close tears the transport down at once and rejects every later send,
-// so a paced step has nowhere to send its result and stops there.
-test("a paced step stops at a half-close although a frame remains buffered", async () => {
-  let clock = 0;
-  const now = vi
-    .spyOn(performance, "now")
-    .mockImplementation(() => (clock += EVENT_LOOP_HOLD_MS));
-  try {
-    const { conn, controls, close } = makeQueued();
-    const pacer = new EventLoopPacer(connectionEndReader(conn));
-    await pacer.yieldWhenDue();
-    controls.deliver("tail", 4);
-    const closed = new ConnectionError("peer closed", "transport");
-    controls.finish(closed);
-    await expect(pacer.yieldWhenDue()).rejects.toBe(closed);
-    expect(close).toHaveBeenCalledTimes(1);
-    await expect(conn.send("result")).rejects.toBe(closed);
-  } finally {
-    now.mockRestore();
-  }
-});
-
-test("terminated resolves with a closed error on a local close, and the first transition wins", async () => {
-  const { conn, controls } = makeQueued();
-  await conn.close();
-  controls.fail(new ConnectionError("late drop", "transport"));
-  const ended = await conn.terminated();
-  expect(ended.kind).toBe("closed");
-});
-
-test("a deferred half-close tears down the transport even if abandoned (F2)", () => {
-  const { controls, close } = makeQueued();
-  controls.deliver("buffered", 8); // queued, no waiter
-  controls.finish(new ConnectionError("peer closed", "transport"));
-  // The half-close is never drained and never close()d, yet teardown has
-  // already run: an abandoned half-close cannot leak the transport's
-  // listeners/channel. A no-flush teardown, since the peer has gone.
-  expect(close).toHaveBeenCalledTimes(1);
-  expect(close).toHaveBeenCalledWith();
 });
 
 test("an abnormal drop drains a buffered frame before the error (deliver->fail)", async () => {
@@ -625,17 +349,6 @@ test("a close racing the final drain still shows the transport error", async () 
   expect(await conn.receive()).toBe("final");
   // ...and the deferred error raises as transport, not a generic close/usage.
   await expectRejectionKind(conn.receive(), "transport");
-});
-
-test("a clean close requests a flush; an error teardown does not", async () => {
-  const clean = makeQueued();
-  await clean.conn.close();
-  expect(clean.close).toHaveBeenCalledWith({ flush: true });
-
-  const failed = makeQueued();
-  failed.controls.fail(new ConnectionError("boom", "transport"));
-  await failed.conn.receive().catch(() => undefined);
-  expect(failed.close).toHaveBeenCalledWith();
 });
 
 // --- fromEventConnection bridge ----------------------------------------------
@@ -805,25 +518,6 @@ test("fromEventConnection: a message before the deadline clears the timer", asyn
   await expect(connB.send("pong")).resolves.toBeUndefined();
 });
 
-test("createMessagePipe: receive has no inactivity deadline", async () => {
-  const [, b] = createMessagePipe();
-  let settled = false;
-  const parked = b.receive().then(
-    () => {
-      settled = true;
-    },
-    () => {
-      settled = true;
-    },
-  );
-  await new Promise((r) => setTimeout(r, 30));
-  expect(settled).toBe(false);
-
-  // Release the parked receive so it does not dangle past the test.
-  await b.close();
-  await parked;
-});
-
 // --- I8 contract: the production `data` consumer never throws synchronously ---
 //
 // docs/spec/FILE_SYNC.md invariant I8 requires the `data` consumer never throw
@@ -901,95 +595,6 @@ test("send: a transport rejection shows its own cause, not the liveness fallback
   send.mockRejectedValue(new Error("SFTP file write of /x stalled"));
   const err = await expectRejectionKind(conn.send("x"), "transport");
   expect(err.message).toContain("SFTP file write of /x stalled");
-});
-
-test("send: a completed hand-off leaves no liveness guard armed", async () => {
-  vi.useFakeTimers();
-  try {
-    const { conn, send } = makeQueued({ inactivityTimeoutMs: 20 });
-    send.mockResolvedValue(undefined);
-    await conn.send("x");
-    // Cleared the instant the hand-off settles: a healthy send leaves no ref'd
-    // timer to hold the event loop open at teardown.
-    expect(vi.getTimerCount()).toBe(0);
-  } finally {
-    vi.useRealTimers();
-  }
-});
-
-test("send: a close during an in-flight hand-off rejects the send and clears the guard", async () => {
-  vi.useFakeTimers();
-  try {
-    const { conn, send } = makeQueued({ inactivityTimeoutMs: 20 });
-    send.mockReturnValue(new Promise(() => {})); // hand-off never settles
-    // Attach the handler synchronously so the pending rejection is never briefly
-    // unhandled once close() settles it.
-    const sending = conn.send("x").catch((e: unknown) => e);
-    // Armed while the hand-off is outstanding...
-    expect(vi.getTimerCount()).toBe(1);
-    await conn.close();
-    // ...and the explicit (cancelled-exchange) close SETTLES the awaited send --
-    // rejecting it as a cancelled "closed" operation rather than leaving it to
-    // hang on the orphaned hand-off -- and leaves no ref'd handle to hold the
-    // loop open. Clearing the guard timer without rejecting here would reinstate
-    // the very silent-hang this guard exists to prevent.
-    const err = await sending;
-    expect(err).toBeInstanceOf(ConnectionError);
-    expect((err as ConnectionError).kind).toBe("closed");
-    expect(vi.getTimerCount()).toBe(0);
-  } finally {
-    vi.useRealTimers();
-  }
-});
-
-test("send: a concurrent transport fail rejects an in-flight hand-off", async () => {
-  const { conn, controls, send } = makeQueued({ inactivityTimeoutMs: 10_000 });
-  send.mockReturnValue(new Promise(() => {})); // hand-off orphans, never settles
-  const sending = conn.send("x").catch((e: unknown) => e);
-  // A terminal transition (an inbound-overflow fail(), a transport error, or a
-  // peer half-close) fires while the hand-off is still outstanding. The send
-  // must be rejected here with the terminal cause, not left hanging with its
-  // guard swept -- the racing-teardown gap the guard would otherwise reopen.
-  controls.fail(new ConnectionError("dropped mid-send", "transport"));
-  const err = await sending;
-  expect(err).toBeInstanceOf(ConnectionError);
-  expect((err as ConnectionError).kind).toBe("transport");
-  expect((err as ConnectionError).message).toContain("dropped mid-send");
-});
-
-test("send: a half-close (finish) draining a buffered frame rejects an in-flight hand-off", async () => {
-  const { conn, controls, send } = makeQueued({ inactivityTimeoutMs: 10_000 });
-  send.mockReturnValue(new Promise(() => {})); // hand-off orphans, never settles
-  // A buffered inbound frame makes finish() take its draining branch (not the
-  // empty-queue delegation to fail()), so this exercises the failSends() call on
-  // that distinct path specifically.
-  controls.deliver("buffered", 8);
-  const sending = conn.send("x").catch((e: unknown) => e);
-  controls.finish(new ConnectionError("peer closed mid-send", "transport"));
-  // The in-flight send rejects with the deferred error rather than hanging: the
-  // peer has gone, so the write can never complete.
-  const err = await sending;
-  expect(err).toBeInstanceOf(ConnectionError);
-  expect((err as ConnectionError).kind).toBe("transport");
-  expect((err as ConnectionError).message).toContain("peer closed mid-send");
-  // Half-close semantics are preserved: the buffered frame still drains before
-  // the deferred error reaches receive().
-  expect(await conn.receive()).toBe("buffered");
-});
-
-test("send: with no inactivity budget arms no liveness guard", async () => {
-  vi.useFakeTimers();
-  try {
-    // No inactivityTimeoutMs (the low-level QueuedMessageConnection, as
-    // createMessagePipe builds): the hand-off is returned directly with no guard
-    // timer, the send-side parity of a parked receive() getting no bound there.
-    const { conn, send } = makeQueued();
-    send.mockResolvedValue(undefined);
-    await conn.send("x");
-    expect(vi.getTimerCount()).toBe(0);
-  } finally {
-    vi.useRealTimers();
-  }
 });
 
 // --- per-receive timeout -----------------------------------------------------
@@ -1080,16 +685,6 @@ test("receive(timeoutMs) bounds a connection that has no inactivity default", as
   expect(err.message).toContain("20 ms");
 });
 
-// --- receiveParsed -----------------------------------------------------------
-
-test("receiveParsed: resolves with the validated message", async () => {
-  const [a, b] = createMessagePipe();
-  const schema = z.object({ n: z.number() });
-  const parked = receiveParsed(b, schema);
-  await a.send({ n: 42 });
-  expect(await parked).toEqual({ n: 42 });
-});
-
 test("receiveParsed: a malformed message throws a protocol ConnectionError", async () => {
   const [a, b] = createMessagePipe();
   const schema = z.object({ n: z.number() });
@@ -1106,60 +701,4 @@ test("receiveParsed: a transport drop shows as transport, not protocol", async (
   const parked = receiveParsed(b, schema);
   await a.close();
   await expectRejectionKind(parked, "transport");
-});
-
-// --- parseOrProtocolError ----------------------------------------------------
-// The send-before-parse half of receiveParsed: the part parses of a round's
-// original-index list (roundTableParts.ts numberArrayMessage) and of the
-// returned list (link.ts associationAndIterationArray) report a refusal only
-// after this party's own send, so they call this rather than receiveParsed. It raises a parse failure as the same clean
-// ConnectionError("protocol") -- never the validator's raw throw escaping bare.
-
-test("parseOrProtocolError: returns the validated value on success", () => {
-  const schema = z.object({ n: z.number() });
-  expect(parseOrProtocolError(schema, { n: 42 })).toEqual({ n: 42 });
-});
-
-test("parseOrProtocolError: a malformed value throws a protocol ConnectionError", () => {
-  const schema = z.object({ n: z.number() });
-  let err: unknown;
-  try {
-    parseOrProtocolError(schema, { n: "not a number" });
-  } catch (e) {
-    err = e;
-  }
-  expect(err).toBeInstanceOf(ConnectionError);
-  expect((err as ConnectionError).kind).toBe("protocol");
-  // The validator's failure is preserved as the cause.
-  expect((err as ConnectionError).cause).toBeInstanceOf(z.ZodError);
-});
-
-// --- errorMessage / asConnectionError ----------------------------------------
-
-test("errorMessage returns an Error's message", () => {
-  expect(errorMessage(new Error("boom"))).toBe("boom");
-});
-
-test("errorMessage falls back to String(err) for an empty-message Error", () => {
-  // Non-blank guarantee: an empty message never yields a blank alert.
-  expect(errorMessage(new Error(""))).toBe("Error");
-});
-
-test("errorMessage stringifies non-Error values without throwing", () => {
-  expect(errorMessage(null)).toBe("null");
-  expect(errorMessage(undefined)).toBe("undefined");
-  expect(errorMessage("plain string")).toBe("plain string");
-  expect(errorMessage(42)).toBe("42");
-});
-
-test("asConnectionError routes its message through errorMessage", () => {
-  const err = asConnectionError(new Error(""), "transport");
-  expect(err).toBeInstanceOf(ConnectionError);
-  expect(err.kind).toBe("transport");
-  expect(err.message).toBe("Error");
-});
-
-test("asConnectionError passes an existing ConnectionError through unchanged", () => {
-  const original = new ConnectionError("nope", "security");
-  expect(asConnectionError(original, "transport")).toBe(original);
 });

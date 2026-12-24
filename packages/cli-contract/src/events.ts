@@ -5,7 +5,7 @@ import { FINGERPRINT_REGEX } from "@alcove/core/config/signing";
 
 import type { HandshakeSecretKind } from "@alcove/core/auth";
 import type { OlderVersionSide } from "@alcove/errors/errors";
-import type { FailureCause } from "@alcove/core/failureCause";
+import type { FailureCause } from "@alcove/failure-causes/failureCause";
 import type { ImplementedKexSuite } from "@alcove/core/kex";
 import type {
   PartnerDeduplicateChange,
@@ -311,8 +311,8 @@ export interface ErrorEvent extends EventBase {
    */
   termsChange?: ErrorEventTermsChange;
   /**
-   * The failure's cause from core's catalog, for a supervisor to state with
-   * its own remedy. Absent when the catalog names none.
+   * The failure's cause from the failure-cause catalog, for a supervisor to
+   * state with its own remedy. Absent when the catalog names none.
    */
   cause?: FailureCause;
   /**

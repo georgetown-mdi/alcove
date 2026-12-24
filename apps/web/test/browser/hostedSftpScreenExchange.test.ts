@@ -31,7 +31,7 @@ import { createAppMount } from "./renderApp";
 import type * as ManagedExchangeStore from "@psi/managed/managedExchangeStore";
 import type * as SftpRunConnection from "@psi/transport/sftpRunConnection";
 import type { CliSftpPartyRerunOptions } from "../devServer/sftpCliParty";
-import type { HandshakeRole } from "@alcove/core/connection/handshakeRole";
+import type { HandshakeRole } from "@alcove/connection/handshakeRole";
 import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
 
 declare module "vitest/internal/browser" {

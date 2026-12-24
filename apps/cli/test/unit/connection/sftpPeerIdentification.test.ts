@@ -5,7 +5,7 @@ import { afterEach, describe, expect, test } from "vitest";
 import {
   failureCauseOf,
   failureCauseSentence,
-} from "@alcove/core/failureCause";
+} from "@alcove/failure-causes/failureCause";
 import {
   redactPrivateKeyMaterial,
   sanitizeErrorForDisplay,

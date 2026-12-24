@@ -2,16 +2,16 @@ import * as z from "zod";
 
 import type { AssociationTable } from "./associationTable.ts";
 import type { Config } from "../internal/psi/psiConfig.ts";
-import type { MessageConnection } from "../connection/messageConnection.ts";
+import type { MessageConnection } from "@alcove/connection/messageConnection";
 import {
   MAX_PSI_DECODE_ELEMENTS,
   MAX_SINGLE_PASS_SET_ELEMENTS,
-} from "../connection/frameSize.ts";
+} from "@alcove/connection/frameSize";
 import type { PsiElementBounds } from "../internal/psi/singlePassSizing.ts";
 import {
   psiSetElementCount,
   type PsiMessageKind,
-} from "../internal/connection/psiElementScan.ts";
+} from "@alcove/connection/psiElementScan";
 import {
   assertPartnerIndexCount,
   assertPartnerIndices,
@@ -22,12 +22,12 @@ import {
   InternalConsistencyError,
   PartnerProtocolRefusalError,
 } from "@alcove/errors/errors";
-import { setOverLimitError } from "../failureCause.ts";
+import { setOverLimitError } from "@alcove/failure-causes/failureCause";
 import {
   PSI_SET_TOO_LARGE_ABORT_REASON,
   receiveAfterTerms,
   sendAbort,
-} from "../partnerAbortFrame.ts";
+} from "@alcove/connection/partnerAbortFrame";
 import {
   atWidth,
   decodeIndexTable,

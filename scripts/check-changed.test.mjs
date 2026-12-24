@@ -192,7 +192,7 @@ function facts(texts = TEXTS) {
       "apps/web/tsconfig.json",
     ].map((tsconfig) => ({
       name: tsconfig,
-      dir: dirname(tsconfig),
+      dirs: [dirname(tsconfig)],
       command: ["tsc", "-p", tsconfig],
     })),
     indexFiles: ["packages/lib/src/main.ts"],
@@ -220,7 +220,7 @@ const testRun = (result, project) =>
 const testedProjects = (result) => result.tests.run.map((run) => run.project);
 const checkNames = (result) =>
   result.checks.run.map(({ check: entry }) => entry.script);
-const typechecked = (result) => result.typecheck.run.map((run) => run.dir);
+const typechecked = (result) => result.typecheck.run.flatMap((run) => run.dirs);
 
 describe("a diff that reaches nothing", () => {
   it("plans nothing for an empty diff", () => {
@@ -865,6 +865,10 @@ describe("the arguments", () => {
 });
 
 describe("the facts read from this repository", () => {
+  // Reading them takes seconds, so the cases below that only plan share one read.
+  let facts;
+  const sharedFacts = () => (facts ??= repositoryFacts(ROOT));
+
   it("finds the workspaces, the script projects and the tsc projects", async () => {
     const real = await repositoryFacts(ROOT);
     expect(real.unitWorkspaces.map((workspace) => workspace.dir)).toEqual(
@@ -879,7 +883,7 @@ describe("the facts read from this repository", () => {
     expect(real.scriptProjects.dirs).toEqual(
       expect.arrayContaining(["scripts", ".claude/hooks"]),
     );
-    expect(real.typecheck.map((project) => project.dir)).toEqual(
+    expect(real.typecheck.flatMap((project) => project.dirs)).toEqual(
       expect.arrayContaining(["packages/core", "apps/cli", "apps/web"]),
     );
     expect(real.indexFiles).toContain("packages/cli-contract/src/index.ts");
@@ -985,13 +989,13 @@ describe("the facts read from this repository", () => {
     ["packages/csv/src/file.ts", "packages/csv"],
     ["packages/document-schema/src/canonical.ts", "packages/document-schema"],
     ["packages/linkage-terms/src/metadata.ts", "packages/linkage-terms"],
+    ["packages/failure-causes/src/failureCause.ts", "packages/failure-causes"],
+    ["packages/standardization/src/date.ts", "packages/standardization"],
+    ["packages/connection/src/frameSize.ts", "packages/connection"],
   ])(
     "runs for a change to %s the tests of its own package alone",
     async (path, own) => {
-      const { run } = planChecks(
-        { paths: [path] },
-        await repositoryFacts(ROOT),
-      ).tests;
+      const { run } = planChecks({ paths: [path] }, await sharedFacts()).tests;
       expect(run.map((entry) => entry.project)).toEqual([own]);
     },
   );

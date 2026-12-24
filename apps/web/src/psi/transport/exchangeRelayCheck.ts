@@ -23,7 +23,7 @@ import type {
   RunRelayPlanDependencies,
 } from "./runRelayPlan";
 import type { DefaultRelayRefusal } from "./defaultRelayRefusal";
-import type { MessageConnection } from "@alcove/core/connection/messageConnection";
+import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type { RelayUrls } from "./ownRelaySetting";
 
 /** The message the check passes through a relay. */

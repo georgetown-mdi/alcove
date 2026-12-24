@@ -1,4 +1,4 @@
-import type { HandshakeRole } from "./connection/handshakeRole.ts";
+import type { HandshakeRole } from "@alcove/connection/handshakeRole";
 import type { AssociationTable } from "./psi/associationTable.ts";
 import type {
   Metadata,
@@ -32,7 +32,7 @@ import {
 import { readRowColumn } from "@alcove/csv/file";
 import type { CSVRow } from "@alcove/csv/file";
 import type { CommittedPayload } from "./records/exchangeRecord.ts";
-import type { MessageConnection } from "./connection/messageConnection.ts";
+import type { MessageConnection } from "@alcove/connection/messageConnection";
 import {
   receiveListParts,
   sendMatchedList,
@@ -610,7 +610,7 @@ export async function exchangePayloads(
   // close drains it (waits for the peer to consume the last written file
   // before cleanup deletes it), or the clean close flushes buffered frames
   // before teardown (WebRTC). See the send/close contract in
-  // internal/connection/transportConnection.ts / messageConnection.ts and
+  // packages/connection/src/internal/transportConnection.ts / messageConnection.ts and
   // docs/COMMUNICATION.md. Do not "fix" this by assuming send has delivered.
   await sendPayloadReportingHandOff(conn, localPayload, (): void => {
     onLocalPayloadSent?.(partnerPayload);

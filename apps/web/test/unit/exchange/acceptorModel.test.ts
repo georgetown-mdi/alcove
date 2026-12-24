@@ -722,10 +722,11 @@ describe("acceptor consent gate", () => {
 
 describe("acceptor name shape", () => {
   // The name the acceptance commits becomes this party's terms `identity`, which
-  // core refuses for a control character (deriveAcceptedLinkageTerms). The field
-  // reports that at the field, so a pasted label with one is fixed before the
-  // run rather than failing the launch. The characters are built from escapes so
-  // this source has no raw control bytes.
+  // the derivation refuses for a control character
+  // (deriveAcceptedLinkageTerms). The field reports that at the field, so a
+  // pasted label with one is fixed before the run rather than failing the
+  // launch. The characters are built from escapes so this source has no raw
+  // control bytes.
   const DEL = "\u007f";
   const C1_NEXT_LINE = "\u0085";
 

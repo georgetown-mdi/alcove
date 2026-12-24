@@ -1,3 +1,5 @@
+import { join } from "node:path";
+
 import { configDefaults, defineConfig } from "vitest/config";
 
 import { unitTestTimeoutMs } from "./vitest.config.ts";
@@ -56,8 +58,35 @@ const widenStrykerTestNamePattern = {
   },
 };
 
+/**
+ * Resolves `@alcove/<package>/<module>` to that package's source under the
+ * vitest root. Stryker links the repository's `node_modules` into its sandbox,
+ * and the links there lead back to the repository's own `packages/`, so without
+ * this a mutant in a package other than core is never the code a test loads.
+ */
+const resolvePackagesInSandbox = {
+  name: "alcove-stryker-sandbox-packages",
+  enforce: "pre" as const,
+  root: "",
+  configResolved(config: { root: string }) {
+    resolvePackagesInSandbox.root = config.root;
+  },
+  resolveId(source: string): string | undefined {
+    const [, name, module] = /^@alcove\/([^/]+)\/(.+)$/.exec(source) ?? [];
+    return name === undefined || module === undefined
+      ? undefined
+      : join(
+          resolvePackagesInSandbox.root,
+          "packages",
+          name,
+          "src",
+          `${module}.ts`,
+        );
+  },
+};
+
 export default defineConfig({
-  plugins: [widenStrykerTestNamePattern],
+  plugins: [widenStrykerTestNamePattern, resolvePackagesInSandbox],
   test: {
     include: ["packages/core/test/**/*.{test,spec}.?(c|m)[jt]s?(x)"],
     exclude: [

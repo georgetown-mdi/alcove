@@ -2,8 +2,8 @@
  * The declared fan-out producers, the per-key width the agreed terms declare,
  * and the effective key count the slot arithmetic is derived from
  * (docs/spec/FAN_OUT_MATCHING.md#the-width-bound-a-per-key-candidate-cap-the-terms-declare).
- * Core's connection and protocol layers bound a partner frame by it without
- * importing the standardization pipeline.
+ * `@alcove/connection` and core's protocol layer bound a partner frame by it
+ * without importing the standardization pipeline.
  */
 
 import { MAX_LINKAGE_ENTRIES } from "./linkageTermsBounds.ts";

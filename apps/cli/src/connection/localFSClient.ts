@@ -13,7 +13,7 @@ import {
   failureCauseOf,
   failureCauseSentence,
   markFailureCause,
-} from "@alcove/core/failureCause";
+} from "@alcove/failure-causes/failureCause";
 import {
   retryPromise,
   withTimeout,
@@ -27,7 +27,7 @@ import type {
   PutOptions,
   PutSource,
 } from "@alcove/core/connection/fileSyncConnection";
-import type { FolderMissingCode } from "@alcove/core/failureCause";
+import type { FolderMissingCode } from "@alcove/failure-causes/failureCause";
 
 import { InputNotFoundError } from "../util/exit";
 import { pathForSystem } from "../util/realPath";

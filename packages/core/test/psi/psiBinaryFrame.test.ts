@@ -3,7 +3,7 @@ import { expect, test } from "vitest";
 import PSI from "@openmined/psi.js";
 
 import { PSIParticipant } from "../../src/psi/participant.ts";
-import { createMessagePipe } from "../../src/connection/messageConnection.ts";
+import { createMessagePipe } from "@alcove/connection/messageConnection";
 import {
   InternalConsistencyError,
   markPsiLibraryFailure,
@@ -13,17 +13,17 @@ import {
 import {
   PSI_SET_TOO_LARGE_ABORT_REASON,
   sendAbort,
-} from "../../src/partnerAbortFrame.ts";
+} from "@alcove/connection/partnerAbortFrame";
 import { decodePsiBinaryFrame } from "../../src/internal/psi/psiBinaryFrame.ts";
 import { PsiOperationStoppedError } from "../../src/psi/psiWorkerEngine.ts";
 import { InProcessPsiEngine } from "../../src/psi/psiEngine.ts";
-import { PSI_ELEMENT_BYTES } from "../../src/internal/connection/psiElementScan.ts";
+import { PSI_ELEMENT_BYTES } from "@alcove/connection/psiElementScan";
 import { psiTestKey } from "../utils/fixedKeyPsiLibrary.ts";
 import { maskedSet } from "../utils/packedPsiReference.ts";
 import { UNBOUNDED_PSI_ELEMENTS } from "../utils/psiElementBounds.ts";
 import { asOnePsiSetPart } from "../utils/psiSetPart.ts";
 
-import type { MessageConnection } from "../../src/connection/messageConnection.ts";
+import type { MessageConnection } from "@alcove/connection/messageConnection";
 
 // The PSI rounds are where a refusal taken past the terms exchange reaches the
 // partner: that refusal is one-sided, so the refusing party sends its abort to

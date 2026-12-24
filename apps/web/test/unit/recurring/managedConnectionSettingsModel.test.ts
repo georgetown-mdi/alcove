@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 
 import {
   connectionSettingsEdits,

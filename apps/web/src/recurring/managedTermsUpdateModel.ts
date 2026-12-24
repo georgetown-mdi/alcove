@@ -5,7 +5,7 @@ import {
 import {
   partnerCommandsSentence,
   partnerTermsApplyCommands,
-} from "@alcove/core/partnerCommands";
+} from "@alcove/failure-causes/partnerCommands";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 import { MAX_TERMS_UPDATE_TEXT_LENGTH } from "@alcove/console-job-api/termsUpdate";

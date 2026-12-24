@@ -11,14 +11,14 @@
 import {
   MAX_FRAME_SIZE_BYTES,
   MAX_PSI_DECODE_ELEMENTS,
-} from "../connection/frameSize.ts";
-import { fileSyncMessageFileBytes } from "../internal/connection/fileSyncOutboundBound.ts";
+} from "@alcove/connection/frameSize";
+import { fileSyncMessageFileBytes } from "@alcove/connection/fileSyncOutboundBound";
 import {
   binaryPackByteStringLength,
   PSI_ENCODED_ELEMENT_BYTES,
   PSI_SET_MAX_FRAMING_BYTES,
   webrtcFrameExceedsBound,
-} from "../connection/webrtcOutboundBound.ts";
+} from "@alcove/connection/webrtcOutboundBound";
 import {
   PartnerProtocolRefusalError,
   RoundCapacityError,
@@ -26,11 +26,11 @@ import {
 import {
   PARTNER_SET_OVER_CAPACITY_ABORT_REASON,
   sendAbort,
-} from "../partnerAbortFrame.ts";
+} from "@alcove/connection/partnerAbortFrame";
 import { receivePsiBinaryFrame } from "../internal/psi/psiBinaryFrame.ts";
 import { asResponseLengthRefusal } from "../internal/psi/responseLengthRefusal.ts";
 
-import type { MessageConnection } from "../connection/messageConnection.ts";
+import type { MessageConnection } from "@alcove/connection/messageConnection";
 
 /**
  * Bytes of the header every part of a PSI set begins with: the part's index

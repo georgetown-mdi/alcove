@@ -69,9 +69,15 @@ export const WEB_TYPE_INPUTS = [
   "tsconfig.json",
 ];
 
-/** The tsc projects `npm run typecheck` runs, in build order. */
+/** The tsconfig checking every library package as one program. */
+export const ALL_LIBRARIES_TSCONFIG = "tsconfig.all-libraries.json";
+
+/**
+ * The tsc projects `npm run typecheck` runs, in build order. `dirs` is the
+ * workspaces whose files the project holds.
+ */
 export const TYPECHECK_PROJECTS = [
-  ...libraryPackageDirs().map((dir) => [`${dir}/tsconfig.json`, "--noEmit"]),
+  [ALL_LIBRARIES_TSCONFIG, "--noEmit"],
   ["packages/peerjs-broker/tsconfig.json"],
   ["packages/websocket-service/tsconfig.json"],
   ["packages/websocket-relay/tsconfig.json"],
@@ -83,7 +89,10 @@ export const TYPECHECK_PROJECTS = [
   ["apps/console/test/serverAndPage/tsconfig.json", "--noEmit"],
 ].map(([tsconfig, ...flags]) => ({
   name: tsconfig,
-  dir: dirname(tsconfig),
+  dirs:
+    tsconfig === ALL_LIBRARIES_TSCONFIG
+      ? libraryPackageDirs()
+      : [dirname(tsconfig)],
   command: ["tsc", "-p", tsconfig, ...flags],
 }));
 

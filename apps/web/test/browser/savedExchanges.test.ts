@@ -8,7 +8,7 @@ import {
 } from "@alcove/core/records/signingIdentity";
 import { assembleExchangeSpec } from "@alcove/core/config/exchangeFile";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
-import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 
 import { page, userEvent } from "vitest/browser";
 

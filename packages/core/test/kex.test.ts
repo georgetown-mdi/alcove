@@ -15,8 +15,8 @@ import {
   supportedVersions,
   type KeyAgreementBlocks,
 } from "../src/kex.ts";
-import { KEX_MESSAGE_MAX_BYTES } from "../src/connection/frameSize.ts";
-import { encodeHello, helloPrologue } from "../src/versionHello.ts";
+import { KEX_MESSAGE_MAX_BYTES } from "@alcove/connection/frameSize";
+import { encodeHello, helloPrologue } from "@alcove/connection/versionHello";
 import {
   deriveNextSecret,
   drawRotationValue,
@@ -48,9 +48,9 @@ import {
   createMessagePipe,
   fromEventConnection,
   type MessageConnection,
-} from "../src/connection/messageConnection.ts";
+} from "@alcove/connection/messageConnection";
 import { packValue } from "../src/connection/peerjsWire.ts";
-import { failureCauseOf } from "../src/failureCause.ts";
+import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import { BoundedInboundFrames } from "../src/connection/webrtcInboundBounds.ts";
 
 import { PassthroughConnection } from "./utils/passthroughConnection.ts";

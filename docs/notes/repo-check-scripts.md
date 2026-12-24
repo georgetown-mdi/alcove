@@ -935,6 +935,7 @@ A tsconfig that loses its strictness options type-checks the same tree and repor
 a vitest config that loses its `projects` list runs a fraction of the suites, or none, and exits 0.
 Both failures are silent: the gates stay green, and every later gate on that tree stays green with them.
 The check states the invariants those gates rest on so a truncated, emptied or half-written config fails loudly.
+The library packages' one program (`tsconfig.all-libraries.json`) is held to list each package's sources, since that is what `npm run typecheck` runs over them.
 The file-list rule exists so a config that keeps `strict` but loses its `include` does not pass by checking nothing.
 A project with no files is absent from the vitest listing entirely, which is the shape a lost `include` takes.
 
@@ -1276,7 +1277,7 @@ CI runs every check and every suite on the draft pull request, so each of these 
 
 ### What is kept by hand
 
-The file kinds `check-changed.mjs` treats as tool configs, which checks export their inputs, core as the package whose importers in other workspaces are left to CI, and the tsc projects other than the library packages' (`TYPECHECK_PROJECTS` in `scripts/lib/checkCaches.mjs`).
+The file kinds `check-changed.mjs` treats as tool configs, which checks export their inputs, core as the package whose importers in other workspaces are left to CI, and the tsc projects (`TYPECHECK_PROJECTS` in `scripts/lib/checkCaches.mjs`), of which the library packages' one takes its folders from `libraryPackageDirs`.
 Everything else is read from the repository on each run: the workspaces and their dependencies, the vitest projects and their unit globs, the index files cli-contract exports that only re-export, the scripts each check runs, and most of each declared list, held by the test above.
 
 ## Check caches
@@ -1285,6 +1286,14 @@ Everything else is read from the repository on each run: the workspaces and thei
 
 `npm run lint`, `formatcheck` and `typecheck` run through [`scripts/cached-checks.mjs`](../../scripts/cached-checks.mjs) and use the caches `check:changed` keeps under `node_modules/.cache/check-changed`.
 `scripts/lib/checkCaches.test.mjs` drives the three tools to show each cache still reports, and holds the lists below against this repository.
+
+### One program for the library packages
+
+`npm run typecheck` checks every library package as one program, [`tsconfig.all-libraries.json`](../../tsconfig.all-libraries.json), and `check:changed` runs it for a change in any of them or in what one consumes.
+In a program each, a package was read again for every package that imports it, and each package taken out of core added a program.
+On 2026-12-23 the 17 library packages took 69 to 87 s and 94 to 120 CPU-seconds in a program each with no cache, and 29 s and 34 CPU-seconds as one, on a 10-CPU dev container with other sessions running.
+Each package keeps its own `tsconfig.json`, which editors and the type-aware lint rules read.
+Two things the one program does not show: a type one package declares globally is in scope in every other (none declares one), and an import a package does not declare resolves, which `declared-imports/declared-import` refuses instead.
 
 ### What names a cache
 

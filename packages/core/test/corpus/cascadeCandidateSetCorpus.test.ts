@@ -15,7 +15,7 @@ vi.mock("@alcove/linkage-terms/linkageTermsPolicy", async (importOriginal) => {
 
 import { linkViaSinglePassPSI } from "../../src/psi/link.ts";
 import type { LinkageCardinality } from "@alcove/linkage-terms/linkageTermsPolicy";
-import { createMessagePipe } from "../../src/connection/messageConnection.ts";
+import { createMessagePipe } from "@alcove/connection/messageConnection";
 import type { AssociationTable } from "../../src/psi/associationTable.ts";
 import { recordingConnection } from "../utils/recordingConnection.ts";
 import {
@@ -26,7 +26,7 @@ import {
 } from "../utils/candidateSetBounds.ts";
 import { readPartFrame } from "../utils/matchedListPartFrames.ts";
 import { makeParticipant, runCascade, settleWithin } from "../utils/support.ts";
-import { mulberry32 } from "../utils/mulberry32.ts";
+import { mulberry32 } from "@alcove/testkit/mulberry32";
 
 // The conformance corpus over ragged and fanned-out inputs together that
 // docs/spec/FAN_OUT_CASCADE.md requires (What the cascade realization owes), asserting

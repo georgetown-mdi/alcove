@@ -4,11 +4,11 @@ import { authenticateConnection } from "../src/auth.ts";
 import type { HandshakeSecretKind } from "../src/auth.ts";
 import { exchangeTerms } from "../src/protocolSetup.ts";
 import type { TermsRotation } from "../src/protocolSetup.ts";
-import { createMessagePipe } from "../src/connection/messageConnection.ts";
-import type { MessageConnection } from "../src/connection/messageConnection.ts";
+import { createMessagePipe } from "@alcove/connection/messageConnection";
+import type { MessageConnection } from "@alcove/connection/messageConnection";
 import { randomBytes, toBase64Url } from "@alcove/crypto-primitives/crypto";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
-import type { HandshakeRole } from "../src/connection/handshakeRole.ts";
+import type { HandshakeRole } from "@alcove/connection/handshakeRole";
 
 // The heal of a one-sided rotation: every cut point of the store order
 // (docs/notes/rotation-hardening.md, "What it does to the one-sided rotation")

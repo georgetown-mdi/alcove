@@ -5,9 +5,9 @@
 
 import { ConnectionError, UsageError } from "@alcove/errors/errors";
 import { classifyFailure } from "../../src/failureClass.ts";
-import { mulberry32 } from "../utils/mulberry32.ts";
+import { mulberry32 } from "@alcove/testkit/mulberry32";
 
-import type { MessageConnection } from "../../src/connection/messageConnection.ts";
+import type { MessageConnection } from "@alcove/connection/messageConnection";
 
 /** A reader broke one of the rules the harness holds it to. */
 export class Finding extends Error {}
@@ -30,7 +30,7 @@ export const OWN_LIMIT: Ending = { kind: "own-limit" };
 /** One reader class under fuzz. */
 export interface FuzzTarget {
   readonly name: string;
-  /** The core files, under packages/core/src, whose readers it drives. */
+  /** The files whose readers it drives, from the repository root. */
   readonly sources: ReadonlyArray<string>;
   /** The cases one seed runs in a pull request. */
   readonly pullRequestCases: number;

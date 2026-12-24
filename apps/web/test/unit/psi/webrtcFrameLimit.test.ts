@@ -9,14 +9,14 @@ import {
   PEERJS_CHUNK_MTU,
   binaryPackByteStringLength,
   webrtcFrameReceiveCharge,
-} from "@alcove/core/connection/webrtcOutboundBound";
+} from "@alcove/connection/webrtcOutboundBound";
 import { InProcessPsiEngine } from "@alcove/core/psi/psiEngine";
-import { MAX_WEBRTC_FRAME_BYTES } from "@alcove/core/connection/binaryPackBounds";
+import { MAX_WEBRTC_FRAME_BYTES } from "@alcove/connection/binaryPackBounds";
 import { PSIParticipant } from "@alcove/core/psi/participant";
 import { PSI_SET_PART_HEADER_BYTES } from "@alcove/core/psi/psiSetParts";
 import { RoundSetLimitError } from "@alcove/errors/errors";
 import { boundedInboundFramesWithBounds } from "@alcove/core/connection/webrtcInboundBounds";
-import { setOverLimitError } from "@alcove/core/failureCause";
+import { setOverLimitError } from "@alcove/failure-causes/failureCause";
 
 import { failureFor } from "@exchange/runFailure";
 import { openPeerMessageConnection } from "@psi/transport/peerMessageConnection";

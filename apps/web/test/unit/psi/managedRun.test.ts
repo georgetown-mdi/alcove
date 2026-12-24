@@ -7,7 +7,7 @@ import {
   markStatesItsOwnNextStep,
 } from "@alcove/errors/errors";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { NEXT_SECRET_STORE_FAILED_ABORT_REASON } from "@alcove/core/partnerAbortFrame";
+import { NEXT_SECRET_STORE_FAILED_ABORT_REASON } from "@alcove/connection/partnerAbortFrame";
 import { encodeInvitation } from "@alcove/core/config/invitation";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getLogger } from "@alcove/untrusted-text/logger";

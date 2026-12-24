@@ -26,22 +26,22 @@ import {
   candidateSetIsImplementedForStrategy,
   CANDIDATE_SET_IMPLEMENTED_BY_STRATEGY,
 } from "@alcove/linkage-terms/linkageTermsPolicy";
-import { MAX_WEBRTC_FRAME_BYTES } from "../../src/connection/binaryPackBounds.ts";
+import { MAX_WEBRTC_FRAME_BYTES } from "@alcove/connection/binaryPackBounds";
 import {
   binaryPackByteStringLength,
   webrtcFrameExceedsBound,
-} from "../../src/connection/webrtcOutboundBound.ts";
+} from "@alcove/connection/webrtcOutboundBound";
 import { FAN_OUT_CANDIDATES_PER_ELEMENT } from "@alcove/linkage-terms/fanOutFunctions";
 import { type LinkageStrategy } from "@alcove/linkage-terms/linkageTermsSchema";
 import {
   BROWSER_PSI_SET_MAX_ELEMENTS,
   MAX_FRAME_SIZE_BYTES,
-} from "../../src/connection/frameSize.ts";
+} from "@alcove/connection/frameSize";
 import {
   failureCauseOf,
   singlePassOverLimitRemedy,
-} from "../../src/failureCause.ts";
-import { formatCount } from "../../src/utils/formatCount.ts";
+} from "@alcove/failure-causes/failureCause";
+import { formatCount } from "@alcove/failure-causes/formatCount";
 import {
   singlePassReplyByteCap,
   singlePassRequestByteCap,
@@ -49,18 +49,18 @@ import {
 import {
   singlePassCeilingBreach,
   singlePassDatasetExceedsCap,
-} from "../../src/internal/singlePassSize.ts";
+} from "@alcove/failure-causes/singlePassSize";
 import { MAX_AEAD_FRAME_BYTES } from "../../src/connection/encryptedMessageConnection.ts";
 
 import {
   createMessagePipe,
   fromEventConnection,
   type MessageConnection,
-} from "../../src/connection/messageConnection.ts";
+} from "@alcove/connection/messageConnection";
 import {
   MESSAGE_TYPE_OBJECT,
   serializeFileSyncMessage,
-} from "../../src/connection/fileSyncFraming.ts";
+} from "@alcove/connection/fileSyncFraming";
 import { makeConnectedConn } from "../utils/fileSyncConnectionFixture.ts";
 import type { AssociationTable } from "../../src/psi/associationTable.ts";
 import {
@@ -78,7 +78,7 @@ import {
   decisionOnlyAbortFrame,
   PSI_SET_REFUSED_ABORT_REASON,
   PSI_SET_TOO_LARGE_ABORT_REASON,
-} from "../../src/partnerAbortFrame.ts";
+} from "@alcove/connection/partnerAbortFrame";
 import { sortAssociationTable } from "../../src/testing/associationTableOrder.ts";
 import { ISSUES_URL } from "@alcove/errors/projectLinks";
 import { fanOutFreeBounds } from "../utils/singlePassBounds.ts";

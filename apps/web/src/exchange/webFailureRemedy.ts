@@ -1,8 +1,8 @@
-// The hosted web app's remedy for each cause in core's failure-cause catalog,
-// for a failure this browser raised and shows with core's sentence. Total over
-// FailureCauseKind, so a cause core adds fails to compile here until bound;
-// `undefined` binds a kind whose failure this app states in copy of its own,
-// or one its runs do not meet.
+// The hosted web app's remedy for each cause in the failure-cause catalog,
+// for a failure this browser raised and shows with the catalog's sentence.
+// Total over FailureCauseKind, so a cause the catalog adds fails to compile
+// here until bound; `undefined` binds a kind whose failure this app states in
+// copy of its own, or one its runs do not meet.
 
 import {
   COORDINATION_SERVER_CONNECTION_FAILED_REMEDY,
@@ -21,7 +21,7 @@ import {
   setOverLimitRemedy,
   singlePassOverLimitRemedy,
   turnCredentialNotMintedRemedy,
-} from "@alcove/core/failureCause";
+} from "@alcove/failure-causes/failureCause";
 import {
   sanitizeErrorForDisplay,
   sanitizeErrorForDisplayWithStep,
@@ -44,7 +44,7 @@ import type {
   FailureCause,
   FailureCauseKind,
   FailureCauseOfKind,
-} from "@alcove/core/failureCause";
+} from "@alcove/failure-causes/failureCause";
 
 /** The title over a run whose partner's messages arrived faster than this
  * computer read them; shared by the one-shot exchange and the console. */

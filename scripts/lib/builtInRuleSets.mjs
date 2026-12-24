@@ -22,7 +22,7 @@ import ts from "typescript";
 
 /** The source the built-in rule set is declared in. */
 export const RULE_SET_SOURCE =
-  "packages/core/src/defaults/builtInLinkageTerms.ts";
+  "packages/standardization/src/builtInLinkageTerms.ts";
 
 /** The declaration composing the built-in rule set. */
 export const RULE_SET_DECLARATION = "DEFAULT_LINKAGE_RULE_SET";

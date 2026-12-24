@@ -5,7 +5,7 @@ title: "The built-in linkage rules: what they cover and their provenance"
 # The built-in linkage rules: what they cover and their provenance
 
 _Status: decided and built. The built-in fields and keys are defined in
-`packages/core/src/defaults/builtInLinkageTerms.ts` as
+`packages/standardization/src/builtInLinkageTerms.ts` as
 `DEFAULT_LINKAGE_RULE_SET`, and the operator-facing description -- which paths
 use them and what they cover -- is in
 [EXCHANGE_REFERENCE.md](../EXCHANGE_REFERENCE.md#the-built-in-rules). The two

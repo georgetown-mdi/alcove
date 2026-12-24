@@ -1,4 +1,4 @@
-import type { MessageConnection } from "../../src/connection/messageConnection.ts";
+import type { MessageConnection } from "@alcove/connection/messageConnection";
 
 /**
  * Wrap a connection so every frame it sends is also pushed onto `sent`, letting

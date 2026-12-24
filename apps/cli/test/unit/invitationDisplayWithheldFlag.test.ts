@@ -33,7 +33,7 @@ vi.mock("@alcove/core/consent/invitationSummary", async (importOriginal) => {
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { inferMetadata } from "@alcove/linkage-terms/metadata";
 import { CONSENT_FACTS } from "@alcove/core/consent/consentFacts";
-import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 
 import { displayInvitation } from "../../src/invitationDisplay";
 

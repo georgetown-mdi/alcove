@@ -1,7 +1,7 @@
 import { computeCertificateFingerprint } from "@alcove/core/records/signingIdentity";
 
 import type { DualSignedRecord } from "@alcove/core/records/signedReceipt";
-import type { HandshakeRole } from "@alcove/core/connection/handshakeRole";
+import type { HandshakeRole } from "@alcove/connection/handshakeRole";
 
 /** A signed run's receipt and the two certificate fingerprints it is signed
  * under. */

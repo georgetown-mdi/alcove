@@ -7,7 +7,7 @@ import {
   createMessagePipe,
   fromEventConnection,
   type MessageConnection,
-} from "../../src/connection/messageConnection.ts";
+} from "@alcove/connection/messageConnection";
 import { EncryptedMessageConnection } from "../../src/connection/encryptedMessageConnection.ts";
 import { runKex, supportedVersions } from "../../src/kex.ts";
 import {

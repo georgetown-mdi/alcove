@@ -9,7 +9,7 @@ import {
   hasMintedTurnEntry,
 } from "@alcove/connection-settings/connection";
 import { KeyFileSchema } from "@alcove/core/config/keyFile";
-import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import { parseSensitiveYaml } from "@alcove/document-schema/sensitiveFile";
 import { selectRunRelay } from "@alcove/core/relayCredential";

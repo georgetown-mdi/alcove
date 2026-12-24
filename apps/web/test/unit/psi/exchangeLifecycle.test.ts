@@ -17,17 +17,17 @@ import {
   generateSigningIdentity,
   signingKeyHandleFromIdentity,
 } from "@alcove/core/records/signingIdentity";
-import { NEXT_SECRET_STORE_FAILED_ABORT_REASON } from "@alcove/core/partnerAbortFrame";
+import { NEXT_SECRET_STORE_FAILED_ABORT_REASON } from "@alcove/connection/partnerAbortFrame";
 import { describeResolvedRunShape } from "@alcove/core/pairTableProjection";
 import { exchangeRecordFromFailure } from "@alcove/core/exchange/failureRecords";
-import { failureCauseSentence } from "@alcove/core/failureCause";
+import { failureCauseSentence } from "@alcove/failure-causes/failureCause";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
-import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { packCloseSentinel } from "@alcove/core/connection/peerjsWire";
 import { runExchange } from "@alcove/core/exchange";
 
 import { AEAD_ENVELOPE_VERSION } from "@alcove/core/connection/encryptedMessageConnection";
-import { StandardizedDataset } from "@alcove/core/standardization";
+import { StandardizedDataset } from "@alcove/standardization/standardization";
 
 import {
   CLOSE_OUTCOME_WARNINGS,
@@ -76,7 +76,7 @@ import type {
 } from "@alcove/core/exchange";
 import type { BuiltExchangeRecord } from "@alcove/core/records/exchangeRecord";
 import type { DualSignedRecord } from "@alcove/core/records/signedReceipt";
-import type { MessageConnection } from "@alcove/core/connection/messageConnection";
+import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type { PackedEngine } from "@openmined/psi.js/packed";
 import type { PsiProgress } from "@alcove/core/psi/participant";
 import type { ResolvedRunShape } from "@alcove/core/pairTableProjection";
@@ -513,7 +513,7 @@ describe("runExchangeLifecycle", () => {
 
       // The run's own signal travels alongside the outcome callback: it is the
       // only route by which a cancel can cut the close's wait for the peer short
-      // (core's MessageConnection.close() takes no arguments).
+      // (@alcove/connection's MessageConnection.close() takes no arguments).
       expect(mockedOpen).toHaveBeenCalledWith(conn, {
         onCloseOutcome: expect.any(Function),
         signal: controller.signal,
@@ -536,7 +536,7 @@ describe("runExchangeLifecycle", () => {
     );
   });
 
-  test("each unconfirmed notice is core's sentence with this app's remedy", () => {
+  test("each unconfirmed notice is the catalog's sentence with this app's remedy", () => {
     expect(FINAL_FRAME_UNCONFIRMED_WAIT_EXPIRED_WARNING).toBe(
       "Your partner did not confirm receiving your last message " +
         "before the wait for them ran out, so their exchange may have ended " +

@@ -26,7 +26,7 @@ import {
   unwrapRotationValue,
   wrapRotationValue,
 } from "@alcove/core/nextSecret";
-import { createMessagePipe } from "@alcove/core/connection/messageConnection";
+import { createMessagePipe } from "@alcove/connection/messageConnection";
 
 import vectorsRaw from "../../../../packages/testkit/vectors/kex-vectors.json?raw";
 

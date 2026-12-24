@@ -3,7 +3,7 @@ import { describe, expect, test, vi } from "vitest";
 import {
   DEFAULT_LINKAGE_RULE_SET,
   getDefaultLinkageTerms,
-} from "../../src/defaults/builtInLinkageTerms.ts";
+} from "@alcove/standardization/builtInLinkageTerms";
 import {
   matchedFieldEntry,
   matchedFieldsWithColumns,
@@ -25,7 +25,7 @@ import {
 } from "@alcove/linkage-terms/linkageTermsPolicy";
 import { resolveLinkageCardinality } from "../../src/exchange.ts";
 import { termsDeclareCandidateSet } from "@alcove/linkage-terms/fanOutFunctions";
-import { deriveAcceptedLinkageTerms } from "../../src/config/acceptedLinkageTerms.ts";
+import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLinkageTerms";
 import { assertPayloadSendDisclosed } from "../../src/payloadExchange.ts";
 import { resolveRole } from "../../src/protocolSetup.ts";
 import {
@@ -34,12 +34,12 @@ import {
 } from "@alcove/linkage-terms/linkageTermsSchema";
 import { declaredTransformParamType } from "@alcove/linkage-terms/transformParamTypes";
 import { camelizeKeys } from "@alcove/document-schema/camelizeKeys";
-import { runPipeline } from "../../src/standardization.ts";
+import { runPipeline } from "@alcove/standardization/standardization";
 import {
   DISPLAY_TRUNCATION_MARKER,
   sanitizeForDisplay,
 } from "@alcove/untrusted-text/sanitizeForDisplay";
-import { DATE_COLLAPSE_PROBES } from "../../src/linkageSatisfiability.ts";
+import { DATE_COLLAPSE_PROBES } from "@alcove/standardization/linkageSatisfiability";
 
 import type { ConnectionEndpoint } from "../../src/config/invitation.ts";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
@@ -1402,11 +1402,12 @@ describe("the consent summary's date-collapse marker", () => {
   });
 
   test("a step the measurement cannot run shows the collapse, not the milder word", () => {
-    // A function name core does not recognize sits between the parse_date and the
-    // slice, so the measurement cannot compile the run. The header resolves that
-    // unknown breadth UP to "any date" rather than falling to the "pattern
-    // replacement"-style milder word the trailing step would otherwise name -- an
-    // inviter must not drop the marker by naming one step this build cannot run.
+    // A function name the pipeline does not recognize sits between the
+    // parse_date and the slice, so the measurement cannot compile the run. The
+    // header resolves that unknown breadth UP to "any date" rather than falling
+    // to the "pattern replacement"-style milder word the trailing step would
+    // otherwise name -- an inviter must not drop the marker by naming one step
+    // this build cannot run.
     expect(
       headerFor([
         parseDate(LITERAL_REGION_FORMAT),

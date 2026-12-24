@@ -25,7 +25,7 @@ import {
   DEFAULT_LINKAGE_RULE_SET,
   getDefaultLinkageTerms,
   linkageKeysAtPrecisionFloor,
-} from "@alcove/core/defaults/builtInLinkageTerms";
+} from "@alcove/standardization/builtInLinkageTerms";
 import {
   DEFAULT_MAX_DISPLAY_LENGTH,
   DISPLAY_TRUNCATION_MARKER,

@@ -4,7 +4,7 @@ import path from "node:path";
 import { randomUUID } from "node:crypto";
 
 import { encodeInvitation } from "@alcove/core/config/invitation";
-import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { parse as parseYaml } from "yaml";
 import { serializeExchangeDocument } from "@alcove/core/config/exchangeDocument";
 

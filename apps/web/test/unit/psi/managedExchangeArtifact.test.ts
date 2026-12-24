@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 import { FormatMigrationError } from "@alcove/document-schema/formatMigration";
 import { KeyFileSchema } from "@alcove/core/config/keyFile";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
-import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import { parseSensitiveYaml } from "@alcove/document-schema/sensitiveFile";
 
