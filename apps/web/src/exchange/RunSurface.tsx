@@ -27,7 +27,10 @@ import { dateTimeLabel } from "@psi/formatting";
 import styles from "@styles/app.module.css";
 import { useDeferredAnnouncement } from "@components/useDeferredAnnouncement";
 
-import { DiscardFolderList } from "./discardFolder";
+import {
+  DISCARD_KEEPS_EXCHANGE_FILES,
+  DiscardFolderList,
+} from "./discardFolder";
 import { timeOfDayLabel } from "./exchangeRun";
 
 import type { NoResultFileOutputs, RunOutputs } from "@psi/runOutputs";
@@ -1137,6 +1140,7 @@ export function FailureRecoveryButton({
       >
         <p>{confirm.body}</p>
         {folder !== undefined && <DiscardFolderList folder={folder} />}
+        <p>{DISCARD_KEEPS_EXCHANGE_FILES}</p>
         <Group mt="md">
           <Button variant="default" onClick={() => setConfirming(false)}>
             Cancel

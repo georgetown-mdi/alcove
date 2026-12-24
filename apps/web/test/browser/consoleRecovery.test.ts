@@ -10,13 +10,11 @@ import { createElement } from "react";
 import "@mantine/core/styles.css";
 
 import {
-  DISCARD_CONFIRM_BODY,
-  DISCARD_KEEPS_EXCHANGE_FILES,
-} from "@exchange/RecoveredExchangePanel";
-import {
   PENDING_RECORD_CONFIRM_BODY,
   UNTAKEN_RECORD_CONFIRM_BODY,
 } from "@exchange/RunSurface";
+import { DISCARD_CONFIRM_BODY } from "@exchange/RecoveredExchangePanel";
+import { DISCARD_KEEPS_EXCHANGE_FILES } from "@exchange/discardFolder";
 import { InviterScreen } from "@exchange/InviterScreen";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";

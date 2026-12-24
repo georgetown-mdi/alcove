@@ -76,6 +76,11 @@ export function discardFolderItems(contents: JobFolderContents): Array<{
   return items;
 }
 
+/** What a discard confirm adds: the discard leaves the exchange files a console
+ * invitation or acceptance keeps in the working folder. */
+export const DISCARD_KEEPS_EXCHANGE_FILES =
+  "Any alcove.yaml and .alcove.key directly in your working folder stay there.";
+
 /**
  * The list a discard confirm shows under its own text: the run's folder by name
  * and each file in it that the discard deletes, so the operator can copy out

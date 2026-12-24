@@ -51,6 +51,7 @@ import {
 } from "@exchange/RecordDownload";
 import { AcceptorScreen } from "@exchange/AcceptorScreen";
 import { COORDINATION_SERVER_CHANGED_REFUSAL } from "@alcove/console-job-api/jobCreateRefusal";
+import { DISCARD_KEEPS_EXCHANGE_FILES } from "@exchange/discardFolder";
 import { INVITATION_REFERENCE_PATTERN } from "@alcove/console-job-api/invitationFile";
 import { SPLIT_RENDEZVOUS_RETAIN_REQUIREMENT } from "@console/filedropRendezvousChoice";
 
@@ -735,6 +736,30 @@ describe("console acceptor of a webrtc invitation", () => {
     await expect
       .element(page.getByRole("button", { name: "Start the exchange" }))
       .toBeInTheDocument();
+  });
+
+  test("an invitation the console no longer has leads to the start page", async () => {
+    expectConsole(
+      "error",
+      "JobApiRequestError: POST /api/jobs failed with status 400",
+    );
+    stubServerJobAccept({
+      createRefusalOnce: { reason: "invitation-not-held" },
+    });
+    window.location.hash = await encodeToken(FILEDROP_ENDPOINT);
+    app.render(createElement(AcceptorScreen));
+    await reachAcceptStart();
+
+    await expect
+      .element(page.getByText("The console no longer has this invitation"))
+      .toBeInTheDocument();
+    const actions = Array.from(
+      document.querySelectorAll('[role="alert"] button, [role="alert"] a'),
+    );
+    expect(actions.map((action) => action.textContent.trim())).toEqual([
+      "Go to the start page",
+    ]);
+    expect(actions[0].getAttribute("href")).toBe("/quick");
   });
 
   test("offers Try again when the server changed between setting it and creating the run", async () => {
@@ -1978,6 +2003,9 @@ describe("console acceptor recoveries against the run's exchange record", () => 
     await page.getByRole("button", { name: "Try again" }).click();
     await expect
       .element(page.getByText(UNTAKEN_RECORD_CONFIRM_BODY))
+      .toBeInTheDocument();
+    await expect
+      .element(page.getByText(DISCARD_KEEPS_EXCHANGE_FILES))
       .toBeInTheDocument();
     expect(api.captured.some((r) => r.method === "DELETE")).toBe(false);
 

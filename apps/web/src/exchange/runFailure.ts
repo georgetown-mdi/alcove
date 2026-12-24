@@ -202,6 +202,9 @@ export interface RunFailure {
    * seat whose config recovery returns to its settings offers a fresh start
    * instead. */
   settingsCannotResolve?: true;
+  /** Set where the console no longer holds the accepted invitation, whose next
+   * step is on the start page. */
+  invitationNotHeld?: true;
   /** Set on a `config` failure whose cause may be this party's settings or
    * the invitation itself, as for an acceptance `alcove accept` refused. The
    * acceptor's seat offers a fresh invitation beside its way back to the
@@ -617,6 +620,8 @@ const JOB_CREATE_REFUSAL_FAILURES: Record<
       "The console did not start this exchange. It no longer has the " +
       "invitation you opened. It lets go of one when its exchange starts " +
       `or the console restarts. ${INVITATION_NOT_HELD_REMEDY}`,
+    settingsCannotResolve: true,
+    invitationNotHeld: true,
   }),
   // A minted invitation whose alcove.yaml and .alcove.key are both gone from
   // the working folder: the run writes neither, so a retry refuses
