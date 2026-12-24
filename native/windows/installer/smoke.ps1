@@ -4,10 +4,12 @@
 #   smoke.ps1 install <msi> [-PerMachine]
 #   smoke.ps1 uninstall <msi> [-PerMachine]
 #
-# Installing checks that the MSI registered one uninstall entry and that a PATH
+# Installing checks that Windows Installer registered the product in the scope
+# asked for and not in the other, with one uninstall entry, and that a PATH
 # extended with the scope's own finds alcove.exe in the scope's folder, and
 # leaves the calling session's PATH extended. Uninstalling checks that the
-# folder, the PATH entry and the uninstall entry are gone.
+# folder, the PATH entry and every registration are gone. A failure prints what
+# the msiexec log says of the scope and where the registrations are.
 
 param(
     [Parameter(Mandatory)] [ValidateSet('install', 'uninstall')] [string] $Action,
@@ -19,12 +21,10 @@ $ErrorActionPreference = 'Stop'
 
 if ($PerMachine) {
     $scope = 'Machine'
-    $hive = 'HKLM:'
     $folder = Join-Path $env:ProgramFiles 'Alcove'
 }
 else {
     $scope = 'User'
-    $hive = 'HKCU:'
     $folder = Join-Path $env:LOCALAPPDATA 'Programs\Alcove'
 }
 
@@ -32,9 +32,31 @@ function Get-ScopePath {
     [Environment]::GetEnvironmentVariable('Path', $scope)
 }
 
-function Get-UninstallEntry {
-    Get-ChildItem "$hive\Software\Microsoft\Windows\CurrentVersion\Uninstall" -ErrorAction SilentlyContinue |
-        Where-Object { $_.GetValue('DisplayName') -eq 'Alcove' }
+# Windows Installer writes the uninstall entry under HKLM for a per-user install
+# too, so the product registration, not that entry, shows the scope.
+$productKeys = @{
+    User    = 'HKCU:\Software\Microsoft\Installer\Products'
+    Machine = 'HKLM:\SOFTWARE\Classes\Installer\Products'
+}
+$uninstallKeys = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall',
+    'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall'
+
+function Get-AlcoveKey([string[]] $Path, [string] $NameValue) {
+    Get-ChildItem -Path $Path -ErrorAction SilentlyContinue |
+        Where-Object { $_.GetValue($NameValue) -eq 'Alcove' } |
+        ForEach-Object { $_.Name }
+}
+
+function Stop-WithScope([string] $Message) {
+    if (Test-Path -LiteralPath $log) {
+        Write-Host "What $log says of the scope:"
+        Select-String -LiteralPath $log -Pattern 'MSI_LUA', '(PROPERTY CHANGE|Property\([CS]\)): .*\b(ALLUSERS|MSIINSTALLPERUSER|INSTALLFOLDER|Privileged)\b' |
+            ForEach-Object { Write-Host "  $($_.Line)" }
+    }
+    Write-Host 'Registrations named Alcove:'
+    @(Get-AlcoveKey $productKeys.Values 'ProductName') + @(Get-AlcoveKey $uninstallKeys 'DisplayName') |
+        ForEach-Object { Write-Host "  $_" }
+    throw $Message
 }
 
 $log = Join-Path ([IO.Path]::GetTempPath()) "alcove-$Action-$scope.log"
@@ -44,25 +66,31 @@ if ($Action -eq 'install' -and $PerMachine) { $arguments += ' ALLUSERS=1' }
 $run = Start-Process msiexec.exe -ArgumentList $arguments -Wait -PassThru
 if ($run.ExitCode -ne 0) {
     if (Test-Path -LiteralPath $log) { Get-Content -LiteralPath $log -Tail 80 }
-    throw "msiexec $arguments exited with code $($run.ExitCode)."
+    Stop-WithScope "msiexec $arguments exited with code $($run.ExitCode)."
 }
 
-$entries = @(Get-UninstallEntry)
+$entries = @(Get-AlcoveKey $uninstallKeys 'DisplayName')
 if ($Action -eq 'install') {
-    if ($entries.Count -ne 1) { throw "The install left $($entries.Count) uninstall entries named Alcove in $hive, expected 1." }
+    foreach ($place in $productKeys.Keys) {
+        $products = @(Get-AlcoveKey $productKeys[$place] 'ProductName')
+        $wanted = if ($place -eq $scope) { 1 } else { 0 }
+        if ($products.Count -ne $wanted) { Stop-WithScope "The $scope install left $($products.Count) products named Alcove in $($productKeys[$place]), expected $wanted." }
+    }
+    if ($entries.Count -ne 1) { Stop-WithScope "The install left $($entries.Count) uninstall entries named Alcove, expected 1." }
     $env:Path += ";$(Get-ScopePath)"
     $expected = Join-Path $folder 'alcove.exe'
     $found = (Get-Command alcove -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1).Source
-    if ($found -ne $expected) { throw "PATH finds alcove at '$found', expected '$expected'. The $scope PATH is: $(Get-ScopePath)" }
-    Write-Output "Installed: PATH finds $found"
+    if ($found -ne $expected) { Stop-WithScope "PATH finds alcove at '$found', expected '$expected'. The $scope PATH is: $(Get-ScopePath)" }
+    Write-Output "Installed in the $scope scope: PATH finds $found, and the uninstall entry is $entries"
 }
 else {
-    if ($entries.Count -ne 0) { throw "The uninstall left $($entries.Count) uninstall entries named Alcove in $hive." }
+    $registrations = @(Get-AlcoveKey $productKeys.Values 'ProductName') + $entries
+    if ($registrations.Count -ne 0) { Stop-WithScope "The uninstall left $($registrations.Count) registrations named Alcove." }
     if (Test-Path -LiteralPath $folder) {
         Get-ChildItem -LiteralPath $folder -Recurse -Force | Select-Object -First 20 -ExpandProperty FullName
-        throw "The uninstall left $folder."
+        Stop-WithScope "The uninstall left $folder."
     }
     $left = "$(Get-ScopePath)" -split ';' | Where-Object { $_.TrimEnd('\') -eq $folder }
-    if ($left) { throw "The uninstall left $left on the $scope PATH." }
+    if ($left) { Stop-WithScope "The uninstall left $left on the $scope PATH." }
     Write-Output "Uninstalled: nothing is left of $folder"
 }
