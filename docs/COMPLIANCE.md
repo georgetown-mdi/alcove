@@ -1,7 +1,7 @@
 ---
 title: "Alcove Compliance"
 review_owner: "Alcove maintainers"
-last_reviewed: "2026-12-23"
+last_reviewed: "2026-12-22"
 ---
 
 # Alcove compliance

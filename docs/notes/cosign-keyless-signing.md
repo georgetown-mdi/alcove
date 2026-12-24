@@ -164,8 +164,9 @@ Besides the release on ghcr.io and on Docker Hub, the run used three copies of
 the image in a registry of its own: one with the signature and the
 attestation, one with the attestation only, and one with neither.
 
-The policies differed from the published ones in two ways: each had one more
-image pattern, for that registry, and the registry served plain HTTP.
+The policies differed from the published ones in two ways, both for that
+registry, which served plain HTTP: each had one more image pattern, and
+`credentials.allowInsecureRegistry: true`.
 
 | Image | `cosign verify` | `cosign verify-attestation` | Signature policy | Attestation policy |
 |---|---|---|---|---|
@@ -180,10 +181,20 @@ image pattern, for that registry, and the registry served plain HTTP.
 - With the expression reading `images.containers` alone, that unsigned init
   container was also refused, by Kyverno's own check that no policy had
   verified the image.
-- The attestation-only pod ran after pods of the same digest under the same
-  policy, and no run applied the policy afresh for it, so a verification cache
-  in Kyverno is not ruled out as the reason it was admitted.
-- An init container whose image no pattern names was not run.
+
+A second run on the same machine and versions, on 2026-12-23 US Eastern:
+
+- With the signature policy freshly applied, the attestation-only copy was the
+  first pod, and was admitted. Why Kyverno admits it was not looked into.
+- Under each policy, a pod running an image no pattern names was admitted: as
+  its only container, as a second container beside the release image, and as
+  the release image's init container.
+- The attestation policy refused release v0.9.0-beta.1's image from ghcr.io,
+  whose only referrer there is the signature: "required predicate type
+  https://slsa.dev/provenance/v1 not found". The signature policy admitted it.
+- With the signature policy applied, `kubectl set image` changed a running
+  pod's image to the copy with neither, and was not refused. The policies match
+  pod creation only.
 
 ## The Docker Hub copy
 

@@ -1258,7 +1258,7 @@ A cluster can refuse to run an Alcove image that this project's release workflow
 
 The example is two [Kyverno](https://kyverno.io/) `ImageValidatingPolicy` objects, one for each check. What has been run on a cluster ([the evidence](notes/cosign-keyless-signing.md#admission)):
 
-- **Both policies** have been run on Kubernetes 1.37 with Kyverno 1.20 against release v0.9.0-beta.2's image from Docker Hub and from ghcr.io. Each admits the release image and refuses one with neither signature nor attestation, and an init container is held to the same check.
+- **Both policies** have been run on Kubernetes 1.37 with Kyverno 1.20 against release v0.9.0-beta.2's image from Docker Hub and from ghcr.io. Each admits the release image and refuses one with neither signature nor attestation, and an init container is held to the same check. The attestation policy also refuses v0.9.0-beta.1's image from ghcr.io, which has a signature and no attestation in the registry.
 - **Limit: the signature policy also admits an image that has only the attestation**, though `cosign verify` refuses it. The attestation comes from the same release workflow at a release tag. So the signature policy does not by itself show that the Cosign signature is on the image; run [`cosign verify`](RELEASES.md#container-image) for that.
 - **Kyverno 1.19.** On 1.19.2, a policy holding the signature check alone admitted release v0.9.0-beta.1's image from both registries, and refused both once its identity named a branch instead of a release tag. The older `ClusterPolicy` admits that image only with `type: SigstoreBundle` on its `verifyImages` rule; Kyverno 1.20 no longer accepts a `ClusterPolicy`.
 
@@ -1341,7 +1341,7 @@ spec:
       message: the image has no verified release build provenance attestation
 ```
 
-Kyverno checks each pod as it is created, in the namespaces it watches. Both policies check a pod's containers and its init containers: the manifests above run the image as a container, and as an init container too to copy a signing identity ([Mounting the signing identity](#mounting-the-signing-identity)). An image the globs do not name is admitted. A pod that runs both an image the globs name and one they do not has not been run.
+Kyverno checks each pod as it is created, in the namespaces it watches. It does not check a pod again when its image is changed in place: with `kubectl set image` on a running pod, the signature policy let an unsigned Alcove image in. Both policies check a pod's containers and its init containers: the manifests above run the image as a container, and as an init container too to copy a signing identity ([Mounting the signing identity](#mounting-the-signing-identity)). An image the globs do not name is admitted, alone or beside the release image in the same pod.
 
 ## See also
 
