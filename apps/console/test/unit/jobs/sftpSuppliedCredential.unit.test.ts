@@ -7,9 +7,10 @@ import { stringify as stringifyYaml } from "yaml";
 import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
 import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
 
-import { HeldCredentialServerChangedError, JobManager } from "@jobs/jobManager";
+import { HeldCredentialServerChangedError } from "@jobs/jobErrors";
 import { JOB_FILE_NAMES } from "@alcove/console-job-api/intentSchemas";
 import { JobApiConfigError } from "@jobs/gate";
+import { JobManager } from "@jobs/jobManager";
 
 import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
 
@@ -449,9 +450,11 @@ describe("a credential supplied for an opened sftp configuration", () => {
     const heldCredentials = () =>
       (
         manager as unknown as {
-          suppliedServerCredentials: Map<string, unknown>;
+          authoredResources: {
+            suppliedServerCredentials: Map<string, unknown>;
+          };
         }
-      ).suppliedServerCredentials;
+      ).authoredResources.suppliedServerCredentials;
     manager.supplyServerCredential({
       setting: PASSWORD,
       credential: { kind: "raw", value: PASTED_VALUE },

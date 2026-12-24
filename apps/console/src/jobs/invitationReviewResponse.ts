@@ -6,8 +6,9 @@
  * pasted invitation".
  */
 
-import { ConsoleShuttingDownError, refusalCliMessage } from "./jobManager";
 import { jobEmptyResponse, jobJsonResponse } from "./gate";
+import { ConsoleShuttingDownError } from "./jobErrors";
+import { refusalCliMessage } from "./consoleRelayRewrite";
 
 import type {
   InvitationReviewSource,

@@ -1,9 +1,6 @@
 import { z } from "zod";
 
-import {
-  ConsoleShuttingDownError,
-  RelayCheckBusyError,
-} from "@jobs/jobManager";
+import { ConsoleShuttingDownError, RelayCheckBusyError } from "@jobs/jobErrors";
 import {
   MAX_RELAY_CHECK_BODY_BYTES,
   gateJobRoute,

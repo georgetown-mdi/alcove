@@ -11,12 +11,14 @@ import {
   CONFIGURATION_CHANGED_SINCE_OPENED_MESSAGE,
   CONFIGURATION_INVITATION_MINT_MESSAGE,
   CONFIGURATION_TERMS_APPLY_MESSAGE,
-  ConfigurationSaveBusyError,
   EXCHANGE_RUNNING_SAVE_MESSAGE,
   JobManager,
   SETTINGS_SAVE_CHANNEL_MESSAGE,
-  TermsApplyBusyError,
 } from "@jobs/jobManager";
+import {
+  ConfigurationSaveBusyError,
+  TermsApplyBusyError,
+} from "@jobs/jobErrors";
 import { configSetArgv, runConfigSetChild } from "@jobs/settingsChild";
 import { JOB_FILE_NAMES } from "@alcove/console-job-api/intentSchemas";
 

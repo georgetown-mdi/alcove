@@ -7,13 +7,14 @@ import {
   MAX_TEXT_LENGTH,
 } from "@alcove/linkage-terms/linkageTermsSchema";
 
-import { JobIntentUncomposableError, JobManager } from "@jobs/jobManager";
 import {
   MAX_METADATA_COLUMNS,
   MAX_METADATA_DESCRIPTION_LENGTH,
   MAX_STANDARDIZATION_STEPS,
   MAX_STANDARDIZATION_TRANSFORMATIONS,
 } from "@alcove/console-job-api/intentSchemas";
+import { JobIntentUncomposableError } from "@jobs/jobErrors";
+import { JobManager } from "@jobs/jobManager";
 import { MAX_JOB_HANDOFF_RESPONSE_BYTES } from "@psi/jobClient/jobApiBody";
 import { buildJobHandoff } from "@jobs/handoff";
 import { fetchRecurringHandoff } from "@psi/managed/recurringHandoff";

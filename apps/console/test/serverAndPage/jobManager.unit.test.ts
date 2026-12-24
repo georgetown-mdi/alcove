@@ -23,14 +23,13 @@ import { ERROR_MESSAGE_CHAIN_FIELD } from "@alcove/console-job-api/relayErrorCha
 import * as cliDriver from "@jobs/cliDriver";
 import {
   ExchangeBusyError,
-  JobManager,
   JobRendezvousRetainRequiredError,
   JobRendezvousUnavailableError,
   JobSigningIdentityExposedError,
   MountedSigningIdentityMismatchError,
   OpenedConfigurationNotRunnableError,
   SftpUnavailableError,
-} from "@jobs/jobManager";
+} from "@jobs/jobErrors";
 import {
   HANDOFF_INBOUND_DIRECTORY_PLACEHOLDER,
   HANDOFF_OUTBOUND_DIRECTORY_PLACEHOLDER,
@@ -54,6 +53,7 @@ import {
 } from "@alcove/console-job-api/jobCreateRefusal";
 import { generateJobId, writeJobFile } from "@jobs/workdir";
 import { JobInputNotFoundError } from "@jobs/workInputs";
+import { JobManager } from "@jobs/jobManager";
 import { ZeroSetupRemoteDirectoryError } from "@jobs/intentArgv";
 import { failureFor } from "@exchange/useInviterExchange";
 import { runArtifactNames } from "@alcove/console-job-api/runArtifactNames";

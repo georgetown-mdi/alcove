@@ -1,4 +1,3 @@
-import { ConsoleShuttingDownError, refusalCliMessage } from "@jobs/jobManager";
 import {
   MAX_VERIFY_BODY_BYTES,
   gateJobRoute,
@@ -9,6 +8,8 @@ import {
   jobVerifyRequestSchema,
 } from "@alcove/console-job-api/verifyReceipt";
 import { jobEmptyResponse, jobJsonResponse } from "@jobs/gate";
+import { ConsoleShuttingDownError } from "@jobs/jobErrors";
+import { refusalCliMessage } from "@jobs/consoleRelayRewrite";
 
 import { defineJobRoute } from "../jobRoute";
 

@@ -5,7 +5,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import {
   JobRendezvousRetainRequiredError,
   JobRendezvousUnavailableError,
-} from "@jobs/jobManager";
+} from "@jobs/jobErrors";
 import { useJobManager } from "@jobs/index";
 
 import { trackScratchDirs } from "@alcove/testkit/scratchDirs";

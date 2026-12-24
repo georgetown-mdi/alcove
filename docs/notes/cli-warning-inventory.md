@@ -349,7 +349,7 @@ Found by diffing `apps/cli/src` against the sweep's date; the table's columns ar
   One frame takes every warning the run reports: the CLI's relayed fd-3 warnings (E5a), the console's job-start shared-folder notice (E5b), its other notices and the relay's own degradations (E5c, the `relay...` sources of `RELAY_WARNING_SOURCES` in `apps/console/src/jobs/cliDriver.ts`), and, in the hosted app, the in-browser run's warnings (E5d).
 - **Colour and title**: a `warn` Alert with the triangle icon, titled "The exchange reported a warning", or "The exchange reported warnings" for more than one.
 - **Lines**: each message a paragraph of its own, line breaks kept, escaped once and fitted to 4,096 characters (`WARNING_MESSAGE_MAX_DISPLAY_LENGTH`).
-  The text is the CLI's own, except four sources the console server rebuilds: `partnerCertificatePinned`, `partnerCertificateMoved`, `partnerCertificateMoveUnrecorded` and `payloadReceiveTaken` (`relayedForConsole` in `apps/console/src/jobs/jobManager.ts`).
+  The text is the CLI's own, except four sources the console server rebuilds: `partnerCertificatePinned`, `partnerCertificateMoved`, `partnerCertificateMoveUnrecorded` and `payloadReceiveTaken` (`relayedForConsole` in `apps/console/src/jobs/consoleRelayRewrite.ts`).
 - **Region**: the Alert takes `role="presentation"`; a polite region beside it announces only the count, "The exchange reported N warnings".
 - **Persistence**: not dismissible; it stays through completion and failure.
 

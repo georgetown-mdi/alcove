@@ -10,17 +10,19 @@ import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
 import {
   AcceptanceFilesLeftError,
   AcceptanceRefusedError,
-  CONFIGURATION_CHANGED_SINCE_OPENED_MESSAGE,
-  CONFIGURATION_TERMS_APPLY_MESSAGE,
-  EXCHANGE_RUNNING_SAVE_MESSAGE,
-  HAND_BACK_CHANNEL_MESSAGE,
   InvitationNotHeldError,
   JobIntentUncomposableError,
-  JobManager,
   MountedSigningIdentityMismatchError,
   OpenedConfigurationNotRunnableError,
   SignalingServerChangedError,
   SignalingServerUnavailableError,
+} from "@jobs/jobErrors";
+import {
+  CONFIGURATION_CHANGED_SINCE_OPENED_MESSAGE,
+  CONFIGURATION_TERMS_APPLY_MESSAGE,
+  EXCHANGE_RUNNING_SAVE_MESSAGE,
+  HAND_BACK_CHANNEL_MESSAGE,
+  JobManager,
 } from "@jobs/jobManager";
 import {
   JOB_FILE_NAMES,

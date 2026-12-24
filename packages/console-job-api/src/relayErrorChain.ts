@@ -7,7 +7,7 @@
  * (`errorMessageOf` in the web app's `serverJobExchangeDriver`).
  *
  * A terminal the job manager synthesizes for a run that emitted none composes its
- * own links (`diagnosedTerminal` in the console's `jobManager`), and composes
+ * own links (`diagnosedTerminal` in the console's `consoleRelayRewrite`), and composes
  * them RAW: text crossing fd 3 is escaped at the relay as defense in depth and
  * again at the seat, while text the console raises itself takes the seat's pass
  * alone, which is the single escape its own bytes are due

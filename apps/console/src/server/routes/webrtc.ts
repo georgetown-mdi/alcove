@@ -8,7 +8,7 @@ import {
   gateJobRoute,
   readJobRequestBody,
 } from "@jobs/routeSupport";
-import { SignalingServerAuthoringSupersededError } from "@jobs/jobManager";
+import { SignalingServerAuthoringSupersededError } from "@jobs/jobErrors";
 import { SignalingServerUnreachableError } from "@jobs/signalingServer";
 
 import { defineJobRoute } from "../jobRoute";

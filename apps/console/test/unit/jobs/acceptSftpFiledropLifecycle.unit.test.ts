@@ -7,10 +7,10 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import {
   AcceptanceRefusedError,
   JobIntentUncomposableError,
-  JobManager,
   SftpUnavailableError,
-} from "@jobs/jobManager";
+} from "@jobs/jobErrors";
 import { JOB_FILE_NAMES } from "@alcove/console-job-api/intentSchemas";
+import { JobManager } from "@jobs/jobManager";
 import { encodeInvitation } from "@alcove/core/config/invitation";
 
 import { trackScratchDirs } from "@alcove/testkit/scratchDirs";

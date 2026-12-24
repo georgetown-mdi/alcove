@@ -5,7 +5,7 @@ import {
   isBareSftpHost,
 } from "@alcove/connection-settings/sftpUrl";
 
-import { ConsoleShuttingDownError, SftpProbeBusyError } from "@jobs/jobManager";
+import { ConsoleShuttingDownError, SftpProbeBusyError } from "@jobs/jobErrors";
 import {
   MAX_SFTP_PROBE_BODY_BYTES,
   gateJobRoute,

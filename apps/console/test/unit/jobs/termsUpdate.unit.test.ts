@@ -10,10 +10,12 @@ import { waitFor } from "@alcove/testkit/waitFor";
 
 import {
   CONFIGURATION_TERMS_UPDATE_MESSAGE,
-  ConsoleShuttingDownError,
   JobManager,
-  TermsUpdateBusyError,
 } from "@jobs/jobManager";
+import {
+  ConsoleShuttingDownError,
+  TermsUpdateBusyError,
+} from "@jobs/jobErrors";
 import {
   runTermsUpdateChild,
   termsUpdateArgv,

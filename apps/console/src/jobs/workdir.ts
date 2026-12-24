@@ -108,6 +108,20 @@ export function resolveWorkdirFile(
 }
 
 /**
+ * A fixed-name artifact's path inside a job workdir, resolved through the
+ * containment check {@link resolveWorkdirFile} rather than joined directly.
+ * Every name is a server constant, so a null resolution is a caller bug --
+ * reported as a hard error rather than a path outside the workdir the
+ * artifact's endpoint would then serve.
+ */
+export function workdirArtifactPath(workdir: string, name: string): string {
+  const artifactPath = resolveWorkdirFile(workdir, name);
+  if (artifactPath === null)
+    throw new Error(`the job ${name} did not resolve inside the workdir`);
+  return artifactPath;
+}
+
+/**
  * Write a file into a job workdir with owner-only permissions (0o600). The name
  * is a server constant (see JOB_FILE_NAMES) and is joined to the already-verified
  * workdir; content is the client-supplied bytes. Written mode is enforced with an

@@ -1,4 +1,3 @@
-import { ConsoleShuttingDownError, refusalCliMessage } from "@jobs/jobManager";
 import {
   MAX_CONFIG_HAND_BACK_BODY_BYTES,
   gateJobRoute,
@@ -10,8 +9,10 @@ import {
 } from "@alcove/console-job-api/intentSchemas";
 import { jobEmptyResponse, jobJsonResponse } from "@jobs/gate";
 import { ConfigurationLoadRefusedError } from "@jobs/configLoad";
+import { ConsoleShuttingDownError } from "@jobs/jobErrors";
 import { SigningIdentityLocationError } from "@jobs/signingIdentity";
 import { formatFirstIssue } from "@jobs/schemaIssueMessage";
+import { refusalCliMessage } from "@jobs/consoleRelayRewrite";
 
 import { defineJobRoute } from "../jobRoute";
 

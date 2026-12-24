@@ -23,7 +23,6 @@ import { recordFileStamp } from "@alcove/core/records/recordFileStamp";
 import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
 import { stringify as stringifyYaml } from "yaml";
 
-import { JobManager, TERMS_PROPOSAL_REFUSAL } from "@jobs/jobManager";
 import { RECEIPTS_DEFAULT, receiptsIntentFields } from "@psi/receiptsModel";
 import {
   applyConsoleTermsUpdate,
@@ -33,7 +32,9 @@ import {
   parseRunArtifactName,
   runArtifactNames,
 } from "@alcove/console-job-api/runArtifactNames";
+import { JobManager } from "@jobs/jobManager";
 import { TERMS_PROPOSAL_FILE_NAME } from "@alcove/console-job-api/intentSchemas";
+import { TERMS_PROPOSAL_REFUSAL } from "@jobs/consoleRelayRewrite";
 import { applyJobTermsProposal } from "@psi/jobClient/termsProposalClient";
 import { authoringStateFromDocument } from "@console/loadedConfig";
 import { connectionTuningOptions } from "@console/connectionTuningModel";

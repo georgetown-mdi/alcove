@@ -16,11 +16,7 @@ import {
 import { DISPLAY_TRUNCATION_MARKER } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
 
-import {
-  ConsoleShuttingDownError,
-  JobManager,
-  RelayCheckBusyError,
-} from "@jobs/jobManager";
+import { ConsoleShuttingDownError, RelayCheckBusyError } from "@jobs/jobErrors";
 import {
   RELAY_CHECK_CHILD_BUDGET_MS,
   RELAY_CHECK_SIGTERM_MS,
@@ -30,6 +26,7 @@ import {
   relayCheckOffer,
   runRelayCheck,
 } from "@jobs/relayCheck";
+import { JobManager } from "@jobs/jobManager";
 
 import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
 

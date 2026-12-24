@@ -7,7 +7,8 @@ import { stringify as stringifyYaml } from "yaml";
 import { partnerOriginText } from "@alcove/untrusted-text/partnerOriginText";
 import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
 
-import { ConsoleShuttingDownError, JobManager } from "@jobs/jobManager";
+import { ConsoleShuttingDownError } from "@jobs/jobErrors";
+import { JobManager } from "@jobs/jobManager";
 import { MAX_TERMS_APPLY_BODY_BYTES } from "@jobs/routeSupport";
 import { termsPreviewDigest } from "@jobs/pastedTermsApply";
 

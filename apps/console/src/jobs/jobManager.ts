@@ -3,35 +3,19 @@ import { isDeepStrictEqual } from "node:util";
 import os from "node:os";
 import path from "node:path";
 
-import { ZodError } from "zod";
-
 import {
   INTERNAL_FAULT_EXIT_CODE,
-  WARNING_EVENT_ML_DSA_87_NOT_CHECKED,
   isErrorEventPartnerCertificate,
-  isWarningEventPartnerCertificateMove,
 } from "@alcove/cli-contract";
-import {
-  NestingDepthExceededError,
-  NodeCountExceededError,
-} from "@alcove/document-schema/camelizeKeys";
-import { MAX_ERROR_CAUSE_DEPTH } from "@alcove/errors/failureAnnotation";
 import { decodeInvitation } from "@alcove/core/config/invitation";
-import { errorWithPartnerCauseLinks } from "@alcove/untrusted-text/partnerOriginText";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import { isBareFolderName } from "@alcove/core/config/folderName";
 import { normalizeCsvDelimiter } from "@alcove/csv/csvDelimiter";
 import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import { parseSensitiveYaml } from "@alcove/document-schema/sensitiveFile";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
-import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { serializeExchangeDocument } from "@alcove/core/config/exchangeDocument";
 import { sftpUrlDirectoryFault } from "@alcove/connection-settings/sftpUrl";
-
-import {
-  ERROR_MESSAGE_CHAIN_FIELD,
-  ERROR_NEXT_STEP_FIELD,
-} from "@alcove/console-job-api/relayErrorChain";
 
 import {
   CONFIGURATION_CHANGED_SAVE_REFUSAL,
@@ -41,16 +25,11 @@ import {
   runsInPlace,
 } from "@alcove/console-job-api/intentSchemas";
 import {
-  CREDENTIAL_FILE_FIELDS,
-  CREDENTIAL_FILE_FIELD_SPELLINGS,
-} from "@alcove/printed-run-commands/connectionPathFields";
-import {
   runArtifactNames,
   stampOfResultPath,
 } from "@alcove/console-job-api/runArtifactNames";
 import { MAX_INVITATION_FILE_BYTES } from "@alcove/console-job-api/invitationFile";
 import { ownRelayInvitationLocator } from "@alcove/console-job-api/signalingServer";
-import { zeroSetupSftpCheck } from "@alcove/console-job-api/jobCreateRefusal";
 
 import {
   zeroSetupFiledropArgv,
@@ -59,14 +38,34 @@ import {
 } from "./intentArgv";
 
 import {
-  PARTNER_CERTIFICATE_MOVED_SOURCE,
-  PARTNER_CERTIFICATE_MOVE_UNRECORDED_SOURCE,
-  PARTNER_CERTIFICATE_PINNED_SOURCE,
-  PARTNER_PIN_UNRECORDABLE_FAILURE,
-  partnerCertificateMoveNotice,
-  partnerCertificatePinnedNotice,
-  recordedPartnerFingerprint,
-} from "./partnerPinNotice";
+  ACCEPTANCE_REFUSED_MESSAGE,
+  AcceptanceFilesLeftError,
+  AcceptanceRefusedError,
+  ConfigurationSaveBusyError,
+  ConsoleShuttingDownError,
+  ExchangeBusyError,
+  INVITATION_REFUSED_MESSAGE,
+  InvitationFilesLeftError,
+  InvitationMintBusyError,
+  InvitationNotHeldError,
+  InvitationRefusedError,
+  JobIntentUncomposableError,
+  JobRendezvousRetainRequiredError,
+  JobRendezvousUnavailableError,
+  JobSftpCredentialConsoleOwnedError,
+  JobSigningIdentityExposedError,
+  MountedSigningIdentityMismatchError,
+  OpenedConfigurationNotRunnableError,
+  RelayCheckBusyError,
+  SftpProbeBusyError,
+  SftpUnavailableError,
+  SignalingServerChangedError,
+  SignalingServerUnavailableError,
+  SigningFingerprintBusyError,
+  TermsApplyBusyError,
+  TermsUpdateBusyError,
+  composedFromIntent,
+} from "./jobErrors";
 import {
   WorkingFolderFilesRefusedError,
   createWorkingFolderConfiguration,
@@ -100,16 +99,23 @@ import {
   composeWebrtcConfigDocument,
 } from "./intentConfig";
 import {
+  diagnosedTerminal,
+  internalFaultStopMessage,
+  refusalCliMessage,
+  relayedForConsole,
+  statesWrittenTermsProposal,
+} from "./consoleRelayRewrite";
+import {
   invitationReviewAnswer,
   runInvitationReview,
 } from "./invitationReview";
 import { latestRunStampIn, runArtifactPaths } from "./runArtifacts";
 import { runPastedTermsApply, runPastedTermsPreview } from "./pastedTermsApply";
+import { AuthoredResources } from "./authoredResources";
 import { HeldInvitations } from "./heldInvitations";
 import { readJobFolderContents } from "./jobFolder";
 import { readTermsUpdateFile } from "./termsUpdateFile";
 import { readWorkingFolderFileChoice } from "./workingFolderFileChoice";
-import { resolveAuthoredSignalingServer } from "./signalingServer";
 import { runInviteChild } from "./inviteChild";
 import { runTermsUpdateChild } from "./termsUpdateChild";
 
@@ -122,6 +128,7 @@ import {
   removeWorkdir,
   resolveWorkdir,
   resolveWorkdirFile,
+  workdirArtifactPath,
   workdirDirectoryExists,
   writeJobFile,
 } from "./workdir";
@@ -148,10 +155,6 @@ import {
 } from "./cliDriver";
 import { changesAnySetting, runConfigSetChild } from "./settingsChild";
 import {
-  consoleOwnedCredentialField,
-  credentialReferencePath,
-} from "./consoleOwnedFiles";
-import {
   namesSigningIdentity,
   resolveSigningIdentityPath,
   runSigningFingerprint,
@@ -164,21 +167,12 @@ import {
 import { relayCheckOffer, runRelayCheck } from "./relayCheck";
 import { resolveVerifyFiles, runVerifyChild } from "./verifyChild";
 import { runTermsProposalApply, termsProposalDigest } from "./termsProposal";
-import {
-  validateAuthoredSftpServer,
-  validateSuppliedCredential,
-} from "./sftpServer";
-import { JobApiConfigError } from "./gate";
 import { buildJobHandoff } from "./handoff";
-import { formatFirstIssue } from "./schemaIssueMessage";
-import { isPathWithin } from "./pathContainment";
+import { consoleOwnedCredentialField } from "./consoleOwnedFiles";
 import { mountedRunKeyFilePath } from "./mountedKeyFile";
 import { probeSftpHostKey } from "./sftpProbe";
-import { referencedCredentialPaths } from "./referencedCredentialFiles";
-import { removeSftpCredentialFile } from "./sftpScratch";
+import { recordedPartnerFingerprint } from "./partnerPinNotice";
 import { runConfigShowChild } from "./configShowChild";
-import { unreadableCredentialFields } from "./credentialReadability";
-import { withConsolePayloadReceiveTakenNotice } from "./payloadReceiveTakenNotice";
 
 import type {
   CliDriverHandle,
@@ -257,195 +251,13 @@ import type { JobFolderView } from "@alcove/console-job-api/jobFolderContents";
 import type { JobHandoff } from "@alcove/console-job-api/jobHandoff";
 import type { PartnerOriginText } from "@alcove/untrusted-text/partnerOriginText";
 import type { RecordUnavailableReason } from "@alcove/console-job-api/recordUnavailableReason";
-import type { RefusedSftpServer } from "@alcove/console-job-api/jobCreateRefusal";
 import type { RelayEvent } from "@alcove/console-job-api/relayEvent";
 import type { RendezvousLeg } from "./jobRendezvous";
 import type { RunArtifactPaths } from "./runArtifacts";
 import type { SftpProbeResult } from "./sftpProbe";
 import type { SignalingServerProjection } from "@alcove/console-job-api/signalingServer";
 import type { SigningFingerprintResult } from "./signingIdentity";
-import type { SuppliedServerCredential } from "./sftpServer";
 import type { VerifyChildResult } from "./verifyChild";
-
-/**
- * Thrown by {@link JobManager.createJob} when an sftp intent arrives but no
- * SFTP connection is authored. The route maps it to a 400, mirroring
- * {@link JobRendezvousUnavailableError}.
- */
-export class SftpUnavailableError extends Error {
-  constructor() {
-    super("an sftp intent arrived but no connection is authored");
-    this.name = "SftpUnavailableError";
-  }
-}
-
-/**
- * Thrown by {@link JobManager.createJob} when a webrtc intent arrives but no
- * coordination server is authored. The route maps it to a 400.
- */
-export class SignalingServerUnavailableError extends Error {
-  constructor() {
-    super("a webrtc intent arrived but no coordination server is authored");
-    this.name = "SignalingServerUnavailableError";
-  }
-}
-
-/**
- * Thrown by {@link JobManager.createJob} when an acceptance names a reference
- * the console holds no invitation under and no pair its earlier create wrote
- * is there to run over, as after a restart. The route maps it to a 400
- * naming the refusal.
- */
-export class InvitationNotHeldError extends Error {
-  constructor() {
-    super("the acceptance names no invitation the console holds");
-    this.name = "InvitationNotHeldError";
-  }
-}
-
-/**
- * Thrown by {@link JobManager.createJob} when a webrtc intent names a
- * coordination server other than the one the console holds, or names none
- * while the console holds one: the invitation would send the partner to a
- * server this run does not dial. The route maps it to a 400 naming the
- * refusal.
- */
-export class SignalingServerChangedError extends Error {
-  constructor() {
-    super("the webrtc intent names another coordination server");
-    this.name = "SignalingServerChangedError";
-  }
-}
-
-/**
- * Thrown by {@link JobManager.createJob} when a webrtc or sftp run of the opened
- * configuration finds the working folder's `alcove.yaml` is not one it runs in
- * place: gone, one the console cannot open, or another channel. The route
- * maps it to a 400 naming the refusal.
- */
-export class OpenedConfigurationNotRunnableError extends Error {
-  constructor() {
-    super("the working folder's alcove.yaml is not the opened one to run");
-    this.name = "OpenedConfigurationNotRunnableError";
-  }
-}
-
-/**
- * Thrown by {@link JobManager.createJob} for a run in place of an opened sftp
- * configuration whose file names another server than the one a held
- * credential was supplied for. `server` is the server the file names now. The
- * credential stays held until the configuration is opened again, so each run
- * of the file is refused while it names that server. The route maps it to a
- * 400 naming the refusal and the server.
- */
-export class HeldCredentialServerChangedError extends Error {
-  constructor(readonly server: RefusedSftpServer | undefined) {
-    super("the file names another SFTP server than the held credential's");
-    this.name = "HeldCredentialServerChangedError";
-  }
-}
-
-/**
- * Thrown by {@link JobManager.authorSignalingServer} when a later `PUT` or a
- * `DELETE` of the coordination server took effect while this one read the
- * web app's published file: the later request decides the setting. The route
- * maps it to a 409.
- */
-export class SignalingServerAuthoringSupersededError extends Error {
-  constructor() {
-    super("a later request replaced or cleared the coordination server");
-    this.name = "SignalingServerAuthoringSupersededError";
-  }
-}
-
-/**
- * Thrown by {@link JobManager.createJob} when an exchange already occupies
- * the single slot: a second create of either channel is refused with a 409
- * until the running exchange is deleted and its child's exit is observed.
- *
- * Holds {@link activeJobId}, the occupying exchange's id (not a secret; access
- * rides the loopback-only origin), so the route can emit it in the 409 body
- * and the browser can re-attach to the running exchange.
- */
-export class ExchangeBusyError extends Error {
-  constructor(readonly activeJobId: string) {
-    super("an exchange is already active");
-    this.name = "ExchangeBusyError";
-  }
-}
-
-/**
- * Thrown by {@link JobManager.mintInvitation} while another mint runs,
- * and by {@link JobManager.createJob} while one does: both write the working
- * folder's exchange files. The routes map it to a 409.
- */
-export class InvitationMintBusyError extends Error {
-  constructor() {
-    super("an invitation is being created");
-    this.name = "InvitationMintBusyError";
-  }
-}
-
-/**
- * Thrown by {@link JobManager.mintInvitation} when `alcove invite`
- * exited non-zero. `cliMessage` is the cause link naming what the CLI last
- * wrote on stderr, labelled, redacted, control-replaced and fitted, and raw
- * otherwise: the one sink showing it escapes it. Null where it wrote nothing.
- * `filesLeft` names the exchange files the console could not remove after it,
- * and `filesKept` those already in the working folder before it ran, which
- * the console left as they are.
- */
-export class InvitationRefusedError extends Error {
-  constructor(
-    readonly cliMessage: string | null,
-    readonly filesLeft: ReadonlyArray<WorkingFolderExchangeFileName> = [],
-    readonly filesKept: ReadonlyArray<WorkingFolderExchangeFileName> = [],
-  ) {
-    super(INVITATION_REFUSED_MESSAGE);
-    this.name = "InvitationRefusedError";
-  }
-}
-
-const INVITATION_REFUSED_MESSAGE = "alcove invite created no invitation";
-
-/**
- * Thrown by {@link JobManager.createJob} and {@link JobManager.mintInvitation}
- * while a save of the opened configuration runs: the run would read the
- * configuration the save is changing, and a mint would replace the file.
- * The routes map it to a 409.
- */
-export class ConfigurationSaveBusyError extends Error {
-  constructor() {
-    super("settings are being saved to the configuration");
-    this.name = "ConfigurationSaveBusyError";
-  }
-}
-
-/**
- * Thrown by {@link JobManager.createJob} and {@link JobManager.mintInvitation}
- * while a terms apply runs: `alcove terms apply` reads the working folder's
- * `alcove.yaml` and writes it back, which a run or a mint would read or
- * replace in between. The routes map it to a 409.
- */
-export class TermsApplyBusyError extends Error {
-  constructor() {
-    super("a terms change is being applied to the configuration");
-    this.name = "TermsApplyBusyError";
-  }
-}
-
-/**
- * Thrown by {@link JobManager.createJob} and {@link JobManager.mintInvitation}
- * while a terms update is being made: `alcove terms update` reads the working
- * folder's `alcove.yaml` and may write it back, which a run or a mint would
- * read or replace in between. The routes map it to a 409.
- */
-export class TermsUpdateBusyError extends Error {
-  constructor() {
-    super("a terms update is being made from the configuration");
-    this.name = "TermsUpdateBusyError";
-  }
-}
 
 /**
  * How a terms update of the opened configuration ended
@@ -617,82 +429,11 @@ export type ConfigurationSettingsSaveResult =
   | { kind: "cli-refused"; stderrTail: PartnerOriginText | null }
   | { kind: "failed" };
 
-/**
- * Thrown by {@link JobManager.mintInvitation} when a mint failed past
- * the CLI's own refusals and the console could not remove the exchange files
- * it left, which `filesLeft` names; the failure itself is the cause.
- */
-export class InvitationFilesLeftError extends Error {
-  constructor(
-    readonly filesLeft: ReadonlyArray<WorkingFolderExchangeFileName>,
-    cause: unknown,
-  ) {
-    super("the failed invitation's files could not be removed", { cause });
-    this.name = "InvitationFilesLeftError";
-  }
-}
-
-/**
- * Thrown by {@link JobManager.createJob} when an acceptance's
- * `alcove accept` exited non-zero, carrying the CLI's message and the files
- * left and kept as {@link InvitationRefusedError} does.
- */
-export class AcceptanceRefusedError extends Error {
-  constructor(
-    readonly cliMessage: string | null,
-    readonly filesLeft: ReadonlyArray<WorkingFolderExchangeFileName> = [],
-    readonly filesKept: ReadonlyArray<WorkingFolderExchangeFileName> = [],
-  ) {
-    super(ACCEPTANCE_REFUSED_MESSAGE);
-    this.name = "AcceptanceRefusedError";
-  }
-}
-
-const ACCEPTANCE_REFUSED_MESSAGE = "alcove accept wrote no configuration";
-
 const ACCEPTANCE_SETTINGS_REFUSED_MESSAGE =
   "alcove config set did not write this party's choices";
 
 const ALLOWED_RELAYS_REFUSED_MESSAGE =
   "alcove config set did not write the allowed relays";
-
-/** The refusal of a supplied credential where the working folder holds no
- * sftp configuration the console runs in place. */
-const SUPPLIED_CREDENTIAL_NOT_OPEN_MESSAGE =
-  "Your working folder holds no SFTP alcove.yaml for this credential. Open " +
-  "the configuration again.";
-
-/**
- * Thrown by {@link JobManager.createJob} when an acceptance failed past
- * `alcove accept`'s own refusals and the console could not remove the
- * exchange files it left, which `filesLeft` names; the failure itself is the
- * cause.
- */
-export class AcceptanceFilesLeftError extends Error {
-  constructor(
-    readonly filesLeft: ReadonlyArray<WorkingFolderExchangeFileName>,
-    cause: unknown,
-  ) {
-    super("the failed acceptance's files could not be removed", { cause });
-    this.name = "AcceptanceFilesLeftError";
-  }
-}
-
-/** What a refused child last wrote on stderr, as the cause link
- * {@link InvitationRefusedError.cliMessage} describes, or null where it wrote
- * nothing. */
-export function refusalCliMessage(
-  message: string,
-  stderrTail: PartnerOriginText | null,
-): string | null {
-  return stderrTail === null
-    ? null
-    : (rawChainLinks(
-        errorWithPartnerCauseLinks(message, STDERR_CAUSE_LABEL, stderrTail, {
-          keep: "end",
-        }),
-      )[1] ?? null);
-}
 
 /** The errors naming the exchange files a failed mint or acceptance left:
  * the CLI's refusal, and any other failure. */
@@ -739,182 +480,6 @@ function withRequestSignal(
         signal: AbortSignal.any([stop.signal, requestSignal]),
         sigkillGraceMs: stop.sigkillGraceMs,
       };
-}
-
-/** Thrown when a spawn is requested after {@link JobManager.shutdown}; a 503. */
-export class ConsoleShuttingDownError extends Error {
-  constructor() {
-    super("the console is shutting down");
-    this.name = "ConsoleShuttingDownError";
-  }
-}
-
-/**
- * Thrown by {@link JobManager.probeSftpHostKey} when a probe child is already
- * running: the probe is single-flight, so a concurrent request is refused
- * with a 409. Independent of the exchange slot -- a probe authors nothing.
- */
-export class SftpProbeBusyError extends Error {
-  constructor() {
-    super("a host-key probe is already running");
-    this.name = "SftpProbeBusyError";
-  }
-}
-
-/**
- * Thrown by {@link JobManager.checkRelay} when a relay check child is already
- * running: one check runs at a time, so a concurrent request is refused with
- * a 409.
- */
-export class RelayCheckBusyError extends Error {
-  constructor() {
-    super("a relay check is already running");
-    this.name = "RelayCheckBusyError";
-  }
-}
-
-/**
- * Thrown by {@link JobManager.resolveSigningFingerprint} when a fingerprint
- * child is already running. Single-flight because two concurrent runs would
- * both create-or-load the same identity file, and the CLI's first-time create
- * is exclusive. Independent of the exchange slot: this authors an identity,
- * not a run.
- */
-export class SigningFingerprintBusyError extends Error {
-  constructor() {
-    super("a signing fingerprint request is already running");
-    this.name = "SigningFingerprintBusyError";
-  }
-}
-
-/**
- * Thrown by {@link JobManager.createJob} when a filedrop intent arrives but
- * this console cannot rendezvous one: no shared folder is resolved
- * (neither `JOB_RENDEZVOUS_DIR` nor its `JOB_DATA_ROOT` fallback is set), or
- * the split pair a second mount provisions is incoherent (see
- * `rendezvousSplitFaults`). The route maps it to a 400.
- */
-export class JobRendezvousUnavailableError extends Error {
-  constructor() {
-    super("no shared folder is configured for a shared-folder exchange");
-    this.name = "JobRendezvousUnavailableError";
-  }
-}
-
-/**
- * Thrown by {@link JobManager.createJob} when a filedrop intent reaches a
- * split-provisioned console without retain mode. A separate outbound
- * directory requires `retain_files` -- the connection schema and the CLI
- * both refuse the pair without it, and on a split console every filedrop
- * exchange has the pair. Mapped by the route to a 400 rather than reaching
- * core's compose as a 500.
- */
-export class JobRendezvousRetainRequiredError extends Error {
-  constructor() {
-    super("separate inbound and outbound shared folders require retain mode");
-    this.name = "JobRendezvousRetainRequiredError";
-  }
-}
-
-/**
- * Thrown by {@link JobManager.createJob} when a filedrop intent would sync the
- * folder this party's signing identity sits in: the run publishes everything in
- * the shared folder to the partner, and a long-lived private key there
- * lets whoever reads it sign receipts in this party's name with every partner.
- *
- * Raised only where a rendezvous leg IS or HOLDS the identity's directory,
- * positively established (see {@link rendezvousHoldsDirectory}), and an identity
- * file is there. The route maps it to a 400 naming the refusal, which is the one
- * create rejection whose body says which it is.
- */
-export class JobSigningIdentityExposedError extends Error {
-  constructor() {
-    super(
-      "a shared folder holds this party's signing identity, so the run would publish the private key",
-    );
-    this.name = "JobSigningIdentityExposedError";
-  }
-}
-
-/**
- * Thrown by {@link JobManager.createJob} when a credential file of the saved
- * SFTP connection is one of the console's own files
- * ({@link consoleOwnedCredentialField}). None of them is ever a credential,
- * so the run is refused rather than sending the file's contents to the server.
- * The route maps it to a 400 naming the refusal.
- */
-export class JobSftpCredentialConsoleOwnedError extends Error {
-  constructor() {
-    super(
-      "a credential file of the saved SFTP connection is one of the console's own files",
-    );
-    this.name = "JobSftpCredentialConsoleOwnedError";
-  }
-}
-
-/**
- * Thrown by {@link JobManager.createJob} for a signed run in place whose file
- * signs with an identity file other than the one the intent's identity
- * location resolves to: that run signs as its file states, and the console
- * signs only with its own identity. The browser withholds this run; this is
- * the server's own check on it. The route maps it to a 400 naming the
- * refusal.
- */
-export class MountedSigningIdentityMismatchError extends Error {
-  constructor() {
-    super(
-      "the configuration run in place signs with an identity file other than the console's",
-    );
-    this.name = "MountedSigningIdentityMismatchError";
-  }
-}
-
-/**
- * Thrown by {@link JobManager.createJob} when core refuses the configuration or
- * the hand-off composed from a schema-valid intent: a cross-field rule the
- * intent schema does not restate (a split sftp connection run without retain
- * mode), or a composed document past core's size bounds; or when the CLI
- * refused to write a run's allowed relays into the working folder's
- * `alcove.yaml`. The route maps it to a 400 whose body is
- * {@link JobIntentUncomposableError.detail}.
- */
-export class JobIntentUncomposableError extends Error {
-  /** The refusal as `<field>: <reason>`, `<field>` naming a field of the
-   * composed configuration, core's fixed message when it names none, or the
-   * CLI's own message. */
-  readonly detail: string;
-
-  constructor(detail: string, options?: ErrorOptions) {
-    super(
-      `the intent could not be composed into a configuration: ${detail}`,
-      options,
-    );
-    this.detail = detail;
-    this.name = "JobIntentUncomposableError";
-  }
-}
-
-/**
- * Run one composition step, turning core's refusal of what it composed into a
- * {@link JobIntentUncomposableError}: a schema issue described through the
- * shared formatter, or one of the key-rewrite size bounds. Any other throw
- * propagates unchanged.
- */
-function composedFromIntent<TComposed>(compose: () => TComposed): TComposed {
-  try {
-    return compose();
-  } catch (error) {
-    if (error instanceof ZodError)
-      throw new JobIntentUncomposableError(formatFirstIssue(error.issues), {
-        cause: error,
-      });
-    if (
-      error instanceof NodeCountExceededError ||
-      error instanceof NestingDepthExceededError
-    )
-      throw new JobIntentUncomposableError(error.message, { cause: error });
-    throw error;
-  }
 }
 
 /**
@@ -1035,7 +600,7 @@ export interface WorkingFolderPair {
   latest: ExchangeFileDigests | undefined;
   /** The scratch file of the pasted credential the minted `alcove.yaml`
    * names, which is kept while the pair is held
-   * ({@link JobManager.releasePastedCredential}). */
+   * ({@link AuthoredResources.releasePastedCredential}). */
   pastedCredentialPath?: string;
 }
 
@@ -1073,7 +638,7 @@ export interface JobRecord {
    * named a partner fingerprint, or for a run over kept files that
    * `alcove.yaml` named one at run start. A first contact is a run that held
    * none, which is what the console's own pin notice states
-   * ({@link rewrittenPartnerPinNotice}).
+   * ({@link relayedForConsole}).
    */
   partnerFingerprintPinnedAtCreation: boolean;
   /**
@@ -1204,7 +769,7 @@ interface RunCredential {
   pasted: boolean;
   fields: Partial<Record<CredentialFileField, string>>;
   /** The `--server-*` tokens for supplied credentials
-   * ({@link JobManager.suppliedCredentialArgv}). */
+   * ({@link AuthoredResources.suppliedCredentialArgv}). */
   args: Array<string>;
 }
 
@@ -1404,68 +969,13 @@ export class JobManager {
     outboundFolderName?: string;
   };
   private readonly jobSecretsDir: string | undefined;
-  private readonly credentialScratchDir: string | undefined;
-  /**
-   * The in-app authored SFTP connection, held in memory (never persisted; a
-   * restart forgets it). Set by {@link authorSftpServer} and cleared by
-   * {@link clearAuthoredSftpServer}; deleting an exchange keeps it, since a
-   * retry deletes the failed exchange before creating the next.
-   */
-  private authoredSftpServer: JobSftpServerEntry | undefined;
-  /**
-   * The non-blocking credential warnings for the authored connection (each
-   * naming a field and a directory only), held alongside it and exposed in
-   * the projection so both the PUT response and a later GET (console reload)
-   * include them. Empty when no connection is authored or every credential
-   * resolves safely.
-   */
-  private authoredCredentialWarnings: Array<string> = [];
-  /**
-   * The server-owned scratch file the authored connection's PASTED credential was
-   * materialized to, when it arrived that way. Tracked so it is deleted with the
-   * connection (clear, or a re-author that replaces it), unless a held minted
-   * pair's `alcove.yaml` names it; absent when the authored credential is a
-   * file reference the operator owns. A pasted secret must not outlive both the
-   * connection and the invitations it belongs to.
-   */
-  private authoredMaterializedCredentialPath: string | undefined;
-  /** The pasted credential the `alcove.yaml` of a mint or an acceptance in
-   * progress names. */
-  private pendingPairCredentialPath: string | undefined;
-  /**
-   * The credentials the operator supplied for a run in place of an opened sftp
-   * configuration, each in place of a credential field whose file the run
-   * cannot read, with the server the file named when it was supplied. Held in
-   * memory only and never written to `alcove.yaml`; set by
-   * {@link supplyServerCredential} and dropped by
-   * {@link clearSuppliedServerCredentials}, or by opening a file naming
-   * another server ({@link openMountedConfiguration}).
-   */
-  private readonly suppliedServerCredentials = new Map<
-    CredentialFileField,
-    SuppliedServerCredential & { serverIdentity: string | undefined }
-  >();
-  /**
-   * The coordination server a webrtc job dials, held in memory. Set by
-   * {@link authorSignalingServer} and cleared by
-   * {@link clearAuthoredSignalingServer}; deleting an exchange keeps it, since
-   * it holds no credential and a retry deletes the failed exchange before
-   * creating the next.
-   */
-  private authoredSignalingServer: AuthoredSignalingServer | undefined;
+  private readonly authoredResources: AuthoredResources;
   /**
    * The working folder's pair the latest webrtc run wrote, kept after its
    * job is deleted so a retry of the same invitation runs over it. Held in
    * memory only: after a restart no pair in the folder is this console's.
    */
   private workingFolderPair: WorkingFolderPair | undefined;
-  /** The advisories {@link authoredSignalingServer} was authored with. */
-  private authoredSignalingWarnings: Array<string> = [];
-  /** The ticket of the latest authoring or clearing request to arrive. */
-  private signalingAuthoringLatestTicket = 0;
-  /** The ticket of the latest request that changed the setting. A refused
-   * `PUT` changes nothing, so it never makes an earlier `PUT` stale. */
-  private signalingAuthoringCommittedTicket = 0;
   /**
    * The single-flight captured children running ({@link runSingleFlight}).
    * A concurrent request of a running kind is refused by its entry point. The
@@ -1518,7 +1028,18 @@ export class JobManager {
     this.jobRendezvousProblem = options.jobRendezvousProblem;
     this.jobRendezvousFolderNames = options.jobRendezvousFolderNames ?? {};
     this.jobSecretsDir = options.jobSecretsDir;
-    this.credentialScratchDir = options.credentialScratchDir;
+    this.authoredResources = new AuthoredResources(
+      {
+        dataRoot: options.dataRoot,
+        jobSecretsDir: options.jobSecretsDir,
+        credentialScratchDir: options.credentialScratchDir,
+      },
+      {
+        rendezvousLegs: () => this.rendezvousLegs(),
+        heldPairCredentialPath: () => this.keptPastedCredentialPath(),
+        openedDocument: () => this.openedConfiguration?.document,
+      },
+    );
     this.childEnv = options.childEnv;
     this.heldInvitations = options.heldInvitations ?? new HeldInvitations();
   }
@@ -1563,7 +1084,9 @@ export class JobManager {
       // acceptance of a new review of the same invitation, runs over the pair
       // its first create wrote.
       const signalingServer =
-        intent.channel === "webrtc" ? this.authoredSignalingServer : undefined;
+        intent.channel === "webrtc"
+          ? this.authoredResources.authoredSignalingServer
+          : undefined;
       if (intent.channel === "webrtc" && signalingServer === undefined)
         throw new SignalingServerUnavailableError();
       const accepted = this.acceptedInvitation(intent.invitationReference);
@@ -1622,22 +1145,23 @@ export class JobManager {
         inPlace !== undefined
           ? inPlace.serverCredentials
           : workingFolderServerCredentials(this.dataRoot);
-      credential.pasted = this.namesPastedCredential(
+      credential.pasted = this.authoredResources.namesPastedCredential(
         credential.fields,
         referenceBase,
       );
       if (inPlace !== undefined)
-        credential.args = this.suppliedCredentialArgv(
+        credential.args = this.authoredResources.suppliedCredentialArgv(
           credential.fields,
           inPlace.serverIdentity,
           inPlace.server,
         );
     } else if (intent.channel === "sftp") {
-      if (this.authoredSftpServer === undefined)
+      if (this.authoredResources.authoredSftpServer === undefined)
         throw new SftpUnavailableError();
-      serverEntry = this.authoredSftpServer;
+      serverEntry = this.authoredResources.authoredSftpServer;
       credential.fields = serverEntry;
-      credential.pasted = this.authoredMaterializedCredentialPath !== undefined;
+      credential.pasted =
+        this.authoredResources.authoredMaterializedCredentialPath !== undefined;
     }
     return { serverEntry, credential };
   }
@@ -1755,9 +1279,9 @@ export class JobManager {
       isAcceptanceIntent(intent) &&
       intent.channel === "sftp" &&
       pairToRunOver === undefined
-        ? this.authoredMaterializedCredentialPath
+        ? this.authoredResources.authoredMaterializedCredentialPath
         : undefined;
-    this.pendingPairCredentialPath = acceptanceCredentialPath;
+    this.authoredResources.pendingPairCredentialPath = acceptanceCredentialPath;
     try {
       // Resolve the mounted input before creating the workdir, inside the try so a
       // rejection frees the slot and leaves nothing on disk.
@@ -1789,7 +1313,7 @@ export class JobManager {
         // with the credential it names, as a retry over the pair does.
         if (pairCreated.overKeptFiles === true && intent.channel === "sftp") {
           credential.fields = workingFolderServerCredentials(this.dataRoot);
-          credential.pasted = this.namesPastedCredential(
+          credential.pasted = this.authoredResources.namesPastedCredential(
             credential.fields,
             this.dataRoot,
           );
@@ -1843,8 +1367,8 @@ export class JobManager {
         });
       throw reported;
     } finally {
-      this.pendingPairCredentialPath = undefined;
-      this.releasePastedCredential(acceptanceCredentialPath);
+      this.authoredResources.pendingPairCredentialPath = undefined;
+      this.authoredResources.releasePastedCredential(acceptanceCredentialPath);
     }
   }
 
@@ -2449,11 +1973,11 @@ export class JobManager {
     });
     const pastedCredentialPath =
       request.channel === "sftp"
-        ? this.authoredMaterializedCredentialPath
+        ? this.authoredResources.authoredMaterializedCredentialPath
         : undefined;
     const inputPath = this.resolveWorkInputPath(request.inputFile);
     const { lifetimeSeconds } = request;
-    this.pendingPairCredentialPath = pastedCredentialPath;
+    this.authoredResources.pendingPairCredentialPath = pastedCredentialPath;
     try {
       return await this.mintOverConfiguration(
         () => this.mintedConfiguration(request, identityPath),
@@ -2463,8 +1987,8 @@ export class JobManager {
         pastedCredentialPath,
       );
     } finally {
-      this.pendingPairCredentialPath = undefined;
-      this.releasePastedCredential(pastedCredentialPath);
+      this.authoredResources.pendingPairCredentialPath = undefined;
+      this.authoredResources.releasePastedCredential(pastedCredentialPath);
     }
   }
 
@@ -2546,7 +2070,7 @@ export class JobManager {
     identityPath: string,
   ): string {
     if (request.channel === "webrtc") {
-      const authored = this.authoredSignalingServer;
+      const authored = this.authoredResources.authoredSignalingServer;
       if (authored === undefined) throw new SignalingServerUnavailableError();
       if (
         request.signalingServer === undefined ||
@@ -2563,7 +2087,7 @@ export class JobManager {
     }
     if (request.channel === "sftp") {
       const intent = { mode: "exchange" as const, ...request };
-      const serverEntry = this.authoredSftpServer;
+      const serverEntry = this.authoredResources.authoredSftpServer;
       if (serverEntry === undefined) throw new SftpUnavailableError();
       // Every run of the invitation uses the credential this alcove.yaml
       // names, whatever connection the console holds by then.
@@ -2834,239 +2358,42 @@ export class JobManager {
     }
   }
 
-  /**
-   * Validate and hold an in-app authored SFTP connection in console
-   * memory until it is cleared, replaced, an SFTP invitation is opened, or the
-   * console restarts, via {@link validateAuthoredSftpServer}. A validation failure
-   * throws before the slot is touched, so a rejected body never replaces a
-   * previously authored connection. A `mountRef` credential locator is
-   * resolved against the secrets mount here, and a `raw` (pasted) credential
-   * is materialized to the server-owned scratch file. Returns the
-   * credential-free projection of the now-effective connection.
-   */
+  /** {@link AuthoredResources.authorSftpServer} */
   authorSftpServer(rawBody: unknown): SftpConnectionProjection {
-    const result = validateAuthoredSftpServer(
-      rawBody,
-      this.dataRoot,
-      this.rendezvousLegs().map(([dir]) => dir),
-      this.jobSecretsDir,
-      this.credentialScratchDir,
-    );
-    // Adopt only after validation succeeds: drop the prior connection's
-    // materialized secret (if any) so a re-author never orphans a scratch file.
-    this.discardMaterializedCredential();
-    this.authoredSftpServer = result.entry;
-    this.authoredCredentialWarnings = result.credentialWarnings;
-    this.authoredMaterializedCredentialPath = result.materializedCredentialPath;
-    return this.sftpProjection()!;
+    return this.authoredResources.authorSftpServer(rawBody);
   }
 
-  /**
-   * Validate and hold the coordination server a webrtc job dials, resolving
-   * a web app's address through the server it publishes
-   * ({@link resolveAuthoredSignalingServer}). A refused body leaves the
-   * setting as it was, as does a body whose read a later request overtook.
-   * Returns the now-effective projection.
-   *
-   * @throws {SignalingServerAuthoringSupersededError} when a later `PUT` or
-   *   `DELETE` took effect during the read.
-   */
-  async authorSignalingServer(
-    rawBody: unknown,
-  ): Promise<SignalingServerProjection> {
-    const ticket = ++this.signalingAuthoringLatestTicket;
-    const { server, warnings } = await resolveAuthoredSignalingServer(rawBody);
-    if (this.signalingAuthoringCommittedTicket > ticket)
-      throw new SignalingServerAuthoringSupersededError();
-    this.signalingAuthoringCommittedTicket = ticket;
-    this.authoredSignalingServer = server;
-    this.authoredSignalingWarnings = warnings;
-    return this.signalingServerProjection()!;
+  /** {@link AuthoredResources.authorSignalingServer} */
+  authorSignalingServer(rawBody: unknown): Promise<SignalingServerProjection> {
+    return this.authoredResources.authorSignalingServer(rawBody);
   }
 
-  /** Forget the authored coordination server. Idempotent. */
+  /** {@link AuthoredResources.clearAuthoredSignalingServer} */
   clearAuthoredSignalingServer(): void {
-    this.signalingAuthoringLatestTicket++;
-    this.signalingAuthoringCommittedTicket =
-      this.signalingAuthoringLatestTicket;
-    this.authoredSignalingServer = undefined;
-    this.authoredSignalingWarnings = [];
+    this.authoredResources.clearAuthoredSignalingServer();
   }
 
-  /** The projection of the authored coordination server for `GET
-   * /api/jobs/webrtc`, or null when none is authored. */
+  /** {@link AuthoredResources.signalingServerProjection} */
   signalingServerProjection(): SignalingServerProjection | null {
-    const server = this.authoredSignalingServer;
-    if (server === undefined) return null;
-    return {
-      host: server.host,
-      ...(server.port !== undefined ? { port: server.port } : {}),
-      path: server.path,
-      secure: server.secure,
-      ...(server.webAppOrigin !== undefined
-        ? { webAppOrigin: server.webAppOrigin }
-        : {}),
-      ...(server.invitationRelay !== undefined
-        ? { invitationRelay: server.invitationRelay }
-        : {}),
-      ...(server.ownRelay !== undefined ? { ownRelay: server.ownRelay } : {}),
-      warnings: this.authoredSignalingWarnings,
-    };
+    return this.authoredResources.signalingServerProjection();
   }
 
-  /** Forget the in-app authored SFTP connection and its warnings, deleting any
-   * materialized pasted credential no held pair names. Idempotent. */
+  /** {@link AuthoredResources.clearAuthoredSftpServer} */
   clearAuthoredSftpServer(): void {
-    this.discardMaterializedCredential();
-    this.authoredSftpServer = undefined;
-    this.authoredCredentialWarnings = [];
+    this.authoredResources.clearAuthoredSftpServer();
   }
 
-  /**
-   * Hold a credential for the next run in place of the opened sftp
-   * configuration, for the credential field `setting` names as the file
-   * spells it, replacing any held for it. Refused unless `alcove.yaml` runs
-   * in place over sftp and names that field with a file the run cannot read.
-   * Returns the fields held, as the file spells them, and the new
-   * credential's containment warnings; never a path or a value.
-   *
-   * @throws {JobApiConfigError} naming the setting, never a value or a path.
-   */
+  /** {@link AuthoredResources.supplyServerCredential} */
   supplyServerCredential(rawBody: unknown): {
     supplied: Array<string>;
     warnings: Array<string>;
   } {
-    const body =
-      rawBody !== null && typeof rawBody === "object" && !Array.isArray(rawBody)
-        ? (rawBody as Record<string, unknown>)
-        : {};
-    const field = CREDENTIAL_FILE_FIELDS.find(
-      (candidate) =>
-        CREDENTIAL_FILE_FIELD_SPELLINGS[candidate].yamlPath === body.setting,
-    );
-    if (field === undefined)
-      throw new JobApiConfigError(
-        "setting must name a credential field of connection.server",
-      );
-    const setting = CREDENTIAL_FILE_FIELD_SPELLINGS[field].yamlPath;
-    const mounted = mountedInPlaceConfiguration(this.dataRoot, "sftp");
-    if (mounted === undefined)
-      throw new JobApiConfigError(SUPPLIED_CREDENTIAL_NOT_OPEN_MESSAGE);
-    if (mounted.serverCredentials[field] === undefined)
-      throw new JobApiConfigError(
-        `alcove.yaml does not set ${setting}, so the run does not use it.`,
-      );
-    if (
-      !unreadableCredentialFields(
-        mounted.serverCredentials,
-        this.dataRoot,
-      ).includes(field)
-    )
-      throw new JobApiConfigError(
-        `The run can read the file ${setting} names, so the console does ` +
-          "not ask for it. Open the configuration again.",
-      );
-    const supplied = validateSuppliedCredential(field, body.credential, {
-      dataRoot: this.dataRoot,
-      rendezvousDirs: this.rendezvousLegs().map(([dir]) => dir),
-      ...(this.jobSecretsDir !== undefined
-        ? { secretsDir: this.jobSecretsDir }
-        : {}),
-      ...(this.credentialScratchDir !== undefined
-        ? { scratchDir: this.credentialScratchDir }
-        : {}),
-      identityPaths: [signingIdentityPath(this.dataRoot)],
-    });
-    this.dropSuppliedServerCredential(field);
-    this.suppliedServerCredentials.set(field, {
-      ...supplied,
-      serverIdentity: mounted.serverIdentity,
-    });
-    return {
-      supplied: this.suppliedCredentialSettings(),
-      warnings: supplied.warnings,
-    };
+    return this.authoredResources.supplyServerCredential(rawBody);
   }
 
-  /** Drop every credential held for a run in place, deleting each one a
-   * paste was written to. Idempotent. */
+  /** {@link AuthoredResources.clearSuppliedServerCredentials} */
   clearSuppliedServerCredentials(): void {
-    for (const field of CREDENTIAL_FILE_FIELDS)
-      this.dropSuppliedServerCredential(field);
-  }
-
-  /** Drop the credential held for `field`, deleting the file a paste was
-   * written to. */
-  private dropSuppliedServerCredential(field: CredentialFileField): void {
-    const held = this.suppliedServerCredentials.get(field);
-    this.suppliedServerCredentials.delete(field);
-    if (held?.materializedPath !== undefined)
-      removeSftpCredentialFile(held.materializedPath);
-  }
-
-  /** The fields a credential is held for, as the file spells them. */
-  private suppliedCredentialSettings(): Array<string> {
-    return CREDENTIAL_FILE_FIELDS.filter((field) =>
-      this.suppliedServerCredentials.has(field),
-    ).map((field) => CREDENTIAL_FILE_FIELD_SPELLINGS[field].yamlPath);
-  }
-
-  /**
-   * The `--server-*=@<path>` tokens a run in place of a file stating
-   * `credentials` passes: one for each field whose file the run cannot read
-   * now and for which a credential is held. A field the run can read, or one
-   * the file does not set, takes none, so the run's sign-in method is always
-   * the file's. A credential belongs to the server the file named when it was
-   * supplied: where the file names another now, the run is refused and the
-   * credential stays held, so the refusal holds until the operator opens the
-   * configuration again, which drops it ({@link openMountedConfiguration}).
-   *
-   * @throws {HeldCredentialServerChangedError} as above.
-   */
-  private suppliedCredentialArgv(
-    credentials: Partial<Record<CredentialFileField, string>>,
-    serverIdentity: string | undefined,
-    server: RefusedSftpServer | undefined,
-  ): Array<string> {
-    const suppliedForAnotherServer = [
-      ...this.suppliedServerCredentials.values(),
-    ].some((held) => held.serverIdentity !== serverIdentity);
-    if (suppliedForAnotherServer)
-      throw new HeldCredentialServerChangedError(server);
-    return unreadableCredentialFields(credentials, this.dataRoot).flatMap(
-      (field) => {
-        const held = this.suppliedServerCredentials.get(field);
-        return held === undefined
-          ? []
-          : [
-              `${CREDENTIAL_FILE_FIELD_SPELLINGS[field].flag}=${held.reference}`,
-            ];
-      },
-    );
-  }
-
-  /** Drop the authored connection's materialized pasted credential, if it holds
-   * one, deleting it unless a held pair or a mint or an acceptance in progress
-   * names it ({@link releasePastedCredential}). A no-op for a file-reference
-   * credential (the operator's own file is never touched). */
-  private discardMaterializedCredential(): void {
-    const released = this.authoredMaterializedCredentialPath;
-    this.authoredMaterializedCredentialPath = undefined;
-    this.releasePastedCredential(released);
-  }
-
-  /** Delete the pasted credential at `filePath` unless the authored
-   * connection, the held pair, or a mint or an acceptance in progress still
-   * names it. */
-  private releasePastedCredential(filePath: string | undefined): void {
-    if (
-      filePath === undefined ||
-      filePath === this.authoredMaterializedCredentialPath ||
-      filePath === this.workingFolderPair?.pastedCredentialPath ||
-      filePath === this.pendingPairCredentialPath
-    )
-      return;
-    removeSftpCredentialFile(filePath);
+    this.authoredResources.clearSuppliedServerCredentials();
   }
 
   /** Hold `pair` as the working folder's, or none, deleting the pasted
@@ -3075,62 +2402,19 @@ export class JobManager {
     const previous = this.workingFolderPair;
     this.workingFolderPair = pair;
     if (previous !== pair)
-      this.releasePastedCredential(previous?.pastedCredentialPath);
+      this.authoredResources.releasePastedCredential(
+        previous?.pastedCredentialPath,
+      );
   }
 
-  /** Whether any credential `@path` among `credentials`, opened from
-   * `referenceBase` ({@link credentialReferencePath}), is a file in the
-   * pasted-credential scratch directory. */
-  private namesPastedCredential(
-    credentials: Partial<Record<CredentialFileField, string>>,
-    referenceBase: string,
-  ): boolean {
-    const scratchDir = this.credentialScratchDir;
-    if (scratchDir === undefined) return false;
-    return CREDENTIAL_FILE_FIELDS.some((field) => {
-      const filePath = credentialReferencePath(
-        credentials[field],
-        referenceBase,
-      );
-      return (
-        filePath !== undefined &&
-        isPathWithin(scratchDir, filePath, "strictly-under")
-      );
-    });
-  }
-
-  /** The credential and signing-identity files the authored connection and
-   * the opened configuration reference, which the input listing leaves out
-   * ({@link referencedCredentialPaths}). */
+  /** {@link AuthoredResources.referencedCredentialPaths} */
   referencedCredentialPaths(): Set<string> {
-    return referencedCredentialPaths(
-      this.dataRoot,
-      this.authoredSftpServer,
-      this.openedConfiguration?.document,
-    );
+    return this.authoredResources.referencedCredentialPaths();
   }
 
-  /**
-   * The credential-free projection of the authored SFTP connection for
-   * `GET /api/jobs/sftp`, or null when none is authored. Explicitly mapped
-   * field-by-field (never a spread) so only the locator fields {host, port, and
-   * whichever remote-directory form the entry holds}, the warnings, and the
-   * direct-run refusal token can ever cross the response boundary.
-   */
+  /** {@link AuthoredResources.sftpProjection} */
   sftpProjection(): SftpConnectionProjection | null {
-    const entry = this.authoredSftpServer;
-    if (entry === undefined) return null;
-    const projection: SftpConnectionProjection = { host: entry.host };
-    if (entry.port !== undefined) projection.port = entry.port;
-    if (entry.path !== undefined) projection.path = entry.path;
-    if (entry.inboundPath !== undefined)
-      projection.inboundPath = entry.inboundPath;
-    if (entry.outboundPath !== undefined)
-      projection.outboundPath = entry.outboundPath;
-    projection.credentialWarnings = this.authoredCredentialWarnings;
-    const { refusal } = zeroSetupSftpCheck(entry);
-    if (refusal !== undefined) projection.zeroSetupRefusal = refusal;
-    return projection;
+    return this.authoredResources.sftpProjection();
   }
 
   /**
@@ -3768,14 +3052,14 @@ export class JobManager {
       "sftp",
     )?.serverIdentity;
     if (
-      [...this.suppliedServerCredentials.values()].some(
+      [...this.authoredResources.suppliedServerCredentials.values()].some(
         (held) => held.serverIdentity !== serverIdentity,
       )
     )
       this.clearSuppliedServerCredentials();
-    const supplied = this.suppliedCredentialSettings().filter((setting) =>
-      response.unreadableCredentials?.includes(setting),
-    );
+    const supplied = this.authoredResources
+      .suppliedCredentialSettings()
+      .filter((setting) => response.unreadableCredentials?.includes(setting));
     return supplied.length > 0
       ? { ...response, suppliedCredentials: supplied }
       : response;
@@ -4865,106 +4149,6 @@ function liveRecordAvailability(record: JobRecord):
   };
 }
 
-/** How the cause link naming the child's stderr introduces it. */
-const STDERR_CAUSE_LABEL = "the CLI last wrote on stderr: ";
-
-/**
- * A synthesized terminal naming what the CLI printed on stderr, so an operator
- * whose run emitted no terminal event reads the cause rather than only that the
- * stream broke.
- *
- * The tail rides a LABELLED CAUSE LINK of its own rather than being
- * interpolated into the first-party message, and it is the branded type that
- * holds that apart rather than this site's own care: the tail arrives as a
- * {@link PartnerOriginText}, which no `+`, template or `join` accepts, so
- * `errorWithPartnerCauseLinks` is the only way to put it in front of an
- * operator and the labelling, redacting, control-replacing and fitting are its
- * obligation. What that buys the reader of this console: a chooser's bytes
- * composed into the first-party sentence could spell whatever delimiter closed
- * them and read on as console copy, which on the persistence-loss terminal is a
- * do-not-repeat instruction the operator must not misread.
- *
- * The flat `message` field stays this console's own text at every width of
- * tail, and a run whose child wrote nothing carries no chain at all, which the
- * seat reads as the flat field.
- *
- * `keep: "end"` is what the tail needs of the fit: a run writes its diagnosis
- * last, so a cut taken from the front deletes exactly the line the link exists
- * to carry.
- *
- * The return type bars a `cause`: these links are composed raw, and a terminal
- * carrying a cause would reach the seat as a failure cause whose report text
- * is read as already escaped.
- */
-function diagnosedTerminal(
-  category: "output" | "exchange",
-  message: string,
-  stderrTail: PartnerOriginText | null,
-): RelayEvent & { cause?: never } {
-  const chain =
-    stderrTail === null
-      ? null
-      : rawChainLinks(
-          errorWithPartnerCauseLinks(message, STDERR_CAUSE_LABEL, stderrTail, {
-            keep: "end",
-          }),
-        );
-  return {
-    v: 1,
-    type: "error",
-    category,
-    message,
-    ...(chain === null ? {} : { [ERROR_MESSAGE_CHAIN_FIELD]: chain }),
-  };
-}
-
-/**
- * The message of the terminal synthesized for a run that exited
- * {@link INTERNAL_FAULT_EXIT_CODE} with no terminal event: what stopped it, and
- * what to report it with -- the run log where this run captured one, else the
- * stderr link beside the message, else the message itself.
- */
-function internalFaultStopMessage(
-  logCaptured: boolean,
-  stderrLinked: boolean,
-): string {
-  const reportWith = logCaptured
-    ? "the run log this page offers to download"
-    : stderrLinked
-      ? "what the CLI last wrote on stderr, below"
-      : "this message";
-  return (
-    "the exchange process stopped on a fault in Alcove itself before " +
-    `reporting it (exit ${INTERNAL_FAULT_EXIT_CODE}); report the fault with ` +
-    reportWith
-  );
-}
-
-/**
- * An error's own message and each of its causes' messages, in order, as the
- * relay's chain field holds them -- RAW, since the seat rendering the chain
- * escapes each link once ({@link CliRunDiagnostics}).
- *
- * It reads a plain `Error`, so it is no second way out of the branded type: the
- * links it returns are whatever built the error, and for a synthesized terminal
- * that is the one elimination, which has already labelled, redacted,
- * control-replaced and fitted every partner byte on them.
- *
- * Walked to `MAX_ERROR_CAUSE_DEPTH`, the depth the relay's own derivation of
- * this field stops at (`sanitizeErrorChainLinks` in {@link CliRunDiagnostics}'s
- * module), so the field holds the same shape whichever route filled it and no
- * chain can walk without end.
- */
-function rawChainLinks(error: Error): Array<string> {
-  const links: Array<string> = [];
-  let link: unknown = error;
-  while (link instanceof Error && links.length < MAX_ERROR_CAUSE_DEPTH) {
-    links.push(link.message);
-    link = (link as { cause?: unknown }).cause;
-  }
-  return links;
-}
-
 /**
  * Whether one of `sharedFolders` IS or HOLDS the directory the given signing
  * identity sits in, positively established. An unestablished hold is false: a
@@ -5007,270 +4191,6 @@ function namesSignalingServer(
         : ownRelayInvitationLocator(authored.ownRelay),
     )
   );
-}
-
-/**
- * A fixed-name artifact's path inside a job workdir, resolved through the
- * containment check {@link resolveWorkdirFile} rather than joined directly.
- * Every name is a server constant, so a null resolution is a caller bug --
- * reported as a hard error rather than a path outside the workdir the
- * artifact's endpoint would then serve.
- */
-function workdirArtifactPath(workdir: string, name: string): string {
-  const artifactPath = resolveWorkdirFile(workdir, name);
-  if (artifactPath === null)
-    throw new Error(`the job ${name} did not resolve inside the workdir`);
-  return artifactPath;
-}
-
-/**
- * The event the browser is served in place of the one the child emitted: the
- * first-contact pin messages and the notice of payload columns taken without
- * asking, whose CLI wording names the configuration file written, a path
- * inside this container. Every other event passes through untouched.
- */
-function relayedForConsole(record: JobRecord, event: RelayEvent): RelayEvent {
-  if (event.type === "warning")
-    return withConsolePayloadReceiveTakenNotice(
-      rewrittenPartnerCertificateMoveNotice(
-        record,
-        rewrittenPartnerPinNotice(record, event),
-      ),
-      record.handoff.mode,
-    );
-  if (event.type === "error")
-    return rewrittenTermsProposalRefusal(
-      record,
-      rewrittenPartnerPinFailure(record, event),
-    );
-  return event;
-}
-
-/**
- * Whether a relayed `error` event states that its run wrote the partner's
- * changed terms beside its configuration (`termsChange` in
- * docs/spec/CLI_EVENTS.md).
- */
-function statesWrittenTermsProposal(event: RelayEvent): boolean {
-  const termsChange = event.termsChange;
-  return (
-    event.category === "config" &&
-    termsChange !== null &&
-    typeof termsChange === "object" &&
-    (termsChange as { proposalWritten?: unknown }).proposalWritten === true
-  );
-}
-
-/** The console's account of a run of the opened configuration that stopped on
- * a partner terms change and wrote it as a proposal. */
-export const TERMS_PROPOSAL_REFUSAL =
-  "Your partner's linkage terms changed since your last exchange, so this " +
-  "run stopped before any linkage key or data moved and your configuration " +
-  "was not changed. Review the change below. Apply it to the alcove.yaml in " +
-  "your working folder and run the exchange again, or start over to leave " +
-  "the configuration as it is.";
-
-/** The console's account of any other run that stopped on a partner terms
- * change and wrote it as a proposal: its configuration is composed per run,
- * so there is nothing on the mount to apply the change to. */
-export const TERMS_CHANGE_REFUSAL =
-  "Your partner's linkage terms differ from the terms this run was given, " +
-  "so it stopped before any linkage key or data moved. Review the change " +
-  "below, agree on the terms with your partner, and start over.";
-
-/**
- * Replace the CLI's refusal of a partner terms change it wrote as a proposal,
- * whose wording names the container paths of the job's composed configuration
- * and an `alcove terms apply` command for them, with the console's own account.
- * Every other event passes through untouched.
- */
-function rewrittenTermsProposalRefusal(
-  record: JobRecord,
-  event: RelayEvent,
-): RelayEvent {
-  if (!statesWrittenTermsProposal(event)) return event;
-  const message =
-    record.termsProposalBasis !== null
-      ? TERMS_PROPOSAL_REFUSAL
-      : TERMS_CHANGE_REFUSAL;
-  return withConsoleErrorMessage(event, message);
-}
-
-/**
- * `event` with `message` as the console's own account in place of the CLI's:
- * the flat field and the chain both, and no CLI next step beneath it.
- */
-function withConsoleErrorMessage(
-  event: RelayEvent,
-  message: string,
-): RelayEvent {
-  const { [ERROR_NEXT_STEP_FIELD]: _nextStep, ...rest } = event;
-  return { ...rest, message, [ERROR_MESSAGE_CHAIN_FIELD]: [message] };
-}
-
-/**
- * Replace the CLI's first-contact pin notice with the console's own, which
- * states the recorded fingerprint and names no file.
- *
- * The CLI's wording names the configuration file it wrote the pin into, a path
- * inside this container: every other console surface holds paths back, and a
- * relayed warning is no exception. The value is read out of the configuration
- * the CLI was started with rather than out of the sentence
- * ({@link recordedPartnerFingerprint}); for a webrtc run that is the working
- * folder's `alcove.yaml`, where the pin stays for the next exchange.
- *
- * A run whose composed configuration already named a partner fingerprint had no
- * first contact to report, so its warning relays in the CLI's own words rather
- * than taking console copy stating a pin was adopted
- * ({@link JobRecord.partnerFingerprintPinnedAtCreation}).
- *
- * Gated on the run signing receipts as well, the gate the failure rebuild below
- * holds: only a signing run pins anything, so console copy about a pin this run
- * adopted is composed only where this server launched a run that could adopt one
- * ({@link JobRecord.receiptRequested}).
- */
-function rewrittenPartnerPinNotice(
-  record: JobRecord,
-  event: RelayEvent,
-): RelayEvent {
-  if (
-    event.source !== PARTNER_CERTIFICATE_PINNED_SOURCE ||
-    !record.receiptRequested ||
-    record.partnerFingerprintPinnedAtCreation
-  )
-    return event;
-  return {
-    ...event,
-    message: partnerCertificatePinnedNotice(
-      recordedPartnerFingerprint(runConfigurationPath(record)),
-      record.runsInWorkingFolder,
-      statesMlDsa87NotChecked(event),
-    ),
-  };
-}
-
-/** Whether a relayed pin or move warning states that the certificate the run
- * now trusts had its ML-DSA-87 self-signature unchecked. */
-function statesMlDsa87NotChecked(event: RelayEvent): boolean {
-  return event.mlDsa87SelfSignature === WARNING_EVENT_ML_DSA_87_NOT_CHECKED;
-}
-
-/**
- * Replace the CLI's notice of a moved pin, which names a path inside this
- * container, with the console's own ({@link partnerCertificateMoveNotice}).
- * The move is saved only where the CLI recorded it in the working folder's
- * `alcove.yaml`; a run composed into its own folder recorded it in a file no
- * later run reads. Gated on the run signing receipts, as the first-contact
- * rebuild is.
- */
-function rewrittenPartnerCertificateMoveNotice(
-  record: JobRecord,
-  event: RelayEvent,
-): RelayEvent {
-  if (
-    (event.source !== PARTNER_CERTIFICATE_MOVED_SOURCE &&
-      event.source !== PARTNER_CERTIFICATE_MOVE_UNRECORDED_SOURCE) ||
-    !record.receiptRequested
-  )
-    return event;
-  const move = event.partnerCertificateMove;
-  return {
-    ...event,
-    message: partnerCertificateMoveNotice(
-      isWarningEventPartnerCertificateMove(move) ? move : undefined,
-      !record.runsInWorkingFolder
-        ? "composed"
-        : event.source === PARTNER_CERTIFICATE_MOVED_SOURCE
-          ? "saved"
-          : "unsaved",
-      new Date().toISOString().slice(0, 10),
-      statesMlDsa87NotChecked(event),
-    ),
-  };
-}
-
-/** The configuration the CLI was started with: the working folder's for a
- * webrtc run, the one composed into the workdir for any other exchange. */
-function runConfigurationPath(record: JobRecord): string {
-  return (
-    record.exchangeFiles?.configPath ??
-    workdirArtifactPath(record.workdir, JOB_FILE_NAMES.config)
-  );
-}
-
-/**
- * Replace the terminal failure of a first contact whose pin could not be
- * recorded with the console's own, which names no file and asks the partner for
- * the value -- the CLI's remedies are an edit of that file and a writable
- * mount of it, neither of which a console operator can act on.
- *
- * The failure is identified from what this server knows rather than from the
- * child's wording: the run signs receipts, its composed configuration holds no
- * pin, so no first contact has been recorded, and the message states the path
- * of that configuration, which is the whole of what must not cross. Both the
- * flat field and the derived chain are read, since the path may sit in either,
- * and both are replaced together so the seat shows the console's sentence
- * whichever it reads ({@link ERROR_MESSAGE_CHAIN_FIELD}).
- *
- * Both sides of that search are display text: a data root holding a backslash or
- * any character outside printable ASCII reaches the event as its escape, and a
- * raw spelling would not be found there -- leaving the path to cross. The path
- * is escaped to the same form rather than the event's text unescaped, since the
- * escaped text is what would reach the operator
- * ({@link configPathAsRelayed}). Matching one spelling of one path is a stopgap:
- * the general close is a partner-origin type that makes a path-bearing message
- * unrenderable at this boundary rather than searched for here.
- */
-function rewrittenPartnerPinFailure(
-  record: JobRecord,
-  event: RelayEvent,
-): RelayEvent {
-  if (event.category !== "config" || !record.receiptRequested) return event;
-  const configPath = runConfigurationPath(record);
-  const searchedPath = configPathAsRelayed(configPath);
-  if (
-    !errorDisplayStrings(event).some((text) => text.includes(searchedPath)) ||
-    recordedPartnerFingerprint(configPath) !== undefined
-  )
-    return event;
-  return withConsoleErrorMessage(event, PARTNER_PIN_UNRECORDABLE_FAILURE);
-}
-
-/**
- * A container path as it reads on a relayed `error` event, which is the form
- * {@link rewrittenPartnerPinFailure} has to search for.
- *
- * TWO display escapes stand between the path and that search, not one. The CLI
- * escapes its whole terminal message where it builds the event (`buildErrorEvent`
- * in `apps/cli/src/eventStream.ts`), and the relay escapes every string field it
- * validates again at the trust boundary (`validateAndSanitizeEvent` in
- * `./cliDriver.ts`, whose derivation of the chain field escapes per link). The
- * second pass doubles the first pass's backslashes, so a data root spelled
- * `root-\xfc` after the CLI's escape reads `root-\\xfc` on the event and a
- * once-escaped needle does not occur in it. A path of printable ASCII with no
- * backslash is unchanged by either pass, so this is the one spelling that
- * matches whatever the path holds.
- *
- * `Infinity` on both passes: what is wanted here is the escape and not the cap,
- * whose truncation is the callers' own and would cut the needle short.
- */
-function configPathAsRelayed(configPath: string): string {
-  return sanitizeForDisplay(
-    sanitizeForDisplay(configPath, { maxLength: Infinity }),
-    { maxLength: Infinity },
-  );
-}
-
-/** Every string a relayed `error` event puts in front of the operator: the flat
- * message field, the links of the chain the relay derived from it, which is
- * what the seat renders when it holds any text, and the next step. */
-function errorDisplayStrings(event: RelayEvent): Array<string> {
-  const chain = event[ERROR_MESSAGE_CHAIN_FIELD];
-  return [
-    event.message,
-    ...(Array.isArray(chain) ? chain : []),
-    event[ERROR_NEXT_STEP_FIELD],
-  ].filter((text): text is string => typeof text === "string");
 }
 
 /**

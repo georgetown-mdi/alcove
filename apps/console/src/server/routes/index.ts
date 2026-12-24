@@ -19,7 +19,7 @@ import {
   SignalingServerUnavailableError,
   TermsApplyBusyError,
   TermsUpdateBusyError,
-} from "@jobs/jobManager";
+} from "@jobs/jobErrors";
 import {
   COORDINATION_SERVER_CHANGED_REFUSAL,
   INVITATION_NOT_HELD_REFUSAL,

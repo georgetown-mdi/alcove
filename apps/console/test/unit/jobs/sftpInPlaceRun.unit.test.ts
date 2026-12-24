@@ -7,16 +7,15 @@ import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
 import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
 
-import {
-  EXCHANGE_RUNNING_SAVE_MESSAGE,
-  JobManager,
-  MountedSigningIdentityMismatchError,
-  OpenedConfigurationNotRunnableError,
-} from "@jobs/jobManager";
+import { EXCHANGE_RUNNING_SAVE_MESSAGE, JobManager } from "@jobs/jobManager";
 import {
   JOB_FILE_NAMES,
   SIGNING_IDENTITY_FILE_NAME,
 } from "@alcove/console-job-api/intentSchemas";
+import {
+  MountedSigningIdentityMismatchError,
+  OpenedConfigurationNotRunnableError,
+} from "@jobs/jobErrors";
 import {
   SigningIdentityLocationError,
   signingIdentityPath,

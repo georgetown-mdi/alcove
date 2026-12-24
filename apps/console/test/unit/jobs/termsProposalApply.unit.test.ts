@@ -15,11 +15,11 @@ import {
 } from "@alcove/console-job-api/relayErrorChain";
 
 import {
-  JobManager,
   TERMS_CHANGE_REFUSAL,
   TERMS_PROPOSAL_REFUSAL,
-} from "@jobs/jobManager";
+} from "@jobs/consoleRelayRewrite";
 import { termsApplyArgv, termsProposalDigest } from "@jobs/termsProposal";
+import { JobManager } from "@jobs/jobManager";
 import { TERMS_PROPOSAL_FILE_NAME } from "@alcove/console-job-api/intentSchemas";
 import { validateAndSanitizeEvent } from "@jobs/cliDriver";
 

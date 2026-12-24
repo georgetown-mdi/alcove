@@ -19,7 +19,7 @@ import {
   SignalingServerChangedError,
   SignalingServerUnavailableError,
   TermsApplyBusyError,
-} from "@jobs/jobManager";
+} from "@jobs/jobErrors";
 import { JobInputNotFoundError } from "@jobs/workInputs";
 import { MountedKeyFileRefusedError } from "@jobs/mountedKeyFile";
 import { SigningIdentityLocationError } from "@jobs/signingIdentity";

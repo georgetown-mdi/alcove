@@ -3,7 +3,8 @@ import path from "node:path";
 
 import { afterEach, describe, expect, test, vi } from "vitest";
 
-import { ConsoleShuttingDownError, JobManager } from "@jobs/jobManager";
+import { ConsoleShuttingDownError } from "@jobs/jobErrors";
+import { JobManager } from "@jobs/jobManager";
 
 import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
 

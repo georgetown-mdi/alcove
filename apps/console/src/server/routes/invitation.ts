@@ -1,7 +1,7 @@
 import {
   InvitationFilesLeftError,
   InvitationRefusedError,
-} from "@jobs/jobManager";
+} from "@jobs/jobErrors";
 import {
   MAX_JOB_BODY_BYTES,
   gateJobRoute,
