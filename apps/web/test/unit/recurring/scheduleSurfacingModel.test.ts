@@ -19,6 +19,9 @@ import {
   scheduleDueness,
   unchangedInputNote,
 } from "@recurring/scheduleSurfacingModel";
+
+import { SFTP_RECORD_FIELDS } from "../../utils/sftpNoShow";
+import { managedRecordFixture } from "../../utils/managedRecordFixture";
 import { withTimeZone } from "../../utils/hostTimeZone";
 
 import type {
@@ -176,36 +179,38 @@ describe("daylight saving", () => {
 });
 
 describe("repeated-miss coordination", () => {
+  const overWebrtc = managedRecordFixture();
+
   function withMisses(consecutiveMisses: number): ManagedExchangeSchedule {
     return { ...weekly, consecutiveMisses };
   }
 
   test("no miss at all says nothing", () => {
-    expect(repeatedMissCoordination(withMisses(0))).toBeUndefined();
+    expect(repeatedMissCoordination(withMisses(0), overWebrtc)).toBeUndefined();
   });
 
   test("one miss is below the threshold and says nothing", () => {
     // A laptop closed for the evening: unremarkable, and the last run's own
     // outcome is all the list says about it.
     expect(REPEATED_MISS_ESCALATION).toBe(2);
-    expect(repeatedMissCoordination(withMisses(1))).toBeUndefined();
+    expect(repeatedMissCoordination(withMisses(1), overWebrtc)).toBeUndefined();
   });
 
   test("the second consecutive miss escalates, naming its count", () => {
-    const coordination = repeatedMissCoordination(withMisses(2));
+    const coordination = repeatedMissCoordination(withMisses(2), overWebrtc);
     expect(coordination?.misses).toBe(2);
     expect(coordination?.line).toMatch(/^2 scheduled runs in a row/);
     expect(coordination?.rowLead).toBe("2 scheduled runs were missed.");
   });
 
   test("the saved row's short form names the likely cause", () => {
-    expect(repeatedMissCoordination(withMisses(3))?.rowDetail).toBe(
+    expect(repeatedMissCoordination(withMisses(3), overWebrtc)?.rowDetail).toBe(
       "Your schedule may not line up with your partner's.",
     );
   });
 
   test("both phrasings name a schedule mismatch as the likely cause and how to compare", () => {
-    const coordination = repeatedMissCoordination(withMisses(2));
+    const coordination = repeatedMissCoordination(withMisses(2), overWebrtc);
     expect(coordination?.line).toBe(
       "2 scheduled runs in a row have not happened, most likely because " +
         "your schedule and your partner's open different windows. Compare " +
@@ -225,8 +230,26 @@ describe("repeated-miss coordination", () => {
     );
   });
 
+  test("over SFTP the prompt leaves out the import and nothing else", () => {
+    const { prompt, ...rest } =
+      repeatedMissCoordination(withMisses(2), overWebrtc) ?? {};
+    expect(repeatedMissCoordination(withMisses(2), SFTP_RECORD_FIELDS)).toEqual(
+      {
+        ...rest,
+        prompt: prompt?.replace(
+          " If you ran this exchange elsewhere, import it again here to make " +
+            "it runnable.",
+          "",
+        ),
+      },
+    );
+    expect(
+      repeatedMissCoordination(withMisses(2), SFTP_RECORD_FIELDS)?.prompt,
+    ).toMatch(/check this device's clock\.$/);
+  });
+
   test("both phrasings name both checks: the partner and this device's clock", () => {
-    const coordination = repeatedMissCoordination(withMisses(3));
+    const coordination = repeatedMissCoordination(withMisses(3), overWebrtc);
     for (const copy of [coordination?.line, coordination?.prompt]) {
       expect(copy).toMatch(/partner/i);
       expect(copy).toMatch(/clock/i);
@@ -235,7 +258,7 @@ describe("repeated-miss coordination", () => {
   });
 
   test("the escalation is a coordination problem, never attack framing", () => {
-    const coordination = repeatedMissCoordination(withMisses(4));
+    const coordination = repeatedMissCoordination(withMisses(4), overWebrtc);
     expect(coordination?.prompt).not.toMatch(
       /attack|tamper|desync|impersonat/i,
     );
@@ -245,7 +268,8 @@ describe("repeated-miss coordination", () => {
   test("the prompt offers no pause and says the cadence stands", () => {
     // Surface-only, no auto-pause: the copy must not be treated as the app
     // having stopped attempting on the operator's behalf.
-    const { prompt } = repeatedMissCoordination(withMisses(2)) ?? {};
+    const { prompt } =
+      repeatedMissCoordination(withMisses(2), overWebrtc) ?? {};
     expect(prompt).toMatch(/nothing has been paused/i);
     expect(prompt).toMatch(/the schedule stands/i);
     expect(prompt).not.toMatch(/stopped attempting|paused it|is paused/i);
@@ -256,7 +280,9 @@ describe("repeated-miss coordination", () => {
     // the surface's threshold reads the same field the runner writes.
     const afterSuccess = nextConsecutiveMisses(4, "succeeded");
     expect(afterSuccess).toBe(0);
-    expect(repeatedMissCoordination(withMisses(afterSuccess))).toBeUndefined();
+    expect(
+      repeatedMissCoordination(withMisses(afterSuccess), overWebrtc),
+    ).toBeUndefined();
   });
 });
 

@@ -452,9 +452,10 @@ export function removedBackupNote(
  * escalation threshold. */
 function scheduleLines(
   schedule: ManagedExchangeSchedule,
+  record: ManagedExchangeRecord,
   now: number,
 ): SavedExchangeScheduleLines {
-  const coordination = repeatedMissCoordination(schedule);
+  const coordination = repeatedMissCoordination(schedule, record);
   return {
     dueLine: scheduleDueLine(scheduleDueness(schedule, now)),
     ...(coordination !== undefined
@@ -515,7 +516,7 @@ export function savedExchangeRow(
     backup: backupFor(local),
     configurationOnly: false,
     ...(record.schedule !== undefined
-      ? { schedule: scheduleLines(record.schedule, now) }
+      ? { schedule: scheduleLines(record.schedule, record, now) }
       : {}),
   };
 }

@@ -36,6 +36,8 @@ import { dateTimeLabel } from "@psi/formatting";
 import { managedExchangeLapsed } from "@psi/managed/managedExpiry";
 import { parseManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
 
+import { SFTP_RECORD_FIELDS } from "../../utils/sftpNoShow";
+
 import type {
   ManagedExchangeLastRun,
   ManagedExchangeSchedule,
@@ -766,8 +768,21 @@ describe("scheduleView", () => {
     expect(twice?.coordination?.prompt).toMatch(/partner/i);
     expect(twice?.coordination?.prompt).toMatch(/this device's clock/i);
     expect(twice?.coordination?.prompt).toMatch(/the schedule stands/i);
-    // A run elsewhere leaves this copy's secret behind, which looks the same.
+    // A run elsewhere leaves this copy's secret behind, which looks the same
+    // over WebRTC.
     expect(twice?.coordination?.prompt).toContain(RAN_ELSEWHERE_IMPORT_REMEDY);
+    const overSftp = scheduleView(
+      record("inviter", {
+        ...SFTP_RECORD_FIELDS,
+        schedule: { ...daily, consecutiveMisses: 2 },
+      }),
+      true,
+      false,
+      NOW,
+    );
+    expect(overSftp?.coordination?.prompt).not.toContain(
+      RAN_ELSEWHERE_IMPORT_REMEDY,
+    );
   });
 
   const succeededAt: ManagedExchangeLastRun = {

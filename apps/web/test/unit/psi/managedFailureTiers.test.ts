@@ -33,6 +33,7 @@ import { StandardizedKeyIterable } from "@alcove/standardization/standardization
 import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 import { prepareManagedRerunExchange } from "@psi/managed/managedPreparedExchange";
 
+import { SFTP_RECORD_FIELDS } from "../../utils/sftpNoShow";
 import { managedRecordFixture as record } from "../../utils/managedRecordFixture";
 
 import type {
@@ -276,6 +277,31 @@ describe("deriveManagedFailureTier: the import/restore tier", () => {
         NOW,
       ),
     ).toEqual({ tier: "imported", standing: false });
+  });
+
+  test("a no-show over SFTP stays one after an import or an interrupted key exchange", () => {
+    const missed: ManagedExchangeLastRun = { at: RUN_AT, outcome: "missed" };
+    for (const rotationInFlightSince of [undefined, "2026-07-13T09:00:00.000Z"])
+      expect(
+        readManagedFailure(
+          record({
+            ...SFTP_RECORD_FIELDS,
+            lastRun: missed,
+            ...(rotationInFlightSince !== undefined && {
+              rotationInFlightSince,
+            }),
+          }),
+          imported,
+          NOW,
+        ),
+      ).toEqual({ tier: "missed", standing: false });
+    expect(
+      deriveManagedFailureTier(
+        record({ ...SFTP_RECORD_FIELDS, lastRun: failed("auth") }),
+        imported,
+        NOW,
+      ),
+    ).toBe("imported");
   });
 
   test("a no-show the imported file brought in, before the import, is still a no-show", () => {

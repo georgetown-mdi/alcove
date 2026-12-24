@@ -11,6 +11,7 @@ import { NO_STANDING_CONDITION } from "@psi/managed/managedExchangeRecord";
 import { applyManagedExchangeLastRun } from "@psi/managed/managedRecordLastRun";
 import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 
+import { SFTP_RECORD_FIELDS } from "../../utils/sftpNoShow";
 import { managedRecordFixture as record } from "../../utils/managedRecordFixture";
 
 import type {
@@ -734,6 +735,18 @@ describe("savedExchangeRow: a standing condition", () => {
     expect(row.status).toBe(
       "Restored from a backup or key file; import your newest copy or re-invite",
     );
+  });
+
+  test("a no-show over SFTP after a restore reads as a no-show", () => {
+    const row = savedExchangeRow(
+      record({
+        ...SFTP_RECORD_FIELDS,
+        lastRun: { at: missedAt, outcome: "missed" },
+      }),
+      { imported: { importedAt: "2026-07-09T00:00:00.000Z" } },
+      NOW,
+    );
+    expect(row.status).toMatch(/^Your partner did not arrive \(/);
   });
 });
 

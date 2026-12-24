@@ -359,6 +359,29 @@ describe("a browser SFTP run's retry takes the password again", () => {
       expect(retriedWith).toEqual(["the-new-password"]);
     });
 
+  test("after a partner that never arrived, the acceptor's alert names no page of the partner's", async () => {
+    const { onTryAgain } = renderAcceptor(
+      failureFor(
+        "exchange",
+        markFailureCause(
+          new Error(failureCauseSentence(noShowCause)),
+          noShowCause,
+        ),
+        { seat: "acceptor" },
+      ),
+    );
+    const alert = page.getByRole("alert");
+    await expect
+      .element(alert.getByText("Your partner did not connect", { exact: true }))
+      .toBeVisible();
+    await expect
+      .element(alert.getByText(/^Agree on a time with your partner, then /))
+      .toBeVisible();
+    expect(alert.element().textContent).not.toMatch(/invitation page/);
+    await page.getByRole("button", { name: "Keep waiting" }).click();
+    expect(onTryAgain).toHaveBeenCalledTimes(1);
+  });
+
   test("a run with no password, such as a WebRTC one, asks for none", async () => {
     const { onTryAgain } = renderInviter(
       failureFor("exchange", new Error("The connection closed."), {

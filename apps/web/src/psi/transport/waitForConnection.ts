@@ -1,4 +1,5 @@
 import {
+  failureCauseOf,
   failureCauseSentence,
   markFailureCause,
 } from "@alcove/failure-causes/failureCause";
@@ -30,8 +31,8 @@ export const DEFAULT_PEER_WAIT_TIMEOUT_MS = 10 * 60 * 1000;
  * shared {@link DEFAULT_PEER_WAIT_TIMEOUT_MS} budget. Not raised for a
  * partner who was reached: a channel that will not open, a fatal broker
  * error, and an operator abort each reject with a plain error instead. A
- * managed re-run uses that split to record the benign `"missed"` outcome
- * only for this error (see {@link ./managedRun.ts}, `rerunFailureLastRun`).
+ * caller asking whether the partner arrived reads {@link isPartnerNoShow},
+ * which covers a run over SFTP too.
  */
 export class PartnerNoShowError extends Error {
   /** When the wait ended, where the waiting side knows its own deadline; a
@@ -44,6 +45,25 @@ export class PartnerNoShowError extends Error {
     this.name = "PartnerNoShowError";
     this.waitedUntil = waitedUntil;
   }
+}
+
+/**
+ * Whether `error` ended a run because the partner never arrived, over either
+ * channel: a {@link PartnerNoShowError} over WebRTC, or the catalog's
+ * `partner-never-arrived` cause for the wait in an SFTP exchange folder. The
+ * same cause from a WebSocket relay is not one, since a run ends on it only
+ * once the partner started on a relay. Nor is a wait that ignored a file under
+ * this side's own name, which may be the partner's, or a key exchange that
+ * timed out.
+ */
+export function isPartnerNoShow(error: unknown): boolean {
+  if (error instanceof PartnerNoShowError) return true;
+  const cause = failureCauseOf(error);
+  return (
+    cause?.kind === "partner-never-arrived" &&
+    cause.channel === "sftp" &&
+    cause.sharedName !== true
+  );
 }
 
 /** PeerJS's error types for a coordination server socket that failed or

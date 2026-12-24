@@ -255,9 +255,13 @@ export function AcceptorExchangeSection({
             )}
           {failure.partnerNoShow === true && retryable && (
             <p>
-              Ask your partner to open their invitation page again, then choose
-              Keep waiting. If they no longer have it, ask them for a new
-              invitation.
+              {invitation.endpoint.channel === "sftp"
+                ? "Agree on a time with your partner, then choose Keep " +
+                  "waiting. If they can no longer run this exchange, ask " +
+                  "them for a new invitation."
+                : "Ask your partner to open their invitation page again, " +
+                  "then choose Keep waiting. If they no longer have it, ask " +
+                  "them for a new invitation."}
             </p>
           )}
           {retryTakesPassword && (

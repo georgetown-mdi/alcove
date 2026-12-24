@@ -172,6 +172,13 @@ not saved.
   you write to. A run started before that file is old enough to be ignored,
   usually 1 hour, stops with an alert naming the file and that age. Try again
   once the file is that old, or delete the file on the server.
+- **A name both sides use.** An imported `alcove.yaml` keeps its
+  [`peer_id`](EXCHANGE_REFERENCE.md#fields-in-peer_id), this side's name in the
+  exchange files. If your partner's is the same, a run cannot meet them. One you
+  start on the exchange's page after your partner's run has started says so; one
+  that starts first can end as a plain no-show. If your partner keeps not
+  arriving at agreed times, compare the two names. Your partner changes theirs;
+  this app does not edit it.
 
 Such an exchange does not do everything a WebRTC one does. Each of these is a
 current limit, and its page says what to do instead:
@@ -406,9 +413,10 @@ stays open for the agreed width. Both parties store the same anchor and
 interval, so both compute the same window opens ([the schedule
 object](spec/MANAGED_EXCHANGE_SCHEDULE.md#the-schedule-object)).
 
-At its window open, each installed app derives the rendezvous id from the
-current secret and waits for the partner across the window, in repeated bounded
-waits. If the handshake completes, the run continues (see [The second
+At its window open, each installed app waits for the partner across the window,
+in repeated bounded waits: over WebRTC at the coordination server, under a
+rendezvous id derived from the current secret, and over SFTP in the exchange
+folder. If the handshake completes, the run continues (see [The second
 run](#the-second-run-end-to-end)). If the window passes with no completed
 handshake, the window is recorded as **missed** and the app moves on to the next
 window.
@@ -534,9 +542,9 @@ sooner. One fires for each of these:
   wake](spec/MANAGED_EXCHANGE_SCHEDULE.md#catch-up-on-wake)). Once consecutive
   misses reach the escalation threshold, it becomes the coordination prompt, and
   further misses are not notified while that state stands.
-- **A window was missed, probably from a desync.** After a key exchange that
-  never saved its rotated secret, it names the probable partial rotation and the
-  re-invite, once (see [A missed window is neither desync nor
+- **A window was missed, probably from a desync.** Over WebRTC, after a key
+  exchange that never saved its rotated secret, it names the probable partial
+  rotation and the re-invite, once (see [A missed window is neither desync nor
   attack](#a-missed-window-is-neither-desync-nor-attack)).
 - **A window was skipped.** While a compromise response stands, it names the
   answer that stopped the runs, the date it was given, and where to clear it,
@@ -960,12 +968,14 @@ the copy here can no longer connect to your partner. The page says so beside the
 download, says that the [accounting of
 disclosures](#the-accounting-of-disclosures) stays in this browser and is not in
 the file, and, on an exchange scheduled here, says to turn the schedule here
-off. A run of the copy here after a run elsewhere meets no partner, since where
-the two parties meet is derived from the secret; its no-show message and
-missed-window notification say that importing the exchange again here makes it
-runnable. Importing the newer backup here asks about the older copy: choose to
-replace it, and it takes the backup's secret and terms in place, keeping its run
-history and accounting of disclosures.
+off. Over WebRTC, a run of the copy here after a run elsewhere meets no partner,
+since where the two parties meet is derived from the secret; its no-show message
+and missed-window notification say that importing the exchange again here makes
+it runnable. Over SFTP, the two meet in the exchange folder and their key
+exchange fails, unless the partner kept the earlier secret. Importing the newer
+backup here asks about the older copy: choose to replace it, and it takes the
+backup's secret and terms in place, keeping its run history and accounting of
+disclosures.
 
 Both downloads, the backup and the [command-line
 files](#exporting-to-the-command-line), stay available while a run of the
@@ -1264,27 +1274,33 @@ parties present. A window skipped under a compromise response is not a no-show
 either (see [Telling a desync from an
 attack](#telling-a-desync-from-an-attack)).
 
-A no-show is no evidence for or against a desync: both rendezvous ids derive
-from the shared secret, so two sides holding different secrets each record a
-no-show at every window. So where this device holds a standing reason its secret
-may no longer be the partnership's (a restore since the last successful run, a
-one-sided save failure, an expired shared secret, or a rotation that never
-saved), the run reports that state and its re-invite recovery instead. Otherwise
-the no-show message says that a partner who was at their machine at an agreed
-time and still never arrived points to a re-invite rather than another wait.
+Over WebRTC, a no-show is no evidence for or against a desync: both rendezvous
+ids derive from the shared secret, so two sides holding different secrets each
+record a no-show at every window. Over SFTP the two sides meet in the exchange
+folder whatever secret each holds, and their key exchange then fails, unless one
+side kept the earlier secret the other still holds.
+
+Where this device holds a standing reason its secret may no longer be the
+partnership's (a one-sided save failure, an expired shared secret, a restore
+whose key exchange has since failed, or, over WebRTC, any restore since the last
+successful run or a rotation that never saved),
+the run reports that state and its re-invite recovery instead. Otherwise the
+no-show message asks for another run at an agreed time. Over WebRTC it also says
+that a partner who was at their machine at an agreed time and still never
+arrived points to a re-invite rather than another wait.
 
 A run stopped partway through the key exchange, such as by a tab closed or
 killed, can leave a marker on this device that its rotated secret was never
 saved; which runs write it and what removes it: [the rotation-in-flight
-marker](spec/MANAGED_EXCHANGE_RECORD.md#the-rotation-in-flight-marker). A
-no-show after it reads as a probable partial rotation, with the re-invite
-recovery and no attack checklist.
+marker](spec/MANAGED_EXCHANGE_RECORD.md#the-rotation-in-flight-marker). Over
+WebRTC, a no-show after it reads as a probable partial rotation, with the
+re-invite recovery and no attack checklist.
 
 A restore is detected by the import marker, which a successful run clears
 ([the import
 marker](spec/MANAGED_EXCHANGE_RECORD.md#the-backup-and-import-markers-local-siblings-never-in-the-artifact)).
-A no-show after an import reads as a possibly out-of-date restored copy, with
-two recoveries: import the newest copy of the exchange, or re-invite.
+Over WebRTC, a no-show after an import reads as a possibly out-of-date restored
+copy, with two recoveries: import the newest copy of the exchange, or re-invite.
 
 The other side of that rotation is reported too. This device saves the new
 secret first when it accepted the invitation, and on an exchange that runs over

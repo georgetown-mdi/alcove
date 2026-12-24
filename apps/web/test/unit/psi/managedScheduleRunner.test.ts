@@ -60,6 +60,12 @@ import { applyManagedExchangeScheduleAdvance } from "@psi/managed/managedRecordS
 import { managedScheduleWindow } from "@psi/managed/managedSchedule";
 import { repeatedMissCoordination } from "@psi/managed/managedFailureCopy";
 
+import {
+  SFTP_RECORD_FIELDS,
+  sftpNoShowError,
+  sftpSharedNameError,
+} from "../../utils/sftpNoShow";
+
 import type {
   ManagedExchangeRecord,
   ManagedExchangeSchedule,
@@ -1002,6 +1008,58 @@ describe("a window nobody arrived in", () => {
     });
   });
 
+  test("counts and retries a window over SFTP as one over WebRTC", async () => {
+    const windowOver = async (
+      fields: Partial<ManagedExchangeRecord>,
+      error: unknown,
+    ) => {
+      const runner = harness({
+        records: [recordWith(fields)],
+        startAt: "2026-01-06T14:00:00.000Z",
+        script: [{ kind: "fail", error, spendsMs: ATTEMPT_PEER_WAIT_MS }],
+      });
+      const [entry] = await tickManagedSchedules(runner.seams);
+      return {
+        disposition: entry.disposition,
+        attempts: entry.attempts,
+        schedule: runner.advances[0].advance.schedule,
+      };
+    };
+
+    const overSftp = await windowOver(
+      SFTP_RECORD_FIELDS,
+      await sftpNoShowError(),
+    );
+
+    expect(overSftp).toMatchObject({
+      disposition: "missed",
+      schedule: { consecutiveMisses: 1 },
+    });
+    expect(overSftp.attempts).toBeGreaterThan(1);
+    expect(overSftp).toEqual(
+      await windowOver({}, new PartnerNoShowError("nobody arrived")),
+    );
+  });
+
+  test("counts no miss over SFTP where the run ignored a file under its own name", async () => {
+    const runner = harness({
+      records: [recordWith(SFTP_RECORD_FIELDS)],
+      startAt: "2026-01-06T14:00:00.000Z",
+      script: [
+        {
+          kind: "fail",
+          error: await sftpSharedNameError(),
+          spendsMs: ATTEMPT_PEER_WAIT_MS,
+        },
+      ],
+    });
+    const [entry] = await tickManagedSchedules(runner.seams);
+    expect(entry.disposition).toBe("failed");
+    expect(runner.advances[0].advance.schedule).toMatchObject({
+      consecutiveMisses: 0,
+    });
+  });
+
   test("leaves the run's own no-show bookkeeping to the run", async () => {
     const runner = harness({
       records: [recordWith()],
@@ -1431,7 +1489,7 @@ describe("a due window under the operator's compromise response", () => {
     });
     // The miss count stands where it did, so the coordination prompt a run of
     // absences earns is not put beside the answer's own message.
-    expect(repeatedMissCoordination(schedule)).toBeUndefined();
+    expect(repeatedMissCoordination(schedule, record)).toBeUndefined();
   });
 
   test("counts the window that elapsed before the answer, and only that one", async () => {

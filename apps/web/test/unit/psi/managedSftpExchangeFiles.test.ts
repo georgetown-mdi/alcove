@@ -236,6 +236,10 @@ describe("a command-line pair on sftp", () => {
     ],
     ["kept exchange files", { server, options: RETAIN }],
     ["no lock file", { server, options: { locklessRendezvous: true } }],
+    [
+      "a name of its own",
+      { server, options: { timestampInFilename: true, peerId: "site-a" } },
+    ],
   ])("runs here with %s, and exports them back", (_name, connection) => {
     const record = runnableManagedExchangeOrRefuse(importPairOver(connection));
     expect(record.exchangeFile.connection).toEqual({

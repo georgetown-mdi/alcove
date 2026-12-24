@@ -356,7 +356,7 @@ interface ScheduleView {
  *   {@link scheduleDueness}).
  */
 export function scheduleView(
-  record: Pick<ManagedExchangeRecord, "schedule" | "lastRun">,
+  record: Pick<ManagedExchangeRecord, "schedule" | "lastRun" | "exchangeFile">,
   hasWorkingFolder: boolean,
   installedRuntime: boolean,
   now: number,
@@ -364,7 +364,7 @@ export function scheduleView(
 ): ScheduleView | undefined {
   const { schedule } = record;
   if (schedule === undefined) return undefined;
-  const coordination = repeatedMissCoordination(schedule);
+  const coordination = repeatedMissCoordination(schedule, record);
   const unchangedInput = unchangedInputNote(record.lastRun, inputModifiedAtMs);
   return {
     cadence: scheduleCadenceLine(schedule),

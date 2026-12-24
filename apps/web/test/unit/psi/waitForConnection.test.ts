@@ -3,16 +3,65 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { default as EventEmitter } from "eventemitter3";
 import { PeerError } from "peerjs";
 
+import {
+  failureCauseOf,
+  markFailureCause,
+} from "@alcove/failure-causes/failureCause";
 import { ConnectionError } from "@alcove/errors/errors";
 
 import {
   PartnerNoShowError,
+  isPartnerNoShow,
   waitForIncomingConnection,
 } from "../../../src/psi/transport/waitForConnection.js";
 
 import { guardInboundConnections } from "../../../src/psi/transport/inboundConnections.js";
 
+import {
+  sftpNoShowError,
+  sftpSharedNameError,
+} from "../../utils/sftpNoShow.js";
+
+import type { FailureCause } from "@alcove/failure-causes/failureCause";
 import type Peer from "peerjs";
+
+describe("isPartnerNoShow", () => {
+  const holding = (cause: FailureCause) =>
+    markFailureCause(new Error("the run ended"), cause);
+
+  test("covers the no-show each channel raises, one behind a wrapping error included", async () => {
+    const overSftp = await sftpNoShowError();
+    expect(isPartnerNoShow(new PartnerNoShowError("nobody came"))).toBe(true);
+    expect(isPartnerNoShow(overSftp)).toBe(true);
+    expect(
+      isPartnerNoShow(new Error("the run failed", { cause: overSftp })),
+    ).toBe(true);
+  });
+
+  test.each([
+    [
+      "a relay the partner left",
+      holding({ kind: "partner-never-arrived", channel: "webrtc" }),
+    ],
+    [
+      "a key exchange that timed out",
+      holding({ kind: "key-exchange-timed-out" }),
+    ],
+    ["a failure with no cause", new Error("The SFTP session closed.")],
+  ])("leaves out %s", (_name, error) => {
+    expect(isPartnerNoShow(error)).toBe(false);
+  });
+
+  test("leaves out a wait that ignored a file under this side's own name", async () => {
+    const error = await sftpSharedNameError();
+    expect(failureCauseOf(error)).toMatchObject({
+      kind: "partner-never-arrived",
+      channel: "sftp",
+      sharedName: true,
+    });
+    expect(isPartnerNoShow(error)).toBe(false);
+  });
+});
 
 class FakePeer extends EventEmitter {}
 

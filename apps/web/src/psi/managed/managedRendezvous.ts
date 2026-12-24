@@ -42,7 +42,7 @@ import {
   providerTurnNotice,
 } from "../transport/providerTurn";
 import { relayPlanForRun, runRelayHosts } from "../transport/runRelayPlan";
-import { PartnerNoShowError } from "../transport/waitForConnection";
+import { isPartnerNoShow } from "../transport/waitForConnection";
 import { refusedSignalingEndpointField } from "../transport/signalingAddress";
 
 import {
@@ -534,10 +534,7 @@ async function dialUnderBothSecrets(
     ),
   );
   const other = legs[1 - first.index];
-  if (
-    "error" in first.outcome &&
-    first.outcome.error instanceof PartnerNoShowError
-  ) {
+  if ("error" in first.outcome && isPartnerNoShow(first.outcome.error)) {
     const last = await other.opened;
     if ("error" in last) throw last.error;
     return last.pair;

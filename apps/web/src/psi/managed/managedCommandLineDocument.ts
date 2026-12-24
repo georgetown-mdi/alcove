@@ -21,10 +21,10 @@
  * an `@path` in the file it loads (`apps/cli/src/util/atSignRefs.ts`).
  *
  * An sftp connection is held whole beyond its locator: a run here reads only
- * the server's address, account, and pin and the SFTP relay, so every other
- * setting of its connection is only written back to the file Alcove runs. A
- * credential in it is held as an `@path` reference
- * and refused as a literal value ({@link literalCredentialFields}): the browser
+ * the locator's fields, `options` among them, the host-key pin, and the SFTP
+ * relay, so every other setting of its connection is only written back to the
+ * file Alcove runs. A credential in it is held as an `@path` reference and
+ * refused as a literal value ({@link literalCredentialFields}): the browser
  * does not resolve a reference, and it does not store a secret.
  *
  * Each leg words its own refusal -- what an operator does about a stored field

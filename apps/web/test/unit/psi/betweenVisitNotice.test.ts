@@ -15,6 +15,7 @@ import { dateTimeLabel } from "@psi/formatting";
 
 import { managedRunTierFailure } from "@recurring/managedRunLaunchModel";
 
+import { SFTP_RECORD_FIELDS } from "../../utils/sftpNoShow";
 import { managedRecordFixture } from "../../utils/managedRecordFixture";
 
 import type {
@@ -972,6 +973,78 @@ describe("betweenVisitNotice: a missed window after a restore", () => {
       })?.tag;
 
     expect(tagAt(1)).toBe(tagAt(3));
+  });
+});
+
+describe("betweenVisitNotice: a missed window over SFTP", () => {
+  const RESTORED: ManagedLocalState = {
+    imported: { importedAt: "2026-07-13T00:00:00.000Z" },
+  };
+
+  function missedOverSftp(
+    consecutiveMisses: number,
+    fields: Partial<ManagedExchangeRecord> = {},
+    local?: ManagedLocalState,
+  ) {
+    return betweenVisitNotice({
+      record: record({
+        ...SFTP_RECORD_FIELDS,
+        schedule: schedule({ consecutiveMisses }),
+        lastRun: { at: RUN_AT, outcome: "missed" },
+        ...fields,
+      }),
+      local,
+      caughtUpMisses: 0,
+      disposition: "missed",
+      now: NOW,
+    });
+  }
+
+  test("one miss names the next window and no import", () => {
+    expect(missedOverSftp(1)?.body).toBe(
+      "Riverbend quarterly missed a scheduled run window. The next window " +
+        `opens ${dateTimeLabel(new Date(NEXT_WINDOW))}. No action is needed; ` +
+        "the next window runs as scheduled.",
+    );
+  });
+
+  test("repeated misses name the schedule and the clock and no import", () => {
+    const notice = missedOverSftp(2);
+    expect(notice?.kind).toBe("repeated-misses");
+    expect(notice?.body).toBe(
+      "Riverbend quarterly: 2 scheduled runs in a row have not happened, " +
+        "most likely because your schedule and your partner's open " +
+        "different windows. Compare the next window in UTC, the repeat, and " +
+        "the window length under Run schedule on this exchange's page with " +
+        "your partner's, and check this device's clock.",
+    );
+  });
+
+  test.each<[string, Partial<ManagedExchangeRecord>, ManagedLocalState?]>([
+    ["an import", {}, RESTORED],
+    [
+      "an interrupted key exchange",
+      { rotationInFlightSince: "2026-07-13T09:00:00.000Z" },
+    ],
+  ])("after %s stays the plain miss", (_name, fields, local) => {
+    expect(missedOverSftp(1, fields, local)).toEqual(missedOverSftp(1));
+  });
+
+  test("after an import and a handshake that failed since, takes the notice WebRTC takes", () => {
+    const fields: Partial<ManagedExchangeRecord> = {
+      standingCondition: { since: "2026-07-13T09:00:00.000Z", kind: "auth" },
+    };
+    const overWebrtc = missedOverSftp(
+      1,
+      {
+        ...fields,
+        exchangeFile: record().exchangeFile,
+        sftpRelayUrl: undefined,
+      },
+      RESTORED,
+    );
+    expect(overWebrtc?.kind).toBe("imported");
+    expect(missedOverSftp(1, fields, RESTORED)).toEqual(overWebrtc);
   });
 });
 

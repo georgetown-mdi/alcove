@@ -31,6 +31,7 @@ import {
   IMPORTED_FAILURE_REMEDY,
   IMPORTED_FAILURE_TITLE,
   INPUT_FAILURE_TITLE,
+  OWN_LEFTOVER_FILES_STEP,
   PARTIAL_ROTATION_FAILURE_TITLE,
   PARTNER_CERTIFICATE_CHECK_FAILURE,
   PARTNER_KEPT_SECRET_NEXT_RUN_REACHES,
@@ -66,6 +67,7 @@ import {
   REFUSED_PARTNER_CERTIFICATE_TITLE,
   SHARD_STALLED_MESSAGE,
   SHARD_STALLED_TITLE,
+  SHARED_NAME_TITLE,
   SIGNING_IDENTITY_MISSING_TITLE,
   SINGLE_COLUMN_DELIMITER_REMEDY,
   STORAGE_FAILURE_TITLE,
@@ -89,6 +91,7 @@ import {
   recordedSigningIdentityMissingMessage,
   reinviteIfRunsKeepFailing,
   replacedPartnerCertificateStep,
+  sameNameStep,
   signingIdentityMissingMessage,
   tooLargeFailureTitle,
   tooLargeSetProblem,
@@ -120,6 +123,7 @@ import { ProviderTurnMintError } from "@psi/transport/providerTurn";
 import { canReinviteFromRecord } from "@psi/managed/managedReinvite";
 import { failedWithDefaultRelayOff } from "@psi/transport/iceGathering";
 import { managedSigningFingerprint } from "@psi/managed/managedExchangeRecord";
+import { meetingPointFromSecret } from "@psi/managed/managedMeetingPoint";
 
 import {
   HandlePermissionError,
@@ -218,7 +222,8 @@ export interface ManagedRunFailure {
     | BenignRerunOutcome
     | "saved-address-refused"
     | "partner-file-too-old"
-    | "earlier-attempt-file";
+    | "earlier-attempt-file"
+    | "shared-name";
   /** The surface title. */
   title: string;
   /** The operator-facing message. */
@@ -306,17 +311,24 @@ const STOPPED_FAILURE: ManagedRunFailure = {
   recovery: "none",
 };
 
+/** What the no-show state says over either channel. */
+const MISSED_MESSAGE =
+  "Your partner did not connect, so nothing was exchanged and none of your " +
+  "records left this device. Agree on a time with your partner and run it " +
+  "again.";
+
 /** The benign no-show state: the run spent its whole wait on the partner's runner
  * and never connected, so no handshake ran and none of this party's records
- * left this device; the wait itself reached the coordination server. Not the
- * transport copy, which would send the operator to check their own connection.
- * Recovery is `"none"`: nothing here is decided again, and the run control is
- * not gated by a classified state, so the operator runs it again once their
- * partner is ready.
+ * left this device; the wait itself reached the coordination server or the
+ * SFTP server. Not the transport copy, which would send the operator to check
+ * their own connection. Recovery is `"none"`: nothing here is decided again,
+ * and the run control is not gated by a classified state, so the operator runs
+ * it again once their partner is ready.
  *
- * The copy names re-invite for a partner who was at their machine at an agreed
- * time and still never arrived (see docs/MANAGED_EXCHANGE.md, "A missed window
- * is neither desync nor attack"), but stays out of the recovery affordance. It
+ * This copy is a WebRTC run's; {@link SFTP_MISSED_FAILURE} is an SFTP run's.
+ * It names re-invite for a partner who was at their machine at an agreed time
+ * and still never arrived (see docs/MANAGED_EXCHANGE.md, "A missed window is
+ * neither desync nor attack"), but stays out of the recovery affordance. It
  * also names the import a copy needs once a run elsewhere has rotated its
  * secret: the rendezvous derives from the secret, so that copy meets no one.
  *
@@ -327,11 +339,17 @@ const MISSED_FAILURE: ManagedRunFailure = {
   kind: "missed",
   title: "Your partner did not arrive",
   message:
-    "Your partner did not connect, so nothing was exchanged and none of your " +
-    "records left this device. Agree on a time with your partner and run it " +
-    `again. ${RAN_ELSEWHERE_IMPORT_REMEDY} ` +
+    `${MISSED_MESSAGE} ${RAN_ELSEWHERE_IMPORT_REMEDY} ` +
     "If this keeps happening at agreed times, re-invite your partner.",
   recovery: "none",
+};
+
+/** {@link MISSED_FAILURE} for a run whose meeting point does not derive from
+ * the secret ({@link meetingPointFromSecret}), so an import or a re-invite
+ * would not bring the partner. */
+const SFTP_MISSED_FAILURE: ManagedRunFailure = {
+  ...MISSED_FAILURE,
+  message: MISSED_MESSAGE,
 };
 
 /** The benign input state's copy. Fixed and non-oracular: an input rejection's
@@ -1126,14 +1144,41 @@ const TRANSPORT_FAILURE: ManagedRunFailure = {
   recovery: "retry",
 };
 
-/** A recorded `"missed"` outcome read as a launch failure: the transport copy, with
- * the import a copy run elsewhere needs ahead of its re-invite. */
+/** A recorded `"missed"` outcome read as a launch failure over WebRTC: the
+ * transport copy, with the import a copy run elsewhere needs ahead of its
+ * re-invite. */
 const RECORDED_MISSED_FAILURE: ManagedRunFailure = {
   ...TRANSPORT_FAILURE,
   message:
     `${RUN_NOT_COMPLETED} ${RAN_ELSEWHERE_IMPORT_REMEDY} ` +
     "Otherwise try again; if it keeps failing, re-invite your partner.",
 };
+
+/** The state of an SFTP run that found a file with this side's own name in
+ * the exchange folder, as it started or while it waited, or `undefined` for
+ * any other failure. Only a record whose imported alcove.yaml sets `peer_id`
+ * reaches it. */
+function sharedNameFailure(error: unknown): ManagedRunFailure | undefined {
+  const cause = failureCauseOf(error);
+  const atEntry = cause?.kind === "shared-name-at-entry";
+  if (
+    !atEntry &&
+    !(cause?.kind === "partner-never-arrived" && cause.sharedName === true)
+  )
+    return undefined;
+  const step = sameNameStep(
+    "ask your partner to change peer_id in their alcove.yaml",
+  );
+  return {
+    kind: "shared-name",
+    title: SHARED_NAME_TITLE,
+    message:
+      "The exchange folder holds a file with this side's name, so the run " +
+      `stopped without meeting your partner. ${step}, then run again.` +
+      (atEntry ? ` ${OWN_LEFTOVER_FILES_STEP}, then run again.` : ""),
+    recovery: "retry",
+  };
+}
 
 /** The Tier-2 unexplained state: a handshake failed closed with no recorded benign
  * cause. This is the one failure that needs the operator's out-of-band confirmation
@@ -1160,10 +1205,10 @@ const UNEXPLAINED_FAILURE: ManagedRunFailure = {
  * The missed tier does not use the no-show copy: that copy attests nothing left
  * this device for THIS failure, while a recorded `"missed"` outcome belongs to
  * whichever run stamped it (the bookkeeping write is best-effort, see {@link
- * ../psi/managedRun.ts}). It takes the transport copy with the import remedy a
- * copy run elsewhere needs ({@link RECORDED_MISSED_FAILURE}). The list and
- * history surfaces (`savedExchangesModel`, `managedDetailModel`) phrase a
- * next-visit read of that outcome informationally.
+ * ../psi/managedRun.ts}). It takes the transport copy, over WebRTC with the
+ * import remedy a copy run elsewhere needs ({@link RECORDED_MISSED_FAILURE}).
+ * The list and history surfaces (`savedExchangesModel`, `managedDetailModel`)
+ * phrase a next-visit read of that outcome informationally.
  *
  * `"none"` and `"missed"` are handled explicitly since {@link
  * classifyManagedRunFailure} can route either tier here; {@link
@@ -1241,7 +1286,9 @@ export function managedRunTierFailure(
     case "unexplained":
       return UNEXPLAINED_FAILURE;
     case "missed":
-      return RECORDED_MISSED_FAILURE;
+      return meetingPointFromSecret(record)
+        ? RECORDED_MISSED_FAILURE
+        : TRANSPORT_FAILURE;
     case "transport":
     case "none":
       return TRANSPORT_FAILURE;
@@ -1286,6 +1333,11 @@ const MISSED_OUTRANKED_BY: ReadonlyArray<ManagedFailureTier> = [
  * supersedes it ({@link rotationInFlightUnansweredAtLaunch}), so a failed-closed
  * handshake keeps its confirm-first reading.
  *
+ * Neither marker is read on its own where the meeting point does not derive
+ * from the secret ({@link meetingPointFromSecret}). An import beside a
+ * handshake that failed closed still outranks the no-show there, through the
+ * tier.
+ *
  * A storage condition a run has succeeded since ({@link storageReach}) does
  * not outrank the no-show: the success shows the two sides on one secret, so
  * the standing condition's own view states that beside a plain no-show. */
@@ -1300,6 +1352,7 @@ function missedFailure(
     !(tier === "storage" && storageReach(atLaunch) === "succeeded-since")
   )
     return managedRunTierFailure(tier, atLaunch, local, now);
+  if (!meetingPointFromSecret(atLaunch)) return SFTP_MISSED_FAILURE;
   if (importedSinceLastSuccess(local)) return IMPORTED_FAILURE;
   if (rotationInFlightUnansweredAtLaunch(atLaunch))
     return PARTIAL_ROTATION_FAILURE;
@@ -1400,7 +1453,8 @@ export type ManagedRunCausePlacement = "attributed" | "withheld";
  * ({@link partnerSetTooLargeFailure}). The partner-refused-terms state shows
  * the error as the one-shot exchange's terms alert does: the copy states the
  * refusal, and the error states the terms that differ or the reason the partner
- * gave, which no copy names. The partner-protocol-refusal state shows it as the
+ * gave, which no copy names. The shared-name state shows it for the files it
+ * names. The partner-protocol-refusal state shows it as the
  * one-shot exchange's alert does too: the error names what in the partner's
  * data was refused, for the partner to act on.
  */
@@ -1423,6 +1477,7 @@ const MANAGED_RUN_CAUSE_PLACEMENT: Record<
   "saved-address-refused": "withheld",
   "partner-file-too-old": "withheld",
   "earlier-attempt-file": "withheld",
+  "shared-name": "attributed",
   "partner-set-too-large": "withheld",
   "partner-refused-set": "withheld",
   "partner-refused-certificate": "withheld",
@@ -1490,8 +1545,10 @@ export function withShownCause(
  * ({@link partnerStoppedRespondingCopy}), with the wait it reached, and a
  * stalled split whose record did not take its stamp takes its own
  * ({@link SHARD_STALLED_FAILURE}). A partner who did not arrive, beside a file
- * of theirs too old for the run, takes {@link partnerFileTooOldCopy}, and a
- * run refused over its own earlier file {@link earlierAttemptFileCopy}.
+ * of theirs too old for the run, takes {@link partnerFileTooOldCopy} where the
+ * plain no-show copy would show, a run refused over its own earlier file
+ * {@link earlierAttemptFileCopy}, and one that found a file with this side's
+ * name {@link sharedNameFailure}.
  *
  * A derived tier reads the record reloaded after the run (`records.afterRun`),
  * since it rests on what THIS run stamped. The no-show rests on what stood
@@ -1572,8 +1629,14 @@ function classifyLaunchState(
       return inputFailure(error);
     case "terms-shortfall":
       return shortfallFailure(error);
-    case "missed":
-      return missedFailure(records.atLaunch, local, now);
+    case "missed": {
+      const missed = missedFailure(records.atLaunch, local, now);
+      const fileTooOld =
+        missed.kind === "missed" ? partnerFileTooOldCopy(error) : undefined;
+      return fileTooOld === undefined
+        ? missed
+        : { kind: "partner-file-too-old", ...fileTooOld, recovery: "retry" };
+    }
     case "too-large":
       return tooLargeFailure(error);
     case "partner-set-too-large":
@@ -1652,9 +1715,6 @@ function classifyLaunchState(
       ...stoppedResponding,
       recovery: "retry",
     };
-  const fileTooOld = liveTransport ? partnerFileTooOldCopy(error) : undefined;
-  if (fileTooOld !== undefined)
-    return { kind: "partner-file-too-old", ...fileTooOld, recovery: "retry" };
   const earlierAttemptFile = liveTransport
     ? earlierAttemptFileCopy(error)
     : undefined;
@@ -1664,6 +1724,8 @@ function classifyLaunchState(
       ...earlierAttemptFile,
       recovery: "retry",
     };
+  const sharedName = liveTransport ? sharedNameFailure(error) : undefined;
+  if (sharedName !== undefined) return sharedName;
   if (shownTier === "transport" && isShardStalled(error))
     return SHARD_STALLED_FAILURE;
   return managedRunTierFailure(shownTier, afterRun, local, now);

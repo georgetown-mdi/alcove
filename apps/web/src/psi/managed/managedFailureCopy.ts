@@ -41,6 +41,8 @@ import { shardStalledError } from "@alcove/core/psi/shardedPsiEngine";
 
 import { BROWSER_PSI_SHARD_PROGRESS_TIMEOUT_MS } from "../workers/psiShardPolicy";
 
+import { meetingPointFromSecret } from "./managedMeetingPoint";
+
 import type { DivergentPartnerCertificate } from "@alcove/core/exchange/signingChecks";
 import type { OlderVersionSide } from "@alcove/errors/errors";
 import type { TermsDifferenceRefusedBy } from "@alcove/core/protocolSetup";
@@ -72,14 +74,14 @@ export interface RepeatedMissCoordination {
    * leads to the steps: the bold lead sentence, then the likely cause. */
   rowLead: string;
   rowDetail: string;
-  /** The detail view's coordination prompt, ending in
+  /** The detail view's coordination prompt, ending over WebRTC in
    * {@link RAN_ELSEWHERE_IMPORT_REMEDY}. */
   prompt: string;
 }
 
-/** The import remedy each no-show surface names: a run elsewhere replaced the
- * secret the rendezvous derives from, so this browser's copy meets no one until
- * it is imported again. */
+/** The import remedy each no-show surface names over WebRTC: a run elsewhere
+ * replaced the secret the rendezvous derives from, so this browser's copy meets
+ * no one until it is imported again ({@link meetingPointFromSecret}). */
 export const RAN_ELSEWHERE_IMPORT_REMEDY =
   "If you ran this exchange elsewhere, import it again here to make it runnable.";
 
@@ -106,6 +108,7 @@ export const REPEATED_MISS_TITLE = "Runs are not happening on schedule";
  */
 export function repeatedMissCoordination(
   schedule: ManagedExchangeSchedule,
+  record: Pick<ManagedExchangeRecord, "exchangeFile">,
 ): RepeatedMissCoordination | undefined {
   const misses = schedule.consecutiveMisses;
   if (misses < REPEATED_MISS_ESCALATION) return undefined;
@@ -123,7 +126,8 @@ export function repeatedMissCoordination(
       `Ask your partner for their copy of the schedule and compare its ` +
       `next window in UTC, repeat, and window length with yours below, ` +
       `paste theirs under Local settings if it is the one you agreed on, and ` +
-      `check this device's clock. ${RAN_ELSEWHERE_IMPORT_REMEDY}`,
+      `check this device's clock.` +
+      (meetingPointFromSecret(record) ? ` ${RAN_ELSEWHERE_IMPORT_REMEDY}` : ""),
   };
 }
 
@@ -658,7 +662,8 @@ export function partnerStoppedRespondingCopy(
  * the partner's for an earlier exchange's (the catalog's
  * `partner-never-arrived` cause holding `ignoredHello`). The web app has no
  * setting for that age, so the step is the partner's. `undefined` for any
- * other failure.
+ * other failure, and for a run that also ignored a file under this side's
+ * name, which that step does not fix.
  */
 export function partnerFileTooOldCopy(
   error: unknown,
@@ -666,7 +671,8 @@ export function partnerFileTooOldCopy(
   const cause = failureCauseOf(error);
   if (
     cause?.kind !== "partner-never-arrived" ||
-    cause.ignoredHello === undefined
+    cause.ignoredHello === undefined ||
+    cause.sharedName === true
   )
     return undefined;
   return {
@@ -677,6 +683,27 @@ export function partnerFileTooOldCopy(
       "partner to start their run again, then try again.",
   };
 }
+
+/** The title over a run that found a file with this side's own name in the
+ * exchange folder; shared by a saved exchange's run and the console. */
+export const SHARED_NAME_TITLE = "Both sides may be using the same name";
+
+/** The step for two sides set to one name, `change` saying who changes the
+ * name and where; the caller ends the sentence. Shared as
+ * {@link SHARED_NAME_TITLE} is. */
+export function sameNameStep(change: string): string {
+  return (
+    "The likely cause is that both sides set the same name: " +
+    `${change} so the two names differ`
+  );
+}
+
+/** The other cause of a file with this side's name being there as the run
+ * starts, and its step; the caller ends the sentence. Shared as
+ * {@link SHARED_NAME_TITLE} is. */
+export const OWN_LEFTOVER_FILES_STEP =
+  "If instead the listed files are left over from an earlier run of this " +
+  "side, remove them after confirming no other session is using this folder";
 
 /** The copy for a browser SFTP run refused because this side's own folder
  * still holds the first file of an earlier attempt that did not finish. The

@@ -233,22 +233,29 @@ test("a relay key refused after a cut rotation names no step that replaces or re
   expect(remedy).not.toMatch(/\bsince\b|\bstill\b/);
 });
 
-// The file-sync cause the inviter's SFTP run meets takes this app's no-show
-// copy, whose step is Keep waiting on the same invitation.
-test("a partner that never arrived on the SFTP inviter's run is stated as a no-show, with Keep waiting", () => {
-  const cause = {
-    kind: "partner-never-arrived",
-    channel: "sftp",
-    waitedMs: 60 * 60 * 1000,
-  } as const;
-  const error = markFailureCause(new Error(failureCauseSentence(cause)), cause);
-  const failure = failureFor("exchange", error, { seat: "inviter" });
-  expect(failure.title).toBe("Your partner did not connect");
-  expect(failure.message).toContain("so this page stopped waiting");
-  expect(failure.partnerNoShow).toBe(true);
-  expect(failure.retry).toBe("offered");
-  expect(failure.message).not.toContain(TEMPORARY_CONNECTION_PROBLEM);
-});
+// The file-sync cause an SFTP run meets takes this app's no-show copy, whose
+// step is Keep waiting on the same invitation. The partner may be a command
+// line with no page, so neither side's copy names one.
+test.each(["inviter", "acceptor"] as const)(
+  "a partner that never arrived on the SFTP %s's run is stated as a no-show, with Keep waiting",
+  (seat) => {
+    const cause = {
+      kind: "partner-never-arrived",
+      channel: "sftp",
+      waitedMs: 60 * 60 * 1000,
+    } as const;
+    const error = markFailureCause(
+      new Error(failureCauseSentence(cause)),
+      cause,
+    );
+    const failure = failureFor("exchange", error, { seat });
+    expect(failure.title).toBe("Your partner did not connect");
+    expect(failure.message).toContain("so this page stopped waiting");
+    expect(failure.partnerNoShow).toBe(true);
+    expect(failure.retry).toBe("offered");
+    expect(failure.message).not.toContain(TEMPORARY_CONNECTION_PROBLEM);
+  },
+);
 
 // The overflow the browser's own inbound queue raises, bare and behind the
 // transport wrap the message bridge adds.

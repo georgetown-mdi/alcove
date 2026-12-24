@@ -44,6 +44,11 @@ import { applyManagedExchangeReinviteRotation } from "@psi/managed/managedRecord
 import { composeManagedReinvite } from "@psi/managed/managedReinvite";
 import { runnableManagedExchangeOrRefuse } from "@psi/managed/managedExchangeRecord";
 
+import {
+  SFTP_RECORD_FIELDS,
+  sftpNoShowError,
+  sftpSharedNameError,
+} from "../../utils/sftpNoShow";
 import { managedRecordFixture } from "../../utils/managedRecordFixture";
 
 import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
@@ -389,6 +394,40 @@ describe("runManagedRerun: a partner who never arrives", () => {
         HELD_SECRET,
       ],
     ]);
+  });
+
+  test.each([
+    ["as missed too", sftpNoShowError, { outcome: "missed" }],
+    [
+      "that ignored a file under its own name as a failed connection",
+      sftpSharedNameError,
+      { outcome: "failed", failureKind: "transport" },
+    ],
+  ])("records a run over SFTP %s", async (_name, fails, recorded) => {
+    stubGrantingWebLocks();
+    const at = Date.parse("2026-07-14T12:00:00.000Z");
+    storedRecord.value = record(SFTP_RECORD_FIELDS);
+    const noShow = await fails();
+
+    await expect(
+      runManagedRerun(
+        record(SFTP_RECORD_FIELDS),
+        {
+          acquireInput: () => Promise.resolve("rows"),
+          handshake: () => Promise.reject(noShow),
+          dataExchange: () => {
+            throw new Error("the data exchange must not run on a no-show");
+          },
+        },
+        { now: () => at },
+      ),
+    ).rejects.toBe(noShow);
+
+    expect(
+      vi
+        .mocked(recordManagedExchangeLastRun)
+        .mock.calls.map(([, lastRun]) => lastRun),
+    ).toEqual([{ at: new Date(at).toISOString(), ...recorded }]);
   });
 });
 
@@ -785,6 +824,12 @@ describe("benignRerunOutcome", () => {
     expect(
       benignRerunOutcome(new PartnerNoShowError("nobody came"), false),
     ).toBe("missed");
+  });
+
+  test("a partner who never arrived over SFTP is the same state, before the data exchange only", async () => {
+    const noShow = await sftpNoShowError();
+    expect(benignRerunOutcome(noShow, false)).toBe("missed");
+    expect(benignRerunOutcome(noShow, true)).toBeUndefined();
   });
 
   test("a no-show past the data-exchange boundary is not a benign outcome", () => {

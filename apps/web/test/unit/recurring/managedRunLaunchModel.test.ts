@@ -4,8 +4,11 @@ import {
   UnfinishedHelloAtEntryError,
 } from "@alcove/errors/errors";
 import { describe, expect, test } from "vitest";
+import {
+  failureCauseOf,
+  markFailureCause,
+} from "@alcove/failure-causes/failureCause";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
-import { markFailureCause } from "@alcove/failure-causes/failureCause";
 import { z } from "zod";
 
 import {
@@ -65,6 +68,12 @@ import {
   acquireManagedInput,
 } from "@psi/managed/managedInputHandle";
 
+import {
+  SFTP_RECORD_FIELDS,
+  sftpNoShowError,
+  sftpSharedNameAtEntryError,
+  sftpSharedNameError,
+} from "../../utils/sftpNoShow";
 import { managedRecordFixture as record } from "../../utils/managedRecordFixture";
 
 import type {
@@ -827,6 +836,164 @@ describe("classifyManagedRunFailure: pre-connection benign states from the error
   });
 });
 
+describe("classifyManagedRunFailure: a partner who never arrived over SFTP", () => {
+  const RESTORED: ManagedLocalState = {
+    imported: { importedAt: "2026-07-13T00:00:00.000Z" },
+  };
+  const NO_SHOW: ManagedRunFailure = {
+    kind: "missed",
+    title: "Your partner did not arrive",
+    message:
+      "Your partner did not connect, so nothing was exchanged and none of " +
+      "your records left this device. Agree on a time with your partner and " +
+      "run it again.",
+    recovery: "none",
+  };
+
+  test("takes the state a WebRTC no-show takes, without its import and re-invite", async () => {
+    const shown = (error: unknown, fields: Partial<ManagedExchangeRecord>) =>
+      classifyAgainstOneRecord(error, record(fields), undefined, NOW, false);
+    expect(shown(await sftpNoShowError(), SFTP_RECORD_FIELDS)).toEqual(NO_SHOW);
+    expect(shown(new PartnerNoShowError("nobody arrived"), {})).toEqual({
+      ...NO_SHOW,
+      message:
+        `${NO_SHOW.message} If you ran this exchange elsewhere, import it ` +
+        "again here to make it runnable. If this keeps happening at agreed " +
+        "times, re-invite your partner.",
+    });
+  });
+
+  test.each<[string, Partial<ManagedExchangeRecord>, ManagedLocalState?]>([
+    ["an import", {}, RESTORED],
+    [
+      "an interrupted key exchange",
+      { rotationInFlightSince: "2026-07-13T09:00:00.000Z" },
+    ],
+  ])(
+    "after %s stays the no-show, and the too-old file is stated where there is one",
+    async (_name, fields, local) => {
+      const shown = (error: unknown) =>
+        classifyAgainstOneRecord(
+          error,
+          record({ ...SFTP_RECORD_FIELDS, ...fields }),
+          local,
+          NOW,
+          false,
+        );
+      expect(shown(await sftpNoShowError())).toEqual(NO_SHOW);
+      expect(
+        shown(
+          markFailureCause(new Error("the partner did not arrive"), {
+            kind: "partner-never-arrived",
+            channel: "sftp",
+            ignoredHello: { ageMs: 7_200_000, windowMs: 3_600_000 },
+          }),
+        ).kind,
+      ).toBe("partner-file-too-old");
+    },
+  );
+
+  test.each<[string, Partial<ManagedExchangeRecord>]>([
+    ["the last run", { lastRun: failed("auth") }],
+    ["a run before other no-shows", { lastRun: missedRun(NOW) }],
+  ])(
+    "after an import and a handshake that failed in %s, takes the state WebRTC takes",
+    async (_name, lastRun) => {
+      const fields: Partial<ManagedExchangeRecord> = {
+        ...lastRun,
+        standingCondition: { since: "2026-07-14T09:00:00.000Z", kind: "auth" },
+      };
+      const shown = (error: unknown, channel: Partial<ManagedExchangeRecord>) =>
+        classifyAgainstOneRecord(
+          error,
+          record({ ...channel, ...fields }),
+          RESTORED,
+          NOW,
+          false,
+        );
+      const overWebrtc = shown(new PartnerNoShowError("nobody arrived"), {});
+      expect(overWebrtc.kind).toBe("imported");
+      expect(shown(await sftpNoShowError(), SFTP_RECORD_FIELDS)).toEqual(
+        overWebrtc,
+      );
+    },
+  );
+
+  test("a recorded no-show beside another failure names no import", () => {
+    const fields = { lastRun: missedRun(NOW) };
+    expect(
+      managedRunTierFailure(
+        "missed",
+        record({ ...SFTP_RECORD_FIELDS, ...fields }),
+        undefined,
+        NOW,
+      ),
+    ).toEqual(
+      managedRunTierFailure("transport", record(fields), undefined, NOW),
+    );
+  });
+});
+
+describe("classifyManagedRunFailure: a run over SFTP that found a file under its own name", () => {
+  const shown = (error: unknown) =>
+    classifyAgainstOneRecord(
+      error,
+      record({ ...SFTP_RECORD_FIELDS, lastRun: failed("transport") }),
+      undefined,
+      NOW,
+      false,
+    );
+
+  const SHARED_NAME_MESSAGE =
+    "The exchange folder holds a file with this side's name, so the run " +
+    "stopped without meeting your partner. The likely cause is that both " +
+    "sides set the same name: ask your partner to change peer_id in their " +
+    "alcove.yaml so the two names differ, then run again.";
+
+  test("while it waited, asks the partner to change theirs, with the file core names", async () => {
+    const { reportedCause, ...failure } = shown(await sftpSharedNameError());
+    expect(failure).toEqual({
+      kind: "shared-name",
+      title: "Both sides may be using the same name",
+      message: SHARED_NAME_MESSAGE,
+      recovery: "retry",
+    });
+    expect(reportedCause).toMatch(
+      /a file with this side's name appeared in it\..*The ignored file: site-[0-9a-f]+-hello-\d+\.json$/,
+    );
+  });
+
+  test("as it started, says so too, with the step for its own leftover", async () => {
+    const { reportedCause, ...failure } = shown(
+      await sftpSharedNameAtEntryError(),
+    );
+    expect(failure).toEqual({
+      kind: "shared-name",
+      title: "Both sides may be using the same name",
+      message:
+        `${SHARED_NAME_MESSAGE} If instead the listed files are left over ` +
+        "from an earlier run of this side, remove them after confirming no " +
+        "other session is using this folder, then run again.",
+      recovery: "retry",
+    });
+    expect(reportedCause).toContain("site-0123456789abcdef-hello-2.json");
+  });
+
+  test("does so beside a partner's file too old for the run too", async () => {
+    const shared = failureCauseOf(await sftpSharedNameError());
+    if (shared?.kind !== "partner-never-arrived")
+      throw new Error("expected the wait's own cause");
+    const failure = shown(
+      markFailureCause(new Error("both files"), {
+        ...shared,
+        ignoredHello: { ageMs: 7_200_000, windowMs: 3_600_000 },
+      }),
+    );
+    expect(failure.kind).toBe("shared-name");
+    expect(failure.reportedCause).toContain("both files");
+  });
+});
+
 describe("classifyManagedRunFailure: a partner's file too old for the run", () => {
   const noShow = (ignoredHello?: { ageMs: number; windowMs: number }): Error =>
     markFailureCause(new Error("the partner did not arrive"), {
@@ -838,7 +1005,7 @@ describe("classifyManagedRunFailure: a partner's file too old for the run", () =
   test("says so, with a retry and no report block", () => {
     const failure = classifyAgainstOneRecord(
       noShow({ ageMs: 7_200_000, windowMs: 3_600_000 }),
-      record({ lastRun: failed("transport") }),
+      record({ lastRun: missedRun(NOW) }),
       undefined,
       NOW,
       false,
@@ -854,16 +1021,32 @@ describe("classifyManagedRunFailure: a partner's file too old for the run", () =
     });
   });
 
-  test("leaves a run that ignored no file the transport state", () => {
+  test("leaves a run that ignored no file the no-show state", () => {
     expect(
       classifyAgainstOneRecord(
         noShow(),
-        record({ lastRun: failed("transport") }),
+        record({ lastRun: missedRun(NOW) }),
         undefined,
         NOW,
         false,
       ).kind,
-    ).toBe("transport");
+    ).toBe("missed");
+  });
+
+  test("gives way to a standing condition, as a plain no-show does", () => {
+    const standing = record({
+      lastRun: missedRun(NOW),
+      standingCondition: {
+        kind: "storage",
+        since: new Date(NOW - 60_000).toISOString(),
+      },
+    });
+    const shown = (error: Error) =>
+      classifyAgainstOneRecord(error, standing, undefined, NOW, false).kind;
+    expect(shown(noShow({ ageMs: 7_200_000, windowMs: 3_600_000 }))).toBe(
+      "storage",
+    );
+    expect(shown(noShow())).toBe("storage");
   });
 });
 
@@ -1907,6 +2090,7 @@ describe("the launch error a classified state shows", () => {
     "saved-address-refused": "withheld",
     "partner-file-too-old": "withheld",
     "earlier-attempt-file": "withheld",
+    "shared-name": "attributed",
     "partner-set-too-large": "withheld",
     "partner-refused-set": "withheld",
     "partner-refused-certificate": "withheld",
