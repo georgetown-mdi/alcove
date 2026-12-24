@@ -11,7 +11,7 @@ import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { ACCEPTOR_DEFAULT_RELAY_OFF_REMEDY } from "@psi/transport/defaultRelaySwitch";
 import { dialAsAcceptor } from "@psi/transport/rendezvous";
 import { failedWithDefaultRelayOff } from "@psi/transport/iceGathering";
-import { failureFor } from "@exchange/useInviterExchange";
+import { failureFor } from "@exchange/runFailure";
 import { guardInboundConnections } from "@psi/transport/inboundConnections";
 import { openPeerMessageConnection } from "@psi/transport/peerMessageConnection";
 import { waitForIncomingConnection } from "@psi/transport/waitForConnection";

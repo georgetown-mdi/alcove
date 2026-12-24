@@ -13,7 +13,7 @@ import {
 } from "@psi/jobClient/serverJobExchangeDriver";
 import { ERROR_MESSAGE_CHAIN_FIELD } from "@alcove/console-job-api/relayErrorChain";
 import { JobManager } from "@jobs/jobManager";
-import { failureFor } from "@exchange/useInviterExchange";
+import { failureFor } from "@exchange/runFailure";
 import { renderSseFrame } from "@jobs/sse";
 
 import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
@@ -26,7 +26,7 @@ import {
 
 import type { JobRecord } from "@jobs/jobManager";
 import type { RelayEvent } from "@alcove/console-job-api/relayEvent";
-import type { RunFailure } from "@exchange/useInviterExchange";
+import type { RunFailure } from "@exchange/runFailure";
 
 // The stderr tail a synthesized terminal names is the child's own bytes, so it
 // crosses RAW on a cause link of its own and the seat that renders the chain is

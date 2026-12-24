@@ -18,10 +18,7 @@ import PSI from "@openmined/psi.js/psi_wasm_web";
 import { decodeInvitation } from "@alcove/core/config/invitation";
 import { prepareForExchange } from "@alcove/core/exchange";
 
-import {
-  HOST_KEY_MISMATCH_TITLE,
-  failureFor,
-} from "@exchange/useInviterExchange";
+import { HOST_KEY_MISMATCH_TITLE, failureFor } from "@exchange/runFailure";
 import {
   acceptorColumnsEditorState,
   acceptorInitialColumnsState,

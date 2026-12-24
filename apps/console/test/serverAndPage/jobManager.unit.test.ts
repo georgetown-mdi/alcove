@@ -55,7 +55,7 @@ import { generateJobId, writeJobFile } from "@jobs/workdir";
 import { JobInputNotFoundError } from "@jobs/workInputs";
 import { JobManager } from "@jobs/jobManager";
 import { ZeroSetupRemoteDirectoryError } from "@jobs/intentArgv";
-import { failureFor } from "@exchange/useInviterExchange";
+import { failureFor } from "@exchange/runFailure";
 import { runArtifactNames } from "@alcove/console-job-api/runArtifactNames";
 
 import { tempDataRoot, trackScratchDirs } from "@alcove/testkit/scratchDirs";

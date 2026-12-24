@@ -28,7 +28,7 @@ import {
   consoleInvitationRequest,
   inviterServerJobConfig,
   inviterServerJobTransport,
-} from "@exchange/useInviterExchange";
+} from "@exchange/runFailure";
 import { generateInvitation } from "@psi/invitation";
 import { jobExchangeIntentSchema } from "@alcove/console-job-api/intentSchemas";
 import { mintConsoleInvitation } from "@psi/jobClient/consoleInvitationClient";

@@ -13,7 +13,7 @@ import {
   createFetchJobApiClient,
   createServerJobReattachDriver,
 } from "@psi/jobClient/serverJobExchangeDriver";
-import { failureFor } from "@exchange/useInviterExchange";
+import { failureFor } from "@exchange/runFailure";
 import { renderSseFrame } from "@jobs/sse";
 import { spawnExchangeJob } from "@jobs/cliDriver";
 
@@ -23,7 +23,7 @@ import { STUB_CLI_PATH, awaitJobTerminalState } from "../utils/jobFixtures";
 
 import type { ExchangeErrorCategory } from "@psi/exchangeLifecycle";
 import type { RelayEvent } from "@alcove/console-job-api/relayEvent";
-import type { RunFailure } from "@exchange/useInviterExchange";
+import type { RunFailure } from "@exchange/runFailure";
 
 // A relayed internal fault and a transport stall both reach the seat as an
 // `exchange` terminal whose message states its own next step, so neither the

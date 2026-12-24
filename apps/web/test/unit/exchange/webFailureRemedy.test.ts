@@ -24,7 +24,7 @@ import {
 
 import { BrowserSftpConnectTimeoutError } from "@psi/transport/browserSsh/browserSftpTransport";
 import { TEMPORARY_CONNECTION_PROBLEM } from "@console/consoleFailureCause";
-import { failureFor } from "@exchange/useInviterExchange";
+import { failureFor } from "@exchange/runFailure";
 
 import type { FailureCause } from "@alcove/core/failureCause";
 

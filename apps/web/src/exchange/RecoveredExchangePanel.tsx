@@ -30,7 +30,7 @@ import {
   runWithStage,
   runWithStages,
 } from "./exchangeRun";
-import { failureFor } from "./useInviterExchange";
+import { failureFor } from "./runFailure";
 
 import {
   DiscardFolderList,
@@ -56,7 +56,7 @@ import type { DiscardFolder } from "./discardFolder";
 import type { ExchangeRun } from "./exchangeRun";
 import type { JobRunStatus } from "@psi/jobClient/serverJobExchangeDriver";
 import type { ReattachedRunState } from "./RunSurface";
-import type { RunFailure } from "./useInviterExchange";
+import type { RunFailure } from "./runFailure";
 import type { RunOutputs } from "@psi/runOutputs";
 
 /**

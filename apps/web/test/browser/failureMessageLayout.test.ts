@@ -27,7 +27,7 @@ import {
   RelayedSelfExplainingError,
   RelayedTerminalError,
 } from "@psi/jobClient/serverJobExchangeDriver";
-import { failureFor } from "@exchange/useInviterExchange";
+import { failureFor } from "@exchange/runFailure";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 
@@ -315,7 +315,7 @@ test("the reported cause block lays the same diagnosis out on those lines", asyn
   // The route a retained tail takes on a dropped exchange: the generic failure
   // states fixed copy of its own, so the relayed chain renders in the labeled
   // block instead of the message span (`failureFor` in
-  // `@exchange/useInviterExchange`).
+  // `@exchange/runFailure`).
   const failure = failureFor(
     "exchange",
     relayedTerminalForStderrTail(CHILD_TAIL),
@@ -348,7 +348,7 @@ test("a self-explaining refusal breaks on those lines in the span", async () => 
   // The other category whose body IS the chain: a refusal that states its own
   // cause and next step displaces the seat's copy, so its diagnosis is laid out
   // in the message span and no block stands beside it (`failureFor` in
-  // `@exchange/useInviterExchange`).
+  // `@exchange/runFailure`).
   const failure = failureFor(
     "security",
     new RelayedSelfExplainingError(relayedChainForStderrTail(CHILD_TAIL)),

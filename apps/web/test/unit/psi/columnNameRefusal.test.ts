@@ -26,7 +26,7 @@ import {
   savedExchangeColumnRefusalAlert,
 } from "@psi/columnNames";
 import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
-import { failureFor } from "@exchange/useInviterExchange";
+import { failureFor } from "@exchange/runFailure";
 import { safeParseManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
 
 import { managedRecordFixture } from "../../utils/managedRecordFixture";

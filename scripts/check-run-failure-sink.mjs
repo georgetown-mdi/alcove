@@ -44,7 +44,7 @@ export const runFailureSinkInputs = () => ({
  * binds nothing in the walk and so is held to nothing.
  */
 export const FAILURE_TYPES = /** @type {const} */ ([
-  { name: "RunFailure", file: "apps/web/src/exchange/useInviterExchange.ts" },
+  { name: "RunFailure", file: "apps/web/src/exchange/runFailure.ts" },
   {
     name: "ManagedRunFailure",
     file: "apps/web/src/recurring/managedRunLaunchModel.ts",

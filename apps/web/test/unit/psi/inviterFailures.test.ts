@@ -40,10 +40,7 @@ import {
   WEBRTC_ENDPOINT_PATH_REFUSED,
   dialAsAcceptor,
 } from "@psi/transport/rendezvous";
-import {
-  failureFor,
-  jobCreateRefusalFailure,
-} from "@exchange/useInviterExchange";
+import { failureFor, jobCreateRefusalFailure } from "@exchange/runFailure";
 import {
   recordRelaysLeftOut,
   withPeerRelaysLeftOut,

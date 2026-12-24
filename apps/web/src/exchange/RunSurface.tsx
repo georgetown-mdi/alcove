@@ -34,7 +34,7 @@ import type { NoResultFileOutputs, RunOutputs } from "@psi/runOutputs";
 import type { DiscardFolder } from "./discardFolder";
 import type { JobExchangeRecordOfferState } from "./useJobExchangeRecordOffer";
 import type { ReactNode } from "react";
-import type { RunFailure } from "./useInviterExchange";
+import type { RunFailure } from "./runFailure";
 
 /**
  * The keep-open callout body for a server-job run: the console runs the
@@ -767,13 +767,13 @@ const VALUE_LINE_BREAK_MARKER = replaceControlCharactersForDisplay("\n");
  * {@link FailureMessage} and the reported-cause block of {@link FailureBody} --
  * because which of the two holds the relayed chain depends on whether the
  * category states copy of its own in front of it (`failureFor` in
- * `./useInviterExchange`), and the tail reaches the operator either way.
+ * `./runFailure`), and the tail reaches the operator either way.
  *
  * Layout and nothing else: the marker stays in the text at the head of the line
  * it opens, so a line a value's own break started is told from a cause-link
  * boundary, which opens on the renderer's `caused by: ` text. That distinction
  * holds on the CAUSE-CHAIN path, whose text is escaped upstream
- * (`sanitizedFailureMessage` in `./useInviterExchange`) and so arrives with a
+ * (`sanitizedFailureMessage` in `./runFailure`) and so arrives with a
  * value's breaks as markers alone; the column-name refusal path
  * (`JobIntentColumnNameError` -> `consoleJobColumnRefusalAlert`) states the
  * operator's own header bytes, which are bounded and bidi-isolated but not
@@ -789,7 +789,7 @@ export function layOutValueLineBreaks(text: string): string {
 /**
  * The sink a {@link RunFailure} message is shown through. The seat composes
  * the message as a cause chain relying on `pre-line` to turn the error
- * renderer's newline (`sanitizedFailureMessage` in `./useInviterExchange`)
+ * renderer's newline (`sanitizedFailureMessage` in `./runFailure`)
  * into a line break, and the breaks {@link layOutValueLineBreaks} inserts with
  * it. {@link FailureAlert} and the strand-recovery panel
  * ({@link ./RecoveredExchangePanel}) reach it through {@link FailureBody}
@@ -840,7 +840,7 @@ export function FailureReportedCause({
 /**
  * The operator-facing text of a failed run, whichever seat classified it. The
  * two seats classify into types of their own -- `RunFailure` in
- * `./useInviterExchange`, `ManagedRunFailure` in
+ * `./runFailure`, `ManagedRunFailure` in
  * `../recurring/managedRunLaunchModel`, each with the recovery its own surface
  * offers -- and satisfy this shape, so the two voices are separated by one
  * component on both rather than by a copy of it on each.

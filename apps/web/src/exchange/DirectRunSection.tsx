@@ -15,7 +15,7 @@ import { useJobExchangeRecordOffer } from "./useJobExchangeRecordOffer";
 
 import type { ExchangeRun } from "./exchangeRun";
 import type { JobRunStatus } from "@psi/jobClient/serverJobExchangeDriver";
-import type { RunFailure } from "./useInviterExchange";
+import type { RunFailure } from "./runFailure";
 import type { RunOutputs } from "@psi/runOutputs";
 
 /**

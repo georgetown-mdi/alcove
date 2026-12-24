@@ -26,7 +26,7 @@ import {
   runDiagnosticsWithControl,
 } from "@psi/runDiagnosticsModel";
 import { RelayedTerminalError } from "@psi/jobClient/serverJobExchangeDriver";
-import { failureFor } from "@exchange/useInviterExchange";
+import { failureFor } from "@exchange/runFailure";
 import { outputFolderArgument } from "@jobs/cliDriver";
 import { resolveWorkdirFile } from "@jobs/workdir";
 

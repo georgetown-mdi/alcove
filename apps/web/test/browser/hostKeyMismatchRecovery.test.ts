@@ -37,7 +37,7 @@ import {
   SFTP_NO_PASSWORD_INVITER_MESSAGE,
   SFTP_SIGN_IN_REFUSED_TITLE,
   failureFor,
-} from "@exchange/useInviterExchange";
+} from "@exchange/runFailure";
 import { BROWSER_HOST_KEY_MISMATCH_GUIDANCE } from "@psi/transport/browserSsh/browserHostKeyMismatch";
 import { BrowserHostKeyFirstUseRefusedError } from "@psi/transport/browserSsh/browserHostKeyTrust";
 import { BrowserSftpPasswordMissingError } from "@psi/transport/browserSsh/browserSftpSignInRefusal";
@@ -49,7 +49,7 @@ import { createAppMount, flushPendingUpdates } from "./renderApp";
 
 import type { AcceptableInvitation } from "@psi/acceptInvitation";
 import type { GeneratedInvitation } from "@psi/invitation";
-import type { RunFailure } from "@exchange/useInviterExchange";
+import type { RunFailure } from "@exchange/runFailure";
 
 // A browser SFTP run whose server key matched no pin, or that stopped before
 // signing in: each seat's alert offers only the recovery its refusal's step

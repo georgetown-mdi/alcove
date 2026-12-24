@@ -472,7 +472,7 @@ const CONSOLE_FAILURE_REMEDIES: {
   // never to stdout.
   "result-not-delivered": undefined,
   // A run that stopped on a terms change is told from the event's
-  // `termsChange` field, in the console's own words (useInviterExchange.ts).
+  // `termsChange` field, in the console's own words (runFailure.ts).
   "terms-change-not-taken": undefined,
   // The console's command-line tool asks no question, so it takes the
   // partner's declared columns without one.

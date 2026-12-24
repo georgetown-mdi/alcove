@@ -8,7 +8,7 @@ import {
   createServerJobReattachDriver,
 } from "@psi/jobClient/serverJobExchangeDriver";
 import { JobManager } from "@jobs/jobManager";
-import { sanitizedFailureMessage } from "@exchange/useInviterExchange";
+import { sanitizedFailureMessage } from "@exchange/runFailure";
 
 import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
 

@@ -16,7 +16,7 @@ import {
   failureFor,
   withPartnerCertificateAnswered,
   withPartnerCertificateTrusted,
-} from "@exchange/useInviterExchange";
+} from "@exchange/runFailure";
 import { relayedTerminalErrorOf } from "@psi/jobClient/serverJobExchangeDriver";
 import { validateAndSanitizeEvent } from "@jobs/cliDriver";
 

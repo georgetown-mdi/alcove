@@ -11,7 +11,7 @@ import { sftpUrlDirectoryFault } from "@alcove/connection-settings/sftpUrl";
  * refusal, and only the refusal. A token is an enumerated word, never
  * a path, a mount name, or a message: the copy it selects lives in the console's
  * own copy layer (`failureFor` in
- * `apps/web/src/exchange/useInviterExchange.ts`).
+ * `apps/web/src/exchange/runFailure.ts`).
  */
 
 /** The token for a filedrop run refused because a shared folder holds

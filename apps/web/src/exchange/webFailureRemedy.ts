@@ -132,7 +132,7 @@ const WEB_FAILURE_REMEDIES: {
     ((cause: FailureCauseOfKind<K>) => string) | undefined;
 } = {
   // A no-show is stated by this app's own copy, on a WebRTC run and on the
-  // SFTP inviter's run alike (failureContentFor in useInviterExchange.ts).
+  // SFTP inviter's run alike (failureContentFor in runFailure.ts).
   "partner-never-arrived": undefined,
   // Raised only by the command-line tool's local-filesystem client.
   "folder-missing": undefined,

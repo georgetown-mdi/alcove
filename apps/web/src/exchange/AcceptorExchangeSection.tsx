@@ -36,7 +36,7 @@ import type { AvailableRecordOffer, RunOutputs } from "@psi/runOutputs";
 import type { AcceptableInvitation } from "@psi/acceptInvitation";
 import type { ExchangeRun } from "./exchangeRun";
 import type { JobRunStatus } from "@psi/jobClient/serverJobExchangeDriver";
-import type { RunFailure } from "./useInviterExchange";
+import type { RunFailure } from "./runFailure";
 
 /** What the alert says beside {@link CHANGE_SFTP_CONNECTION_LABEL}, which goes
  * back to the columns step, where the acceptor's SFTP connection is set. */

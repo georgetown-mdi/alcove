@@ -11,7 +11,7 @@ import "@mantine/core/styles.css";
 import { InviterExchangeSection } from "@exchange/InviterExchangeSection";
 import { JobApiRequestError } from "@psi/jobClient/serverJobExchangeDriver";
 import { REOPEN_CONFIGURATION_LABEL } from "@console/mountedConfiguration";
-import { failureFor } from "@exchange/useInviterExchange";
+import { failureFor } from "@exchange/runFailure";
 import { initialRun } from "@exchange/exchangeRun";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";

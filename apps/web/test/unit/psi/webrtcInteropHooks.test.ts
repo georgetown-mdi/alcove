@@ -8,13 +8,11 @@ import {
   dialAsAcceptor,
   listenAsInviter,
 } from "../../../src/psi/transport/rendezvous.js";
-import {
-  failureFor,
-  useInviterExchange,
-} from "../../../src/exchange/useInviterExchange.js";
 import { authenticateExchange } from "../../../src/psi/authenticateExchange.js";
+import { failureFor } from "../../../src/exchange/runFailure.js";
 import { openPeerMessageConnection } from "../../../src/psi/transport/peerMessageConnection.js";
 import { useAcceptorExchange } from "../../../src/exchange/useAcceptorExchange.js";
+import { useInviterExchange } from "../../../src/exchange/useInviterExchange.js";
 import { waitForIncomingConnection } from "../../../src/psi/transport/waitForConnection.js";
 
 import type * as ExchangeModule from "@alcove/core/exchange";

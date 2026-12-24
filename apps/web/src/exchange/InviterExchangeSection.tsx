@@ -50,7 +50,7 @@ import type { AvailableRecordOffer, RunOutputs } from "@psi/runOutputs";
 import type { ExchangeRun } from "./exchangeRun";
 import type { InviterRunBasis } from "@psi/invitation";
 import type { JobRunStatus } from "@psi/jobClient/serverJobExchangeDriver";
-import type { RunFailure } from "./useInviterExchange";
+import type { RunFailure } from "./runFailure";
 import type { RunRelayWatch } from "@psi/transport/runRelayWatch";
 
 /** The share screen's control that discards a waiting invitation for a new

@@ -21,7 +21,7 @@ import {
   PartnerNoShowError,
   waitForIncomingConnection,
 } from "../../../src/psi/transport/waitForConnection.js";
-import { failureFor } from "../../../src/exchange/useInviterExchange.js";
+import { failureFor } from "../../../src/exchange/runFailure.js";
 import { webRemedyForCause } from "../../../src/exchange/webFailureRemedy.js";
 
 import type { DataConnection, PeerOptions } from "peerjs";

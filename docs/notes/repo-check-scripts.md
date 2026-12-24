@@ -376,7 +376,7 @@ so recording one is the diff a reviewer sees, at the moment the decision is take
 ### Why it is a check
 
 A failed run holds two pieces of operator-facing text a relayed cause chain can reach.
-The `message` is composed as a chain whose links are separated by the error renderer's own newline (`sanitizedFailureMessage` in `apps/web/src/exchange/useInviterExchange.ts`).
+The `message` is composed as a chain whose links are separated by the error renderer's own newline (`sanitizedFailureMessage` in `apps/web/src/exchange/runFailure.ts`).
 The `reportedCause` is the chain itself, where the category states copy of its own in front of it.
 Two treatments lay either out:
 a `pre-line` white-space style for the renderer's newlines,

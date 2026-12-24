@@ -17,7 +17,7 @@ import {
   encodePsiWorkerInit,
 } from "@psi/workers/psiCryptoController";
 import { defaultSpawnPsiCryptoWorker } from "@psi/workers/psiCryptoWorkerClient";
-import { failureFor } from "@exchange/useInviterExchange";
+import { failureFor } from "@exchange/runFailure";
 import { startPsiWorkerPool } from "@psi/workers/psiWorkerPool";
 
 import { SEEDED_KEY } from "./seededPsiKeys";

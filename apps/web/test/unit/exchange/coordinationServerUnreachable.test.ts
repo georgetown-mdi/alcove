@@ -7,9 +7,9 @@ import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import {
   coordinationServerUnreachableMessage,
   failureFor,
-  listenAtInvitationServer,
-} from "@exchange/useInviterExchange";
+} from "@exchange/runFailure";
 import { CoordinationServerUnreachableError } from "@psi/transport/signalingAddress";
+import { listenAtInvitationServer } from "@exchange/useInviterExchange";
 
 import type Peer from "peerjs";
 import type { WebRTCEndpoint } from "@alcove/core/config/invitation";

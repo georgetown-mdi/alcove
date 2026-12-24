@@ -3,7 +3,7 @@ import { describe, expect, test } from "vitest";
 import {
   inviterServerJobConfig,
   inviterServerJobTransport,
-} from "@exchange/useInviterExchange";
+} from "@exchange/runFailure";
 import { intentFor } from "@psi/jobClient/serverJobExchangeDriver";
 import { jobExchangeIntentSchema } from "@alcove/console-job-api/intentSchemas";
 

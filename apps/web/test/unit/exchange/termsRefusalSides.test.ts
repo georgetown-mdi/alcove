@@ -3,7 +3,7 @@ import { describe, expect, test } from "vitest";
 import { createMessagePipe } from "@alcove/core/connection/messageConnection";
 import { exchangeTerms } from "@alcove/core/protocolSetup";
 
-import { failureFor } from "@exchange/useInviterExchange";
+import { failureFor } from "@exchange/runFailure";
 
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 
