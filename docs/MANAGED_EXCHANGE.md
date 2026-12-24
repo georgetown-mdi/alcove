@@ -1511,8 +1511,8 @@ exchange to another server, change it there and then re-invite. Over SFTP, it
 names the exchange's own SFTP server, folder, and relay. Where every exchange
 under the saved terms would be refused, because the legal agreement has expired
 or neither party expects a result, no invitation is made and the page gives the
-reason: apply a terms update from your partner that corrects it, or set up a
-new exchange.
+reason: apply a terms update from your partner that corrects it, where the
+exchange can still take one, or set up a new exchange.
 
 The inviter creates the invitation from its saved exchange, which replaces that
 exchange's secret, and over WebRTC its coordination server, in place. The panel

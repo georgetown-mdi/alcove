@@ -844,11 +844,10 @@ export function adoptedTermsRefusals(
  * could take them, and where no document mirrors them.
  */
 export function everyRunRefusals(terms: LinkageTerms): TermsDifference[] {
-  // deduplicate is each party's own, and the mirrored output may not admit it.
-  const mirrored = termsAdoptingPartnerTerms(
-    { ...terms, deduplicate: false },
-    terms,
-  );
+  // Neither deduplicate nor the payload bears on these reasons, and the
+  // mirrored output may admit neither.
+  const own = { ...terms, payload: undefined, deduplicate: false };
+  const mirrored = termsAdoptingPartnerTerms(own, own);
   return mirrored === undefined ? [] : adoptedTermsRefusals(terms, mirrored);
 }
 

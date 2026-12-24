@@ -8,6 +8,7 @@ import {
   managedRecoveryReducer,
   managedReinviteFailureAt,
   managedReinviteInFlight,
+  managedReinviteTermsRefusal,
   managedStandingConditionShown,
 } from "@recurring/managedRunRecoveryModel";
 import {
@@ -365,23 +366,54 @@ describe("the re-invite mint", () => {
     });
   });
 
-  test("a mint refused over the saved terms gives the reason and what to do", () => {
-    const failed = fold([
-      { type: "reinvite-started", site: "recovery" },
-      {
-        type: "reinvite-failed",
-        cause: "terms-refused",
-        reasons: ["legal agreement expired on 2000-01-01"],
-      },
-    ]);
-    expect(managedReinviteFailureAt(failed, "recovery")).toEqual({
-      title: "Could not create a fresh invitation",
-      message:
-        "Every exchange under these terms would be refused: legal agreement " +
-        "expired on 2000-01-01. Apply a terms update from your partner that " +
-        "corrects this, or set up a new exchange.",
-    });
-  });
+  test.each([
+    {
+      form: "the exchange can take a terms update",
+      held: record(),
+      remedy:
+        "Apply a terms update from your partner that corrects this, or set " +
+        "up a new exchange.",
+    },
+    {
+      form: "the shared secret has expired",
+      held: record({ expires: "2026-10-01T00:00:00.000Z" }),
+      remedy: "Set up a new exchange.",
+    },
+    {
+      form: "the terms name no identity",
+      held: record({
+        exchangeFile: {
+          ...record().exchangeFile,
+          linkageTerms: {
+            ...record().exchangeFile.linkageTerms,
+            identity: "",
+          },
+        },
+      }),
+      remedy: "Set up a new exchange.",
+    },
+  ])(
+    "a mint refused over the saved terms says what to do where $form",
+    ({ held, remedy }) => {
+      const failed = fold([
+        { type: "reinvite-started", site: "recovery" },
+        {
+          type: "reinvite-failed",
+          ...managedReinviteTermsRefusal(
+            held,
+            ["legal agreement expired on 2000-01-01"],
+            Date.parse("2026-10-08T00:00:00.000Z"),
+          ),
+        },
+      ]);
+      expect(managedReinviteFailureAt(failed, "recovery")).toEqual({
+        title: "Could not create a fresh invitation",
+        message:
+          "Every exchange under these terms would be refused: legal " +
+          `agreement expired on 2000-01-01. ${remedy}`,
+      });
+    },
+  );
 
   test("a mint a run held goes back to idle with no failure", () => {
     const held = fold([

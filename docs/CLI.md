@@ -897,7 +897,7 @@ The file is named `terms-update-` and the UTC time the update was made, to the s
 
 Before the update is printed, the command:
 
-- runs the checks an [offline invitation](#offline-invitation) made from the same configuration runs, so it refuses terms your own next exchange would refuse
+- runs the linkage terms check an [offline invitation](#offline-invitation) made from the same configuration runs, which does not refuse an expired legal agreement or an `output` that gives neither party the result
 - makes `linkage_terms.payload.send` name the columns your `metadata` discloses, as an offline invitation does, so the update states the columns you send:
   - where your configuration leaves `payload.send` unset, it is written, and a warning on stderr says so
   - where `payload.send` names other columns, it is replaced, and a warning on stderr says so; to send other columns, change `is_payload` or `role` in your `metadata` and run `alcove terms update` again

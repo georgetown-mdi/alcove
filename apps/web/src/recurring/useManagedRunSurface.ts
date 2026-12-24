@@ -83,6 +83,7 @@ import {
 import {
   managedCompromiseResponseActive,
   managedReinviteInFlight,
+  managedReinviteTermsRefusal,
 } from "./managedRunRecoveryModel";
 import { useManagedSurfaceReads } from "./useManagedSurfaceReads";
 
@@ -639,7 +640,7 @@ export function useManagedRunSurface(
     // and the lock a run holds rather than on this page's copy.
     if (record === undefined || reinviting || compromiseResponse || runInFlight)
       return;
-    mint(record.id, source, false);
+    mint(record, source, false);
   }
 
   // The stop control: end this window's run while it still waits for the
@@ -652,11 +653,11 @@ export function useManagedRunSurface(
       void recheckLock();
       return;
     }
-    mint(record.id, source, true);
+    mint(record, source, true);
   }
 
   function mint(
-    recordId: string,
+    from: ManagedExchangeRecord,
     source: "recovery" | "detail",
     afterStop: boolean,
   ) {
@@ -673,7 +674,7 @@ export function useManagedRunSurface(
           return;
         }
         const result = await reinviteManagedExchange(
-          recordId,
+          from.id,
           afterStop ? {} : { ifAvailable: true },
         );
         dispatchSurface({
@@ -698,8 +699,7 @@ export function useManagedRunSurface(
         } else if (error instanceof ManagedReinviteTermsRefusedError) {
           dispatchSurface({
             type: "reinvite-failed",
-            cause: "terms-refused",
-            reasons: error.reasons,
+            ...managedReinviteTermsRefusal(from, error.reasons, Date.now()),
           });
         } else {
           whenDiagnostic(() => console.error(error));

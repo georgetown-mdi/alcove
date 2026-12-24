@@ -14,3 +14,4 @@
 - - -> **Where every exchange would be refused.**
 - - -> The line states why as [`refusedRuns`](CLI_EVENTS.md#every-exchange-refused), with or without a kept `alcove.yaml`.
 - - -> The accept page warns of it before the operator consents, and does not withhold the acceptance.
+- The console reads the line's `status`, `reason` and `demoSiteLink`, and of its `invitation`, and of its `keptConfiguration` where the line has one, only that each is an object, which it holds with the text and answers as the CLI printed it. -> The console reads the line's `status`, `reason` and `demoSiteLink`, and of its `invitation`, and of its `keptConfiguration` and `refusedRuns` where the line has them, only that each is an object, which it holds with the text and answers as the CLI printed it.

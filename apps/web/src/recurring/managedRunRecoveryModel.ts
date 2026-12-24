@@ -1,4 +1,5 @@
 import { CHANGE_SAVED_SERVER_REMEDY } from "@psi/managed/managedFailureCopy";
+import { managedTermsUpdateRefusal } from "@psi/managed/managedTermsUpdate";
 import { standingCompromiseResponse } from "@psi/managed/managedRecordLastRun";
 
 import { managedRunReinvites } from "./managedRunLaunchModel";
@@ -32,11 +33,30 @@ export type ManagedReinviteSite = "recovery" | "detail";
 export type ManagedReinviteFailureCause =
   "saved-server-refused" | "secret-changed" | "other";
 
-/** A failed mint: its cause, and for `terms-refused`, a mint refused because
- * every exchange under the saved terms would be, core's reasons. */
+/** A mint refused because every exchange under the saved terms would be: core's
+ * reasons, and whether the exchange can take a partner's terms update. */
+export interface ManagedReinviteTermsRefusal {
+  cause: "terms-refused";
+  reasons: ReadonlyArray<string>;
+  takesTermsUpdate: boolean;
+}
+
+/** A failed mint: its cause, and what a `terms-refused` one holds. */
 export type ManagedReinviteFailure =
-  | { cause: ManagedReinviteFailureCause }
-  | { cause: "terms-refused"; reasons: ReadonlyArray<string> };
+  { cause: ManagedReinviteFailureCause } | ManagedReinviteTermsRefusal;
+
+/** The failure of a mint refused over `record`'s terms at `now`. */
+export function managedReinviteTermsRefusal(
+  record: ManagedExchangeRecord,
+  reasons: ReadonlyArray<string>,
+  now: number,
+): ManagedReinviteTermsRefusal {
+  return {
+    cause: "terms-refused",
+    reasons,
+    takesTermsUpdate: managedTermsUpdateRefusal(record, now) === null,
+  };
+}
 
 /** The mint's last request. A mint a run's lock refused goes back to `idle`:
  * the run-in-flight reading states why. */
@@ -78,12 +98,15 @@ function reinviteFailureAlert(
 ): ManagedReinviteFailureAlert {
   if (failure.cause !== "terms-refused")
     return MANAGED_REINVITE_FAILURE_ALERTS[failure.cause];
+  const remedy = failure.takesTermsUpdate
+    ? "Apply a terms update from your partner that corrects this, or set up " +
+      "a new exchange."
+    : "Set up a new exchange.";
   return {
     title: "Could not create a fresh invitation",
     message:
       "Every exchange under these terms would be refused: " +
-      `${failure.reasons.join("; ")}. Apply a terms update from your partner ` +
-      "that corrects this, or set up a new exchange.",
+      `${failure.reasons.join("; ")}. ${remedy}`,
   };
 }
 

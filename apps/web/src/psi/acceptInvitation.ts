@@ -130,7 +130,7 @@ export async function prepareAcceptedInvitation(
     if (refusal !== undefined) throw new Error(refusal);
   }
 
-  const refusals = everyRunRefusals(token.linkageTerms);
+  const refusals = invitationEveryRunRefusals(token.linkageTerms);
   if (refusals.length > 0)
     throw new Error(
       `${everyExchangeRefusedText(refusals)} ` +
@@ -145,7 +145,7 @@ export async function prepareAcceptedInvitation(
  * where one could run. Terms no document of this party's mirrors are left to
  * the review step's own refusal ({@link acceptorDeduplicateRefusal}).
  */
-function everyRunRefusals(linkageTerms: LinkageTerms): Array<string> {
+function invitationEveryRunRefusals(linkageTerms: LinkageTerms): Array<string> {
   let accepted: LinkageTerms;
   try {
     accepted = deriveAcceptedLinkageTerms(linkageTerms, CHECK_IDENTITY);

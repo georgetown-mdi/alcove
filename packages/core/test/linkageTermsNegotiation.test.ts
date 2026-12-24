@@ -1686,8 +1686,35 @@ test.each([
     ],
   },
   {
+    form: "an expired agreement where only this party receives and states a send list",
+    change: {
+      legalAgreement: EXPIRED_AGREEMENT,
+      output: { expectsOutput: true, shareWithPartner: false },
+      payload: { send: [{ name: "notes" }] },
+    },
+    refusals: [
+      {
+        kind: "legal-agreement",
+        message: "legal agreement expired on 2000-01-01",
+      },
+    ],
+  },
+  {
     form: "no result for either party",
     change: { output: { expectsOutput: false, shareWithPartner: false } },
+    refusals: [
+      {
+        kind: "output",
+        message: "neither you nor your partner expects output",
+      },
+    ],
+  },
+  {
+    form: "no result for either party with a send list",
+    change: {
+      output: { expectsOutput: false, shareWithPartner: false },
+      payload: { send: [{ name: "notes" }] },
+    },
     refusals: [
       {
         kind: "output",
