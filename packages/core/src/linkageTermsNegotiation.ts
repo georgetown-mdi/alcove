@@ -825,6 +825,22 @@ export function compareTerms(
 }
 
 /**
+ * Why a run refuses `partnerTerms` even from a party that took them on:
+ * {@link compareTerms}'s reasons against `adoptedTerms`, this party's terms
+ * derived from the partner's. Neither party expects output, say, or the legal
+ * agreement has expired. Empty where the run takes the two; the payload is not
+ * among the reasons.
+ */
+export function adoptedTermsRefusals(
+  adoptedTerms: LinkageTerms,
+  partnerTerms: LinkageTerms,
+): string[] {
+  return compareTerms(adoptedTerms, partnerTerms).otherTermDifferences.map(
+    ({ message }) => message,
+  );
+}
+
+/**
  * This party's terms with the partner's adopted, as `alcove terms apply` adopts
  * them from a terms update: every agreed field is the partner's, `output` and
  * `payload` are mirrored, and `identity` and `deduplicate` stay this party's

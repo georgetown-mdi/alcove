@@ -211,6 +211,50 @@ describe("prepareAcceptedInvitation", () => {
     ).rejects.toThrow(/expired/i);
   });
 
+  test.each([
+    {
+      terms: { output: { expectsOutput: false, shareWithPartner: false } },
+      reason: "neither you nor your partner expects output",
+    },
+    {
+      terms: {
+        legalAgreement: { reference: "DSA-1", expirationDate: "2000-01-01" },
+      },
+      reason: "legal agreement expired on 2000-01-01",
+    },
+  ])(
+    "rejects terms every run refuses, stating the remedy: $reason",
+    async ({ terms, reason }) => {
+      const encoded = await encode({
+        linkageTerms: { ...getDefaultLinkageTerms("Inviter"), ...terms },
+      });
+
+      const error: unknown = await prepareAcceptedInvitation(encoded, {
+        profile: "hosted",
+      }).catch((raised: unknown) => raised);
+
+      expect(invitationDecodeRefusal(error)).toEqual({
+        kind: "refused",
+        message:
+          `Every exchange under this invitation would be refused: ${reason}. ` +
+          "Ask your partner to correct this and send a new invitation.",
+      });
+    },
+  );
+
+  test("accepts an invitation whose legal agreement has not expired", async () => {
+    const encoded = await encode({
+      linkageTerms: {
+        ...getDefaultLinkageTerms("Inviter"),
+        legalAgreement: { reference: "DSA-1", expirationDate: "2999-01-01" },
+      },
+    });
+
+    await expect(
+      prepareAcceptedInvitation(encoded, { profile: "hosted" }),
+    ).resolves.toMatchObject({ endpoint: { channel: "webrtc" } });
+  });
+
   test("accepts an invitation that has not yet expired", async () => {
     const expires = "2030-01-01T00:00:00.000Z";
     const encoded = await encode({ expires });

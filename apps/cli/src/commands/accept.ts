@@ -2011,6 +2011,11 @@ async function validateOnlineAccept(
       keptConfigurationTake: keptTake,
     };
   }
+  // Only ahead of a run: files written without one can still take a terms
+  // update before their first. Over a kept configuration,
+  // reconcileAcceptConfig made this check above.
+  if (keptConfig === undefined)
+    refuseTermsNoEditFixes(myTerms, token.linkageTerms, undefined);
   // A kept take makes this check on its own run's connection (keptRunFor).
   if (keptConfig !== undefined && keptTake === undefined)
     assertNoConnectionPlaceholder(connection, options.configFile);
@@ -2368,6 +2373,7 @@ async function validateOfflineAccept(
     rows !== undefined &&
     brokerAuthority !== undefined
   ) {
+    refuseTermsNoEditFixes(myTerms, token.linkageTerms, undefined);
     const prepared = await prepareForOnlineExchange(dataSpec, myIdentity, rows);
     // The same binding the URL-driven mode sets on its prepared exchange, for
     // the same single run: the cardinality side the invitation declared for

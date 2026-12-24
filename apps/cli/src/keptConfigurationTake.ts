@@ -19,7 +19,10 @@ import { isDeepStrictEqual } from "node:util";
 import { rotatedKeyExpires } from "@alcove/core/config/keyFile";
 import { UsageError } from "@alcove/errors/errors";
 import { classifyFailure } from "@alcove/core/failureClass";
-import { compareTerms } from "@alcove/core/linkageTermsNegotiation";
+import {
+  adoptedTermsRefusals,
+  compareTerms,
+} from "@alcove/core/linkageTermsNegotiation";
 import {
   deriveHistoryVerifier,
   pruneRotationHistory,
@@ -246,26 +249,28 @@ export function partnerDeduplicateDifferenceTheRunRefuses(
 }
 
 /**
- * Refuse an invitation no edit to a kept file makes runnable: core's comparison
+ * Refuse an invitation every run under its terms refuses: core's comparison
  * refuses it even against `requiredTerms`, this party's terms derived from the
- * partner's.
+ * partner's. `configPath` is the kept configuration, which no edit makes
+ * runnable, where there is one.
  *
  * @throws {UsageError} with core's reasons.
  */
 export function refuseTermsNoEditFixes(
   requiredTerms: LinkageTerms,
   partnerTerms: LinkageTerms,
-  configPath: string,
+  configPath: string | undefined,
 ): void {
-  const differences = compareTerms(
-    requiredTerms,
-    partnerTerms,
-  ).otherTermDifferences;
-  if (differences.length === 0) return;
-  const reasons = differences.map((difference) => difference.message);
-  const message = messageWithOperatorText`every exchange under this invitation would be refused: ${reasons.join("; ")}. No edit to the configuration at ${operatorSuppliedText(
-    configPath,
-  )} changes that, so nothing was changed. Ask your partner to correct this and send a new invitation.`;
+  const reasons = adoptedTermsRefusals(requiredTerms, partnerTerms);
+  if (reasons.length === 0) return;
+  const refused = messageWithOperatorText`every exchange under this invitation would be refused: ${reasons.join("; ")}.`;
+  const unchanged =
+    configPath === undefined
+      ? messageWithOperatorText`Nothing was written.`
+      : messageWithOperatorText`No edit to the configuration at ${operatorSuppliedText(
+          configPath,
+        )} changes that, so nothing was changed.`;
+  const message = messageWithOperatorText`${refused} ${unchanged} Ask your partner to correct this and send a new invitation.`;
   throw keepOperatorSuppliedText(new UsageError(message.text), message);
 }
 

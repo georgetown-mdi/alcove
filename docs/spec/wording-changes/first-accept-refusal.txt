@@ -1,0 +1,2 @@
+- - -> With no kept configuration it does not refuse terms that leave neither party expecting a result or whose legal agreement has expired: `accept` refuses those there only where it runs the exchange.
+- - -> On the hosted build, where accepting runs the exchange in the browser, so does an invitation whose terms leave neither party expecting a result or whose legal agreement has expired.

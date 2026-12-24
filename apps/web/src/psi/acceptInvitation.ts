@@ -7,6 +7,7 @@ import {
   decodeInvitation,
   isInvitationExpired,
 } from "@alcove/core/config/invitation";
+import { adoptedTermsRefusals } from "@alcove/core/linkageTermsNegotiation";
 import { assertTransformsCompile } from "@alcove/standardization/linkageSatisfiability";
 import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLinkageTerms";
 import { isBareSftpHost } from "@alcove/connection-settings/sftpUrl";
@@ -94,15 +95,17 @@ export type DecodedInvitation = Extract<
  * Decode and validate an encoded invitation for acceptance, failing closed
  * before the consent screen or any connection: an expired token (or an
  * unparseable `expires`), an endpoint this build cannot drive, a `deduplicate`
- * the run cannot honor, and a linkage-key transform that does not compile are
- * each refused.
+ * the run cannot honor, a linkage-key transform that does not compile, and
+ * terms every run refuses are each refused.
  *
  * @param encoded  The encoded invitation string (bare code or deep-link
  *                 fragment).
  * @param options.now      The instant to compare `expires` against. Defaults
  *                         to now.
  * @param options.profile  This build's deployment profile.
- * @throws {Error} on an expired token or an endpoint this build cannot drive.
+ * @throws {Error} on an expired token, an endpoint this build cannot drive, or
+ *   terms under which neither party expects output or whose legal agreement
+ *   has expired.
  * @throws {UsageError} from `assertDeduplicateImplemented` or
  *   `assertTransformsCompile`.
  * @throws whatever `decodeInvitation` throws; the accept route renders every
@@ -131,7 +134,30 @@ export async function prepareAcceptedInvitation(
   assertDeduplicateImplemented(token.linkageTerms);
   assertTransformsCompile(token.linkageTerms);
 
+  const refusals = everyRunRefusals(token.linkageTerms);
+  if (refusals.length > 0)
+    throw new Error(
+      `Every exchange under this invitation would be refused: ${refusals.join("; ")}. ` +
+        "Ask your partner to correct this and send a new invitation.",
+    );
+
   return { source: "decoded", token, terms: token, endpoint, encoded };
+}
+
+/**
+ * Why every run under these terms is refused, whatever this party sets; empty
+ * where one could run. Terms no document of this party's mirrors are left to
+ * the review step's own refusal ({@link acceptorDeduplicateRefusal}).
+ */
+function everyRunRefusals(linkageTerms: LinkageTerms): Array<string> {
+  let accepted: LinkageTerms;
+  try {
+    accepted = deriveAcceptedLinkageTerms(linkageTerms, CHECK_IDENTITY);
+  } catch (error) {
+    if (error instanceof AcceptedTermsShapeError) return [];
+    throw error;
+  }
+  return adoptedTermsRefusals(accepted, linkageTerms);
 }
 
 /** The refusal of an invitation whose `expires` has passed. */
@@ -215,10 +241,10 @@ export function acceptorExchangeDataSpec(
 }
 
 /**
- * The placeholder identity for the pre-run deduplicate check, which runs before
- * the operator enters a name and reads no identity. Never displayed or run.
+ * The placeholder identity for the checks that run before the operator enters a
+ * name, which read no identity. Never displayed or run.
  */
-const DEDUPLICATE_CHECK_IDENTITY = "you";
+const CHECK_IDENTITY = "you";
 
 /**
  * Whether the accepting party may declare a `deduplicate` of its own against
@@ -280,11 +306,7 @@ function resolvePresentedCardinality(
   deduplicate: boolean,
 ): void {
   resolveLinkageCardinality(
-    deriveAcceptedLinkageTerms(
-      linkageTerms,
-      DEDUPLICATE_CHECK_IDENTITY,
-      deduplicate,
-    ),
+    deriveAcceptedLinkageTerms(linkageTerms, CHECK_IDENTITY, deduplicate),
     linkageTerms,
   );
 }
