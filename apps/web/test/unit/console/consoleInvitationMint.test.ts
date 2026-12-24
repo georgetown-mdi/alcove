@@ -2,13 +2,13 @@ import { Readable } from "node:stream";
 
 import { describe, expect, test, vi } from "vitest";
 
-import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 import {
   decodeInvitation,
   encodeInvitation,
 } from "@alcove/core/config/invitation";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { inferMetadata } from "@alcove/linkage-terms/metadata";
+import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import {
   ConsoleInvitationMintError,

@@ -449,8 +449,13 @@ const RECORDED_SITES: readonly ConfigErrorSite[] = [
     file: "packages/party-files/src/signingIdentityDivergence.ts",
     anchor: "assertIdentityMatchesAgreedTerms",
     raises: "OperatorConfigError",
-    interpolates: ["termsIdentity", "unstatable"],
+    interpolates: [
+      "CONFIG_SET_WORDS.rekeyIdentity",
+      "termsIdentity",
+      "unstatable",
+    ],
     provenance:
+      "`CONFIG_SET_WORDS.rekeyIdentity` is a fixed sentence of this build; " +
       "the refusal for a certificate bound to a label the linkage terms " +
       "cannot state names `termsIdentity`, whose provenance the entry below " +
       "reaches, and `unstatable`, one of the fixed clauses core's " +
@@ -461,9 +466,14 @@ const RECORDED_SITES: readonly ConfigErrorSite[] = [
     file: "packages/party-files/src/signingIdentityDivergence.ts",
     anchor: "assertIdentityMatchesAgreedTerms",
     raises: "OperatorConfigError",
-    interpolates: ["certificate.identity", "termsIdentity"],
+    interpolates: [
+      "CONFIG_SET_WORDS.reconcileIdentity",
+      "certificate.identity",
+      "termsIdentity",
+    ],
     provenance:
-      "both names are this party's own: `certificate.identity` is bound into " +
+      "`CONFIG_SET_WORDS.reconcileIdentity` is a fixed sentence of this " +
+      "build; both names are this party's own: `certificate.identity` is bound into " +
       "the signing identity file this party wrote, and `termsIdentity` is this " +
       "run's own linkage_terms.identity, which an acceptor supplies for itself " +
       "rather than adopting from the invitation (see the sibling core site " +

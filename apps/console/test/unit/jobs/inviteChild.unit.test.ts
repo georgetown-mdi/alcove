@@ -11,7 +11,6 @@ import {
 
 import {
   InvitationRefusedError,
-  JobIntentUncomposableError,
   JobRendezvousRetainRequiredError,
   JobRendezvousUnavailableError,
   JobSftpCredentialConsoleOwnedError,

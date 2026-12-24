@@ -1,25 +1,25 @@
 import { afterEach, expect, test } from "vitest";
 
 import {
+  COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
   DISPLAY_TRUNCATION_MARKER,
   replaceControlCharactersForDisplay,
 } from "@alcove/untrusted-text/sanitizeForDisplay";
-import { COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { sanitizeKeepingLineBreaks } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
-import {
-  createFetchJobApiClient,
-  createServerJobReattachDriver,
-} from "@psi/jobClient/serverJobExchangeDriver";
 import {
   CAPTURED_STDERR_CAP,
   runCapturedCliChild,
 } from "@jobs/capturedCliChild";
-import { MAX_CLI_MESSAGE_RESPONSE_BYTES } from "@psi/jobClient/jobApiBody";
-import { refusalCliMessage } from "@jobs/consoleRelayRewrite";
+import {
+  createFetchJobApiClient,
+  createServerJobReattachDriver,
+} from "@psi/jobClient/serverJobExchangeDriver";
 import { ERROR_MESSAGE_CHAIN_FIELD } from "@alcove/console-job-api/relayErrorChain";
 import { JobManager } from "@jobs/jobManager";
+import { MAX_CLI_MESSAGE_RESPONSE_BYTES } from "@psi/jobClient/jobApiBody";
 import { failureFor } from "@exchange/runFailure";
+import { refusalCliMessage } from "@jobs/consoleRelayRewrite";
 import { renderSseFrame } from "@jobs/sse";
 
 import { trackScratchDirs } from "@alcove/testkit/scratchDirs";

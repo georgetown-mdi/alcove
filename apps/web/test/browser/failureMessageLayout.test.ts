@@ -7,12 +7,12 @@ import { createElement } from "react";
 // Load Mantine's stylesheet so the component renders with its real geometry.
 import "@mantine/core/styles.css";
 
-import { replaceControlCharactersForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 import {
   errorWithPartnerCauseLinks,
   partnerOriginText,
 } from "@alcove/untrusted-text/partnerOriginText";
 import { joinErrorCauseChain } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import { replaceControlCharactersForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import {
   FailureAlert,
