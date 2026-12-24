@@ -26,9 +26,8 @@ Fork: https://github.com/georgetown-mdi/OpenMinedPSI
 
 The OpenMined PSI module is vendored in this repository at
 lib/openmined-psi.js-2.0.6-alcove.6.tgz, built from engine/ by this
-repository's engine release workflow. It is a JavaScript binding for the Google
-Private Join and Compute library, shipping a WebAssembly build alongside native
-N-API prebuilds.
+repository's engine release workflow. It is a private set intersection engine
+for JavaScript, shipping a WebAssembly build alongside native N-API prebuilds.
 
 Its source is in this repository at engine/, imported from the fork above with
 its LICENSE, its CONTRIBUTORS.md and its source headers, which remain under the
@@ -37,15 +36,14 @@ Apache License, Version 2.0.
 ---
 
 Google Private Join and Compute
-Copyright Google LLC
+Copyright 2019 Google LLC
 Licensed under the Apache License, Version 2.0
 Source: https://github.com/google/private-join-and-compute
 
-This library is the underlying C++ implementation of the PSI protocol used
-by OpenMined PSI. The files the engine used were copied unchanged into
-engine/private_join_and_compute/, with the library's LICENSE, at commit
-08dd82726a16979d565fff2825706e2c3a28c672, the source of the engine build in
-lib/. That build still contains them.
+One file has text in common with this library's util/status_macros.h:
+engine/private_set_intersection/cpp/util/status_matchers.h, imported with
+OpenMined PSI. It has Google LLC's copyright header, and only the engine's C++
+tests use it. The engine build in lib/ contains no code from this library.
 
 ---
 
@@ -55,10 +53,9 @@ Copyright 1995-1998 Eric A. Young, Tim J. Hudson
 Licensed under the OpenSSL License, SSLeay License, and ISC License
 Source: https://boringssl.googlesource.com/boringssl/
 
-BoringSSL is Google's fork of OpenSSL, embedded in the Google Private Join and
-Compute library and compiled into both the OpenMined PSI WebAssembly module and
-its native prebuilds. BoringSSL does not use numbered releases; the specific
-commit is determined by the OpenMined PSI build configuration. The
+BoringSSL is Google's fork of OpenSSL, compiled into both the OpenMined PSI
+WebAssembly module and its native prebuilds. The version is pinned in
+engine/MODULE.bazel, and the patches applied to it are in engine/patches/. The
 openmined-psi.js-2.0.6-alcove.6.tgz package ships no NOTICE file of its own.
 
 This product includes software developed by the OpenSSL Project for use in the
