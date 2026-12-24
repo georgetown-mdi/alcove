@@ -804,13 +804,13 @@ offers a retry:
   an exchange whose identity is not in this browser before any run meets it.
 - **Your partner did not sign.** Their run presented no certificate, so
   they no longer sign receipts for this exchange. The run stops at the terms
-  exchange, before any linkage key or data was sent. The run screen, the next
+  exchange, before any linkage key or payload was sent. The run screen, the next
   visit, and the notification say to ask your partner to sign receipts for
   this exchange again, or to turn off **Sign a receipt** on this exchange's
   page.
 - **Your partner's certificate is refused.** Their certificate is
   damaged, for another name, or not the one this exchange holds for them. The
-  run stops at the terms exchange, before any linkage key or data was sent,
+  run stops at the terms exchange, before any linkage key or payload was sent,
   and a scheduled run never takes a different certificate. Where it is not
   the one held, the run screen and the exchange's page at the next visit show
   both fingerprints, the one on file and the presented one, with **Trust the

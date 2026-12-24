@@ -358,10 +358,10 @@ export const TERMS_DIFFERENCE_PROBLEM: Record<
 > = {
   "this-party":
     "Your partner's linkage terms differ from yours, so this exchange " +
-    "stopped before any linkage key or data was sent.",
+    "stopped before any linkage key or payload was sent.",
   partner:
     "Your partner stopped this exchange because your linkage terms differ " +
-    "from theirs, before any linkage key or data was sent.",
+    "from theirs, before any linkage key or payload was sent.",
 };
 
 /** The title over a run whose partner sent nothing during matching for as long
