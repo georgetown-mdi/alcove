@@ -22,6 +22,7 @@ import { saveKeyFile } from "../../../src/keyFile";
 import { fakeVault } from "../../fakeVault";
 import { captureProcessExit } from "../../exitCapture";
 import { captureStdio } from "../../loggingTestSupport";
+import { checkStdoutLines } from "../../platformPaths";
 
 // `alcove check --relay` asks the relays a webrtc run uses through the relay
 // check's own probes; without the flag nothing is asked. The probes are
@@ -404,22 +405,23 @@ describe("alcove check --relay", () => {
       },
     ]);
     const report = await check("--relay");
-    expect(report.stdout.split("\n")).toEqual([
-      `Checked config file ${configFile}: 2 problems found.`,
-      `  connection.turn[0]: Nothing on this host reached the relay at ${OWN_TURN}.`,
-      "    To fix, give this host outbound access to own-relay.example.org " +
-        "on TCP port 3478: have that port opened in this network's firewall " +
-        "or proxy, or run from a network that allows it. If this host " +
-        "already has that access, check that the url names the relay's " +
-        "address and port.",
-      `  connection.websocket_relay: Nothing on this host reached the relay at ${OWN_WEBSOCKET}.`,
-      "    To fix, give this host outbound access to own-relay.example.org " +
-        "on TCP port 443: have that port opened in this network's firewall " +
-        "or proxy, or run from a network that allows it. If this host " +
-        "already has that access, check that the url names the relay's " +
-        "address and port.",
-      "",
-    ]);
+    expect(report.stdout.split("\n")).toEqual(
+      checkStdoutLines(
+        `Checked config file ${configFile}: 2 problems found.`,
+        `  connection.turn[0]: Nothing on this host reached the relay at ${OWN_TURN}.`,
+        "    To fix, give this host outbound access to own-relay.example.org " +
+          "on TCP port 3478: have that port opened in this network's firewall " +
+          "or proxy, or run from a network that allows it. If this host " +
+          "already has that access, check that the url names the relay's " +
+          "address and port.",
+        `  connection.websocket_relay: Nothing on this host reached the relay at ${OWN_WEBSOCKET}.`,
+        "    To fix, give this host outbound access to own-relay.example.org " +
+          "on TCP port 443: have that port opened in this network's firewall " +
+          "or proxy, or run from a network that allows it. If this host " +
+          "already has that access, check that the url names the relay's " +
+          "address and port.",
+      ),
+    );
   });
 
   test.each([

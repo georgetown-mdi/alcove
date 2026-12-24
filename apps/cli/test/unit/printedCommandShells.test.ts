@@ -83,8 +83,13 @@ describe.each(PASTING_SHELLS)("a path in a command pasted into %s", (shell) => {
       name: "a`z",
       changed: isPowerShell(shell) ? "az" : undefined,
     },
+    {
+      holds: "a double quote",
+      name: 'Pat "PJ" Jones',
+      changed: shell === "powershell.exe" ? "Pat PJ Jones" : undefined,
+    },
   ])(
-    "is read as the shell expands it where it holds $holds",
+    "is read as the shell changes it where it holds $holds",
     ({ name, changed }) => {
       const read = inFolder(changed ?? name);
       expect(pathsRead(shell, inFolder(name))).toEqual([read, read]);

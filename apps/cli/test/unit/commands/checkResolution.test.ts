@@ -80,6 +80,5 @@ test("reports a healthy shared folder as fine though resolving a file's path out
   expect(await configurationProblems(configFile)).toEqual({
     problems: [],
     abandoned: false,
-    writeUnchecked: process.platform === "win32",
   });
 });

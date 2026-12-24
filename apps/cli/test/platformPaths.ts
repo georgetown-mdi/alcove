@@ -72,6 +72,18 @@ export function sharedFolderAsOpened(folder: string): string {
 }
 
 /**
+ * The whole stdout of an `alcove check` report of `lines`, split at newlines:
+ * on Windows one more line follows them.
+ *
+ * @internal test-only helper
+ */
+export function checkStdoutLines(...lines: string[]): string[] {
+  return process.platform === "win32"
+    ? [...lines, "Write access to folders was not checked.", ""]
+    : [...lines, ""];
+}
+
+/**
  * The absolute path this platform maps a POSIX-shaped fixture path to: the
  * path itself off Windows, and the same directories under the current drive on
  * it (`/mnt/share` -> `C:\mnt\share`).
