@@ -56,7 +56,7 @@ export interface TakingRun {
 function noticeLead({ mode, runsInWorkingFolder }: TakingRun): string {
   if (mode === "zeroSetup")
     return (
-      "Your partner declares payload columns it sends you, and this direct " +
+      "Your partner declares payload columns it sends you, and this quick " +
       "exchange took them without asking. It records them in no " +
       "configuration."
     );
