@@ -8,7 +8,7 @@ This profile is the settings that hold an SFTP exchange's SSH negotiation to FIP
 
 ## Scope: the command-line application
 
-SFTP exchanges are conducted by the CLI, so this profile applies to an `alcove.yaml`-configured CLI run. The web application has no equivalent setting. The console's SFTP connection takes a fixed set of server fields and no transport-tuning block ([SERVER_JOB_API.md](spec/SERVER_JOB_API.md#authoring-the-sftp-connection)), so apply the profile to the configuration you graduate to from the console ([CONSOLE.md](CONSOLE.md#graduating-to-a-scheduled-run)).
+SFTP exchanges are conducted by the CLI, so this profile applies to an `alcove.yaml`-configured CLI run. The web application has no equivalent setting. The console's SFTP connection takes a fixed set of server fields and no transport-tuning block ([SERVER_JOB_CONNECTIONS.md](spec/SERVER_JOB_CONNECTIONS.md#authoring-the-sftp-connection)), so apply the profile to the configuration you graduate to from the console ([CONSOLE.md](CONSOLE.md#graduating-to-a-scheduled-run)).
 
 ## What you can constrain, and what you cannot
 

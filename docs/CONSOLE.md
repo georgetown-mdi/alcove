@@ -249,7 +249,7 @@ There is no deploy-time provisioner. One SFTP connection is effective at a time,
 
 The connection is held in memory until you clear it, open an SFTP invitation on the accept screen, or restart the console. The next invitation, the next acceptance, and the next quick exchange reuse it. A run of an invitation the console created or accepted, and each retry, uses the connection its `alcove.yaml` names instead, so clearing or changing the console's connection does not change it. Opening an SFTP invitation clears it, with any pasted credential, once the invitation is reviewed and reaches the review step; an invitation refused leaves it.
 
-The container needs network egress and DNS to the server's host and port; how to confine it to that endpoint is in [Restricting the container's outbound network access](DEPLOYMENT.md#restricting-the-containers-outbound-network-access). The request and validation rules: [SERVER_JOB_API.md](spec/SERVER_JOB_API.md#authoring-the-sftp-connection).
+The container needs network egress and DNS to the server's host and port; how to confine it to that endpoint is in [Restricting the container's outbound network access](DEPLOYMENT.md#restricting-the-containers-outbound-network-access). The request and validation rules: [SERVER_JOB_CONNECTIONS.md](spec/SERVER_JOB_CONNECTIONS.md#authoring-the-sftp-connection).
 
 ## Running a WebRTC exchange
 
@@ -270,7 +270,7 @@ Choose **over WebRTC, run here** on the review step to have the console's `alcov
 
 The container needs outbound access to the coordination server, to a STUN server (the command line's default unless set), to each relay and registrar set, and to your partner's computer; the full list is in [Network requirements](DEPLOYMENT.md#network-requirements).
 
-The address and relay are held in memory, without credentials, until you clear them or restart. **Run it** rereads them; if they changed since the page showed them, no invitation is created. A run uses the server and relay its invitation's `alcove.yaml` names. Contract: [SERVER_JOB_API.md](spec/SERVER_JOB_API.md#the-coordination-server).
+The address and relay are held in memory, without credentials, until you clear them or restart. **Run it** rereads them; if they changed since the page showed them, no invitation is created. A run uses the server and relay its invitation's `alcove.yaml` names. Contract: [SERVER_JOB_CONNECTIONS.md](spec/SERVER_JOB_CONNECTIONS.md#the-coordination-server).
 
 **Run it** runs `alcove invite` over an `alcove.yaml` naming that server and relay ([Creating an invitation](#creating-an-invitation)).
 
@@ -321,7 +321,7 @@ It is never offered while a run is in progress, and the console refuses to start
 - **The WebSocket relay is checked too**, where the configuration names one, and its answer is shown beside the TURN relay's. A configuration whose only relay is a WebSocket relay is offered the check after a failed attempt, not before a run, since the offer before a run follows the configuration's TURN servers.
 - **A relay that does not answer is reported after 30 seconds.** A check still running after 45 seconds is stopped, and the console says so.
 
-Contract: [SERVER_JOB_API.md](spec/SERVER_JOB_API.md#checking-the-relay).
+Contract: [SERVER_JOB_CONNECTIONS.md](spec/SERVER_JOB_CONNECTIONS.md#checking-the-relay).
 
 ### Accepting a WebRTC invitation
 

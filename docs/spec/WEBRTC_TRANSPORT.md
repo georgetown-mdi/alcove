@@ -332,7 +332,7 @@ mint only for an exchange run in the browser tab, before any token is built
 (`NoSignalingAddressError`, `apps/web/src/psi/invitation.ts`). A webrtc
 invitation it mints for an exchange the CLI runs names the coordination server
 set on the console ([CONSOLE.md](../CONSOLE.md#running-a-webrtc-exchange);
-[SERVER_JOB_API.md, The coordination server](SERVER_JOB_API.md#the-coordination-server)),
+[SERVER_JOB_CONNECTIONS.md, The coordination server](SERVER_JOB_CONNECTIONS.md#the-coordination-server)),
 and its SFTP and shared-folder invitations name no signaling address.
 
 ### The published coordination server
@@ -360,7 +360,7 @@ by the static host like any other file, and holds one field:
   address, and the console's job server given one as the coordination server
   to set (`apps/console/src/jobs/signalingServer.ts`). Both read it through core's
   `resolveWebAppSignalingServer`; the job server answers with its own
-  refusals ([SERVER_JOB_API.md, The coordination server](SERVER_JOB_API.md#the-coordination-server)).
+  refusals ([SERVER_JOB_CONNECTIONS.md, The coordination server](SERVER_JOB_CONNECTIONS.md#the-coordination-server)).
   The CLI requests `/alcove.json` at the address's own
   origin before the invitation is created, follows no redirect, and reads at
   most 4096 bytes, parsed under the bounded JSON parser. The request has a

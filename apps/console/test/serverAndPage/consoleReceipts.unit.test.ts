@@ -2079,9 +2079,9 @@ describe("the receipts card's model", () => {
   });
 
   test("the picked-location notice attributes the write the spec accepts", () => {
-    // SERVER_JOB_API.md accepts one write into the secrets mount, and it is the
-    // fingerprint request's: the presence check and the child's load are two
-    // steps, so a file removed between them is created by that child. The
+    // SERVER_JOB_CONNECTIONS.md accepts one write into the secrets mount, and it
+    // is the fingerprint request's: the presence check and the child's load are
+    // two steps, so a file removed between them is created by that child. The
     // exchange run creates nothing anywhere -- resolveSigningPersist refuses when
     // nothing is at the identity file -- so copy attributing the write to the run
     // names a write that cannot happen while leaving the control that can write
