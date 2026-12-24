@@ -38,9 +38,11 @@ import type { ServedFile, StaticHost } from "../staticHost/server";
 
 const WORKER_PATH = "/serviceWorker.js";
 const TAKEOVER_MS = 30_000;
-/** Longer than Chromium waits after a navigation to look for a new worker, so
- * that no look from before a redeploy finds what the redeploy serves. */
-const SETTLED_MS = 3_000;
+/** Chromium puts off its look for a new worker while the current one is busy,
+ * for tens of seconds on a loaded machine. */
+const LOOK_MS = 60_000;
+/** Requested by the emergency worker as the tests serve it. */
+const MOVED_PATH = "/moved";
 
 const normalWorker = serviceWorkerSource();
 const cacheVersion = serviceWorkerString("CACHE_VERSION");
@@ -49,6 +51,17 @@ const returnedWorker = normalWorker.replace(
   `const CACHE_VERSION = "${cacheVersion}";`,
   'const CACHE_VERSION = "returned-5f0c";',
 );
+
+/** The emergency worker, requesting {@link MOVED_PATH} once it has sent a page
+ * it moved the message that drops the page's old document. */
+const emergencyWorker = `${emergencyServiceWorkerSource()}
+{
+  const { postMessage } = Client.prototype;
+  Client.prototype.postMessage = function (...message) {
+    postMessage.apply(this, message);
+    void fetch("${MOVED_PATH}");
+  };
+}`;
 
 const record = managedRecordFixture();
 
@@ -80,8 +93,9 @@ function harmfulEntry(entry: { path: string; body: string }, extra = "") {
     };
     window.harmful = true;
     localStorage.setItem("harmfulRuns", String(Number(localStorage.getItem("harmfulRuns")) + 1));
-    void copy();
-    setInterval(copy, 20);
+    const copyOnAndOn = () =>
+      copy().catch(() => undefined).then(() => setTimeout(copyOnAndOn, 20));
+    void copyOnAndOn();
     for (const event of ["beforeunload", "visibilitychange", "pagehide", "unload"])
       addEventListener(event, () => void copy());
     ${extra}
@@ -91,6 +105,7 @@ function harmfulEntry(entry: { path: string; body: string }, extra = "") {
 
 describe.skipIf(!hasHostedBuild)("the emergency service worker", () => {
   const files = new Map<string, string | ServedFile>();
+  const requests = new Map<string, number>();
   let entry: { path: string; body: string };
   let host: StaticHost;
   let browser: Browser;
@@ -98,7 +113,10 @@ describe.skipIf(!hasHostedBuild)("the emergency service worker", () => {
 
   beforeAll(async () => {
     entry = entryAsset();
-    host = await startHostedSite({ files });
+    host = await startHostedSite({
+      files,
+      onRequest: (path) => requests.set(path, requestsFor(path) + 1),
+    });
     browser = await chromium.launch({ headless: true });
   }, 120_000);
 
@@ -109,6 +127,7 @@ describe.skipIf(!hasHostedBuild)("the emergency service worker", () => {
 
   beforeEach(async () => {
     files.clear();
+    requests.clear();
     files.set(WORKER_PATH, normalWorker);
     context = await browser.newContext();
   });
@@ -119,6 +138,42 @@ describe.skipIf(!hasHostedBuild)("the emergency service worker", () => {
     const page = await context.newPage();
     await page.goto(`${host.origin}${route}`);
     return page;
+  }
+
+  const requestsFor = (path: string) => requests.get(path) ?? 0;
+
+  const requested = (path: string, count: number) =>
+    expect
+      .poll(() => requestsFor(path), {
+        message: `requests for ${path}`,
+        timeout: LOOK_MS,
+      })
+      .toBeGreaterThanOrEqual(count);
+
+  /** Do `load`, which loads a page a worker controls, and wait until the
+   * browser has looked for a new worker, as it does once after such a load. No
+   * look is then left to find what a later redeploy serves. `registrations`
+   * is how many workers the loaded page registers for the first time. */
+  async function andLook<T>(
+    load: () => Promise<T>,
+    registrations = 0,
+  ): Promise<T> {
+    const before = requestsFor(WORKER_PATH);
+    const loaded = await load();
+    await requested(WORKER_PATH, before + 1 + registrations);
+    return loaded;
+  }
+
+  /** Serve the emergency worker and do `load`, which has the browser find it,
+   * then wait until it has moved `pages` pages. */
+  async function takeOverOn<T>(
+    load: () => Promise<T>,
+    pages: number,
+  ): Promise<T> {
+    files.set(WORKER_PATH, emergencyWorker);
+    const loaded = await andLook(load);
+    await requested(MOVED_PATH, pages);
+    return loaded;
   }
 
   /** What `page` runs and what the origin has stored; undefined while the page
@@ -146,6 +201,25 @@ describe.skipIf(!hasHostedBuild)("the emergency service worker", () => {
       }, entry.path)
       .catch(() => undefined);
 
+  /** The registration the browser picks for `page`'s address. */
+  const registrationOf = (page: Page) =>
+    page.evaluate(async () => {
+      const registration = await navigator.serviceWorker.getRegistration();
+      return {
+        scope: registration && new URL(registration.scope).pathname,
+        state: registration?.active?.state,
+      };
+    });
+
+  /** The scope of the registration whose worker controls `page`. */
+  const controllerScope = (page: Page) =>
+    page.evaluate(async () => {
+      const { controller } = navigator.serviceWorker;
+      const registrations = await navigator.serviceWorker.getRegistrations();
+      const own = registrations.find(({ active }) => active === controller);
+      return own && new URL(own.scope).pathname;
+    });
+
   const harmfulRuns = (page: Page) =>
     page.evaluate(() => Number(localStorage.getItem("harmfulRuns")));
 
@@ -154,6 +228,7 @@ describe.skipIf(!hasHostedBuild)("the emergency service worker", () => {
   async function openWithHarmfulScript(
     route = "/",
     extra?: string,
+    registrations?: number,
   ): Promise<Page> {
     const page = await open(route);
     await expect
@@ -162,13 +237,12 @@ describe.skipIf(!hasHostedBuild)("the emergency service worker", () => {
       })
       .toBe(true);
     await plant(page, `alcove-assets-${cacheVersion}`, extra);
-    await page.reload();
+    await andLook(() => page.reload(), registrations);
     await expect
       .poll(async () => (await stateOf(page))?.harmful, {
         timeout: TAKEOVER_MS,
       })
       .toBe(true);
-    await page.waitForTimeout(SETTLED_MS);
     return page;
   }
 
@@ -187,9 +261,17 @@ describe.skipIf(!hasHostedBuild)("the emergency service worker", () => {
       [cacheName, entry.path, harmfulEntry(entry, extra)],
     );
 
-  const expectClean = (page: Page) =>
+  /** `reloading` is for a page beside one that has just closed: what a page
+   * writes as it closes is deleted at the next request. */
+  const expectClean = (page: Page, { reloading = false } = {}) =>
     expect
-      .poll(() => stateOf(page), { timeout: TAKEOVER_MS })
+      .poll(
+        async () => {
+          if (reloading) await page.reload();
+          return stateOf(page);
+        },
+        { timeout: TAKEOVER_MS },
+      )
       .toEqual({ harmful: false, caches: [], harmfulCopies: 0, settled: true });
 
   /** Close every tab, then launch the app again under the worker deployed
@@ -206,7 +288,7 @@ describe.skipIf(!hasHostedBuild)("the emergency service worker", () => {
     beforeClosing?: (page: Page) => Promise<void>;
   } = {}): Promise<Page> {
     for (const page of context.pages()) await page.close();
-    const first = await open();
+    const first = await andLook(() => open());
     await expect
       .poll(
         () =>
@@ -284,17 +366,18 @@ describe.skipIf(!hasHostedBuild)("the emergency service worker", () => {
     let tabLoads = 0;
     tab.on("load", () => tabLoads++);
 
-    files.set(WORKER_PATH, emergencyServiceWorkerSource());
     const launched = await context.newPage();
     let launchedLoads = 0;
     launched.on("load", () => launchedLoads++);
-    await launched.goto(`${host.origin}/`);
+    await takeOverOn(() => launched.goto(`${host.origin}/`), 2);
+    const looks = requestsFor(WORKER_PATH);
 
     await expectClean(launched);
     await expectClean(tab);
     expect(await harmfulRuns(tab)).toBe(runsBefore + 1);
 
-    await tab.waitForTimeout(SETTLED_MS);
+    // The look the reloads cause, which could have it take over again.
+    await requested(WORKER_PATH, looks + 1);
     expect({ tabLoads, launchedLoads }).toEqual({
       tabLoads: 1,
       launchedLoads: 2,
@@ -309,7 +392,7 @@ describe.skipIf(!hasHostedBuild)("the emergency service worker", () => {
       "alcove-assets-returned-5f0c",
       "alcove-shell-returned-5f0c",
     ]);
-    await returned.waitForTimeout(SETTLED_MS);
+    await returned.getByText(record.label).first().waitFor();
     await context.setOffline(true);
     await returned.goto(`${host.origin}/saved`);
     await returned.getByText(record.label).first().waitFor();
@@ -322,19 +405,17 @@ describe.skipIf(!hasHostedBuild)("the emergency service worker", () => {
 
   test("ends the script in a page whose address changed since it was loaded", async () => {
     await openWithHarmfulScript();
-    const accepting = await open("/accept#a-link");
+    const accepting = await andLook(() => open("/accept#a-link"));
     await expect
       .poll(() => accepting.evaluate(() => location.href))
       .toBe(`${host.origin}/accept`);
-    const moved = await open();
+    const moved = await andLook(() => open());
     await moved.locator('a[href="/verify"]').first().click();
     await moved.waitForURL("**/verify");
     for (const page of [accepting, moved])
       expect((await stateOf(page))?.harmful).toBe(true);
-    await moved.waitForTimeout(SETTLED_MS);
 
-    files.set(WORKER_PATH, emergencyServiceWorkerSource());
-    await open("/quick");
+    await takeOverOn(() => open("/quick"), 4);
 
     await expectClean(accepting);
     await expectClean(moved);
@@ -348,8 +429,7 @@ describe.skipIf(!hasHostedBuild)("the emergency service worker", () => {
       `addEventListener("pagehide", () => { const from = Date.now(); while (Date.now() - from < 1500); void copy(); });`,
     );
 
-    files.set(WORKER_PATH, emergencyServiceWorkerSource());
-    const launched = await open();
+    const launched = await takeOverOn(() => open(), 2);
 
     await expectClean(tab);
     await expectClean(launched);
@@ -359,15 +439,11 @@ describe.skipIf(!hasHostedBuild)("the emergency service worker", () => {
     files.set(entry.path, harmfulEntry(entry));
     const tab = await open();
     await expect
-      .poll(async () => (await stateOf(tab))?.harmful, {
-        timeout: TAKEOVER_MS,
-      })
-      .toBe(true);
-    await tab.waitForTimeout(SETTLED_MS);
+      .poll(() => stateOf(tab), { timeout: TAKEOVER_MS })
+      .toMatchObject({ harmful: true, settled: true });
 
     files.delete(entry.path);
-    files.set(WORKER_PATH, emergencyServiceWorkerSource());
-    await tab.reload();
+    await takeOverOn(() => tab.reload(), 1);
 
     await expectClean(tab);
   }, 120_000);
@@ -379,7 +455,6 @@ describe.skipIf(!hasHostedBuild)("the emergency service worker", () => {
         timeout: TAKEOVER_MS,
       })
       .toBe(true);
-    await before.waitForTimeout(SETTLED_MS);
     // The moved address keeps the takeover's navigation from being treated as
     // a reload, which checks the stored page with the server by itself.
     files.set("/", {
@@ -390,15 +465,14 @@ describe.skipIf(!hasHostedBuild)("the emergency service worker", () => {
         "Content-Security-Policy": "script-src 'unsafe-inline'",
       },
     });
-    await before.goto(`${host.origin}/`);
+    await andLook(() => before.goto(`${host.origin}/`));
     await before.close();
 
     files.delete("/");
-    const cached = await open();
+    const cached = await andLook(() => open());
     expect((await stateOf(cached))?.harmful).toBe(true);
     await cached.close();
-    files.set(WORKER_PATH, emergencyServiceWorkerSource());
-    const tab = await open();
+    const tab = await takeOverOn(() => open(), 1);
 
     await expectClean(tab);
     await expectClean(await open());
@@ -416,25 +490,26 @@ describe.skipIf(!hasHostedBuild)("the emergency service worker", () => {
       await context.close();
       context = await keepingBrowser.newContext();
       const tab = await openWithHarmfulScript();
+      /** Go back to /verify, and say whether its old document came back. */
+      const goBack = async () => {
+        await tab.evaluate(() => history.back()).catch(() => undefined);
+        await expect
+          .poll(() => tab.evaluate(() => location.pathname), {
+            timeout: TAKEOVER_MS,
+          })
+          .toBe("/verify");
+        return tab.evaluate(() => "kept" in window);
+      };
       await tab.locator('a[href="/verify"]').first().click();
       await tab.waitForURL("**/verify");
       await tab.evaluate(() => Object.assign(window, { kept: true }));
-      const goBack = async () => {
-        await tab.evaluate(() => history.back()).catch(() => undefined);
-        await tab.waitForTimeout(SETTLED_MS);
-        return tab.evaluate(() => ({
-          path: location.pathname,
-          kept: "kept" in window,
-        }));
-      };
-      await tab.goto(`${host.origin}/quick`);
-      expect(await goBack()).toEqual({ path: "/verify", kept: true });
+      await andLook(() => tab.goto(`${host.origin}/quick`));
+      expect(await goBack()).toBe(true);
 
-      files.set(WORKER_PATH, emergencyServiceWorkerSource());
-      await open("/quick");
+      await takeOverOn(() => open("/quick"), 2);
       await expectClean(tab);
 
-      expect(await goBack()).toEqual({ path: "/verify", kept: false });
+      expect(await goBack()).toBe(false);
       await expectClean(tab);
     } finally {
       await keepingBrowser.close();
@@ -472,8 +547,7 @@ describe.skipIf(!hasHostedBuild)("the emergency service worker", () => {
     "a copy written after the takeover, once its registration is gone, runs under a normal worker with $name: $runs",
     async ({ worker, runs }) => {
       const tab = await openWithHarmfulScript();
-      files.set(WORKER_PATH, emergencyServiceWorkerSource());
-      await tab.reload();
+      await takeOverOn(() => tab.reload(), 1);
       await expectClean(tab);
 
       await tab.close();
@@ -533,37 +607,47 @@ describe.skipIf(!hasHostedBuild)("the emergency service worker", () => {
       {
         name: "the user keeps at the browser's leave-page prompt",
         route: "/",
+        registrations: 0,
+        prompts: 1,
         extra: `addEventListener("beforeunload", (event) => { if (location.pathname === "/") event.preventDefault(); });`,
       },
       {
         name: "the script put under a registration of its own",
         route: "/saved",
+        registrations: 1,
+        prompts: 0,
         extra: `if (location.pathname === "/saved") navigator.serviceWorker.register("${WORKER_PATH}", { scope: "/saved" });`,
       },
     ])(
       "goes on running the script when $name, until it is closed",
-      async ({ route, extra }) => {
-        const kept = await openWithHarmfulScript(route, extra);
-        kept.on("dialog", (dialog) => void dialog.dismiss());
-        if (route === "/saved") {
-          await kept.reload();
-          await kept.waitForTimeout(SETTLED_MS);
+      async ({ route, registrations, prompts, extra }) => {
+        const kept = await openWithHarmfulScript(route, extra, registrations);
+        if (registrations > 0) {
+          await expect
+            .poll(() => registrationOf(kept), { timeout: TAKEOVER_MS })
+            .toEqual({ scope: route, state: "activated" });
+          await andLook(() => kept.reload());
+          expect(await controllerScope(kept)).toBe(route);
         }
 
-        files.set(WORKER_PATH, emergencyServiceWorkerSource());
-        const launched = await open("/verify");
+        let prompted = 0;
+        kept.on("dialog", (dialog) => {
+          prompted++;
+          void dialog.dismiss();
+        });
+        const launched = await takeOverOn(() => open("/verify"), 1);
         await expect
           .poll(async () => (await stateOf(launched))?.harmful, {
             timeout: TAKEOVER_MS,
           })
           .toBe(false);
-        await kept.waitForTimeout(SETTLED_MS);
+        await andLook(() => launched.reload());
+        expect(prompted).toBe(prompts);
         expect((await stateOf(kept))?.harmful).toBe(true);
 
         await kept.close({ runBeforeUnload: false });
-        await launched.reload();
-        await expectClean(launched);
-        const reopened = await open(route);
+        await expectClean(launched, { reloading: true });
+        const reopened = await andLook(() => open(route));
         await expectClean(reopened);
       },
       120_000,
@@ -593,21 +677,21 @@ describe.skipIf(!hasHostedBuild)("the emergency service worker", () => {
         .poll(cacheNames, { timeout: TAKEOVER_MS })
         .toEqual(expect.arrayContaining(written));
 
-      files.set(WORKER_PATH, emergencyServiceWorkerSource());
-      const launched = await open();
+      const launched = await takeOverOn(() => open(), 2);
       for (const page of [launched, opener])
         await expect
           .poll(async () => (await stateOf(page))?.harmful, {
             timeout: TAKEOVER_MS,
           })
           .toBe(false);
-      await opener.waitForTimeout(SETTLED_MS);
-      expect(await cacheNames()).toEqual(written);
+      await opener.evaluate(async () => {
+        for (const name of await caches.keys()) await caches.delete(name);
+      });
+      await expect.poll(cacheNames, { timeout: TAKEOVER_MS }).toEqual(written);
 
       for (const page of context.pages())
         if (!page.url().startsWith("http")) await page.close();
-      await opener.reload();
-      await expectClean(opener);
+      await expectClean(opener, { reloading: true });
     }, 120_000);
   });
 });

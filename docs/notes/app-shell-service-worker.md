@@ -78,10 +78,10 @@ A stored build file is served without a check, so script that ran in the origin 
 
 What shaped it:
 
-- **It takes over at once.** Every other rule on this page keeps a new worker waiting for the sake of open pages; here the open pages are what runs the script.
+- **It takes over at once.** Every other rule on this page keeps a new worker waiting for the sake of open pages; here the open pages are what runs the script. It asks to take over every second until it has, because Chromium can leave it waiting for 300 s when a page loads just as it installs. With that forced on a loaded machine, on 2026-12-23, 29 of 120 runs were left waiting when it asked once, and 1 of 120 when it asked every second. In 5 and 4 of them the loading page did not open within 30 s, and has to be loaded again.
 - **It deletes storage on every request, not only at the takeover.** A page can write as it unloads. It stops once a successor is installing, which would otherwise lose what it has just stored.
 - **It opens each page at the address it was first loaded at, without the fragment.** That address is the one the browser gives a worker, and it does not follow in-app navigation. With the fragment kept, a page opened from an invitation link, whose fragment the app then removes, was not loaded again and its script went on. The accept page keeps its own copy of the invitation for a reload; a page that had moved on from it does not.
-- **It sends each page it moved a message.** Chromium can keep the page a navigation replaces in its back/forward cache and run it again on Back. It drops a kept page that a service worker sends a message to.
+- **It sends each page it moved a message.** Chromium can keep the page a navigation replaces in its back/forward cache and run it again on Back. It drops a kept page that a service worker sends a message to. The message follows the new page's load, so a user who goes back before it is sent, within about a second on a loaded machine, runs the script again.
 - **It fetches pages and build files past the HTTP cache.** Build files are served with a one-year lifetime, and a forged upload can give a page one too, so a harmful deploy's copy would otherwise answer for a URL the fixed build still uses. Redirects, fragments, forms, downloads, a 404, and an unknown path's fallback document behaved as they do with no worker. Two things differ: the request has no `Referer`, which the site's own policy leaves out anyway, and a page opened offline shows the browser's error page for a general failure rather than the one for a lost connection.
 - **The normal worker returns under a new storage name.** Its install keeps an entry it finds already stored, so a copy left under the old name would be served.
 
@@ -97,7 +97,7 @@ Measured in Chromium, headless, against the built app, on 2026-12-23. The cases 
 | Is in a page the takeover moves to another address, which the back/forward cache then keeps | Ended; Back loaded a clean page (tested), also where the page unloaded slowly or its user answered the leave-page prompt after 65 s. Without the message, Back ran the script again |
 | Registers a planted file as a worker | Refused: the browser fetches a worker's script from the server (tested) |
 | Registers `/serviceWorker.js` again with a query | Ended |
-| Registers `/serviceWorker.js` for a narrower scope, with a page open in it | Survives in that page, which the emergency worker for the wider scope cannot reload, until the page is closed (tested) |
+| Registers `/serviceWorker.js` for a narrower scope, with a page open in it | Survives in that page, which the emergency worker for the wider scope cannot reload, until the page is closed (tested), or until the browser looks for that scope's worker again, as it does after a load in the scope, and finds the emergency one |
 | Asks to stay at the leave-page prompt, and the user does | Survives in that page until it is closed (tested) |
 | Runs a script file the server has in an `about:blank` or `blob:` window it opened | Survives in that window until it is closed; `clients.matchAll` does not list the window, uncontrolled clients included (tested) |
 | Keeps the old worker busy with route warms | Held the takeover back 305 s, then ended |
