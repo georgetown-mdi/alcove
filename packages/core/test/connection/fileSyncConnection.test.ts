@@ -5123,7 +5123,7 @@ describe.each([
     expect(warnings).toHaveLength(1);
     expect(warnings[0]).toContain(
       `${name} appeared in /test during the exchange and is not part of it. ` +
-        "The exchange continues. Something else may be using this folder.",
+        "The exchange continues. Check what else uses this folder.",
     );
   });
 
@@ -5277,9 +5277,9 @@ test("poll(): a peer-derived peerId with control/ANSI is escaped in a terminal e
 });
 
 test("poll(): recognized loop files (hellos, acks, lock, our writes, temp) are never warned about", async () => {
-  // Under the strictest policy (plain default = error), plant every file kind
-  // legal during the loop plus a real peer message. None must be misclassified
-  // as foreign, and the real message must still be delivered.
+  // Plant every file kind legal during the loop plus a real peer message. None
+  // must be misclassified as foreign, and the real message must still be
+  // delivered.
   const errors: unknown[] = [];
   const received: unknown[] = [];
   const [, logs] = await withCapturedLogs(async () => {

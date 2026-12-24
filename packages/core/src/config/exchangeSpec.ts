@@ -285,13 +285,15 @@ function safeParseWith(
 
 /**
  * The document without `connection.options.unexpected_files`, a setting of
- * earlier builds: a file that holds it loads, and nothing reads it
- * (docs/spec/EXCHANGE_FILE.md, "A removed setting").
+ * earlier builds on `sftp` and `filedrop`: such a file that holds it loads, and
+ * nothing reads it (docs/spec/EXCHANGE_FILE.md, "A removed setting").
  */
 function withoutRemovedSetting(camelized: unknown): unknown {
   const document = camelized as {
-    connection?: { options?: Record<string, unknown> };
+    connection?: { channel?: unknown; options?: Record<string, unknown> };
   };
+  const channel = document.connection?.channel;
+  if (channel !== "sftp" && channel !== "filedrop") return camelized;
   if (document.connection?.options === undefined) return camelized;
   const { unexpectedFiles: _removed, ...options } = document.connection.options;
   return { ...document, connection: { ...document.connection, options } };

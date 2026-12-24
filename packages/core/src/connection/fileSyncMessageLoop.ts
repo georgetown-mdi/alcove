@@ -256,7 +256,7 @@ export function isRecognizedLoopFile(
   // a stray `<id>-x-lock.json`, is not admitted. Both lock reconstructions
   // name the same file. Recognized in either rendezvous mode (the set is
   // mode-agnostic by spec), so a stray lock from cross-mode or legacy residue
-  // is no false-positive abort.
+  // draws no false warning.
   if (
     helloNames !== undefined &&
     (name === helloNames.self ||
@@ -856,8 +856,7 @@ export class FileSyncMessageLoop {
         .warn(
           `[${deps.role()}] ${redactAndSanitizeForDisplay(name)} appeared in ` +
             `${redactAndSanitizeForDisplay(path)} during the exchange and is ` +
-            "not part of it. The exchange continues. Something else may be " +
-            "using this folder.",
+            "not part of it. The exchange continues. Check what else uses this folder.",
         );
     }
   }

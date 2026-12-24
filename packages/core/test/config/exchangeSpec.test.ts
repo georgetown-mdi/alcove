@@ -725,6 +725,20 @@ test.each([
   },
 );
 
+test("a webrtc file holding unexpected_files is refused as an unread key", () => {
+  const result = safeParseExchangeSpec({
+    linkage_terms: minimalSsnTerms,
+    connection: {
+      channel: "webrtc",
+      server: { host: "peer.example.org" },
+      options: { unexpected_files: "warn" },
+    },
+  });
+  expect(result.error?.issues.map((issue) => issue.message)).toEqual([
+    `Unrecognized key: "unexpected_files"${NEWER_EXCHANGE_FILE_HINT}`,
+  ]);
+});
+
 test("connection.options refuses publish_without_rename as an unread key", () => {
   const result = safeParseExchangeSpec({
     ...minimalSpec,
