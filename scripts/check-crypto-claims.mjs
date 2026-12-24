@@ -7,7 +7,7 @@
 // Reads every JavaScript-family file under the egress check's shipped-source
 // roots and files, and fails (exit 1) on any of:
 //   - a module a library package's src/ loads that is neither relative, another
-//     library package, nor on LIBRARY_MODULES; no `node:` builtin is on it, and
+//     library package, nor on LIBRARY_MODULES; `node:crypto` is not on it, and
 //     the PSI engine is its one cryptographic entry;
 //   - a `node:crypto` member used anywhere else that NODE_CRYPTO_USES does not
 //     list for that file, or a use of the module the check cannot name a
@@ -64,6 +64,13 @@ export const LIBRARY_MODULES = [
   { module: "env-schema", reason: "reading settings from the environment" },
   { module: "eventemitter3", reason: "event dispatch" },
   { module: "loglevel", reason: "logging" },
+  {
+    module: "node:child_process",
+    reason: "running the system tools that set a file's access list",
+  },
+  { module: "node:fs", reason: "reading and writing a party's own files" },
+  { module: "node:path", reason: "file paths" },
+  { module: "node:util", reason: "comparing two parsed values" },
   { module: "papaparse", reason: "CSV parsing" },
   {
     module: "peerjs-js-binarypack",
