@@ -146,12 +146,6 @@ import type { ManagedFailureTier } from "@psi/managed/managedFailureTiers";
 import type { ManagedLocalState } from "@psi/managed/managedLocalState";
 import type { MatchingKeyUnavailableReason } from "@alcove/linkage-terms/matchingKeyAvailability";
 
-export {
-  INPUT_FAILURE_TITLE,
-  TERMS_SHORTFALL_FAILURE_TITLE,
-  UNEXPLAINED_FAILURE_TITLE,
-} from "@psi/managed/managedFailureCopy";
-
 /** The recovery affordance a surface state offers: drives what the host renders
  * below the alert, and through {@link managedRunRetryable} whether the
  * saved-exchanges footer stands beside it. The state's copy is a sibling field
@@ -1149,9 +1143,10 @@ const UNEXPLAINED_FAILURE: ManagedRunFailure = {
  * history surfaces (`savedExchangesModel`, `managedDetailModel`) phrase a
  * next-visit read of that outcome informationally.
  *
- * `"none"` and `"missed"` are handled explicitly even though {@link
- * managedRunFailureFromRecord} filters both before a record reaches this
- * function; {@link classifyManagedRunFailure} can still route either tier here.
+ * `"none"` and `"missed"` are handled explicitly since {@link
+ * classifyManagedRunFailure} can route either tier here; {@link
+ * managedRunFailureFromRecord}, the tests' entry from a record to a state,
+ * filters both.
  * `now` decides whether the partner-storage tier's next run can still reach
  * the partner.
  * @internal exported for the unit test. */
@@ -1639,12 +1634,10 @@ function classifyLaunchState(
 }
 
 /**
- * The surface state for a stored record read at the next visit (no live launch),
- * derived purely from the record's bookkeeping and its local sibling state, so an
- * unattended run's failure is classified through the same tiers. Returns
- * `undefined` when the record holds no failure to show: never run, last run
- * succeeded, or a missed window (the list shows that informationally rather than
- * as a launch failure).
+ * The surface state for the failure a stored record holds, `undefined` where
+ * its tier is `"none"` or `"missed"`: the tests' entry from a record to a
+ * state, not a next-visit path.
+ * @internal exported for the unit and browser tests.
  */
 export function managedRunFailureFromRecord(
   record: ManagedExchangeRecord,

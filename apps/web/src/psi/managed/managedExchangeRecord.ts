@@ -206,7 +206,7 @@ export function channelThisAppDoesNotRun(
 /** What an SFTP record's run connects with: its connection, whose credential
  * reference, if any, is the command line's and is not read here, and the
  * relay it reaches the server through. */
-export interface ManagedSftpRunTarget {
+interface ManagedSftpRunTarget {
   connection: SFTPConnectionConfig;
   relayUrl: string;
 }
@@ -246,13 +246,13 @@ export function sftpDocumentNamesCredential(
  * it by this fingerprint before connecting, and a run finding none stops
  * there.
  */
-export interface ManagedSigningIdentity {
+interface ManagedSigningIdentity {
   kind: "browser";
   fingerprint: string;
 }
 
 /** The `signingIdentity` of a record that signs nothing. */
-export interface ManagedSigningIdentityNone {
+interface ManagedSigningIdentityNone {
   kind: "none";
 }
 
@@ -502,7 +502,7 @@ const TOO_LARGE_BOUNDS = ["partner-ceiling", "webrtc-message"] as const;
  * for the most values the partner stated it can receive, `"webrtc-message"`
  * for the bytes one WebRTC message holds, kept a member because stored
  * records hold it; the record schema test pins that it still parses. */
-export type TooLargeBound = (typeof TOO_LARGE_BOUNDS)[number];
+type TooLargeBound = (typeof TOO_LARGE_BOUNDS)[number];
 
 /** Run bookkeeping the backup state and the desync UX read. Every field is a
  * timestamp, a closed enum, a marker present only as `true`, or a signing
@@ -616,7 +616,7 @@ export interface ManagedStandingResponse {
  * record states that no condition stands rather than leaving the field out, and
  * a reader never has to tell that state from a record written by something that
  * did not know the field. */
-export interface ManagedStandingConditionNone {
+interface ManagedStandingConditionNone {
   /** The closed enum's unset member; a raised condition takes one of the
    * {@link ManagedStandingConditionKind}s, with the instant that raised it. */
   kind: "none";
@@ -624,7 +624,7 @@ export interface ManagedStandingConditionNone {
 
 /** What the required `standingCondition` field holds: a raised condition, or the
  * explicit none form. */
-export type ManagedStandingConditionField =
+type ManagedStandingConditionField =
   ManagedStandingCondition | ManagedStandingConditionNone;
 
 /** The `standingCondition` value of a record with none standing. */
@@ -646,7 +646,7 @@ export interface ManagedHeldAppUpdate {
 
 /** The `heldAppUpdate` of a record whose last scheduled run held nothing back,
  * or that has made none. */
-export interface ManagedHeldAppUpdateNone {
+interface ManagedHeldAppUpdateNone {
   kind: "none";
 }
 
@@ -660,7 +660,7 @@ export const NO_HELD_APP_UPDATE: ManagedHeldAppUpdateNone = { kind: "none" };
 /** A scheduled window whose run went ahead without the default relay because
  * its registrar did not enroll it. Its normative shape:
  * docs/spec/MANAGED_EXCHANGE_RECORD.md, the `defaultRelayRefusal` row. */
-export interface ManagedDefaultRelayRefusal {
+interface ManagedDefaultRelayRefusal {
   kind: "refused";
   /** ISO 8601 UTC instant the enrollment failed. */
   at: string;
@@ -672,7 +672,7 @@ export interface ManagedDefaultRelayRefusal {
 
 /** The `defaultRelayRefusal` of a record whose last scheduled run enrolled at
  * the default relay, or did not try to. */
-export interface ManagedDefaultRelayRefusalNone {
+interface ManagedDefaultRelayRefusalNone {
   kind: "none";
 }
 

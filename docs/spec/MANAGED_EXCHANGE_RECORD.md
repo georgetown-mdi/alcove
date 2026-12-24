@@ -1013,8 +1013,8 @@ keeps no instant at which the secret was written. A further re-invite recovers.
 Every runner -- the attended Run and the scheduled one alike -- records its
 `lastRun` through one field-scoped store write
 (`recordManagedExchangeLastRun` in
-`apps/web/src/psi/managed/managedExchangeStore.ts`), which touches neither the
-secret nor the document. An entry that lands is also put at the head of
+`apps/web/src/psi/managed/managedExchangeStore.ts`), which leaves the secret,
+the document, and the schedule untouched. An entry that lands is also put at the head of
 `recentRuns`, in the same write; the [schedule advance](MANAGED_EXCHANGE_SCHEDULE.md#catch-up-on-wake) does
 the same with the entry it holds. Two rules decide whether the entry it is handed lands,
 and each drops the entry whole rather than writing part of it:
@@ -1049,7 +1049,8 @@ recorded inside the lock (an input rejection, a failed rotation persist) exactly
 after the fact. They do not reach the entry a [schedule advance](MANAGED_EXCHANGE_SCHEDULE.md#catch-up-on-wake)
 carries: that one is the catch-up walk's verdict on an already-closed window, or
 a skipped window's own stamp, rather than a run in flight, so it states no run
-start and the monotonic rule is what holds a newer success off it.
+start and the monotonic rule is what holds a newer success off it. Where that
+rule drops the entry, the schedule still advances, since the window did close.
 
 A stored entry stamped later than the writer's own clock holds nothing off, for
 the run write and the schedule advance alike: the incoming entry replaces it. A
@@ -1057,6 +1058,12 @@ stamp from the future -- a clock that ran fast and was corrected, or a record
 imported from such a machine -- would otherwise drop every later outcome until
 wall time passed it, the same stamp [catch-up](MANAGED_EXCHANGE_SCHEDULE.md#catch-up-on-wake) already
 refuses as evidence.
+
+Both writes compare stamps as the instants they denote, never as strings: the
+record schema admits fractional seconds of any length, so the order of two
+strings is not the order of their instants. A stamp with no UTC designator,
+which the schema refuses, denotes no instant, so a stored entry with one holds
+nothing off.
 
 Neither rule reaches the [standing condition](#the-standing-condition) an entry
 raises. They choose which of two runs' **stamps** the record keeps, while the

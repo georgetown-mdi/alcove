@@ -69,7 +69,7 @@ export function rotationHistoryAfterRetiring(
 }
 
 /** Set `next`'s rotation history, omitting an empty one. */
-export function setRotationHistory(
+function setRotationHistory(
   next: ManagedExchangeRecord,
   history: ReadonlyArray<RotationHistoryEntry>,
 ): void {
@@ -79,7 +79,7 @@ export function setRotationHistory(
 
 /** Set `next`'s previous secret and its `expires`, removing both where
  * `previous` is absent. */
-export function setPreviousSecret(
+function setPreviousSecret(
   next: ManagedExchangeRecord,
   previous: ManagedExchangeRunRotation["previous"],
 ): void {
@@ -186,7 +186,7 @@ export function runRotationPrevious(
  * reason the record held is kept with the marker, since no rotation recovers
  * the key the registrar holds.
  */
-export function pendingRelayRegistrationAfterRotation(
+function pendingRelayRegistrationAfterRotation(
   record: RunnableManagedExchangeRecord,
   rotation: ManagedExchangeRotation,
 ): PendingRelayRegistration | undefined {

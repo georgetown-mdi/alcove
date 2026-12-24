@@ -19,45 +19,9 @@ import type {
   ManagedStandingResponse,
 } from "./managedExchangeRecord";
 
-/** Apply a `lastRun` bookkeeping entry to a record, producing a validated new
- * record with only `lastRun` changed. The document and the secret remain
- * untouched. Separate from a rotation write so the run outcome is recorded
- * without re-touching the rotated secret. The input record is not mutated.
- *
- * Two write rules drop an entry rather than store it, both comparing parsed
- * instants rather than strings, since the schema admits ISO datetimes of
- * varying fractional precision whose lexicographic order diverges from
- * chronological.
- *
- * Monotonic on `at`: an entry older than the stored one leaves the record
- * unchanged. The run+rotate lock serializes the runs it binds, but a failing
- * run's bookkeeping tail ({@link ./managedRun.ts}) is stamped and written after
- * its lock has released, so an entry stamped behind the stored one could
- * otherwise land after -- and mask -- a newer outcome; this guard makes the
- * stale write a no-op instead.
- *
- * A standing condition the entry raises ({@link standingConditionFrom}) is
- * raised whether or not the entry itself lands: the two rules below choose which
- * of two runs' STAMPS the record keeps, while the condition is not one run's
- * stamp but evidence nobody has answered yet, so the run that met it raises it
- * even where a newer entry keeps the `lastRun` slot. A success after a
- * failed-save condition clears it the same way, whether or not its entry lands
- * ({@link withoutConditionAnsweredBySuccess}).
- *
- * A failure never overwrites a success stamped after its own run began:
- * `runStartedAtMs` is the instant the run producing `lastRun` began, and a
- * non-`"succeeded"` outcome is dropped when the stored entry is a
- * `"succeeded"` one stamped at or after it. The `at` comparison alone does not
- * cover this: a failing run's tail is stamped after its lock has released, so
- * another context can run a whole exchange under the lock and record its
- * success in between, leaving the failure as the newer stamp that would land
- * over it. A success is the unrecoverable entry -- nothing re-derives it once
- * overwritten, and a scheduled window that then folds to a miss counts one that
- * was met -- so a stamp sharing the run's start instant is kept too.
- *
- * Neither rule holds for a stored stamp later than `nowMs`, the writer's clock:
- * a stamp from the future (a clock since corrected, or an imported record)
- * would otherwise drop every outcome until wall time passed it. */
+/** A validated copy of `record` with `lastRun`, the entry of a run that began
+ * at `runStartedAtMs`, applied by the rules of
+ * docs/spec/MANAGED_EXCHANGE_RECORD.md, "Recording a run outcome". */
 export function applyManagedExchangeLastRun(
   record: ManagedExchangeRecord,
   lastRun: ManagedExchangeLastRun,
