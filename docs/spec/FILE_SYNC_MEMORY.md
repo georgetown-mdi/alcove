@@ -63,23 +63,32 @@ The heap ceiling is that need at the protocol's per-set maximum, 2^24 = 16,777,2
 
 A run also holds this party's input on the main thread: the parsed records, their cleaned values, and the round's value maps and result. The checks count it at `1,060 * r` bytes for an input of `r` records (`inputMemoryNeedBytes`), so a run over `r` records needs `358,000,000 + 1,367 * r` bytes in all.
 
-The figure is from one whole run on the P-384 suite, both parties on one host, 2,000,000 records a side of the four-column input of [Measured runs at 2^24](#measured-runs-at-224), half of it shared. It was measured 2026-12-23 in the development container (aarch64 Linux, 10 CPUs, 23 GB, Node v26.13.0, the native library), with other workloads beside it, by `apps/cli/test/stress/fileSyncCompletion.stress.test.ts` under the images' heap setting. Both parties completed with the known result in 2,766 s, over seven linkage keys, and neither had memory swapped out:
+The figure covers three whole runs on the P-384 suite, both parties on one host, at two sizes of the four-column input of [Measured runs at 2^24](#measured-runs-at-224), half of it shared. Each was driven by `apps/cli/test/stress/fileSyncCompletion.stress.test.ts` under the images' heap setting, on the native library. Every party completed with the known result, over seven linkage keys, and none had memory swapped out:
 
-| Party | Peak RSS | Reached in | Main-thread heap in use then |
-| --- | --- | --- | --- |
-| Starter | 3,007,074,304 bytes | the second key | 2.03 GB |
-| Joiner | 3,032,420,352 bytes | the second key | 2.03 GB |
+- **Development container**, 2026-12-23: aarch64 Linux, 10 CPUs, 23 GB, Node v26.13.0, with other workloads beside it. The run took 2,766 s.
+- **x86-64 host**, 2026-12-23: Intel Core i3-14100, 6 CPUs, 21.5 GB, Linux, Node v26.8.2. The runs took 2,952 s at 2,000,000 records a side and 5,908 s at 4,000,000.
 
-The joiner's peak, less the 972,000,000 bytes a round over 2,000,000 elements needs, is 1,030.2 bytes a record. The figure is 2.9% over that, about the margin the main thread's 760 bytes has over the 740 of its run ([The main thread's heap](#the-main-threads-heap)), and puts the need at that size, 3.09 GB, 2.0% over the peak.
+| Records a side | Host | Party | Peak RSS | Reached in | Main-thread heap in use then | Peak less the round's need, a record | Need over the peak |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 2,000,000 | Development container | Starter | 3,007,074,304 bytes | the second key | 2.03 GB | 1,017.5 bytes | 2.8% |
+| 2,000,000 | Development container | Joiner | 3,032,420,352 bytes | the second key | 2.03 GB | 1,030.2 bytes | 2.0% |
+| 2,000,000 | x86-64 host | Starter | 2,945,327,104 bytes | the seventh key | 2.04 GB | 986.7 bytes | 5.0% |
+| 2,000,000 | x86-64 host | Joiner | 2,966,728,704 bytes | the fifth key | 2.06 GB | 997.4 bytes | 4.2% |
+| 4,000,000 | x86-64 host | Starter | 5,336,178,688 bytes | the second key | 4.03 GB | 937.5 bytes | 9.2% |
+| 4,000,000 | x86-64 host | Joiner | 5,246,492,672 bytes | the second key | 3.98 GB | 915.1 bytes | 11.0% |
 
-- **Part of the peak is garbage.** At each party's next full collection the heap fell by 0.37 to 0.38 GB, so about 2.65 GB of the peak was live. The figure counts the whole peak, because a container's memory limit counts it too. A run under a tighter limit was not measured, and might collect earlier and peak lower.
-- **One size and one shape.** With one size measured, the split between a fixed part and a cost a record is not known: the figure puts all of it on the records, and past 2,000,000 records it is the line extended. An input of wider or more columns can take more.
+The round's need is 972,000,000 bytes over 2,000,000 elements and 1,586,000,000 over 4,000,000. The figure is 2.9% over the highest of the six, 1,030.2 bytes a record, the margin the main thread's 935 bytes has over its own highest ([The main thread's heap](#the-main-threads-heap)).
+
+- **It counts too much at 4,000,000 records.** The need there, 5.83 GB, is 0.49 GB over the higher peak, so a process with memory between the two is refused a run that would have fitted.
+- **The runs do not show a fixed part.** The peaks grew by less than the records did, but a line through one peak at each size gives a fixed part of anything from 196 to 460 MB, depending on the pair, and the four peaks at 2,000,000 differ by 87 MB. A run of 50,000 records a side on the x86-64 host peaked at 305,238,016 bytes in all, under the 358,000,000 the round's fixed part alone counts, so it leaves no room for another. The figure puts all of the input's cost on the records, and past 4,000,000 records it is the line extended.
+- **Part of the peak is garbage.** At each party's next full collection the heap fell by 0.37 to 0.39 GB at 2,000,000 records and by 0.77 to 0.81 GB at 4,000,000. The figure counts the whole peak, because a container's memory limit counts it too. A run under a tighter limit was not measured, and might collect earlier and peak lower.
+- **One shape.** An input of wider or more columns can take more.
 
 ### How the ceiling reaches the engine
 
 - **An installed CLI** calls `v8.setFlagsFromString("--max-old-space-size=5254")` immediately before it starts the PSI worker, or, on a single-pass run, with the heap the counts need ([The worker's heap, from the counts](#the-workers-heap-from-the-counts)), unless the process already runs under a larger limit (`raisePsiWorkerHeapLimit`). A worker created after the call is created with that limit; the main thread keeps the one it started with. A unit test starts a worker through the production call and reads the worker's own `heap_size_limit`.
 - **An installed CLI's main thread**, which reads and prepares the input, keeps the limit node started it with: the CLI never raises it and never starts a second `node`. A heap option the operator gives, in `NODE_OPTIONS` or on node's own command line, is honored as given. Before the input's rows are held, the CLI refuses an input that limit cannot hold ([The main thread's heap](#the-main-threads-heap)), and the refusal names the `NODE_OPTIONS=--max-old-space-size=19075` setting the images use.
-- **The container images** export `NODE_OPTIONS=--max-old-space-size=19075` (`IMAGE_HEAP_LIMIT_MIB`) in `docker-entrypoint.sh` before starting the CLI or the console, which the FIPS variant's entrypoint also runs. It raises the main thread and the worker alike. The main thread's need, not the ceiling, sets it: an input of 2^24 records takes 12.75 GB of heap there ([The main thread's heap](#the-main-threads-heap)). Unit tests hold the setting at or above that need and the ceiling. In the variable an operator's own `NODE_OPTIONS` follows it, so a larger value given with `docker run --env NODE_OPTIONS=...` takes precedence. A unit test runs the real entrypoint under the real shell with a stand-in `node` that reports both threads' limits.
+- **The container images** export `NODE_OPTIONS=--max-old-space-size=19075` (`IMAGE_HEAP_LIMIT_MIB`) in `docker-entrypoint.sh` before starting the CLI or the console, which the FIPS variant's entrypoint also runs. It raises the main thread and the worker alike. The main thread's need, not the ceiling, sets it: an input of 2^24 records is counted at 15.69 GB of heap there ([The main thread's heap](#the-main-threads-heap)). Unit tests hold the setting at or above that need and the ceiling. In the variable an operator's own `NODE_OPTIONS` follows it, so a larger value given with `docker run --env NODE_OPTIONS=...` takes precedence. A unit test runs the real entrypoint under the real shell with a stand-in `node` that reports both threads' limits.
 - **The console's CLI processes** get the same setting: the console passes its own `NODE_OPTIONS` to each CLI process it starts, and starts each with `--expose-gc` ([Shared spawn discipline](SERVER_JOB_SUBPROCESS.md#shared-spawn-discipline)). A unit test of the entrypoint's `serve` role reads the setting in the console server's `NODE_OPTIONS`, and a unit test of the console's spawn reads the child's own heap limit and `gc`.
 
 Two other routes do not reach the worker on Node v26.10.0, driven in real Node:
@@ -91,10 +100,21 @@ Two other routes do not reach the worker on Node v26.10.0, driven in real Node:
 
 Before it holds an input file's rows, and on a command that runs an exchange after [the pre-contact check](#the-pre-contact-check) on the file, every command that reads one (`loadInputRows`, `apps/cli/src/onlineBootstrap.ts`) estimates the main thread's need from the file's record count and refuses, with a usage error (exit 64), an input whose need is over the main thread's `heap_size_limit` (`checkInputFitsMainThreadHeap`, `apps/cli/src/inputHeapCheck.ts`). Without the check such a run reads for minutes and then ends in a V8 abort (exit 134) with no message. The refusal states the record count and the file's size, the need, the limit, and the `NODE_OPTIONS=--max-old-space-size=19075` line to set, or a larger value when the need is over that setting, and names `--allow-memory-shortfall`, which turns the refusal into a warning on stderr and reads the input anyway.
 
-- **The need** is 760 bytes a record (`MAIN_THREAD_HEAP_BYTES_PER_RECORD`). At Node's default limit of 4,395,630,592 bytes it admits 5,783,724 records, below the 6,500,000 measured to complete. The limit is V8's `heap_size_limit`, which counts the young generation's reserve beside `--max-old-space-size`; at a limit of several gigabytes the reserve is a few percent of it.
+- **The need** is 935 bytes a record (`MAIN_THREAD_HEAP_BYTES_PER_RECORD`), what a whole run takes. At Node's default limit of 4,395,630,592 bytes it admits 4,701,209 records. A command that reads an input and runs no exchange is held to the same figure, though reading alone takes less. The limit is V8's `heap_size_limit`, which counts the young generation's reserve beside `--max-old-space-size`; at a limit of several gigabytes the reserve is a few percent of it.
 - **The record count** is taken in two steps, the second only when the first does not fit. The first is the file's line count less the header, read without parsing. The parser takes one line ending from the start of the file -- LF, CRLF, or CR -- and reads the others as text, so the line count is the larger of the lines ended by an LF or a lone CR and the lines ended by a CR. A file too small to hold that many records at 2 bytes a record is not read. A line break inside a quoted field and a blank line each count as an extra record, and a byte-order mark adds none, so the line count is never under the parser's records and can be over them; unit tests hold it there for each ending and each of these forms.
 - **The refusal is decided on the parser's own count.** Where the line count does not fit, the parser that reads the input counts the file's records first, under the run's delimiter, one chunk at a time and keeping no row (`countCsvRecords`, over core's `streamCSVRows`). The refusal states that count. A file the parser rejects is refused with the read's own error. A quoted field that never closes is held as text to the end of the file before that error, which on a large file is slow and can run out of memory.
 - **Not checked:** an input read from stdin, and a path the check cannot stat or read, which the read itself then reports.
+
+**The whole run sets the figure.** In the x86-64 runs of [The input beside the round](#the-input-beside-the-round), the most heap a full collection of the main thread left in use, which is what the run keeps rather than garbage:
+
+| Records a side | Party | Most heap left in use | A record | Reached in |
+| --- | --- | --- | --- | --- |
+| 2,000,000 | Starter | 1,809,353,048 bytes | 904.7 bytes | the fourth key |
+| 2,000,000 | Joiner | 1,816,748,184 bytes | 908.4 bytes | the sixth key |
+| 4,000,000 | Starter | 3,440,563,144 bytes | 860.1 bytes | the fifth key |
+| 4,000,000 | Joiner | 3,365,387,080 bytes | 841.3 bytes | the fourth key |
+
+The figure is 2.9% over the highest. Before the first key, collections left at most 484.5 bytes a record, so a heap that holds the input when it is read can still run out in a later key.
 
 **The figure is a record count, not a file size.** At 1,000,000 records, four shapes of input were measured through the same stages: the four-column input below; the same with a 120-character free-text column; with six short code columns; and with a last name of about 40 characters. The file's size varied 4.4-fold; the peak heap varied by 8%. A figure in bytes of file would refuse the free-text input at a quarter of the records it holds.
 
@@ -105,7 +125,7 @@ Before it holds an input file's rows, and on a command that runs an exchange aft
 | With six code columns | 51.4 MB | 548 MiB | 875 MiB |
 | With a long last name | 72.7 MB | 631 MiB | 895 MiB |
 
-**The wall it is calibrated to.** Measured 2026-10-04 in the development container (aarch64 Linux, 10 CPUs, 23 GB shared with other workloads, Node v26.10.0) at Node's default heap, no heap option given: the stages of `packages/core/test/stress/inputPreparation.stress.test.ts`'s probe, from reading the four-column input through the first-round count that walks every record (the count stands in for the first round's set, which the main thread builds next), one size a process. Heap figures are V8's `used_heap_size`, sampled every 250 ms.
+**What reading and counting alone take.** Measured 2026-10-04 in the development container (aarch64 Linux, 10 CPUs, 23 GB shared with other workloads, Node v26.10.0) at Node's default heap, no heap option given: the stages of `packages/core/test/stress/inputPreparation.stress.test.ts`'s probe, from reading the four-column input through the first-round count that walks every record (the count stands in for the first round's set, which the main thread builds next), one size a process. Heap figures are V8's `used_heap_size`, sampled every 250 ms.
 
 | Records | File | Outcome | Heap after the constraint pass | Peak heap | Peak RSS |
 | --- | --- | --- | --- | --- | --- |
@@ -114,9 +134,11 @@ Before it holds an input file's rows, and on a command that runs an exchange aft
 | 6,750,000 | 247.4 MB | out of heap during the count, exit 134 | 2,905 MiB | 4,091 MiB | 4,243 MiB |
 | 7,000,000 | 256.6 MB | out of heap during the count, exit 134 | 2,991 MiB | 4,093 MiB | 4,242 MiB |
 
-`apps/cli/test/stress/mainThreadHeap.stress.test.ts` holds the figure in the CLI's opt-in stress tier: at Node's default heap, with `NODE_OPTIONS` cleared, an input of the records the check admits passes the check and completes the CLI's read, the preparation, the constraint pass and the count. On the host above, an input of 5,940,041 records, the count 740 bytes a record admits, completed in 758 s at a peak heap of 4,157,901,960 bytes of the 4,395,630,592 limit and a peak RSS of 4,379,045,888 bytes; the figure admits 156,317 fewer records than that run. A unit test holds the records the figure admits at the measured default limit at or under 6,500,000.
+These runs ended at the first-round count and matched nothing, so they do not show that 6,500,000 records complete an exchange at the default limit. At the 860.1 bytes a record the 4,000,000-record run kept, 6,500,000 records would keep about 5.59 GB, over that limit.
 
-**Limits of the figure.** It is measured for the four-column shape only. A wider or longer record keeps more of the main thread's heap after the constraint pass (725 MiB at 1,000,000 records with the free-text column, against 474 MiB), so such an input can run out of heap below the count the check admits. It covers the main thread through the first-round count, not the rest of the run.
+`apps/cli/test/stress/mainThreadHeap.stress.test.ts` holds this part of the run in the CLI's opt-in stress tier: at Node's default heap, with `NODE_OPTIONS` cleared, an input of the records the check admits passes the check and completes the CLI's read, the preparation, the constraint pass and the count. On the host above, an input of 5,940,041 records, the count 740 bytes a record admits, completed in 758 s at a peak heap of 4,157,901,960 bytes of the 4,395,630,592 limit and a peak RSS of 4,379,045,888 bytes; the figure admits 1,238,832 fewer records than that run. Unit tests hold the figure at or above the heap each whole run kept, and the records it admits at the measured default limit at or under 6,500,000.
+
+**Limits of the figure.** It is measured for the four-column shape only. A wider or longer record keeps more of the main thread's heap after the constraint pass (725 MiB at 1,000,000 records with the free-text column, against 474 MiB), so such an input can run out of heap below the count the check admits. The whole runs were under the images' heap setting: none was made at Node's default limit, nor with an input near the most a limit admits. What a run keeps is read only at a full collection, so it can be higher between two. The CLI's own heap is not counted apart: the run of 50,000 records kept 77.6 MB, 1,552.9 bytes a record, over the figure's 46.8 MB and far under Node's default limit.
 
 ### The pre-contact check
 

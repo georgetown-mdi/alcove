@@ -1608,7 +1608,7 @@ test("the heap figure of a round's refusal is one the main thread's check then a
   );
   expect(cause).toMatchObject({ limitedBy: "heap", needBytes: 9_568_000_000 });
   expect(remedyForCause(cause)).toContain(
-    "NODE_OPTIONS=--max-old-space-size=21744 ",
+    "NODE_OPTIONS=--max-old-space-size=26751 ",
   );
 
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-heap-remedy-"));
@@ -1626,7 +1626,7 @@ test("the heap figure of a round's refusal is one the main thread's check then a
           exact: () => Promise.resolve(records),
         },
       });
-    await expect(check(21_744)).resolves.toBeUndefined();
+    await expect(check(26_751)).resolves.toBeUndefined();
     await expect(check(IMAGE_HEAP_LIMIT_MIB)).rejects.toThrow("30,000,000");
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });

@@ -535,13 +535,13 @@ describe("a console run that failed on a catalog cause", () => {
     } as const satisfies FailureCause;
     expect(consoleFailureForCause(short)?.message).toBe(
       `${failureCauseSentence(short)} Start the console again with a larger heap ` +
-        "limit, by adding --env NODE_OPTIONS=--max-old-space-size=50736 to " +
+        "limit, by adding --env NODE_OPTIONS=--max-old-space-size=62418 to " +
         "your docker run command, then try again, or split the input into " +
         "smaller files and run one exchange for each.",
     );
   });
 
-  test("the heap figure also covers reading this party's records, as the CLI's does", () => {
+  test("the heap figure also covers the main thread's need for this party's records, as the CLI's does", () => {
     // 30,000,000 records on a 64 GB host; apps/cli's failureRemedy test states
     // the same figure for the same cause.
     const short = {
@@ -553,7 +553,7 @@ describe("a console run that failed on a catalog cause", () => {
       limitedBy: "heap",
     } as const satisfies FailureCause;
     expect(consoleFailureForCause(short)?.message).toContain(
-      "NODE_OPTIONS=--max-old-space-size=21744 ",
+      "NODE_OPTIONS=--max-old-space-size=26751 ",
     );
   });
 

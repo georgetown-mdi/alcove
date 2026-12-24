@@ -31,7 +31,7 @@ const SMALLEST_RECORD_BYTES = 2;
 const LF = 0x0a;
 const CR = 0x0d;
 
-/** The heap the main thread needs to read and prepare `records` records. */
+/** The heap the main thread needs for a whole run over `records` records. */
 export function mainThreadHeapNeedBytes(records: number): number {
   return records * MAIN_THREAD_HEAP_BYTES_PER_RECORD;
 }
@@ -150,7 +150,7 @@ function inputHeapShortfallSentence(params: InputHeapShortfall): string {
       : `the ${params.fileCount} CSV files hold`;
   return (
     `${subject} ${formatCount(params.records)} records ` +
-    `(${(params.fileBytes / 1e6).toFixed(1)} MB), and reading and preparing them needs ` +
+    `(${(params.fileBytes / 1e6).toFixed(1)} MB), and processing them needs ` +
     `about ${gigabytes(needBytes)} of heap, more than this process's limit ` +
     `of ${gigabytes(params.heapLimitBytes)}`
   );
@@ -177,7 +177,7 @@ export function inputHeapShortfallMessage(
   return (
     `${inputHeapShortfallSentence(params)}. ${raiseHeap}, or pass ` +
     `--allow-memory-shortfall to run anyway; the run may then run out of ` +
-    `heap while it reads the input and end with exit 134.`
+    `heap partway through and end with exit 134.`
   );
 }
 
@@ -193,7 +193,7 @@ export function inputHeapShortfallOverrideNotice(
 
 /**
  * Refuse, with a {@link UsageError}, CSV input files the main thread's heap
- * cannot read and prepare, or with `allowShortfall` log it and return. Several
+ * cannot hold through a run, or with `allowShortfall` log it and return. Several
  * files are checked against the heap together, for a command that holds them
  * at once. `offerOverride: false` is for a command with no override flag.
  * Reads nothing for stdin (`-`), and leaves a path it cannot stat or read to

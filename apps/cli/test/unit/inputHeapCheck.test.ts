@@ -228,14 +228,14 @@ describe("the main thread's heap check", () => {
         heapLimitBytes: 4_395_630_592,
       }),
     ).toBe(
-      `the CSV input holds 7,000,000 records (256.6 MB), and reading and ` +
-        `preparing them needs about ` +
+      `the CSV input holds 7,000,000 records (256.6 MB), and processing ` +
+        `them needs about ` +
         `${((7_000_000 * MAIN_THREAD_HEAP_BYTES_PER_RECORD) / 1e9).toFixed(2)} GB ` +
         `of heap, more than this process's limit of 4.40 GB. Set ` +
         `NODE_OPTIONS=--max-old-space-size=${IMAGE_HEAP_LIMIT_MIB} in the ` +
         `environment and run the command again, or pass ` +
         `--allow-memory-shortfall to run anyway; the run may then run out of ` +
-        `heap while it reads the input and end with exit 134.`,
+        `heap partway through and end with exit 134.`,
     );
   });
 
@@ -253,9 +253,26 @@ describe("the main thread's heap check", () => {
     ).toContain(`NODE_OPTIONS=--max-old-space-size=${needMiB} in`);
   });
 
-  it("admits fewer records at the measured default heap than the largest input measured to complete there", () => {
+  // The most main-thread heap a full collection left in use in each party's
+  // whole run: docs/spec/FILE_SYNC_MEMORY.md, "The main thread's heap".
+  it.each([
+    ["starter", 2_000_000, 1_809_353_048],
+    ["joiner", 2_000_000, 1_816_748_184],
+    ["starter", 4_000_000, 3_440_563_144],
+    ["joiner", 4_000_000, 3_365_387_080],
+  ])(
+    "covers the heap the %s of a whole run over %i records keeps",
+    (_party, records, liveBytes) => {
+      expect(mainThreadHeapNeedBytes(records)).toBeGreaterThanOrEqual(
+        liveBytes,
+      );
+    },
+  );
+
+  it("admits fewer records at the measured default heap than the largest input measured to be read and counted there", () => {
     // docs/spec/FILE_SYNC_MEMORY.md, "The main thread's heap": 6,500,000 records
-    // completed at a heap_size_limit of 4,395,630,592 bytes; 6,750,000 did not.
+    // were read and counted at a heap_size_limit of 4,395,630,592 bytes;
+    // 6,750,000 were not.
     expect(
       Math.floor(4_395_630_592 / MAIN_THREAD_HEAP_BYTES_PER_RECORD),
     ).toBeLessThanOrEqual(6_500_000);
