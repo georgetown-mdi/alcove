@@ -12,6 +12,7 @@ import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorFor
 
 import { MAX_TERMS_UPDATE_TEXT_LENGTH } from "@alcove/console-job-api/termsUpdate";
 import { ManagedTermsUpdateNotAppliedError } from "@psi/managed/managedTermsUpdate";
+import { managedNewFileColumns } from "@psi/managed/managedRecordTerms";
 import { matchingKeyTurnedOffNotice } from "@psi/matchingKeyModel";
 
 import type {
@@ -19,7 +20,8 @@ import type {
   ManagedTermsUpdateReading,
   ManagedTermsUpdateRefusal,
 } from "@psi/managed/managedTermsUpdate";
-import type { ColumnMetadata } from "@alcove/linkage-terms/metadata";
+import type { ColumnMetadata, Metadata } from "@alcove/linkage-terms/metadata";
+import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 
 export const CHANGE_TERMS_TITLE = "Change terms";
 
@@ -66,6 +68,31 @@ export function newColumnNameOverlong(column: ColumnMetadata): boolean {
  * no working folder whose input file can be read. */
 export const CHECK_FILE_FOR_NEW_COLUMNS_LABEL =
   "Check your file for new columns";
+
+/** What a file holding none of the exchange's columns says. */
+export const NO_DECLARED_COLUMNS_TEXT =
+  "None of this exchange's columns are in this file. Check that it is the " +
+  'right file and that "How your file separates fields" matches it.';
+
+/**
+ * The new columns to list from an input file with the header `fileColumns`
+ * (`undefined` where none was read). A header holding none of the columns the
+ * exchange declares lists none and sets `noneDeclared`: it is the wrong file,
+ * or one read by the wrong separator.
+ */
+export function inputFileNewColumns(
+  exchangeFile: ExchangeSpec,
+  fileColumns: ReadonlyArray<string> | undefined,
+): { newColumns: Metadata; noneDeclared: boolean } {
+  if (fileColumns === undefined) return { newColumns: [], noneDeclared: false };
+  const declared = new Set(exchangeFile.metadata?.map((column) => column.name));
+  return fileColumns.some((name) => declared.has(name))
+    ? {
+        newColumns: managedNewFileColumns(exchangeFile, fileColumns),
+        noneDeclared: false,
+      }
+    : { newColumns: [], noneDeclared: true };
+}
 
 /** What a chosen file with no new column says. */
 export const NO_NEW_COLUMNS_TEXT = "This file has no new columns.";

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 
+import { managedNewFileColumns } from "@psi/managed/managedRecordTerms";
 import { readManagedInputColumns } from "@psi/managed/managedInputHandle";
 import { storedWorkingDirectoryUsable } from "@psi/managed/managedWorkingDirectory";
 import { whenDiagnostic } from "@utils/diagnostics";
@@ -17,6 +18,9 @@ export interface InputFileColumns {
   choose: ((file: File) => Promise<void>) | undefined;
   /** Whether the last chosen file could not be read. */
   chosenUnreadable: boolean;
+  /** Whether the names are a chosen file's, and the exchange declared all of
+   * them when it was chosen. */
+  chosenHadNoNewColumns: boolean;
 }
 
 /** The names in `source`'s header, or `undefined` where it has none or cannot
@@ -42,27 +46,30 @@ async function columnsOf(
  * The folder's file is read again each time the window gains focus, so a file
  * replaced while the page is open is the one listed. That read queries the
  * folder's grant and never asks for it, so it raises no permission dialog. Only
- * the header is read ({@link readManagedInputColumns}).
+ * the header is read ({@link readManagedInputColumns}). The names last read for
+ * an exchange stay until a newer read of its folder settles.
  */
 export function useInputFileColumns(
   record: Pick<
     ManagedExchangeRecord,
-    "exchangeFile" | "workingDirectoryHandle"
+    "id" | "exchangeFile" | "workingDirectoryHandle"
   >,
   enabled: boolean,
 ): InputFileColumns {
+  const { id } = record;
   const delimiter = record.exchangeFile.csvDelimiter;
   const directory = record.workingDirectoryHandle;
   const folder =
     enabled && storedWorkingDirectoryUsable(directory) ? directory : undefined;
   const [folderRead, setFolderRead] = useState<{
-    folder: FileSystemDirectoryHandle;
-    delimiter: string | undefined;
+    id: string;
     columns: ReadonlyArray<string> | undefined;
   }>();
   const [chosenRead, setChosenRead] = useState<{
+    id: string;
     delimiter: string | undefined;
     columns: ReadonlyArray<string> | undefined;
+    hadNoNewColumns: boolean;
   }>();
 
   useEffect(() => {
@@ -75,8 +82,7 @@ export function useInputFileColumns(
         { kind: "folder", directory: source, attendance: "unattended" },
         delimiter,
       ).then((columns) => {
-        if (started === latest)
-          setFolderRead({ folder: source, delimiter, columns });
+        if (started === latest) setFolderRead({ id, columns });
       });
     }
     const readFolder = () => read(folder);
@@ -86,29 +92,39 @@ export function useInputFileColumns(
       latest += 1;
       window.removeEventListener("focus", readFolder);
     };
-  }, [folder, delimiter]);
+  }, [id, folder, delimiter]);
 
-  const settled =
-    folder !== undefined &&
-    folderRead?.folder === folder &&
-    folderRead.delimiter === delimiter
-      ? folderRead
+  const read =
+    folder !== undefined && folderRead?.id === id ? folderRead : undefined;
+  const none = {
+    columns: undefined,
+    choose: undefined,
+    chosenUnreadable: false,
+    chosenHadNoNewColumns: false,
+  };
+  if (!enabled) return none;
+  if (read?.columns !== undefined) return { ...none, columns: read.columns };
+  const chosen =
+    chosenRead?.id === id && chosenRead.delimiter === delimiter
+      ? chosenRead
       : undefined;
-  if (!enabled || (folder !== undefined && settled === undefined))
-    return { columns: undefined, choose: undefined, chosenUnreadable: false };
-  if (settled?.columns !== undefined)
-    return {
-      columns: settled.columns,
-      choose: undefined,
-      chosenUnreadable: false,
-    };
-  const chosen = chosenRead?.delimiter === delimiter ? chosenRead : undefined;
+  const reading = folder !== undefined && read === undefined;
   return {
     columns: chosen?.columns,
-    choose: async (file) => {
-      const columns = await columnsOf({ kind: "file", file }, delimiter);
-      setChosenRead({ delimiter, columns });
-    },
+    choose: reading
+      ? undefined
+      : async (file) => {
+          const columns = await columnsOf({ kind: "file", file }, delimiter);
+          setChosenRead({
+            id,
+            delimiter,
+            columns,
+            hadNoNewColumns:
+              columns !== undefined &&
+              managedNewFileColumns(record.exchangeFile, columns).length === 0,
+          });
+        },
     chosenUnreadable: chosen !== undefined && chosen.columns === undefined,
+    chosenHadNoNewColumns: chosen?.hadNoNewColumns ?? false,
   };
 }

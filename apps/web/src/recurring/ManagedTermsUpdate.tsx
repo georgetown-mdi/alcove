@@ -29,7 +29,6 @@ import {
 } from "@psi/managed/managedTermsUpdate";
 import {
   managedMetadataLabelingRows,
-  managedNewFileColumns,
   managedSentColumnsEditable,
   sentColumnChoiceOffered,
 } from "@psi/managed/managedRecordTerms";
@@ -55,6 +54,7 @@ import {
   MATCHING_COLUMN_NOTE,
   NEW_COLUMNS_FILE_UNREADABLE_TEXT,
   NEW_COLUMN_NOTE,
+  NO_DECLARED_COLUMNS_TEXT,
   NO_NEW_COLUMNS_TEXT,
   OPEN_TERMS_UPDATE_FILE_LABEL,
   OVERLONG_NEW_COLUMN_NOTE,
@@ -74,6 +74,7 @@ import {
   TERMS_UPDATE_INPUT_LABEL,
   TERMS_UPDATE_NOT_MADE_TEXT,
   TERMS_UPDATE_WITHHELD_TEXT,
+  inputFileNewColumns,
   newColumnNameOverlong,
   readTermsUpdateFile,
   sentColumnNote,
@@ -168,9 +169,9 @@ function SentColumnsEditor({
   onSave: (save: SentColumnsSave | undefined) => void;
   onChanged: () => void;
 }) {
-  const newColumns = managedNewFileColumns(
+  const { newColumns, noneDeclared } = inputFileNewColumns(
     record.exchangeFile,
-    inputFile.columns ?? [],
+    inputFile.columns,
   );
   const isNew = new Set(newColumns.map((column) => column.name));
   const columns = [
@@ -181,14 +182,14 @@ function SentColumnsEditor({
   const [chosen, setChanges] = useState<ReadonlyMap<string, boolean>>(
     new Map(),
   );
-  // A new column chosen before the file lost it is no longer listed.
+  // A choice for a column the file no longer lists is kept, and not saved.
   const changes = new Map([...chosen].filter(([name]) => listed.has(name)));
   const [busy, setBusy] = useState(false);
   const unchanged = changes.size === 0;
   useAppShellUpdateHold(!unchanged, "edits");
 
   function toggle(column: ColumnMetadata, sent: boolean): void {
-    const next = new Map(changes);
+    const next = new Map(chosen);
     if (sent === isDisclosedToPartner(column)) next.delete(column.name);
     else next.set(column.name, sent);
     setChanges(next);
@@ -245,17 +246,25 @@ function SentColumnsEditor({
           ),
         )}
       </Stack>
-      {inputFile.choose !== undefined && (
+      {inputFile.choose !== undefined ? (
         <NewColumnsFile
           choose={inputFile.choose}
           status={
             inputFile.chosenUnreadable
               ? NEW_COLUMNS_FILE_UNREADABLE_TEXT
-              : inputFile.columns !== undefined && newColumns.length === 0
-                ? NO_NEW_COLUMNS_TEXT
-                : undefined
+              : noneDeclared
+                ? NO_DECLARED_COLUMNS_TEXT
+                : inputFile.chosenHadNoNewColumns
+                  ? NO_NEW_COLUMNS_TEXT
+                  : undefined
           }
         />
+      ) : (
+        noneDeclared && (
+          <p className={styles.small} role="status">
+            {NO_DECLARED_COLUMNS_TEXT}
+          </p>
+        )
       )}
       <Button
         mt="sm"
