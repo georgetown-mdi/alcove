@@ -1854,7 +1854,7 @@ The run can warn again once your partner's record count is known, and in a singl
 **A message from your partner that needs more memory than is available when it arrives stops the run** (exit 64). Run it on a machine with more memory.
 
 - **Over WebRTC, a message sent in parts that must be joined is checked at its first part**, and stops the run there only when its size alone is more than the run can hold.
-- **Your partner is told** once the exchange is under way. The exception is a message over WebRTC refused as it is handed over for matching, whether or not all of it has arrived: your partner's run then ends on a closed connection, so tell them why.
+- **Your partner is told** once the exchange is under way.
 
 How the need is computed: [FILE_SYNC_MEMORY.md](spec/FILE_SYNC_MEMORY.md#memory-an-inbound-frame-takes) and [TRANSPORT_BOUNDS.md](spec/TRANSPORT_BOUNDS.md#a-message-too-large-to-join).
 
