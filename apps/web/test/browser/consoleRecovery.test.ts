@@ -10,10 +10,13 @@ import { createElement } from "react";
 import "@mantine/core/styles.css";
 
 import {
+  DISCARD_CONFIRM_BODY,
+  DISCARD_KEEPS_EXCHANGE_FILES,
+} from "@exchange/RecoveredExchangePanel";
+import {
   PENDING_RECORD_CONFIRM_BODY,
   UNTAKEN_RECORD_CONFIRM_BODY,
 } from "@exchange/RunSurface";
-import { DISCARD_CONFIRM_BODY } from "@exchange/RecoveredExchangePanel";
 import { InviterScreen } from "@exchange/InviterScreen";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
@@ -314,10 +317,15 @@ describe("console strand recovery panel", () => {
       .toBeInTheDocument();
     // The confirm names the folder's files, the shared secret included.
     await expect
-      .element(page.getByRole("dialog").getByText(".alcove.key"))
+      .element(
+        page.getByRole("dialog").getByText(".alcove.key", { exact: true }),
+      )
       .toBeInTheDocument();
     await expect
       .element(page.getByRole("dialog").getByText("alcove-results-<time>.csv"))
+      .toBeInTheDocument();
+    await expect
+      .element(page.getByRole("dialog").getByText(DISCARD_KEEPS_EXCHANGE_FILES))
       .toBeInTheDocument();
     expect(
       api.captured.some(
@@ -891,6 +899,9 @@ describe("console strand recovery panel", () => {
 
     await expect
       .element(page.getByText(UNTAKEN_RECORD_CONFIRM_BODY))
+      .toBeInTheDocument();
+    await expect
+      .element(page.getByText(DISCARD_KEEPS_EXCHANGE_FILES))
       .toBeInTheDocument();
     expect(page.getByText(DISCARD_CONFIRM_BODY).query()).toBeNull();
     expect(

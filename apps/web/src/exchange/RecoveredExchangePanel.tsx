@@ -128,6 +128,11 @@ export const DISCARD_CONFIRM_BODY =
   "stops it if it is still running. This cannot be undone - download anything " +
   "you need first.";
 
+/** What that confirm adds: a discard leaves the exchange files a console
+ * invitation or acceptance keeps in the working folder. */
+export const DISCARD_KEEPS_EXCHANGE_FILES =
+  "Any alcove.yaml and .alcove.key directly in your working folder stay there.";
+
 /** The heading over a folder a restart left behind. */
 const LEFTOVER_FOLDER_HEADING = "Files from an exchange before a restart";
 
@@ -504,6 +509,7 @@ export function RecoveredExchangePanel() {
         {discardFolder !== undefined && (
           <DiscardFolderList folder={discardFolder} />
         )}
+        <p>{DISCARD_KEEPS_EXCHANGE_FILES}</p>
         <Group mt="md">
           <Button variant="default" onClick={() => setConfirming(false)}>
             Cancel

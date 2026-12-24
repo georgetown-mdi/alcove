@@ -7,6 +7,7 @@ import {
 import { ProcessState } from "@alcove/core/psi/participant";
 
 import {
+  JobAcceptanceChoicesRefusedError,
   JobApiRequestError,
   MAX_EVENT_STREAM_FRAME_CHARS,
   RelayedSelfExplainingError,
@@ -1408,6 +1409,29 @@ describe("an acceptance whose create names files already in the working folder",
       ),
     ).resolves.toEqual({ id: "job-1", filesKept: [] });
   });
+});
+
+test("the fetch client reads why an acceptance's choices were not saved off the 400 body", async () => {
+  const intent = { mode: "exchange" } as unknown as Parameters<
+    JobApiClient["createJob"]
+  >[0];
+  const refusal = await createFetchJobApiClient(() =>
+    Promise.resolve(
+      new Response(
+        JSON.stringify({
+          reason: "acceptance-choices-refused",
+          detail: "connection.path: too long",
+        }),
+        { status: 400, headers: { "content-type": "application/json" } },
+      ),
+    ),
+  )
+    .createJob(intent, new AbortController().signal)
+    .catch((error: unknown) => error);
+  expect(refusal).toBeInstanceOf(JobAcceptanceChoicesRefusedError);
+  expect((refusal as JobAcceptanceChoicesRefusedError).detail).toBe(
+    "connection.path: too long",
+  );
 });
 
 describe("an unreadable job-API body is classified as a thrown SyntaxError was", () => {

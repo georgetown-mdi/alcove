@@ -19,6 +19,7 @@ import {
   readHeldConsoleInvitation,
   reviewConsoleInvitationPaste,
 } from "@psi/jobClient/invitationFileClient";
+import { INVITATION_NOT_HELD_REMEDY } from "@console/consoleInvitationModel";
 import { isInvitationExpired } from "@alcove/core/config/invitation";
 
 import {
@@ -45,8 +46,7 @@ export type ConsoleAcceptReview =
  * holds. */
 export const INVITATION_NOT_HELD_TEXT =
   "The console no longer has this invitation. It lets go of one when " +
-  "its exchange starts or the console restarts. Go back to the start " +
-  "page and open the invitation again.";
+  `its exchange starts or the console restarts. ${INVITATION_NOT_HELD_REMEDY}`;
 
 function refused(message: string): ConsoleAcceptReview {
   return { kind: "refused", refusal: { kind: "console", message } };

@@ -66,6 +66,11 @@ import {
   consolePartnerCertificateRefusal,
 } from "@console/partnerCertificateRefusal";
 import {
+  INVITATION_NOT_HELD_REMEDY,
+  keptWorkingFolderFilesSteps,
+  moveOutOfWorkingFolderStep,
+} from "@console/consoleInvitationModel";
+import {
   JobApiRequestError,
   JobIntentColumnNameError,
   RelayedSelfExplainingError,
@@ -87,10 +92,6 @@ import {
   consoleFailureForCause,
   consoleSweptHandshakeTimeout,
 } from "@console/consoleFailureCause";
-import {
-  keptWorkingFolderFilesSteps,
-  moveOutOfWorkingFolderStep,
-} from "@console/consoleInvitationModel";
 import { AcceptedSignalingServerUnsetError } from "@psi/jobClient/signalingServerClient";
 import { CSV_DELIMITER_SINGLE_COLUMN_REMEDY } from "@components/csvDelimiterChoice";
 import { JOB_FILE_NAMES } from "@alcove/console-job-api/intentSchemas";
@@ -608,16 +609,14 @@ const JOB_CREATE_REFUSAL_FAILURES: Record<
             "coordination server and relay, then create a fresh invitation.",
         },
   // An acceptance of an invitation the console reviewed but no longer holds,
-  // as after its exchange started or a restart: the start page reviews it
-  // again.
+  // as after its exchange started or a restart.
   [INVITATION_NOT_HELD_REFUSAL]: () => ({
     category: "config",
     title: "The console no longer has this invitation",
     message:
       "The console did not start this exchange. It no longer has the " +
       "invitation you opened. It lets go of one when its exchange starts " +
-      "or the console restarts. Go back to the start page and open the " +
-      "invitation again.",
+      `or the console restarts. ${INVITATION_NOT_HELD_REMEDY}`,
   }),
   // A minted invitation whose alcove.yaml and .alcove.key are both gone from
   // the working folder: the run writes neither, so a retry refuses

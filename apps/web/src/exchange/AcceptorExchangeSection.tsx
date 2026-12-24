@@ -4,6 +4,7 @@ import { PasswordInput } from "@mantine/core";
 import { describeResolvedMatching } from "@alcove/core/pairTableProjection";
 
 import { PartnerCertificateTrust } from "@console/PartnerCertificateTrust";
+import { moveOutOfWorkingFolderStep } from "@console/consoleInvitationModel";
 import styles from "@styles/app.module.css";
 
 import {
@@ -42,6 +43,15 @@ import type { RunFailure } from "./runFailure";
  * back to the columns step, where the acceptor's SFTP connection is set. */
 export const CHANGE_SFTP_CONNECTION_ACCEPTOR_BODY =
   "The invitation stays valid until it expires.";
+
+/** What the alert says beside the fresh-invitation link on the console, where
+ * the accepted invitation's files stay in the working folder: `alcove accept`
+ * takes the next invitation into them, and refuses one with another channel or
+ * terms their runs would not take. */
+export const CONSOLE_FRESH_INVITATION_BODY =
+  "This invitation's alcove.yaml and .alcove.key stay in your working " +
+  "folder. To set up a different exchange, " +
+  `${moveOutOfWorkingFolderStep()} first.`;
 
 /** The callout body while the console checks a WebRTC invitation against the
  * operator's file, before the run exists: leaving the page then loses it. */
@@ -311,13 +321,18 @@ export function AcceptorExchangeSection({
             />
           )}
           {offersFreshInvitation && (
-            <FailureRecoveryButton
-              label="Start over with a fresh invitation"
-              onAct={onAbandon}
-              to="/quick"
-              recordConfirm={recordConfirm}
-              folder={discardFolder}
-            />
+            <>
+              {serverJob && jobId !== undefined && (
+                <p>{CONSOLE_FRESH_INVITATION_BODY}</p>
+              )}
+              <FailureRecoveryButton
+                label="Start over with a fresh invitation"
+                onAct={onAbandon}
+                to="/quick"
+                recordConfirm={recordConfirm}
+                folder={discardFolder}
+              />
+            </>
           )}
           {connectionCanResolve && (
             <>

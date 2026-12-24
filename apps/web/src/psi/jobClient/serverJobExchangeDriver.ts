@@ -33,7 +33,7 @@ import {
   refusedSftpServerOf,
 } from "@alcove/console-job-api/jobCreateRefusal";
 import {
-  acceptanceFilesLeftOf,
+  acceptanceChoicesRefusalOf,
   acceptanceRefusalOf,
   createdJobFilesKeptOf,
 } from "@psi/jobClient/consoleInvitationClient";
@@ -382,14 +382,13 @@ export class JobApiRequestError extends Error {
 /**
  * A console acceptance's create refused because `alcove accept` exited
  * non-zero: `cliMessage` is its labelled stderr link, raw apart from control
- * characters, or null where it wrote nothing, `filesLeft` the exchange
- * files the console could not remove after it, and `filesKept` those already
- * in the working folder before it ran, which the console left as they are.
+ * characters, or null where it wrote nothing, and `filesKept` the exchange
+ * files already in the working folder before it ran, which the console left as
+ * they are.
  */
 export class JobAcceptanceRefusedError extends JobApiRequestError {
   constructor(
     readonly cliMessage: string | null,
-    readonly filesLeft: ReadonlyArray<WorkingFolderExchangeFileName>,
     readonly filesKept: ReadonlyArray<WorkingFolderExchangeFileName> = [],
   ) {
     super(400, "alcove accept refused the invitation");
@@ -398,23 +397,15 @@ export class JobAcceptanceRefusedError extends JobApiRequestError {
 }
 
 /**
- * A console acceptance's create that failed past `alcove accept`'s own
- * refusals, after which the console could not remove the exchange files
- * `filesLeft` names. `refusalReason` is the token the failure answered on its
- * own, where it answered one.
+ * A console acceptance's create refused after the invitation was accepted and
+ * its files written, because this party's choices could not be saved into the
+ * `alcove.yaml` there: `detail` is why, raw. The files stay, and the same
+ * create with other choices runs over them.
  */
-export class JobAcceptanceFilesLeftError extends JobApiRequestError {
-  constructor(
-    readonly filesLeft: ReadonlyArray<WorkingFolderExchangeFileName>,
-    refusalReason?: JobCreateRefusalReason,
-  ) {
-    super(
-      500,
-      "the console could not remove a failed acceptance's files",
-      undefined,
-      refusalReason,
-    );
-    this.name = "JobAcceptanceFilesLeftError";
+export class JobAcceptanceChoicesRefusedError extends JobApiRequestError {
+  constructor(readonly detail: string) {
+    super(400, "the accepted exchange's choices were not saved");
+    this.name = "JobAcceptanceChoicesRefusedError";
   }
 }
 
@@ -590,8 +581,8 @@ export function createFetchJobApiClient(
         // A refused (400) or failed (500) body may hold `{ reason }`; an
         // empty body reads as no reason. The token selects fixed console
         // copy; nothing else from the body is displayed, bar a refused
-        // acceptance's CLI message, which its one sink escapes, and the
-        // fixed names of the files a failed acceptance left.
+        // acceptance's CLI message and the reason its choices were not saved,
+        // each of which its one sink escapes.
         const body = await readJsonOrNull(
           response,
           MAX_JOB_STATUS_RESPONSE_BYTES,
@@ -601,16 +592,14 @@ export function createFetchJobApiClient(
         if (acceptance !== undefined)
           throw new JobAcceptanceRefusedError(
             acceptance.cliMessage,
-            acceptance.filesLeft,
             acceptance.filesKept,
           );
-        const failed =
-          response.status === 500 ? acceptanceFilesLeftOf(body) : undefined;
-        if (failed !== undefined && failed.filesLeft.length > 0)
-          throw new JobAcceptanceFilesLeftError(
-            failed.filesLeft,
-            failed.reason,
-          );
+        const choicesRefused =
+          response.status === 400
+            ? acceptanceChoicesRefusalOf(body)
+            : undefined;
+        if (choicesRefused !== undefined)
+          throw new JobAcceptanceChoicesRefusedError(choicesRefused);
         throw new JobApiRequestError(
           response.status,
           `POST /api/jobs failed with status ${response.status}`,

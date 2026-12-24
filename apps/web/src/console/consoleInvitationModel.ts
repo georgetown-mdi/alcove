@@ -142,6 +142,17 @@ export function keptFilesAcceptanceNotice(
   );
 }
 
+/** `message` escaped and ended with a full stop, its case as the CLI wrote
+ * it. A message past {@link PARTNER_LABELLED_VALUE_BUDGET} loses its beginning
+ * and keeps its end. */
+function escapedCliMessage(message: string): string {
+  const shown = sanitizeForDisplay(
+    clipToRenderedCostKeepingEnd(message, PARTNER_LABELLED_VALUE_BUDGET),
+    { maxLength: PARTNER_LABELLED_VALUE_BUDGET },
+  ).trim();
+  return /[.!?]$/.test(shown) ? shown : `${shown}.`;
+}
+
 /**
  * The CLI's message, escaped, as a sentence of its own. The server fits the
  * message to {@link PARTNER_LABELLED_VALUE_BUDGET} keeping its end, and the
@@ -150,14 +161,18 @@ export function keptFilesAcceptanceNotice(
  */
 export function cliMessageSentence(cliMessage: string | null): string {
   if (cliMessage === null) return "It gave no reason.";
-  const shown = upperFirst(
-    sanitizeForDisplay(
-      clipToRenderedCostKeepingEnd(cliMessage, PARTNER_LABELLED_VALUE_BUDGET),
-      { maxLength: PARTNER_LABELLED_VALUE_BUDGET },
-    ).trim(),
-  );
-  return /[.!?]$/.test(shown) ? shown : `${shown}.`;
+  return upperFirst(escapedCliMessage(cliMessage));
 }
+
+/**
+ * What to do about an invitation the console no longer holds. The CLI refuses
+ * to accept one again while the files of its first acceptance are in the
+ * working folder, so those are opened instead.
+ */
+export const INVITATION_NOT_HELD_REMEDY =
+  "Go back to the start page. If this invitation's alcove.yaml is in your " +
+  `working folder, choose ${OPEN_CONFIGURATION_LABEL} on the first step of a ` +
+  "new exchange. Otherwise, open the invitation again.";
 
 /** The sentence naming the files a refusal left that the console could not
  * remove, with a space after it, or nothing where it left none. */
@@ -276,74 +291,43 @@ export function consoleInvitationMintAlert(refusal: ConsoleInvitationRefusal): {
   }
 }
 
-const ACCEPTANCE_NOT_ACCEPTED_TITLE = "The invitation was not accepted";
-
 /**
- * The alert for a console acceptance `alcove accept` refused, or whose
- * written file did not take this party's choices. The message is escaped
- * here, its one sink. Where the console could not remove the files the CLI
- * wrote, the alert names them and says to remove them. Both an invitation the
- * CLI refuses for itself and an input of this party's exit 64, so the CLI's
- * message says which applies and the seat offers a button for each. Where
- * files were already in the working folder, it says what to do with them
+ * The alert for a console acceptance `alcove accept` refused. The message is
+ * escaped here, its one sink. Both an invitation the CLI refuses for itself
+ * and an input of this party's exit 64, so the CLI's message says which
+ * applies and the seat offers a button for each. Where files were already in
+ * the working folder, it says what to do with them
  * ({@link keptWorkingFolderFilesSteps}).
  */
 export function consoleAcceptanceRefusedAlert(
   cliMessage: string | null,
-  filesLeft: ReadonlyArray<WorkingFolderExchangeFileName>,
   filesKept: ReadonlyArray<WorkingFolderExchangeFileName> = [],
 ): { title: string; message: string } {
-  const cli = cliMessageSentence(cliMessage);
-  if (filesKept.length > 0)
-    return {
-      title: ACCEPTANCE_NOT_ACCEPTED_TITLE,
-      message:
-        `Alcove refused to accept the invitation. ${cli} ` +
-        couldNotRemoveSentence(filesLeft) +
-        keptWorkingFolderFilesSteps(filesKept),
-    };
-  if (filesLeft.length === 0)
-    return {
-      title: ACCEPTANCE_NOT_ACCEPTED_TITLE,
-      message:
-        "Alcove refused to accept the invitation, and nothing was left in " +
-        `your working folder. ${cli}`,
-    };
-  const { names, pronoun } = namedFiles(filesLeft);
   return {
-    title: ACCEPTANCE_NOT_ACCEPTED_TITLE,
-    message:
-      `Alcove refused to accept the invitation. ${cli} The console could ` +
-      `not remove ${names} from your working folder. Remove ${pronoun} ` +
-      "before you continue.",
+    title: "The invitation was not accepted",
+    message: [
+      "Alcove refused to accept the invitation.",
+      cliMessageSentence(cliMessage),
+      ...(filesKept.length > 0 ? [keptWorkingFolderFilesSteps(filesKept)] : []),
+    ].join(" "),
   };
 }
 
 /**
- * The alert for a console acceptance that failed past `alcove accept`'s own
- * refusals, or whose exchange did not start after it, and after which the
- * console could not remove the files the CLI wrote: it names them and says to
- * remove them. Where the failure has an alert of its own, `cause`, the alert
- * keeps its title and follows the files with its message, which states the
- * cause and its next step.
+ * The alert for a console acceptance whose invitation was accepted and whose
+ * choices the `alcove.yaml` written for it did not take. `detail` is why, and
+ * is escaped here, its one sink.
  */
-export function consoleAcceptanceFilesLeftAlert(
-  filesLeft: ReadonlyArray<WorkingFolderExchangeFileName>,
-  cause?: { title: string; message: string },
-): { title: string; message: string } {
-  const { names, pronoun } = namedFiles(filesLeft);
-  if (cause !== undefined)
-    return {
-      title: cause.title,
-      message:
-        `The console could not remove ${names} from your working folder. ` +
-        `Remove ${pronoun} first. ${cause.message}`,
-    };
+export function consoleAcceptanceChoicesRefusedAlert(detail: string): {
+  title: string;
+  message: string;
+} {
   return {
-    title: "The exchange did not start",
+    title: "Your choices were not saved",
     message:
-      `The console could not remove ${names} from your working folder. ` +
-      `Remove ${pronoun}, then choose Back to your columns and start the ` +
+      "The invitation was accepted, and its files are in your working " +
+      "folder. Your choices could not be saved into alcove.yaml: " +
+      `${escapedCliMessage(detail)} Change your choices, then start the ` +
       "exchange again.",
   };
 }
