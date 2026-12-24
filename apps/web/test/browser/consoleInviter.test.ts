@@ -3646,7 +3646,7 @@ describe("console inviter reads the working folder's alcove.yaml again on return
       .toBeDisabled();
   });
 
-  test("with no kept file a Common ID no default key covers goes on, and each step says a key has to be added", async () => {
+  test("with no kept file a Common ID no default key covers goes on, and the page says a key has to be added", async () => {
     stubJobApi({
       profile: {
         ...CLIENTS_PROFILE,
@@ -3667,19 +3667,18 @@ describe("console inviter reads the working folder's alcove.yaml again on return
       .toBeInTheDocument();
     expect(page.getByText("This file cannot be matched").query()).toBeNull();
     expect(page.getByText("Using defaults").query()).toBeNull();
+    const spoken = page
+      .getByText(COMMON_ID_NEEDS_KEY_MESSAGE)
+      .elements()
+      .filter((element) => element.closest('[aria-live="polite"]') !== null);
+    expect(spoken).toHaveLength(1);
     await page
       .getByRole("button", { name: "Continue to matching & sharing" })
       .click();
     await expect
-      .element(
-        page.getByText(
-          unusedCommonIdNote(
-            isolatedColumnName("Medicaid ID"),
-            "expert authoring on the Matching keys tab",
-          ),
-        ),
-      )
+      .element(page.getByRole("heading", { name: "Matching & sharing" }))
       .toBeInTheDocument();
+    expect(page.getByText(/^No matching key uses/).query()).toBeNull();
     await page
       .getByRole("button", { name: "Continue to review & create" })
       .click();
@@ -3687,6 +3686,34 @@ describe("console inviter reads the working folder's alcove.yaml again on return
       .element(page.getByText(COMMON_ID_NEEDS_KEY_MESSAGE).first())
       .toBeInTheDocument();
     await expect.element(run()).toBeDisabled();
+  });
+
+  test("a Common ID beside built-in keys is named under its column as in no key", async () => {
+    const columns = ["Medicaid ID", "first_name", "last_name", "dob"];
+    stubJobApi({
+      profile: {
+        ...CLIENTS_PROFILE,
+        columns,
+        columnSamples: columns.map((column) => ({ column, values: ["1"] })),
+      },
+    });
+    app.render(createElement(InviterScreen));
+    await reachRunOverUncoveredInput();
+    expect(page.getByText(COMMON_ID_NEEDS_KEY_MESSAGE).query()).toBeNull();
+    await page
+      .getByRole("button", { name: "Matching & sharing", exact: true })
+      .click();
+    await expect
+      .element(
+        page.getByText(
+          unusedCommonIdNote(
+            "matching key",
+            isolatedColumnName("Medicaid ID"),
+            "Expert authoring under Customize > Matching keys",
+          ),
+        ),
+      )
+      .toBeInTheDocument();
   });
 
   test("a kept file is not refused by the page over an input no default key covers, and Run sends the input and lifetime alone", async () => {

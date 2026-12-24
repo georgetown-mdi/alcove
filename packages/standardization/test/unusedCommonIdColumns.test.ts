@@ -91,9 +91,12 @@ describe("unusedCommonIdColumns", () => {
   });
 });
 
-test("the note names the column and where to add a key", () => {
-  expect(unusedCommonIdNote("CIN", "the config file")).toBe(
-    'No matching key uses the Common ID column "CIN"; to match on it, add a ' +
-      "key in the config file.",
-  );
-});
+test.each(["linkage key", "matching key"] as const)(
+  "the note on a %s names the column and where to add a key",
+  (keyTerm) => {
+    expect(unusedCommonIdNote(keyTerm, "CIN", "the config file")).toBe(
+      `No ${keyTerm} uses the Common ID column "CIN"; to match on it, add a ` +
+        "key in the config file.",
+    );
+  },
+);

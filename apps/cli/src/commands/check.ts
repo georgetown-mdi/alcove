@@ -1227,7 +1227,9 @@ const WRITE_UNCHECKED_LINE = "Write access to folders was not checked.";
  * the signing identity, what that means for partners. Where the relays were
  * asked, a line then names each that answered. `given` holds the files the
  * command line named, for the `alcove relay` commands this report words
- * itself. The report ends with the note for each of `unusedCommonIds`.
+ * itself. The report ends with the note for each of `unusedCommonIds`, and how
+ * a key added for one reaches a partner who has the terms, unless a problem
+ * found is remedied by a new invitation, which gives the partner the terms.
  */
 export function problemsReport(
   configFile: string,
@@ -1282,11 +1284,20 @@ export function problemsReport(
   lines.push(
     ...unusedCommonIds.map((column) =>
       unusedCommonIdNote(
+        "linkage key",
         sanitizeForDisplay(column),
         "linkage_terms.linkage_keys in the config file",
       ),
     ),
   );
+  if (
+    unusedCommonIds.length > 0 &&
+    !problems.some(({ remedy }) => remedy.kind === "newInvitation")
+  )
+    lines.push(
+      "If your partner has already accepted these terms, then run " +
+        commandOverGivenFiles("alcove terms update", given),
+    );
   return lines.join("\n");
 }
 

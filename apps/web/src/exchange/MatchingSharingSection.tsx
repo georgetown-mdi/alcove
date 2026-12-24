@@ -34,7 +34,7 @@ import type { OwnColumnsChoice } from "@psi/ownColumnsModel";
 import type { SemanticType } from "@alcove/linkage-terms/semanticType";
 
 /** Where the web app and the console add a matching key. */
-const ADD_KEY_PLACE = "expert authoring on the Matching keys tab";
+const ADD_KEY_PLACE = "Expert authoring under Customize > Matching keys";
 
 const SEMANTIC_TYPES = Object.keys(SEMANTIC_TYPE_LABELS) as Array<SemanticType>;
 
@@ -96,7 +96,8 @@ export function MatchingSharingSection({
   /** The common ID fields the columns declare, each named in a row under the
    * column it reads ({@link CommonIdNameInput}). */
   commonIds: ReadonlyArray<CommonIdField>;
-  /** The columns set to Common ID that no matching key uses. */
+  /** The columns set to Common ID to say no matching key uses
+   * (`unusedCommonIds`, `@psi/inviterEditor`). */
   unusedCommonIds?: ReadonlyArray<string>;
   onCommonIdName: (name: string, typed: string) => void;
   /** Which of this party's own columns its result file holds beside the
@@ -239,6 +240,7 @@ export function MatchingSharingSection({
                   <tr>
                     <td colSpan={3} className={`${styles.small} ${styles.sub}`}>
                       {unusedCommonIdNote(
+                        "matching key",
                         isolatedColumnName(column.name),
                         ADD_KEY_PLACE,
                       )}

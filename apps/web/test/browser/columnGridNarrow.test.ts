@@ -138,6 +138,12 @@ describe.each(GRIDS)("%s column grid", (_name, node) => {
       await expect.element(page.getByRole("table")).toBeInTheDocument();
       expect(cutChoices()).toEqual([]);
       expect(lostContent(app.container)).toEqual([]);
+      for (const name of ["Column", "Type", "How it is used"])
+        await expect
+          .element(page.getByRole("columnheader", { name, exact: true }))
+          .toBeInTheDocument();
+      for (const header of app.container.querySelectorAll("tbody th"))
+        expect(getComputedStyle(header).textTransform).toBe("none");
     },
   );
 });

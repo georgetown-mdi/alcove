@@ -237,8 +237,11 @@ describe("alcove check, a Common ID in no linkage key", () => {
   const SSN = { name: "ssn", type: "ssn", ...matched };
   const CIN = { name: "CIN", type: "common_id", ...matched };
   const NOTE =
-    'No matching key uses the Common ID column "CIN"; to match on it, add a ' +
+    'No linkage key uses the Common ID column "CIN"; to match on it, add a ' +
     "key in linkage_terms.linkage_keys in the config file.";
+  const TERMS_UPDATE =
+    "If your partner has already accepted these terms, then run alcove terms " +
+    "update";
 
   test("ends the report saying so, and is no problem", async () => {
     writeConfig({ ...filedropConfig(), metadata: [SSN, CIN] });
@@ -249,12 +252,30 @@ describe("alcove check, a Common ID in no linkage key", () => {
       checkStdoutLines(
         `Checked config file ${configFile}: no problems found.`,
         NOTE,
+        `${TERMS_UPDATE} --config-file=${pathAsShellWord(configFile)}`,
       ).join("\n"),
     );
     expect(await checkJson()).toEqual({
       version: CHECK_OUTPUT_VERSION,
       problems: [],
     });
+  });
+
+  test("names no terms update where a new invitation is needed", async () => {
+    fs.rmSync(path.join(dir, ".alcove.key"));
+    writeConfig({ ...filedropConfig(), metadata: [SSN, CIN] });
+    const { stdout } = await check();
+    expect(stdout).toContain(NOTE);
+    expect(stdout).not.toContain("terms update");
+  });
+
+  test("names the terms update once for several columns", () => {
+    const report = problemsReport("alcove.yaml", [], undefined, {}, [
+      "CIN",
+      "case",
+    ]);
+    expect(report.match(/^No linkage key uses/gm)).toHaveLength(2);
+    expect(report.split("\n").slice(-1)).toEqual([`${TERMS_UPDATE}.`]);
   });
 
   test("is not said where a key reads the column", async () => {
@@ -282,7 +303,7 @@ describe("alcove check, a Common ID in no linkage key", () => {
     });
     const { stdout, stderr } = await check();
     expect(stderr).toBe("");
-    expect(stdout).toContain("No matching key uses the Common ID column");
+    expect(stdout).toContain("No linkage key uses the Common ID column");
     expect(stdout).not.toContain("\u0406");
   });
 });

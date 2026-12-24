@@ -279,6 +279,13 @@
   font-size: 13.5px;
 }
 
+/* A button centers its text, and one that wraps would put the list marker beside
+   its last line. */
+.problems .stepLink {
+  text-align: left;
+  vertical-align: top;
+}
+
 .val {
   font-family: Consolas, "Lucida Console", ui-monospace, monospace;
   font-size: 12.5px;
@@ -686,8 +693,14 @@
     border-inline: none;
   }
 
+  /* Out of sight, so a screen reader still has the column headers. */
   .columnGrid thead {
-    display: none;
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
   }
 
   .columnGrid tr,
@@ -797,7 +810,7 @@
   margin-bottom: 4px;
 }
 
-.rowHeader {
+.dataTable .rowHeader {
   text-transform: none;
   letter-spacing: 0;
   color: var(--app-ink);

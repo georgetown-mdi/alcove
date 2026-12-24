@@ -123,8 +123,8 @@ export const COMMON_ID_COLUMN_NOT_CHOSEN_MESSAGE =
 /** Shown in place of {@link UNSUPPLYABLE_KEY_MESSAGE} where the columns build no
  * built-in key and one is set to Common ID. */
 export const COMMON_ID_NEEDS_KEY_MESSAGE =
-  "No built-in key fits this file. Add a key that uses its Common ID in " +
-  "expert authoring on the Matching keys tab.";
+  "No built-in key fits this file. Under Customize > Matching keys, turn on " +
+  "Expert authoring, add a key, and set its field to Common ID.";
 
 /** Shown in place of {@link UNSUPPLYABLE_KEY_MESSAGE} when keys written in
  * Expert authoring number none: no column is missing, and the remedy is a key. */

@@ -20,6 +20,7 @@ import {
   withTermsNotApplied,
 } from "@console/mountedConfiguration";
 
+import { COMMON_ID_NEEDS_KEY_MESSAGE } from "@psi/authoring/advancedInviteValidation";
 import { commonIdFields } from "@psi/authoring/advancedInvite";
 
 import { availableTransports, transportOffered } from "@psi/transportChooser";
@@ -381,6 +382,9 @@ export type InviterScreenAction =
       editor: InviterEditor;
       notice?: AlertContent;
       alert?: AlertContent;
+      /** What the live region says of the file ({@link readFileAnnouncement});
+       * absent, it is cleared. */
+      announcement?: string;
     }
   /** The parse settled (or was refused); the file step's spinner stops. */
   | { type: "read-finished" }
@@ -394,6 +398,7 @@ export type InviterScreenAction =
       editor: InviterEditor;
       notice?: AlertContent;
       alert?: AlertContent;
+      /** As for `file-acquired`. */
       announcement?: string;
     }
   /** The delimiter moved under the file the console holds: the commit and the
@@ -703,6 +708,8 @@ function applyAction(
         reading: true,
         intakeAlert: undefined,
         sanitizedNotice: undefined,
+        // So the next file's announcement is spoken where it is the same.
+        editorAnnouncement: "",
       };
     case "read-discarded":
       return {
@@ -720,6 +727,7 @@ function applyAction(
         editor: action.editor,
         savedExchange: undefined,
         intakeAlert: action.alert,
+        editorAnnouncement: action.announcement ?? "",
       };
     case "read-finished":
       return { ...state, reading: false };
@@ -733,9 +741,7 @@ function applyAction(
         editor: action.editor,
         savedExchange: undefined,
         intakeAlert: action.alert,
-        ...(action.announcement !== undefined
-          ? { editorAnnouncement: action.announcement }
-          : {}),
+        editorAnnouncement: action.announcement ?? "",
       };
     case "console-file-voided":
       return {
@@ -1090,6 +1096,19 @@ function applyAction(
  * hold a common ID, which only a key the inviter writes can use. */
 export function draftCanBeMatched(draft: AdvancedInviteDraft): boolean {
   return draft.keys.length > 0 || commonIdFields(draft).length > 0;
+}
+
+/** What the live region says once a file is read into `draft`: `reseeded`, the
+ * customizations the read reset, then that a Common ID needs a key, which the
+ * Problems block above the heading shows without speaking. */
+export function readFileAnnouncement(
+  draft: AdvancedInviteDraft,
+  reseeded?: string,
+): string {
+  const needsKey = draft.keys.length === 0 && draftCanBeMatched(draft);
+  return [reseeded, needsKey ? COMMON_ID_NEEDS_KEY_MESSAGE : undefined]
+    .filter((said) => said !== undefined)
+    .join(" ");
 }
 
 /** A function, not a constant, because the focus effect that shows a refusal

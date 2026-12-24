@@ -8,6 +8,7 @@ import {
   editorWithIncludeOwnColumns,
   editorWithTransport,
 } from "@psi/inviterEditor";
+import { COMMON_ID_NEEDS_KEY_MESSAGE } from "@psi/authoring/advancedInviteValidation";
 import { reviewValidation } from "@psi/inviterModel";
 
 import { RUN_DIAGNOSTICS_DEFAULT } from "@psi/runDiagnosticsModel";
@@ -16,6 +17,7 @@ import {
   INVITER_SCREEN_INITIAL,
   draftCanBeMatched,
   inviterScreenReducer,
+  readFileAnnouncement,
   unmatchableFileAlert,
 } from "@exchange/inviterScreenModel";
 import { inviterServerJobConfig } from "@exchange/inviterServerJob";
@@ -562,6 +564,35 @@ describe("whether a read file can go past step 1", () => {
     const draft = seededFrom(["last_name", "notes"]);
     expect(draft.keys).toEqual([]);
     expect(draftCanBeMatched(draft)).toBe(false);
+  });
+
+  test("only a file that needs a key for its Common ID is announced as one", () => {
+    const needsKey = seededFrom(["Medicaid ID", "last_name", "dob"]);
+    expect(readFileAnnouncement(needsKey)).toBe(COMMON_ID_NEEDS_KEY_MESSAGE);
+    expect(readFileAnnouncement(needsKey, "The columns changed.")).toBe(
+      `The columns changed. ${COMMON_ID_NEEDS_KEY_MESSAGE}`,
+    );
+    const keyed = seededFrom(["CIN", "first_name", "last_name", "dob"]);
+    expect(readFileAnnouncement(keyed)).toBe("");
+    expect(readFileAnnouncement(keyed, "The columns changed.")).toBe(
+      "The columns changed.",
+    );
+    expect(readFileAnnouncement(seededFrom(["last_name", "notes"]))).toBe("");
+  });
+
+  test("a file's announcement is cleared as the next one is read", () => {
+    const announced = inviterScreenReducer(INVITER_SCREEN_INITIAL, {
+      type: "file-acquired",
+      acquired: csv,
+      file: new File(["client_id\n1\n"], csv.fileName, { type: "text/csv" }),
+      editor: editorFromCsv("Dana Okafor", csv),
+      announcement: COMMON_ID_NEEDS_KEY_MESSAGE,
+    });
+    expect(announced.editorAnnouncement).toBe(COMMON_ID_NEEDS_KEY_MESSAGE);
+    expect(
+      inviterScreenReducer(announced, { type: "read-started" })
+        .editorAnnouncement,
+    ).toBe("");
   });
 });
 

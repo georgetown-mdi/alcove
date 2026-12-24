@@ -245,6 +245,7 @@ import {
   isInviterSpineStep,
   keysFromOpenedConfiguration,
   openedTermsSaved,
+  readFileAnnouncement,
   sectionToRestore,
   unmatchableFileAlert,
 } from "./inviterScreenModel";
@@ -1847,6 +1848,7 @@ export function InviterScreen() {
         alert: draftCanBeMatched(seeded.draft)
           ? undefined
           : unmatchableFileAlert(),
+        announcement: readFileAnnouncement(seeded.draft),
       });
     });
     if (outcome.kind === "superseded") return;
@@ -1920,7 +1922,11 @@ export function InviterScreen() {
         alert: draftCanBeMatched(seeded.draft)
           ? undefined
           : unmatchableFileAlert(),
-        announcement: reseedAnnouncement,
+        // A kept alcove.yaml states the terms, and no Problem is shown.
+        announcement:
+          keptTerms === undefined
+            ? readFileAnnouncement(seeded.draft, reseedAnnouncement)
+            : reseedAnnouncement,
       });
     };
     if (

@@ -2623,12 +2623,16 @@ export function unusedCommonIdColumns(
 
 /**
  * What a screen or command says of one of {@link unusedCommonIdColumns}.
- * `shownColumn` is the column's name escaped for display, and `where` the
- * place its reader adds a key.
+ * `keyTerm` is what it calls a key elsewhere, `shownColumn` the column's name
+ * escaped for display, and `where` the place its reader adds a key.
  */
-export function unusedCommonIdNote(shownColumn: string, where: string): string {
+export function unusedCommonIdNote(
+  keyTerm: "linkage key" | "matching key",
+  shownColumn: string,
+  where: string,
+): string {
   return (
-    `No matching key uses the Common ID column "${shownColumn}"; to match on ` +
+    `No ${keyTerm} uses the Common ID column "${shownColumn}"; to match on ` +
     `it, add a key in ${where}.`
   );
 }

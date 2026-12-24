@@ -800,8 +800,10 @@ export function metadataLabelingRows(draft: AdvancedInviteDraft): Metadata {
   );
 }
 
-/** The columns set to Common ID that no enabled key uses. */
+/** The columns set to Common ID that no enabled key uses. Empty for a draft with
+ * no keys at all, whose validation error already says to add one. */
 export function unusedCommonIds(draft: AdvancedInviteDraft): Array<string> {
+  if (draft.keys.length === 0) return [];
   const { linkageTerms, metadata, standardization } =
     buildAdvancedInvite(draft);
   return unusedCommonIdColumns(metadata, linkageTerms, standardization);

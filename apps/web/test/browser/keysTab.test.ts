@@ -54,6 +54,7 @@ import {
   buildAdvancedTerms,
 } from "@psi/authoring/advancedInvite";
 
+import { COMMON_ID_NEEDS_KEY_MESSAGE } from "@psi/authoring/advancedInviteValidation";
 import { KeysTab } from "@exchange/KeysTab";
 import { canonicalLinkageKeysAndFields } from "@console/loadedConfig";
 import { consoleAcquiredCsv } from "@console/consoleAcquiredCsv";
@@ -1304,8 +1305,8 @@ describe("KeysTab: the terms' download while a Common ID name is refused", () =>
       await expect
         .element(button)
         .toHaveAccessibleDescription(
-          "The terms cannot be downloaded while a Common ID name is refused. " +
-            "Change the name under Matching & sharing.",
+          "To download the terms, first fix the Common ID problem listed at " +
+            "the top of this page.",
         );
     }
   });
@@ -1318,7 +1319,34 @@ describe("KeysTab: the terms' download while a Common ID name is refused", () =>
     );
     for (const button of downloads())
       await expect.element(button).toBeEnabled();
-    expect(document.body.textContent).not.toContain("cannot be downloaded");
+    expect(document.body.textContent).not.toContain("To download the terms");
+  });
+});
+
+describe("KeysTab: a Common ID file no built-in key fits", () => {
+  test("is cleared by a key added with its field set to Common ID, as the message says", async () => {
+    const file: AcquiredCsv = {
+      fileName: "clients.csv",
+      sizeBytes: 64,
+      rawRows: [{ last_name: "Lee", dob: "01/02/1990", "Medicaid ID": "M1" }],
+      columns: ["last_name", "dob", "Medicaid ID"],
+      rowCount: 1,
+    };
+    app.render(
+      createElement(ExpertAuthoringHarness, {
+        initial: editorFromCsv("Dana Okafor", file),
+      }),
+    );
+    const problem = page.getByText(COMMON_ID_NEEDS_KEY_MESSAGE);
+    await expect.element(problem).toBeInTheDocument();
+    await page.getByRole("button", { name: "Add a key" }).click();
+    const field = page.getByRole("combobox", { name: "Field", exact: true });
+    await expect.element(field).toHaveValue("Last name");
+    await field.click();
+    await page.getByRole("option", { name: "Common ID", exact: true }).click();
+    await expect.element(field).toHaveValue("Common ID");
+    await expect.element(problem).not.toBeInTheDocument();
+    expect(page.getByRole("alert").query()).toBeNull();
   });
 });
 

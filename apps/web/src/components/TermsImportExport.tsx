@@ -37,8 +37,8 @@ import type { Standardization } from "@alcove/linkage-terms/standardizationSchem
 const IMPORT_SUCCESS = "Imported. Review the loaded terms before you continue.";
 
 const DOWNLOAD_WITHHELD =
-  "The terms cannot be downloaded while a Common ID name is refused. Change " +
-  "the name under Matching & sharing.";
+  "To download the terms, first fix the Common ID problem listed at the top " +
+  "of this page.";
 
 /** Why one field's cleaning did not load, and what to do where a column
  * setting under Matching & sharing would load it on the next paste. */

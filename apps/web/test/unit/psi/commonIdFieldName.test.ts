@@ -825,6 +825,7 @@ describe("a common ID no key uses", () => {
     const file = csvOf(["Medicaid ID", "last_name", "dob"]);
     const alone = editorFromCsv("Dana", file);
     expect(alone.draft.keys).toEqual([]);
+    expect(unusedCommonIds(alone.draft)).toEqual([]);
     const { canGenerate, errors } = reviewValidation(alone);
     expect(canGenerate).toBe(false);
     expect(errors.keys).toBe(COMMON_ID_NEEDS_KEY_MESSAGE);
