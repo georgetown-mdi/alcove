@@ -24,8 +24,11 @@ import {
   SEMANTIC_TYPE_LABELS,
   withIndefiniteArticle,
 } from "@psi/metadataEditing";
+import {
+  commonIdColumnNotStated,
+  importedConstraintDivergenceMessage,
+} from "@psi/authoring/advancedInvite";
 import { exportLinkageTerms, importLinkageTerms } from "@psi/linkageTermsIO";
-import { importedConstraintDivergenceMessage } from "@psi/authoring/advancedInvite";
 
 import { triggerBlobDownload } from "./blobDownload";
 
@@ -39,12 +42,9 @@ const IMPORT_SUCCESS = "Imported. Review the loaded terms before you continue.";
 /** Why one field's cleaning did not load, and what to do where a column
  * setting under Matching & sharing would load it on the next paste. */
 function notLoadedSentence(entry: CleaningNotLoaded): string {
-  const field = sanitizeForDisplay(entry.output);
   if (entry.reason === "column-not-stated")
-    return (
-      `${field}: nothing says which of your columns holds this Common ID. ` +
-      "Choose its column under Cleaning."
-    );
+    return commonIdColumnNotStated(entry.output);
+  const field = sanitizeForDisplay(entry.output);
   const column = sanitizeForDisplay(entry.input);
   switch (entry.reason) {
     case "no-field":

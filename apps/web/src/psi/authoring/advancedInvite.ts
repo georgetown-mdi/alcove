@@ -75,6 +75,7 @@ export {
 
 export type { CommonIdField, CommonIdNames } from "./commonIdFieldName";
 export {
+  commonIdColumnNotStated,
   commonIdFields,
   commonIdNames,
   draftWithCommonIdName,
@@ -82,6 +83,7 @@ export {
 } from "./commonIdFieldName";
 
 export {
+  COMMON_ID_COLUMN_NOT_CHOSEN_MESSAGE,
   USE_BUILT_IN_RULES_LABEL,
   importedConstraintDivergenceMessage,
   validateAdvancedInvite,

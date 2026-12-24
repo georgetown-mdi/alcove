@@ -8,6 +8,7 @@ import {
   SAVE_AND_MAKE_TERMS_UPDATE_LABEL,
   SAVE_AND_MAKE_TERMS_UPDATE_STEP,
 } from "@psi/termsUpdateLabels";
+import { commonIdColumnNotStated } from "@psi/authoring/advancedInvite";
 import { runsInPlace } from "@alcove/console-job-api/intentSchemas";
 
 import {
@@ -40,9 +41,11 @@ import type { WebRTCEndpoint } from "@alcove/core/config/invitation";
  * screen. No React and no I/O -- the fetch runs in the screen and reports its
  * answer here.
  *
- * Every notice names SETTINGS ONLY, as the file spells them. A setting's value
- * can be a credential, which is why the server names rather than sends the two
- * lists ({@link ../jobs/configLoad}), and nothing here reverses that.
+ * Every notice names settings only, as the file spells them, but for a common ID
+ * field with no column chosen, which is named for the operator to find it. A
+ * setting's value can be a credential, which is why the server names rather than
+ * sends the two lists ({@link ../jobs/configLoad}), and nothing here reverses
+ * that.
  *
  * The two records whose absence turns an enforcement off have no control on
  * the invitation-authoring path this offer sits in. A document stating one is
@@ -1065,6 +1068,9 @@ export interface RunDisclosure {
    * reached the input file. Absent before then, where the load's own list is
    * named, since the terms hold each setting once they reach it. */
   termsSettingsStated?: ReadonlyArray<string>;
+  /** The common ID fields this draft has no column chosen for
+   * (`commonIdsToBind`), by name, over the same span. */
+  commonIdsWithoutColumn?: ReadonlyArray<string>;
 }
 
 /**
@@ -1086,7 +1092,8 @@ export function mountedConfigurationOfferable(
 export interface MountedConfigurationNotices {
   /** What the operator acts on: a credential naming a file the console
    * wrote, one kept in the working folder or written in alcove.yaml, a relay
-   * url the open left out, and the relay enrollment step. */
+   * url the open left out, the relay enrollment step, and a common ID whose
+   * column is still to choose. */
   warnings: Array<string>;
   /** What the steps below keep or hold back from the file: settings with no
    * control, settings the input cannot supply, and columns the file omits. */
@@ -1113,6 +1120,7 @@ export function mountedConfigurationNotices(
         : state.relayCredentialMinted === true
           ? RELAY_OWNER_ENROLLMENT_NOTICE
           : undefined,
+      ...(run?.commonIdsWithoutColumn ?? []).map(commonIdColumnNotStated),
     ]),
     information: present([
       carriedThroughNotice(carriedThroughStated(state.carriedThrough, run)),

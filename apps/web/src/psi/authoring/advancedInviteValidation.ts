@@ -116,7 +116,7 @@ const UNSUPPLYABLE_KEY_MESSAGE =
 /** Shown in place of {@link UNSUPPLYABLE_KEY_MESSAGE} where choosing the
  * columns of {@link commonIdsToBind} is what the keys need. Names no field, for
  * the same reason. */
-const COMMON_ID_COLUMN_NOT_CHOSEN_MESSAGE =
+export const COMMON_ID_COLUMN_NOT_CHOSEN_MESSAGE =
   "A linkage key needs a Common ID, and nothing says which of your columns " +
   "holds it. Choose its column under Cleaning.";
 

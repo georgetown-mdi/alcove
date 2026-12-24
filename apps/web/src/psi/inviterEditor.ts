@@ -637,8 +637,7 @@ export function editorWithFieldInput(
  * cleaning as the import built it. On a count-only draft the record identifier
  * the loaded keys and cleaning leave is then set not sent
  * ({@link withIdentifiersNotSent}). Returns each transformation that did not
- * load, and each common ID field left with no column, so the caller names it
- * rather than dropping it unseen.
+ * load, so the caller names it rather than dropping it unseen.
  */
 export function editorWithConfigurationCleaning(
   editor: InviterEditor,
@@ -651,17 +650,7 @@ export function editorWithConfigurationCleaning(
       : draftWithConfigurationCleaning(editor.draft, standardization);
   return {
     editor: { ...editor, draft: draftWithCountOnlyIdentifiersNotSent(draft) },
-    notLoaded: [
-      ...notLoaded,
-      ...commonIdsToBind(draft)
-        .fields.filter(
-          ({ name }) => !notLoaded.some(({ output }) => output === name),
-        )
-        .map(({ name }) => ({
-          output: name,
-          reason: "column-not-stated" as const,
-        })),
-    ],
+    notLoaded,
   };
 }
 
@@ -683,7 +672,8 @@ function draftWithCountOnlyIdentifiersNotSent(
 /**
  * Load terms and a configuration's cleaning pasted into the import box,
  * bound against the columns as the operator has set them, so a column edit
- * made before the paste holds across it.
+ * made before the paste holds across it. Each common ID field left with no
+ * column is named beside the cleaning that did not load.
  */
 export function editorWithPastedConfiguration(
   editor: InviterEditor,
@@ -691,10 +681,25 @@ export function editorWithPastedConfiguration(
   terms: LinkageTerms,
   standardization: Standardization | undefined,
 ): { editor: InviterEditor; notLoaded: Array<CleaningNotLoaded> } {
-  return editorWithConfigurationCleaning(
+  if (editor.sealed === true) return { editor, notLoaded: [] };
+  const { editor: loaded, notLoaded } = editorWithConfigurationCleaning(
     editorWithImportedTerms(editor, csv, terms, editor.draft.metadata),
     standardization,
   );
+  return {
+    editor: loaded,
+    notLoaded: [
+      ...notLoaded,
+      ...commonIdsToBind(loaded.draft)
+        .fields.filter(
+          ({ name }) => !notLoaded.some(({ output }) => output === name),
+        )
+        .map(({ name }) => ({
+          output: name,
+          reason: "column-not-stated" as const,
+        })),
+    ],
+  };
 }
 
 /** Remove an authored same-typed field's transformation. Not offered for a

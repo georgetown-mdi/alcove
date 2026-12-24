@@ -56,6 +56,7 @@ import {
   editorWithBuiltInKeys,
   editorWithColumnDisclosure,
   editorWithFieldCleaningSettings,
+  editorWithFieldInput,
   editorWithFieldSteps,
   editorWithImportedTerms,
   editorWithIncludeMatchingKey,
@@ -78,6 +79,7 @@ import {
   addKey,
   buildAdvancedInvite,
   buildAdvancedTerms,
+  commonIdsToBind,
   draftOffersBuiltInKeys,
   removeKey,
   updateElementAt,
@@ -322,7 +324,12 @@ function noticesOf(state: InviterScreenState): Array<string> {
       ? undefined
       : state.loadedTermsFile !== undefined &&
           state.loadedTermsFile === state.acquired
-        ? { termsSettingsStated: termsSettingsStatedBy(state.editor) }
+        ? {
+            termsSettingsStated: termsSettingsStatedBy(state.editor),
+            commonIdsWithoutColumn: commonIdsToBind(
+              state.editor.draft,
+            ).fields.map(({ name }) => name),
+          }
         : {},
   );
   return [...warnings, ...information];
@@ -1371,6 +1378,67 @@ describe("a loaded configuration reaches the editor once a file is read", () => 
     );
     expect(notice).toContain("metadata, standardization");
     expect(columnRole(applied, "household_id")).toBeUndefined();
+  });
+});
+
+describe("a configuration that does not say which column holds a common ID", () => {
+  const columns = ["CIN", "Medicaid ID", "last_name"];
+  const csv: AcquiredCsv = {
+    fileName: "clients.csv",
+    sizeBytes: 1024,
+    rawRows: [{ CIN: "A1", "Medicaid ID": "B2", last_name: "Lee" }],
+    columns,
+    rowCount: 1,
+  };
+  const opened = withFileRead(
+    loadedInto(
+      INVITER_SCREEN_INITIAL,
+      sftpDocument({
+        metadata: documentColumns(columns),
+        linkageTerms: {
+          ...getDefaultLinkageTerms("County Health"),
+          linkageFields: [
+            { name: "member number", type: "common_id" },
+            { name: "case number", type: "common_id" },
+          ],
+          linkageKeys: [
+            { name: "member", elements: [{ field: "member number" }] },
+            { name: "case", elements: [{ field: "case number" }] },
+          ],
+        },
+      }),
+    ),
+    csv,
+  );
+  const chooseFor = (name: string) =>
+    `${name}: nothing says which of your columns holds this Common ID. ` +
+    "Choose its column under Cleaning.";
+
+  test("asks for each column, and says nothing the file states went unapplied", () => {
+    expect(noticesOf(opened)).toEqual(
+      expect.arrayContaining([
+        chooseFor("member number"),
+        chooseFor("case number"),
+      ]),
+    );
+    expect(noticesOf(opened).join(" ")).not.toContain("cannot supply");
+    expect(opened.mountedConfiguration).not.toHaveProperty(
+      "notApplied",
+      expect.anything(),
+    );
+    expect(
+      termsUpdateFileTermsNote(opened.mountedConfiguration),
+    ).toBeUndefined();
+  });
+
+  test("stops asking for one once its column is chosen", () => {
+    if (opened.editor === undefined) throw new Error("expected an editor");
+    const notices = noticesOf({
+      ...opened,
+      editor: editorWithFieldInput(opened.editor, "member number", "CIN"),
+    });
+    expect(notices).not.toContain(chooseFor("member number"));
+    expect(notices).toContain(chooseFor("case number"));
   });
 });
 

@@ -108,6 +108,7 @@ import { browserSigner, browserSigningFingerprint } from "@psi/browserSigning";
 import {
   buildAdvancedInvite,
   commonIdFields,
+  commonIdsToBind,
   outputForDirection,
 } from "@psi/authoring/advancedInvite";
 import {
@@ -2581,13 +2582,18 @@ export function InviterScreen() {
   const fileReady = name.trim().length > 0 && linkable;
   const sealed = editor?.sealed === true;
 
-  // What an open configuration's notices are narrowed by. Absent until a file
-  // is read.
+  // What an open configuration's notices read from the draft. Absent until a
+  // file is read.
   const runDisclosure =
     editor === undefined
       ? undefined
       : loadedTermsFile !== undefined && loadedTermsFile === acquired
-        ? { termsSettingsStated: termsSettingsStatedBy(editor) }
+        ? {
+            termsSettingsStated: termsSettingsStatedBy(editor),
+            commonIdsWithoutColumn: commonIdsToBind(editor.draft).fields.map(
+              ({ name: field }) => field,
+            ),
+          }
         : {};
 
   // Inside a Customize tab no spine step is current; the step the operator

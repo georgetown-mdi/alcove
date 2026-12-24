@@ -128,6 +128,15 @@ function nameProblem(name: string): string | undefined {
     : "A Common ID name cannot contain control or text-direction characters.";
 }
 
+/** What to do about the common ID field `name`, which no column is chosen for.
+ * The name comes from a loaded document, so it is sanitized for display. */
+export function commonIdColumnNotStated(name: string): string {
+  return (
+    `${sanitizeForDisplay(name)}: nothing says which of your columns holds ` +
+    "this Common ID. Choose its column under Cleaning."
+  );
+}
+
 /** `draft` with `typed` as the name of its common ID field `name`. */
 export function draftWithCommonIdName(
   draft: AdvancedInviteDraft,

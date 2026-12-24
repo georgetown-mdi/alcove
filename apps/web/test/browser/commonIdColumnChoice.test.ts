@@ -75,7 +75,7 @@ function Session({ onEditor }: { onEditor: (editor: InviterEditor) => void }) {
   });
 }
 
-test("each Common ID with no column is asked for by name, and choosing one of two settles both", async () => {
+test("each Common ID with no column is asked for by name, and the last one is still asked for", async () => {
   const editors: Array<InviterEditor> = [];
   app.render(
     createElement(Session, { onEditor: (editor) => editors.push(editor) }),
@@ -92,12 +92,17 @@ test("each Common ID with no column is asked for by name, and choosing one of tw
 
   await userEvent.selectOptions(member, isolatedColumnName("Medicaid ID"));
 
-  await expect
-    .element(page.getByText("Choose a column for each Common ID"))
-    .not.toBeInTheDocument();
+  await expect.element(member).not.toBeInTheDocument();
   await expect
     .element(page.getByRole("heading", { name: "Cleaning" }))
     .toHaveFocus();
+  await userEvent.selectOptions(
+    page.getByRole("combobox", { name: /case number/ }),
+    isolatedColumnName("CIN"),
+  );
+  await expect
+    .element(page.getByText("Choose a column for each Common ID"))
+    .not.toBeInTheDocument();
   expect(
     editors
       .at(-1)

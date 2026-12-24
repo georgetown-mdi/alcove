@@ -515,7 +515,9 @@ function metadataWithLoadedColumns(
  * A setting the operator's file cannot supply whole is named rather than
  * dropped, as the file spells it, for the notice beside the load control: a
  * document column the file does not have, or a cleaned field whose binding
- * could not be placed, leaves that setting named there. `notCovered` names the
+ * could not be placed, leaves that setting named there. A common ID field whose
+ * column is still to choose is no such setting: the notice reads it from the
+ * draft (`RunDisclosure.commonIdsWithoutColumn`). `notCovered` names the
  * other direction, the file holding columns the document's own set does not
  * state, each of which is held back rather than disclosed.
  *

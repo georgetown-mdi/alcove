@@ -25,6 +25,7 @@ import { termsDeclareCandidateSet } from "@alcove/linkage-terms/fanOutFunctions"
 import { isolatedColumnName } from "@components/ColumnName";
 
 import {
+  COMMON_ID_COLUMN_NOT_CHOSEN_MESSAGE,
   buildAdvancedTerms,
   commonIdFields,
   commonIdsToBind,
@@ -354,7 +355,13 @@ export function spineProblems(
     });
   const { errors } = reviewValidation(editor, now);
   for (const [field, message] of Object.entries(errors)) {
-    problems.push({ message, target: FIELD_TARGETS[field as AdvancedField] });
+    problems.push({
+      message,
+      target:
+        message === COMMON_ID_COLUMN_NOT_CHOSEN_MESSAGE
+          ? "cleaning"
+          : FIELD_TARGETS[field as AdvancedField],
+    });
   }
   return problems;
 }
