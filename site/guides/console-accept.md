@@ -85,7 +85,7 @@ Change **How it is used** only as you agreed ([What each of you sends](./agree-o
 == SFTP
 
 Under **Connect to your partner's SFTP server**, the screen reads "Your partner named this server:" with its address and directory. Choose **Set up connection**.
-The address and **Remote directory** are fixed by the invitation. Fill in your own sign-in:
+The address and **Folder** are fixed by the invitation. Fill in your own sign-in:
 
 - **Username**: your account on the server.
 - **Server identity fingerprint**: the value from whoever runs the server. Or choose **Read fingerprint from server**, compare what it shows with theirs, and choose **Use this fingerprint** only if they match.

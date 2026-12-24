@@ -325,9 +325,9 @@ The hosted web app runs this path on both seats: the inviter through the party's
 The accept page reads this browser's own relay setting when it opens and when the setting is saved or removed on the page; a change made in another tab applies once the page is reloaded, and until then the card's relay setting row can show that change while the run uses the relay the card's note names.
 The hosted acceptor takes its file handling from the invitation ([FILE_SYNC_MODES.md](FILE_SYNC_MODES.md#split-inboundoutbound-directories)): separate inbound and outbound directories where the endpoint names a pair, swapped into its own, with retain mode where the endpoint names a pair or the token declares `inviterRetainsFiles: true`, and otherwise one shared directory in delete mode with the lock rendezvous (`acceptedHostedSftpConnection`, `apps/web/src/exchange/hostedSftpConnection.ts`).
 The hosted inviter's new invitation runs one shared directory in delete mode with the lock rendezvous by default.
-The inviter can choose to keep the exchange files, which turns on retain mode, and in retain mode alone can name separate inbound and outbound directories (`invitingHostedSftpConnection`, `apps/web/src/exchange/hostedSftpConnection.ts`).
+The inviter can choose to keep the exchange files, which turns on retain mode, and can name separate inbound and outbound directories, which turns it on whatever that choice is (`invitingHostedSftpConnection`, `apps/web/src/exchange/hostedSftpConnection.ts`).
 Its endpoint names the inviter's own directory pair as the inviter set it, and its token declares `inviterRetainsFiles: true` in retain mode ([FILE_SYNC_MODES.md](FILE_SYNC_MODES.md#retain-mode-declaration-on-the-token)).
-It does not offer `lockless_rendezvous` on its own, a `peer_id` or `write_without_renaming`: no field of the invitation states them, and an accept in the web app does not set them.
+It does not offer `lockless_rendezvous` on its own, a `peer_id` or `write_without_renaming`.
 A recurring exchange runs the file handling its document holds, on either side.
 The hosted acceptor refuses at decode, before the consent screen and before anything is dialed, an `sftp` invitation whose server is not named by a plain host, naming the command-line tool (`browserSftpEndpointRefusal`, `apps/web/src/psi/acceptInvitation.ts`).
 
