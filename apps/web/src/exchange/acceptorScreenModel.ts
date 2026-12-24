@@ -14,7 +14,9 @@ import { EXCHANGE_FILES_DEFAULT } from "@console/exchangeFilesModel";
 
 import {
   acceptorInitialColumnsState,
+  withFieldBound,
   withMapperPick,
+  withMarksEdited,
 } from "./acceptorColumnsModel";
 import { MANAGE_OFFER_IDLE } from "./manageOfferModel";
 
@@ -747,8 +749,7 @@ export function acceptorScreenReducer(
         : {
             ...state,
             columnsState: {
-              ...state.columnsState,
-              metadata: action.metadata,
+              ...withMarksEdited(state.columnsState, action.metadata),
               inputOverrides: overridesStillFitting(
                 state.columnsState.inputOverrides,
                 action.metadata,
@@ -799,12 +800,11 @@ export function acceptorScreenReducer(
         ? state
         : {
             ...state,
-            columnsState: {
-              ...state.columnsState,
-              inputOverrides: new Map<string, string>(
-                state.columnsState.inputOverrides,
-              ).set(action.output, action.column),
-            },
+            columnsState: withFieldBound(
+              state.columnsState,
+              action.output,
+              action.column,
+            ),
           };
     case "field-cleaning-settings-changed":
       return state.columnsState === undefined

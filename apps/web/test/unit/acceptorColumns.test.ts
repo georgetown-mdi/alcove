@@ -60,20 +60,26 @@ import { dateInputFormatsForColumns } from "@psi/authoring/advancedInvite";
 import {
   DISCLOSURE_LABELS,
   disclosureOf,
+  hasMultipleIdentifiers,
   setColumnDisclosure,
+  setColumnType,
   setColumnTypeForMatching,
 } from "@psi/metadataEditing";
 import { cleaningSettingsOf } from "@psi/standardizationAuthoring";
 
+import type {
+  AcceptorScreenAction,
+  AcceptorScreenState,
+} from "@exchange/acceptorScreenModel";
 import type { AcceptableInvitation } from "@psi/acceptInvitation";
 import type { AcceptorColumnsState } from "@exchange/acceptorColumnsModel";
-import type { AcceptorScreenState } from "@exchange/acceptorScreenModel";
 import type { CSVRow } from "@alcove/csv/file";
 import type { CleaningSettings } from "@psi/standardizationAuthoring";
 import type { DisclosureChoice } from "@psi/metadataEditing";
 import type { FieldValueCoverage } from "@alcove/standardization/fieldCoverage";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
+import type { SemanticType } from "@alcove/linkage-terms/semanticType";
 import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 
 // Two single-element keys, one per name field, so a CSV can satisfy both, one, or
@@ -878,19 +884,151 @@ describe("several Common ID fields in the partner's terms", () => {
     expect(typeOf(both, "program_id")).not.toBe("common_id");
   });
 
-  test("a column marked otherwise since the choice keeps the later mark", () => {
-    const chosen = picked([["Medicaid number", "program_id"]]);
-    const retyped = {
-      ...chosen,
-      metadata: setColumnTypeForMatching(
-        chosen.metadata,
+  describe("a choice changed after another control has changed the column", () => {
+    const invitation = {
+      terms: { linkageTerms: twoIdTerms },
+    } as AcceptableInvitation;
+    const after = (
+      from: AcceptorColumnsState,
+      ...actions: Array<AcceptorScreenAction>
+    ) =>
+      actions.reduce<AcceptorScreenState>(acceptorScreenReducer, {
+        ...ACCEPTOR_SCREEN_INITIAL,
+        decode: { status: "ready", invitation },
+        columnsState: from,
+      }).columnsState!;
+    const pick = (field: string, column: string): AcceptorScreenAction => ({
+      type: "column-remapped",
+      semanticType: "common_id",
+      field,
+      column,
+    });
+    /** The grid's two menus for one column. */
+    const used = (
+      from: AcceptorColumnsState,
+      column: string,
+      choice: DisclosureChoice,
+    ) =>
+      after(from, {
+        type: "metadata-changed",
+        metadata: setColumnDisclosure(from.metadata, column, choice).metadata,
+      });
+    const typed = (
+      from: AcceptorColumnsState,
+      column: string,
+      type: SemanticType,
+    ) =>
+      after(from, {
+        type: "metadata-changed",
+        metadata: setColumnType(from.metadata, column, type).metadata,
+      });
+    const marksOf = (state: AcceptorColumnsState, column: string) =>
+      state.metadata.find(({ name }) => name === column);
+    const start = acceptorInitialColumnsState(columns);
+    const sentAtStart = used(start, "program_id", "payload");
+    const chosen = after(sentAtStart, pick("Medicaid number", "program_id"));
+
+    test("a sent column no one has changed since is sent again", () => {
+      expect(acceptorDisclosedColumns(sentAtStart.metadata)).toEqual([
         "program_id",
-        "last_name",
-      ),
-    };
-    expect(
-      typeOf(picked([["Medicaid number", "CIN"]], retyped), "program_id"),
-    ).toBe("last_name");
+      ]);
+      expect(acceptorDisclosedColumns(chosen.metadata)).toEqual([]);
+      const moved = after(chosen, pick("Medicaid number", "CIN"));
+      expect(marksOf(moved, "program_id")).toEqual(
+        marksOf(sentAtStart, "program_id"),
+      );
+    });
+
+    test("a column set to ignored, and chosen again, is not sent again", () => {
+      const moved = after(
+        used(chosen, "program_id", "ignored"),
+        pick("Medicaid number", "program_id"),
+        pick("Medicaid number", "CIN"),
+      );
+      expect(acceptorDisclosedColumns(moved.metadata)).toEqual([]);
+      expect(marksOf(moved, "program_id")?.role).toBe("ignored");
+    });
+
+    test("a column set sent and then not sent stays not sent", () => {
+      const off = used(
+        used(chosen, "program_id", "match-sent"),
+        "program_id",
+        "match",
+      );
+      expect(marksOf(off, "program_id")).toEqual(marksOf(chosen, "program_id"));
+      const moved = after(off, pick("Medicaid number", "CIN"));
+      expect(acceptorDisclosedColumns(moved.metadata)).toEqual([]);
+    });
+
+    test("a column set to match and send stays so", () => {
+      const from = after(start, pick("Medicaid number", "program_id"));
+      const moved = after(
+        used(from, "program_id", "match-sent"),
+        pick("Medicaid number", "CIN"),
+      );
+      expect(acceptorDisclosedColumns(moved.metadata)).toEqual(["program_id"]);
+      expect(marksOf(moved, "program_id")).toMatchObject({
+        type: "common_id",
+        role: "linkage",
+      });
+    });
+
+    test("a column given another type keeps it", () => {
+      const moved = after(
+        typed(chosen, "program_id", "last_name"),
+        pick("Medicaid number", "CIN"),
+      );
+      expect(typeOf(moved, "program_id")).toBe("last_name");
+    });
+
+    test("a field bound to the column under Cleaning still reads it", () => {
+      const moved = after(
+        chosen,
+        {
+          type: "field-input-changed",
+          output: "case number",
+          column: "program_id",
+        },
+        pick("Medicaid number", "CIN"),
+      );
+      expect(bindings(editorOf(moved))).toEqual([
+        ["Medicaid number", "CIN"],
+        ["case number", "program_id"],
+      ]);
+      expect(acceptorDisclosedColumns(moved.metadata)).toEqual([]);
+    });
+
+    describe("a column that was the record identifier", () => {
+      const identified = after(
+        used(
+          typed(start, "program_id", "identifier"),
+          "program_id",
+          "identifier-sent",
+        ),
+        pick("Medicaid number", "program_id"),
+      );
+
+      test("does not become a second one beside the one chosen since", () => {
+        const replaced = typed(identified, "Medicaid ID", "identifier");
+        expect(marksOf(replaced, "Medicaid ID")?.role).toBe("identifier");
+        const moved = after(replaced, pick("Medicaid number", "CIN"));
+        expect(hasMultipleIdentifiers(moved.metadata)).toBe(false);
+        expect(marksOf(moved, "Medicaid ID")?.role).toBe("identifier");
+        expect(marksOf(moved, "program_id")).toMatchObject({
+          type: "identifier",
+          role: "ignored",
+          isPayload: false,
+        });
+      });
+
+      test("is one again where the choice moves to the one chosen since", () => {
+        const replaced = typed(identified, "Medicaid ID", "identifier");
+        const moved = after(replaced, pick("Medicaid number", "Medicaid ID"));
+        expect(hasMultipleIdentifiers(moved.metadata)).toBe(false);
+        expect(marksOf(moved, "Medicaid ID")?.role).toBe("linkage");
+        expect(marksOf(moved, "program_id")?.role).toBe("identifier");
+      });
+    });
   });
 
   test("a type's one entry is changed the same way, and a file that had it has none", () => {

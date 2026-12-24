@@ -25,6 +25,7 @@ import {
   normalizeForEditor,
   setColumnDisclosure,
   setColumnTypeForMatching,
+  withColumnMarksRestored,
 } from "@psi/metadataEditing";
 
 import {
@@ -126,6 +127,10 @@ export interface AcceptorColumnsState {
   /** The columns chosen in the quick-fix mapper, so a choice can be changed
    * there ({@link acceptorMapperEntries}). */
   mapperPicks: ReadonlyArray<AcceptorMapperPick>;
+  /** The marks each picked column had before the mapper changed them, by column
+   * name, kept only until another control changes the column's marks or binds a
+   * field to it: a changed pick puts back what is still kept here. */
+  marksBeforePicks: ReadonlyMap<string, ColumnMetadata>;
 }
 
 /** One choice made in the quick-fix mapper. */
@@ -134,8 +139,6 @@ export interface AcceptorMapperPick {
   /** As {@link AcceptorUnsatisfiedField.field}. */
   field?: string;
   column: string;
-  /** The column's marks before the mapper changed them. */
-  before: ColumnMetadata;
 }
 
 /**
@@ -158,6 +161,7 @@ export function acceptorInitialColumnsState(
     stepOverrides: new Map(),
     settingsOverrides: new Map(),
     mapperPicks: [],
+    marksBeforePicks: new Map(),
   };
 }
 
@@ -363,51 +367,90 @@ export function acceptorVerdict(
   };
 }
 
+/** `state` with the columns' marks edited to `metadata` in the grid. */
+export function withMarksEdited(
+  state: AcceptorColumnsState,
+  metadata: Metadata,
+): AcceptorColumnsState {
+  const unchanged = ({ name, type, role, isPayload }: ColumnMetadata) =>
+    metadata.some(
+      (entry) =>
+        entry.name === name &&
+        entry.type === type &&
+        entry.role === role &&
+        entry.isPayload === isPayload,
+    );
+  const kept = new Set(
+    state.metadata.filter(unchanged).map(({ name }) => name),
+  );
+  return {
+    ...state,
+    metadata,
+    marksBeforePicks: new Map(
+      [...state.marksBeforePicks].filter(([column]) => kept.has(column)),
+    ),
+  };
+}
+
+/** `state` with the field `output` bound to `column` on its cleaning card. */
+export function withFieldBound(
+  state: AcceptorColumnsState,
+  output: string,
+  column: string,
+): AcceptorColumnsState {
+  const marksBeforePicks = new Map(state.marksBeforePicks);
+  marksBeforePicks.delete(column);
+  return {
+    ...state,
+    inputOverrides: new Map(state.inputOverrides).set(output, column),
+    marksBeforePicks,
+  };
+}
+
 /**
  * `state` with `column` chosen in the mapper for the missing field type, or the
  * one missing common ID `field`. A choice that replaces an earlier one gives
- * the earlier column back its marks, unless another choice reads it or it has
- * been marked otherwise since. The type's fields are then bound to the new
- * column by name, since a cleaning card may have bound one elsewhere.
+ * the earlier column back the marks the mapper changed, unless another choice
+ * reads it or they are no longer kept
+ * ({@link AcceptorColumnsState.marksBeforePicks}). The type's fields are then
+ * bound to the new column by name, since a cleaning card may have bound one
+ * elsewhere.
  */
 export function withMapperPick(
   state: AcceptorColumnsState,
   linkageFields: ReadonlyArray<LinkageField>,
-  { type, field, column }: Omit<AcceptorMapperPick, "before">,
+  { type, field, column }: AcceptorMapperPick,
 ): AcceptorColumnsState {
+  const current = state.metadata.find((entry) => entry.name === column);
+  if (current === undefined) return state;
   const replaced = state.mapperPicks.find(
     (pick) => pick.type === type && pick.field === field,
   );
-  const others = state.mapperPicks.filter((pick) => pick !== replaced);
-  const restored =
+  const mapperPicks = [
+    ...state.mapperPicks.filter(
+      (pick) =>
+        pick !== replaced && (pick.column !== column || pick.type === type),
+    ),
+    { type, ...(field !== undefined ? { field } : {}), column },
+  ];
+  const marksBeforePicks = new Map(state.marksBeforePicks);
+  if (!marksBeforePicks.has(column)) marksBeforePicks.set(column, current);
+  let metadata = setColumnTypeForMatching(state.metadata, column, type);
+  if (
     replaced !== undefined &&
-    !others.some((pick) => pick.column === replaced.column)
-      ? state.metadata.map((entry) =>
-          entry.name === replaced.column &&
-          entry.type === type &&
-          entry.role === "linkage"
-            ? replaced.before
-            : entry,
-        )
-      : state.metadata;
-  const before =
-    state.mapperPicks.find((pick) => pick.column === column)?.before ??
-    state.metadata.find((entry) => entry.name === column);
-  if (before === undefined) return state;
+    !mapperPicks.some((pick) => pick.column === replaced.column)
+  ) {
+    const before = marksBeforePicks.get(replaced.column);
+    if (before !== undefined)
+      metadata = withColumnMarksRestored(metadata, before);
+    marksBeforePicks.delete(replaced.column);
+  }
   const inputOverrides = new Map(state.inputOverrides);
   if (field !== undefined) inputOverrides.set(field, column);
   else if (replaced !== undefined)
     for (const { name } of linkageFields.filter((each) => each.type === type))
       inputOverrides.set(name, column);
-  return {
-    ...state,
-    metadata: setColumnTypeForMatching(restored, column, type),
-    inputOverrides,
-    mapperPicks: [
-      ...others.filter((pick) => pick.column !== column || pick.type === type),
-      { type, ...(field !== undefined ? { field } : {}), column, before },
-    ],
-  };
+  return { ...state, metadata, inputOverrides, mapperPicks, marksBeforePicks };
 }
 
 /** One row of the quick-fix mapper: a missing field type, or one missing common
