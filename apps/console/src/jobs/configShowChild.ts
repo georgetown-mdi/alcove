@@ -20,9 +20,6 @@ const CONFIG_SHOW_SIGTERM_MS = 15_000;
 
 const CONFIG_SHOW_SIGKILL_GRACE_MS = 5_000;
 
-/** The stderr kept for a refusal: the CLI writes its reason last. */
-const CONFIG_SHOW_STDERR_TAIL_CAP = 8192;
-
 /**
  * The cap on the line the child prints, in UTF-16 code units. The line is
  * ASCII, and holds every setting of a file the console reads at up to 1 MB,
@@ -99,7 +96,7 @@ export async function runConfigShowChild(args: {
     stdoutCap: CONFIG_SHOW_STDOUT_CAP,
     sigtermMs: CONFIG_SHOW_SIGTERM_MS,
     sigkillGraceMs: CONFIG_SHOW_SIGKILL_GRACE_MS,
-    stderrTailCap: CONFIG_SHOW_STDERR_TAIL_CAP,
+    keepStderr: true,
   });
   if (outcome.kind !== "exited" || outcome.code === null)
     return { kind: "failed" };

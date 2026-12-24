@@ -6,7 +6,6 @@ import {
 } from "./sanitizeErrorForDisplay.ts";
 import {
   clipToRenderedCost,
-  clipToRenderedCostKeepingEnd,
   COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
   DEFAULT_MAX_DISPLAY_LENGTH,
   replaceControlCharactersForDisplay,
@@ -66,13 +65,6 @@ const PARTNER_LABEL_BUDGET = 64;
 const PARTNER_VALUE_BUDGET = DEFAULT_MAX_DISPLAY_LENGTH;
 
 /**
- * What one labelled value may render to, label included; exported so a site can
- * assert its link's cost against the number the composition uses.
- */
-export const PARTNER_LABELLED_VALUE_BUDGET =
-  PARTNER_LABEL_BUDGET + PARTNER_VALUE_BUDGET;
-
-/**
  * The separator between labelled values on one link. No value can forge it: each
  * value is control-replaced before packing, and the link is marked with its lines
  * ({@link keepFirstPartyLineBreaks}), so every line the renderer emits opens
@@ -127,20 +119,22 @@ const bareLabel = (label: string): string =>
  * sink's single escape. Redaction runs before the clip, so a `BEGIN` marker left
  * in a clipped prefix cannot consume the truncation marker; control replacement
  * runs before the fit. Every value has its own label, so a value spelling the
- * separator still cannot open a labelled line. `keep` moves only the clip.
+ * separator still cannot open a labelled line. `processOutput` leaves the fit
+ * out and keeps the value's own line breaks.
  */
 const labelledValue = (
   label: string,
   value: string,
-  keep: PartnerValueWindow,
+  processOutput: boolean,
 ): string => {
-  const treated = replaceControlCharactersForDisplay(
-    redactPrivateKeyMaterial(value),
-  );
+  const redacted = redactPrivateKeyMaterial(value);
   return `${label}${
-    keep === "end"
-      ? clipToRenderedCostKeepingEnd(treated, PARTNER_VALUE_BUDGET)
-      : clipToRenderedCost(treated, PARTNER_VALUE_BUDGET)
+    processOutput
+      ? redacted.split("\n").map(replaceControlCharactersForDisplay).join("\n")
+      : clipToRenderedCost(
+          replaceControlCharactersForDisplay(redacted),
+          PARTNER_VALUE_BUDGET,
+        )
   }`;
 };
 
@@ -153,18 +147,14 @@ const elidedValuesLink = (count: number): string =>
     ? "1 further value the partner sent is not shown"
     : `${count} further values the partner sent are not shown`;
 
-/** Which window of an over-budget value survives the fit. */
-export type PartnerValueWindow = "start" | "end";
-
 /** What a call site may vary about {@link errorWithPartnerCauseLinks}. */
 export interface PartnerCauseLinkOptions {
   /**
-   * Which window of an over-budget value the operator is shown. Defaults to
-   * `"start"`; `"end"` is for a value whose last bytes are the diagnosis (a
-   * process's retained output). Redaction and control replacement still run
-   * over the whole value.
+   * The value is what a first-party process wrote, which its caller bounded
+   * where it was read: it is shown whole, and its line breaks stay line breaks.
+   * Redaction still runs, and every other control character is still replaced.
    */
-  readonly keep?: PartnerValueWindow;
+  readonly processOutput?: boolean;
 }
 
 /**
@@ -184,7 +174,7 @@ export function errorWithPartnerCauseLinks(
   const raw = partnerText as unknown as string | readonly string[];
   const scalar = typeof raw === "string";
   const values = scalar ? [raw] : raw;
-  const keep = options?.keep ?? "start";
+  const processOutput = options?.processOutput === true;
   const links: string[][] = [];
   const shown = Math.min(values.length, MAX_PARTNER_VALUES_SHOWN);
   for (let i = 0; i < shown; i += PARTNER_VALUES_PER_LINK) {
@@ -194,7 +184,7 @@ export function errorWithPartnerCauseLinks(
         labelledValue(
           scalar ? bareLabel(label) : positionedLabel(label, j + 1),
           values[j]!,
-          keep,
+          processOutput,
         ),
       );
     links.push(packed);
@@ -203,11 +193,10 @@ export function errorWithPartnerCauseLinks(
     links.push([elidedValuesLink(values.length - shown)]);
   let cause: Error | undefined;
   for (let i = links.length - 1; i >= 0; i--) {
-    const lines = links[i]!;
-    const text = lines.join(PARTNER_VALUE_SEPARATOR);
+    const text = links[i]!.join(PARTNER_VALUE_SEPARATOR);
     cause = keepFirstPartyLineBreaks(
       cause === undefined ? new Error(text) : new Error(text, { cause }),
-      lines,
+      text.split("\n"),
     );
   }
   return cause === undefined

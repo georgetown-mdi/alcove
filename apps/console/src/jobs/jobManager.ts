@@ -2026,9 +2026,7 @@ export class JobManager {
   ): string {
     const { linkageTerms } = request;
     if (linkageTerms === undefined)
-      throw new JobIntentUncomposableError(
-        "linkageTerms is required: the working folder holds no alcove.yaml",
-      );
+      throw new OpenedConfigurationNotRunnableError();
     if (request.channel === "webrtc") {
       const authored = this.authoredResources.authoredSignalingServer;
       if (authored === undefined) throw new SignalingServerUnavailableError();

@@ -5,8 +5,8 @@ import {
 } from "@alcove/cli-contract";
 
 import {
+  MAX_CLI_MESSAGE_RESPONSE_BYTES,
   MAX_JOB_LISTING_RESPONSE_BYTES,
-  MAX_JOB_STATUS_RESPONSE_BYTES,
   isRecord,
   readBoundedJson,
   readJsonOrNull,
@@ -80,7 +80,7 @@ export async function fetchWorkingFolderSettings(
     if (response.status === 400) {
       const body: unknown = await readJsonOrNull(
         response,
-        MAX_JOB_STATUS_RESPONSE_BYTES,
+        MAX_CLI_MESSAGE_RESPONSE_BYTES,
       );
       const error = isRecord(body) ? body.error : undefined;
       const cliMessage = isRecord(body) ? body.cliMessage : undefined;

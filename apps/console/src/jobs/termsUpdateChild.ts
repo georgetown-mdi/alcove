@@ -34,10 +34,6 @@ const TERMS_UPDATE_SIGKILL_GRACE_MS = 5_000;
  * name, the field names and the line break, with room to spare. */
 const TERMS_UPDATE_STDOUT_CAP = MAX_ENCODED_TERMS_UPDATE_LENGTH + 1024;
 
-/** The stderr kept for a refusal, whose reason the CLI writes last, or for
- * the warnings of a made update. */
-const TERMS_UPDATE_STDERR_TAIL_CAP = 8192;
-
 /**
  * How the child ended: `made` with the update it printed, the file it saved
  * the update to or that it saved none, and what it wrote on stderr, its
@@ -133,7 +129,7 @@ export async function runTermsUpdateChild(
     sigtermMs: TERMS_UPDATE_SIGTERM_MS,
     sigkillGraceMs: TERMS_UPDATE_SIGKILL_GRACE_MS,
     stdoutCap: TERMS_UPDATE_STDOUT_CAP,
-    stderrTailCap: TERMS_UPDATE_STDERR_TAIL_CAP,
+    keepStderr: true,
     ...(args.stop !== undefined ? { stop: args.stop } : {}),
   });
   if (outcome.kind === "timedOut") return { kind: "timeout" };

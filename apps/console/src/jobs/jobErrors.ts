@@ -63,8 +63,9 @@ export class SignalingServerChangedError extends Error {
 /**
  * Thrown by {@link JobManager.createJob} when a webrtc or sftp run of the opened
  * configuration finds the working folder's `alcove.yaml` is not one it runs in
- * place: gone, one the console cannot open, or another channel. The route
- * maps it to a 400 naming the refusal.
+ * place: gone, one the console cannot open, or another channel; and by
+ * {@link JobManager.mintInvitation} when the page left the terms to an
+ * `alcove.yaml` that is gone. The route maps it to a 400 naming the refusal.
  */
 export class OpenedConfigurationNotRunnableError extends Error {
   constructor() {
@@ -131,9 +132,10 @@ export class InvitationMintBusyError extends Error {
 
 /**
  * Thrown by {@link JobManager.mintInvitation} when `alcove invite`
- * exited non-zero. `cliMessage` is the cause link naming what the CLI last
- * wrote on stderr, labelled, redacted, control-replaced and fitted, and raw
- * otherwise: the one sink showing it escapes it. Null where it wrote nothing.
+ * exited non-zero. `cliMessage` is the cause link naming what the CLI wrote on
+ * stderr, labelled, redacted and control-replaced with its line breaks kept,
+ * and raw otherwise: the one sink showing it escapes it. Null where it wrote
+ * nothing.
  * `filesLeft` names the exchange files the console could not remove after it,
  * and `filesKept` those already in the working folder before it ran, which
  * the console left as they are.

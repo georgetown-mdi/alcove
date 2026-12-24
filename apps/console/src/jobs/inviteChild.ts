@@ -23,9 +23,6 @@ const INVITE_SIGKILL_GRACE_MS = 5_000;
 /** The token and the line break `alcove invite` prints after it. */
 const INVITE_STDOUT_CAP = MAX_ENCODED_INVITATION_LENGTH + 2;
 
-/** The stderr kept for a refusal: the CLI writes its reason last. */
-const INVITE_STDERR_TAIL_CAP = 8192;
-
 /** An encoded invitation is unpadded base64url. */
 const ENCODED_INVITATION_PATTERN = /^[A-Za-z0-9_-]+$/;
 
@@ -117,7 +114,7 @@ export async function runInviteChild(
     sigtermMs: INVITE_SIGTERM_MS,
     sigkillGraceMs: INVITE_SIGKILL_GRACE_MS,
     stdoutCap: INVITE_STDOUT_CAP,
-    stderrTailCap: INVITE_STDERR_TAIL_CAP,
+    keepStderr: true,
     ...(args.stop !== undefined ? { stop: args.stop } : {}),
   });
   if (outcome.kind !== "exited" || outcome.code === null)

@@ -199,6 +199,23 @@ describe("an identity file no identity loads from", () => {
   );
 });
 
+test("an identity bound to another name is warned about with steps on the page", async () => {
+  saveSigningIdentity(given, await generateSigningIdentity("Another Agency"));
+  const result = await editOwnSettings(configPath, {
+    settings: {},
+    identityFile: given,
+  });
+  expect(result).toEqual({
+    kind: "set",
+    warnings: expect.arrayContaining([
+      expect.stringMatching(
+        /bound to "Another Agency".*Set 'Your name or agency' to the name the identity is bound to, or replace the identity as 'About your signing identity' shows\./,
+      ),
+    ]),
+  });
+  expect(JSON.stringify(result)).not.toMatch(/'alcove |--[a-z]/);
+});
+
 test("a file that does not load asks to try again, the step every caller offers", async () => {
   fs.appendFileSync(configPath, "no_such_setting: 1\n");
   expect(

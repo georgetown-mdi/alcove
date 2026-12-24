@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import styles from "@styles/app.module.css";
 
 import {
+  awaitingPartner,
   currentStageLabel,
   partnerProgressLabel,
   progressPercent,
@@ -40,6 +41,8 @@ function useProgressClock(run: ExchangeRun): Date {
  * At completion (`done`) the panel drops its frame and history and keeps just
  * the label and the filled bar; while `halted` (the run failed) the spinner
  * stops showing the open stage as in flight and the adjacent alert states it.
+ * A run that failed before the partner connected has no progress to show, and
+ * no panel.
  */
 export function StatusPanel({
   run,
@@ -56,6 +59,7 @@ export function StatusPanel({
   const ownProgress = psiProgressLabel(run, progressClock);
   const partnerProgress = partnerProgressLabel(run);
   const live = !done && !halted;
+  if (halted && awaitingPartner(run)) return null;
   // runExchange emits stage ids from the same prepared exchange the tree was built
   // from, or from the single-pass set the run model labels, so anything else is a
   // desync bug. This is a development-only signal, not a guarantee: a production

@@ -93,7 +93,9 @@ export function TermsUpdateOffer({
           classNames={{ body: styles.wrapLongText }}
           icon={<IconAlertTriangle aria-hidden />}
         >
-          <Text size="sm">{warningNotice}</Text>
+          <Text size="sm" style={{ whiteSpace: "pre-line" }}>
+            {warningNotice}
+          </Text>
         </Alert>
       )}
     </>

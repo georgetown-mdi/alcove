@@ -493,7 +493,7 @@ describe("an SFTP acceptance", () => {
       .catch((error: unknown) => error);
     expect(refusal).toBeInstanceOf(AcceptanceChoicesRefusedError);
     expect((refusal as AcceptanceChoicesRefusedError).detail).toContain(
-      "connection.options.peer_timeout_ms takes a whole number of seconds",
+      "connection.options.peer_timeout_ms takes a number of milliseconds",
     );
     expect(fs.readdirSync(dataRoot).sort()).toEqual(
       [JOB_FILE_NAMES.config, JOB_FILE_NAMES.key].sort(),

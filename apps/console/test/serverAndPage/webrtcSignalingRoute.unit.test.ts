@@ -1577,13 +1577,14 @@ describe("POST /api/jobs/invitation (an alcove invite mint)", () => {
     expect(manager.occupiedSlotId()).toBeNull();
   });
 
-  test("a refused mint's long stderr reaches the alert with its reason line whole and nothing cut after it", async () => {
+  test("a refused mint's stderr reaches the alert whole, on the lines the CLI wrote", async () => {
     const reason =
       "error: the terms need an ssn column, which the input file does not have";
+    const notes = "reading the input file\n".repeat(200);
     const { manager } = await seedMinting({
       ...(await inviteStubEnv()),
       STUB_EXIT_CODE: "64",
-      STUB_STDERR: `${"info: reading input\n".repeat(2000)}${reason}\n`,
+      STUB_STDERR: `${notes}${reason}\n`,
     });
     await manager.authorSignalingServer({ address: TEST_SIGNALING_ADDRESS });
     const response = await postInvitation(validWebrtcInvitationRequest());
@@ -1594,9 +1595,8 @@ describe("POST /api/jobs/invitation (an alcove invite mint)", () => {
       filesLeft: [],
       filesKept: [],
     });
-    const afterReason = message.slice(message.indexOf(reason) + reason.length);
-    expect(message).toContain(reason);
-    expect(afterReason).not.toContain(DISPLAY_TRUNCATION_MARKER);
+    expect(message).toContain(`${notes}${reason}. `);
+    expect(message).not.toContain(DISPLAY_TRUNCATION_MARKER);
   });
 
   test("an alcove invite that exits non-zero with nothing on stderr answers no message", async () => {

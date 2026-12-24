@@ -108,3 +108,22 @@ test("the identity a configuration names through a missing folder is read where 
   expect(notice).toContain(`A partner who pinned ${fingerprint} refuses`);
   expect(fs.existsSync(path.join(dir, "gone"))).toBe(false);
 });
+
+test("a replaced identity file that does not load is named without a command it does not print", async () => {
+  const configPath = path.join(dir, "alcove.yaml");
+  const old = path.join(dir, "old.json");
+  const after = path.join(dir, "new.json");
+  fs.writeFileSync(old, "not json", { mode: 0o600 });
+  saveSigningIdentity(after, await generateSigningIdentity("Test Party"));
+  const notice = await identityFileChangeNotice({
+    configPath,
+    before: old,
+    after,
+    afterRead: await readGivenIdentity(after),
+  });
+  expect(notice).toContain(
+    `The identity it named before, at ${old}, is damaged or is not a ` +
+      "signing identity, so the two cannot be shown to be the same identity.",
+  );
+  expect(notice).not.toContain("command below");
+});

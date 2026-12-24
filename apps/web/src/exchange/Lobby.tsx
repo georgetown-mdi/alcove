@@ -230,7 +230,10 @@ export function Lobby() {
               value={invitation}
               readOnly={reviewingPaste}
               error={invitationError}
-              errorProps={{ role: "alert" }}
+              errorProps={{
+                role: "alert",
+                style: { whiteSpace: "pre-line" },
+              }}
               onChange={(event) => {
                 setInvitation(event.currentTarget.value);
                 if (invitationError !== undefined)
@@ -283,7 +286,12 @@ export function Lobby() {
                 </p>
               )}
               {fileError !== undefined && (
-                <Text role="alert" c="error" size="sm">
+                <Text
+                  role="alert"
+                  c="error"
+                  size="sm"
+                  style={{ whiteSpace: "pre-line" }}
+                >
                   {fileError}
                 </Text>
               )}

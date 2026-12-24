@@ -2056,12 +2056,12 @@ function absentPeerBudgetDefaults(
     case "filedrop":
       return (
         "the file-sync transport's default wait for the partner " +
-        `(${DEFAULT_PEER_TIMEOUT_MS / 1000}s)`
+        `(${DEFAULT_PEER_TIMEOUT_MS} ms)`
       );
     case "webrtc":
       return (
         "the webrtc transport's default wait for the partner: " +
-        `${DEFAULT_RENDEZVOUS_TIMEOUT_MS / 1000}s to meet it at the rendezvous`
+        `${DEFAULT_RENDEZVOUS_TIMEOUT_MS} ms to meet it at the rendezvous`
       );
     default:
       return (
@@ -2094,7 +2094,7 @@ export function persistedPeerBudgetNotice(
   if (persistedPeerTimeoutSeconds !== undefined)
     return (
       "the saved configuration records connection.options.peer_timeout_ms as " +
-      `${persistedPeerTimeoutSeconds}s, from --peer-timeout: that is how long ` +
+      `${persistedPeerTimeoutSeconds * 1000}, from --peer-timeout: that is how long ` +
       "a later 'alcove exchange' waits for the partner to arrive. " +
       `--accept-timeout (${acceptTimeoutSeconds}s) bounded this run alone.`
     );

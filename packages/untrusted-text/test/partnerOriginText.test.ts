@@ -9,7 +9,6 @@ import {
 import {
   COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
   DEFAULT_MAX_DISPLAY_LENGTH,
-  DISPLAY_TRUNCATION_MARKER,
 } from "../src/sanitizeForDisplay.ts";
 import {
   CAUSE_DEPTH_ELISION_MARKER,
@@ -388,48 +387,36 @@ test("only the list form leads its label with a position", () => {
   expect(listLink).toBe(`${labelAt(1)}one value`);
 });
 
-// A process's retained output is written diagnosis last, so a cut taken from
-// the front deletes exactly the line the link exists to show. The option moves
-// the clip and nothing else: the redaction still runs over the whole value, so
-// a block planted ahead of the window it keeps is replaced rather than riding
-// out with the bytes the cut dropped.
-test("the end window keeps a value's closing bytes and still redacts the rest", () => {
+test("a process's output is shown whole, from its beginning, with its line breaks kept", () => {
+  const output = [
+    "config file alcove.yaml is refused",
+    "w".repeat(2 * DEFAULT_MAX_DISPLAY_LENGTH),
+    "run\u001b[2J again\r",
+  ].join("\n");
+  const [, link] = linksOf(
+    errorWithPartnerCauseLinks(SENTENCE, LABEL, partnerOriginText(output), {
+      processOutput: true,
+    }),
+  );
+
+  expect(link).toBe(
+    `${LABEL}${output.replace("\u001b", "<1b>").replace("\r", "<0d>")}`,
+  );
+});
+
+test("a key block in a process's output is redacted whole", () => {
   const [, link] = linksOf(
     errorWithPartnerCauseLinks(
       SENTENCE,
       LABEL,
       partnerOriginText(
-        `${BEGIN_MARKER}\n${"B".repeat(10_000)}\n-----END OPENSSH PRIVATE KEY-----\n${"w".repeat(10_000)}\nthe last line`,
+        `first line\n${BEGIN_MARKER}\n${"B".repeat(10_000)}\n-----END OPENSSH PRIVATE KEY-----\nthe last line`,
       ),
-      { keep: "end" },
+      { processOutput: true },
     ),
   );
 
-  expect(link!.endsWith("the last line")).toBe(true);
-  expect(link).toContain(DISPLAY_TRUNCATION_MARKER);
-  expect(link).not.toContain("BBBB");
-  expect(link!.length).toBeLessThanOrEqual(
-    LABEL.length + DEFAULT_MAX_DISPLAY_LENGTH,
+  expect(link).toBe(
+    `${LABEL}first line\n[redacted private key]\nthe last line`,
   );
-});
-
-// The marker the control replacement leaves is four characters, and a cut that
-// keeps the END of a value can land inside one. What the operator must never
-// meet is the fragment: neither the value's own byte nor the marker naming it.
-// Every offset of the cut against the marker is driven, since which one it
-// lands on is a function of the value's width.
-test("an end window never opens on part of a control-character marker", () => {
-  for (let pad = 0; pad < 8; pad++) {
-    const [, link] = linksOf(
-      errorWithPartnerCauseLinks(
-        SENTENCE,
-        LABEL,
-        partnerOriginText(`${"w".repeat(600)}\n${"t".repeat(pad)}`),
-        { keep: "end" },
-      ),
-    );
-    const kept = link!.slice(LABEL.length + DISPLAY_TRUNCATION_MARKER.length);
-    for (const fragment of ["0a>", "a>", ">"])
-      expect(kept.startsWith(fragment)).toBe(false);
-  }
 });

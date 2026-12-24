@@ -2,10 +2,7 @@ import { Readable } from "node:stream";
 
 import { describe, expect, test, vi } from "vitest";
 
-import {
-  DISPLAY_TRUNCATION_MARKER,
-  sanitizeForDisplay,
-} from "@alcove/untrusted-text/sanitizeForDisplay";
+import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 import {
   decodeInvitation,
   encodeInvitation,
@@ -381,17 +378,17 @@ describe("consoleInvitationMintAlert", () => {
     expect(message).toContain(sanitizeForDisplay("bad \u0007 input."));
   });
 
-  test("keeps the end of a message longer than the bound and drops its beginning", () => {
-    const reason = "error: the terms need an ssn column";
+  test("shows a long message whole, its line breaks kept and nothing else raw", () => {
+    const cliMessage = `the CLI last wrote on stderr: ${"the reason ".repeat(100)}\ncaused by: a \u001b bad date`;
     const { message } = consoleInvitationMintAlert({
       kind: "cli-refused",
-      cliMessage: `the CLI last wrote on stderr: ${"info: reading input ".repeat(100)}${reason}`,
+      cliMessage,
       filesLeft: [],
       filesKept: [],
     });
-    expect(message).toContain(`${DISPLAY_TRUNCATION_MARKER}`);
-    expect(message).toContain(`${reason}. Check the terms`);
-    expect(message.split(DISPLAY_TRUNCATION_MARKER)).toHaveLength(2);
+    expect(message).toContain(
+      `${cliMessage.slice(1).replace("\u001b", "\\x1b")}. Check the terms`,
+    );
   });
 
   test("names the files the console could not remove after a refusal", () => {
@@ -563,6 +560,15 @@ describe("consoleInvitationMintAlert", () => {
     });
   });
 
+  test("names an alcove.yaml that is gone as the cause", () => {
+    const { title, message } = consoleInvitationMintAlert({
+      kind: "console-state",
+      reason: "opened-configuration-not-runnable",
+    });
+    expect(title).toBe("alcove.yaml is no longer in your working folder");
+    expect(message).toContain("Put alcove.yaml back");
+  });
+
   test("answers separate folders without retain mode with the run's own message", () => {
     expect(
       consoleInvitationMintAlert({
@@ -641,15 +647,15 @@ describe("the console acceptance's alerts", () => {
   test("choices alcove.yaml did not take say the files stay, why, and what to do", () => {
     expect(
       consoleAcceptanceChoicesRefusedAlert(
-        "connection.options.peer_timeout_ms takes a whole number of seconds",
+        "connection.options.peer_timeout_ms takes a number of milliseconds",
       ),
     ).toEqual({
       title: "Your choices were not saved",
       message:
         "The invitation was accepted, and its files are in your working " +
         "folder. Your choices could not be saved into alcove.yaml: " +
-        "connection.options.peer_timeout_ms takes a whole number of " +
-        "seconds. Change your choices, then start the exchange again.",
+        "connection.options.peer_timeout_ms takes a number of " +
+        "milliseconds. Change your choices, then start the exchange again.",
     });
   });
 

@@ -15,6 +15,7 @@ import {
   JobRendezvousRetainRequiredError,
   JobRendezvousUnavailableError,
   JobSftpCredentialConsoleOwnedError,
+  OpenedConfigurationNotRunnableError,
   SftpUnavailableError,
 } from "@jobs/jobErrors";
 import {
@@ -22,10 +23,12 @@ import {
   jobInvitationRequestSchema,
 } from "@alcove/console-job-api/intentSchemas";
 import { invitationTokenOf, inviteArgv } from "@jobs/inviteChild";
+import { CAPTURED_STDERR_CAP } from "@jobs/capturedCliChild";
 import { HANDOFF_CREDENTIAL_PATH_PLACEHOLDER } from "@jobs/handoff";
 import { JobManager } from "@jobs/jobManager";
 import { WorkingFolderFilesRefusedError } from "@jobs/workingFolderExchangeFiles";
 
+import { formatLogPrefix } from "@alcove/untrusted-text/logger";
 import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
 
 import {
@@ -260,17 +263,23 @@ describe("an alcove invite that exits non-zero", () => {
     expect(fs.readdirSync(dataRoot)).toEqual([]);
   });
 
-  test("keeps only the end of a long message", async () => {
+  test("keeps the message from its beginning, without the log prefixes, and marks a cut", async () => {
+    const prefix = formatLogPrefix(
+      new Date(0).toISOString(),
+      "error",
+      "invite",
+    );
     const { manager } = await mintingManager({
       ...(await inviteStubEnv()),
       STUB_EXIT_CODE: "64",
-      STUB_STDERR: `${"info: reading\n".repeat(4000)}error: the reason\n`,
+      STUB_STDERR: `${prefix} the reason\ncaused by: a date\n${prefix} ${"x".repeat(CAPTURED_STDERR_CAP)}`,
     });
     const refused = (await manager
       .mintInvitation(validWebrtcInvitationRequest())
       .catch((error: unknown) => error)) as InvitationRefusedError;
-    expect(refused.cliMessage).toContain("error: the reason");
-    expect(refused.cliMessage!.length).toBeLessThan(8192);
+    expect(refused.cliMessage).toMatch(
+      /^the CLI last wrote on stderr: the reason\ncaused by: a date\nx+\.\.\.\[truncated\]$/,
+    );
   });
 
   test("leaves nothing in the working folder after an sftp mint", async () => {
@@ -387,7 +396,7 @@ describe("an sftp invitation", () => {
     authorSftp(manager);
     const { linkageTerms: _terms, ...request } = sftpInvitationRequest();
     await expect(manager.mintInvitation(request)).rejects.toBeInstanceOf(
-      JobIntentUncomposableError,
+      OpenedConfigurationNotRunnableError,
     );
     expect(fs.readdirSync(dataRoot)).toEqual([]);
   });

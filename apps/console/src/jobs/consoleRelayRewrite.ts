@@ -29,7 +29,7 @@ import type { JobRecord } from "./jobManager";
 import type { PartnerOriginText } from "@alcove/untrusted-text/partnerOriginText";
 import type { RelayEvent } from "@alcove/console-job-api/relayEvent";
 
-/** What a refused child last wrote on stderr, as the cause link
+/** What a refused child wrote on stderr, from its beginning, as the cause link
  * {@link InvitationRefusedError.cliMessage} describes, or null where it wrote
  * nothing. */
 export function refusalCliMessage(
@@ -40,7 +40,7 @@ export function refusalCliMessage(
     ? null
     : (rawChainLinks(
         errorWithPartnerCauseLinks(message, STDERR_CAUSE_LABEL, stderrTail, {
-          keep: "end",
+          processOutput: true,
         }),
       )[1] ?? null);
 }
@@ -58,7 +58,7 @@ const STDERR_CAUSE_LABEL = "the CLI last wrote on stderr: ";
  * holds that apart rather than this site's own care: the tail arrives as a
  * {@link PartnerOriginText}, which no `+`, template or `join` accepts, so
  * `errorWithPartnerCauseLinks` is the only way to put it in front of an
- * operator and the labelling, redacting, control-replacing and fitting are its
+ * operator and the labelling, redacting and control-replacing are its
  * obligation. What that buys the reader of this console: a chooser's bytes
  * composed into the first-party sentence could spell whatever delimiter closed
  * them and read on as console copy, which on the persistence-loss terminal is a
@@ -68,9 +68,9 @@ const STDERR_CAUSE_LABEL = "the CLI last wrote on stderr: ";
  * tail, and a run whose child wrote nothing carries no chain at all, which the
  * seat reads as the flat field.
  *
- * `keep: "end"` is what the tail needs of the fit: a run writes its diagnosis
- * last, so a cut taken from the front deletes exactly the line the link exists
- * to carry.
+ * The tail's own line breaks stay line breaks, so a `caused by: ` line of the
+ * CLI's chain opens a link of its own where the seat splits the chain, and the
+ * seat's cap on each link keeps that link's beginning.
  *
  * The return type bars a `cause`: these links are composed raw, and a terminal
  * carrying a cause would reach the seat as a failure cause whose report text
@@ -86,7 +86,7 @@ export function diagnosedTerminal(
       ? null
       : rawChainLinks(
           errorWithPartnerCauseLinks(message, STDERR_CAUSE_LABEL, stderrTail, {
-            keep: "end",
+            processOutput: true,
           }),
         );
   return {

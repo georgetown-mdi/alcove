@@ -54,7 +54,8 @@ const WORDS: EditWords = {
   editor: "The test",
   again: "try again",
   unloadedIdentity: () => new UsageError("no identity file"),
-  unloadedReason: () => "did not load",
+  reconcileIdentity: "make the names match",
+  rekeyIdentity: "make a new identity",
   partnerTrusts: "trust it",
   shownPath: (filePath) => filePath,
   shownName: (name) => name,
@@ -153,12 +154,12 @@ test.each([
   [
     "a wait that is not whole seconds",
     request("connection.options.peer_timeout_ms", 1500),
-    "connection.options.peer_timeout_ms takes a whole number of seconds, at most 7 days",
+    "connection.options.peer_timeout_ms takes a number of milliseconds that is a multiple of 1000, at most 604800000",
   ],
   [
     "a wait over 7 days",
     request("connection.options.peer_timeout_ms", 604_801_000),
-    "at most 7 days",
+    "at most 604800000",
   ],
   [
     "a setting of another channel",
@@ -210,7 +211,8 @@ test("an identity file replacing the stated one warns of the partner's pin in th
   );
   expect(said).toContain("trust it");
   expect(said).toContain("Another Name");
-  expect(said).not.toContain("alcove config set");
+  expect(said).toContain("make the names match");
+  expect(said).not.toContain("alcove ");
 });
 
 test("an identity file that is not there does not replace a stated one", async () => {

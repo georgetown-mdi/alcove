@@ -44,9 +44,6 @@ const ACCEPT_SIGTERM_MS = 300_000;
 
 const ACCEPT_SIGKILL_GRACE_MS = 5_000;
 
-/** The stderr kept for a refusal: the CLI writes its reason last. */
-const ACCEPT_STDERR_TAIL_CAP = 8192;
-
 /**
  * How the child ended: `accepted` when it exited 0; `refused` when it exited
  * non-zero, with what it last wrote on stderr; `failed` when it could not be
@@ -352,7 +349,7 @@ export async function runAcceptChild(
     ...(args.childEnv !== undefined ? { childEnv: args.childEnv } : {}),
     sigtermMs: ACCEPT_SIGTERM_MS,
     sigkillGraceMs: ACCEPT_SIGKILL_GRACE_MS,
-    stderrTailCap: ACCEPT_STDERR_TAIL_CAP,
+    keepStderr: true,
     ...(args.stop !== undefined ? { stop: args.stop } : {}),
   });
   if (outcome.kind !== "exited" || outcome.code === null)

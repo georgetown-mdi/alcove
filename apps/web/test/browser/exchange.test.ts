@@ -1301,6 +1301,10 @@ describe("inviter screen", () => {
       )
       .toBeInTheDocument();
     await vi.waitFor(() => expect(unloadPrompted()).toBe(false));
+    await expect
+      .element(page.getByRole("heading", { level: 1 }))
+      .toMatchTextContent("Exchange stopped");
+    expect(page.getByRole("region", { name: "Status" }).query()).toBeNull();
   });
 
   test("the sample-data entry shows only until a file is read, then disappears", async () => {

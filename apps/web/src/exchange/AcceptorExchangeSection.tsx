@@ -233,7 +233,11 @@ export function AcceptorExchangeSection({
 
   const title =
     reattachHeading(reattach) ??
-    (phase === "done" ? "Exchange complete" : "Exchange in progress");
+    (phase === "done"
+      ? "Exchange complete"
+      : failure !== undefined
+        ? "Exchange stopped"
+        : "Exchange in progress");
 
   return (
     <>

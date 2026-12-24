@@ -159,7 +159,7 @@ test("the child's stderr reaches a retained tail through no other reader", () =>
   expect(
     [...driver.matchAll(/\b(?:stderr|stream)\.on\("(\w+)"/g)].map((m) => m[1]),
   ).toEqual(["data", "end"]);
-  expect(driver.match(/\btail = \(tail \+ /g)).toHaveLength(1);
+  expect(driver.match(/\btail = tail \+ /g)).toHaveLength(1);
   expect(driver).toContain("retain(redactor.push(chunk));");
   expect(driver).toContain("retain(redactor.close());");
 

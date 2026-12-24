@@ -497,6 +497,7 @@
   margin: 0;
   color: var(--app-secondary);
   font-size: 14px;
+  white-space: pre-line;
 }
 
 .statusLineOk {
