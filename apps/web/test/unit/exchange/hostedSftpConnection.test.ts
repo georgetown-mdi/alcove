@@ -87,6 +87,9 @@ describe("a separate outbound directory", () => {
       for (const outboundPath of ["", "  "]) {
         const values = { ...FILLED, path, outboundPath };
         expect(hostedSftpConnectionErrors(values)).toEqual({
+          ...(path === ""
+            ? { path: SPLIT_DIRECTORY_BOTH_HALVES_REQUIREMENT }
+            : {}),
           outboundPath: SPLIT_DIRECTORY_OUTBOUND_REQUIREMENT,
         });
         expect(hostedSftpCreateHeld(values, "pw", true)).toBe(

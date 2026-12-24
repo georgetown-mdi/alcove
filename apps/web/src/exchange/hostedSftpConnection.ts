@@ -18,6 +18,7 @@ import {
 
 import {
   BARE_HOST_REQUIREMENT,
+  SPLIT_DIRECTORY_BOTH_HALVES_REQUIREMENT,
   fingerprintErrorFor,
   hostKeyFingerprintEntries,
   splitDirectoryError,
@@ -82,6 +83,8 @@ export function hostedSftpConnectionErrors(
   if (splitError !== undefined)
     errors[splitError.field === "remoteDirectory" ? "path" : "outboundPath"] =
       splitError.message;
+  if (outboundPath === "" && values.path.trim() === "")
+    errors.path = SPLIT_DIRECTORY_BOTH_HALVES_REQUIREMENT;
   if (values.username.trim() === "")
     errors.username = "Enter the username for the SFTP account.";
   if (hostKeyFingerprintEntries(values.hostKeyFingerprint).length > 0) {
