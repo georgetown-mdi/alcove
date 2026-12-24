@@ -323,10 +323,9 @@ and the rotation history, and no rotation-in-flight marker or previous secret.
   file schema admits. The refusal names each problem in fixed words and
   states no byte of the file: no field value, no parser message.
 - A configuration this app does not run with its key file: one on
-  `filedrop`, and one on `sftp` that names separate inbound and outbound
-  directories, a server that is not a plain address (`isBareSftpHost`), or
-  `retain_files` or `lockless_rendezvous`, the forms a browser does not run
-  for an SFTP invitation either. The record schema holds a secret only where
+  `filedrop`, and one on `sftp` that names a server that is not a plain
+  address (`isBareSftpHost`), which a browser does not run for an SFTP
+  invitation either. The record schema holds a secret only where
   this app runs the exchange, and the operator chose the key file to run it
   here, so the pair is refused, naming the reason and the configuration-only
   import as the way to edit it here, rather than installed without the key.
@@ -529,9 +528,11 @@ relay, attended or on a schedule. Three routes write one:
   `AcceptorScreen.tsx`), offered only after that run signed in. It writes the
   connection the run signed in over with no credential:
   `sftpConnectionWithoutCredential` keeps `server.host`, `server.port`,
-  `server.path`, `server.username` and `server.host_key_fingerprint`, the pin
-  the run checked the server against, and drops every other field, the
-  password and the run's `options` included. It writes the relay the run
+  `server.path` or the `server.inbound_path` and `server.outbound_path`
+  pair, `server.username`, `server.host_key_fingerprint`, the pin the run
+  checked the server against, and the options `retain_files`,
+  `lockless_rendezvous` and `timestamp_in_filename`, and drops every other
+  field, the password and the run's other `options` included. It writes the relay the run
   dialed as `sftpRelayUrl`, not this browser's SFTP relay setting, which a
   later change does not carry into the record, and this party's `side` and
   the next secret the run's terms exchange derived, as a webrtc save does.
@@ -637,7 +638,7 @@ Otherwise `readPartnerReinvite`
 
 - an invitation past its `expires` is refused;
 - an endpoint on another channel is a new exchange;
-- an invitation whose `inviterRetainsFiles` is true is refused, writing nothing and offering no accept link, since a browser keeps no exchange file and the accept page refuses it with `BROWSER_SFTP_RETAINED_FILES_REFUSAL`;
+- an invitation an accept would run in retain mode (`invitationRequiresRetainedFiles`: it declares `inviterRetainsFiles: true`, or its endpoint names a directory pair) where the document's `retain_files` is not on, or the reverse, is a new exchange, since a run against a partner in the other mode stops at the hello;
 - linkage terms that `compareTerms` finds different from the record's, with
   the partner-deduplicate expectation the run derives from the record, are a
   new exchange. This is the run's own terms predicate, so an invitation the

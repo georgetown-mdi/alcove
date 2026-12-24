@@ -220,7 +220,7 @@ The browser signs in one of two ways, so the account must accept the one each ru
 
 - **A dropped session ends the exchange.** A browser party opens one SSH session and keeps it for the whole exchange. It does not open a new one if that session drops. A server that closes every session after a fixed time shorter than the exchange ends that party's run. So does a restart of the relay. The browser still sends the idle heartbeat ([An idle timeout is already handled](#an-idle-timeout-is-already-handled)). The settings [`max_reconnect_attempts`](EXCHANGE_REFERENCE.md#setting-max_reconnect_attempts) and [`connection_per_poll`](EXCHANGE_REFERENCE.md#sftp-only-options) have no effect on a browser party.
 - **The server sees the relay's address.** Source-based controls on the server act on the relay host as a whole, as [the relay section](#websocket-to-tcp-proxy) says.
-- **One shared directory, files deleted as read.** A browser party runs the default file handling only: one directory, no `retain_files`. An object-store front-end that needs retain mode ([Object-store and managed SFTP front-ends](#object-store-and-managed-sftp-front-ends)) cannot take a browser party.
+- **The file handling comes from the partner.** A browser party that accepts an invitation runs in one directory or two, and keeps the files or deletes them as read, as the invitation says. A new invitation made in a browser uses the default file handling only: one directory, no `retain_files`. On an object-store front-end that needs retain mode ([Object-store and managed SFTP front-ends](#object-store-and-managed-sftp-front-ends)), have the command line party invite.
 
 ## Coordination server
 

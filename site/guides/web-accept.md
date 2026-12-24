@@ -66,7 +66,7 @@ Change any other column's use only as you agreed:
 
 A use ending "sent to your partner" sends that column for matched records. If your partner receives no result, the screen says nothing is sent, whatever you choose.
 
-For an SFTP invitation, this step also shows **Connect to your partner's SFTP server**, with the server and directory fixed from the invitation:
+For an SFTP invitation, this step also shows **Connect to your partner's SFTP server**, with the server and its directory, or the folder each of you writes to, fixed from the invitation:
 
 - Choose **Set the SFTP relay** and enter your relay's `wss://` address, unless the invitation names one. A relay you set replaces it.
 - Enter your **Username** and **Password**. The password is used for this run only.
@@ -117,4 +117,4 @@ More detail: [How to check a record against your files later](../../docs/WEB_APP
 | "This link looks incomplete or changed in transit." | Copy the whole link from your partner's message again and paste it under **Have an invitation? Paste it here**, or ask your partner to send it again. |
 | "This invitation has expired. Ask your partner to send a new one." | Ask your partner for a new invitation. |
 | "This invitation does not include a connection endpoint this build can accept, so it cannot be run here." | Your partner made it for a shared folder, or on the command line without naming the server. Ask for a **Live, in this browser** or **Over SFTP, in this browser** invitation, or use another app ([Your partner uses a different app](./index.md#your-partner-uses-a-different-app)). |
-| A message ending "Accept it with the Alcove command-line tool instead." | The SFTP invitation uses separate inbound and outbound directories, a server that is not a plain address, or keeps the exchange files. Accept it with [Accept an invitation](./cli-accept.md), or ask your partner for another. |
+| A message ending "Accept it with the Alcove command-line tool instead." | The SFTP invitation names a server that is not a plain address. Accept it with [Accept an invitation](./cli-accept.md), or ask your partner for another. |

@@ -162,7 +162,11 @@ not saved.
   screen did, and saves the key you trust; a scheduled run stops before
   connecting until one is saved.
 - **Who goes first.** Each run takes its part in the key exchange from the
-  shared directory, as a one-off run does, whichever of you invited.
+  exchange's directories, as a one-off run does, whichever of you invited.
+- **The exchange files.** Every run uses the directory, or the two separate
+  ones, that the exchange was saved or imported with, and keeps the exchange
+  files on the server where the first run did. Kept files are never deleted by
+  a run, so they add up; each run leaves the earlier ones alone.
 
 Such an exchange does not do everything a WebRTC one does. Each of these is a
 current limit, and its page says what to do instead:
@@ -1145,10 +1149,8 @@ copy that falls behind can no longer connect to your partner. The pair import:
   registrar](#when-your-relay-runs-a-registrar)). An `alcove.yaml` naming a
   registrar imports only with its key file.
 - **Takes only an exchange this browser runs.** A filedrop configuration is
-  refused with its key file, and so is an sftp one using separate inbound and
-  outbound directories, `retain_files` or `lockless_rendezvous`, or a server
-  that is not a plain address; import the `alcove.yaml` on its own to edit it
-  here. A `signing` block with `mode: none` asks for no
+  refused with its key file, and so is an sftp one whose server is not a
+  plain address; import the `alcove.yaml` on its own to edit it here. A `signing` block with `mode: none` asks for no
   receipt, so it runs here and is kept as written. One with
   `mode: session-derived` is refused, since Alcove does not sign that kind of
   receipt: set the mode to `certificate` or `none`, then import both files
@@ -1509,8 +1511,8 @@ terms match the invitation's, as a run checks them.
 - A saved exchange answering a possible compromise is listed with that reason,
   and while it is chosen the page does not offer to use the invitation for it.
   Resolve the possible compromise on the exchange's page first.
-- An SFTP invitation whose inviter keeps the exchange files is offered to no
-  saved exchange, since this browser does not run such an exchange.
+- An SFTP invitation is offered only to a saved exchange that handles the
+  files the same way: both keep the exchange files, or both delete them.
 - Using it takes the exchange's run lock, so a run of the exchange refuses it.
   The page names the run that holds the lock, as the saved exchange's page does
   for a pasted invitation: a run in this window that is waiting for your
@@ -1537,9 +1539,8 @@ exchange's, as a run checks them, the exchange takes the new secret and its
 expiry. It keeps its terms, sign-in key, server key, schedule, relay, and
 connection, and the page says so where the invitation names a different
 server, folder, or relay. An invitation with different terms or another
-channel is a new exchange, and the page offers to accept it as one.
-An invitation whose inviter keeps the exchange files is refused with no link
-to accept it, since this browser does not run such an exchange.
+channel, or one that keeps the exchange files where the exchange deletes them
+or the reverse, is a new exchange, and the page offers to accept it as one.
 On the production and staging sites, an invitation pasted as a link made on
 the demo site is refused, as the start page refuses one; its code alone is taken.
 An invitation the exchange already uses changes nothing. One it used before,

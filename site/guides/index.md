@@ -28,7 +28,7 @@ You and your partner do not have to use the same app. The inviter makes the kind
 | Command line | Command line | Either of you | Any channel |
 
 > [!NOTE]
-> The web app runs WebRTC and SFTP exchanges, as inviter or acceptor, but not a shared folder. Over SFTP it runs one shared directory on a server named by a plain address.
+> The web app runs WebRTC and SFTP exchanges, as inviter or acceptor, but not a shared folder. Over SFTP it needs a server named by a plain address, and it can accept an invitation that uses separate folders or keeps the exchange files, but not create one.
 > The web app and the console run only an invitation that names its server, shared folder or coordination server. From the command line, that is any invitation made while `alcove.yaml` has a complete connection block ([If your partner uses the console or the web app](./cli-invite.md#if-your-partner-uses-the-console-or-the-web-app)).
 
 ## How an exchange works

@@ -127,8 +127,8 @@ function checkedTermsOf(
  * Whether `token` is for `record` as {@link readPartnerReinvite} reads it
  * before its expiry and signing fingerprint: its endpoint is on the record's
  * channel, both keep or both delete the exchange files, and the record's runs
- * would take its terms without a terms change. The accept page finds the saved exchanges it offers an
- * opened invitation to by this.
+ * would take its terms without a terms change. The accept page finds the
+ * saved exchanges it offers an opened invitation to by this.
  */
 export function partnerReinviteMatchesRecord(
   record: RunnableManagedExchangeRecord,
@@ -272,9 +272,10 @@ function partnerPinRotation(
  * Read `token` against `record`, an acceptor-side record that runs here
  * (`takesPartnerInvitationInPlace`, ./managedRecordReinvite.ts), at `now`:
  * expired, a new exchange, a change of the partner's signing fingerprint to
- * confirm, or taken, with the rotation the record writes. `confirmedSigningChange` is the change the
- * operator confirmed; only that exact change is taken. An expired invitation
- * is refused before anything else is read.
+ * confirm, or taken, with the rotation the record writes.
+ * `confirmedSigningChange` is the change the operator confirmed; only that
+ * exact change is taken. An expired invitation is refused before anything
+ * else is read.
  *
  * @throws {RangeError} if the record's max-age policy stamps an expiry
  *   outside the representable range.
