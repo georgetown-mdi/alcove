@@ -1464,9 +1464,7 @@ describe("handler", () => {
         if (resultExists) writeFileSync(resultFile, csvRows(1));
         const stdin = vi
           .spyOn(process, "stdin", "get")
-          .mockReturnValue(
-            Readable.from([csvRows(3)]) as typeof process.stdin,
-          );
+          .mockReturnValue(Readable.from([csvRows(3)]) as typeof process.stdin);
         heapLimit.bytes = mainThreadHeapNeedBytes(2);
         try {
           const { stderr } = await runVerify({
