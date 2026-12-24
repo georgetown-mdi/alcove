@@ -146,7 +146,12 @@ export function ManagedRunSurface({ id }: { id: string }) {
   const finishedAt = runCompletion?.finishedAt;
   const runOutcomeUnsavedReason = runCompletion?.unsavedReason;
   const failure = liveFailure?.alert;
-  const { warnings: runWarnings, matching, termsChangeQuestion } = runState;
+  const {
+    warnings: runWarnings,
+    matching,
+    partnerMet,
+    termsChangeQuestion,
+  } = runState;
   // The record, its detail, and the backup affordances all read the browser's own
   // store and render offline; a run is a live two-party session and cannot. The
   // gate is the browser's signal plus requests to this page's own server, made in
@@ -244,11 +249,9 @@ export function ManagedRunSurface({ id }: { id: string }) {
   const relayUrlHold =
     record !== undefined ? managedRelayUrlHold(record) : undefined;
 
-  // A run is still in progress while its folder write is, but it has completed
-  // once its outputs are on screen.
   const shownWarnings = runWarningsToShow(
     runWarnings,
-    !running || outputs !== undefined,
+    running && !partnerMet,
   );
   // The run view shows a run's notices while it goes on and beside its failure;
   // at any other time the state still holds the previous run's.

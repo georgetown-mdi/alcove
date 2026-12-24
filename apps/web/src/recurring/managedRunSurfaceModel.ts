@@ -107,6 +107,8 @@ export interface ManagedRunState {
   /** What the agreed `deduplicate` values resolved to, reported once the terms
    * are agreed on, so the running copy can state the pair. */
   matching: ResolvedMatching | undefined;
+  /** Whether the run has met the partner and started the data exchange. */
+  partnerMet: boolean;
   termsChangeQuestion: ManagedTermsChangeQuestion | undefined;
 }
 
@@ -115,6 +117,7 @@ export const MANAGED_RUN_INITIAL: ManagedRunState = {
   phase: { kind: "idle" },
   warnings: [],
   matching: undefined,
+  partnerMet: false,
   termsChangeQuestion: undefined,
 };
 
@@ -124,6 +127,7 @@ export type ManagedRunAction =
   /** Escaped by `appendSanitizedRunWarning` at the `onWarning` call, the one
    * display boundary every driver `onWarning` slot folds through. */
   | { type: "warning-raised"; escapedWarning: Displayable }
+  | { type: "data-exchange-started" }
   | { type: "matching-resolved"; matching: ResolvedMatching }
   | { type: "terms-change-asked"; question: ManagedTermsChangeQuestion }
   | { type: "terms-change-answered" }
@@ -166,9 +170,12 @@ export function managedRunReducer(
         phase: { kind: "running" },
         warnings: [],
         matching: undefined,
+        partnerMet: false,
       };
     case "warning-raised":
       return { ...state, warnings: [...state.warnings, action.escapedWarning] };
+    case "data-exchange-started":
+      return { ...state, partnerMet: true };
     case "matching-resolved":
       return { ...state, matching: action.matching };
     case "terms-change-asked":
@@ -338,6 +345,7 @@ export function managedRunSurfaceReducer(
         recovery: managedRecoveryReducer(state.recovery, action),
       };
     case "warning-raised":
+    case "data-exchange-started":
     case "matching-resolved":
     case "terms-change-asked":
     case "terms-change-answered":

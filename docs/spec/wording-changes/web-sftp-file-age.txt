@@ -11,5 +11,5 @@
 - - -> The [bounded window](FILE_SYNC.md#phase-1----entry-present-peer-hello) then ends the run, naming the file.
 - - -> **The web app's notice.**
 - - -> A browser SFTP run that ignores an unanswered partner hello for its age, and has no other to meet, says so on the page before it starts to wait, and goes on waiting for a new one, as the CLI's log line and wait do (`PARTNER_FILE_TOO_OLD_RUN_NOTICE`, `apps/web/src/psi/runWarnings.ts`).
-- - -> The notice says the run is waiting, so the page takes it down when the run completes or fails.
+- - -> The notice says the run is waiting, so the page takes it down once the partner is met, or the run fails.
 - - -> A scheduled run writes the notice to the browser's log.

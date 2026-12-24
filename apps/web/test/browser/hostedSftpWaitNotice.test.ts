@@ -13,6 +13,7 @@ import { encodeInvitation } from "@alcove/core/config/invitation";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 
 import { AcceptorScreen } from "@exchange/AcceptorScreen";
+import { CONFIRMING_PROTOCOL_STAGE_ID } from "@alcove/core/exchange";
 import { InviterScreen } from "@exchange/InviterScreen";
 import { PARTNER_FILE_TOO_OLD_RUN_NOTICE } from "@psi/runWarnings";
 import { writeSftpRelaySetting } from "@psi/transport/sftpRelaySetting";
@@ -21,15 +22,38 @@ import { BROWSER_CSV } from "../liveWebrtc/browserPeer";
 import { acceptorTerms } from "./acceptFixtures";
 import { createAppMount } from "./renderApp";
 
-// The one-off accept and invite pages show a notice raised during the wait for
-// the partner, and take it down when the run fails. The run lifecycle is real
-// here; only the SFTP connection is stubbed, to one that ignores a file for its
-// age and never meets a partner.
+import type * as ExchangeDriverModule from "@psi/exchangeDriver";
 
-/** Ends the stubbed wait with a failure. */
+// The one-off accept and invite pages show a notice raised during the wait for
+// the partner, and take it down when the data exchange starts or the run fails.
+// The run lifecycle is real here; the SFTP connection is stubbed, to one that
+// ignores a file for its age and never meets a partner, so a test reports the
+// data exchange's first stage itself.
+
 const wait = vi.hoisted(() => ({
+  /** Ends the stubbed wait with a failure. */
   fail: undefined as ((reason: Error) => void) | undefined,
+  /** The run's stage report, as the lifecycle takes it. */
+  stage: undefined as ((stageId: string) => void) | undefined,
 }));
+
+vi.mock("@psi/exchangeDriver", async (importOriginal) => {
+  const actual = await importOriginal<typeof ExchangeDriverModule>();
+  return {
+    ...actual,
+    createBrowserExchangeDriver: (
+      config: Parameters<typeof actual.createBrowserExchangeDriver>[0],
+    ) => {
+      const driver = actual.createBrowserExchangeDriver(config);
+      return {
+        run: (events: Parameters<typeof driver.run>[0]) => {
+          wait.stage = events.onStage;
+          return driver.run(events);
+        },
+      };
+    },
+  };
+});
 
 vi.mock("@tanstack/react-router", async () =>
   (await import("./moduleMocks")).reactRouterMock(),
@@ -83,13 +107,18 @@ async function typeAccount(): Promise<void> {
   );
 }
 
-/** Trust the server's key, expect the notice on a run that has not ended, then
- * fail the wait and expect the notice gone. */
-async function expectNoticeUntilTheRunFails(): Promise<void> {
+/** Trust the server's key and expect the notice. */
+async function expectNoticeOnceTrusted(): Promise<void> {
   await page.getByRole("button", { name: "Trust this key" }).click();
   await expect
     .element(page.getByText(PARTNER_FILE_TOO_OLD_RUN_NOTICE))
     .toBeVisible();
+}
+
+/** Trust the server's key, expect the notice on a run that has not ended, then
+ * fail the wait and expect the notice gone. */
+async function expectNoticeUntilTheRunFails(): Promise<void> {
+  await expectNoticeOnceTrusted();
   expect(
     page.getByRole("heading", { level: 1 }).element().textContent,
   ).not.toMatch(/Exchange (complete|failed)/);
@@ -103,7 +132,8 @@ async function expectNoticeUntilTheRunFails(): Promise<void> {
 }
 
 describe("a hosted SFTP page while its run waits for the partner", () => {
-  test("shows the too-old notice on the accept page until the run fails", async () => {
+  /** Accept an SFTP invitation and start the exchange. */
+  async function startAcceptedRun(): Promise<void> {
     window.location.hash = await encodeInvitation({
       version: "2",
       linkageTerms: acceptorTerms,
@@ -129,8 +159,22 @@ describe("a hosted SFTP page while its run waits for the partner", () => {
       .toBeInTheDocument();
     await typeAccount();
     await page.getByRole("button", { name: "Start the exchange" }).click();
+  }
 
+  test("shows the too-old notice on the accept page until the run fails", async () => {
+    await startAcceptedRun();
     await expectNoticeUntilTheRunFails();
+  });
+
+  test("takes the too-old notice down on the accept page when the data exchange starts", async () => {
+    await startAcceptedRun();
+    await expectNoticeOnceTrusted();
+
+    wait.stage?.(CONFIRMING_PROTOCOL_STAGE_ID);
+    await expect
+      .element(page.getByText(PARTNER_FILE_TOO_OLD_RUN_NOTICE))
+      .not.toBeInTheDocument();
+    expect(page.getByRole("alert").query()).toBeNull();
   });
 
   test("shows the too-old notice on the invite page until the run fails", async () => {

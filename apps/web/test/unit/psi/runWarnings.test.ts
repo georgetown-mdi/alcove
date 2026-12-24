@@ -161,15 +161,15 @@ describe("runWarningsToShow", () => {
     "another notice",
   );
 
-  test("shows every warning while the run is unsettled", () => {
-    expect(runWarningsToShow(warnings, false)).toEqual([
+  test("shows every warning while the run waits for the partner", () => {
+    expect(runWarningsToShow(warnings, true)).toEqual([
       PARTNER_FILE_TOO_OLD_RUN_NOTICE,
       "another notice",
     ]);
   });
 
-  test("drops only the waiting notice once the run has ended", () => {
-    expect(runWarningsToShow(warnings, true)).toEqual(["another notice"]);
+  test("drops only the waiting notice once the run no longer waits", () => {
+    expect(runWarningsToShow(warnings, false)).toEqual(["another notice"]);
   });
 });
 

@@ -31,6 +31,8 @@ import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
 
 const raised = vi.hoisted(() => ({
   notice: "",
+  /** Holds the run before it meets the partner, where one is set. */
+  meet: undefined as Promise<"meet" | "fail"> | undefined,
   /** Holds the run unsettled until the test ends it, where one is set. */
   hold: undefined as Promise<"complete" | "fail"> | undefined,
 }));
@@ -55,8 +57,10 @@ vi.mock("@psi/managed/managedRunDriver", async (importOriginal) => {
       onWarning?: (message: string) => void;
       urls: { create: (blob: Blob) => string };
     }) => {
-      config.options?.onDataExchangeStart?.();
       if (raised.notice !== "") config.onWarning?.(raised.notice);
+      if ((await raised.meet) === "fail")
+        throw new Error("the data channel closed");
+      config.options?.onDataExchangeStart?.();
       if ((await raised.hold) === "complete")
         return {
           exchange: {
@@ -121,17 +125,34 @@ function copiesOf(notice: string): number {
   return app.container.textContent.split(notice).length - 1;
 }
 
-/** Hold the next run unsettled, returning the call that ends it. */
-function holdRun(): (end: "complete" | "fail") => void {
-  let release!: (end: "complete" | "fail") => void;
-  raised.hold = new Promise((resolve) => {
+/** A promise and the call that resolves it. */
+function gate<TEnd>(): { held: Promise<TEnd>; release: (end: TEnd) => void } {
+  let release!: (end: TEnd) => void;
+  const held = new Promise<TEnd>((resolve) => {
     release = resolve;
   });
+  return { held, release };
+}
+
+/** Hold the next run before it meets the partner, returning the call that
+ * moves it on. */
+function holdBeforeMeeting(): (end: "meet" | "fail") => void {
+  const { held, release } = gate<"meet" | "fail">();
+  raised.meet = held;
+  return release;
+}
+
+/** Hold the next run unsettled once it has met the partner, returning the call
+ * that ends it. */
+function holdRun(): (end: "complete" | "fail") => void {
+  const { held, release } = gate<"complete" | "fail">();
+  raised.hold = held;
   return release;
 }
 
 beforeEach(async () => {
   raised.notice = "";
+  raised.meet = undefined;
   raised.hold = undefined;
   await clearManagedExchanges();
 });
@@ -177,7 +198,7 @@ describe("a notice raised while a run waits for the partner", () => {
   test("shows during the wait, and goes when the run fails", async () => {
     expectConsole("error", "Error: the data channel closed");
     raised.notice = PARTNER_FILE_TOO_OLD_RUN_NOTICE;
-    const end = holdRun();
+    const moveOn = holdBeforeMeeting();
 
     await startRun();
 
@@ -190,21 +211,28 @@ describe("a notice raised while a run waits for the partner", () => {
     expect(app.container.textContent).toContain("Connecting to your partner");
     expect(app.container.textContent).not.toContain("The run could not be");
 
-    end("fail");
+    moveOn("fail");
     await expect
       .element(page.getByText("The run could not be completed"))
       .toBeInTheDocument();
     expect(copiesOf(PARTNER_FILE_TOO_OLD_RUN_NOTICE)).toBe(0);
   });
 
-  test("shows during the wait, and goes when the run completes", async () => {
+  test("goes when the data exchange starts, and stays gone once the run completes", async () => {
     raised.notice = PARTNER_FILE_TOO_OLD_RUN_NOTICE;
+    const moveOn = holdBeforeMeeting();
     const end = holdRun();
 
     await startRun();
     await expect
       .element(page.getByText(PARTNER_FILE_TOO_OLD_RUN_NOTICE))
       .toBeVisible();
+
+    moveOn("meet");
+    await expect
+      .element(page.getByText(PARTNER_FILE_TOO_OLD_RUN_NOTICE))
+      .not.toBeInTheDocument();
+    expect(app.container.textContent).toContain("Connecting to your partner");
 
     end("complete");
     await expect
