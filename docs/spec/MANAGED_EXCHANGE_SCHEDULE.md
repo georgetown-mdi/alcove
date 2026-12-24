@@ -5,7 +5,7 @@ title: "Managed Exchange Schedule"
 # Managed exchange schedule
 
 This document specifies the **schedule** of a managed exchange record: the `schedule` object's fields and bounds, what schedule entry writes, how the runner counts and catches up on elapsed windows, how it occupies a due window and what it does about a waiting app version and the operator's compromise response, how the window width absorbs clock skew, the offline reading that holds a run on the exchange's page, and the scheduled lines the command-line export writes, with that export's command rules: its mount paths and its quoting for PowerShell and pasted text.
-It does not cover the rest of the record or how the browser persists it (see [MANAGED_EXCHANGE_RECORD.md](MANAGED_EXCHANGE_RECORD.md)), the guide to running a recurring exchange (see [MANAGED_EXCHANGE.md](../MANAGED_EXCHANGE.md)), or the design rationale (see [managed-exchange-design.md](../notes/managed-exchange-design.md)).
+It does not cover the rest of the record or how the browser persists it (see [MANAGED_EXCHANGE_RECORD.md](MANAGED_EXCHANGE_RECORD.md) and, for the secret and the export artifact, [MANAGED_EXCHANGE_CUSTODY.md](MANAGED_EXCHANGE_CUSTODY.md)), the guide to running a recurring exchange (see [MANAGED_EXCHANGE.md](../MANAGED_EXCHANGE.md)), or the design rationale (see [managed-exchange-design.md](../notes/managed-exchange-design.md)).
 Intended readers are security auditors and implementors.
 
 ## The schedule object
@@ -154,14 +154,14 @@ recovery surface. The attended read stays strict precisely so the operator
 does meet that surface, which is where a skipped entry is resolved.
 
 The wake reads each record's [local sibling
-state](MANAGED_EXCHANGE_RECORD.md#the-backup-and-import-markers-local-siblings-never-in-the-artifact)
+state](MANAGED_EXCHANGE_CUSTODY.md#the-backup-and-import-markers-local-siblings-never-in-the-artifact)
 the same way. A record whose sibling entry this build cannot parse -- a member
 its shape does not name, a corrupted value, or a handed-off state an earlier
 version wrote, which no current shape names -- is skipped as unreadable, and
 every other record still runs. A sibling entry at a format version this build
 does not read is not unreadable: it is read as absent and its record runs
 ([The local-state entry's format
-version](MANAGED_EXCHANGE_RECORD.md#the-local-state-entrys-format-version)).
+version](MANAGED_EXCHANGE_CUSTODY.md#the-local-state-entrys-format-version)).
 
 ### Catch-up on wake
 
@@ -267,7 +267,7 @@ pacing interval and ends the occupancy in any case.
 
 **A limit of the occupancy.** The lock is held per attempt, not per window. An
 attempt that spends its full peer wait outlasts the pacing interval, so the next
-attempt takes the [single-writer lock](MANAGED_EXCHANGE_RECORD.md#the-secret-is-a-linear-resource) back at
+attempt takes the [single-writer lock](MANAGED_EXCHANGE_CUSTODY.md#the-secret-is-a-linear-resource) back at
 once. But an attempt that fails fast leaves the lock free for the rest of its
 pacing gap, and a window whose attempt cap runs out before the close leaves it
 free for the tail (see

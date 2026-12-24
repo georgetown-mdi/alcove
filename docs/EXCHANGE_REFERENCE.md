@@ -2012,7 +2012,7 @@ The cells:
 | `connection.sftp_relay` (sftp) | authored (an online `alcove invite --sftp-relay` saves it, and `alcove accept` saves an SFTP invitation's) | refused | authored (an import with the key file asks for the relay, filled in from this value) |
 | `connection.role` | authored | carried | carried |
 | `connection.stun` | authored (`alcove config set`) | carried | refused |
-| `connection.turn` | carried | carried (its urls shown on the review step) | refused, except beside `connection.relay_registrar` (see that row and [MANAGED_EXCHANGE_RECORD.md](spec/MANAGED_EXCHANGE_RECORD.md#what-the-exports-write)) |
+| `connection.turn` | carried | carried (its urls shown on the review step) | refused, except beside `connection.relay_registrar` (see that row and [MANAGED_EXCHANGE_CUSTODY.md](spec/MANAGED_EXCHANGE_CUSTODY.md#what-the-exports-write)) |
 | `connection.invitation_relay` | authored (recorded on accept) | carried (its turn urls shown on the review step) | carried (recorded on accept; the browser relays through it on each re-run) |
 | `connection.relay_registrar` | authored (`alcove config set`) | carried with a notice (the enrollment step) | authored (enrolled under Relay registration; read from a file imported with its key file, refused in one imported alone) |
 | `connection.allowed_relays` | authored (`alcove config set`) | authored (Allowed relays when accepting an invitation; the console writes it on acceptance and on a retry) | authored (Allowed relays on a saved exchange's page) |

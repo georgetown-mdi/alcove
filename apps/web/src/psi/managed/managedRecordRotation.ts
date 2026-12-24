@@ -114,7 +114,7 @@ export function applyManagedExchangePreviousSecretDropped(
  * relay registration. The only fields {@link applyManagedExchangeRotation}
  * touches, so a rotation write cannot hold a stale secret or a stale document
  * -- the persist-before-success write is structurally incapable of it (see
- * docs/spec/MANAGED_EXCHANGE_RECORD.md, "Persist-before-success ordering"). */
+ * docs/spec/MANAGED_EXCHANGE_CUSTODY.md, "Persist-before-success ordering"). */
 export interface ManagedExchangeRotation {
   /** The rotated shared secret (base64url) to persist as the current secret. */
   sharedSecret: string;

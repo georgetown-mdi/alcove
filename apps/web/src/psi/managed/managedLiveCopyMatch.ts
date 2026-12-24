@@ -1,7 +1,7 @@
 /**
  * The rule that recognizes a stored exchange an import may duplicate when no
  * secret matches it: a stored record whose agreed terms and `side` equal the
- * imported record's (docs/spec/MANAGED_EXCHANGE_RECORD.md, "Recognizing a
+ * imported record's (docs/spec/MANAGED_EXCHANGE_CUSTODY.md, "Recognizing a
  * stored exchange without a secret match"). A secret rotates at every run, so
  * a file taken before a run -- or a command line's files after one -- holds a
  * secret the stored record does not, and the secret alone no longer finds it.

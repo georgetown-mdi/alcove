@@ -87,7 +87,7 @@ function ownRelayAfterPairImport(
 
 /**
  * The record an import replaces `stored` with, keeping `stored`'s entry
- * (docs/spec/MANAGED_EXCHANGE_RECORD.md, "Replacing a saved copy"):
+ * (docs/spec/MANAGED_EXCHANGE_CUSTODY.md, "Replacing a saved copy"):
  *
  * - From the import: the document, `side`, secret, `expires`, max-age policy,
  *   relay registration, rotation history, signing identity, and SFTP relay,

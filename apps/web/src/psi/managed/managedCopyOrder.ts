@@ -1,6 +1,6 @@
 /**
  * Which of two copies of one exchange is newer, where the rotation histories
- * decide it (docs/spec/MANAGED_EXCHANGE_RECORD.md, "Replacing a saved copy"):
+ * decide it (docs/spec/MANAGED_EXCHANGE_CUSTODY.md, "Replacing a saved copy"):
  * a copy whose history holds the verifier of the other's secret retired that
  * secret, so it is the newer. The import's replace question states the order
  * found and still leaves the choice to the operator.

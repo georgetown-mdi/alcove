@@ -33,7 +33,7 @@
  * untouched.
  *
  * Import reconciles per exchange before installing fresh, whatever else the store
- * holds (docs/spec/MANAGED_EXCHANGE_RECORD.md, "Reconciling a backup import"). A
+ * holds (docs/spec/MANAGED_EXCHANGE_CUSTODY.md, "Reconciling a backup import"). A
  * backup holds one exchange, so the guard is a lookup: a stored record holding the
  * artifact's secret refuses ({@link ManagedImportAlreadyHeldError}), and stored
  * records with the artifact's agreed terms and side are named

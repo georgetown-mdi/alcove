@@ -1,7 +1,7 @@
 /**
  * The runs of saved exchanges this app window holds the run+rotate lock for,
  * and the stop a re-invite or a relay enrollment offers while one of them
- * waits for its partner (docs/spec/MANAGED_EXCHANGE_RECORD.md, Single-owner
+ * waits for its partner (docs/spec/MANAGED_EXCHANGE_CUSTODY.md, Single-owner
  * invariant). A window reaches only its own runs: a run another window or the
  * installed app holds is not listed here, and nothing signals across windows.
  *

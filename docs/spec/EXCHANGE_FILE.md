@@ -975,7 +975,7 @@ that began and has not saved its rotated secret.
   the field, and the CLI run it starts reads the marker as above. A key file
   imported into a managed exchange beside an `alcove.yaml` is admitted and its
   marker dropped, since an import is read through the import marker instead
-  (see [MANAGED_EXCHANGE_RECORD.md](MANAGED_EXCHANGE_RECORD.md#the-rotation-in-flight-marker)).
+  (see [MANAGED_EXCHANGE_CUSTODY.md](MANAGED_EXCHANGE_CUSTODY.md#the-rotation-in-flight-marker)).
   A key file the web application writes holds no marker.
 
 ### The pending relay registration
@@ -1010,7 +1010,7 @@ been confirmed at the relay registrar a run registers at
   it installs, so that exchange's first browser run retries the registration,
   and its command-line export writes the field from a record's own pending
   registration, so the first command-line run retries it
-  ([MANAGED_EXCHANGE_RECORD.md](MANAGED_EXCHANGE_RECORD.md#what-the-exports-write)).
+  ([MANAGED_EXCHANGE_CUSTODY.md](MANAGED_EXCHANGE_CUSTODY.md#what-the-exports-write)).
 
 ### The previous secret and the rotation history
 
@@ -1064,7 +1064,7 @@ command-line key file reads `rotationHistory` onto the record and names
 `previousSharedSecret` and `previousExpires` among the fields it drops, and its
 command-line export writes the record's history as the key file's
 `rotationHistory`
-([MANAGED_EXCHANGE_RECORD.md](MANAGED_EXCHANGE_RECORD.md#what-the-exports-write)).
+([MANAGED_EXCHANGE_CUSTODY.md](MANAGED_EXCHANGE_CUSTODY.md#what-the-exports-write)).
 
 ### The invitation verifier
 

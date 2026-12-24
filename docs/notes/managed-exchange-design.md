@@ -6,7 +6,7 @@ title: "Recurring Web Exchange Design"
 
 _Status: decided and built, including the grace window, which is built as the previous secret ([the grace window](#the-grace-window)); its design is in [rotation-hardening.md](rotation-hardening.md).
 The user guide is [MANAGED_EXCHANGE.md](../MANAGED_EXCHANGE.md), which says what an operator does and sees.
-The record's fields, the persist-before-success step sequence and the export artifact's format are specified in [MANAGED_EXCHANGE_RECORD.md](../spec/MANAGED_EXCHANGE_RECORD.md) and are not restated here.
+The record's fields are specified in [MANAGED_EXCHANGE_RECORD.md](../spec/MANAGED_EXCHANGE_RECORD.md), and the persist-before-success step sequence and the export artifact's format in [MANAGED_EXCHANGE_CUSTODY.md](../spec/MANAGED_EXCHANGE_CUSTODY.md); none are restated here.
 The browser at-rest threat model is in [SECURITY_DESIGN.md](../SECURITY_DESIGN.md#hosted-at-rest-threat-model-for-managed-exchanges).
 This note records why the recurring (managed) exchange is shaped the way it is.
 See [docs/notes/README.md](README.md)._
@@ -166,7 +166,7 @@ data exchange proceeds,
 local success recorded.
 
 This is the browser analog of the CLI's write-then-exchange ordering, where the key file is written through an atomic, fsync-durable path at the terms exchange and before the data exchange runs (see [Key file security](../SECURITY_DESIGN.md#key-file-security)).
-The step sequence and the store transaction it awaits are in [MANAGED_EXCHANGE_RECORD.md](../spec/MANAGED_EXCHANGE_RECORD.md#persist-before-success-ordering).
+The step sequence and the store transaction it awaits are in [MANAGED_EXCHANGE_CUSTODY.md](../spec/MANAGED_EXCHANGE_CUSTODY.md#persist-before-success-ordering).
 
 What the ordering buys is scoped: it removes **this party's contribution** to the desync window.
 After the handshake, a crash on this side leaves this party either on the old secret (persist not committed; it retries from the old secret) or durably on the new one.
@@ -182,7 +182,7 @@ The browser cannot match the CLI's on-disk durability, and the contract says so:
 - **A committed browser write is not a flushed one.**
   The rotated-secret write asks the store for the strongest durability the engine offers and still cannot promise the bytes reached stable media.
   It survives a tab or renderer crash, but not necessarily an OS crash or power loss, and nothing in the browser matches the CLI's forced flush and directory flush (see [CREDENTIAL_STORAGE.md](../spec/CREDENTIAL_STORAGE.md)).
-  The transaction durability semantics this rests on are in [MANAGED_EXCHANGE_RECORD.md](../spec/MANAGED_EXCHANGE_RECORD.md#persist-before-success-ordering).
+  The transaction durability semantics this rests on are in [MANAGED_EXCHANGE_CUSTODY.md](../spec/MANAGED_EXCHANGE_CUSTODY.md#persist-before-success-ordering).
 - The store can be **evicted wholesale** by the browser, silently, with no crash and no operator action (see [Surviving storage eviction](../MANAGED_EXCHANGE.md#surviving-storage-eviction)).
   The CLI's on-disk key file is not removed out from under it.
 
@@ -199,7 +199,7 @@ The [previous secret](#the-grace-window) reconciles only a run cut between the t
 Single-device ownership is an invariant, not a recommendation.
 
 Two mechanisms uphold it: a lock within one browser profile, and migration in place of sync across devices.
-Both are specified in [Single-owner invariant](../spec/MANAGED_EXCHANGE_RECORD.md#single-owner-invariant); this section records why they take the shape they do.
+Both are specified in [Single-owner invariant](../spec/MANAGED_EXCHANGE_CUSTODY.md#single-owner-invariant); this section records why they take the shape they do.
 
 ### Cross-tab single-writer locking (Web Locks)
 
@@ -231,7 +231,7 @@ The run's rotation and the re-invite's secret write compare too, as a safety che
 The import replace keeps the lock as well as comparing.
 A replace landing during a run that then completes would leave the partner on the run's rotated secret and this record on the imported one, with no invitation for the partner to accept that would bring the two together again.
 It compares as well, since a re-invite can land between the reconciliation the resubmitted import runs and the replace taking the lock.
-The compare reaches no further back: a re-invite landing while the replace question is on screen is not refused, a limit the spec states ([Replacing a saved copy](../spec/MANAGED_EXCHANGE_RECORD.md#replacing-a-saved-copy)).
+The compare reaches no further back: a re-invite landing while the replace question is on screen is not refused, a limit the spec states ([Replacing a saved copy](../spec/MANAGED_EXCHANGE_CUSTODY.md#replacing-a-saved-copy)).
 
 On the scheduled path a runner occupying a window holds the lock almost continuously from the window's open to its close, hours at the intended widths.
 Each attempt holds it across its whole wait for the partner, and the next attempt begins as soon as the last one's wait ends.
@@ -266,14 +266,14 @@ The files from a run elsewhere hold a secret the copy here does not, so the secr
 The answer that brings the exchange back replaces the copy here in place rather than adding a second entry: its `id` keys the accounting of disclosures, the parked results and the local state, so keeping the `id` keeps them, and the operator has one entry to look after rather than an older one to remember to remove.
 The import does not decide which copy is the newer. The run history cannot: it orders runs, not rotations -- a missed window or a run that failed before its terms exchange stored anything rotates nothing, and each copy's stamps come from its own device's clock.
 The rotation history can, where one copy retired the other's secret, and the question then states that order ([rotation-hardening.md](rotation-hardening.md#web-a-restored-copys-no-show-and-which-copy-is-newer)); a copy with no history, or two copies that each moved on from a common secret, leave it unstated.
-So the operator chooses between replacing and keeping either way, and the rule is in [Replacing a saved copy](../spec/MANAGED_EXCHANGE_RECORD.md#replacing-a-saved-copy).
+So the operator chooses between replacing and keeping either way, and the rule is in [Replacing a saved copy](../spec/MANAGED_EXCHANGE_CUSTODY.md#replacing-a-saved-copy).
 No state records that an exchange left, so none has to be cleared for it to come back, and nothing refuses a run or an import on it.
 
 The artifact is a **plaintext credential file in the operator's custody**.
 Passphrase encryption is not done, by design: the record must be usable with nobody present to supply a passphrase at the moment of use.
 It is the browser analog of handing over `alcove.yaml` plus `.alcove.key`, and it adopts the key file's trust model: `.alcove.key` is a plaintext credential protected by custody and storage permissions, not a passphrase (see [Key file security](../SECURITY_DESIGN.md#key-file-security)).
 The artifact does not rotate: it snapshots the secret current at export, so a stale artifact stays usable until the partnership rotates past it or any `expires` it holds lapses.
-Its shape and the no-anti-rollback caveat are in [MANAGED_EXCHANGE_RECORD.md](../spec/MANAGED_EXCHANGE_RECORD.md#export-artifact).
+Its shape and the no-anti-rollback caveat are in [MANAGED_EXCHANGE_CUSTODY.md](../spec/MANAGED_EXCHANGE_CUSTODY.md#export-artifact).
 
 Keeping one owner is an **operator-cooperation property, not a cryptographic one**.
 Nothing in the protocol prevents a copied artifact, a browser-profile backup, or a VM snapshot from bringing back a copy the partnership has rotated past.
@@ -325,7 +325,7 @@ An import whose handshake has since failed closed does, as over WebRTC.
 
 A one-sided rotation leaves a marker behind for the same reason.
 The run writes a rotation-in-flight marker once the partner connects, and the write storing the rotated secret removes it, so a tab killed between the two leaves the marker as evidence of the one-sided rotation persist-before-success cannot rule out.
-Its fields and write order are in [MANAGED_EXCHANGE_RECORD.md](../spec/MANAGED_EXCHANGE_RECORD.md#the-rotation-in-flight-marker).
+Its fields and write order are in [MANAGED_EXCHANGE_CUSTODY.md](../spec/MANAGED_EXCHANGE_CUSTODY.md#the-rotation-in-flight-marker).
 
 A run's bookkeeping holds one run, so the next stamp, a benign no-show above all, would replace the evidence of a failure the operator must settle with their partner.
 That is why such evidence is also raised as a standing condition, beside the run bookkeeping, where no later run's stamp reaches it.

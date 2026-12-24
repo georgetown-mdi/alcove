@@ -189,7 +189,7 @@ export async function markManagedExchangeImported(
  * install from a command-line `alcove.yaml` and its `.alcove.key`. The import
  * marker is the same restore evidence {@link markManagedExchangeImported}
  * stamps; the backup marker is not stamped, since it attests the app's own
- * backup file and the pair is not one (docs/spec/MANAGED_EXCHANGE_RECORD.md,
+ * backup file and the pair is not one (docs/spec/MANAGED_EXCHANGE_CUSTODY.md,
  * "The backup and import markers").
  */
 export async function markManagedExchangeKeyImported(

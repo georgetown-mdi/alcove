@@ -12,11 +12,11 @@
  *   The config text is core's {@link serializeExchangeDocument}, the writer
  *   Alcove's own `saveConfig` uses, and the key fields are the artifact
  *   module's {@link keyFileFieldsFromRecord}: the CLI's own file shapes
- *   (docs/spec/MANAGED_EXCHANGE_RECORD.md, "Export artifact"). This adds only
+ *   (docs/spec/MANAGED_EXCHANGE_CUSTODY.md, "Export artifact"). This adds only
  *   the two files' framing and the two fields the artifact does not hold.
  * - It INJECTS a webrtc `connection.role` from the record's local `side`, at
- *   export time only: the stored document holds none (the spec's "Role: a
- *   local `side` field, not the document"), while the CLI derives its
+ *   export time only: the stored document holds none (docs/spec/MANAGED_EXCHANGE_RECORD.md,
+ *   "Role: a local `side` field, not the document"), while the CLI derives its
  *   rendezvous peer id from `role` (`apps/cli/src/run/prepare.ts`). The sftp and
  *   filedrop connections have no `role`. Nothing here writes back.
  * - It INJECTS an SFTP record's relay as `connection.sftp_relay`, and, where

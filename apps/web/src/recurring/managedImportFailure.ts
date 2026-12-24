@@ -16,7 +16,7 @@
  * that parses and then fails the artifact's strict
  * reader-rejects-unknown schema has a cause the operator cannot see from the file:
  * an export written by a newer build holds keys, or an artifact version, that this
- * build's schema refuses whole (see docs/spec/MANAGED_EXCHANGE_RECORD.md, "Export
+ * build's schema refuses whole (see docs/spec/MANAGED_EXCHANGE_CUSTODY.md, "Export
  * artifact"). That case names the version difference and both ways out of it --
  * bring this page up to date, or write the file from a build that matches -- before
  * the wrong-file and modified-file checks, which are what is left when the two

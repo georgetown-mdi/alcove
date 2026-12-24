@@ -8,7 +8,7 @@ _Status: built, and still proposed for the maintainer's ratification.
 Decided by the maintainer's rulings: always accept the previous secret, keep the WebRTC stale-copy limit, send a random value from the responder after key confirmation inside terms message 2, store the next secret initiator first, and state the SC-12 row as it is, keeping that value's own wrap (questions 1 to 4, 7 and 8).
 Proposed, with recommendations for the maintainer to ratify: how the two values are drawn and whether the security review runs per stage (questions 5 and 6), and two choices no ruling covers ([Open questions](#open-questions)).
 Nothing here is normative.
-The rotation is specified in [SHARED_SECRET_ROTATION.md](../spec/SHARED_SECRET_ROTATION.md), the key exchange in [KEY_EXCHANGE.md](../spec/KEY_EXCHANGE.md#p-256-authenticated-key-exchange), the browser record in [MANAGED_EXCHANGE_RECORD.md](../spec/MANAGED_EXCHANGE_RECORD.md#the-secret-is-a-linear-resource), the key file in [EXCHANGE_FILE.md](../spec/EXCHANGE_FILE.md#the-key-file-schema), and the threat model this changes in [SECURITY_DESIGN.md](../SECURITY_DESIGN.md#rollback-at-rest-copies-can-silently-resurrect).
+The rotation is specified in [SHARED_SECRET_ROTATION.md](../spec/SHARED_SECRET_ROTATION.md), the key exchange in [KEY_EXCHANGE.md](../spec/KEY_EXCHANGE.md#p-256-authenticated-key-exchange), the browser record in [MANAGED_EXCHANGE_CUSTODY.md](../spec/MANAGED_EXCHANGE_CUSTODY.md#the-secret-is-a-linear-resource), the key file in [EXCHANGE_FILE.md](../spec/EXCHANGE_FILE.md#the-key-file-schema), and the threat model this changes in [SECURITY_DESIGN.md](../SECURITY_DESIGN.md#rollback-at-rest-copies-can-silently-resurrect).
 See [docs/notes/README.md](README.md)._
 
 ## The two problems
@@ -24,7 +24,7 @@ In this note, "today" and "the shipped derivation" mean the build before this ch
   Today nothing records which secrets came before, so neither party can tell a superseded copy from a stranger ([SECURITY_DESIGN.md](../SECURITY_DESIGN.md#rollback-at-rest-copies-can-silently-resurrect)).
 - **A one-sided rotation.**
   Both parties end the key exchange holding the next secret, and each stores it before it sends anything else.
-  When one side's store fails, or the process stops between the handshake and the store, that side keeps the old secret and the other has the new one; so does a lost third key-exchange message, which leaves the initiator with the next secret and the responder on the old one, and which a party on the path of the shared folder can cause on purpose ([MANAGED_EXCHANGE_RECORD.md](../spec/MANAGED_EXCHANGE_RECORD.md#persist-before-success-ordering); `authenticateRun` in `apps/cli/src/protocol.ts`).
+  When one side's store fails, or the process stops between the handshake and the store, that side keeps the old secret and the other has the new one; so does a lost third key-exchange message, which leaves the initiator with the next secret and the responder on the old one, and which a party on the path of the shared folder can cause on purpose ([MANAGED_EXCHANGE_CUSTODY.md](../spec/MANAGED_EXCHANGE_CUSTODY.md#persist-before-success-ordering); `authenticateRun` in `apps/cli/src/protocol.ts`).
   A secret that expires during the key exchange has the same effect: that side refuses the next secret and the other stores it ([CLI.md](../CLI.md#out-of-sync-tokens)).
   Today the only recovery is a re-invite, and each side keeps exactly one secret ([EXCHANGE_FILE.md](../spec/EXCHANGE_FILE.md#the-rotation-in-flight-marker)).
 
@@ -32,7 +32,7 @@ What the operator sees today:
 
 - On `sftp` and `filedrop`, both copies meet in the shared folder and the key exchange fails closed with the one generic authentication failure, which the partner cannot tell from an attack ([KEY_EXCHANGE.md](../spec/KEY_EXCHANGE.md#p-256-authenticated-key-exchange), Failure handling).
 - On `webrtc`, the two never meet, because both rendezvous peer ids derive from the secret ([KEY_EXCHANGE.md](../spec/KEY_EXCHANGE.md#webrtc-rendezvous-peer-id-derivation)), so each side records a no-show.
-- A side that stopped mid-rotation finds its rotation-in-flight marker and warns ([EXCHANGE_FILE.md](../spec/EXCHANGE_FILE.md#the-rotation-in-flight-marker); [MANAGED_EXCHANGE_RECORD.md](../spec/MANAGED_EXCHANGE_RECORD.md#the-rotation-in-flight-marker)).
+- A side that stopped mid-rotation finds its rotation-in-flight marker and warns ([EXCHANGE_FILE.md](../spec/EXCHANGE_FILE.md#the-rotation-in-flight-marker); [MANAGED_EXCHANGE_CUSTODY.md](../spec/MANAGED_EXCHANGE_CUSTODY.md#the-rotation-in-flight-marker)).
 - A browser copy restored by an import is read as the `"imported"` tier, but only beside a failed-closed handshake (`recordedFailureTier` in `apps/web/src/psi/managed/managedFailureTiers.ts`).
   A stale copy of a browser record on `webrtc` never reaches the handshake, so a restored one is reported as a partner who did not arrive.
   A browser record that runs over SFTP reaches the key exchange ([MANAGED_EXCHANGE_RECORD.md](../spec/MANAGED_EXCHANGE_RECORD.md#a-record-that-runs-over-sftp)).
@@ -50,7 +50,7 @@ Four properties of the code fix what a mechanism can do.
    Message 1 is the initiator's ephemeral share and its encryption flag; the secret first shapes a message in the responder's confirmation tag in message 2 ([KEY_EXCHANGE.md](../spec/KEY_EXCHANGE.md#p-256-authenticated-key-exchange), Message flow).
    So the initiator does not commit to a secret before the responder has answered.
 4. **A frame from the peer after the handshake proves the peer stored the next secret.**
-   The CLI writes the rotated key file, fsync-durable, before it wraps the connection and sends any data frame (`authenticateRun` in `apps/cli/src/protocol.ts`), and the browser awaits its rotation write before it begins the data exchange ([MANAGED_EXCHANGE_RECORD.md](../spec/MANAGED_EXCHANGE_RECORD.md#persist-before-success-ordering)).
+   The CLI writes the rotated key file, fsync-durable, before it wraps the connection and sends any data frame (`authenticateRun` in `apps/cli/src/protocol.ts`), and the browser awaits its rotation write before it begins the data exchange ([MANAGED_EXCHANGE_CUSTODY.md](../spec/MANAGED_EXCHANGE_CUSTODY.md#persist-before-success-ordering)).
    Every channel requests the application-layer encryption, and the negotiated decision is the OR of both requests ([KEY_EXCHANGE.md](../spec/KEY_EXCHANGE.md#p-256-authenticated-key-exchange), Request-encryption flag), so every frame after the handshake is one the AEAD layer opens, and only a holder of the session key can make one.
    A one-shot web party stores nothing, but it either saves the next secret when the operator keeps the exchange or has no secret at all ([SECURITY_DESIGN.md](../SECURITY_DESIGN.md#recurring-web-exchanges-single-use-vs-managed)), so its frame proves the same for any later run.
    The proof is good only within the durability limits each store states: a committed browser write survives a renderer crash but not necessarily an OS crash ([managed-exchange-design.md](managed-exchange-design.md#the-durability-limit)).
@@ -255,7 +255,7 @@ It outlives its run only where the run ended between the initiator's store and t
 The first is `proceed`'s transit, the responder's rotation write, and one frame back.
 That is exactly the window a one-sided rotation comes from.
 That a completed run in each exchange mode sends such a frame is tested in both PSI roles (`packages/core/test/initiatorDropsPreviousSecret.test.ts`).
-The cost is one more durable write per run on the initiator: an atomic key-file write on the command line, and in the browser a strict-durability record write of its own ([MANAGED_EXCHANGE_RECORD.md](../spec/MANAGED_EXCHANGE_RECORD.md#persist-before-success-ordering)).
+The cost is one more durable write per run on the initiator: an atomic key-file write on the command line, and in the browser a strict-durability record write of its own ([MANAGED_EXCHANGE_CUSTODY.md](../spec/MANAGED_EXCHANGE_CUSTODY.md#persist-before-success-ordering)).
 
 Why the rules are these:
 
@@ -356,7 +356,7 @@ A missing or unopenable responder value leaves nothing stored on either side, so
 - **The online `alcove invite` and `alcove accept`.** They write the configuration in `runExchange`'s `onTermsExchanged` step, after the save inside the terms exchange ([SHARED_SECRET_ROTATION.md](../spec/SHARED_SECRET_ROTATION.md#the-rotation-at-the-terms-exchange), The caller's step after the terms exchange).
   A run refused over the terms leaves no key file on either side, and its step is to agree on the terms and set the exchange up again from a fresh invitation ([PROTOCOL.md](../spec/PROTOCOL.md#a-terms-change-at-the-terms-exchange), Each side's next step).
 - **The rotation-in-flight marker after a refusal.** A run refused before either store rotated nothing, so the refusal is a recorded outcome that supersedes the marker ([EXCHANGE_FILE.md](../spec/EXCHANGE_FILE.md#the-rotation-in-flight-marker)); otherwise the next run would warn that the partner may hold a newer secret after a plain terms disagreement.
-  In the browser the `"terms-change"` failure kind is among the outcomes that remove the marker ([MANAGED_EXCHANGE_RECORD.md](../spec/MANAGED_EXCHANGE_RECORD.md#the-rotation-in-flight-marker)).
+  In the browser the `"terms-change"` failure kind is among the outcomes that remove the marker ([MANAGED_EXCHANGE_CUSTODY.md](../spec/MANAGED_EXCHANGE_CUSTODY.md#the-rotation-in-flight-marker)).
 
 ### What does not heal
 
@@ -448,11 +448,11 @@ Two browser readings use what the record already has or gains here, and need not
 
 - **An import marker beside a no-show.**
   Beside a failed-closed handshake alone, the `"imported"` tier would never reach a restored copy over WebRTC.
-  So on `webrtc` the marker is also read beside the no-shows a stale restore produces, as the rotation-in-flight marker already is (`readManagedFailure`): an import since the last success, then only no-shows, is reported as a possibly stale restored copy, recovered by the newest copy or a re-invite ([MANAGED_EXCHANGE_RECORD.md](../spec/MANAGED_EXCHANGE_RECORD.md#the-backup-and-import-markers-local-siblings-never-in-the-artifact), The import marker).
+  So on `webrtc` the marker is also read beside the no-shows a stale restore produces, as the rotation-in-flight marker already is (`readManagedFailure`): an import since the last success, then only no-shows, is reported as a possibly stale restored copy, recovered by the newest copy or a re-invite ([MANAGED_EXCHANGE_CUSTODY.md](../spec/MANAGED_EXCHANGE_CUSTODY.md#the-backup-and-import-markers-local-siblings-never-in-the-artifact), The import marker).
   As for the rotation-in-flight reading, it never displaces a standing condition, and a successful run consumes it.
 - **Which copy is newer.**
   An import of a copy of a stored exchange can order the two where the histories decide it: the stored record's history holding the verifier of the import's secret means the import is older, and the import's history holding the stored one's means it is newer.
-  The replace question stays and states the order it found; where neither history decides, it asks as today ([MANAGED_EXCHANGE_RECORD.md](../spec/MANAGED_EXCHANGE_RECORD.md#replacing-a-saved-copy)).
+  The replace question stays and states the order it found; where neither history decides, it asks as today ([MANAGED_EXCHANGE_CUSTODY.md](../spec/MANAGED_EXCHANGE_CUSTODY.md#replacing-a-saved-copy)).
   The operator chooses; the app says what it knows.
 
 The export artifact and the command-line export include the history, so a moved copy can still recognize an older one and be ordered on import.
