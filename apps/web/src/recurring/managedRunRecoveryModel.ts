@@ -174,8 +174,9 @@ export type ManagedRecoveryAction =
 /** The recovery's reducer. A run start drops the last run's grant, its composed
  * re-invite, a failed mint and the compromise answer; it keeps the standing
  * condition's clearance. A partner's confirmation, at either gate, and taking
- * the partner's new invitation drop the answer too, and a schedule write that
- * ends after the answer was dropped does not bring it back. */
+ * the partner's new invitation drop the answer too. A schedule write that
+ * succeeds after the answer was dropped does not bring it back; one that fails
+ * does, since the schedule is still on. */
 export function managedRecoveryReducer(
   state: ManagedRecoveryState,
   action: ManagedRecoveryAction,
@@ -202,7 +203,7 @@ export function managedRecoveryReducer(
         compromiseAnswer: "none",
       };
     case "compromise-answered":
-      return action.answer !== "writing" && state.compromiseAnswer === "none"
+      return action.answer === "written" && state.compromiseAnswer === "none"
         ? state
         : { ...state, compromiseAnswer: action.answer };
     case "invitation-taken":

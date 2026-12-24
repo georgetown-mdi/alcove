@@ -119,16 +119,19 @@ describe("the answer that something does not add up", () => {
       expect(fold([action], answered).compromiseAnswer).toBe("none");
   });
 
-  test("is dropped by taking the partner's invitation, for a late write too", () => {
+  test("is dropped by taking the partner's invitation, and only a late failed write brings it back", () => {
     const writing = fold([{ type: "compromise-answered", answer: "writing" }]);
     for (const held of [writing, answered]) {
       const taken = fold([{ type: "invitation-taken" }], held);
       expect(taken.compromiseAnswer).toBe("none");
-      for (const answer of ["written", "failed"] as const)
-        expect(
-          fold([{ type: "compromise-answered", answer }], taken)
-            .compromiseAnswer,
-        ).toBe("none");
+      expect(
+        fold([{ type: "compromise-answered", answer: "written" }], taken)
+          .compromiseAnswer,
+      ).toBe("none");
+      expect(
+        fold([{ type: "compromise-answered", answer: "failed" }], taken)
+          .compromiseAnswer,
+      ).toBe("failed");
     }
   });
 
