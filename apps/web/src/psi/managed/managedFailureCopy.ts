@@ -24,6 +24,7 @@ import {
   PARTNER_STOPPED_RESPONDING_REMEDY,
   failureCauseOf,
   failureCauseSentence,
+  formatWaitDuration,
 } from "@alcove/failure-causes/failureCause";
 import {
   isPartnerStopAtMatchingStart,
@@ -32,8 +33,10 @@ import {
 } from "@alcove/core/failureClass";
 import { MAX_WEBRTC_FRAME_BYTES } from "@alcove/connection/binaryPackBounds";
 import { PARTNER_SILENCE_BOUND_MS } from "@alcove/connection-settings/waitDefaults";
+import { UnfinishedHelloAtEntryError } from "@alcove/errors/errors";
 import { WHERE_A_PARTNER_FINDS_ITS_FINGERPRINT } from "@alcove/core/exchange/signingChecks";
 import { isConsoleBuild } from "@utils/clientConfig";
+import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { shardStalledError } from "@alcove/core/psi/shardedPsiEngine";
 
 import { BROWSER_PSI_SHARD_PROGRESS_TIMEOUT_MS } from "../workers/psiShardPolicy";
@@ -648,6 +651,59 @@ export function partnerStoppedRespondingCopy(
   return {
     title: PARTNER_STOPPED_RESPONDING_TITLE,
     message: `${failureCauseSentence(cause)} ${PARTNER_STOPPED_RESPONDING_REMEDY}`,
+  };
+}
+
+/** The copy for a run whose partner did not arrive and that took a file of
+ * the partner's for an earlier exchange's (the catalog's
+ * `partner-never-arrived` cause holding `ignoredHello`). The web app has no
+ * setting for that age, so the step is the partner's. `undefined` for any
+ * other failure.
+ */
+export function partnerFileTooOldCopy(
+  error: unknown,
+): { title: string; message: string } | undefined {
+  const cause = failureCauseOf(error);
+  if (
+    cause?.kind !== "partner-never-arrived" ||
+    cause.ignoredHello === undefined
+  )
+    return undefined;
+  return {
+    title: "Your partner's file was too old for this run",
+    message:
+      "A file from your partner is in the folder, but it is older than this " +
+      "run accepts, so it was taken for an earlier exchange's. Ask your " +
+      "partner to start their run again, then try again.",
+  };
+}
+
+/** The copy for a browser SFTP run refused because this side's own folder
+ * still holds the first file of an earlier attempt that did not finish. The
+ * web app has no setting for the age and deletes no such file, so the steps
+ * are the wait and the server. `undefined` for any other failure.
+ */
+export function earlierAttemptFileCopy(
+  error: unknown,
+): { title: string; message: string } | undefined {
+  if (!(error instanceof UnfinishedHelloAtEntryError)) return undefined;
+  const { folder, fileNames, ignoredPastAgeMs } = error;
+  const [first, ...others] = fileNames;
+  const one = others.length === 0;
+  return {
+    title: "A file from an earlier attempt is in the way",
+    message:
+      (one
+        ? "A file from an earlier attempt that did not finish is still in "
+        : "Files from earlier attempts that did not finish are still in ") +
+      `the folder ${redactAndSanitizeForDisplay(folder)} on the server: ` +
+      redactAndSanitizeForDisplay(first) +
+      `${one ? "" : ` and ${others.length} more`}. ` +
+      (ignoredPastAgeMs === undefined
+        ? `Delete ${one ? "it" : "them"} on the server, then try again.`
+        : `Try again once ${one ? "it is" : "they are"} more than ` +
+          `${formatWaitDuration(ignoredPastAgeMs)} old, or delete ` +
+          `${one ? "it" : "them"} on the server and try again.`),
   };
 }
 

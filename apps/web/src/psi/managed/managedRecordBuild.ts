@@ -42,22 +42,41 @@ import type { WebRTCExchangeLocator } from "@alcove/core/config/exchangeFile";
 
 /**
  * The SFTP connection a saved browser run is stored with: the server's host,
- * port, directory, username and host-key pins, and nothing else, so no
- * credential or option of the run is carried into the record.
+ * port, directory or pair of folders, username and host-key pins, and the
+ * options stating how the run handled the exchange files, which the partner's
+ * runs share. No credential or other option of the run reaches the record.
  */
 function sftpConnectionWithoutCredential(
   connection: SFTPConnectionConfig,
 ): SFTPConnectionConfig {
-  const { host, port, path, username, hostKeyFingerprint } = connection.server;
+  const {
+    host,
+    port,
+    path,
+    inboundPath,
+    outboundPath,
+    username,
+    hostKeyFingerprint,
+  } = connection.server;
+  const { retainFiles, locklessRendezvous, timestampInFilename } =
+    connection.options ?? {};
+  const fileHandling = {
+    ...(retainFiles !== undefined && { retainFiles }),
+    ...(locklessRendezvous !== undefined && { locklessRendezvous }),
+    ...(timestampInFilename !== undefined && { timestampInFilename }),
+  };
   return {
     channel: MANAGED_SFTP_CHANNEL,
     server: {
       host,
       ...(port !== undefined && { port }),
       ...(path !== undefined && { path }),
+      ...(inboundPath !== undefined && { inboundPath }),
+      ...(outboundPath !== undefined && { outboundPath }),
       username,
       ...(hostKeyFingerprint !== undefined && { hostKeyFingerprint }),
     },
+    ...(Object.keys(fileHandling).length > 0 && { options: fileHandling }),
   };
 }
 
@@ -69,8 +88,8 @@ export interface ManagedExchangeFileComposition {
   /** The credential-free webrtc rendezvous locator the connection block is
    * composed from (no credential is representable, see
    * {@link WebRTCExchangeLocator}), or the SFTP connection a saved run used,
-   * of which only the server's address, directory, username and host-key
-   * pins are kept. */
+   * of which only the server's address, folders, username and host-key pins
+   * and the file handling are kept. */
   connection: WebRTCExchangeLocator | SFTPConnectionConfig;
   /** The validated linkage terms both parties agreed on. */
   linkageTerms: ExchangeSpec["linkageTerms"];

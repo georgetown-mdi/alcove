@@ -195,7 +195,7 @@ import {
 } from "./AcceptorHostedSftpCard";
 import { KeptConfigurationReview, ReviewLine } from "./KeptConfigurationReview";
 import {
-  hostedSftpConnection,
+  acceptedHostedSftpConnection,
   hostedSftpStartHeld,
 } from "./hostedSftpConnection";
 import { useConfirmedHostKeyMemory } from "./hostedSftpRun";
@@ -1408,8 +1408,11 @@ function AcceptorInvitationScreen({
     // The same for a hosted SFTP accept, whose connection and relay are fixed
     // here for the run.
     let hostedRun: typeof committedHostedSftp;
-    if (hostedSftpValues !== undefined) {
-      const connection = hostedSftpConnection(hostedSftpValues);
+    if (hostedSftpValues !== undefined && decode.status === "ready") {
+      const connection = acceptedHostedSftpConnection(
+        hostedSftpValues,
+        decode.invitation.terms,
+      );
       if (
         hostedSftpHeld !== undefined ||
         connection === undefined ||

@@ -1,5 +1,6 @@
 import { payloadReceiveFillsOnFirstRun } from "@alcove/linkage-terms/recurringTerms";
 import { partnerPinIsPresent } from "@alcove/core/config/signing";
+import { withInvitationRetainMode } from "@alcove/core/config/invitationFileHandling";
 import { resolveExchangeInputs } from "@alcove/core/exchange";
 import type { ConnectionConfig } from "@alcove/connection-settings/connection";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
@@ -25,7 +26,6 @@ import {
 import { displayExchangeDisclosure } from "../exchangeDisclosure";
 import { assertHostKeyTrustCanBeEstablished } from "../hostKeyTrust";
 import type { ConsentSurfaceSink, KeptRunWrites } from "../invitationDisplay";
-import { withInvitationRetainMode } from "../invitationEndpoint";
 import {
   connectionOverridesFrom,
   CONNECTION_FLAG_KEYS,

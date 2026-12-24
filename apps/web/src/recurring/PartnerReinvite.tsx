@@ -28,7 +28,6 @@ import {
   PARTNER_REINVITE_EXPIRED,
   PARTNER_REINVITE_IN_USE,
   PARTNER_REINVITE_OPEN_FILE_LABEL,
-  PARTNER_REINVITE_RETAINED_FILES,
   PARTNER_REINVITE_SIGNING_CHANGE_CONFIRM,
   PARTNER_REINVITE_SIGNING_CHANGE_TEXT,
   PARTNER_REINVITE_SIGNING_CHANGE_TITLE,
@@ -320,16 +319,6 @@ export function NoticeAlert({
       return (
         <Alert role="alert" color="error" title="The invitation has expired">
           {PARTNER_REINVITE_EXPIRED}
-        </Alert>
-      );
-    case "retained-files":
-      return (
-        <Alert
-          role="alert"
-          color="error"
-          title="This browser does not run this invitation"
-        >
-          {PARTNER_REINVITE_RETAINED_FILES}
         </Alert>
       );
     case "in-use":

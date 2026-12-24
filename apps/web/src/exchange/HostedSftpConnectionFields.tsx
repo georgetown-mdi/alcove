@@ -2,6 +2,13 @@ import { PasswordInput, Stack, TextInput } from "@mantine/core";
 
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
+import {
+  OWN_FOLDER_LABEL,
+  PARTNER_FOLDER_LABEL,
+} from "@recurring/managedDetailModel";
+
+import type { EndpointDirectories } from "@alcove/core/config/invitationFileHandling";
+
 import type {
   HostedSftpConnectionErrors,
   HostedSftpConnectionValues,
@@ -37,6 +44,7 @@ export function HostedSftpConnectionFields({
   onPasswordChange,
   fixed = false,
   locatorFixed = false,
+  directories,
 }: {
   values: HostedSftpConnectionValues;
   errors: HostedSftpConnectionErrors;
@@ -48,6 +56,9 @@ export function HostedSftpConnectionFields({
   /** Fixes the server, port and directory alone, as an invitation names them,
    * and shows the server and directory escaped for display. */
   locatorFixed?: boolean;
+  /** This party's two folders, shown fixed and escaped in place of the
+   * directory, where an invitation names separate ones. */
+  directories?: EndpointDirectories;
 }) {
   return (
     <Stack gap="sm">
@@ -78,21 +89,38 @@ export function HostedSftpConnectionFields({
         autoComplete="off"
         onChange={(event) => onChange({ port: event.currentTarget.value })}
       />
-      <TextInput
-        label="Directory"
-        description={
-          locatorFixed
-            ? values.path === ""
-              ? "From your partner's invitation: the account's home directory."
-              : FROM_INVITATION_DESCRIPTION
-            : "Optional. The account's home directory when blank."
-        }
-        value={locatorFixed ? sanitizeForDisplay(values.path) : values.path}
-        error={errors.path}
-        readOnly={fixed || locatorFixed}
-        autoComplete="off"
-        onChange={(event) => onChange({ path: event.currentTarget.value })}
-      />
+      {directories === undefined ? (
+        <TextInput
+          label="Directory"
+          description={
+            locatorFixed
+              ? values.path === ""
+                ? "From your partner's invitation: the account's home directory."
+                : FROM_INVITATION_DESCRIPTION
+              : "Optional. The account's home directory when blank."
+          }
+          value={locatorFixed ? sanitizeForDisplay(values.path) : values.path}
+          error={errors.path}
+          readOnly={fixed || locatorFixed}
+          autoComplete="off"
+          onChange={(event) => onChange({ path: event.currentTarget.value })}
+        />
+      ) : (
+        <>
+          <TextInput
+            label={PARTNER_FOLDER_LABEL}
+            description={FROM_INVITATION_DESCRIPTION}
+            value={sanitizeForDisplay(directories.inboundPath)}
+            readOnly
+          />
+          <TextInput
+            label={OWN_FOLDER_LABEL}
+            description={FROM_INVITATION_DESCRIPTION}
+            value={sanitizeForDisplay(directories.outboundPath)}
+            readOnly
+          />
+        </>
+      )}
       <TextInput
         label="Username"
         value={values.username}

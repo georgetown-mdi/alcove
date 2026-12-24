@@ -1,4 +1,10 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import path from "node:path";
 import { spawn } from "node:child_process";
 import { tmpdir } from "node:os";
@@ -28,6 +34,16 @@ import type { NativeSshdHandle } from "@alcove/testkit/nativeSshd";
  * import keeps its `.ts` extension.
  */
 
+/** A file handling other than Alcove's default: the exchange files kept in
+ * the shared directory, or kept in two folders made under it, one for each
+ * direction. */
+export type CliSftpFileHandling = "kept-files" | "separate-folders";
+
+/** The folder under the shared directory the CLI party reads, and the one it
+ * writes, with separate folders. */
+export const CLI_INBOUND_FOLDER = "to-cli";
+export const CLI_OUTBOUND_FOLDER = "from-cli";
+
 /** What the page asks the CLI party to do. */
 export interface CliSftpPartyRequest {
   seat: "inviter" | "acceptor";
@@ -38,6 +54,9 @@ export interface CliSftpPartyRequest {
   /** For the inviter seat: an SFTP relay url its invitation names, with the
    * server it connects to, through `alcove invite --sftp-relay`. */
   sftpRelay?: string;
+  /** How the CLI party's configuration handles the exchange files; absent,
+   * Alcove's default. */
+  fileHandling?: CliSftpFileHandling;
 }
 
 /** A CLI party whose exchange is running. */
@@ -90,8 +109,15 @@ let nextId = 1;
 function connectionBlock(
   sshd: NativeSshdHandle,
   keyPath: string,
-  remotePath: string,
+  { remotePath, fileHandling }: CliSftpPartyRequest,
 ): string {
+  const folders =
+    fileHandling === "separate-folders"
+      ? [
+          `    inbound_path: "${remotePath}/${CLI_INBOUND_FOLDER}"`,
+          `    outbound_path: "${remotePath}/${CLI_OUTBOUND_FOLDER}"`,
+        ]
+      : [`    path: "${remotePath}"`];
   return [
     "connection:",
     "  channel: sftp",
@@ -101,8 +127,15 @@ function connectionBlock(
     `    username: ${sshd.usera.username}`,
     `    private_key: "@${keyPath}"`,
     `    host_key_fingerprint: "${sshd.usera.hostKeyFingerprint}"`,
-    `    path: "${remotePath}"`,
+    ...folders,
     "  options:",
+    ...(fileHandling === undefined
+      ? []
+      : [
+          "    retain_files: true",
+          "    lockless_rendezvous: true",
+          "    timestamp_in_filename: true",
+        ]),
     `    poll_interval_ms: ${POLL_INTERVAL_MS}`,
     `    peer_timeout_ms: ${PEER_TIMEOUT_MS}`,
     `    inactivity_timeout_ms: ${PEER_TIMEOUT_MS}`,
@@ -183,6 +216,9 @@ export async function startCliSftpParty(
   const keyPath = path.join(work, "usera_id_ed25519");
   writeFileSync(path.join(work, "input.csv"), CLI_PARTY_CSV);
   writeFileSync(keyPath, sshd.usera.privateKey, { mode: 0o600 });
+  if (request.fileHandling === "separate-folders")
+    for (const folder of [CLI_INBOUND_FOLDER, CLI_OUTBOUND_FOLDER])
+      mkdirSync(path.join(sshd.backingDir, folder), { recursive: true });
   try {
     let invitation: string | undefined;
     let acceptedConnection: string | undefined;
@@ -199,10 +235,7 @@ export async function startCliSftpParty(
       // names the server and the relay a browser accepts through. It mints
       // the secret afresh, so the first one's key file goes first.
       if (request.sftpRelay !== undefined) {
-        fillInConnection(
-          configPath,
-          connectionBlock(sshd, keyPath, request.remotePath),
-        );
+        fillInConnection(configPath, connectionBlock(sshd, keyPath, request));
         rmSync(path.join(work, ".alcove.key"));
         const naming = await startCli({
           args: ["invite", "--sftp-relay", request.sftpRelay],
@@ -230,10 +263,7 @@ export async function startCliSftpParty(
       expectCliSucceeded(accept, "accept");
       acceptedConnection = connectionBlockIn(configPath);
     }
-    fillInConnection(
-      configPath,
-      connectionBlock(sshd, keyPath, request.remotePath),
-    );
+    fillInConnection(configPath, connectionBlock(sshd, keyPath, request));
     const id = nextId++;
     parties.set(id, spawnExchange(work));
     return {

@@ -41,6 +41,7 @@ declare module "vitest/internal/browser" {
       options?: CliSftpPartyRerunOptions,
     ) => Promise<void>;
     waitForSharedDirectoryHello: (targetId: number) => Promise<string>;
+    sharedDirectoryFiles: (targetId: number) => Promise<Record<string, string>>;
   }
 }
 
@@ -250,6 +251,42 @@ async function cutAfterStoringIn(
   expect(outcome.exitCode, outcome.output).not.toBe(0);
 }
 
+/** Accept `encoded` on the accept page, type the account, start the exchange
+ * and trust the server's key. */
+async function acceptInScreen(
+  encoded: string,
+  username: string,
+  fingerprint: string,
+): Promise<void> {
+  window.location.hash = encoded;
+  app.render(createElement(AcceptorScreen));
+  await page
+    .getByRole("button", { name: "Continue: consent & your file" })
+    .click();
+  await page.getByRole("checkbox").click();
+  await userEvent.fill(page.getByLabelText("Your name"), "Sam Alvarez");
+  const fileInput = document.querySelector('input[type="file"]');
+  await userEvent.upload(
+    page.elementLocator(fileInput as HTMLElement),
+    new File([BROWSER_CSV], "input.csv", { type: "text/csv" }),
+  );
+  await page.getByRole("button", { name: "Accept and continue" }).click();
+  await expect
+    .element(page.getByRole("heading", { name: "Confirm your columns" }))
+    .toBeInTheDocument();
+
+  await userEvent.fill(page.getByLabelText("Username"), username);
+  await userEvent.fill(
+    page.getByLabelText("Password", { exact: true }),
+    TEST_PASSWORD,
+  );
+  await page.getByRole("button", { name: "Start the exchange" }).click();
+
+  const dialog = page.getByRole("dialog", { name: HOST_KEY_CONFIRM_TITLE });
+  await expect.element(dialog).toMatchTextContent(fingerprint);
+  await page.getByRole("button", { name: "Trust this key" }).click();
+}
+
 afterEach(async () => {
   cutAfterStore.controller = undefined;
   app.unmount();
@@ -370,34 +407,7 @@ describe("the hosted acceptor screen against a real SFTP server", () => {
         relayUrl: target.relayUrl,
       });
 
-      window.location.hash = encoded;
-      app.render(createElement(AcceptorScreen));
-      await page
-        .getByRole("button", { name: "Continue: consent & your file" })
-        .click();
-      await page.getByRole("checkbox").click();
-      await userEvent.fill(page.getByLabelText("Your name"), "Sam Alvarez");
-      const fileInput = document.querySelector('input[type="file"]');
-      await userEvent.upload(
-        page.elementLocator(fileInput as HTMLElement),
-        new File([BROWSER_CSV], "input.csv", { type: "text/csv" }),
-      );
-      await page.getByRole("button", { name: "Accept and continue" }).click();
-      await expect
-        .element(page.getByRole("heading", { name: "Confirm your columns" }))
-        .toBeInTheDocument();
-
-      await userEvent.fill(page.getByLabelText("Username"), target.username);
-      await userEvent.fill(
-        page.getByLabelText("Password", { exact: true }),
-        TEST_PASSWORD,
-      );
-      await page.getByRole("button", { name: "Start the exchange" }).click();
-
-      const dialog = page.getByRole("dialog", { name: HOST_KEY_CONFIRM_TITLE });
-      await expect.element(dialog).toMatchTextContent(fingerprint);
-      await page.getByRole("button", { name: "Trust this key" }).click();
-
+      await acceptInScreen(encoded, target.username, fingerprint);
       await expectCompletedWith(cli.id);
 
       // Saved, the exchange keeps the connection the run signed in over, the
@@ -418,4 +428,82 @@ describe("the hosted acceptor screen against a real SFTP server", () => {
     },
     4 * EXCHANGE_TEST_TIMEOUT_MS,
   );
+
+  const RETAIN = {
+    retainFiles: true,
+    locklessRendezvous: true,
+    timestampInFilename: true,
+  };
+
+  for (const [name, fileHandling, inviterFolders, ownFolders] of [
+    [
+      "keeps the exchange files in one folder",
+      "kept-files",
+      (root: string) => ({ path: root }),
+      (root: string) => ({ path: root }),
+    ],
+    [
+      "uses separate inbound and outbound folders",
+      "separate-folders",
+      (root: string) => ({
+        inboundPath: `${root}/to-cli`,
+        outboundPath: `${root}/from-cli`,
+      }),
+      (root: string) => ({
+        inboundPath: `${root}/from-cli`,
+        outboundPath: `${root}/to-cli`,
+      }),
+    ],
+  ] as const)
+    passwordTest(
+      `accepts the invitation of a CLI that ${name}, completes the exchange, and saved, runs it again with the first run's files left as they were`,
+      async () => {
+        const target = await commands.startSshTarget({
+          origin: location.origin,
+          password: TEST_PASSWORD,
+          tls: true,
+        });
+        cleanups.push(() => commands.stopSshTarget(target.id));
+        const cli = await commands.startCliSftpParty(target.id, {
+          seat: "inviter",
+          remotePath: target.remoteRoot,
+          sftpRelay: target.relayUrl,
+          fileHandling,
+        });
+        cleanups.push(() => commands.stopCliSftpParty(cli.id));
+        const encoded = cli.invitation ?? "";
+        const token = await decodeInvitation(encoded);
+        expect(token.inviterRetainsFiles).toBe(true);
+        expect(token.connectionEndpoint).toEqual({
+          channel: "sftp",
+          host: target.serverHost,
+          port: target.serverPort,
+          ...inviterFolders(target.remoteRoot),
+          relayUrl: target.relayUrl,
+        });
+
+        await acceptInScreen(
+          encoded,
+          target.username,
+          target.hostKeyFingerprints.ed25519 ?? "",
+        );
+        await expectCompletedWith(cli.id);
+        const saved = await saveAndAuthorize(target.id);
+        expect(saved.exchangeFile.connection).toMatchObject({
+          channel: "sftp",
+          server: ownFolders(target.remoteRoot),
+          options: RETAIN,
+        });
+
+        const firstRun = await commands.sharedDirectoryFiles(target.id);
+        expect(Object.keys(firstRun).length).toBeGreaterThan(0);
+        await expectRerunCompletes(saved.id, cli.id);
+        const both = await commands.sharedDirectoryFiles(target.id);
+        expect(both).toMatchObject(firstRun);
+        expect(Object.keys(both).length).toBeGreaterThan(
+          Object.keys(firstRun).length,
+        );
+      },
+      3 * EXCHANGE_TEST_TIMEOUT_MS,
+    );
 });

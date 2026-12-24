@@ -3,10 +3,10 @@
  * record it is meant for (docs/MANAGED_EXCHANGE.md, "Recovery: fast
  * re-invite"). The record takes the invitation's setup secret, and its
  * `expires`, only where the invitation is for this exchange: an endpoint on
- * the record's channel, an inviter that does not keep the exchange files,
- * terms the record's runs would accept without a terms change. An invitation
- * whose inviter keeps the files is refused, since the accept page refuses it
- * too; any other invitation is a new exchange, accepted on the accept page.
+ * the record's channel, an inviter that keeps the exchange files where the
+ * record's runs do and deletes them where they do not, terms the record's
+ * runs would accept without a terms change. Any other invitation is a new
+ * exchange, accepted on the accept page.
  *
  * Its signing fingerprint becomes the record's partner signing pin where the
  * record holds none. One other than the pin replaces it only once the
@@ -26,6 +26,7 @@
  */
 
 import { compareTerms } from "@alcove/core/linkageTermsNegotiation";
+import { invitationRequiresRetainedFiles } from "@alcove/core/config/invitationFileHandling";
 import { isInvitationExpired } from "@alcove/core/config/invitation";
 
 import { freshSetupSecretRotation } from "./managedReinvite";
@@ -41,9 +42,11 @@ import type { ManagedReinviteCheckedTerms } from "./managedExchangeStore";
 import type { RunnableManagedExchangeRecord } from "./managedExchangeRecord";
 
 /** Why an invitation is not taken into the record but accepted as a new
- * exchange: it names another channel, or its terms differ from the
- * record's. */
-export type PartnerReinviteNewExchangeReason = "channel" | "terms";
+ * exchange: it names another channel, its inviter keeps the exchange files
+ * where the record's runs delete them or the reverse, or its terms differ
+ * from the record's. */
+export type PartnerReinviteNewExchangeReason =
+  "channel" | "file-handling" | "terms";
 
 /** A change of the partner's signing fingerprint an invitation asks for:
  * the fingerprint the record holds and the other one the invitation
@@ -105,7 +108,6 @@ export type PartnerReinviteReading =
     }
   | ({ kind: "signing-change" } & PartnerSigningChange)
   | { kind: "new-exchange"; reason: PartnerReinviteNewExchangeReason }
-  | { kind: "retained-files" }
   | { kind: "expired" };
 
 /** The parts of `record`'s document an invitation is checked against. */
@@ -123,19 +125,36 @@ function checkedTermsOf(
 
 /**
  * Whether `token` is for `record` as {@link readPartnerReinvite} reads it
- * before its expiry, retained files and signing fingerprint: its endpoint is
- * on the record's channel and the record's runs would take its terms without
- * a terms change. The accept page finds the saved exchanges it offers an
- * opened invitation to by this.
+ * before its expiry and signing fingerprint: its endpoint is on the record's
+ * channel, both keep or both delete the exchange files, and the record's runs
+ * would take its terms without a terms change. The accept page finds the
+ * saved exchanges it offers an opened invitation to by this.
  */
 export function partnerReinviteMatchesRecord(
   record: RunnableManagedExchangeRecord,
-  token: Pick<InvitationToken, "connectionEndpoint" | "linkageTerms">,
+  token: Pick<
+    InvitationToken,
+    "connectionEndpoint" | "inviterRetainsFiles" | "linkageTerms"
+  >,
 ): boolean {
   return (
     token.connectionEndpoint?.channel ===
       record.exchangeFile.connection.channel &&
+    fileHandlingMatchesRecord(record, token) &&
     termsMatchRecord(checkedTermsOf(record), token.linkageTerms)
+  );
+}
+
+/** Whether an accept of `token` keeps the exchange files exactly where the
+ * record's runs do: a run against a partner that differs stops at the hello. */
+function fileHandlingMatchesRecord(
+  record: RunnableManagedExchangeRecord,
+  token: Pick<InvitationToken, "connectionEndpoint" | "inviterRetainsFiles">,
+): boolean {
+  const { connection } = record.exchangeFile;
+  return (
+    invitationRequiresRetainedFiles(token) ===
+    (connection.channel === "sftp" && connection.options?.retainFiles === true)
   );
 }
 
@@ -252,11 +271,11 @@ function partnerPinRotation(
 /**
  * Read `token` against `record`, an acceptor-side record that runs here
  * (`takesPartnerInvitationInPlace`, ./managedRecordReinvite.ts), at `now`:
- * expired, a new exchange, refused for the files its inviter keeps, a change
- * of the partner's signing fingerprint to confirm, or taken, with the
- * rotation the record writes. `confirmedSigningChange` is the change the
- * operator confirmed; only that exact change is taken. An expired invitation
- * is refused before anything else is read.
+ * expired, a new exchange, a change of the partner's signing fingerprint to
+ * confirm, or taken, with the rotation the record writes.
+ * `confirmedSigningChange` is the change the operator confirmed; only that
+ * exact change is taken. An expired invitation is refused before anything
+ * else is read.
  *
  * @throws {RangeError} if the record's max-age policy stamps an expiry
  *   outside the representable range.
@@ -276,7 +295,8 @@ export function readPartnerReinvite(
     endpoint.channel === "filedrop"
   )
     return { kind: "new-exchange", reason: "channel" };
-  if (token.inviterRetainsFiles === true) return { kind: "retained-files" };
+  if (!fileHandlingMatchesRecord(record, token))
+    return { kind: "new-exchange", reason: "file-handling" };
   const checkedTerms = checkedTermsOf(record);
   if (!termsMatchRecord(checkedTerms, token.linkageTerms))
     return { kind: "new-exchange", reason: "terms" };

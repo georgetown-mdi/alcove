@@ -11,6 +11,10 @@ import {
   InternalConsistencyError,
   markStatesItsOwnNextStep,
 } from "@alcove/errors/errors";
+import {
+  isHelloOrJoiningNameOf,
+  isProtocolTempName,
+} from "@alcove/core/connection/fileSyncNames";
 import { DEFAULT_PEER_INACTIVITY_TIMEOUT_MS } from "@alcove/connection-settings/waitDefaults";
 import { FileSyncConnection } from "@alcove/core/connection/fileSyncConnection";
 import { KEX_MESSAGE_MAX_BYTES } from "@alcove/connection/frameSize";
@@ -23,7 +27,12 @@ import {
   BROWSER_HOST_KEY_MISMATCH_GUIDANCE,
   isBrowserHostKeyMismatch,
 } from "./browserSsh/browserHostKeyMismatch";
+import {
+  SftpNoSuchFileError,
+  SftpPermissionDeniedError,
+} from "./browserSsh/sftp/sftpErrors";
 import { BrowserSftpFileHandlingMismatchError } from "./browserSftpFileHandlingMismatch";
+import { BrowserSftpFolderError } from "./browserSftpFolderError";
 import { BrowserSftpTransport } from "./browserSsh/browserSftpTransport";
 import { browserSftpSignInRecovery } from "./browserSsh/browserSftpSignInRefusal";
 
@@ -84,9 +93,44 @@ function transportFor(endpoint: BrowserSftpEndpoint): FileTransportClient {
 }
 
 /**
+ * The folder a run stopped at, where the server answered its listing or the
+ * first write into it with no such file or permission denied, else undefined.
+ * A refused open is the folder's refusal where it names a file this run
+ * writes: a temporary name, or the hello or joining sentinel of `ownId`,
+ * which `write_without_renaming` writes at their final names. A refused open
+ * of a partner's file is not.
+ */
+function folderErrorFor(
+  error: unknown,
+  ownId: string,
+): BrowserSftpFolderError | undefined {
+  const missing = error instanceof SftpNoSuchFileError;
+  if (!missing && !(error instanceof SftpPermissionDeniedError))
+    return undefined;
+  const { name, path } = error.operation;
+  if (path === undefined) return undefined;
+  if (name === "listing")
+    return new BrowserSftpFolderError(
+      missing ? "missing" : "not-readable",
+      path,
+    );
+  const slash = path.lastIndexOf("/");
+  const file = path.slice(slash + 1);
+  if (
+    name !== "open" ||
+    !(isProtocolTempName(file) || isHelloOrJoiningNameOf(file, ownId))
+  )
+    return undefined;
+  return new BrowserSftpFolderError(
+    missing ? "missing" : "not-writable",
+    slash === 0 ? "/" : path.slice(0, Math.max(slash, 0)),
+  );
+}
+
+/**
  * Open the {@link RunConnection} of a browser SFTP exchange: connect through
  * the relay, checking the server's host key against the connection's pin,
- * then meet the partner in the shared directory. It returns the handshake
+ * then meet the partner in the connection's folders. It returns the handshake
  * role that meeting assigned and the host key observed, for the owner to run
  * the exchange in and advertise. The connect deadline is the transport's,
  * from the connection's `server_connect_timeout_ms`.
@@ -168,6 +212,8 @@ export async function openSftpRunConnection(
         : undefined;
     if (mismatch?.kind === "file-handling-mismatch")
       throw new BrowserSftpFileHandlingMismatchError(mismatch);
+    const folderError = folderErrorFor(error, fileSync.id);
+    if (folderError !== undefined) throw folderError;
     // Marked so the alert shows the refusal and its browser step in place of
     // its fixed partner-verification or temporary-connection copy
     // (`hasRecoveryHint`).

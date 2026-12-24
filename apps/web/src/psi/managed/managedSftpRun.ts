@@ -11,6 +11,7 @@
 import { UsageError } from "@alcove/errors/errors";
 
 import { establishBrowserHostKeyTrust } from "../transport/browserSsh/browserHostKeyTrust";
+import { withRunPeerWait } from "../transport/sftpRunPeerWait";
 
 import { managedSftpRunTarget } from "./managedExchangeRecord";
 import { persistManagedExchangeHostKeyPin } from "./managedExchangeStore";
@@ -46,7 +47,7 @@ export const MANAGED_SFTP_KEYLESS_REFUSALS: Record<
 export interface ManagedSftpRunOptions {
   /** Ends the open at any step. */
   signal: AbortSignal;
-  /** How long the run waits for the partner in the shared directory;
+  /** How long the run waits for the partner in the exchange's folders;
    * absent, the connection's own wait. */
   peerWaitTimeoutMs?: number;
   /** Asks the person at the page whether to trust a server key seen for the
@@ -60,7 +61,7 @@ export interface ManagedSftpRunOptions {
  * key against the record's pin (or, attended and with no pin, against the key
  * the person at the page trusts, which is stored with the record before the
  * sign-in), sign in with the record's client key through its relay, and meet
- * the partner in the shared directory. The SSH client loads here. An imported
+ * the partner in the exchange's folders. The SSH client loads here. An imported
  * or restored record gets its client key first
  * ({@link readOrMakeManagedSftpClientKey}).
  *
@@ -100,13 +101,7 @@ export async function openManagedSftpRunConnection(
     connection:
       peerWaitTimeoutMs === undefined
         ? connection
-        : {
-            ...connection,
-            options: {
-              ...connection.options,
-              peerTimeoutMs: peerWaitTimeoutMs,
-            },
-          },
+        : withRunPeerWait(connection, peerWaitTimeoutMs),
     signal,
   });
 }

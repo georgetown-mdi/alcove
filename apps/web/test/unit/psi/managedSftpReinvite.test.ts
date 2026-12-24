@@ -28,11 +28,9 @@ import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 import { readPartnerReinvite } from "@psi/managed/managedReinviteAccept";
 import { runnableManagedExchangeOrRefuse } from "@psi/managed/managedExchangeRecord";
 
-import { BROWSER_SFTP_RETAINED_FILES_REFUSAL } from "@psi/acceptInvitation";
 import { INVITATION_TEXT_REFUSAL_TEXT } from "@psi/invitationToken";
 
 import {
-  PARTNER_REINVITE_RETAINED_FILES,
   PARTNER_REINVITE_SIGNING_CHANGE_TEXT,
   PARTNER_REINVITE_TITLE,
   PARTNER_REINVITE_UNREADABLE,
@@ -135,6 +133,29 @@ function directoryPairInviterRecord(): RunnableManagedExchangeRecord {
         server: { ...withoutPath, inboundPath: "/in", outboundPath: "/out" },
       },
     },
+  });
+}
+
+/** The acceptor's record of the same exchange: the pair swapped, and the
+ * files kept. */
+function directoryPairAcceptorRecord(): RunnableManagedExchangeRecord {
+  const { path: _path, ...withoutPath } = SERVER;
+  return sftpRecord("acceptor", {
+    exchangeFile: composeManagedExchangeFile({
+      connection: {
+        channel: "sftp",
+        server: { ...withoutPath, inboundPath: "/out", outboundPath: "/in" },
+        options: {
+          retainFiles: true,
+          locklessRendezvous: true,
+          timestampInFilename: true,
+        },
+      },
+      linkageTerms: deriveAcceptedLinkageTerms(
+        INVITER_TERMS,
+        "Riverbend Clinic",
+      ),
+    }),
   });
 }
 
@@ -679,13 +700,14 @@ describe("the partner's saved exchange taking the fresh invitation", () => {
     expect(record).toEqual(before);
   });
 
-  test("an invitation whose inviter keeps the exchange files is refused before its terms are read", async () => {
+  test("an invitation that keeps the exchange files is a new exchange where the record's runs delete them, and the reverse", async () => {
     const { token } = await inviterReinvite(directoryPairInviterRecord());
     expect(token.inviterRetainsFiles).toBe(true);
+    const differs = { kind: "new-exchange", reason: "file-handling" };
 
-    expect(readPartnerReinvite(sftpRecord("acceptor"), token, NOW)).toEqual({
-      kind: "retained-files",
-    });
+    expect(readPartnerReinvite(sftpRecord("acceptor"), token, NOW)).toEqual(
+      differs,
+    );
     expect(
       readPartnerReinvite(
         sftpRecord("acceptor"),
@@ -695,10 +717,41 @@ describe("the partner's saved exchange taking the fresh invitation", () => {
         },
         NOW,
       ),
-    ).toEqual({ kind: "retained-files" });
+    ).toEqual(differs);
+    const { token: deleting } = await inviterReinvite();
+    expect(
+      readPartnerReinvite(directoryPairAcceptorRecord(), deleting, NOW),
+    ).toEqual(differs);
   });
 
-  test("an expired or webrtc invitation is read as such before its retained files", async () => {
+  test("an invitation that keeps the exchange files is taken where the record's runs keep them", async () => {
+    const { token } = await inviterReinvite(directoryPairInviterRecord());
+    expect(
+      readPartnerReinvite(directoryPairAcceptorRecord(), token, NOW),
+    ).toMatchObject({
+      kind: "takes",
+      rotation: { sharedSecret: token.sharedSecret },
+      keptSettings: [],
+    });
+    expect(
+      readPartnerReinvite(
+        directoryPairAcceptorRecord(),
+        {
+          ...token,
+          connectionEndpoint: {
+            channel: "sftp",
+            host: SERVER.host,
+            port: SERVER.port,
+            inboundPath: "/elsewhere",
+            outboundPath: "/out",
+          },
+        },
+        NOW,
+      ),
+    ).toMatchObject({ kind: "takes", keptSettings: ["folder"] });
+  });
+
+  test("an expired or webrtc invitation is read as such before its file handling", async () => {
     const { token } = await inviterReinvite(directoryPairInviterRecord());
     expect(
       readPartnerReinvite(
@@ -722,9 +775,9 @@ describe("the partner's saved exchange taking the fresh invitation", () => {
     ).toEqual({ kind: "new-exchange", reason: "channel" });
   });
 
-  test("the page model states the accept page's own refusal for it", () => {
-    expect(PARTNER_REINVITE_RETAINED_FILES).toBe(
-      BROWSER_SFTP_RETAINED_FILES_REFUSAL,
+  test("the page states why it is a new exchange", () => {
+    expect(partnerReinviteNewExchangeMessage("file-handling")).toMatch(
+      /^This invitation and this exchange differ on whether the exchange files are kept, so it is a new exchange\. Check with your partner/,
     );
   });
 
@@ -931,14 +984,14 @@ describe("the driver taking a pasted invitation", () => {
     );
   });
 
-  test("an invitation whose inviter keeps the exchange files is refused, writing nothing", async () => {
+  test("an invitation that keeps the exchange files goes to the new-exchange path where the record's runs delete them, writing nothing", async () => {
     const stored = sftpRecord("acceptor");
     const { encoded } = await inviterReinvite(directoryPairInviterRecord());
     const driver = deps(stored);
 
     expect(
       await takePartnerReinvite(stored.id, encoded, undefined, driver),
-    ).toEqual({ kind: "retained-files" });
+    ).toEqual({ kind: "new-exchange", reason: "file-handling", encoded });
     expect(driver.persist).not.toHaveBeenCalled();
   });
 
@@ -1061,13 +1114,16 @@ describe("the saved exchanges an opened SFTP invitation is offered to", () => {
     ]);
   });
 
-  test("are none for an invitation whose inviter keeps the exchange files", async () => {
+  test("are only those that keep the exchange files where the invitation does", async () => {
     const { token } = await inviterReinvite(directoryPairInviterRecord());
     expect(token.inviterRetainsFiles).toBe(true);
-    expect(
-      await savedExchangesForInvitation(token, {
-        list: () => Promise.resolve([sftpRecord("acceptor")]),
-      }),
-    ).toEqual([]);
+    const offered = await savedExchangesForInvitation(token, {
+      list: () =>
+        Promise.resolve([
+          sftpRecord("acceptor", { id: "deletes" }),
+          { ...directoryPairAcceptorRecord(), id: "keeps" },
+        ]),
+    });
+    expect(offered.map(({ id }) => id)).toEqual(["keeps"]);
   });
 });

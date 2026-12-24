@@ -39,6 +39,10 @@ import {
   SFTP_FILE_HANDLING_MISMATCH_TITLE,
 } from "@psi/transport/browserSftpFileHandlingMismatch";
 import {
+  BrowserSftpFolderError,
+  SFTP_FOLDER_UNUSABLE_TITLE,
+} from "@psi/transport/browserSftpFolderError";
+import {
   COORDINATION_SERVER_CHANGED_REFUSAL,
   INVITATION_NOT_HELD_REFUSAL,
   MOUNTED_KEY_FILE_ABSENT_REFUSAL,
@@ -126,6 +130,8 @@ import {
   PARTNER_SET_TOO_LARGE_TITLE,
   TERMS_DIFFERENCE_PROBLEM,
   TERMS_DIFFERENCE_TITLE,
+  earlierAttemptFileCopy,
+  partnerFileTooOldCopy,
   partnerProtocolRefusalCopy,
   partnerProtocolRefusalMessage,
   partnerStopAtMatchingStartCopy,
@@ -1131,18 +1137,25 @@ function relayedTerminalContent(
   return undefined;
 }
 
-/** A browser SFTP run stopped at sign-in or over the partner's file handling. */
+/** A browser SFTP run stopped at sign-in, at an exchange folder, or over the
+ * partner's file handling. */
 function browserSftpSignInContent(
   category: ExchangeErrorCategory,
   error: unknown,
   { seat }: ResolvedFailureContext,
 ): FailureContent | undefined {
-  // The partner's hello states a file handling this browser does not run.
-  // Try again runs once the partner changes it.
+  // The partner's hello states a file handling other than this run's. Try
+  // again runs once the partner changes it.
   if (error instanceof BrowserSftpFileHandlingMismatchError)
     return {
       category: "exchange",
       title: SFTP_FILE_HANDLING_MISMATCH_TITLE,
+      message: webFailureMessage(error),
+    };
+  if (error instanceof BrowserSftpFolderError)
+    return {
+      category: "exchange",
+      title: SFTP_FOLDER_UNUSABLE_TITLE,
       message: webFailureMessage(error),
     };
   // A browser SFTP run stopped before signing in, by a refusal composed from
@@ -1306,6 +1319,13 @@ function connectionContent(
   error: unknown,
   { seat }: ResolvedFailureContext,
 ): FailureContent | undefined {
+  // Read before the no-show below: the partner did write a file, so waiting
+  // longer on the same one does not meet them.
+  const fileTooOld = partnerFileTooOldCopy(error);
+  if (fileTooOld !== undefined) return { category, ...fileTooOld };
+  const earlierAttemptFile = earlierAttemptFileCopy(error);
+  if (earlierAttemptFile !== undefined)
+    return { category, ...earlierAttemptFile };
   // The partner never arrived in the time this page waited: nothing connected,
   // so nothing was sent, and the same invitation can be waited on again. The
   // inviter's SFTP run states it as core's file-sync cause.

@@ -124,6 +124,12 @@ export const peerIdFromControlName = (
   return parsed.id.length > 0 ? parsed.id : undefined;
 };
 
+/** Whether `name` is a hello or joining sentinel the party `id` writes, which
+ * tells a run's own from its partner's. */
+export const isHelloOrJoiningNameOf = (name: string, id: string): boolean =>
+  peerIdFromControlName(name, "hello") === id ||
+  peerIdFromControlName(name, "joining") === id;
+
 /**
  * The two hello names rendezvous agreed on: this party's own and the peer's it
  * read. The poll loop recognizes these, and the joining sentinels and hello

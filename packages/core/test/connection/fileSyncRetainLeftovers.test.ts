@@ -1,11 +1,11 @@
 // Retain mode in a reused directory: the start-up scan ignores what an earlier
 // exchange left there and deletes none of it, every later check skips the
-// ignored files, a partner hello nobody answered is ignored only past the
-// window, and a run whose own hello name an earlier exchange answered is
-// refused at start-up.
+// ignored files, a hello nobody answered is ignored only past the window, in
+// either directory, and a run whose own hello name an earlier exchange
+// answered is refused at start-up.
 
 import logLibrary from "loglevel";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 
 import { FileSyncConnection } from "../../src/connection/fileSyncConnection.ts";
 import {
@@ -22,7 +22,11 @@ import {
 } from "@alcove/connection-settings/connection";
 import { serializeEnvelope } from "../../src/internal/connection/controlEnvelope.ts";
 import { helloEnvelope } from "../../src/connection/fileSyncRendezvous.ts";
-import { UsageError, isPeerWaitTimeout } from "@alcove/errors/errors";
+import {
+  UnfinishedHelloAtEntryError,
+  UsageError,
+  isPeerWaitTimeout,
+} from "@alcove/errors/errors";
 import { DEFAULT_MAX_DISPLAY_LENGTH } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
@@ -53,6 +57,9 @@ async function openParty(
   modifyTimes?: Map<string, number>,
   verbose = -1,
   runtime: { sweepExchangeFiles?: boolean; forceRetainSweep?: boolean } = {},
+  folders: { path: string } | { inboundPath: string; outboundPath: string } = {
+    path: DIR,
+  },
 ): Promise<FileSyncConnection> {
   const checked = safeParseFileSyncOptions({ ...RETAIN, ...options });
   if (!checked.success) throw checked.error;
@@ -64,7 +71,7 @@ async function openParty(
   });
   await conn.open({
     channel: "filedrop",
-    path: DIR,
+    ...folders,
     options: { ...RETAIN, ...options },
   });
   return conn;
@@ -193,11 +200,33 @@ describe("classifyRetainLeftovers", () => {
     const outHello = at(hello("me-1"), NOW);
     const result = classify(
       [at(ackMarkerName("p1", stem(hello("me-1"))), NOW)],
-      { outbound: [outHello, at(hello("me-2"), 0)] },
+      { outbound: [outHello, at(hello("me-2"), NOW)] },
     );
     expect(result.ignored.filter((e) => e.outbound)).toEqual([
       { file: outHello, outbound: true },
     ]);
+  });
+
+  test("ignores an unanswered outbound hello once older than the window, and counts it as no partner's", () => {
+    const young = at(hello("run-2"), NOW - 60_000);
+    const old = at(hello("run-1"), NOW - 60_001);
+    const result = classify([], { outbound: [young, old] });
+    expect(result.ignored).toEqual([{ file: old, outbound: true }]);
+    expect(result.unansweredHellos).toEqual([]);
+  });
+
+  test("keeps an unanswered outbound hello of any age under an own id or an infinite window", () => {
+    expect(
+      ignoredNames(classify([], { outbound: [at(hello("me"), 0)] })),
+    ).toEqual([]);
+    expect(
+      ignoredNames(
+        classify([], {
+          outbound: [at(hello("run-1"), 0)],
+          windowMs: undefined,
+        }),
+      ),
+    ).toEqual([]);
   });
 
   test("names an ack answering this run's own hello name", () => {
@@ -407,6 +436,143 @@ describe("a partner hello nobody answered", () => {
     });
     expect(sanitizeErrorForDisplay(err)).not.toContain("ignored");
     expect(failureCauseOf(err)).not.toHaveProperty("ignoredHello");
+  });
+});
+
+describe("an own hello nobody answered, in a separate outbound folder", () => {
+  const A = { inboundPath: "/b-to-a", outboundPath: "/a-to-b" };
+  const B = { inboundPath: "/a-to-b", outboundPath: "/b-to-a" };
+  const leftover = `${A.outboundPath}/${hello("earlier")}`;
+
+  // The folders after a run of A's that ended without closing.
+  const foldersAfter = (ageMs: number, path = leftover) => ({
+    files: new Map<string, Buffer>([[path, HELLO_BODY]]),
+    modifyTimes: new Map([[path, Date.now() - ageMs]]),
+  });
+
+  test("older than the window on both sides, the exchange completes and keeps it", async () => {
+    const { files, modifyTimes } = foldersAfter(60_000);
+    const options = { peerTimeoutMs: 10_000 };
+    await exchange(
+      await openParty(files, options, modifyTimes, -1, {}, A),
+      await openParty(files, options, modifyTimes, -1, {}, B),
+      1,
+    );
+    expect(files.get(leftover)).toEqual(HELLO_BODY);
+  });
+
+  test("older than this side's window alone, the partner's longer window refuses the two hellos", async () => {
+    const { files, modifyTimes } = foldersAfter(60_000);
+    const a = await openParty(
+      files,
+      { peerTimeoutMs: 5_000 },
+      modifyTimes,
+      -1,
+      {},
+      A,
+    );
+    const waiting = rejectionOf(a.synchronize());
+    await vi.waitFor(() =>
+      expect(
+        [...files.keys()].filter((path) =>
+          /^\/a-to-b\/.*-hello-\d+\.json$/.test(path),
+        ),
+      ).toHaveLength(2),
+    );
+    const b = await openParty(
+      files,
+      { peerTimeoutMs: 120_000 },
+      modifyTimes,
+      -1,
+      {},
+      B,
+    );
+    const err = await rejectionOf(b.synchronize());
+    await b.close();
+    expect(err).toBeInstanceOf(UsageError);
+    expect((err as Error).message).toContain(
+      "several partner hello files are present",
+    );
+    expect(isPeerWaitTimeout(await waiting)).toBe(true);
+    await a.close();
+  });
+
+  test("a run that ignored one and met nobody states no ignored partner file", async () => {
+    const { files, modifyTimes } = foldersAfter(60_000);
+    const conn = await openParty(
+      files,
+      { peerTimeoutMs: 50 },
+      modifyTimes,
+      -1,
+      {},
+      A,
+    );
+    const err = await rejectionOf(conn.synchronize());
+    await conn.close();
+    expect(isPeerWaitTimeout(err)).toBe(true);
+    expect(failureCauseOf(err)).not.toHaveProperty("ignoredHello");
+  });
+
+  async function refusalOf(
+    path: string,
+    ageMs: number,
+    options: FileSyncOptions,
+  ): Promise<unknown> {
+    const { files, modifyTimes } = foldersAfter(ageMs, path);
+    const conn = await openParty(files, options, modifyTimes, -1, {}, A);
+    const err = await rejectionOf(conn.synchronize());
+    await conn.close();
+    expect([...files.keys()]).toEqual([path]);
+    return err;
+  }
+
+  test("younger than the window, the refusal holds the folder, the file and the age", async () => {
+    const err = await refusalOf(leftover, 60_000, { peerTimeoutMs: 120_000 });
+    expect(err).toBeInstanceOf(UnfinishedHelloAtEntryError);
+    expect(err).toMatchObject({
+      folder: A.outboundPath,
+      fileNames: [hello("earlier")],
+      ignoredPastAgeMs: 120_000,
+    });
+    expect(sanitizeErrorForDisplay(err)).toContain(hello("earlier"));
+    expect((err as Error).message).toContain("more than 2 minutes old");
+    expect((err as Error).message).not.toContain("--sweep-exchange-files");
+  });
+
+  test.each([
+    [
+      "an id this run writes",
+      hello("site"),
+      { peerId: "site", peerTimeoutMs: 1_000 },
+    ],
+    [
+      "an infinite window",
+      hello("earlier"),
+      { ignoreFilesOlderThanMs: "infinite" },
+    ],
+  ] as const)(
+    "under %s, the refusal states no age that clears it",
+    async (_, name, options) => {
+      const err = await refusalOf(
+        `${A.outboundPath}/${name}`,
+        86_400_000,
+        options,
+      );
+      expect(err).toBeInstanceOf(UnfinishedHelloAtEntryError);
+      expect(err).toMatchObject({ ignoredPastAgeMs: undefined });
+      expect((err as Error).message).toContain("did not finish. Remove it");
+      expect((err as Error).message).not.toContain("--sweep-exchange-files");
+    },
+  );
+
+  test("beside another refused file, the refusal is the general one", async () => {
+    const { files, modifyTimes } = foldersAfter(0);
+    files.set(`${A.outboundPath}/me-peer-lock.json`, Buffer.alloc(0));
+    const conn = await openParty(files, {}, modifyTimes, -1, {}, A);
+    const err = await rejectionOf(conn.synchronize());
+    await conn.close();
+    expect(err).toBeInstanceOf(UsageError);
+    expect(err).not.toBeInstanceOf(UnfinishedHelloAtEntryError);
   });
 });
 

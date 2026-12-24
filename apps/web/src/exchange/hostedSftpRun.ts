@@ -12,6 +12,7 @@ import { DEFAULT_PEER_TIMEOUT_MS } from "@alcove/connection-settings/waitDefault
 
 import { establishBrowserHostKeyTrust } from "@psi/transport/browserSsh/browserHostKeyTrust";
 import { invitationUsable } from "@psi/formatting";
+import { withRunPeerWait } from "@psi/transport/sftpRunPeerWait";
 
 import type { BrowserHostKeyTrustDeps } from "@psi/transport/browserSsh/browserHostKeyTrust";
 import type { RunConnection } from "@psi/transport/runConnection";
@@ -28,13 +29,22 @@ export interface ConfirmedHostKeyScope {
 }
 
 function connectionKey(scope: ConfirmedHostKeyScope): string {
-  const { host, port, path, username, hostKeyFingerprint } =
-    scope.connection.server;
+  const {
+    host,
+    port,
+    path,
+    inboundPath,
+    outboundPath,
+    username,
+    hostKeyFingerprint,
+  } = scope.connection.server;
   return JSON.stringify([
     scope.relayUrl,
     host,
     port,
     path,
+    inboundPath,
+    outboundPath,
     username,
     hostKeyFingerprint,
   ]);
@@ -109,7 +119,7 @@ export interface HostedSftpRun {
  * Open a hosted SFTP run's connection: use the key confirmed earlier on this
  * invitation where one is kept, otherwise check the server's key with the
  * operator and keep it on a yes, then sign in with the typed password and
- * meet the partner in the shared directory. The wait for the partner ends at
+ * meet the partner in the exchange's folders. The wait for the partner ends at
  * the core peer wait or the invitation's expiry, whichever is first, and is
  * reported through `onWaitUntil`. The SSH client loads here, on the first
  * SFTP run.
@@ -154,13 +164,10 @@ export async function openHostedSftpRun(
   onWaitUntil(new Date(waitUntil));
   const opened = await openSftpRunConnection({
     ...endpoint,
-    connection: {
-      ...connection,
-      options: {
-        ...connection.options,
-        peerTimeoutMs: Math.max(1, waitUntil - Date.now()),
-      },
-    },
+    connection: withRunPeerWait(
+      connection,
+      Math.max(1, waitUntil - Date.now()),
+    ),
     signal,
   });
   hosted.onSignedIn?.(connection);

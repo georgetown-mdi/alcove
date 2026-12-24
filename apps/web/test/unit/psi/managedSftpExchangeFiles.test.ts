@@ -6,6 +6,7 @@ import { assembleExchangeSpec } from "@alcove/core/config/exchangeFile";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { serializeExchangeDocument } from "@alcove/core/config/exchangeDocument";
+import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
 
 import {
   ManagedConfigurationRefusedError,
@@ -20,9 +21,12 @@ import {
   encodeManagedExchangeArtifact,
   parseManagedExchangeArtifact,
 } from "@psi/managed/managedExchangeArtifact";
+import {
+  managedSftpRunTarget,
+  runnableManagedExchangeOrRefuse,
+} from "@psi/managed/managedExchangeRecord";
 import { buildManagedExchangeRecord } from "@psi/managed/managedRecordBuild";
 import { canReinviteFromRecord } from "@psi/managed/managedReinvite";
-import { runnableManagedExchangeOrRefuse } from "@psi/managed/managedExchangeRecord";
 
 import { buildManagedDeposit } from "../../../src/exchange/manageOfferModel";
 import { managedReinviteRecoveryCopy } from "../../../src/recurring/managedRunLaunchModel";
@@ -195,34 +199,62 @@ describe("a command-line pair on sftp", () => {
     },
   );
 
-  test.each([
-    [
-      "separate inbound and outbound directories",
-      {
-        path: undefined,
-        inboundPath: "/in",
-        outboundPath: "/out",
-      },
-      { retainFiles: true, locklessRendezvous: true, timestampedNames: true },
-    ],
-    ["a server that is not a plain address", { host: "sftp://x.org" }, {}],
-    ["retained exchange files", {}, { retainFiles: true }],
-  ])("is refused where it uses %s", (_name, serverFields, options) => {
+  const RETAIN = {
+    retainFiles: true,
+    locklessRendezvous: true,
+    timestampInFilename: true,
+  };
+
+  /** Import the pair whose connection block is `connection`. */
+  function importPairOver(
+    connection: Pick<SFTPConnectionConfig, "server" | "options">,
+  ) {
     const configuration = serializeExchangeDocument({
       ...buildManagedExchangeRecord(sftpExchange()).exchangeFile,
-      connection: {
-        channel: "sftp",
-        server: { ...server, ...serverFields },
-        ...(Object.keys(options).length > 0 ? { options } : {}),
-      },
+      connection: { channel: "sftp", ...connection },
     });
-    const { key } = commandLinePair(true);
+    return readManagedCommandLinePairImport(
+      configuration,
+      commandLinePair(true).key,
+      undefined,
+      { relayUrl: RELAY, side: "inviter" },
+    ).record;
+  }
 
+  test.each([
+    [
+      "separate folders",
+      {
+        server: {
+          host: server.host,
+          username: server.username,
+          inboundPath: "/in",
+          outboundPath: "/out",
+        },
+        options: RETAIN,
+      },
+    ],
+    ["kept exchange files", { server, options: RETAIN }],
+    ["no lock file", { server, options: { locklessRendezvous: true } }],
+  ])("runs here with %s, and exports them back", (_name, connection) => {
+    const record = runnableManagedExchangeOrRefuse(importPairOver(connection));
+    expect(record.exchangeFile.connection).toEqual({
+      channel: "sftp",
+      ...connection,
+    });
+    expect(managedSftpRunTarget(record)?.connection).toMatchObject(connection);
+
+    const exported = exportedConnection(
+      composeManagedCronExport(record).config.text,
+    );
+    expect(exported).toMatchObject(
+      snakeizeKeys(connection) as Record<string, unknown>,
+    );
+  });
+
+  test("is refused where its server is not a plain address", () => {
     expect(() =>
-      readManagedCommandLinePairImport(configuration, key, undefined, {
-        relayUrl: RELAY,
-        side: "inviter",
-      }),
+      importPairOver({ server: { ...server, host: "sftp://x.org" } }),
     ).toThrow(ManagedConfigurationRefusedError);
   });
 });
@@ -254,5 +286,45 @@ describe("the save of a completed SFTP run", () => {
       server: savedServer,
     });
     expect(() => buildManagedExchangeRecord(deposit)).not.toThrow();
+  });
+
+  test("keeps the folders and file handling the run used, and no other option", () => {
+    const options = {
+      retainFiles: true,
+      locklessRendezvous: true,
+      timestampInFilename: true,
+    };
+    const splitServer = {
+      host: server.host,
+      username: server.username,
+      inboundPath: "/from-partner",
+      outboundPath: "/to-partner",
+    };
+    const deposit = buildManagedDeposit(
+      {
+        documentParts: { side: "acceptor", linkageTerms },
+        connection: {
+          channel: "sftp",
+          server: splitServer,
+          options: { ...options, peerTimeoutMs: 5_000 },
+        },
+        sftpRelayUrl: RELAY,
+        allowedRelays: undefined,
+        rotatedSecret: generateSharedSecret(),
+        retiredInvitationSecret: { verifier: "A".repeat(43) },
+        choices: { label: "Riverbend over SFTP" },
+      },
+      Date.now(),
+    );
+    const connection = { channel: "sftp", server: splitServer, options };
+    expect(deposit.exchangeFile.connection).toEqual(connection);
+
+    const record = runnableManagedExchangeOrRefuse(
+      buildManagedExchangeRecord(deposit),
+    );
+    const artifact = encodeManagedExchangeArtifact(record);
+    expect(
+      parseManagedExchangeArtifact(JSON.stringify(artifact)).exchangeDocument,
+    ).toBe(serializeExchangeDocument(deposit.exchangeFile));
   });
 });

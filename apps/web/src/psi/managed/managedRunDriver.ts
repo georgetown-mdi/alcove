@@ -475,7 +475,7 @@ export function runManagedExchangeInBrowser(
         let mc = runConnection.connection;
         try {
           openTransport = { runConnection, mc };
-          // An sftp run's role is assigned in the shared directory; a webrtc
+          // An sftp run's role is assigned in the exchange's folders; a webrtc
           // run's follows its side.
           const exchangeRole = managedKeyExchangeRole(
             current,

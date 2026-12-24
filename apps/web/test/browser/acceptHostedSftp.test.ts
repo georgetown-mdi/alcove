@@ -9,12 +9,12 @@ import { createElement } from "react";
 // Load Mantine's stylesheet so components render with their real geometry.
 import "@mantine/core/styles.css";
 
+import { CONSENT_FACTS } from "@alcove/core/consent/consentFacts";
 import { encodeInvitation } from "@alcove/core/config/invitation";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import { AcceptorScreen } from "@exchange/AcceptorScreen";
-import { BROWSER_SFTP_RETAINED_FILES_REFUSAL } from "@psi/acceptInvitation";
 import { BrowserHostKeyFirstUseRefusedError } from "@psi/transport/browserSsh/browserHostKeyTrust";
 import { HOST_KEY_CONFIRM_TITLE } from "@exchange/HostKeyConfirmDialog";
 import { RETRY_PASSWORD_LABEL } from "@exchange/InviterExchangeSection";
@@ -111,9 +111,16 @@ afterEach(() => {
 
 /** Open the invitation, consent, choose a file, and reach the columns step,
  * where the SFTP account is typed. */
-async function reachColumns(endpoint?: SFTPEndpoint) {
-  window.location.hash = await encodeSftpInvitation(endpoint);
+async function reachColumns(
+  endpoint?: SFTPEndpoint,
+  declarations?: Pick<InvitationToken, "inviterRetainsFiles">,
+) {
+  window.location.hash = await encodeSftpInvitation(endpoint, declarations);
   app.render(createElement(AcceptorScreen));
+  if (declarations?.inviterRetainsFiles === true)
+    await expect
+      .element(page.getByText(CONSENT_FACTS.retainedFiles.note).first())
+      .toBeInTheDocument();
   await userEvent.click(
     page.getByRole("button", { name: "Continue: consent & your file" }),
   );
@@ -388,22 +395,56 @@ describe("a hosted SFTP accept run in this tab", () => {
     });
   });
 
-  test("refuses an invitation whose inviter keeps the files before the consent screen, dialing nothing", async () => {
-    window.location.hash = await encodeSftpInvitation(ENDPOINT, {
-      inviterRetainsFiles: true,
+  test("runs an invitation whose inviter keeps the files in that file handling, stating it before consent", async () => {
+    await reachColumns(ENDPOINT, { inviterRetainsFiles: true });
+    await typeAccountAndStart();
+    await acquire(0, "Trust this key");
+    expect(sftpRunHarness.openedWith[0]).toMatchObject({
+      connection: {
+        server: { path: ENDPOINT.path },
+        options: {
+          retainFiles: true,
+          locklessRendezvous: true,
+          timestampInFilename: true,
+        },
+      },
     });
-    app.render(createElement(AcceptorScreen));
+  });
 
+  test("runs separate folders swapped to this side, each shown escaped", async () => {
+    const partnerWrites = "/exchanges/\u202Eout";
+    const partnerReads = "/exchanges/\u0007in";
+    const { path: _, ...withoutPath } = ENDPOINT;
+    await reachColumns(
+      {
+        ...withoutPath,
+        inboundPath: partnerReads,
+        outboundPath: partnerWrites,
+      },
+      { inviterRetainsFiles: true },
+    );
     await expect
-      .element(page.getByText(BROWSER_SFTP_RETAINED_FILES_REFUSAL))
-      .toBeInTheDocument();
-    expect(
-      page
-        .getByRole("button", { name: "Continue: consent & your file" })
-        .query(),
-    ).toBeNull();
-    expect(sftpRunHarness.probedWith).toEqual([]);
-    expect(sftpRunHarness.openedWith).toEqual([]);
-    expect(lifecycleCalls).toHaveLength(0);
+      .element(page.getByLabelText("Folder your partner writes to"))
+      .toHaveValue(sanitizeForDisplay(partnerWrites));
+    await expect
+      .element(page.getByLabelText("Folder you write to"))
+      .toHaveValue(sanitizeForDisplay(partnerReads));
+    expect(page.getByLabelText("Directory").query()).toBeNull();
+
+    await typeAccountAndStart();
+    await acquire(0, "Trust this key");
+    const { connection } = sftpRunHarness.openedWith[0] as {
+      connection: { server: object; options: object };
+    };
+    expect(connection.server).toMatchObject({
+      inboundPath: partnerWrites,
+      outboundPath: partnerReads,
+    });
+    expect(connection.server).not.toHaveProperty("path");
+    expect(connection.options).toMatchObject({
+      retainFiles: true,
+      locklessRendezvous: true,
+      timestampInFilename: true,
+    });
   });
 });
