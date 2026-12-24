@@ -526,7 +526,7 @@ The path must sit outside every folder you mounted -- the data root, the input d
 
 **Two folders on one network share take two volumes.** The console mounts the inbound folder at `/rendezvous` and the outbound folder at `/rendezvous-out`, so each is a network-share volume of its own: one whose `device=` names the inbound folder, one whose `device=` names the outbound folder. Both volumes are made over the same share, each with the share's credential and `uid=1000,gid=1000`. The container then reaches only those two folders, not the folder that holds them. Two folders on different shares or servers take a volume each in the same way.
 
-This one-share form is not yet measured: no run has shown two volumes over one share, each with the credential, carrying a full exchange on a Windows host. Check each folder with `alcove doctor mount` before you rely on it.
+This one-share form is not yet measured: no run has shown two volumes over one share, each with the credential, carrying a full exchange on a Windows host. Check each folder with `alcove doctor mount` before you rely on it. The Windows setup script `Setup-AlcoveFileDrop.ps1` uses the other form for two folders on one share, as `Start-Alcove.ps1` does: one volume of the folder that holds both, with `JOB_RENDEZVOUS_DIR` and `JOB_RENDEZVOUS_OUTBOUND_DIR` naming each folder under `/rendezvous`. The container then also reaches anything else in that folder.
 
 **What a mis-owned mount looks like.** The failure names `EACCES` and the path it could not write. With no `--config-file` or `--key-file`, the key file and config default to `./.alcove.key` and `./alcove.yaml`, resolved against the container's working directory:
 

@@ -21,9 +21,10 @@ that:
   username and password to sign in with.
 
 The fix is to let Docker open the network folder itself and keep that connection
-saved under a name. Docker calls that a **volume**, and creating one is the only
-thing the setup script does. Run it once, before your first exchange; it takes
-about ten minutes.
+saved under a name. Docker calls that a **volume**. The setup script checks the
+folder, creates the volume, and prints the commands for you to run. It does not
+start Alcove. Run it once, before your first exchange; it takes about ten
+minutes.
 
 ## Or let the launcher do all of it
 
@@ -76,9 +77,9 @@ exchange already set up with the volume `alcove-sync` for its share keeps that
 name, so a task you scheduled for it keeps working. The console's scheduled-run
 panel names the volume, and its lines pass it with `-VolumeName`.
 
-The rest of this page is the setup script on its own, which makes the volume and
-stops there. That is what you want if you run your exchanges from the command
-line, or if the launcher will not run here.
+The rest of this page is the setup script on its own, which makes the volume,
+prints the commands, and stops there. That is what you want if you would rather
+start Alcove yourself, or if the launcher will not run here.
 
 ## What you need
 
@@ -96,10 +97,14 @@ line, or if the launcher will not run here.
 ## Which version to run
 
 Try the **PowerShell script** first, listed below. If it refuses to run use the
-Command Prompt one instead and stay with it from then on. They ask the same
-questions and catch the same failures, in slightly different words: the
-PowerShell one runs the checks that ship inside the Alcove image, and the
-Command Prompt one carries its own copy of them.
+Command Prompt one instead and stay with it from then on. They catch the same
+failures, in slightly different words: the PowerShell one runs the checks that
+ship inside the Alcove image, and the Command Prompt one carries its own copy of
+them. Only the PowerShell one shows each command it runs, asks before it
+downloads or changes anything, takes two folders in one run, and prints a
+command for a scheduled run. The first command the Command Prompt one prints runs
+a quick exchange, which has no shared secret: use the commands in
+[Running the exchange](by-hand.md#running-the-exchange) in its place.
 
 Where the two need different commands, this guide gives both, PowerShell first.
 A single block means the command is the same in either.
@@ -174,7 +179,10 @@ cmd_Setup-AlcoveFileDrop.cmd
 
 It asks you for three things, in this order:
 
-1. **The file-drop folder**, exactly as you see it in Explorer.
+1. **The file-drop folder**, exactly as you see it in Explorer. If you and your
+   partner agreed on two folders, give the PowerShell script the one your partner
+   writes into first, and then the one you write into. Press Enter at the second
+   question if there is one folder for both of you.
 2. **Whether the server, share and folder it worked out are right.** The
    **share** is the first name after the server - in
    `\\fileserver\exchange\dropbox` it is `exchange`. If you are not sure, answer
@@ -185,32 +193,78 @@ It asks you for three things, in this order:
    as you type the password, which is normal; Command Prompt cannot hide typing,
    so there it shows as you enter it.
 
+The PowerShell script shows each command it runs on a line that starts with `>`,
+with the password hidden. It stops to ask before three things, and does none of
+them if you answer `n`:
+
+- **Downloading the Alcove image**, when this PC does not have it.
+- **Writing to the shared folder.** The checks write small test files and remove
+  them.
+- **Replacing a volume** this PC has already. If it is for the same folder,
+  answer `n` to keep it as it is, or `y` if the username or password has changed.
+
 A good run ends with a heading reading **Ready to run an exchange**, followed by
-the command to copy. Anything in red before that is a failure, and the script
+the commands to copy. Anything in red before that is a failure, and the script
 says underneath what to do about it.
 
 ## When it finishes
 
-It prints the `docker run` command for an exchange with your volume name already
-filled in, and explains underneath which parts to replace. One of them is a
-folder on this PC that holds your input file; results are written back into the
-same folder. It should be a folder on this PC - not the file drop, and not a
-network path.
+The PowerShell script prints three steps, with your folders and volume filled
+in:
+
+1. **Make two folders on this PC**: `input`, for your input file, saved as
+   `input.csv`, and `work`, for the results. They must be on this PC, not the
+   file drop or another network path.
+2. **Start the console.** Run the command, open `http://127.0.0.1:3000`, and
+   create an invitation or accept your partner's. Only this PC can open that
+   address, and your input folder is mounted read-only.
+3. **Run a later exchange without the console.** This command asks nothing, so a
+   scheduled task can run it, and it has no network: it reaches only the folders
+   it names.
+
+**Use an invitation, not a quick exchange.** An invitation gives you and your
+partner a shared secret. A quick exchange has none, so anyone who can write to
+the shared folder, such as whoever runs the file server, could take your
+partner's place and learn which of your records match. Send the invitation by
+encrypted email or read it out by phone, never through the shared folder.
+
+**If your network inspects HTTPS,** run the script with `-CaFile` and the path of
+your organization's root certificate file (PEM form). The console command then
+mounts that file and names it in `NODE_EXTRA_CA_CERTS`. It is for connections the
+console makes; the download of the image is a
+[different setting](troubleshooting.md#the-image-download-fails-with-a-certificate-error).
+
+## The volume's name
+
+The PowerShell script gives each shared folder a volume of its own. The name
+comes from the server, share and folder, so a second run finds the same one:
+`\\fs-04.agency.gov\exchange\dropbox` gives
+`alcove-fs-04.agency.gov-exchange-dropbox-43607301`. A volume named `alcove-sync`
+that is already on this PC for the same folder is used as it is. Two folders on
+one share take one volume, of the folder that holds both, so keep the pair side
+by side in a folder of its own.
+
+The Command Prompt script always uses the name `alcove-sync`, and replaces that
+volume without asking. To choose the name yourself in either script, add
+`-VolumeName`:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\Setup-AlcoveFileDrop.ps1 -VolumeName alcove-partner-b
+```
+
+```text
+cmd_Setup-AlcoveFileDrop.cmd -VolumeName alcove-partner-b
+```
 
 ## When you are done with this partner
 
-Remove the exchange's volume. The setup script prints this command with your
-volume name in it when it finishes, and the launcher prints it when the console
-stops. It is the same in either shell; for the exchange whose working folder is
-`C:\alcove\partner-b`:
+Remove the exchange's volume. Each script prints this command with your volume
+name in it when it finishes, and the launcher prints it when the console stops.
+It is the same in either shell:
 
 ```text
-docker volume rm alcove-c-alcove-partner-b-4e19d7e7
+docker volume rm alcove-fs-04.agency.gov-exchange-dropbox-43607301
 ```
-
-The setup script on its own names the volume `alcove-sync` unless you gave
-`-VolumeName`, so for a volume it made the command is
-`docker volume rm alcove-sync`.
 
 That does not end the exposure of the password you gave it. Having that password
 changed, or the account switched off, is what does -
@@ -225,7 +279,8 @@ helping you.
 
 The launcher and the setup script both download the Alcove image the first time
 they run: the image of the release they came from, from Docker Hub, or from
-ghcr.io if Docker Hub cannot be reached. If that download stops with a
+ghcr.io if Docker Hub cannot be reached. The PowerShell setup script asks before
+it downloads. If that download stops with a
 certificate error or a refusal, see
 [the image download fails with a certificate error](troubleshooting.md#the-image-download-fails-with-a-certificate-error).
 

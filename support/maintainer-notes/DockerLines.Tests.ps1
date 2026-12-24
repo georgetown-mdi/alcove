@@ -3,7 +3,9 @@
     Pester suite that runs the docker lines README.md and docs/CONSOLE.md
     print, the line the console's shared-folder notice gives, and the web
     app's Windows run commands under Windows PowerShell and checks the
-    arguments each one hands to docker. Maintainer-facing.
+    arguments each one hands to docker. The commands Setup-AlcoveFileDrop.ps1
+    prints get the same check, over the functions that compose them.
+    Maintainer-facing.
 
 .DESCRIPTION
     The commands are read from docker-lines.txt, each followed by the arguments
@@ -100,6 +102,52 @@ Describe 'The web app''s Windows run commands in Windows PowerShell' {
     It 'hands docker each token as written: <Command>' -ForEach $windowsRunLines {
         $received = @(Get-DockerArgument -CommandLine $Command)
         ($received -join ' | ') | Should -Be (@($Arguments) -join ' | ')
+    }
+}
+
+Describe 'The commands Setup-AlcoveFileDrop.ps1 prints, in Windows PowerShell' {
+    BeforeAll {
+        . (Join-Path $PSScriptRoot '..\windows-network-filedrop\Setup-AlcoveFileDrop.ps1') -LoadFunctionsOnly
+        $image = 'docker.io/gumdi/alcove@sha256:' + ('0123456789abcdef' * 4)
+        $caFile = "C:\Dana O'Neil\root ca.pem"
+        # An apostrophe and a space, which a folder name can hold.
+        $work = "C:\Dana O'Neil\alcove\work"
+        $partnerFolder = "\\fs-04\exchange\Dana O'Neil in"
+        $shared = @{ WorkFolder = $work; InputFolder = 'C:\alcove\input'; Image = $image }
+    }
+
+    It 'hands docker each argument of the console and exchange commands for one folder' {
+        $folders = @(Read-SharedFolder -Path $partnerFolder)
+        $mounts = @(Get-FolderMounts -Folders $folders)
+        $mounts[0].Source = 'alcove-test'
+
+        $console = @(Get-DockerArgument -CommandLine ((Get-ConsoleCommandLines @shared -Folders $folders -Mounts $mounts -CaFile $caFile) -join "`n"))
+        $exchange = @(Get-DockerArgument -CommandLine ((Get-ExchangeCommandLines @shared -Mounts $mounts) -join "`n"))
+
+        ($console -join ' | ') | Should -BeExactly (@(
+                'run', '--rm', '-p', '127.0.0.1:3000:3000', '--env', 'JOB_DATA_ROOT=/work',
+                '-v', "${work}:/work", '-v', 'C:\alcove\input:/input:ro', '-v', 'alcove-test:/rendezvous',
+                '--env', "JOB_RENDEZVOUS_NAME=$($folders[0].Name)",
+                '-v', "${caFile}:/etc/alcove/ca.pem:ro", '--env', 'NODE_EXTRA_CA_CERTS=/etc/alcove/ca.pem',
+                '--env', 'JOB_IMAGE_REGISTRY=docker.io', '--env', "JOB_IMAGE_DIGEST=$(($image -split '@')[1])",
+                $image, 'serve') -join ' | ')
+        ($exchange -join ' | ') | Should -BeExactly (@(
+                'run', '--rm', '--network', 'none',
+                '-v', "${work}:/work", '-v', 'C:\alcove\input:/input:ro', '-v', 'alcove-test:/rendezvous',
+                $image, 'exchange', '--log-file=exchange.log', '/input/input.csv', './') -join ' | ')
+    }
+
+    It 'hands docker both folders of a pair on one share' {
+        $folders = @((Read-SharedFolder -Path $partnerFolder), (Read-SharedFolder -Path '\\fs-04\exchange\out'))
+        $mounts = @(Get-FolderMounts -Folders $folders)
+        $mounts[0].Source = 'alcove-test'
+
+        $console = @(Get-DockerArgument -CommandLine ((Get-ConsoleCommandLines @shared -Folders $folders -Mounts $mounts) -join "`n"))
+
+        foreach ($argument in "JOB_RENDEZVOUS_NAME=$($folders[0].Name)", "JOB_RENDEZVOUS_DIR=/rendezvous/$($folders[0].Name)",
+            'JOB_RENDEZVOUS_OUTBOUND_NAME=out', 'JOB_RENDEZVOUS_OUTBOUND_DIR=/rendezvous/out') {
+            $console | Should -Contain $argument
+        }
     }
 }
 

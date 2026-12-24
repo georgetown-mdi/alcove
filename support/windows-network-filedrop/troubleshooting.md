@@ -173,7 +173,8 @@ the image name:
 --volume "C:\path\to\proxy-ca.pem:/etc/alcove/ca.pem:ro" --env NODE_EXTRA_CA_CERTS=/etc/alcove/ca.pem
 ```
 
-The launcher has no option for this. Start the console with `docker run`
+`Setup-AlcoveFileDrop.ps1 -CaFile` with the path of that file prints the console
+command with these already in it. The launcher has no option for this. Start the console with `docker run`
 instead, as [the console page](../../docs/CONSOLE.md) shows.
 
 ## The image download is refused
@@ -374,10 +375,11 @@ things it can be:
 - **The volume was created without `uid=1000,gid=1000`.** Alcove runs in the
   container as an account numbered 1000, and a Windows file server serves no
   ownership the mount can read, so a volume made without those options presents
-  the share as belonging to someone else and refuses every write. Re-run the
-  setup script: it re-creates the volume with the options, without asking. A
-  volume made by hand, or by an earlier copy of the script, is the one that has
-  this gap; [Doing it by hand](#doing-it-by-hand) shows the full command.
+  the share as belonging to someone else and refuses every write. Run the
+  setup script again with `-VolumeName` and that volume's name. The PowerShell
+  script asks before it replaces the volume: answer `y`. The Command Prompt
+  script replaces it without asking. A volume made by hand is the one likely to
+  have this gap; [Doing it by hand](#doing-it-by-hand) shows the full command.
 - **The share is out of space.** Check this first, since it is the one you can
   see.
 - **The account can open the folder but not create files in it.** Item 2 of the
@@ -654,14 +656,15 @@ both runs will sit waiting for a partner that is no longer there. Agree who goes
 first. That person runs with the flag; the other waits until that run has
 started, then uses the ordinary command.
 
-**Setting up a second file drop replaces the first.** The setup script's
-volume name is `alcove-sync` unless you say otherwise, so running the script
-again for a different partner overwrites the first one's settings. It warns
-first, naming both shares. Give each its own with
-`-VolumeName alcove-partner-b`, and pass that name to `-v` when you run that
-exchange. The launcher, `Start-Alcove.ps1`, gives each exchange a volume of
-its own already, named after its working folder and ending in eight
-characters worked out from that folder's path.
+**Setting up a second file drop with the Command Prompt script replaces the
+first.** Its volume name is `alcove-sync` unless you say otherwise, so running it
+again for a different partner overwrites the first one's settings without asking.
+Give each its own with `-VolumeName alcove-partner-b`, and pass that name to `-v`
+when you run that exchange. The PowerShell setup script gives each shared folder
+[a volume of its own](README.md#the-volumes-name), and asks before it replaces
+one. The launcher, `Start-Alcove.ps1`, gives each exchange a volume of its own,
+named after its working folder and ending in eight characters worked out from
+that folder's path.
 
 **A scheduled run says its volume was made for another share.** Another
 exchange's setup replaced the volume this exchange used. Start the console
@@ -674,14 +677,17 @@ place of the old one.
 Some file drops are not live file servers at all: a sync client (OneDrive,
 Dropbox, Egnyte, ShareFile) keeps a local copy on each side in step. There is
 no volume to create. Docker bind-mounts the local synced folder directly, and
-the two of you set the exchange up with an invitation.
+the two of you set the exchange up with an invitation. The PowerShell setup
+script takes such a folder too, and prints the console and exchange commands for
+it: choose **Lockless rendezvous** in the console. The steps below do the same at
+the command line.
 
 An invitation carries a shared secret, so the sync service sees only encrypted
 messages and cannot stand in for your partner. Send it over encrypted email or
 by phone, never through the synced folder.
 
 Mount your work folder as `/work`, holding `input.csv` and receiving the
-results, and the synced folder as `/sync`. Keep the work folder outside the
+results, and the synced folder as `/rendezvous`. Keep the work folder outside the
 synced one. `-it` lets `accept` ask you to confirm.
 
 **PowerShell:**
@@ -689,15 +695,15 @@ synced one. `-it` lets `accept` ask you to confirm.
 ```powershell
 docker run --rm -it `
   -v 'C:\path\to\your\work:/work' `
-  -v 'C:\Users\you\Egnyte\exchange:/sync' `
+  -v 'C:\Users\you\Egnyte\exchange:/rendezvous' `
   ghcr.io/georgetown-mdi/alcove:latest `
-  init file:///sync --identity "Agency A" input.csv
+  init file:///rendezvous --identity "Agency A" input.csv
 ```
 
 **Command Prompt:**
 
 ```text
-docker run --rm -it -v "C:\path\to\your\work:/work" -v "C:\Users\you\Egnyte\exchange:/sync" ghcr.io/georgetown-mdi/alcove:latest init file:///sync --identity "Agency A" input.csv
+docker run --rm -it -v "C:\path\to\your\work:/work" -v "C:\Users\you\Egnyte\exchange:/rendezvous" ghcr.io/georgetown-mdi/alcove:latest init file:///rendezvous --identity "Agency A" input.csv
 ```
 
 Every command below is that line with the words after the image name replaced.
@@ -714,7 +720,7 @@ Every command below is that line with the words after the image name replaced.
 2. **Whoever accepts** runs, with the invitation pasted inside the quotes:
 
    ```text
-   accept --identity "Agency B" --folder-path /sync "INVITATION" input.csv
+   accept --identity "Agency B" --folder-path /rendezvous "INVITATION" input.csv
    ```
 
    It shows what the exchange discloses and asks you to confirm. Read it first.
