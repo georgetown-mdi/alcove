@@ -31,7 +31,8 @@ The planner skips a combination with either of these:
 
 One line for each charter run, oldest first, written by the day into its summary (`audit.md`, Step 7).
 A pull request that works one of a day's items adds the lines that item's body holds.
-New findings are the problems the day filed as new board items; evidence added to an existing item is not one.
+A run started with `--reproduce` writes no line and is not counted.
+New findings are the trial problems (`audit.md`, Step 4) the day filed as new board items; the journey check's items are not counted, and evidence added to an existing item is not one.
 
 | Date | Charter | Event; apps; channel | Personas | Tested commit | Trials | New findings | Trigger paths |
 | --- | --- | --- | --- | --- | --- | --- | --- |

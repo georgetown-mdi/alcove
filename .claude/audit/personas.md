@@ -4,7 +4,6 @@ For the planner of an audit day (`.claude/review-day/audit.md`, The planning ste
 Never give this file to a tester: each card describes one person from it, in the card's own words.
 
 The planner makes up the person's and the agency's names, and never uses a real agency's.
-The kinds of agency and the roles are those of `site/who-it-is-for.md`, `docs/README.md` and `site/about.md`.
 
 | Persona | Agency and role | How often they use Alcove | What they know |
 | --- | --- | --- | --- |
