@@ -263,7 +263,7 @@ public static class AlcoveCmdEngineStandIn {
         if ($exited) { $exitCode = $process.ExitCode }
         $output = Get-Content -LiteralPath $outFile -Raw
         if ($null -eq $output) { $output = '' }
-        $said = [string] (Get-Content -LiteralPath $errFile -Raw)
+        $said = "$(Get-Content -LiteralPath $errFile -Raw)"
         $lines = @(([string] $output).TrimEnd() -split '\r?\n' | ForEach-Object { $_.TrimEnd() })
         if ($said.Trim()) { $lines += @('', 'standard error:') + @($said.Trim() -split '\r?\n') }
         $calls = @()
