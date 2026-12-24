@@ -25,6 +25,7 @@ import {
 } from "@alcove/errors/errors";
 import {
   PARTNER_SET_OVER_CAPACITY_ABORT_REASON,
+  partnerAbortOrConnectionEnd,
   sendAbort,
   throwIfPartnerAbort,
 } from "@alcove/connection/partnerAbortFrame";
@@ -258,6 +259,8 @@ export type JoinedSetCheck = (
  *   before that buffer is allocated, and awaited. Where it throws or rejects,
  *   the error propagates, and the partner is sent
  *   {@link PARTNER_SET_OVER_CAPACITY_ABORT_REASON} if the connection is open.
+ *   Where the error is the one that ended the connection, a partner's abort
+ *   that arrived before the end is raised in its place.
  */
 export async function receivePsiSet(
   conn: MessageConnection,
@@ -283,9 +286,12 @@ export async function receivePsiSet(
           try {
             await checkJoinedSet?.(setBytes, connectionEnd);
           } catch (error) {
-            if (connectionEnd() === undefined)
+            const ended = connectionEnd();
+            if (ended === undefined)
               await sendAbort(conn, [PARTNER_SET_OVER_CAPACITY_ABORT_REASON]);
-            throw error;
+            // Read here, before a single-pass receiver restores the queue's
+            // own bound, which can drop the frames queued behind the set.
+            throw await partnerAbortOrConnectionEnd(conn, ended, error);
           }
           set = new Uint8Array(setBytes);
         }

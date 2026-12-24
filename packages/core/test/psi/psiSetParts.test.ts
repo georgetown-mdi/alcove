@@ -298,6 +298,34 @@ test.each(["the partner's close", "this side's close"])(
   },
 );
 
+test("a joined set's check that the partner's close ends raises the abort queued behind the set's parts", async () => {
+  const [rawA, rawB] = createMessagePipe();
+  const sessionKey = new Uint8Array(32).fill(7);
+  const [a, b] = await Promise.all([
+    EncryptedMessageConnection.create(rawA, sessionKey, "initiator"),
+    EncryptedMessageConnection.create(rawB, sessionKey, "responder"),
+  ]);
+  for (const part of partsOf(bytes(25), 10)) await a.send(part);
+  const received = receivePsiSet(
+    b,
+    "client",
+    "response",
+    25,
+    undefined,
+    async (_setBytes, connectionEnd) => {
+      await sendAbort(a, [PSI_SET_TOO_LARGE_ABORT_REASON]);
+      await a.close();
+      await vi.waitFor(() => expect(connectionEnd()).toBeDefined());
+      throw connectionEnd()!;
+    },
+  );
+  const failure = await received.catch((error: unknown) => error);
+  expect(failure).toBeInstanceOf(PeerAbortError);
+  expect((failure as PeerAbortError).partnerReason).toBe(
+    PSI_SET_TOO_LARGE_ABORT_REASON,
+  );
+});
+
 test("a sender cut off mid-set raises the abort that arrived before the close", async () => {
   const [rawA, rawB] = createMessagePipe();
   const sessionKey = new Uint8Array(32).fill(7);

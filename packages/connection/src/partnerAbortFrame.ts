@@ -314,6 +314,35 @@ export function throwIfPartnerAbort(frame: unknown): void {
 }
 
 /**
+ * `error`, or the partner's abort in its place where `error` is `ended`, the
+ * failure that ended `conn`, and the abort had arrived before it. Reads and
+ * drops the queued frames ahead of the abort, so it is for a run that is over.
+ * Each frame passes the checks of `conn`'s layers, and one that fails them
+ * ends the reading. An `ended` of undefined, `conn` still open, reads nothing.
+ */
+export async function partnerAbortOrConnectionEnd(
+  conn: MessageConnection,
+  ended: Error | undefined,
+  error: unknown,
+): Promise<unknown> {
+  if (ended === undefined || error !== ended) return error;
+  while (conn.nextQueuedMessageBytes?.() !== undefined) {
+    let frame: unknown;
+    try {
+      frame = await conn.receive();
+    } catch {
+      return error;
+    }
+    try {
+      throwIfPartnerAbort(frame);
+    } catch (abort) {
+      return abort;
+    }
+  }
+  return error;
+}
+
+/**
  * Parses a frame received past the terms exchange: a partner's abort raises
  * {@link PeerAbortError} (see {@link throwIfPartnerAbort}), and anything else
  * is parsed strictly, a frame that fails the schema raising a `protocol`
@@ -468,6 +497,11 @@ export async function sendAbort(
 // and never reads the second, which close() then waits on.
 const connectionsAborted = new WeakSet<MessageConnection>();
 
+/** Whether an abort frame was sent on `conn` or on a layer over it. */
+export function abortSentOn(conn: MessageConnection): boolean {
+  return connectionsAborted.has(conn);
+}
+
 /**
  * Tells a partner parked past the terms exchange that a fault ended this party's
  * run, unless an abort frame already did. Waits for the write at most `maxWaitMs`,
@@ -478,7 +512,7 @@ export async function sendLocalFaultAbort(
   conn: MessageConnection,
   maxWaitMs: number,
 ): Promise<void> {
-  if (connectionsAborted.has(conn)) return;
+  if (abortSentOn(conn)) return;
   let timer: ReturnType<typeof setTimeout> | undefined;
   await Promise.race([
     sendAbort(conn, [LOCAL_FAULT_ABORT_REASON]),
