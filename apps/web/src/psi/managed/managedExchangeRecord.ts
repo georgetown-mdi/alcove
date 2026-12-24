@@ -77,25 +77,12 @@ import type { RotationHistoryEntry } from "@alcove/core/rotationHistory";
 import type { ZodType } from "zod";
 
 /**
- * The `schemaVersion` literal this build writes for the v10 record. A reader
- * migrates an earlier version {@link MANAGED_EXCHANGE_MIGRATIONS} leads from
- * and refuses any other value. The literal moves for a member a build not
- * knowing it would read past and lose state by, such as the
- * {@link ManagedStandingResponse} and the {@link ManagedSigningIdentity}: such
- * a build refuses the record whole rather than running it without what the
- * member holds. It also moves for a change a served build would refuse, so
- * that build reports a record saved by a newer version rather than an
- * unreadable one: v9 admits an `@path` credential in an SFTP record that runs
- * here, which the served v8 reader refuses, and v10 admits the
- * `"partner-channel-not-reliable"` failure kind in `lastRun` and the
- * `common_id` type in `exchangeFile`, which the served v9 reader refuses. A
- * later shape change is a new literal under a new version, never an existing version holding speculative fields.
- * v5 and v6 are skipped, since staging builds wrote them before the record was
- * folded back.
- * `heldAppUpdate` and `defaultRelayRefusal` are the two exceptions: each holds
- * only what the exchange's page states about the last scheduled window, so a
- * build that drops them loses nothing a run reads
- * (docs/spec/MANAGED_EXCHANGE_RECORD.md, Versioning).
+ * The `schemaVersion` literal this build writes. A reader migrates an earlier
+ * version {@link MANAGED_EXCHANGE_MIGRATIONS} leads from and refuses any other
+ * value. The literal moves for any change a page production has served would
+ * refuse, or would read past and lose state by; a version production has not
+ * served takes later changes. What each version added, and the two fields
+ * exempt from the rule: docs/spec/MANAGED_EXCHANGE_RECORD.md, Versioning.
  */
 export const MANAGED_EXCHANGE_SCHEMA_VERSION = "alcove-managed-exchange/v10";
 
@@ -114,11 +101,9 @@ const MANAGED_EXCHANGE_V9 = "alcove-managed-exchange/v9";
 /**
  * The managed record's migrations, run in memory at every read of the store.
  * A migrated record is written at the current version by the next store
- * write that changes it, never by a read. A v4 record signs nothing, so its
- * step adds the none form of `signingIdentity`. Every v7, v8 and v9 record is a
- * v10 one, so their steps change the version alone. The literals before v4,
- * and the v5 and v6 a staging build wrote, are development ones no step
- * leads from.
+ * write that changes it, never by a read. A literal no step leads from is
+ * refused. Why each step exists: docs/spec/MANAGED_EXCHANGE_RECORD.md,
+ * Versioning.
  */
 export const MANAGED_EXCHANGE_MIGRATIONS: FormatMigrations<string> =
   Object.freeze({
@@ -157,20 +142,13 @@ export const MANAGED_EXCHANGE_MIGRATIONS: FormatMigrations<string> =
   });
 
 /**
- * The `artifactVersion` literal this build writes for the v5 export/import
- * artifact (see {@link ./managedExchangeArtifact.ts}). Distinct from
- * {@link MANAGED_EXCHANGE_SCHEMA_VERSION}: the artifact is a separate on-disk
- * format (the embedded document plus the key pair plus the local block), so it
- * versions independently of the stored record. A reader migrates an earlier
- * version a step leads from and refuses any other value. The literal moves
- * for the {@link ManagedStandingResponse} nested in a raised condition: a
- * build that does not know the member reads it with a schema that drops what
- * it cannot name, so it would import a condition stripped of the operator's
- * answer and offer a fresh invitation over it. The whole file is refused on
- * the literal instead. It moves to v4 for the local block's signing identity,
- * which a restore needs to name a lost identity before the run. It moves to
- * v5 for the local block's SFTP relay, which production served v4 without;
- * v5 also holds the own relay's provider TURN key id.
+ * The `artifactVersion` literal this build writes for the export/import
+ * artifact (see {@link ./managedExchangeArtifact.ts}), versioned independently
+ * of {@link MANAGED_EXCHANGE_SCHEMA_VERSION}. A reader migrates an earlier
+ * version a step leads from and refuses any other value. The literal moves for
+ * a member a restore needs that an older build would import the file without,
+ * or that production served the current version without. What each version
+ * added: docs/spec/MANAGED_EXCHANGE_RECORD.md, Export artifact.
  */
 export const MANAGED_EXCHANGE_ARTIFACT_VERSION =
   "alcove-managed-exchange-backup/v5";
@@ -1676,6 +1654,15 @@ export function setOrDelete<TKey extends PropertyKey, TValue>(
 ): void {
   if (value === null) delete target[field];
   else if (value !== undefined) target[field] = value;
+}
+
+/** A copy of `fields` without the keys whose value is `undefined`. */
+export function withoutUndefinedValues<T extends object>(
+  fields: T,
+): Partial<T> {
+  return Object.fromEntries(
+    Object.entries(fields).filter(([, value]) => value !== undefined),
+  ) as Partial<T>;
 }
 
 /** Why a pending relay registration cannot be confirmed by a run

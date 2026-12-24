@@ -10,6 +10,7 @@ import {
   parseManagedExchangeRecord,
   runnableManagedExchangeOrRefuse,
   setOrDelete,
+  withoutUndefinedValues,
 } from "./managedExchangeRecord";
 import { raisedStandingCondition, recentRunsOf } from "./managedRecordLastRun";
 
@@ -148,38 +149,21 @@ export function applyManagedExchangeImportReplace(
       ? stored.defaultRelayRefusal
       : NO_DEFAULT_RELAY_REFUSAL,
     signingIdentity: imported.signingIdentity,
-    ...(stored.workingDirectoryHandle !== undefined
-      ? { workingDirectoryHandle: stored.workingDirectoryHandle }
-      : {}),
-    ...(imported.expires !== undefined ? { expires: imported.expires } : {}),
-    ...(imported.tokenMaxAgeDays !== undefined
-      ? { tokenMaxAgeDays: imported.tokenMaxAgeDays }
-      : {}),
-    ...(schedule !== undefined ? { schedule } : {}),
-    ...(lastRun !== undefined ? { lastRun } : {}),
+    ...withoutUndefinedValues({
+      workingDirectoryHandle: stored.workingDirectoryHandle,
+      expires: imported.expires,
+      tokenMaxAgeDays: imported.tokenMaxAgeDays,
+      schedule,
+      lastRun,
+      relayRegistrar: imported.relayRegistrar,
+      relayRegistrationPendingSince: imported.relayRegistrationPendingSince,
+      relayRegistrationPendingReason: imported.relayRegistrationPendingReason,
+      rotationHistory: imported.rotationHistory,
+      ownRelay,
+      defaultRelayOn,
+      sftpRelayUrl: imported.sftpRelayUrl,
+    }),
     ...(recentRuns.length > 0 ? { recentRuns } : {}),
-    ...(imported.relayRegistrar !== undefined
-      ? { relayRegistrar: imported.relayRegistrar }
-      : {}),
-    ...(imported.relayRegistrationPendingSince !== undefined
-      ? {
-          relayRegistrationPendingSince: imported.relayRegistrationPendingSince,
-        }
-      : {}),
-    ...(imported.relayRegistrationPendingReason !== undefined
-      ? {
-          relayRegistrationPendingReason:
-            imported.relayRegistrationPendingReason,
-        }
-      : {}),
-    ...(imported.rotationHistory !== undefined
-      ? { rotationHistory: imported.rotationHistory }
-      : {}),
-    ...(ownRelay !== undefined ? { ownRelay } : {}),
-    ...(defaultRelayOn !== undefined ? { defaultRelayOn } : {}),
-    ...(imported.sftpRelayUrl !== undefined
-      ? { sftpRelayUrl: imported.sftpRelayUrl }
-      : {}),
   };
   return runnableManagedExchangeOrRefuse(parseManagedExchangeRecord(next));
 }
