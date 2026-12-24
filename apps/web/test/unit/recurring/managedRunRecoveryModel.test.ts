@@ -15,7 +15,7 @@ import {
   managedRunLiveFailure,
   managedRunSurfaceReducer,
 } from "@recurring/managedRunSurfaceModel";
-import { TERMS_CHANGE_TAKEN_ON_FAILURE } from "@recurring/managedRunLaunchModel";
+import { termsChangeTakenOnFailure } from "@recurring/managedRunLaunchModel";
 
 import { managedRecordFixture as record } from "../../utils/managedRecordFixture";
 
@@ -40,17 +40,17 @@ const REINVITE: ManagedReinvite = {
 };
 
 const REINVITE_FAILURE: ManagedRunFailure = {
-  ...TERMS_CHANGE_TAKEN_ON_FAILURE,
+  ...termsChangeTakenOnFailure(),
   kind: "storage",
   recovery: "reinvite",
 };
 const CONFIRM_FAILURE: ManagedRunFailure = {
-  ...TERMS_CHANGE_TAKEN_ON_FAILURE,
+  ...termsChangeTakenOnFailure(),
   kind: "unexplained",
   recovery: "confirm",
 };
 const RETRY_FAILURE: ManagedRunFailure = {
-  ...TERMS_CHANGE_TAKEN_ON_FAILURE,
+  ...termsChangeTakenOnFailure(),
   recovery: "retry",
 };
 

@@ -5,15 +5,10 @@ import {
   COMPROMISE_ACKNOWLEDGE_LABEL,
   DOES_NOT_ADD_UP_OPTION,
 } from "@psi/managed/managedFailureConfirmation";
-import {
-  REPEATED_MISS_TITLE,
-  SINGLE_COLUMN_DELIMITER_REMEDY,
-} from "@psi/managed/managedFailureCopy";
+import { REPEATED_MISS_TITLE } from "@psi/managed/managedFailureCopy";
 import { betweenVisitNotice } from "@psi/managed/betweenVisitNotice";
 import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 import { dateTimeLabel } from "@psi/formatting";
-
-import { managedRunTierFailure } from "@recurring/managedRunLaunchModel";
 
 import { SFTP_RECORD_FIELDS } from "../../utils/sftpNoShow";
 import { managedRecordFixture } from "../../utils/managedRecordFixture";
@@ -23,7 +18,6 @@ import type {
   ManagedExchangeRecord,
   ManagedExchangeSchedule,
 } from "@psi/managed/managedExchangeRecord";
-import type { ManagedFailureTier } from "@psi/managed/managedFailureTiers";
 import type { ManagedLocalState } from "@psi/managed/managedLocalStateShape";
 
 // What the installed runtime says between visits, read off the same bookkeeping the
@@ -61,14 +55,6 @@ function failed(
   failureKind: ManagedExchangeLastRun["failureKind"],
 ): ManagedExchangeLastRun {
   return { at: RUN_AT, outcome: "failed", failureKind };
-}
-
-/** The in-app alert's title for a tier, which the notification's title holds to. */
-function alertTitle(tier: ManagedFailureTier): string {
-  const failure = managedRunTierFailure(tier, record(), undefined);
-  if (!("title" in failure))
-    throw new Error(`the ${tier} tier has no alert title`);
-  return failure.title;
 }
 
 describe("betweenVisitNotice: the completed run", () => {
@@ -324,283 +310,104 @@ describe("betweenVisitNotice: the window an answer held back", () => {
 });
 
 describe("betweenVisitNotice: the failures that need the operator", () => {
-  const cases: Array<{
-    tier: ManagedFailureTier;
-    lastRun: ManagedExchangeLastRun;
-    local?: ManagedLocalState;
-  }> = [
-    { tier: "input", lastRun: failed("input") },
-    { tier: "terms-shortfall", lastRun: failed("terms-shortfall") },
-    { tier: "too-large", lastRun: failed("too-large") },
-    { tier: "unexplained", lastRun: failed("auth") },
-    {
-      tier: "partner-channel-not-reliable",
-      lastRun: failed("partner-channel-not-reliable"),
-    },
-  ];
-
-  for (const { tier, lastRun } of cases)
-    test(`the ${tier} tier reports in the next visit's own words`, () => {
-      const notice = betweenVisitNotice({
-        record: record({ lastRun }),
-        local: undefined,
-        caughtUpMisses: 0,
-        disposition: "failed",
-        now: NOW,
-      });
-
-      expect(notice?.kind).toBe(tier);
-      expect(notice?.title).toBe(alertTitle(tier));
-      expect(notice?.tag).toContain(tier);
-    });
-
-  test("a scheduled run that refused its partner's data channel says so, that every later window stops the same way, and the remedy", () => {
-    const notice = betweenVisitNotice({
-      record: record({ lastRun: failed("partner-channel-not-reliable") }),
+  /** The notice a failed window earns, whose title and tag per tier are
+   * managedFailureNotice.test.ts's. */
+  const noticeFor = (
+    lastRun: ManagedExchangeLastRun,
+    overrides: Partial<ManagedExchangeRecord> = {},
+  ) =>
+    betweenVisitNotice({
+      record: record({ lastRun, ...overrides }),
       local: undefined,
       caughtUpMisses: 0,
       disposition: "failed",
       now: NOW,
     });
 
-    expect(notice).toEqual({
-      kind: "partner-channel-not-reliable",
-      title: "Your partner's data channel was refused",
-      body:
-        "Riverbend quarterly stopped because your partner opened a data " +
-        "channel that can lose or reorder messages, so this run refused it, " +
-        "and every later window stops the same way. Ask your partner to " +
-        "connect with the Alcove web app or command-line application, then " +
-        "run the exchange again.",
-      tag: "riverbend|partner-channel-not-reliable",
-    });
-  });
-
-  test("a scheduled run of an exchange that signs names each signing stop and its remedy", () => {
-    const signingRecord = (lastRun: ManagedExchangeLastRun) =>
-      record({
-        lastRun,
-        exchangeFile: {
-          ...record().exchangeFile,
-          signing: { mode: "certificate", partnerFingerprint: "P".repeat(43) },
-        },
-        signingIdentity: { kind: "browser", fingerprint: "S".repeat(43) },
-      });
-    const noticeFor = (failureKind: ManagedExchangeLastRun["failureKind"]) =>
-      betweenVisitNotice({
-        record: signingRecord(failed(failureKind)),
-        local: undefined,
-        caughtUpMisses: 0,
-        disposition: "failed",
-        now: NOW,
-      });
-
-    const missing = noticeFor("signing-identity-missing");
-    expect(missing?.kind).toBe("signing-identity-missing");
-    expect(missing?.title).toBe(
-      "This browser did not hold the signing identity",
-    );
-    expect(missing?.body).toContain("stopped before connecting");
-    expect(missing?.body).toContain("under 'Signing identities'");
-
-    const stopped = noticeFor("partner-stopped-signing");
-    expect(stopped?.kind).toBe("partner-stopped-signing");
-    expect(stopped?.title).toBe("Your partner did not sign");
-    expect(stopped?.body).toContain("turn off 'Sign a receipt'");
-
-    const refused = noticeFor("refused-partner-certificate");
-    expect(refused?.kind).toBe("refused-partner-certificate");
-    expect(refused?.title).toBe(
-      "Your partner's signing certificate was refused",
-    );
-
-    const pinnedOther = noticeFor("partner-refused-certificate");
-    expect(pinnedOther?.title).toBe(
-      "Your partner has a different fingerprint for you",
-    );
-  });
-
-  test("a refused partner certificate sends neither side to a new invitation", () => {
-    for (const side of ["inviter", "acceptor"] as const) {
-      const notice = betweenVisitNotice({
-        record: record({
-          side,
-          lastRun: failed("refused-partner-certificate"),
-        }),
-        local: undefined,
-        caughtUpMisses: 0,
-        disposition: "failed",
-        now: NOW,
-      });
-      expect(notice?.body).toBe(
-        "Riverbend quarterly stopped because the signing certificate your " +
-          "partner presented is damaged, for another name, or not the one " +
-          "this exchange holds for them, and every later window stops the " +
-          "same way. Ask your partner to check how they sign. If they now " +
-          "sign with another identity, the next run that meets it shows both " +
-          "fingerprints and offers to trust theirs.",
-      );
-      expect(notice?.body).not.toMatch(/invit/);
-    }
-  });
-
-  test("a scheduled run's refusal of a changed certificate sends the operator to the page to trust it, and never trusts it itself", () => {
-    const pinned = `${"P".repeat(42)}A`;
-    const presented = `${"Q".repeat(42)}A`;
-    const stored = record({
-      exchangeFile: composeManagedExchangeFile({
-        connection: { channel: "webrtc", host: "signaling.example.org" },
-        linkageTerms: managedRecordFixture().exchangeFile.linkageTerms,
-        signing: { mode: "certificate", partnerFingerprint: pinned },
-      }),
-      signingIdentity: { kind: "browser", fingerprint: `${"S".repeat(42)}A` },
-      lastRun: {
+  const PINNED = `${"P".repeat(42)}A`;
+  const PRESENTED = `${"Q".repeat(42)}A`;
+  /** The notice for a refused certificate, on an exchange that pins
+   * `partnerFingerprint`. */
+  const refusedCertificate = (
+    partnerFingerprint: string,
+    replacedOn?: string,
+    side?: ManagedExchangeRecord["side"],
+  ) =>
+    noticeFor(
+      {
         ...failed("refused-partner-certificate"),
-        partnerCertificate: { pinned, presented },
+        partnerCertificate: { pinned: PINNED, presented: PRESENTED },
       },
-    });
-    const notice = betweenVisitNotice({
-      record: stored,
-      local: undefined,
-      caughtUpMisses: 0,
-      disposition: "failed",
-      now: NOW,
-    });
-    expect(notice?.title).toBe(
-      "Your partner presented a different signing certificate",
+      {
+        side,
+        exchangeFile: composeManagedExchangeFile({
+          connection: { channel: "webrtc", host: "signaling.example.org" },
+          linkageTerms: managedRecordFixture().exchangeFile.linkageTerms,
+          signing: {
+            mode: "certificate",
+            partnerFingerprint,
+            ...(replacedOn !== undefined && {
+              partnerPredecessor: { fingerprint: PRESENTED, replacedOn },
+            }),
+          },
+        }),
+        signingIdentity: { kind: "browser", fingerprint: `${"S".repeat(42)}A` },
+      },
     );
-    expect(notice?.body).toBe(
-      "Riverbend quarterly stopped because your partner presented a signing " +
-        "certificate other than the one this exchange holds for them, and " +
-        "every later window stops the same way. Open this exchange's page " +
-        "and check the presented fingerprint with your partner: choose " +
-        "'Trust the presented fingerprint' there if they changed signing " +
-        "identity, or ask them to sign with the identity on file.",
+
+  test("a scheduled run's refusal of a changed certificate sends the operator to the app to check it with the partner", () => {
+    expect(refusedCertificate(PINNED)?.body).toBe(
+      "Riverbend quarterly: Your partner presented a different signing " +
+        "certificate. Open this app and check its fingerprint with your " +
+        "partner. Later runs stop until this is settled.",
     );
-    expect(stored.exchangeFile.signing?.partnerFingerprint).toBe(pinned);
   });
 
   test.each(["inviter", "acceptor"] as const)(
     "the %s's scheduled run that met the certificate its partner replaced asks for the current one",
     (side) => {
-      const pinned = `${"P".repeat(42)}A`;
-      const presented = `${"Q".repeat(42)}A`;
-      const notice = betweenVisitNotice({
-        record: record({
-          side,
-          exchangeFile: composeManagedExchangeFile({
-            connection: { channel: "webrtc", host: "signaling.example.org" },
-            linkageTerms: managedRecordFixture().exchangeFile.linkageTerms,
-            signing: {
-              mode: "certificate",
-              partnerFingerprint: pinned,
-              partnerPredecessor: {
-                fingerprint: presented,
-                replacedOn: "2026-06-30",
-              },
-            },
-          }),
-          signingIdentity: {
-            kind: "browser",
-            fingerprint: `${"S".repeat(42)}A`,
-          },
-          lastRun: {
-            ...failed("refused-partner-certificate"),
-            partnerCertificate: { pinned, presented },
-          },
-        }),
-        local: undefined,
-        caughtUpMisses: 0,
-        disposition: "failed",
-        now: NOW,
-      });
-      expect(notice?.title).toBe(
-        "Your partner presented a different signing certificate",
-      );
-      expect(notice?.body).toBe(
-        "Riverbend quarterly stopped because your partner presented a " +
-          "signing certificate other than the one this exchange holds for " +
-          "them, and every later window stops the same way. Your partner " +
-          "presented the signing certificate they replaced, which this " +
-          "exchange records as replaced on 2026-06-30. Ask them to sign " +
-          "with their current one.",
+      expect(refusedCertificate(PINNED, "2026-06-30", side)?.body).toBe(
+        "Riverbend quarterly: Your partner signed with the identity they " +
+          "replaced on 2026-06-30. Ask them to sign with their current one. " +
+          "Later runs stop the same way until this is settled.",
       );
     },
   );
 
   test("once the operator trusts the presented fingerprint, the notice says it is trusted and to run again", () => {
-    const pinned = `${"P".repeat(42)}A`;
-    const presented = `${"Q".repeat(42)}A`;
-    const noticeAtPin = (pin: string) =>
-      betweenVisitNotice({
-        record: record({
-          exchangeFile: composeManagedExchangeFile({
-            connection: { channel: "webrtc", host: "signaling.example.org" },
-            linkageTerms: managedRecordFixture().exchangeFile.linkageTerms,
-            signing: { mode: "certificate", partnerFingerprint: pin },
-          }),
-          signingIdentity: {
-            kind: "browser",
-            fingerprint: `${"S".repeat(42)}A`,
-          },
-          lastRun: {
-            ...failed("refused-partner-certificate"),
-            partnerCertificate: { pinned, presented },
-          },
-        }),
-        local: undefined,
-        caughtUpMisses: 0,
-        disposition: "failed",
-        now: NOW,
-      });
-    const trusted = noticeAtPin(presented);
-    expect(trusted?.title).toBe(
-      "Your partner presented a different signing certificate",
-    );
+    const trusted = refusedCertificate(PRESENTED);
+    expect(trusted?.title).toBe("The run could not be completed");
     expect(trusted?.body).toBe(
-      "Riverbend quarterly stopped because your partner presented a signing " +
-        "certificate other than the one this exchange holds for them. You " +
-        "trusted the presented fingerprint, and this exchange now holds it " +
-        "for your partner. Run this exchange again.",
+      "Riverbend quarterly: Your partner presented a signing certificate " +
+        "other than the one this exchange holds for them. You have since " +
+        "trusted its fingerprint. Open this app and run this exchange again.",
     );
-    const neither = noticeAtPin(`${"R".repeat(42)}A`);
-    expect(neither?.title).toBe(
-      "Your partner's signing certificate was refused",
+    expect(refusedCertificate(`${"R".repeat(42)}A`)?.body).toContain(
+      "Ask your partner to check how they sign",
     );
-    expect(neither?.body).toContain("Ask your partner to check how they sign");
   });
 
-  test("a scheduled run that could not mint from its Cloudflare TURN key names the token and the setting, under the alert's title", () => {
-    const notice = betweenVisitNotice({
-      record: record({
-        lastRun: failed("turn-provider-credential"),
-        ownRelay: {
-          turn: [],
-          stun: [],
-          provider: {
-            provider: "cloudflare",
-            keyId: "0123456789abcdef0123456789abcdef",
-          },
-        },
-      }),
-      local: undefined,
-      caughtUpMisses: 0,
-      disposition: "failed",
-      now: NOW,
-    });
-
-    expect(notice).toEqual({
-      kind: "turn-provider-credential",
-      title: alertTitle("turn-provider-credential"),
-      body:
-        "Riverbend quarterly stopped before connecting: it could not get a " +
-        "TURN credential from Cloudflare, because this browser has no API " +
-        "token saved for the exchange's TURN key or Cloudflare refused the " +
-        "token or key id. Later windows stop the same way. Open this app and " +
-        "set or check the key id and API token under Connection settings on " +
-        "the exchange's page.",
-      tag: "riverbend|turn-provider-credential",
-    });
+  test.each([
+    [
+      "signing-identity-missing",
+      "This browser does not hold its signing identity. Open this app and " +
+        "load it from its file under 'Signing identities'. Later runs stop " +
+        "the same way until this is fixed.",
+    ],
+    [
+      "partner-refused-certificate",
+      "Your partner has a different signing fingerprint on file for you. Ask " +
+        "them to check yours with you and trust it. Later runs stop the same " +
+        "way until this is settled.",
+    ],
+  ] as const)("on an exchange that signs, %s gives its step", (kind, said) => {
+    const signingIdentity = {
+      kind: "browser",
+      fingerprint: `${"S".repeat(42)}A`,
+    } as const;
+    expect(noticeFor(failed(kind), { signingIdentity })?.body).toBe(
+      `Riverbend quarterly: ${said}`,
+    );
   });
 
   test("a standing state's tag repeats, so the next window says nothing more", () => {
@@ -616,175 +423,53 @@ describe("betweenVisitNotice: the failures that need the operator", () => {
     expect(tagFor(RUN_AT)).toBe(tagFor("2026-07-15T09:00:00.000Z"));
   });
 
-  test("a stamped one-column shortfall states the delimiter remedy", () => {
-    // The generic shortfall copy sends the operator to renegotiate terms with
-    // their partner, which is the wrong move for a file separated by something
-    // other than the delimiter this record reads it by.
-    const notice = betweenVisitNotice({
-      record: record({
-        lastRun: { ...failed("terms-shortfall"), singleColumnInput: true },
-      }),
-      local: undefined,
-      caughtUpMisses: 0,
-      disposition: "failed",
-      now: NOW,
-    });
-
-    expect(notice?.kind).toBe("terms-shortfall");
-    expect(notice?.title).toBe(alertTitle("terms-shortfall"));
-    expect(notice?.body).toContain("was read as a single column");
-    expect(notice?.body).toContain(SINGLE_COLUMN_DELIMITER_REMEDY);
-    expect(notice?.body).not.toContain("use a file that can");
-  });
-
-  test("a shortfall with no stamped reading keeps the agreed-keys copy", () => {
-    const notice = betweenVisitNotice({
-      record: record({ lastRun: failed("terms-shortfall") }),
-      local: undefined,
-      caughtUpMisses: 0,
-      disposition: "failed",
-      now: NOW,
-    });
-
-    expect(notice?.body).toContain("use a file that can");
-    expect(notice?.body).not.toContain(SINGLE_COLUMN_DELIMITER_REMEDY);
+  test("a shortfall names the separator only where the file was read as one column", () => {
+    const oneColumn = noticeFor({
+      ...failed("terms-shortfall"),
+      singleColumnInput: true,
+    })?.body;
+    expect(oneColumn).toContain("was read as a single column");
+    expect(oneColumn).toContain("Save it with this exchange's separator");
+    expect(oneColumn).not.toContain("Use a file that can");
+    const plain = noticeFor(failed("terms-shortfall"))?.body;
+    expect(plain).toContain("Use a file that can");
+    expect(plain).not.toContain("separator");
   });
 
   test("the one-column reading fires its own notice over a plain shortfall", () => {
     // The two readings are different standing states with different remedies, so
     // the tag tells them apart: a shortfall that becomes a one-column reading
     // says so rather than being held to the notice already sent.
-    const tagFor = (lastRun: ManagedExchangeLastRun) =>
-      betweenVisitNotice({
-        record: record({ lastRun }),
-        local: undefined,
-        caughtUpMisses: 0,
-        disposition: "failed",
-        now: NOW,
-      })?.tag;
+    const tagFor = (lastRun: ManagedExchangeLastRun) => noticeFor(lastRun)?.tag;
 
     expect(
       tagFor({ ...failed("terms-shortfall"), singleColumnInput: true }),
     ).not.toBe(tagFor(failed("terms-shortfall")));
   });
 
-  test("a too-large refusal names splitting your input", () => {
-    const lastRun: ManagedExchangeLastRun = failed("too-large");
-    const notice = betweenVisitNotice({
-      record: record({ lastRun }),
-      local: undefined,
-      caughtUpMisses: 0,
-      disposition: "failed",
-      now: NOW,
-    });
-    const alert = managedRunTierFailure(
-      "too-large",
-      record({ lastRun }),
-      undefined,
+  test.each([
+    [
+      { tooLargeBound: "webrtc-message" },
+      "was over the 256 MiB one WebRTC message can hold",
+    ],
+    [{}, "was too large"],
+    [{ setUncounted: true }, "could not be counted"],
+  ] as const)(
+    "a too-large notice of %o says the set %s",
+    (reading, problem) => {
+      expect(noticeFor({ ...failed("too-large"), ...reading })?.body).toBe(
+        "Riverbend quarterly: The set of values built from your input file " +
+          `for a linkage key ${problem}, so that set was not sent. Split ` +
+          "your input into smaller files, then open this app and set up one " +
+          "exchange for each. Later runs stop the same way until this is fixed.",
+      );
+    },
+  );
+
+  test("a set that could not be counted fires its own notice over a too-large one", () => {
+    expect(noticeFor({ ...failed("too-large"), setUncounted: true })?.tag).toBe(
+      "riverbend|too-large:uncounted",
     );
-    if (!("title" in alert)) throw new Error("expected the too-large alert");
-
-    expect(notice?.kind).toBe("too-large");
-    expect(notice?.title).toBe(alert.title);
-    expect(notice?.body).toContain("built from your input file");
-    expect(notice?.body).toContain(
-      "Split your input into smaller files and set up one exchange for each.",
-    );
-    expect(notice?.body).not.toMatch(/partner/i);
-  });
-
-  describe("a too-large notice names the bound the refusal recorded", () => {
-    const bodyFor = (lastRun: ManagedExchangeLastRun) =>
-      betweenVisitNotice({
-        record: record({ lastRun }),
-        local: undefined,
-        caughtUpMisses: 0,
-        disposition: "failed",
-        now: NOW,
-      })?.body;
-
-    test("the title names a browser limit only for the WebRTC message bound", () => {
-      const titleFor = (lastRun: ManagedExchangeLastRun) =>
-        betweenVisitNotice({
-          record: record({ lastRun }),
-          local: undefined,
-          caughtUpMisses: 0,
-          disposition: "failed",
-          now: NOW,
-        })?.title;
-      expect(
-        titleFor({ ...failed("too-large"), tooLargeBound: "webrtc-message" }),
-      ).toBe("Your file is too large for a browser exchange");
-      expect(titleFor(failed("too-large"))).toBe(
-        "Your file is too large to send",
-      );
-    });
-
-    test("the WebRTC message bound, with its size", () => {
-      expect(
-        bodyFor({ ...failed("too-large"), tooLargeBound: "webrtc-message" }),
-      ).toBe(
-        "Riverbend quarterly stopped because the set of values built from your " +
-          "input file was over the 256 MiB one WebRTC message can hold, and " +
-          "every later window stops the same way. Split your input into " +
-          "smaller files and set up one exchange for each.",
-      );
-    });
-
-    test("no bound, for a record that does not say which", () => {
-      const body = bodyFor(failed("too-large"));
-      expect(body).toBe(
-        "Riverbend quarterly stopped because the set of values built from your " +
-          "input file was too large, and every later window stops the same " +
-          "way. Split your input into smaller files and set up one exchange " +
-          "for each.",
-      );
-      expect(body).not.toMatch(/WebRTC|distinct/);
-    });
-
-    test("no bound, and the failed count, for a set that could not be counted", () => {
-      const lastRun: ManagedExchangeLastRun = {
-        ...failed("too-large"),
-        setUncounted: true,
-      };
-      const notice = betweenVisitNotice({
-        record: record({ lastRun }),
-        local: undefined,
-        caughtUpMisses: 0,
-        disposition: "failed",
-        now: NOW,
-      });
-      const alert = managedRunTierFailure(
-        "too-large",
-        record({ lastRun }),
-        undefined,
-      );
-      if (!("title" in alert)) throw new Error("expected the too-large alert");
-      expect(notice?.title).toBe(
-        "The values built from your file could not be counted",
-      );
-      expect(notice?.title).toBe(alert.title);
-      expect(notice?.body).toBe(
-        "Riverbend quarterly stopped because the set of values built from your " +
-          "input file could not be counted, and every later window stops the " +
-          "same way. Split your input into smaller files and set up one " +
-          "exchange for each.",
-      );
-    });
-
-    test("a set that could not be counted fires its own notice over a too-large one", () => {
-      const tagFor = (lastRun: ManagedExchangeLastRun) =>
-        betweenVisitNotice({
-          record: record({ lastRun }),
-          local: undefined,
-          caughtUpMisses: 0,
-          disposition: "failed",
-          now: NOW,
-        })?.tag;
-      expect(tagFor({ ...failed("too-large"), setUncounted: true })).not.toBe(
-        tagFor({ ...failed("too-large"), tooLargeBound: "webrtc-message" }),
-      );
-    });
   });
 
   test("a failure a restore explains stays as quiet as it is in the app", () => {
@@ -889,7 +574,7 @@ describe("betweenVisitNotice: a missed window after an interrupted key exchange"
     });
   }
 
-  test("names the probable partial rotation and the re-invite, under the alert's title", () => {
+  test("names the probable partial rotation and the re-invite", () => {
     const notice = betweenVisitNotice({
       record: missedAfterMarker(1),
       local: undefined,
@@ -899,9 +584,28 @@ describe("betweenVisitNotice: a missed window after an interrupted key exchange"
     });
 
     expect(notice?.kind).toBe("partial-rotation");
-    expect(notice?.title).toBe(alertTitle("partial-rotation"));
     expect(notice?.body).toContain("Riverbend quarterly");
-    expect(notice?.body).toContain("re-invite your partner");
+    expect(notice?.body).toMatch(/re-invite your partner/i);
+  });
+
+  test("tells an acceptor, whose app makes no invitation, to ask for one", () => {
+    const body = (local: ManagedLocalState | undefined) =>
+      betweenVisitNotice({
+        record: {
+          ...missedAfterMarker(1),
+          side: "acceptor",
+          ...(local && { rotationInFlightSince: undefined }),
+        },
+        local,
+        caughtUpMisses: 0,
+        disposition: "missed",
+        now: NOW,
+      })?.body;
+
+    expect(body(undefined)).toMatch(/\. Ask your partner to re-invite you\.$/);
+    expect(body({ imported: { importedAt: MARKED_AT } })).toMatch(
+      /\. Otherwise ask your partner to re-invite you\.$/,
+    );
   });
 
   test("holds every later miss to one notice: the tag is the standing state", () => {
@@ -945,7 +649,7 @@ describe("betweenVisitNotice: a missed window after a restore", () => {
     });
   }
 
-  test("names the possibly stale copy, the newest copy and the re-invite, under the alert's title", () => {
+  test("names the possibly stale copy, the newest copy and the re-invite", () => {
     const notice = betweenVisitNotice({
       record: missedAfterImport(1),
       local: restored,
@@ -955,11 +659,10 @@ describe("betweenVisitNotice: a missed window after a restore", () => {
     });
 
     expect(notice?.kind).toBe("imported");
-    expect(notice?.title).toBe(alertTitle("imported"));
     expect(notice?.body).toContain("Riverbend quarterly");
     expect(notice?.body).toContain("restored from a backup or key file");
     expect(notice?.body).toContain("import it");
-    expect(notice?.body).toContain("re-invite your partner");
+    expect(notice?.body).toMatch(/re-invite your partner/i);
   });
 
   test("holds every later miss to one notice: the tag is the standing state", () => {
@@ -1067,7 +770,9 @@ describe("betweenVisitNotice: a partner terms change the run did not take on", (
 
   test("with a proposal stored, asks the operator to apply or decline it", () => {
     expect(notice(stored)?.kind).toBe("terms-change");
-    expect(notice(stored)?.body).toContain("apply or decline the change");
+    expect(notice(stored)?.body).toContain(
+      "Open this app and apply or decline the change. Runs stop until",
+    );
   });
 
   test("with none stored, says the change was declined and names no apply", () => {

@@ -95,6 +95,18 @@ export class ProviderTurnMintError extends Error {
   }
 }
 
+/** What a run with no token saved to mint with states, and its step. */
+export function providerTurnTokenMissingText(
+  provider: OwnRelayProvider["provider"],
+): { cause: string; step: string } {
+  return {
+    cause:
+      "This browser has no API token saved for this exchange's " +
+      `${TURN_PROVIDER_NAMES[provider]} TURN key.`,
+    step: `Enter it ${PROVIDER_SETTING}.`,
+  };
+}
+
 /**
  * The failure of a run whose mint did not yield servers, stating the
  * catalog's sentence for its cause (`turnProviderMintFailureCause`), whose
@@ -108,14 +120,14 @@ export function providerTurnMintError(
     Exclude<TurnProviderMintOutcome, { kind: "minted" }> | { kind: "no-token" },
   timeoutMs?: number,
 ): ProviderTurnMintError {
-  if (outcome.kind === "no-token")
+  if (outcome.kind === "no-token") {
+    const { cause: missing, step } = providerTurnTokenMissingText(provider);
     return new ProviderTurnMintError(
       provider,
-      "This browser has no API token saved for this exchange's " +
-        `${TURN_PROVIDER_NAMES[provider]} TURN key. Enter it ` +
-        `${PROVIDER_SETTING}.`,
+      `${missing} ${step}`,
       "no-token",
     );
+  }
   const cause = turnProviderMintFailureCause(provider, outcome, timeoutMs);
   return markFailureCause(
     new ProviderTurnMintError(

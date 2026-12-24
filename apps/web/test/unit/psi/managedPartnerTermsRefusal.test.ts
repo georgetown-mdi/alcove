@@ -3,7 +3,6 @@ import { createMessagePipe } from "@alcove/connection/messageConnection";
 import { exchangeTerms } from "@alcove/core/protocolSetup";
 
 import {
-  PARTNER_REFUSED_TERMS_REMEDY,
   TERMS_DIFFERENCE_PROBLEM,
   TERMS_DIFFERENCE_TITLE,
 } from "@psi/managed/managedFailureCopy";
@@ -118,7 +117,12 @@ const stamped: ManagedExchangeLastRun = {
   failureKind: "partner-refused-terms",
 };
 
-const MESSAGE = `${TERMS_DIFFERENCE_PROBLEM.partner} ${PARTNER_REFUSED_TERMS_REMEDY}`;
+const MESSAGE =
+  "Your partner's run refused your linkage terms, which differ from theirs. " +
+  "No linkage key or payload was sent. Later runs stop the same way until " +
+  "this is settled. Agree " +
+  "on the linkage terms with your partner: choose Make a terms update under Change terms on this " +
+  "exchange's page to send yours, or apply theirs, then run again.";
 
 describe("a managed exchange whose partner refused its linkage terms", () => {
   test("records the partner's refusal as its own kind, whatever the phase", async () => {
@@ -177,7 +181,6 @@ describe("a managed exchange whose partner refused its linkage terms", () => {
       if (failure === undefined)
         throw new Error("expected the partner-refused-terms alert");
       expect(failure.kind).toBe("partner-refused-terms");
-      expect(failure.title).toBe(TERMS_DIFFERENCE_TITLE);
       expect(failure.message).toBe(MESSAGE);
       expect(managedRunRetryable(failure)).toBe(false);
     }
@@ -189,19 +192,13 @@ describe("a managed exchange whose partner refused its linkage terms", () => {
     expect(recorded !== undefined && recorded.reportedCause).toBeUndefined();
   });
 
-  test("states the refusal in the one-shot alert's own words", async () => {
+  test("the one-shot alert states the same refusal in its own words", async () => {
     const { partner } = await bothRefusals();
     const oneShot = failureFor("exchange", partner);
     expect(oneShot.title).toBe(TERMS_DIFFERENCE_TITLE);
     expect(oneShot.message.startsWith(TERMS_DIFFERENCE_PROBLEM.partner)).toBe(
       true,
     );
-  });
-
-  test("names controls the exchange's page offers, not the one-shot seat's", () => {
-    expect(PARTNER_REFUSED_TERMS_REMEDY).toContain("Make a terms update");
-    expect(PARTNER_REFUSED_TERMS_REMEDY).toContain("Change terms");
-    expect(PARTNER_REFUSED_TERMS_REMEDY).not.toContain("Start over");
   });
 
   test("an unattended run's notification, list row, and history name the state", () => {
@@ -217,9 +214,12 @@ describe("a managed exchange whose partner refused its linkage terms", () => {
       now: NOW,
     });
     expect(notice?.kind).toBe("partner-refused-terms");
-    expect(notice?.title).toBe(TERMS_DIFFERENCE_TITLE);
-    expect(notice?.body).toContain("every later window stops the same way");
-    expect(notice?.body.endsWith(PARTNER_REFUSED_TERMS_REMEDY)).toBe(true);
+    expect(notice?.body).toBe(
+      `${stored.label}: Your partner's run refused your linkage terms, which ` +
+        "differ from theirs. Agree on the terms with your partner, then open " +
+        "this app to send yours or apply theirs. Later runs stop the same way " +
+        "until this is settled.",
+    );
     expect(savedExchangeRow(stored, undefined, NOW).status).toMatch(
       /^Last run stopped: your partner's run refused your linkage terms \(.*\); agree on the terms through a terms update$/,
     );

@@ -13,9 +13,6 @@ import { z } from "zod";
 
 import {
   MANAGED_DEFAULT_RELAY_OFF_REMEDY,
-  TERMS_CHANGE_DECLINED_FAILURE,
-  TERMS_CHANGE_FAILURE,
-  TERMS_CHANGE_TAKEN_ON_FAILURE,
   classifyManagedRunFailure,
   managedReinviteRecoveryCopy,
   managedRunCausePlacement,
@@ -35,13 +32,6 @@ import {
 import { managedStandingConditionView } from "@recurring/managedStandingConditionModel";
 
 import {
-  PARTIAL_ROTATION_FAILURE_TITLE,
-  RUN_SUCCEEDED_SINCE_SAME_SECRET,
-  SINGLE_COLUMN_DELIMITER_REMEDY,
-  STORAGE_FAILURE_TITLE,
-} from "@psi/managed/managedFailureCopy";
-
-import {
   RotationPersistError,
   missedRun,
   storageFailureRun,
@@ -59,6 +49,7 @@ import { ManagedRunStoppedError } from "@psi/managed/managedWindowRuns";
 import { ManagedSignalingEndpointRefusedError } from "@psi/managed/managedRendezvous";
 import { NO_STANDING_CONDITION } from "@psi/managed/managedExchangeRecord";
 import { PartnerNoShowError } from "@psi/transport/waitForConnection";
+import { RUN_SUCCEEDED_SINCE_SAME_SECRET } from "@psi/managed/managedFailureCopy";
 import { applyManagedExchangeLastRun } from "@psi/managed/managedRecordLastRun";
 
 import {
@@ -269,7 +260,7 @@ describe("classifyManagedRunFailure: pre-connection benign states from the error
     expect(failure.message).not.toMatch(/attack|tamper|impersonat/i);
   });
 
-  test("an unreadable input is the benign input state, retried in place", () => {
+  test("an unreadable input is the benign input state", () => {
     const failure = classifyAgainstOneRecord(
       new ManagedInputError({
         reason: "acquire",
@@ -281,7 +272,7 @@ describe("classifyManagedRunFailure: pre-connection benign states from the error
       false,
     );
     expect(failure.kind).toBe("input");
-    expect(failure.recovery).toBe("retry");
+    expect(failure.recovery).toBe("none");
     expect(failure.message).not.toMatch(/NotFound/);
   });
 
@@ -300,7 +291,7 @@ describe("classifyManagedRunFailure: pre-connection benign states from the error
       false,
     );
     expect(failure.kind).toBe("input");
-    expect(failure.recovery).toBe("retry");
+    expect(failure.recovery).toBe("none");
     expect(failure.message).toContain('The folder "Riverbend exchange"');
     expect(failure.message).toContain(
       `no file named ${MANAGED_INPUT_FILE_NAME}`,
@@ -327,10 +318,9 @@ describe("classifyManagedRunFailure: pre-connection benign states from the error
         new HandlePermissionError(state, "readwrite"),
       );
       expect(refused.kind).toBe("input");
-      expect(refused.recovery).toBe("retry");
+      expect(refused.recovery).toBe("none");
       expect(refused.message).toContain(
-        "This site was not allowed to edit the folder, so your file was not " +
-          "read",
+        "This site was not allowed to edit the folder.",
       );
       const chooseAgain = refused.message.indexOf("Choose the folder again");
       const runAgain = refused.message.indexOf("run again and allow access");
@@ -365,10 +355,9 @@ describe("classifyManagedRunFailure: pre-connection benign states from the error
     for (const state of ["denied", "prompt"] as const) {
       const lapsed = inputFailureOf(new HandlePermissionError(state, "read"));
       expect(lapsed.kind).toBe("input");
-      expect(lapsed.recovery).toBe("retry");
+      expect(lapsed.recovery).toBe("none");
       expect(lapsed.message).toContain(
-        "This site's permission to read the folder lapsed, so your file was " +
-          "not read",
+        "This site's permission to read the folder lapsed.",
       );
       expect(lapsed.message).toContain("Run it yourself");
       expect(lapsed.message).toContain("choose the folder again");
@@ -424,8 +413,7 @@ describe("classifyManagedRunFailure: pre-connection benign states from the error
         ),
       };
     };
-    const permissionCopy =
-      "This site was not allowed to edit the folder, so your file was not read";
+    const permissionCopy = "This site was not allowed to edit the folder.";
 
     const onDeclined = await failureOf(() => Promise.resolve("denied"));
     expect(onDeclined.requested).toEqual(["readwrite"]);
@@ -470,7 +458,7 @@ describe("classifyManagedRunFailure: pre-connection benign states from the error
         false,
       );
       expect(failure.kind).toBe("terms-shortfall");
-      expect(failure.recovery).toBe("restate");
+      expect(failure.recovery).toBe("none");
       expect(managedRunRetryable(failure)).toBe(false);
       expect(failure.message).not.toMatch(/ssn/);
       expect(failure.message).toMatch(/every agreed linkage key/);
@@ -494,7 +482,7 @@ describe("classifyManagedRunFailure: pre-connection benign states from the error
       false,
     );
     expect(failure.kind).toBe("terms-shortfall");
-    expect(failure.recovery).toBe("restate");
+    expect(failure.recovery).toBe("none");
     expect(failure.message).toMatch(/read as a single column/);
     expect(failure.message).toMatch(/may use a different separator/);
     // The state still attests what this run did not do, as every pre-connection
@@ -529,7 +517,7 @@ describe("classifyManagedRunFailure: pre-connection benign states from the error
     if (!("message" in stamped))
       throw new Error("expected the shortfall alert state");
     expect(stamped.message).toMatch(/read as a single column/);
-    expect(stamped.message).toContain(SINGLE_COLUMN_DELIMITER_REMEDY);
+    expect(stamped.message).toMatch(/may use a different separator/);
     expect(stamped.message).toMatch(/nothing left this device/);
 
     const plain = managedRunTierFailure(
@@ -552,7 +540,7 @@ describe("classifyManagedRunFailure: pre-connection benign states from the error
       false,
     );
     expect(failure.kind).toBe("already-running");
-    expect(failure.recovery).toBe("wait");
+    expect(failure.recovery).toBe("none");
   });
 
   test("a run this window stopped while it waited is the benign stopped state", () => {
@@ -649,10 +637,10 @@ describe("classifyManagedRunFailure: pre-connection benign states from the error
       throw new Error("expected the transport alert state");
     expect(recorded.kind).toBe("transport");
     expect(recorded.message).toBe(
-      "This run could not be completed - usually a temporary connection " +
-        "problem rather than an issue with your data. If you ran this " +
+      "This is usually a temporary connection problem, not a problem with " +
+        "your data. If you ran this " +
         "exchange elsewhere, import it again here to make it runnable. " +
-        "Otherwise try again; if it keeps failing, re-invite your partner.",
+        "Otherwise try again. If it keeps failing, re-invite your partner.",
     );
   });
 
@@ -749,7 +737,7 @@ describe("classifyManagedRunFailure: pre-connection benign states from the error
     );
     expect(failure.kind).toBe("custody-unreadable");
     expect(managedRunRetryable(failure)).toBe(false);
-    expect(failure.title).toMatch(/stored copy can no longer be run/i);
+    expect(failure.title).toBe("You need to do something before the next run");
     expect(failure.message).toMatch(
       /stored copy was deleted, replaced, or holds only a configuration/,
     );
@@ -770,7 +758,7 @@ describe("classifyManagedRunFailure: pre-connection benign states from the error
     );
     expect(failure.kind).toBe("custody-unreadable");
     expect(managedRunRetryable(failure)).toBe(false);
-    expect(failure.title).toMatch(/stored copy can no longer be run/i);
+    expect(failure.title).toBe("You need to do something before the next run");
     expect(failure.message).toMatch(
       /stored copy was deleted, replaced, or holds only a configuration/,
     );
@@ -954,9 +942,9 @@ describe("classifyManagedRunFailure: a run over SFTP that found a file under its
     const { reportedCause, ...failure } = shown(await sftpSharedNameError());
     expect(failure).toEqual({
       kind: "shared-name",
-      title: "Both sides may be using the same name",
+      title: "You need to settle something with your partner",
       message: SHARED_NAME_MESSAGE,
-      recovery: "retry",
+      recovery: "none",
     });
     expect(reportedCause).toMatch(
       /a file with this side's name appeared in it\..*The ignored file: site-[0-9a-f]+-hello-\d+\.json$/,
@@ -969,12 +957,12 @@ describe("classifyManagedRunFailure: a run over SFTP that found a file under its
     );
     expect(failure).toEqual({
       kind: "shared-name",
-      title: "Both sides may be using the same name",
+      title: "You need to settle something with your partner",
       message:
         `${SHARED_NAME_MESSAGE} If instead the listed files are left over ` +
         "from an earlier run of this side, remove them after confirming no " +
         "other session is using this folder, then run again.",
-      recovery: "retry",
+      recovery: "none",
     });
     expect(reportedCause).toContain("site-0123456789abcdef-hello-2.json");
   });
@@ -1012,7 +1000,7 @@ describe("classifyManagedRunFailure: a partner's file too old for the run", () =
     );
     expect(failure).toEqual({
       kind: "partner-file-too-old",
-      title: "Your partner's file was too old for this run",
+      title: "The run could not be completed",
       message:
         "A file from your partner is in the folder, but it is older than " +
         "this run accepts, so it was taken for an earlier exchange's. Ask " +
@@ -1067,10 +1055,10 @@ describe("classifyManagedRunFailure: an earlier attempt's own file in the folder
       false,
     );
 
-  test("names the file and the age, with a retry and no report block", () => {
+  test("names the file and the age, with no report block", () => {
     expect(refused(3_600_000)).toEqual({
       kind: "earlier-attempt-file",
-      title: "A file from an earlier attempt is in the way",
+      title: "The run could not be completed",
       message:
         "A file from an earlier attempt that did not finish is still in the " +
         "folder /to-partner on the server: a-hello-9.json. Try again once it " +
@@ -1080,11 +1068,14 @@ describe("classifyManagedRunFailure: an earlier attempt's own file in the folder
   });
 
   test("names only the deletion where no age clears the file", () => {
-    expect(refused(undefined).message).toBe(
-      "A file from an earlier attempt that did not finish is still in the " +
+    expect(refused(undefined)).toMatchObject({
+      title: "You need to do something before the next run",
+      message:
+        "A file from an earlier attempt that did not finish is still in the " +
         "folder /to-partner on the server: a-hello-9.json. Delete it on the " +
         "server, then try again.",
-    );
+      recovery: "none",
+    });
   });
 
   test("counts the files past the first", () => {
@@ -1385,7 +1376,7 @@ describe("classifyManagedRunFailure: a no-show read against standing desync evid
       const failure = classify(true);
       expect(failure.kind).toBe("storage");
       expect(failure.message).toBe(
-        "The last run could not save its new secret on this device. Your " +
+        "A run could not save its new secret on this device. Your " +
           "partner saved the new secret and kept the one that run used, so " +
           "the next run can still reach them. If runs keep missing your " +
           "partner or stopping, re-invite your partner.",
@@ -1398,7 +1389,7 @@ describe("classifyManagedRunFailure: a no-show read against standing desync evid
       const failure = classify(false);
       expect(failure.kind).toBe("storage");
       expect(failure.message).toBe(
-        "The last run could not save its new secret on this device. Your " +
+        "A run could not save its new secret on this device. Your " +
           "partner may still have the secret that run used, so the next run " +
           "may still reach them. If runs keep missing your partner or " +
           "stopping, re-invite your partner.",
@@ -1616,7 +1607,7 @@ describe("classifyManagedRunFailure: the recorded tiers from the record's bookke
     expect(failure.kind).toBe("unexplained");
     expect(failure.recovery).toBe("confirm");
     // The lead directs to the out-of-band confirmation, not a bare re-invite.
-    expect(failure.message).toMatch(/confirm with your partner/i);
+    expect(failure.message).toMatch(/confirm with them/i);
     expect(failure.message).toMatch(/before you re-invite/i);
   });
 
@@ -1800,11 +1791,15 @@ describe("managedRunFailureFromRecord: the next-visit tier (no live launch)", ()
         lastRun: { at: "2026-07-14T10:00:00.000Z", outcome: "missed" },
       }),
     ],
-  ])("%s shows the storage title", (_state, stored) => {
-    const failure = managedRunFailureFromRecord(stored, undefined, NOW);
-    expect(failure?.kind).toBe("storage");
-    expect(failure?.title).toBe(STORAGE_FAILURE_TITLE);
-  });
+  ])(
+    "%s says the save failed, under the re-invite group's title",
+    (_state, stored) => {
+      const failure = managedRunFailureFromRecord(stored, undefined, NOW);
+      expect(failure?.kind).toBe("storage");
+      expect(failure?.title).toBe("This exchange may need a fresh invitation");
+      expect(failure?.message).toMatch(/could not save its new secret/);
+    },
+  );
 
   test("a stored auth failure shows the unexplained tier at the next visit", () => {
     const failure = managedRunFailureFromRecord(
@@ -1828,7 +1823,7 @@ describe("managedRunFailureFromRecord: the next-visit tier (no live launch)", ()
       ),
     );
     expect(failure.kind).toBe("terms-shortfall");
-    expect(failure.recovery).toBe("restate");
+    expect(failure.recovery).toBe("none");
     expect(managedRunRetryable(failure)).toBe(false);
     expect(managedRunReinvites(failure)).toBe(false);
     expect(failure.message).toMatch(/every agreed linkage key/);
@@ -1846,7 +1841,7 @@ describe("managedRunFailureFromRecord: the next-visit tier (no live launch)", ()
       NOW,
     );
     expect(failure?.kind).toBe("input");
-    expect(failure?.recovery).toBe("retry");
+    expect(failure?.recovery).toBe("none");
   });
 
   test("a stored storage failure shows the storage tier at the next visit", () => {
@@ -1927,18 +1922,7 @@ describe("managedRunFailureFromRecord: the next-visit tier (no live launch)", ()
 });
 
 describe("managedRunRetryable and managedRunReinvites", () => {
-  test("input and transport are retryable in place; the re-invite tiers are not", () => {
-    expect(
-      managedRunRetryable(
-        classifyAgainstOneRecord(
-          new ManagedInputError({ reason: "acquire", cause: new Error("x") }),
-          record(),
-          undefined,
-          NOW,
-          false,
-        ),
-      ),
-    ).toBe(true);
+  test("transport is retryable in place; the re-invite tiers are not", () => {
     expect(
       managedRunRetryable(
         classifyAgainstOneRecord(
@@ -2265,7 +2249,7 @@ describe("a rotation in flight across a crash", () => {
       false,
     );
     expect(failure.kind).toBe("partial-rotation");
-    expect(failure.title).toBe(PARTIAL_ROTATION_FAILURE_TITLE);
+    expect(failure.title).toBe("This exchange may need a fresh invitation");
     expect(failure.recovery).toBe("reinvite");
     expect(managedRunReinvites(failure)).toBe(true);
     expect(failure.message).toMatch(/re-invite your partner/i);
@@ -2380,46 +2364,36 @@ describe("managedRunFailureFromRecord: a partner terms change the run did not ta
   };
 
   test("with a proposal stored, the alert points at applying it and offers no retry", () => {
-    expect(managedRunFailureFromRecord(terms, stored, NOW)).toBe(
-      TERMS_CHANGE_FAILURE,
-    );
-    expect(TERMS_CHANGE_FAILURE.message).toMatch(/apply the change/);
-    expect(TERMS_CHANGE_FAILURE.recovery).toBe("none");
+    const failure = managedRunFailureFromRecord(terms, stored, NOW);
+    expect(failure?.message).toMatch(/Apply or decline the change/);
+    expect(failure?.recovery).toBe("none");
   });
 
-  test("with none stored, the alert says the change was declined and offers the run again", () => {
-    expect(managedRunFailureFromRecord(terms, undefined, NOW)).toBe(
-      TERMS_CHANGE_DECLINED_FAILURE,
+  test("with none stored, the alert says the change was declined and names no Apply", () => {
+    const failure = managedRunFailureFromRecord(terms, undefined, NOW);
+    expect(failure?.title).toBe("The run could not be completed");
+    expect(failure?.message).toMatch(
+      /the change was declined, .* Run it again to see the change, then accept or decline it\. Scheduled runs stop until you accept it or your partner returns to the agreed terms\.$/,
     );
-    expect(TERMS_CHANGE_DECLINED_FAILURE.message).toMatch(
-      /the change was declined/,
-    );
-    expect(TERMS_CHANGE_DECLINED_FAILURE.message).not.toMatch(/apply/i);
-    expect(TERMS_CHANGE_DECLINED_FAILURE.recovery).toBe("retry");
+    expect(failure?.message).not.toMatch(/apply/i);
+    expect(failure?.recovery).toBe("retry");
   });
 });
 
 describe("termsChangeTakenOnFailure: an accepted change the run could not continue under", () => {
-  test("is the shared alert where the saved terms leave the matched-key column on", () => {
-    expect(termsChangeTakenOnFailure(undefined)).toBe(
-      TERMS_CHANGE_TAKEN_ON_FAILURE,
-    );
-  });
-
   test("says the matched-key column was turned off, and why, where the saved terms turned it off", () => {
-    const failure = termsChangeTakenOnFailure("single-pass");
-    expect(failure).toEqual({
-      ...TERMS_CHANGE_TAKEN_ON_FAILURE,
+    const failure = termsChangeTakenOnFailure();
+    const turnedOff = termsChangeTakenOnFailure("single-pass");
+    expect(turnedOff).toEqual({
+      ...failure,
       message:
-        `${TERMS_CHANGE_TAKEN_ON_FAILURE.message} The setting to name the ` +
-        "linkage key each match was made on was turned off, because the new " +
-        "terms use the single-pass linkage strategy, where the party that " +
-        "sends its records first is not told which key matched.",
+        `${failure.message} The setting to name the linkage key each match ` +
+        "was made on was turned off, because the new terms use the " +
+        "single-pass linkage strategy, where the party that sends its " +
+        "records first is not told which key matched.",
     });
-    expect(failure.message).toBe(
-      `${TERMS_CHANGE_TAKEN_ON_FAILURE.message} ` +
-        matchingKeyTurnedOffNotice("single-pass", "did"),
+    expect(turnedOff.message).toBe(
+      `${failure.message} ${matchingKeyTurnedOffNotice("single-pass", "did")}`,
     );
-    expect(termsChangeTakenOnFailure("single-pass")).toBe(failure);
   });
 });

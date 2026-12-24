@@ -231,9 +231,8 @@ describe("a managed exchange", () => {
       if (failure === undefined)
         throw new Error("expected the partner-storage alert");
       expect(failure.kind).toBe("partner-storage");
-      expect(failure.title).toBe(PARTNER_SECRET_NOT_SAVED_TITLE);
       expect(failure.message).toMatch(
-        /^A run stopped because your partner could not save the exchange's new shared secret, and this side had already taken it, so you and your partner now hold different secrets\. This device kept the earlier secret your partner has, so the next run can still reach them\. If runs keep missing your partner or stopping, ask your partner to re-invite you\.$/,
+        /^Your partner could not save the exchange's new shared secret, and this side had already taken it, so you and your partner now hold different secrets\. This device kept the earlier secret your partner has, so the next run can still reach them\. If runs keep missing your partner or stopping, ask your partner to re-invite you\.$/,
       );
       expect(failure.reportedCause).toBeUndefined();
       expect(managedRunRetryable(failure)).toBe(false);
@@ -306,7 +305,7 @@ describe("a managed exchange", () => {
           throw new Error("expected the partner-storage alert");
         expect(failure.kind).toBe("partner-storage");
         expect(failure.message).toMatch(
-          /\. No run can reach your partner until the exchange gets a fresh invitation, which keeps your terms and gives it a new secret\.$/,
+          /\. No run can reach your partner until this exchange gets a fresh invitation, which keeps your terms and gives it a new secret\.$/,
         );
         expect(failure.reinvite).toBeUndefined();
         expect(managedRunReinvites(failure)).toBe(true);
@@ -322,7 +321,7 @@ describe("a managed exchange", () => {
         partnerSecretNotSavedKeptRemedy("acceptor"),
       );
       expect(notice?.body).toMatch(
-        /Scheduled runs keep running but cannot reach your partner until you re-invite them\. Open this app and re-invite your partner\.$/,
+        /new secret\. Ask your partner to re-invite you\. No run can reach them until then\.$/,
       );
       expect(savedExchangeRow(stored, undefined, NOW).status).toMatch(
         /^Last run stopped: your partner could not save the new secret \(.*\); no run can reach them until you re-invite$/,
@@ -368,10 +367,9 @@ describe("a managed exchange", () => {
       if (failure === undefined) throw new Error("expected the alert");
       expect(failure.kind).toBe("partner-storage");
       expect(failure.message).toMatch(
-        /\. It needs a fresh invitation, which keeps your terms and gives the exchange a new secret\.$/,
+        /\. This exchange needs a fresh invitation, which keeps your terms and gives it a new secret\.$/,
       );
-      expect(failure.message).not.toMatch(/cannot reach your partner/);
-      expect(failure.message).not.toMatch(/cannot either/);
+      expect(failure.message).not.toMatch(/No run can reach/);
       expect(managedRunReinvites(failure)).toBe(true);
     });
 
@@ -382,7 +380,7 @@ describe("a managed exchange", () => {
         NOW,
       );
       expect(failure?.message).toMatch(
-        /\. No run can reach your partner until the exchange gets a fresh invitation/,
+        /\. No run can reach your partner until this exchange gets a fresh invitation/,
       );
     });
 
@@ -396,9 +394,9 @@ describe("a managed exchange", () => {
       });
       expect(notice?.kind).toBe("partner-storage");
       expect(notice?.body).toMatch(
-        /\. Open this app and re-invite your partner\.$/,
+        /new secret\. Ask your partner to re-invite you\.$/,
       );
-      expect(notice?.body).not.toMatch(/cannot reach your partner/);
+      expect(notice?.body).not.toMatch(/No run can reach/);
       const without = betweenVisitNotice({
         record: withoutSuccess(),
         local: undefined,
@@ -407,7 +405,7 @@ describe("a managed exchange", () => {
         now: NOW,
       });
       expect(without?.body).toMatch(
-        /Scheduled runs keep running but cannot reach your partner until you re-invite them\. Open this app and re-invite your partner\.$/,
+        /new secret\. Ask your partner to re-invite you\. No run can reach them until then\.$/,
       );
     });
 
@@ -448,6 +446,29 @@ describe("a managed exchange", () => {
     expect(managedRunReinvites(live)).toBe(true);
   });
 
+  test("a no-show after a later success is a plain missed run on the live launch", () => {
+    const succeeded = {
+      at: "2026-07-14T09:30:00.000Z",
+      outcome: "succeeded",
+    } as const;
+    const live = classifyManagedRunFailure(
+      new PartnerNoShowError("nobody arrived"),
+      {
+        atLaunch: record({
+          lastRun: succeeded,
+          recentRuns: [succeeded],
+          standingCondition: { since: RUN_AT, kind: "partner-storage" },
+        }),
+        afterRun: record({ lastRun: { at: RUN_AT, outcome: "missed" } }),
+      },
+      undefined,
+      NOW,
+      false,
+    );
+    expect(live.kind).toBe("missed");
+    expect(managedRunReinvites(live)).toBe(false);
+  });
+
   test("an unattended run's notification, list row, and run history name the state", () => {
     const stored = record({ lastRun: stamped });
     expect(deriveManagedFailureTier(stored, undefined, NOW)).toBe(
@@ -461,7 +482,6 @@ describe("a managed exchange", () => {
       now: NOW,
     });
     expect(notice?.kind).toBe("partner-storage");
-    expect(notice?.title).toBe(PARTNER_SECRET_NOT_SAVED_TITLE);
     expect(notice?.body).toContain(partnerSecretNotSavedKeptRemedy("acceptor"));
     expect(savedExchangeRow(stored, undefined, NOW).status).toMatch(
       /^Last run stopped: your partner could not save the new secret \(.*\); the next run can still reach them$/,

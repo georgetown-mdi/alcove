@@ -720,10 +720,14 @@ describe("the too-large tier: a set over a bound the exchange cannot send past",
     );
     expect(failure?.kind).toBe("too-large");
     if (failure === undefined) throw new Error("expected the too-large alert");
+    expect(failure.message).toContain("built from your input file");
     expect(failure.message).toContain("256 MiB one WebRTC message can hold");
-    expect(failure.message).toContain("Split your input into smaller files");
+    expect(failure.message).toContain(
+      "Split your input into smaller files and set up one exchange for each.",
+    );
+    expect(failure.message).not.toMatch(/partner/i);
     expect(failure.message).not.toMatch(/nothing left this device/i);
-    expect(failure.recovery).toBe("split");
+    expect(failure.recovery).toBe("none");
     expect(managedRunRetryable(failure)).toBe(false);
   });
 
@@ -735,7 +739,8 @@ describe("the too-large tier: a set over a bound the exchange cannot send past",
     );
     if (failure === undefined) throw new Error("expected the too-large alert");
     expect(failure.message).toContain(
-      "built from your input file was too large, so it was not sent",
+      "built from your input file for a linkage key was too large, so that " +
+        "set was not sent",
     );
     expect(failure.message).not.toMatch(/WebRTC/);
   });
@@ -749,9 +754,6 @@ describe("the too-large tier: a set over a bound the exchange cannot send past",
       NOW,
     );
     if (failure === undefined) throw new Error("expected the too-large alert");
-    expect(failure.title).toBe(
-      "Your file is too large for your partner to receive",
-    );
     expect(failure.message).toContain(
       "was over the most values your partner can receive",
     );
@@ -759,23 +761,22 @@ describe("the too-large tier: a set over a bound the exchange cannot send past",
     expect(managedRunRetryable(failure)).toBe(false);
   });
 
-  test("the next visit names splitting your own input", () => {
+  test("the next visit after a round's refusal speaks of one linkage key's set", () => {
+    const lastRun = rerunFailureLastRun(
+      roundRefusal,
+      Date.parse(RUN_AT),
+      false,
+      true,
+    );
     const failure = managedRunFailureFromRecord(
-      record({
-        lastRun: { ...failed("too-large"), tooLargeBound: "webrtc-message" },
-      }),
+      record({ lastRun }),
       undefined,
       NOW,
     );
-    if (failure === undefined) throw new Error("expected the too-large alert");
-    expect(failure.title).toBe("Your file is too large for a browser exchange");
-    expect(failure.message).toContain("built from your input file");
-    expect(failure.message).toContain("256 MiB one WebRTC message can hold");
-    expect(failure.message).toContain(
-      "Split your input into smaller files and set up one exchange for each.",
+    expect(failure?.message).toContain(
+      "built from your input file for a linkage key was over the most values " +
+        "your partner can receive, so that set was not sent",
     );
-    expect(failure.message).not.toMatch(/partner/i);
-    expect(managedRunRetryable(failure)).toBe(false);
   });
 
   test("a live launch shows the refusal's own message, on either side of the boundary", async () => {
@@ -826,13 +827,10 @@ describe("the too-large tier: a set over a bound the exchange cannot send past",
       false,
     );
     expect(failure.kind).toBe("too-large");
-    expect(failure.title).toBe(
-      "The values built from your file could not be counted",
-    );
     expect(failure.message).toContain((uncounted as Error).message);
     expect(failure.message).toContain("Map maximum size exceeded");
     expect(failure.message).not.toMatch(/try again|temporary/i);
-    expect(failure.recovery).toBe("split");
+    expect(failure.recovery).toBe("none");
     expect(managedRunRetryable(failure)).toBe(false);
   });
 
@@ -844,11 +842,9 @@ describe("the too-large tier: a set over a bound the exchange cannot send past",
     );
     if (failure === undefined) throw new Error("expected the too-large alert");
     expect(failure.kind).toBe("too-large");
-    expect(failure.title).toBe(
-      "The values built from your file could not be counted",
-    );
     expect(failure.message).toContain(
-      "built from your input file could not be counted, so it was not sent",
+      "built from your input file for a linkage key could not be counted, " +
+        "so that set was not sent",
     );
     expect(failure.message).toContain("Split your input into smaller files");
     expect(failure.message).not.toMatch(/WebRTC|MiB|too large/);

@@ -22,11 +22,14 @@ import {
 import { UNNAMED_PARTY_LABEL } from "@alcove/core/records/partyIdentityDisplay";
 import { disclosedColumnNames } from "@alcove/linkage-terms/metadata";
 
+import {
+  TERMS_MAY_BE_DISCLOSED,
+  tooLargeFailureClause,
+} from "@psi/managed/managedFailureCopy";
 import { dateTimeLabel } from "@psi/formatting";
 import { defaultRelayRefusalReason } from "@psi/transport/defaultRelayRefusal";
 import { recentRunsOf } from "@psi/managed/managedRecordLastRun";
 import { recordedHealNote } from "@psi/managed/managedHealNote";
-import { tooLargeFailureClause } from "@psi/managed/managedFailureCopy";
 
 import {
   SCHEDULE_INPUT_RESELECTION_NOTE,
@@ -474,11 +477,6 @@ const SUCCEEDED_DISCLOSURE =
 const NOTHING_DISCLOSED =
   "Nothing was disclosed - the run stopped before any data was exchanged.";
 
-/** The disclosure line for a run that stopped at the terms exchange. The record
- * does not say whether this party's terms message went out first. */
-const TERMS_MAY_BE_DISCLOSED =
-  "No linkage key or payload was sent. Your partner may have your terms and record count.";
-
 /** The disclosure line for an agreed window the schedule skipped: no run began
  * at all, so the sentence above, which speaks of a run that stopped, would
  * overstate what happened. */
@@ -528,6 +526,8 @@ const FAILURE_DISCLOSURE_POSITIONS: Readonly<
   // Recorded only before the data exchange begins (`rerunFailureLastRun`,
   // ../psi/managed/managedRun.ts).
   auth: "nothing-sent",
+  // As the partner's data channel opens, before any frame of the run on it.
+  "partner-channel-not-reliable": "nothing-sent",
   // At the terms exchange, which includes the rotation persist.
   "terms-change": "terms-may-be-sent",
   "partner-refused-terms": "terms-may-be-sent",
@@ -550,7 +550,6 @@ const FAILURE_DISCLOSURE_POSITIONS: Readonly<
   "shard-stalled": "send-not-ruled-out",
   // At any point of the run, or recorded without regard to the point.
   "partner-protocol-refusal": "send-not-ruled-out",
-  "partner-channel-not-reliable": "send-not-ruled-out",
   transport: "send-not-ruled-out",
   cancelled: "send-not-ruled-out",
 };

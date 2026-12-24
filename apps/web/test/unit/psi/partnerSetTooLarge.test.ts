@@ -22,10 +22,6 @@ import PSI from "@openmined/psi.js";
 import { PSIParticipant } from "@alcove/core/psi/participant";
 
 import {
-  PARTNER_REFUSED_SET_TITLE,
-  PARTNER_SET_TOO_LARGE_TITLE,
-} from "@psi/managed/managedFailureCopy";
-import {
   benignRerunOutcome,
   remapLapsedRunFailure,
   rerunFailureLastRun,
@@ -39,6 +35,7 @@ import {
   lastRunMayHaveSentPayload,
   runHistoryEntries,
 } from "@recurring/managedDetailModel";
+import { PARTNER_REFUSED_SET_TITLE } from "@psi/managed/managedFailureCopy";
 import { betweenVisitNotice } from "@psi/managed/betweenVisitNotice";
 import { deriveManagedFailureTier } from "@psi/managed/managedFailureTiers";
 import { failureFor } from "@exchange/runFailure";
@@ -93,7 +90,6 @@ describe("a one-shot exchange", () => {
       new PeerAbortError(undefined, PSI_SET_TOO_LARGE_ABORT_REASON),
     );
     expect(failure.category).toBe("config");
-    expect(failure.title).toBe(PARTNER_SET_TOO_LARGE_TITLE);
     expect(failure.message).toMatch(
       /^The exchange stopped because your partner's set of values for a linkage key is larger than this browser can match\. .*command-line application/,
     );
@@ -257,10 +253,9 @@ describe("a managed exchange", () => {
       true,
     );
     expect(failure.kind).toBe("partner-set-too-large");
-    expect(failure.title).toBe(PARTNER_SET_TOO_LARGE_TITLE);
     expect(failure.message).toBe(refusal.message);
     expect(failure.reportedCause).toBeUndefined();
-    expect(failure.recovery).toBe("split");
+    expect(failure.recovery).toBe("none");
     expect(managedRunRetryable(failure)).toBe(false);
   });
 
@@ -273,19 +268,18 @@ describe("a managed exchange", () => {
     if (failure === undefined)
       throw new Error("expected the partner-set-too-large alert");
     expect(failure.kind).toBe("partner-set-too-large");
-    expect(failure.title).toBe(PARTNER_SET_TOO_LARGE_TITLE);
     expect(failure.message).toBe(
-      "The last run stopped because your partner's set of values for a " +
-        "linkage key is larger than this browser can match. Running it " +
-        "again stops the same way until your partner's input is smaller. " +
-        "Run this exchange with the command-line application, or ask your " +
-        "partner to split their input into smaller files and set up one " +
-        "exchange for each.",
+      "Your partner's set of values for a linkage key is larger than this " +
+        "browser can match. Later runs stop the same way until this is " +
+        "settled. " +
+        "Ask your partner to split their input into smaller files and set up " +
+        "one exchange for each. Or run your side with the command-line " +
+        "application.",
     );
     expect(managedRunRetryable(failure)).toBe(false);
   });
 
-  test("an unattended run's notification holds the same title and remedy", () => {
+  test("an unattended run's notification states the cause and the remedy", () => {
     const notice = betweenVisitNotice({
       record: record({ lastRun: stampedInRound }),
       local: undefined,
@@ -294,10 +288,8 @@ describe("a managed exchange", () => {
       now: NOW,
     });
     expect(notice?.kind).toBe("partner-set-too-large");
-    expect(notice?.title).toBe(PARTNER_SET_TOO_LARGE_TITLE);
     expect(notice?.body).toContain(
-      "larger than this browser can match, and every later window stops the " +
-        "same way",
+      "larger than this browser can match. Ask your partner to split their",
     );
     expect(notice?.body).toContain("with the command-line application");
   });
@@ -369,9 +361,8 @@ describe("a managed exchange the partner stopped over this browser's ceiling", (
       true,
     );
     expect(failure.kind).toBe("partner-set-too-large");
-    expect(failure.title).toBe(PARTNER_SET_TOO_LARGE_TITLE);
     expect(failure.message).toMatch(
-      /^The last run stopped because your partner's set of values for a linkage key is larger than this browser can match\./,
+      /^Your partner's set of values for a linkage key is larger than this browser can match\./,
     );
     expect(managedRunRetryable(failure)).toBe(false);
   });
@@ -436,9 +427,8 @@ describe("a managed exchange the partner's run refused to send its set for", () 
       if (failure === undefined)
         throw new Error("expected the partner-refused-set alert");
       expect(failure.kind).toBe("partner-refused-set");
-      expect(failure.title).toBe(PARTNER_REFUSED_SET_TITLE);
       expect(failure.message).toMatch(
-        /^The last run stopped because your partner's run refused to send its set of values\. .*ask your partner/,
+        /^Your partner's run refused to send its set of values\. .*ask your partner/,
       );
       expect(managedRunRetryable(failure)).toBe(false);
     }
@@ -457,8 +447,7 @@ describe("a managed exchange the partner's run refused to send its set for", () 
       now: NOW,
     });
     expect(notice?.kind).toBe("partner-refused-set");
-    expect(notice?.title).toBe(PARTNER_REFUSED_SET_TITLE);
-    expect(notice?.body).toContain("every later window stops the same way");
+    expect(notice?.body).toContain("Later runs stop the same way");
     expect(savedExchangeRow(stored, undefined, NOW).status).toMatch(
       /^Last run stopped: your partner's run refused to send its set \(.*\); ask your partner$/,
     );

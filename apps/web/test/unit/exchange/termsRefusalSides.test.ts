@@ -56,10 +56,10 @@ describe("a terms refusal at each seat", () => {
 
   const REFUSED =
     "Your partner's linkage terms differ from yours, so this exchange " +
-    "stopped before any linkage key or data was sent.";
+    "stopped before any linkage key or payload was sent.";
   const PARTNER_REFUSED =
     "Your partner stopped this exchange because your linkage terms differ " +
-    "from theirs, before any linkage key or data was sent.";
+    "from theirs, before any linkage key or payload was sent.";
   const INVITER_STEP =
     "Agree on the terms with your partner, then choose Start over with a fresh " +
     "invitation and send your partner the new invitation.";

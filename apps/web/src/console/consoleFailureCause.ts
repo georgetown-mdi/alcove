@@ -42,7 +42,6 @@ import {
   OWN_LEFTOVER_FILES_STEP,
   PARTNER_STOPPED_RESPONDING_TITLE,
   PARTNER_STOP_AT_MATCHING_START_TITLE,
-  SHARED_NAME_TITLE,
   sameNameStep,
   tooLargeFailureTitle,
 } from "@psi/managed/managedFailureCopy";
@@ -128,6 +127,8 @@ const sharedLocationCheck = (
       ? "Check that you and your partner use the same server and " +
         "folder, then try again."
       : "Check that your partner has started their side, then try again.";
+
+const SHARED_NAME_TITLE = "Both sides may be using the same name";
 
 const SAME_NAME_STEP = sameNameStep(
   `change "${PEER_ID_LABEL}" under "${EXCHANGE_FILES_HEADING}"`,

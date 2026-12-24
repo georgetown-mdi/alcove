@@ -16,9 +16,9 @@ import { MANAGED_EXPORTS_INITIAL } from "@recurring/managedRunExportModel";
 import { MANAGED_LOAD_INITIAL } from "@recurring/managedRunLoadModel";
 import { MANAGED_RECOVERY_INITIAL } from "@recurring/managedRunRecoveryModel";
 import { MANAGED_STORE_READS_INITIAL } from "@recurring/managedSurfaceReadsModel";
-import { TERMS_CHANGE_TAKEN_ON_FAILURE } from "@recurring/managedRunLaunchModel";
 import { appendSanitizedRunWarning } from "@psi/runWarnings";
 import { runnableManagedExchangeOrRefuse } from "@psi/managed/managedExchangeRecord";
+import { termsChangeTakenOnFailure } from "@recurring/managedRunLaunchModel";
 
 import { managedRecordFixture } from "../../utils/managedRecordFixture";
 
@@ -87,7 +87,7 @@ const completed: ManagedRunAction = {
 
 const failedRun = (runNumber: number): ManagedRunAction => ({
   type: "run-failed",
-  failure: { alert: TERMS_CHANGE_TAKEN_ON_FAILURE, runNumber },
+  failure: { alert: termsChangeTakenOnFailure(), runNumber },
 });
 
 describe("a visit with no run", () => {
@@ -226,7 +226,7 @@ describe("a run that fails", () => {
       { type: "run-settled" },
     ]);
     expect(managedRunLiveFailure(state)).toEqual({
-      alert: TERMS_CHANGE_TAKEN_ON_FAILURE,
+      alert: termsChangeTakenOnFailure(),
       runNumber: 1,
     });
     expect(managedRunInProgress(state)).toBe(false);
@@ -838,7 +838,7 @@ const ROUTING: {
   "run-failed": {
     action: {
       type: "run-failed",
-      failure: { alert: TERMS_CHANGE_TAKEN_ON_FAILURE, runNumber: 2 },
+      failure: { alert: termsChangeTakenOnFailure(), runNumber: 2 },
     },
     owns: ["run"],
   },

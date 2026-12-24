@@ -431,8 +431,8 @@ export function ManagedRunSurface({ id }: { id: string }) {
                   >
                     {recordedCertificateRefusal.failure.message}
                   </Alert>
-                  {recordedCertificateRefusal.failure.recovery ===
-                    "trust-certificate" && (
+                  {recordedCertificateRefusal.failure.partnerCertificate !==
+                    undefined && (
                     <PartnerCertificateTrustPanel
                       record={load.record}
                       runInFlight={runInFlight || running}

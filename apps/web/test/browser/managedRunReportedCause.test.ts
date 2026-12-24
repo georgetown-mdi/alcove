@@ -116,7 +116,9 @@ async function failedRun(): Promise<{
       (node) => node.textContent === REPORTED_CAUSE_LABEL,
     );
     const message = [...app.container.querySelectorAll("span")].find((node) =>
-      node.textContent.startsWith("This run could not be completed"),
+      node.textContent.startsWith(
+        "This is usually a temporary connection problem",
+      ),
     );
     if (label === undefined || message === undefined)
       throw new Error("the failure alert is not mounted with its report");

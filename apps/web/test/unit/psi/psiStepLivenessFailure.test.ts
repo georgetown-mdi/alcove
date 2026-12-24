@@ -153,7 +153,6 @@ describe("a partner that stopped responding during matching", () => {
       const failure = managedLive(error);
       expect(failure).toMatchObject({
         kind: "partner-stopped-responding",
-        title: PARTNER_STOPPED_RESPONDING_TITLE,
         message: SILENCE_MESSAGE,
       });
       expect(failure.reportedCause).toBeUndefined();
@@ -172,7 +171,6 @@ describe("a partner that stopped responding during matching", () => {
       const failure = managedRunFailureFromRecord(stored, undefined, NOW);
       expect(failure).toMatchObject({
         kind: "partner-stopped-responding",
-        title: PARTNER_STOPPED_RESPONDING_TITLE,
         message: SILENCE_MESSAGE,
       });
       expect(managedRunRetryable(failure!)).toBe(true);
@@ -262,7 +260,6 @@ describe("a partner on an older version at the start of matching", () => {
     const failure = managedLive(olderPartnerError());
     expect(failure).toMatchObject({
       kind: "partner-protocol-refusal",
-      title: DIFFERENT_VERSIONS_TITLE,
       message: expect.stringContaining(OLDER_PARTNER_REMEDY),
     });
     expect(managedRunRetryable(failure)).toBe(false);
@@ -270,6 +267,10 @@ describe("a partner on an older version at the start of matching", () => {
 });
 
 describe("a partner whose run stopped as matching started", () => {
+  const MANAGED_STOP_MESSAGE =
+    "Your partner's run stopped as matching started. Make sure you both run " +
+    "the current version of Alcove, then run the exchange again.";
+
   test.each(["inviter", "acceptor"] as const)(
     "the %s seat's alert names no party as older, and withholds a retry",
     (seat) => {
@@ -294,9 +295,8 @@ describe("a partner whose run stopped as matching started", () => {
       const failure = managedLive(error);
       expect(failure).toMatchObject({
         kind: "partner-stop-at-matching-start",
-        title: STOP_AT_MATCHING_START_TITLE,
-        message: STOP_AT_MATCHING_START_MESSAGE,
-        recovery: "ask-partner",
+        message: MANAGED_STOP_MESSAGE,
+        recovery: "none",
       });
       expect(failure.reportedCause).toBeUndefined();
     }
@@ -313,9 +313,8 @@ describe("a partner whose run stopped as matching started", () => {
       const failure = managedRunFailureFromRecord(stored, undefined, NOW);
       expect(failure).toMatchObject({
         kind: "partner-stop-at-matching-start",
-        title: STOP_AT_MATCHING_START_TITLE,
-        message: STOP_AT_MATCHING_START_MESSAGE,
-        recovery: "ask-partner",
+        message: MANAGED_STOP_MESSAGE,
+        recovery: "none",
       });
       expect(managedRunRetryable(failure!)).toBe(false);
       expect(
@@ -328,11 +327,10 @@ describe("a partner whose run stopped as matching started", () => {
         }),
       ).toMatchObject({
         kind: "partner-stop-at-matching-start",
-        title: STOP_AT_MATCHING_START_TITLE,
         body:
-          "Riverbend quarterly stopped because your partner's run stopped. " +
-          "Make sure you both run the current version of Alcove, then run " +
-          "the exchange again.",
+          "Riverbend quarterly: Your partner's run stopped as matching " +
+          "started. Make sure you both run the current version of Alcove, " +
+          "then open this app and run the exchange again.",
       });
       expect(savedExchangeRow(stored, undefined, NOW).status).toMatch(
         /^Last run stopped: your partner's run stopped \(.+\); make sure you both run the current version of Alcove$/,
@@ -384,7 +382,6 @@ describe("a split operation whose PSI worker reported no progress", () => {
       const failure = managedLive(error);
       expect(failure).toMatchObject({
         kind: "shard-stalled",
-        title: STALLED_TITLE,
         message: STALLED_MESSAGE,
       });
       expect(failure.reportedCause).toBeUndefined();
@@ -403,7 +400,6 @@ describe("a split operation whose PSI worker reported no progress", () => {
       const failure = managedRunFailureFromRecord(stored, undefined, NOW);
       expect(failure).toMatchObject({
         kind: "shard-stalled",
-        title: STALLED_TITLE,
         message: STALLED_MESSAGE,
       });
       expect(managedRunRetryable(failure!)).toBe(true);

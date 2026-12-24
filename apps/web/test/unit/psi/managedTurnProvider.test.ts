@@ -613,6 +613,9 @@ describe("a run of an exchange naming a provider key", () => {
 });
 
 describe("a run that could not mint from its provider key", () => {
+  const FIX_HERE_TITLE = "You need to do something before the next run";
+  const NOTHING_SENT =
+    "The run stopped before anything was sent to your partner.";
   const AT = Date.parse("2026-12-10T12:00:00.000Z");
 
   function shown(error: ProviderTurnMintError) {
@@ -642,24 +645,23 @@ describe("a run that could not mint from its provider key", () => {
     expect(kind).toBe("turn-provider-credential");
     expect(failure).toEqual({
       kind: "turn-provider-credential",
-      title: "No API token is saved for this exchange's Cloudflare TURN key",
+      title: FIX_HERE_TITLE,
       message:
-        "The run stopped before connecting to your partner. This browser " +
-        "has no API token saved for this exchange's Cloudflare TURN key. " +
-        "Enter it under Connection settings on this exchange's page, then " +
-        "run it again.",
+        "This browser has no API token saved for this exchange's Cloudflare " +
+        `TURN key. ${NOTHING_SENT} Later runs stop the same way until this is ` +
+        "fixed. Enter it under Connection settings on this exchange's page, " +
+        "then run it again.",
       recovery: "none",
     });
     expect(managedRunRetryable(failure)).toBe(false);
     expect(atNextVisit).toEqual({
       kind: "turn-provider-credential",
-      title: "The last run could not use this exchange's TURN key",
+      title: FIX_HERE_TITLE,
       message:
-        "The last run stopped before connecting to your partner: this " +
-        "browser had no API token saved for this exchange's Cloudflare TURN " +
-        "key, or the provider refused its key id or API token. Running it " +
-        "again stops the same way. Check both under Connection settings on " +
-        "this exchange's page, then run it again.",
+        "This browser had no API token saved for this exchange's TURN key, " +
+        `or Cloudflare refused the key id or API token. ${NOTHING_SENT} ` +
+        "Later runs stop the same way until this is fixed. Check both under " +
+        "Connection settings on this exchange's page, then run it again.",
       recovery: "none",
     });
   });
@@ -686,12 +688,12 @@ describe("a run that could not mint from its provider key", () => {
       expect(kind).toBe("turn-provider-credential");
       expect(failure).toEqual({
         kind: "turn-provider-credential",
-        title: "Cloudflare refused this exchange's TURN key",
+        title: FIX_HERE_TITLE,
         message:
-          "The run stopped before connecting to your partner. Cloudflare " +
-          "refused the TURN key id or its API token: it answered HTTP " +
-          `${status}. ${step} Connection settings on this exchange's page, ` +
-          "then run it again.",
+          "Cloudflare refused the TURN key id or its API token: it answered " +
+          `HTTP ${status}. ${NOTHING_SENT} Later runs stop the same way until ` +
+          `this is fixed. ${step} Connection settings on this exchange's ` +
+          "page, then run it again.",
         recovery: "none",
       });
       expect(atNextVisit?.kind).toBe("turn-provider-credential");
@@ -709,12 +711,10 @@ describe("a run that could not mint from its provider key", () => {
 
     expect(kind).toBe("transport");
     expect(failure).toMatchObject({
-      title: "Cloudflare did not issue a TURN credential for this run",
       message:
-        "The run stopped before connecting to your partner. Cloudflare did " +
-        "not issue a TURN credential for this run: it did not answer within " +
-        "15 seconds. Check that this computer can reach Cloudflare over " +
-        "HTTPS, then run the exchange again.",
+        "Cloudflare did not issue a TURN credential for this run: it did not " +
+        `answer within 15 seconds. ${NOTHING_SENT} Check that this computer ` +
+        "can reach Cloudflare over HTTPS, then run the exchange again.",
       recovery: "retry",
     });
   });
@@ -727,11 +727,10 @@ describe("a run that could not mint from its provider key", () => {
     expect(kind).toBe("transport");
     expect(failure).toEqual({
       kind: "turn-provider-credential",
-      title: "Cloudflare did not issue a TURN credential for this run",
+      title: "The run could not be completed",
       message:
-        "The run stopped before connecting to your partner. Cloudflare did " +
-        "not issue a TURN credential for this run: it answered HTTP 503. " +
-        "Run the exchange again later.",
+        "Cloudflare did not issue a TURN credential for this run: it " +
+        `answered HTTP 503. ${NOTHING_SENT} Run the exchange again later.`,
       recovery: "retry",
     });
     expect(managedRunRetryable(failure)).toBe(true);
