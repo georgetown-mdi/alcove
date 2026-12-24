@@ -340,11 +340,11 @@ import type { RailStep } from "@psi/rail";
 import type {
   ConnectionEndpointRequest,
   ConsoleInvitationMint,
-  KeptConfigurationMint,
   GeneratedInvitation,
   InvitationFileFailure,
   InviterRunBasis,
   InviterSettingsInput,
+  KeptConfigurationMint,
 } from "@psi/invitation";
 import type { AlertContent } from "@components/csvIntake";
 import type { CliTransport } from "./saveExchangeModel";
