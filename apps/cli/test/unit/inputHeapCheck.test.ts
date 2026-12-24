@@ -165,22 +165,34 @@ afterEach(() => {
 
 describe("the check of this party's own records", () => {
   it.each([
-    ["an exchange", true, LEAST_EXCHANGE_HEAP_BYTES_PER_RECORD],
-    ["a command that only reads", false, LEAST_READ_HEAP_BYTES_PER_RECORD],
+    [
+      "an exchange",
+      "only warns",
+      true,
+      LEAST_EXCHANGE_HEAP_BYTES_PER_RECORD,
+      1,
+    ],
+    [
+      "a command that only reads",
+      "gives no warning",
+      false,
+      LEAST_READ_HEAP_BYTES_PER_RECORD,
+      0,
+    ],
   ])(
-    "for %s, stops an input whose least need is over the heap limit and only warns at the limit",
-    (_name, runsExchange, leastBytes) => {
+    "for %s, stops an input whose least need is over the heap limit and %s at the limit",
+    (_name, _atLimit, runsExchange, leastBytes, warnings) => {
       const readings = readingsOf({
         mainThreadHeapLimitBytes: 1_000 * leastBytes,
       });
       expect(() =>
         checkInputRecords(1_000, { runsExchange, readings }),
       ).not.toThrow();
-      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn).toHaveBeenCalledTimes(warnings);
       expect(() =>
         checkInputRecords(1_001, { runsExchange, readings }),
       ).toThrow(UsageError);
-      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn).toHaveBeenCalledTimes(warnings);
     },
   );
 
@@ -249,15 +261,18 @@ describe("the check of this party's own records", () => {
     expect(warn).toHaveBeenCalledTimes(1);
   });
 
-  it("weighs the matching only for a command that runs an exchange", () => {
+  it("weighs what a run may need only for a command that runs an exchange", () => {
     const readings = readingsOf({ hostBytes: runNeedBytes(3) });
     expect(ownInputShortfalls(3, { runsExchange: true, readings })).toEqual([]);
     expect(
       ownInputShortfalls(4, { runsExchange: true, readings }),
     ).toMatchObject([{ needBytes: runNeedBytes(4), limitedBy: "host" }]);
-    expect(ownInputShortfalls(4, { runsExchange: false, readings })).toEqual(
-      [],
-    );
+    expect(
+      ownInputShortfalls(4, {
+        runsExchange: false,
+        readings: readingsOf({ hostBytes: 1, mainThreadHeapLimitBytes: 1 }),
+      }),
+    ).toEqual([]);
   });
 
   it("names a larger heap than the images' limit for an input that needs more", () => {
@@ -266,9 +281,10 @@ describe("the check of this party's own records", () => {
     );
     const needMiB = Math.ceil(mainThreadHeapNeedBytes(records) / 2 ** 20);
     checkInputRecords(records, {
-      runsExchange: false,
+      runsExchange: true,
       readings: readingsOf({
-        mainThreadHeapLimitBytes: records * LEAST_READ_HEAP_BYTES_PER_RECORD,
+        mainThreadHeapLimitBytes:
+          records * LEAST_EXCHANGE_HEAP_BYTES_PER_RECORD,
       }),
     });
     expect(warn).toHaveBeenCalledExactlyOnceWith(
@@ -312,7 +328,7 @@ describe("the check of this party's own records", () => {
 
 describe("the check of the input files before the read", () => {
   const tenRecords = {
-    runsExchange: false,
+    runsExchange: true,
     readings: readingsOf({
       mainThreadHeapLimitBytes: mainThreadHeapNeedBytes(10),
     }),
@@ -336,6 +352,20 @@ describe("the check of the input files before the read", () => {
     expect(
       await checkInputFiles(files, { ...tenRecords, csvDelimiter: ";" }),
     ).toBe(true);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it("stops several files a command only reads where together they cannot fit", async () => {
+    const files = [writeCsv(rows(6)), writeCsv(rows(5))];
+    const checked = (records: number): Promise<boolean> =>
+      checkInputFiles(files, {
+        runsExchange: false,
+        readings: readingsOf({
+          mainThreadHeapLimitBytes: records * LEAST_READ_HEAP_BYTES_PER_RECORD,
+        }),
+      });
+    expect(await checked(11)).toBe(true);
+    await expect(checked(10)).rejects.toThrow("The 11 CSV records");
     expect(warn).not.toHaveBeenCalled();
   });
 
@@ -403,7 +433,7 @@ describe("the CLI's input read", () => {
       } finally {
         limit.mockRestore();
       }
-      heapLimit.bytes = mainThreadHeapNeedBytes(4);
+      heapLimit.bytes = 4 * LEAST_READ_HEAP_BYTES_PER_RECORD;
       try {
         const read = await loadInputRows(file, { csvDelimiter });
         expect(read.rawRows).toHaveLength(4);
@@ -453,25 +483,31 @@ describe("the CLI's input read", () => {
     );
   });
 
-  it("stops an input the heap can never hold before it holds the rows", async () => {
-    const file = writeCsv("id\n" + "1\n".repeat(300_000));
-    heapLimit.bytes = 300_000 * LEAST_EXCHANGE_HEAP_BYTES_PER_RECORD - 1;
-    const read = vi.spyOn(fs, "createReadStream");
-    try {
-      const stopped: unknown = await loadInputRows(file, {
-        runsExchange: true,
-      }).catch((error: unknown) => error);
-      expect(failureCauseOf(stopped)).toMatchObject({
-        check: "own-input",
-        records: 300_000,
-      });
-      // The two counts alone opened the file.
-      expect(read).toHaveBeenCalledTimes(2);
-    } finally {
-      read.mockRestore();
-      heapLimit.bytes = undefined;
-    }
-  });
+  it.each([
+    ["a command that runs an exchange", true, "CSV records this command reads"],
+    ["a command that only reads", false, "300,000 CSV records"],
+  ])(
+    "for %s, stops an input the heap can never hold before it holds the rows",
+    async (_name, runsExchange, sentence) => {
+      const file = writeCsv("id\n" + "1\n".repeat(300_000));
+      const leastBytes = runsExchange
+        ? LEAST_EXCHANGE_HEAP_BYTES_PER_RECORD
+        : LEAST_READ_HEAP_BYTES_PER_RECORD;
+      heapLimit.bytes = 300_000 * leastBytes - 1;
+      const read = vi.spyOn(fs, "createReadStream");
+      try {
+        const stopped: unknown = await loadInputRows(file, {
+          runsExchange,
+        }).catch((error: unknown) => error);
+        expect((stopped as Error).message).toContain(sentence);
+        // The two counts alone opened the file.
+        expect(read).toHaveBeenCalledTimes(2);
+      } finally {
+        read.mockRestore();
+        heapLimit.bytes = undefined;
+      }
+    },
+  );
 
   it("reads with one warning an input the run's memory may not hold, and with none for a command that runs no exchange", async () => {
     const limit = vi.spyOn(process, "constrainedMemory").mockReturnValue(1);
@@ -490,12 +526,28 @@ describe("the CLI's input read", () => {
     }
   });
 
+  const twoRecordsOfRun = 2 * MAIN_THREAD_HEAP_BYTES_PER_RECORD;
   it.each([
-    ["warns once of", 2 * MAIN_THREAD_HEAP_BYTES_PER_RECORD, undefined, 1],
-    ["stops", LEAST_READ_HEAP_BYTES_PER_RECORD, UsageError, 0],
+    ["an exchange", "warns once of", true, twoRecordsOfRun, undefined, 1],
+    [
+      "a command that only reads",
+      "reads without a warning",
+      false,
+      twoRecordsOfRun,
+      undefined,
+      0,
+    ],
+    [
+      "a command that only reads",
+      "stops",
+      false,
+      LEAST_READ_HEAP_BYTES_PER_RECORD,
+      UsageError,
+      0,
+    ],
   ])(
-    "%s records read from stdin, once they are read",
-    async (_name, heapLimitBytes, thrown, warnings) => {
+    "for %s, %s records read from stdin, once they are read",
+    async (_name, _outcome, runsExchange, heapLimitBytes, thrown, warnings) => {
       const stdin = vi
         .spyOn(process, "stdin", "get")
         .mockReturnValue(Readable.from([rows(3)]) as typeof process.stdin);
@@ -503,6 +555,7 @@ describe("the CLI's input read", () => {
       try {
         const outcome: unknown = await loadInputRows("-", {
           allowStdin: true,
+          runsExchange,
         }).catch((error: unknown) => error);
         if (thrown === undefined)
           expect(outcome).toMatchObject({ columns: ["id", "ssn"] });

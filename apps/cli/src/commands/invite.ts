@@ -241,8 +241,9 @@ function builderWithoutKeyStore(cmd: Argv): Argv {
         })
         .usage(
           "Usage:\n" +
-            `  $0 invite [options] ${INVITE_OFFLINE_FORM.padEnd(35)}(offline)\n` +
-            `  $0 invite [options] ${INVITE_ONLINE_FORM.padEnd(35)}(online)\n\n` +
+            `  $0 invite [options] ${INVITE_OFFLINE_USAGE.padEnd(36)}(offline)\n` +
+            "  $0 invite [options] --identity IDENTITY URL INPUT_FILE\n" +
+            `${"[OUTPUT_FOLDER]".padEnd(60)}(online)\n\n` +
             "Offline: print an invitation to send your partner over a\n" +
             "channel you trust, and write the configuration and key file this\n" +
             "party keeps. Online: also connect, wait for the partner to\n" +
