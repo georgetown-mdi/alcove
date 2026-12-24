@@ -27,6 +27,10 @@ import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { IdentityRule } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { MlDsa87Support } from "@alcove/core/records/mlDsa87";
 import type { SigningIdentity } from "@alcove/core/records/signingIdentity";
+import {
+  configFileArgument,
+  shownPath,
+} from "@alcove/party-files/commandLine";
 import { resolveConfigFilePath } from "@alcove/party-files/configFilePaths";
 import {
   FileExistsError,
@@ -114,6 +118,7 @@ export async function signingKeyForReceipts(
   if (location.kind === "unavailable")
     throw unavailableSigningIdentityError(location);
   const name = spec.linkageTerms.identity;
+  const unnamed = name === undefined || name === "";
   if (nothingAt(location.path)) {
     const refusal = signingKeyWriteRefusal(
       location,
@@ -121,13 +126,14 @@ export async function signingKeyForReceipts(
       "signing.identity_file",
     );
     if (refusal !== undefined) throw refusal;
-    if (name === undefined || name === "")
-      throw usageErrorNamingPath(
-        messageWithOperatorText`Your signing key needs your name, so nothing was written: set linkage_terms.identity in ${operatorSuppliedText(
-          configPath,
-        )} to your name and organization, then run this command again.`,
-      );
   }
+  // A link that names no file is no key either.
+  if (unnamed && !fs.existsSync(location.path))
+    throw usageErrorNamingPath(
+      messageWithOperatorText`Your signing key needs your name, so nothing was written: set linkage_terms.identity in ${operatorSuppliedText(
+        configPath,
+      )} to your name and organization, then run this command again.`,
+    );
   warnOfSigningIdentityLocation(location, log);
   const { identity, action } = await resolveSigningIdentity({
     identityPath: location.path,
@@ -137,6 +143,12 @@ export async function signingKeyForReceipts(
     log,
     ownerOnlyFolder: ownerOnlySigningFolder(location),
   });
+  if (unnamed)
+    log.warn(
+      `${shownPath(configPath)} states no name for you, so a run is refused ` +
+        "unless you pass --identity. To set it, run 'alcove config set" +
+        `${configFileArgument(configPath)} linkage_terms.identity=NAME'.`,
+    );
   return {
     location,
     fingerprint: await computeCertificateFingerprint(identity.certificate),

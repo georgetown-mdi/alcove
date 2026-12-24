@@ -847,9 +847,9 @@ Five settings do more than write a value:
 `alcove config set signing.mode=certificate` is the one step that turns signed receipts on:
 
 - **The key.** Where there is no signing key at the place the configuration resolves to ([Where the signing identity lives](#where-the-signing-identity-lives)), the command makes one there, readable by your account alone, as [`alcove identity fingerprint`](#signing-identity-fingerprint) does. It makes one also where the file already states `signing.mode: certificate` and the key is missing.
-- **A key already there** is the one that signs. The command never replaces or upgrades it, and warns where it was made for another name than `linkage_terms.identity`.
+- **A key already there** is the one that signs. The command never replaces or upgrades it, and warns where it was made for another name than `linkage_terms.identity`. Where the configuration states no `linkage_terms.identity`, it warns that a run is refused unless you pass `--identity`, and prints the command that sets the name.
 - **What it prints**, on stderr: where the key is, its fingerprint, and a reminder to send your partner the fingerprint, so they can check it.
-- **What it refuses** (exit 64), leaving `alcove.yaml` unchanged: a file at that place that cannot be read as a signing key; a configuration with no `linkage_terms.identity`, the name a new key is made for; and a place `alcove identity fingerprint` refuses to write a key to, such as a shared folder in the image with nothing mounted at `/run/signing`.
+- **What it refuses** (exit 64), leaving `alcove.yaml` unchanged: a file at that place that cannot be read as a signing key; where a key has to be made, a configuration with no `linkage_terms.identity`, the name the key is made for; and a place `alcove identity fingerprint` refuses to write a key to, such as a shared folder in the image with nothing mounted at `/run/signing`.
 
 The key is made once every other setting in the command has passed its checks, and before `alcove.yaml` is written. If that write fails, the command says where the key is, and the next try uses it.
 
@@ -868,7 +868,7 @@ Each of these is refused (exit 64), and nothing is written:
 - The command reads no key file and resolves no `@path` reference, so it runs where the credentials are not present.
 - It refuses a file that does not load as `alcove exchange` loads it, and loads the edited file again before writing it. If one setting is refused, none is written.
 - It edits the file in place as the other commands do ([Configuration](#configuration)): every line it does not change keeps its bytes and comments, and the file keeps its permissions.
-- Where the file already states every value given, nothing is written.
+- Where the file already states every value given, `alcove.yaml` is not changed.
 - Where `alcove.yaml` is a link, the command writes the file the link names, and the link stays in place.
 - It lists each setting it changed on stderr, or in the `--log-file`, with the value before and after. A credential, and a block that can hold one, is listed with no value. Nothing goes to stdout.
 

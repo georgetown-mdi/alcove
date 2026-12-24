@@ -763,6 +763,21 @@ describe("signing.mode=certificate", () => {
     expect(stderr).toContain(await fingerprintAt(keyPath));
   });
 
+  test("warns that a run needs --identity where a key is there and no name is set", async () => {
+    seed(FILEDROP.replace("  identity: Test Party\n", ""));
+    fs.mkdirSync(path.dirname(keyPath), { recursive: true });
+    saveSigningIdentity(keyPath, await generateSigningIdentity("Test Party"));
+    const { exit, stderr } = await turnOn();
+    expect(exit).toBe("");
+    expect(loaded().signing?.mode).toBe("certificate");
+    expect(stderr).toContain(
+      `[WARN] [config-set] ${configFile} states no name for you, so a run is ` +
+        "refused unless you pass --identity. To set it, run 'alcove config " +
+        `set --config-file=${pathAsShellWord(configFile)} ` +
+        "linkage_terms.identity=NAME'.",
+    );
+  });
+
   test("makes the key a configuration that already signs is missing, leaving the file as it is", async () => {
     const text = `${FILEDROP}signing:\n  mode: certificate\n`;
     seed(text);
@@ -901,6 +916,20 @@ describe("signing.mode=certificate", () => {
           FILEDROP,
           () => turnOn(`signing.identity_file=${link}`),
           "is a symbolic link that names no file",
+        );
+        expect(fs.existsSync(path.join(dir, "absent.json"))).toBe(false);
+      },
+    );
+
+    test.skipIf(process.platform === "win32")(
+      "a link that names no file, where the configuration states no name",
+      async () => {
+        const link = path.join(fs.realpathSync(dir), "link.json");
+        fs.symlinkSync(path.join(dir, "absent.json"), link);
+        await expectRefused(
+          FILEDROP.replace("  identity: Test Party\n", ""),
+          () => turnOn(`signing.identity_file=${link}`),
+          "Your signing key needs your name, so nothing was written",
         );
         expect(fs.existsSync(path.join(dir, "absent.json"))).toBe(false);
       },
