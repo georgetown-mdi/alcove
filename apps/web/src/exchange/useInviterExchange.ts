@@ -277,7 +277,8 @@ export function useInviterExchange({
   const [currentJobId, setCurrentJobId] = useState<string>();
 
   // Back to the state before a run. Stable, since the start effect depends on
-  // it: a new one each render would abort and restart the run.
+  // it: a new one each render would abort and restart the run. The first
+  // render's `clearRunRecord` serves every later one: it only sets state.
   const resetRun = useCallback(() => {
     setRun(initialRun());
     setOutputs(undefined);
@@ -291,7 +292,7 @@ export function useInviterExchange({
     setReattaching(false);
     setListeningUntil(undefined);
     setRelayWatch(undefined);
-  }, [clearRunRecord]);
+  }, []);
 
   // The job API client, one instance per hook: `tryAgain` and `abandonRun`
   // discard a job through it, and a run refused because the console is busy
