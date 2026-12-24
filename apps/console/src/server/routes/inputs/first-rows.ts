@@ -1,4 +1,5 @@
 import { firstRowsOfJobInput } from "@jobs/workInputs";
+import { gateJobRoute } from "@jobs/routeSupport";
 
 import { answerInputRead } from "../../inputReadRequest";
 import { defineJobRoute } from "../../jobRoute";
@@ -12,16 +13,17 @@ import { defineJobRoute } from "../../jobRoute";
 export const route = defineJobRoute({
   path: "/api/jobs/inputs/first-rows",
   handlers: {
-    GET: ({ request }) =>
-      answerInputRead(
-        request,
-        (resolvedDir, name, csvDelimiter, credentialPaths) =>
-          firstRowsOfJobInput(
-            resolvedDir,
-            name,
-            credentialPaths(),
-            csvDelimiter,
-          ),
-      ),
+    GET: async ({ request }) => {
+      const gate = gateJobRoute(request);
+      if (gate.kind === "response") return gate.response;
+      return answerInputRead(request, (resolvedDir, name, csvDelimiter) =>
+        firstRowsOfJobInput(
+          resolvedDir,
+          name,
+          gate.manager.referencedCredentialPaths(),
+          csvDelimiter,
+        ),
+      );
+    },
   },
 });

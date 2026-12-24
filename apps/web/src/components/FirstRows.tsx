@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 
 import { Stack, Table, Text } from "@mantine/core";
 
@@ -43,7 +43,8 @@ export function FirstRows({
     setRead(undefined);
   }
   // A read still in flight for a replaced file, or after unmount, is dropped.
-  useEffect(
+  // The cleanup runs in the commit that replaces the file, before the read can settle.
+  useLayoutEffect(
     () => () => {
       readId.current += 1;
     },

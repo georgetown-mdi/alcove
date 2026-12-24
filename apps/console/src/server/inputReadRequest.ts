@@ -5,12 +5,12 @@ import {
   useJobInputDir,
 } from "@jobs/workInputs";
 import { jobEmptyResponse, jobJsonResponse } from "@jobs/gate";
-import { gateJobRoute } from "@jobs/routeSupport";
 import { jobCsvDelimiterSchema } from "@alcove/console-job-api/intentSchemas";
 
 /**
  * Answer a `GET` that reads one mounted input CSV, named by the `name`
- * parameter, with what `read` returns for it. Shares `gateJobRoute`.
+ * parameter, with what `read` returns for it. The route handler calls
+ * `gateJobRoute` first.
  *
  * The optional `delimiter` parameter is the operator's own field-delimiter choice,
  * graded by the job intent's own rule; absent, the read takes commas. A value the
@@ -30,11 +30,8 @@ export async function answerInputRead(
     resolvedDir: string,
     name: string,
     csvDelimiter: string | undefined,
-    credentialPaths: () => ReadonlySet<string>,
   ) => Promise<unknown>,
 ): Promise<Response> {
-  const gate = gateJobRoute(request);
-  if (gate.kind === "response") return gate.response;
   const resolvedDir = useJobInputDir();
   if (resolvedDir === undefined) return jobEmptyResponse(404);
 
@@ -51,9 +48,7 @@ export async function answerInputRead(
 
   try {
     return jobJsonResponse(
-      await read(resolvedDir, name, delimiter?.data, () =>
-        gate.manager.referencedCredentialPaths(),
-      ),
+      await read(resolvedDir, name, delimiter?.data),
     );
   } catch (error) {
     if (error instanceof JobInputNotFoundError) return jobEmptyResponse(404);

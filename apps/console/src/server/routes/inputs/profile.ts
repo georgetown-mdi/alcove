@@ -1,3 +1,4 @@
+import { gateJobRoute } from "@jobs/routeSupport";
 import { profileJobInput } from "@jobs/workInputs";
 
 import { answerInputRead } from "../../inputReadRequest";
@@ -12,6 +13,10 @@ import { defineJobRoute } from "../../jobRoute";
 export const route = defineJobRoute({
   path: "/api/jobs/inputs/profile",
   handlers: {
-    GET: ({ request }) => answerInputRead(request, profileJobInput),
+    GET: async ({ request }) => {
+      const gate = gateJobRoute(request);
+      if (gate.kind === "response") return gate.response;
+      return answerInputRead(request, profileJobInput);
+    },
   },
 });
