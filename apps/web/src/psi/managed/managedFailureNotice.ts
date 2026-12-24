@@ -21,6 +21,7 @@ import { dateTimeLabel } from "../formatting";
 
 import {
   CLEAN_FOLDER_RESTART_REMEDY,
+  OWN_LEFTOVER_FILE_STEP,
   PARTNER_KEPT_SECRET_NEXT_RUN_REACHES,
   PARTNER_MAY_HAVE_SECRET_NEXT_RUN_MAY_REACH,
   PARTNER_PINNED_OTHER_FINGERPRINT_REMEDY,
@@ -39,6 +40,7 @@ import {
   capitalized,
   partnerSecretNotSavedKeptRemedy,
   reinviteIfRunsKeepFailing,
+  sameNameStep,
   tooLargeSetProblem,
 } from "./managedFailureCopy";
 import {
@@ -199,13 +201,24 @@ export function termsShortfallText(singleColumn: boolean): ManagedFailureText {
       };
 }
 
-/** A message this run wrote to the exchange folder may or may not have reached
- * the partner, so no run can go on from what the folder holds. */
-export const MESSAGE_WRITE_UNCONFIRMED_TEXT: ManagedFailureText = {
-  cause: "A message may or may not have reached your partner.",
-  step: CLEAN_FOLDER_RESTART_REMEDY,
-  recurs: false,
-};
+/** This side found a file with its own name in the exchange folder.
+ * `leftoverStep`, which the caller leaves without its last words, is for a file
+ * an earlier run of this side may have left there. */
+export function sharedNameText(leftoverStep?: string): ManagedFailureText {
+  const step = sameNameStep(
+    "ask your partner to change peer_id in their alcove.yaml",
+  );
+  return {
+    cause:
+      "The exchange folder holds a file with this side's name, so the run " +
+      "stopped without meeting your partner.",
+    step: `${step}, then run again.`,
+    ...(leftoverStep === undefined
+      ? {}
+      : { onPage: `${leftoverStep}, then run again.` }),
+    recurs: false,
+  };
+}
 
 /** The partner's run refused how this exchange signs, by whether it signs. */
 export function partnerRefusedCertificateText(
@@ -592,6 +605,16 @@ const KINDS: Readonly<Record<ManagedFailedTier, FailureKind>> = {
             recurs: false,
           },
   },
+  "message-write-unconfirmed": {
+    group: "fix-here",
+    sent: "unstated",
+    notified: "after-failure",
+    describe: () => ({
+      cause: "A message may or may not have reached your partner.",
+      step: CLEAN_FOLDER_RESTART_REMEDY,
+      recurs: false,
+    }),
+  },
   "custody-unreadable": {
     group: "fix-here",
     sent: "nothing-left",
@@ -714,6 +737,14 @@ const KINDS: Readonly<Record<ManagedFailedTier, FailureKind>> = {
       },
       recurs: false,
     }),
+  },
+  // A record does not say whether the file was there as the run started, so its
+  // step for this side's own file is conditional and names no list.
+  "shared-name": {
+    group: "ask-partner",
+    sent: "unstated",
+    notified: "after-failure",
+    describe: () => sharedNameText(OWN_LEFTOVER_FILE_STEP),
   },
   // The record holds no wait, so the time is stated only for a WebRTC run,
   // whose wait is fixed: an SFTP run's follows from the two record counts.
@@ -844,10 +875,7 @@ const KINDS: Readonly<Record<ManagedFailedTier, FailureKind>> = {
 /** A failure of an SFTP run that only its live error names. The record holds the
  * run as another kind, so no scheduled window's end notifies of one. */
 export type ManagedLiveFailureKind =
-  | "partner-file-too-old"
-  | "earlier-attempt-file"
-  | "message-write-unconfirmed"
-  | "shared-name";
+  "partner-file-too-old" | "earlier-attempt-file";
 
 /** The group of every kind of failure, and what its run sent. */
 const LAYOUTS: Readonly<
@@ -859,8 +887,6 @@ const LAYOUTS: Readonly<
   ...KINDS,
   "partner-file-too-old": { group: "run-again", sent: "unstated" },
   "earlier-attempt-file": { group: "fix-here", sent: "unstated" },
-  "message-write-unconfirmed": { group: "fix-here", sent: "unstated" },
-  "shared-name": { group: "ask-partner", sent: "unstated" },
 };
 
 /** A tier's group. */

@@ -81,10 +81,10 @@ import type { ZodType } from "zod";
  * version {@link MANAGED_EXCHANGE_MIGRATIONS} leads from and refuses any other
  * value. The literal moves for any change a page production has served would
  * refuse, or would read past and lose state by; a version production has not
- * served takes later changes. What v9 and v10 added, and the two fields
- * exempt from the rule: docs/spec/MANAGED_EXCHANGE_RECORD.md, Versioning.
+ * served takes later changes. What v9, v10, and v11 added, and the two
+ * fields exempt from the rule: docs/spec/MANAGED_EXCHANGE_RECORD.md, Versioning.
  */
-export const MANAGED_EXCHANGE_SCHEMA_VERSION = "alcove-managed-exchange/v10";
+export const MANAGED_EXCHANGE_SCHEMA_VERSION = "alcove-managed-exchange/v11";
 
 /** The v4 literal, the earliest a step leads from. */
 const MANAGED_EXCHANGE_V4 = "alcove-managed-exchange/v4";
@@ -97,6 +97,9 @@ const MANAGED_EXCHANGE_V8 = "alcove-managed-exchange/v8";
 
 /** The v9 literal, which production builds wrote. */
 const MANAGED_EXCHANGE_V9 = "alcove-managed-exchange/v9";
+
+/** The v10 literal, which production builds wrote. */
+const MANAGED_EXCHANGE_V10 = "alcove-managed-exchange/v10";
 
 /**
  * The managed record's migrations, run in memory at every read of the store.
@@ -131,6 +134,11 @@ export const MANAGED_EXCHANGE_MIGRATIONS: FormatMigrations<string> =
       }),
       Object.freeze({
         from: MANAGED_EXCHANGE_V9,
+        to: MANAGED_EXCHANGE_SCHEMA_VERSION,
+        migrate: (document: Record<string, unknown>) => ({ ...document }),
+      }),
+      Object.freeze({
+        from: MANAGED_EXCHANGE_V10,
         to: MANAGED_EXCHANGE_SCHEMA_VERSION,
         migrate: (document: Record<string, unknown>) => ({ ...document }),
       }),
@@ -418,6 +426,8 @@ const MANAGED_EXCHANGE_FAILURE_KINDS = [
   "partner-stop-at-matching-start",
   "partner-stopped-responding",
   "shard-stalled",
+  "shared-name",
+  "message-write-unconfirmed",
   "terms-change",
   "cancelled",
 ] as const;
@@ -492,7 +502,12 @@ const MANAGED_EXCHANGE_FAILURE_KINDS = [
  * the wait set from the record counts over SFTP) is a connection failure with
  * a known cause, retried as `"transport"` is, and so is a `"shard-stalled"` stop (a
  * PSI worker of this browser's split encryption reported no progress for its
- * timeout). */
+ * timeout). A `"shared-name"` stop (an SFTP run found a file with this side's
+ * own name in the exchange folder, as it started or while it waited) is met
+ * before the partner is and recurs until the two sides' names differ. A
+ * `"message-write-unconfirmed"` stop (an SFTP run could not confirm a message
+ * it wrote to that folder) can be met at any message, and the next run needs a
+ * clean folder. */
 export type ManagedExchangeFailureKind =
   (typeof MANAGED_EXCHANGE_FAILURE_KINDS)[number];
 
@@ -676,7 +691,7 @@ export const NO_DEFAULT_RELAY_REFUSAL: ManagedDefaultRelayRefusalNone = {
  * docs/spec/MANAGED_EXCHANGE_RECORD.md for the field-by-field shape.
  */
 export interface ManagedExchangeRecord {
-  /** The v10 literal; a reader migrates an earlier version or refuses it (see
+  /** The v11 literal; a reader migrates an earlier version or refuses it (see
    * {@link MANAGED_EXCHANGE_SCHEMA_VERSION}). */
   schemaVersion: typeof MANAGED_EXCHANGE_SCHEMA_VERSION;
   /** Locally-generated identifier for this managed exchange, distinct from any
@@ -1331,7 +1346,7 @@ const ManagedExchangeRecordSchema: ZodType<ManagedExchangeRecord> = z
  *
  * @param migrations the record's migrations; this build's by default.
  * @throws {FormatMigrationError} if a migration fails, naming its cause.
- * @throws {ZodError} if the value is not a valid v10 record.
+ * @throws {ZodError} if the value is not a valid v11 record.
  */
 export function parseManagedExchangeRecord(
   raw: unknown,
@@ -1437,7 +1452,7 @@ export function runnableManagedExchangeOrRefuse(
 }
 
 /**
- * A per-entry read of the stored list: the entries that parsed as v10 records, and
+ * A per-entry read of the stored list: the entries that parsed as v11 records, and
  * the stored keys of the entries that did not. The unreadable half is the STORED
  * KEY rather than the entry's own `id`, which a failed parse leaves untrusted --
  * the same reason the diagnostic read's unreadable marker holds the key (see
@@ -1517,7 +1532,7 @@ export interface ManagedExchangeDiagnosticEssentials {
  * {@link parseManagedExchangeRecord} throws here exactly as it would on the
  * strict read; the caller catches that to mark the entry unreadable.
  *
- * @throws {ZodError} if the value is not a valid v10 record.
+ * @throws {ZodError} if the value is not a valid v11 record.
  */
 export function diagnoseManagedExchangeRecord(
   raw: unknown,

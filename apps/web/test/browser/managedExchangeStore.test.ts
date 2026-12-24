@@ -1139,7 +1139,7 @@ describe("deposit persists a managed record of the party's side", () => {
 describe("reader rejects unknown on a store read", () => {
   test("a future schemaVersion in the store rejects rather than loading", async () => {
     const created = await createRunnableExchange(newExchange());
-    await rawPut({ ...created, schemaVersion: "alcove-managed-exchange/v11" });
+    await rawPut({ ...created, schemaVersion: "alcove-managed-exchange/v12" });
     await expect(getManagedExchange(created.id)).rejects.toThrow();
     await expect(listManagedExchanges()).rejects.toThrow();
   });
@@ -1148,6 +1148,7 @@ describe("reader rejects unknown on a store read", () => {
     "alcove-managed-exchange/v7",
     "alcove-managed-exchange/v8",
     "alcove-managed-exchange/v9",
+    "alcove-managed-exchange/v10",
   ])(
     "a record an earlier build stored as %s reads as this version, and the next write stores this version",
     async (schemaVersion) => {

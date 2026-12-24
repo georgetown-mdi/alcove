@@ -432,6 +432,12 @@ export const OWN_LEFTOVER_FILES_STEP =
   "If instead the listed files are left over from an earlier run of this " +
   "side, remove them after confirming no other session is using this folder";
 
+/** {@link OWN_LEFTOVER_FILES_STEP} for a recorded failure, beside which no file
+ * is listed; the caller ends the sentence. */
+export const OWN_LEFTOVER_FILE_STEP =
+  "If instead the file is left over from an earlier run of this side, remove " +
+  "it after confirming no other session is using this folder";
+
 /** The web app's `CLEAN_DIRECTORY_RESTART_REMEDY`
  * (`@alcove/failure-causes/failureCause`), in its own word for the exchange
  * directory. */

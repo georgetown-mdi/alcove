@@ -32,7 +32,6 @@ import {
   partnerFileTooOldCopy,
   partnerProtocolRefusalCopy,
   partnerStoppedRespondingCopy,
-  sameNameStep,
 } from "@psi/managed/managedFailureCopy";
 import {
   HandlePermissionError,
@@ -57,7 +56,6 @@ import {
   storageReach,
 } from "@psi/managed/managedFailureTiers";
 import {
-  MESSAGE_WRITE_UNCONFIRMED_TEXT,
   expiredText,
   managedFailureGroup,
   managedFailureNotice,
@@ -65,6 +63,7 @@ import {
   partnerRefusedCertificateText,
   refusedPartnerCertificateText,
   sentence,
+  sharedNameText,
   signingIdentityMissingText,
   statesNothingSent,
   storageText,
@@ -392,33 +391,6 @@ function savedAddressRefusedFailure(
   };
 }
 
-/** The state of an SFTP run that found a file with this side's own name in
- * the exchange folder, as it started or while it waited, or `undefined` for
- * any other failure. Only a record whose imported alcove.yaml sets `peer_id`
- * reaches it. */
-function sharedNameFailure(error: unknown): ManagedRunFailure | undefined {
-  const cause = failureCauseOf(error);
-  const atEntry = cause?.kind === "shared-name-at-entry";
-  if (
-    !atEntry &&
-    !(cause?.kind === "partner-never-arrived" && cause.sharedName === true)
-  )
-    return undefined;
-  const step = sameNameStep(
-    "ask your partner to change peer_id in their alcove.yaml",
-  );
-  return failureState("shared-name", {
-    cause:
-      "The exchange folder holds a file with this side's name, so the run " +
-      "stopped without meeting your partner.",
-    step: `${step}, then run again.`,
-    ...(atEntry
-      ? { onPage: `${OWN_LEFTOVER_FILES_STEP}, then run again.` }
-      : {}),
-    recurs: false,
-  });
-}
-
 /**
  * The surface state for a derived failure tier. `"missed"` is a transport state
  * with the tier's own copy, and not {@link MISSED_FAILURE}, which says nothing
@@ -618,11 +590,11 @@ export function withShownCause(
  * derivation (expiry and the import marker). An error holding the
  * catalog's `partner-stopped-responding` cause takes that cause's copy
  * ({@link partnerStoppedRespondingCopy}), with the wait it reached, and a
- * stalled split whose record did not take its stamp takes that tier's. A
+ * stalled split or an unconfirmed message write whose record did not take its
+ * stamp takes that tier's. A
  * partner who did not arrive, beside a file of theirs too old for the run,
  * takes {@link partnerFileTooOldCopy} where the plain no-show copy would show,
- * a run refused over its own earlier file {@link earlierAttemptFileCopy}, and
- * one that found a file with this side's name {@link sharedNameFailure}.
+ * and a run refused over its own earlier file {@link earlierAttemptFileCopy}.
  *
  * A derived tier reads the record reloaded after the run (`records.afterRun`),
  * since it rests on what THIS run stamped. The no-show rests on what stood
@@ -726,6 +698,15 @@ function classifyLaunchState(
             wholeMessage(fileTooOld.message),
           );
     }
+    case "shared-name":
+      return failureState(
+        benign,
+        sharedNameText(
+          failureCauseOf(error)?.kind === "shared-name-at-entry"
+            ? OWN_LEFTOVER_FILES_STEP
+            : undefined,
+        ),
+      );
     case "too-large":
       return isSetTooLargeError(error)
         ? failureState(benign, wholeMessage(webFailureMessage(error)))
@@ -831,18 +812,13 @@ function classifyLaunchState(
         ? { group: "run-again" }
         : {}),
     });
-  if (
-    liveTransport &&
-    failureCauseOf(error)?.kind === "message-write-unconfirmed"
-  )
-    return failureState(
-      "message-write-unconfirmed",
-      MESSAGE_WRITE_UNCONFIRMED_TEXT,
-    );
-  const sharedName = liveTransport ? sharedNameFailure(error) : undefined;
-  if (sharedName !== undefined) return sharedName;
   if (shownTier === "transport" && isShardStalled(error))
     return recorded("shard-stalled");
+  if (
+    (shownTier === "transport" || shownTier === "none") &&
+    failureCauseOf(error)?.kind === "message-write-unconfirmed"
+  )
+    return recorded("message-write-unconfirmed");
   return recorded(shownTier);
 }
 
