@@ -406,9 +406,10 @@ stays open for the agreed width. Both parties store the same anchor and
 interval, so both compute the same window opens ([the schedule
 object](spec/MANAGED_EXCHANGE_SCHEDULE.md#the-schedule-object)).
 
-At its window open, each installed app derives the rendezvous id from the
-current secret and waits for the partner across the window, in repeated bounded
-waits. If the handshake completes, the run continues (see [The second
+At its window open, each installed app waits for the partner across the window,
+in repeated bounded waits: over WebRTC at the coordination server, under a
+rendezvous id derived from the current secret, and over SFTP in the exchange
+folder. If the handshake completes, the run continues (see [The second
 run](#the-second-run-end-to-end)). If the window passes with no completed
 handshake, the window is recorded as **missed** and the app moves on to the next
 window.
@@ -1264,9 +1265,12 @@ parties present. A window skipped under a compromise response is not a no-show
 either (see [Telling a desync from an
 attack](#telling-a-desync-from-an-attack)).
 
-A no-show is no evidence for or against a desync: both rendezvous ids derive
-from the shared secret, so two sides holding different secrets each record a
-no-show at every window. So where this device holds a standing reason its secret
+Over WebRTC, a no-show is no evidence for or against a desync: both rendezvous
+ids derive from the shared secret, so two sides holding different secrets each
+record a no-show at every window. Over SFTP the two sides meet in the exchange
+folder whatever secret each holds, and their key exchange then fails.
+
+Where this device holds a standing reason its secret
 may no longer be the partnership's (a restore since the last successful run, a
 one-sided save failure, an expired shared secret, or a rotation that never
 saved), the run reports that state and its re-invite recovery instead. Otherwise

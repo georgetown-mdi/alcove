@@ -316,9 +316,10 @@ That shows as one generic authentication failure with no way to tell "we rotated
 The web handshake wrapper re-tags every trust failure as a single `security`-kind error on the one-shot and managed flows (see [SECURITY_DESIGN.md](../SECURITY_DESIGN.md#recurring-web-exchanges-single-use-vs-managed)).
 A managed exchange makes this ambiguity sharper than the one-shot flow does, because a desync is an event an operator will hit in normal operation of a recurring partnership, not a one-time setup slip.
 
-A no-show is no evidence of a desync, and no evidence against one.
+Over WebRTC, a no-show is no evidence of a desync, and no evidence against one.
 Both rendezvous ids derive from the shared secret, so two sides holding different secrets wait on addresses the other is not using, and each records a no-show for as long as the desync stands.
-So the no-show is the reading of last resort, outranked by any standing reason this device holds to doubt its secret.
+Over SFTP the two sides meet in the exchange folder whatever secret each holds, and their handshake fails closed instead.
+The app reads a no-show the same way over both channels: the no-show is the reading of last resort, outranked by any standing reason this device holds to doubt its secret.
 
 A one-sided rotation leaves a marker behind for the same reason.
 The run writes a rotation-in-flight marker once the partner connects, and the write storing the rotated secret removes it, so a tab killed between the two leaves the marker as evidence of the one-sided rotation persist-before-success cannot rule out.
