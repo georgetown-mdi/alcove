@@ -6,6 +6,10 @@ import {
   SIGNING_IDENTITY_VERSION,
   generateSigningIdentity,
 } from "@alcove/core/records/signingIdentity";
+import {
+  PEM_MAPPING_KEY,
+  pemBodyPartsIn,
+} from "@alcove/core/testing/pemMappingKey";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { saveSigningIdentity } from "@alcove/party-files/signingIdentityFile";
 import { stringify as stringifyYaml } from "yaml";
@@ -201,4 +205,19 @@ test("a file that does not load asks to try again, the step every caller offers"
     kind: "refused",
     reason: expect.stringMatching(/Fix it in the file, then try again\.$/),
   });
+});
+
+test("a refusal naming a mapping key that holds private key material redacts it", async () => {
+  fs.appendFileSync(
+    configPath,
+    stringifyYaml({ [PEM_MAPPING_KEY]: { a_b: 1, aB: 2 } }),
+  );
+  const result = await editOwnSettings(configPath, {
+    settings: { csvDelimiter: ";" },
+  });
+  expect(result).toEqual({
+    kind: "refused",
+    reason: expect.stringContaining("[redacted private key]"),
+  });
+  expect(pemBodyPartsIn(JSON.stringify(result))).toEqual([]);
 });

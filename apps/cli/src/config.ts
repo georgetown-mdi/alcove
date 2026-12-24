@@ -2,8 +2,8 @@ import { CONFIG_PLACEHOLDER_PREFIX } from "@alcove/cli-contract";
 import type { ConnectionConfig } from "@alcove/connection-settings/connection";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import { serializeExchangeDocument } from "@alcove/core/config/exchangeDocument";
+import { snakeizeKeyForDisplay } from "@alcove/core/config/exchangeDocumentRefusal";
 import { UsageError } from "@alcove/errors/errors";
-import { snakeizeKey } from "@alcove/document-schema/camelizeKeys";
 import {
   keepOperatorSuppliedText,
   messageWithOperatorText,
@@ -134,7 +134,7 @@ export function configPlaceholderFields(
     );
   if (value !== null && typeof value === "object")
     return Object.entries(value).flatMap(([key, item]) =>
-      configPlaceholderFields(item, [...path, snakeizeKey(key)]),
+      configPlaceholderFields(item, [...path, snakeizeKeyForDisplay(key)]),
     );
   return [];
 }

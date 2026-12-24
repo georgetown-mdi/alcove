@@ -10,6 +10,10 @@ import {
 } from "@alcove/linkage-terms/compatibilityMessage";
 import { MAX_TIMEOUT_SECONDS } from "@alcove/connection-settings/connection";
 import { PLACEHOLDER_SSH_USERNAME } from "@alcove/core/config/endpointProducer";
+import {
+  PEM_MAPPING_KEY,
+  pemBodyPartsIn,
+} from "@alcove/core/testing/pemMappingKey";
 import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import {
   MAX_NAME_LENGTH,
@@ -5835,6 +5839,17 @@ describe("configuration placeholders", () => {
         ["connection"],
       ),
     ).toEqual(["connection.server.username"]);
+  });
+
+  test("a placeholder under a private-key mapping key is named with the key redacted", () => {
+    const value = {
+      providerOptions: { [PEM_MAPPING_KEY]: "REPLACE_WITH_VALUE" },
+    };
+    const fields = configPlaceholderFields(value, ["connection"]);
+    expect(fields).toEqual([
+      "connection.provider_options.[redacted private key]",
+    ]);
+    expect(pemBodyPartsIn(fields.join(", "))).toEqual([]);
   });
 
   test("the refusal names the field and the file, never the value", () => {

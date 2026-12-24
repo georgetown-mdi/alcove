@@ -1,9 +1,7 @@
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
-import {
-  snakeizeKey,
-  snakeizeKeys,
-} from "@alcove/document-schema/camelizeKeys";
+import { snakeizeKeyForDisplay } from "@alcove/core/config/exchangeDocumentRefusal";
+import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
 import {
   describeConfigSchemaError,
   type SchemaIssue,
@@ -78,7 +76,7 @@ export function termsUpdateInvalidTerm(
       ? (loadError as { issues?: ReadonlyArray<SchemaIssue> }).issues
       : undefined;
   const [top, field] = (issues?.[0]?.path ?? []).map((segment) =>
-    typeof segment === "string" ? snakeizeKey(segment) : undefined,
+    typeof segment === "string" ? snakeizeKeyForDisplay(segment) : undefined,
   );
   if (top === undefined) return "linkage_terms";
   return top === "linkage_terms" &&

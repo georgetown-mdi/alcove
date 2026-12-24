@@ -28,6 +28,7 @@ import {
   isRelayUrlRefusalIssue,
 } from "@alcove/connection-settings/connection";
 import { snakeizeKey } from "@alcove/document-schema/camelizeKeys";
+import { redactPrivateKeyMaterial } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 /**
  * How many offending fields a refusal names before it counts the rest. A
@@ -39,6 +40,16 @@ const MAX_REFUSED_FIELDS_NAMED = 5;
 /** One field name joined onto the path of the block holding it. */
 function joinFieldPath(parent: string, field: string): string {
   return parent === "" ? field : `${parent}.${field}`;
+}
+
+/**
+ * One key or path segment of a document as a message shows it: in the file's
+ * snake_case, or redacted where it holds private key material. Redaction comes
+ * first, since {@link snakeizeKey} rewrites the BEGIN marker it looks for.
+ */
+export function snakeizeKeyForDisplay(key: string): string {
+  const redacted = redactPrivateKeyMaterial(key);
+  return redacted === key ? snakeizeKey(key) : redacted;
 }
 
 /**
@@ -77,7 +88,8 @@ export function documentValueAt(
 }
 
 /**
- * One Zod issue path as the FILE spells it: snake_case keys ({@link snakeizeKey},
+ * One Zod issue path as the FILE spells it: snake_case keys
+ * ({@link snakeizeKeyForDisplay},
  * since the schema parses the camelized shape), array indices in brackets, and
  * the path cut at a `params` segment -- the key inside that free-form record is
  * the author's own text, and the block locates the problem well enough.
@@ -85,8 +97,8 @@ export function documentValueAt(
  * `writtenKey` is a key the schema does not name, joined onto that path as the
  * file spells it and NOT snakeized: it is read back out of the document rather
  * than derived from the camelized shape, and rewriting it would name a line the
- * file does not hold (`Mystery-Key` renders as `_mystery-_key`). A cut path
- * drops it, for the reason the cut has.
+ * file does not hold (`Mystery-Key` renders as `_mystery-_key`). It is redacted
+ * as every segment is. A cut path drops it, for the reason the cut has.
  */
 function documentFieldPath(
   path: ReadonlyArray<PropertyKey>,
@@ -98,12 +110,12 @@ function documentFieldPath(
     (renderedPath, segment) =>
       typeof segment === "number"
         ? `${renderedPath}[${segment}]`
-        : joinFieldPath(renderedPath, snakeizeKey(String(segment))),
+        : joinFieldPath(renderedPath, snakeizeKeyForDisplay(String(segment))),
     "",
   );
   return writtenKey === undefined || paramsIndex >= 0
     ? rendered
-    : joinFieldPath(rendered, writtenKey);
+    : joinFieldPath(rendered, redactPrivateKeyMaterial(writtenKey));
 }
 
 /**

@@ -1,11 +1,12 @@
 import fs from "node:fs";
 
-import { snakeizeKey } from "@alcove/document-schema/camelizeKeys";
+import { snakeizeKeyForDisplay } from "@alcove/core/config/exchangeDocumentRefusal";
 import {
   parseSensitiveYaml,
   SensitiveYamlParseError,
 } from "@alcove/document-schema/sensitiveFile";
 import { rawDecodeErrorDescription } from "@alcove/untrusted-text/describeDecodeError";
+import { redactPrivateKeyMaterial } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 import {
   configFileLabel,
@@ -109,9 +110,10 @@ export type SchemaIssue = {
  *
  * `keys` says how the document was parsed. A document parsed through
  * `camelizeKeys` (`camelized`) yields issue paths in camelCase while the file
- * writes snake_case, so each segment is put back through {@link snakeizeKey}.
- * A schema that parses the on-disk form directly (`as-written`) is named
- * verbatim.
+ * writes snake_case, so each segment is put back through
+ * {@link snakeizeKeyForDisplay}. A schema that parses the on-disk form directly
+ * (`as-written`) is named verbatim. Under either, a segment holding private key
+ * material is redacted.
  *
  * A camelized path STOPS at a `params` segment, naming the block rather than
  * the key inside it: that free-form record holds the author's own key, the
@@ -131,7 +133,9 @@ function schemaIssuePathAsWritten(
   // than a redundant coercion: an error-formatting path must not fail while
   // reporting.
   return path.map((segment) =>
-    keys === "camelized" ? snakeizeKey(String(segment)) : String(segment),
+    keys === "camelized"
+      ? snakeizeKeyForDisplay(String(segment))
+      : redactPrivateKeyMaterial(String(segment)),
   );
 }
 
