@@ -154,6 +154,48 @@ both registries. Five runs, read from their logs:
 OpenShift's own `ClusterImagePolicy` was not tried. The probe branch was
 deleted, and the runs' logs expire.
 
+A run on the maintainer's machine on 2026-12-23 applied both policies in
+`docs/DEPLOYMENT.md` to release v0.9.0-beta.2's image,
+`sha256:b3f194da9ec181d491875fa76828334535d58acd142eda9d568592dfe4e0e5f4`:
+Kubernetes 1.37.0 (kind v0.33.0), Kyverno chart 3.10.0 (app v1.20.0), and
+Cosign v3.1.6.
+
+Besides the release on ghcr.io and on Docker Hub, the run used three copies of
+the image in a registry of its own: one with the signature and the
+attestation, one with the attestation only, and one with neither.
+
+The policies differed from the published ones in two ways, both for that
+registry, which served plain HTTP: each had one more image pattern, and
+`credentials.allowInsecureRegistry: true`.
+
+| Image | `cosign verify` | `cosign verify-attestation` | Signature policy | Attestation policy |
+|---|---|---|---|---|
+| Release, on ghcr.io and on Docker Hub | not part of this run | not part of this run | admitted | admitted |
+| Copy with both | passes | passes | admitted | admitted |
+| Copy with the attestation only | exit 1, no matching signatures | passes | admitted | admitted |
+| Copy with neither | exit 10, no signatures found | exit 1, no matching attestations | refused | refused |
+
+- Under each policy, a pod with the release image from ghcr.io in its container
+  and its init container was admitted. With the copy with neither in the init
+  container, it was refused with the policy's own message.
+- With the expression reading `images.containers` alone, that unsigned init
+  container was also refused, by Kyverno's own check that no policy had
+  verified the image.
+
+A second run on the same machine and versions, on 2026-12-23 US Eastern:
+
+- With the signature policy freshly applied, the attestation-only copy was the
+  first pod, and was admitted. Why Kyverno admits it was not looked into.
+- Under each policy, a pod running an image no pattern names was admitted: as
+  its only container, as a second container beside the release image, and as
+  the release image's init container.
+- The attestation policy refused release v0.9.0-beta.1's image from ghcr.io,
+  whose only referrer there is the signature: "required predicate type
+  https://slsa.dev/provenance/v1 not found". The signature policy admitted it.
+- With the signature policy applied, `kubectl set image` changed a running
+  pod's image to the copy with neither, and was not refused. The policies match
+  pod creation only.
+
 ## The Docker Hub copy
 
 Two runs on the maintainer's machine on 2026-10-31, with Cosign v3.1.4 against

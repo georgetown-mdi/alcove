@@ -1,0 +1,2 @@
+- Limit: whether `cosign verify` and the Kyverno example's signature rule accept the provenance attestation's bundle in place of the Cosign signature has not been measured; until it is, neither shows that the Cosign signature itself is present. -> Limit: the Kyverno example's signature rule admits an image that has the provenance attestation and no Cosign signature, so it does not by itself show that the Cosign signature is present.
+- - -> `cosign verify` refuses such an image ([the evidence](../notes/cosign-keyless-signing.md#admission)).
