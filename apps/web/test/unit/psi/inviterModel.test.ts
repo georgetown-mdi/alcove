@@ -69,6 +69,11 @@ import {
 } from "@psi/inviterEditor";
 
 import {
+  NOTHING_SENT_BUT_MATCHING,
+  inviterLedgerRows,
+  ledgerOutcomeOf,
+} from "@psi/ledger";
+import {
   NO_LEGAL_AGREEMENT,
   answersRows,
   cleaningCoverageProblems,
@@ -81,11 +86,6 @@ import {
   reviewValidation,
   spineProblems,
 } from "@psi/inviterModel";
-import {
-  NOTHING_SENT_BUT_MATCHING,
-  inviterLedgerRows,
-  ledgerOutcomeOf,
-} from "@psi/ledger";
 
 import {
   availableTransports,

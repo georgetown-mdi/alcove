@@ -310,7 +310,9 @@ export function MatchingSharingSection({
             No columns are sent to your partner
           </p>
           <p className={styles.small} style={{ margin: 0 }}>
-            {direction === "inviter" && setToSend.length > 0
+            {algorithm !== "psi-c" &&
+            direction === "inviter" &&
+            setToSend.length > 0
               ? "Only you receive the matched results, so the columns set to " +
                 "be sent are not sent. To send them, change who receives the " +
                 "matched results."

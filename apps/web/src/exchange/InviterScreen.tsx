@@ -1106,10 +1106,11 @@ export function InviterScreen() {
   }
   // The edited-terms warning's action: check the steps' terms as a start does,
   // save the steps, terms included, then make the update from the saved file.
-  // Refused terms are not saved, and the review step shows why. A save that is written and opened
-  // again takes the steps' terms as the file's, which clears the warning and
-  // shows the update action, and the update is made at once. A save that ends
-  // otherwise shows its own state in the warning and makes no update.
+  // Refused terms are not saved, and the review step shows why. A save that is
+  // written and opened again takes the steps' terms as the file's, which clears
+  // the warning and shows the update action, and the update is made at once. A
+  // save that ends otherwise shows its own state in the warning and makes no
+  // update.
   const [termsSaveAndMake, setTermsSaveAndMake] =
     useState<TermsSaveAndMakeState>(TERMS_SAVE_AND_MAKE_IDLE);
   useEffect(() => {
