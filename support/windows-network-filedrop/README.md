@@ -244,10 +244,11 @@ that is already on this PC for the same folder is used as it is. Two folders on
 one share take one volume, of the folder that holds both, so keep the pair side
 by side in a folder of its own. That volume's name comes from the two folders,
 not from the one that holds both, so another pair in the same place gets another
-name.
+name, unless an `alcove-sync` volume for that folder is already on this PC,
+which both pairs then use.
 
 For a folder on a share, the folders under `%USERPROFILE%\alcove` for your input
-and results carry the volume's name. With two folders and no `-VolumeName`, they
+and results have the volume's name. With two folders and no `-VolumeName`, they
 are named from both, also when the volume is `alcove-sync`.
 
 The Command Prompt script always uses the name `alcove-sync`, and replaces that
