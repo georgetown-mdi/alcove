@@ -12,8 +12,9 @@ interface CliChildStopWiring {
 /**
  * On Windows, Node ends a child abruptly for any signal, so the child gets a
  * pipe on standard input whose close it acts on as an interrupt. `windowsHide`
- * gives it a console of its own, so a Ctrl+C or a close of the server's window
- * reaches the server alone, which then stops the child this one way.
+ * is for a console of its own, so that a Ctrl+C or a close of the server's
+ * window reaches the server alone, which then stops the child this one way
+ * (scripts/packaged-console-smoke.mjs closes the window).
  */
 export function cliChildStopWiring(): CliChildStopWiring {
   return process.platform === "win32"

@@ -51,10 +51,8 @@ const WAIT_MS = 30_000;
 /** run-in-window.ps1's exit code for a command it had to end. */
 const ENDED_BY_HELPER = 124;
 
-/**
- * The variables Node adds to a Windows child whatever environment it is given,
- * which docs/spec/SERVER_JOB_SUBPROCESS.md lists.
- */
+/** The variables docs/spec/SERVER_JOB_SUBPROCESS.md lets Node add to a Windows
+ * child whatever environment it is given. */
 const ADDED_BY_NODE_ON_WINDOWS = [
   "HOMEDRIVE",
   "HOMEPATH",

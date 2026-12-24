@@ -1,7 +1,7 @@
 # @alcove/cli-contract
 
 The `alcove` CLI's machine interface, declared once for the CLI that emits it and the processes that read it:
-the fd-3 event schema, the warning sources, the CLI's named exit codes, and the `cause` field of the `error` event.
+the fd-3 event schema, the warning sources, the CLI's named exit codes, the `cause` field of the `error` event, and the environment variable by which the console on Windows asks a run to stop.
 [docs/spec/CLI_EVENTS.md](../../docs/spec/CLI_EVENTS.md) specifies the stream; [docs/CLI.md](../../docs/CLI.md#exit-codes) lists every exit code.
 
 The exit codes are declared once, as named constants and as `EXIT_CODE_TABLE`, every code with its name in the order [docs/CLI.md](../../docs/CLI.md#exit-codes) lists them.
