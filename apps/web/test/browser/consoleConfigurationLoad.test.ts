@@ -27,6 +27,7 @@ import {
   CONFIGURATION_SAVED,
   CONFIGURATION_SAVE_WARNED_TITLE,
   CONFIGURATION_TERMS_NOT_SAVED,
+  CREATE_INVITATION_LABEL,
   EDITED_TERMS_TITLE,
   IN_PLACE_IDENTITY_FILE_NOTICE,
   IN_PLACE_IDENTITY_WRITTEN_NOTICE,
@@ -1772,6 +1773,59 @@ describe("an opened configuration over an input no built-in key covers", () => {
       });
       expect(createdBodies[0]).not.toHaveProperty("metadata");
       expect(JSON.stringify(createdBodies[0])).not.toContain("program_code");
+    },
+  );
+
+  test.each([
+    ["absent", 200, { configured: true, present: false }],
+    ["unavailable", 500, {}],
+    ["refused", 400, { error: "This alcove.yaml is not a configuration." }],
+  ] as const)(
+    "an open again that ends %s shows and checks the steps' terms before an invitation is created",
+    async (_ending, status, body) => {
+      const answer: Parameters<typeof stubConfigRoute>[0] = {
+        status: 200,
+        body: openedBody(DOCUMENTS.sftp),
+      };
+      stubConfigRoute(answer, {
+        files: [CLIENTS_FILE],
+        profile: UNCOVERED_PROFILE,
+        sftp: {
+          configured: true,
+          host: "sftp.partner.example",
+          port: 22,
+          path: "/exchange",
+        },
+        saveRefusal: {
+          error: "The alcove.yaml in your working folder changed.",
+          reason: "configuration-changed",
+        },
+      });
+      app.render(createElement(InviterScreen));
+      await openConfiguration();
+      await commitFile();
+      await continueToReview();
+      await expect
+        .element(page.getByRole("button", { name: /Matching keys/ }))
+        .toHaveTextContent(`Matching keys${FILE_KEYS.length} keys`);
+      await start().click();
+      answer.status = status;
+      answer.body = body;
+      await page
+        .getByRole("button", { name: REOPEN_CONFIGURATION_LABEL })
+        .click();
+
+      await expect
+        .element(page.getByRole("button", { name: CREATE_INVITATION_LABEL }))
+        .toBeDisabled();
+      await expect
+        .poll(() => document.querySelector('section[aria-label="Problems"]'))
+        .not.toBeNull();
+      await expect
+        .element(page.getByRole("button", { name: /Matching keys/ }))
+        .toHaveTextContent("Matching keys0 keys");
+      expect(app.container.textContent).not.toContain(FILE_KEYS[0].name);
+      expect(mintHarness.mints).toBe(0);
     },
   );
 

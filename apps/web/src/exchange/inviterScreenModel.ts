@@ -607,8 +607,10 @@ export interface OpenedTermsStanding {
  * The opened configuration's terms where the steps build what it alone does:
  * the page checks none of them and restates them as the file does, since
  * `alcove exchange` judges the file. Undefined once the operator changed a
- * term, a column role or a cleaning step. Another name is no such change; an
- * empty one leaves the file's.
+ * term, a column role or a cleaning step, and while the configuration is not
+ * open, as after an open again that failed: a start then makes an invitation
+ * from the steps. Another name is no such change; an empty one leaves the
+ * file's.
  */
 export function openedTermsStanding({
   acquired,
@@ -616,6 +618,7 @@ export function openedTermsStanding({
   loadedConfiguration,
   loadedStepsText,
   loadedTermsFile,
+  mountedConfiguration,
 }: Pick<
   InviterScreenState,
   | "acquired"
@@ -623,8 +626,10 @@ export function openedTermsStanding({
   | "loadedConfiguration"
   | "loadedStepsText"
   | "loadedTermsFile"
+  | "mountedConfiguration"
 >): OpenedTermsStanding | undefined {
   if (
+    mountedConfiguration.status !== "opened" ||
     editor === undefined ||
     loadedConfiguration === undefined ||
     loadedStepsText === undefined ||

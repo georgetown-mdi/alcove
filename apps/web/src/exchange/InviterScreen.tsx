@@ -774,8 +774,16 @@ export function InviterScreen() {
         loadedConfiguration,
         loadedStepsText,
         loadedTermsFile,
+        mountedConfiguration,
       }),
-    [acquired, editor, loadedConfiguration, loadedStepsText, loadedTermsFile],
+    [
+      acquired,
+      editor,
+      loadedConfiguration,
+      loadedStepsText,
+      loadedTermsFile,
+      mountedConfiguration,
+    ],
   );
   const openedTermsUnedited = openedStanding?.terms;
   const openedTermsShown = useMemo(
