@@ -187,7 +187,7 @@ export function inputHeapShortfallOverrideNotice(
 ): string {
   return (
     `running with --allow-memory-shortfall: ${inputHeapShortfallSentence(params)}. ` +
-    `The run may run out of heap while it reads the input and end with exit 134.`
+    `The run may run out of heap partway through and end with exit 134.`
   );
 }
 
@@ -297,7 +297,7 @@ export async function checkInputFitsRunMemory(
     log.info(
       "running with --allow-memory-shortfall: " +
         `${memoryShortfallFinding(ownRoundShortfallCause(assessment))}. ` +
-        "The run may run out of memory while it reads the input.",
+        "The run may run out of memory partway through.",
     );
     return;
   }
