@@ -48,6 +48,7 @@ import {
   isTrustBoundaryFailure,
 } from "@alcove/core/failureClass";
 import { LinkageTermsUnsatisfiableError } from "@alcove/errors/errors";
+import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 
 import { PartnerSecretNotSavedError } from "../partnerSecretNotSaved";
 import { ProviderTurnMintError } from "../transport/providerTurn";
@@ -705,8 +706,10 @@ interface ManagedScheduleWindowVerdict {
  * check, and a {@link PartnerSecretNotSavedError}, the partner's abort read
  * after this side stored that rotation. A refused partner data channel
  * ({@link isPartnerChannelNotReliable}) is read only once the partner's channel
- * opened. Any failure past the data-exchange phase boundary postdates the
- * handshake.
+ * opened. An SFTP message write that was not confirmed
+ * (`message-write-unconfirmed`) comes from a send, which needs the partner id
+ * the rendezvous read. Any failure past the data-exchange phase boundary
+ * postdates the handshake.
  *
  * Every other failure the mapper classifies -- a lapsed bound, a stored copy
  * the run cannot use, an unusable input, a terms
@@ -724,6 +727,7 @@ function attemptProvesContact(
     error instanceof ManagedExchangeSecretChangedError ||
     error instanceof PartnerSecretNotSavedError ||
     isPartnerChannelNotReliable(error) ||
+    failureCauseOf(error)?.kind === "message-write-unconfirmed" ||
     isTrustBoundaryFailure(classifyFailure(error))
   );
 }
@@ -755,6 +759,10 @@ function attemptProvesContact(
  * happened. Such a refusal counts no partner miss on its own, but a window
  * that already found the partner absent still folds to `"missed"` (see
  * {@link foldWindowDisposition}).
+ *
+ * An SFTP message write that was not confirmed ends the occupancy too: the
+ * operator has to clear the exchange folder, and a later attempt's stamp would
+ * replace the one that says so.
  *
  * `dataExchangeStarted` overrides all of it: past that boundary a re-attempt
  * would disclose a second time.
@@ -812,7 +820,8 @@ function managedScheduleWindowVerdict(
     error instanceof LinkageTermsUnsatisfiableError ||
     error instanceof ManagedExchangeSecretChangedError ||
     (error instanceof ManagedRelayRegistrationError &&
-      error.outcome.kind !== "unavailable")
+      error.outcome.kind !== "unavailable") ||
+    failureCauseOf(error)?.kind === "message-write-unconfirmed"
   )
     return { disposition: "failed", retryable: false, provesContact };
   return { disposition: "failed", retryable, provesContact };

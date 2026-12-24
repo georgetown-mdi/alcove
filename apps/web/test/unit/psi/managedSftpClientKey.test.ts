@@ -451,7 +451,7 @@ describe("a run whose stored record takes no key", () => {
     const record = runnableManagedExchangeOrRefuse(
       await createManagedExchange(runnableSftpExchange()),
     );
-    storedRecord(record.id).schemaVersion = "alcove-managed-exchange/v11";
+    storedRecord(record.id).schemaVersion = "alcove-managed-exchange/v12";
 
     expect(await readOrMakeManagedSftpClientKey(record.id)).toEqual({
       kind: "later-version",

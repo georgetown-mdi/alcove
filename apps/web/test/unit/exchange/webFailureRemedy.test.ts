@@ -117,6 +117,16 @@ test("a single-pass or matched-list refusal raised in this browser states the ca
   );
 });
 
+test("a message write that was not confirmed takes no remedy from this map", () => {
+  const cause = {
+    kind: "message-write-unconfirmed",
+    failure: "rename-unconfirmed",
+  } as const;
+  expect(webRemedyForCause(cause)).toBeUndefined();
+  const err = markFailureCause(new Error(failureCauseSentence(cause)), cause);
+  expect(webFailureMessage(err)).toBe(sanitizeErrorForDisplay(err));
+});
+
 test("a failure with no cause, or a cause this app states in its own copy, is rendered alone", () => {
   const plain = new Error("plain failure");
   expect(webFailureMessage(plain)).toBe(sanitizeErrorForDisplay(plain));

@@ -432,6 +432,19 @@ export const OWN_LEFTOVER_FILES_STEP =
   "If instead the listed files are left over from an earlier run of this " +
   "side, remove them after confirming no other session is using this folder";
 
+/** {@link OWN_LEFTOVER_FILES_STEP} for a recorded failure, beside which no file
+ * is listed; the caller ends the sentence. */
+export const OWN_LEFTOVER_FILE_STEP =
+  "If instead the file is left over from an earlier run of this side, remove " +
+  "it after confirming no other session is using this folder";
+
+/** The step after a message write that was not confirmed. A saved exchange
+ * always runs against its own folder on the server, and this app has no
+ * setting to move it to another. */
+export const CLEAR_EXCHANGE_FOLDER_STEP =
+  "Remove this exchange's files from the exchange folder on the server. Then " +
+  "you and your partner both start the exchange again.";
+
 /** The copy for a browser SFTP run refused because this side's own folder
  * still holds the first file of an earlier attempt that did not finish. The
  * web app has no setting for the age and deletes no such file, so the steps

@@ -451,6 +451,16 @@ function isPartnerRefusedCertificate(error: unknown): boolean {
   return failureCauseOf(error)?.kind === "partner-refused-certificate";
 }
 
+// A file with this side's own name in the exchange folder, found as the run
+// started or while it waited: no partner was met either way.
+function isSharedNameFailure(error: unknown): boolean {
+  const cause = failureCauseOf(error);
+  return (
+    cause?.kind === "shared-name-at-entry" ||
+    (cause?.kind === "partner-never-arrived" && cause.sharedName === true)
+  );
+}
+
 // This run's refusal of the data channel the partner opened: the partner's
 // software opens it the same way at every run.
 export function isPartnerChannelNotReliable(error: unknown): boolean {
@@ -543,7 +553,9 @@ function ownPartnerCertificateRefusal(error: unknown): string | undefined {
  * since it is a deterministic local state an abort cannot produce:
  * a partner who never arrived, over either channel ({@link isPartnerNoShow}),
  * before the data exchange began records the benign `missed` outcome
- * ({@link missedRun}). A set too large to send
+ * ({@link missedRun}), and a run that found a file with this side's own name in
+ * the exchange folder ({@link isSharedNameFailure}) records `shared-name` under
+ * the same bound. A set too large to send
  * ({@link isSetTooLargeError}) records `too-large`, with what it found
  * ({@link tooLargeReadingOf}), on either side of the data exchange boundary: the
  * same files refuse identically at every window. A
@@ -586,12 +598,15 @@ function ownPartnerCertificateRefusal(error: unknown): string | undefined {
  * exchange began records `auth`. A failure holding the
  * catalog's `partner-stopped-responding` cause records
  * `partner-stopped-responding`, and a stalled split ({@link isShardStalled})
- * records `shard-stalled`. Everything else -- including the three kinds below
- * once the data exchange began -- records `transport`.
+ * records `shard-stalled`. A failure holding the catalog's
+ * `message-write-unconfirmed` cause records `message-write-unconfirmed`, on
+ * either side of the data exchange boundary. Everything else -- including the
+ * four kinds below once the data exchange began -- records `transport`.
  *
- * `terms-shortfall`, `auth`, and `missed` require `!dataExchangeStarted`: each
- * tells the operator nothing left this device. Every outcome here is `failed`
- * apart from `missed`; `desynced` is stamped elsewhere.
+ * `terms-shortfall`, `auth`, `missed`, and `shared-name` require
+ * `!dataExchangeStarted`: each tells the operator nothing left this device.
+ * Every outcome here is `failed` apart from `missed`; `desynced` is stamped
+ * elsewhere.
  */
 export function rerunFailureLastRun(
   error: unknown,
@@ -619,6 +634,8 @@ export function rerunFailureLastRun(
   if (error instanceof LinkageTermsUnsatisfiableError && !dataExchangeStarted)
     return failedRun(at, "failed", "terms-shortfall");
   if (isPartnerNoShow(error) && !dataExchangeStarted) return missedRun(at);
+  if (isSharedNameFailure(error) && !dataExchangeStarted)
+    return failedRun(at, "failed", "shared-name");
   if (isSetTooLargeError(error))
     return {
       ...failedRun(at, "failed", "too-large"),
@@ -668,13 +685,15 @@ export function rerunFailureLastRun(
   if (failureCauseOf(error)?.kind === "partner-stopped-responding")
     return failedRun(at, "failed", "partner-stopped-responding");
   if (isShardStalled(error)) return failedRun(at, "failed", "shard-stalled");
+  if (failureCauseOf(error)?.kind === "message-write-unconfirmed")
+    return failedRun(at, "failed", "message-write-unconfirmed");
   return failedRun(at, "failed", "transport");
 }
 
 /** The benign outcomes a surface classifies without attack framing. The first
  * five, and `"signing-identity-missing"`, are read before any connection is
- * attempted; `"missed"` is read after a
- * connection attempt found no partner, `"too-large"` before connecting or
+ * attempted; `"missed"` and `"shared-name"` are read after a
+ * connection attempt met no partner, `"too-large"` before connecting or
  * after the terms exchange, `"partner-set-too-large"`,
  * `"partner-refused-set"` and `"partner-storage"` after the terms exchange,
  * `"partner-refused-terms"`
@@ -697,6 +716,7 @@ export type BenignRerunOutcome =
   | "terms-shortfall"
   | "already-running"
   | "missed"
+  | "shared-name"
   | "too-large"
   | "partner-set-too-large"
   | "partner-refused-set"
@@ -717,8 +737,8 @@ export type BenignRerunOutcome =
  * path. Keeps the benign-state checks in one place so a surface cannot mis-order
  * or omit one.
  *
- * `"missed"` is the one state here a connection attempt reaches -- the wait for
- * the partner's runner spent its whole budget with nobody arriving -- and it
+ * `"missed"` is the wait for the partner's runner having spent its whole budget
+ * with nobody arriving, and it
  * stays out of the transport bucket since no handshake ran and none of this
  * party's records left this device.
  *
@@ -737,8 +757,8 @@ export type BenignRerunOutcome =
  *
  * `dataExchangeStarted` (from {@link ManagedRerunOptions.onDataExchangeStart})
  * gates every outcome whose copy tells the operator nothing left this device:
- * `"missed"` and `"terms-shortfall"` share the guard their bookkeeping
- * counterpart applies in {@link rerunFailureLastRun}, so the state a surface
+ * `"missed"`, `"shared-name"`, and `"terms-shortfall"` share the guard their
+ * bookkeeping counterpart applies in {@link rerunFailureLastRun}, so the state a surface
  * shows and the outcome the record holds cannot disagree.
  * `"custody-unreadable"` is guarded here alone, since its stamp is always
  * written for a refusal made before any connection. A failure delivered past the
@@ -765,6 +785,7 @@ export function benignRerunOutcome(
   if (error instanceof ManagedExchangeLockUnavailableError)
     return "already-running";
   if (isPartnerNoShow(error) && !dataExchangeStarted) return "missed";
+  if (isSharedNameFailure(error) && !dataExchangeStarted) return "shared-name";
   if (isSetTooLargeError(error)) return "too-large";
   if (error instanceof RoundCapacityError || isPartnerOverCeilingAbort(error))
     return "partner-set-too-large";

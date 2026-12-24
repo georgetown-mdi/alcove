@@ -1,4 +1,5 @@
 import {
+  AuthenticationError,
   ConnectionError,
   LinkageTermsUnsatisfiableError,
   UnfinishedHelloAtEntryError,
@@ -6,6 +7,7 @@ import {
 import { describe, expect, test } from "vitest";
 import {
   failureCauseOf,
+  failureCauseSentence,
   markFailureCause,
 } from "@alcove/failure-causes/failureCause";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
@@ -979,6 +981,94 @@ describe("classifyManagedRunFailure: a run over SFTP that found a file under its
     );
     expect(failure.kind).toBe("shared-name");
     expect(failure.reportedCause).toContain("both files");
+  });
+});
+
+describe("classifyManagedRunFailure: a run over SFTP whose message write was not confirmed", () => {
+  const unconfirmed = (): Error => {
+    const cause = {
+      kind: "message-write-unconfirmed",
+      failure: "write-incomplete",
+    } as const;
+    return markFailureCause(new Error(failureCauseSentence(cause)), cause);
+  };
+
+  test.each([
+    [{ failure: "write-incomplete" }, false],
+    [{ failure: "rename-unconfirmed" }, true],
+    [{ failure: "sequence-spent", seq: 4 }, true],
+  ] as const)(
+    "%o asks to clear the exchange folder and offers no retry (data exchange started: %s)",
+    (found, dataExchangeStarted) => {
+      const cause = { kind: "message-write-unconfirmed", ...found } as const;
+      const failure = classifyAgainstOneRecord(
+        new ConnectionError("send failed", "transport", {
+          cause: markFailureCause(
+            new Error(failureCauseSentence(cause), {
+              cause: new Error("connection reset"),
+            }),
+            cause,
+          ),
+        }),
+        record({ ...SFTP_RECORD_FIELDS, lastRun: failed("transport") }),
+        undefined,
+        NOW,
+        dataExchangeStarted,
+      );
+      expect(failure).toEqual({
+        kind: "message-write-unconfirmed",
+        title: "You need to do something before the next run",
+        message:
+          "A message may or may not have reached your partner. Remove this " +
+          "exchange's files from the exchange folder on the server. Then you " +
+          "and your partner both start the exchange again.",
+        recovery: "none",
+      });
+      expect(managedRunRetryable(failure)).toBe(false);
+    },
+  );
+
+  test.each([
+    ["terms-shortfall", "message-write-unconfirmed"],
+    ["input", "message-write-unconfirmed"],
+    ["auth", "message-write-unconfirmed"],
+  ] as const)("over a stored %s failure shows %s", (failureKind, shownKind) => {
+    const failure = classifyAgainstOneRecord(
+      unconfirmed(),
+      record({ ...SFTP_RECORD_FIELDS, lastRun: failed(failureKind) }),
+      undefined,
+      NOW,
+      false,
+    );
+    expect(failure.kind).toBe(shownKind);
+  });
+
+  test("leaves a failed-closed handshake wrapping one to the handshake", () => {
+    const failure = classifyAgainstOneRecord(
+      new AuthenticationError("key confirmation mismatch", {
+        cause: unconfirmed(),
+      }),
+      record({ ...SFTP_RECORD_FIELDS, lastRun: failed("transport") }),
+      undefined,
+      NOW,
+      false,
+    );
+    expect(failure.kind).toBe("transport");
+  });
+
+  test("shows the expiry state once the secret lapsed during the run", () => {
+    const failure = classifyAgainstOneRecord(
+      unconfirmed(),
+      record({
+        ...SFTP_RECORD_FIELDS,
+        expires: "2026-07-01T00:00:00.000Z",
+        lastRun: failed("transport"),
+      }),
+      undefined,
+      NOW,
+      false,
+    );
+    expect(failure.kind).toBe("expired");
   });
 });
 
@@ -2074,6 +2164,7 @@ describe("the launch error a classified state shows", () => {
     "saved-address-refused": "withheld",
     "partner-file-too-old": "withheld",
     "earlier-attempt-file": "withheld",
+    "message-write-unconfirmed": "withheld",
     "shared-name": "attributed",
     "partner-set-too-large": "withheld",
     "partner-refused-set": "withheld",

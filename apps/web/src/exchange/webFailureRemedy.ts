@@ -148,7 +148,7 @@ const WEB_FAILURE_REMEDIES: {
   // A no-show is stated by this app's own copy, on a WebRTC run and on an
   // SFTP run alike (failureContentFor in runFailure.ts), one that found the
   // partner's file too old by partnerFileTooOldCopy, and one that found a
-  // file with this side's name by sharedNameFailure.
+  // file with this side's name by sharedNameText.
   "partner-never-arrived": undefined,
   // An SFTP folder's failure states its own remedy (BrowserSftpFolderError).
   "folder-missing": undefined,
@@ -171,14 +171,12 @@ const WEB_FAILURE_REMEDIES: {
     certificate === "divergent"
       ? PARTNER_PINNED_OTHER_FINGERPRINT_REMEDY
       : RECURRING_CERTIFICATE_REMEDY,
-  // Met only by a saved exchange whose imported alcove.yaml sets
-  // write_without_renaming: a one-off run does not (exchange.test.ts pins its
-  // options), and the transport reports a cut-off rename as stalled
-  // (browserSftpTransport.test.ts).
+  // No web run reaches it here: a saved exchange's own notice states the step
+  // (managedFailureNotice.ts).
   "message-write-unconfirmed": undefined,
   // Met only by a saved exchange whose imported alcove.yaml sets peer_id,
-  // which states it in its own copy (sharedNameFailure in
-  // managedRunLaunchModel.ts).
+  // which states it in its own copy (sharedNameText in
+  // managedFailureNotice.ts).
   "shared-name-at-entry": undefined,
   // A handshake timeout is stated by this app's connection copy.
   "key-exchange-timed-out": undefined,

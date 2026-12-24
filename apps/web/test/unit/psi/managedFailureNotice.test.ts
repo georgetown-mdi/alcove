@@ -157,6 +157,21 @@ const TIERS: Record<
       "for that run. This exchange signs nothing now, so open this app " +
       "and run it again.",
   ],
+  "shared-name": [
+    ASK_PARTNER,
+    ["failed"],
+    "The exchange folder holds a file with this side's name, so the run " +
+      "stopped without meeting your partner. The likely cause is that both " +
+      "sides set the same name: ask your partner to change peer_id in their " +
+      "alcove.yaml so the two names differ, then run again.",
+  ],
+  "message-write-unconfirmed": [
+    FIX_HERE,
+    ["failed"],
+    "A message may or may not have reached your partner. Remove this " +
+      "exchange's files from the exchange folder on the server. Then you and " +
+      "your partner both start the exchange again.",
+  ],
   "partner-stopped-responding": [RUN_AGAIN, []],
   "shard-stalled": [RUN_AGAIN, []],
   transport: [RUN_AGAIN, []],

@@ -599,6 +599,10 @@ describe("lastRunMayHaveSentPayload matches the run history's own line", () => {
       failureKind: "partner-stopped-responding" as const,
     },
     { outcome: "failed" as const, failureKind: "shard-stalled" as const },
+    {
+      outcome: "failed" as const,
+      failureKind: "message-write-unconfirmed" as const,
+    },
     { outcome: "failed" as const, failureKind: undefined },
   ])(
     "a $outcome run ($failureKind) that could postdate the send leaves it open",
@@ -627,6 +631,7 @@ describe("lastRunMayHaveSentPayload matches the run history's own line", () => {
       outcome: "failed" as const,
       failureKind: "partner-channel-not-reliable" as const,
     },
+    { outcome: "failed" as const, failureKind: "shared-name" as const },
   ])(
     "a $outcome run ($failureKind) that predates the terms exchange rules a send out",
     ({ outcome, failureKind }) => {

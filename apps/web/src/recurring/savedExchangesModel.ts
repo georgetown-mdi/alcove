@@ -262,6 +262,10 @@ function tierStatus(
       return `Last run stopped: your partner stopped responding (${at}); ask your partner to check their run`;
     case "shard-stalled":
       return `Last run stopped: encrypting the data made no progress (${at}); run the exchange again`;
+    case "shared-name":
+      return `Last run stopped: the exchange folder holds a file with this side's name (${at}); ask your partner to change peer_id in their alcove.yaml`;
+    case "message-write-unconfirmed":
+      return `Last run stopped: a message may or may not have reached your partner (${at}); clear the exchange folder on the server, then both start again`;
     case "transport":
       return `Last run did not complete (${at})`;
     case "missed":

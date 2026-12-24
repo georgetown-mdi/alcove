@@ -47,6 +47,8 @@ export const MANAGED_FAILURE_TIER_EVIDENCE: Record<
   "partner-stop-at-matching-start": failed("partner-stop-at-matching-start"),
   "partner-stopped-responding": failed("partner-stopped-responding"),
   "shard-stalled": failed("shard-stalled"),
+  "shared-name": failed("shared-name"),
+  "message-write-unconfirmed": failed("message-write-unconfirmed"),
   "custody-unreadable": failed("custody-unreadable"),
   storage: failed("storage"),
   transport: failed("transport"),

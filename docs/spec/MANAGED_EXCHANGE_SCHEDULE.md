@@ -312,11 +312,14 @@ Two boundaries the occupancy holds:
   than the failure's kind.
 
 Within those, an attempt is re-made only for a partner who never arrived, for
-a failure with no determinate local cause, and for a refusal of the
-single-writer lock (above). A lapsed `expires`, a stored copy the
+a file with this side's own name in the exchange folder, for a failure with no
+determinate local cause, and for a refusal of the single-writer lock (above). A lapsed `expires`, a stored copy the
 run cannot use, a signing identity this browser does not hold, an unusable input, a shortfall against the standing terms, a refused disclosure, a signing certificate either party refused, a data channel the partner opened that this run refused, a failed rotation
 persist on either side, and a handshake that failed closed each reproduce identically on the
 next attempt, so each ends the window's occupancy where it happened.
+An SFTP message write that was not confirmed ends it too, since a run in a
+folder that may hold an unconfirmed message cannot go on from it; a
+failed-closed handshake that wraps one is treated as the handshake.
 
 The record itself is read on that same per-attempt cadence, and each attempt
 runs the record that read returns -- its secret, input handle, document, and
@@ -361,7 +364,8 @@ failed closed ran against a partner on the far end of an open channel, a
 rotation persist fails only after that handshake succeeded and the terms
 exchange derived the next secret, the partner's abort stating that it could
 not save that secret is read after this side stored it, a refusal of the partner's data channel is read only once that
-channel opened, and any failure past the data-exchange
+channel opened, an SFTP message write that was not confirmed comes from a send, which needs the partner id the
+rendezvous read, and any failure past the data-exchange
 boundary postdates the handshake. Per the
 [`consecutiveMisses`](#the-schedule-object) row, a partnership that met is a
 desync/attack question rather than a coordination-drift one, so such a window

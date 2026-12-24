@@ -47,6 +47,7 @@ import { runnableManagedExchangeOrRefuse } from "@psi/managed/managedExchangeRec
 import {
   SFTP_RECORD_FIELDS,
   sftpNoShowError,
+  sftpSharedNameAtEntryError,
   sftpSharedNameError,
 } from "../../utils/sftpNoShow";
 import { managedRecordFixture } from "../../utils/managedRecordFixture";
@@ -399,9 +400,14 @@ describe("runManagedRerun: a partner who never arrives", () => {
   test.each([
     ["as missed too", sftpNoShowError, { outcome: "missed" }],
     [
-      "that ignored a file under its own name as a failed connection",
+      "that ignored a file under its own name as its own kind",
       sftpSharedNameError,
-      { outcome: "failed", failureKind: "transport" },
+      { outcome: "failed", failureKind: "shared-name" },
+    ],
+    [
+      "that found a file under its own name as it started as that kind too",
+      sftpSharedNameAtEntryError,
+      { outcome: "failed", failureKind: "shared-name" },
     ],
   ])("records a run over SFTP %s", async (_name, fails, recorded) => {
     stubGrantingWebLocks();

@@ -15,8 +15,10 @@ import {
   isSetTooLargeError,
 } from "@alcove/errors/errors";
 import {
+  classifyFailure,
   isPartnerStopAtMatchingStart,
   isShardStalled,
+  isTrustBoundaryFailure,
   olderVersionOf,
 } from "@alcove/core/failureClass";
 import { divergentPartnerCertificate } from "@alcove/core/exchange/signingChecks";
@@ -32,7 +34,6 @@ import {
   partnerFileTooOldCopy,
   partnerProtocolRefusalCopy,
   partnerStoppedRespondingCopy,
-  sameNameStep,
 } from "@psi/managed/managedFailureCopy";
 import {
   HandlePermissionError,
@@ -64,6 +65,7 @@ import {
   partnerRefusedCertificateText,
   refusedPartnerCertificateText,
   sentence,
+  sharedNameText,
   signingIdentityMissingText,
   statesNothingSent,
   storageText,
@@ -347,6 +349,32 @@ export function recordedPartnerCertificateRefusal(
   };
 }
 
+/**
+ * The failure `record`'s last run left for this visit to answer, shown where no
+ * live failure is: a refused partner certificate
+ * ({@link recordedPartnerCertificateRefusal}), or an SFTP folder's shared name
+ * or unconfirmed message write, whose step the run history does not state.
+ * `undefined` for any other last run, and for a shared name or an unconfirmed
+ * write once the secret expired, which has a state of its own.
+ *
+ * Those two are also `undefined` while `runInProgress`; the refusal stays, with
+ * its trust control.
+ */
+export function recordedRunFailure(
+  record: ManagedExchangeRecord,
+  local: ManagedLocalState | undefined,
+  now: number,
+  runInProgress: boolean,
+): ManagedRunFailure | undefined {
+  const refusal = recordedPartnerCertificateRefusal(record);
+  if (refusal !== undefined) return refusal.failure;
+  if (runInProgress) return undefined;
+  const tier = deriveManagedFailureTier(record, local, now);
+  return tier === "shared-name" || tier === "message-write-unconfirmed"
+    ? managedRunTierFailure(tier, record, local, now)
+    : undefined;
+}
+
 /** The state of a run that stopped before connecting because its relay's
  * registrar did not confirm the registration the record held as pending. The
  * error's own message names the registrar, its answer, and the next step: a
@@ -389,33 +417,6 @@ function savedAddressRefusedFailure(
         : `. ${CHANGE_SAVED_SERVER_REMEDY}`),
     recovery: error.side === "acceptor" ? "reinvite" : "none",
   };
-}
-
-/** The state of an SFTP run that found a file with this side's own name in
- * the exchange folder, as it started or while it waited, or `undefined` for
- * any other failure. Only a record whose imported alcove.yaml sets `peer_id`
- * reaches it. */
-function sharedNameFailure(error: unknown): ManagedRunFailure | undefined {
-  const cause = failureCauseOf(error);
-  const atEntry = cause?.kind === "shared-name-at-entry";
-  if (
-    !atEntry &&
-    !(cause?.kind === "partner-never-arrived" && cause.sharedName === true)
-  )
-    return undefined;
-  const step = sameNameStep(
-    "ask your partner to change peer_id in their alcove.yaml",
-  );
-  return failureState("shared-name", {
-    cause:
-      "The exchange folder holds a file with this side's name, so the run " +
-      "stopped without meeting your partner.",
-    step: `${step}, then run again.`,
-    ...(atEntry
-      ? { onPage: `${OWN_LEFTOVER_FILES_STEP}, then run again.` }
-      : {}),
-    recurs: false,
-  });
 }
 
 /**
@@ -550,6 +551,7 @@ const MANAGED_RUN_CAUSE_PLACEMENT: Record<
   "saved-address-refused": "withheld",
   "partner-file-too-old": "withheld",
   "earlier-attempt-file": "withheld",
+  "message-write-unconfirmed": "withheld",
   "shared-name": "attributed",
   "partner-set-too-large": "withheld",
   "partner-refused-set": "withheld",
@@ -616,11 +618,12 @@ export function withShownCause(
  * derivation (expiry and the import marker). An error holding the
  * catalog's `partner-stopped-responding` cause takes that cause's copy
  * ({@link partnerStoppedRespondingCopy}), with the wait it reached, and a
- * stalled split whose record did not take its stamp takes that tier's. A
+ * stalled split whose record did not take its stamp takes that tier's. An
+ * unconfirmed message write on an unexpired record takes its own tier's
+ * whatever the record tiers as, unless this run's handshake failed closed. A
  * partner who did not arrive, beside a file of theirs too old for the run,
  * takes {@link partnerFileTooOldCopy} where the plain no-show copy would show,
- * a run refused over its own earlier file {@link earlierAttemptFileCopy}, and
- * one that found a file with this side's name {@link sharedNameFailure}.
+ * and a run refused over its own earlier file {@link earlierAttemptFileCopy}.
  *
  * A derived tier reads the record reloaded after the run (`records.afterRun`),
  * since it rests on what THIS run stamped. The no-show rests on what stood
@@ -724,6 +727,15 @@ function classifyLaunchState(
             wholeMessage(fileTooOld.message),
           );
     }
+    case "shared-name":
+      return failureState(
+        benign,
+        sharedNameText(
+          failureCauseOf(error)?.kind === "shared-name-at-entry"
+            ? OWN_LEFTOVER_FILES_STEP
+            : undefined,
+        ),
+      );
     case "too-large":
       return isSetTooLargeError(error)
         ? failureState(benign, wholeMessage(webFailureMessage(error)))
@@ -798,6 +810,13 @@ function classifyLaunchState(
   if (error instanceof ProviderTurnMintError && !dataExchangeStarted)
     return failureState("turn-provider-credential", turnCredentialText(error));
   const tier = deriveManagedFailureTier(afterRun, local, now);
+  // Where this run's stamp was not taken, the tier is an earlier run's.
+  if (
+    !(isTrustBoundaryFailure(classifyFailure(error)) && !dataExchangeStarted) &&
+    failureCauseOf(error)?.kind === "message-write-unconfirmed" &&
+    tier !== "expired"
+  )
+    return recorded("message-write-unconfirmed");
   if (
     tier === "storage" &&
     error instanceof RotationPersistError &&
@@ -829,8 +848,6 @@ function classifyLaunchState(
         ? { group: "run-again" }
         : {}),
     });
-  const sharedName = liveTransport ? sharedNameFailure(error) : undefined;
-  if (sharedName !== undefined) return sharedName;
   if (shownTier === "transport" && isShardStalled(error))
     return recorded("shard-stalled");
   return recorded(shownTier);

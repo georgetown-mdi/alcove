@@ -455,6 +455,9 @@ const FAILURE_KIND_LABELS: Record<
   "partner-stop-at-matching-start": "your partner's run stopped",
   "partner-stopped-responding": "your partner stopped responding",
   "shard-stalled": "encrypting the data made no progress",
+  "shared-name": "the exchange folder holds a file with this side's name",
+  "message-write-unconfirmed":
+    "a message may or may not have reached your partner",
   "terms-change": "your partner's terms changed",
   cancelled: "you stopped the run",
 };
@@ -526,6 +529,7 @@ const FAILURE_DISCLOSURE_POSITIONS: Readonly<
   // Recorded only before the data exchange begins (`rerunFailureLastRun`,
   // ../psi/managed/managedRun.ts).
   auth: "nothing-sent",
+  "shared-name": "nothing-sent",
   // As the partner's data channel opens, before any frame of the run on it.
   "partner-channel-not-reliable": "nothing-sent",
   // At the terms exchange, which includes the rotation persist.
@@ -550,6 +554,7 @@ const FAILURE_DISCLOSURE_POSITIONS: Readonly<
   "shard-stalled": "send-not-ruled-out",
   // At any point of the run, or recorded without regard to the point.
   "partner-protocol-refusal": "send-not-ruled-out",
+  "message-write-unconfirmed": "send-not-ruled-out",
   transport: "send-not-ruled-out",
   cancelled: "send-not-ruled-out",
 };
