@@ -2,6 +2,8 @@ import { useEffect, useRef } from "react";
 
 import { RecurringHandoff } from "@console/RecurringHandoff";
 
+import { runWarningsToShow } from "@psi/runWarnings";
+
 import {
   AnotherExchangeFoot,
   DonePanel,
@@ -109,13 +111,17 @@ export function RunSectionTail({
   leaveConfirm?: { title: string; body: string };
   onAbandon: () => void;
 }) {
-  // The three console-artifact panels key on the run reaching a terminal:
-  // each states its artifact's standing once the run is past producing it.
+  // The three console-artifact panels and the warnings key on the run reaching
+  // a terminal: each panel states its artifact's standing once the run is past
+  // producing it.
   const settled = done || failure !== undefined;
   return (
     <>
       {done && <DonePanel outputs={outputs} finishedAt={run.finishedAt} />}
-      <RunWarningsAlert warnings={warnings} notices={notices} />
+      <RunWarningsAlert
+        warnings={runWarningsToShow(warnings, settled)}
+        notices={notices}
+      />
       <StatusPanel run={run} done={done} halted={failure !== undefined} />
       {done && outputs !== undefined && (
         <RunDownloads

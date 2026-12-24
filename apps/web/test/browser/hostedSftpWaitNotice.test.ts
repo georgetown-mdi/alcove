@@ -22,8 +22,14 @@ import { acceptorTerms } from "./acceptFixtures";
 import { createAppMount } from "./renderApp";
 
 // The one-off accept and invite pages show a notice raised during the wait for
-// the partner. The run lifecycle is real here; only the SFTP connection is
-// stubbed, to one that ignores a file for its age and never meets a partner.
+// the partner, and take it down when the run fails. The run lifecycle is real
+// here; only the SFTP connection is stubbed, to one that ignores a file for its
+// age and never meets a partner.
+
+/** Ends the stubbed wait with a failure. */
+const wait = vi.hoisted(() => ({
+  fail: undefined as ((reason: Error) => void) | undefined,
+}));
 
 vi.mock("@tanstack/react-router", async () =>
   (await import("./moduleMocks")).reactRouterMock(),
@@ -41,6 +47,7 @@ vi.mock("@psi/transport/sftpRunConnection", () => ({
   }) => {
     options.onPartnerFileTooOld();
     return new Promise<never>((_, reject) => {
+      wait.fail = reject;
       options.signal.addEventListener("abort", () =>
         reject(options.signal.reason as Error),
       );
@@ -76,8 +83,9 @@ async function typeAccount(): Promise<void> {
   );
 }
 
-/** Trust the server's key, then expect the notice on a run that has not ended. */
-async function expectNoticeDuringWait(): Promise<void> {
+/** Trust the server's key, expect the notice on a run that has not ended, then
+ * fail the wait and expect the notice gone. */
+async function expectNoticeUntilTheRunFails(): Promise<void> {
   await page.getByRole("button", { name: "Trust this key" }).click();
   await expect
     .element(page.getByText(PARTNER_FILE_TOO_OLD_RUN_NOTICE))
@@ -86,10 +94,16 @@ async function expectNoticeDuringWait(): Promise<void> {
     page.getByRole("heading", { level: 1 }).element().textContent,
   ).not.toMatch(/Exchange (complete|failed)/);
   expect(page.getByText("Exchange failed").query()).toBeNull();
+
+  wait.fail?.(new Error("the wait ended"));
+  await expect.element(page.getByRole("alert")).toBeVisible();
+  await expect
+    .element(page.getByText(PARTNER_FILE_TOO_OLD_RUN_NOTICE))
+    .not.toBeInTheDocument();
 }
 
 describe("a hosted SFTP page while its run waits for the partner", () => {
-  test("shows the too-old notice on the accept page", async () => {
+  test("shows the too-old notice on the accept page until the run fails", async () => {
     window.location.hash = await encodeInvitation({
       version: "2",
       linkageTerms: acceptorTerms,
@@ -116,10 +130,10 @@ describe("a hosted SFTP page while its run waits for the partner", () => {
     await typeAccount();
     await page.getByRole("button", { name: "Start the exchange" }).click();
 
-    await expectNoticeDuringWait();
+    await expectNoticeUntilTheRunFails();
   });
 
-  test("shows the too-old notice on the invite page", async () => {
+  test("shows the too-old notice on the invite page until the run fails", async () => {
     writeSftpRelaySetting(RELAY);
     app.render(createElement(InviterScreen));
     await userEvent.fill(page.getByLabelText("Your name"), "Dana Okafor");
@@ -140,6 +154,6 @@ describe("a hosted SFTP page while its run waits for the partner", () => {
     await typeAccount();
     await page.getByRole("button", { name: "Create the invitation" }).click();
 
-    await expectNoticeDuringWait();
+    await expectNoticeUntilTheRunFails();
   });
 });

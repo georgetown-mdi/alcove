@@ -196,6 +196,16 @@ describe("a partner's waiting file older than an hour, where the files are kept"
     expect(notices).toHaveLength(1);
   });
 
+  test("draws no notice where a live file sits beside the old one", async () => {
+    leaveHello("earlier-run", TWO_HOURS_MS);
+    const partner = openPartner();
+    await vi.waitFor(() => expect(files.size).toBe(2));
+
+    const notices: Array<string> = [];
+    await expectMet(await openSaved(notices, 20_000), await partner);
+    expect(notices).toEqual([]);
+  });
+
   test("leaves a saved exchange's run with no partner at the end of its wait", async () => {
     leaveHello("earlier-run", TWO_HOURS_MS);
     const error = await openSaved([], 300).then(

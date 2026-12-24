@@ -80,7 +80,7 @@ export type SftpRunConnectionOptions = BrowserSftpEndpoint & {
    * partner's in the folder however old it is. */
   meetLonePartnerOfAnyAge?: boolean;
   /** Called before the wait when the run ignores a file of the partner's for
-   * its age. */
+   * its age and has no other to meet. */
   onPartnerFileTooOld?: () => void;
 };
 

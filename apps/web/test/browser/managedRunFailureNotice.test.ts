@@ -174,7 +174,7 @@ describe("a notice raised by a run that then failed", () => {
 });
 
 describe("a notice raised while a run waits for the partner", () => {
-  test("shows during the wait, and once after the run fails", async () => {
+  test("shows during the wait, and goes when the run fails", async () => {
     expectConsole("error", "Error: the data channel closed");
     raised.notice = PARTNER_FILE_TOO_OLD_RUN_NOTICE;
     const end = holdRun();
@@ -194,10 +194,10 @@ describe("a notice raised while a run waits for the partner", () => {
     await expect
       .element(page.getByText("The run could not be completed"))
       .toBeInTheDocument();
-    expect(copiesOf(PARTNER_FILE_TOO_OLD_RUN_NOTICE)).toBe(1);
+    expect(copiesOf(PARTNER_FILE_TOO_OLD_RUN_NOTICE)).toBe(0);
   });
 
-  test("shows once after the run completes", async () => {
+  test("shows during the wait, and goes when the run completes", async () => {
     raised.notice = PARTNER_FILE_TOO_OLD_RUN_NOTICE;
     const end = holdRun();
 
@@ -210,6 +210,6 @@ describe("a notice raised while a run waits for the partner", () => {
     await expect
       .element(page.getByRole("heading", { name: "Run complete" }))
       .toBeInTheDocument();
-    expect(copiesOf(PARTNER_FILE_TOO_OLD_RUN_NOTICE)).toBe(1);
+    expect(copiesOf(PARTNER_FILE_TOO_OLD_RUN_NOTICE)).toBe(0);
   });
 });

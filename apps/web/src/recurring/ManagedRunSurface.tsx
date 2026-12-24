@@ -26,6 +26,7 @@ import {
 } from "@psi/managed/managedBackupState";
 
 import { OFFLINE_EXCHANGE_REASON } from "@psi/offlineExchangeGate";
+import { runWarningsToShow } from "@psi/runWarnings";
 
 import {
   DonePanel,
@@ -243,11 +244,17 @@ export function ManagedRunSurface({ id }: { id: string }) {
   const relayUrlHold =
     record !== undefined ? managedRelayUrlHold(record) : undefined;
 
+  // A run is still in progress while its folder write is, but it has completed
+  // once its outputs are on screen.
+  const shownWarnings = runWarningsToShow(
+    runWarnings,
+    !running || outputs !== undefined,
+  );
   // The run view shows a run's notices while it goes on and beside its failure;
   // at any other time the state still holds the previous run's.
   const runViewWarnings =
     running || (failure !== undefined && reinvite === undefined)
-      ? runWarnings
+      ? shownWarnings
       : [];
 
   // Which of the surface's views the main column shows, in the order the render
@@ -312,7 +319,7 @@ export function ManagedRunSurface({ id }: { id: string }) {
                 <div>Reason: {runOutcomeUnsavedReason}.</div>
               </Alert>
             )}
-            <RunWarningsAlert warnings={runWarnings} />
+            <RunWarningsAlert warnings={shownWarnings} />
             <RunDownloads
               outputs={outputs}
               resultNote={

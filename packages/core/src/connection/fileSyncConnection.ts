@@ -198,7 +198,7 @@ interface Options {
   // its age. Constructor-only: a first accept in the web app sets it.
   meetLonePartnerOfAnyAge?: boolean;
   // Called at start-up, before the wait, when the run ignores an unanswered
-  // partner hello for its age.
+  // partner hello for its age and has no other to meet.
   onPartnerHelloTooOld?: () => void;
   // CLI-only and never persisted (--sweep-exchange-files): absent from
   // FileSyncOptions and its schema, so it reaches here only through the

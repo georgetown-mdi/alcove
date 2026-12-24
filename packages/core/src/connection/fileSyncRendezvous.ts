@@ -1611,7 +1611,8 @@ export class FileSyncRendezvous {
       " in the outbound directory " + redactAndSanitizeForDisplay(outboundPath),
     );
 
-    if (unansweredHello !== undefined) deps.options().onPartnerHelloTooOld?.();
+    if (unansweredHello !== undefined && peerHellos.length === 0)
+      deps.options().onPartnerHelloTooOld?.();
     return { peerHellos, unansweredHello };
   }
 

@@ -50,6 +50,18 @@ export const PARTNER_FILE_TOO_OLD_RUN_NOTICE =
   "run, so this run is waiting for a new one. Ask your partner to start their " +
   "run again.";
 
+/** The run warnings a page shows. {@link PARTNER_FILE_TOO_OLD_RUN_NOTICE} says
+ * the run is waiting, so it goes once the run has completed or failed
+ * (`settled`). */
+export function runWarningsToShow(
+  warnings: ReadonlyArray<string>,
+  settled: boolean,
+): ReadonlyArray<string> {
+  return settled
+    ? warnings.filter((warning) => warning !== PARTNER_FILE_TOO_OLD_RUN_NOTICE)
+    : warnings;
+}
+
 /** How to send an undeclared column of a one-off run. */
 const ONE_OFF_UNDECLARED_COLUMNS_REMEDY =
   'To send one, set it to "Sent to your partner" in the column settings.';
