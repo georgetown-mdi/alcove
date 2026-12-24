@@ -41,7 +41,7 @@ import {
 } from "./allowedRelays";
 import { linkageStrategyNote } from "./linkageStrategyNote";
 import { partnerCommandBlock } from "./partnerCommandLines";
-import type { EndpointDirectories } from "./invitationEndpoint";
+import type { EndpointDirectories } from "@alcove/core/config/invitationFileHandling";
 import { logFileSeparateFromStderr } from "./util/logging";
 import { writePromptLine } from "./util/prompt";
 

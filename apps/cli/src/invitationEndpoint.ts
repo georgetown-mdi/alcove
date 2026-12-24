@@ -5,7 +5,11 @@ import {
   PLACEHOLDER_SFTP_HOST,
   PLACEHOLDER_SSH_USERNAME,
 } from "@alcove/core/config/endpointProducer";
-import { endpointRequiresRetainedFiles } from "@alcove/core/config/invitation";
+import {
+  acceptorDirectories,
+  invitationRetainModeApplies,
+  RETAIN_MODE_OPTIONS,
+} from "@alcove/core/config/invitationFileHandling";
 import { normalizeFiledropPath } from "@alcove/core/connection/fileSyncConnection";
 import { InternalConsistencyError, UsageError } from "@alcove/errors/errors";
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
@@ -21,66 +25,16 @@ import type {
   ConnectionEndpoint,
   InvitationToken,
 } from "@alcove/core/config/invitation";
+import type { EndpointDirectories } from "@alcove/core/config/invitationFileHandling";
 import type { FolderMissingCode } from "@alcove/failure-causes/failureCause";
 
 import { checkFiledropDirectory } from "./connection/localFSClient";
 import type { RunnableConnectionConfig } from "./connectionFromUrl";
 import { InputNotFoundError } from "./util/exit";
 
-// Options seeded onto an acceptor's file-sync connection where the invitation
-// puts the inviter in retain mode: retain mode is bilateral, and requires
-// lockless rendezvous and timestamped filenames (@alcove/connection-settings's ConnectionConfig
-// schema). Seeded exactly where invitationRequiresRetainedFiles holds.
-const RETAIN_MODE_OPTIONS: FileSyncOptions = {
-  retainFiles: true,
-  locklessRendezvous: true,
-  timestampInFilename: true,
-};
-
-/**
- * Whether an acceptance of `token` runs in retain mode: the inviter declared
- * it, or the endpoint's split pair requires it. The same two grounds the
- * consent display states the retention on (`disclosesRetainedFiles` in core's
- * invitation summary).
- */
-export function invitationRequiresRetainedFiles(
-  token: Pick<InvitationToken, "connectionEndpoint" | "inviterRetainsFiles">,
-): boolean {
-  return (
-    token.inviterRetainsFiles === true ||
-    endpointRequiresRetainedFiles(token.connectionEndpoint)
-  );
-}
-
-/**
- * `connection` with the retain-mode trio merged over its options, where it is
- * a file-sync connection and {@link invitationRequiresRetainedFiles} holds for
- * `token`. Unchanged otherwise.
- */
-export function withInvitationRetainMode<T extends ConnectionConfig>(
-  connection: T,
-  token: Pick<InvitationToken, "connectionEndpoint" | "inviterRetainsFiles">,
-): T {
-  if (!invitationRetainModeApplies(connection, token)) return connection;
-  return {
-    ...connection,
-    options: { ...connection.options, ...RETAIN_MODE_OPTIONS },
-  } as T;
-}
-
-function invitationRetainModeApplies(
-  connection: ConnectionConfig,
-  token: Pick<InvitationToken, "connectionEndpoint" | "inviterRetainsFiles">,
-): boolean {
-  return (
-    (connection.channel === "sftp" || connection.channel === "filedrop") &&
-    invitationRequiresRetainedFiles(token)
-  );
-}
-
 /**
  * The `--no-` forms of the retain-mode flags the operator passed that
- * {@link withInvitationRetainMode} turns back on for `connection` and
+ * `withInvitationRetainMode` turns back on for `connection` and
  * `token`, in the order the help lists them; empty where it changes nothing.
  */
 export function retainModeFlagsOverridden(
@@ -126,15 +80,14 @@ export interface SeededConnection {
  *
  * Split-directory endpoints (sftp/filedrop holding an inbound/outbound pair) are
  * mirror-swapped here -- the inviter's outbound becomes this acceptor's inbound
- * and vice versa -- so the two parties start as mirror images and an operator can
- * keep a fixed mount layout while the invite conveys the role swap. This is the
- * single swap site (the offline invite path calls this with `undefined`, so it
- * never reaches a seeded branch and cannot double-swap). The swapped paths are
+ * and vice versa, by {@link acceptorDirectories} -- so the two parties start as
+ * mirror images and an operator can keep a fixed mount layout while the invite
+ * conveys the role swap. The offline invite path calls this with `undefined`, so
+ * it never reaches a seeded branch and cannot double-swap. The swapped paths are
  * the inviter's own strings: the role assignment is exact, but the concrete
  * paths, host, and channel remain the operator's to reconcile, as for the single
  * `path` form. Split mode requires retain mode, so {@link RETAIN_MODE_OPTIONS} is
- * seeded alongside the pair. The pair is always whole here: the endpoint schema
- * rejects a half pair, and this runs only on a decoded (validated) endpoint.
+ * seeded alongside the pair.
  */
 export function connectionFromEndpoint(
   endpoint: ConnectionEndpoint | undefined,
@@ -154,16 +107,14 @@ export function connectionFromEndpoint(
     case "sftp": {
       const sftpRelay =
         endpoint.relayUrl !== undefined ? { sftpRelay: endpoint.relayUrl } : {};
-      if (endpointRequiresRetainedFiles(endpoint)) {
-        // Split-directory endpoint: mirror-swap the inviter's pair (inviter's
-        // outbound -> this acceptor's inbound, inviter's inbound -> outbound).
+      const directories = acceptorDirectories(endpoint);
+      if (directories !== undefined) {
         const connection: SFTPConnectionConfig = {
           channel: "sftp",
           server: {
             host: endpoint.host,
             port: endpoint.port,
-            inboundPath: endpoint.outboundPath,
-            outboundPath: endpoint.inboundPath,
+            ...directories,
             // The endpoint never holds credentials; mark the field the user
             // must supply (a password or private key is added via @path).
             username: PLACEHOLDER_SSH_USERNAME,
@@ -188,13 +139,11 @@ export function connectionFromEndpoint(
       return { connection, seeded: true };
     }
     case "filedrop": {
-      if (endpointRequiresRetainedFiles(endpoint)) {
-        // Split-directory endpoint: mirror-swap the inviter's pair (see the sftp
-        // branch). filedrop holds no credentials, so no placeholder is needed.
+      const directories = acceptorDirectories(endpoint);
+      if (directories !== undefined) {
         const connection: FileDropConnectionConfig = {
           channel: "filedrop",
-          inboundPath: endpoint.outboundPath,
-          outboundPath: endpoint.inboundPath,
+          ...directories,
           options: RETAIN_MODE_OPTIONS,
         };
         return { connection, seeded: true };
@@ -246,9 +195,7 @@ export function connectionFromEndpoint(
  * Read the split inbound/outbound directory pair off a file-sync connection,
  * regardless of which channel holds it (sftp keeps the pair under `server`,
  * filedrop at the top level). Empty for a shared (single-path) or webrtc
- * connection. Used to lift the mirror-swapped pair out of a
- * {@link connectionFromEndpoint} result so {@link applyEndpointSplitDirectories}
- * can graft it onto the URL-built connection without re-implementing the swap.
+ * connection.
  */
 function splitDirectoriesOf(connection: ConnectionConfig): {
   inboundPath?: string;
@@ -276,17 +223,6 @@ function splitDirectoriesOf(connection: ConnectionConfig): {
 export function isFiledropFolderName(folder: string): boolean {
   return !safeParseConnectionConfig({ channel: "filedrop", path: folder })
     .success;
-}
-
-/**
- * The inbound and outbound directories an acceptance takes from the
- * invitation's split endpoint, mirror-swapped to this party's side: inbound is
- * where the partner's files are read from, outbound where this party's files
- * are written.
- */
-export interface EndpointDirectories {
-  inboundPath: string;
-  outboundPath: string;
 }
 
 /**
@@ -399,8 +335,8 @@ function urlAdoptsEndpointPair(
  * Merges the typed URL (channel, host, port, credentials) with the
  * credential-free endpoint's split-directory role mapping: when the endpoint
  * names a split pair the URL adopts ({@link urlAdoptsEndpointPair}), grafts
- * the mirror-swapped pair (via {@link connectionFromEndpoint}, the single swap
- * site) and the {@link RETAIN_MODE_OPTIONS} retain trio onto the URL-built
+ * the mirror-swapped pair ({@link acceptorDirectories}) and the
+ * {@link RETAIN_MODE_OPTIONS} retain trio onto the URL-built
  * connection, replacing its single directory; host, port, credentials, and
  * channel stay the URL's. URL-derived `options` are preserved, with the retain
  * trio merged on top. Skipped when `--outbound-path` was passed (that explicit
@@ -416,26 +352,9 @@ export function applyEndpointSplitDirectories(
   endpoint: ConnectionEndpoint | undefined,
   keepUrlFolder = false,
 ): EndpointSplitMerge {
-  // The undefined half is spelled out rather than left to the predicate (which
-  // answers false for it too) so the endpoint stays narrowed for the delegation
-  // below; the shape test itself is the predicate's alone.
-  if (endpoint === undefined || !endpointRequiresRetainedFiles(endpoint))
+  const directories = acceptorDirectories(endpoint);
+  if (endpoint === undefined || directories === undefined)
     return { connection: urlConnection };
-
-  // connectionFromEndpoint performs the one mirror swap; take only its swapped
-  // directory pair (the inviter's host/placeholder credentials it also seeds are
-  // not used online -- those come from the acceptor's own URL).
-  const directories = endpointDirectoriesOf(
-    connectionFromEndpoint(endpoint).connection,
-  );
-  if (directories === undefined)
-    // Unreachable for a decoded endpoint: the schema rejects a half pair, but
-    // both halves are optional in the type, so guard a caller that bypasses
-    // decode (onlineBootstrap.test.ts, "applyEndpointSplitDirectories: throws
-    // on an endpoint naming only one directory").
-    throw new InternalConsistencyError(
-      "split endpoint names only one of inbound_path and outbound_path",
-    );
   if (
     keepUrlFolder ||
     !urlAdoptsEndpointPair(urlConnection, endpoint, directories)

@@ -85,14 +85,16 @@ import {
 } from "../../src/dataSpec";
 import { loadInputRows, warnSanitizedColumns } from "../../src/inputRows";
 import {
-  applyEndpointSplitDirectories,
   invitationRequiresRetainedFiles,
+  withInvitationRetainMode,
+} from "@alcove/core/config/invitationFileHandling";
+import {
+  applyEndpointSplitDirectories,
   isNetworkFolderPath,
   connectionFromEndpoint,
   endpointFoldersRefusal,
   retainModeFlagsOverridden,
   withEndpointSftpRelay,
-  withInvitationRetainMode,
 } from "../../src/invitationEndpoint";
 import {
   logOnlineBootstrapOutcome,

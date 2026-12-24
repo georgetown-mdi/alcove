@@ -43,6 +43,11 @@ import type {
 } from "@alcove/connection-settings/connection";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { InvitationToken } from "@alcove/core/config/invitation";
+import {
+  invitationRequiresRetainedFiles,
+  withInvitationRetainMode,
+  type EndpointDirectories,
+} from "@alcove/core/config/invitationFileHandling";
 import type { KeyStoreConfig } from "@alcove/core/config/keyStore";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
@@ -222,12 +227,9 @@ import {
   connectionFromEndpoint,
   endpointDirectoriesOf,
   endpointFoldersRefusal,
-  invitationRequiresRetainedFiles,
   isFiledropFolderName,
   retainModeFlagsOverridden,
   withEndpointSftpRelay,
-  withInvitationRetainMode,
-  type EndpointDirectories,
   type EndpointSplitMerge,
 } from "../invitationEndpoint";
 import {
