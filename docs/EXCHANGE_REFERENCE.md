@@ -2039,14 +2039,14 @@ The cells:
 | `signing.mode` | authored (`alcove config set`) | authored | carried with a notice (a mode of `none` asks for no receipt and runs; `certificate` runs once imported with its key file and the identity you choose for it; `session-derived` is refused with the key file and does not run) |
 | `signing.identity_file` | authored (`alcove config set`, which warns where a replacement holds another identity) | carried with a notice (an opened file's signed run starts only where it names the console's own identity) | carried (the browser opens no file it names; imported with its key file, you load the identity yourself or choose one already in the browser; the export names the file this browser offered where the configuration named none) |
 | `signing.partner_fingerprint` | authored (recorded on accept, pinned on first contact, moved by a verified succession, or written by `alcove config set`) | authored (recorded on accept, or pinned on first contact or moved by a verified succession by any run; shown on the receipts card, with no control) | carried (the fingerprint a run checks the partner against, once imported with its key file), and authored where none is set (pinned on first contact) or where a run meets a verified succession (moved, with the replaced one kept) |
-| `signing.partner_predecessor` | authored (written by `alcove exchange` with a pin a verified succession moves) | authored (written with a moved pin by the same runs that write `signing.partner_fingerprint`; held unchanged in the hand-off) | authored (written with a moved pin by a run of the saved exchange; kept by its imports and written back by its export) |
+| `signing.partner_predecessor` | authored (written by `alcove exchange` with a pin a verified succession moves, or written by `alcove config set`) | authored (written with a moved pin by the same runs that write `signing.partner_fingerprint`; held unchanged in the hand-off) | authored (written with a moved pin by a run of the saved exchange; kept by its imports and written back by its export) |
 | **Other top-level settings** | | | |
 | `key_store` | authored (`alcove config set`, or the Vault flags for a new configuration) | carried with a notice | refused |
 | `retention_disposition` | authored (`alcove config set`) | authored | authored |
 | `include_own_columns` | authored (`alcove config set`) | authored | authored |
 | `include_matching_key` | authored (`--include-matching-key` overrides it for one run) | authored | carried |
 | `csv_delimiter` | authored | authored | authored |
-| `format_version` | carried (`alcove init`, `alcove invite` and `alcove accept` write it) | not applicable | carried |
+| `format_version` | authored (written by `alcove init`, `alcove invite`, and `alcove accept`, or by `alcove config set`) | not applicable | carried |
 | `about` | carried | carried | carried |
 | **[Input metadata](#input-metadata)** | | | |
 | `metadata` (`name`, `type`, `role`, `is_payload`) | authored (inferred) | authored | carried with a notice |

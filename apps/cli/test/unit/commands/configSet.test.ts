@@ -227,6 +227,73 @@ describe("NAME=VALUE", () => {
     expect(fs.readFileSync(configFile, "utf8")).toBe(WEBRTC);
   });
 
+  const WEBRTC_WITH_RELAYS = WEBRTC.replace(
+    "  role: inviter\n",
+    "  role: inviter\n  allowed_relays:\n    - relay.example.org\n",
+  );
+  const TO_FILEDROP = [
+    "--unset",
+    "connection.server",
+    "--unset",
+    "connection.role",
+    "--unset",
+    "connection.allowed_relays",
+    "connection.channel=filedrop",
+    "connection.path=/mnt/share/drop",
+  ];
+
+  test("a change of channel takes the new channel's settings and removes the old one's", async () => {
+    seed(WEBRTC_WITH_RELAYS);
+    const { exit } = await runSet([
+      ...TO_FILEDROP,
+      "connection.options.poll_interval_ms=5000",
+    ]);
+    expect(exit).toBe("");
+    expect(loaded().connection).toEqual({
+      channel: "filedrop",
+      path: "/mnt/share/drop",
+      options: { pollIntervalMs: 5000 },
+    });
+  });
+
+  test("a change of channel refuses a setting the new channel does not take", async () => {
+    seed(WEBRTC_WITH_RELAYS);
+    const { exit, stderr } = await runSet([
+      ...TO_FILEDROP,
+      "connection.server.secure=true",
+    ]);
+    expect(exit).toBe("exit:64");
+    expect(stderr).toContain("would use the filedrop channel");
+    expect(stderr).toContain(
+      "connection.server.secure applies only to webrtc. Nothing was written.",
+    );
+    expect(fs.readFileSync(configFile, "utf8")).toBe(WEBRTC_WITH_RELAYS);
+  });
+
+  test("a channel that is none is refused as a file that would not load", async () => {
+    seed(FILEDROP);
+    const { exit, stderr } = await runSet([
+      "connection.channel=ftp",
+      "connection.options.poll_interval_ms=5000",
+    ]);
+    expect(exit).toBe("exit:64");
+    expect(stderr).toContain(
+      "was left unchanged: with these settings it would not load",
+    );
+    expect(fs.readFileSync(configFile, "utf8")).toBe(FILEDROP);
+  });
+
+  test("--unset of another channel's setting the file does not state writes nothing", async () => {
+    seed(FILEDROP);
+    const { exit, stderr } = await runSet([
+      "--unset",
+      "connection.allowed_relays",
+    ]);
+    expect(exit).toBe("");
+    expect(stderr).toContain("nothing was written");
+    expect(fs.readFileSync(configFile, "utf8")).toBe(FILEDROP);
+  });
+
   test("a short poll interval with a connection for each poll is reported by what it sets", async () => {
     seed(sftpConfig());
     const { exit, stderr } = await runSet([
@@ -294,13 +361,23 @@ describe("a refused name", () => {
     [
       "a list of blocks",
       ["connection.turn=hunter2"],
-      "connection.turn is in a list, which 'alcove config set' does not " +
-        "change. Edit it in alcove.yaml.",
+      "'alcove config set' does not change connection.turn. Edit it in " +
+        "alcove.yaml.",
+    ],
+    [
+      "the invitation relay's STUN list",
+      ["connection.invitation_relay.stun=hunter2"],
+      "does not change connection.invitation_relay.stun. Edit it in",
+    ],
+    [
+      "the invitation relay's TURN list",
+      ["connection.invitation_relay.turn=hunter2"],
+      "does not change connection.invitation_relay.turn. Edit it in",
     ],
     [
       "an entry of a list",
       ["--unset", "connection.turn[0]"],
-      "connection.turn[0] is in a list",
+      "does not change connection.turn[0]. Edit it in",
     ],
     [
       "a misspelled name",
@@ -318,6 +395,14 @@ describe("a refused name", () => {
       "Unknown option --vault-path",
     ],
     ["a value on its own", ["hunter2"], "is not NAME=VALUE"],
+    [
+      "a setting given twice",
+      [
+        "connection.options.retain_files=true",
+        "connection.options.retain_files=false",
+      ],
+      "connection.options.retain_files is given more than once",
+    ],
     ["no setting at all", [], "was given no setting to change"],
   ])("%s is refused, with nothing written", async (_name, args, says) => {
     seed(sftpConfig());

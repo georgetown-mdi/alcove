@@ -100,6 +100,7 @@ const RULES = {
 export type OwnSettingName = keyof typeof RULES;
 
 const IDENTITY_FILE: OwnSettingName = "signing.identity_file";
+const CHANNEL = "connection.channel";
 
 /** The own setting at `name`. */
 export function ownSetting(name: OwnSettingName): OwnSettingKey {
@@ -194,18 +195,40 @@ export function ownSettingEdit(
   };
 }
 
+/** The channel `requests` set, else `stated`, the one the file has. */
+function channelAfter(
+  requests: readonly OwnSettingRequest[],
+  stated: Channel,
+): SettingValue {
+  const set = requests
+    .filter(({ setting }) => setting.keyPath.join(".") === CHANNEL)
+    .at(-1)?.value;
+  return set ?? stated;
+}
+
+/**
+ * Refuse a value for a setting `channel` does not take. A removal is allowed on
+ * any channel, and a `channel` that is none is left for the load to refuse.
+ */
 function refuseOffChannel(
   configPath: string,
-  { setting, label }: OwnSettingRequest,
-  channel: Channel,
+  { setting, label, value }: OwnSettingRequest,
+  channel: SettingValue,
+  stated: Channel,
 ): void {
+  if (value === undefined || !isChannel(channel)) return;
   if (setting.channels.includes(channel)) return;
+  const uses = channel === stated ? "uses" : "would use";
   const channels = setting.channels.join(" and ");
   throw configFileRefusal(
     configPath,
-    `uses the ${channel} channel, and ${label} applies ` +
+    `${uses} the ${channel} channel, and ${label} applies ` +
       `only to ${channels}. Nothing was written.`,
   );
+}
+
+function isChannel(value: SettingValue): value is Channel {
+  return (EVERY_CHANNEL as readonly SettingValue[]).includes(value);
 }
 
 function refusePartSecond({ setting, label, value }: OwnSettingRequest): void {
@@ -226,8 +249,9 @@ export interface OwnSettingsChange extends OwnSettingsWrite {
 /**
  * Change this party's own settings in the configuration file `configPath`, as
  * {@link persistOwnSettings} writes them: each of `requests` in order, and the
- * terms `blocks`. A setting the file's channel does not take is refused, as is
- * an identity file in place of a stated one where no identity loads from it.
+ * terms `blocks`. Refused are a value for a setting that the channel the file
+ * will have does not take, and an identity file in place of a stated one where
+ * no identity loads from it.
  *
  * @throws {UsageError} for a refused change, with nothing written.
  */
@@ -259,8 +283,10 @@ export async function changeOwnSettings(params: {
           read: givenIdentity.read,
           words,
         });
+      const stated = loaded.connection.channel;
+      const channel = channelAfter(requests, stated);
       return requests.map((request) => {
-        refuseOffChannel(configPath, request, loaded.connection.channel);
+        refuseOffChannel(configPath, request, channel, stated);
         return ownSettingEdit(configPath, request);
       });
     },

@@ -97,8 +97,7 @@ function requestOf(given: string, text: string | undefined): OwnSettingRequest {
     (text !== undefined && kinds.has("entries"))
   )
     throw new UsageError(
-      `${name} is in a list, which 'alcove config set' does not change. ` +
-        "Edit it in alcove.yaml.",
+      `'alcove config set' does not change ${name}. Edit it in alcove.yaml.`,
     );
   if (kinds.size === 0)
     throw new UsageError(
@@ -135,6 +134,7 @@ function listOf(value: unknown): string[] {
 
 /** The changes asked for, removals first, so a block can be replaced whole. */
 function requestsOf(argv: Arguments): OwnSettingRequest[] {
+  const given = new Set<string>();
   const requests = [
     ...listOf(argv["unset"]).map((name) => requestOf(name, undefined)),
     ...listOf(argv["settings"]).map((token) => {
@@ -145,7 +145,16 @@ function requestsOf(argv: Arguments): OwnSettingRequest[] {
           "An argument you gave is not NAME=VALUE. Give each setting as " +
             `NAME=VALUE, such as ${POLL_INTERVAL}=5000.`,
         );
-      return requestOf(token.slice(0, equals), token.slice(equals + 1));
+      const request = requestOf(
+        token.slice(0, equals),
+        token.slice(equals + 1),
+      );
+      if (given.has(request.label))
+        throw new UsageError(
+          `${request.label} is given more than once; give each setting once.`,
+        );
+      given.add(request.label);
+      return request;
     }),
   ];
   if (requests.length === 0)

@@ -815,7 +815,7 @@ alcove config set connection.options.poll_interval_ms=30000 \
   retention_disposition="Records office, kept 7 years"
 ```
 
-- **`NAME`** is the setting as `alcove.yaml` holds it, with a dot between levels. [`alcove config show`](#showing-a-configurations-settings) prints the names, and [EXCHANGE_REFERENCE.md](EXCHANGE_REFERENCE.md) describes each setting. A setting the file's channel does not take is refused.
+- **`NAME`** is the setting as `alcove.yaml` holds it, with a dot between levels. [`alcove config show`](#showing-a-configurations-settings) prints the names, and [EXCHANGE_REFERENCE.md](EXCHANGE_REFERENCE.md) describes each setting. A value for a setting the file's channel does not take is refused. Where the same command sets `connection.channel`, the new channel is the one checked. `--unset` removes a setting on any channel.
 - **`VALUE`** is what the file would hold, so a wait is in milliseconds and a yes-or-no setting is `true` or `false`.
 - **A list** is given whole, in brackets and quoted for the shell: `"connection.allowed_relays=[relay.example.org, relay.example.org:443]"`. `[]` writes an empty list.
 - **A credential** is given as the file that holds it, `connection.server.password=@sftp-password`, and one given as itself is refused.
@@ -834,8 +834,9 @@ Each of these is refused by name (exit 64), and nothing is written:
 
 - **The terms**: anything under `linkage_terms`, `metadata`, or `standardization`, and `expected_partner_deduplicate`. Edit them in `alcove.yaml`, then run `alcove terms update` ([Changing the terms](#changing-the-terms-of-an-established-partnership)).
 - **The shared secret** and its expiry, which are kept in the key file or the `key_store` secret.
-- **`connection.server.key`**, the coordination server's key, and **the TURN servers** in `connection.turn`, which can only be removed whole. Edit them in `alcove.yaml`.
+- **`connection.server.key`**, the coordination server's key, and **the relay lists**, `connection.turn` and the `stun` and `turn` lists of `connection.invitation_relay`, which can only be removed whole. Edit them in `alcove.yaml`.
 - **A misspelled name**, and a value the file would not load with.
+- **A setting given twice** as `NAME=VALUE`.
 
 ### How it writes
 
