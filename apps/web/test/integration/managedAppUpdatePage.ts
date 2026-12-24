@@ -19,6 +19,8 @@ export interface ManagedAppUpdatePage {
   takeoverWaitMs: number;
   /** When this document was loaded, which a reload changes. */
   loadedAt: number;
+  /** How many times a worker has taken control of this document. */
+  takeovers: number;
 }
 
 declare global {
@@ -36,4 +38,9 @@ window.managedAppUpdatePage = {
     ),
   takeoverWaitMs: APP_UPDATE_TAKEOVER_WAIT_MS,
   loadedAt: performance.timeOrigin,
+  takeovers: 0,
 };
+
+navigator.serviceWorker.addEventListener("controllerchange", () => {
+  window.managedAppUpdatePage.takeovers += 1;
+});
