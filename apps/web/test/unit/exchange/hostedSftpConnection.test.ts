@@ -259,6 +259,13 @@ describe("acceptedHostedSftpConnection", () => {
     },
   );
 
+  test.each([" /exchange ", " "])(
+    "uses the invitation's one folder %j as it is written",
+    (path) => {
+      expect(accepted({ ...ONE_FOLDER, path })?.server.path).toBe(path);
+    },
+  );
+
   test("keeps the files in one folder where the inviter declares it keeps them", () => {
     const connection = accepted(ONE_FOLDER, true);
     expect(connection).toEqual({

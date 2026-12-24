@@ -105,8 +105,10 @@ export function hostedSftpConnection(
 /**
  * The SFTP connection an accept of `token` runs on: the one `values`
  * describe, in the folders and the file handling the invitation states. A
- * split endpoint gives this party the inviter's folders swapped, and leaves
- * `values` with no single directory. Undefined while a field has an error.
+ * single directory is the invitation's own text, spaces included, as the page
+ * shows it. A split endpoint gives this party the inviter's folders swapped,
+ * and leaves `values` with no single directory. Undefined while a field has
+ * an error.
  */
 export function acceptedHostedSftpConnection(
   values: HostedSftpConnectionValues,
@@ -114,12 +116,15 @@ export function acceptedHostedSftpConnection(
 ): SFTPConnectionConfig | undefined {
   const connection = hostedSftpConnection(values);
   if (connection === undefined) return undefined;
+  const endpoint = token.connectionEndpoint;
   return withInvitationRetainMode(
     {
       ...connection,
       server: {
         ...connection.server,
-        ...acceptorDirectories(token.connectionEndpoint),
+        ...(endpoint?.channel === "sftp" &&
+          endpoint.path !== undefined && { path: endpoint.path }),
+        ...acceptorDirectories(endpoint),
       },
     },
     token,
