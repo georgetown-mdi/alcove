@@ -135,6 +135,7 @@ import {
   UsageError,
   AlgorithmDivergenceError,
 } from "@alcove/errors/errors";
+import { snakeizeKeyForDisplay } from "@alcove/document-schema/camelizeKeys";
 import type {
   Metadata,
   MetadataInferenceMode,
@@ -156,7 +157,6 @@ import type { PartnerPayload } from "./payloadExchange.ts";
 import type { BuiltExchangeRecord } from "./records/exchangeRecord.ts";
 import type { SigningKeyHandle } from "./records/signingIdentity.ts";
 import type { PartnerPredecessor, SigningConfig } from "./config/signing.ts";
-import { snakeizeKeyForDisplay } from "./config/exchangeDocumentRefusal.ts";
 import type {
   PartnerCertificateMoveRecorder,
   PartnerCertificateMoveUnrecordedNotice,

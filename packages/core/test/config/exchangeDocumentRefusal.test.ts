@@ -3,10 +3,7 @@ import { expect, test } from "vitest";
 import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 
-import {
-  refusedDocumentFields,
-  snakeizeKeyForDisplay,
-} from "../../src/config/exchangeDocumentRefusal.ts";
+import { refusedDocumentFields } from "../../src/config/exchangeDocumentRefusal.ts";
 import { safeParseExchangeSpec } from "../../src/config/exchangeSpec.ts";
 import {
   PEM_MAPPING_KEY,
@@ -35,9 +32,4 @@ test("a private-key mapping key the schema does not name is redacted", () => {
   });
   expect(fields).toEqual(["[redacted private key]"]);
   expect(pemBodyPartsIn(fields.join(", "))).toEqual([]);
-});
-
-test("a key is named in snake_case unless it holds private key material", () => {
-  expect(snakeizeKeyForDisplay("maxWait")).toBe("max_wait");
-  expect(snakeizeKeyForDisplay(PEM_MAPPING_KEY)).toBe("[redacted private key]");
 });

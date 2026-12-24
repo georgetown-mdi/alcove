@@ -1,5 +1,6 @@
 import { UsageError } from "@alcove/errors/errors";
 import { fittedPathSegment } from "@alcove/untrusted-text/describeDecodeError";
+import { redactPrivateKeyMaterial } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { exceedsOwnKeyCount } from "./objectKeyCount.ts";
 
 /**
@@ -131,6 +132,16 @@ export function camelizeKey(key: string): string {
  */
 export function snakeizeKey(key: string): string {
   return key.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`);
+}
+
+/**
+ * One key or path segment of a document as a message shows it: in the file's
+ * snake_case, or redacted where it holds private key material. Redaction comes
+ * first, since {@link snakeizeKey} rewrites the BEGIN marker it looks for.
+ */
+export function snakeizeKeyForDisplay(key: string): string {
+  const redacted = redactPrivateKeyMaterial(key);
+  return redacted === key ? snakeizeKey(key) : redacted;
 }
 
 /**

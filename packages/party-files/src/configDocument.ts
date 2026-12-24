@@ -1,6 +1,6 @@
 import fs from "node:fs";
 
-import { snakeizeKeyForDisplay } from "@alcove/core/config/exchangeDocumentRefusal";
+import { snakeizeKeyForDisplay } from "@alcove/document-schema/camelizeKeys";
 import {
   parseSensitiveYaml,
   SensitiveYamlParseError,

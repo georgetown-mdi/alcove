@@ -27,7 +27,10 @@ import {
   UNALLOCATED_SERVER_HOST_MESSAGE,
   isRelayUrlRefusalIssue,
 } from "@alcove/connection-settings/connection";
-import { snakeizeKey } from "@alcove/document-schema/camelizeKeys";
+import {
+  snakeizeKey,
+  snakeizeKeyForDisplay,
+} from "@alcove/document-schema/camelizeKeys";
 import { redactPrivateKeyMaterial } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 /**
@@ -40,16 +43,6 @@ const MAX_REFUSED_FIELDS_NAMED = 5;
 /** One field name joined onto the path of the block holding it. */
 function joinFieldPath(parent: string, field: string): string {
   return parent === "" ? field : `${parent}.${field}`;
-}
-
-/**
- * One key or path segment of a document as a message shows it: in the file's
- * snake_case, or redacted where it holds private key material. Redaction comes
- * first, since {@link snakeizeKey} rewrites the BEGIN marker it looks for.
- */
-export function snakeizeKeyForDisplay(key: string): string {
-  const redacted = redactPrivateKeyMaterial(key);
-  return redacted === key ? snakeizeKey(key) : redacted;
 }
 
 /**
@@ -89,10 +82,10 @@ export function documentValueAt(
 
 /**
  * One Zod issue path as the FILE spells it: snake_case keys
- * ({@link snakeizeKeyForDisplay},
- * since the schema parses the camelized shape), array indices in brackets, and
- * the path cut at a `params` segment -- the key inside that free-form record is
- * the author's own text, and the block locates the problem well enough.
+ * ({@link snakeizeKeyForDisplay}, since the schema parses the camelized shape),
+ * array indices in brackets, and the path cut at a `params` segment -- the key
+ * inside that free-form record is the author's own text, and the block locates
+ * the problem well enough.
  *
  * `writtenKey` is a key the schema does not name, joined onto that path as the
  * file spells it and NOT snakeized: it is read back out of the document rather

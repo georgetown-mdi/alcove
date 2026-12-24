@@ -7,13 +7,15 @@ import {
   parseSensitiveJson,
   parseSensitiveYaml,
 } from "@alcove/document-schema/sensitiveFile";
+import {
+  snakeizeKeyForDisplay,
+  snakeizeKeys,
+} from "@alcove/document-schema/camelizeKeys";
 import { JsonStructureBoundError } from "@alcove/untrusted-text/boundedJson";
 import { safeParseLinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import { safeParseMetadata } from "@alcove/linkage-terms/metadata";
 import { safeParseStandardizationTheReaderWrote } from "@alcove/linkage-terms/standardizationSchema";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
-import { snakeizeKeyForDisplay } from "@alcove/core/config/exchangeDocumentRefusal";
-import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
 
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Metadata } from "@alcove/linkage-terms/metadata";

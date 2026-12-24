@@ -7,6 +7,7 @@ import {
   OPAQUE_VALUE_KEYS,
   ROOT_OPAQUE_VALUE_KEYS,
   snakeizeKey,
+  snakeizeKeyForDisplay,
   snakeizeKeys,
   NestingDepthExceededError,
   MAX_NESTING_DEPTH,
@@ -209,6 +210,16 @@ test("snakeizeKey names a key exactly as the deep writer spells it", () => {
   // are left exactly as they arrived.
   expect(snakeizeKey("params")).toBe("params");
   expect(snakeizeKey("0")).toBe("0");
+});
+
+// Not a real key. The body holds `_`, `-`, and both cases, which a key case
+// rewrite changes.
+const PEM_MAPPING_KEY =
+  "-----BEGIN PRIVATE KEY----- zq7x_Wv9k-Jm3t_Pq8r_yd5h_Kk2z -----END PRIVATE KEY-----";
+
+test("a key is named in snake_case unless it holds private key material", () => {
+  expect(snakeizeKeyForDisplay("maxWait")).toBe("max_wait");
+  expect(snakeizeKeyForDisplay(PEM_MAPPING_KEY)).toBe("[redacted private key]");
 });
 
 test("only keys are rewritten; string values are left verbatim, both directions", () => {

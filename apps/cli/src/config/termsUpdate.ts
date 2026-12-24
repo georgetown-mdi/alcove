@@ -1,7 +1,9 @@
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
-import { snakeizeKeyForDisplay } from "@alcove/core/config/exchangeDocumentRefusal";
-import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
+import {
+  snakeizeKeyForDisplay,
+  snakeizeKeys,
+} from "@alcove/document-schema/camelizeKeys";
 import {
   describeConfigSchemaError,
   type SchemaIssue,

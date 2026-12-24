@@ -2,7 +2,7 @@ import { CONFIG_PLACEHOLDER_PREFIX } from "@alcove/cli-contract";
 import type { ConnectionConfig } from "@alcove/connection-settings/connection";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import { serializeExchangeDocument } from "@alcove/core/config/exchangeDocument";
-import { snakeizeKeyForDisplay } from "@alcove/core/config/exchangeDocumentRefusal";
+import { snakeizeKeyForDisplay } from "@alcove/document-schema/camelizeKeys";
 import { UsageError } from "@alcove/errors/errors";
 import {
   keepOperatorSuppliedText,
