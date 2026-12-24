@@ -658,6 +658,30 @@ describe("a throw inside a transaction aborts it", () => {
     expect(fake.openConnections()).toBe(0);
   });
 
+  test("a removal of the previous secret that fails leaves the record whole, holding both secrets", async () => {
+    const record = await createRunnable();
+    const rotated = generateSharedSecret();
+    await persistManagedExchangeRotation(record.id, record.sharedSecret, {
+      sharedSecret: rotated,
+      expires: null,
+      previous: { sharedSecret: record.sharedSecret },
+    });
+    const before = structuredClone(storedRecord(record.id));
+    expect(before).toMatchObject({
+      sharedSecret: rotated,
+      previousSharedSecret: record.sharedSecret,
+    });
+    const quota = new DOMException("the disk is full", "QuotaExceededError");
+    fake.failRequests(on(RECORDS, "put"), quota);
+
+    await expect(
+      dropManagedExchangePreviousSecret(record.id, rotated),
+    ).rejects.toBe(quota);
+
+    expect(storedRecord(record.id)).toEqual(before);
+    expect(fake.openConnections()).toBe(0);
+  });
+
   test("a sent-column save with no column changed writes nothing", async () => {
     const record = await createRunnable();
     fake.failRequests(

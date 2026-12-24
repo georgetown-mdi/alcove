@@ -181,8 +181,8 @@ export type KeyFileAtRunStart = Pick<
  * - the history, with the verifier of the retired current secret added at its
  *   newest end, then pruned ({@link pruneRotationHistory}). A handshake
  *   completed under the previous secret adds nothing: that secret's verifier
- *   was added when it was retired, and the current secret it replaces was
- *   never shared;
+ *   was added when it was retired, and the partner saved the current secret
+ *   it replaces only where removing the previous one had failed;
  * - the verifier of the invitation the key was provisioned from, unchanged.
  *
  * @throws {UsageError} as {@link buildRotatedKeyFile} does.

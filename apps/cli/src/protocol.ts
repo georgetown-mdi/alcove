@@ -131,7 +131,12 @@ import { describeExchangeOutcome, zeroMatchWarning } from "./exchangeOutcome";
 import { rotationWriteContents, type KeyFile } from "./keyFile";
 import type { FolderSources } from "./connection/folderSources";
 import type { KeyStore } from "./keyStore";
-import { keyStoreWords } from "./keyStoreWords";
+import {
+  keyStoreFix,
+  keyStoreWords,
+  KeyStoreWriteConflictError,
+  type KeyStoreKind,
+} from "./keyStoreWords";
 import { loadCliPsiBackend } from "./psiBackend";
 import {
   createPsiProgressDisplay,
@@ -1349,8 +1354,8 @@ function marksRotation(auth: AuthPersist): boolean {
  * Whether the initiator this responder ran with keeps the secret the run used
  * when it stores, so that a failed save on this side heals on the next run.
  * Over SFTP and a shared folder the two meet whatever secret each holds. Over
- * WebRTC the initiator is the acceptor, which keeps one only where it is a CLI
- * party; a browser keeps none and waits under one pair of ids. The handshake
+ * WebRTC the initiator is the acceptor, which keeps one unless it runs a
+ * one-off browser exchange, which waits under one pair of ids. The handshake
  * looks the same from either, except that a partner completing under its
  * previous secret (`secretUsed.partner`) shows it keeps one.
  */
@@ -1424,21 +1429,22 @@ export function rotationHealWarning(secretUsed: {
 }
 
 /**
- * Drop the previous secret the initiator kept, once the responder's first
- * frame after the terms exchange shows it stored the next one. A failure
- * ends the run (core then sends the partner its fixed abort): both sides hold
- * the next secret as their current one, so the next run works as usual on
- * every channel, WebRTC included, and the failure exits 69.
+ * The warning a completed run states where `failure` stopped the previous
+ * secret's removal from its key store. Both sides hold the next secret by
+ * then, so the next run works as usual, and its save replaces the previous
+ * one, unless another copy of the exchange changed the store.
  */
-async function dropStoredPreviousSecret(
-  keyStore: KeyStore,
-  storedSecret: string,
-): Promise<void> {
-  try {
-    await keyStore.dropPreviousSecret(storedSecret);
-  } catch (err) {
-    throw keyFileWriteFailure("previous-drop", keyStore, err);
-  }
+export function previousSecretKeptWarning(
+  kind: KeyStoreKind,
+  failure: unknown,
+): string {
+  const kept =
+    "This run finished, but could not remove the previous shared secret " +
+    `from the ${keyStoreWords(kind).noun}`;
+  return failure instanceof KeyStoreWriteConflictError
+    ? `${kept}, which changed after this run read it, so another copy of ` +
+        `this exchange may be running. ${keyStoreFix(kind, failure)}.`
+    : `${kept}. A later run replaces it.`;
 }
 
 /**
@@ -1630,8 +1636,23 @@ async function authenticateRun(params: {
     },
     ...(role === "initiator" && {
       partnerStored: async () => {
-        if (storedSecret !== undefined)
-          await dropStoredPreviousSecret(keyStore, storedSecret);
+        if (storedSecret === undefined) return;
+        try {
+          await keyStore.dropPreviousSecret(storedSecret);
+        } catch (failure) {
+          run.previousSecretKept = previousSecretKeptWarning(
+            keyStore.kind,
+            failure,
+          );
+          const location = redactAndRenderOperatorSuppliedText(
+            operatorSuppliedText(keyStore.location),
+          );
+          log.warn(
+            "could not remove the previous shared secret from " +
+              `${keyStoreWords(keyStore.kind).lead}${location}: ` +
+              sanitizeErrorForDisplay(failure),
+          );
+        }
       },
     }),
   });
@@ -1816,6 +1837,8 @@ interface RunLifecycle {
   rotationStoreBegan: boolean;
   /** Set only after this side's own rotated-token save succeeded. */
   tokenRotated: boolean;
+  /** The {@link previousSecretKeptWarning} to state once the run completes. */
+  previousSecretKept: string | undefined;
   /**
    * The rotation the terms exchange makes, set once the key exchange
    * completes: its inputs and the key-file save it awaits at this side's point
@@ -2421,6 +2444,7 @@ export async function runProtocol(
     partnerMayHoldNextSecret: false,
     rotationStoreBegan: false,
     tokenRotated: false,
+    previousSecretKept: undefined,
     rotation: undefined,
     exchangeComplete: false,
     outputsWritten: false,
@@ -2718,6 +2742,11 @@ export async function runProtocol(
       onRemoteFollowUp: fileSyncRuntime.onRemoteFollowUp,
     });
     run.outputsWritten = delivered.everyArtifactOnDisk;
+    const kept = run.previousSecretKept;
+    if (kept !== undefined) {
+      log.warn(kept);
+      emit((e) => e.warning("previousSecretKept", kept));
+    }
 
     // configWriteError is set only when the configuration step failed but
     // the exchange above still succeeded (a step failure followed by an

@@ -286,10 +286,10 @@ describe("reportInvitationRelayEnrollment", () => {
       "HTTP 409: held",
     );
     const current = `for the current shared secret, ${refused}`;
-    const previous = `for the shared secret from before a run that stopped partway, ${refused}`;
+    const previous = `for the shared secret from before an earlier run, ${refused}`;
     expect(lines.info).toEqual([
       `for the current shared secret, ${enrolled}`,
-      `for the shared secret from before a run that stopped partway, ${enrolled}`,
+      `for the shared secret from before an earlier run, ${enrolled}`,
       current,
       previous,
     ]);

@@ -18,6 +18,10 @@ import { withCapturedLogs } from "@alcove/untrusted-text/testing/capturedLogs";
 
 import { loadKeyFile, saveKeyFile } from "../../../src/keyFile";
 import { runProtocol } from "../../../src/protocol";
+import {
+  denyDirectoryWrites,
+  restoreDirectoryWrites,
+} from "../../directoryWriteAccess";
 import { snapshotDiagnosticSinkAndLevel } from "../../loggingTestSupport";
 import { startBrokerProcess } from "../../signaling/brokerProcess";
 import { firstNameTerms } from "../../support";
@@ -30,7 +34,7 @@ import type { BrokerProcess } from "../../signaling/brokerProcess";
 import type { RefusingStunServer } from "./refusingStunServer";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { PreparedExchange } from "@alcove/core/exchange";
-import { fileKeyStore } from "../../../src/keyStore";
+import { fileKeyStore, type KeyStore } from "../../../src/keyStore";
 
 /**
  * The run after one cut between the two saves of a rotation, over WebRTC: two
@@ -100,9 +104,35 @@ function recordingEmitter(sink: Array<[string, string]>): EventStreamEmitter {
   });
 }
 
+/**
+ * The key file at `keyFilePath`, whose removal of the previous secret runs
+ * with its directory closed to writes. The removal is synchronous, so nothing
+ * else the runs write meets the closed directory.
+ */
+function keyStoreFailingRemoval(keyFilePath: string): KeyStore {
+  const store = fileKeyStore(keyFilePath);
+  const failing: KeyStore = {
+    ...store,
+    preflight: () => failing,
+    dropPreviousSecret: (sharedSecret) => {
+      denyDirectoryWrites(work);
+      try {
+        return store.dropPreviousSecret(sharedSecret);
+      } finally {
+        restoreDirectoryWrites(work);
+      }
+    },
+  };
+  return failing;
+}
+
 /** Run both parties from the key files given, settling each. */
-async function runBoth(keyFiles: Record<Role, KeyFile>): Promise<{
+async function runBoth(
+  keyFiles: Record<Role, KeyFile>,
+  storeFor: (keyFilePath: string) => KeyStore = fileKeyStore,
+): Promise<{
   settled: Record<Role, PromiseSettledResult<unknown>>;
+  emitted: Record<Role, Array<[string, string]>>;
   heals: Record<Role, string[]>;
 }> {
   const connection = (role: Role): ProtocolConnectionConfig => ({
@@ -130,7 +160,7 @@ async function runBoth(keyFiles: Record<Role, KeyFile>): Promise<{
       connection: connection(role),
       auth: {
         sharedSecret: keyFile.sharedSecret,
-        keyStore: fileKeyStore(keyFilePath),
+        keyStore: storeFor(keyFilePath),
         previousSharedSecret: keyFile.previousSharedSecret,
         rotationHistory: keyFile.rotationHistory,
       },
@@ -157,6 +187,7 @@ async function runBoth(keyFiles: Record<Role, KeyFile>): Promise<{
       .map(([, message]) => message);
   return {
     settled: { inviter, acceptor },
+    emitted,
     heals: { inviter: healsOf("inviter"), acceptor: healsOf("acceptor") },
   };
 }
@@ -217,3 +248,43 @@ test("an acceptor still holding the secret before one both saved meets its partn
   expect(acceptor.sharedSecret).not.toBe(current);
   expect(acceptor.previousSharedSecret).toBeUndefined();
 }, 180_000);
+
+test.skipIf(process.getuid?.() === 0)(
+  "an acceptor that could not remove the secret before finishes its run with a notice and no abort, and its next run removes it",
+  async () => {
+    const before = generateSharedSecret();
+
+    const failed = await runBoth(
+      {
+        acceptor: { sharedSecret: before },
+        inviter: { sharedSecret: before },
+      },
+      keyStoreFailingRemoval,
+    );
+
+    expect(failed.settled.inviter.status).toBe("fulfilled");
+    expect(failed.settled.acceptor.status).toBe("fulfilled");
+    expect(failed.emitted.inviter).toEqual([]);
+    expect(failed.emitted.acceptor.map(([source]) => source)).toEqual([
+      "previousSecretKept",
+    ]);
+    expect(fs.existsSync(path.join(work, "acceptor-out"))).toBe(true);
+    const kept = keyFileOf("acceptor");
+    expect(kept.previousSharedSecret).toBe(before);
+    expect(kept.sharedSecret).toBe(keyFileOf("inviter").sharedSecret);
+
+    const next = await runBoth({
+      acceptor: kept,
+      inviter: keyFileOf("inviter"),
+    });
+
+    expect(next.settled.inviter.status).toBe("fulfilled");
+    expect(next.settled.acceptor.status).toBe("fulfilled");
+    expect(next.emitted).toEqual({ inviter: [], acceptor: [] });
+    const acceptor = keyFileOf("acceptor");
+    expect(acceptor.previousSharedSecret).toBeUndefined();
+    expect(acceptor.sharedSecret).not.toBe(kept.sharedSecret);
+    expect(acceptor.sharedSecret).toBe(keyFileOf("inviter").sharedSecret);
+  },
+  180_000,
+);

@@ -50,6 +50,7 @@ import { getLogger } from "@alcove/untrusted-text/logger";
 import { loadPsiBackend } from "@alcove/core/psi/psiBackend";
 import { payloadReceiveFilledNotice } from "@alcove/linkage-terms/recurringTerms";
 import { runExchange } from "@alcove/core/exchange";
+import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 import {
   PARTNER_ML_DSA_87_NOT_CHECKED_RUN_NOTICE,
@@ -77,6 +78,10 @@ import {
   managedTermsChangeHandler,
 } from "./managedTermsProposal";
 import {
+  PREVIOUS_SECRET_KEPT_RUN_NOTICE,
+  managedHealNote,
+} from "./managedHealNote";
+import {
   persistManagedRunPartnerCertificateMove,
   persistManagedRunPartnerSigningPin,
   persistManagedRunPayloadReceiveFill,
@@ -95,7 +100,6 @@ import {
   managedRendezvousPreviousSecret,
   managedRunRelayPlan,
 } from "./managedRendezvous";
-import { managedHealNote } from "./managedHealNote";
 
 import {
   managedRelayRegistrarForRun,
@@ -570,11 +574,13 @@ export function runManagedExchangeInBrowser(
         };
         // A heal is stated once both sides saved the next secret: on the
         // responder at its own save, on the initiator once the partner's
-        // frame shows it saved.
+        // frame shows it saved, whether or not the previous secret is then
+        // removed.
         const healNote = managedHealNote(carried.secretUsed, carried.overSftp);
         const stateHeal = (): void => {
           if (healNote !== undefined) emitRunNotice(healNote);
         };
+        const previousSecretKept = { current: false };
         const rotation = releasableTermsRotation({
           inputs: takeNextSecretInputs(carried),
           store: async (nextSecret) => {
@@ -585,7 +591,15 @@ export function runManagedExchangeInBrowser(
           partnerMayHoldNextSecret,
           ...(carried.exchangeRole === "initiator" && {
             partnerStored: async () => {
-              await partnerStored();
+              try {
+                await partnerStored();
+              } catch (error) {
+                previousSecretKept.current = true;
+                log.warn(
+                  `managed exchange ${record.id}: the previous shared secret ` +
+                    `was not removed (${sanitizeErrorForDisplay(error)})`,
+                );
+              }
               stateHeal();
             },
           }),
@@ -704,6 +718,8 @@ export function runManagedExchangeInBrowser(
             },
           );
           abortMarkerLive = false;
+          if (previousSecretKept.current)
+            emitRunNotice(PREVIOUS_SECRET_KEPT_RUN_NOTICE);
           // Terms agreed on with the partner leave nothing a kept proposal could
           // still take on. Best-effort: a proposal left behind is one the
           // operator can still decline.
@@ -795,9 +811,8 @@ export function runManagedExchangeInBrowser(
     );
     if (previousSharedSecret !== undefined)
       log.info(
-        "the record holds the shared secret from before a run that " +
-          "stopped partway, so this run also looks for the partner " +
-          "under that secret",
+        "the record holds the shared secret from before an earlier run, " +
+          "so this run also looks for the partner under that secret",
       );
     return previousSharedSecret;
   }

@@ -1854,7 +1854,7 @@ test("each enrollment line of an acceptor holding a previous secret names the se
       "this exchange, until 2026-01-01T01:10:00Z",
   );
   expect(mockState.logLines).toContain(
-    "for the shared secret from before a run that stopped partway, the " +
+    "for the shared secret from before an earlier run, the " +
       `relay registrar at ${INVITATION_REGISTRAR} that your partner's ` +
       "invitation names did not enroll this exchange (HTTP 409: held). The " +
       "run continues with its other relays, and that relay takes it only if " +

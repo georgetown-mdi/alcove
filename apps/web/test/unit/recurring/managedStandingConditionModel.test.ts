@@ -118,6 +118,66 @@ describe("managedStandingConditionView", () => {
       expect(view?.clearance).toBe("acknowledge");
     });
 
+    test.each([
+      ["inviter", "re-invite your partner"],
+      ["acceptor", "ask your partner to re-invite you"],
+    ] as const)(
+      "says the next run may reach the partner where the failed save of the %s recorded nothing of what the partner kept",
+      (side, step) => {
+        const view = managedStandingConditionView(
+          storage({ side, lastRun: failedSave }),
+          undefined,
+          NOW,
+        );
+        expect(view?.message).toContain(
+          "Your partner may still have the secret that run used, so the next " +
+            "run may still reach them. If runs keep missing your partner or " +
+            `stopping, ${step}. Once a later run succeeds, you are both on ` +
+            "the new secret and this alert clears itself.",
+        );
+        expect(view?.reinvite).toBe("if-runs-keep-failing");
+        expect(view?.clearance).toBe("acknowledge");
+      },
+    );
+
+    test("says the next run can reach the partner once an inviter's second failed save recorded that it kept the secret", () => {
+      const second = {
+        ...failedSave,
+        at: LATER_AT,
+        nextRunHeals: true,
+      } as const;
+      const view = managedStandingConditionView(
+        storage({
+          side: "inviter",
+          lastRun: second,
+          recentRuns: [second, failedSave],
+        }),
+        undefined,
+        NOW,
+      );
+      expect(view?.message).toMatch(/the next run can still reach them/);
+      expect(view?.message).not.toMatch(/may still/);
+    });
+
+    test("names the re-invite where an inviter's handshake failed closed after an unmarked failed save", () => {
+      const auth = {
+        at: LATER_AT,
+        outcome: "failed",
+        failureKind: "auth",
+      } as const;
+      const view = managedStandingConditionView(
+        storage({
+          side: "inviter",
+          lastRun: auth,
+          recentRuns: [auth, failedSave],
+        }),
+        undefined,
+        NOW,
+      );
+      expect(view?.message).toMatch(/Re-invite your partner to reconnect\./);
+      expect(view?.reinvite).toBeUndefined();
+    });
+
     test("names the clear where a second failed save after it keeps it past a success", () => {
       const second = {
         ...failedSave,
@@ -302,7 +362,7 @@ describe("managedStandingConditionView", () => {
         "holds one that expired",
         { previousExpires: "2026-07-13T09:00:00.000Z" },
       ],
-      ["is the inviter's", { side: "inviter" as const }],
+      ["is the inviter's over WebRTC", { side: "inviter" as const }],
     ])("names the re-invite where the record %s", (_case, overrides) => {
       const view = managedStandingConditionView(
         partnerStorage(overrides),

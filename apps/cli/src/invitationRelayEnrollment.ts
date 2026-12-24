@@ -80,7 +80,7 @@ export function invitationRelayNotEnrolledWarning(
 const ENROLLED_SECRET_PREFIX: Readonly<Record<HandshakeSecretKind, string>> =
   Object.freeze({
     current: "for the current shared secret, ",
-    previous: "for the shared secret from before a run that stopped partway, ",
+    previous: "for the shared secret from before an earlier run, ",
   });
 
 /**

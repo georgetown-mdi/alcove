@@ -32,6 +32,7 @@ import {
 import { ManagedInputError } from "@psi/managed/managedInputGuard";
 import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 import { getManagedLocalState } from "@psi/managed/managedLocalState";
+import { managedRendezvousPreviousSecret } from "@psi/managed/managedRendezvous";
 import { runManagedExchange } from "@psi/managed/managedExchangeRun";
 import { runnableManagedExchangeOrRefuse } from "@psi/managed/managedExchangeRecord";
 
@@ -1083,6 +1084,68 @@ describe("an sftp run keys its store order on the role its connection assigned",
       expect(stored?.lastRun?.outcome).toBe("succeeded");
     },
   );
+
+  test("a run that cannot remove the previous secret succeeds holding both, and the next run removes it", async () => {
+    const created = await createRunnableExchange(sftpExchange());
+    const firstSecret = generateSharedSecret();
+    const secondSecret = generateSharedSecret();
+    const runAsInitiator = (
+      record: RunnableManagedExchangeRecord,
+      nextSecret: string,
+      removePrevious: (partnerStored: () => Promise<void>) => Promise<void>,
+    ) =>
+      runManagedExchange({
+        record,
+        runStartedAtMs: Date.now(),
+        acquireInput: () => Promise.resolve(undefined),
+        handshake: async (_input, beginKeyExchange) => {
+          await beginKeyExchange("initiator");
+          return "c";
+        },
+        dataExchange: async (
+          _carried,
+          persistNextSecret,
+          _mayHold,
+          partnerStored,
+        ) => {
+          await persistNextSecret(nextSecret);
+          await removePrevious(partnerStored);
+          return "done";
+        },
+      });
+
+    const realPut = IDBObjectStore.prototype.put;
+    await runAsInitiator(created, firstSecret, async (partnerStored) => {
+      IDBObjectStore.prototype.put = () => {
+        throw new DOMException("the disk is full", "QuotaExceededError");
+      };
+      try {
+        await expect(partnerStored()).rejects.toThrow("the disk is full");
+      } finally {
+        IDBObjectStore.prototype.put = realPut;
+      }
+    });
+
+    const kept = runnableManagedExchangeOrRefuse(
+      (await getManagedExchange(created.id)) as ManagedExchangeRecord,
+    );
+    expect(kept.sharedSecret).toBe(firstSecret);
+    expect(kept.previousSharedSecret).toBe(created.sharedSecret);
+    expect(kept.lastRun?.outcome).toBe("succeeded");
+    expect(kept.standingCondition).toEqual(created.standingCondition);
+    expect(managedRendezvousPreviousSecret(kept, Date.now())).toBe(
+      created.sharedSecret,
+    );
+
+    await runAsInitiator(kept, secondSecret, (partnerStored) =>
+      partnerStored(),
+    );
+
+    const settled = await getManagedExchange(created.id);
+    expect(settled?.sharedSecret).toBe(secondSecret);
+    expect(settled).not.toHaveProperty("previousSharedSecret");
+    expect(settled?.lastRun?.outcome).toBe("succeeded");
+  });
 
   test.each(["initiator", "responder"] as const)(
     "a %s run that fails after its role is assigned and before the key exchange keeps its secret and counts no success",

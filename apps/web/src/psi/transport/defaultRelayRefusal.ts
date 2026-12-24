@@ -157,7 +157,7 @@ export function defaultRelayPreviousNotEnrolledNotice(
 ): string {
   return [
     "The site's relay server could not be set up for the secret from before " +
-      "the run that stopped partway.",
+      "an earlier run.",
     defaultRelayRefusalReason(refusal),
     ...retryWaitSentence(refusal),
     "This run looks for your partner on that server under the current " +

@@ -546,7 +546,8 @@ export interface ManagedExchangeLastRun {
    * secret first and completed the key exchange under its previous secret,
    * which shows that it keeps one: the next run can still reach the partner
    * under the secret this run used. The standing condition and the list read
-   * it at later visits; where it is absent they name the re-invite. */
+   * it at later visits; where it is absent they say the next run may reach
+   * the partner. */
   nextRunHeals?: true;
   /** Present only on a `"refused-partner-certificate"` failure where the
    * partner presented a certificate other than the pin: the pin the run

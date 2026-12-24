@@ -7,7 +7,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { HandshakeRole } from "@alcove/connection/handshakeRole";
 import type { TermsRotation } from "@alcove/core/protocolSetup";
 
@@ -137,6 +137,7 @@ import {
   PartnerCopyBehindError,
 } from "@alcove/errors/errors";
 import { deriveHistoryVerifier } from "@alcove/core/rotationHistory";
+import { serializeKeyFile } from "@alcove/core/config/keyFile";
 import { TERMINAL_FRAME_DRAIN_TIMEOUT_MS } from "@alcove/core/connection/fileSyncConnection";
 import { minimalPreparedExchange } from "@alcove/core/testing/minimalExchange";
 
@@ -149,7 +150,9 @@ import {
 import { runProtocol } from "../../src/protocol";
 import type { EventStreamEmitter } from "../../src/eventStream";
 import { exitCodeForError } from "../../src/util/exit";
-import { fileKeyStore } from "../../src/keyStore";
+import { fileKeyStore, type KeyStore } from "../../src/keyStore";
+import { vaultKeyStore } from "../../src/vaultKeyStore";
+import { fakeVault } from "../fakeVault";
 
 // 32 zero bytes, and 32 0x01 bytes, in base64url.
 const SECRET_X = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
@@ -211,12 +214,14 @@ function recordingEmitter(sink: Array<[string, string]>): EventStreamEmitter {
 
 /**
  * Run both parties from their key files, the responder first: `initiator`
- * names which of the two takes the initiator's role. `settledAt` is when each
+ * names which of the two takes the initiator's role, and `storeA` stands in
+ * for `a`'s key file, whose contents it starts from. `settledAt` is when each
  * party's run ended, in `Date.now()` milliseconds.
  */
 async function runBoth(
   initiator: "a" | "b",
   options: typeof OPTIONS = OPTIONS,
+  storeA: KeyStore = fileKeyStore(keyFileA),
 ): Promise<{
   a: PromiseSettledResult<unknown>;
   b: PromiseSettledResult<unknown>;
@@ -236,7 +241,7 @@ async function runBoth(
       auth: {
         sharedSecret: keyFile.sharedSecret,
         expires: keyFile.expires,
-        keyStore: fileKeyStore(keyFilePath),
+        keyStore: party === "a" ? storeA : fileKeyStore(keyFilePath),
         previousSharedSecret: keyFile.previousSharedSecret,
         previousExpires: keyFile.previousExpires,
         rotationHistory: keyFile.rotationHistory,
@@ -399,25 +404,113 @@ test("a completed run leaves no previous secret on either side", async () => {
   }
 }, 30_000);
 
-test("a confirmation write that fails ends the initiator's run with exit 69, keeping its previous secret", async () => {
-  saveKeyFile(keyFileA, { sharedSecret: SECRET_X });
-  saveKeyFile(keyFileB, { sharedSecret: SECRET_X });
-  mockState.dropFails = true;
+describe("a previous secret that could not be removed", () => {
+  const NOTICE =
+    "This run finished, but could not remove the previous shared secret from " +
+    "the key file. A later run replaces it.";
 
-  const { a } = await runBoth("a");
+  /** One completed run whose initiator, `a`, could not remove its previous secret. */
+  async function runWithFailedDrop() {
+    saveKeyFile(keyFileA, { sharedSecret: SECRET_X });
+    saveKeyFile(keyFileB, { sharedSecret: SECRET_X });
+    mockState.dropFails = true;
+    const ran = await runBoth("a");
+    mockState.dropFails = false;
+    return ran;
+  }
 
-  expect(a.status).toBe("rejected");
-  const reason = (a as PromiseRejectedResult).reason as Error;
-  expect(reason.message).toContain(
-    "both sides saved the new shared secret, but removing the secret before " +
-      "it failed in ",
+  test("does not fail either run: the initiator states it once and keeps both secrets", async () => {
+    const { a, b, emitted } = await runWithFailedDrop();
+
+    expect(a.status).toBe("fulfilled");
+    expect(b.status).toBe("fulfilled");
+    expect(emitted.a).toEqual([["previousSecretKept", NOTICE]]);
+    expect(emitted.b).toEqual([]);
+    expect(mockState.warnings.filter((w) => w === NOTICE)).toHaveLength(1);
+    expect(mockState.warnings).toContain(
+      `could not remove the previous shared secret from the key file at ` +
+        `${keyFileA}: EACCES: permission denied`,
+    );
+    expectAheadOf(loadKeyFile(keyFileA), SECRET_X);
+    const partner = loadKeyFile(keyFileB);
+    expect(partner?.sharedSecret).toBe(loadKeyFile(keyFileA)?.sharedSecret);
+    expect(partner?.previousSharedSecret).toBeUndefined();
+  }, 30_000);
+
+  test.each([
+    ["that side initiates", "a", "the new secret", 0],
+    ["its partner initiates", "b", "the new secret", 0],
+    ["that side initiates", "a", "the previous secret", 1],
+    ["its partner initiates", "b", "the previous secret", 1],
+  ] as const)(
+    "is gone after the next run, where %s (%s) and the partner holds %s",
+    async (_case, initiator, partnerHolds, healsEach) => {
+      await runWithFailedDrop();
+      const kept = loadKeyFile(keyFileA)!.sharedSecret;
+      if (partnerHolds === "the previous secret")
+        saveKeyFile(keyFileB, { sharedSecret: SECRET_X });
+
+      const { a, b, emitted } = await runBoth(initiator);
+
+      expect(a.status).toBe("fulfilled");
+      expect(b.status).toBe("fulfilled");
+      for (const party of ["a", "b"] as const) {
+        expect(heals(emitted[party])).toHaveLength(healsEach);
+        expect(emitted[party]).toHaveLength(healsEach);
+      }
+      const fileA = loadKeyFile(keyFileA)!;
+      const fileB = loadKeyFile(keyFileB)!;
+      expect(fileA.sharedSecret).toBe(fileB.sharedSecret);
+      expect([SECRET_X, kept]).not.toContain(fileA.sharedSecret);
+      expect(fileA.previousSharedSecret).toBeUndefined();
+      expect(fileB.previousSharedSecret).toBeUndefined();
+    },
+    30_000,
   );
-  expect(exitCodeForError(reason)).toBe(69);
-  expectAheadOf(loadKeyFile(keyFileA), SECRET_X);
-  expect(loadKeyFile(keyFileB)?.sharedSecret).toBe(
-    loadKeyFile(keyFileA)?.sharedSecret,
-  );
-}, 30_000);
+
+  test("from a Vault secret another copy changed is stated with the step for that copy", async () => {
+    saveKeyFile(keyFileA, { sharedSecret: SECRET_X });
+    saveKeyFile(keyFileB, { sharedSecret: SECRET_X });
+    const server = fakeVault();
+    server.seed(serializeKeyFile({ sharedSecret: SECRET_X }));
+    const store = vaultKeyStore(
+      {
+        backend: "vault",
+        address: "https://vault.example.org:8200",
+        path: "alcove/agency-b",
+        auth: { method: "kubernetes", role: "alcove-agency-b" },
+      },
+      {
+        fetch: server.fetch,
+        readServiceAccountToken: () => "eyJfake-for-tests",
+      },
+    );
+    await store.open();
+    const otherCopy = serializeKeyFile({ sharedSecret: SECRET_Y });
+
+    const changedBeforeRemoval: KeyStore = {
+      ...store,
+      preflight: () => changedBeforeRemoval,
+      dropPreviousSecret: (sharedSecret) => {
+        server.seed(otherCopy);
+        return store.dropPreviousSecret(sharedSecret);
+      },
+    };
+
+    const { a, b, emitted } = await runBoth("a", OPTIONS, changedBeforeRemoval);
+
+    expect(a.status).toBe("fulfilled");
+    expect(b.status).toBe("fulfilled");
+    const notice =
+      "This run finished, but could not remove the previous shared secret " +
+      "from the Vault secret, which changed after this run read it, so " +
+      "another copy of this exchange may be running. Stop the other copy of " +
+      "this exchange.";
+    expect(emitted.a).toEqual([["previousSecretKept", notice]]);
+    expect(mockState.warnings.filter((w) => w === notice)).toHaveLength(1);
+    expect(server.stored()).toBe(otherCopy);
+  }, 30_000);
+});
 
 // The timeout outlasts the 60 s drain, so a run that waits it out fails on its
 // measured end rather than on the timeout.

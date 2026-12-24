@@ -7,7 +7,7 @@ title: "CLI Warning Inventory"
 _Status: built.
 The rows listed under [Applied](#applied) are in effect.
 Every disposition below is decided: the owner ruled the 18 rows a two-lens review flagged on 2026-12-11, and their cells state the ruled outcome; every other row goes ahead as proposed.
-L110 to L119 are sites added after the first sweep.
+L110 to L120 are sites added after the first sweep.
 There is no L12: L11 covers its site, since one helper composes both messages.
 The test is the one [warning-inventory.md](warning-inventory.md) applies to the web app, read for a terminal ([The test this inventory applies](#the-test-this-inventory-applies)).
 The console's frame around a relayed line, row E5a of that note, is audited here ([The console's relayed-warning frame](#the-consoles-relayed-warning-frame-row-e5a)).
@@ -21,20 +21,20 @@ Line numbers are as of staging `9c5213f3d` and move with any edit above them.
 
 | Disposition | Rows |
 | --- | --- |
-| keep | 52 |
+| keep | 53 |
 | shorten or reword, stays a warning | 10 |
 | information | 43 |
 | shorten or reword, becomes information | 10 |
 | debug | 3 |
 | warns with L89's text (L114) | 1 |
-| Total | 119 |
+| Total | 120 |
 
-- L64 is split by its two variants, each counted under its own disposition, so the table counts 119 for 118 rows.
+- L64 is split by its two variants, each counted under its own disposition, so the table counts 120 for 119 rows.
 - Four rows are held as warnings by the acceptance criteria, whatever the test says: L2 and L34 (checking the SFTP host-key fingerprint against an independent source), L35 (a quick exchange has no shared secret), and L33 (a credential file inside a folder the partner syncs).
   L2 is counted under shorten, stays a warning; the rest under keep.
-- 62 still raise a warning after the dispositions: the 52 kept and the 10 shortened or reworded that stay warnings, L64's `shared_secret` variant among them.
-- **Rows the console relays.** A console run raises 21 rows as fd-3 `warning` events, which the console shows in its run view: L1, L2, L3, L4, L5, L6, L8, L9, L10, L11, L13, L14, L15, L16, L17, L20, L21, L22, L116, L118 and L119.
-  Of these, 13 stay warnings (L2, L4, L9, L11, L13, L15, L16, L17, L20, L21, L22, L116 and L119) and 8 become information (L1, L3, L5, L6, L8, L10, L14 and L118).
+- 63 still raise a warning after the dispositions: the 53 kept and the 10 shortened or reworded that stay warnings, L64's `shared_secret` variant among them.
+- **Rows the console relays.** A console run raises 22 rows as fd-3 `warning` events, which the console shows in its run view: L1, L2, L3, L4, L5, L6, L8, L9, L10, L11, L13, L14, L15, L16, L17, L20, L21, L22, L116, L118, L119 and L120.
+  Of these, 14 stay warnings (L2, L4, L9, L11, L13, L15, L16, L17, L20, L21, L22, L116, L119 and L120) and 8 become information (L1, L3, L5, L6, L8, L10, L14 and L118).
   One more, L7, is an fd-3 warning the relay would pass through, but no console run sets the flag that raises it.
   L109 shows in the console's relay check, not in the run view.
 - **Rows the console shows from a child's stderr.** L76, L77 and L78 show in the console's verify view, and L60, L65, L112 and L113 in its terms update notice, from `alcove receipt verify` and `alcove terms update` ([How the sites were found](#how-the-sites-were-found)).
@@ -72,7 +72,7 @@ The rows left over from the earlier changes, applied as proposed:
   L2 and L71 are security notices (a host-key divergence and a regenerated signing identity); only their text changed.
 - Debug: L31.
 - Kept as warnings, unchanged: L4, L9, L11, L13, L15 to L20, L22, L25, L28, L32, L35, L51, L54, L58, L59, L60, L61, L62, L76 and L109.
-- L110 to L119, listed under [Sites added after the first sweep](#sites-added-after-the-first-sweep), with the dispositions their cells state.
+- L110 to L120, listed under [Sites added after the first sweep](#sites-added-after-the-first-sweep), with the dispositions their cells state.
   L114 was ruled after the 2026-12-11 review: a run whose ICE list holds no `stun` url asks its first TURN url's host where that url runs over UDP, and gives L89's line where it does not.
 - The CLI's folder-path refusal: the remedy now reads "Run again with your own folders: <template>, or mount the shared folder at that path and run again." (plural for two folders), and "<template>." alone where a path names something other than a folder. Under `--no-run` the text is unchanged.
 - The console's display of the relayed rows that became information: L1, L3, L5, L6, L8, L10, L14 and L118 show in the information notice beside the warning frame ([The split, as applied](#the-split-as-applied)).
@@ -340,6 +340,7 @@ Found by diffing `apps/cli/src` against the sweep's date; the table's columns ar
 | L117 | `commands/accept.ts:2757`, raised from `keptConfigurationTake.ts:432` | "could not write the configuration at ... back as it was (...), so it may hold records of this invitation while its key holds the secret it replaced. Accept the invitation again to finish taking it in, before running 'alcove exchange'." | Taking an invitation into a kept configuration failed, and writing the configuration back failed too | Accept the invitation again | The next exchange runs from a configuration its key file does not match | terminal | keep: the take's own error does not say the configuration was left changed, and only this line names the step before the next exchange |
 | L118 | `protocol.ts:479`; `run/notices.ts:257` | `partnerCertificateMovedNotice`: "Your partner's signing certificate changed, and their pinned certificate signed a statement naming the new one, so this run continues with it. Recorded the new fingerprint ... as signing.partner_fingerprint in ..., and the replaced one, ..., as signing.partner_predecessor. ..." (and the not-checked ML-DSA-87 sentence of L3, for the new certificate) | A verified succession statement moved the pin, and the run recorded the move | Nothing asked | Later runs refuse a certificate other than the new one | both (`partnerCertificateMoved`); the console rebuilds the text | information: a record of what the run did, which asks nothing, as L3 |
 | L119 | `protocol.ts:500`; `run/notices.ts:284` | `partnerCertificateMoveUnrecordedNotice`: "Your partner's signing certificate changed, ... The change could not be recorded in ..., so its pin is unchanged. Pinned fingerprint: .... New fingerprint: .... To record the change, set signing.partner_fingerprint ..." (and the variant for a pin changed during the run, and the not-checked ML-DSA-87 sentence of L3, for the new certificate) | A verified succession statement moved the pin, and the run could not record the move | Set the two settings the line names | Each later run checks the statement against the old pin again | both (`partnerCertificateMoveUnrecorded`); the console rebuilds the text | keep: the move is not on file until the operator records it |
+| L120 | `protocol.ts:1650`, `:2747` | `previousSecretKeptWarning`: "This run finished, but could not remove the previous shared secret from the key file. A later run replaces it." (or the Vault secret, and, where another copy changed that secret, "... Stop the other copy of this exchange." in place of the last sentence), after a line at the failure itself: "could not remove the previous shared secret from the key file at ...: ..." | The removal of the previous secret failed once the partner had saved the new one | Nothing named; on a Vault secret another copy changed, stop that copy | A secret meant to be removed stays in the store until a later run | both (`previousSecretKept`); the line with the cause is on the terminal alone | keep (close call): a secret stays where it should not, and the cause can be another copy of the exchange |
 
 ## The console's relayed-warning frame (row E5a)
 
@@ -356,7 +357,7 @@ Found by diffing `apps/cli/src` against the sweep's date; the table's columns ar
 ### Against the test
 
 - **The colour failed for information rows, and is fixed.** The frame painted every line `warn`, whatever its source.
-  8 of the 21 relayed rows became information (L1, L3, L5, L6, L8, L10, L14 and L118), and each now shows in the information notice instead ([The split, as applied](#the-split-as-applied)).
+  8 of the 22 relayed rows became information (L1, L3, L5, L6, L8, L10, L14 and L118), and each now shows in the information notice instead ([The split, as applied](#the-split-as-applied)).
   The warning frame passes the test while every line in it is a kept row.
 - **The title passes as a heading for kept rows only.** It names no condition or step, which the lines state; it adds nothing for an information line.
   It also says "the exchange" reported a notice the console composed before the exchange started (`relayRendezvousPreflight`) or a degradation of the relay itself.

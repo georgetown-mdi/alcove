@@ -35,6 +35,10 @@ import {
   exitCodeForError,
   renderFailureForOperator,
 } from "../../src/util/exit";
+import {
+  denyDirectoryWrites,
+  restoreDirectoryWrites,
+} from "../directoryWriteAccess";
 
 // 43-char base64url token satisfying the sharedSecret format constraint.
 const TOKEN = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
@@ -1292,6 +1296,28 @@ test("the confirmation write leaves a file holding another secret alone", () => 
   dropPreviousSecret(keyPath, NEXT_SECRET);
   expect(loadKeyFile(keyPath)).toEqual(held);
 });
+
+test.skipIf(process.getuid?.() === 0)(
+  "a confirmation write that fails leaves the file as it was, both secrets in it",
+  () => {
+    const keyPath = path.join(dir, ".alcove.key");
+    saveKeyFile(keyPath, {
+      sharedSecret: NEXT_SECRET,
+      previousSharedSecret: TOKEN,
+      previousExpires: LATER,
+      rotationHistory: [{ verifier: INVITE_SECRET }],
+    });
+    const before = fs.readFileSync(keyPath, "utf8");
+    denyDirectoryWrites(dir);
+    try {
+      expect(() => dropPreviousSecret(keyPath, NEXT_SECRET)).toThrow();
+    } finally {
+      restoreDirectoryWrites(dir);
+    }
+    expect(fs.readFileSync(keyPath, "utf8")).toBe(before);
+    expect(fs.readdirSync(dir)).toEqual([".alcove.key"]);
+  },
+);
 
 test("a re-invite's key file holds no previous secret and no history", async () => {
   const keyPath = path.join(dir, ".alcove.key");

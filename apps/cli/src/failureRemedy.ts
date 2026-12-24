@@ -904,7 +904,6 @@ export function keyFileStateStep(
  * - `responder-store`: the responder's save, where its initiator kept the
  *   secret this run used, so the next run heals.
  * - `responder-store-no-heal`: the responder's save, where it cannot heal.
- * - `previous-drop`: removing the secret before the new one, once both saved.
  * - `partner-store`: the partner's save, which failed after this side saved,
  *   where this side kept the secret this run used.
  * - `partner-store-no-heal`: the same, where the next run cannot heal.
@@ -914,7 +913,6 @@ export type KeyFileWriteFailureKind =
   | "first-store"
   | "responder-store"
   | "responder-store-no-heal"
-  | "previous-drop"
   | "partner-store"
   | "partner-store-no-heal";
 
@@ -979,12 +977,6 @@ const KEY_FILE_WRITE_FAILURES: {
   "responder-store-no-heal": ({ newInvitation }) => ({
     preamble: RESPONDER_STORE_PREAMBLE,
     step: ` Your partner may already hold the rotated token. ${newInvitation}`,
-  }),
-  "previous-drop": ({ fix }) => ({
-    preamble:
-      "both sides saved the new shared secret, but removing the secret " +
-      "before it failed in ",
-    step: `. The exchange stopped. ${fix}, then run the same command again.`,
   }),
   "partner-store": ({ newInvitationAfterSave }) => ({
     preamble: PARTNER_STORE_PREAMBLE,

@@ -5,6 +5,7 @@ import {
 } from "@alcove/connection/partnerAbortFrame";
 import { describe, expect, test } from "vitest";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
+import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 
 import {
   NO_STANDING_CONDITION,
@@ -12,8 +13,8 @@ import {
   runnableManagedExchangeOrRefuse,
 } from "@psi/managed/managedExchangeRecord";
 import {
-  PARTNER_SECRET_NOT_SAVED_KEPT_REMEDY,
   PARTNER_SECRET_NOT_SAVED_TITLE,
+  partnerSecretNotSavedKeptRemedy,
 } from "@psi/managed/managedFailureCopy";
 import {
   PartnerSecretNotSavedError,
@@ -45,6 +46,7 @@ import { PartnerNoShowError } from "@psi/transport/waitForConnection";
 import { applyManagedExchangeReinviteRotation } from "@psi/managed/managedRecordReinvite";
 import { betweenVisitNotice } from "@psi/managed/betweenVisitNotice";
 import { composeConfirmationMessage } from "@psi/managed/managedFailureConfirmation";
+import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 import { dateTimeLabel } from "@psi/formatting";
 import { failureFor } from "@exchange/runFailure";
 import { managedStandingConditionView } from "@recurring/managedStandingConditionModel";
@@ -82,6 +84,23 @@ function record(
     ...overrides,
   });
 }
+
+/** The inviter's record of an exchange over SFTP, where the shared directory
+ * assigns the roles, so the inviter can be the side that saved first. */
+const SFTP_INVITER: Partial<ManagedExchangeRecord> = {
+  side: "inviter",
+  exchangeFile: composeManagedExchangeFile({
+    connection: {
+      channel: "sftp",
+      server: {
+        host: "sftp.example.org",
+        username: "alice",
+        path: "/exchange",
+      },
+    },
+    linkageTerms: getDefaultLinkageTerms("County Health Dept"),
+  }),
+};
 
 const stamped: ManagedExchangeLastRun = {
   at: RUN_AT,
@@ -223,6 +242,47 @@ describe("a managed exchange", () => {
     }
   });
 
+  test("an inviter over SFTP that kept the earlier secret is told the next run can reach the partner, and to re-invite if runs keep missing them, on every surface", () => {
+    const stored = record({
+      ...SFTP_INVITER,
+      lastRun: stamped,
+      standingCondition: { since: RUN_AT, kind: "partner-storage" },
+    });
+    const kept =
+      "This device kept the earlier secret your partner has, so the next run " +
+      "can still reach them. If runs keep missing your partner or stopping, " +
+      "re-invite your partner.";
+    const live = classifyManagedRunFailure(
+      notSaved(),
+      { atLaunch: record(SFTP_INVITER), afterRun: stored },
+      undefined,
+      NOW,
+      true,
+    );
+    const recorded = managedRunFailureFromRecord(stored, undefined, NOW);
+    for (const failure of [live, recorded]) {
+      expect(failure?.kind).toBe("partner-storage");
+      expect(failure?.message).toContain(kept);
+      expect(failure?.message).not.toMatch(/No run can reach/);
+      expect(failure?.reinvite).toBe("if-runs-keep-failing");
+    }
+    expect(
+      betweenVisitNotice({
+        record: stored,
+        local: undefined,
+        caughtUpMisses: 0,
+        disposition: "failed",
+        now: NOW,
+      })?.body,
+    ).toContain(kept);
+    const standing = managedStandingConditionView(stored, undefined, NOW);
+    expect(standing?.message).toContain(kept);
+    expect(standing?.reinvite).toBe("if-runs-keep-failing");
+    expect(savedExchangeRow(stored, undefined, NOW).status).toMatch(
+      /; the next run can still reach them$/,
+    );
+  });
+
   test.each([
     ["holds no previous secret", { previousSharedSecret: undefined }],
     [
@@ -258,7 +318,9 @@ describe("a managed exchange", () => {
         disposition: "failed",
         now: NOW,
       });
-      expect(notice?.body).not.toContain(PARTNER_SECRET_NOT_SAVED_KEPT_REMEDY);
+      expect(notice?.body).not.toContain(
+        partnerSecretNotSavedKeptRemedy("acceptor"),
+      );
       expect(notice?.body).toMatch(
         /Scheduled runs keep running but cannot reach your partner until you re-invite them\. Open this app and re-invite your partner\.$/,
       );
@@ -400,7 +462,7 @@ describe("a managed exchange", () => {
     });
     expect(notice?.kind).toBe("partner-storage");
     expect(notice?.title).toBe(PARTNER_SECRET_NOT_SAVED_TITLE);
-    expect(notice?.body).toContain(PARTNER_SECRET_NOT_SAVED_KEPT_REMEDY);
+    expect(notice?.body).toContain(partnerSecretNotSavedKeptRemedy("acceptor"));
     expect(savedExchangeRow(stored, undefined, NOW).status).toMatch(
       /^Last run stopped: your partner could not save the new secret \(.*\); the next run can still reach them$/,
     );

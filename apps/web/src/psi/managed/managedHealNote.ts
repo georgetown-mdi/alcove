@@ -1,9 +1,10 @@
 /**
- * The note a managed run states when its key exchange completed under a
- * previous secret, healing a run cut between the two saves of a rotation
+ * What a managed run states of a previous secret: the notice of one it could
+ * not remove, and the note of a key exchange that completed under one,
+ * healing a run cut between the two saves of a rotation
  * (docs/spec/MANAGED_EXCHANGE_RECORD.md, "Persisted across runs",
- * `healedCutRotation`). Both sides state it, so that a heal cannot hide a copy
- * of the exchange running elsewhere.
+ * `healedCutRotation`). Both sides state the note, so that a heal cannot hide
+ * a copy of the exchange running elsewhere.
  */
 
 import type { ManagedExchangeRecord } from "./managedExchangeRecord";
@@ -55,6 +56,15 @@ export function managedHealNote(
   if (overSftp) return SFTP_HEAL_NOTE;
   return secretUsed.local === "previous" ? AHEAD_RUN_NOTE : BEHIND_RUN_NOTE;
 }
+
+/**
+ * The notice of a completed run that could not remove the previous secret
+ * from its record. Both sides hold the new secret by then, so the next run
+ * works as usual.
+ */
+export const PREVIOUS_SECRET_KEPT_RUN_NOTICE =
+  "This run finished, but could not remove the previous shared secret from " +
+  "this device. A later run replaces it.";
 
 /**
  * The note the run history states beside a completed run marked

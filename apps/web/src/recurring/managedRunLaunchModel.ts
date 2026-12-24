@@ -34,6 +34,7 @@ import {
   PARTIAL_ROTATION_FAILURE_TITLE,
   PARTNER_CERTIFICATE_CHECK_FAILURE,
   PARTNER_KEPT_SECRET_NEXT_RUN_REACHES,
+  PARTNER_MAY_HAVE_SECRET_NEXT_RUN_MAY_REACH,
   PARTNER_PINNED_OTHER_FINGERPRINT_PROBLEM,
   PARTNER_PINNED_OTHER_FINGERPRINT_REMEDY,
   PARTNER_PINNED_OTHER_FINGERPRINT_TITLE,
@@ -45,7 +46,6 @@ import {
   PARTNER_REFUSED_SET_REMEDY,
   PARTNER_REFUSED_SET_TITLE,
   PARTNER_REFUSED_TERMS_REMEDY,
-  PARTNER_SECRET_NOT_SAVED_KEPT_REMEDY,
   PARTNER_SECRET_NOT_SAVED_PROBLEM,
   PARTNER_SECRET_NOT_SAVED_TITLE,
   PARTNER_SET_TOO_LARGE_PROBLEM,
@@ -64,7 +64,6 @@ import {
   REFUSED_PARTNER_CERTIFICATE_PROBLEM,
   REFUSED_PARTNER_CERTIFICATE_REMEDY,
   REFUSED_PARTNER_CERTIFICATE_TITLE,
-  REINVITE_IF_RUNS_KEEP_FAILING,
   SHARD_STALLED_MESSAGE,
   SHARD_STALLED_TITLE,
   SIGNING_IDENTITY_MISSING_TITLE,
@@ -82,9 +81,11 @@ import {
   UNEXPLAINED_FAILURE_TITLE,
   partnerProtocolRefusalCopy,
   partnerProtocolRefusalMessage,
+  partnerSecretNotSavedKeptRemedy,
   partnerStoppedRespondingCopy,
   recordedPartnerStoppedRespondingMessage,
   recordedSigningIdentityMissingMessage,
+  reinviteIfRunsKeepFailing,
   replacedPartnerCertificateStep,
   signingIdentityMissingMessage,
   tooLargeFailureTitle,
@@ -626,7 +627,7 @@ function partnerStorageFailure(
     return {
       kind: "partner-storage",
       title: PARTNER_SECRET_NOT_SAVED_TITLE,
-      message: `${stopped} ${PARTNER_SECRET_NOT_SAVED_KEPT_REMEDY}`,
+      message: `${stopped} ${partnerSecretNotSavedKeptRemedy(record.side)}`,
       recovery: "reinvite",
       reinvite: "if-runs-keep-failing",
     };
@@ -1017,17 +1018,34 @@ const STORAGE_FAILURE: ManagedRunFailure = {
  * the next run can meet it under the secret this run used, as the command
  * line's responder decides: read off a live launch's
  * {@link RotationPersistError.nextRunHeals}, or off the record
- * ({@link storageReach}). */
-const STORAGE_NEXT_RUN_HEALS_FAILURE: ManagedRunFailure = {
-  kind: "storage",
-  title: STORAGE_FAILURE.title,
-  message:
-    "The last run could not save its new secret on this device. " +
-    `${PARTNER_KEPT_SECRET_NEXT_RUN_REACHES} ` +
-    `${REINVITE_IF_RUNS_KEEP_FAILING}.`,
-  recovery: "reinvite",
-  reinvite: "if-runs-keep-failing",
-};
+ * ({@link storageReach}). Where the failed save shows nothing of what the
+ * partner kept (`"next-run-may-heal"`), the next run may still reach it. */
+function storageNextRunFailure(
+  reach: "next-run-heals" | "next-run-may-heal",
+  side: ManagedExchangeRecord["side"],
+): ManagedRunFailure {
+  const next =
+    reach === "next-run-heals"
+      ? PARTNER_KEPT_SECRET_NEXT_RUN_REACHES
+      : PARTNER_MAY_HAVE_SECRET_NEXT_RUN_MAY_REACH;
+  return {
+    ...STORAGE_FAILURE,
+    message:
+      "The last run could not save its new secret on this device. " +
+      `${next} ${reinviteIfRunsKeepFailing(side)}`,
+    reinvite: "if-runs-keep-failing",
+  };
+}
+
+/** The {@link STORAGE_FAILURE} variant `record` calls for. */
+function recordedStorageFailure(
+  record: ManagedExchangeRecord,
+): ManagedRunFailure {
+  const reach = storageReach(record);
+  return reach === "next-run-heals" || reach === "next-run-may-heal"
+    ? storageNextRunFailure(reach, record.side)
+    : STORAGE_FAILURE;
+}
 
 /** The Tier-1 interrupted-rotation state: a key exchange began and did not save
  * its rotated secret on this device, and a run since then did not meet the
@@ -1211,9 +1229,7 @@ export function managedRunTierFailure(
     case "custody-unreadable":
       return RECORDED_CUSTODY_UNREADABLE_FAILURE;
     case "storage":
-      return storageReach(record) === "next-run-heals"
-        ? STORAGE_NEXT_RUN_HEALS_FAILURE
-        : STORAGE_FAILURE;
+      return recordedStorageFailure(record);
     case "partial-rotation":
       return PARTIAL_ROTATION_FAILURE;
     case "imported":
@@ -1614,7 +1630,7 @@ function classifyLaunchState(
     error instanceof RotationPersistError &&
     error.nextRunHeals
   )
-    return STORAGE_NEXT_RUN_HEALS_FAILURE;
+    return storageNextRunFailure("next-run-heals", afterRun.side);
   const shownTier =
     dataExchangeStarted && attestsNonDisclosure(tier) ? "transport" : tier;
   const liveTransport =

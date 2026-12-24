@@ -66,10 +66,11 @@ export const NEXT_SECRET_STORE_FAILED_ABORT_REASON =
   "the partner could not save the next shared secret";
 
 /**
- * The abort reason an initiator sends when its drop of the previous shared
- * secret (`TermsRotation.partnerStored`) failed. The next secret is saved by
- * then, so it is not {@link NEXT_SECRET_STORE_FAILED_ABORT_REASON}. A fixed
- * literal, as every abort reason must be (see `sendAbort`).
+ * The abort reason an initiator sends when `TermsRotation.partnerStored`
+ * throws, as it did on an older build whose drop of the previous shared
+ * secret failed. The next secret is saved by then, so it is not
+ * {@link NEXT_SECRET_STORE_FAILED_ABORT_REASON}. A fixed literal, as every
+ * abort reason must be (see `sendAbort`).
  */
 export const PREVIOUS_SECRET_DROP_FAILED_ABORT_REASON =
   "the partner could not remove its previous shared secret";

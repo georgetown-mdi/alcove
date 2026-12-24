@@ -541,12 +541,16 @@ export const PARTNER_SECRET_NOT_SAVED_PROBLEM =
  * the secret the run used as a previous secret it would offer
  * ({@link ./managedFailureTiers.ts}, `partnerStorageReach`), so the next run
  * can meet a partner that did not save (docs/spec/SHARED_SECRET_ROTATION.md,
- * "The previous secret"). Only an acceptor keeps one, so the step is the
- * acceptor's. */
-export const PARTNER_SECRET_NOT_SAVED_KEPT_REMEDY =
-  "This device kept the earlier secret your partner has, so the next run " +
-  "can still reach them. If runs keep missing your partner or stopping, ask " +
-  "your partner to re-invite you.";
+ * "The previous secret"). Over WebRTC only an acceptor keeps one; over SFTP
+ * either side can. */
+export function partnerSecretNotSavedKeptRemedy(
+  side: "inviter" | "acceptor" | undefined,
+): string {
+  return (
+    "This device kept the earlier secret your partner has, so the next run " +
+    `can still reach them. ${reinviteIfRunsKeepFailing(side)}`
+  );
+}
 
 /** The title of the alert for a rotation this device could not save: a run's
  * own and the standing condition it raised. */
@@ -573,11 +577,27 @@ export const PARTNER_KEPT_SECRET_NEXT_RUN_REACHES =
   "Your partner saved the new secret and kept the one that run used, so " +
   "the next run can still reach them.";
 
+/** What such a run left where nothing recorded shows whether the partner
+ * still has the secret the run used: a partner that does still meets the next
+ * run, and one that does not needs the re-invite. */
+export const PARTNER_MAY_HAVE_SECRET_NEXT_RUN_MAY_REACH =
+  "Your partner may still have the secret that run used, so the next run may " +
+  "still reach them.";
+
 /** The re-invite offered beside
- * {@link PARTNER_KEPT_SECRET_NEXT_RUN_REACHES}, for the runs that do not
- * reach the partner; a clause, so each site ends the sentence its own way. */
-export const REINVITE_IF_RUNS_KEEP_FAILING =
-  "If runs keep missing your partner or stopping, re-invite your partner";
+ * {@link PARTNER_KEPT_SECRET_NEXT_RUN_REACHES} and
+ * {@link PARTNER_MAY_HAVE_SECRET_NEXT_RUN_MAY_REACH}, for the runs that do
+ * not reach the partner. */
+export function reinviteIfRunsKeepFailing(
+  side: "inviter" | "acceptor" | undefined,
+): string {
+  return (
+    "If runs keep missing your partner or stopping, " +
+    (side === "acceptor"
+      ? "ask your partner to re-invite you."
+      : "re-invite your partner.")
+  );
+}
 
 /** The title of the alert for a refusal over a difference in the linkage
  * terms; shared by the one-shot exchange, a managed run's alert, and the
