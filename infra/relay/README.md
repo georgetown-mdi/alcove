@@ -740,8 +740,8 @@ TCP to coturn on loopback, which opens no TLS listener and holds no key.
   `front.conf.tmpl`). It counts each connection as it opens, before reading
   its first bytes.
   - **The share.** At the most a client counts, four, 64 connections are 256 of
-    the 1024, a quarter. That leaves 768, or 192 clients at four each, for
-    every other address.
+    the 1024, a quarter. That leaves about 190 clients at four each for every
+    other address: nginx takes about five of the 1024 for itself.
   - **Ordinary use.** A party starting an exchange can hold four connections
     at once: one each to the signaling server, TURN, the WebSocket relay and,
     briefly, the registrar. So 64 is 16 parties starting together behind one

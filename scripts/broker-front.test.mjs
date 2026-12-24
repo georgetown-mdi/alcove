@@ -258,6 +258,15 @@ describe("nginx.conf.tmpl connection bounds", () => {
     ]);
     expect(valuesOf("set_real_ip_from", "http")).toEqual([["unix:"]]);
     expect(valuesOf("real_ip_header", "http")).toEqual([["proxy_protocol"]]);
+    expect(
+      parsed
+        .filter(
+          (directive) =>
+            directive.name === "absolute_redirect" &&
+            directive.context.join(" ") === "http",
+        )
+        .map(({ args }) => args),
+    ).toEqual([["off"]]);
   });
 
   it("leaves an idle connection to the http server to close", () => {

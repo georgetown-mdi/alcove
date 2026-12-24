@@ -5,5 +5,5 @@
 - The front's memory with all 512 in use is not yet measured on that host; `scripts/check-broker-front-logs.mjs` prints it for the pinned image on its CI runner. -> The front's memory with all 1024 in use is not yet measured on that host; `scripts/check-broker-front-logs.mjs` prints it for the pinned image on its CI runner.
 - - -> A connection that sends no request headers is closed after 30 seconds (`client_header_timeout`).
 - - -> The relay host's 443 front also holds one client address to **64** connections across every service it routes, the broker among them, each counted as it opens and a further one closed unanswered.
-- - -> A client counts at most four of that front's 1024 connections (`worker_connections`), so one address's 64 are at most 256, a quarter, and 768 are left for every other address.
+- - -> A client counts at most four of that front's 1024 connections (`worker_connections`), so one address's 64 count as 256, a quarter, which leaves about 190 clients at four each for every other address, nginx's own few connections taken out.
 - - -> 64 is an arbitrary working value: the 32 the route hop admits, and as many again for TURN, the WebSocket relay and the registrar.

@@ -136,7 +136,7 @@ On 8443 a connection is counted as it opens, at an nginx stream server ahead of 
 A connection that sends no request headers is closed after 30 seconds (`client_header_timeout`).
 
 The relay host's 443 front also holds one client address to **64** connections across every service it routes, the broker among them, each counted as it opens and a further one closed unanswered.
-A client counts at most four of that front's 1024 connections (`worker_connections`), so one address's 64 are at most 256, a quarter, and 768 are left for every other address.
+A client counts at most four of that front's 1024 connections (`worker_connections`), so one address's 64 count as 256, a quarter, which leaves about 190 clients at four each for every other address, nginx's own few connections taken out.
 64 is an arbitrary working value: the 32 the route hop admits, and as many again for TURN, the WebSocket relay and the registrar.
 
 The broker's TLS front holds **1024** connections (`worker_connections`), 256 WebSocket clients at four connections each, both sides of its stream server and both of the server behind it, the most the 443 front's 1024 connections pass at four each.

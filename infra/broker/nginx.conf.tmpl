@@ -60,6 +60,8 @@ http {
   uwsgi_temp_path /tmp/uwsgi;
   scgi_temp_path /tmp/scgi;
   server_tokens off;
+  # The Unix socket has no port, so a full redirect address would lose 8443.
+  absolute_redirect off;
   map $http_upgrade $connection_upgrade { default upgrade; '' close; }
   server {
     listen unix:/tmp/broker-front.sock ssl proxy_protocol;
