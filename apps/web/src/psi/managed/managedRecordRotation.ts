@@ -42,7 +42,8 @@ export interface RetiredSecret {
  *
  * With `retiresSharedSecret` false the write adds no entry and only prunes: a
  * key exchange completed under the previous secret, whose entry the run that
- * retired it added, and the current secret it replaces was never shared.
+ * retired it added, and the partner saved the current secret it replaces only
+ * where removing the previous one had failed.
  */
 export function rotationHistoryAfterRetiring(
   record: RunnableManagedExchangeRecord,
@@ -138,8 +139,8 @@ export interface ManagedExchangeRunRotation extends ManagedExchangeRotation {
    * none: the responder's store. */
   previous?: { sharedSecret: string; expires?: string };
   /** The key exchange completed under the record's previous secret, so the
-   * current secret the write replaces was never shared and the history gains
-   * no entry for it. */
+   * history gains no entry for the current secret the write replaces
+   * ({@link rotationHistoryAfterRetiring}). */
   usedPrevious?: true;
 }
 
