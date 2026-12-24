@@ -915,8 +915,9 @@ check out `staging` by name, so their scheduled runs test the `staging` tip.
 `nightly_relay_deployment.yaml` tests no code: it checks out `main`, the branch
 the relay host pulls, and checks that the host has deployed it
 ([infra/broker/README.md, The deployment check](../infra/broker/README.md#the-deployment-check)).
-The weekly dependency audit, CodeQL, image smoke, and published images workflows
-and the daily release verification run on their default ref. GitHub fires a schedule from
+The weekly dependency audit, CodeQL, image smoke, and published images
+workflows, the nightly native Windows package (`native_package.yaml`), and the
+daily release verification run on their default ref. GitHub fires a schedule from
 the workflow file on `main`, so a change to a scheduled workflow's own
 definition reaches its scheduled runs only once it is promoted there; a manual
 dispatch runs the definition on the branch it is dispatched on.

@@ -8,7 +8,7 @@ _Status: open. This note designs a native installable Alcove, the full CLI and t
 It chooses a packaging route, names the platforms, lists what the container does that a native install must do itself, and splits the build into items.
 The owner asked for the install and ruled its open decisions on 2026-12-21, the code-signing route excepted, which stays open under [The code-signing route](#the-code-signing-route).
 The resolutions those rulings do not cover, and the build split, are agent-written and are proposals until the owner ratifies them.
-Items 1 and 2 of [The build split](#the-build-split) are built: the launcher's dispatch and heap ceiling, built and smoke-tested on the Windows runner, and the Windows tree, staged by the script that stages the image's `/app` and assembled with a `node.exe` from a release zip pinned by SHA-256, zipped as a workflow artifact and run once from the unzipped copy on the runner ([How the Windows tree is assembled](#how-the-windows-tree-is-assembled)). Nothing else is.
+Items 1 to 3 of [The build split](#the-build-split) are built: the launcher's dispatch and heap ceiling, built and smoke-tested on the Windows runner; the Windows tree, staged by the script that stages the image's `/app` and assembled with a `node.exe` from a release zip pinned by SHA-256, zipped as a workflow artifact and run once from the unzipped copy on the runner ([How the Windows tree is assembled](#how-the-windows-tree-is-assembled)); and the job that runs three two-party exchanges from the unzipped copy ([The CI job on the packaged artifact](#the-ci-job-on-the-packaged-artifact)), whose exchanges have been run on Linux and on the Windows runner. Nothing else is.
 See [docs/notes/README.md](README.md)._
 
 ## The request
@@ -335,18 +335,35 @@ A workflow of its own, `native_package.yaml`, with a job named "Packaged exchang
 It covers all three channels the CLI conducts, as the owner chose on 2026-12-21 ("Option 1"), as far as a runner can stand in.
 It:
 
-- installs the built artifact (the zip first, the MSI once it exists) as a user would, and runs `alcove check`;
+- installs the built artifact (the zip first, the MSI once it exists) as a user would, and runs `alcove check` for each party of each exchange;
 - runs a two-party shared-folder exchange between two installed `alcove` processes on `test_data/`;
-- runs a two-party SFTP exchange between two installed `alcove` processes through an SFTP server the job starts on the runner, such as the OpenSSH Server Windows ships as an optional feature (advisory: unmeasured on the runner);
-- runs a two-party WebRTC exchange between two installed `alcove` processes through a coordination server the job reaches, either the shared one or one it starts from `packages/peerjs-broker`; both parties on one runner connect without a relay (advisory);
+- runs a two-party SFTP exchange between two installed `alcove` processes through an SFTP server the job starts on the runner, the in-process one the CLI's integration tests use (`apps/cli/test/sftpServer/inProcessServer.ts`);
+- runs a two-party WebRTC exchange between two installed `alcove` processes through a coordination server it starts from `packages/peerjs-broker`, with no relay;
 - once the console is native, starts `alcove serve`, drives the job API, runs one exchange between a console-started CLI and a terminal `alcove`, starts a second console on another folder, and changes folder through the paste box.
+
+All but the console part is built.
+`scripts/packaged-exchange-smoke.mjs` drives the three exchanges. In each, one party invites and the other accepts, each fills in its connection, and the matched rows in both result files are compared with the ten records the two `test_data/` files share.
+The parties run in folders outside the checkout, and the SFTP and coordination servers run from the checkout, on loopback.
+
+What has been measured, on 2026-12-24, in the dev container (Linux) on a runtime `scripts/stage-runtime.mjs` staged outside the checkout:
+
+- All three exchanges complete with the ten expected pairs in both results, on `test_data/` as committed and with the CRLF line endings Git for Windows gives it. The two runs took 44 and 58 seconds for the shared folder, 47 and 48 for SFTP, and 14 each for WebRTC.
+- The two WebRTC parties connect on one machine without a relay or a STUN server.
+
+The same day, on GitHub's `windows-latest` runner, through `alcove.exe` from the unzipped package:
+
+- All three exchanges complete with the ten expected pairs in both results. The shared folder took 47 seconds, SFTP 53, and WebRTC 17, and the whole job took about 3 minutes.
+- The two WebRTC parties connect on the runner without a relay.
+
+A runner does not show whether a desktop asks about the firewall. The servers listen on loopback only, but each WebRTC party opens UDP ports on the machine's own addresses, for which a desktop may show a firewall prompt (advisory).
 
 What a runner cannot stand in for goes to the real-host items: an SFTP server off the machine, WebRTC through the host's own network and the relay, and the folder dialog, which needs a desktop and a browser window (advisory).
 
 When it runs, as the owner chose on 2026-12-21 ("Releases shouldn't contain issues that would prevent the installer from working, but we don't need to test the thing all the time."):
 
 - It gates attaching the installer to a release: the release does not attach the MSI unless the job passed on the tag's commit. It does not gate the container images.
-- It runs nightly, and on pull requests that change the packaging (the launcher, the installer definition, the packaging workflow), not on other pull requests.
+- It runs nightly, and on pull requests that change the packaging (the launcher, the installer definition, the packaging workflow and its scripts), not on other pull requests. A pull request that changes only the dependencies the tree installs runs the assembly job without the exchanges.
+- The nightly run tests `main`, since the workflow also has a pull-request trigger and `scripts/check-checkout-ref-override.mjs` lets no such workflow check out another branch. A manual dispatch on `staging` tests `staging`.
 - It is not a required check on pull requests into `staging`, in line with the nightly Windows leg, which is not a required check (the header of `.github/workflows/nightly_platform.yaml`).
 
 ## Sequencing
@@ -363,7 +380,7 @@ Sizes are estimates of changed lines.
 | --- | --- | --- | --- |
 | 1 | Build the native launcher: `alcove.exe` in C, the entrypoint's dispatch and heap ceiling, built on `windows-latest`, with a test holding its heap ceiling equal to the image's. Probe: building it on the runner. Built: the source, its build script and its smoke test are in `native/windows/launcher/`, and `native_launcher.yaml` builds it with the runner's Visual Studio C compiler and runs the smoke test against the runner's own `node.exe` and stub bundles, on pull requests that change the launcher or the workflow. Ctrl+C is not driven on the runner | 300-500 | none |
 | 2 | Assemble the native Windows tree: the image's production tree with its links copied, the pinned `node.exe` by SHA-256, the launcher, as a zip workflow artifact. Built: `scripts/assemble-native-windows-tree.mjs` assembles it around the runtime `scripts/stage-runtime.mjs` stages, the script the image's builder stages run, and the job "Assemble the native Windows tree" in `native_package.yaml` zips it, runs `alcove.exe --help` and loads the engine addon from the unzipped copy, and uploads it as the artifact `alcove-windows-x64.zip`, on pull requests that change the packaging or what the staging reads. `node.exe` and its license come from the release zip pinned by its exact version and SHA-256 in `native/windows/node-runtime.json` ([How the Windows tree is assembled](#how-the-windows-tree-is-assembled)) | 300-600 | 1 |
-| 3 | Add the packaged-exchange job: install the zip, `alcove check`, and two-party shared-folder, SFTP and WebRTC exchanges from the installed copy, with the SFTP server and coordination server the job needs; nightly and on packaging changes | 500-900 | 2 |
+| 3 | Add the packaged-exchange job: install the zip, `alcove check`, and two-party shared-folder, SFTP and WebRTC exchanges from the installed copy, with the SFTP server and coordination server the job needs; nightly and on packaging changes. Built: the job "Packaged exchange (Windows)" in `native_package.yaml`, which unzips the artifact into `%LOCALAPPDATA%\Programs\Alcove` and runs `scripts/packaged-exchange-smoke.mjs` on its `alcove.exe`. Measured on Linux and on the Windows runner ([The CI job on the packaged artifact](#the-ci-job-on-the-packaged-artifact)) | 500-900 | 2 |
 | 4 | Apply the ratified product wording, and point `doctor probe` at `doctor mount` on a native install | 150-250 | none |
 | 5 | Build the MSI: per-user default with per-machine option, PATH entry, uninstall; the job installs the MSI silently. Probe: WiX on the runner | 400-700 | 2, 3 |
 | 6 | Run the console natively, part 1: secrets written by the CLI with a restricted access list, the Windows child environment, a stop request the CLI acts on, the signing key in `%LOCALAPPDATA%\alcove`; in the launcher, the default and remembered working folder with its fallback, the terminal's home-folder and drive-root rule, port handling and the per-user console record; the server's plain refusal of a home folder; the "Alcove console" Start-menu entry in the MSI | 600-1000 | console-cli-view steps 1-2, 1, 5 |

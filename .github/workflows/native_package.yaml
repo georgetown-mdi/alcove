@@ -13,9 +13,18 @@ name: Native Package
 # install, the launcher build and the zip run on Windows, and the job then
 # unzips the archive and runs the CLI from it through the launcher.
 #
+# A last job downloads that zip on a fresh Windows runner, installs it by
+# unzipping it, and runs a shared-folder, an SFTP and a WebRTC exchange between
+# two processes of it: scripts/packaged-exchange-smoke.mjs.
+#
 # Not a required check, as native_launcher.yaml is not, so it runs only on
-# pull requests that change the packaging or what the staging reads, and on
-# manual dispatch.
+# pull requests that change the packaging or what the staging reads, nightly,
+# and on manual dispatch. On a pull request the exchange job runs only for a
+# change to the packaging itself, not for one to the dependencies.
+#
+# The nightly run tests main: a workflow with a pull_request trigger checks out
+# its event's own ref (scripts/check-checkout-ref-override.mjs), which for a
+# schedule is the default branch. A manual dispatch on staging tests staging.
 on:
   pull_request:
     branches: [main, staging]
@@ -23,6 +32,7 @@ on:
       - "native/windows/**"
       - "scripts/assemble-native-windows-tree.mjs"
       - "scripts/stage-runtime.mjs"
+      - "scripts/packaged-exchange-smoke.mjs"
       # The CLI build and the staging both read it.
       - "scripts/lib/cliBundle.mjs"
       - "scripts/lib/transpileTypeScript.mjs"
@@ -36,6 +46,10 @@ on:
       - "apps/web/package.json"
       - "apps/console/package.json"
       - ".github/workflows/native_package.yaml"
+  schedule:
+    # 05:17 UTC nightly, off the hour and clear of the other scheduled
+    # workflows.
+    - cron: "17 5 * * *"
   workflow_dispatch:
 
 # Cancel a superseded run when a newer commit lands on the same PR/branch.
@@ -155,3 +169,61 @@ jobs:
           archive: false
           retention-days: 7
           if-no-files-found: error
+
+  scope:
+    name: Decide whether the packaged exchange runs
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.scope.outputs.run }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # Full history so the diff can reach the pull request's merge base.
+          fetch-depth: 0
+      - id: scope
+        uses: ./.github/actions/path-scope
+        with:
+          paths: |
+            native/windows/**
+            scripts/assemble-native-windows-tree.mjs
+            scripts/stage-runtime.mjs
+            scripts/packaged-exchange-smoke.mjs
+            scripts/lib/cliBundle.mjs
+            scripts/lib/transpileTypeScript.mjs
+            .github/workflows/native_package.yaml
+            .github/actions/path-scope/**
+
+  exchange:
+    name: Packaged exchange (Windows)
+    needs: [scope, tree]
+    if: needs.scope.outputs.run == 'true'
+    runs-on: windows-latest
+    # Room for an uncached install, then more than the sum of the driver's own
+    # time limits, which name what was stuck.
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # For the driver and the SFTP and coordination servers it starts, which
+      # run from the checkout. The parties use nothing from it.
+      - uses: ./.github/actions/setup
+      - name: Download the zipped tree
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: alcove-windows-x64.zip
+          path: ${{ runner.temp }}/download
+          # The artifact is the zip itself, which the next step unzips as a
+          # user would.
+          skip-decompress: true
+      - name: Install the zip
+        shell: pwsh
+        run: |
+          $install = Join-Path $env:LOCALAPPDATA 'Programs\Alcove'
+          Expand-Archive -LiteralPath "$env:RUNNER_TEMP\download\alcove-windows-x64.zip" -DestinationPath $install
+          "ALCOVE_EXE=$(Join-Path $install 'alcove.exe')" >> $env:GITHUB_ENV
+      - name: Exchange over a shared folder, SFTP and WebRTC
+        shell: pwsh
+        run: node scripts\packaged-exchange-smoke.mjs "$env:ALCOVE_EXE"

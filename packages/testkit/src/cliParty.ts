@@ -37,10 +37,14 @@ export function startCli(params: {
   cwd: string;
   timeoutMs: number;
   env?: NodeJS.ProcessEnv;
+  /** The program that starts `alcove` and its leading arguments, where it is
+   * not the built entry. */
+  command?: ReadonlyArray<string>;
 }): Promise<CliRun> {
   const { args, cwd, timeoutMs, env } = params;
+  const [program, ...leading] = params.command ?? [process.execPath, cliEntry];
   return new Promise<CliRun>((resolve, reject) => {
-    const child = spawn(process.execPath, [cliEntry, ...args], {
+    const child = spawn(program, [...leading, ...args], {
       cwd,
       stdio: ["ignore", "pipe", "pipe"],
       env: { ...process.env, ...env },
