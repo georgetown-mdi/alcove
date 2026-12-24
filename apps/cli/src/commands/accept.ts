@@ -323,8 +323,10 @@ function builderWithoutKeyStore(cmd: Argv): Argv {
         })
         .usage(
           "Usage:\n" +
-            "  $0 accept [options] INVITATION [INPUT_FILE] [OUTPUT_FOLDER]    (offline)\n" +
-            "  $0 accept [options] URL INVITATION INPUT_FILE [OUTPUT_FOLDER]  (online)\n" +
+            "  $0 accept [options] [--identity IDENTITY] INVITATION [INPUT_FILE]\n" +
+            "[OUTPUT_FOLDER]                                                    (offline)\n" +
+            "  $0 accept [options] [--identity IDENTITY] URL INVITATION INPUT_FILE\n" +
+            "[OUTPUT_FOLDER]                                                    (online)\n" +
             "  $0 accept --review-only INVITATION                             (review)\n\n" +
             "INVITATION is the invitation your partner sent, or an @path\n" +
             "reference to a file containing it. accept shows its terms, asks you\n" +

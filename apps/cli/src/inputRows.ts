@@ -20,9 +20,9 @@ import { openInputSource } from "./util/dataIo";
  * read takes a comma.
  * `runsExchange` says the command goes on to run an exchange over these rows,
  * which the memory check of the input weighs: an input that cannot fit this
- * process's heap is refused, and one that may not is read with a warning
- * (`checkInputRecords`), for a file before its rows are held and for stdin or
- * a pipe after the read.
+ * process's heap is refused, and where it is set, one that may not fit is
+ * read with a warning (`checkInputRecords`), for a file before its rows are
+ * held and for stdin or a pipe after the read.
  *
  * A row-level parse fault rejects inside `loadCSVFile` (a `CsvRowParseError`,
  * which is a `UsageError` -> exit 64). A dataset with no data rows is refused

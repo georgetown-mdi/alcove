@@ -493,6 +493,10 @@ interface JobCreateRefusalContext {
 const SIGNING_IDENTITY_GUIDE_SECTION =
   "Signing a receipt, and noting where the result is filed";
 
+const SIGNING_KEY_MAY_BE_COPIED_SENTENCE =
+  "A key that was in that folder may already have been copied: the console " +
+  `guide says what to do, under "${SIGNING_IDENTITY_GUIDE_SECTION}".`;
+
 /**
  * The alert for each token a refused job create names, keyed so a token with
  * no copy does not compile. Each is about console state the intent does not
@@ -521,15 +525,14 @@ const JOB_CREATE_REFUSAL_FAILURES: Record<
         "partner, who could use a signing key there to sign receipts in your " +
         "name. Move the file out of every folder you share with a partner. " +
         "If you moved the one you picked, pick it again in its new place. " +
-        "Then run the exchange again. A key that was in that folder may " +
-        "already have been copied: the console guide says what to do, under " +
-        `"${SIGNING_IDENTITY_GUIDE_SECTION}".`
+        "Then run the exchange again. " +
+        SIGNING_KEY_MAY_BE_COPIED_SENTENCE
       : "The console did not start this exchange: a file at your signing " +
         "identity's path is in a folder the exchange shares with your " +
         "partner, who could use a signing key there to sign receipts in your " +
         "name. Share a folder that does not hold that file, then run the " +
-        "exchange again. The console guide shows how, under " +
-        `"${SIGNING_IDENTITY_GUIDE_SECTION}".`,
+        "exchange again. " +
+        SIGNING_KEY_MAY_BE_COPIED_SENTENCE,
   }),
   // A direct sftp run refused over a remote directory its sftp:// URL cannot
   // state.

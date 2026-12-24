@@ -284,6 +284,34 @@ test("top-level help names examples that are never sent, and states no rule", as
   expect(disclosedColumnNames(metadata)).toEqual(["notes"]);
 });
 
+test.each([
+  [
+    "invite",
+    [
+      "alcove invite [options] --identity IDENTITY [INPUT_FILE] (offline)",
+      "alcove invite [options] --identity IDENTITY URL INPUT_FILE " +
+        "[OUTPUT_FOLDER] (online)",
+    ],
+  ],
+  [
+    "accept",
+    [
+      "alcove accept [options] [--identity IDENTITY] INVITATION [INPUT_FILE] " +
+        "[OUTPUT_FOLDER] (offline)",
+      "alcove accept [options] [--identity IDENTITY] URL INVITATION " +
+        "INPUT_FILE [OUTPUT_FOLDER] (online)",
+      "alcove accept --review-only INVITATION (review)",
+    ],
+  ],
+])(
+  "`%s --help` names --identity on its usage lines",
+  async (command, forms) => {
+    const { stdout } = await parse([command, "--help"]);
+    const [usage] = stdout.split("\n\n");
+    expect(usage.replace(/\s+/g, " ")).toBe(`Usage: ${forms.join(" ")}`);
+  },
+);
+
 test("`--retain-files` help states that it turns the options it needs on", async () => {
   for (const command of [[], ["exchange"], ["invite"], ["accept"]]) {
     const { stdout } = await parse([...command, "--help"]);

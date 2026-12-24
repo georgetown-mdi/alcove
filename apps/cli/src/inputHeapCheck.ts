@@ -43,6 +43,16 @@ const SMALLEST_RECORD_BYTES = 2;
 const LF = 0x0a;
 const CR = 0x0d;
 
+/** The least heap the main thread takes to hold `records`, in bytes. */
+function leastInputHeapBytes(records: number, runsExchange: boolean): number {
+  return (
+    records *
+    (runsExchange
+      ? LEAST_EXCHANGE_HEAP_BYTES_PER_RECORD
+      : LEAST_READ_HEAP_BYTES_PER_RECORD)
+  );
+}
+
 /** The heap the main thread needs for a whole run over `records` records. */
 export function mainThreadHeapNeedBytes(records: number): number {
   return records * MAIN_THREAD_HEAP_BYTES_PER_RECORD;
@@ -118,9 +128,12 @@ export interface InputMemoryOptions {
 }
 
 /**
- * What an input of `records` may need over what this process has: the heap the
- * main thread takes to hold it, and, where `runsExchange`, the memory matching
- * it takes. A need for heap within a larger one is left out.
+ * What a run over an input of `records` may need over what this process has: the
+ * heap the main thread takes to hold it, and the memory matching it takes. A
+ * need for heap within a larger one is left out. Empty where not
+ * `runsExchange`: what a read alone takes a record varies too much with the
+ * record's shape to warn on (docs/spec/FILE_SYNC_MEMORY.md, "The main
+ * thread's heap").
  */
 export function ownInputShortfalls(
   records: number,
@@ -129,9 +142,10 @@ export function ownInputShortfalls(
     readings = readMemory(psiEngineRunsInWorker()),
   }: InputMemoryOptions,
 ): MemoryShortfall[] {
+  if (!runsExchange) return [];
   const input = {
     what: `your ${formatCount(records)} records need`,
-    ...(runsExchange && { split: "split the input into smaller files" }),
+    split: "split the input into smaller files",
   };
   const needs: MemoryShortfall[] = [
     {
@@ -140,15 +154,14 @@ export function ownInputShortfalls(
       availableBytes: readings.mainThreadHeapLimitBytes,
       limitedBy: "heap",
     },
-  ];
-  if (runsExchange)
-    needs.push({
+    {
       ...input,
       ...assessPsiMemory(
         { roundElements: records, inputRecords: records },
         readings,
       ),
-    });
+    },
+  ];
   return needs
     .filter(({ needBytes, availableBytes }) => needBytes > availableBytes)
     .sort((a, b) => b.needBytes - a.needBytes)
@@ -160,7 +173,7 @@ export function ownInputShortfalls(
 
 /**
  * Stop, with a {@link UsageError}, a command whose `records` need more heap at
- * the least than this process's limit, and warn on stderr about one that may
+ * the least than this process's limit, and warn on stderr about a run that may
  * run out of memory. The machine-interface stream takes the same warning from
  * `reportRunMemory`, once the run has one.
  */
@@ -170,11 +183,7 @@ export function checkInputRecords(
 ): void {
   const { runsExchange, readings = readMemory(psiEngineRunsInWorker()) } =
     options;
-  const leastBytes =
-    records *
-    (runsExchange
-      ? LEAST_EXCHANGE_HEAP_BYTES_PER_RECORD
-      : LEAST_READ_HEAP_BYTES_PER_RECORD);
+  const leastBytes = leastInputHeapBytes(records, runsExchange);
   if (leastBytes > readings.mainThreadHeapLimitBytes) {
     const cause: FailureCauseOfKind<"memory-shortfall"> = {
       kind: "memory-shortfall",
@@ -207,8 +216,12 @@ export async function checkInputFiles(
   inputs: readonly string[],
   { csvDelimiter, ...options }: InputMemoryOptions & { csvDelimiter?: string },
 ): Promise<boolean> {
+  const { runsExchange, readings = readMemory(psiEngineRunsInWorker()) } =
+    options;
   const fits = (records: number): boolean =>
-    ownInputShortfalls(records, options).length === 0;
+    leastInputHeapBytes(records, runsExchange) <=
+      readings.mainThreadHeapLimitBytes &&
+    ownInputShortfalls(records, { runsExchange, readings }).length === 0;
   const files = inputs.filter((path) => path !== "-");
   if (files.length === 0) return false;
   try {
