@@ -185,8 +185,9 @@ export interface GeneratedInvitation extends CheckedInviterSettings {
 
 /**
  * A console run of the opened configuration: it continues the exchange that
- * file set up, under the key file beside it on the server, so it has the
- * checked settings and no invitation, as `alcove exchange` runs that file.
+ * file set up, under the key file beside it on the server, so it has no
+ * invitation. Its settings are the file's, which nothing here checks against
+ * the input: `alcove exchange` does when it runs that file.
  */
 export interface OpenedExchangeRun extends CheckedInviterSettings {
   continuesOpenedExchange: true;
@@ -613,9 +614,9 @@ export async function generateInvitation(
 /**
  * Check the inviter's settings against its CSV or profiled columns, as a mint
  * does before it generates a secret, and return the terms and rows its run
- * uses: {@link generateInvitation}'s checks, with no invitation. A console
- * run of the opened configuration runs these, since it sends no invitation.
+ * uses: {@link generateInvitation}'s checks, with no invitation.
  *
+ * @internal
  * @throws {InvitationFileError} when the file is unreadable, unlinkable, has an
  *                               unnamed column, or sends a column whose name is
  *                               too long.

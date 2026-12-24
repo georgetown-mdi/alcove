@@ -33,6 +33,7 @@ import {
 import {
   canonicalLinkageKeysAndFields,
   canonicalPartnerBoundTerms,
+  stepsTermsText,
 } from "@console/loadedConfig";
 import { CONNECTION_TUNING_DEFAULT } from "@console/connectionTuningModel";
 import { EXCHANGE_FILES_DEFAULT } from "@console/exchangeFilesModel";
@@ -271,6 +272,11 @@ export interface InviterScreenState {
    * it to warn of an edit the partner does not hold. Set with that file and
    * dropped with the configuration. */
   loadedTermsBaseline: string | undefined;
+  /** What the steps built when the open configuration's terms reached
+   * {@link loadedTermsFile} (`stepsTermsText`): while they still build it the
+   * file stands as written, so the page checks none of it. Undefined before
+   * that, and once a save wrote the steps' own terms into the file. */
+  loadedStepsText: string | undefined;
   /** The linkage keys and fields of the last opened configuration's terms when
    * they reached the input file, in canonical form
    * (`canonicalLinkageKeysAndFields`), read by
@@ -355,6 +361,7 @@ export const INVITER_SCREEN_INITIAL: InviterScreenState = {
   loadedConfiguration: undefined,
   loadedTermsFile: undefined,
   loadedTermsBaseline: undefined,
+  loadedStepsText: undefined,
   openedConfigurationKeys: undefined,
   loadedEnforcementRecords: {},
   openedOwnSettings: undefined,
@@ -988,6 +995,7 @@ function applyAction(
         },
         loadedTermsFile: undefined,
         loadedTermsBaseline: undefined,
+        loadedStepsText: undefined,
         loadedEnforcementRecords: loaded.records,
         openedOwnSettings: openedOwnSettings(loaded),
       };
@@ -1017,6 +1025,7 @@ function applyAction(
             : [],
         ),
         loadedTermsBaseline: action.baseline,
+        loadedStepsText: undefined,
         openedConfigurationKeys: action.keys,
       };
     }
@@ -1041,6 +1050,7 @@ function applyAction(
         ),
         loadedTermsFile: action.file,
         loadedTermsBaseline: canonicalPartnerBoundTerms(seated),
+        loadedStepsText: stepsTermsText(seated),
         openedConfigurationKeys: canonicalLinkageKeysAndFields(seated),
         editorAnnouncement:
           "Loaded the configuration's matching terms. Review them before creating.",
@@ -1066,6 +1076,7 @@ function applyAction(
         loadedConfiguration: undefined,
         loadedTermsFile: undefined,
         loadedTermsBaseline: undefined,
+        loadedStepsText: undefined,
         openedConfigurationKeys: undefined,
         loadedSftpForm: undefined,
         loadedEnforcementRecords: {},

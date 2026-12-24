@@ -38,9 +38,12 @@ import { DEFAULT_LINKAGE_RULE_SET } from "@alcove/standardization/builtInLinkage
 import { isDisclosedToPartner } from "@alcove/linkage-terms/metadata";
 import { partnerBoundTerms } from "@alcove/core/linkageTermsNegotiation";
 
+import {
+  buildAdvancedInvite,
+  buildAdvancedTerms,
+} from "@psi/authoring/advancedInviteTerms";
 import { OPT_IN_TOKEN_MAX_AGE_DAYS } from "@psi/tokenMaxAge";
 import { OWN_COLUMNS_DEFAULT } from "@psi/ownColumnsModel";
-import { buildAdvancedTerms } from "@psi/authoring/advancedInviteTerms";
 
 import { disclosureOf, setColumnDisclosure } from "@psi/metadataEditing";
 import {
@@ -371,6 +374,24 @@ export function termsEditedSinceOpened(
 ): boolean {
   if (baseline === undefined) return false;
   return canonicalPartnerBoundTerms(editor) !== baseline;
+}
+
+/**
+ * The terms, column roles and cleaning `editor`'s draft builds, as text two
+ * builds are compared in: an opened configuration's steps are unedited while
+ * they give the text they gave when its terms reached the input file. The
+ * terms' `date` is left out, since the built-in terms are dated the day they
+ * are built.
+ */
+export function stepsTermsText(editor: InviterEditor): string {
+  const { linkageTerms, metadata, standardization } = buildAdvancedInvite(
+    editor.draft,
+  );
+  return JSON.stringify([
+    { ...linkageTerms, date: undefined },
+    metadata,
+    standardization,
+  ]);
 }
 
 /** The names {@link termsSettingsWithNoControl} gives, as the file spells

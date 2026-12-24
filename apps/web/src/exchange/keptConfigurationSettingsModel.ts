@@ -204,21 +204,18 @@ export function keptSettingGroups(
 
 /**
  * The kept `alcove.yaml` whose terms the inviter's steps show read-only, in
- * place of every control that would edit terms the mint does not use:
- * before the page's mint (`sealed` false) of an invitation (not a run that
- * continues an opened configuration). Undefined where the steps' own terms
- * apply.
+ * place of every control that would edit terms the invitation does not use,
+ * before its mint and after it. Undefined where the steps' own terms apply, as
+ * in a run that continues an opened configuration.
  */
-export function keptTermsBeforeMint({
+export function keptTermsShown({
   kept,
-  sealed,
   continuesOpenedExchange,
 }: {
   kept: KeptConfigurationView | undefined;
-  sealed: boolean;
   continuesOpenedExchange: boolean;
 }): KeptConfigurationView | undefined {
-  return sealed || continuesOpenedExchange ? undefined : kept;
+  return continuesOpenedExchange ? undefined : kept;
 }
 
 /** Why Create invitation is withheld over a kept file on a shared folder,

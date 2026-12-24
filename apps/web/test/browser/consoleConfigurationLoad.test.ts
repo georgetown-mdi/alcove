@@ -343,6 +343,8 @@ function stubConfigRoute(
   answer: { status: number; body: unknown },
   mount: {
     files?: Array<unknown>;
+    /** The profile of the listed file, the clients file's by default. */
+    profile?: unknown;
     sftp?: unknown;
     saveRefusal?: { error: string; reason?: string; detail?: string };
     /** The body a written save answers, `{ written: true }` by default. */
@@ -494,7 +496,7 @@ function stubConfigRoute(
       if (url === "/api/jobs/inputs")
         return json({ configured: true, files: mount.files ?? [] });
       if (url.startsWith("/api/jobs/inputs/profile"))
-        return json(CLIENTS_PROFILE);
+        return json(mount.profile ?? CLIENTS_PROFILE);
       if (url === "/api/jobs/inputs/coverage") return json({ rates: [] });
       if (url === "/api/jobs/sftp")
         return json(mount.sftp ?? { configured: false });
@@ -964,9 +966,7 @@ describe("the open configuration over the files it is derived across", () => {
       .click();
     await vi.waitFor(() => expect(createdBodies).toHaveLength(1));
     expect(writes).toEqual(["save", "create"]);
-    expect(savedBodies[0]).toMatchObject({
-      linkageTerms: { identity: "County Health" },
-    });
+    expect(savedBodies[0]).not.toHaveProperty("linkageTerms");
     expect(createdBodies[0]).toMatchObject({
       channel: "webrtc",
       mountedConfigurationOpened: true,
@@ -974,6 +974,26 @@ describe("the open configuration over the files it is derived across", () => {
     expect(createdBodies[0]).not.toHaveProperty("signalingServer");
     expect(createdBodies[0]).not.toHaveProperty("sharedSecret");
     expect(serverAddresses).toEqual([]);
+  });
+
+  test("a webrtc configuration whose terms changed on the steps is saved with them before its run", async () => {
+    await reviewInPlaceRun();
+    await changeTerms();
+    await page
+      .getByRole("button", { name: START_OPENED_EXCHANGE_LABEL })
+      .click();
+    await vi.waitFor(() => expect(createdBodies).toHaveLength(1));
+    expect(writes).toEqual(["save", "create"]);
+    const { linkageTerms } = savedBodies[0] as {
+      linkageTerms: { identity: string; output: unknown };
+    };
+    expect(linkageTerms.identity).toBe("County Health");
+    expect(linkageTerms.output).not.toEqual(
+      CONFIG_DOCUMENT.linkageTerms.output,
+    );
+    expect(createdBodies[0]).toMatchObject({
+      linkageTerms: { output: linkageTerms.output },
+    });
   });
 
   test("a signed run of a file naming no identity file starts, and the save names the card's identity", async () => {
@@ -1559,6 +1579,131 @@ describe("the open configuration over the files it is derived across", () => {
     expect(
       page.getByRole("button", { name: CLOSE_CONFIGURATION_LABEL }).query(),
     ).toBeNull();
+  });
+});
+
+// The CLI judges an opened file against the input, so the page holds nothing on
+// whether the two can be matched.
+describe("an opened configuration over an input no built-in key covers", () => {
+  /** An input whose column names no built-in key reads, and none of the
+   * opened file's keys either. */
+  const UNCOVERED_PROFILE = {
+    ...CLIENTS_PROFILE,
+    columns: ["member_code", "enrollment_ref"],
+    columnSamples: [
+      { column: "member_code", values: ["1", "2"] },
+      { column: "enrollment_ref", values: ["A", "B"] },
+    ],
+  };
+  const DOCUMENTS = {
+    sftp: { ...CONFIG_DOCUMENT, metadata: STATED_COLUMNS },
+    filedrop: {
+      channel: "filedrop",
+      linkageTerms: CONFIG_DOCUMENT.linkageTerms,
+      metadata: STATED_COLUMNS,
+    },
+    webrtc: {
+      channel: "webrtc",
+      signalingServer: "wss://signal.example.org/api/",
+      linkageTerms: CONFIG_DOCUMENT.linkageTerms,
+      metadata: STATED_COLUMNS,
+    },
+  };
+  const unmatchable = () =>
+    page.getByText("This file cannot be matched").query();
+  const start = () =>
+    page.getByRole("button", { name: START_OPENED_EXCHANGE_LABEL });
+
+  async function openOverUncoveredInput(
+    channel: keyof typeof DOCUMENTS,
+    answered: Record<string, unknown> = {},
+  ): Promise<void> {
+    stubConfigRoute(
+      {
+        status: 200,
+        body: {
+          ...(openedBody(DOCUMENTS[channel]) as Record<string, unknown>),
+          ...answered,
+        },
+      },
+      { files: [CLIENTS_FILE], profile: UNCOVERED_PROFILE },
+    );
+    app.render(createElement(InviterScreen));
+    await userEvent.fill(page.getByLabelText("Your name"), "Dana Okafor");
+    await openConfiguration();
+    await commitFile();
+  }
+
+  async function continueToReview(): Promise<void> {
+    await page
+      .getByRole("button", { name: "Continue to matching & sharing" })
+      .click();
+    await page
+      .getByRole("button", { name: "Continue to review & create" })
+      .click();
+  }
+
+  test.each(["sftp", "filedrop", "webrtc"] as const)(
+    "an unedited %s file is run as written, with nothing on the steps held",
+    async (channel) => {
+      await openOverUncoveredInput(channel);
+      expect(unmatchable()).toBeNull();
+      await continueToReview();
+      await expect.element(start()).toBeEnabled();
+      expect(
+        document.querySelector('section[aria-label="Problems"]'),
+      ).toBeNull();
+
+      await start().click();
+      await vi.waitFor(() => expect(createdBodies).toHaveLength(1));
+      expect(unmatchable()).toBeNull();
+      expect(writes).toEqual(["save", "create"]);
+      for (const block of ["linkageTerms", "metadata", "standardization"])
+        expect(savedBodies[0]).not.toHaveProperty(block);
+      expect(createdBodies[0]).toMatchObject({
+        channel,
+        mountedConfigurationOpened: true,
+        linkageTerms: CONFIG_DOCUMENT.linkageTerms,
+      });
+    },
+  );
+
+  test("a file whose run is held is still saved, with no terms", async () => {
+    await openOverUncoveredInput("webrtc", { keyFileFault: "absent" });
+    await continueToReview();
+    await page
+      .getByRole("button", { name: "Save changes to alcove.yaml" })
+      .click();
+    await expect
+      .element(page.getByText(CONFIGURATION_SAVED).first())
+      .toBeInTheDocument();
+    expect(savedBodies).toHaveLength(1);
+    expect(savedBodies[0]).not.toHaveProperty("linkageTerms");
+  });
+
+  test("terms edited on the steps are still checked before they are saved into the file", async () => {
+    await openOverUncoveredInput("sftp");
+    await continueToReview();
+    await expect.element(start()).toBeEnabled();
+    await changeTerms();
+    await expect.element(start()).toBeDisabled();
+    await expect
+      .poll(() => document.querySelector('section[aria-label="Problems"]'))
+      .not.toBeNull();
+  });
+
+  test("closing the configuration checks the input again", async () => {
+    await openOverUncoveredInput("sftp");
+    expect(unmatchable()).toBeNull();
+    await page.getByRole("button", { name: CLOSE_CONFIGURATION_LABEL }).click();
+    await expect
+      .element(page.getByText("This file cannot be matched"))
+      .toBeInTheDocument();
+    await expect
+      .element(
+        page.getByRole("button", { name: "Continue to matching & sharing" }),
+      )
+      .toBeDisabled();
   });
 });
 

@@ -25,7 +25,6 @@ import {
 import {
   InvitationFileError,
   NoSignalingAddressError,
-  checkInviterSettings,
   generateInvitation,
   generateInvitationOverKeptConfiguration,
   invitationDeclaresRetainedFiles,
@@ -200,11 +199,13 @@ import {
 import {
   canonicalPartnerBoundTerms,
   editorWithLoadedTerms,
+  stepsTermsText,
   termsSettingsStatedBy,
 } from "@console/loadedConfig";
 import {
   configurationHandBack,
   handBackWithoutTerms,
+  openedExchangeRun,
   ownChoiceFields,
   ownSettings,
   ownSettingsHeld,
@@ -273,7 +274,7 @@ import {
 import {
   invitationTransport,
   keptConfiguration,
-  keptTermsBeforeMint,
+  keptTermsShown,
 } from "./keptConfigurationSettingsModel";
 import {
   mintedAcceptKitExchange,
@@ -379,6 +380,7 @@ import type { BrowserSigningIdentity } from "@psi/signingIdentityStore";
 import type { ColumnSamples } from "@psi/columnSamples";
 import type { ConfigurationHandBackAnswer } from "@psi/jobClient/mountedConfigClient";
 import type { ConfigurationSaveState } from "@console/mountedConfiguration";
+import type { ConfigurationTerms } from "@console/configurationHandBack";
 import type { DisclosureChoice } from "@psi/metadataEditing";
 import type { InviterSpineStep } from "./inviterScreenModel";
 import type { MintedConsoleInvitation } from "@alcove/console-job-api/consoleInvitation";
@@ -587,6 +589,7 @@ export function InviterScreen() {
     loadedConfiguration,
     loadedEnforcementRecords,
     loadedSftpForm,
+    loadedStepsText,
     loadedTermsBaseline,
     loadedTermsFile,
     manageOffer,
@@ -756,6 +759,27 @@ export function InviterScreen() {
   // shown with the run, or on the review step where the start then failed.
   const [startSaveWarnings, setStartSaveWarnings] = useState<Array<string>>([]);
 
+  // The opened configuration's own terms, while the steps still hold them as it
+  // was opened. The run then runs the file as written: a save sends none of
+  // them, the page checks none of them, and the CLI judges them against the
+  // input.
+  const openedTermsUnedited = useMemo<ConfigurationTerms | undefined>(() => {
+    if (
+      editor === undefined ||
+      loadedConfiguration === undefined ||
+      loadedStepsText === undefined ||
+      loadedTermsFile !== acquired ||
+      stepsTermsText(editor) !== loadedStepsText
+    )
+      return undefined;
+    const { linkageTerms, metadata, standardization } = loadedConfiguration;
+    return {
+      linkageTerms,
+      ...(metadata !== undefined ? { metadata } : {}),
+      ...(standardization !== undefined ? { standardization } : {}),
+    };
+  }, [acquired, editor, loadedConfiguration, loadedStepsText, loadedTermsFile]);
+
   // The hand-back the steps hold now, where the opened configuration is a
   // webrtc one, which the console saves before it runs it in place, or saves
   // back where its run is withheld: what a save sends, and what a written
@@ -767,14 +791,20 @@ export function InviterScreen() {
     openedRunsInPlace && openedChannel(mountedConfiguration) === "webrtc";
   const currentHandBack = useMemo(() => {
     if (!handsBackInPlace || editor === undefined) return undefined;
-    const validation = reviewValidation(editor);
-    if (!validation.canGenerate) return undefined;
+    if (
+      openedTermsUnedited === undefined &&
+      !reviewValidation(editor).canGenerate
+    )
+      return undefined;
     return configurationHandBack({
       editor,
+      ...(openedTermsUnedited !== undefined
+        ? { terms: openedTermsUnedited }
+        : {}),
       csvDelimiter,
       receipts,
     });
-  }, [handsBackInPlace, editor, csvDelimiter, receipts]);
+  }, [handsBackInPlace, editor, openedTermsUnedited, csvDelimiter, receipts]);
 
   // Write the settings these steps edit into the opened configuration's file,
   // for a channel the console does not conduct: the console keeps the file's
@@ -1003,9 +1033,8 @@ export function InviterScreen() {
     runsOpenedConfiguration(mountedConfiguration) &&
     runWithheldReason(mountedConfiguration) === undefined &&
     chosenRunMode === "server-job";
-  const keptTerms = keptTermsBeforeMint({
+  const keptTerms = keptTermsShown({
     kept: keptConfigurationShown,
-    sealed: editor?.sealed === true,
     continuesOpenedExchange,
   });
   const stepsTerms = useMemo(
@@ -1214,7 +1243,9 @@ export function InviterScreen() {
   // for terms the review step can build, which the two choices narrowed to
   // the terms are read against.
   const settingsTerms =
-    editor === undefined ? undefined : reviewValidation(editor).terms;
+    editor === undefined
+      ? undefined
+      : (openedTermsUnedited?.linkageTerms ?? reviewValidation(editor).terms);
   const stepsOwnChoices =
     editor === undefined
       ? undefined
@@ -2111,14 +2142,17 @@ export function InviterScreen() {
     // because spineProblems covers the identifier conflict and coverageProblems
     // the silent-empty coverage, neither of which canGenerate alone captures.
     // Over a kept alcove.yaml, alcove invite takes that file's terms, so the
-    // steps' hold nothing and none of theirs is sent.
+    // steps' hold nothing and none of theirs is sent. A run of an opened one
+    // as written holds nothing either: alcove exchange judges that file.
+    const fileTermsRun =
+      keptTerms !== undefined || openedTermsUnedited !== undefined;
     if (
-      keptTerms === undefined &&
+      !fileTermsRun &&
       (spineProblems(editor).length > 0 || coverageProblems.length > 0)
     )
       return;
     const validation = reviewValidation(editor);
-    if (keptTerms === undefined && !validation.canGenerate) return;
+    if (!fileTermsRun && !validation.canGenerate) return;
     // The create gate holds a refused Allowed relays line; repeated here so no
     // invitation names relays the field does not show.
     if (allowedRelaysOffered && !allowedRelayLines.ok) return;
@@ -2188,7 +2222,11 @@ export function InviterScreen() {
       }
       if (currentHandBack === undefined) return;
       dispatch({ type: "mint-started" });
-      const saved = await saveOpenedConfiguration(currentHandBack);
+      const saved = await saveOpenedConfiguration(
+        openedTermsUnedited === undefined
+          ? currentHandBack
+          : handBackWithoutTerms(currentHandBack),
+      );
       if (saved.kind !== "written") {
         dispatch({
           type: "mint-failed",
@@ -2367,10 +2405,11 @@ export function InviterScreen() {
       // as alcove exchange runs that file, so nothing mints an invitation for
       // it: alcove invite refuses a folder whose key file is already there.
       const minted: InviterRunBasis = continuesOpenedExchange
-        ? {
-            ...(await checkInviterSettings(settings)),
-            continuesOpenedExchange: true,
-          }
+        ? openedExchangeRun({
+            editor,
+            terms: openedTermsUnedited ?? buildAdvancedInvite(editor.draft),
+            columns: acquired?.columns ?? [],
+          })
         : keptMint !== undefined
           ? await generateInvitationOverKeptConfiguration({
               mint: keptMint,
@@ -2590,11 +2629,11 @@ export function InviterScreen() {
     );
   }
 
-  // Over a kept alcove.yaml the CLI decides whether the file's terms can be
-  // matched against the input, so the columns hold nothing here, before the
-  // mint or after it.
+  // Over a kept alcove.yaml, or an opened one, the CLI decides whether the
+  // file's terms can be matched against the input, so the columns hold nothing
+  // here, before the mint or after it.
   const overKeptFile =
-    keptTerms !== undefined || committed.mintedOverKeptConfiguration;
+    keptTerms !== undefined || loadedConfiguration !== undefined;
   const linkable =
     editor !== undefined && (overKeptFile || draftCanBeMatched(editor.draft));
   const fileReady = name.trim().length > 0 && linkable;
@@ -2662,9 +2701,10 @@ export function InviterScreen() {
   // beside the draft-validation spineProblems rather than inside it; merged here
   // so the work-column Problems block, the create gate, and its status line all
   // see one problem list. Over a kept alcove.yaml the steps' terms are not the
-  // invitation's, so they raise none.
+  // invitation's, and an opened one's stand as written until the steps change
+  // them, so neither raises any.
   const openProblems =
-    sealed || keptTerms !== undefined
+    sealed || keptTerms !== undefined || openedTermsUnedited !== undefined
       ? []
       : [...spineProblems(editor), ...coverageProblems];
   const problems = openProblems.map((problem) => ({
@@ -2728,7 +2768,7 @@ export function InviterScreen() {
           }
           customize={sealed || keptTerms !== undefined ? undefined : facts}
           rows={inviterLedgerRows(
-            keptTerms !== undefined ? undefined : editor,
+            keptTerms !== undefined && !sealed ? undefined : editor,
             shareStatements.transport,
             chosenRunMode,
             savedExchange?.invitation.expires ?? invitationMinted?.expires,

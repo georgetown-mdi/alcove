@@ -29,6 +29,7 @@ import type {
 } from "@alcove/linkage-terms/metadata";
 import type { InviterEditor } from "@psi/inviterEditor";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
+import type { OpenedExchangeRun } from "@psi/invitation";
 import type { ReceiptsDraft } from "@psi/receiptsModel";
 import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 
@@ -276,16 +277,18 @@ export function handBackWithoutTerms(
  */
 export function configurationHandBack({
   editor,
+  terms = buildAdvancedInvite(editor.draft),
   csvDelimiter,
   receipts,
 }: {
   /** The session the review step validated. */
   editor: InviterEditor;
+  /** The terms blocks to state in place of those the session builds. */
+  terms?: ConfigurationTerms;
   csvDelimiter: string | undefined;
   receipts: ReceiptsDraft;
 }): HandBackWithTerms {
   const note = receipts.retentionDisposition.trim();
-  const terms = buildAdvancedInvite(editor.draft);
   return {
     ...terms,
     ...ownChoiceFields({
@@ -303,5 +306,34 @@ export function configurationHandBack({
         : {}),
     },
     ...(note !== "" ? { retentionDisposition: note } : {}),
+  };
+}
+
+/**
+ * The run of an opened configuration in place, from `terms`, those its file
+ * holds once the start has saved the steps, and the own-column and matched-key
+ * choices narrowed to them. The console's server runs the file itself, so
+ * nothing here is checked against the input's `columns`, and no row is read.
+ */
+export function openedExchangeRun({
+  editor,
+  terms,
+  columns,
+}: {
+  editor: InviterEditor;
+  terms: ConfigurationTerms;
+  columns: Array<string>;
+}): OpenedExchangeRun {
+  return {
+    ...terms,
+    ...ownChoiceFields({
+      draft: editor.draft,
+      sendsTerms: true,
+      stepsTerms: terms.linkageTerms,
+      fileTerms: undefined,
+    }),
+    rawRows: [],
+    columns,
+    continuesOpenedExchange: true,
   };
 }
