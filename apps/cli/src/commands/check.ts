@@ -82,6 +82,7 @@ import {
   configFileFlag,
   keyFileFlag,
 } from "../optionDefinitions";
+import { isUnnamedSuppliedIdentity } from "../partyIdentity";
 import {
   REGISTRAR_SETTING,
   RELAY_REGISTRAR_SETTING,
@@ -352,7 +353,8 @@ const IDENTITY_SETTING = "signing.identity_file";
  * since a re-key otherwise keeps the label the old identity is bound to. With
  * no terms identity, and no name in the file the command would keep
  * (`keptName`), the command has no name to bind, so the remedy is to give one.
- * A label naming no party ({@link unnamedPartyIdentity}) counts as none.
+ * A terms identity `--identity` would refuse ({@link isUnnamedSuppliedIdentity})
+ * counts as none, as does a kept name naming no party.
  */
 function identityCommand(
   configFile: string,
@@ -360,10 +362,9 @@ function identityCommand(
   termsIdentity: string | undefined,
   keptName: () => string | undefined = () => undefined,
 ): CheckRemedy {
-  const named =
-    unnamedPartyIdentity(termsIdentity) === undefined
-      ? termsIdentity
-      : undefined;
+  const named = isUnnamedSuppliedIdentity(termsIdentity)
+    ? undefined
+    : termsIdentity;
   if (
     named === undefined &&
     (!replacing || unnamedPartyIdentity(keptName()) !== undefined)

@@ -1441,16 +1441,15 @@ test("a blank --identity counts as absent", async () => {
   expect(loaded.stderr).not.toContain("--identity is ignored");
 });
 
-test("a padded --identity is bound trimmed", async () => {
+test("a padded, decomposed --identity is bound as typed", async () => {
   const idPath = path.join(dir, "id.json");
+  const typed = "  Rene\u0301 Party  ";
   const { thrown } = await runFingerprint({
-    identity: "  Party A  ",
+    identity: typed,
     "identity-file": idPath,
   });
   expect(thrown).toBeUndefined();
-  expect((await loadSigningIdentity(idPath))?.certificate.identity).toBe(
-    "Party A",
-  );
+  expect((await loadSigningIdentity(idPath))?.certificate.identity).toBe(typed);
 });
 
 describe.each([

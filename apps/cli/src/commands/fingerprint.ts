@@ -833,9 +833,12 @@ export async function handler(
       // a repeated flag raises a UsageError mapped to exit 64.
       // `force` and `upgrade` are booleans (last-one-wins on repeat), so they
       // keep a plain cast.
-      const identityArg = optionalIdentity(
-        singleValue(argv, "identity") as string | undefined,
-      );
+      const typedIdentity = singleValue(argv, "identity") as string | undefined;
+      // Bound as typed: a certificate matches linkage_terms.identity byte for byte.
+      const identityArg =
+        optionalIdentity(typedIdentity) === undefined
+          ? undefined
+          : typedIdentity;
       const identityFileArg = singleValue(argv, "identity-file") as
         string | undefined;
       const configFileArg = namedConfigFileFlag(argv);

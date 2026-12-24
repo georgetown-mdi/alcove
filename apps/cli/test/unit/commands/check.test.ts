@@ -39,6 +39,7 @@ import {
 import { buildCli } from "../../../src/cliParser";
 import { problemsReport } from "../../../src/commands/check";
 import { saveKeyFile } from "../../../src/keyFile";
+import { IDENTITY_EXAMPLE } from "../../../src/partyIdentity";
 import {
   denyDirectoryWrites,
   restoreDirectoryWrites,
@@ -814,6 +815,40 @@ describe("alcove check, the signing identity", () => {
       );
       await runRemedy(found.remedy);
       expect((await checkJson()).problems).toEqual([]);
+    });
+
+    test("passes a padded, decomposed name as written, and the check then finds no problem", async () => {
+      const termsIdentity = "  Rene\u0301 Test Party  ";
+      const file = path.join(dir, "identity.json");
+      writeIdentity(file, { ...identity, version: `${IDENTITY_FAMILY}v0` });
+      writeConfig({
+        ...certificateConfig("./identity.json"),
+        linkage_terms: { ...LINKAGE_TERMS, identity: termsIdentity },
+      });
+      const found = await onlyProblem();
+      expect(found.remedy).toEqual(
+        fingerprintCommand("--force", `--identity=${termsIdentity}`),
+      );
+      await runRemedy(found.remedy);
+      expect((await checkJson()).problems).toEqual([]);
+      const replaced = await loadSigningIdentity(file);
+      expect(replaced?.certificate.identity).toBe(termsIdentity);
+    });
+
+    test("never passes the example name as --identity, and the command given is accepted", async () => {
+      const file = path.join(dir, "identity.json");
+      writeIdentity(file, { ...identity, version: `${IDENTITY_FAMILY}v0` });
+      writeConfig({
+        ...certificateConfig("./identity.json"),
+        linkage_terms: { ...LINKAGE_TERMS, identity: IDENTITY_EXAMPLE },
+      });
+      const found = await onlyProblem();
+      expect(found.remedy).toEqual(fingerprintCommand("--force"));
+      await runRemedy(found.remedy);
+      expect(await onlyProblem()).toMatchObject({
+        cause: { kind: "identityNameDiffers" },
+        remedy: { kind: "changeSetting", setting: "linkage_terms.identity" },
+      });
     });
 
     test("passes a path and a name beginning with '-' as one argument each", async () => {
