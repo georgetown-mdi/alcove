@@ -51,7 +51,6 @@ import type { ExchangeDataSpec, PreparedExchange } from "@alcove/core/exchange";
 
 import {
   acceptedSigningBlock,
-  announceRetainMode,
   applyConnectionOverrides,
   assertPartnerFingerprintRecordable,
   assertRetainSweepGuard,
@@ -117,6 +116,7 @@ import {
   type RetainModeSetting,
 } from "../keptConfigurationTake";
 import { assertPathsSavable } from "../config/configFilePaths";
+import { assertNoConnectionPlaceholder } from "../config/exchangeConfig";
 import { persistOwnSettings } from "../config/settingsEdit";
 import {
   assertMatchingKeyAvailable,
@@ -124,6 +124,7 @@ import {
 } from "./exchange";
 import {
   connectionFlagsSet,
+  displayFileSyncNotices,
   displayKeptRunNotices,
   exchangeOnlyFlagsSet,
   keptPreparationSpec,
@@ -1274,7 +1275,8 @@ function withOwnFolders(
  * that configuration is compared against: the URL's alone, with the
  * invitation's pair. With `keptConfig` and no `keptTake`, the exchange runs on
  * the connection built here with that configuration's settings for the server
- * ({@link connectionOverKeptServer}).
+ * ({@link connectionOverKeptServer}), unless `run` is false: `--no-run` uses
+ * none of them, so none is read.
  */
 async function onlineAcceptConnection(params: {
   url: URL;
@@ -1300,7 +1302,7 @@ async function onlineAcceptConnection(params: {
   } = params;
   const urlConnection = keptTake
     ? connectionFromURL(url, {})
-    : keptConfig !== undefined
+    : run && keptConfig !== undefined
       ? connectionOverKeptServer(
           connectionFromURL(url, {}),
           keptConfig,
@@ -1999,6 +2001,9 @@ async function validateOnlineAccept(
       keptConfigurationTake: keptTake,
     };
   }
+  // A kept take makes this check on its own run's connection (keptRunFor).
+  if (keptConfig !== undefined && keptTake === undefined)
+    assertNoConnectionPlaceholder(connection, options.configFile);
   const prepared = await prepareForOnlineExchange(
     keptConfig === undefined
       ? dataSpec
@@ -3186,7 +3191,7 @@ export async function handler(argv: Arguments): Promise<void> {
           if (ownTerms.deduplicate)
             displayOwnGrouping(consentSurface, ownTerms);
           if (ready.mode === "online" && ready.reuseExistingConfig)
-            announceRetainMode(ready.connection, { info: consentSurface });
+            displayFileSyncNotices(ready.connection, consentSurface);
         },
       });
       // With --consent-to-terms, skip the prompt and proceed on the recorded
@@ -3411,6 +3416,8 @@ async function runAcceptedExchange(
     eventStream,
     reuseExistingConfig: ready.reuseExistingConfig,
     namesKeptServer,
+    writeWithoutRenamingNoticeShown:
+      ready.mode === "online" && ready.reuseExistingConfig,
     provision: options.serverProvisionRead,
     ...(ready.mode === "online" ? { credentials: ready.credentials } : {}),
     ...(keptKeyStore !== undefined ? { keyStore: keptKeyStore } : {}),

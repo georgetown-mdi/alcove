@@ -181,6 +181,8 @@ interface OnlineBootstrapParams {
    * config, which names another server, is unchanged.
    */
   namesKeptServer?: boolean;
+  /** See protocol.FileSyncRuntimeOptions. */
+  writeWithoutRenamingNoticeShown?: boolean;
   /**
    * The online ACCEPTOR's terms-side commitment for THIS acceptance: the
    * `deduplicate` the invitation declared for the INVITING party's own side
@@ -536,6 +538,7 @@ export async function runOnlineBootstrap(
       fileSyncRuntime: {
         sweepExchangeFiles: params.sweepExchangeFiles,
         forceRetainSweep: params.forceRetainSweep,
+        writeWithoutRenamingNoticeShown: params.writeWithoutRenamingNoticeShown,
         eventStream,
       },
       // Record a receive list the run fills into the configuration the step

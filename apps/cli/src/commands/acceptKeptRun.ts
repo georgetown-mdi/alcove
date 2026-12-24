@@ -209,10 +209,26 @@ export function keptRunFor(params: {
 }
 
 /**
+ * The retain-mode and write-without-renaming notices that apply to
+ * `connection`, on the consent surface `emit` writes to so they are read
+ * before the question rather than after it.
+ */
+export function displayFileSyncNotices(
+  connection: ConnectionConfig,
+  emit: ConsentSurfaceSink,
+): void {
+  announceRetainMode(connection, { info: emit });
+  if (
+    (connection.channel === "sftp" || connection.channel === "filedrop") &&
+    connection.options?.writeWithoutRenaming === true
+  )
+    emit(WRITE_WITHOUT_RENAMING_NOTICE);
+}
+
+/**
  * What `alcove exchange` prints before it connects on the kept run's
- * configuration and connection: the disclosure, the retain-mode notice and
- * the write-without-renaming notice, on the consent surface `emit` writes to
- * so they are read before the question rather than after it.
+ * configuration and connection: the disclosure, then
+ * {@link displayFileSyncNotices}.
  */
 export function displayKeptRunNotices(
   run: KeptRun,
@@ -250,12 +266,7 @@ export function displayKeptRunNotices(
     log,
     unattended: !stdinAnswersPrompts(args.input),
   });
-  announceRetainMode(connection, { info: emit });
-  if (
-    connection.channel !== "webrtc" &&
-    connection.options?.writeWithoutRenaming === true
-  )
-    emit(WRITE_WITHOUT_RENAMING_NOTICE);
+  displayFileSyncNotices(connection, emit);
 }
 
 /** The connection flags set on `options`, as typed, the server port first. */

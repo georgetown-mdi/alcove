@@ -103,6 +103,7 @@ import {
 } from "../../platformPaths";
 import { prepareForOnlineExchange } from "../../../src/dataSpec";
 import { runOnlineBootstrap } from "../../../src/onlineBootstrap";
+import { WRITE_WITHOUT_RENAMING_NOTICE } from "../../../src/run/notices";
 import { wakeProvisionedServer } from "../../../src/serverProvision";
 import { startInProcessSftpServer } from "../../sftpServer/inProcessServer";
 import type { InProcessSftpServer } from "../../sftpServer/types";
@@ -1359,7 +1360,7 @@ describe("alcove accept over a kept configuration and its key file", () => {
         });
       }, 30_000);
 
-      test("the run takes the kept options, provider options and pin list, with a flag over an option, and states retain mode before the question", async () => {
+      test("the run takes the kept options, provider options and pin list, with a flag over an option, and states retain mode and writing without renaming before the question", async () => {
         const pinFile = path.join(dir, "server-pin");
         fs.writeFileSync(pinFile, `${srv.handle.hostKeyFingerprint}\n`);
         const optionFile = path.join(dir, "vendor-option");
@@ -1373,6 +1374,7 @@ describe("alcove accept over a kept configuration and its key file", () => {
               retainFiles: true,
               locklessRendezvous: true,
               timestampInFilename: true,
+              writeWithoutRenaming: true,
             },
             providerOptions: { label: `@${optionFile}` },
           },
@@ -1395,6 +1397,7 @@ describe("alcove accept over a kept configuration and its key file", () => {
         expect(exitCalls).toEqual([]);
         expect(runOnlineBootstrapMock.mock.calls[0]?.[0]).toMatchObject({
           namesKeptServer: true,
+          writeWithoutRenamingNoticeShown: true,
           connection: {
             options: {
               peerTimeoutMs: 1000,
@@ -1407,10 +1410,100 @@ describe("alcove accept over a kept configuration and its key file", () => {
             },
           },
         });
-        const retain = stderr.indexOf("retain mode is enabled");
-        expect(retain).toBeGreaterThan(-1);
-        expect(retain).toBeLessThan(stderr.indexOf(REPEAT_HEADING));
+        for (const notice of [
+          "retain mode is enabled",
+          WRITE_WITHOUT_RENAMING_NOTICE,
+        ]) {
+          const shown = stderr.indexOf(notice);
+          expect(shown).toBeGreaterThan(-1);
+          expect(shown).toBeLessThan(stderr.indexOf(REPEAT_HEADING));
+        }
       });
+
+      test("the write-without-renaming notice is shown once, before the question, and not again by the run", async () => {
+        const files = keptForServer(srv.handle.hostKeyFingerprint, {
+          keyFile: false,
+          connection: { options: { writeWithoutRenaming: true } },
+        });
+        const { stderr } = await acceptFirst(files, false);
+        expect(srv.authenticationEvents()).toBeGreaterThan(0);
+        expect(stderr.split(WRITE_WITHOUT_RENAMING_NOTICE)).toHaveLength(2);
+        expect(stderr.indexOf(WRITE_WITHOUT_RENAMING_NOTICE)).toBeLessThan(
+          stderr.indexOf(REPEAT_HEADING),
+        );
+      }, 30_000);
+
+      test("--no-run stops the same whether or not the kept @path references can be read", async () => {
+        const pinFile = path.join(dir, "server-pin");
+        const optionFile = path.join(dir, "vendor-option");
+        fs.writeFileSync(pinFile, `${srv.handle.hostKeyFingerprint}\n`);
+        fs.writeFileSync(optionFile, "from-file\n");
+        const files = keptForServer(`@${pinFile}`, {
+          keyFile: false,
+          connection: { providerOptions: { label: `@${optionFile}` } },
+        });
+        const token = serverToken();
+        const stopped = async () => {
+          const { exitCalls, stderr } = await accept(
+            files,
+            token,
+            "yes",
+            { url: serverUrl(), input: inputFile() },
+            { run: false },
+          );
+          const outcome = {
+            exitCalls,
+            stderr: stderr.replace(/^\[?\d{4}-\d\d-\d\dT[\d:.]+Z\]?/gm, ""),
+            config: fs.readFileSync(files.configFile, "utf8"),
+            secret: storedKey(files).sharedSecret,
+          };
+          fs.writeFileSync(files.configFile, files.config);
+          fs.rmSync(files.keyFile);
+          return outcome;
+        };
+        const readable = await stopped();
+        expect(readable.exitCalls).toEqual([]);
+        expect(readable.secret).toBe(token.sharedSecret);
+        fs.rmSync(pinFile);
+        fs.rmSync(optionFile);
+        expect(await stopped()).toEqual(readable);
+        expect(runOnlineBootstrapMock).not.toHaveBeenCalled();
+        expect(srv.authenticationEvents()).toBe(0);
+      });
+
+      test.each([
+        {
+          field: "connection.options.peer_id",
+          connection: {
+            options: {
+              peerId: "REPLACE_WITH_PEER_ID",
+              timestampInFilename: true,
+            },
+          },
+        },
+        {
+          field: "connection.provider_options.label",
+          connection: { providerOptions: { label: "REPLACE_WITH_LABEL" } },
+        },
+      ])(
+        "a placeholder kept as $field is refused before the question and before any contact",
+        async ({ field, connection }) => {
+          const files = keptForServer(srv.handle.hostKeyFingerprint, {
+            keyFile: false,
+            connection,
+          });
+          const { exitCalls, stderr } = await acceptFirst(files, false);
+          expect(exitCalls).toEqual([[64]]);
+          expect(stderr).toContain(
+            `config file ${files.configFile} still has a REPLACE_WITH_... ` +
+              `placeholder as ${field}.`,
+          );
+          expect(promptConfirmMock).not.toHaveBeenCalled();
+          expect(runOnlineBootstrapMock).not.toHaveBeenCalled();
+          expect(srv.authenticationEvents()).toBe(0);
+          expectNothingWritten(files);
+        },
+      );
 
       test("on another port, the kept options apply and the provider options are neither read nor used", async () => {
         const files = keptForServer("@no-such-pin", {
