@@ -241,9 +241,8 @@ export function invitationRefusedByCliText({
 /** What to do with the exchange already set up in the working folder. */
 const KEPT_CONFIGURATION_STEPS =
   "To run the exchange already set up in your working folder, choose " +
-  `${OPEN_CONFIGURATION_LABEL} on the first step of a new exchange. To take ` +
-  `this invitation as a new exchange instead, ${moveOutOfWorkingFolderStep()} ` +
-  "first.";
+  `${OPEN_CONFIGURATION_LABEL} on the first step of a new exchange. To start ` +
+  `a new exchange instead, ${moveOutOfWorkingFolderStep()} first.`;
 
 /** What the start page does with a read of an invitation file: its text, or
  * the held invitation the console's CLI review gave, is taken as
