@@ -35,9 +35,10 @@ export interface HostedSftpConnectionValues {
    * home directory. With an {@link outboundPath} it is the one this party
    * reads from and the partner writes to. */
   path: string;
-  /** The directory this party writes to and the partner reads from; blank
-   * for one shared directory. */
-  outboundPath: string;
+  /** The directory this party writes to and the partner reads from;
+   * undefined for one shared directory, blank where separate folders are
+   * chosen and it is still to be filled in. */
+  outboundPath: string | undefined;
   username: string;
   /** One fingerprint, or several separated by commas or spaces; blank to
    * check the server's key at the run. */
@@ -49,7 +50,7 @@ export const EMPTY_HOSTED_SFTP_CONNECTION: HostedSftpConnectionValues = {
   host: "",
   port: "",
   path: "",
-  outboundPath: "",
+  outboundPath: undefined,
   username: "",
   hostKeyFingerprint: "",
 };
@@ -73,9 +74,9 @@ export function hostedSftpConnectionErrors(
   const port = values.port.trim();
   if (port !== "" && !(DECIMAL_DIGITS.test(port) && isSftpPort(Number(port))))
     errors.port = "Enter a port number between 1 and 65535.";
-  const outboundPath = values.outboundPath.trim();
+  const outboundPath = values.outboundPath?.trim();
   const splitError =
-    outboundPath === ""
+    outboundPath === undefined
       ? undefined
       : splitDirectoryError(values.path.trim(), outboundPath);
   if (splitError !== undefined)
@@ -104,14 +105,14 @@ export function hostedSftpConnection(
     return undefined;
   const port = values.port.trim();
   const path = values.path.trim();
-  const outboundPath = values.outboundPath.trim();
+  const outboundPath = values.outboundPath?.trim();
   const fingerprints = hostKeyFingerprintEntries(values.hostKeyFingerprint);
   return {
     channel: "sftp",
     server: {
       host: values.host.trim(),
       ...(port !== "" && { port: Number(port) }),
-      ...(outboundPath !== ""
+      ...(outboundPath !== undefined
         ? { inboundPath: path, outboundPath }
         : path !== "" && { path }),
       username: values.username.trim(),

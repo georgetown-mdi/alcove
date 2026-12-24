@@ -48,6 +48,7 @@ import { BrowserSshPasswordRefusedError } from "@psi/transport/browserSsh/browse
 import { RETRY_PASSWORD_LABEL } from "@exchange/InviterExchangeSection";
 import { SFTP_SIGN_IN_REFUSED_TITLE } from "@exchange/runFailure";
 import { SPLIT_PAIR_RETAIN_LOCKED_REASON } from "@console/exchangeFilesModel";
+import { SPLIT_DIRECTORY_OUTBOUND_REQUIREMENT } from "@console/sftpConnectionForm";
 import { runPasswordError } from "@exchange/hostedSftpConnection";
 import { writeSftpRelaySetting } from "@psi/transport/sftpRelaySetting";
 
@@ -4012,15 +4013,10 @@ describe("a hosted SFTP invite run in this tab", () => {
     await expect.element(keep()).not.toBeChecked();
     await page.getByRole("button", { name: "Use separate folders" }).click();
 
-    // Opening the choice renames the first folder; with the second one blank
-    // the invitation is still a one-folder one.
     await expect
       .element(page.getByLabelText("Folder your partner writes to"))
       .toHaveValue("/exchanges/from-partner");
     expect(page.getByLabelText("Folder", { exact: true }).query()).toBeNull();
-    await expect.element(keep()).not.toBeChecked();
-    await expect.element(keep()).toBeEnabled();
-
     await userEvent.fill(
       page.getByLabelText("Folder you write to"),
       "/exchanges/to-partner",
@@ -4059,6 +4055,34 @@ describe("a hosted SFTP invite run in this tab", () => {
         },
       },
     });
+  });
+
+  test("separate folders hold Create until the folder to write to is entered", async () => {
+    await fillHostedSftpCard();
+    const create = page.getByRole("button", { name: "Create invitation" });
+    const missing = page
+      .getByRole("alert")
+      .filter({ hasText: SPLIT_DIRECTORY_OUTBOUND_REQUIREMENT });
+    await expect.element(create).toBeEnabled();
+
+    await page.getByRole("button", { name: "Use separate folders" }).click();
+    await expect.element(missing).toBeVisible();
+    await expect.element(create).toBeDisabled();
+    await expect.element(keep()).toBeChecked();
+    await expect.element(keep()).toBeDisabled();
+
+    await page.getByRole("button", { name: "Use one folder" }).click();
+    await expect.element(create).toBeEnabled();
+    expect(missing.query()).toBeNull();
+
+    await page.getByRole("button", { name: "Use separate folders" }).click();
+    await expect.element(create).toBeDisabled();
+    await userEvent.fill(
+      page.getByLabelText("Folder you write to"),
+      "/exchanges/to-partner",
+    );
+    await expect.element(create).toBeEnabled();
+    expect(missing.query()).toBeNull();
   });
 
   test.each([

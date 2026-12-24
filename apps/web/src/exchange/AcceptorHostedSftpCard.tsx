@@ -38,7 +38,7 @@ export function acceptorHostedSftpValues(
     host: endpoint.host,
     port: endpoint.port === undefined ? "" : String(endpoint.port),
     path: endpoint.path ?? "",
-    outboundPath: "",
+    outboundPath: undefined,
     ...account,
   };
 }

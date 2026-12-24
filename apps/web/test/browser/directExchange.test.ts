@@ -43,6 +43,7 @@ import {
   WRITE_WITHOUT_RENAMING_NOTICE,
 } from "@console/exchangeFilesModel";
 import { DirectExchangeScreen } from "@exchange/DirectExchangeScreen";
+import { SPLIT_DIRECTORY_OUTBOUND_REQUIREMENT } from "@console/sftpConnectionForm";
 import { SPLIT_RENDEZVOUS_RETAIN_REQUIREMENT } from "@console/filedropRendezvousChoice";
 import { UNDESCRIBABLE_RECORD_LEAD } from "@exchange/RecordDownload";
 import { useDirectExchange } from "@exchange/useDirectExchange";
@@ -1724,6 +1725,30 @@ describe("direct exchange remote directory", () => {
       ).toBe(false);
     },
   );
+});
+
+test("a quick exchange's separate folders are not saved until the folder to write to is entered", async () => {
+  const api = stubJobApi({ sftp: { configured: false } });
+  app.render(createElement(DirectExchangeScreen));
+  await openDirectServerForm();
+  await userEvent.fill(
+    page.getByLabelText("Folder", { exact: true }),
+    "/exchange/in",
+  );
+  const missing = page
+    .getByRole("alert")
+    .filter({ hasText: SPLIT_DIRECTORY_OUTBOUND_REQUIREMENT });
+  await page.getByRole("button", { name: "Use separate folders" }).click();
+  await page.getByRole("button", { name: "Save connection" }).click();
+  await expect.element(missing).toBeVisible();
+  expect(
+    api.captured.some(
+      (request) => request.url === "/api/jobs/sftp" && request.method === "PUT",
+    ),
+  ).toBe(false);
+
+  await page.getByRole("button", { name: "Use one folder" }).click();
+  await expect.element(missing).not.toBeInTheDocument();
 });
 
 describe("direct exchange saved connection a quick exchange refuses", () => {

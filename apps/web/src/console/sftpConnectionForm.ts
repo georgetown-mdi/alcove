@@ -56,13 +56,14 @@ export interface SftpConnectionFormValues {
   host: string;
   username: string;
   /** The remote working directory. On its own it is the single directory both
-   * parties exchange through; paired with a non-empty {@link outboundDirectory}
+   * parties exchange through; paired with an {@link outboundDirectory}
    * it is the INBOUND (peer-written) half of a split-directory connection. */
   remoteDirectory: string;
   /** The outbound (self-written) remote directory, for a server with distinct
-   * drop and pickup folders. Blank for the ordinary single-directory
-   * connection. */
-  outboundDirectory: string;
+   * drop and pickup folders. Undefined for the ordinary single-directory
+   * connection; blank where separate folders are chosen and it is still to be
+   * filled in. */
+  outboundDirectory: string | undefined;
   port: string;
   /** One host-key fingerprint, or several separated by commas or spaces for a
    * server whose key is changing: the connection accepts any one of them
@@ -88,7 +89,7 @@ export const EMPTY_SFTP_FORM: SftpConnectionFormValues = {
   host: "",
   username: "",
   remoteDirectory: "",
-  outboundDirectory: "",
+  outboundDirectory: undefined,
   port: "",
   hostKeyFingerprint: "",
   method: "password",
@@ -177,7 +178,7 @@ export function sftpFieldsBlankedByPrefill(
   const named: Array<
     [
       string | undefined,
-      string,
+      string | undefined,
       "host" | "remoteDirectory" | "outboundDirectory",
     ]
   > = [
@@ -195,13 +196,17 @@ export function sftpFieldsBlankedByPrefill(
 }
 
 /** The form's directory fields as a locator names them: the pair's inbound
- * half in the remote-directory field, its outbound half beside it. */
+ * half in the remote-directory field, its outbound half beside it, blank and
+ * still to be filled in where it cannot be pre-filled. */
 function locatorDirectories(
   locator: SftpEndpointLocator,
 ): Pick<SftpConnectionFormValues, "remoteDirectory" | "outboundDirectory"> {
   return {
     remoteDirectory: prefillableDirectory(locator.inboundPath ?? locator.path),
-    outboundDirectory: prefillableDirectory(locator.outboundPath),
+    outboundDirectory:
+      locator.outboundPath === undefined
+        ? undefined
+        : prefillableDirectory(locator.outboundPath),
   };
 }
 
@@ -266,7 +271,7 @@ export function sftpDirectoriesMismatch(
   values: Pick<SftpConnectionFormValues, "outboundDirectory">,
   invitation: SftpAcceptInvitation,
 ): SftpDirectoriesMismatch | undefined {
-  const ownPair = values.outboundDirectory.trim() !== "";
+  const ownPair = values.outboundDirectory !== undefined;
   const invitationPair = invitation.locator.inboundPath !== undefined;
   if (ownPair === invitationPair) return undefined;
   return {
@@ -466,12 +471,17 @@ export const SFTP_CREDENTIAL_CONSOLE_FILE_REMEDY =
   SFTP_CREDENTIAL_CONSOLE_FILE_EDIT_STEP;
 
 /**
- * What the console says when a split pair names only its outbound half. It lands
- * on the empty INBOUND field, the one the operator has to fill, and offers the
- * other way out of the state -- dropping back to one shared directory.
+ * What both SFTP forms say when a split pair names only its outbound half. It
+ * lands on the empty INBOUND field, the one the operator has to fill, and offers
+ * the other way out of the state -- dropping back to one shared directory.
  */
 export const SPLIT_DIRECTORY_BOTH_HALVES_REQUIREMENT =
-  "Enter the folder your partner writes to, or clear the folder you write to.";
+  "Enter the folder your partner writes to, or choose Use one folder.";
+
+/** What both SFTP forms say, on the OUTBOUND field, while separate folders are
+ * chosen and it is blank. */
+export const SPLIT_DIRECTORY_OUTBOUND_REQUIREMENT =
+  "Enter the folder you write to, or choose Use one folder.";
 
 /**
  * What the console says when the two halves name one directory. Worded as
@@ -528,13 +538,19 @@ const SPLIT_DIRECTORY_CONSOLE_ERRORS = new Map<string, SftpDirectoryError>([
  * refine. A blank
  * inbound half is OMITTED rather than sent as an empty string, so an outbound
  * directory named without an inbound one meets the both-halves-together rule
- * instead of a min-length complaint. The host is a stand-in, as each form
- * checks its own.
+ * instead of a min-length complaint. A blank outbound half is asked for first:
+ * core would read the pair without it as one shared directory. The host is a
+ * stand-in, as each form checks its own.
  */
 export function splitDirectoryError(
   inbound: string,
   outbound: string,
 ): SftpDirectoryError | undefined {
+  if (outbound === "")
+    return {
+      field: "outboundDirectory",
+      message: SPLIT_DIRECTORY_OUTBOUND_REQUIREMENT,
+    };
   const parsed = ConnectionConfigSchema.safeParse({
     channel: "sftp",
     server: {
@@ -648,8 +664,8 @@ function credentialCoherenceError(
 
 /**
  * The first blocking error on the form, or undefined when the fields are savable.
- * Host, username, a literal fingerprint, and a credential source are required; the
- * port is optional but bounded; a typed credential/passphrase must be an `@path`.
+ * Host, username, a literal fingerprint, and a credential source are required, as
+ * is each folder of a split pair; the port is optional but bounded; a typed credential/passphrase must be an `@path`.
  * Each fingerprint is validated against @alcove/connection-settings's `HOST_KEY_FINGERPRINT_REGEX`, and a
  * value shaped like a signing fingerprint gets the confusion message. The two
  * companions of a sign-in method -- the key passphrase and keyboard-interactive
@@ -676,15 +692,15 @@ export function sftpFormError(
       field: "username",
       message: "Enter the username for the SFTP account.",
     };
-  const outboundDirectory = values.outboundDirectory.trim();
+  const outboundDirectory = values.outboundDirectory?.trim();
   if (directExchange) {
     const directoryError = directDirectoryError(
       values.remoteDirectory.trim(),
-      outboundDirectory !== "",
+      outboundDirectory !== undefined,
     );
     if (directoryError !== undefined) return directoryError;
   }
-  if (outboundDirectory !== "") {
+  if (outboundDirectory !== undefined) {
     const splitError = splitDirectoryError(
       values.remoteDirectory.trim(),
       outboundDirectory,
@@ -824,7 +840,7 @@ export function buildAuthoringRequest(
   if (source === undefined) return undefined;
   const port = values.port.trim();
   const remoteDirectory = values.remoteDirectory.trim();
-  const outboundDirectory = values.outboundDirectory.trim();
+  const outboundDirectory = values.outboundDirectory?.trim();
   const passphrase = values.passphrasePath.trim();
   const fingerprints = hostKeyFingerprintEntries(values.hostKeyFingerprint);
   return {
@@ -833,7 +849,7 @@ export function buildAuthoringRequest(
     username: values.username.trim(),
     ...(remoteDirectory === ""
       ? {}
-      : outboundDirectory === ""
+      : outboundDirectory === undefined
         ? { path: remoteDirectory }
         : { inboundPath: remoteDirectory, outboundPath: outboundDirectory }),
     hostKeyFingerprint:

@@ -168,6 +168,6 @@ function initialFormFor(
     host: connection.host,
     port: connection.port !== undefined ? String(connection.port) : "",
     remoteDirectory: connection.inboundPath ?? connection.path ?? "",
-    outboundDirectory: connection.outboundPath ?? "",
+    outboundDirectory: connection.outboundPath,
   };
 }

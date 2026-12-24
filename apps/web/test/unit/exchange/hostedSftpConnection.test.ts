@@ -15,6 +15,7 @@ import {
 import {
   SPLIT_DIRECTORY_BOTH_HALVES_REQUIREMENT,
   SPLIT_DIRECTORY_DISTINCT_REQUIREMENT,
+  SPLIT_DIRECTORY_OUTBOUND_REQUIREMENT,
 } from "@console/sftpConnectionForm";
 import { acceptorHostedSftpValues } from "@exchange/AcceptorHostedSftpCard";
 
@@ -79,6 +80,20 @@ describe("a separate outbound directory", () => {
     expect(hostedSftpCreateHeld(values, "pw", true)).toBe(
       "Correct the SFTP connection above to create the invitation.",
     );
+  });
+
+  test("requires the outbound half once separate folders are chosen", () => {
+    for (const path of ["", "/in"])
+      for (const outboundPath of ["", "  "]) {
+        const values = { ...FILLED, path, outboundPath };
+        expect(hostedSftpConnectionErrors(values)).toEqual({
+          outboundPath: SPLIT_DIRECTORY_OUTBOUND_REQUIREMENT,
+        });
+        expect(hostedSftpCreateHeld(values, "pw", true)).toBe(
+          "Correct the SFTP connection above to create the invitation.",
+        );
+        expect(invitingHostedSftpConnection(values, true)).toBeUndefined();
+      }
   });
 
   test("refuses one directory named twice", () => {

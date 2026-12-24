@@ -504,8 +504,9 @@ function transformRefusalAlert(refusal: TransformRefusal): AlertContent {
 }
 
 /** The SFTP connection fields' errors, for the fields typed in so far: an
- * empty required field holds the create without an error under it. The
- * directory is optional, so its error comes from an outbound one typed. */
+ * empty required field holds the create without an error under it. The two
+ * folders show theirs while blank, since choosing separate folders is what
+ * makes them required. */
 function typedFieldErrors(
   values: HostedSftpConnectionValues,
 ): HostedSftpConnectionErrors {
@@ -514,7 +515,8 @@ function typedFieldErrors(
     Object.entries(errors).filter(
       ([field]) =>
         field === "path" ||
-        values[field as keyof HostedSftpConnectionValues].trim() !== "",
+        field === "outboundPath" ||
+        values[field as keyof HostedSftpConnectionValues]?.trim() !== "",
     ),
   );
 }
@@ -1340,7 +1342,7 @@ export function InviterScreen() {
     sftpPassword,
     sftpRelay.kind === "set",
   );
-  const hostedSeparateFolders = hostedSftpValues.outboundPath.trim() !== "";
+  const hostedSeparateFolders = hostedSftpValues.outboundPath !== undefined;
   // Separate folders turn keeping every exchange file on for the run. The
   // person's own choice stays in `exchangeFiles`, so naming one folder again
   // restores it. A kept or opened alcove.yaml's own connection is its file's.

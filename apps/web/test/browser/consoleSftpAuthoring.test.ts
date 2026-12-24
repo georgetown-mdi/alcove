@@ -11,9 +11,12 @@ import "@mantine/core/styles.css";
 
 import { decodeInvitation } from "@alcove/core/config/invitation";
 
+import {
+  SPLIT_DIRECTORY_OUTBOUND_REQUIREMENT,
+  UNREADABLE_HOST_PASTE,
+} from "@console/sftpConnectionForm";
 import { InviterScreen } from "@exchange/InviterScreen";
 import { SftpCredentialWarnings } from "@console/SftpCredentialWarnings";
-import { UNREADABLE_HOST_PASTE } from "@console/sftpConnectionForm";
 import styles from "@styles/app.module.css";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
@@ -499,6 +502,44 @@ describe("console SFTP connection authoring", () => {
     await expect
       .element(page.getByText(UNREADABLE_HOST_PASTE))
       .toBeInTheDocument();
+  });
+
+  test("separate folders are not saved until the folder to write to is entered", async () => {
+    const api = stubJobApi();
+    const saves = () =>
+      api.captured.filter(
+        (request) =>
+          request.url === "/api/jobs/sftp" && request.method === "PUT",
+      );
+    app.render(createElement(InviterScreen));
+    await reachReviewCreate();
+    await openAndFillForm();
+    await userEvent.fill(
+      page.getByLabelText("File reference"),
+      "@/run/secrets/partner-key",
+    );
+    await userEvent.fill(
+      page.getByLabelText("Folder", { exact: true }),
+      "/exchange",
+    );
+    const save = page.getByRole("button", { name: "Save connection" });
+    const missing = page
+      .getByRole("alert")
+      .filter({ hasText: SPLIT_DIRECTORY_OUTBOUND_REQUIREMENT });
+
+    await page.getByRole("button", { name: "Use separate folders" }).click();
+    await save.click();
+    await expect.element(missing).toBeVisible();
+    expect(saves()).toHaveLength(0);
+
+    await page.getByRole("button", { name: "Use one folder" }).click();
+    await expect.element(missing).not.toBeInTheDocument();
+    await save.click();
+    await expect.element(page.getByText("Ready to try")).toBeInTheDocument();
+    expect(saves()).toHaveLength(1);
+    const body = JSON.parse(saves()[0].body ?? "{}") as Record<string, unknown>;
+    expect(body.path).toBe("/exchange");
+    expect(body.outboundPath).toBeUndefined();
   });
 
   test("authors a connection from a picked secrets file, then runs it here", async () => {

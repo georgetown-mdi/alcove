@@ -108,9 +108,7 @@ export function SftpAuthoringForm({
   const [pickerOpen, setPickerOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string>();
-  const [separateFolders, setSeparateFolders] = useState(
-    initial.outboundDirectory !== "",
-  );
+  const separateFolders = values.outboundDirectory !== undefined;
 
   // Revealing the form leaves keyboard focus on document.body; send it to the
   // first field to fill so a keyboard or screen-reader user lands in the form,
@@ -190,7 +188,7 @@ export function SftpAuthoringForm({
           them. Change any that differ for your account: the exchange uses what
           you save.
           {sftpFieldsBlankedByPrefill(invitation.locator).some(
-            (field) => initial[field].trim() === "",
+            (field) => initial[field]?.trim() === "",
           ) &&
             " A field is blank because the invitation's value for it has a character this form cannot fill in. Type that value from the invitation your partner sent."}
         </Text>
@@ -234,6 +232,7 @@ export function SftpAuthoringForm({
             ? undefined
             : "Optional. The folder on the server both parties exchange through."
         }
+        required={separateFolders}
         classNames={{ input: styles.mono }}
         value={values.remoteDirectory}
         error={fieldError("remoteDirectory")}
@@ -245,18 +244,15 @@ export function SftpAuthoringForm({
       <SplitDirectoryField
         value={values.outboundDirectory}
         error={fieldError("outboundDirectory")}
-        open={separateFolders}
+        required
         classNames={{ input: styles.mono }}
-        onOpenChange={setSeparateFolders}
         onChange={(outboundDirectory) => update({ outboundDirectory })}
       />
       {invitation !== undefined && directoriesMismatch !== undefined && (
         <DirectoriesMismatchWarning
           mismatch={directoriesMismatch}
           onUseInvitation={() => {
-            const next = withLocatorDirectories(values, invitation.locator);
-            setValues(next);
-            setSeparateFolders(next.outboundDirectory !== "");
+            setValues(withLocatorDirectories(values, invitation.locator));
             setSubmitError(undefined);
           }}
         />

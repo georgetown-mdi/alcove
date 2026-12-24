@@ -18,8 +18,8 @@ export function firstFolderLabel(separate: boolean): string {
  * The optional field for the folder this party writes to, behind a disclosure
  * so the ordinary single-folder connection stays a one-field decision. Opening
  * it makes the folder field above the partner's. The console's SFTP form and
- * the web app's inviter both show it, and hold `open`, which that field's
- * label follows.
+ * the web app's inviter both show it. Whether it is open is in the form's own
+ * value, so the form's check asks for the folder while it is.
  *
  * Closing it CLEARS the value: a collapsed control never holds a folder the
  * operator can no longer see, and this field's blocking errors are only
@@ -28,24 +28,25 @@ export function firstFolderLabel(separate: boolean): string {
 export function SplitDirectoryField({
   value,
   error,
-  open,
+  required = false,
   fixed = false,
   classNames,
-  onOpenChange,
   onChange,
 }: {
-  value: string;
+  /** The folder typed, blank included, while separate folders are chosen;
+   * undefined for one shared folder. */
+  value: string | undefined;
   error: string | undefined;
-  /** Whether separate folders are chosen. */
-  open: boolean;
+  /** Marks the label as required, in a form that marks its required fields. */
+  required?: boolean;
   /** A started exchange took the value: it is shown without the disclosure,
    * and nothing is shown for a single folder. */
   fixed?: boolean;
   classNames?: TextInputProps["classNames"];
-  onOpenChange: (open: boolean) => void;
-  onChange: (value: string) => void;
+  onChange: (value: string | undefined) => void;
 }) {
-  if (fixed && value === "") return null;
+  const open = value !== undefined;
+  if (fixed && !open) return null;
   return (
     <div>
       {!fixed && (
@@ -54,20 +55,18 @@ export function SplitDirectoryField({
           size="compact-sm"
           className={styles.wrapLabel}
           aria-expanded={open}
-          onClick={() => {
-            onOpenChange(!open);
-            if (open) onChange("");
-          }}
+          onClick={() => onChange(open ? undefined : "")}
         >
           {open ? "Use one folder" : "Use separate folders"}
         </Button>
       )}
-      <Collapse expanded={open || fixed}>
+      <Collapse expanded={open}>
         <TextInput
           label={OWN_FOLDER_LABEL}
           description="Alcove then keeps every exchange file on the server."
           classNames={classNames}
-          value={value}
+          required={required}
+          value={value ?? ""}
           error={error}
           errorProps={{ role: "alert" }}
           readOnly={fixed}

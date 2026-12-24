@@ -1,5 +1,3 @@
-import { useState } from "react";
-
 import { PasswordInput, Stack, TextInput } from "@mantine/core";
 
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
@@ -67,9 +65,7 @@ export function HostedSftpConnectionFields({
    * directory, where an invitation names separate ones. */
   directories?: EndpointDirectories;
 }) {
-  const namesSeparateFolders = values.outboundPath.trim() !== "";
-  const [separateChosen, setSeparateChosen] = useState(namesSeparateFolders);
-  const separate = fixed ? namesSeparateFolders : separateChosen;
+  const separate = values.outboundPath !== undefined;
   return (
     <Stack gap="sm">
       <TextInput
@@ -137,9 +133,7 @@ export function HostedSftpConnectionFields({
         <SplitDirectoryField
           value={values.outboundPath}
           error={errors.outboundPath}
-          open={separateChosen}
           fixed={fixed}
-          onOpenChange={setSeparateChosen}
           onChange={(outboundPath) => onChange({ outboundPath })}
         />
       )}
