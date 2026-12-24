@@ -310,7 +310,7 @@ export async function establishHostKeyTrust(
           (keptConfigDisplay === undefined
             ? "it is not saved. Use a saved configuration " +
               "(alcove invite/accept, or --save) to pin it for future runs."
-            : `the configuration at ${keptConfigDisplay} is unchanged.`),
+            : `it is not saved in the configuration at ${keptConfigDisplay}.`),
       );
       break;
   }

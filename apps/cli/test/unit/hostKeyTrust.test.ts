@@ -1244,8 +1244,7 @@ test("trust beside a kept configuration names that file in the prompt and the lo
   expect(prompt).toContain("confirming trusts it for this exchange only.");
   const trusted = lines.find((line) => line.includes("[INFO]"));
   expect(trusted).toContain(
-    `for this exchange only; the configuration at ${keptConfigPath} is ` +
-      "unchanged.",
+    `for this exchange only; it is not saved in the configuration at ${keptConfigPath}.`,
   );
 });
 

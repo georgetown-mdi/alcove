@@ -1286,8 +1286,8 @@ describe("alcove accept over a kept configuration and its key file", () => {
               "host and port",
           );
           expect(stderr).toContain(
-            `for this exchange only; the configuration at ` +
-              `${files.configFile} is unchanged.`,
+            `for this exchange only; it is not saved in the configuration at ` +
+              `${files.configFile}.`,
           );
           expect(srv.authenticationEvents()).toBeGreaterThan(0);
           expectNothingWritten(files);
