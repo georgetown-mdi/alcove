@@ -5,7 +5,11 @@ import path from "node:path";
 import { vi, test, expect, beforeEach, afterEach } from "vitest";
 
 import type { MessageConnection } from "@alcove/connection/messageConnection";
-import type { ExchangeResult, PreparedExchange } from "@alcove/core/exchange";
+import type {
+  ExchangeResult,
+  PreparedExchange,
+  RunExchangeOptions,
+} from "@alcove/core/exchange";
 import type { TermsRotation } from "@alcove/core/protocolSetup";
 import type { EventStreamEmitter } from "../../../src/eventStream";
 import type { KeyFile } from "../../../src/keyFile";
@@ -39,7 +43,7 @@ const mockState = vi.hoisted(() => ({
   /** The connection each party's runExchange was handed. */
   exchangeConnections: [] as Array<unknown>,
   /** The options each party's runExchange was handed. */
-  exchangeOptions: [] as Array<{ breakRoleTieOnIdentity?: boolean }>,
+  exchangeOptions: [] as Array<RunExchangeOptions>,
   /** Every `log.info` line the run emitted, with its arguments joined as a console joins them. */
   logLines: [] as Array<string>,
   /** Every `log.warn` line, joined the same way. */
@@ -131,9 +135,7 @@ vi.mock("@alcove/core/exchange", async (importActual) => {
     ...actual,
     runExchange: vi.fn(async (...args: unknown[]) => {
       mockState.exchangeConnections.push(args[0]);
-      mockState.exchangeOptions.push(
-        args[3] as { breakRoleTieOnIdentity?: boolean },
-      );
+      mockState.exchangeOptions.push(args[3] as RunExchangeOptions);
       // The real terms exchange stores the next secret through
       // `options.rotation`; a fixed responder value makes both sides agree.
       const rotation = (args[3] as { rotation?: TermsRotation }).rotation;
@@ -530,6 +532,21 @@ test("a webrtc exchange does not break an equal-count role tie on identity", asy
   expect(mockState.exchangeOptions).toHaveLength(2);
   for (const options of mockState.exchangeOptions)
     expect(options.breakRoleTieOnIdentity).toBe(false);
+});
+
+test("a webrtc exchange refuses a joined set this machine cannot hold", async () => {
+  await Promise.all([runParty("inviter"), runParty("acceptor")]);
+  expect(mockState.exchangeOptions).toHaveLength(2);
+  await Promise.all(
+    mockState.exchangeOptions.map(async ({ checkJoinedSet }) => {
+      const open = () => undefined;
+      expect(checkJoinedSet).toBeDefined();
+      await checkJoinedSet?.(1, open);
+      await expect(
+        checkJoinedSet?.(Number.MAX_SAFE_INTEGER, open),
+      ).rejects.toThrow(/^Your partner's message is /);
+    }),
+  );
 });
 
 test("each party's role and encryption request match the shared interop vectors", async () => {

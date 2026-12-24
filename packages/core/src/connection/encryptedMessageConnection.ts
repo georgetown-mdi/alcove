@@ -184,9 +184,14 @@ export class EncryptedMessageConnection implements Required<
   private sendSeq = 0;
   private recvSeq = -1;
   // Sticky terminal error: undefined while live, set to the first failure's
-  // ConnectionError once dead. Every subsequent send/receive rejects with this
-  // same latched error, mirroring QueuedMessageConnection's terminal state.
+  // ConnectionError once dead. Every subsequent send rejects with this same
+  // latched error, and so does every receive once no frame is left for it to
+  // read (failedOnSend), mirroring QueuedMessageConnection's terminal state.
   private failed: ConnectionError | undefined = undefined;
+  // Whether the latched failure is the inner connection's own on a send. The
+  // frames it queued before that failure stay readable then, through the same
+  // checks, until one fails them or this side closes.
+  private failedOnSend = false;
   // Memoized inner-teardown promise: undefined until the first teardown, then
   // the single in-flight/settled inner.close() promise. Makes inner teardown
   // run exactly once whether triggered by a terminal failure or by close().
@@ -303,12 +308,14 @@ export class EncryptedMessageConnection implements Required<
 
   // Latch the first terminal error and return it for the caller to throw. The
   // latch is sticky: a later failure keeps the original error, so every
-  // subsequent send/receive rejects with the same value. On the first latch the
+  // subsequent send rejects with the same value, and so does a receive, after
+  // any queued frames failedOnSend lets it read. On the first latch the
   // inner transport is torn down (fire-and-forget), mirroring
   // QueuedMessageConnection.fail(): a terminal failure - a detected forgery or
   // replay above all - must not leave the underlying SFTP/filedrop connection
   // live waiting on the caller to remember to close().
   private fail(error: ConnectionError): ConnectionError {
+    this.failedOnSend = false;
     if (this.failed === undefined) {
       this.failed = error;
       void this.closeInner();
@@ -472,12 +479,18 @@ export class EncryptedMessageConnection implements Required<
       // MessageConnection.send contract), so latch it rather than letting it
       // escape with this.failed still undefined. asConnectionError passes an
       // inner ConnectionError through unchanged, preserving its kind.
-      throw this.fail(asConnectionError(err, "transport"));
+      // A send that settles after the latch leaves failedOnSend as it stands.
+      if (this.failed !== undefined) throw this.failed;
+      const latched = this.fail(asConnectionError(err, "transport"));
+      this.failedOnSend = true;
+      throw latched;
     }
   }
 
   async receive(timeoutMs?: number): Promise<unknown> {
-    if (this.failed !== undefined) throw this.failed;
+    const readsQueued =
+      this.failedOnSend && this.inner.nextQueuedMessageBytes?.() !== undefined;
+    if (this.failed !== undefined && !readsQueued) throw this.failed;
     let data: unknown;
     try {
       data = await this.inner.receive(timeoutMs);

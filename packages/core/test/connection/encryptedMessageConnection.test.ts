@@ -24,6 +24,7 @@ import {
   fromEventConnection,
   type MessageConnection,
 } from "@alcove/connection/messageConnection";
+import { connectionLayer } from "@alcove/connection/partnerAbortFrame";
 import { makeRendezvousPair } from "../utils/fileSyncConnectionFixture.ts";
 import {
   deriveAeadKey,
@@ -889,6 +890,80 @@ test("an inner send failure that is not a ConnectionError latches the wrapper as
     await expectRejection(enc.receive(), "transport", /inner send failure/),
   ).toBe(first);
   await enc.close();
+});
+
+test("a frame queued before a failed send is still read, and the latched error after it", async () => {
+  const [enc, peer] = await makeInjectable("responder");
+  await peer.send(await sealRawBytes("initiator", 0, jsonPlaintext({ n: 0 })));
+  await Promise.resolve();
+  await peer.close();
+  const first = await expectRejection(
+    enc.send({ x: 1 }),
+    "transport",
+    /peer closed/i,
+  );
+  expect(await enc.receive()).toEqual({ n: 0 });
+  expect(await expectRejection(enc.receive(), "transport", /peer/)).toBe(first);
+});
+
+test.each([
+  ["a tampered frame", { tampers: true, closes: false }],
+  ["this side's close", { tampers: false, closes: true }],
+])(
+  "after a failed send, %s ends the reading of queued frames",
+  async (_ending, { tampers, closes }) => {
+    const [enc, peer] = await makeInjectable("responder");
+    const queued = await sealRawBytes("initiator", 0, jsonPlaintext({ n: 0 }));
+    if (tampers) queued[queued.length - 1] ^= 0xff;
+    await peer.send(queued);
+    await peer.send(
+      await sealRawBytes("initiator", 1, jsonPlaintext({ n: 1 })),
+    );
+    await Promise.resolve();
+    await peer.close();
+    const first = await expectRejection(
+      enc.send({ x: 1 }),
+      "transport",
+      /peer closed/i,
+    );
+    if (closes) await enc.close();
+    for (let read = 0; read < 2; read++)
+      expect(
+        await expectRejection(enc.receive(), "transport", /peer closed/i),
+      ).toBe(first);
+  },
+);
+
+test("a send that fails after a queued frame failed its check leaves the reading ended", async () => {
+  const [peer, local] = createMessagePipe();
+  const lost = new ConnectionError("the partner is lost", "transport");
+  const failSend: Array<() => void> = [];
+  const enc = await EncryptedMessageConnection.create(
+    connectionLayer(local, {
+      send: () =>
+        new Promise<void>((_resolve, reject) => {
+          failSend.push(() => reject(lost));
+        }),
+    }),
+    V1_KEYING,
+    "responder",
+  );
+  const tampered = await sealRawBytes("initiator", 0, jsonPlaintext({ n: 0 }));
+  tampered[tampered.length - 1] ^= 0xff;
+  await peer.send(tampered);
+  await peer.send(await sealRawBytes("initiator", 1, jsonPlaintext({ n: 1 })));
+  await Promise.resolve();
+  await peer.close();
+  const sends = [1, 2].map((x) =>
+    enc.send({ x }).catch((error: unknown) => error),
+  );
+  await vi.waitFor(() => expect(failSend).toHaveLength(2));
+  failSend[0]!();
+  expect(await sends[0]).toBe(lost);
+  await expect(enc.receive()).rejects.toBe(lost);
+  failSend[1]!();
+  expect(await sends[1]).toBe(lost);
+  await expect(enc.receive()).rejects.toBe(lost);
 });
 
 // --- Key material boundary ----------------------------------------------------

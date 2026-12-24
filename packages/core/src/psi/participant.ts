@@ -53,6 +53,7 @@ import {
   receivePsiSet,
   receivePsiSetInPieces,
   sendPsiSet,
+  type JoinedSetCheck,
   type PsiSetByteLimit,
   type PsiSetCapacity,
 } from "./psiSetParts.ts";
@@ -237,6 +238,7 @@ interface SentRequest {
 export class PSIParticipant {
   id: string;
   config: Config;
+  readonly checkJoinedSet: JoinedSetCheck | undefined;
   private log: ReturnType<typeof getLoggerForVerbosity>;
   private elementBounds: PsiElementBounds;
   private engine: PsiEngine;
@@ -279,12 +281,16 @@ export class PSIParticipant {
     // The two parties' receive ceilings. Omitted, the partner's is the
     // protocol's per-set maximum and this party's the single-pass set maximum.
     setCeilings: PsiSetCeilings = PROTOCOL_SET_CEILINGS,
+    // Weighs each partner set this party joins from several parts (see
+    // receivePsiSet). Omitted, none is weighed.
+    checkJoinedSet?: JoinedSetCheck,
   ) {
     this.id = id;
     this.config = config;
     this.elementBounds = elementBounds;
     this.onProgress = onProgress;
     this.setCeilings = setCeilings;
+    this.checkJoinedSet = checkJoinedSet;
 
     if (this.config.verbose === undefined) {
       this.config.verbose = DEFAULT_VERBOSITY;
@@ -519,11 +525,18 @@ export class PSIParticipant {
     kind: "request" | "response",
   ): Promise<Uint8Array> {
     if (kind === "response")
-      return receivePsiSet(conn, this.id, kind, {
-        bytes: this.requestAnswered().bytes,
-        source: "bytes of the request this party sent",
-        answersRequest: true,
-      });
+      return receivePsiSet(
+        conn,
+        this.id,
+        kind,
+        {
+          bytes: this.requestAnswered().bytes,
+          source: "bytes of the request this party sent",
+          answersRequest: true,
+        },
+        undefined,
+        this.checkJoinedSet,
+      );
     const limits = this.partnerSetLimits(this.elementBounds.request);
     return receivePsiSet(
       conn,
@@ -531,6 +544,7 @@ export class PSIParticipant {
       kind,
       limits.maxSetBytes,
       limits.capacity,
+      this.checkJoinedSet,
     );
   }
 
@@ -822,6 +836,8 @@ export class PSIParticipant {
                 answersRequest: true,
               }
             : capLeft(left),
+          undefined,
+          this.checkJoinedSet,
         ),
       );
       left -= response.byteLength;
@@ -830,6 +846,8 @@ export class PSIParticipant {
         this.id,
         "reply tail",
         capLeft(left),
+        undefined,
+        this.checkJoinedSet,
       );
       return { response, tail };
     } catch (error) {

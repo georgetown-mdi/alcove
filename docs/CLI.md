@@ -1833,7 +1833,12 @@ The run needs the two together: about 1.7 GB for an input of 1,000,000 records, 
 
 The run can warn again once your partner's record count is known, and in a single-pass exchange once it has gathered your distinct values, if either needs more than it has already told you.
 
-**A message from your partner that needs more memory than is available when it arrives stops the run** (exit 64), and once the exchange is under way your partner is told. Run it on a machine with more memory. How the need is computed: [FILE_SYNC_MEMORY.md](spec/FILE_SYNC_MEMORY.md#memory-an-inbound-frame-takes).
+**A message from your partner that needs more memory than is available when it arrives stops the run** (exit 64). Run it on a machine with more memory.
+
+- **Over WebRTC, a message sent in parts that must be joined is checked at its first part**, and stops the run there only when its size alone is more than the run can hold.
+- **Your partner is told** once the exchange is under way. The exception is a message over WebRTC refused as it is handed over for matching, whether or not all of it has arrived: your partner's run then ends on a closed connection, so tell them why.
+
+How the need is computed: [FILE_SYNC_MEMORY.md](spec/FILE_SYNC_MEMORY.md#memory-an-inbound-frame-takes) and [TRANSPORT_BOUNDS.md](spec/TRANSPORT_BOUNDS.md#a-message-too-large-to-join).
 
 **An installed `alcove`** runs its main thread, which reads your input and holds it through the run, under the heap limit `node` starts with -- at Node's default, about 4.7 million records of a four-column input. Set the container image's larger limit for a large input:
 

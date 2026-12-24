@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from "node:timers/promises";
 import { getHeapStatistics, setFlagsFromString } from "node:v8";
 
 import { IMAGE_HEAP_LIMIT_MIB, suggestedHeapMiB } from "@alcove/cli-contract";
@@ -17,8 +18,10 @@ import {
   type FailureCauseOfKind,
 } from "@alcove/failure-causes/failureCause";
 import { type PsiBackendSelection } from "@alcove/core/psi/psiBackend";
+import { type JoinedSetCheck } from "@alcove/core/psi/psiSetParts";
 import { formatCount } from "@alcove/failure-causes/formatCount";
 
+import { exposeGc } from "./util/exposeGc";
 import { readRuntimeEnv, type RuntimeEnvSnapshot } from "./util/runtimeEnv";
 
 // The memory budget a CLI party's PSI round runs under: a heap ceiling sized to
@@ -601,5 +604,83 @@ export function inboundFrameMemoryCheck(
     throw markStatesItsOwnNextStep(
       markFailureCause(new UsageError(failureCauseSentence(cause)), cause),
     );
+  };
+}
+
+/** What this process holds, as {@link joinedSetRoomBytes} reads it. */
+export interface HeldMemoryReadings {
+  /** The host's memory, or the container's limit where it is lower. */
+  limitBytes: () => number;
+  availableBytes: () => number;
+  usage: () => Pick<
+    NodeJS.MemoryUsage,
+    "rss" | "heapTotal" | "heapUsed" | "arrayBuffers"
+  >;
+  collectGarbage: () => void;
+}
+
+const processMemoryReadings: HeldMemoryReadings = {
+  limitBytes: () => {
+    const { hostBytes, containerLimitBytes } = readMemory(true);
+    return containerLimitBytes ?? hostBytes;
+  },
+  availableBytes: () => process.availableMemory(),
+  usage: () => process.memoryUsage(),
+  collectGarbage: () => exposeGc()(),
+};
+
+/**
+ * The most memory this process can give a set it joins from parts, in bytes:
+ * the limit less what it holds that receiving the set cannot free, or the
+ * memory available now where that is more. This thread's array buffers are
+ * not counted as held, since they include the set's parts already received,
+ * nor is its heap's garbage; both make the memory available now read low
+ * (docs/spec/TRANSPORT_BOUNDS.md, "A message too large to join").
+ */
+export function joinedSetRoomBytes(readings: HeldMemoryReadings): number {
+  const before = readings.usage();
+  readings.collectGarbage();
+  const heldBytes =
+    Math.max(0, before.rss - before.heapTotal - before.arrayBuffers) +
+    readings.usage().heapUsed;
+  return Math.max(readings.availableBytes(), readings.limitBytes() - heldBytes);
+}
+
+/** How many readings of {@link joinedSetRoomBytes} a refusal rests on. */
+export const JOINED_SET_ROOM_READINGS = 4;
+
+/**
+ * The wait before each of those readings after the first. A buffer just freed
+ * counts as held until it leaves the resident set; how long that takes,
+ * measured: docs/spec/TRANSPORT_BOUNDS.md, "A message too large to join".
+ */
+export const JOINED_SET_READING_GAP_MS = 250;
+
+/**
+ * Refuses a partner's set that joining from its parts cannot fit: one whose
+ * stated length alone, the least the join takes, is over
+ * {@link joinedSetRoomBytes} at every one of {@link JOINED_SET_ROOM_READINGS}
+ * readings, with {@link inboundFrameMemoryCheck}'s refusal. A set the memory
+ * available now admits is not weighed further, and the first reading with room
+ * admits. A connection that ends between readings ends the check with its error.
+ */
+export function joinedSetMemoryCheck(
+  readings: HeldMemoryReadings = processMemoryReadings,
+  wait: (ms: number) => Promise<void> = (ms) => sleep(ms),
+): JoinedSetCheck {
+  return async (setBytes, connectionEnd) => {
+    if (setBytes <= readings.availableBytes()) return;
+    let roomBytes = joinedSetRoomBytes(readings);
+    for (
+      let taken = 1;
+      setBytes > roomBytes && taken < JOINED_SET_ROOM_READINGS;
+      taken++
+    ) {
+      await wait(JOINED_SET_READING_GAP_MS);
+      const ended = connectionEnd();
+      if (ended !== undefined) throw ended;
+      roomBytes = joinedSetRoomBytes(readings);
+    }
+    inboundFrameMemoryCheck(() => roomBytes)(setBytes, setBytes);
   };
 }

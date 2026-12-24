@@ -146,6 +146,7 @@ import {
 } from "./psiProgressDisplay";
 import {
   inboundFrameMemoryCheck,
+  joinedSetMemoryCheck,
   memoryWarning,
   partnerRoundShortfall,
   psiWorkerHeapNeedBytes,
@@ -885,6 +886,8 @@ async function runExchangeStage(params: {
       },
       checkSinglePassOwnValues: (distinctValues) =>
         warnMemoryShortfall(singlePassOwnValuesShortfall(distinctValues)),
+      // Over file-sync the read gate weighs each part before it is read.
+      ...(channel === "webrtc" && { checkJoinedSet: joinedSetMemoryCheck() }),
       onProtocolConfirmed: (partnerTerms, resolvedRole, runShape) => {
         run.termsAgreed = true;
         // identity is partner-controlled free text with no consistency

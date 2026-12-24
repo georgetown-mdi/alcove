@@ -3641,9 +3641,10 @@ test.each([
       for (const spy of spies) spy.mockRestore();
     }
     expect(vi.mocked(runExchange)).toHaveBeenCalledTimes(1);
-    expect(vi.mocked(runExchange).mock.calls[0]?.[3]).toMatchObject({
-      breakRoleTieOnIdentity: true,
-    });
+    const options = vi.mocked(runExchange).mock.calls[0]?.[3];
+    expect(options).toMatchObject({ breakRoleTieOnIdentity: true });
+    // The read gate weighs each part on these channels.
+    expect(options).not.toHaveProperty("checkJoinedSet");
   },
 );
 

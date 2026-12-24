@@ -563,7 +563,9 @@ The sender reads the whole request before it sends any part of the reply, so no 
 The frames are `floor((cap - 8) / part) + 3`, where `part` is the set bytes one part holds and the three sets together take at most three parts more than their bytes fill whole, and one frame more for the frame in hand, each at the stated per-frame bound (`singlePassReplyQueueBytes`, `packages/core/src/psi/link.ts`).
 The bound is never lowered below the default.
 It passes the default only when the reply's sets fill four parts or more, and there it is under twice the reply cap, which the terms-exchange memory check weighs at three times the cap while the reply is read ([Memory a message in parts takes](#memory-a-message-in-parts-takes)).
-That check only warns, and the reply is not weighed again until the PSI worker takes it, so a partner that sends a reply far larger than this party has memory for can end this party's run by exhausting that memory.
+That check only warns.
+A reply's response and tail are each weighed again at their first part, against the least that joining them takes ([A message too large to join](#a-message-too-large-to-join)), and its setup piece by piece as the PSI worker takes it.
+A partner that sends a reply within that least, but larger than this party has memory for, can still end this party's run by exhausting that memory.
 The check weighs reading the reply and matching it as alternatives, taking the larger, so what stays queued while the receiver matches is held to the bound the queue was built with.
 At the restore, frames already queued that the restored bound would not have admitted fail the connection with the same failure a frame past the bound gets, and are dropped, so the run ends on the receiver with no result.
 Frames queued within the restored bound stay queued through the match, including frames the raised bound alone admitted, and are read at the next receive, where a frame that is not the message the receiver expects next is refused.
@@ -632,3 +634,53 @@ Limits of this measurement:
 
 - **Two sizes.** The rise while reading the reply was within the weighed need at these two sizes only, one run each.
 - **The whole run is not what the check weighs.** The whole run's peak includes this party's own masking before the reply, which the terms-exchange check does not weigh and this measurement does not compare.
+
+### A message too large to join
+
+Over WebRTC, a command-line party refuses at its first part a partner's set that it would join from several parts and cannot hold: a request, a response, or a single-pass reply's tail (`joinedSetMemoryCheck`, `apps/cli/src/psiMemoryBudget.ts`, passed as `RunExchangeOptions.checkJoinedSet`). The check runs once that part's header has passed the refusals of [LINKAGE_MESSAGES.md, A PSI set is sent in parts](LINKAGE_MESSAGES.md#a-psi-set-is-sent-in-parts), and before the buffer the parts are joined into is allocated. A setup is not weighed this way, since its parts are not joined, nor is a set in one part.
+
+**What is compared.** The need is the set's stated byte length alone, the least that joining it takes. The room is the larger of:
+
+- `process.availableMemory()`; and
+- the host's memory, or the container's limit where that is lower, less what this process holds that receiving the set cannot free: `rss - heapTotal - arrayBuffers`, read before a forced garbage collection, plus `heapUsed`, read after it (`joinedSetRoomBytes`).
+
+A set within the first figure is admitted at once, with no collection forced. One over it is weighed against the room at up to four readings, 250 ms apart (`JOINED_SET_ROOM_READINGS`, `JOINED_SET_READING_GAP_MS`), each with its own collection. The first reading with room admits it, and it is refused only when it is over the room at all four, by the figures of the last.
+
+**Why more than one reading.** A buffer just freed is no longer counted in `arrayBuffers` but stays in the resident set until the allocator returns it, so the first reading after a decrypt can count it as held. The second reading is taken after the longest time measured for that below, and the two after it allow for a slower host. The waits come to 750 ms, spent only on a set the first reading does not admit.
+
+**While the check waits.** The set's later parts keep arriving and queue within the inbound queue's bound, which a whole set fits ([WebRTC data-channel inbound bound](#webrtc-data-channel-inbound-bound)). They are array buffers, so they are not counted as held. If the connection ends, by either side's close, as an interrupted run closes it, or by a loss, the check ends with that error in place of the refusal when the wait in progress does, at most 250 ms later, and no abort is sent.
+
+**Why available memory alone does not refuse.** `process.availableMemory()` can read lower than what the process could hold, so a refusal resting on it could stop a run that would complete:
+
+- Under a container limit it counts page cache as used. With stand-in cgroup v2 files (Node 26.13.0) it returned `memory.max` less `memory.current`, and in the development container writing a 1.5 GB file raised `memory.current` by 1.54 GB with the process's own memory unchanged. The kernel can reclaim that cache.
+- When a response's first part is read, this thread's array buffers hold garbage from earlier steps and the parts already queued.
+
+**The refusal.** The run ends with the refusal the hand-off to the PSI worker gives ([FILE_SYNC_MEMORY.md, Memory an inbound frame takes](FILE_SYNC_MEMORY.md#memory-an-inbound-frame-takes)), naming the set's size, exit 64. The partner is sent the abort reason "the partner cannot process a set as large as the one you send for a linkage key", which it reads even while it is still sending the set's later parts ([LINKAGE_MESSAGES.md, Single-pass messages in parts](LINKAGE_MESSAGES.md#single-pass-messages-in-parts), Limits).
+
+**The stated length is the partner's.** A length stated too low passes the check, and the set is refused at the part that runs past it. A length stated too high is first held to the caps the agreed counts derive, and within them can only end the run with this refusal.
+
+**Measured.** On 2026-12-24 in the development container (Node 26.13.0), two command-line parties of 200,000 records a side ran a single-pass exchange over WebRTC, on the built CLI with the frame bound lowered to 16 MiB. The peak is the process's high-water resident set from the check to the end of the join. "Held" is what the second figure above subtracts. Figures in MB:
+
+| Set | Stated length | Resident before | Resident after the collection | Array buffers before / after | Held | Held plus length | Peak while joining |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| request, at the sender | 68 | 861 | 860 | 90 / 90 | 757 | 825 | 1,079 |
+| response, at the receiver | 68 | 890 | 890 | 208 / 85 | 661 | 729 | 972 |
+
+What was held plus the stated length was under the peak both times, as a least figure must be. The resident set had not fallen right after the collection, so it is not read there. The collection took 94 ms and 97 ms.
+
+**Measured, the readings.** On 2026-12-24 in the same container (10 processors), a process read what it held, as the check does, right after its encryption layer had decrypted 3 to 20 frames of 16 to 250 MB, then every 10 to 250 ms for 2.5 s:
+
+- **Freed buffers left by the second reading.** Under envelope version 1, frames of 200 MB read 882 or 883 MB held at first and 283 or 284 MB at the next reading, and frames of 250 MB read up to 1,085 MB and then up to 335 MB. That next reading was 59 to 154 ms after the first, the longest intervals being one run read every 100 ms and three runs at once beside three busy loops (up to 144 ms). Later readings did not fall further. Under version 2, which decrypts in place, the first reading was within 50 MB of the last at every size but 16 MB, where the figure rose from 217 to 325 MB.
+- **The check itself.** With a stand-in limit of 4 GB and version 1 frames of 200 MB just decrypted, a set of 3,500 MB was over the room at the first reading and admitted at the second, 339 ms after the check began, and a set of 3,900 MB was refused after 815 ms.
+- **Parts arriving during the wait.** A receiver over a real data channel took the first 16 MiB part of a 200 MB set and read no more while the rest arrived over 12 s. It held 113 MB before the first part, 115 to 162 MB over the next 1.6 s, and 254 MB at most, while its array buffers grew to 193 MB. What the growth is was not measured.
+
+Limits:
+
+- **A set that passes can still run out.** The need leaves out the parts in flight and the copy to the PSI worker, and the room leaves out what other processes hold.
+- **Swap is not counted.** A process that can swap could hold more than the room, so the refusal can stop a run that swapping would have completed.
+- **A set close to the room.** Freed memory the allocator keeps counts as held at every reading. The held figure rose by up to 141 MB in the runs above while parts arrived, so a set within about that much of the room can be refused though it might have fitted.
+- **An abort queued behind the parts.** Where the partner stops and closes the connection while the check waits, the run ends with the connection's error, and an abort reason still queued behind the set's parts is not read.
+- **The arrival figures are one run over a data channel.** The WebSocket relay path was not measured.
+- **WebRTC only.** On file-sync the read gate weighs each part before it is read, and a cascade set joined there is not weighed whole until the PSI worker takes it.
+- **The command-line application only.** A browser party is held to its receive ceiling instead ([PROTOCOL.md, The receive ceiling](PROTOCOL.md#the-receive-ceiling)).
+- **One run, stopped after these joins.** Both joins completed, and the exchange was stopped by a time limit before it finished. No real container limit was tested.

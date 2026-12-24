@@ -1,5 +1,3 @@
-import { setFlagsFromString } from "node:v8";
-import { runInNewContext } from "node:vm";
 import { parentPort, workerData } from "node:worker_threads";
 
 import { InternalConsistencyError } from "@alcove/errors/errors";
@@ -11,6 +9,7 @@ import type {
 } from "@alcove/core/psi/psiWorkerEngine";
 
 import { loadNamedCliPsiBackend, type CliPsiWorkerInit } from "./psiBackend";
+import { exposeGc } from "./util/exposeGc";
 
 // --expose-gc cannot be passed through a worker's execArgv (Node rejects it
 // with ERR_WORKER_INVALID_EXEC_ARGV), and a parent only exposes gc in its
@@ -18,14 +17,7 @@ import { loadNamedCliPsiBackend, type CliPsiWorkerInit } from "./psiBackend";
 // instead. This backs relievePsiWorkerMemory's per-op collection; what it
 // protects: docs/spec/PROTOCOL.md, "The single-pass dataset ceiling: receiver
 // memory and masking compute".
-// Cast through unknown so `gc` is a plain optional function here rather than
-// intersecting with globalThis's own GCFunction typing (which rejects the
-// () => void assignment below).
-const globalWithGc = globalThis as unknown as { gc?: () => void };
-if (typeof globalWithGc.gc !== "function") {
-  setFlagsFromString("--expose-gc");
-  globalWithGc.gc = runInNewContext("gc") as () => void;
-}
+exposeGc();
 
 // worker_threads entry point for the PSI masking, off the CLI's event-loop-owning
 // thread so a multi-minute round does not starve the SFTP heartbeat. Seeded once

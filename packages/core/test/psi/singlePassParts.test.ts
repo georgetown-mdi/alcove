@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 
 import PSI from "@openmined/psi.js";
 
@@ -10,6 +10,7 @@ import {
 } from "@alcove/connection/messageConnection";
 import {
   binaryPackByteStringLength,
+  PSI_ENCODED_ELEMENT_BYTES,
   webrtcFrameExceedsBound,
 } from "@alcove/connection/webrtcOutboundBound";
 import {
@@ -19,7 +20,13 @@ import {
 import {
   ConnectionError,
   PartnerProtocolRefusalError,
+  PeerAbortError,
 } from "@alcove/errors/errors";
+import {
+  connectionLayer,
+  PARTNER_SET_OVER_CAPACITY_ABORT_REASON,
+} from "@alcove/connection/partnerAbortFrame";
+import { EncryptedMessageConnection } from "../../src/connection/encryptedMessageConnection.ts";
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import {
   decodeSinglePassReply,
@@ -774,3 +781,122 @@ test("a request in parts declaring more than its derived cap is refused at its f
     `inbound PSI request declares ${requestCap + 1} bytes, over the ${requestCap}`,
   );
 });
+
+const manySenderNames = [
+  ...senderNames,
+  ...Array.from({ length: 60 }, (_, i) => distinctFirstName(300 + i)),
+];
+
+// An encrypted exchange in parts whose initiator receives the reply, each party
+// given the check on the sets it joins and closing its connection as its run
+// ends, settled as [receiver, sender]. `cutOff.party` sends the second part of
+// its set of `cutOff.setBytes` bytes only once its partner has closed.
+async function runWithJoinedSetChecks(
+  strategy: "single-pass" | "cascade",
+  receiverCheck: (setBytes: number) => void,
+  senderCheck: (setBytes: number) => void,
+  cutOff?: { party: "receiver" | "sender"; setBytes: number },
+): Promise<Array<PromiseSettledResult<unknown>>> {
+  const party = (identity: string, names: Array<string>) =>
+    prepared(
+      identity,
+      names.map((first_name) => ({ first_name })),
+      { terms: { linkageStrategy: strategy, output: bothOutput } },
+    );
+  const sessionKey = new Uint8Array(32).fill(7);
+  const [rawA, rawB] = createMessagePipe();
+  const [a, b] = await Promise.all([
+    EncryptedMessageConnection.create(rawA, sessionKey, "initiator"),
+    EncryptedMessageConnection.create(rawB, sessionKey, "responder"),
+  ]);
+  const inParts = (
+    conn: MessageConnection,
+    partner: MessageConnection,
+    party: "receiver" | "sender",
+  ): MessageConnection =>
+    connectionLayer(conn, {
+      outboundWebRtcFrameBound: () => LOWERED_FRAME_BOUND,
+      send: async (frame) => {
+        if (frame instanceof Uint8Array && cutOff?.party === party) {
+          const { index, setBytes } = header(frame);
+          if (index === 1 && setBytes === cutOff.setBytes)
+            await partner.terminated?.();
+        }
+        return conn.send(frame);
+      },
+    });
+  return Promise.allSettled([
+    runExchange(
+      inParts(a, b, "receiver"),
+      "initiator",
+      party("Initiator Co", receiverNames),
+      { psiLibrary, checkJoinedSet: receiverCheck },
+    ).finally(() => a.close()),
+    runExchange(
+      inParts(b, a, "sender"),
+      "responder",
+      party("Responder Co", manySenderNames),
+      { psiLibrary, checkJoinedSet: senderCheck },
+    ).finally(() => b.close()),
+  ]);
+}
+
+const REQUEST_BYTES = receiverNames.length * PSI_ENCODED_ELEMENT_BYTES;
+// The row count and one table word a sender row.
+const TAIL_BYTES = 4 + 4 * manySenderNames.length;
+
+test.each([
+  ["single-pass", [REQUEST_BYTES, TAIL_BYTES]],
+  ["cascade", [REQUEST_BYTES]],
+] as const)(
+  "a %s exchange weighs each set it joins at its stated length, and no setup",
+  async (strategy, receiverWeighs) => {
+    const receiverCheck = vi.fn();
+    const senderCheck = vi.fn();
+    const settled = await runWithJoinedSetChecks(
+      strategy,
+      receiverCheck,
+      senderCheck,
+    );
+    expect(settled.map(({ status }) => status)).toEqual([
+      "fulfilled",
+      "fulfilled",
+    ]);
+    const weighed = (check: typeof receiverCheck) =>
+      check.mock.calls.map(([setBytes]) => setBytes as unknown);
+    expect(weighed(receiverCheck)).toEqual(receiverWeighs);
+    expect(weighed(senderCheck)).toEqual([REQUEST_BYTES]);
+  },
+);
+
+test.each([
+  ["request", "the sender", REQUEST_BYTES],
+  ["response", "the receiver", REQUEST_BYTES],
+  ["reply tail", "the receiver", TAIL_BYTES],
+])(
+  "a single-pass %s too large for %s to join ends its run with the refusal, and the partner still sending it reads why",
+  async (_set, refusing, refusedBytes) => {
+    const refusal = new Error("too large to join");
+    const refuse = (setBytes: number): void => {
+      if (setBytes === refusedBytes) throw refusal;
+    };
+    const admit = (): void => {};
+    const settled = await runWithJoinedSetChecks(
+      "single-pass",
+      refusing === "the receiver" ? refuse : admit,
+      refusing === "the sender" ? refuse : admit,
+      {
+        party: refusing === "the sender" ? "receiver" : "sender",
+        setBytes: refusedBytes,
+      },
+    );
+    const [own, partner] = (
+      refusing === "the receiver" ? settled : [...settled].reverse()
+    ).map((run) => (run.status === "rejected" ? run.reason : undefined));
+    expect(own).toBe(refusal);
+    expect(partner).toBeInstanceOf(PeerAbortError);
+    expect((partner as PeerAbortError).partnerReason).toBe(
+      PARTNER_SET_OVER_CAPACITY_ABORT_REASON,
+    );
+  },
+);
