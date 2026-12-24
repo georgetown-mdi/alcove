@@ -25,11 +25,8 @@ import type {
   CommonIdField,
   OutputDirection,
 } from "@psi/authoring/advancedInvite";
-import type {
-  DisclosureChoice,
-  UnmatchedCommonIdUse,
-} from "@psi/metadataEditing";
 import type { Algorithm } from "@alcove/linkage-terms/algorithm";
+import type { DisclosureChoice } from "@psi/metadataEditing";
 import type { MatchingKeyUnavailableReason } from "@alcove/linkage-terms/matchingKeyAvailability";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { OwnColumnsChoice } from "@psi/ownColumnsModel";
@@ -75,7 +72,6 @@ export function MatchingSharingSection({
   onColumnType,
   onColumnDisclosure,
   commonIds,
-  unmatchedCommonIds,
   onCommonIdName,
   ownColumns,
   ownColumnsMetadata = metadata,
@@ -95,9 +91,6 @@ export function MatchingSharingSection({
   /** The common ID fields the columns declare, each named in a row under the
    * column it reads ({@link CommonIdNameInput}). */
   commonIds: ReadonlyArray<CommonIdField>;
-  /** The common ID columns no enabled key reads, which are not shown as matched
-   * on (`unmatchedCommonIdUses`). */
-  unmatchedCommonIds?: ReadonlyMap<string, UnmatchedCommonIdUse>;
   onCommonIdName: (name: string, typed: string) => void;
   /** Which of this party's own columns its result file holds beside the
    * partner's values, or undefined where these terms give it no result table to
@@ -105,8 +98,8 @@ export function MatchingSharingSection({
    * partner alone. The control is then not rendered: there is nothing for the
    * choice to act on ({@link ownColumnsActionable}). */
   ownColumns: OwnColumnsChoice | undefined;
-  /** The metadata the own-columns control reads, where the run's differs from
-   * the grid's (`metadataLabelingRows`). */
+  /** The metadata the own-columns control and the table's use labels read,
+   * where the run's differs from the grid's (`metadataLabelingRows`). */
   ownColumnsMetadata?: Metadata;
   onOwnColumns: (choice: OwnColumnsChoice) => void;
   /** Whether this party's result file names the key each pair matched on, and
@@ -123,6 +116,9 @@ export function MatchingSharingSection({
   onContinue: () => void;
 }) {
   const sent = disclosedColumnNames(metadata);
+  const rowLabelColumn = ownColumnsMetadata.find(
+    (column) => column.role === "identifier",
+  )?.name;
 
   // The visible send set lives in the ledger and the extra-data block, which
   // cannot speak for the selects; this debounced region voices the new set as
@@ -207,7 +203,7 @@ export function MatchingSharingSection({
                       value={disclosureOf(column)}
                       data={disclosureOptions(
                         column,
-                        unmatchedCommonIds?.get(column.name),
+                        column.name === rowLabelColumn,
                       )}
                       onChange={(event) =>
                         onColumnDisclosure(

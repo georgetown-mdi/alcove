@@ -144,23 +144,6 @@ describe("TermsImportExport", () => {
   });
 });
 
-test("an import that leaves a Common ID without a column names it and where to choose", async () => {
-  const currentTerms = mountEditor([
-    { output: "member number", reason: "column-not-stated" },
-  ]);
-  await userEvent.fill(pasteBox(), exportLinkageTerms(currentTerms, "json"));
-  await userEvent.click(importButton());
-  await expect
-    .element(page.getByText("A Common ID has no column yet", { exact: true }))
-    .toBeInTheDocument();
-  expect(page.getByRole("status").element().textContent).toBe(
-    "Imported, but not every Common ID has a column. " +
-      "member number: nothing says which of your columns holds this Common " +
-      "ID. Choose its column under Cleaning. " +
-      "Review the loaded terms before you continue.",
-  );
-});
-
 describe("TermsImportExport checks the draft a paste produces", () => {
   const clients: AcquiredCsv = {
     fileName: "clients.csv",

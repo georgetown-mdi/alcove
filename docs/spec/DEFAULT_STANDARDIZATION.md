@@ -976,6 +976,12 @@ unnamed one is reported as unsatisfiable before the exchange runs.
 A party may name one column for two fields.
 A key's missing-field condition reads such an unbound field as unsatisfiable
 too while a `common_id` column is left that no field reads.
+Where another column already has a field of a loaded `common_id` field's name,
+such as `last_name`, the web app does not create the invitation until that
+column's type changes, except that an opened console configuration naming no
+column for the field over two or more `common_id` columns creates it with the
+name declared as that column's type and matched on that column (pasting the
+same terms is refused).
 While the page refuses one typed name, the keys it shows and the terms it
 downloads use the default name for every common ID.
 

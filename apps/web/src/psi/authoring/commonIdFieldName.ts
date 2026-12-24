@@ -29,7 +29,7 @@ import type { AdvancedInviteDraft } from "./advancedInviteTypes";
 
 /** One common ID field of the draft, as the column grid edits its name. */
 export interface CommonIdField {
-  /** The column the field reads; empty for a loaded field with no column. */
+  /** The column the field reads. */
   column: string;
   /** The draft's own name for the field. */
   name: string;
@@ -44,9 +44,7 @@ function builtName({ name, typed }: CommonIdField): string {
   return typed === name ? name : normalizeLinkageTermsText(typed);
 }
 
-/** Every common ID field `draft` declares, in the order the terms list them,
- * then each loaded one with no column whose name a field of another type has,
- * which the terms cannot hold either. */
+/** Every common ID field `draft` declares, in the order the terms list them. */
 export function commonIdFields(
   draft: AdvancedInviteDraft,
 ): Array<CommonIdField> {
@@ -63,28 +61,19 @@ export function commonIdFields(
     return reads?.input ?? readable.at(0)?.name ?? "";
   };
   const declared = authoredLinkageFields(draft.metadata, draft.standardization);
-  const otherTypes = declared.filter(({ type }) => type !== "common_id");
-  const commonId = (field: LinkageField, column: string): CommonIdField => {
-    const { name } = field;
-    const entry = draft.commonIdNames?.find(
-      (held) => held.column === column && held.field === name,
-    );
-    return { column, name, typed: entry?.typed ?? name };
-  };
-  const read = declared
+  const fields = declared
     .filter(({ type }) => type === "common_id")
-    .map((field) => commonId(field, columnOf(field)));
-  const columnless = (draft.importedLinkageFields ?? [])
-    .filter(
-      ({ name, type }) =>
-        type === "common_id" &&
-        !read.some((field) => field.name === name) &&
-        otherTypes.some((other) => other.name === name),
-    )
-    .map((field) => commonId(field, ""));
-  const fields = [...read, ...columnless];
+    .map((field): CommonIdField => {
+      const { name } = field;
+      const column = columnOf(field);
+      const entry = draft.commonIdNames?.find(
+        (held) => held.column === column && held.field === name,
+      );
+      return { column, name, typed: entry?.typed ?? name };
+    });
   const ownNames = new Set(fields.map(({ name }) => name));
   const keys = draft.keys.map(({ key }) => key);
+  const otherTypes = declared.filter(({ type }) => type !== "common_id");
   const taken = [
     ...(draft.importedLinkageFields ?? []).map(({ name }) => name),
     ...referencedLinkageFieldNames(keys),
@@ -169,8 +158,8 @@ export function draftWithCommonIdName(
   };
 }
 
-/** `after`, an edit of `before` that changes which columns its common ID fields
- * read, with each typed name moved to the column its field reads in `after`. */
+/** `after`, an edit of `before` that leaves its columns' types and uses as they
+ * are, with each typed name moved to the column its field reads in `after`. */
 export function withCommonIdNamesMoved(
   before: AdvancedInviteDraft,
   after: AdvancedInviteDraft,
@@ -182,7 +171,7 @@ export function withCommonIdNamesMoved(
     if (to !== column)
       names = names
         ?.filter(({ field }) => field !== name)
-        .concat(typed === name ? [] : { column: to, field: name, typed });
+        .concat({ column: to, field: name, typed });
   }
   return { ...after, commonIdNames: names };
 }

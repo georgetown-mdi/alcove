@@ -677,30 +677,27 @@ describe("the common ID column type", () => {
     expect(SEMANTIC_TYPE_LABELS.common_id).toBe("Common ID");
   });
 
-  test("is worded by what it does where no key reads it, its choices unchanged", () => {
+  test("is worded as the record identifier where it labels the result's rows, its choices unchanged", () => {
     const column: ColumnMetadata = {
       name: "Medicaid ID",
       type: "common_id",
       role: "linkage",
       isPayload: false,
     };
-    const labels = (use: Parameters<typeof disclosureOptions>[1]) =>
-      disclosureOptions(column, use).map(({ value, label }) => [value, label]);
-    expect(labels(undefined)).toEqual([
+    const labels = (labelsRows: boolean) =>
+      disclosureOptions(column, labelsRows).map(({ value, label }) => [
+        value,
+        label,
+      ]);
+    expect(labels(false)).toEqual([
       ["match", "Used to match - not sent"],
       ["match-sent", "Used to match - sent to your partner"],
       ["payload", "Sent to your partner"],
       ["ignored", "Ignored"],
     ]);
-    expect(labels("labels-rows")).toEqual([
+    expect(labels(true)).toEqual([
       ["match", "Unique record identifier - not sent"],
       ["match-sent", "Unique record identifier - sent to your partner"],
-      ["payload", "Sent to your partner"],
-      ["ignored", "Ignored"],
-    ]);
-    expect(labels("no-key")).toEqual([
-      ["match", "Not in a matching key - not sent"],
-      ["match-sent", "Not in a matching key - sent to your partner"],
       ["payload", "Sent to your partner"],
       ["ignored", "Ignored"],
     ]);
@@ -722,7 +719,7 @@ describe("the common ID column type", () => {
         role: "identifier",
         isPayload,
       };
-      const options = disclosureOptions(column, undefined);
+      const options = disclosureOptions(column, true);
       expect(options.map(({ value }) => value)).toEqual([
         "identifier",
         "identifier-sent",
@@ -774,7 +771,7 @@ describe("a column with role: identifier", () => {
         role: "identifier",
         isPayload,
       };
-      const options = disclosureOptions(column, undefined);
+      const options = disclosureOptions(column, true);
       const values = options.map(({ value }) => value);
       expect(new Set(values).size).toBe(values.length);
       expect(

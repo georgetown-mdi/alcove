@@ -24,11 +24,8 @@ import {
   SEMANTIC_TYPE_LABELS,
   withIndefiniteArticle,
 } from "@psi/metadataEditing";
-import {
-  commonIdColumnNotStated,
-  importedConstraintDivergenceMessage,
-} from "@psi/authoring/advancedInvite";
 import { exportLinkageTerms, importLinkageTerms } from "@psi/linkageTermsIO";
+import { importedConstraintDivergenceMessage } from "@psi/authoring/advancedInvite";
 
 import { triggerBlobDownload } from "./blobDownload";
 
@@ -42,8 +39,6 @@ const IMPORT_SUCCESS = "Imported. Review the loaded terms before you continue.";
 /** Why one field's cleaning did not load, and what to do where a column
  * setting under Matching & sharing would load it on the next paste. */
 function notLoadedSentence(entry: CleaningNotLoaded): string {
-  if (entry.reason === "column-not-stated")
-    return commonIdColumnNotStated(entry.output);
   const field = sanitizeForDisplay(entry.output);
   const column = sanitizeForDisplay(entry.input);
   switch (entry.reason) {
@@ -88,25 +83,15 @@ function notLoadedSentence(entry: CleaningNotLoaded): string {
   }
 }
 
-/** What an import left undone, as its notice is titled. */
-function notLoadedTitle(notLoaded: ReadonlyArray<CleaningNotLoaded>): string {
-  return notLoaded.every(({ reason }) => reason === "column-not-stated")
-    ? "A Common ID has no column yet"
-    : "Some cleaning steps were not loaded";
-}
-
 /** The import confirmation, stating for each field whose cleaning in the
- * pasted configuration did not load why it did not, and naming each Common ID
- * whose column is still to choose. The names come from the pasted document, so
- * each is sanitized for display. */
+ * pasted configuration did not load why it did not. The names come from the
+ * pasted document, so each is sanitized for display. */
 function importConfirmation(
   notLoaded: ReadonlyArray<CleaningNotLoaded>,
 ): string {
   if (notLoaded.length === 0) return IMPORT_SUCCESS;
   return [
-    notLoaded.every(({ reason }) => reason === "column-not-stated")
-      ? "Imported, but not every Common ID has a column."
-      : "Imported, but some cleaning steps were not loaded.",
+    "Imported, but some cleaning steps were not loaded.",
     ...notLoaded.map(notLoadedSentence),
     "Review the loaded terms before you continue.",
   ].join(" ");
@@ -122,8 +107,8 @@ function importConfirmation(
  * ({@link importedConstraintDivergenceMessage}), so they cannot reach the
  * draft past the GUI's own controls. A rejected import shows a readable,
  * value-free error and leaves the draft untouched. A pasted configuration's
- * cleaning steps load with its terms, and each field whose steps did not load,
- * or whose column is still to choose, is named.
+ * cleaning steps load with its terms, and each field whose steps did not load
+ * is named.
  */
 export function TermsImportExport({
   currentTerms,
@@ -258,7 +243,7 @@ export function TermsImportExport({
           role="note"
           color="info"
           icon={<IconInfoCircle aria-hidden />}
-          title={notLoadedTitle(imported)}
+          title="Some cleaning steps were not loaded"
         >
           {importConfirmation(imported)}
         </Alert>

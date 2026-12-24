@@ -5,3 +5,4 @@
 - - -> A party may name one column for two fields.
 - - -> A key's missing-field condition reads such an unbound field as unsatisfiable too while a `common_id` column is left that no field reads.
 - - -> For a `common_id` field, rule (2) applies only where the terms declare one such field and the metadata one such column ([DEFAULT_STANDARDIZATION.md](DEFAULT_STANDARDIZATION.md#common_id)).
+- - -> Where another column already has a field of a loaded `common_id` field's name, such as `last_name`, the web app does not create the invitation until that column's type changes, except that an opened console configuration naming no column for the field over two or more `common_id` columns creates it with the name declared as that column's type and matched on that column (pasting the same terms is refused).

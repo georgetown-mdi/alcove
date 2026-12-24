@@ -23,10 +23,7 @@ import type { SelectProps } from "@mantine/core";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { SemanticType } from "@alcove/linkage-terms/semanticType";
 
-import type {
-  DisclosureChoice,
-  UnmatchedCommonIdUse,
-} from "@psi/metadataEditing";
+import type { DisclosureChoice } from "@psi/metadataEditing";
 
 /** Type-select options, every semantic type with its human label (never raw
  * snake_case). Stable across renders -- the option set does not depend on state. */
@@ -86,7 +83,7 @@ export function MetadataGrid({
   onChange,
   caption,
   partnerReceivesResult = true,
-  unmatchedCommonIds,
+  rowLabelColumn,
 }: {
   metadata: Metadata;
   onChange: (next: Metadata) => void;
@@ -100,9 +97,9 @@ export function MetadataGrid({
    * resolves this for its own viewer. Defaults to a partner that receives,
    * since announcing the disclosed set is the safer default over silence. */
   partnerReceivesResult?: boolean;
-  /** The common ID columns no key reads, which are not shown as matched on
-   * (`unmatchedCommonIdUses`). */
-  unmatchedCommonIds?: ReadonlyMap<string, UnmatchedCommonIdUse>;
+  /** The column the run labels the result's rows by, so a common ID column no
+   * key reads is not shown as matched on ({@link disclosureOptions}). */
+  rowLabelColumn?: string;
 }) {
   const disclosed = disclosedColumnNames(metadata);
   const summary = !partnerReceivesResult
@@ -216,7 +213,7 @@ export function MetadataGrid({
                   <Select
                     data={disclosureOptions(
                       column,
-                      unmatchedCommonIds?.get(column.name),
+                      column.name === rowLabelColumn,
                     )}
                     value={disclosureOf(column)}
                     allowDeselect={false}

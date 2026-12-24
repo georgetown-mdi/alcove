@@ -19,7 +19,6 @@ import {
   DISCLOSURE_LABELS,
   SEMANTIC_TYPE_LABELS,
   disclosedColumnNames,
-  disclosureLabel,
   disclosureOf,
   hasMultipleIdentifiers,
   labelWithinSentence,
@@ -59,12 +58,9 @@ import type {
   CleaningSettings,
   FieldStepOverride,
 } from "@psi/standardizationAuthoring";
-import type {
-  DisclosureChoice,
-  UnmatchedCommonIdUse,
-} from "@psi/metadataEditing";
 import type { AcceptorDataEdits } from "@psi/acceptInvitation";
 import type { AlertContent } from "@components/csvIntake";
+import type { DisclosureChoice } from "@psi/metadataEditing";
 import type { ProfiledDateInputFormats } from "@psi/authoring/advancedInvite";
 
 /**
@@ -913,27 +909,18 @@ export function acceptorWidenedMetadata(
  * Counts columns, not declaration entries: a declaration naming one held
  * column twice offers one column.
  * Names the choice {@link acceptorWidenedMetadata} applies to each column, read
- * from the marks it returns and worded as the grid words it, by
- * `unmatchedCommonIds` (`unmatchedCommonIdUses`).
+ * from the marks it returns.
  */
 export function acceptorWideningOfferSentence(
   linkageTerms: LinkageTerms,
   metadata: Metadata,
-  unmatchedCommonIds: ReadonlyMap<string, UnmatchedCommonIdUse> = new Map(),
 ): string | undefined {
   const widenable = widenableDeclaredColumns(linkageTerms, metadata);
   if (widenable.length === 0) return undefined;
   const label = (choice: DisclosureChoice) => `"${DISCLOSURE_LABELS[choice]}"`;
-  const unmatchedLabel = `"${disclosureLabel("match-sent", "no-key")}"`;
-  const widened = acceptorWidenedMetadata(linkageTerms, metadata).filter(
-    (column) => widenable.includes(column.name),
-  );
-  const choices = widened.map((column) =>
-    disclosureOf(column) === "match-sent" &&
-    unmatchedCommonIds.get(column.name) === "no-key"
-      ? "unmatched-sent"
-      : disclosureOf(column),
-  );
+  const choices = acceptorWidenedMetadata(linkageTerms, metadata)
+    .filter((column) => widenable.includes(column.name))
+    .map(disclosureOf);
   const one = widenable.length === 1;
   const pronoun = one ? "it" : "them";
   const allInFile =
@@ -943,10 +930,8 @@ export function acceptorWideningOfferSentence(
     : `the ${one ? "one" : "ones"} in your file`;
   const distinct = [...new Set(choices)];
   if (distinct.length === 1)
-    return ` To send ${target}, set ${pronoun} to ${
-      distinct[0] === "unmatched-sent" ? unmatchedLabel : label(distinct[0])
-    } below.`;
-  const count = (choice: (typeof choices)[number]) =>
+    return ` To send ${target}, set ${pronoun} to ${label(distinct[0])} below.`;
+  const count = (choice: DisclosureChoice) =>
     choices.filter((c) => c === choice).length;
   const settings: Array<string> = [];
   if (count("identifier-sent") > 0)
@@ -955,10 +940,6 @@ export function acceptorWideningOfferSentence(
     settings.push(
       `${count("match-sent") === 1 ? "the column" : "the columns"} used to match to ${label("match-sent")}`,
     );
-  if (count("unmatched-sent") > 0)
-    settings.push(
-      `${count("unmatched-sent") === 1 ? "the Common ID column" : "the Common ID columns"} in no matching key to ${unmatchedLabel}`,
-    );
   if (count("payload") > 0)
     settings.push(
       `${count("payload") === 1 ? "the other column" : "the other columns"} to ${label("payload")}`,
@@ -966,7 +947,7 @@ export function acceptorWideningOfferSentence(
   return ` To send ${target}, set ${joinClauses(settings)} below.`;
 }
 
-/** Two or more clauses joined as one list: "a and b", "a, b, and c". */
+/** Two or three clauses joined as one list: "a and b", "a, b, and c". */
 function joinClauses(clauses: Array<string>): string {
   if (clauses.length <= 2) return clauses.join(" and ");
   return `${clauses.slice(0, -1).join(", ")}, and ${clauses[clauses.length - 1]}`;

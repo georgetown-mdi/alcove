@@ -1440,6 +1440,13 @@ describe("a configuration that does not say which column holds a common ID", () 
     expect(notices).not.toContain(chooseFor("member number"));
     expect(notices).toContain(chooseFor("case number"));
   });
+
+  test("loads both keys on", () => {
+    expect(opened.editor?.draft.keys.map(({ enabled }) => enabled)).toEqual([
+      true,
+      true,
+    ]);
+  });
 });
 
 // core reads a column's transmission from `is_payload` beside its role
@@ -1521,7 +1528,7 @@ describe("a column whose is_payload does not follow its role", () => {
       expect(column).toMatchObject(stated);
       expect(disclosureOf(column)).toBe(choice);
       expect(
-        disclosureOptions(column, undefined).map(({ value }) => value),
+        disclosureOptions(column, true).map(({ value }) => value),
       ).toContain(choice);
     },
   );

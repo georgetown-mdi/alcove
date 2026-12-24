@@ -20,7 +20,6 @@ import { isolatedColumnName } from "@components/ColumnName";
 
 import {
   buildAdvancedInvite,
-  commonIdFields,
   commonIdsToBind,
   draftFromTerms,
   draftHasOfferedKeys,
@@ -37,6 +36,7 @@ import {
   seedAdvancedInvite,
   setDraftMetadata,
   setDraftMetadataKeepingKeys,
+  suppliableFieldNames,
   validateAdvancedInvite,
   withCommonIdNamesMoved,
 } from "./authoring/advancedInvite";
@@ -45,7 +45,6 @@ import {
   hasMultipleIdentifiers,
   setColumnDisclosure,
   setColumnType,
-  unmatchedCommonIdUses,
   withIdentifiersNotSent,
 } from "./metadataEditing";
 import { SAVE_AND_MAKE_TERMS_UPDATE_LABEL } from "./termsUpdateLabels";
@@ -75,7 +74,7 @@ import type { PrecisionFloorSelection } from "@alcove/standardization/builtInLin
 import type { SemanticType } from "@alcove/linkage-terms/semanticType";
 import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 
-import type { DisclosureChoice, UnmatchedCommonIdUse } from "./metadataEditing";
+import type { DisclosureChoice } from "./metadataEditing";
 
 import type { CleaningSettings } from "./standardizationAuthoring";
 
@@ -580,10 +579,8 @@ export function editorWithFieldCleaningSettings(
 /** Rebind a cleaned field to a different input column. A field bound to a
  * column it is derived from (`ssn4` from an `ssn` column) takes the default
  * steps that derive it, since steps written for its own type could emit the
- * whole source value. A common ID field gives its column to the field that read
- * `input`, so each such column keeps one field, and the names typed for them
- * move with them. One no column is chosen for yet takes `input`
- * ({@link draftWithCommonIdColumn}). */
+ * whole source value. The name typed for a common ID moves with it, and one no
+ * column is chosen for takes `input` ({@link draftWithCommonIdColumn}). */
 export function editorWithFieldInput(
   editor: InviterEditor,
   output: string,
@@ -595,22 +592,17 @@ export function editorWithFieldInput(
       ...editor,
       draft: draftWithCommonIdColumn(editor.draft, output, input),
     };
-  const { metadata, standardization } = editor.draft;
-  const given = commonIdFields(editor.draft).some(({ name }) => name === output)
-    ? standardization.find((transformation) => transformation.output === output)
-        ?.input
-    : undefined;
-  const rebound = standardization.map((transformation) =>
+  const rebound = editor.draft.standardization.map((transformation) =>
     transformation.output === output
       ? { ...transformation, input }
-      : given !== undefined && transformation.input === input
-        ? { ...transformation, input: given }
-        : transformation,
+      : transformation,
   );
-  const fieldType = authoredLinkageFields(metadata, rebound).find(
+  const fieldType = authoredLinkageFields(editor.draft.metadata, rebound).find(
     (field) => field.name === output,
   )?.type;
-  const columnType = metadata.find((column) => column.name === input)?.type;
+  const columnType = editor.draft.metadata.find(
+    (column) => column.name === input,
+  )?.type;
   const steps =
     fieldType === undefined || columnType === undefined
       ? undefined
@@ -672,8 +664,7 @@ function draftWithCountOnlyIdentifiersNotSent(
 /**
  * Load terms and a configuration's cleaning pasted into the import box,
  * bound against the columns as the operator has set them, so a column edit
- * made before the paste holds across it. Each common ID field left with no
- * column is named beside the cleaning that did not load.
+ * made before the paste holds across it.
  */
 export function editorWithPastedConfiguration(
   editor: InviterEditor,
@@ -681,25 +672,10 @@ export function editorWithPastedConfiguration(
   terms: LinkageTerms,
   standardization: Standardization | undefined,
 ): { editor: InviterEditor; notLoaded: Array<CleaningNotLoaded> } {
-  if (editor.sealed === true) return { editor, notLoaded: [] };
-  const { editor: loaded, notLoaded } = editorWithConfigurationCleaning(
+  return editorWithConfigurationCleaning(
     editorWithImportedTerms(editor, csv, terms, editor.draft.metadata),
     standardization,
   );
-  return {
-    editor: loaded,
-    notLoaded: [
-      ...notLoaded,
-      ...commonIdsToBind(loaded.draft)
-        .fields.filter(
-          ({ name }) => !notLoaded.some(({ output }) => output === name),
-        )
-        .map(({ name }) => ({
-          output: name,
-          reason: "column-not-stated" as const,
-        })),
-    ],
-  };
 }
 
 /** Remove an authored same-typed field's transformation. Not offered for a
@@ -822,21 +798,6 @@ export function metadataLabelingRows(draft: AdvancedInviteDraft): Metadata {
   );
 }
 
-/** What each common ID column no enabled key matches on is used for
- * ({@link unmatchedCommonIdUses}). */
-export function draftUnmatchedCommonIds(
-  draft: AdvancedInviteDraft,
-): Map<string, UnmatchedCommonIdUse> {
-  const { linkageTerms, metadata, standardization } =
-    buildAdvancedInvite(draft);
-  return unmatchedCommonIdUses(
-    metadata,
-    metadata.map((column) => column.name),
-    linkageTerms,
-    standardization,
-  );
-}
-
 /** The fields a key element may reference, in offer order -- the authored
  * field set, so a second same-typed field is offerable. */
 export function declaredFieldsFor(
@@ -858,17 +819,24 @@ export type KeyVerdict = AuthoredKeyGrade;
 
 /** The per-key verdict function behind the expert editor's badges
  * ({@link KeyVerdict}). Grades every draft key at once, in declaration order, so
- * the badge index is the draft index. */
+ * the badge index is the draft index. No verdict for a key whose missing
+ * field is a common ID with a column to choose: the Cleaning tab asks for it. */
 export function keySatisfiabilityFor(
   editor: InviterEditor,
-): (index: number) => KeyVerdict {
+): (index: number) => KeyVerdict | undefined {
   const grades = gradeAuthoredKeys(
     editor.draft.metadata,
     editor.draft.standardization,
     editor.seed.columns,
     editor.draft.keys.map((entry) => entry.key),
   );
-  return (index) => grades[index];
+  const names = suppliableFieldNames(editor.draft);
+  return (index) => {
+    const grade = grades[index];
+    return grade.fitness === "unsatisfiable" && names.has(grade.missingField)
+      ? undefined
+      : grade;
+  };
 }
 
 /** Discard every edit and re-derive the recommended draft from the file,

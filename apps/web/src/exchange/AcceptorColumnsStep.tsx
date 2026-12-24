@@ -31,7 +31,6 @@ import { useDeferredAnnouncement } from "@components/useDeferredAnnouncement";
 import { useOnlineStatus } from "@components/useOnlineStatus";
 
 import { overlongColumnsAlert, sanitizedColumnsAlert } from "@psi/columnNames";
-import { unmatchedCommonIdUses } from "@psi/metadataEditing";
 
 import styles from "@styles/app.module.css";
 
@@ -252,27 +251,12 @@ export function AcceptorColumnsStep({
     () => acceptorMetadataLabelingRows(columns, linkageTerms, editorState),
     [columns, linkageTerms, editorState],
   );
-  const unmatchedCommonIds = useMemo(
-    () =>
-      unmatchedCommonIdUses(
-        editorState.metadata,
-        columns,
-        linkageTerms,
-        editorState.standardization,
-      ),
-    [columns, linkageTerms, editorState],
-  );
   // The offer, read from the model over the whole declared set rather than the
   // names painted below, so the offer's choices are the ones the operator would
   // meet, a column that labels the rows included.
   const wideningOffer = useMemo(
-    () =>
-      acceptorWideningOfferSentence(
-        linkageTerms,
-        labelingMetadata,
-        unmatchedCommonIds,
-      ),
-    [linkageTerms, labelingMetadata, unmatchedCommonIds],
+    () => acceptorWideningOfferSentence(linkageTerms, labelingMetadata),
+    [linkageTerms, labelingMetadata],
   );
   // The cap keeps a flooded declaration from putting the metadata grid the operator
   // has to edit, and the launch control below it, past a screenful of partner text.
@@ -683,7 +667,10 @@ export function AcceptorColumnsStep({
           onChange={onMetadataChange}
           caption="Your columns: type and use"
           partnerReceivesResult={partnerReceivesResult}
-          unmatchedCommonIds={unmatchedCommonIds}
+          rowLabelColumn={
+            labelingMetadata.find((column) => column.role === "identifier")
+              ?.name
+          }
         />
 
         {!standardizationValid && (

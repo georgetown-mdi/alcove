@@ -62,7 +62,6 @@ import {
   disclosureOf,
   setColumnDisclosure,
   setColumnTypeForMatching,
-  unmatchedCommonIdUses,
 } from "@psi/metadataEditing";
 import { cleaningSettingsOf } from "@psi/standardizationAuthoring";
 
@@ -785,25 +784,6 @@ describe("several Common ID fields in the partner's terms", () => {
       editorOf(picked([]), withName),
     );
     expect(note).toContain("Field types my file does not have: Last name.");
-  });
-
-  test("a requested column no key reads is offered as the grid words it", () => {
-    const terms: LinkageTerms = {
-      ...withIds(["Medicaid number"]),
-      payload: { receive: [{ name: "Medicaid ID" }] },
-    };
-    const editor = editorOf(picked([["Medicaid number", "CIN"]]), terms);
-    const uses = unmatchedCommonIdUses(
-      editor.metadata,
-      columns,
-      terms,
-      editor.standardization,
-    );
-    expect(uses.get("CIN")).toBeUndefined();
-    expect(uses.get("Medicaid ID")).toBe("no-key");
-    expect(acceptorWideningOfferSentence(terms, editor.metadata, uses)).toBe(
-      ' To send it, set it to "Not in a matching key - sent to your partner" below.',
-    );
   });
 });
 
