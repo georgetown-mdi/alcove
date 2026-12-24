@@ -233,7 +233,7 @@ describe("the console's direct run", () => {
     setConnectivity(false);
     mountDirectConfirmSection();
 
-    const run = page.getByRole("button", { name: "Run exchange" });
+    const run = page.getByRole("button", { name: "Start exchange" });
     await expect.element(run).toBeDisabled();
     await expect
       .element(page.getByText(OFFLINE_EXCHANGE_REASON, { exact: false }))
