@@ -493,26 +493,6 @@ export type SFTPConnectionAwaitingAddress = Extract<
   { channel: "sftp" }
 >;
 
-/**
- * The connection block of the config at `configPath` when it declares
- * `channel: webrtc`, validated through the connection schema, or `undefined`
- * for any other channel or no block. No `@path` reference is resolved.
- *
- * A webrtc block that fails the schema is a {@link UsageError}: an invitation
- * minted without it would name no coordination server or relay while the
- * operator's file names both.
- */
-export function loadConfigWebRTCConnection(
-  configPath: string,
-): WebRTCConnectionAwaitingAddress | undefined {
-  const connection = configConnectionBlockFrom(
-    readConfigDocument(configPath, { whenMissing: "refuse" }),
-    configPath,
-    (block) => block["channel"] === "webrtc",
-  );
-  return connection?.channel === "webrtc" ? connection : undefined;
-}
-
 /** Whether a raw connection block is sftp and its server states `provision`. */
 function isProvisionedSFTPBlock(block: Record<string, unknown>): boolean {
   if (block["channel"] !== "sftp") return false;
@@ -550,7 +530,9 @@ export interface InviteConfigSource {
   /**
    * The connection block when it is webrtc, or sftp with a server that states
    * `provision`, or `undefined` otherwise. A misspelled `mode` is refused
-   * rather than minting an invitation that names no server.
+   * rather than minting an invitation that names no server. A webrtc block that
+   * fails the schema is refused: an invitation minted without it would name no
+   * coordination server or relay while the operator's file names both.
    */
   connection: () =>
     WebRTCConnectionAwaitingAddress | SFTPConnectionAwaitingAddress | undefined;
@@ -654,20 +636,6 @@ function configConnectionBlockFrom(
   return result.data;
 }
 
-/**
- * The `signing` block of the config at `configPath`, validated through the
- * signing schema, or `undefined` where the config states none. A block that
- * fails the schema is a {@link UsageError}, as `alcove exchange` refuses it.
- */
-export function loadConfigSigning(
-  configPath: string,
-): SigningConfig | undefined {
-  return configSigningFrom(
-    readConfigDocument(configPath, { whenMissing: "refuse" }),
-    configPath,
-  );
-}
-
 function configSigningFrom(
   raw: unknown,
   configPath: string,
@@ -696,7 +664,7 @@ function configSigningFrom(
  * The keys of the raw signing `block` of the config at `configPath`, for a
  * reader that takes single keys from it. A block that is not a mapping -- a
  * list, a string, a number, or an empty `signing:` -- is the
- * {@link UsageError} {@link loadConfigSigning} throws for it.
+ * {@link UsageError} {@link configSigningFrom} throws for it.
  */
 export function configSigningFields(
   configPath: string,
@@ -714,9 +682,9 @@ export function configSigningFields(
 /**
  * `signing.partner_predecessor` from the raw signing `block` of the config at
  * `configPath`, for a reader that takes that one key from the block, held to
- * the rules {@link loadConfigSigning} holds it to: a value that fails them,
+ * the rules {@link configSigningFrom} holds it to: a value that fails them,
  * null included, or the key written in both spellings, is the
- * {@link UsageError} that loader throws.
+ * {@link UsageError} that function throws.
  */
 export function configPartnerPredecessor(
   configPath: string,

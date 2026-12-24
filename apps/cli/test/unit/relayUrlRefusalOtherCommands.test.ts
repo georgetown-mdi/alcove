@@ -11,13 +11,13 @@ import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerm
 
 import { readExistingAcceptConfig } from "../../src/commands/accept";
 import {
-  loadConfigWebRTCConnection,
   persistAcceptedPartnerFingerprint,
   persistExpectedPartnerDeduplicate,
   persistInvitationRelay,
   persistProvisionedServerAddress,
   persistStatedPayloadSend,
   persistTermsUpdate,
+  readInviteConfigSource,
 } from "../../src/config";
 import { readConfigAsWritten } from "../../src/config/exchangeConfig";
 import {
@@ -84,8 +84,11 @@ function refusalOf(action: () => unknown): string {
   throw new Error("expected a refusal");
 }
 
+const readInviteConnection = () =>
+  readInviteConfigSource(configFile)?.connection();
+
 const READS: ReadonlyArray<[string, () => unknown]> = [
-  ["an offline alcove invite", () => loadConfigWebRTCConnection(configFile)],
+  ["an offline alcove invite", readInviteConnection],
   [
     "alcove accept comparing the kept configuration",
     () =>
@@ -104,7 +107,7 @@ test.each(READS)("%s reads a file whose entries are all valid", (_, read) => {
 });
 
 test("an offline alcove invite names each url of a comma-joined entry", () => {
-  expect(loadConfigWebRTCConnection(configFile)).toMatchObject({
+  expect(readInviteConnection()).toMatchObject({
     stun: ["stun:a.example.org:3478", "stun:b.example.org"],
     invitationRelay: {
       stun: Array.from({ length: 8 }, (_, i) => `stun:h${i}.example.org`),

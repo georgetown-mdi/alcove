@@ -89,8 +89,6 @@ export {
   csvDelimiterForRun,
   describeConfigSchemaError,
   loadConfigLinkageSource,
-  loadConfigSigning,
-  loadConfigWebRTCConnection,
   persistProvisionedServerAddress,
   PROVISIONED_SERVER_ADDRESS_WRITES,
   readConfigDocument,

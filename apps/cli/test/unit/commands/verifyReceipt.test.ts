@@ -86,7 +86,7 @@ import {
   SEND_SET_UNKNOWN_WARNING,
 } from "../../../src/commands/verifyReceipt";
 import { handler as fingerprintHandler } from "../../../src/commands/fingerprint";
-import { loadConfigSigning } from "../../../src/config/loaders";
+import { readInviteConfigSource } from "../../../src/config/loaders";
 import { worseReceiptVerdictExitCode } from "../../../src/util/exit";
 import {
   LEAST_READ_HEAP_BYTES_PER_RECORD,
@@ -1204,7 +1204,7 @@ describe("the config's signing block", () => {
         }
         throw new Error("expected a refusal");
       };
-      const fromLoader = refusal(() => loadConfigSigning(path));
+      const fromLoader = refusal(() => readInviteConfigSource(path)?.signing());
       const fromVerify = refusal(() => predecessorIn(path));
       expect(fromVerify).toBeInstanceOf(UsageError);
       expect(fromVerify.message).toBe(fromLoader.message);
@@ -3438,7 +3438,7 @@ describe("handler", () => {
           );
           let loaderMessage: string | undefined;
           try {
-            loadConfigSigning(configPath);
+            readInviteConfigSource(configPath)?.signing();
           } catch (err) {
             loaderMessage = (err as Error).message;
           }
@@ -3636,7 +3636,7 @@ describe("handler", () => {
         const configPath = writeYaml(yaml);
         let loaderMessage: string | undefined;
         try {
-          loadConfigSigning(configPath);
+          readInviteConfigSource(configPath)?.signing();
         } catch (err) {
           loaderMessage = (err as Error).message;
         }
