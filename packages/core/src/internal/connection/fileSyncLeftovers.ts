@@ -96,8 +96,10 @@ export interface RetainLeftovers {
  * hello some ack answers; a hello nobody answered is ignored, in either
  * directory, only when its age, measured from its modification time, exceeds
  * `windowMs` (undefined never ignores one). A hello under an id this party
- * writes that nobody answered is never ignored. `listed` holds every name in
- * both directories, where the acks that answer a hello may be.
+ * writes that nobody answered is never ignored. With `keepLonePartnerHello`,
+ * an inbound hello past the window is kept where it is the only one nobody
+ * answered. `listed` holds every name in both directories, where the acks that
+ * answer a hello may be.
  *
  * @internal
  */
@@ -108,11 +110,13 @@ export function classifyRetainLeftovers(input: {
   ownHelloName: string;
   isOwnId: (id: string) => boolean;
   windowMs: number | undefined;
+  keepLonePartnerHello: boolean;
   now: number;
 }): RetainLeftovers {
   const answered = answeredHelloStems(input.listed);
-  const ignored: IgnoredLeftover[] = [];
-  const unansweredHellos: FileInfo[] = [];
+  let ignored: IgnoredLeftover[] = [];
+  let unansweredHellos: FileInfo[] = [];
+  let liveHellos = 0;
   const consider = (file: FileInfo, outbound: boolean): void => {
     const { name } = file;
     if (name.endsWith(ACK_SUFFIX)) {
@@ -141,10 +145,19 @@ export function classifyRetainLeftovers(input: {
     ) {
       ignored.push({ file, outbound });
       if (!outbound) unansweredHellos.push(file);
-    }
+    } else if (!outbound) liveHellos += 1;
   };
   for (const file of input.inbound) consider(file, false);
   for (const file of input.outbound) consider(file, true);
+  if (
+    input.keepLonePartnerHello &&
+    liveHellos === 0 &&
+    unansweredHellos.length === 1
+  ) {
+    const [lone] = unansweredHellos;
+    ignored = ignored.filter((entry) => entry.file !== lone);
+    unansweredHellos = [];
+  }
   const ownAckSuffix = `-${input.ownHelloName.slice(0, -".json".length)}${ACK_SUFFIX}`;
   return {
     ignored,

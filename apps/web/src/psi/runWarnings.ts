@@ -42,6 +42,14 @@ export function appendSanitizedRunWarning<TWarning extends string>(
   ];
 }
 
+/** The notice a browser SFTP run raises as it starts to wait, where it ignored
+ * a file of the partner's for its age. The end of that wait has copy of its
+ * own (`partnerFileTooOldCopy`, ./managed/managedFailureCopy.ts). */
+export const PARTNER_FILE_TOO_OLD_RUN_NOTICE =
+  "A file from your partner is in the folder, but it is too old for this " +
+  "run, so this run waits for a new one. If your partner is already running, " +
+  "ask them to start their run again.";
+
 /** How to send an undeclared column of a one-off run. */
 const ONE_OFF_UNDECLARED_COLUMNS_REMEDY =
   'To send one, set it to "Sent to your partner" in the column settings.';

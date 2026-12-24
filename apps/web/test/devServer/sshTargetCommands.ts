@@ -2,7 +2,7 @@ import {
   connect as connectTcp,
   createServer as createTcpServer,
 } from "node:net";
-import { mkdir, readFile, readdir } from "node:fs/promises";
+import { mkdir, readFile, readdir, utimes } from "node:fs/promises";
 import { createServer as createHttpsServer } from "node:https";
 import { createServer } from "node:http";
 import { setTimeout as delay } from "node:timers/promises";
@@ -258,6 +258,23 @@ async function waitForSharedDirectoryHello(id: number): Promise<string> {
   }
 }
 
+/**
+ * Wait for a party's hello as {@link waitForSharedDirectoryHello} does, then
+ * date it `ageMs` ago, as one whose party has waited that long.
+ */
+async function ageSharedDirectoryHello(
+  id: number,
+  ageMs: number,
+): Promise<void> {
+  const hello = await waitForSharedDirectoryHello(id);
+  const written = new Date(Date.now() - ageMs);
+  await utimes(
+    path.join(running(id).sshd.handle.backingDir, hello),
+    written,
+    written,
+  );
+}
+
 /** Every file under the target's served directory, by its path there, with
  * its contents in base64. */
 async function sharedDirectoryFiles(
@@ -319,6 +336,11 @@ export const sshTargetCommands = {
     _context: unknown,
     id: number,
   ): Promise<string> => waitForSharedDirectoryHello(id),
+  ageSharedDirectoryHello: (
+    _context: unknown,
+    id: number,
+    ageMs: number,
+  ): Promise<void> => ageSharedDirectoryHello(id, ageMs),
   makeReadOnlyFolder: async (
     _context: unknown,
     id: number,

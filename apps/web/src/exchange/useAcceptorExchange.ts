@@ -608,7 +608,11 @@ export function useAcceptorExchange({
       const opened = await openHostedSftpRun(
         hostedSftp,
         { basis: invitation, expires: terms.expires },
-        context.signal,
+        {
+          signal: context.signal,
+          onRunNotice: context.onRunNotice,
+          accepting: true,
+        },
       );
       return { ...opened, psi, prepared };
     };

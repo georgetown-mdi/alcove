@@ -194,6 +194,12 @@ interface Options {
   // See FileSyncOptions.ignoreFilesOlderThanMs. Unset resolves to the arrival
   // budget at the use site.
   ignoreFilesOlderThanMs?: number | "infinite";
+  // Meet the only unanswered partner hello in the folder at start-up whatever
+  // its age. Constructor-only: a first accept in the web app sets it.
+  meetLonePartnerOfAnyAge?: boolean;
+  // Called at start-up, before the wait, when the run ignores an unanswered
+  // partner hello for its age.
+  onPartnerHelloTooOld?: () => void;
   // CLI-only and never persisted (--sweep-exchange-files): absent from
   // FileSyncOptions and its schema, so it reaches here only through the
   // constructor. See
