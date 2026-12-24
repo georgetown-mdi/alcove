@@ -704,10 +704,10 @@ describe("managed exchange detail schedule entry", () => {
 
   test("a pasted partner schedule fills every field and saves as the same windows", async () => {
     const theirs: ManagedExchangeSchedule = {
-      anchor: new Date(2027, 0, 5, 9, 0, 0, 0).toISOString(),
+      anchor: new Date(2099, 0, 5, 9, 0, 0, 0).toISOString(),
       intervalDays: 14,
       windowSeconds: 4 * 3600,
-      nextWindow: new Date(2027, 0, 5, 9, 0, 0, 0).toISOString(),
+      nextWindow: new Date(2099, 0, 5, 9, 0, 0, 0).toISOString(),
       consecutiveMisses: 0,
     };
     const { saved } = renderEntry();
@@ -722,7 +722,7 @@ describe("managed exchange detail schedule entry", () => {
 
     await expect
       .element(page.getByLabelText("First agreed run window (date)"))
-      .toHaveValue("2027-01-05");
+      .toHaveValue("2099-01-05");
     await expect
       .element(page.getByLabelText("Time the window opens"))
       .toHaveValue("09:00");
