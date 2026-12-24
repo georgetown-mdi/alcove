@@ -47,7 +47,7 @@ async function settle(
   }
 }
 
-/** What reading the signing identity file `--identity-file` names found. */
+/** What reading a signing identity file given on the command line found. */
 export type GivenIdentityRead =
   | UnloadedIdentity
   | {
@@ -166,8 +166,8 @@ export async function identityFileChangeNotice(params: {
       nowUnusable =
         `${now}, and there is no default location for a signing identity, ` +
         "so a signed exchange cannot run until you name an identity file " +
-        `with alcove config set${configFileArgument(configPath)} ` +
-        "--identity-file PATH.";
+        `with 'alcove config set${configFileArgument(configPath)} ` +
+        "signing.identity_file=PATH'.";
       afterRead = { kind: "missing" };
     } else {
       now =

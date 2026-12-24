@@ -196,12 +196,9 @@ that promises, and what it does not, is bounded:
   (recording a pin, applying a terms update), changes the parsed document
   itself (`editConfigInPlace`, `packages/party-files/src/configInPlaceEdit.ts`): every line
   it does not change keeps its bytes and comments. The console's save of an
-  opened configuration runs that command, on any channel, so it keeps them
-  too. A terms block `--terms-file` replaces is written whole, and is left
-  as the file states it where it loads to the same block. The terms file is
-  read with the configuration's parse rules, which accept anchors, aliases,
-  and custom tags and refuse duplicate keys, and a block written from it has
-  its values expanded, with no anchor or alias. A comment on the line of a
+  opened configuration makes the same edit, on any channel, so it keeps them
+  too. A terms block that save replaces is written whole, and is left
+  as the file states it where it loads to the same block. A comment on the line of a
   single value the edit changes is kept. What such an edit loses -- a comment
   on the line of a list or mapping it replaces, a flow collection rewritten
   whole, an escaped value in a rewritten flow mapping spelled another way --
@@ -218,6 +215,18 @@ that promises, and what it does not, is bounded:
   arrives, inside the terms exchange and before any linkage key or data moves.
   `alcove invite` keeping a configuration makes the check before it creates a
   server or an invitation.
+
+  Three limits of such an edit, measured with `alcove config set`:
+
+  - Removing a setting can also remove the comments above it, those a blank
+    line separates from it included.
+  - Where the unchanged lines cannot be matched after the edit, the whole file is
+    written with standard indentation, comments kept (measured: removing the
+    first key of `connection.options` or `connection.server`, with a blank line
+    after it, in a file indented by four spaces).
+  - The edited file is checked as a file that loads, so a placeholder host that
+    `alcove exchange` refuses
+    (`connection.server.host: REPLACE_WITH_SFTP_HOST`) can be written.
 - **Not loaded: two `role` and `is_payload` pairs.** A `metadata` column
   stated as `role: payload` with `is_payload: false`, or `role: ignored` with
   `is_payload: true`, has no choice in the console's column step, so the console

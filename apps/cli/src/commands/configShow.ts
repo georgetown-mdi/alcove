@@ -23,6 +23,7 @@ import {
   SFTP_CREDENTIAL_SETTING_NAMES,
   settingsUnreadBy,
 } from "@alcove/party-files/configFilePaths";
+import { ownSettingNames } from "@alcove/party-files/ownSettings";
 
 import { configPlaceholderFields, DEFAULT_CONFIG_PATH } from "../config";
 import { isCredentialSetting } from "../config/credentialSettings";
@@ -36,7 +37,6 @@ import { addLoggingOptions, configFileFlag } from "../optionDefinitions";
 import { asciiSafeJsonText } from "../util/jsonLine";
 import { runOrExit } from "../util/exit";
 
-import { ownSettingKeys } from "./configSet";
 import { singleValue } from "../util/flags";
 import { configureLogging, logLevelFlag } from "../util/logging";
 
@@ -247,8 +247,8 @@ function problemsByKey(
  * Every setting of the configuration at `configFile`, read as `alcove
  * exchange` reads it: each the file states, in the order the configuration
  * schema reads them, then each credential the channel signs in with and each
- * setting `alcove config set` writes that the file does not state. A
- * credential's value is never in it.
+ * of this party's own settings ({@link ownSettingNames}) that the file does
+ * not state. A credential's value is never in it.
  *
  * @throws {OperatorConfigError} where the file is missing, cannot be read or
  *   parsed, or is not a valid configuration, naming the file and the cause.
@@ -303,7 +303,7 @@ export function configSettings(configFile: string): ConfigShowSetting[] {
   const channel = spec.connection.channel;
   const unstated = [
     ...(channel === "sftp" ? Object.values(SFTP_CREDENTIAL_SETTING_NAMES) : []),
-    ...ownSettingKeys(channel),
+    ...ownSettingNames(channel),
   ];
   for (const key of unstated)
     if (!listed(key))

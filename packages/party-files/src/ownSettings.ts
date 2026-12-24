@@ -1,13 +1,13 @@
 import { MAX_TIMEOUT_SECONDS } from "@alcove/connection-settings/connection";
 import { UsageError } from "@alcove/errors/errors";
 import type { ConnectionConfig } from "@alcove/connection-settings/connection";
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 
 import {
   pathsNameOneFile,
   pathToWriteInConfigFile,
   referencesNameOneFile,
   savedPathProblem,
+  takesPathReference,
 } from "./configFilePaths.ts";
 import { configFileRefusal } from "./configInPlaceEdit.ts";
 import {
@@ -32,7 +32,7 @@ import type { EditWords } from "./editWords.ts";
 
 type Channel = ConnectionConfig["channel"];
 
-export const EVERY_CHANNEL: readonly Channel[] = ["sftp", "filedrop", "webrtc"];
+const EVERY_CHANNEL: readonly Channel[] = ["sftp", "filedrop", "webrtc"];
 const SHARED_FOLDER_CHANNELS: readonly Channel[] = ["sftp", "filedrop"];
 
 interface OwnSettingRule {
@@ -100,10 +100,34 @@ const RULES = {
 export type OwnSettingName = keyof typeof RULES;
 
 const IDENTITY_FILE: OwnSettingName = "signing.identity_file";
+const CHANNEL = "connection.channel";
 
 /** The own setting at `name`. */
 export function ownSetting(name: OwnSettingName): OwnSettingKey {
   return { keyPath: name.split("."), ...RULES[name] };
+}
+
+/** The name of each own setting `channel` takes. */
+export function ownSettingNames(channel: Channel): string[] {
+  return Object.entries<OwnSettingRule>(RULES)
+    .filter(([, { channels }]) => channels.includes(channel))
+    .map(([name]) => name);
+}
+
+/**
+ * The setting at `name`, any the file holds, for an edit held to what a run
+ * accepts: a wait need not be whole seconds, and the schema refuses a setting
+ * the file's channel does not take where {@link RULES} does not name it.
+ */
+export function settingToChange(name: string): OwnSettingKey {
+  const rule: OwnSettingRule | undefined = Object.hasOwn(RULES, name)
+    ? RULES[name as OwnSettingName]
+    : undefined;
+  return {
+    keyPath: name.split("."),
+    channels: rule?.channels ?? EVERY_CHANNEL,
+    localPath: takesPathReference(name) ? "reference" : rule?.localPath,
+  };
 }
 
 /** One own setting to write, or to remove where `value` is `undefined`. */
@@ -125,6 +149,19 @@ export function ownSettingEdit(
   { setting, label, value }: OwnSettingRequest,
 ): SettingEdit {
   const { keyPath, localPath } = setting;
+  if (localPath === "reference" && Array.isArray(value)) {
+    const entries = (value as readonly string[]).map((entry) =>
+      ownSettingEdit(configPath, { setting, label, value: entry }),
+    );
+    return {
+      keyPath,
+      label,
+      value: entries.map((entry) => entry.value as string),
+      savedPathProblem: entries.find(
+        (entry) => entry.savedPathProblem !== undefined,
+      )?.savedPathProblem,
+    };
+  }
   if (typeof value !== "string" || localPath === undefined)
     return { keyPath, label, value };
   if (localPath === "path") {
@@ -158,18 +195,40 @@ export function ownSettingEdit(
   };
 }
 
+/** The channel `requests` set, else `stated`, the one the file has. */
+function channelAfter(
+  requests: readonly OwnSettingRequest[],
+  stated: Channel,
+): SettingValue {
+  const set = requests
+    .filter(({ setting }) => setting.keyPath.join(".") === CHANNEL)
+    .at(-1)?.value;
+  return set ?? stated;
+}
+
+/**
+ * Refuse a value for a setting `channel` does not take. A removal is allowed on
+ * any channel, and a `channel` that is none is left for the load to refuse.
+ */
 function refuseOffChannel(
   configPath: string,
-  { setting, label }: OwnSettingRequest,
-  channel: Channel,
+  { setting, label, value }: OwnSettingRequest,
+  channel: SettingValue,
+  stated: Channel,
 ): void {
+  if (value === undefined || !isChannel(channel)) return;
   if (setting.channels.includes(channel)) return;
+  const uses = channel === stated ? "uses" : "would use";
   const channels = setting.channels.join(" and ");
   throw configFileRefusal(
     configPath,
-    `uses the ${channel} channel, and ${label} applies ` +
+    `${uses} the ${channel} channel, and ${label} applies ` +
       `only to ${channels}. Nothing was written.`,
   );
+}
+
+function isChannel(value: SettingValue): value is Channel {
+  return (EVERY_CHANNEL as readonly SettingValue[]).includes(value);
 }
 
 function refusePartSecond({ setting, label, value }: OwnSettingRequest): void {
@@ -189,10 +248,10 @@ export interface OwnSettingsChange extends OwnSettingsWrite {
 
 /**
  * Change this party's own settings in the configuration file `configPath`, as
- * {@link persistOwnSettings} writes them: each of `requests`, then what
- * `alsoEdit` adds from the loaded file, and the terms `blocks`. A setting the
- * file's channel does not take is refused, as is an identity file in place of
- * a stated one where no identity loads from it.
+ * {@link persistOwnSettings} writes them: each of `requests` in order, and the
+ * terms `blocks`. Refused are a value for a setting that the channel the file
+ * will have does not take, and an identity file in place of a stated one where
+ * no identity loads from it.
  *
  * @throws {UsageError} for a refused change, with nothing written.
  */
@@ -200,16 +259,15 @@ export async function changeOwnSettings(params: {
   configPath: string;
   requests: readonly OwnSettingRequest[];
   blocks?: TermsBlocks;
-  alsoEdit?: (loaded: ExchangeSpec) => readonly SettingEdit[];
   words?: EditWords;
   /** Where a saved path that is not portable is warned of. */
   log?: { warn: (message: string) => void };
 }): Promise<OwnSettingsChange> {
-  const { configPath, requests, blocks, alsoEdit, words, log } = params;
+  const { configPath, requests, blocks, words, log } = params;
   for (const request of requests) refusePartSecond(request);
-  const file = requests.find(
-    ({ setting }) => setting.keyPath.join(".") === IDENTITY_FILE,
-  )?.value;
+  const file = requests
+    .filter(({ setting }) => setting.keyPath.join(".") === IDENTITY_FILE)
+    .at(-1)?.value;
   const givenIdentity =
     typeof file === "string"
       ? { file, read: await readGivenIdentity(file) }
@@ -225,13 +283,12 @@ export async function changeOwnSettings(params: {
           read: givenIdentity.read,
           words,
         });
-      return [
-        ...requests.map((request) => {
-          refuseOffChannel(configPath, request, loaded.connection.channel);
-          return ownSettingEdit(configPath, request);
-        }),
-        ...(alsoEdit?.(loaded) ?? []),
-      ];
+      const stated = loaded.connection.channel;
+      const channel = channelAfter(requests, stated);
+      return requests.map((request) => {
+        refuseOffChannel(configPath, request, channel, stated);
+        return ownSettingEdit(configPath, request);
+      });
     },
     blocks,
     { log, words },
@@ -247,18 +304,16 @@ export async function changeOwnSettings(params: {
  */
 export async function warnOfIdentityChange(
   configPath: string,
-  { changes, givenIdentity, spec }: OwnSettingsChange,
+  { before, givenIdentity, spec }: OwnSettingsChange,
   log: { warn: (message: string) => void },
   words?: EditWords,
 ): Promise<void> {
-  const change = changes.find(
-    ({ keyPath }) => keyPath.join(".") === IDENTITY_FILE,
-  );
-  if (change === undefined) return;
-  if (typeof change.before === "string") {
+  const stated = before.signing?.identityFile;
+  if (spec.signing?.identityFile === stated) return;
+  if (stated !== undefined) {
     const notice = await identityFileChangeNotice({
       configPath,
-      before: change.before,
+      before: stated,
       after: givenIdentity?.file,
       afterRead: givenIdentity?.read,
       words,

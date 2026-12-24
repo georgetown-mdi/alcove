@@ -56,7 +56,11 @@ import type { SemanticType } from "@alcove/linkage-terms/semanticType";
 import type { ExchangeDataSpec, PreparedExchange } from "@alcove/core/exchange";
 import { detectFileConflicts } from "@alcove/party-files/fileUtils";
 import { assertPathsSavable } from "@alcove/party-files/configFilePaths";
-import { persistOwnSettings } from "@alcove/party-files/settingsEdit";
+import { ownSetting, ownSettingEdit } from "@alcove/party-files/ownSettings";
+import {
+  persistOwnSettings,
+  type SettingEdit,
+} from "@alcove/party-files/settingsEdit";
 import { shownPath } from "@alcove/party-files/commandLine";
 
 import {
@@ -154,7 +158,6 @@ import {
   type KeptConfigurationSigning,
 } from "./acceptSigning";
 import { invitedKeyContents, saveKeyFile, type KeyFile } from "../keyFile";
-import { signingIdentityEdits } from "./configSet";
 import { decodeAndValidateInvitation } from "../invitationDecode";
 import { reviewInvitationOnly } from "../invitationReview";
 import {
@@ -396,10 +399,9 @@ function builderWithoutKeyStore(cmd: Argv): Argv {
           "your signing identity file (not your name, which is --identity), " +
           "in place of the one 'alcove identity fingerprint' keeps for you. " +
           "Where the invitation states your partner's signing fingerprint, " +
-          "the configuration signs receipts with it: signing.mode: " +
-          "certificate and signing.identity_file, as 'alcove config set " +
-          "--identity-file' writes them. The file must exist; 'alcove " +
-          "identity fingerprint --identity-file PATH' creates one",
+          "the configuration signs receipts with it (signing.mode: " +
+          "certificate, and signing.identity_file). The file must exist; " +
+          "'alcove identity fingerprint --identity-file PATH' creates one",
       })
       .option("include-matching-key", INCLUDE_MATCHING_KEY_OPTION)
       .option("keep-url-folder", {
@@ -1176,7 +1178,8 @@ function offlineRetainFilesLine(params: {
     return (
       `${opening}it keeps your existing configuration, so that file's ` +
       "connection.options.retain_files governs. To change it, run " +
-      "'alcove config set --retain-files' or edit the file."
+      "'alcove config set connection.options.retain_files=true' or edit " +
+      "the file."
     );
   if (params.invitationKeepsFiles) return `${opening}${INVITATION_KEEPS_FILES}`;
   return (
@@ -3351,13 +3354,24 @@ interface AcceptCommandRun {
 function signingEdits(
   signing: AcceptSigning | undefined,
   configPath: string,
-): ReturnType<typeof signingIdentityEdits> {
-  return signing !== undefined
-    ? signingIdentityEdits(
-        configPath,
-        signing.keptByConfiguration ? undefined : signing.identityFile,
-      )
-    : [];
+): SettingEdit[] {
+  if (signing === undefined) return [];
+  return [
+    ...(signing.identityFile === undefined || signing.keptByConfiguration
+      ? []
+      : [
+          ownSettingEdit(configPath, {
+            setting: ownSetting("signing.identity_file"),
+            label: "--identity-file",
+            value: signing.identityFile,
+          }),
+        ]),
+    ownSettingEdit(configPath, {
+      setting: ownSetting("signing.mode"),
+      label: "signing.mode",
+      value: "certificate",
+    }),
+  ];
 }
 
 /** The key paths {@link writeSigning} writes. */

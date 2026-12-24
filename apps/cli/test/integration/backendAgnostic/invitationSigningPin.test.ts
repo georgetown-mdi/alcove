@@ -243,7 +243,7 @@ test(
         `${replacementFingerprint}.`,
     );
     expect(refused.stderr).toContain(
-      `'alcove config set --partner-fingerprint=${replacementFingerprint}'`,
+      `'alcove config set signing.partner_fingerprint=${replacementFingerprint}'`,
     );
     expect(resultFilesIn(path.join(work, "b-out"))).toEqual([]);
     expect(signingOf(path.join(work, "b.yaml"))).toMatchObject({
@@ -549,7 +549,7 @@ test(
     const trusted = await runCli([
       "config",
       "set",
-      `--partner-fingerprint=${secondAcceptorFingerprint}`,
+      `signing.partner_fingerprint=${secondAcceptorFingerprint}`,
       "--config-file",
       path.join(work, "a.yaml"),
       "--log-level",

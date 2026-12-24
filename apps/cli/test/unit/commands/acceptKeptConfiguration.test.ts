@@ -368,8 +368,8 @@ describe("alcove accept over a kept configuration and its key file", () => {
     expect(stderr).toContain(
       "--retain-files has no effect on this acceptance: it keeps your " +
         "existing configuration, so that file's connection.options.retain_files " +
-        "governs. To change it, run 'alcove config set --retain-files' or " +
-        "edit the file.",
+        "governs. To change it, run 'alcove config set " +
+        "connection.options.retain_files=true' or edit the file.",
     );
     expect(stderr).not.toContain("Set it under connection.options");
     expect(keptConfig(files)["connection"]).toEqual(
@@ -393,7 +393,7 @@ describe("alcove accept over a kept configuration and its key file", () => {
       "--retain-files has no effect on this acceptance: a webrtc exchange " +
         "has no exchange files to keep.",
     );
-    expect(stderr).not.toContain("'alcove config set --retain-files'");
+    expect(stderr).not.toContain("alcove config set");
   });
 
   test("a secret bound by token_max_age_days earlier than the invitation's expiry takes that bound", async () => {

@@ -274,7 +274,7 @@ test("a different pin on file is refused naming both, and nothing is written", a
       "connecting and wrote nothing.",
   );
   expect(reported).toContain(
-    `'alcove config set --partner-fingerprint=${STATED_FINGERPRINT}'`,
+    `'alcove config set signing.partner_fingerprint=${STATED_FINGERPRINT}'`,
   );
   // The check with the partner comes first, then a step for a partner that
   // changed signing identity and one for a partner that did not.
@@ -306,7 +306,7 @@ test.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
     expect(reported).toContain("The run stopped before connecting.");
     expect(reported).toContain(
       `Your partner's invitation states their fingerprint, ${STATED_FINGERPRINT}. ` +
-        `'alcove config set --partner-fingerprint=${STATED_FINGERPRINT}' ` +
+        `'alcove config set signing.partner_fingerprint=${STATED_FINGERPRINT}' ` +
         "sets it in a writable copy of that file, named with --config-file.",
     );
   },
@@ -506,7 +506,7 @@ test.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
         "invitation, was not recorded because the configuration at",
     );
     expect(logged.warns.join("\n")).toContain(
-      `cannot be written. 'alcove config set --partner-fingerprint=${STATED_FINGERPRINT}' ` +
+      `cannot be written. 'alcove config set signing.partner_fingerprint=${STATED_FINGERPRINT}' ` +
         "records it in a writable copy of that file, named with --config-file.",
     );
   },

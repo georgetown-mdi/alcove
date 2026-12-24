@@ -434,7 +434,9 @@ describe("alcove config move-key", () => {
     const { exit, stderr } = await moveKey();
     expect(exit).toBe("exit:64");
     expect(stderr).toContain("names no key store");
-    expect(stderr).toContain("alcove config set --vault-address");
+    expect(stderr).toContain(
+      "alcove config set key_store.backend=vault key_store.address=URL",
+    );
     expect(vault.requests).toEqual([]);
     expect(fs.existsSync(keyFile)).toBe(true);
   });

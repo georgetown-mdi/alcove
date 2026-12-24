@@ -167,7 +167,7 @@ export function invitationPartnerPin(params: {
   if (replacement !== undefined) {
     const message = messageWithOperatorText`the configuration at ${operatorSuppliedText(
       configPath,
-    )} pins your partner's signing fingerprint ${replacement.pinned}, and this invitation states ${replacement.invitation}, so the run stopped before connecting and wrote nothing. Before you change the pin, ask your partner for their fingerprint and check it against the one this invitation states. If they changed signing identity and the fingerprint this invitation states is theirs, take this invitation with 'alcove accept', which replaces the pin, or trust it with 'alcove config set --partner-fingerprint=${replacement.invitation}', giving it the same --config-file. If they did not change it, ask them for a new invitation made with the identity whose fingerprint is pinned.`;
+    )} pins your partner's signing fingerprint ${replacement.pinned}, and this invitation states ${replacement.invitation}, so the run stopped before connecting and wrote nothing. Before you change the pin, ask your partner for their fingerprint and check it against the one this invitation states. If they changed signing identity and the fingerprint this invitation states is theirs, take this invitation with 'alcove accept', which replaces the pin, or trust it with 'alcove config set signing.partner_fingerprint=${replacement.invitation}', giving it the same --config-file. If they did not change it, ask them for a new invitation made with the identity whose fingerprint is pinned.`;
     throw keepOperatorSuppliedText(new UsageError(message.text), message);
   }
   if (signing?.partnerFingerprint === stated) return undefined;
@@ -177,7 +177,7 @@ export function invitationPartnerPin(params: {
       `your partner's signing fingerprint ${stated}, from the invitation, ` +
         "was not recorded because the configuration at " +
         `${redactAndRenderOperatorSuppliedText(operatorSuppliedText(configPath))} ` +
-        `cannot be written. 'alcove config set --partner-fingerprint=${stated}' ` +
+        `cannot be written. 'alcove config set signing.partner_fingerprint=${stated}' ` +
         "records it in a writable copy of that file, named with --config-file.",
     );
     return undefined;

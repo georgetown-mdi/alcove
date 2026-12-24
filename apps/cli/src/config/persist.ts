@@ -204,7 +204,7 @@ export function assertPartnerFingerprintRecordable(
   if (invitationFingerprint !== undefined) {
     const message = messageWithOperatorText`${UNRECORDABLE_INVITATION_PIN_PREAMBLE}${operatorSuppliedText(
       configPath,
-    )}${UNRECORDABLE_PIN_REMEDY} Your partner's invitation states their fingerprint, ${invitationFingerprint}. 'alcove config set --partner-fingerprint=${invitationFingerprint}' sets it in a writable copy of that file, named with --config-file.`;
+    )}${UNRECORDABLE_PIN_REMEDY} Your partner's invitation states their fingerprint, ${invitationFingerprint}. 'alcove config set signing.partner_fingerprint=${invitationFingerprint}' sets it in a writable copy of that file, named with --config-file.`;
     throw keepOperatorSuppliedText(new UsageError(message.text), message);
   }
   const message = messageWithOperatorText`${UNRECORDABLE_PIN_PREAMBLE}${operatorSuppliedText(

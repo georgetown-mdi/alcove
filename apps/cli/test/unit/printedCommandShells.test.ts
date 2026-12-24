@@ -31,16 +31,25 @@ const inFolder = (name: string) => `C:\\exchange\\${name}\\alcove.yaml`;
 
 /** `path` as `alcove` gets it from each form a printed command gives it in. */
 function pathsRead(shell: string, path: string): string[] {
-  const line = `alcove terms ${shownCommandWord(`--config-file=${path}`)} ${wholeCommandArgument(`@${path}`)}`;
-  const [command, flag, reference, ...rest] = alcove.paste(shell, line, {
-    cwd: os.tmpdir(),
-    env: ENV,
-  });
+  const line = `alcove terms ${shownCommandWord(`--config-file=${path}`)} ${wholeCommandArgument(`@${path}`)} signing.identity_file=${wholeCommandArgument(path)}`;
+  const [command, flag, reference, setting, ...rest] = alcove.paste(
+    shell,
+    line,
+    {
+      cwd: os.tmpdir(),
+      env: ENV,
+    },
+  );
   expect(command).toBe("terms");
   expect(rest).toEqual([]);
   expect(flag).toMatch(/^--config-file=/);
   expect(reference).toMatch(/^@/);
-  return [flag!.slice("--config-file=".length), reference!.slice(1)];
+  expect(setting).toMatch(/^signing\.identity_file=/);
+  return [
+    flag!.slice("--config-file=".length),
+    reference!.slice(1),
+    setting!.slice("signing.identity_file=".length),
+  ];
 }
 
 const isPowerShell = (shell: string) => shell !== "cmd.exe" && shell !== "sh";
@@ -62,7 +71,7 @@ describe.each(PASTING_SHELLS)("a path in a command pasted into %s", (shell) => {
     "is read as printed for a folder named %s",
     (name) => {
       const path = inFolder(name);
-      expect(pathsRead(shell, path)).toEqual([path, path]);
+      expect(pathsRead(shell, path)).toEqual([path, path, path]);
     },
     PASTING_TIMEOUT_MS,
   );
@@ -92,7 +101,7 @@ describe.each(PASTING_SHELLS)("a path in a command pasted into %s", (shell) => {
     "is read as the shell changes it where it holds $holds",
     ({ name, changed }) => {
       const read = inFolder(changed ?? name);
-      expect(pathsRead(shell, inFolder(name))).toEqual([read, read]);
+      expect(pathsRead(shell, inFolder(name))).toEqual([read, read, read]);
     },
     PASTING_TIMEOUT_MS,
   );

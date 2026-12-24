@@ -56,7 +56,7 @@ export const CONFIG_SET_WORDS: EditWords = {
   again: "run the command again",
   unloadedIdentity: ({ named, given, configPath, read }) => {
     if (read.kind === "refused") return read.error;
-    const message = messageWithOperatorText`no signing identity file is at ${named}, the path --identity-file names, so nothing was written. Create one there with the command below, then run this command again.`;
+    const message = messageWithOperatorText`no signing identity file is at ${named}, the path given for signing.identity_file, so nothing was written. Create one there with the command below, then run this command again.`;
     return withCommandsToCopy(
       keepOperatorSuppliedText(new UsageError(message.text), message),
       [
@@ -71,8 +71,9 @@ export const CONFIG_SET_WORDS: EditWords = {
       ? `could not be read (${sanitizeErrorForDisplay(read.error)})`
       : "is not there",
   partnerTrusts:
-    "trust it on their side with alcove config set --partner-fingerprint, " +
-    "or accept a new invitation you create with alcove invite",
+    "trust it on their side with 'alcove config set " +
+    "signing.partner_fingerprint=FINGERPRINT', or accept a new invitation " +
+    "you create with 'alcove invite'",
   shownPath,
   shownName: (name) => redactAndSanitizeForDisplay(name),
 };

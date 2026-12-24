@@ -1,22 +1,13 @@
-import fs from "node:fs";
 import { isDeepStrictEqual } from "node:util";
 
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
-import { disclosedColumnNames } from "@alcove/linkage-terms/metadata";
-import { UsageError } from "@alcove/errors/errors";
 import { snakeizeKey } from "@alcove/document-schema/camelizeKeys";
-import {
-  keepOperatorSuppliedText,
-  messageWithOperatorText,
-  operatorSuppliedText,
-} from "@alcove/untrusted-text/operatorSuppliedText";
 
 import { isCollection, isMap } from "yaml";
 import type { Document } from "yaml";
 
 import { parseSensitiveYaml } from "@alcove/document-schema/sensitiveFile";
-import type { SensitiveFileLabel } from "@alcove/document-schema/sensitiveFile";
 
 import {
   warnOfNonPortableSavedPaths,
@@ -73,7 +64,7 @@ export interface SettingChange {
   after: SettingValue | undefined;
 }
 
-/** The terms blocks `--terms-file` writes, as `alcove.yaml` spells them, and
+/** The terms blocks an edit replaces whole, as `alcove.yaml` spells them, and
  * the key each loads as. */
 const TERMS_BLOCK_SPEC_KEYS = {
   linkage_terms: "linkageTerms",
@@ -81,17 +72,16 @@ const TERMS_BLOCK_SPEC_KEYS = {
   standardization: "standardization",
 } as const satisfies Record<string, keyof ExchangeSpec>;
 
-/** A terms block `--terms-file` writes. */
+/** A terms block an edit replaces whole. */
 export type TermsBlockName = keyof typeof TERMS_BLOCK_SPEC_KEYS;
 
-/** Every block `--terms-file` writes. */
-export const TERMS_BLOCK_NAMES = Object.keys(
+const TERMS_BLOCK_NAMES = Object.keys(
   TERMS_BLOCK_SPEC_KEYS,
 ) as ReadonlyArray<TermsBlockName>;
 
 /**
- * The blocks a terms file states, each as read: a value replaces the file's
- * block, and `null` removes it.
+ * The terms blocks an edit gives, as `alcove.yaml` spells them: a value
+ * replaces the file's block, and `null` removes it.
  */
 export type TermsBlocks = Partial<Record<TermsBlockName, unknown>>;
 
@@ -99,68 +89,6 @@ export type TermsBlocks = Partial<Record<TermsBlockName, unknown>>;
 export interface TermsBlockChange {
   name: TermsBlockName;
   removed: boolean;
-}
-
-function termsFileLabel(termsPath: string): SensitiveFileLabel {
-  return messageWithOperatorText`terms file ${operatorSuppliedText(termsPath)}`;
-}
-
-function termsFileRefusal(termsPath: string, rest: string): UsageError {
-  const message = messageWithOperatorText`terms file ${operatorSuppliedText(termsPath)} ${rest}`;
-  return keepOperatorSuppliedText(new UsageError(message.text), message);
-}
-
-/**
- * Read the terms file at `termsPath` through the sensitive-parse chokepoint:
- * a mapping holding any of `linkage_terms`, `metadata`, and
- * `standardization`, spelled as `alcove.yaml` spells them.
- *
- * @throws {UsageError} for a file that cannot be read or parsed, one that is
- *   not such a mapping, or one stating another key, which is named.
- */
-export function readTermsFile(termsPath: string): TermsBlocks {
-  let text: string;
-  try {
-    text = fs.readFileSync(termsPath, "utf8");
-  } catch (err: unknown) {
-    const code = (err as NodeJS.ErrnoException).code;
-    throw termsFileRefusal(
-      termsPath,
-      `could not be read${code === undefined ? "" : ` (${code})`}.`,
-    );
-  }
-  const parsed = parseSensitiveYaml(text, termsFileLabel(termsPath));
-  const takes = "it takes linkage_terms, metadata, and standardization.";
-  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed))
-    throw termsFileRefusal(termsPath, `is not a mapping: ${takes}`);
-  const keys = Object.keys(parsed);
-  const other = keys.find(
-    (key) => !(TERMS_BLOCK_NAMES as ReadonlyArray<string>).includes(key),
-  );
-  if (other !== undefined)
-    throw termsFileRefusal(
-      termsPath,
-      `states ${other}, which --terms-file does not write: ${takes}`,
-    );
-  if (keys.length === 0)
-    throw termsFileRefusal(termsPath, `states no block: ${takes}`);
-  if (holdsItself(parsed))
-    throw termsFileRefusal(
-      termsPath,
-      "has an alias to a value that contains it, which --terms-file does not write.",
-    );
-  return parsed as TermsBlocks;
-}
-
-/** Whether `value` reaches itself through an alias to an enclosing node. */
-function holdsItself(
-  value: unknown,
-  enclosing: ReadonlySet<object> = new Set(),
-): boolean {
-  if (value === null || typeof value !== "object") return false;
-  if (enclosing.has(value)) return true;
-  const inside = new Set(enclosing).add(value);
-  return Object.values(value).some((child) => holdsItself(child, inside));
 }
 
 /**
@@ -194,24 +122,6 @@ function changedTermsBlocks(
         candidate[TERMS_BLOCK_SPEC_KEYS[name]],
         loaded[TERMS_BLOCK_SPEC_KEYS[name]],
       ),
-  );
-}
-
-/**
- * Whether `after` changes what this party agrees with its partner against
- * `before`: the linkage terms, or the columns its metadata discloses. Either
- * reaches the partner only through a terms update.
- */
-export function changesPartnerTerms(
-  before: ExchangeSpec,
-  after: ExchangeSpec,
-): boolean {
-  return (
-    !isDeepStrictEqual(before.linkageTerms, after.linkageTerms) ||
-    !isDeepStrictEqual(
-      disclosedColumnNames(before.metadata ?? []),
-      disclosedColumnNames(after.metadata ?? []),
-    )
   );
 }
 
@@ -295,13 +205,10 @@ export function persistOwnSettings(
         const change = applyEdit(configPath, doc, source, edit, anchorRefusal);
         if (change === undefined) continue;
         changes.push(change);
-        if (
-          edit.savedPathProblem !== undefined &&
-          typeof edit.value === "string"
-        )
+        if (edit.savedPathProblem !== undefined && edit.value !== undefined)
           nonPortable.push({
             setting: edit.keyPath.join("."),
-            saved: edit.value,
+            saved: [edit.value].flat().join(", "),
             problem: edit.savedPathProblem,
           });
       }

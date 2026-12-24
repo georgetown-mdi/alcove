@@ -333,17 +333,21 @@ describe("alcove accept with the Vault flags", () => {
     });
   });
 
-  test("refuses flags that differ from a kept configuration's key_store, writing nothing", async () => {
+  test("refuses flags that differ from a kept configuration's key_store, writing nothing, and prints the command that writes them", async () => {
     expect((await accept()).exit).toBe("");
     fs.rmSync(keyFile);
     const before = fs.readFileSync(configFile, "utf8");
     const { exit, stderr } = await accept(vaultFlags());
     expect(exit).toBe("exit:64");
     expect(stderr).toContain("names no key store");
-    expect(stderr).toContain("alcove config set");
     expect(fs.readFileSync(configFile, "utf8")).toBe(before);
     expect(fs.existsSync(keyFile)).toBe(false);
     expect(vault.requests).toEqual([]);
+
+    const [command = ""] = /^ {2}alcove config set .*$/m.exec(stderr) ?? [];
+    const words = command.replaceAll('"', "").trim().split(" ").slice(1);
+    expect((await run(words)).exit).toBe("");
+    expect(writtenKeyStore()).toEqual(EXPECTED_BLOCK());
   });
 
   describe("into a kept configuration", () => {

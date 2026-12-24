@@ -61,7 +61,7 @@ const initiatorSigner = await signingKeyHandleFromIdentity(initiatorIdentity);
 const partnerSigner = await signingKeyHandleFromIdentity(pinnedPartner);
 const sessionKey = new Uint8Array(32).fill(7) as Uint8Array<ArrayBuffer>;
 
-const TRUST_STEP = "alcove config set --partner-fingerprint=";
+const TRUST_STEP = "alcove config set signing.partner_fingerprint=";
 
 /** The step each check failure's message ends with where a pin is on file,
  * written out whole so a byte moving in core fails here. */
@@ -151,7 +151,6 @@ describe("a changed partner certificate is checked before the trust step is offe
       );
       expect((raised as Error).message).not.toContain(TRUST_STEP);
       expect((raised as Error).message).not.toContain("partner_fingerprint");
-      expect((raised as Error).message).not.toContain("--partner-fingerprint=");
       expect((raised as Error).message).not.toMatch(/\bverified\b/);
       expect(divergentPartnerCertificate(raised)).toBeUndefined();
       expect(sent).toEqual([

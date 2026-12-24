@@ -8,12 +8,18 @@ import {
   computeCertificateFingerprint,
   generateSigningIdentity,
 } from "@alcove/core/records/signingIdentity";
+import { settingKinds } from "@alcove/core/config/settingKinds";
+import YAML from "yaml";
+import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 
 import {
   changeOwnSettings,
   ownSetting,
+  ownSettingNames,
+  settingToChange,
   warnOfIdentityChange,
 } from "../src/ownSettings.ts";
+import { localPathsNamed } from "../src/configFilePaths.ts";
 import { saveSigningIdentity } from "../src/signingIdentityFile.ts";
 import type { EditWords } from "../src/editWords.ts";
 import type { OwnSettingName } from "../src/ownSettings.ts";
@@ -73,6 +79,49 @@ const request = (name: OwnSettingName, value: SettingValue | undefined) => ({
   setting: ownSetting(name),
   label: name,
   value,
+});
+
+test("the schema has a setting at every own setting's name", () => {
+  const names = (["sftp", "filedrop", "webrtc"] as const).flatMap((channel) =>
+    ownSettingNames(channel),
+  );
+  expect(
+    names.filter((name) => settingKinds(name.split(".")).size === 0),
+  ).toEqual([]);
+});
+
+test("every setting a configuration reads as an @path is changed as one", () => {
+  const auth = { bearer: "@bearer", password: "@wake-password" };
+  const terms = YAML.parse(FILEDROP) as Record<string, unknown>;
+  const provision = { host: "wake.example.org", auth };
+  const read = [
+    {
+      channel: "sftp",
+      server: {
+        host: "sftp.example.org",
+        username: "agency-a",
+        password: "@password",
+        privateKey: "@key",
+        privateKeyPassphrase: "@passphrase",
+        hostKeyFingerprint: "@pin",
+        provision,
+      },
+    },
+    { channel: "webrtc", server: { host: "peers.example.org", provision } },
+  ].flatMap((connection) =>
+    localPathsNamed({
+      ...terms,
+      connection,
+      signing: { mode: "certificate", identityFile: "id.json" },
+      keyStore: { auth: { serviceAccountToken: "@token" } },
+    } as unknown as ExchangeSpec),
+  );
+  expect(new Set(read.map(({ setting }) => setting)).size).toBe(8);
+  for (const { setting, shown } of read)
+    expect([setting, settingToChange(setting).localPath]).toEqual([
+      setting,
+      shown.startsWith("@") ? "reference" : "path",
+    ]);
 });
 
 test("an edit changes its own line and keeps every other byte", async () => {

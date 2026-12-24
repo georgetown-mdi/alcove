@@ -180,8 +180,7 @@ export function partnerSigningUnknownLine(configPath: string): string {
  * The signing identity `--identity-file` names, checked before anything is
  * written, or undefined where the flag does not apply, which is reported:
  * the invitation states no signing fingerprint for the partner, or the kept
- * configuration names another identity file, which it keeps, as `alcove
- * config set --identity-file` keeps it.
+ * configuration names another identity file, which it keeps.
  *
  * The file is loaded as `alcove invite` loads a configuration's
  * ({@link loadExistingCertificateModeIdentity}), so one that is malformed,
@@ -238,7 +237,7 @@ export async function acceptSigningIdentity(params: {
   if (inviterSigningFingerprint === undefined) {
     const identityArgument =
       keptIdentityFile === undefined
-        ? ` --identity-file=${shownCommandArgument(identityFile)}`
+        ? ` signing.identity_file=${shownCommandArgument(identityFile)}`
         : "";
     log.info(
       "--identity-file has no effect on this acceptance: the invitation " +
@@ -260,7 +259,7 @@ export async function acceptSigningIdentity(params: {
   ) {
     const switchCommand =
       `  alcove config set${configFileArgument(configPath)} ` +
-      `--identity-file=${shownCommandArgument(identityFile)}`;
+      `signing.identity_file=${shownCommandArgument(identityFile)}`;
     const keeps =
       "--identity-file has no effect on this acceptance: the existing " +
       `configuration at ${shownPath(configPath)} names another signing ` +
@@ -273,7 +272,8 @@ export async function acceptSigningIdentity(params: {
             "after that, run the command below once this acceptance " +
             "finishes; your partner then refuses your signed exchanges " +
             "until they check your new fingerprint with you and trust it on " +
-            "their side with alcove config set --partner-fingerprint:\n" +
+            "their side with 'alcove config set " +
+            "signing.partner_fingerprint=FINGERPRINT':\n" +
             switchCommand
         : `${keeps} To sign with the identity --identity-file names ` +
             `instead, run this once it finishes:\n${switchCommand}`,

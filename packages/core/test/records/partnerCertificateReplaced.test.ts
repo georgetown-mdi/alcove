@@ -193,7 +193,7 @@ describe("the replaced certificate presented against the pin", () => {
       "Ask your partner to sign with their current signing identity",
     );
     const trust = message.indexOf(
-      `'alcove config set --partner-fingerprint=${replacedFingerprint}'`,
+      `'alcove config set signing.partner_fingerprint=${replacedFingerprint}'`,
     );
     expect(back).toBeGreaterThan(0);
     expect(trust).toBeGreaterThan(back);

@@ -16,10 +16,10 @@ export function builder(cmd: Argv): Argv {
   return cmd
     .usage(
       "Usage: $0 config show [options]\n" +
-        "       $0 config set [options]\n" +
+        "       $0 config set NAME=VALUE ... [--unset NAME ...]\n" +
         "       $0 config move-key [options]\n\n" +
         "Work on this party's own alcove.yaml: config show prints its\n" +
-        "settings, config set changes your own settings in place, and\n" +
+        "settings, config set changes settings in place, and\n" +
         "config move-key moves the key file into the Vault secret the\n" +
         "configuration's key_store names.",
     )
@@ -31,7 +31,7 @@ export function builder(cmd: Argv): Argv {
     )
     .command(
       "set [settings..]",
-      "Change this party's own settings in alcove.yaml in place",
+      "Change settings in alcove.yaml in place",
       setBuilder,
       setHandler,
     )

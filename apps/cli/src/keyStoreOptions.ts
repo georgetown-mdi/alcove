@@ -10,12 +10,20 @@ import {
   type KeyStoreConfig,
 } from "@alcove/core/config/keyStore";
 import { UsageError } from "@alcove/errors/errors";
-import { snakeizeKey } from "@alcove/document-schema/camelizeKeys";
+import {
+  snakeizeKey,
+  snakeizeKeys,
+} from "@alcove/document-schema/camelizeKeys";
+import { withCommandsToCopy } from "@alcove/errors/commandsToCopy";
 import {
   keepOperatorSuppliedText,
   messageWithOperatorText,
   operatorSuppliedText,
 } from "@alcove/untrusted-text/operatorSuppliedText";
+import {
+  configFileArgument,
+  shownCommandArgument,
+} from "@alcove/party-files/commandLine";
 import { referencesNameOneFile } from "@alcove/party-files/configFilePaths";
 
 import type { KeyStore } from "./keyStore";
@@ -90,6 +98,39 @@ export const KEY_STORE_IMPLIED_FIELDS: ReadonlyArray<{
   { keyPath: ["backend"], value: "vault" },
   { keyPath: ["auth", "method"], value: "kubernetes" },
 ];
+
+/** The `alcove config set` command naming a key store, its values to fill in. */
+export const SET_KEY_STORE_COMMAND =
+  "alcove config set key_store.backend=vault key_store.address=URL " +
+  "key_store.path=PATH key_store.auth.method=kubernetes " +
+  "key_store.auth.role=ROLE";
+
+/** The `alcove config set` command that writes `config` into `configPath`, in
+ * place of the block the file states where `replaces`. */
+function setKeyStoreCommand(
+  config: KeyStoreConfig,
+  configPath: string,
+  replaces: boolean,
+): string {
+  const settings = [...KEY_STORE_IMPLIED_FIELDS, ...KEY_STORE_FLAGS].flatMap(
+    ({ keyPath }) => {
+      const value = keyPath.reduce<unknown>(
+        (node, key) => (node as Record<string, unknown>)[key],
+        snakeizeKeys(config),
+      );
+      return value === undefined
+        ? []
+        : [
+            ` key_store.${keyPath.join(".")}=${shownCommandArgument(String(value))}`,
+          ];
+    },
+  );
+  return (
+    `alcove config set${configFileArgument(configPath)}` +
+    (replaces ? " --unset=key_store" : "") +
+    settings.join("")
+  );
+}
 
 /** Add {@link KEY_STORE_FLAGS} to `cmd`, each description after `lead`. */
 export function addKeyStoreOptions(cmd: Argv, lead: string): Argv {
@@ -217,8 +258,11 @@ export function refuseKeyStoreFlagsBesideKeptConfig(
   }
   const message = messageWithOperatorText`the configuration at ${operatorSuppliedText(
     configPath,
-  )} already exists and ${kept === undefined ? "names no key store" : "names another key store"}, so the Vault flags were refused and nothing was written. Set its key store with 'alcove config set' and the same flags, or name a new configuration with --config-file.`;
-  throw keepOperatorSuppliedText(new UsageError(message.text), message);
+  )} already exists and ${kept === undefined ? "names no key store" : "names another key store"}, so the Vault flags were refused and nothing was written. Set its key store with the command below, or name a new configuration with --config-file.`;
+  throw withCommandsToCopy(
+    keepOperatorSuppliedText(new UsageError(message.text), message),
+    [setKeyStoreCommand(flagged, configPath, kept !== undefined)],
+  );
 }
 
 const HELD_KEY_STEPS = {

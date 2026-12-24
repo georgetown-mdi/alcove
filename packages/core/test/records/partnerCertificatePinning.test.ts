@@ -1005,7 +1005,7 @@ describe("every terms-time pin refusal states its own next step and condition", 
       `Pinned fingerprint: ${pinned}. Presented fingerprint: ${presented}.`,
     );
     expect(message).toContain(
-      `trust it with 'alcove config set --partner-fingerprint=${presented}'`,
+      `trust it with 'alcove config set signing.partner_fingerprint=${presented}'`,
     );
     expect(message).toContain(
       "(the web app shows it under 'Signed receipt', and the command line " +

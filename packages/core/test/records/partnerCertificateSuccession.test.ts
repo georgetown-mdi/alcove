@@ -262,7 +262,7 @@ describe("a move no caller recorded continues the run and tells the operator", (
     expect(told).toContain(`Pinned fingerprint: ${beforeFingerprint}.`);
     expect(told).toContain(`New fingerprint: ${afterFingerprint}.`);
     expect(told).toContain(
-      `'alcove config set --partner-fingerprint=${afterFingerprint}'`,
+      `'alcove config set signing.partner_fingerprint=${afterFingerprint}'`,
     );
     expect(told).toMatch(/The pin on file is unchanged/);
   });
