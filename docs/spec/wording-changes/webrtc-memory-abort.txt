@@ -3,6 +3,7 @@
 - A run does not read them: the receiver's PSI step stops when its connection ends, so a frame kept this way, a partner's abort included, is not read, and the run reports the connection's failure, a stated limit of the restore. -> The receiver's PSI step stops when its connection ends, and the run then reads the frames kept this way for a partner's abort, which it reports in place of the connection's failure ([A message too large to join](#a-message-too-large-to-join)).
 - - -> An abort among frames the restore dropped is not read, a stated limit of the restore.
 - - -> Where the partner's abort had arrived before the end, the run reports that abort in place of the connection's error (`partnerAbortOrConnectionEnd`, `packages/connection/src/partnerAbortFrame.ts`): it reads the queued frames in order, each through the encryption layer's checks, up to the abort, and drops those ahead of it.
+- - -> Where the connection ended because this party refused a frame, or a queued frame fails those checks, the run reports that refusal.
 - - -> The rest of the PSI phase does the same when its connection ends.
 - - -> **A refusal at the hand-off.**
 - - -> A partner's message can also be refused for memory as it is handed to the PSI worker.

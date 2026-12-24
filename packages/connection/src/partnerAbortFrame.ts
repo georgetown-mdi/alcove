@@ -6,6 +6,7 @@ import {
   parseOrProtocolError,
 } from "./messageConnection.ts";
 import {
+  ConnectionError,
   PartnerProtocolRefusalError,
   PeerAbortError,
 } from "@alcove/errors/errors";
@@ -316,27 +317,41 @@ export function throwIfPartnerAbort(frame: unknown): void {
   );
 }
 
+// A frame this party refused, as opposed to a connection closed or lost.
+function isFrameRefusal(error: unknown): boolean {
+  return (
+    error instanceof ConnectionError &&
+    (error.kind === "security" || error.kind === "protocol")
+  );
+}
+
 /**
  * `error`, or the partner's abort in its place where `error` is `ended`, the
  * failure that ended `conn`, and the abort had arrived before it. Reads and
  * drops the queued frames ahead of the abort, so it is for a run that is over.
  * Each frame passes the checks of `conn`'s layers, and one that fails them
- * ends the reading: a layer's {@link PartnerProtocolRefusalError} for the frame
- * is returned, and any other failure returns `error`. An `ended` of undefined,
- * `conn` still open, reads nothing.
+ * ends the reading: a layer's {@link PartnerProtocolRefusalError}, or its
+ * `security` or `protocol` `ConnectionError`, is returned, and any other
+ * failure returns `error`. Nothing is read where `conn` is still open (`ended`
+ * undefined), or where `ended` is itself a `security` or `protocol`
+ * `ConnectionError`, which returns `error`.
  */
 export async function partnerAbortOrConnectionEnd(
   conn: MessageConnection,
   ended: Error | undefined,
   error: unknown,
 ): Promise<unknown> {
-  if (ended === undefined || error !== ended) return error;
+  if (ended === undefined || error !== ended || isFrameRefusal(ended))
+    return error;
   while (conn.nextQueuedMessageBytes?.() !== undefined) {
     let frame: unknown;
     try {
       frame = await conn.receive();
     } catch (refusal) {
-      return refusal instanceof PartnerProtocolRefusalError ? refusal : error;
+      return refusal instanceof PartnerProtocolRefusalError ||
+        isFrameRefusal(refusal)
+        ? refusal
+        : error;
     }
     try {
       throwIfPartnerAbort(frame);
