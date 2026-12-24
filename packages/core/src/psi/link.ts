@@ -105,7 +105,6 @@ import {
   psiSetParts,
   receivePsiSet,
   sendPsiSet,
-  sendPsiSetPart,
   statedFrameBound,
 } from "./psiSetParts.ts";
 import {
@@ -2324,7 +2323,7 @@ export async function linkViaSinglePassPSI(
         encodeSinglePassReplyTail(numRecords, sortedDistinctValueIndices),
         psiSetPartPayloadBytes(conn),
       ))
-        await sendPsiSetPart(conn, part);
+        await conn.send(part);
     } else {
       await conn.send(
         encodeSinglePassReply(

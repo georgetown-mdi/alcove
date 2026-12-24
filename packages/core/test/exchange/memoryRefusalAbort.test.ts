@@ -72,7 +72,10 @@ function engineWith(
 type PartyOptions = Pick<
   RunExchangeOptions,
   "psiEngineFactory" | "checkJoinedSet"
->;
+> & {
+  /** Awaited before each frame this party sends. */
+  readonly beforeSend?: (frame: unknown) => Promise<unknown>;
+};
 
 interface PartyRun {
   readonly failure: unknown;
@@ -81,12 +84,15 @@ interface PartyRun {
 
 /**
  * An encrypted exchange whose initiator is the PSI receiver, each party
- * closing its connection as its run ends. `options` is given the end of each
- * party's connection.
+ * closing its connection as its run ends. `options` is given a wait for the end
+ * of each party's connection.
  */
 async function runParties(
   terms: Partial<LinkageTerms>,
-  options: (senderEnded: () => Promise<unknown>) => {
+  options: (
+    senderEnded: () => Promise<unknown>,
+    receiverEnded: () => Promise<unknown>,
+  ) => {
     receiver?: PartyOptions;
     sender?: PartyOptions;
   },
@@ -106,8 +112,9 @@ async function runParties(
   ): Promise<PartyRun> => {
     let abortsSent = 0;
     const layer = connectionLayer(conn, {
-      send: (frame) => {
+      send: async (frame) => {
         if (isPartnerAbortFrame(frame)) abortsSent += 1;
+        await partyOptions?.beforeSend?.(frame);
         return conn.send(frame);
       },
       ...(overWebRtc
@@ -130,7 +137,10 @@ async function runParties(
     await conn.close();
     return { failure, abortsSent };
   };
-  const { receiver, sender } = options(() => senderConn.terminated());
+  const { receiver, sender } = options(
+    () => senderConn.terminated(),
+    () => receiverConn.terminated(),
+  );
   const [receiverRun, senderRun] = await Promise.all([
     run(receiverConn, "initiator", 20, receiver),
     run(senderConn, "responder", 60, sender),
@@ -212,6 +222,31 @@ test("a refusal at a set's first part sends the partner one abort", async () => 
       },
     },
   }));
+  expect(sender).toEqual({ failure: refusal, abortsSent: 1 });
+  expectToldOfRefusal(receiver);
+});
+
+test("a party cut off mid-set ends on the abort that arrived before the close", async () => {
+  const refusal = memoryRefusal();
+  let partsSent = 0;
+  const { receiver, sender } = await runParties(
+    SINGLE_PASS,
+    (_senderEnded, receiverEnded) => ({
+      sender: {
+        checkJoinedSet: () => {
+          throw refusal;
+        },
+      },
+      receiver: {
+        // The second part waits until the sender has refused the first.
+        beforeSend: async (frame) => {
+          if (frame instanceof Uint8Array && partsSent++ > 0)
+            await receiverEnded();
+        },
+      },
+    }),
+  );
+  expect(partsSent).toBe(2);
   expect(sender).toEqual({ failure: refusal, abortsSent: 1 });
   expectToldOfRefusal(receiver);
 });

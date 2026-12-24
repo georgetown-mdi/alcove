@@ -28,6 +28,7 @@ import {
   connectionLayer,
   decisionOnlyAbortFrame,
   LOCAL_FAULT_ABORT_REASON,
+  partnerAbortOrConnectionEnd,
   receiveAfterTerms,
   sendLocalFaultAbort,
   throwIfPartnerAbort,
@@ -860,6 +861,35 @@ describe("a partner on an older version", () => {
     expect(statesItsOwnNextStep(refused)).toBe(true);
     expect((refused as Error).cause).toBeInstanceOf(PeerAbortError);
   });
+
+  test.each([
+    [
+      "its local-fault abort",
+      decisionOnlyAbortFrame([LOCAL_FAULT_ABORT_REASON]),
+      "Matching could not start because your partner's run stopped.",
+    ],
+    ["data", { round: 1 }, OLDER_PARTNER_AT_MATCHING_MESSAGE],
+  ])(
+    "a run ended by the partner's close raises the refusal of a queued first frame that is %s",
+    async (_frame, queued, message) => {
+      // Encrypted: an abort is read only where the queued frame is binary.
+      const [rawLocal, rawPartner] = createMessagePipe({
+        stillWorkingFrames: true,
+      });
+      const sessionKey = new Uint8Array(32).fill(0x42);
+      const [local, partner] = await Promise.all([
+        EncryptedMessageConnection.create(rawLocal, sessionKey, "initiator"),
+        EncryptedMessageConnection.create(rawPartner, sessionKey, "responder"),
+      ]);
+      const layer = layerOver(local);
+      await partner.send(queued);
+      await partner.close();
+      const ended = await local.terminated();
+      const raised = await partnerAbortOrConnectionEnd(layer.conn, ended, ended);
+      expect(raised).toBeInstanceOf(PartnerProtocolRefusalError);
+      expect((raised as Error).message).toBe(message);
+    },
+  );
 
   test("a partner whose first PSI-phase frame is any other abort reaches the phase unchanged", async () => {
     const [local, partner] = createMessagePipe({ stillWorkingFrames: true });

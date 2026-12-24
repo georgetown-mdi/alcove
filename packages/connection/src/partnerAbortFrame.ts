@@ -5,7 +5,10 @@ import {
   OPTIONAL_CONNECTION_MEMBERS,
   parseOrProtocolError,
 } from "./messageConnection.ts";
-import { PeerAbortError } from "@alcove/errors/errors";
+import {
+  PartnerProtocolRefusalError,
+  PeerAbortError,
+} from "@alcove/errors/errors";
 import {
   failureCauseSentence,
   markFailureCause,
@@ -318,7 +321,9 @@ export function throwIfPartnerAbort(frame: unknown): void {
  * failure that ended `conn`, and the abort had arrived before it. Reads and
  * drops the queued frames ahead of the abort, so it is for a run that is over.
  * Each frame passes the checks of `conn`'s layers, and one that fails them
- * ends the reading. An `ended` of undefined, `conn` still open, reads nothing.
+ * ends the reading: a layer's {@link PartnerProtocolRefusalError} for the frame
+ * is returned, and any other failure returns `error`. An `ended` of undefined,
+ * `conn` still open, reads nothing.
  */
 export async function partnerAbortOrConnectionEnd(
   conn: MessageConnection,
@@ -330,8 +335,8 @@ export async function partnerAbortOrConnectionEnd(
     let frame: unknown;
     try {
       frame = await conn.receive();
-    } catch {
-      return error;
+    } catch (refusal) {
+      return refusal instanceof PartnerProtocolRefusalError ? refusal : error;
     }
     try {
       throwIfPartnerAbort(frame);
