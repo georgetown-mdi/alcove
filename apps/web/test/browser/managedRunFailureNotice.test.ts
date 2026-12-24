@@ -15,8 +15,8 @@ import {
   createManagedExchange,
 } from "@psi/managed/managedExchangeStore";
 import { ManagedRunSurface } from "@recurring/ManagedRunSurface";
-import { STOPPED_DISCLOSURE_NOT_FILED_WARNING } from "@psi/managed/managedRunDriver";
 import { PARTNER_FILE_TOO_OLD_RUN_NOTICE } from "@psi/runWarnings";
+import { STOPPED_DISCLOSURE_NOT_FILED_WARNING } from "@psi/managed/managedRunDriver";
 import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
