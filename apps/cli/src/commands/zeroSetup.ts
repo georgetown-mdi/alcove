@@ -1017,6 +1017,7 @@ export async function handler(argv: Arguments): Promise<void> {
           interactive,
           log,
         }),
+        allowMemoryShortfall,
         memoryBudgetReported,
         writeOutcomeLine: outcomeLineWriter(log, writePlainLine),
         fileSyncRuntime: {

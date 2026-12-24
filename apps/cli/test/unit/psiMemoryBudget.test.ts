@@ -122,13 +122,23 @@ describe("the budget", () => {
     expect(psiRoundMemoryNeedBytes(1_000)).toBe(358_307_000);
   });
 
-  it("covers the peak of the 2,000,000-record run the input's figure was set from", () => {
-    // docs/spec/FILE_SYNC_MEMORY.md, "The input beside the round".
-    expect(INPUT_BYTES_PER_RECORD).toBe(1_060);
-    expect(
-      psiRoundMemoryNeedBytes(2_000_000) + inputMemoryNeedBytes(2_000_000),
-    ).toBeGreaterThanOrEqual(3_032_420_352);
-  });
+  // Each party's peak in the whole runs the input's figure covers:
+  // docs/spec/FILE_SYNC_MEMORY.md, "The input beside the round".
+  it.each([
+    ["starter", 2_000_000, 3_007_074_304],
+    ["joiner", 2_000_000, 3_032_420_352],
+    ["starter", 2_000_000, 2_945_327_104],
+    ["joiner", 2_000_000, 2_966_728_704],
+    ["starter", 4_000_000, 5_336_178_688],
+    ["joiner", 4_000_000, 5_246_492_672],
+  ])(
+    "covers the %s's peak in a whole run over %i records, %i bytes",
+    (_party, records, peakBytes) => {
+      expect(
+        psiRoundMemoryNeedBytes(records) + inputMemoryNeedBytes(records),
+      ).toBeGreaterThanOrEqual(peakBytes);
+    },
+  );
 
   it("counts the matching and the input a record", () => {
     const { matchingBytes, inputBytes, needBytes } = assessPsiMemory(

@@ -1822,7 +1822,7 @@ The run needs the two together: about 1.7 GB for an input of 1,000,000 records, 
 
 **On any channel**, the run also checks the memory available now before it works on each set of values your partner sends, and over a shared folder or SFTP before it reads each message from your partner. A single-pass exchange checks at its start for the largest message your partner's record count allows, including the work of masking it and, when you answer your partner's request, of masking your own values, and over WebRTC for the largest message it sends too. When the machine is short, the run stops (exit 64), and once the exchange is under way your partner is told. Give the run more memory, or pass `--allow-memory-shortfall` to go on with a warning. How the need is computed: [FILE_SYNC_MEMORY.md](spec/FILE_SYNC_MEMORY.md#memory-an-inbound-frame-takes).
 
-**An installed `alcove`** runs its main thread, which reads your input, under the heap limit `node` starts with -- at Node's default, about six million records of a four-column input. Set the container image's larger limit for a large input:
+**An installed `alcove`** runs its main thread, which reads your input and holds it through the run, under the heap limit `node` starts with -- at Node's default, about 4.7 million records of a four-column input. Set the container image's larger limit for a large input:
 
 ```sh
 NODE_OPTIONS=--max-old-space-size=19075 alcove exchange input.csv ./results

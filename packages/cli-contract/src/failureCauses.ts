@@ -72,12 +72,15 @@ function turnCredentialFailureFields(
  * The `--max-old-space-size` value, in MiB, the container entrypoint starts
  * node with, which a unit test holds equal. It limits the main thread's heap
  * as well as the PSI worker's, so it is at least the worker's heap ceiling and
- * at least what reading an input of the protocol's largest set needs.
+ * at least what a run over an input of the protocol's largest set needs.
  */
 export const IMAGE_HEAP_LIMIT_MIB = 19_075;
 
-/** Main-thread heap an input record takes, in bytes, through the first-round count. */
-export const MAIN_THREAD_HEAP_BYTES_PER_RECORD = 760;
+/**
+ * Main-thread heap an input record takes over a whole run, in bytes
+ * (docs/spec/FILE_SYNC_MEMORY.md, "The main thread's heap").
+ */
+export const MAIN_THREAD_HEAP_BYTES_PER_RECORD = 935;
 
 /**
  * The `--max-old-space-size` value, in MiB, to tell an operator whose heap

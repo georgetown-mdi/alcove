@@ -16,12 +16,13 @@ import { IMAGE_HEAP_LIMIT_MIB } from "../../src/psiMemoryBudget";
 import type { MainThreadHeapProbeResult } from "./mainThreadHeap.probe";
 import { stressMemory } from "./stressMemory";
 
-// The main thread's heap check against the wall it guards: at Node's default
+// The main thread's heap check up to the first round: at Node's default
 // heap, an input of the records the check admits is read, prepared and
 // counted through the first round without running out of heap
-// (docs/spec/FILE_SYNC_MEMORY.md, "The main thread's heap"). The probe runs in its
-// own process, started with no heap option and NODE_OPTIONS cleared. About 13
-// minutes and 4.4 GB resident on the measured host.
+// (docs/spec/FILE_SYNC_MEMORY.md, "The main thread's heap"). The rounds after
+// it, which keep more, are not run here. The probe runs in its own process,
+// started with no heap option and NODE_OPTIONS cleared. About 13 minutes and
+// 4.4 GB resident on the measured host at 5,940,041 records.
 
 const PROBE = fileURLToPath(
   new URL("./mainThreadHeap.probe.ts", import.meta.url),
