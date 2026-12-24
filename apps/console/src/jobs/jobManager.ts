@@ -88,6 +88,7 @@ import {
   acceptConnectionArgv,
   acceptanceEdit,
   acceptedConfigurationEdit,
+  changedServerSettings,
   runAcceptChild,
 } from "./acceptChild";
 import {
@@ -422,16 +423,6 @@ export type ConfigurationSettingsSaveResult =
     }
   | { kind: "edit-refused"; detail: string };
 
-/** What an acceptance's sftp run warns of where the console holds another
- * connection than the one its `alcove.yaml` was written with.
- *
- * @internal exported for testing
- */
-export const OTHER_SFTP_CONNECTION_WARNING =
-  "This exchange uses the SFTP connection in the alcove.yaml in your working " +
-  "folder, not the one set here. To use another, edit the connection in that " +
-  "file, then choose Open the configuration in my folder.";
-
 /** `error`, a failed mint's, as the one naming the exchange files left after
  * it. */
 function withFilesLeft(
@@ -561,7 +552,8 @@ export interface WorkingFolderPair {
    * which a choice a retry leaves unset goes back to. Absent over kept files,
    * where the console writes no choice. */
   accepted?: ExchangeSpec;
-  /** For an sftp acceptance's pair, the connection the accept wrote. */
+  /** For an sftp acceptance's pair, the connection its `alcove.yaml` was last
+   * written with, by the accept or by a retry's edit. */
   acceptedServer?: JobSftpServerEntry;
   /** Whether `alcove invite` or `alcove accept` ran over an `alcove.yaml` or
    * `.alcove.key` already in the working folder, whose settings, not the
@@ -575,7 +567,7 @@ export interface WorkingFolderPair {
    * file was gone then. */
   latest: ExchangeFileDigests | undefined;
   /** The scratch file of the pasted credential the minted `alcove.yaml`
-   * names, which is kept while the pair is held
+   * names, which is kept while the pair is held and names it
    * ({@link AuthoredResources.releasePastedCredential}). */
   pastedCredentialPath?: string;
 }
@@ -624,8 +616,7 @@ export interface JobRecord {
    */
   exchangeFiles: ExchangeFilePaths | null;
   /** For a run over the pair the console or its mint wrote, that pair; null
-   * for every other run, a run of the opened configuration among them, whose
-   * files the console never removes. */
+   * for every other run, a run of the opened configuration among them. */
   workingFolderPair: WorkingFolderPair | null;
   /** Whether the run's configuration is the working folder's `alcove.yaml`,
    * as every webrtc run's and every minted inviter's is, so what the CLI
@@ -1108,8 +1099,9 @@ export class JobManager {
     // working folder's alcove.yaml.
     const referenceBase = this.dataRoot;
     // A run over a minted pair or of the opened configuration runs the
-    // connection its alcove.yaml names, whatever the console holds now; every
-    // other sftp run composes the authored one.
+    // connection its alcove.yaml names, whatever the console holds now, except
+    // that a retry of an acceptance first writes a changed one there
+    // (changedAcceptanceServer); every other sftp run composes the authored one.
     let serverEntry: JobSftpServerEntry | undefined;
     const credential: RunCredential = { pasted: false, fields: {}, args: [] };
     if (
@@ -1144,6 +1136,22 @@ export class JobManager {
     return { serverEntry, credential };
   }
 
+  /** The authored connection a retry over an acceptance's pair writes into its
+   * `alcove.yaml`: undefined where none is authored, or where it is the one
+   * the file was written with. */
+  private changedAcceptanceServer(
+    intent: JobCreateIntent,
+    pair: WorkingFolderPair | undefined,
+  ): JobSftpServerEntry | undefined {
+    const held = this.authoredResources.authoredSftpServer;
+    return isAcceptanceIntent(intent) &&
+      intent.channel === "sftp" &&
+      pair?.acceptedServer !== undefined &&
+      !isDeepStrictEqual(pair.acceptedServer, held)
+      ? held
+      : undefined;
+  }
+
   /**
    * {@link createJob}, answering the created job's id with the exchange files
    * `alcove accept` took the invitation into where they were already in the
@@ -1168,6 +1176,7 @@ export class JobManager {
     if (runWorkdir === null)
       throw new Error("job id did not resolve to a path under the data root");
     const { serverEntry, credential } = this.runCredential(intent, source);
+    const changedServer = this.changedAcceptanceServer(intent, pairToRunOver);
     // A filedrop run in place uses the folders its file names, as written,
     // whatever this console mounted; the CLI refuses a folder it cannot use.
     // Refused here, before the slot is claimed, so the operator meets a 400
@@ -1232,12 +1241,14 @@ export class JobManager {
       this.runWouldPublishSigningIdentity(identityPath, sharedFolderPaths)
     )
       throw new JobSigningIdentityExposedError();
-    // A run over a minted pair is not checked: the mint checked the credential
-    // it wrote into that pair's alcove.yaml. A run in place is not checked:
-    // its credential line is the operator's, which the load warns about.
-    if (serverEntry !== undefined)
+    // A run over the console's pair is checked only where it writes another
+    // connection there: the mint or the accept checked the credential already
+    // in that alcove.yaml. A run in place is not checked: its credential line
+    // is the operator's, which the load warns about.
+    const writtenServer = serverEntry ?? changedServer;
+    if (writtenServer !== undefined)
       this.refuseConsoleOwnedCredential(
-        credential.fields,
+        writtenServer,
         runWorkdir,
         identityPath,
       );
@@ -1251,12 +1262,11 @@ export class JobManager {
     let workdir: string | null = null;
     let filesKept: ReadonlyArray<WorkingFolderExchangeFileName> = [];
     let settingsWarnings: ReadonlyArray<string> = [];
-    // Held from the accept until the run holds its pair, so clearing the
-    // connection meanwhile leaves the credential that pair's file names.
+    // Held from the accept, or a retry's edit, until the run holds its pair, so
+    // clearing the connection meanwhile leaves the credential that pair's file
+    // names.
     const acceptanceCredentialPath =
-      isAcceptanceIntent(intent) &&
-      intent.channel === "sftp" &&
-      pairToRunOver === undefined
+      isAcceptanceIntent(intent) && writtenServer !== undefined
         ? this.authoredResources.authoredMaterializedCredentialPath
         : undefined;
     this.authoredResources.pendingPairCredentialPath = acceptanceCredentialPath;
@@ -1310,7 +1320,17 @@ export class JobManager {
             intent,
             choices,
             signalingServer,
+            changedServer !== undefined
+              ? {
+                  server: changedServer,
+                  pastedCredentialPath: acceptanceCredentialPath,
+                }
+              : undefined,
           );
+        if (changedServer !== undefined) {
+          credential.fields = workingFolderServerCredentials(this.dataRoot);
+          credential.pasted = acceptanceCredentialPath !== undefined;
+        }
       } else if (
         pairToRunOver !== undefined &&
         pairToRunOver.overKeptFiles !== true &&
@@ -1577,14 +1597,15 @@ export class JobManager {
 
   /**
    * Write this request's choices into the `alcove.yaml` an acceptance wrote
-   * ({@link acceptedConfigurationEdit}), so its run, a first one or a retry,
-   * uses what the operator's screens show. On webrtc the coordination server
-   * that file names is first held against `signalingServer`. The files stay
-   * whatever fails here, for the next create to run over.
+   * ({@link acceptedConfigurationEdit}), with the `changed` sftp connection of
+   * a retry where there is one, so its run, a first one or a retry, uses what
+   * the operator's screens show. The pair then keeps the credential the file
+   * names, and the pasted one it named before is deleted. On webrtc the
+   * coordination server that file names is first held against
+   * `signalingServer`. The files stay whatever fails here, for the next create
+   * to run over.
    *
-   * @returns what the operator is to be warned of: what the edit warns of,
-   *   and, on sftp, that the run does not use the connection the console
-   *   holds, where that is another than the file was written with.
+   * @returns what the edit warns of.
    * @throws {SignalingServerChangedError} when the file names another server
    *   or relay than the console holds.
    * @throws {WorkingFolderFilesRefusedError} `present` where the file is not
@@ -1597,6 +1618,12 @@ export class JobManager {
     intent: JobAcceptanceIntent,
     choices: OwnSettingsEdit,
     signalingServer: AuthoredSignalingServer | undefined,
+    changed:
+      | {
+          server: JobSftpServerEntry;
+          pastedCredentialPath: string | undefined;
+        }
+      | undefined,
   ): Promise<ReadonlyArray<string>> {
     const { connection } = accepted;
     if (
@@ -1618,25 +1645,31 @@ export class JobManager {
         ))
     )
       throw new SignalingServerChangedError();
-    const result = await this.editPair(pair, () =>
-      acceptedConfigurationEdit(
+    const before = pair.latest?.config;
+    const result = await this.editPair(pair, () => ({
+      ...acceptedConfigurationEdit(
         intent,
         choices,
         accepted,
         this.workingFolderConfiguration(),
       ),
-    );
+      ...(changed !== undefined && pair.acceptedServer !== undefined
+        ? { server: changedServerSettings(pair.acceptedServer, changed.server) }
+        : {}),
+    }));
+    // A refused edit whose folder could not be flushed has written the file.
+    if (
+      changed !== undefined &&
+      (result.kind === "set" || pair.latest?.config !== before)
+    ) {
+      const replaced = pair.pastedCredentialPath;
+      pair.acceptedServer = changed.server;
+      pair.pastedCredentialPath = changed.pastedCredentialPath;
+      this.authoredResources.releasePastedCredential(replaced);
+    }
     if (result.kind === "refused")
       throw new AcceptanceChoicesRefusedError(result.reason);
-    const heldServer = this.authoredResources.authoredSftpServer;
-    return [
-      ...result.warnings,
-      ...(pair.acceptedServer !== undefined &&
-      heldServer !== undefined &&
-      !isDeepStrictEqual(pair.acceptedServer, heldServer)
-        ? [OTHER_SFTP_CONNECTION_WARNING]
-        : []),
-    ];
+    return result.warnings;
   }
 
   /**

@@ -9,6 +9,7 @@ import {
   AcceptanceChoicesRefusedError,
   AcceptanceRefusedError,
   JobIntentUncomposableError,
+  JobSftpCredentialConsoleOwnedError,
   SftpUnavailableError,
 } from "@jobs/jobErrors";
 import { JOB_FILE_NAMES } from "@alcove/console-job-api/intentSchemas";
@@ -33,6 +34,7 @@ import {
   validSftpAcceptanceIntent,
 } from "../../utils/jobFixtures";
 
+import type { AuthoredCredential } from "@alcove/console-job-api/sftpConnection";
 import type { ConnectionEndpoint } from "@alcove/core/config/invitation";
 import type { HeldInvitations } from "@jobs/heldInvitations";
 import type { JobAcceptanceIntent } from "@alcove/console-job-api/intentSchemas";
@@ -511,37 +513,164 @@ describe("an SFTP acceptance", () => {
     });
   });
 
-  test("a retry uses the connection the accept wrote, and warns only where the console holds another", async () => {
-    const { manager, dataRoot } = sftpConsole();
-    const intent = validSftpAcceptanceIntent();
-    const first = await exited(manager, await manager.createJob(intent));
-    expect(warningsOf(first)).toEqual([]);
-    await manager.deleteJob(first.id);
-    const same = await exited(manager, await manager.createJob(intent));
-    expect(warningsOf(same)).toEqual([]);
-    await manager.deleteJob(same.id);
-
-    manager.authorSftpServer({
-      host: "other.example.org",
+  describe("retried", () => {
+    const AUTHORED = {
+      host: AUTHORED_HOST,
       username: "linkage",
       path: "/exchange",
       hostKeyFingerprint: TEST_HOST_KEY_FINGERPRINT,
-      credential: { kind: "raw", value: "s3cret", credType: "password" },
-    });
-    const other = await exited(manager, await manager.createJob(intent));
-    expect(warningsOf(other)).toEqual([
-      expect.stringContaining(
-        "uses the SFTP connection in the alcove.yaml in your working folder",
-      ),
-    ]);
-    expect(
-      fs.readFileSync(path.join(dataRoot, JOB_FILE_NAMES.config), "utf8"),
-    ).toContain(AUTHORED_HOST);
-    await manager.deleteJob(other.id);
+    };
+    const OTHER_PIN = `SHA256:${"B".repeat(42)}A`;
 
-    manager.clearAuthoredSftpServer();
-    const none = await exited(manager, await manager.createJob(intent));
-    expect(warningsOf(none)).toEqual([]);
+    function pasted(value: string): AuthoredCredential {
+      return { kind: "raw", value, credType: "password" };
+    }
+
+    function configText({ dataRoot }: HeldConsole): string {
+      return fs.readFileSync(
+        path.join(dataRoot, JOB_FILE_NAMES.config),
+        "utf8",
+      );
+    }
+
+    function serverIn(held: HeldConsole): Record<string, unknown> {
+      const { connection } = parseYaml(configText(held)) as {
+        connection: { server: Record<string, unknown> };
+      };
+      return connection.server;
+    }
+
+    function pastedFiles({ pastedPath }: HeldConsole): Array<string> {
+      const folder = path.dirname(pastedPath!);
+      return fs.readdirSync(folder).map((name) => path.join(folder, name));
+    }
+
+    async function run({ manager }: HeldConsole): Promise<JobRecord> {
+      const job = await exited(
+        manager,
+        await manager.createJob(validSftpAcceptanceIntent()),
+      );
+      await manager.deleteJob(job.id);
+      return job;
+    }
+
+    test("on an untouched or a cleared connection leaves the file as it is", async () => {
+      const held = sftpConsole();
+      await run(held);
+      const written = configText(held);
+      await run(held);
+      expect(configText(held)).toBe(written);
+      held.manager.clearAuthoredSftpServer();
+      await run(held);
+      expect(configText(held)).toBe(written);
+      expect(pastedFiles(held)).toEqual([held.pastedPath]);
+    });
+
+    test("on another server writes that server, its own pin and its credential's reference, and deletes the replaced pasted credential", async () => {
+      const held = sftpConsole();
+      await run(held);
+      held.manager.authorSftpServer({
+        host: "other.example.org",
+        port: 2222,
+        username: "analyst",
+        path: "/other",
+        hostKeyFingerprint: OTHER_PIN,
+        credential: pasted("corrected"),
+      });
+      expect(pastedFiles(held)).toHaveLength(2);
+      const job = await run(held);
+      expect(warningsOf(job)).toEqual([]);
+      const [kept, ...others] = pastedFiles(held);
+      expect(others).toEqual([]);
+      expect(kept).not.toBe(held.pastedPath);
+      expect(serverIn(held)).toEqual({
+        host: "other.example.org",
+        port: 2222,
+        username: "analyst",
+        path: "/other",
+        host_key_fingerprint: OTHER_PIN,
+        password: `@${kept}`,
+      });
+      expect(configText(held)).not.toContain("corrected");
+      held.manager.clearAuthoredSftpServer();
+      expect(fs.readFileSync(kept, "utf8")).toContain("corrected");
+    });
+
+    test("on a corrected credential alone changes no other setting, the pin included", async () => {
+      const held = sftpConsole();
+      await run(held);
+      const { password: _none, ...before } = serverIn(held);
+      const operatorCredential = path.join(scratchDir("operator"), "password");
+      fs.writeFileSync(operatorCredential, "corrected\n");
+      held.manager.authorSftpServer({
+        ...AUTHORED,
+        credential: {
+          kind: "ref",
+          ref: `@${operatorCredential}`,
+          credType: "password",
+        },
+      });
+      await run(held);
+      expect(serverIn(held)).toEqual({
+        ...before,
+        password: `@${operatorCredential}`,
+      });
+      expect(pastedFiles(held)).toEqual([]);
+
+      held.manager.authorSftpServer({
+        ...AUTHORED,
+        credential: pasted("again"),
+      });
+      await run(held);
+      expect(fs.existsSync(operatorCredential)).toBe(true);
+    });
+
+    test("on a directory pair the file's retain mode does not allow is refused, with the file and its credential as they were", async () => {
+      const held = sftpConsole();
+      await run(held);
+      const written = configText(held);
+      held.manager.authorSftpServer({
+        host: AUTHORED_HOST,
+        username: "linkage",
+        inboundPath: "/exchange/in",
+        outboundPath: "/exchange/out",
+        hostKeyFingerprint: TEST_HOST_KEY_FINGERPRINT,
+        credential: pasted("corrected"),
+      });
+      await expect(run(held)).rejects.toBeInstanceOf(
+        AcceptanceChoicesRefusedError,
+      );
+      expect(configText(held)).toBe(written);
+      expect(fs.existsSync(held.pastedPath!)).toBe(true);
+    });
+
+    test("on a credential file that holds a signing identity is refused", async () => {
+      const held = sftpConsole();
+      await run(held);
+      const written = configText(held);
+      const credential = path.join(scratchDir("operator"), "password");
+      fs.writeFileSync(credential, "corrected");
+      held.manager.authorSftpServer({
+        ...AUTHORED,
+        credential: {
+          kind: "ref",
+          ref: `@${credential}`,
+          credType: "password",
+        },
+      });
+      fs.writeFileSync(
+        credential,
+        JSON.stringify({
+          version: "v",
+          privateKey: { d: "d" },
+          certificate: {},
+        }),
+      );
+      await expect(run(held)).rejects.toBeInstanceOf(
+        JobSftpCredentialConsoleOwnedError,
+      );
+      expect(configText(held)).toBe(written);
+    });
   });
 
   test("a retry that turns retain mode off again removes it where the accept did not write it", async () => {

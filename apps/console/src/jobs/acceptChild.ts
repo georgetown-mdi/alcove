@@ -26,9 +26,11 @@ import { statedSettings } from "./ownSettingsEdit";
 
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { JobAcceptanceIntent } from "@alcove/console-job-api/intentSchemas";
+import type { JobSftpServerEntry } from "@alcove/console-job-api/sftpConnection";
 import type { PartnerOriginText } from "@alcove/untrusted-text/partnerOriginText";
 
 import type {
+  OwnServerSettings,
   OwnSettingValues,
   OwnSettingsEdit,
   OwnTermsBlocks,
@@ -227,6 +229,24 @@ export function acceptanceEdit(
       ? { identityFile: signing.identityFile }
       : {}),
   };
+}
+
+/**
+ * The edit that makes an `alcove.yaml` whose `connection.server` was written
+ * from `written` name `held` instead: each setting in which the two differ.
+ */
+export function changedServerSettings(
+  written: JobSftpServerEntry,
+  held: JobSftpServerEntry,
+): OwnServerSettings {
+  const removed = Object.keys(written)
+    .filter((name) => !(name in held))
+    .map((name) => [name, null]);
+  const changed = Object.entries(held).filter(
+    ([name, value]) =>
+      !isDeepStrictEqual(value, written[name as keyof JobSftpServerEntry]),
+  );
+  return Object.fromEntries([...removed, ...changed]);
 }
 
 /**

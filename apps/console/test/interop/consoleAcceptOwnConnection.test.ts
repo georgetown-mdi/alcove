@@ -3,6 +3,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  readdirSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -35,6 +36,11 @@ import {
   resultFileIn,
   startCli,
 } from "@alcove/testkit/cliParty";
+import {
+  findSshd,
+  nativeSshdPasswordSupported,
+  startNativeSshdServer,
+} from "@alcove/testkit/nativeSshd";
 import { waitFor } from "@alcove/testkit/waitFor";
 
 import {
@@ -57,7 +63,8 @@ import type { Metadata } from "@alcove/linkage-terms/metadata";
  * and an invitation naming a shared folder, accepted onto the console's SFTP
  * connection, leaves an `alcove.yaml` naming that connection and its
  * host-key pin; one naming a directory pair on the console's own SFTP server
- * leaves the console's one directory.
+ * leaves the console's one directory. A connection corrected on the console
+ * after a failed run is the one the next run uses.
  *
  * The files the real `alcove accept` wrote stay in the working folder when a
  * run fails or is discarded, and a later create or a restarted console runs
@@ -160,7 +167,6 @@ async function partnerInvitation(
   return invitationFrom(invite);
 }
 
-/** The connection block of the console's accepted `alcove.yaml`. */
 /** The reference `manager` holds `invitation` under once the real
  * `alcove accept --review-only` has reviewed it, as the start page has it
  * reviewed. */
@@ -177,6 +183,7 @@ async function reviewedReference(
   return review.answer.invitationReference;
 }
 
+/** The connection block of the console's accepted `alcove.yaml`. */
 function acceptedConnection(): Record<string, unknown> {
   const config = parseSensitiveYaml(
     readFileSync(path.join(workspace.dataRoot, JOB_FILE_NAMES.config), "utf8"),
@@ -416,6 +423,117 @@ describe("a console acceptance on its own connection, through the real alcove", 
     expect(connection.server).not.toHaveProperty("outbound_path");
     expect(connection.options).toMatchObject({ retain_files: true });
   });
+
+  // An sshd takes a password only where nativeSshdPasswordSupported says so.
+  test.skipIf(!nativeSshdPasswordSupported() || findSshd() === null)(
+    "a server, then a password, corrected on the console reach the file, and the next retry signs in and links",
+    async () => {
+      const server = await startNativeSshdServer({ password: "correct" });
+      try {
+        const { handle } = server;
+        const drop = path.posix.join(handle.remoteRoot, "exchange");
+        mkdirSync(path.join(handle.backingDir, "exchange"));
+        writeFileSync(
+          path.join(workspace.partnerDir, "password"),
+          "correct\n",
+          { mode: 0o600 },
+        );
+        const invitation = await partnerInvitation(
+          "sftp://partner.sftp.test/drop",
+          [
+            "connection:",
+            "  channel: sftp",
+            "  server:",
+            `    host: ${handle.host}`,
+            `    port: ${handle.port}`,
+            `    username: ${handle.usera.username}`,
+            '    password: "@password"',
+            `    path: ${drop}`,
+            `    host_key_fingerprint: ${handle.hostKeyFingerprint}`,
+            "  options:",
+            `    poll_interval_ms: ${POLL_INTERVAL_MS}`,
+            `    peer_timeout_ms: ${PEER_TIMEOUT_MS}`,
+          ].join("\n"),
+        );
+        const credentialScratchDir = path.join(workspace.root, "credentials");
+        mkdirSync(credentialScratchDir, { mode: 0o700 });
+        const manager = new JobManager({
+          dataRoot: workspace.dataRoot,
+          binaryPath: cliEntry,
+          jobInputDir: workspace.inputs,
+          credentialScratchDir,
+        });
+        managers.push(manager);
+        const intent = validSftpAcceptanceIntent({
+          invitationReference: await reviewedReference(manager, invitation),
+          inputFile: { name: "input.csv" },
+          options: {
+            pollIntervalMs: POLL_INTERVAL_MS,
+            peerTimeoutMs: PEER_TIMEOUT_MS,
+          },
+        });
+        const author = (
+          port: number,
+          hostKeyFingerprint: string,
+          value: string,
+        ) =>
+          manager.authorSftpServer({
+            host: handle.host,
+            port,
+            username: handle.usera.username,
+            path: drop,
+            hostKeyFingerprint,
+            credential: { kind: "raw", value, credType: "password" },
+          });
+        const failedRun = async () => {
+          const id = await manager.createJob(intent);
+          await waitFor(() => manager.getJob(id)?.terminal != null, {
+            timeoutMs: JOB_DEADLINE_MS,
+            message: "the run did not end",
+          });
+          expect(manager.getJob(id)?.terminal?.outcome).toBe("failed");
+          const events = JSON.stringify(manager.getJob(id)?.events);
+          await manager.deleteJob(id);
+          return events;
+        };
+
+        author(1, TEST_HOST_KEY_FINGERPRINT, "wrong");
+        expect(await failedRun()).toContain("ECONNREFUSED");
+        expect(acceptedConnection().server).toMatchObject({
+          port: 1,
+          host_key_fingerprint: TEST_HOST_KEY_FINGERPRINT,
+        });
+
+        author(handle.port, handle.hostKeyFingerprint, "wrong");
+        expect(await failedRun()).toContain("authentication");
+        const signedInWrong = acceptedConnection().server;
+        expect(signedInWrong).toMatchObject({
+          port: handle.port,
+          host_key_fingerprint: handle.hostKeyFingerprint,
+        });
+
+        author(handle.port, handle.hostKeyFingerprint, "correct");
+        const id = await manager.createJob(intent);
+        expect(acceptedConnection().server).toEqual({
+          ...(signedInWrong as Record<string, unknown>),
+          password: expect.stringMatching(/^@/),
+        });
+        expect(readdirSync(credentialScratchDir)).toHaveLength(1);
+        const partner = startCli({
+          args: ["exchange", "input.csv", "out/"],
+          cwd: workspace.partnerDir,
+          timeoutMs: CLI_DEADLINE_MS,
+        });
+        await awaitJobSucceeded(manager, id, JOB_DEADLINE_MS);
+        expectCliSucceeded(await partner, "exchange");
+        expect(pairsFromResultCsv(manager.getJobView(id)!.outputPath!)).toEqual(
+          CONSOLE_PAIRS,
+        );
+      } finally {
+        await server.stop();
+      }
+    },
+  );
 });
 
 describe("the files a console acceptance wrote, through the real alcove", () => {
