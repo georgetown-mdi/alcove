@@ -61,11 +61,6 @@ export class HeldInvitations {
     return reference;
   }
 
-  /** Hold `invitation` again under the `reference` it was dropped from. */
-  restore(reference: string, invitation: HeldInvitation): void {
-    this.held.set(reference, invitation);
-  }
-
   /** The invitation held under `reference`, if any. */
   get(reference: string): HeldInvitation | undefined {
     return this.held.get(reference);

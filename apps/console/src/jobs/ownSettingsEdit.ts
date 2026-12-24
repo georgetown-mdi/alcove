@@ -2,8 +2,8 @@
  * The edit of this party's choices into the working folder's configuration,
  * made in this process with the code `alcove config set` edits the file with
  * (@alcove/party-files): the steps' edits to an opened configuration, an
- * acceptance's choices on the file `alcove accept` wrote, a retry's allowed
- * relays, and a trusted partner certificate's fingerprint. Contract:
+ * acceptance's choices on the file `alcove accept` wrote, and a trusted
+ * partner certificate's fingerprint. Contract:
  * docs/spec/SERVER_JOB_CONFIGURATION.md, "Saving settings to an opened
  * configuration" and "Saving an opened configuration back", and
  * docs/spec/SERVER_JOB_SUBPROCESS.md, "Accept invocation".
@@ -13,6 +13,10 @@ import {
   IdentityFormatVersionError,
   signingIdentityRefusalReason,
 } from "@alcove/party-files/signingIdentityFile";
+import {
+  camelizeKey,
+  snakeizeKeys,
+} from "@alcove/document-schema/camelizeKeys";
 import {
   changeOwnSettings,
   ownSetting,
@@ -29,7 +33,6 @@ import {
 } from "@alcove/untrusted-text/operatorSuppliedText";
 import { DEFAULT_MAX_DISPLAY_LENGTH } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { UsageError } from "@alcove/errors/errors";
-import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
 
 import { rawChainLinks } from "./consoleRelayRewrite";
 
@@ -41,6 +44,7 @@ import type {
   OwnSettingName,
   OwnSettingRequest,
 } from "@alcove/party-files/ownSettings";
+import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { JobConfigurationSettings } from "@alcove/console-job-api/intentSchemas";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
@@ -56,7 +60,7 @@ import type { Standardization } from "@alcove/linkage-terms/standardizationSchem
  */
 export interface OwnSettingValues extends JobConfigurationSettings {
   allowedRelays?: ReadonlyArray<string> | null;
-  serverSecure?: boolean;
+  serverSecure?: boolean | null;
   partnerFingerprint?: string;
 }
 
@@ -90,6 +94,22 @@ const SETTING_KEYS: {
   serverSecure: "connection.server.secure",
   partnerFingerprint: "signing.partner_fingerprint",
 };
+
+/** The settings `document` states, by the names an edit gives them. */
+export function statedSettings(document: ExchangeSpec): OwnSettingValues {
+  return Object.fromEntries(
+    Object.entries(SETTING_KEYS).flatMap(([field, name]) => {
+      const value = name
+        .split(".")
+        .reduce<unknown>(
+          (block, key) =>
+            (block as Record<string, unknown> | undefined)?.[camelizeKey(key)],
+          document,
+        );
+      return value === undefined ? [] : [[field, value]];
+    }),
+  );
+}
 
 function request(
   name: OwnSettingName,

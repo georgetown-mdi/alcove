@@ -10,6 +10,7 @@
  * docs/spec/SERVER_JOB_SUBPROCESS.md, "Accept invocation".
  */
 
+import { isDeepStrictEqual } from "node:util";
 import { pathToFileURL } from "node:url";
 
 import { formatSftpUrl } from "@alcove/connection-settings/sftpUrl";
@@ -21,11 +22,17 @@ import {
 import { composedSigning } from "@alcove/console-job-api/intentSchemas";
 
 import { runCapturedCliChild } from "./capturedCliChild";
+import { statedSettings } from "./ownSettingsEdit";
 
+import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { JobAcceptanceIntent } from "@alcove/console-job-api/intentSchemas";
 import type { PartnerOriginText } from "@alcove/untrusted-text/partnerOriginText";
 
-import type { OwnSettingValues, OwnSettingsEdit } from "./ownSettingsEdit";
+import type {
+  OwnSettingValues,
+  OwnSettingsEdit,
+  OwnTermsBlocks,
+} from "./ownSettingsEdit";
 import type { AcceptedConnection } from "./intentConfig";
 import type { CapturedChildStop } from "./capturedCliChild";
 
@@ -174,11 +181,12 @@ function heldFoldersArgv(outboundPath: string | undefined): Array<string> {
  * `connection.server.secure: false`, which an invitation cannot state. A
  * choice the intent leaves unset is not written, so the file keeps what the
  * CLI wrote. `identityFile` is the console's path for this party's signing
- * identity, read only under `certificate` mode.
+ * identity, read only under `certificate` mode. `connection` is absent for a
+ * retry whose console no longer holds one, and read only on webrtc.
  */
 export function acceptanceEdit(
   intent: JobAcceptanceIntent,
-  connection: AcceptedConnection,
+  connection: AcceptedConnection | undefined,
   identityFile?: string,
 ): OwnSettingsEdit {
   const signing = composedSigning(intent, identityFile);
@@ -200,7 +208,7 @@ export function acceptanceEdit(
     ...(intent.channel === "webrtc" && intent.allowedRelays !== undefined
       ? { allowedRelays: intent.allowedRelays }
       : {}),
-    ...(connection.channel === "webrtc" && !connection.signalingServer.secure
+    ...(connection?.channel === "webrtc" && !connection.signalingServer.secure
       ? { serverSecure: false }
       : {}),
   };
@@ -218,6 +226,91 @@ export function acceptanceEdit(
     ...(signing?.identityFile !== undefined
       ? { identityFile: signing.identityFile }
       : {}),
+  };
+}
+
+/**
+ * The edit that makes `current`, the `alcove.yaml` an acceptance's run is
+ * about to use, state this request's choices, on a first create and on a
+ * retry alike. A choice the request leaves unset goes back to what `accepted`,
+ * the file as `alcove accept` wrote it, states; one neither states is removed.
+ * The delimiter and `deduplicate` were this party's own flags to that command,
+ * so unset they go back to commas and `false`. The partner's pinned
+ * fingerprint, the partner's part of the terms, and what a run wrote into the
+ * terms are left as `current` has them.
+ *
+ * @param choices - {@link acceptanceEdit}'s, for the same request.
+ */
+export function acceptedConfigurationEdit(
+  intent: JobAcceptanceIntent,
+  choices: OwnSettingsEdit,
+  accepted: ExchangeSpec,
+  current: ExchangeSpec,
+): OwnSettingsEdit {
+  const stated = statedSettings(current);
+  const {
+    partnerFingerprint: _pin,
+    signingMode: acceptedMode,
+    csvDelimiter: _delimiter,
+    ...written
+  } = statedSettings(accepted);
+  const signingMode =
+    choices.settings.signingMode ??
+    acceptedMode ??
+    (current.signing !== undefined ? "none" : undefined);
+  const wanted: OwnSettingValues = {
+    ...written,
+    // An edit that turns `retain_files` on writes these two with it, and the
+    // file is refused where one is then removed.
+    ...((choices.settings.retainFiles ?? written.retainFiles) === true
+      ? { timestampInFilename: true, locklessRendezvous: true }
+      : {}),
+    ...choices.settings,
+    ...(intent.csvDelimiter !== undefined
+      ? { csvDelimiter: intent.csvDelimiter }
+      : {}),
+    ...(signingMode !== undefined ? { signingMode } : {}),
+  };
+  const changed = Object.entries(wanted).filter(
+    ([name, value]) =>
+      !isDeepStrictEqual(value, stated[name as keyof OwnSettingValues]),
+  );
+  const cleared = Object.keys(stated)
+    .filter((name) => name !== "partnerFingerprint" && !(name in wanted))
+    .map((name) => [name, null]);
+  const terms = acceptedTermsEdit(intent, accepted, current);
+  return {
+    settings: Object.fromEntries([...changed, ...cleared]),
+    ...(Object.keys(terms).length > 0 ? { terms } : {}),
+    ...(choices.identityFile !== undefined
+      ? { identityFile: choices.identityFile }
+      : {}),
+  };
+}
+
+/** The terms blocks {@link acceptedConfigurationEdit} writes: those in which
+ * `current` differs from what the request asks for. */
+function acceptedTermsEdit(
+  intent: JobAcceptanceIntent,
+  accepted: ExchangeSpec,
+  current: ExchangeSpec,
+): OwnTermsBlocks {
+  const metadata = intent.metadata ?? accepted.metadata;
+  const standardization = intent.standardization ?? accepted.standardization;
+  const { linkageTerms } = current;
+  const identity = intent.identity ?? linkageTerms.identity;
+  const deduplicate = intent.deduplicate ?? false;
+  return {
+    ...(identity !== linkageTerms.identity ||
+    deduplicate !== linkageTerms.deduplicate
+      ? { linkageTerms: { ...linkageTerms, identity, deduplicate } }
+      : {}),
+    ...(isDeepStrictEqual(metadata, current.metadata)
+      ? {}
+      : { metadata: metadata ?? null }),
+    ...(isDeepStrictEqual(standardization, current.standardization)
+      ? {}
+      : { standardization: standardization ?? null }),
   };
 }
 

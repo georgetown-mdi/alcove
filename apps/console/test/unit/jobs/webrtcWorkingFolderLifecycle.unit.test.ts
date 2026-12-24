@@ -10,7 +10,7 @@ import { saveSigningIdentity } from "@alcove/party-files/signingIdentityFile";
 import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
 
 import {
-  AcceptanceFilesLeftError,
+  AcceptanceChoicesRefusedError,
   AcceptanceRefusedError,
   InvitationNotHeldError,
   JobIntentUncomposableError,
@@ -214,7 +214,6 @@ describe("when the run starts", () => {
       const refusal = await refusalOf(manager);
       expect(refusal).toBeInstanceOf(AcceptanceRefusedError);
       expect(refusal).toMatchObject({
-        filesLeft: [],
         filesKept: [JOB_FILE_NAMES.key],
       });
       expect((refusal as AcceptanceRefusedError).cliMessage).toContain(
@@ -256,7 +255,7 @@ describe("when the run starts", () => {
     // so the create fails after the acceptance.
     const UNRUNNABLE_CONFIG = "linkage_terms: 1\n";
 
-    test("removes the key the accept wrote and keeps the alcove.yaml as it was", async () => {
+    test("leaves the key the accept wrote and the alcove.yaml as it was", async () => {
       const { manager, dataRoot } = await managerFor({
         STUB_FD3_EVENTS: JSON.stringify([]),
       });
@@ -264,14 +263,15 @@ describe("when the run starts", () => {
       await expect(
         manager.createJob(validWebrtcAcceptanceIntent()),
       ).rejects.toThrow();
-      expect(exchangeFilesIn(dataRoot)).toEqual([JOB_FILE_NAMES.config]);
+      expect(exchangeFilesIn(dataRoot)).toEqual(BOTH_FILES);
       expect(fs.readFileSync(configPathIn(dataRoot), "utf8")).toBe(
         UNRUNNABLE_CONFIG,
       );
+      expect(fs.readFileSync(keyPathIn(dataRoot), "utf8")).toBe(ORIGINAL_KEY);
       expect(manager.occupiedSlotId()).toBeNull();
     });
 
-    test("removes nothing where both files were kept, and leaves what the take wrote into them", async () => {
+    test("leaves both kept files with what the take wrote into them", async () => {
       const { manager, dataRoot } = await managerFor({
         STUB_FD3_EVENTS: JSON.stringify([]),
         STUB_ACCEPT_KEY: ROTATED_KEY,
@@ -286,36 +286,6 @@ describe("when the run starts", () => {
         parseYaml(fs.readFileSync(configPathIn(dataRoot), "utf8")),
       ).toEqual({ linkage_terms: 1, expected_partner_deduplicate: false });
       expect(fs.readFileSync(keyPathIn(dataRoot), "utf8")).toBe(ROTATED_KEY);
-      expect(manager.occupiedSlotId()).toBeNull();
-    });
-
-    test("names the key in filesLeft where its removal fails", async () => {
-      const { manager, dataRoot } = await managerFor({
-        STUB_FD3_EVENTS: JSON.stringify([]),
-      });
-      fs.writeFileSync(configPathIn(dataRoot), UNRUNNABLE_CONFIG);
-      const realRemove = fs.rmSync;
-      const remove = vi
-        .spyOn(fs, "rmSync")
-        .mockImplementation((target, options) => {
-          if (target === keyPathIn(dataRoot))
-            throw new Error("the key cannot be removed");
-          realRemove(target, options);
-        });
-      try {
-        const failure = await manager
-          .createJob(validWebrtcAcceptanceIntent())
-          .catch((error: unknown) => error);
-        expect(failure).toBeInstanceOf(AcceptanceFilesLeftError);
-        expect((failure as AcceptanceFilesLeftError).filesLeft).toEqual([
-          JOB_FILE_NAMES.key,
-        ]);
-      } finally {
-        remove.mockRestore();
-      }
-      expect(fs.readFileSync(configPathIn(dataRoot), "utf8")).toBe(
-        UNRUNNABLE_CONFIG,
-      );
       expect(manager.occupiedSlotId()).toBeNull();
     });
   });
@@ -359,7 +329,7 @@ describe("when the run starts", () => {
     await exited(fresh.manager, written.id);
   });
 
-  test("a failed alcove accept over a kept alcove.yaml removes the key it wrote and keeps the file", async () => {
+  test("an alcove accept stopped over a kept alcove.yaml leaves the key it wrote and the file", async () => {
     const pidFile = path.join(scratchDir("webrtc-accept"), "pid");
     const { manager, dataRoot } = await managerFor({
       STUB_ACCEPT_DELAY_MS: "10000",
@@ -377,11 +347,11 @@ describe("when the run starts", () => {
     );
     await manager.shutdown();
     await expect(creating).rejects.toThrow("alcove accept did not complete");
-    expect(fs.readdirSync(dataRoot)).toEqual([JOB_FILE_NAMES.config]);
+    expect(exchangeFilesIn(dataRoot)).toEqual(BOTH_FILES);
     expect(fs.readFileSync(configPathIn(dataRoot), "utf8")).toBe(kept);
   });
 
-  test("alcove accept over a kept alcove.yaml that leaves no usable key is refused, keeping the file and removing a key it wrote", async () => {
+  test("alcove accept over a kept alcove.yaml that leaves no usable key is refused, and what it left stays", async () => {
     const { manager, dataRoot, env } = await managerFor({
       STUB_FD3_EVENTS: JSON.stringify([]),
     });
@@ -393,7 +363,9 @@ describe("when the run starts", () => {
       await expect(
         manager.createJob(validWebrtcAcceptanceIntent()),
       ).rejects.toThrow("alcove accept left no key file");
-      expect(fs.readdirSync(dataRoot)).toEqual([JOB_FILE_NAMES.config]);
+      expect(exchangeFilesIn(dataRoot)).toEqual(
+        key === undefined ? [JOB_FILE_NAMES.config] : BOTH_FILES,
+      );
       expect(fs.readFileSync(configPathIn(dataRoot), "utf8")).toBe(kept);
       expect(manager.occupiedSlotId()).toBeNull();
     }
@@ -487,7 +459,7 @@ describe("a run over a kept alcove.yaml records its receipt and pin from that fi
 });
 
 describe("before the handshake", () => {
-  test("a failed run leaves its pair, and discarding it removes the unchanged pair", async () => {
+  test("a failed run and its discard leave the pair, and another invitation is accepted over it", async () => {
     const { manager, dataRoot } = await managerFor({
       STUB_FD3_EVENTS: JSON.stringify([DROPPED]),
       STUB_EXIT_CODE: "69",
@@ -497,7 +469,7 @@ describe("before the handshake", () => {
     expect(exchangeFilesIn(dataRoot)).toEqual(BOTH_FILES);
 
     await discard(manager, id);
-    expect(fs.readdirSync(dataRoot)).toEqual([]);
+    expect(exchangeFilesIn(dataRoot)).toEqual(BOTH_FILES);
     const fresh = await manager.createJob(
       validWebrtcAcceptanceIntent({
         invitationReference: OTHER_INVITATION_REFERENCE,
@@ -507,14 +479,22 @@ describe("before the handshake", () => {
     expect(exchangeFilesIn(dataRoot)).toEqual(BOTH_FILES);
   });
 
-  test("a run discarded while it waits removes its unchanged pair once it has stopped", async () => {
-    const { manager, dataRoot } = await managerFor({
+  test("a run discarded while it waits leaves its pair, and a retry runs over it with no second accept", async () => {
+    const acceptRecord = path.join(scratchDir("webrtc-accept"), "accept.json");
+    const { manager, dataRoot, env } = await managerFor({
+      STUB_ACCEPT_RECORD_FILE: acceptRecord,
       STUB_FD3_EVENTS: JSON.stringify([]),
       STUB_DELAY_MS: "5000",
     });
     const id = await manager.createJob(validWebrtcAcceptanceIntent());
     await discard(manager, id);
-    expect(fs.readdirSync(dataRoot)).toEqual([]);
+    expect(exchangeFilesIn(dataRoot)).toEqual(BOTH_FILES);
+
+    fs.rmSync(acceptRecord);
+    env.STUB_DELAY_MS = "0";
+    const retry = await manager.createJob(validWebrtcAcceptanceIntent());
+    await exited(manager, retry);
+    expect(fs.existsSync(acceptRecord)).toBe(false);
   });
 
   test("discarding leaves a pair whose bytes changed since the run wrote it", async () => {
@@ -656,8 +636,8 @@ describe("the run's allowed relays", () => {
         validWebrtcAcceptanceIntent({ allowedRelays: ["turn:not a host"] }),
       )
       .catch((error: unknown) => error);
-    expect(refusal).toBeInstanceOf(JobIntentUncomposableError);
-    expect((refusal as JobIntentUncomposableError).detail).toContain(
+    expect(refusal).toBeInstanceOf(AcceptanceChoicesRefusedError);
+    expect((refusal as AcceptanceChoicesRefusedError).detail).toContain(
       "connection.allowed_relays",
     );
     expect(fs.readFileSync(configPathIn(dataRoot), "utf8")).toBe(before);
@@ -708,6 +688,107 @@ describe("the run's allowed relays", () => {
       ),
     ).rejects.toBeInstanceOf(InvitationNotHeldError);
     expect(fs.readFileSync(configPathIn(dataRoot), "utf8")).toBe(noted);
+  });
+});
+
+describe("a retry's choices", () => {
+  const SSN = {
+    name: "ssn",
+    type: "ssn" as const,
+    role: "linkage" as const,
+    isPayload: false,
+  };
+  const notes = (isPayload: boolean) => ({
+    name: "notes",
+    type: "other" as const,
+    role: "ignored" as const,
+    isPayload,
+  });
+
+  /** The alcove.yaml a retry stating `second` runs over, after a run stating
+   * `first` was discarded, on a console whose accept wrote `accepted`. */
+  async function configurationAfterRetry(
+    first: Parameters<typeof validWebrtcAcceptanceIntent>[0],
+    second: Parameters<typeof validWebrtcAcceptanceIntent>[0],
+    childEnv: Record<string, string> = {},
+  ): Promise<Record<string, unknown>> {
+    const argvFile = path.join(scratchDir("webrtc-argv"), "argv.json");
+    const { manager, dataRoot, env } = await managerFor({
+      STUB_FD3_EVENTS: JSON.stringify([DROPPED]),
+      STUB_EXIT_CODE: "69",
+      ...childEnv,
+    });
+    const id = await manager.createJob(validWebrtcAcceptanceIntent(first));
+    await exited(manager, id);
+    await discard(manager, id);
+    env.STUB_ARGV_FILE = argvFile;
+    const retry = await manager.createJob(validWebrtcAcceptanceIntent(second));
+    await exited(manager, retry);
+    expect(argvFlag(argvFile, "--config-file")).toBe(configPathIn(dataRoot));
+    expect(fs.readFileSync(keyPathIn(dataRoot), "utf8")).toBe(ORIGINAL_KEY);
+    return configurationIn(dataRoot);
+  }
+
+  test("a changed column, name and setting reach the alcove.yaml the retry runs over", async () => {
+    const config = await configurationAfterRetry(
+      { metadata: [SSN, notes(true)], includeMatchingKey: true },
+      {
+        metadata: [SSN, notes(false)],
+        identity: "Renamed Org",
+        includeMatchingKey: false,
+        deduplicate: true,
+      },
+    );
+    expect(config).toMatchObject({
+      metadata: snakeizeKeys([SSN, notes(false)]),
+      linkage_terms: { identity: "Renamed Org", deduplicate: true },
+      include_matching_key: false,
+    });
+  });
+
+  test("a setting the retry leaves unset is removed where the accept wrote none", async () => {
+    const config = await configurationAfterRetry(
+      {
+        csvDelimiter: ";",
+        deduplicate: true,
+        includeMatchingKey: true,
+        includeOwnColumns: "all",
+        options: { peerTimeoutMs: 60_000 },
+      },
+      {},
+    );
+    for (const key of [
+      "csv_delimiter",
+      "include_matching_key",
+      "include_own_columns",
+    ])
+      expect(config).not.toHaveProperty(key);
+    expect(config.connection).not.toHaveProperty("options.peer_timeout_ms");
+    expect(config).toMatchObject({ linkage_terms: { deduplicate: false } });
+  });
+
+  test("signing turned off keeps the inviter's pinned fingerprint", async () => {
+    const signed = await configurationAfterRetry(
+      { signing: { mode: "certificate" } },
+      {},
+      acceptStubEnv({ inviterSigningFingerprint: ADOPTED_FINGERPRINT }),
+    );
+    expect(signed.signing).toMatchObject({
+      mode: "none",
+      partner_fingerprint: ADOPTED_FINGERPRINT,
+    });
+  });
+
+  test("signing turned off keeps a fingerprint the run pinned", async () => {
+    const signed = await configurationAfterRetry(
+      { signing: { mode: "certificate" } },
+      {},
+      { STUB_PARTNER_PIN: ADOPTED_FINGERPRINT },
+    );
+    expect(signed.signing).toMatchObject({
+      mode: "none",
+      partner_fingerprint: ADOPTED_FINGERPRINT,
+    });
   });
 });
 
@@ -884,7 +965,6 @@ describe("after the handshake", () => {
     const refusal = await refusalOf(manager, OTHER_INVITATION_REFERENCE);
     expect(refusal).toBeInstanceOf(AcceptanceRefusedError);
     expect(refusal).toMatchObject({
-      filesLeft: [],
       filesKept: [JOB_FILE_NAMES.config, JOB_FILE_NAMES.key],
     });
     expect(manager.occupiedSlotId()).toBeNull();
@@ -937,7 +1017,6 @@ describe("after the handshake", () => {
     const refusal = await refusalOf(restarted);
     expect(refusal).toBeInstanceOf(AcceptanceRefusedError);
     expect(refusal).toMatchObject({
-      filesLeft: [],
       filesKept: [JOB_FILE_NAMES.config, JOB_FILE_NAMES.key],
     });
     expect(fs.readFileSync(keyPathIn(dataRoot), "utf8")).toBe(ROTATED_KEY);
@@ -1005,18 +1084,23 @@ describe("after the handshake", () => {
 });
 
 describe("the coordination server the invitation names", () => {
-  test("a pair naming another server is removed and refused, and the slot is free", async () => {
+  test("a pair naming another server is refused and stays, on a retry too, with no choice written", async () => {
     const { manager, dataRoot } = await managerFor({
       ...acceptStubEnv({
         server: { ...TEST_SIGNALING_SERVER, host: "elsewhere.test" },
       }),
       STUB_FD3_EVENTS: JSON.stringify([]),
     });
-    await expect(
-      manager.createJob(validWebrtcAcceptanceIntent()),
-    ).rejects.toBeInstanceOf(SignalingServerChangedError);
-    expect(fs.readdirSync(dataRoot)).toEqual([]);
-    expect(manager.occupiedSlotId()).toBeNull();
+    for (let attempt = 0; attempt < 2; attempt++) {
+      await expect(
+        manager.createJob(
+          validWebrtcAcceptanceIntent({ allowedRelays: ["relay.example.org"] }),
+        ),
+      ).rejects.toBeInstanceOf(SignalingServerChangedError);
+      expect(exchangeFilesIn(dataRoot)).toEqual(BOTH_FILES);
+      expect(allowedRelaysIn(dataRoot)).toBeUndefined();
+      expect(manager.occupiedSlotId()).toBeNull();
+    }
   });
 
   test("a console that holds no server refuses before alcove accept runs", async () => {
@@ -1192,36 +1276,40 @@ describe("alcove accept", () => {
     expect((refusal as AcceptanceRefusedError).cliMessage).toContain(
       "the invitation has expired",
     );
-    expect((refusal as AcceptanceRefusedError).filesLeft).toEqual([]);
+    expect((refusal as AcceptanceRefusedError).filesKept).toEqual([]);
     expect(fs.readdirSync(dataRoot)).toEqual([]);
     expect(manager.occupiedSlotId()).toBeNull();
   });
 
-  test("a pair alcove.yaml core refuses with this party's choices set is removed", async () => {
+  test("an accepted alcove.yaml core refuses stays, and the slot is free", async () => {
     const { manager, dataRoot } = await managerFor({
       STUB_ACCEPT_CONFIG: "connection:\n  channel: webrtc\n",
       STUB_FD3_EVENTS: JSON.stringify([]),
     });
     await expect(
       manager.createJob(validWebrtcAcceptanceIntent()),
-    ).rejects.toThrow();
-    expect(fs.readdirSync(dataRoot)).toEqual([]);
+    ).rejects.toBeInstanceOf(JobIntentUncomposableError);
+    expect(exchangeFilesIn(dataRoot)).toEqual(BOTH_FILES);
     expect(manager.occupiedSlotId()).toBeNull();
   });
 
-  test("a discard while it runs stops it and leaves nothing", async () => {
+  test("a shutdown while it runs stops it and leaves the files it wrote", async () => {
     const pidFile = path.join(scratchDir("webrtc-accept"), "pid");
     const { manager, dataRoot } = await managerFor({
       STUB_ACCEPT_DELAY_MS: "10000",
       STUB_PID_FILE: pidFile,
     });
     const creating = manager.createJob(validWebrtcAcceptanceIntent());
-    await vi.waitFor(() => expect(fs.existsSync(pidFile)).toBe(true), {
-      timeout: 20_000,
-    });
+    await vi.waitFor(
+      () => {
+        expect(fs.existsSync(pidFile)).toBe(true);
+        expect(exchangeFilesIn(dataRoot)).toEqual(BOTH_FILES);
+      },
+      { timeout: 20_000 },
+    );
     await manager.shutdown();
-    await expect(creating).rejects.toThrow();
-    expect(fs.readdirSync(dataRoot)).toEqual([]);
+    await expect(creating).rejects.toThrow("alcove accept did not complete");
+    expect(exchangeFilesIn(dataRoot)).toEqual(BOTH_FILES);
   });
 });
 

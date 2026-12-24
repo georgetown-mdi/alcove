@@ -207,15 +207,13 @@ export class InvitationFilesLeftError extends Error {
 }
 
 /**
- * Thrown by {@link JobManager.createJob} when an acceptance's
- * `alcove accept` exited non-zero, carrying the CLI's message and the files
- * left and kept as {@link InvitationRefusedError} does, or when the edit
- * writing this party's choices was refused, carrying why.
+ * Thrown by {@link JobManager.createJob} when an acceptance's `alcove accept`
+ * exited non-zero, carrying the CLI's message and the files already in the
+ * working folder before it ran.
  */
 export class AcceptanceRefusedError extends Error {
   constructor(
     readonly cliMessage: string | null,
-    readonly filesLeft: ReadonlyArray<WorkingFolderExchangeFileName> = [],
     readonly filesKept: ReadonlyArray<WorkingFolderExchangeFileName> = [],
   ) {
     super(ACCEPTANCE_REFUSED_MESSAGE);
@@ -228,18 +226,15 @@ export const ACCEPTANCE_REFUSED_MESSAGE =
   "alcove accept wrote no configuration";
 
 /**
- * Thrown by {@link JobManager.createJob} when an acceptance failed past
- * `alcove accept`'s own refusals and the console could not remove the
- * exchange files it left, which `filesLeft` names; the failure itself is the
- * cause.
+ * Thrown by {@link JobManager.createJob} when the invitation is accepted, its
+ * files are in the working folder, and the edit writing this party's choices
+ * into the `alcove.yaml` there was refused, which `detail` says why, raw. The
+ * same request with other choices runs over those files.
  */
-export class AcceptanceFilesLeftError extends Error {
-  constructor(
-    readonly filesLeft: ReadonlyArray<WorkingFolderExchangeFileName>,
-    cause: unknown,
-  ) {
-    super("the failed acceptance's files could not be removed", { cause });
-    this.name = "AcceptanceFilesLeftError";
+export class AcceptanceChoicesRefusedError extends Error {
+  constructor(readonly detail: string) {
+    super("the acceptance's choices were not written");
+    this.name = "AcceptanceChoicesRefusedError";
   }
 }
 

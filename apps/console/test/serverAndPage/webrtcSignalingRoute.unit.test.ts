@@ -641,7 +641,7 @@ describe("POST /api/jobs on the webrtc channel", () => {
     ["another port", { host: "peers.test", port: 8443, path: "/psi/" }],
     ["another path", { host: "peers.test", path: "/" }],
   ])(
-    "refuses an invitation naming %s, leaving nothing on disk",
+    "refuses an invitation naming %s, leaving the files alcove accept wrote",
     async (_, server) => {
       const { manager, root } = seedAccepting({ server });
       await manager.authorSignalingServer({ address: TEST_SIGNALING_ADDRESS });
@@ -650,7 +650,9 @@ describe("POST /api/jobs on the webrtc channel", () => {
       expect(await response.json()).toEqual({
         reason: "coordination-server-changed",
       });
-      expect(fs.readdirSync(root)).toEqual([]);
+      expect(fs.readdirSync(root).sort()).toEqual(
+        [JOB_FILE_NAMES.config, JOB_FILE_NAMES.key].sort(),
+      );
       expect(manager.occupiedSlotId()).toBeNull();
     },
   );
@@ -740,10 +742,8 @@ describe("POST /api/jobs on the webrtc channel", () => {
     const body = (await response.json()) as {
       reason: string;
       cliMessage: string;
-      filesLeft: Array<string>;
     };
     expect(body.reason).toBe("acceptance-refused");
-    expect(body.filesLeft).toEqual([]);
     expect(body.cliMessage).toMatch(/^the CLI last wrote on stderr: /);
     expect(body.cliMessage).toContain("on 2026-07-01");
     expect(body.cliMessage).not.toContain("\u001b");
@@ -761,7 +761,6 @@ describe("POST /api/jobs on the webrtc channel", () => {
     expect(await response.json()).toEqual({
       reason: "acceptance-refused",
       cliMessage: null,
-      filesLeft: [],
       filesKept: [],
     });
     expect(fs.readdirSync(root)).toEqual([]);
@@ -968,7 +967,7 @@ describe("POST /api/jobs on the webrtc channel", () => {
     ["names another relay", OTHER_RELAY, true],
     ["names a relay while none is held", INVITATION_RELAY, false],
   ] as const)(
-    "refuses an acceptance whose invitation %s, leaving nothing on disk",
+    "refuses an acceptance whose invitation %s, leaving the files alcove accept wrote",
     async (_, relay, held) => {
       const { manager, root } = seedAccepting(
         relay !== undefined ? { relay } : {},
@@ -982,7 +981,9 @@ describe("POST /api/jobs on the webrtc channel", () => {
       expect(await response.json()).toEqual({
         reason: "coordination-server-changed",
       });
-      expect(fs.readdirSync(root)).toEqual([]);
+      expect(fs.readdirSync(root).sort()).toEqual(
+        [JOB_FILE_NAMES.config, JOB_FILE_NAMES.key].sort(),
+      );
     },
   );
 
@@ -1176,7 +1177,6 @@ describe("POST /api/jobs on the webrtc channel and the working folder's files", 
     const body = (await response.json()) as Record<string, unknown>;
     expect(body).toMatchObject({
       reason: "acceptance-refused",
-      filesLeft: [],
       filesKept: [JOB_FILE_NAMES.key],
     });
     expect(body.cliMessage).toContain("refusing to overwrite existing file");
@@ -1266,7 +1266,6 @@ describe("POST /api/jobs on the webrtc channel and the working folder's files", 
         expect(response.status).toBe(400);
         expect(await response.json()).toMatchObject({
           reason: "acceptance-refused",
-          filesLeft: [],
         });
         expect(fs.readdirSync(root)).toEqual([]);
         expect(manager.occupiedSlotId()).toBeNull();
@@ -1276,7 +1275,7 @@ describe("POST /api/jobs on the webrtc channel and the working folder's files", 
     },
   );
 
-  test("a run discarded while it waits takes its unchanged files, so a retry writes them again", async ({
+  test("a run discarded while it waits leaves its files, and a retry runs over them", async ({
     signal,
   }) => {
     const { manager, root } = seedAccepting();
@@ -1288,11 +1287,9 @@ describe("POST /api/jobs on the webrtc channel and the working folder's files", 
     });
     await manager.deleteJob(id);
     await awaitChildSettled(() => manager.occupiedSlotId() === null, signal);
-    expect(fs.readdirSync(root)).toEqual([]);
-    expect(manager.heldInvitation(TEST_INVITATION_REFERENCE)).toMatchObject({
-      status: "read",
-      invitationReference: TEST_INVITATION_REFERENCE,
-    });
+    expect(fs.readdirSync(root).sort()).toEqual(
+      [JOB_FILE_NAMES.config, JOB_FILE_NAMES.key].sort(),
+    );
     const retry = await postJob(validWebrtcAcceptanceIntent());
     expect(retry.status).toBe(201);
     const { id: retryId, filesKept } = (await retry.json()) as {

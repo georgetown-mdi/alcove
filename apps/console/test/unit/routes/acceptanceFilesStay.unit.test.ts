@@ -19,32 +19,11 @@ import {
 } from "../../utils/jobFixtures";
 
 import type * as WorkdirModule from "@jobs/workdir";
-import type * as WorkingFolderExchangeFilesModule from "@jobs/workingFolderExchangeFiles";
 
-// What a failed acceptance answers when the console cannot remove the files
-// its `alcove accept` wrote: the removal is made to fail here, as a folder
-// that refuses it would, and the workdir's creation where the start fails.
-const faults = vi.hoisted(() => ({ removal: false, workdir: false }));
-
-vi.mock("@jobs/workingFolderExchangeFiles", async (importOriginal) => {
-  const actual =
-    await importOriginal<typeof WorkingFolderExchangeFilesModule>();
-  return {
-    ...actual,
-    removeWorkingFolderExchangeFiles: (dataRoot: string) => {
-      if (faults.removal) throw new Error("EACCES: permission denied");
-      actual.removeWorkingFolderExchangeFiles(dataRoot);
-    },
-    removeUnchangedWorkingFolderExchangeFiles: (
-      ...args: Parameters<
-        typeof actual.removeUnchangedWorkingFolderExchangeFiles
-      >
-    ) => {
-      if (faults.removal) throw new Error("EACCES: permission denied");
-      return actual.removeUnchangedWorkingFolderExchangeFiles(...args);
-    },
-  };
-});
+// What an acceptance that fails after its `alcove accept` answers, and that the
+// files it wrote stay; the workdir's creation is made to fail where the start
+// does.
+const faults = vi.hoisted(() => ({ workdir: false }));
 
 vi.mock("@jobs/workdir", async (importOriginal) => {
   const actual = await importOriginal<typeof WorkdirModule>();
@@ -67,7 +46,6 @@ function freshDir(label: string): string {
 }
 
 afterEach(async () => {
-  faults.removal = false;
   faults.workdir = false;
   vi.unstubAllEnvs();
   const globals = globalThis as { jobManagerInstance?: JobManager };
@@ -81,7 +59,7 @@ async function seedAccepting(
   accepted: Parameters<typeof acceptStubEnv>[0] = {},
 ): Promise<{ manager: JobManager; root: string }> {
   vi.stubEnv("VITE_DEPLOYMENT_PROFILE", "console");
-  const root = freshDir("acceptance-cleanup");
+  const root = freshDir("acceptance-files");
   vi.stubEnv("JOB_DATA_ROOT", root);
   const manager = new JobManager({
     dataRoot: root,
@@ -115,37 +93,11 @@ async function postAcceptance(): Promise<Response> {
   })) as Response;
 }
 
-const BOTH_FILES = [JOB_FILE_NAMES.config, JOB_FILE_NAMES.key];
+const BOTH_FILES = [JOB_FILE_NAMES.config, JOB_FILE_NAMES.key].sort();
 
-describe("a failed acceptance whose files the console could not remove", () => {
-  test("a pair naming another relay than the console holds names both files left and the refusal", async () => {
+describe("an acceptance that fails after alcove accept wrote its files", () => {
+  test("a pair naming another relay than the console holds stays, and the answer is the refusal", async () => {
     const { manager, root } = await seedAccepting({
-      relay: { turn: ["turn:other.test"] },
-    });
-    faults.removal = true;
-    const response = await postAcceptance();
-    expect(response.status).toBe(500);
-    expect(await response.json()).toEqual({
-      reason: "coordination-server-changed",
-      filesLeft: BOTH_FILES,
-    });
-    expect(fs.readdirSync(root).sort()).toEqual([...BOTH_FILES].sort());
-    expect(manager.occupiedSlotId()).toBeNull();
-  });
-
-  test("an exchange that fails to start after the acceptance names both files left", async () => {
-    const { manager, root } = await seedAccepting();
-    faults.removal = true;
-    faults.workdir = true;
-    const response = await postAcceptance();
-    expect(response.status).toBe(500);
-    expect(await response.json()).toEqual({ filesLeft: BOTH_FILES });
-    expect(fs.readdirSync(root).sort()).toEqual([...BOTH_FILES].sort());
-    expect(manager.occupiedSlotId()).toBeNull();
-  });
-
-  test("a removal that succeeds answers the failure as it is", async () => {
-    const { root } = await seedAccepting({
       relay: { turn: ["turn:other.test"] },
     });
     const response = await postAcceptance();
@@ -153,15 +105,22 @@ describe("a failed acceptance whose files the console could not remove", () => {
     expect(await response.json()).toEqual({
       reason: "coordination-server-changed",
     });
-    expect(fs.readdirSync(root)).toEqual([]);
+    expect(fs.readdirSync(root).sort()).toEqual(BOTH_FILES);
+    expect(manager.occupiedSlotId()).toBeNull();
   });
 
-  test("an exchange that fails to start after the acceptance, with the pair removed, is the empty 500", async () => {
-    const { root } = await seedAccepting();
+  test("an exchange that fails to start is the empty 500, and the same request then starts over the pair", async () => {
+    const { manager, root } = await seedAccepting();
     faults.workdir = true;
     const response = await postAcceptance();
     expect(response.status).toBe(500);
     expect(await response.text()).toBe("");
-    expect(fs.readdirSync(root)).toEqual([]);
+    expect(fs.readdirSync(root).sort()).toEqual(BOTH_FILES);
+    expect(manager.occupiedSlotId()).toBeNull();
+
+    faults.workdir = false;
+    const retry = await postAcceptance();
+    expect(retry.status).toBe(201);
+    expect(await retry.json()).toMatchObject({ filesKept: [] });
   });
 });

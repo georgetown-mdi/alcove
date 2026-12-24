@@ -334,29 +334,6 @@ function keyFileSecret(key: Buffer): string | undefined {
 }
 
 /**
- * Remove the working folder's pair only when both files still have exactly
- * the bytes `written` describes; anything else is left as it is.
- *
- * @returns whether the pair was removed.
- */
-export function removeUnchangedWorkingFolderExchangeFiles(
-  dataRoot: string,
-  written: ExchangeFileDigests,
-): boolean {
-  const current = workingFolderExchangeFileDigests(dataRoot);
-  if (
-    current === undefined ||
-    current.config !== written.config ||
-    current.key !== written.key
-  )
-    return false;
-  const { configPath, keyPath } = workingFolderExchangeFilePaths(dataRoot);
-  fs.rmSync(keyPath, { force: true });
-  fs.rmSync(configPath, { force: true });
-  return true;
-}
-
-/**
  * The credential fields the `connection.server` block of the working
  * folder's `alcove.yaml` states, read once without following a link, under
  * either spelling of each field's key. Empty where no regular file within the

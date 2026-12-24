@@ -6,8 +6,6 @@
 
 import { JOB_FILE_NAMES } from "./intentSchemas.ts";
 
-import type { JobCreateRefusalReason } from "./jobCreateRefusal.ts";
-
 /** The refusal a mint answers when `alcove invite` exited non-zero; the body
  * holds the CLI's message beside it ({@link InvitationRefusedBody}). */
 export const INVITATION_REFUSED_REASON = "invitation-refused";
@@ -41,27 +39,31 @@ export interface InvitationRefusedBody {
  * Endpoints, `POST /api/jobs`. */
 export const ACCEPTANCE_REFUSED_REASON = "acceptance-refused";
 
-/** A refused acceptance's body, shaped as {@link InvitationRefusedBody}. */
+/** A refused acceptance's body: the reason, the CLI's message as
+ * {@link InvitationRefusedBody} holds it, and the exchange files already in
+ * the working folder before `alcove accept` ran. */
 export interface AcceptanceRefusedBody {
   reason: typeof ACCEPTANCE_REFUSED_REASON;
   cliMessage: string | null;
-  filesLeft: Array<WorkingFolderExchangeFileName>;
   filesKept: Array<WorkingFolderExchangeFileName>;
+}
+
+/** The refusal an acceptance's create answers when the invitation is accepted
+ * and its files are in the working folder, but this party's choices could not
+ * be written into the `alcove.yaml` there. */
+export const ACCEPTANCE_CHOICES_REFUSED_REASON = "acceptance-choices-refused";
+
+/** The body of that refusal: `detail` is why the edit was refused, raw apart
+ * from redacted key material. */
+export interface AcceptanceChoicesRefusedBody {
+  reason: typeof ACCEPTANCE_CHOICES_REFUSED_REASON;
+  detail: string;
 }
 
 /** The body of a mint that failed past the CLI's own refusals, where the
  * console could not remove the exchange files it left; any other such
  * failure is an empty `500`. */
 export interface InvitationFailedBody {
-  filesLeft: Array<WorkingFolderExchangeFileName>;
-}
-
-/** The `500` body of an acceptance's create that failed past
- * `alcove accept`'s own refusals, where the console could not remove the
- * exchange files it left: those files, and the refusal token the failure
- * would answer with no file left, where it answers one. */
-export interface AcceptanceFailedBody {
-  reason?: JobCreateRefusalReason;
   filesLeft: Array<WorkingFolderExchangeFileName>;
 }
 
