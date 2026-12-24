@@ -434,11 +434,8 @@ describe("runHistoryEntries renders each kept run", () => {
     expect(entries[0].disclosure).not.toContain("the run stopped");
   });
 
-  // The disclosure line is mapped conservatively from where a failure fires in the
-  // run lifecycle (input guard -> handshake -> rotation persist -> data exchange). A
-  // run that provably stopped before any data left this party asserts nothing was
-  // disclosed; a run that failed after the handshake, where the record cannot prove
-  // whether payload reached the partner, must not assert either way.
+  // The disclosure line follows where a failure fires in the run lifecycle and
+  // claims no more than the record proves.
   test.each([
     { outcome: "missed" as const, label: "Partner did not arrive" },
     { outcome: "desynced" as const, label: "Out of sync" },

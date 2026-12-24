@@ -90,7 +90,7 @@ To use another coordination server, type its `wss://` address under **Coordinati
 
 :::
 
-Check each line under **Exchange proposal**, then choose **Run it**. After that you cannot change the terms.
+Check each line under **Exchange proposal**, then choose **Run it**. After that, to change the terms, choose **Replace this invitation** on the next screen.
 
 ### 5. Send the invitation
 

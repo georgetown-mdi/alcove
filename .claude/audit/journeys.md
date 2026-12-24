@@ -62,7 +62,7 @@ Guides are under `site/guides/`.
 | Replace an invitation after the partner reports a different term | Web (web) | WebRTC | `web-invite.md`, step 5 | `paired-web-exchange` | |
 | Withdraw an invitation | Web, CLI, console | any | `web-invite.md`, step 5; `cli-invite.md`, step 4; `console-invite.md`, step 5 | unaudited | |
 | Decline an invitation | CLI | any | `cli-accept.md`, step 2 | unaudited | |
-| Re-invite a recurring partner with the same terms | Web (web) | WebRTC, SFTP | `web-schedule.md`, When a run is missed | unaudited | |
+| Re-invite a recurring partner with the same terms | Web (web) | WebRTC, SFTP | `docs/MANAGED_EXCHANGE.md`, Recovery: fast re-invite | unaudited | |
 | Start over after the shared secret falls out of step | CLI (any) | SFTP, synced folder, WebRTC | `cli-schedule.md`, Never overlap runs | unaudited | |
 | Stop a recurring exchange | Web | WebRTC, SFTP | none | unaudited | `docs/MANAGED_EXCHANGE.md` covers removing a saved exchange; no guide gives the steps. |
 | **Records and receipts** | | | | | |
