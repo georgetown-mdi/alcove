@@ -8,13 +8,20 @@ import type { ExchangeDataSpec } from "@alcove/core/exchange";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { getLogger } from "@alcove/untrusted-text/logger";
 
-import { announceRetainMode, applyConnectionOverrides } from "../config";
+import {
+  announceRetainMode,
+  applyConnectionOverrides,
+  assertNoConfigPlaceholder,
+} from "../config";
 import {
   pathsAsWritten,
   resolveConfigFilePaths,
   settingsUnreadBy,
 } from "../config/configFilePaths";
-import { reportConnectionFlags } from "../config/exchangeConfig";
+import {
+  assertNoConnectionPlaceholder,
+  reportConnectionFlags,
+} from "../config/exchangeConfig";
 import { displayExchangeDisclosure } from "../exchangeDisclosure";
 import { assertHostKeyTrustCanBeEstablished } from "../hostKeyTrust";
 import type { ConsentSurfaceSink, KeptRunWrites } from "../invitationDisplay";
@@ -88,26 +95,36 @@ function keptDataSpec(
  * as `alcove exchange` prepares from them, on the terms the acceptance
  * consents to. With `turnsSigningOn` the acceptance rewrites the `signing`
  * block, so the one on file is left out; otherwise a mode `alcove exchange`
- * refuses is refused here too, before anything is written.
+ * refuses is refused here too, before anything is written. A setting that
+ * still holds a placeholder is refused as `alcove exchange` refuses it.
  */
 export function keptPreparationSpec(
   kept: ExchangeSpec,
-  params: { linkageTerms: LinkageTerms; turnsSigningOn: boolean },
+  params: {
+    linkageTerms: LinkageTerms;
+    turnsSigningOn: boolean;
+    configFile: string;
+  },
 ): ReturnType<typeof keptDataSpec> {
-  return {
+  const dataSpec = {
     ...keptDataSpec(kept),
-    linkageTerms: params.linkageTerms,
     ...(params.turnsSigningOn && { signing: undefined }),
   };
+  assertNoConfigPlaceholder({
+    value: dataSpec,
+    path: [],
+    configFile: params.configFile,
+  });
+  return { ...dataSpec, linkageTerms: params.linkageTerms };
 }
 
 /**
- * The run a kept take makes, with each flag report and the host-key check
- * `alcove exchange` makes on that run's connection before any network
- * contact, so a refusal leaves the configuration and its key unwritten. The
- * paths are judged on the configuration as the take leaves it: with
- * `turnsSigningOn`, the take writes `signing.mode: certificate`, so the run
- * reads `signing.identity_file`.
+ * The run a kept take makes, with each flag report and the placeholder and
+ * host-key checks `alcove exchange` makes on that run's connection before any
+ * network contact, so a refusal leaves the configuration and its key
+ * unwritten. The paths are judged on the configuration as the take leaves it:
+ * with `turnsSigningOn`, the take writes `signing.mode: certificate`, so the
+ * run reads `signing.identity_file`.
  */
 export function keptRunFor(params: {
   kept: ExchangeSpec;
@@ -161,6 +178,7 @@ export function keptRunFor(params: {
       "--outbound-path has no effect on the webrtc channel and will be " +
         "ignored; it is only supported on sftp and filedrop",
     );
+  assertNoConnectionPlaceholder(connection, options.configFile);
   assertHostKeyTrustCanBeEstablished(connection, {
     mode: "write-now",
     configPath: options.configFile,

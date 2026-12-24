@@ -1918,6 +1918,63 @@ describe("alcove accept over a kept configuration and its key file", () => {
     });
 
     test.each([
+      { setting: "retention_disposition", webrtc: false, keyFile: false },
+      { setting: "retention_disposition", webrtc: false, keyFile: true },
+      { setting: "retention_disposition", webrtc: true, keyFile: false },
+      { setting: "retention_disposition", webrtc: true, keyFile: true },
+      { setting: "connection.server.username", webrtc: false, keyFile: true },
+      { setting: "connection.server.host", webrtc: true, keyFile: false },
+      { setting: "connection.server.host", webrtc: true, keyFile: true },
+    ])(
+      "a kept file whose $setting is a placeholder is refused where the acceptance would run it (webrtc: $webrtc, stored key: $keyFile), and nothing is written",
+      async ({ setting, webrtc, keyFile }) => {
+        const extra: Partial<ExchangeSpec> =
+          setting === "retention_disposition"
+            ? { retentionDisposition: "REPLACE_WITH_NOTE" }
+            : webrtc
+              ? {
+                  connection: {
+                    channel: "webrtc",
+                    server: { ...KEPT_SERVER, host: "REPLACE_WITH_HOST" },
+                  },
+                }
+              : {
+                  connection: {
+                    channel: "sftp",
+                    server: {
+                      ...KEPT_SERVER,
+                      username: "REPLACE_WITH_SSH_USERNAME",
+                    },
+                  },
+                };
+        const files = keptFiles({ extra, webrtc, keyFile });
+        const input = inputFile();
+        const { exitCalls, stderr } = await accept(
+          files,
+          webrtc
+            ? takeToken({
+                connectionEndpoint: { channel: "webrtc", ...KEPT_SERVER },
+              })
+            : takeToken(),
+          "yes",
+          webrtc ? { input } : { url: "sftp://sftp.example.org/drop", input },
+        );
+        expect(exitCalls).toEqual([[64]]);
+        expect(stderr).toContain(
+          setting === "connection.server.username"
+            ? "The SFTP username is still REPLACE_WITH_SSH_USERNAME."
+            : `still has a REPLACE_WITH_... placeholder as ${setting}.`,
+        );
+        expect(promptConfirmMock).not.toHaveBeenCalled();
+        expect(runOnlineBootstrapMock).not.toHaveBeenCalled();
+        expect(runExchangeMock).not.toHaveBeenCalled();
+        expect(fs.readFileSync(files.configFile, "utf8")).toBe(files.config);
+        expect(fs.existsSync(files.keyFile)).toBe(keyFile);
+        if (keyFile) expectUnchanged(files);
+      },
+    );
+
+    test.each([
       { form: "an online acceptance", webrtc: false, keyFile: false },
       {
         form: "an online acceptance over a stored key",

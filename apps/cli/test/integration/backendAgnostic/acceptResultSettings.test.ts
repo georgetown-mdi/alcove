@@ -158,6 +158,7 @@ async function provision(params: {
   const pace = ["--peer-timeout", "30s", "--polling-frequency", "10ms"];
   return {
     drop,
+    config,
     keyFile,
     accept: (out: string, extra: string[] = [], logLevel = "silent") => [
       "accept",
@@ -368,10 +369,17 @@ test.each<{
     provisioned: { settings: { signing: { mode: "session-derived" } } },
     refusal: '"session-derived" is not built',
   },
+  {
+    setting: "a placeholder retention_disposition in a kept file",
+    provisioned: { settings: { retentionDisposition: "REPLACE_WITH_NOTE" } },
+    refusal:
+      "still has a REPLACE_WITH_... placeholder as retention_disposition",
+  },
 ])(
   "$setting is refused on an online acceptance before the partner is contacted",
   async ({ provisioned, refusal }) => {
-    const { accept, drop, keyFile } = await provision(provisioned);
+    const { accept, drop, config, keyFile } = await provision(provisioned);
+    const before = fs.readFileSync(config, "utf8");
     const stdio = captureStdio();
     try {
       await expect(
@@ -382,6 +390,7 @@ test.each<{
     }
     expect(stdio.stderrWrites.join("")).toContain(refusal);
     expect(fs.readdirSync(drop)).toEqual([]);
+    expect(fs.readFileSync(config, "utf8")).toBe(before);
     expect(fs.existsSync(keyFile)).toBe(false);
   },
   30_000,

@@ -1927,6 +1927,7 @@ export async function validateAccept(params: {
         : keptPreparationSpec(keptConfig, {
             linkageTerms: myTerms,
             turnsSigningOn: signing !== undefined,
+            configFile: options.configFile,
           }),
       myIdentity,
       rows,
@@ -2255,6 +2256,7 @@ export async function validateAccept(params: {
       keptPreparationSpec(keptConfig, {
         linkageTerms: myTerms,
         turnsSigningOn: signing !== undefined,
+        configFile: options.configFile,
       }),
       myIdentity,
       keptRun.rows,
