@@ -648,8 +648,8 @@ describe("a run that could not mint from its provider key", () => {
       title: FIX_HERE_TITLE,
       message:
         "This browser has no API token saved for this exchange's Cloudflare " +
-        "TURN key. Enter it under Connection settings on this exchange's " +
-        `page, then run it again. ${NOTHING_SENT}`,
+        `TURN key. ${NOTHING_SENT} Enter it under Connection settings on this ` +
+        "exchange's page, then run it again.",
       recovery: "none",
     });
     expect(managedRunRetryable(failure)).toBe(false);
@@ -690,8 +690,8 @@ describe("a run that could not mint from its provider key", () => {
         title: FIX_HERE_TITLE,
         message:
           "Cloudflare refused the TURN key id or its API token: it answered " +
-          `HTTP ${status}. ${step} Connection settings on this exchange's ` +
-          `page, then run it again. ${NOTHING_SENT}`,
+          `HTTP ${status}. ${NOTHING_SENT} ${step} Connection settings on ` +
+          "this exchange's page, then run it again.",
         recovery: "none",
       });
       expect(atNextVisit?.kind).toBe("turn-provider-credential");
@@ -711,9 +711,8 @@ describe("a run that could not mint from its provider key", () => {
     expect(failure).toMatchObject({
       message:
         "Cloudflare did not issue a TURN credential for this run: it did not " +
-        "answer within 15 seconds. Check that this computer can reach " +
-        "Cloudflare over HTTPS, then run the exchange again. " +
-        NOTHING_SENT,
+        `answer within 15 seconds. ${NOTHING_SENT} Check that this computer ` +
+        "can reach Cloudflare over HTTPS, then run the exchange again.",
       recovery: "retry",
     });
   });
@@ -729,7 +728,7 @@ describe("a run that could not mint from its provider key", () => {
       title: "The run could not be completed",
       message:
         "Cloudflare did not issue a TURN credential for this run: it " +
-        `answered HTTP 503. Run the exchange again later. ${NOTHING_SENT}`,
+        `answered HTTP 503. ${NOTHING_SENT} Run the exchange again later.`,
       recovery: "retry",
     });
     expect(managedRunRetryable(failure)).toBe(true);

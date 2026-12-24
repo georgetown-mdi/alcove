@@ -327,7 +327,10 @@ describe("a partner whose run stopped as matching started", () => {
         }),
       ).toMatchObject({
         kind: "partner-stop-at-matching-start",
-        body: `Riverbend quarterly: ${MANAGED_STOP_MESSAGE}`,
+        body:
+          "Riverbend quarterly: Your partner's run stopped as matching " +
+          "started. Make sure you both run the current version of Alcove, " +
+          "then open this app and run the exchange again.",
       });
       expect(savedExchangeRow(stored, undefined, NOW).status).toMatch(
         /^Last run stopped: your partner's run stopped \(.+\); make sure you both run the current version of Alcove$/,

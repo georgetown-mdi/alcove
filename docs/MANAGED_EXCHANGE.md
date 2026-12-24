@@ -530,8 +530,8 @@ completion screen says so, and nothing is kept in the browser.
 
 Between visits, the installed app reports through the operating system's own
 notifications, shown from the same app that runs the exchanges. A notification
-reports the same state the exchange's page shows at your next visit, only
-sooner. One fires for each of these:
+reports the same state the app shows at your next visit, only sooner. One
+fires for each of these:
 
 - **A run completed and the backup is now stale.** Not sent where the run wrote
   the backup into the working folder (see [The backup a scheduled run
@@ -550,9 +550,8 @@ sooner. One fires for each of these:
   answer that stopped the runs, the date it was given, and where to clear it,
   once.
 - **A run failed and needs you.** The title says what comes next, and the text
-  says what happened, what was not sent where the run can tell, and the step.
-  The exchange's page shows the same title and text at your next visit, with
-  more detail for some failures.
+  says what happened and the step. At your next visit, the recurring exchanges
+  list names the cause.
 
 A failed run's title is one of these:
 
@@ -560,9 +559,10 @@ A failed run's title is one of these:
   was rejected (see [The input file each run](#the-input-file-each-run)) or is
   [too large to send](#an-input-too-large-to-send); this browser does not hold
   the exchange's signing identity (see [An exchange that signs
-  receipts](#an-exchange-that-signs-receipts)); Cloudflare gave no TURN
-  credential (see [A Cloudflare TURN key](#a-cloudflare-turn-key)); or your
-  partner's terms changed (see [When your partner's terms
+  receipts](#an-exchange-that-signs-receipts)); this browser has no API token
+  saved for the exchange's TURN key, or Cloudflare refused the token or key id
+  (see [A Cloudflare TURN key](#a-cloudflare-turn-key)); or your partner's
+  terms changed (see [When your partner's terms
   change](#when-your-partners-terms-change)).
 - **You need to settle something with your partner.** Their run refused your
   linkage terms (see [What the setup consent covers across
@@ -576,17 +576,19 @@ A failed run's title is one of these:
   sent; or their data [did not follow the exchange
   protocol](#partner-data-that-does-not-follow-the-protocol) or their run
   stopped as matching started.
+- **This exchange needs a fresh invitation.** Your partner could not save the
+  new secret, and this device holds no earlier one to reach them with.
 - **This exchange may need a fresh invitation.** Your partner could not save the
-  new secret, or a window was missed after a cut key exchange or a restore (see
-  [A missed window is neither desync nor
-  attack](#a-missed-window-is-neither-desync-nor-attack)). Where the next run
-  can still reach your partner, the text says so.
+  new secret, but the next run can still reach them; or a window was missed
+  after a cut key exchange or a restore (see [A missed window is neither desync
+  nor attack](#a-missed-window-is-neither-desync-nor-attack)).
 - **This run failed and needs you to check with your partner.** Nothing on this
   device explains why the run could not verify your partner (see [Telling a
   desync from an attack](#telling-a-desync-from-an-attack)).
 - **The run could not be completed.** Running again is the step. It is notified
-  only where a change you made since has cleared the cause; other failures of
-  this kind wait for your next visit.
+  only where a change you made since has cleared the cause, or where your
+  partner's terms changed and the change was declined; other failures of this
+  kind wait for your next visit.
 
 Where every later run stops the same way until you act, the text says so. The
 run control stays enabled throughout.
@@ -743,8 +745,8 @@ Either way, this party's own first set may already have been sent, so the run
 history says the run did not complete and that whether any data reached the
 partner is not recorded, and points at the accounting of disclosures. The same
 partner input stops the same way at every window, so no retry is offered. The
-remedy is to run the exchange with the command line app, or for the partner to
-split their input into smaller files and set up one exchange for each. An
+remedy is for the partner to split their input into smaller files and set up one
+exchange for each, or for you to run your side with the command line app. An
 attended run this browser refused shows the partner's count and this browser's
 ceiling.
 
@@ -798,8 +800,8 @@ offers a retry:
   receipt setting, then, on an inviter, re-invite your partner, or, on an
   acceptor, run the exchange with your partner, whose run stops and shows
   them the new fingerprint to check with you and trust.
-  The notification says the same. The saved exchanges list marks an exchange
-  whose identity is not in this browser before any run meets it.
+  The notification says to load it from its file. The saved exchanges list marks
+  an exchange whose identity is not in this browser before any run meets it.
 - **Your partner did not sign.** Their run presented no certificate, so
   they no longer sign receipts for this exchange. The run stops at the terms
   exchange, before any linkage key or data was sent. The run screen, the next
@@ -837,11 +839,12 @@ offers a retry:
   re-invite](#recovery-fast-re-invite)).
 - **Your partner has a different fingerprint for you.** Their run stops yours
   after the terms exchange, which can be after this party's first set was
-  sent. The run screen, the next visit, the list, and the notification say
-  that their run stopped too: ask your partner to check with you that the
-  fingerprint this exchange signs with is yours and to trust it on their
-  side, then run the exchange again, or, if this browser still holds the
-  identity they have on file for you, choose it under **Signed receipt**.
+  sent. The run screen says that their run stopped too: ask your partner to
+  check with you that the fingerprint this exchange signs with is yours and to
+  trust it on their side, then run the exchange again, or, if this browser still
+  holds the identity they have on file for you, choose it under **Signed
+  receipt**. The list and the notification say to ask your partner to check your
+  fingerprint with you and trust it.
 
 An identity made in a browser that signs with ML-DSA-87, such as Chromium,
 signs with ML-DSA-87 as well as P-256. In another browser it signs with P-256

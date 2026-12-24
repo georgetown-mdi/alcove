@@ -171,7 +171,8 @@ function skippedNotice(
  * The notice a window earns from the failure tier its bookkeeping resolves to,
  * or `undefined` for a tier the next visit alone answers
  * ({@link managedFailureNotified}). The tier is read exactly as the next visit
- * reads it, and the notice is the next visit's own
+ * reads it, and there the recurring exchanges list names its cause. The title
+ * and the text come from the table a run's alert is composed from
  * ({@link managedFailureNotice}). A partner's failed save a run has succeeded
  * since is answered, so the windows missed after it are plain misses. The tag
  * names the standing state, so a later window that meets it says nothing.
@@ -190,11 +191,11 @@ function failureNotice(
   )
     return undefined;
   const text = managedFailureText(tier, record, local, now);
-  const { title, summary } = managedFailureNotice(tier, text);
+  const { title, notification } = managedFailureNotice(tier, text);
   return {
     kind: tier,
     title,
-    body: `${name}: ${summary}`,
+    body: `${name}: ${notification}`,
     tag: noticeTag(
       record.id,
       text.tag === undefined ? tier : `${tier}:${text.tag}`,

@@ -389,9 +389,14 @@ describe("a managed exchange that refused its partner's data", () => {
       );
       expect(live).toMatchObject({
         kind: "partner-protocol-refusal",
+        title:
+          older === "this-party"
+            ? "You need to do something before the next run"
+            : "You need to settle something with your partner",
         message:
           `${VERSION_MISMATCH_TITLE}. Later runs stop the same way until ` +
-          `this is settled. ${VERSION_MISMATCH_REMEDY[older]}`,
+          `this is ${older === "this-party" ? "fixed" : "settled"}. ` +
+          VERSION_MISMATCH_REMEDY[older],
       });
     }
   });
@@ -409,7 +414,12 @@ describe("a managed exchange that refused its partner's data", () => {
       now: NOW,
     });
     expect(notice?.kind).toBe("partner-protocol-refusal");
-    expect(notice?.body).toBe(`${stored.label}: ${RECORDED_MESSAGE}`);
+    expect(notice?.body).toBe(
+      `${stored.label}: Your partner's data did not follow the exchange ` +
+        "protocol. Check with your partner which version of Alcove each of " +
+        "you runs: whoever runs the older one updates it. Later runs stop the " +
+        "same way until this is settled.",
+    );
     expect(savedExchangeRow(stored, undefined, NOW).status).toMatch(
       /^Last run stopped: your partner's data did not follow the exchange protocol \(.*\); check your Alcove versions with your partner$/,
     );

@@ -10,8 +10,8 @@ import {
 
 import type { ManagedFailedTier } from "@psi/managed/managedFailureNotice";
 
-// Which group's notice each failure tier shows, and which scheduled window's
-// end notifies of it.
+// Which group's notice each failure tier shows, which scheduled window's end
+// notifies of it, and the notification's text.
 
 const FIX_HERE = ["You need to do something before the next run", "none"];
 const ASK_PARTNER = ["You need to settle something with your partner", "none"];
@@ -20,6 +20,7 @@ const NEW_INVITATION = [
   "This exchange may need a fresh invitation",
   "reinvite",
 ];
+const NEEDS_INVITATION = ["This exchange needs a fresh invitation", "reinvite"];
 const CONFIRM = [
   "This run failed and needs you to check with your partner",
   "confirm",
@@ -27,41 +28,175 @@ const CONFIRM = [
 
 const TIERS: Record<
   ManagedFailedTier,
-  [group: Array<string>, notified: Array<"failed" | "missed">]
+  [
+    group: Array<string>,
+    notified: Array<"failed" | "missed">,
+    notification?: string,
+  ]
 > = {
-  input: [FIX_HERE, ["failed"]],
-  "terms-shortfall": [FIX_HERE, ["failed"]],
-  "too-large": [FIX_HERE, ["failed"]],
-  "terms-change": [FIX_HERE, ["failed"]],
-  "turn-provider-credential": [FIX_HERE, ["failed"]],
+  input: [
+    FIX_HERE,
+    ["failed"],
+    "The input file is missing, unreadable, or lacks the columns this " +
+      "exchange needs. Put a file with those columns in place (input.csv " +
+      "in this exchange's folder, where it has one). " +
+      "Later runs stop the same way until this is fixed.",
+  ],
+  "terms-shortfall": [
+    FIX_HERE,
+    ["failed"],
+    "Your input file cannot supply every agreed linkage key. Use a file " +
+      "that can, or open this app and set the exchange up again. " +
+      "Later runs stop the same way until this is fixed.",
+  ],
+  "too-large": [
+    FIX_HERE,
+    ["failed"],
+    "The set of values built from your input file was too large, so it " +
+      "was not sent. Split your input into smaller files, then open this " +
+      "app and set up one exchange for each. " +
+      "Later runs stop the same way until this is fixed.",
+  ],
+  // The evidence's change was declined, so running again is the step.
+  "terms-change": [
+    RUN_AGAIN,
+    ["failed"],
+    "Your partner's linkage terms changed and the change was declined, " +
+      "so this exchange is unchanged. Open this app and run it again to " +
+      "see the change, then accept or decline it. Scheduled runs stop " +
+      "until you accept it or your partner returns to the agreed terms.",
+  ],
+  "turn-provider-credential": [
+    FIX_HERE,
+    ["failed"],
+    "This browser had no API token saved for this exchange's TURN key, " +
+      "or the relay provider refused the key id or API token. Open this " +
+      "app and check both under Connection settings on this exchange's " +
+      "page. " +
+      "Later runs stop the same way until this is fixed.",
+  ],
   "custody-unreadable": [FIX_HERE, []],
-  "partner-set-too-large": [ASK_PARTNER, ["failed"]],
-  "partner-refused-set": [ASK_PARTNER, ["failed"]],
-  "partner-refused-terms": [ASK_PARTNER, ["failed"]],
-  "partner-refused-certificate": [ASK_PARTNER, ["failed"]],
-  "partner-channel-not-reliable": [ASK_PARTNER, ["failed"]],
-  "refused-partner-certificate": [ASK_PARTNER, ["failed"]],
-  "partner-stopped-signing": [ASK_PARTNER, ["failed"]],
-  "partner-protocol-refusal": [ASK_PARTNER, ["failed"]],
-  "partner-stop-at-matching-start": [ASK_PARTNER, ["failed"]],
+  "partner-set-too-large": [
+    ASK_PARTNER,
+    ["failed"],
+    "Your partner's set of values for a linkage key is larger than this " +
+      "browser can match. Ask your partner to split their input into " +
+      "smaller files and set up one exchange for each. Or run your side " +
+      "with the command-line application. " +
+      "Later runs stop the same way until this is settled.",
+  ],
+  "partner-refused-set": [
+    ASK_PARTNER,
+    ["failed"],
+    "Your partner's run refused to send its set of values. Their run " +
+      "reported why it refused; ask your partner to fix the cause on " +
+      "their side. " +
+      "Later runs stop the same way until this is settled.",
+  ],
+  "partner-refused-terms": [
+    ASK_PARTNER,
+    ["failed"],
+    "Your partner's run refused your linkage terms, which differ from " +
+      "theirs. Agree on the terms with your partner, then open this app " +
+      "to send yours or apply theirs. " +
+      "Later runs stop the same way until this is settled.",
+  ],
+  "partner-refused-certificate": [
+    ASK_PARTNER,
+    ["failed"],
+    "Your partner stopped the exchange because they sign receipts and " +
+      "this exchange does not. Ask your partner to stop signing receipts " +
+      "for this exchange, or open this app and turn on 'Sign a receipt' " +
+      "for it. " +
+      "Later runs stop the same way until this is settled.",
+  ],
+  "partner-channel-not-reliable": [
+    ASK_PARTNER,
+    ["failed"],
+    "Your partner opened a data channel that can lose or reorder " +
+      "messages, so this run refused it. Ask your partner to connect with " +
+      "the Alcove web app or command-line application. " +
+      "Later runs stop the same way until this is settled.",
+  ],
+  "refused-partner-certificate": [
+    ASK_PARTNER,
+    ["failed"],
+    "The signing certificate your partner presented is damaged, for " +
+      "another name, or not the one this exchange holds for them. Ask " +
+      "your partner to check how they sign. " +
+      "Later runs stop the same way until this is settled.",
+  ],
+  "partner-stopped-signing": [
+    ASK_PARTNER,
+    ["failed"],
+    "Your partner's run did not sign, and this exchange signs receipts. " +
+      "Ask your partner to sign receipts for this exchange again, or open " +
+      "this app and turn off 'Sign a receipt' for it. " +
+      "Later runs stop the same way until this is settled.",
+  ],
+  "partner-protocol-refusal": [
+    ASK_PARTNER,
+    ["failed"],
+    "Your partner's data did not follow the exchange protocol. Check " +
+      "with your partner which version of Alcove each of you runs: " +
+      "whoever runs the older one updates it. " +
+      "Later runs stop the same way until this is settled.",
+  ],
+  "partner-stop-at-matching-start": [
+    ASK_PARTNER,
+    ["failed"],
+    "Your partner's run stopped as matching started. Make sure you both " +
+      "run the current version of Alcove, then open this app and run the " +
+      "exchange again.",
+  ],
   // The evidence's exchange signs nothing, so running again is the step.
-  "signing-identity-missing": [RUN_AGAIN, ["failed"]],
+  "signing-identity-missing": [
+    RUN_AGAIN,
+    ["failed"],
+    "This browser did not hold the signing identity this exchange used " +
+      "for that run. This exchange signs nothing now, so open this app " +
+      "and run it again.",
+  ],
   "partner-stopped-responding": [RUN_AGAIN, []],
   "shard-stalled": [RUN_AGAIN, []],
   transport: [RUN_AGAIN, []],
   missed: [RUN_AGAIN, []],
-  expired: [NEW_INVITATION, []],
+  expired: [NEEDS_INVITATION, []],
   storage: [NEW_INVITATION, []],
-  "partner-storage": [NEW_INVITATION, ["failed", "missed"]],
-  "partial-rotation": [NEW_INVITATION, ["missed"]],
-  imported: [NEW_INVITATION, ["missed"]],
-  unexplained: [CONFIRM, ["failed"]],
+  "partner-storage": [
+    NEEDS_INVITATION,
+    ["failed", "missed"],
+    "Your partner could not save this exchange's new secret. Open this " +
+      "app and re-invite your partner. No run can reach them until then.",
+  ],
+  "partial-rotation": [
+    NEW_INVITATION,
+    ["missed"],
+    "A run did not save its new secret on this device, and a later run " +
+      "did not reach your partner. Open this app and re-invite your " +
+      "partner.",
+  ],
+  imported: [
+    NEW_INVITATION,
+    ["missed"],
+    "No run has succeeded since this exchange was restored from a backup " +
+      "or key file, so it may be out of date. If you have a newer backup " +
+      "or key file of this exchange, open this app and import it. " +
+      "Otherwise re-invite your partner.",
+  ],
+  unexplained: [
+    CONFIRM,
+    ["failed"],
+    "This run could not verify your partner. Open this app and send your " +
+      "partner the message on this exchange's page over your usual trusted " +
+      "channel. Confirm with them before you re-invite.",
+  ],
 };
 
 describe("a failure's notice", () => {
   test.each(Object.entries(TIERS))(
-    "%s shows its group's title and controls, and the notification says the same",
-    (name, [[title, recovery], notified]) => {
+    "%s shows its group's title and controls, and its notification the title and the step before what later runs do",
+    (name, [[title, recovery], notified, notification]) => {
       const tier = name as ManagedFailedTier;
       const [record, local] = MANAGED_FAILURE_TIER_EVIDENCE[tier];
       const alert = managedRunTierFailure(tier, record, local, NOW);
@@ -80,9 +215,7 @@ describe("a failure's notice", () => {
         if (notice?.kind !== tier) continue;
         expect(notice.title).toBe(title);
         expect(notice.tag).toBe(`${record.id}|${tier}`);
-        const [label, said] = notice.body.split(/: (.*)/s);
-        expect(label).toBe(record.label);
-        expect(alert.message.startsWith(said)).toBe(true);
+        expect(notice.body).toBe(`${record.label}: ${notification}`);
       }
     },
   );

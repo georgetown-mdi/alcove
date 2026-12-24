@@ -13,6 +13,7 @@ import { RoundCapacityError, isSetTooLargeError } from "@alcove/errors/errors";
 import {
   isPartnerStopAtMatchingStart,
   isShardStalled,
+  olderVersionOf,
 } from "@alcove/core/failureClass";
 import { divergentPartnerCertificate } from "@alcove/core/exchange/signingChecks";
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
@@ -62,14 +63,20 @@ import {
 } from "@psi/managed/managedFailureNotice";
 import { ManagedSignalingEndpointRefusedError } from "@psi/managed/managedRendezvous";
 import { ManagedSigningIdentityMissingError } from "@psi/managed/managedSigningIdentity";
-import { ProviderTurnMintError } from "@psi/transport/providerTurn";
+import {
+  ProviderTurnMintError,
+  providerTurnTokenMissingText,
+} from "@psi/transport/providerTurn";
 import { canReinviteFromRecord } from "@psi/managed/managedReinvite";
 import { failedWithDefaultRelayOff } from "@psi/transport/iceGathering";
 import { meetingPointFromSecret } from "@psi/managed/managedMeetingPoint";
 import { recordedPartnerCertificateTrust } from "@psi/managed/managedRecordPartnerCertificate";
 
 import { matchingKeyTurnedOffNotice } from "@psi/matchingKeyModel";
-import { webFailureMessage } from "@exchange/webFailureRemedy";
+import {
+  webFailureMessage,
+  webRemedyForCause,
+} from "@exchange/webFailureRemedy";
 
 import { PARTNER_REINVITE_TITLE } from "./partnerReinviteModel";
 
@@ -157,6 +164,19 @@ function failureState(
  * step. */
 function wholeMessage(message: string): ManagedFailureText {
   return { cause: message, step: "", recurs: false };
+}
+
+/** The text of a run whose mint from its TURN key yielded no servers. */
+function turnCredentialText(error: ProviderTurnMintError): ManagedFailureText {
+  if (error.failure === "no-token")
+    return { ...providerTurnTokenMissingText(error.provider), recurs: false };
+  const cause = failureCauseOf(error);
+  return {
+    cause: sanitizeErrorForDisplay(error),
+    step: (cause && webRemedyForCause(cause)) ?? "",
+    recurs: false,
+    ...(error.retryable ? { group: "run-again" } : {}),
+  };
 }
 
 /** The unreadable-custody state as a live launch reads it: the stored record
@@ -742,7 +762,13 @@ function classifyLaunchState(
       if (isPartnerStopAtMatchingStart(error))
         return recorded("partner-stop-at-matching-start");
       const { problem, remedy } = partnerProtocolRefusalCopy(error);
-      return failureState(benign, { cause: sentence(problem), step: remedy });
+      return failureState(benign, {
+        cause: sentence(problem),
+        step: remedy,
+        ...(olderVersionOf(error) === "this-party"
+          ? { group: "fix-here" }
+          : {}),
+      });
     }
     case "relay-registration":
       return relayRegistrationFailure(error);
@@ -759,10 +785,7 @@ function classifyLaunchState(
   )
     return savedAddressRefusedFailure(error);
   if (error instanceof ProviderTurnMintError && !dataExchangeStarted)
-    return failureState("turn-provider-credential", {
-      ...wholeMessage(webFailureMessage(error)),
-      ...(error.retryable ? { group: "run-again" } : {}),
-    });
+    return failureState("turn-provider-credential", turnCredentialText(error));
   const tier = deriveManagedFailureTier(afterRun, local, now);
   if (
     tier === "storage" &&

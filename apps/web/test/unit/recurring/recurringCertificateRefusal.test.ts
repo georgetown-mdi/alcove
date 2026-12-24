@@ -227,7 +227,13 @@ describe("a recurring run's certificate refusal read back from the record", () =
       now: NOW,
     });
     expect(notice?.kind).toBe("partner-refused-certificate");
-    expect(notice?.body).toBe(`${stored.label}: ${ABSENT_MESSAGE}`);
+    expect(notice?.body).toBe(
+      `${stored.label}: Your partner stopped the exchange because they sign ` +
+        "receipts and this exchange does not. Ask your partner to stop " +
+        "signing receipts for this exchange, or open this app and turn on " +
+        "'Sign a receipt' for it. Later runs stop the same way until this is " +
+        "settled.",
+    );
     expect(savedExchangeRow(stored, undefined, NOW).status).toMatch(
       /^Last run stopped: your partner signs receipts and this exchange does not \(.*\); ask your partner to stop signing receipts for it$/,
     );

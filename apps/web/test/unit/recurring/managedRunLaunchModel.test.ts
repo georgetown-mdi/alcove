@@ -2368,9 +2368,12 @@ describe("managedRunFailureFromRecord: a partner terms change the run did not ta
 
   test("with none stored, the alert says the change was declined and names no Apply", () => {
     const failure = managedRunFailureFromRecord(terms, undefined, NOW);
-    expect(failure?.message).toMatch(/the change was declined/);
+    expect(failure?.title).toBe("The run could not be completed");
+    expect(failure?.message).toMatch(
+      /the change was declined, .* Run it again to see the change, then accept or decline it\. Scheduled runs stop until you accept it or your partner returns to the agreed terms\.$/,
+    );
     expect(failure?.message).not.toMatch(/apply/i);
-    expect(failure?.recovery).toBe("none");
+    expect(failure?.recovery).toBe("retry");
   });
 });
 

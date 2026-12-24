@@ -4,7 +4,7 @@
  * group, one line for the cause, what was sent, and the step. The run surface's
  * alert ({@link ../../recurring/managedRunLaunchModel.ts}) and the between-visit
  * notification ({@link ./betweenVisitNotice.ts}) are both composed here, so
- * they say the same thing.
+ * they give the same cause and step, the notification in fewer words.
  */
 
 import {
@@ -60,10 +60,16 @@ import type { ManagedLocalState } from "./managedLocalStateShape";
 export type ManagedRunRecovery = "reinvite" | "retry" | "confirm" | "none";
 
 /** What the person does next: something on this device, something settled with
- * the partner, another run, a fresh invitation, or the out-of-band
- * confirmation of a partner this run could not verify. */
+ * the partner, another run, a fresh invitation (`"needs-invitation"` where no
+ * run works without it), or the out-of-band confirmation of a partner this run
+ * could not verify. */
 export type ManagedFailureGroup =
-  "fix-here" | "ask-partner" | "run-again" | "new-invitation" | "confirm";
+  | "fix-here"
+  | "ask-partner"
+  | "run-again"
+  | "new-invitation"
+  | "needs-invitation"
+  | "confirm";
 
 const GROUPS: Readonly<
   Record<
@@ -85,6 +91,10 @@ const GROUPS: Readonly<
   // "May": the next run can still reach the partner after some failed saves.
   "new-invitation": {
     title: "This exchange may need a fresh invitation",
+    recovery: "reinvite",
+  },
+  "needs-invitation": {
+    title: "This exchange needs a fresh invitation",
     recovery: "reinvite",
   },
   confirm: {
@@ -110,10 +120,13 @@ const SENT_LINES: Readonly<Record<FailureSent, string>> = {
 export interface ManagedFailureText {
   /** What happened, in one line. */
   cause: string;
-  /** What to do, short enough for a notification. */
+  /** What to do. */
   step: string;
   /** More of the step, shown on the exchange's page only. */
   onPage?: string;
+  /** The notification's shorter lines, each in place of the page's: a system
+   * cuts a long notification off, and its reader is not in the app. */
+  notification?: { step: string; cause?: string; recurs?: string };
   group?: ManagedFailureGroup;
   sent?: FailureSent;
   /** `false` leaves out the group's line that later runs stop the same way. */
@@ -159,11 +172,22 @@ export function termsShortfallText(singleColumn: boolean): ManagedFailureText {
           "The file may use a different separator. Save it with this " +
           'exchange\'s separator, or change "How your file separates fields" ' +
           "in this exchange's local settings to match your file.",
+        notification: {
+          step:
+            "Save it with this exchange's separator, or open this app and " +
+            'change "How your file separates fields" in the exchange\'s local ' +
+            "settings.",
+        },
         tag: "single-column",
       }
     : {
         cause: "Your input file cannot supply every agreed linkage key.",
         step: "Use a file that can, or set the exchange up again.",
+        notification: {
+          step:
+            "Use a file that can, or open this app and set the exchange up " +
+            "again.",
+        },
       };
 }
 
@@ -179,6 +203,18 @@ export function partnerRefusedCertificateText(
     step: signs
       ? PARTNER_PINNED_OTHER_FINGERPRINT_REMEDY
       : RECURRING_CERTIFICATE_REMEDY,
+    notification: signs
+      ? {
+          cause:
+            "Your partner has a different signing fingerprint on file for you.",
+          step: "Ask them to check yours with you and trust it.",
+          recurs: "Later runs stop until they do.",
+        }
+      : {
+          step:
+            "Ask your partner to stop signing receipts for this exchange, or " +
+            "open this app and turn on 'Sign a receipt' for it.",
+        },
   };
 }
 
@@ -231,6 +267,7 @@ export function refusedPartnerCertificateText(
             "Ask your partner to check how they sign. If they now sign with " +
             "another identity, the next run that meets it shows both " +
             "fingerprints and offers to trust theirs.",
+          notification: { step: "Ask your partner to check how they sign." },
         };
   const cause =
     "Your partner presented a signing certificate other than the one this " +
@@ -239,6 +276,11 @@ export function refusedPartnerCertificateText(
     return {
       cause,
       step: TRUSTED_PARTNER_CERTIFICATE_STEP,
+      notification: {
+        step:
+          "You have since trusted its fingerprint. Open this app and run this " +
+          "exchange again.",
+      },
       group: "run-again",
     };
   const replacedOn = replacedPartnerCertificateOn(record, refused);
@@ -257,6 +299,11 @@ export function refusedPartnerCertificateText(
           onPage:
             "Where your partner finds their fingerprint: " +
             `${WHERE_A_PARTNER_FINDS_ITS_FINGERPRINT}.`,
+          notification: {
+            cause: "Your partner presented a different signing certificate.",
+            step: "Open this app and check its fingerprint with your partner.",
+            recurs: "Later runs stop until this is settled.",
+          },
         }
       : {
           step:
@@ -269,6 +316,13 @@ export function refusedPartnerCertificateText(
             "If they tell you they went back to the replaced identity on " +
             `purpose, choose '${TRUST_PRESENTED_FINGERPRINT_LABEL}' on this ` +
             "exchange's page.",
+          notification: {
+            cause:
+              "Your partner signed with the identity they replaced on " +
+              `${replacedOn}.`,
+            step: "Ask them to sign with their current one.",
+            recurs: "Later runs stop until they do.",
+          },
         }),
   };
 }
@@ -288,12 +342,15 @@ export function signingIdentityMissingText(
   const cause = live
     ? "This exchange signs its receipts with the signing identity whose " +
       `fingerprint is ${fingerprint}, and this browser cannot sign with it.`
-    : "This browser did not hold the signing identity this exchange signed " +
-      "with then.";
+    : "This browser did not hold the signing identity this exchange used for " +
+      "that run.";
   if (!live && managedSigningFingerprint(record) === undefined)
     return {
       cause,
-      step: "It signs nothing now, so run it again.",
+      step: "This exchange signs nothing now, so run it again.",
+      notification: {
+        step: "This exchange signs nothing now, so open this app and run it again.",
+      },
       group: "run-again",
     };
   return {
@@ -315,7 +372,20 @@ export function signingIdentityMissingText(
           "again. Copy yours with 'Copy fingerprint' under 'Signing " +
           "identities' on the home page."
         : "re-invite your partner."),
+    notification: {
+      cause: "This browser does not hold its signing identity.",
+      step: "Open this app and load it from its file under 'Signing identities'.",
+      recurs: "Later runs stop until you do.",
+    },
   };
+}
+
+/** The re-invite as a notification's step: only an inviter's app makes the
+ * invitation. */
+function reinviteNotificationStep(side: ManagedExchangeRecord["side"]): string {
+  return side === "acceptor"
+    ? "Ask your partner to re-invite you."
+    : "Open this app and re-invite your partner.";
 }
 
 /** The shared secret passed `expires`. */
@@ -326,6 +396,7 @@ export function expiredText(expires: string | undefined): ManagedFailureText {
         ? "The shared secret expired."
         : `The shared secret expired ${dateTimeLabel(new Date(expires))}.`,
     step: "Re-invite your partner to run this exchange again.",
+    group: "needs-invitation",
   };
 }
 
@@ -361,21 +432,32 @@ function partnerStorageText(
   now: number,
 ): ManagedFailureText {
   const cause = sentence(PARTNER_SECRET_NOT_SAVED_PROBLEM);
+  const shortCause = "Your partner could not save this exchange's new secret.";
   const reach = partnerStorageReach(record, now);
   if (reach === "kept")
     return {
       cause,
       step: partnerSecretNotSavedKeptRemedy(record.side),
+      notification: {
+        cause: shortCause,
+        step: partnerSecretNotSavedKeptRemedy(record.side),
+      },
       reinvite: "if-runs-keep-failing",
     };
+  const afterSuccess = reach === "not-kept-after-success";
   return {
     cause,
-    step:
-      reach === "not-kept-after-success"
-        ? "This exchange needs a fresh invitation, which keeps your terms and " +
-          "gives it a new secret."
-        : "No run can reach your partner until this exchange gets a fresh " +
-          "invitation, which keeps your terms and gives it a new secret.",
+    step: afterSuccess
+      ? "This exchange needs a fresh invitation, which keeps your terms and " +
+        "gives it a new secret."
+      : "No run can reach your partner until this exchange gets a fresh " +
+        "invitation, which keeps your terms and gives it a new secret.",
+    group: "needs-invitation",
+    notification: {
+      cause: shortCause,
+      step: reinviteNotificationStep(record.side),
+      ...(afterSuccess ? {} : { recurs: "No run can reach them until then." }),
+    },
   };
 }
 
@@ -416,6 +498,11 @@ const KINDS: Readonly<Record<ManagedFailedTier, FailureKind>> = {
         "The set of values built from your input file " +
         `${tooLargeSetProblem(lastRun ?? {})}, so it was not sent.`,
       step: "Split your input into smaller files and set up one exchange for each.",
+      notification: {
+        step:
+          "Split your input into smaller files, then open this app and set up " +
+          "one exchange for each.",
+      },
       ...(lastRun?.setUncounted === true ? { tag: "uncounted" } : {}),
     }),
   },
@@ -442,6 +529,11 @@ const KINDS: Readonly<Record<ManagedFailedTier, FailureKind>> = {
         step:
           "Check both under Connection settings on this exchange's page, then " +
           "run it again.",
+        notification: {
+          step:
+            "Open this app and check both under Connection settings on this " +
+            "exchange's page.",
+        },
       };
     },
   },
@@ -461,6 +553,12 @@ const KINDS: Readonly<Record<ManagedFailedTier, FailureKind>> = {
               "Apply or decline the change on this exchange's page. Runs stop " +
               "until you apply the change or your partner returns to the " +
               "agreed terms.",
+            notification: {
+              step:
+                "Open this app and apply or decline the change. Runs stop " +
+                "until you apply it or your partner returns to the agreed " +
+                "terms.",
+            },
             recurs: false,
           }
         : {
@@ -469,7 +567,15 @@ const KINDS: Readonly<Record<ManagedFailedTier, FailureKind>> = {
               "declined, so this exchange is unchanged.",
             step:
               "Run it again to see the change, then accept or decline it. " +
-              "Scheduled runs stop until you do.",
+              "Scheduled runs stop until you accept it or your partner " +
+              "returns to the agreed terms.",
+            notification: {
+              step:
+                "Open this app and run it again to see the change, then " +
+                "accept or decline it. Scheduled runs stop until you accept " +
+                "it or your partner returns to the agreed terms.",
+            },
+            group: "run-again",
             recurs: false,
           },
   },
@@ -513,6 +619,11 @@ const KINDS: Readonly<Record<ManagedFailedTier, FailureKind>> = {
         "Agree on the linkage terms with your partner: choose Make a terms " +
         "update under Change terms on this exchange's page to send yours, or " +
         "apply theirs, then run again.",
+      notification: {
+        step:
+          "Agree on the terms with your partner, then open this app to send " +
+          "yours or apply theirs.",
+      },
     }),
   },
   "partner-refused-certificate": {
@@ -533,6 +644,11 @@ const KINDS: Readonly<Record<ManagedFailedTier, FailureKind>> = {
         "Your partner opened a data channel that can lose or reorder " +
         "messages, so this run refused it.",
       step: PARTNER_CHANNEL_NOT_RELIABLE_REMEDY,
+      notification: {
+        step:
+          "Ask your partner to connect with the Alcove web app or " +
+          "command-line application.",
+      },
     }),
   },
   "refused-partner-certificate": {
@@ -553,6 +669,11 @@ const KINDS: Readonly<Record<ManagedFailedTier, FailureKind>> = {
         "Ask your partner to sign receipts for this exchange again. Or, to " +
         "run it without a receipt, turn off 'Sign a receipt' under 'Signed " +
         "receipt' on this exchange's page.",
+      notification: {
+        step:
+          "Ask your partner to sign receipts for this exchange again, or open " +
+          "this app and turn off 'Sign a receipt' for it.",
+      },
     }),
   },
   "partner-protocol-refusal": {
@@ -573,6 +694,11 @@ const KINDS: Readonly<Record<ManagedFailedTier, FailureKind>> = {
     describe: () => ({
       cause: "Your partner's run stopped as matching started.",
       step: PARTNER_STOPPED_AT_MATCHING_REMEDY,
+      notification: {
+        step:
+          "Make sure you both run the current version of Alcove, then open " +
+          "this app and run the exchange again.",
+      },
       recurs: false,
     }),
   },
@@ -643,25 +769,39 @@ const KINDS: Readonly<Record<ManagedFailedTier, FailureKind>> = {
     group: "new-invitation",
     sent: "unstated",
     notified: "after-miss",
-    describe: () => ({
+    describe: ({ side }) => ({
       cause:
         "A run stopped before saving the new secret on this device, and a " +
         "later run did not reach your partner, who probably has a secret this " +
         "device lacks.",
       step: "Re-invite your partner.",
+      notification: {
+        cause:
+          "A run did not save its new secret on this device, and a later run " +
+          "did not reach your partner.",
+        step: reinviteNotificationStep(side),
+      },
     }),
   },
   imported: {
     group: "new-invitation",
     sent: "unstated",
     notified: "after-miss",
-    describe: () => ({
+    describe: ({ side }) => ({
       cause:
         "No run has succeeded since this exchange was restored from a backup " +
         "or key file, so it may be out of date.",
       step:
         "If you have a newer backup or key file of this exchange, import it. " +
         "Otherwise re-invite your partner.",
+      notification: {
+        step:
+          "If you have a newer backup or key file of this exchange, open this " +
+          "app and import it. Otherwise " +
+          (side === "acceptor"
+            ? "ask your partner to re-invite you."
+            : "re-invite your partner."),
+      },
     }),
   },
   // Names no benign cause and invents no security guidance: the message to
@@ -678,6 +818,12 @@ const KINDS: Readonly<Record<ManagedFailedTier, FailureKind>> = {
       onPage:
         "This can be an ordinary problem on their side, or a sign that " +
         "someone is interfering.",
+      notification: {
+        step:
+          "Open this app and send your partner the message on this exchange's " +
+          "page over your usual trusted channel. Confirm with them before you " +
+          "re-invite.",
+      },
     }),
   },
 };
@@ -719,10 +865,12 @@ export function managedFailureText(
 export interface ManagedFailureNotice {
   title: string;
   recovery: ManagedRunRecovery;
-  /** What happened, what was sent, and the step. */
-  summary: string;
-  /** {@link summary}, and the rest of the step. */
+  /** The alert's text: what happened, what was sent, whether later runs stop
+   * the same way, and the whole step. */
   message: string;
+  /** The notification's text: what happened and the step, with later runs
+   * last, since a system cuts a long notification off at its end. */
+  notification: string;
 }
 
 /** Compose `tier`'s notice from `text`, which `tier`'s group lays out unless
@@ -732,18 +880,24 @@ export function managedFailureNotice(
   text: ManagedFailureText,
 ): ManagedFailureNotice {
   const { title, recovery, recurs } = GROUPS[text.group ?? KINDS[tier].group];
+  const { cause, step, onPage, notification } = text;
+  const laterRuns = text.recurs === false ? undefined : recurs;
   const joined = (lines: ReadonlyArray<string | undefined>) =>
     lines.filter((line) => line !== undefined && line !== "").join(" ");
-  const summary = joined([
-    text.cause,
-    SENT_LINES[text.sent ?? KINDS[tier].sent],
-    text.recurs === false ? undefined : recurs,
-    text.step,
-  ]);
   return {
     title,
     recovery,
-    summary,
-    message: joined([summary, text.onPage]),
+    message: joined([
+      cause,
+      SENT_LINES[text.sent ?? KINDS[tier].sent],
+      laterRuns,
+      step,
+      onPage,
+    ]),
+    notification: joined([
+      notification?.cause ?? cause,
+      notification?.step ?? step,
+      notification?.recurs ?? laterRuns,
+    ]),
   };
 }

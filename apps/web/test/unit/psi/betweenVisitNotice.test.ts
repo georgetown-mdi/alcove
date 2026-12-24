@@ -326,11 +326,6 @@ describe("betweenVisitNotice: the failures that need the operator", () => {
 
   const PINNED = `${"P".repeat(42)}A`;
   const PRESENTED = `${"Q".repeat(42)}A`;
-  const DIFFERENT_CERTIFICATE =
-    "Riverbend quarterly: Your partner presented a signing certificate other " +
-    "than the one this exchange holds for them. The run stopped before any " +
-    "linkage key or data was sent.";
-
   /** The notice for a refused certificate, on an exchange that pins
    * `partnerFingerprint`. */
   const refusedCertificate = (
@@ -360,15 +355,11 @@ describe("betweenVisitNotice: the failures that need the operator", () => {
       },
     );
 
-  test("a scheduled run's refusal of a changed certificate sends the operator to the page, after the check with the partner", () => {
+  test("a scheduled run's refusal of a changed certificate sends the operator to the app to check it with the partner", () => {
     expect(refusedCertificate(PINNED)?.body).toBe(
-      `${DIFFERENT_CERTIFICATE} Later runs stop the same way until this is ` +
-        "settled. Ask your partner for their fingerprint and check it against " +
-        "the presented one on this exchange's page. If they changed signing " +
-        "identity and the presented fingerprint is theirs, choose 'Trust the " +
-        "presented fingerprint' there. If they did not change it, ask them to " +
-        "sign with the identity whose fingerprint is on file. Then run this " +
-        "exchange again.",
+      "Riverbend quarterly: Your partner presented a different signing " +
+        "certificate. Open this app and check its fingerprint with your " +
+        "partner. Later runs stop until this is settled.",
     );
   });
 
@@ -376,11 +367,9 @@ describe("betweenVisitNotice: the failures that need the operator", () => {
     "the %s's scheduled run that met the certificate its partner replaced asks for the current one",
     (side) => {
       expect(refusedCertificate(PINNED, "2026-06-30", side)?.body).toBe(
-        `${DIFFERENT_CERTIFICATE} Later runs stop the same way until this is ` +
-          "settled. The presented fingerprint is your partner's replaced one, " +
-          "which this exchange records as replaced on 2026-06-30. Ask them to " +
-          "sign with their current signing identity, whose fingerprint is on " +
-          "file, then run this exchange again.",
+        "Riverbend quarterly: Your partner signed with the identity they " +
+          "replaced on 2026-06-30. Ask them to sign with their current one. " +
+          "Later runs stop until they do.",
       );
     },
   );
@@ -389,19 +378,35 @@ describe("betweenVisitNotice: the failures that need the operator", () => {
     const trusted = refusedCertificate(PRESENTED);
     expect(trusted?.title).toBe("The run could not be completed");
     expect(trusted?.body).toBe(
-      `${DIFFERENT_CERTIFICATE} You trusted the presented fingerprint, and ` +
-        "this exchange now holds it for your partner. Run this exchange again.",
+      "Riverbend quarterly: Your partner presented a signing certificate " +
+        "other than the one this exchange holds for them. You have since " +
+        "trusted its fingerprint. Open this app and run this exchange again.",
     );
     expect(refusedCertificate(`${"R".repeat(42)}A`)?.body).toContain(
       "Ask your partner to check how they sign",
     );
   });
 
-  test("an unverified partner's notice sends the operator to the confirmation, and leaves its reading to the page", () => {
-    expect(noticeFor(failed("auth"))?.body).toBe(
-      "Riverbend quarterly: This run could not verify your partner. Send your " +
-        "partner the message on this exchange's page over your usual trusted " +
-        "channel, and confirm with them before you re-invite.",
+  test.each([
+    [
+      "signing-identity-missing",
+      "This browser does not hold its signing identity. Open this app and " +
+        "load it from its file under 'Signing identities'. Later runs stop " +
+        "until you do.",
+    ],
+    [
+      "partner-refused-certificate",
+      "Your partner has a different signing fingerprint on file for you. Ask " +
+        "them to check yours with you and trust it. Later runs stop until " +
+        "they do.",
+    ],
+  ] as const)("on an exchange that signs, %s gives its step", (kind, said) => {
+    const signingIdentity = {
+      kind: "browser",
+      fingerprint: `${"S".repeat(42)}A`,
+    } as const;
+    expect(noticeFor(failed(kind), { signingIdentity })?.body).toBe(
+      `Riverbend quarterly: ${said}`,
     );
   });
 
@@ -424,7 +429,7 @@ describe("betweenVisitNotice: the failures that need the operator", () => {
       singleColumnInput: true,
     })?.body;
     expect(oneColumn).toContain("was read as a single column");
-    expect(oneColumn).toContain("may use a different separator");
+    expect(oneColumn).toContain("Save it with this exchange's separator");
     expect(oneColumn).not.toContain("Use a file that can");
     const plain = noticeFor(failed("terms-shortfall"))?.body;
     expect(plain).toContain("Use a file that can");
@@ -454,9 +459,9 @@ describe("betweenVisitNotice: the failures that need the operator", () => {
     (reading, problem) => {
       expect(noticeFor({ ...failed("too-large"), ...reading })?.body).toBe(
         "Riverbend quarterly: The set of values built from your input file " +
-          `${problem}, so it was not sent. Later runs stop the same way until ` +
-          "this is fixed. Split your input into smaller files and set up one " +
-          "exchange for each.",
+          `${problem}, so it was not sent. Split your input into smaller ` +
+          "files, then open this app and set up one exchange for each. Later " +
+          "runs stop the same way until this is fixed.",
       );
     },
   );
@@ -581,6 +586,26 @@ describe("betweenVisitNotice: a missed window after an interrupted key exchange"
     expect(notice?.kind).toBe("partial-rotation");
     expect(notice?.body).toContain("Riverbend quarterly");
     expect(notice?.body).toMatch(/re-invite your partner/i);
+  });
+
+  test("tells an acceptor, whose app makes no invitation, to ask for one", () => {
+    const body = (local: ManagedLocalState | undefined) =>
+      betweenVisitNotice({
+        record: {
+          ...missedAfterMarker(1),
+          side: "acceptor",
+          ...(local && { rotationInFlightSince: undefined }),
+        },
+        local,
+        caughtUpMisses: 0,
+        disposition: "missed",
+        now: NOW,
+      })?.body;
+
+    expect(body(undefined)).toMatch(/\. Ask your partner to re-invite you\.$/);
+    expect(body({ imported: { importedAt: MARKED_AT } })).toMatch(
+      /\. Otherwise ask your partner to re-invite you\.$/,
+    );
   });
 
   test("holds every later miss to one notice: the tag is the standing state", () => {
@@ -745,7 +770,9 @@ describe("betweenVisitNotice: a partner terms change the run did not take on", (
 
   test("with a proposal stored, asks the operator to apply or decline it", () => {
     expect(notice(stored)?.kind).toBe("terms-change");
-    expect(notice(stored)?.body).toContain("Apply or decline the change");
+    expect(notice(stored)?.body).toContain(
+      "Open this app and apply or decline the change. Runs stop until",
+    );
   });
 
   test("with none stored, says the change was declined and names no apply", () => {

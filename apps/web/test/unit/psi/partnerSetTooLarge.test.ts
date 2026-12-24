@@ -272,9 +272,9 @@ describe("a managed exchange", () => {
       "Your partner's set of values for a linkage key is larger than this " +
         "browser can match. Later runs stop the same way until this is " +
         "settled. " +
-        "Run this exchange with the command-line application, or ask your " +
-        "partner to split their input into smaller files and set up one " +
-        "exchange for each.",
+        "Ask your partner to split their input into smaller files and set up " +
+        "one exchange for each. Or run your side with the command-line " +
+        "application.",
     );
     expect(managedRunRetryable(failure)).toBe(false);
   });
@@ -289,7 +289,7 @@ describe("a managed exchange", () => {
     });
     expect(notice?.kind).toBe("partner-set-too-large");
     expect(notice?.body).toContain(
-      "larger than this browser can match. Later runs stop the same way",
+      "larger than this browser can match. Ask your partner to split their",
     );
     expect(notice?.body).toContain("with the command-line application");
   });

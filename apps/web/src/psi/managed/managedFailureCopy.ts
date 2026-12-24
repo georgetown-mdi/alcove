@@ -161,15 +161,14 @@ export function tooLargeFailureClause(reading: TooLargeReading): string {
   }
 }
 
-/** The title over a too-large failure; shared by the one-shot exchange, a
- * managed run's live refusal, and the record read back. */
+/** The title over a too-large failure; shared by the one-shot exchange and
+ * the console. */
 export function tooLargeFailureTitle(reading: TooLargeReading): string {
   return capitalized(tooLargeFailureClause(reading));
 }
 
-/** The title over a refusal of a partner's set larger than this browser can
- * match; shared by the one-shot exchange, a managed run's alert, and the
- * between-visit notification. */
+/** The one-shot exchange's title over a refusal of a partner's set larger than
+ * this browser can match. */
 export const PARTNER_SET_TOO_LARGE_TITLE =
   "Your partner's set is too large for this browser";
 
@@ -183,13 +182,11 @@ export const PARTNER_SET_TOO_LARGE_PROBLEM =
  * words the one-shot exchange, the next-visit alert, and the between-visit
  * notification all state it in. */
 export const PARTNER_SET_TOO_LARGE_REMEDY =
-  "Run this exchange with the command-line application, or ask your " +
-  "partner to split their input into smaller files and set up one " +
-  "exchange for each.";
+  "Ask your partner to split their input into smaller files and set up one " +
+  "exchange for each. Or run your side with the command-line application.";
 
-/** The title over a run stopped because the partner's run refused to send its
- * set; shared by the one-shot exchange, a managed run's alert, and the
- * between-visit notification. */
+/** The one-shot exchange's title over a run stopped because the partner's run
+ * refused to send its set. */
 export const PARTNER_REFUSED_SET_TITLE =
   "Your partner's run refused to send its set";
 
@@ -267,14 +264,14 @@ export function divergentPartnerCertificateRows({
 }
 
 /** The title over a run that refused the data channel its partner opened as
- * able to lose or reorder messages; shared by the one-shot exchange, the
- * recurring run, the between-visit notification and the console. */
+ * able to lose or reorder messages; shared by the one-shot exchange and the
+ * console. */
 export const PARTNER_CHANNEL_NOT_RELIABLE_TITLE =
   "Your partner's data channel was refused";
 
 /** The title over a run stopped because the partner could not save the new
- * shared secret this side had saved; shared by the one-shot exchange, a
- * managed run's alert, and the between-visit notification. */
+ * shared secret this side had saved; shared by the one-shot exchange and the
+ * standing condition's view. */
 export const PARTNER_SECRET_NOT_SAVED_TITLE =
   "Your partner could not save the new secret";
 
@@ -300,8 +297,8 @@ export function partnerSecretNotSavedKeptRemedy(
   );
 }
 
-/** The title of the alert for a rotation this device could not save: a run's
- * own and the standing condition it raised. */
+/** The title of the standing condition raised by a rotation this device could
+ * not save. */
 export const STORAGE_FAILURE_TITLE =
   "A run could not save this exchange's new secret";
 
@@ -347,9 +344,8 @@ export function reinviteIfRunsKeepFailing(
   );
 }
 
-/** The title of the alert for a refusal over a difference in the linkage
- * terms; shared by the one-shot exchange, a managed run's alert, and the
- * between-visit notification. */
+/** The title of the one-shot exchange's alert for a refusal over a difference
+ * in the linkage terms. */
 export const TERMS_DIFFERENCE_TITLE =
   "Your linkage terms differ from your partner's";
 
@@ -369,8 +365,7 @@ export const TERMS_DIFFERENCE_PROBLEM: Record<
 };
 
 /** The title over a run whose partner sent nothing during matching for as long
- * as the run waits; shared by the one-shot exchange and a managed run's
- * alert. */
+ * as the run waits; shared by the one-shot exchange and the console. */
 export const PARTNER_STOPPED_RESPONDING_TITLE =
   "Your partner stopped responding";
 
@@ -468,8 +463,7 @@ export function earlierAttemptFileCopy(
 
 /** The title over a run refused because its partner's first message of
  * matching was its local-fault abort ({@link isPartnerStopAtMatchingStart});
- * shared by the one-shot exchange, a managed run's live and recorded alerts,
- * and the between-visit notification. */
+ * shared by the one-shot exchange and the console. */
 export const PARTNER_STOP_AT_MATCHING_START_TITLE = "Matching could not start";
 
 /** The message over such a run, which names no party as the one to update. */
@@ -488,8 +482,7 @@ export function partnerStopAtMatchingStartCopy(
 }
 
 /** The title over a run whose split encryption stopped on a PSI worker that
- * reported no progress ({@link isShardStalled}); shared by the one-shot
- * exchange and a managed run's live and recorded alerts. */
+ * reported no progress ({@link isShardStalled}), on the one-shot exchange. */
 const SHARD_STALLED_TITLE = "Encrypting the data made no progress";
 
 /** The message over such a run: the error's own sentence, which names the step

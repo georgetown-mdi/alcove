@@ -214,7 +214,12 @@ describe("a managed exchange whose partner refused its linkage terms", () => {
       now: NOW,
     });
     expect(notice?.kind).toBe("partner-refused-terms");
-    expect(notice?.body).toBe(`${stored.label}: ${MESSAGE}`);
+    expect(notice?.body).toBe(
+      `${stored.label}: Your partner's run refused your linkage terms, which ` +
+        "differ from theirs. Agree on the terms with your partner, then open " +
+        "this app to send yours or apply theirs. Later runs stop the same way " +
+        "until this is settled.",
+    );
     expect(savedExchangeRow(stored, undefined, NOW).status).toMatch(
       /^Last run stopped: your partner's run refused your linkage terms \(.*\); agree on the terms through a terms update$/,
     );

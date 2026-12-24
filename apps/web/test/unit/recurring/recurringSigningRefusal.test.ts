@@ -636,8 +636,8 @@ describe("a signing identity this browser does not hold", () => {
     );
     const failure = managedRunFailureFromRecord(stored, undefined, NOW);
     expect(failure?.message).toBe(
-      "This browser did not hold the signing identity this exchange signed " +
-        `with then. ${STOPPED_BEFORE_CONNECTING} ${LOAD_IDENTITY} If this ` +
+      "This browser did not hold the signing identity this exchange used for " +
+        `that run. ${STOPPED_BEFORE_CONNECTING} ${LOAD_IDENTITY} If this ` +
         "browser holds it by now, run the exchange again. Without the file, " +
         "choose another identity under 'Signed receipt' on this exchange's " +
         "page, then re-invite your partner.",
@@ -666,7 +666,7 @@ describe("a signing identity this browser does not hold", () => {
       expect(copy).not.toMatch(/does not hold|cannot sign|signs its receipts/);
       expect(failure?.message).toContain(
         "This browser did not hold the signing identity this exchange " +
-          "signed with then.",
+          "used for that run.",
       );
       expect(
         failure?.message.endsWith(` then ${ACCEPTOR_ANOTHER_IDENTITY_STEP}`),
@@ -679,7 +679,7 @@ describe("a signing identity this browser does not hold", () => {
     const stored = managedRecordFixture({ lastRun: missing });
     expect(
       managedRunFailureFromRecord(stored, undefined, NOW)?.message,
-    ).toContain("It signs nothing now, so run it again.");
+    ).toContain("This exchange signs nothing now, so run it again.");
   });
 
   test("the list row names an identity this browser does not hold, and only that", () => {

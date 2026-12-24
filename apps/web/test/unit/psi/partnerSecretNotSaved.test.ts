@@ -321,7 +321,7 @@ describe("a managed exchange", () => {
         partnerSecretNotSavedKeptRemedy("acceptor"),
       );
       expect(notice?.body).toMatch(
-        /\. No run can reach your partner until this exchange gets a fresh invitation, which keeps your terms and gives it a new secret\.$/,
+        /new secret\. Ask your partner to re-invite you\. No run can reach them until then\.$/,
       );
       expect(savedExchangeRow(stored, undefined, NOW).status).toMatch(
         /^Last run stopped: your partner could not save the new secret \(.*\); no run can reach them until you re-invite$/,
@@ -394,7 +394,7 @@ describe("a managed exchange", () => {
       });
       expect(notice?.kind).toBe("partner-storage");
       expect(notice?.body).toMatch(
-        /\. This exchange needs a fresh invitation, which keeps your terms and gives it a new secret\.$/,
+        /new secret\. Ask your partner to re-invite you\.$/,
       );
       expect(notice?.body).not.toMatch(/No run can reach/);
       const without = betweenVisitNotice({
@@ -405,7 +405,7 @@ describe("a managed exchange", () => {
         now: NOW,
       });
       expect(without?.body).toMatch(
-        /\. No run can reach your partner until this exchange gets a fresh invitation, which keeps your terms and gives it a new secret\.$/,
+        /new secret\. Ask your partner to re-invite you\. No run can reach them until then\.$/,
       );
     });
 
