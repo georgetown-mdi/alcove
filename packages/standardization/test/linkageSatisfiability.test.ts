@@ -107,9 +107,9 @@ describe("coalesceSubstitutesConstant", () => {
     function: "coalesce",
     params: { default: FALLBACK },
   };
-  // One step per core function, with params that let it do its job. The values
-  // below are chosen so every function that CAN empty a value does so for at
-  // least one of them.
+  // One step per standardizing function, with params that let it do its job.
+  // The values below are chosen so every function that CAN empty a value does
+  // so for at least one of them.
   const PARAMS: Record<string, Record<string, unknown> | undefined> = {
     substring: { start: 1, length: 3 },
     pad_left: { length: 9 },
@@ -167,10 +167,10 @@ describe("coalesceSubstitutesConstant", () => {
   });
 
   test("the verdict matches whether the declared fallback is ever substituted", () => {
-    // The predicate against the runtime, for every core function in front of a
-    // coalesce: the fallback reaches the output exactly where the predicate says
-    // the step substitutes. The coalesce is last so the constant is observable
-    // rather than transformed by a later step.
+    // The predicate against the runtime, for every standardizing function in
+    // front of a coalesce: the fallback reaches the output exactly where the
+    // predicate says the step substitutes. The coalesce is last so the constant
+    // is observable rather than transformed by a later step.
     for (const fn of STANDARDIZATION_FUNCTION_NAMES) {
       const preceding = [stepFor(fn)];
       const substituted = VALUES.some((value) =>
@@ -191,7 +191,7 @@ describe("coalesceSubstitutesConstant", () => {
       );
   });
 
-  test("a default core cannot substitute is no substitution at any position", () => {
+  test("a default the pipeline cannot substitute is no substitution at any position", () => {
     // Wire params are z.unknown(), so a partner can declare `default` as any JSON
     // value or omit it; every non-string runs as an absent default.
     const emptying = [stepFor("substring")];
@@ -464,9 +464,10 @@ describe("substringCollapsesParsedDateToConstant", () => {
   });
 
   test("a parse_date that yields no value at all collapses nothing", () => {
-    // An input format that core cannot assemble a date from drops every record, so
-    // there is no rendered layout to slice -- a narrowing the dead-key advisory
-    // reports, not a collapse. Held to the runtime as well as to the predicate.
+    // An input format that `parse_date` cannot assemble a date from drops every
+    // record, so there is no rendered layout to slice -- a narrowing the
+    // dead-key advisory reports, not a collapse. Held to the runtime as well as
+    // to the predicate.
     const firstFour = slice(1, 4);
     const incomplete = [parseDate("ACME-YYYYMMDD", "MM/DD"), firstFour];
     for (const date of DATES) expect(runPipeline(date, incomplete)).toBeNull();
@@ -995,12 +996,12 @@ describe("substringCollapsesParsedDateToConstant", () => {
   });
 
   test("a step this build cannot run takes the wider word, not the milder one", () => {
-    // The function name is partner free text, so a name core does not recognize
+    // The function name is partner free text, so an unrecognized name
     // reaches the predicate. The measurement cannot compile it, so the window's
     // breadth is unknown -- and on a consent surface an unknown breadth resolves
     // UP to the collapse word, never down to the truncation the last link looks
     // like. Were it to decline the verdict, an inviter would drop the marker from
-    // "any date" to "partial" by naming one step core cannot run.
+    // "any date" to "partial" by naming one step no build can run.
     const unknownInRun = [
       parseDate("ACME-YYYYMMDD"),
       { function: "no_such_function" },
@@ -1217,10 +1218,10 @@ describe("pipelineAlwaysDrops rescue equivalence", () => {
 
   // The rescue with no position half: the declared default's shape alone. The
   // rescue is what this compares, so the DROP sources are held equal -- the
-  // measured substring run and the degenerate declared window are asked of core,
-  // whose readings of them are not what is under test, while the rest is a local
-  // transcription rather than a call into the shipped predicate, which would
-  // compare it to itself.
+  // measured substring run and the degenerate declared window are asked of the
+  // package, whose readings of them are not what is under test, while the rest
+  // is a local transcription rather than a call into the shipped predicate,
+  // which would compare it to itself.
   const dropsUnderDefaultShapeRescue = (
     steps: ReadonlyArray<TransformStep>,
   ): boolean => {
@@ -1244,9 +1245,9 @@ describe("pipelineAlwaysDrops rescue equivalence", () => {
     return dropped;
   };
 
-  // Every function core knows, bare, plus the parse_date and coalesce shapes the
-  // two formulations turn on: a wire step's params are z.unknown(), so the
-  // non-string and null spellings are reachable from a partner's terms.
+  // Every function the pipeline knows, bare, plus the parse_date and coalesce
+  // shapes the two formulations turn on: a wire step's params are z.unknown(),
+  // so the non-string and null spellings are reachable from a partner's terms.
   const ALPHABET: ReadonlyArray<TransformStep> = [
     ...STANDARDIZATION_FUNCTION_NAMES.map((fn) => ({ function: fn })),
     { function: "parse_date", params: {} },
@@ -2408,9 +2409,9 @@ describe("transformRefusalIn", () => {
   });
 
   test("holds no byte of a document a partner authored", () => {
-    // The label is core's narrowed one, so a front end interpolating it echoes
-    // no function name, param name, or param value the document declares --
-    // measured with a marker planted in all three.
+    // The label is the refusal's narrowed one, so a front end interpolating it
+    // echoes no function name, param name, or param value the document declares
+    // -- measured with a marker planted in all three.
     const terms: LinkageTerms = {
       ...minimalTerms,
       linkageKeys: keysWithTransform([
@@ -2483,9 +2484,10 @@ describe("transformRefusalIn", () => {
   });
 
   test("reads no property shaped like a refusal, whatever it holds", () => {
-    // Only the two marking sites in core can write the refusal, so a chain link
-    // a front end did not mint holds none, even one naming a label this build
-    // renders, and the caller keeps its generic message.
+    // Only the two marking sites in linkageSatisfiability.ts can write the
+    // refusal, so a chain link a front end did not mint holds none, even one
+    // naming a label this build renders, and the caller keeps its generic
+    // message.
     const taggedChain = (refusal: unknown): Error =>
       new Error("mint failed", {
         cause: { alcoveTransformRefusal: refusal },
@@ -2916,7 +2918,7 @@ describe("assessLinkageSatisfiability dead keys", () => {
   const columns = ["dob"];
 
   test("a parse_date element transform whose input omits a component is a dead key", () => {
-    // input_format "MM/DD" (no year): core's parseDateFactory requires all of
+    // input_format "MM/DD" (no year): parseDateFactory requires all of
     // YYYY/MM/DD, so it drops every record -- the key can never match.
     const { unsatisfied, satisfiableKeyCount, deadKeys } =
       assessLinkageSatisfiability(

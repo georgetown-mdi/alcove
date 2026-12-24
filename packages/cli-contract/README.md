@@ -7,7 +7,7 @@ the fd-3 event schema, the warning sources, the CLI's named exit codes, and the 
 The exit codes are declared once, as named constants and as `EXIT_CODE_TABLE`, every code with its name in the order [docs/CLI.md](../../docs/CLI.md#exit-codes) lists them.
 That table is the exit-code reference: it states what each code means and what a supervisor does with it, and a test holds it to `EXIT_CODE_TABLE` row for row.
 
-The `cause` field is built from one row per kind of core's failure-cause catalog (`FAILURE_CAUSE_STREAM_FIELDS`).
+The `cause` field is built from one row per kind of the failure-cause catalog (`FAILURE_CAUSE_STREAM_FIELDS`).
 The kinds the stream states are that record's keys, and a cause whose kind has no row is dropped rather than built.
 
 The `@alcove/cli-contract/config-paths` subpath is the rule for a local path written in an exchange configuration file, which the CLI applies when it reads the file and the console when it checks the same paths: a relative path is joined to the folder holding the file as text, and each `..` is left for the system to resolve.

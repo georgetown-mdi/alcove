@@ -1,9 +1,9 @@
 name: Nightly Mutation Tests
 
-# Scheduled nightly mutation-testing run over the core security-bearing files --
-# packages/core/src/auth.ts, internal/connection/abortMarker.ts,
-# internal/connection/chunkedAead.ts, and
-# connection/encryptedMessageConnection.ts. Stryker mutates each of them and
+# Scheduled nightly mutation-testing run over four security-bearing files --
+# auth.ts, internal/connection/abortMarker.ts and
+# connection/encryptedMessageConnection.ts under packages/core/src, and
+# packages/connection/src/chunkedAead.ts. Stryker mutates each of them and
 # re-runs per mutant the packages/core unit tests that reach it, so what this
 # leg reports is whether a test DISTINGUISHES the mutated behavior, not whether
 # a line was executed. It fails when any one file scores below the floor

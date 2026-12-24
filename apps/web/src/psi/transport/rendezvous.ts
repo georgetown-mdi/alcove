@@ -155,8 +155,8 @@ function registrationCauseOf(
 }
 
 /**
- * What a registration that failed with `err` throws: core's sentence for the
- * cause of a PeerJS error from the coordination server, which holds none of
+ * What a registration that failed with `err` throws: the catalog's sentence for
+ * the cause of a PeerJS error from the coordination server, which holds none of
  * the server's text, else `err` itself.
  */
 function registrationFailure(err: unknown): unknown {

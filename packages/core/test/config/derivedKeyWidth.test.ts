@@ -160,8 +160,8 @@ describe("the ceiling each fuzzy kind declares", () => {
 });
 
 // The one-step chains whose declared params fix an output width, with the
-// width each fixes. Every other function core knows derives none, which the
-// enumeration below holds to the registry rather than to this list.
+// width each fixes. Every other function the pipeline knows derives none, which
+// the enumeration below holds to the registry rather than to this list.
 const WIDTH_SHAPING_STEPS: ReadonlyArray<[string, TransformStep, number]> = [
   [
     "substring",
@@ -184,9 +184,9 @@ describe("the width an element's transforms bound its value to", () => {
     expect(elementValueWidthBound([step])).toBe(width);
   });
 
-  test("every other function core knows fixes none", () => {
-    // Held to the registry rather than to a list beside it, so a function added
-    // to core falls back to the global cap until it is classified here -- the
+  test("every other function the pipeline knows fixes none", () => {
+    // Held to the registry rather than to a list beside it, so an added
+    // function falls back to the global cap until it is classified here -- the
     // safe direction, since a width derived too small refuses an honest row.
     const settling = new Set(
       WIDTH_SHAPING_STEPS.map(([, step]) => step.function),

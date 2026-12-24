@@ -447,7 +447,7 @@ export class RelayedTerminalError extends Error {
   /** The partner terms change the run stopped on, where the event states one
    * ({@link relayedTermsChangeOf}). */
   termsChange: RelayedTermsChange | undefined = undefined;
-  /** The cause from core's failure-cause catalog the event states, where it
+  /** The cause from the failure-cause catalog the event states, where it
    * states one the catalog names (docs/spec/CLI_EVENTS.md, the `error`
    * event). A path in it is display-safe: the CLI escaped it and the relay
    * escaped it again. */

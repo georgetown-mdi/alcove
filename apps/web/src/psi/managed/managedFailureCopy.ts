@@ -615,9 +615,11 @@ export const PARTNER_REFUSED_TERMS_REMEDY =
 export const PARTNER_STOPPED_RESPONDING_TITLE =
   "Your partner stopped responding";
 
-/** The copy for a run that failed on core's `partner-stopped-responding`
- * cause: core's sentence, which states the time waited, and core's remedy,
- * since the web app offers no setting for that wait. `undefined` for any other failure. */
+/** The copy for a run that failed on the catalog's `partner-stopped-responding`
+ * cause: the catalog's sentence, which states the time waited, and the
+ * catalog's remedy, since the web app offers no setting for that wait.
+ * `undefined` for any other failure.
+ */
 export function partnerStoppedRespondingCopy(
   error: unknown,
 ): { title: string; message: string } | undefined {
@@ -629,10 +631,10 @@ export function partnerStoppedRespondingCopy(
   };
 }
 
-/** The message over a recorded run that stopped on core's
- * `partner-stopped-responding` cause. The record holds no wait, so the time is
- * stated only for a WebRTC run, whose wait is fixed: an SFTP run's follows from
- * the two record counts. */
+/** The message over a recorded run that stopped on the
+ * catalog's `partner-stopped-responding` cause. The record holds no wait, so
+ * the time is stated only for a WebRTC run, whose wait is fixed: an SFTP run's
+ * follows from the two record counts. */
 export function recordedPartnerStoppedRespondingMessage(
   channel: ManagedExchangeRecord["exchangeFile"]["connection"]["channel"],
 ): string {
@@ -672,7 +674,7 @@ export function partnerStopAtMatchingStartCopy(
  * exchange and a managed run's live and recorded alerts. */
 export const SHARD_STALLED_TITLE = "Encrypting the data made no progress";
 
-/** The message over such a run: core's own sentence, which names the step
+/** The message over such a run: the error's own sentence, which names the step
  * and the next one, at the browser's progress timeout. */
 export const SHARD_STALLED_MESSAGE = shardStalledError(
   BROWSER_PSI_SHARD_PROGRESS_TIMEOUT_MS,

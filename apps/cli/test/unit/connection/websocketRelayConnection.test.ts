@@ -185,8 +185,8 @@ async function socketDialed(sockets: Array<FakeRelaySocket>, count = 1) {
 const RELAY_URL = "wss://relay.example.org/relay";
 
 /**
- * Assert `error` states core's sentence for `cause`, carries it, links the
- * relay's address, and has the CLI's remedy containing `remedy`.
+ * Assert `error` states the catalog's sentence for `cause`, carries it, links
+ * the relay's address, and has the CLI's remedy containing `remedy`.
  */
 function expectRelayCause(
   error: unknown,

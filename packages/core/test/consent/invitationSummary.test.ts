@@ -1402,11 +1402,12 @@ describe("the consent summary's date-collapse marker", () => {
   });
 
   test("a step the measurement cannot run shows the collapse, not the milder word", () => {
-    // A function name core does not recognize sits between the parse_date and the
-    // slice, so the measurement cannot compile the run. The header resolves that
-    // unknown breadth UP to "any date" rather than falling to the "pattern
-    // replacement"-style milder word the trailing step would otherwise name -- an
-    // inviter must not drop the marker by naming one step this build cannot run.
+    // A function name the pipeline does not recognize sits between the
+    // parse_date and the slice, so the measurement cannot compile the run. The
+    // header resolves that unknown breadth UP to "any date" rather than falling
+    // to the "pattern replacement"-style milder word the trailing step would
+    // otherwise name -- an inviter must not drop the marker by naming one step
+    // this build cannot run.
     expect(
       headerFor([
         parseDate(LITERAL_REGION_FORMAT),

@@ -647,7 +647,7 @@ function seededKeyGatedCleaning(
  * kept when its input column is still present, `role: linkage`, and of the
  * same semantic type it had before the edit, and dropped when its column was
  * removed, re-roled off linkage, or retyped -- so a stale transformation
- * never cleans a column core would refuse to bind, nor declares a field
+ * never cleans a column the pipeline would refuse to bind, nor declares a field
  * whose type no longer matches its column. The type change is read from
  * `prevMetadata` versus `metadata`, not from the transformation's `output`
  * name, so a field named unlike its type is judged by its column alone. A

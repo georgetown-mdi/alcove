@@ -70,7 +70,7 @@ export interface EditableStep {
  * default is seeded with it (so a `parse_date` opens on `MM/DD/YYYY`, a `phonetic`
  * on `soundex`); a param with no default is left unset for the operator to fill. A
  * step with no seeded params omits the `params` key entirely, matching the shape
- * core's own default pipelines use. */
+ * the default pipelines use. */
 function newStep(functionName: string): EditableStep {
   const descriptor = descriptorFor(functionName);
   const params: Record<string, unknown> = {};
@@ -103,8 +103,8 @@ function ParamInput({
     value === "" ||
     (Array.isArray(value) && value.length === 0);
   // An unset optional param is fine; anything else is validated against the
-  // descriptor's declared type, so the control accepts or rejects exactly what core
-  // would.
+  // descriptor's declared type, so the control accepts or rejects exactly what
+  // the pipeline would.
   const validation =
     paramField.optional && isEmpty
       ? { ok: true as const }
@@ -206,9 +206,9 @@ function StepRow({
   const descriptor = descriptorFor(step.function);
   const label = stepLabel(step);
   // Advice, never a gate: a pipeline holding one of these is valid, mints, and
-  // runs -- core runs the step as a pass-through. Re-derived on every render, so
-  // adding an emptying rule ahead of the step or moving the step after one clears
-  // it as the edit commits.
+  // runs -- the pipeline runs the step as a pass-through. Re-derived on every
+  // render, so adding an emptying rule ahead of the step or moving the step
+  // after one clears it as the edit commits.
   const inertCoalesce = inertCoalesceCause(step, precedingSteps);
   const isRegexTier = descriptor?.tier === "regex";
   // Editable only when the host enables `allowRawPatterns`; otherwise -- and for
@@ -506,7 +506,7 @@ export function StepListEditor({
         const params = { ...step.params };
         // A cleared param (NumberInput reports an empty input as undefined) drops
         // the key rather than writing an explicit `undefined` own-property, so the
-        // step's shape matches core's default pipelines (absent keys omitted) and
+        // step's shape matches the default pipelines (absent keys omitted) and
         // survives a JSON round-trip. An emptied params object is dropped entirely,
         // matching a no-param step.
         if (value === undefined) delete params[key];

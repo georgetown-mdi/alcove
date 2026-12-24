@@ -22,6 +22,7 @@ import {
   libraryPackageDirs,
   libraryPackageNames,
 } from "./lib/libraryPackages.mjs";
+import { ALL_LIBRARIES_TSCONFIG } from "./lib/checkCaches.mjs";
 import { filesIn, tsconfigChain, workspaceFiles } from "./lib/checkInputs.mjs";
 import {
   loadVitestConfig,
@@ -50,11 +51,13 @@ const EXTRA_LIBRARY_PROJECTS = { "packages/core": ["corpus", "stress"] };
  * list `strict`, the option whose loss silences the most.
  */
 export const GUARDED_TSCONFIGS = [
-  ...libraryPackageDirs().map((directory) => ({
-    tsconfig: `${directory}/tsconfig.json`,
-    sourceDirectory: `${directory}/src`,
-    options: { ...SHARED_PACKAGE_STRICTNESS },
-  })),
+  ...libraryPackageDirs().flatMap((directory) =>
+    [`${directory}/tsconfig.json`, ALL_LIBRARIES_TSCONFIG].map((tsconfig) => ({
+      tsconfig,
+      sourceDirectory: `${directory}/src`,
+      options: { ...SHARED_PACKAGE_STRICTNESS },
+    })),
+  ),
   {
     tsconfig: "packages/cli-contract/tsconfig.json",
     sourceDirectory: "packages/cli-contract/src",
@@ -331,11 +334,18 @@ export function checkConfigIntegrity({
   sourceFiles = sourceFilesUnder,
 } = {}) {
   const violations = [];
+  const resolved = new Map();
+  for (const { tsconfig } of tsconfigs)
+    if (!resolved.has(tsconfig))
+      resolved.set(
+        tsconfig,
+        resolveConfig(resolve(root, tsconfig), { cwd: root }),
+      );
   for (const guard of tsconfigs) {
     violations.push(
       ...tsconfigViolations(
         guard,
-        resolveConfig(resolve(root, guard.tsconfig), { cwd: root }),
+        resolved.get(guard.tsconfig),
         sourceFiles(resolve(root, guard.sourceDirectory)),
       ),
     );
@@ -351,7 +361,7 @@ export function checkConfigIntegrity({
   if (violations.length === 0) {
     return {
       ok: true,
-      message: `${tsconfigs.length} tsconfigs resolve with their strictness options over their whole source tree, and ${vitestConfigs.length} vitest configs declare every project their suites run under.`,
+      message: `${resolved.size} tsconfigs resolve with their strictness options over their whole source tree, and ${vitestConfigs.length} vitest configs declare every project their suites run under.`,
     };
   }
   return {

@@ -577,7 +577,7 @@ others cannot. Which WCAG 2.1 criterion each one is evidence for is mapped in
 
 ## Cross-runtime interop suite
 
-The CLI and the web app share no code but `@alcove/core`, and their own suites
+The CLI and the web app share no code but the library packages, and their own suites
 never meet: each drives both sides of an exchange with itself. The `interop`
 project is the one place a real `alcove` process and a party assembled from the
 web app's own exchange modules complete a live exchange together, in both
@@ -1320,10 +1320,11 @@ changes), never an absolute whole-repo percentage -- and even that stays opt-in.
 
 ## Mutation testing
 
-A nightly leg mutates the four core security-bearing files --
-`packages/core/src/auth.ts`, `src/internal/connection/abortMarker.ts`,
-`packages/connection/src/chunkedAead.ts`, and
-`src/connection/encryptedMessageConnection.ts` -- and runs against every mutant
+A nightly leg mutates four security-bearing files --
+`packages/core/src/auth.ts`,
+`packages/core/src/internal/connection/abortMarker.ts`,
+`packages/core/src/connection/encryptedMessageConnection.ts`, and
+`packages/connection/src/chunkedAead.ts` -- and runs against every mutant
 the tests of `packages/core`'s unit tier that reach it. It measures something
 the coverage report above cannot: a line can be executed by a test that passes
 just as happily when the line's behavior is changed, and the mutation score

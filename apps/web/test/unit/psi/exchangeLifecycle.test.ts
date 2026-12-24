@@ -536,7 +536,7 @@ describe("runExchangeLifecycle", () => {
     );
   });
 
-  test("each unconfirmed notice is core's sentence with this app's remedy", () => {
+  test("each unconfirmed notice is the catalog's sentence with this app's remedy", () => {
     expect(FINAL_FRAME_UNCONFIRMED_WAIT_EXPIRED_WARNING).toBe(
       "Your partner did not confirm receiving your last message " +
         "before the wait for them ran out, so their exchange may have ended " +

@@ -197,8 +197,8 @@ function relaySocketUrl(url: string): string {
 }
 
 /**
- * An error of `kind` stating core's sentence for `cause`, tagged with it. No
- * relay address goes in it: the address can come from the partner's
+ * An error of `kind` stating the catalog's sentence for `cause`, tagged with
+ * it. No relay address goes in it: the address can come from the partner's
  * invitation.
  */
 function relayFailure(
@@ -345,11 +345,11 @@ function couldNotConnectError(): ConnectionError {
 
 /**
  * The failure for a close the relay sent before forwarding started, on a
- * socket that had `opened` or not: core's sentence for the cause the code
- * states. The close reason is read only as a 4005's time, never shown. After
- * a cut rotation a refused proof is the state docs/spec/WEBSOCKET_RELAY.md, "A
- * one-sided allocation", describes, whose remedy names no step that replaces
- * or removes the relay's key.
+ * socket that had `opened` or not: the catalog's sentence for the cause the
+ * code states. The close reason is read only as a 4005's time, never shown.
+ * After a cut rotation a refused proof is the state
+ * docs/spec/WEBSOCKET_RELAY.md, "A one-sided allocation", describes, whose
+ * remedy names no step that replaces or removes the relay's key.
  */
 function setupCloseError(
   event: CloseEvent,

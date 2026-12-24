@@ -126,9 +126,10 @@ function conditionFieldSource(
  * the field, which is all a condition reads: the imported document's own
  * (`importedFields`) where it declares the field, else the built-in field
  * set's. `undefined` where neither declares it, or where `metadata` holds a
- * `role: linkage` column of its type: core binds a field the standardization
- * does not name to that column with no cleaning (`resolveFieldColumns`), so an
- * empty cell would count as a value and the record never as lacking it.
+ * `role: linkage` column of its type: the pipeline binds a field the
+ * standardization does not name to that column with no cleaning
+ * (`resolveFieldColumns`), so an empty cell would count as a value and the
+ * record never as lacking it.
  */
 export function columnlessConditionField(
   name: string,
@@ -366,10 +367,10 @@ export interface InviterDataEdits {
  * violation, so reconciling the standardization to `linkageTerms` HERE drops the
  * orphaned-output transformations any inviter flow can produce (a disabled
  * key's now-inert transformation, an import's default per-type seed) before
- * they reach core. It reconciles only that class; an unknown step function
- * stays refused by core's throw, the fail-closed safety check for any
- * contradiction this filter does not cover. See {@link standardizationForTerms}
- * for why the drop is lossless.
+ * they reach the exchange. It reconciles only that class; an unknown step
+ * function stays refused by the compile's throw, the fail-closed safety check
+ * for any contradiction this filter does not cover. See
+ * {@link standardizationForTerms} for why the drop is lossless.
  *
  * The metadata, standardization, and own-column selection are per-party and
  * local; the terms are pinned to the invitation. Each is included only when
@@ -426,10 +427,10 @@ export type AuthoredKeyGrade =
 
 /**
  * How each of a draft's authored keys fares against the operator's columns, in
- * declaration order -- the expert editor's per-key badge, taken from core's own
- * classification ({@link decideLinkageTermsVerdict}) rather than re-derived, so a
- * badge cannot come to say the file supplies a key the Generate gate, the mint,
- * and the run boundary all refuse.
+ * declaration order -- the expert editor's per-key badge, taken from the
+ * library's own classification ({@link decideLinkageTermsVerdict}) rather than
+ * re-derived, so a badge cannot come to say the file supplies a key the
+ * Generate gate, the mint, and the run boundary all refuse.
  */
 export function gradeAuthoredKeys(
   metadata: Metadata,

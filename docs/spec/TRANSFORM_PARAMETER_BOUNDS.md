@@ -199,7 +199,7 @@ A crossing there never throws to the caller and never refuses: the probe it was 
 The header therefore always renders, and a crossing can only make it more cautious.
 
 The multiple is set from two measurements on this build rather than asserted, as the limbs above are.
-The first is what a pipeline spends, and every figure of it is a reading the tests take by running the shape (`packages/core/test/standardization.test.ts`) rather than the charge rule applied by hand.
+The first is what a pipeline spends, and every figure of it is a reading the tests take by running the shape (`packages/standardization/test/standardization.test.ts`) rather than the charge rule applied by hand.
 A pipeline at real authoring counts -- 32 elements, 16 steps each, over 256-code-unit values -- spends 270,336 code units, under one percent of the budget.
 An honest pipeline reaches the budget only at the schema's own maxima (`MAX_KEY_ELEMENTS` x `MAX_TRANSFORM_STEPS`, 256 elements of 256 steps, each step length-preserving) over values long enough to matter: 8,404,992 units over 64-code-unit values and 16,809,984 over 128-unit values are inside it, and 256-unit values cross it, refused at 33,554,688 spent.
 `transformWorkSpentDerivingKey` reads these pinned figures sender-side: a receiver-only fuzzy kind (`transpositions`, `adjacent_years`, `adjacent_days`, `day_month_swaps`) spends nothing in that reading.

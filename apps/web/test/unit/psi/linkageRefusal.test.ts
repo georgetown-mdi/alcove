@@ -15,7 +15,7 @@ import type {
 } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { LinkageTermsVerdict } from "@alcove/standardization/linkageSatisfiability";
 
-// The one reading of core's linkage-terms verdict every console pre-launch seat
+// The one reading of the linkage-terms verdict every console pre-launch seat
 // holds, and the copy the seats that render an alert share. The seats' own gates
 // are tested where they live (the acceptor's blocked-reason sentence, the mint's
 // typed failure, the direct spine's preview); these pin the shared derivation and
@@ -128,7 +128,7 @@ describe("unlinkableFileAlert", () => {
     expect(alert.message).toContain("Choose a file");
   });
 
-  test("the shortfall refusal states core's own fragment and no terms content", () => {
+  test("the shortfall refusal states the summary's own fragment and no terms content", () => {
     // The fragment is summarizeLinkageShortfall's, so this notice and the
     // run-boundary refusal it precedes cannot describe one fault in two ways -- and
     // it is counts only, so a partner-authored key name has nothing to ride.

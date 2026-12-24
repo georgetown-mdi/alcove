@@ -47,8 +47,8 @@ import type { Standardization } from "@alcove/linkage-terms/standardizationSchem
 import type { FieldStepOverride } from "../../../src/psi/standardizationAuthoring.js";
 
 describe("function grouping parity with the descriptor table", () => {
-  // The grouping is the add menu's source of truth; pin it to core's descriptor
-  // table in both directions so a standard-tier function added to core cannot ship
+  // The grouping is the add menu's source of truth; pin it to the descriptor
+  // table in both directions so an added standard-tier function cannot ship
   // without a group, and a regex-tier (deferred expert tier) function cannot leak
   // into the menu.
   const standardTierNames = Object.values(STANDARDIZATION_FUNCTION_DESCRIPTORS)
@@ -77,23 +77,25 @@ describe("function grouping parity with the descriptor table", () => {
     expect(flat.length).toBe(new Set(flat).size);
   });
 
-  test("coalesce's editor copy states core's condition, in plain language", () => {
+  test("coalesce's editor copy states the descriptor's condition, in plain language", () => {
     const display = functionDisplay("coalesce");
     const descriptor = STANDARDIZATION_FUNCTION_DESCRIPTORS["coalesce"];
-    // The description IS core's, not a paraphrase of it, so a later correction
-    // there cannot leave this surface asserting a behavior coalesce does not have.
+    // The description IS the descriptor's, not a paraphrase of it, so a later
+    // correction there cannot leave this surface asserting a behavior coalesce
+    // does not have.
     expect(display.blurb).toBe(descriptor.blurb);
     // The label stays plain language rather than the SQL term the descriptor
-    // has, and states the condition core's does: a value an earlier rule of
-    // the same pipeline emptied -- not an absent or empty input, which never
-    // reaches the step.
+    // has, and states the condition the descriptor's does: a value an earlier
+    // rule of the same pipeline emptied -- not an absent or empty input, which
+    // never reaches the step.
     expect(display.label).not.toBe(descriptor.label);
     expect(display.label.toLowerCase()).toContain("rule emptied the value");
   });
 
   test("every other function's label and blurb are the descriptor's own", () => {
-    // coalesce is the single label override; nothing else restates core's copy,
-    // so a correction in the descriptor table reaches the menu unaided.
+    // coalesce is the single label override; nothing else restates the
+    // descriptor's copy, so a correction in the descriptor table reaches the
+    // menu unaided.
     for (const name of authorableFunctionNames) {
       if (name === "coalesce") continue;
       const descriptor = STANDARDIZATION_FUNCTION_DESCRIPTORS[name];
@@ -139,9 +141,9 @@ describe("function grouping parity with the descriptor table", () => {
 
 describe("expert (regex-tier) function grouping parity with the descriptor table", () => {
   // The gated expert menu is the raw-pattern add-step source of truth; pin it to
-  // core's regex tier in both directions so a regex-tier function added to core
-  // cannot ship without an expert group, and a standard-tier function cannot leak
-  // into the expert menu.
+  // the descriptor table's regex tier in both directions so an added regex-tier
+  // function cannot ship without an expert group, and a standard-tier function
+  // cannot leak into the expert menu.
   const regexTierNames = Object.values(STANDARDIZATION_FUNCTION_DESCRIPTORS)
     .filter((d) => d.tier === "regex")
     .map((d) => d.name);
@@ -164,7 +166,7 @@ describe("expert (regex-tier) function grouping parity with the descriptor table
 });
 
 describe("the add menu offers the fan-out family", () => {
-  test("offers every function core classes as fan-out", () => {
+  test("offers every function the library classes as fan-out", () => {
     // Read from @alcove/linkage-terms's own list, so a producer added there must reach the menu.
     expect(FAN_OUT_FUNCTION_NAMES.length).toBeGreaterThan(0);
     for (const name of FAN_OUT_FUNCTION_NAMES)
@@ -249,11 +251,11 @@ describe("a coalesce that substitutes nothing where it sits", () => {
     );
   });
 
-  test("the position half is core's own classification, not a second list here", () => {
-    // Every function core classes as value-preserving leaves a coalesce after it
-    // inert, and every other one rescues it. Driven over the whole descriptor
-    // table so a function added to core is covered here with no edit -- the web
-    // surface reads the verdict and restates no rule of its own.
+  test("the position half is the library's own classification, not a second list here", () => {
+    // Every function the library classes as value-preserving leaves a coalesce
+    // after it inert, and every other one rescues it. Driven over the whole
+    // descriptor table so an added function is covered here with no edit -- the
+    // web surface reads the verdict and restates no rule of its own.
     for (const name of Object.keys(STANDARDIZATION_FUNCTION_DESCRIPTORS)) {
       const canEmpty = stepCanEmptyRealizedValue({ function: name });
       expect(

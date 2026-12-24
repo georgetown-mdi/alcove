@@ -64,8 +64,8 @@ export const PROVIDER_TURN_ATTEMPT_LIFETIME_MS =
   WEBRTC_ATTEMPT_MS * FINAL_ATTEMPT_STRETCH + DEFAULT_CHANNEL_OPEN_TIMEOUT_MS;
 
 /**
- * The failure a mint that did not yield servers becomes, stating core's
- * sentence for its catalog cause (`turnProviderMintFailureCause`), whose
+ * The failure a mint that did not yield servers becomes, stating the
+ * catalog's sentence for its cause (`turnProviderMintFailureCause`), whose
  * remedy the CLI's remedy map writes. A refusal of the token or key id is a
  * usage error, the operator's configuration to fix; any other outcome is a
  * transport failure. Built from the provider and the outcome alone, so it

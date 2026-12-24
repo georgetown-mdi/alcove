@@ -70,10 +70,10 @@ const WEB_TEST = resolve(
   "apps/web/test/unit/psi/guidedCatalogKeys.test.ts",
 );
 
-/** The core encoder the wrapper in linkageComparison.ts stands in front of. */
+/** The encoder the wrapper in linkageComparison.ts stands in front of. */
 const BANNED_NAMES = ["encodeForComparison"];
 
-/** The core module that declares it. */
+/** The module that declares it. */
 const ENCODER_MODULE = "@alcove/standardization/builtInLinkageTerms";
 
 // Loading the flat config and the typescript-eslint parser for the first time is

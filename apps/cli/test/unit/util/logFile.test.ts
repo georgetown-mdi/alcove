@@ -299,9 +299,10 @@ test("configureLogFile: diagnostics go to the file, never stdout", () => {
 
 test("configureLogFile: reroutes a logger created BEFORE the sink was installed", () => {
   // The call-time property the stderr sink's twin test pins, here for the file
-  // sink: a logger built before configureLogFile runs -- as core's and the CLI's
-  // import-time loggers (cleaning, file-utils) are -- still writes to the file once
-  // the sink is installed, so --log-file captures them.
+  // sink: a logger built before configureLogFile runs -- as
+  // @alcove/standardization's and the CLI's import-time loggers (cleaning,
+  // file-utils) are -- still writes to the file once the sink is installed, so
+  // --log-file captures them.
   const logPath = path.join(tmpDir, "precreated.log");
   logLibrary.setDefaultLevel(logLibrary.levels.INFO);
   const log = getLogger("logfile-test-precreated");

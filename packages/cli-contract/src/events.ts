@@ -311,8 +311,8 @@ export interface ErrorEvent extends EventBase {
    */
   termsChange?: ErrorEventTermsChange;
   /**
-   * The failure's cause from core's catalog, for a supervisor to state with
-   * its own remedy. Absent when the catalog names none.
+   * The failure's cause from the failure-cause catalog, for a supervisor to
+   * state with its own remedy. Absent when the catalog names none.
    */
   cause?: FailureCause;
   /**

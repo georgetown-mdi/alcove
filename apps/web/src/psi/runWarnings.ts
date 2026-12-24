@@ -64,7 +64,7 @@ export const FINAL_MESSAGE_UNCONFIRMED_WEB_REMEDY = `Your own results are comple
 
 /**
  * The run notice for a clean close whose wait for the partner's confirmation
- * of the last message ended as `ending`: core's sentence, then
+ * of the last message ended as `ending`: the catalog's sentence, then
  * {@link FINAL_MESSAGE_UNCONFIRMED_WEB_REMEDY}.
  */
 export function finalMessageUnconfirmedRunNotice(

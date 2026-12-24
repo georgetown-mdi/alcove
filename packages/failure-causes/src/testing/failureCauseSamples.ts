@@ -1,8 +1,8 @@
 // One representative cause of each kind in the failure-cause catalog, which
 // the CLI's suite and the console's suite both drive through their remedy
-// functions, so the same cause is checked to state core's sentence in both.
-// Keyed on every kind, so a kind core adds fails to compile here until it has
-// a sample.
+// functions, so the same cause is checked to state the catalog's sentence in
+// both. Keyed on every kind, so a kind the catalog adds fails to compile here
+// until it has a sample.
 
 import type { FailureCauseKind, FailureCauseOfKind } from "../failureCause.ts";
 

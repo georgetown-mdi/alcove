@@ -213,9 +213,9 @@ export function assertSharedSecretReadyForHandshake(
 }
 
 /**
- * The refusal of a shared secret no exchange can use: core's sentence, tagged
- * with `cause` and marked {@link markStatesItsOwnNextStep}, as each app's
- * remedy map states the step.
+ * The refusal of a shared secret no exchange can use: the catalog's sentence,
+ * tagged with `cause` and marked {@link markStatesItsOwnNextStep}, as each
+ * app's remedy map states the step.
  */
 export function sharedSecretUnusableError(
   cause: FailureCauseOfKind<"shared-secret-unusable">,

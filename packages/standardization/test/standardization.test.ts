@@ -46,7 +46,7 @@ import type {
   LinkageTerms,
   TransformStep,
 } from "@alcove/linkage-terms/linkageTermsSchema";
-import { withUnlistedFanOutFunctions } from "@alcove/testkit/unlistedFanOut";
+import { withUnlistedFanOutFunctions } from "@alcove/linkage-terms/testing/unlistedFanOut";
 import {
   CANDIDATE_SET_IMPLEMENTED_BY_STRATEGY,
   candidateSetIsImplementedForStrategy,

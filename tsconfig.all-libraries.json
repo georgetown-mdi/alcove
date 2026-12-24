@@ -1,0 +1,23 @@
+{
+  // Every library package as one program, which is how `npm run typecheck`
+  // checks them: in a program each, a package is read again for every package
+  // that imports it. A package's own tsconfig.json is for editors and lint. The
+  // folders left out are NON_LIBRARY_PACKAGES in scripts/lib/libraryPackages.mjs,
+  // so a new package is in the program before anyone lists it.
+  "extends": "./tsconfig.library.json",
+  "include": [
+    "packages/*/src/**/*.ts",
+    "packages/*/test/**/*.ts",
+    "packages/*/vitest.config.ts",
+    "packages/*/vitest.stryker.config.ts"
+  ],
+  "exclude": [
+    "**/node_modules",
+    "packages/cli-contract",
+    "packages/peerjs-broker",
+    "packages/sftp-relay",
+    "packages/testkit",
+    "packages/websocket-relay",
+    "packages/websocket-service"
+  ]
+}

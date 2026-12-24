@@ -736,11 +736,12 @@ export function planChecks(change, facts) {
   for (const project of facts.typecheck) {
     const owned = paths.find(
       (path) =>
-        under(path, project.dir) && hasExtension(path, TYPECHECKED_EXTENSIONS),
+        project.dirs.some((dir) => under(path, dir)) &&
+        hasExtension(path, TYPECHECKED_EXTENSIONS),
     );
-    const consumed = (reachedBy.get(project.dir) ?? []).find((why) =>
-      why.startsWith("it consumes"),
-    );
+    const consumed = project.dirs
+      .flatMap((dir) => reachedBy.get(dir) ?? [])
+      .find((why) => why.startsWith("it consumes"));
     const reason = everyProject
       ? `${everyProject} changed`
       : owned
@@ -750,7 +751,7 @@ export function planChecks(change, facts) {
     else
       plan.typecheck.skipped.push({
         name: project.name,
-        reason: `no changed source under ${project.dir} or a package it consumes`,
+        reason: `no changed source under ${project.dirs.join(", ")} or a package consumed there`,
       });
   }
 

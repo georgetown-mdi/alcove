@@ -580,7 +580,8 @@ export async function generateInvitation(
  * @throws {UsageError} (from core) when authored `payload.send` does not match
  *                      the metadata's disclosed set, or a transform expands one
  *                      value into several match candidates.
- * @throws {StandardizationTermsError} (from core) when the reconciled
+ * @throws {StandardizationTermsError} (from @alcove/standardization) when the
+ * reconciled
  *                      standardization still contradicts the terms.
  */
 export async function checkInviterSettings(

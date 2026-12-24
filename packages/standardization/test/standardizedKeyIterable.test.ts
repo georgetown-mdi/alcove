@@ -10,7 +10,7 @@ import {
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { ColumnMetadata } from "@alcove/linkage-terms/metadata";
 import { getLogger } from "@alcove/untrusted-text/logger";
-import { withUnlistedFanOutFunctions } from "@alcove/testkit/unlistedFanOut";
+import { withUnlistedFanOutFunctions } from "@alcove/linkage-terms/testing/unlistedFanOut";
 
 // Pre-cleaned rows (SSNs without dashes, DOBs in YYYYMMDD).
 const rawRows: ReadonlyArray<Record<string, string>> = [

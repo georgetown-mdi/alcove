@@ -794,9 +794,9 @@ afterEach(async () => {
 // The receiver names its own cause locally, but the remote sender only sees the
 // inactivity timeout, so it shows guidance about likely receiver-side causes.
 // runProtocol threads this text to fromEventConnection's inactivityHint, which
-// the core layer appends to the peer-silence error (the append mechanism is
-// pinned in packages/core/test/connection/messageConnection.test.ts). This pins the wording
-// itself.
+// the connection layer appends to the peer-silence error (the append mechanism
+// is pinned in packages/core/test/connection/messageConnection.test.ts). This
+// pins the wording itself.
 test("peerSilenceGuidance names likely receiver-side causes without overclaiming", () => {
   const guidance = peerSilenceGuidance("unnamed");
   // Names the two probable receiver-side faults.
@@ -3138,11 +3138,11 @@ test("entryHelloResidueGuidance leads with the diagnosis and recovery, filename 
 });
 
 // A configured peer_id is not bounded to a uuid's 36 characters, and this
-// clause shares one 256-character cause-chain link with the core layer's own
-// peer-silence sentence, so the budget the fixed text leaves for the filename
-// is small. This test drives the real composite through the real renderer at
-// a name half again a uuid's length, since a text that grows past the budget
-// truncates the filename the recovery step names.
+// clause shares one 256-character cause-chain link with the connection layer's
+// own peer-silence sentence, so the budget the fixed text leaves for the
+// filename is small. This test drives the real composite through the real
+// renderer at a name half again a uuid's length, since a text that grows past
+// the budget truncates the filename the recovery step names.
 test("the residue guidance renders in full for a configured peer_id longer than a uuid", async () => {
   const err = await runIntoLeftoverPeerHello(
     "acme-health-2026-partner-exchange-north-region-01",

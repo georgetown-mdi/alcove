@@ -260,7 +260,7 @@ Six constraints hold it:
   A rejection the adapter already treats as terminal -- a host-key refusal, a key exchange this process cannot perform -- is left with the message that classification reads, checked before the diagnosis rather than assumed disjoint from it.
   A peer-identification failure is itself no verdict: it stays the transient dial failure it was, retried on the connect loop and skipped-and-retried on the cycle-start path, because it is derived from bytes the peer chose and no party that answers the port may end an unattended exchange by answering it wrongly.
 
-What the operator is told partitions by chooser, as the refusals above do: the diagnosis sentence is the message, core's sentence for the `sftp-server-not-ssh` cause the failure is tagged with, and the recovery step is the CLI's remedy for that cause, beneath the chain rather than a link of it; the configured endpoint is a link of its own (unbounded in the config schema and, on the acceptor route, copied from the partner's invitation).
+What the operator is told partitions by chooser, as the refusals above do: the diagnosis sentence is the message, the catalog's sentence for the `sftp-server-not-ssh` cause the failure is tagged with, and the recovery step is the CLI's remedy for that cause, beneath the chain rather than a link of it; the configured endpoint is a link of its own (unbounded in the config schema and, on the acceptor route, copied from the partner's invitation).
 **The peer's excerpt is a link of its own** -- adversary-chosen bytes, which the display boundary escapes and caps within that link alone (see [Message display budgets](DISPLAY_REDACTION.md#message-display-budgets)).
 The stack's own rejection stays the last link, so the wording that distinguishes a clean close from a reset survives.
 Two shapes are named in the copy, an HTTP status line and a TLS alert record; anything else is described as non-SSH data and shown.
@@ -368,14 +368,14 @@ The browser runs one shared directory in delete mode with the lock rendezvous ([
   A server that takes no password takes the same title.
   The acceptor's alert offers no action, since its message names the command-line tool.
   The inviter's shows its own message in place of the refusal's, saying the invitation cannot run in the browser, and offers "Start over with a fresh invitation", from which an exchange file saved for the command-line tool comes with a new invitation.
-  A first-use question the operator declined or cancelled is not marked so: it is tagged with core's `sftp-host-key-not-trusted` cause, and its alert states core's sentence for it and the browser's remedy, under the title "The SFTP server's key was not trusted" and with Try again, which asks it again.
+  A first-use question the operator declined or cancelled is not marked so: it is tagged with the catalog's `sftp-host-key-not-trusted` cause, and its alert states the catalog's sentence for it and the browser's remedy, under the title "The SFTP server's key was not trusted" and with Try again, which asks it again.
 - **A refused rename.**
   A server that refuses the rename of this party's own file ends the run with core's message and the browser's remedy in place of the CLI's, which names a configuration key the web app does not set: ask the server's administrator to let the account rename files in the exchange directory (`BROWSER_RENAME_REFUSED_GUIDANCE`, given to core as `renameRefusedGuidance`).
   A session that ends during the rename fails the rename with the SFTP client's own session-closed message, which core passes through unchanged.
 - **A partner that handles the files differently.**
   The `inviterRetainsFiles` declaration is the inviter's own and can be absent while its run retains, and a CLI acceptor sets its mode from its own configuration, so the hello's `BilateralModeMismatchError` can still stop a browser SFTP run, on either seat.
   The run connection replaces it with `BrowserSftpFileHandlingMismatchError` (`apps/web/src/psi/transport/browserSftpFileHandlingMismatch.ts`), tagged with the same `file-handling-mismatch` cause and holding no cause link, so no rendering of the failure names a configuration key.
-  Both seats' alerts take the title "Your partner handles the exchange files differently", state core's sentence for the cause, which says that no data was sent, ask the partner to run with Alcove's default file handling or the operator to use the command-line tool, and offer Try again on the same invitation.
+  Both seats' alerts take the title "Your partner handles the exchange files differently", state the catalog's sentence for the cause, which says that no data was sent, ask the partner to run with Alcove's default file handling or the operator to use the command-line tool, and offer Try again on the same invitation.
 - **The observed key is advertised.**
   The run connection returns `FileSyncConnection.observedHostKey`, and the web exchange lifecycle passes it to `runExchange`, as the CLI does in `apps/cli/src/protocol.ts`, so a browser party advertises the key it observed and warns on a divergence from its partner's.
 

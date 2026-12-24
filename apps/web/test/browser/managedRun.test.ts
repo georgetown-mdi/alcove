@@ -479,7 +479,7 @@ describe("runManagedRerun: a rotation in flight across a crash", () => {
 });
 
 /** The initiator's error where the responder refused the terms: annotated as
- * the partner's refusal, as core raises it. */
+ * the partner's refusal, as the run raises it. */
 async function partnerRefusedTermsError(): Promise<unknown> {
   const terms = getDefaultLinkageTerms("County Health Dept");
   const [initiatorConn, responderConn] = createMessagePipe();

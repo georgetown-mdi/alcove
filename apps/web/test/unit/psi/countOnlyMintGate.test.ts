@@ -278,7 +278,7 @@ describe("the count-only fan-out gate at the Generate boundary", () => {
     );
   });
 
-  test("refuses a cleaning split exactly where core's mint assert does", () => {
+  test("refuses a cleaning split exactly where the mint assert does", () => {
     const { draft, seed } = countOnlyDraft();
     for (const algorithm of ["psi", "psi-c"] as const)
       for (const linkageStrategy of EVERY_STRATEGY) {

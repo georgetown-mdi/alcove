@@ -96,8 +96,8 @@ export class ProviderTurnMintError extends Error {
 }
 
 /**
- * The failure of a run whose mint did not yield servers, stating core's
- * sentence for its catalog cause (`turnProviderMintFailureCause`), whose
+ * The failure of a run whose mint did not yield servers, stating the
+ * catalog's sentence for its cause (`turnProviderMintFailureCause`), whose
  * remedy `webFailureRemedy.ts` writes; or of a run that has no token saved to
  * mint with, which states its own step. `timeoutMs` is the wait the mint was
  * sent under.

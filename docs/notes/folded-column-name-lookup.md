@@ -25,7 +25,7 @@ The fold makes a lookup key only; the column keeps its raw header as its name.
 - **Fold in the quick exchange only.**
   Declined.
   The same header would be a key on a quick run and undeclared on an invited one.
-- **Fold in every mode, in core's one inference lookup.**
+- **Fold in every mode, in the one shared inference lookup.**
   Taken, with no new warning or refusal.
   The `field (column)` form of the pre-run display already names each column read as a key.
 

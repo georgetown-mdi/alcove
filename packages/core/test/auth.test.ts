@@ -131,7 +131,7 @@ test("both pre-handshake refusals mark themselves as having emitted a recovery h
   }
 });
 
-test("both pre-handshake refusals state core's sentence, tagged with the cause each app's remedy map words", () => {
+test("both pre-handshake refusals state the catalog's sentence, tagged with the cause each app's remedy map words", () => {
   vi.useFakeTimers();
   vi.setSystemTime(NOW_MS);
   const expires = new Date(NOW_MS).toISOString();

@@ -143,7 +143,7 @@ export function timedEngine(inner: PsiEngine, log: PartyLog): PsiEngine {
  * Runs one PSI round over `conn` through core's still-working layer, as a
  * WebRTC exchange's PSI phase runs it: the layer starts before the round and
  * its phase ends after it. Never rejects: a failure comes back with the cause
- * core's failure-cause catalog gives it, where it has one.
+ * the failure-cause catalog gives it, where it has one.
  */
 export async function runStillWorkingRound(
   conn: MessageConnection,

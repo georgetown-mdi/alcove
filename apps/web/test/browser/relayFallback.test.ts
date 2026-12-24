@@ -607,7 +607,7 @@ test.each([
     errorKind: "transport",
   },
 ])(
-  "a registration the coordination server ends with $refusal fails with core's sentence for its cause and none of the server's text",
+  "a registration the coordination server ends with $refusal fails with the catalog's sentence for its cause and none of the server's text",
   { timeout: 30_000 },
   async ({ act, serverText, cause, errorKind }) => {
     const secret = generateSharedSecret();

@@ -128,8 +128,8 @@ const stderrSinkAfterClose: DiagnosticSink = (_methodName, prefix, args) =>
  * file redirect and the default {@link configureStderrLogging} stderr routing.
  *
  * core resolves the diagnostic sink at each log CALL, not when a logger is
- * built, so this reroutes every logger -- including the ones core and the CLI
- * construct at import time (`cleaning`, `file-utils`) -- the moment it is
+ * built, so this reroutes every logger -- including the ones a package and the
+ * CLI construct at import time (`cleaning`, `file-utils`) -- the moment it is
  * installed, with no creation-order constraint. core's `setLogPrefixer` hands
  * the sink the assembled `[ISO] [LEVEL] [CONTEXT]` prefix and the message
  * arguments, already stripped of private-key blocks; `util.format` renders

@@ -1,9 +1,9 @@
-// The console's remedy for each cause in core's failure-cause catalog, for a
-// run the console's server conducted through the command-line tool. Core's
-// sentence states what happened (failureCauseSentence); this map names the
-// console control or step that applies, never the CLI flag the CLI's own
-// remedy names. Total over FailureCauseKind, so a cause core adds fails to
-// compile here until bound.
+// The console's remedy for each cause in the failure-cause catalog, for a
+// run the console's server conducted through the command-line tool. The
+// catalog's sentence states what happened (failureCauseSentence); this map
+// names the console control or step that applies, never the CLI flag the CLI's
+// own remedy names. Total over FailureCauseKind, so a cause the catalog adds
+// fails to compile here until bound.
 
 import {
   CLEAN_DIRECTORY_RESTART_REMEDY,
@@ -466,7 +466,7 @@ const CONSOLE_FAILURE_REMEDIES: {
 };
 
 /**
- * The console's account of a run that failed on `cause`: core's sentence
+ * The console's account of a run that failed on `cause`: the catalog's sentence
  * stating what happened, followed by the console's remedy; `undefined` for a
  * kind {@link CONSOLE_FAILURE_REMEDIES} binds to none.
  */

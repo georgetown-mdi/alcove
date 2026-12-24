@@ -467,8 +467,8 @@ function invitationFileAlert(failure: InvitationFileFailure): AlertContent {
 /**
  * The alert for a mint the transform check refused. Both mint surfaces render this
  * one composition, as they do {@link invitationFileAlert}, and it is exhaustive over
- * {@link TransformRefusal}, so a refusal core adds cannot reach either surface as
- * the generic "something went wrong".
+ * {@link TransformRefusal}, so a refusal added there cannot reach either
+ * surface as the generic "something went wrong".
  *
  * The words are this app's own and interpolate only what core narrowed for it -- a
  * step label that is a build literal, and two counts -- so an imported terms

@@ -36,7 +36,7 @@ import type { SemanticType } from "@alcove/linkage-terms/semanticType";
 // that drifts from the other fails here, rather than keeping a second copy
 // of the pipelines as a third place to drift.
 const DOC_RELATIVE_PATH = "docs/spec/DEFAULT_STANDARDIZATION.md";
-const repoRoot = fileURLToPath(new URL("../../../../", import.meta.url));
+const repoRoot = fileURLToPath(new URL("../../../", import.meta.url));
 const docLines = readFileSync(`${repoRoot}${DOC_RELATIVE_PATH}`, "utf8").split(
   "\n",
 );

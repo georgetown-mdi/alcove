@@ -799,12 +799,12 @@ export function declaredFieldsFor(
 }
 
 /**
- * A per-key verdict for the expert editor's badges: core's own
+ * A per-key verdict for the expert editor's badges: @alcove/standardization's
  * `LinkageKeyFitness`, so a badge reads what the Generate gate, the mint, and
  * the run boundary all grade the key at. Its three outcomes -- `satisfiable`,
  * `unsatisfiable` (an element references a field the columns cannot produce), and
  * `dead` (the columns produce every element field, but an element's declared
- * cleaning can never yield a value) -- are documented on core's type. An
+ * cleaning can never yield a value) -- are documented on that type. An
  * `unsatisfiable` verdict names the first field the columns cannot produce.
  */
 export type KeyVerdict = AuthoredKeyGrade;

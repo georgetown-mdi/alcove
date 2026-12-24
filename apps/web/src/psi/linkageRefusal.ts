@@ -1,5 +1,5 @@
 /**
- * The console's one reading of core's linkage-terms verdict: whether a pre-launch
+ * The console's one reading of the linkage-terms verdict: whether a pre-launch
  * screen may proceed, and which refusal it states when it may not. Every
  * pre-launch gate grades through @alcove/standardization's `decideLinkageTermsVerdict`, the rule
  * `prepareForExchange` enforces, so no gate can admit a file the run refuses. A
@@ -37,7 +37,7 @@ export type LinkageRefusal = SingleColumnReading &
     | {
         kind: "shortfall";
         /** The verdict the shortfall is phrased from, so stated counts come
-         * from core. */
+         * from it. */
         verdict: LinkageTermsVerdict;
       }
   );

@@ -26,9 +26,9 @@ import type { DataConnection } from "peerjs";
 // peerjs-js-binarypack `pack`/`unpack` (the library peerjs uses on the wire,
 // reached through apps/web's own `peerjs`/`peerjs-js-binarypack` dependency), so
 // a divergence between the defensive pre-scan and the real unpacker is caught.
-// The pre-scan under test is core's (`connection/binaryPackBounds.ts`), imported
-// rather than mocked; this suite lives here, not beside that module, because it
-// is held against the unpacker this app links.
+// The pre-scan under test is `@alcove/connection`'s (`binaryPackBounds.ts`),
+// imported rather than mocked; this suite lives here, not beside that module,
+// because it is held against the unpacker this app links.
 
 /** The real PeerJS chunk MTU (peerjs/dist/bundler chunker), the boundary at which
  * a packed frame is split into chunk envelopes on the wire. */

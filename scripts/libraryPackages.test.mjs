@@ -14,11 +14,13 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, posix, resolve } from "node:path";
+import { dirname, join, posix, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { resolveTsconfig } from "./check-config-integrity.mjs";
 import { compileFilter } from "./check-deploy-trigger-graph.mjs";
+import { ALL_LIBRARIES_TSCONFIG } from "./lib/checkCaches.mjs";
 import {
   NON_LIBRARY_PACKAGES,
   libraryPackageDirs,
@@ -98,6 +100,9 @@ beforeAll(() => {
     "apps/console/package.json",
     "apps/web/src/styles",
     "package.json",
+    "tsconfig.all-libraries.json",
+    "tsconfig.library.json",
+    "tsconfig.base.json",
     "packages/core/package.json",
   ]) {
     cpSync(join(ROOT, path), join(tree, path), { recursive: true });
@@ -110,6 +115,7 @@ beforeAll(() => {
   write(`${MADE_UP}/src/probe.ts`, "export {};\n");
   for (const name of NON_LIBRARY_PACKAGES) {
     write(`packages/${name}/package.json`, "{}");
+    write(`packages/${name}/src/probe.ts`, "export {};\n");
   }
   write("probe.mjs", PROBE);
   probe = JSON.parse(
@@ -175,13 +181,18 @@ describe("a package nobody has listed", () => {
   it("is audited, tested and typechecked", () => {
     expect(probe.audit).toContain(MADE_UP);
     expect(probe.tested).toContain(MADE_UP);
-    expect(probe.typecheck.map((project) => project.command)).toContainEqual([
-      "tsc",
-      "-p",
-      `${MADE_UP}/tsconfig.json`,
-      "--noEmit",
-    ]);
+    expect(probe.typecheck.flatMap((project) => project.dirs)).toContain(
+      MADE_UP,
+    );
   });
+
+  it("is in the libraries' one typecheck program, which holds no other package", () => {
+    const { files } = resolveTsconfig(ALL_LIBRARIES_TSCONFIG, { cwd: tree });
+    expect(files.map((file) => relative(tree, file)).sort()).toEqual([
+      "packages/core/src/probe.ts",
+      `${MADE_UP}/src/probe.ts`,
+    ]);
+  }, 60_000);
 });
 
 describe("the workflow path filters", () => {

@@ -713,9 +713,9 @@ const PARTNER_STOP_AT_MATCHING_START_FAILURE: ManagedRunFailure = {
 };
 
 /** The state of a live run the partner stopped over this party's signing
- * certificate: core's sentence for the refusal, then this app's step, which
- * differs for an exchange that signs, whose certificate the partner pinned
- * another fingerprint for. Not the retry state: the same partner refuses
+ * certificate: the catalog's sentence for the refusal, then this app's step,
+ * which differs for an exchange that signs, whose certificate the partner
+ * pinned another fingerprint for. Not the retry state: the same partner refuses
  * identically until one side changes how it signs. */
 function partnerRefusedCertificateFailure(
   cause: FailureCauseOfKind<"partner-refused-certificate">,
@@ -736,7 +736,7 @@ function partnerRefusedCertificateFailure(
 }
 
 /** The state of a live run this browser ended because the data channel its
- * partner opened can lose or reorder a message: core's sentence for the
+ * partner opened can lose or reorder a message: the catalog's sentence for the
  * refusal, then the step. Not the retry state: the partner's software opens
  * the channel the same way at every run. */
 function partnerChannelNotReliableFailure(
@@ -926,7 +926,7 @@ function recordedSigningIdentityMissingFailure(
 
 /** The state of a run that stopped before connecting because it could not
  * mint from its own relay's provider TURN key, as a live launch reads it off
- * the error: core's sentence naming the provider and any HTTP status it
+ * the error: the catalog's sentence naming the provider and any HTTP status it
  * answered, with this app's remedy for its catalog cause, or the missing
  * token's own step. Retried in place only where running again can change the
  * outcome; a missing token or a refused token or key id fails the same way
@@ -1463,8 +1463,8 @@ export function withShownCause(
  * partner-influenced. Any other failure is tiered from the record's own
  * bookkeeping: {@link deriveManagedFailureTier} reads the tier and {@link
  * managedRunTierFailure} maps it to copy. `now` and `local` feed that
- * derivation (expiry and the import marker). An error holding core's
- * `partner-stopped-responding` cause takes that cause's copy
+ * derivation (expiry and the import marker). An error holding the
+ * catalog's `partner-stopped-responding` cause takes that cause's copy
  * ({@link partnerStoppedRespondingCopy}), with the wait it reached, and a
  * stalled split whose record did not take its stamp takes its own
  * ({@link SHARD_STALLED_FAILURE}).

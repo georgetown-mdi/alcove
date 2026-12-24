@@ -15,7 +15,7 @@ import { UnknownStandardizationFunctionError } from "@alcove/errors/errors";
 
 import { getLogger } from "@alcove/untrusted-text/logger";
 
-import { withUnlistedFanOutFunctions } from "@alcove/testkit/unlistedFanOut";
+import { withUnlistedFanOutFunctions } from "@alcove/linkage-terms/testing/unlistedFanOut";
 
 // --- buildKeyStrings ---------------------------------------------------------
 

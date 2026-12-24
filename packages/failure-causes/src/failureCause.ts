@@ -1,4 +1,4 @@
-// The catalog of failure causes every front end names the same way. Core holds
+// The catalog of failure causes every front end names the same way. It holds
 // the facts and one plain sentence per cause saying what happened; each app
 // binds its own remedy (a CLI flag, a console control) through a total map
 // keyed on FailureCauseKind, so a cause added here fails to compile in an app
@@ -2081,8 +2081,8 @@ const ROUND_SET_LIMIT_REASONS: Record<
 };
 
 /**
- * The {@link RoundSetLimitError} for `cause`, its message core's sentence and
- * its reason read from the cause's limit, tagged with the cause.
+ * The {@link RoundSetLimitError} for `cause`, its message the catalog's
+ * sentence and its reason read from the cause's limit, tagged with the cause.
  */
 export function setOverLimitError(
   cause: FailureCauseOfKind<"set-over-limit">,

@@ -405,7 +405,7 @@ describe("jobExchangeIntentSchema bounds the intent's sizes", () => {
   }
 });
 
-describe("the pattern cap reaches only the params core compiles", () => {
+describe("the pattern cap reaches only the params a step compiles", () => {
   const overCap = "a+".repeat(MAX_TRANSFORM_PATTERN_LENGTH);
 
   function oneStep(step: StandardizationStep): Standardization[number] {

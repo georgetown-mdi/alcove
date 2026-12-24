@@ -311,9 +311,9 @@ function reportedCauseFields(cause: string): Pick<RunFailure, "reportedCause"> {
 const CAUSE_CHAIN_SEPARATOR = joinErrorCauseChain(["", ""]);
 
 /**
- * What the CLI's report of a catalog cause adds to core's sentence and the
- * remedy the console shows beside it: the cause chain behind the sentence. The
- * relay holds the CLI's remedy line apart from the report
+ * What the CLI's report of a catalog cause adds to the catalog's sentence and
+ * the remedy the console shows beside it: the cause chain behind the sentence.
+ * The relay holds the CLI's remedy line apart from the report
  * ({@link RelayedTerminalError.nextStep}), so the chain holds none of it. The
  * links are split off as the relay sent them, already escaped, and are not
  * escaped again; the return type of `diagnosedTerminal` in
@@ -951,10 +951,10 @@ function browserRunRefusalContent(
   }
   // A set of this party's own over the most values the partner can receive, or
   // over the protocol's maximum, refused before it is sent; or a first-round
-  // count that could not be taken. The message is core's sentence with counts
-  // and this app's remedy, and for an uncounted refusal the cause's message,
-  // which the display sanitizer bounds. Classified `config`: the same input
-  // refuses identically however many times it runs.
+  // count that could not be taken. The message is the catalog's sentence with
+  // counts and this app's remedy, and for an uncounted refusal the cause's
+  // message, which the display sanitizer bounds. Classified `config`: the same
+  // input refuses identically however many times it runs.
   if (isSetTooLargeError(error))
     return {
       category: "config",
@@ -1014,10 +1014,10 @@ function relayedTerminalContent(
       message: sanitizedFailureMessage(error),
       termsChange: error.termsChange,
     };
-  // A console run that failed on a cause core's catalog names: core's sentence
-  // with the console's own remedy. The CLI's report is left out, since its
-  // remedy names a command-line flag this operator does not set. The one
-  // security cause is the coordination server's certificate, which says
+  // A console run that failed on a cause the failure-cause catalog names: the
+  // catalog's sentence with the console's own remedy. The CLI's report is left
+  // out, since its remedy names a command-line flag this operator does not set.
+  // The one security cause is the coordination server's certificate, which says
   // nothing about the partner.
   const causeCopy =
     error instanceof RelayedTerminalError &&
@@ -1345,13 +1345,14 @@ function connectionContent(
       freshInvitationBesideRetry: true,
     };
   // The partner sent nothing during matching for as long as the run waits.
-  // Core's sentence states the wait, so no report block repeats it.
+  // The catalog's sentence states the wait, so no report block repeats it.
   const stoppedResponding = partnerStoppedRespondingCopy(error);
   if (stoppedResponding !== undefined)
     return { category, ...stoppedResponding };
-  // The partner's messages arrived faster than this browser read them: core's
-  // sentence and remedy in place of the connection copy below, with the retry,
-  // which can succeed. Read off the cause, which a transport wrap keeps.
+  // The partner's messages arrived faster than this browser read them: the
+  // catalog's sentence and remedy in place of the connection copy below, with
+  // the retry, which can succeed. Read off the cause, which a transport wrap
+  // keeps.
   const ownCause =
     error instanceof RelayedTerminalError ? undefined : failureCauseOf(error);
   if (ownCause?.kind === "unread-messages-over-limit")
@@ -1370,9 +1371,9 @@ function connectionContent(
       title: PARTNER_CHANNEL_NOT_RELIABLE_TITLE,
       message: `${failureCauseSentence(ownCause)} ${PARTNER_CHANNEL_NOT_RELIABLE_REMEDY}`,
     };
-  // This browser's connection to the coordination server failed: core's
-  // sentence and remedy, which the connection copy below would leave to the
-  // report.
+  // This browser's connection to the coordination server failed: the
+  // catalog's sentence and remedy, which the connection copy below would leave
+  // to the report.
   if (ownCause?.kind === "coordination-server-connection-failed")
     return {
       category,
@@ -1392,7 +1393,8 @@ function connectionContent(
     };
   // This browser's connection to a WebSocket relay failed or was refused, or
   // its SFTP connect timed out or the server could not create the lock file:
-  // core's sentence and this app's remedy, as for the coordination server.
+  // the catalog's sentence and this app's remedy, as for the coordination
+  // server.
   const causeTitle =
     ownCause === undefined
       ? undefined

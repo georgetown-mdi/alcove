@@ -331,7 +331,7 @@ Then re-check what no Dependabot pull request moves: the pins whose route is sch
    npm diff --diff=re2js@OLD --diff=re2js@NEW build/index.js
    ```
 
-2. **Probe.** For each change in behavior in code Alcove calls (`packages/core/src/internal/utils/linearRegex.ts`), run patterns that reach it through both builds, and compare whether each compiles, its `programSize()` and `groupCount()`, and what it matches. This installs the two side by side in an empty directory outside the checkout:
+2. **Probe.** For each change in behavior in code Alcove calls (`packages/linkage-terms/src/linearRegex.ts`), run patterns that reach it through both builds, and compare whether each compiles, its `programSize()` and `groupCount()`, and what it matches. This installs the two side by side in an empty directory outside the checkout:
 
    ```sh
    npm install before@npm:re2js@OLD after@npm:re2js@NEW

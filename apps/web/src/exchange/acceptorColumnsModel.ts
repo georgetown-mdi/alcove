@@ -154,7 +154,7 @@ export function acceptorInitialColumnsState(
  * 2. Input-column overrides are applied FIRST, but only the ones that still bind to a
  *    `role: linkage` column of a type the field may read
  *    ({@link fieldSourceColumnTypes}; a stale override is dropped so it
- *    never drives a column the core would refuse).
+ *    never drives a column the pipeline would refuse).
  * 3. Authored step overrides are applied over that; {@link applyStepOverrides} gates
  *    each on the current input column, so a step authored against the old column is
  *    seen as stale and dropped after a remap rather than silently cleaning a different
@@ -274,8 +274,9 @@ export interface AcceptorVerdictViewModel {
  * all-clear when every key is covered.
  *
  * The three display kinds are a reading of coverage, not the launch decision: the
- * gate is `fullySatisfied`, core's own, which an all-clear coverage reading can
- * still fail when a covered key's declared cleaning drops every record.
+ * gate is `fullySatisfied`, the verdict's own, which an all-clear coverage
+ * reading can still fail when a covered key's declared cleaning drops every
+ * record.
  *
  * A short verdict over a file whose whole header read as one column carries
  * {@link CSV_DELIMITER_SINGLE_COLUMN_REMEDY} as well, for the step to state beside
@@ -443,12 +444,12 @@ export function deadKeyNotice(deadKeyCount: number): AlertContent {
 /**
  * The launch gate's sentence, exactly as the step renders it beside the disabled
  * button and points its `aria-describedby` at -- `undefined` exactly when nothing
- * blocks, which is what the step disables on. Widened to core's own grading: the
- * file cannot be run under the adopted terms (`verdict.fullySatisfied` is false),
- * a count-only invitation meets a marked column
- * ({@link countOnlyTransmitsColumn}), a marked column's name is too long to fit
- * in the frame ({@link acceptorOverlongDisclosedColumns}), the metadata has
- * more than one identifier column, an authored cleaning step is invalid,
+ * blocks, which is what the step disables on. Widened to the verdict's own
+ * grading: the file cannot be run under the adopted terms
+ * (`verdict.fullySatisfied` is false), a count-only invitation meets a marked
+ * column ({@link countOnlyTransmitsColumn}), a marked column's name is too long
+ * to fit in the frame ({@link acceptorOverlongDisclosedColumns}), the metadata
+ * has more than one identifier column, an authored cleaning step is invalid,
  * mid-edit, or splits a value under terms that refuse one
  * ({@link refusedCleaningFanOut}), a shared-value limit is one the
  * configuration schema refuses ({@link isMaxPeoplePerValueValid}), or one of
@@ -606,7 +607,7 @@ function trailingStepBlockedReason(
 }
 
 /** Whether every authored cleaning step is well-formed, gating launch so a
- * malformed pipeline (which core would run as a silent full-field exclusion or throw
+ * malformed pipeline (which would run as a silent full-field exclusion or throw
  * at compile) never reaches the exchange. Reuses {@link isStepValid}. */
 export function acceptorStandardizationValid(
   standardization: Standardization,

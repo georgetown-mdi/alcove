@@ -426,8 +426,8 @@ function conditionOnlyFieldNames(keys: ReadonlyArray<LinkageKey>): Set<string> {
 /**
  * Whether a `parse_date` step's input format lacks a year (`YYYY` or `YY`),
  * `MM` or `DD` token, so {@link parseDateFactory} drops every value. Reads
- * core's own tokenizer ({@link parseDateFormat}) so the verdict cannot drift
- * from the factory. An absent format drops nothing; a non-string one is
+ * the factory's own tokenizer ({@link parseDateFormat}) so the verdict cannot
+ * drift from it. An absent format drops nothing; a non-string one is
  * reported dead without being tokenized.
  */
 export function parseDateInputDropsEveryRecord(

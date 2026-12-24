@@ -236,7 +236,7 @@ export function isSeparateInputDir(
  * the header, `rowCount` by counting, `columnSamples` as the first
  * {@link PREVIEW_SAMPLE_SIZE} non-empty values per column in row order (the
  * `sampleInputValues` semantics the browser preview uses), and `dateInputFormats`
- * by feeding every column's values to its own core date-format inferrer
+ * by feeding every column's values to its own date-format inferrer
  * ({@link createDateFormatInferrer}), which stops at its scan cap. Every
  * accumulator is constant-size per column, so peak memory is one parse chunk
  * regardless of the file's row count.

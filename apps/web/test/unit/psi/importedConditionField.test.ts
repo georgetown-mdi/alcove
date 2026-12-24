@@ -129,8 +129,8 @@ describe("an imported key conditioned on a date field", () => {
   });
 
   test("named otherwise, arrives disabled for a dated inviter and cannot be turned on", () => {
-    // Core would read the date column into the field with no cleaning, so an
-    // empty date would count as a value and the record match nothing.
+    // The pipeline would read the date column into the field with no cleaning,
+    // so an empty date would count as a value and the record match nothing.
     const { draft, seed } = imported("intake_dob", DATED, [ada("")]);
     expect(draft.keys.map((entry) => entry.enabled)).toEqual([false]);
     expect(

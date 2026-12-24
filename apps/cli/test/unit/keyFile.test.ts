@@ -476,7 +476,7 @@ function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-test("a version from a newer Alcove is refused with core's remedy alone, never advice to remove the key", async () => {
+test("a version from a newer Alcove is refused with the catalog's remedy alone, never advice to remove the key", async () => {
   const keyPath = path.join(dir, ".alcove.key");
   fs.writeFileSync(
     keyPath,

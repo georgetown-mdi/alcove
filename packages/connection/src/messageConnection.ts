@@ -507,11 +507,11 @@ type TerminalState =
   | { readonly kind: "closed" };
 
 /**
- * Core {@link MessageConnection} implementation: a bounded inbound FIFO plus a
- * single sticky {@link TerminalState}. A transport supplies its `send`/`close`
- * (and an optional `start`) via the `connect` callback, and pushes inbound
- * events through the {@link TransportControls} it receives. Used by both
- * {@link fromEventConnection} and {@link createMessagePipe}.
+ * The shared {@link MessageConnection} implementation: a bounded inbound FIFO
+ * plus a single sticky {@link TerminalState}. A transport supplies its
+ * `send`/`close` (and an optional `start`) via the `connect` callback, and
+ * pushes inbound events through the {@link TransportControls} it receives. Used
+ * by both {@link fromEventConnection} and {@link createMessagePipe}.
  */
 export class QueuedMessageConnection
   implements
@@ -531,7 +531,7 @@ export class QueuedMessageConnection
   private partnerSilenceBoundMs: number | undefined;
   private partnerSilenceTimer: ReturnType<typeof setTimeout> | undefined;
   // Transport-supplied clause appended to the peer-silence inactivity error.
-  // Kept here (rather than baked into the message) so the generic core layer
+  // Kept here (rather than baked into the message) so this generic layer
   // stays transport-agnostic: a caller that knows the transport supplies
   // guidance about likely causes (the file-sync CLI names probable
   // receiver-side faults), while a caller that supplies none -- e.g. the WebRTC
@@ -734,7 +734,7 @@ export class QueuedMessageConnection
   // transport error, not a silent exit 0. Nothing else holds the event loop
   // open during a send: `armIdle` early-returns while no receive() is parked,
   // and every per-operation transport deadline that would otherwise reject an
-  // orphaned write (the CLI SFTP adapter's 60 s bound, the core whole-exchange
+  // orphaned write (the CLI SFTP adapter's 60 s bound, core's whole-exchange
   // budget) is `.unref()`'d by design, so without this timer the loop would
   // drain and the process would exit 0 before any of them could fire (see
   // docs/spec/TRANSPORT_LIVENESS.md, "Whole-exchange budget").

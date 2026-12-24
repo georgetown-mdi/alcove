@@ -134,7 +134,7 @@ function managedLive(
 
 describe("a partner that stopped responding during matching", () => {
   test.each(["inviter", "acceptor"] as const)(
-    "the %s seat's alert names it with core's remedy, and offers a retry",
+    "the %s seat's alert names it with the catalog's remedy, and offers a retry",
     (seat) => {
       for (const error of silenceErrors())
         expect(
@@ -148,7 +148,7 @@ describe("a partner that stopped responding during matching", () => {
     },
   );
 
-  test("a managed run's live alert names it with core's remedy, and offers a retry", () => {
+  test("a managed run's live alert names it with the catalog's remedy, and offers a retry", () => {
     for (const error of silenceErrors()) {
       const failure = managedLive(error);
       expect(failure).toMatchObject({
@@ -361,7 +361,7 @@ describe("a partner whose run stopped as matching started", () => {
 
 describe("a split operation whose PSI worker reported no progress", () => {
   test.each(["inviter", "acceptor"] as const)(
-    "the %s seat's alert names the stall with core's sentence, and offers a retry",
+    "the %s seat's alert names the stall with the catalog's sentence, and offers a retry",
     (seat) => {
       for (const error of stalledErrors()) {
         const failure = failureFor("exchange", error, {

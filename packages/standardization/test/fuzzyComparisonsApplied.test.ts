@@ -35,7 +35,7 @@ import type {
   LinkageKey,
   TransformStep,
 } from "@alcove/linkage-terms/linkageTermsSchema";
-import { withUnlistedFanOutFunctions } from "@alcove/testkit/unlistedFanOut";
+import { withUnlistedFanOutFunctions } from "@alcove/linkage-terms/testing/unlistedFanOut";
 
 // A `transpositions` element declares one candidate per PAIR of its value's
 // positions, so an element whose transforms bound no width declares a key width

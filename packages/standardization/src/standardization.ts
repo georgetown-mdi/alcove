@@ -1012,7 +1012,7 @@ export function canProduceMultipleValues(functionName: string): boolean {
  * The names of every standardization function the library recognizes,
  * including `coalesce`, which {@link compileStep} handles specially, outside
  * {@link STANDARDIZING_FUNCTIONS}. The single source of truth for "which
- * function names core knows": {@link validateStandardizationAgainstTerms}
+ * function names a step may name": {@link validateStandardizationAgainstTerms}
  * checks against it, and the web consent screen's plain-language glossary
  * asserts it covers every name here.
  * @internal
@@ -1052,7 +1052,10 @@ type StandardizationFunctionTier = "standard" | "regex";
  * both directions.
  */
 export interface StandardizationFunctionDescriptor {
-  /** The snake_case function name core dispatches on; equals the table key. */
+  /**
+   * The snake_case function name the pipeline dispatches on; equals the table
+   * key.
+   */
   name: string;
   /** Human-readable label for an editor control (e.g. "Pad left"). */
   label: string;

@@ -196,7 +196,8 @@ describe("param value validation per the descriptor's declared type", () => {
 
   test("rejects a value the descriptor's type forbids", () => {
     // A fractional start, a zero start (positions are 1-indexed), a non-positive
-    // length, and a multi-character fill all fail -- exactly as core's factory would.
+    // length, and a multi-character fill all fail -- exactly as the factory
+    // would.
     expect(validateParamValue(substring, "start", 2.5).ok).toBe(false);
     expect(validateParamValue(substring, "start", 0).ok).toBe(false);
     expect(validateParamValue(substring, "length", 0).ok).toBe(false);
@@ -263,10 +264,11 @@ describe("raw-pattern authoring is bounded by the linear-time engine", () => {
         pattern,
       ).ok,
     ).toBe(true);
-    // ...and core compiles it under the linear-time engine, so runPipeline -- the
-    // exact function StandardizationPreview runs over the operator's sample --
-    // returns in linear time. The test completing well under the default timeout IS
-    // the bound; a backtracking engine would not return here.
+    // ...and the pipeline compiles it under the linear-time engine, so
+    // runPipeline -- the exact function StandardizationPreview runs over the
+    // operator's sample -- returns in linear time. The test completing well
+    // under the default timeout IS the bound; a backtracking engine would not
+    // return here.
     const hostile = "a".repeat(50000) + "!";
     expect(
       runPipeline(hostile, [{ function: "filter_regex", params: { pattern } }]),
@@ -323,8 +325,8 @@ describe("isStepValid (the launch gate's basis)", () => {
   });
 
   test("a null_if declaring both value and values is invalid", () => {
-    // Each param is well-formed on its own, so only the pair is wrong: core
-    // refuses it where the document is decoded (the run applies the list and
+    // Each param is well-formed on its own, so only the pair is wrong: it
+    // is refused where the document is decoded (the run applies the list and
     // ignores the single value), and an editor grading each param alone would
     // call the step valid and meet that refusal at launch.
     const bothDeclared = {
@@ -360,11 +362,11 @@ describe("isStepValid (the launch gate's basis)", () => {
     expect(isStepValid({ function: "null_if", params })).toBe(true);
   });
 
-  test("a function core does not recognize is invalid", () => {
-    // The descriptor table is core's own registry, so a name absent from it is
-    // one `compileSteps` throws on -- the whole pipeline, before the first row.
-    // Refusing it here is what keeps such a step out of a launched exchange and
-    // out of a minted invitation's cleaning.
+  test("a function the pipeline does not recognize is invalid", () => {
+    // The descriptor table is the pipeline's own registry, so a name absent
+    // from it is one `compileSteps` throws on -- the whole pipeline, before the
+    // first row. Refusing it here is what keeps such a step out of a launched
+    // exchange and out of a minted invitation's cleaning.
     expect(isStepValid({ function: "totally_unknown" })).toBe(false);
     expect(descriptorFor("totally_unknown")).toBeUndefined();
     expect(() =>

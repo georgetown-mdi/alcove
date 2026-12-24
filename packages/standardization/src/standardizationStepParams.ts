@@ -10,12 +10,12 @@ import type { StandardizationFunctionDescriptor } from "./standardization.ts";
 import type { StandardizationStep } from "@alcove/linkage-terms/standardizationSchema";
 
 /**
- * The descriptor for a function name, or `undefined` for a name core does not
- * recognize. The descriptor table is a total `Record`, so a bare index is typed
- * as always-present; the `Object.hasOwn` guard models the genuinely-absent case
- * (an own-property check, so a name reachable only on the prototype chain is
- * never treated as a descriptor), which the editor and the function-display
- * helper depend on for an unrecognized step.
+ * The descriptor for a function name, or `undefined` for a name the pipeline
+ * does not recognize. The descriptor table is a total `Record`, so a bare index
+ * is typed as always-present; the `Object.hasOwn` guard models the
+ * genuinely-absent case (an own-property check, so a name reachable only on the
+ * prototype chain is never treated as a descriptor), which the editor and the
+ * function-display helper depend on for an unrecognized step.
  */
 export function descriptorFor(
   name: string,
@@ -48,7 +48,7 @@ type ParamFieldKind = "number" | "string" | "enum" | "stringArray" | "boolean";
  * {@link describeParamFields}.
  */
 export interface ParamField {
-  /** The camelCase parameter key core's factory reads. */
+  /** The camelCase parameter key the function's factory reads. */
   key: string;
   /** Plain-language label for the input. */
   label: string;
@@ -180,7 +180,7 @@ export function describeParamFields(
 
 /**
  * Validate a single authored param value against its declared type in the
- * descriptor, so the editor accepts or rejects an input exactly as core's schema
+ * descriptor, so the editor accepts or rejects an input exactly as the schema
  * would (a fractional `substring` start, a multi-character `pad_left` fill, a `0`
  * start position all fail; a well-formed value passes). Returns the first issue's
  * message on rejection so the control can show it inline. An unknown key is
@@ -200,11 +200,11 @@ export function validateParamValue(
 }
 
 /**
- * Whether a `null_if` step declares both of its optional params. Core refuses
- * such a step where the document is decoded, because `nullIfFactory` applies
+ * Whether a `null_if` step declares both of its optional params. Decoding
+ * refuses a document that holds such a step, because `nullIfFactory` applies
  * the list alone while a consent summary states both, so a step editor that
  * validated each param on its own would call the step valid and meet that
- * refusal at launch. Read as core reads it: an own key holding anything but
+ * refusal at launch. Read as decoding reads it: an own key holding anything but
  * `undefined` is declared, an emptied text box or tag list included.
  */
 export function declaresBothNullIfValues(step: StandardizationStep): boolean {
@@ -232,15 +232,15 @@ export const NULL_IF_BOTH_VALUES_REFUSAL =
  * from). This gates launch on a well-formed pipeline -- a step left mid-edit
  * (e.g. a cleared `substring.start`) is not valid, so the host keeps it out of
  * the exchange rather than running a malformed param as a silent full-field
- * exclusion or throwing at compile. A step naming a function core does not
- * recognize is invalid for the same reason: the descriptor table is core's own
- * registry, so a name absent from it is one the pipeline compile throws on, and
- * its params are not editable here -- the remedy is to remove the step.
+ * exclusion or throwing at compile. A step naming a function the pipeline
+ * does not recognize is invalid for the same reason: the descriptor table is
+ * its own registry, so a name absent from it is one the pipeline compile throws
+ * on, and its params are not editable here -- the remedy is to remove the step.
  *
  * The per-param check cannot reach the one shape that is a property of the PAIR
  * ({@link declaresBothNullIfValues}), so that reading is asked separately: both
- * params are well-formed on their own, and core refuses the step that declares
- * them together.
+ * params are well-formed on their own, and decoding refuses the step that
+ * declares them together.
  */
 export function isStepValid(step: StandardizationStep): boolean {
   const descriptor = descriptorFor(step.function);

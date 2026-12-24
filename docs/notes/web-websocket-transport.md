@@ -45,7 +45,7 @@ The pieces a WebSocket path would build on, with where each is stated:
 - **The framing and its bounds are transport-independent, in core.**
   `packages/core/src/connection/peerjsWire.ts` (the BinaryPack frame, the chunk envelope, the close sentinel) and `webrtcInboundBounds.ts` (the bounded reassembler) import only core and `peerjs-js-binarypack`, with no Node module, so they run in a browser bundle.
   Both applications' WebRTC transports import them from `@alcove/core`, the browser's reading its data channel through the reassembler in place of PeerJS's own unpack (`apps/web/src/psi/transport/boundedReassembly.ts`).
-  The constants they apply -- `MAX_WEBRTC_FRAME_BYTES` of 268,435,456 bytes, the chunk-count and concurrent-reassembly caps -- live in core (`packages/connection/src/binaryPackBounds.ts`; [TRANSPORT_BOUNDS.md](../spec/TRANSPORT_BOUNDS.md#webrtc-data-channel-inbound-bound)).
+  The constants they apply -- `MAX_WEBRTC_FRAME_BYTES` of 268,435,456 bytes, the chunk-count and concurrent-reassembly caps -- live in `@alcove/connection` (`packages/connection/src/binaryPackBounds.ts`; [TRANSPORT_BOUNDS.md](../spec/TRANSPORT_BOUNDS.md#webrtc-data-channel-inbound-bound)).
 - **The wrap is a decorator over any `MessageConnection`.**
   `EncryptedMessageConnection` (`packages/core/src/connection/encryptedMessageConnection.ts`) runs on WebCrypto, and the request bit is the fourth argument of `authenticateConnection` (`packages/core/src/auth.ts`).
   The web application requests and applies the wrap on every WebRTC exchange (`apps/web/src/psi/authenticateExchange.ts`; [WEBRTC_TRANSPORT.md](../spec/WEBRTC_TRANSPORT.md#application-layer-encryption)).

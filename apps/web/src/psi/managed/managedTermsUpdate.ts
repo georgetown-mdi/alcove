@@ -124,7 +124,7 @@ export async function makeManagedTermsUpdate(
  *   anything, as `alcove terms apply` checks: @alcove/standardization's
  * `deriveAcceptedLinkageTerms`
  *   refuses the partner's terms (a count-only shape, a deduplicate no
- *   strategy matches, a transform that does not compile), or core's
+ *   strategy matches, a transform that does not compile), or
  *   `assertTermsRunnable` refuses the terms derived from them. The error's
  *   `cause` names the rule.
  * - `changed`: the stored exchange changed after the update was read, so the

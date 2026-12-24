@@ -833,7 +833,7 @@ export function resolveInvitePositionals(
 
 /**
  * Mint-time wording for the shared linkage pre-flight
- * ({@link checkLinkageSatisfiability}): core grades the terms, this function
+ * ({@link checkLinkageSatisfiability}): it grades the terms, this function
  * supplies the copy for {@link LinkagePreflightMessaging}. `configPath` names
  * the file the terms came from, composed raw -- the CLI's error boundary
  * escapes the rendered chain once.

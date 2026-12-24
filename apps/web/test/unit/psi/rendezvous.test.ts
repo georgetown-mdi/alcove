@@ -635,7 +635,7 @@ describe("a registration a PeerJS error ends", () => {
 
   describe.each(["inviter", "acceptor"] as const)("as the %s", (role) => {
     test.each(cases)(
-      "%s states core's sentence for its cause and none of the server's text",
+      "%s states the catalog's sentence for its cause and none of the server's text",
       async (_name, type, text, cause, kind) => {
         const rejection = await rejectionOf(role, peerJsError(type, text));
         expect(rejection).toBeInstanceOf(ConnectionError);

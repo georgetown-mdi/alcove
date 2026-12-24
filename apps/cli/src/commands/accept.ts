@@ -1729,8 +1729,8 @@ async function checkAcceptance(params: {
   // party's own identity (the invitation's identity is the inviter's) and mirror
   // the output direction rather than copying it: validateCompatibility compares
   // output as a mirror, so a verbatim copy only happens to agree in the symmetric
-  // both-receive case and would abort any one-sided exchange. The shared core
-  // helper also backs the web acceptor (see deriveAcceptedLinkageTerms).
+  // both-receive case and would abort any one-sided exchange. The shared helper
+  // also backs the web acceptor (see deriveAcceptedLinkageTerms).
   // A kept configuration exempts the broker check, since its own connection
   // block governs the exchange; reconcileAcceptConfig either keeps it or
   // refuses.

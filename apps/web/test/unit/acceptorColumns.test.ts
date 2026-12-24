@@ -92,7 +92,7 @@ const nameTerms: LinkageTerms = {
 
 // A single date-of-birth key whose adopted cleaning is self-defeating: the
 // parse_date input format omits the year, so the pipeline drops every record no
-// matter the data. Core's verdict grades this key dead.
+// matter the data. The verdict grades this key dead.
 const deadDobTerms: LinkageTerms = {
   version: "1.0.0",
   identity: "County Health Department",
@@ -437,7 +437,8 @@ describe("acceptor verdict (re-shown, not re-derived)", () => {
     expect(verdict.announcement).toBe(
       "1 of 2 linkage keys can be satisfied by your columns.",
     );
-    // The three display kinds show coverage; the launch decision is core's.
+    // The three display kinds show coverage; the launch decision is the
+    // verdict's.
     expect(verdict.fullySatisfied).toBe(false);
   });
 
@@ -1219,7 +1220,7 @@ describe("a marked column whose name is too long to include", () => {
     // Driven through core's own function rather than a second model of it: the
     // screen and the run must not disagree about which names are valid. The
     // acceptor's own output is the invitation's mirrored onto it, which is what
-    // core reads.
+    // the derivation reads.
     const accepted = deriveAcceptedLinkageTerms(nameTerms, "Sam Alvarez");
     for (const name of [atCeiling, pastCeiling, astralPastCeiling]) {
       const { editorState } = stepFor(name);
@@ -1290,7 +1291,7 @@ describe("the invitation's declared payload set against the marks", () => {
       .metadata,
   } satisfies Record<string, Metadata>;
 
-  /** Whether core's own comparison finds the marks differ from the declaration,
+  /** Whether the exchange's own comparison finds the marks differ from the declaration,
    * driven through the real functions rather than a second model of them: the
    * invitation mirrored onto this party by {@link deriveAcceptedLinkageTerms},
    * checked by {@link assertPayloadSendDisclosed}. */
@@ -2296,7 +2297,7 @@ describe("acceptor columns editor state: input-override layer", () => {
       inputOverrides: new Map([["firstName", "nickname"]]),
     });
     // The stale override is dropped; the derived default (given_name) returns
-    // rather than binding a column the core would refuse.
+    // rather than binding a column the pipeline would refuse.
     expect(editorState.standardization[0].input).toBe("given_name");
   });
 

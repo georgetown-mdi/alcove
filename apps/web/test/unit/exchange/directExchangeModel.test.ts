@@ -285,7 +285,7 @@ describe("previewInferredTerms", () => {
     expect(disclosedColumnNames(metadata)).toEqual(["notes"]);
   });
 
-  test("names the rule selection in core's words, as the CLI display does", () => {
+  test("names the rule selection in the library's words, as the CLI display does", () => {
     expect(DIRECT_RULE_SELECTION_NOTICE).toBe(
       `Rules selected: ${precisionFloorSelectionStatement(
         DEFAULT_PRECISION_FLOOR_SELECTION,

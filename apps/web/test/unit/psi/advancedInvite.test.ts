@@ -565,7 +565,7 @@ describe("setDraftMetadata re-derives offerable keys", () => {
     // first_name seeds as role: linkage with a default cleaning transform. Re-rolling
     // it to payload (sent, not matched) drops that transform on reconcile, since
     // matching participation requires role: linkage -- a stale transform must not
-    // clean a column the core would no longer bind.
+    // clean a column the pipeline would no longer bind.
     const { draft } = seedAdvancedInvite("Org", COLS);
     expect(draft.standardization.some((t) => t.input === "first_name")).toBe(
       true,
@@ -1014,7 +1014,8 @@ describe("validateAdvancedInvite", () => {
     // The launch gate that catches ungated raw-pattern authoring: a step left
     // mid-edit (here a filter_regex with no pattern) must block Generate via
     // errors.standardization, so a malformed pattern never reaches the exchange,
-    // where core would run it as a silent full-field exclusion or throw at compile.
+    // where the pipeline would run it as a silent full-field exclusion or throw
+    // at compile.
     const { draft, seed } = seedAdvancedInvite("Org", ALL_COLUMNS);
     const withBadStep: AdvancedInviteDraft = {
       ...draft,

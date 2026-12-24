@@ -67,7 +67,7 @@ export interface AcceptedInvitationTerms {
 /**
  * Derive {@link AcceptedInvitationTerms} from a validated invitation, or a
  * verified terms update, and the identity this party runs under. Throws where
- * core refuses the terms for an acceptor (see `deriveAcceptedLinkageTerms`).
+ * the terms are refused for an acceptor (see `deriveAcceptedLinkageTerms`).
  *
  * `ownDeduplicate` is this party's own side of the cardinality, `false` where
  * omitted: an acceptance offers no control over it, while an applied terms

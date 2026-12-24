@@ -1298,7 +1298,7 @@ const linkageTermsSchema = (
     // parties sort the pair's two values, so a mismatched pair would place a
     // value one expansion produced where its partner's value holds the
     // other's candidates. Binding the pair here is what lets the sort compare
-    // like with like (`assembleKeyStrings`, core's standardization.ts).
+    // like with like (`assembleKeyStrings` in @alcove/standardization).
     .refine((a) => !a.linkageKeys.some(swapPairFuzzyComparisonsDiffer), {
       message:
         "the two elements a linkage key swap names must declare the same " +

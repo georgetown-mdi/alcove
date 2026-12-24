@@ -326,7 +326,7 @@ describe("StandardizationStepEditor", () => {
       page.getByRole("textbox", { name: "Start position" }),
     );
     // The emitted step omits `start` entirely (no explicit `undefined` own-property),
-    // matching core's default-pipeline shape.
+    // matching the default pipelines' shape.
     const emitted = onStepsChange.mock.calls.at(-1)?.[0];
     expect(emitted?.[0].params && "start" in emitted[0].params).toBe(false);
     expect(emitted?.[0].params).toEqual({ length: 2 });

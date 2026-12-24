@@ -23,7 +23,7 @@ import type { DataConnection } from "peerjs";
 
 // This app's receive path (src/psi/transport/boundedReassembly.ts) reads every
 // datagram PeerJS's data channel delivers through core's reassembler, which calls
-// core's structural pre-scan (packages/connection/src/binaryPackBounds.ts) on
+// the structural pre-scan (packages/connection/src/binaryPackBounds.ts) on
 // each datagram and on each frame its chunks assemble into. The fixture set
 // imported from core, also driven by the CLI's own parity suite, is driven
 // through that path here, and every divergence fails -- including a rule that
@@ -145,7 +145,7 @@ function chunkedDatagrams(fixture: WebrtcFrameFixture): Array<Uint8Array> {
   return datagrams;
 }
 
-describe("the web receive path against core's pre-scan", () => {
+describe("the web receive path against the pre-scan", () => {
   test("refuses exactly what the pre-scan refuses, naming the same rule", () => {
     const observed = new Set<FrameVerdict["kind"]>();
     for (const fixture of WEBRTC_INBOUND_FRAME_FIXTURES) {

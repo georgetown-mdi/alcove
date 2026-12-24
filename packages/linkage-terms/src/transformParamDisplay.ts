@@ -89,7 +89,7 @@ export function isAtLeastTwoCharactersFilter(step: {
 
 /**
  * Refusal message for a `null_if` step declaring both `value` and `values`;
- * the run applies only `values` (`nullIfFactory`, core's `standardization.ts`).
+ * the run applies only `values` (`nullIfFactory` in `@alcove/standardization`).
  */
 export const NULL_IF_BOTH_VALUE_PARAMS_MESSAGE =
   "null_if must declare value or values, not both";

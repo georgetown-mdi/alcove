@@ -150,7 +150,7 @@ describe("a partner that stops a recurring run over this party's certificate", (
     },
   );
 
-  test("a partner that signs gets core's sentence, then the way to keep the exchange before the way to sign", () => {
+  test("a partner that signs gets the catalog's sentence, then the way to keep the exchange before the way to sign", () => {
     const failure = recurringFailure(partnerCertificateStop("absent"));
     expect(failure.message).toBe(
       "Your partner stopped the exchange because they sign receipts and " +

@@ -35,7 +35,7 @@ const causeError = (cause: FailureCause): Error =>
 
 describe("a representative cause of each kind", () => {
   test.each(Object.values(REPRESENTATIVE_FAILURE_CAUSES))(
-    "$kind states core's sentence, then the CLI's remedy where it has one, at the command boundary and on the terminal event",
+    "$kind states the catalog's sentence, then the CLI's remedy where it has one, at the command boundary and on the terminal event",
     (cause) => {
       const remedy = remedyForCause(cause);
       const expected =

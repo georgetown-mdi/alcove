@@ -1,7 +1,7 @@
 // The labelled WebRTC inbound frames both transports are held to, and the pre-scan
 // verdict each one must draw.
 //
-// Core's structural pre-scan (packages/connection/src/binaryPackBounds.ts)
+// The structural pre-scan (packages/connection/src/binaryPackBounds.ts)
 // decides what a frame costs and which rule refuses it, and core's reassembler
 // (webrtcInboundBounds.ts) calls that scan on each datagram and on each frame its
 // chunks assemble into. Each transport reads its data channel through that
@@ -234,10 +234,10 @@ function binaryFrame(n: number): ArrayBuffer {
 /** The admitted half. Each refused fixture's near neighbour comes first, under the
  * SAME reduced limits, so a side that refuses too much fails as loudly as one that
  * refuses too little; then in-protocol frames at the production limits, the shapes a
- * reassembler has to deliver for an exchange to complete. (Core's differential suite
- * holds the exhaustive enumeration of what Alcove sends; these are the
- * representative shapes, driven here through the transports rather than the scan
- * alone.) */
+ * reassembler has to deliver for an exchange to complete.
+ * (`@alcove/connection`'s differential suite holds the exhaustive enumeration
+ * of what Alcove sends; these are the representative shapes, driven here
+ * through the transports rather than the scan alone.) */
 const admittedValues: Array<{
   label: string;
   value: unknown;

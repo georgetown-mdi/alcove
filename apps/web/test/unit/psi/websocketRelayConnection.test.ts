@@ -136,8 +136,8 @@ async function openStarted(
 }
 
 /**
- * Assert `error` is a {@link ConnectionError} of `kind` stating core's
- * sentence for `cause` and carrying it.
+ * Assert `error` is a {@link ConnectionError} of `kind` stating the
+ * catalog's sentence for `cause` and carrying it.
  */
 function expectRelayCause(
   error: unknown,
@@ -433,7 +433,7 @@ describe("a refused hello", () => {
   ];
 
   test.each(refusals)(
-    "code %i states core's sentence for its cause, and the remedy follows it",
+    "code %i states the catalog's sentence for its cause, and the remedy follows it",
     async (code, cause, remedy) => {
       // A code dialed again on is reported when the pairing wait ends.
       const { socket, pending } = await startOpening({

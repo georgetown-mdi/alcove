@@ -24,7 +24,7 @@ describe("the kind list", () => {
     );
   });
 
-  it("holds every kind core's catalog allows, and no other", () => {
+  it("holds every kind the failure-cause catalog allows, and no other", () => {
     expect([...FAILURE_CAUSE_STREAM_KINDS].sort()).toEqual(
       [...FAILURE_CAUSE_KINDS].sort(),
     );

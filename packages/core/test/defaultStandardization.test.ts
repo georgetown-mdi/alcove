@@ -2830,8 +2830,8 @@ describe("getDefaultStandardization — dateInputFormat option", () => {
 
   test("the inferred format for a 2-digit-year column feeds the default pipeline end to end", () => {
     // Inference selects MM/DD/YY for two-digit data (see inferDateFormat tests),
-    // and the format it selects is one core tokenizes, so the bound pipeline
-    // matches what core parses rather than dropping every record.
+    // and the format it selects is one the pipeline tokenizes, so the bound
+    // pipeline matches what it parses rather than dropping every record.
     const values = ["01/15/90", "12/31/00", "06/28/75"];
     const dateInputFormat = inferDateFormat(values);
     expect(dateInputFormat).toBe("MM/DD/YY");

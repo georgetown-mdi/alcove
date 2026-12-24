@@ -1,4 +1,4 @@
-import { withNoListedFanOutFunctions } from "@alcove/linkage-terms/fanOutFunctions";
+import { withNoListedFanOutFunctions } from "../fanOutFunctions.ts";
 
 /**
  * Runs `body` with no function listed as a fan-out producer, so `split_on`

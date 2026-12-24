@@ -1,7 +1,7 @@
 /**
  * The width a linkage key element's transform chain bounds its standardized
  * value to, read from the agreed terms alone. A module of its own so both
- * `fuzzyComparisons.ts` and core's `standardization.ts` can import it.
+ * `fuzzyComparisons.ts` and `@alcove/standardization` can import it.
  */
 
 import type { TransformStep } from "./linkageTermsSchema.ts";

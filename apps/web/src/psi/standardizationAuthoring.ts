@@ -2,11 +2,11 @@
  * The pure, React-free model behind the web standardization-authoring workbench:
  * the intent-grouped function menu, the settings beside a field's steps, and the
  * reading of a step that does nothing where it sits ({@link inertCoalesceCause}).
- * The function grouping is tested here rather than through the UI. Core holds
- * what this file reads rather than restates: the param fields and their
- * validation (`describeParamFields`, `isStepValid`), the value-level constraint
- * check the workbench renders as badges (`checkValueConstraints`), and the
- * coalesce classification.
+ * The function grouping is tested here rather than through the UI.
+ * `@alcove/standardization` holds what this file reads rather than restates:
+ * the param fields and their validation (`describeParamFields`, `isStepValid`),
+ * the value-level constraint check the workbench renders as badges
+ * (`checkValueConstraints`), and the coalesce classification.
  */
 
 import {
@@ -123,7 +123,7 @@ export function applyInputOverrides(
 /**
  * One intent group in the "add a step" menu: a plain-language heading and the
  * standardization functions filed under it, in display order. The function names
- * are core's snake_case keys into {@link STANDARDIZATION_FUNCTION_DESCRIPTORS}; the
+ * are snake_case keys into {@link STANDARDIZATION_FUNCTION_DESCRIPTORS}; the
  * editor renders each with the descriptor's own `label` and `blurb`, never the raw
  * name.
  */
@@ -140,7 +140,7 @@ export interface StandardizationFunctionGroup {
  * `"standard"` (`coalesce` is one of them; the four `tier: "regex"` raw-pattern
  * functions are the only ones excluded); a parity test
  * ({@link authorableFunctionNames}) pins this set against the descriptor table in
- * both directions, so a standard-tier function added to core cannot ship without a
+ * both directions, so an added standard-tier function cannot ship without a
  * group here, and a regex-tier function cannot leak into the menu.
  *
  * The grouping is web-local intent metadata the descriptor table does not hold;
@@ -199,8 +199,8 @@ export const authorableFunctionNames: ReadonlySet<string> = new Set(
  * ({@link EXPERT_FUNCTION_GROUPS_FAN_OUT_ONLY}), which a key element accepts.
  *
  * A parity test ({@link expertFunctionNames}) pins this set to the descriptor
- * table's `tier: "regex"` names in both directions, so a regex-tier function
- * added to core cannot ship without a group here, and a standard-tier function
+ * table's `tier: "regex"` names in both directions, so an added regex-tier
+ * function cannot ship without a group here, and a standard-tier function
  * cannot leak into the expert menu.
  */
 export const STANDARDIZATION_EXPERT_FUNCTION_GROUPS: Array<StandardizationFunctionGroup> =
@@ -242,18 +242,22 @@ function expertGroupsKeeping(
   })).filter((group) => group.functionNames.length > 0);
 }
 
-/** The advanced groups with every function core classes as fan-out removed,
- * for a menu under terms that refuse one ({@link cleaningFanOutRefusedUnder}). */
+/**
+ * The advanced groups with every function the library classes as fan-out
+ * removed, for a menu under terms that refuse one ({@link
+ * cleaningFanOutRefusedUnder}).
+ */
 export const EXPERT_FUNCTION_GROUPS_WITHOUT_FAN_OUT: Array<StandardizationFunctionGroup> =
   expertGroupsKeeping((name) => !isFanOutFunction(name));
 
-/** The advanced groups narrowed to the functions core classes as fan-out, for
- * the key-element editor: a key element accepts one, while every other raw
+/**
+ * The advanced groups narrowed to the functions the library classes as fan-out,
+ * for the key-element editor: a key element accepts one, while every other raw
  * pattern stays read-only there. */
 export const EXPERT_FUNCTION_GROUPS_FAN_OUT_ONLY: Array<StandardizationFunctionGroup> =
   expertGroupsKeeping(isFanOutFunction);
 
-/** A cleaning step core refuses under the terms: the field it cleans, the
+/** A cleaning step refused under the terms: the field it cleans, the
  * column that field is cleaned from, and the step's function. */
 export interface RefusedCleaningFanOut {
   output: string;
@@ -263,7 +267,7 @@ export interface RefusedCleaningFanOut {
 
 /**
  * The first cleaning step that splits a value into several match candidates,
- * where the terms refuse one. Read from core's own refusal
+ * where the terms refuse one. Read from the library's own refusal
  * (`assertFanOutImplemented`, whose cleaning half throws an
  * `OperatorConfigError`), so this refuses exactly the cleaning the mint and the
  * run refuse. A refusal of the terms' own keys is not this question.
@@ -315,7 +319,7 @@ export function cleaningFanOutRefusedUnder(terms: LinkageTerms): boolean {
 /**
  * The plain-language label the add-step menu and the step rows show for
  * `coalesce`, in place of the descriptor's SQL term. It states the condition
- * core's descriptor states -- a value an earlier rule of the SAME pipeline
+ * the descriptor states -- a value an earlier rule of the SAME pipeline
  * emptied -- rather than the "fill in for an absent or empty input" framing,
  * which would invite an author to expect blank-ish records to participate. A
  * record whose field is absent never enters the pipeline at all; semantics are
@@ -382,11 +386,11 @@ type InertCoalesceCause = "no-emptying-rule" | "no-text-default";
  * Why the `coalesce` at a position substitutes nothing there, or `undefined`
  * where it does substitute (and for any other function).
  *
- * The verdict is core's: {@link coalesceSubstitutesConstant} decides whether the
- * substitution fires, {@link stepCanEmptyRealizedValue} decides its position
- * half, and the cause follows by elimination between them -- this function
- * classifies nothing of its own, so it cannot drift from the runtime. Position
- * is checked first because a coalesce with no preceding emptying rule
+ * The verdict is the library's: {@link coalesceSubstitutesConstant} decides
+ * whether the substitution fires, {@link stepCanEmptyRealizedValue} decides its
+ * position half, and the cause follows by elimination between them -- this
+ * function classifies nothing of its own, so it cannot drift from the runtime.
+ * Position is checked first because a coalesce with no preceding emptying rule
  * substitutes nothing regardless of its declared default.
  *
  * `precedingSteps` is required rather than defaulted: the verdict is a property
@@ -408,7 +412,8 @@ export function inertCoalesceCause(
  * What the step editor tells an author about a coalesce that substitutes nothing
  * where it sits, one line per {@link InertCoalesceCause}, each naming the remedy
  * that reaches its own cause. Advice, not a refusal: a pipeline holding such a
- * step is valid, mints, and runs -- core runs the step as a pass-through.
+ * step is valid, mints, and runs -- the pipeline runs the step as a
+ * pass-through.
  */
 export const INERT_COALESCE_ADVICE: Record<InertCoalesceCause, string> = {
   "no-emptying-rule":

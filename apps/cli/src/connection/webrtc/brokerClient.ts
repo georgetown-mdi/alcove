@@ -196,7 +196,9 @@ const ID_TAKEN: FailureCause = {
   at: "coordination-server",
 };
 
-/** What the broker's `ID-TAKEN` refusal states: core's sentence for it. */
+/**
+ * What the broker's `ID-TAKEN` refusal states: the catalog's sentence for it.
+ */
 export const ID_TAKEN_MESSAGE = failureCauseSentence(ID_TAKEN);
 
 /**
@@ -216,7 +218,10 @@ function idTakenError(): ConnectionError {
   return new BrokerIdTakenError();
 }
 
-/** An error of `ErrorClass` stating core's sentence for `cause`, tagged with it. */
+/**
+ * An error of `ErrorClass` stating the catalog's sentence for `cause`, tagged
+ * with it.
+ */
 function brokerConnectionError<E extends ConnectionError>(
   ErrorClass: new (message: string) => E,
   cause: FailureCause,

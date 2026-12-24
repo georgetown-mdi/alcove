@@ -463,7 +463,7 @@ function MatchKeyDetails({ summary }: { summary: InvitationKeySummary }) {
               <Stack key={ti} gap={0} pl="md">
                 {/* Lead with the plain matching consequence: the literal slice
                     phrase when faithful, else the glossary description, else --
-                    for a function core does not recognize -- the shared note saying
+                    for a function the pipeline does not recognize -- the shared note saying
                     so. Fixed/sanitized copy, read from core so the two consent
                     surfaces cannot state an unexplained rule differently. */}
                 <Text size="xs" c="dimmed">

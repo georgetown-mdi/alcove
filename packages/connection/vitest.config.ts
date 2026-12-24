@@ -18,6 +18,12 @@ export default defineConfig({
           name: "unit",
           include: ["test/**/*.test.ts"],
           environment: "node",
+          // `--expose-gc` for test/binaryPackRetention.test.ts, which measures
+          // a heap delta and skips itself without a collector.
+          execArgv: ["--expose-gc"],
+          // Above vitest's 5 s default, so a heap measurement still finishes
+          // when other suites share the machine.
+          testTimeout: 15_000,
         },
       },
     ],

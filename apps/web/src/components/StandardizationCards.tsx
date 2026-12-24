@@ -139,9 +139,9 @@ export function StandardizationCards({
   // The operator's `role: linkage` columns per semantic type, in metadata order --
   // the columns a field of that type MAY bind to. Only a linkage column participates
   // in matching, so a column roled identifier/payload/ignored is never offered as a
-  // match input the core would refuse. Built once per metadata so each card's input
-  // options and the add-affordance check are lookups, not a metadata scan per card per
-  // render.
+  // match input the pipeline would refuse. Built once per metadata so each
+  // card's input options and the add-affordance check are lookups, not a
+  // metadata scan per card per render.
   const columnsByType = useMemo(() => {
     // Keyed by the column's own (broader) semantic type; lookups by a field's
     // narrower linkage type are a subset, so non-linkage-typed entries are never read.

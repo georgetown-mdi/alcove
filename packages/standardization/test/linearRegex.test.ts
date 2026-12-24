@@ -16,7 +16,7 @@ import { runPipeline } from "../src/standardization.ts";
 describe("replacement-string $-sequences", () => {
   // Every case of the TRANSFORM_REGEX_DIALECT.md replacement rule, with the output re2js 2.8.8
   // gives unaided. re2js 2.9 resolves `$0n`, an unknown `$<name>` and a name
-  // not ended by `>` differently, so this table pins core's rule against the
+  // not ended by `>` differently, so this table pins Alcove's rule against the
   // installed release; run it on each re2js release a bump takes.
   const twelveGroups = "(a)(b)(c)(d)(e)(f)(g)(h)(i)(j)(k)(l)";
   test.each([

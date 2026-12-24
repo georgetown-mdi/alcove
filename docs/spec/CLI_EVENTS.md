@@ -294,7 +294,7 @@ The failure **terminal event**. Emitted exactly once, for every failure that end
 | `internalFault` | optional boolean | Present as `true` only, on exactly the failures the CLI exits 70; absent otherwise (see [The internal-fault code](#the-internal-fault-code)). |
 | `termsChange` | optional object | Present only on a run that ended on a partner terms change it did not take on; absent otherwise (see [A partner terms change the run did not take on](#a-partner-terms-change-the-run-did-not-take-on)). |
 | `exitCode` | optional integer | The code the process exits with after this event, one of the codes in [Exit codes](../CLI.md#exit-codes). Every `error` event this version of the CLI emits holds it; it is optional because an emitter older than the field omits it. |
-| `cause` | optional object | Present only on a failure whose cause core's failure-cause catalog names, as the cause's `kind` and its facts; absent otherwise (see [The failure cause](#the-failure-cause)). |
+| `cause` | optional object | Present only on a failure whose cause the failure-cause catalog names, as the cause's `kind` and its facts; absent otherwise (see [The failure cause](#the-failure-cause)). |
 | `olderVersion` | optional string | Present only on a refusal over a version mismatch, as one of `this-party`, `partner`, or `unknown`: which party runs the older version, as this party sees it, or `unknown` where neither party's versions all lie below the other's, where the partner's protocol version is not an integer, or where a message file's envelope byte does not say which side is older. Absent otherwise (see [The partner-refusal code](#the-partner-refusal-code)). |
 | `partnerCertificate` | optional object | Present only on this party's refusal of a changed partner certificate that passes its self-signature and identity checks, as `{ "pinned", "presented" }`: the fingerprint on file and the fingerprint of the certificate the partner presented, each in the canonical fingerprint form. Absent otherwise (see [A partner certificate other than the pin](#a-partner-certificate-other-than-the-pin)). |
 
@@ -329,7 +329,7 @@ This is what lets a consumer tell the refusals of the terms-time certificate pin
 
 ### The failure cause
 
-`cause` states, for a failure core's failure-cause catalog names (`packages/failure-causes/src/failureCause.ts`), what happened as data rather than text: a supervisor states the cause in its own words, or in core's sentence for it (`failureCauseSentence`), and names a remedy its own operator can take in place of the command-line flag the `message` names. The catalog and the per-application remedies behind it: [docs/notes/failure-cause-catalog.md](../notes/failure-cause-catalog.md).
+`cause` states, for a failure the failure-cause catalog names (`packages/failure-causes/src/failureCause.ts`), what happened as data rather than text: a supervisor states the cause in its own words, or in the catalog's sentence for it (`failureCauseSentence`), and names a remedy its own operator can take in place of the command-line flag the `message` names. The catalog and the per-application remedies behind it: [docs/notes/failure-cause-catalog.md](../notes/failure-cause-catalog.md).
 
 The object holds a `kind`, one of the allowlist below (`FAILURE_CAUSE_KINDS`), and the facts that kind holds, each optional fact omitted where the CLI did not know it:
 

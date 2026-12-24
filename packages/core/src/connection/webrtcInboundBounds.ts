@@ -76,10 +76,10 @@ const SPEC_INBOUND_FRAME_LIMITS: InboundFrameLimits = Object.freeze({
 /**
  * A terminal refusal of one frame: `predicate` says what the frame did, so the
  * message names the rule that fired rather than one standing in for the rest.
- * For the five pre-scan rules the predicate comes from core's one renderer, so
- * both transports word those identically; the wire-byte, chunk-cap and
- * non-binary-size predicates are composed here, from this side's own fixed
- * limits.
+ * For the five pre-scan rules the predicate comes from `@alcove/connection`'s
+ * one renderer, so both transports word those identically; the wire-byte,
+ * chunk-cap and non-binary-size predicates are composed here, from this side's
+ * own fixed limits.
  *
  * Kind `protocol`: every bound sits above any legitimate frame, so meeting
  * one is the peer violating the message contract, never benign. It holds only
