@@ -369,7 +369,7 @@ describe("betweenVisitNotice: the failures that need the operator", () => {
       expect(refusedCertificate(PINNED, "2026-06-30", side)?.body).toBe(
         "Riverbend quarterly: Your partner signed with the identity they " +
           "replaced on 2026-06-30. Ask them to sign with their current one. " +
-          "Later runs stop until they do.",
+          "Later runs stop the same way until this is settled.",
       );
     },
   );
@@ -392,13 +392,13 @@ describe("betweenVisitNotice: the failures that need the operator", () => {
       "signing-identity-missing",
       "This browser does not hold its signing identity. Open this app and " +
         "load it from its file under 'Signing identities'. Later runs stop " +
-        "until you do.",
+        "the same way until this is fixed.",
     ],
     [
       "partner-refused-certificate",
       "Your partner has a different signing fingerprint on file for you. Ask " +
-        "them to check yours with you and trust it. Later runs stop until " +
-        "they do.",
+        "them to check yours with you and trust it. Later runs stop the same " +
+        "way until this is settled.",
     ],
   ] as const)("on an exchange that signs, %s gives its step", (kind, said) => {
     const signingIdentity = {

@@ -825,17 +825,18 @@ offers a retry:
   row says so and asks the same, with the time of the last run rather than
   the date it was replaced; the notification says so with the date it was
   replaced, and asks the same. Neither names the page. Otherwise the list
-  and the notification say to open the exchange's page for it. A
-  re-invite keeps the fingerprint on file. A presented certificate that is
-  damaged or for another name is refused for that, with no trust control:
-  the run screen names which and says what your partner should fix; the
-  next visit, the list, and the notification say what they say for any
-  other refusal. For any other refusal, the run
-  screen, the next visit, the list, and the notification say to ask your
-  partner to check how they sign. An acceptor can also take a partner's
-  invitation that names a new fingerprint, over SFTP by pasting it on the
-  exchange's page, over WebRTC by opening its link in the browser, and
-  confirm the change there ([Recovery: fast
+  says to trust it on the exchange's page or ask them to sign with the one
+  on file, and the notification says to open this app and check its
+  fingerprint with your partner. A re-invite keeps the fingerprint on
+  file. A presented certificate that is damaged or for another name is
+  refused for that, with no trust control: the run screen names which and
+  says what your partner should fix; the next visit, the list, and the
+  notification say what they say for any other refusal. For any other
+  refusal, the run screen, the next visit, the list, and the notification
+  say to ask your partner to check how they sign. An acceptor can also
+  take a partner's invitation that names a new fingerprint, over SFTP by
+  pasting it on the exchange's page, over WebRTC by opening its link in
+  the browser, and confirm the change there ([Recovery: fast
   re-invite](#recovery-fast-re-invite)).
 - **Your partner has a different fingerprint for you.** Their run stops yours
   after the terms exchange, which can be after this party's first set was

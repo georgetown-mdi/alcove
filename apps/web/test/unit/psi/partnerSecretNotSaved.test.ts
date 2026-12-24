@@ -446,6 +446,29 @@ describe("a managed exchange", () => {
     expect(managedRunReinvites(live)).toBe(true);
   });
 
+  test("a no-show after a later success is a plain missed run on the live launch", () => {
+    const succeeded = {
+      at: "2026-07-14T09:30:00.000Z",
+      outcome: "succeeded",
+    } as const;
+    const live = classifyManagedRunFailure(
+      new PartnerNoShowError("nobody arrived"),
+      {
+        atLaunch: record({
+          lastRun: succeeded,
+          recentRuns: [succeeded],
+          standingCondition: { since: RUN_AT, kind: "partner-storage" },
+        }),
+        afterRun: record({ lastRun: { at: RUN_AT, outcome: "missed" } }),
+      },
+      undefined,
+      NOW,
+      false,
+    );
+    expect(live.kind).toBe("missed");
+    expect(managedRunReinvites(live)).toBe(false);
+  });
+
   test("an unattended run's notification, list row, and run history name the state", () => {
     const stored = record({ lastRun: stamped });
     expect(deriveManagedFailureTier(stored, undefined, NOW)).toBe(

@@ -648,8 +648,9 @@ describe("a run that could not mint from its provider key", () => {
       title: FIX_HERE_TITLE,
       message:
         "This browser has no API token saved for this exchange's Cloudflare " +
-        `TURN key. ${NOTHING_SENT} Enter it under Connection settings on this ` +
-        "exchange's page, then run it again.",
+        `TURN key. ${NOTHING_SENT} Later runs stop the same way until this is ` +
+        "fixed. Enter it under Connection settings on this exchange's page, " +
+        "then run it again.",
       recovery: "none",
     });
     expect(managedRunRetryable(failure)).toBe(false);
@@ -690,8 +691,9 @@ describe("a run that could not mint from its provider key", () => {
         title: FIX_HERE_TITLE,
         message:
           "Cloudflare refused the TURN key id or its API token: it answered " +
-          `HTTP ${status}. ${NOTHING_SENT} ${step} Connection settings on ` +
-          "this exchange's page, then run it again.",
+          `HTTP ${status}. ${NOTHING_SENT} Later runs stop the same way until ` +
+          `this is fixed. ${step} Connection settings on this exchange's ` +
+          "page, then run it again.",
         recovery: "none",
       });
       expect(atNextVisit?.kind).toBe("turn-provider-credential");

@@ -49,6 +49,7 @@ import {
 import {
   deriveManagedFailureTier,
   importedSinceLastSuccess,
+  partnerStorageReach,
   rotationInFlightUnansweredAtLaunch,
   storageReach,
 } from "@psi/managed/managedFailureTiers";
@@ -169,12 +170,11 @@ function wholeMessage(message: string): ManagedFailureText {
 /** The text of a run whose mint from its TURN key yielded no servers. */
 function turnCredentialText(error: ProviderTurnMintError): ManagedFailureText {
   if (error.failure === "no-token")
-    return { ...providerTurnTokenMissingText(error.provider), recurs: false };
+    return providerTurnTokenMissingText(error.provider);
   const cause = failureCauseOf(error);
   return {
     cause: sanitizeErrorForDisplay(error),
     step: (cause && webRemedyForCause(cause)) ?? "",
-    recurs: false,
     ...(error.retryable ? { group: "run-again" } : {}),
   };
 }
@@ -465,9 +465,10 @@ export function managedRunTierFailure(
  * handshake that failed closed still outranks the no-show there, through the
  * tier.
  *
- * A storage condition a run has succeeded since ({@link storageReach}) does
- * not outrank the no-show: the success shows the two sides on one secret, so
- * the standing condition's own view states that beside a plain no-show. */
+ * A failed save on either side that a run has succeeded since
+ * ({@link storageReach}, {@link partnerStorageReach}) does not outrank the
+ * no-show: the success shows the two sides on one secret, so the standing
+ * condition's own view states that beside a plain no-show. */
 function missedFailure(
   atLaunch: ManagedExchangeRecord,
   local: ManagedLocalState | undefined,
@@ -477,7 +478,11 @@ function missedFailure(
   if (
     tier !== "none" &&
     managedFailureGroup(tier) === "new-invitation" &&
-    !(tier === "storage" && storageReach(atLaunch) === "succeeded-since")
+    !(tier === "storage" && storageReach(atLaunch) === "succeeded-since") &&
+    !(
+      tier === "partner-storage" &&
+      partnerStorageReach(atLaunch, now) === "succeeded-since"
+    )
   )
     return managedRunTierFailure(tier, atLaunch, local, now);
   if (!meetingPointFromSecret(atLaunch)) return SFTP_MISSED_FAILURE;

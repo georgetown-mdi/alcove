@@ -208,7 +208,6 @@ export function partnerRefusedCertificateText(
           cause:
             "Your partner has a different signing fingerprint on file for you.",
           step: "Ask them to check yours with you and trust it.",
-          recurs: "Later runs stop until they do.",
         }
       : {
           step:
@@ -321,7 +320,6 @@ export function refusedPartnerCertificateText(
               "Your partner signed with the identity they replaced on " +
               `${replacedOn}.`,
             step: "Ask them to sign with their current one.",
-            recurs: "Later runs stop until they do.",
           },
         }),
   };
@@ -375,7 +373,6 @@ export function signingIdentityMissingText(
     notification: {
       cause: "This browser does not hold its signing identity.",
       step: "Open this app and load it from its file under 'Signing identities'.",
-      recurs: "Later runs stop until you do.",
     },
   };
 }
