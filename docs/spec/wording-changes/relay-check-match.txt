@@ -20,3 +20,4 @@
 - - -> Where the command had found a problem, each of these is a `relaysNotAsked` problem after it, exit 78: the report states the reason, and with `--json` the reason is on stderr alone.
 - - -> A fault in Alcove itself ends the command either way.
 - - -> `relaysNotAsked` | none | No relay was asked, since `alcove relay check` refuses the configuration, cannot read its key, or cannot get its provider credential. The line does not hold the reason, which can quote a server's answer.
+- - -> A run of a configuration that also has another fault, such as a missing `connection.role` or signing identity file, can stop before it contacts any of them, where the check still does.
