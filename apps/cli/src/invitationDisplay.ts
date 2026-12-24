@@ -946,9 +946,8 @@ export function logDecisionFacts(
  * field reads, by field name, present only where an input file was given
  * ({@link matchedOnEntries}).
  *
- * `ownSideGrouped` is set where the configuration the acceptance keeps groups
- * this party's own records, so the grouping note does not say they are
- * never grouped.
+ * `ownSideGrouped` is set where this party's own terms group its records, so
+ * the grouping note does not say they are never grouped.
  */
 export function displayInvitation(params: {
   token: Parameters<typeof summarizeInvitation>[0];
@@ -1105,11 +1104,8 @@ export function displayInvitation(params: {
   // follows the output shape: this party reads it where the inviter
   // shares the result, and reads nothing where the inviter is the sole
   // receiver. The direction note follows at the same level: the setting is
-  // the inviting party's own, and this command offers no control over this
-  // party's side, so `deriveAcceptedLinkageTerms` leaves it false and the
-  // note scopes to a ONE-SIDED run -- a two-sided grouping takes each party
-  // declaring its own side in its own configuration, outside what accepting
-  // this invitation on the command line produces.
+  // the inviting party's own, and which note prints follows this party's own
+  // side (`ownSideGrouped`).
   //
   // Gated on `deduplicateApplied` too: an invitation whose strategy matches
   // no deduplicating cardinality is refused at acceptance
@@ -1149,9 +1145,8 @@ export function displayInvitation(params: {
   // Beside the record-level line above since the two are easily read as one.
   // An invitation holds only the element transforms, never the inviter's own
   // standardization, so the fan-out is the one the terms declare. The grouping
-  // line is stated although this command accepts with this party's side
-  // false: the value that completes the pair is set in the configuration file
-  // the direction note above points the operator at.
+  // line is stated whichever value this party's side has: it is conditional on
+  // the pair, and this party can set its side in its configuration file later.
   logCandidateFacts(emit, summary);
 
   // The fields the keys actually match on, one short line ahead of the two

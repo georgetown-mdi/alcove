@@ -5,6 +5,10 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import { encodeInvitation } from "@alcove/core/config/invitation";
+import {
+  DEDUPLICATE_ACCEPTOR_SETTABLE_SIDE_NOTE,
+  DEDUPLICATE_ACCEPTOR_SIDE_NOTE,
+} from "@alcove/core/consent/consentFacts";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { ConnectionEndpoint } from "@alcove/core/config/invitation";
 
@@ -78,12 +82,15 @@ async function run(
 async function accept(
   endpoint: ConnectionEndpoint,
   flags: readonly string[],
+  inviterDeduplicate = false,
 ): Promise<{ exit: string; stderr: string }> {
+  const token = sampleToken(FUTURE(), endpoint);
   const invitationPath = path.join(dir, "invitation");
   fs.writeFileSync(
     invitationPath,
     await encodeInvitation({
-      ...sampleToken(FUTURE(), endpoint),
+      ...token,
+      linkageTerms: { ...token.linkageTerms, deduplicate: inviterDeduplicate },
       ...("inboundPath" in endpoint ? { inviterRetainsFiles: true } : {}),
     }),
   );
@@ -300,6 +307,27 @@ describe("--deduplicate", () => {
     expect((await accept(SFTP_ENDPOINT, [])).exit).toBe("");
     expect(writtenSpec().linkageTerms.deduplicate).toBe(false);
   });
+
+  test.each([
+    { flags: ["--deduplicate"], inviter: true, grouped: true },
+    { flags: ["--deduplicate"], inviter: false, grouped: true },
+    { flags: [], inviter: true, grouped: false },
+  ])(
+    "given $flags against an inviter whose grouping is $inviter, the terms display states this party's own side",
+    async ({ flags, inviter, grouped }) => {
+      const { exit, stderr } = await accept(SFTP_ENDPOINT, flags, inviter);
+      expect(exit).toBe("");
+      expect(stderr.includes(DEDUPLICATE_ACCEPTOR_SIDE_NOTE)).toBe(!grouped);
+      expect(stderr.includes(DEDUPLICATE_ACCEPTOR_SETTABLE_SIDE_NOTE)).toBe(
+        grouped && inviter,
+      );
+      expect(
+        stderr.includes(
+          "several of your records may match a single one of your partner's",
+        ),
+      ).toBe(grouped);
+    },
+  );
 });
 
 describe("the console's acceptance: alcove accept, then alcove config set", () => {

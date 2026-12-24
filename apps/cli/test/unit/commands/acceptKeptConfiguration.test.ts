@@ -83,6 +83,7 @@ import { captureProcessExit, runToExit } from "../../exitCapture";
 import { fakeVault } from "../../fakeVault";
 import {
   FUTURE,
+  REPEAT_HEADING,
   sampleTerms,
   sampleToken,
 } from "../../invitationDisplayTestSupport";
@@ -132,6 +133,8 @@ const KEPT_SERVER = { host: "sftp.example.org", path: "/drop" };
 const SFTP_ENDPOINT: ConnectionEndpoint = { channel: "sftp", ...KEPT_SERVER };
 const PINNED = "A".repeat(43);
 const INVITER_FINGERPRINT = "abcdefghijklmnopqrstuvwxyz0123456789-_ABCDE";
+const OWN_GROUPING_LINE =
+  "several of your records may match a single one of your partner's";
 const TAKE_QUESTION =
   "Accept this invitation and replace your stored shared secret?";
 
@@ -1264,12 +1267,78 @@ describe("alcove accept over a kept configuration and its key file", () => {
         );
         expect(exitCalls).toEqual([]);
         const surface = surfaceOf(stderr);
-        expect(surface).toContain(
-          "several of your records may match a single one of your partner's",
-        );
+        expect(surface).toContain(OWN_GROUPING_LINE);
         expect(surface).not.toContain(DEDUPLICATE_ACCEPTOR_SIDE_NOTE);
         if (inviterDeduplicate)
           expect(surface).toContain(DEDUPLICATE_ACCEPTOR_SETTABLE_SIDE_NOTE);
+      },
+    );
+
+    test("the first online run states the kept configuration's own grouping before consent", async () => {
+      const files = keptFiles({
+        extra: {
+          linkageTerms: { ...sampleTerms("Agency B"), deduplicate: true },
+        },
+        keyFile: false,
+      });
+      runOnlineBootstrapMock.mockResolvedValue({
+        outcome: "completed",
+        configWriteError: undefined,
+      });
+      const { exitCalls, stderr } = await accept(
+        files,
+        takeToken(),
+        "yes",
+        online(inputFile()),
+      );
+      expect(exitCalls).toEqual([]);
+      const surface = stderr.slice(0, stderr.indexOf(REPEAT_HEADING));
+      expect(surface).toContain(OWN_GROUPING_LINE);
+      expect(
+        runOnlineBootstrapMock.mock.calls[0]?.[0].prepared.linkageTerms
+          .deduplicate,
+      ).toBe(true);
+    });
+
+    test.each([
+      { form: "online", run: online, webrtc: false, token: takeToken },
+      {
+        form: "offline webrtc",
+        run: (input: string) => ({ input }),
+        webrtc: true,
+        token: () =>
+          takeToken({
+            connectionEndpoint: { channel: "webrtc", ...KEPT_SERVER },
+          }),
+      },
+    ])(
+      "an $form acceptance whose kept grouping the invitation's terms cannot hold is refused, and nothing is written",
+      async ({ run, webrtc, token }) => {
+        const soleReceiver = { expectsOutput: true, shareWithPartner: false };
+        const files = keptFiles({
+          extra: {
+            linkageTerms: { ...sampleTerms("Agency B"), deduplicate: true },
+          },
+          keyFile: false,
+          webrtc,
+        });
+        const { exitCalls, stderr } = await accept(
+          files,
+          {
+            ...token(),
+            linkageTerms: {
+              ...sampleTerms("Inviter Org"),
+              output: soleReceiver,
+            },
+          },
+          "yes",
+          run(inputFile()),
+        );
+        expect(exitCalls).toEqual([[64]]);
+        expect(stderr).toContain("clear your own deduplicate setting");
+        expect(promptConfirmMock).not.toHaveBeenCalled();
+        expect(fs.readFileSync(files.configFile, "utf8")).toBe(files.config);
+        expect(fs.existsSync(files.keyFile)).toBe(false);
       },
     );
 

@@ -116,6 +116,7 @@ import {
   resolveKeptConfigurationIdentity,
   suppliedTemplateLead,
 } from "../partyIdentity";
+import { displayOwnGrouping } from "../exchangeDisclosure";
 import { checkDecodedInvitation } from "../invitationChecks";
 import {
   invitationRelayChange,
@@ -599,6 +600,8 @@ async function reviewKeptConfiguration(params: {
     reconcileAcceptConfig({
       configPath,
       existing: kept,
+      token,
+      identity,
       myTerms: accepted.linkageTerms,
       ...(keptKey !== undefined ? { takenInvitation: token } : {}),
       log,
@@ -768,9 +771,6 @@ type AcceptReady = {
    * `--identity-file` names, which it writes into the configuration, or the
    * one found where no flag names one. */
   signing?: AcceptSigning;
-  /** The kept configuration groups this party's own records
-   * (`linkage_terms.deduplicate: true`), which its runs keep. */
-  keptOwnDeduplicate?: true;
 } & (
   | {
       mode: "online";
@@ -1605,10 +1605,6 @@ export async function validateAccept(params: {
   );
   const keptPinReplacement =
     pinReplacement !== undefined ? { pinReplacement } : {};
-  const keptOwnDeduplicate =
-    keptConfig?.linkageTerms.deduplicate === true
-      ? { keptOwnDeduplicate: true as const }
-      : {};
   const takesKept = keptConfig !== undefined && keptKey !== undefined;
   // Ahead of the identity question, which neither the connection nor the
   // invitation's folders depend on, so a refusal asks the operator nothing.
@@ -1728,12 +1724,16 @@ export async function validateAccept(params: {
   // invitations. A kept configuration exempts the broker check, since its own
   // connection block governs the exchange; reconcileAcceptConfig below either
   // keeps it or refuses.
-  const { accepted, brokerAuthority } = checkDecodedInvitation(token, {
+  const { accepted: derived, brokerAuthority } = checkDecodedInvitation(token, {
     identity: myIdentity,
-    ownDeduplicate: ownDeduplicate ?? false,
+    ownDeduplicate: keptConfig === undefined && ownDeduplicate === true,
     checksEndpointBroker:
       resolved.mode !== "online" && keptConfig === undefined,
   });
+  const accepted =
+    keptConfig === undefined
+      ? derived
+      : withKeptDeduplicate(derived, keptConfig);
   const myTerms: LinkageTerms = accepted.linkageTerms;
   const takenInvitation =
     keptKey !== undefined ? { takenInvitation: token } : {};
@@ -1828,6 +1828,8 @@ export async function validateAccept(params: {
     const { reuse: reuseExistingConfig } = reconcileAcceptConfig({
       configPath: options.configFile,
       existing: keptConfig,
+      token,
+      identity: myIdentity,
       myTerms,
       target: connection,
       ...takenInvitation,
@@ -1911,7 +1913,6 @@ export async function validateAccept(params: {
         ...keptPinReplacement,
         ...signingField,
         ...partnerSignsFact,
-        ...keptOwnDeduplicate,
         ...keptConfigurationTake,
       };
     }
@@ -1968,7 +1969,6 @@ export async function validateAccept(params: {
         ...keptAllowedRelays,
         ...keptPinReplacement,
         ...signingField,
-        ...keptOwnDeduplicate,
         ...keptConfigurationTake,
         keptRun,
       };
@@ -2014,7 +2014,6 @@ export async function validateAccept(params: {
       ...keptPinReplacement,
       ...signingField,
       ...(keptSigning !== undefined && { keptSigning }),
-      ...keptOwnDeduplicate,
     };
   }
 
@@ -2068,6 +2067,8 @@ export async function validateAccept(params: {
   const { reuse: reuseExistingConfig } = reconcileAcceptConfig({
     configPath: options.configFile,
     existing: keptConfig,
+    token,
+    identity: myIdentity,
     myTerms,
     ...takenInvitation,
     log,
@@ -2281,7 +2282,6 @@ export async function validateAccept(params: {
       ...keptAllowedRelays,
       ...keptPinReplacement,
       ...signingField,
-      ...keptOwnDeduplicate,
     };
   }
 
@@ -2323,7 +2323,6 @@ export async function validateAccept(params: {
     ...keptPinReplacement,
     ...signingField,
     ...partnerSignsFact,
-    ...keptOwnDeduplicate,
     ...keptConfigurationTake,
     ...(keptRun !== undefined ? { keptRun } : {}),
   };
@@ -3048,6 +3047,24 @@ function logKeptConfigurationTakeOutcome(params: {
   );
 }
 
+/**
+ * `accepted` with this party's own side of the cardinality as the kept
+ * configuration states it, which governs every run from that file.
+ * {@link reconcileAcceptConfig} refuses a value the terms cannot hold.
+ */
+function withKeptDeduplicate(
+  accepted: AcceptedInvitationTerms,
+  kept: ExchangeSpec,
+): AcceptedInvitationTerms {
+  return {
+    ...accepted,
+    linkageTerms: {
+      ...accepted.linkageTerms,
+      deduplicate: kept.linkageTerms.deduplicate,
+    },
+  };
+}
+
 /** What a take in place refused on a terms difference tells the operator. */
 const KEPT_TERMS_DIFFER_REMEDY = `This invitation is not taken into it or its key. ${NEW_EXCHANGE_STEPS}`;
 
@@ -3057,7 +3074,8 @@ const KEPT_TERMS_DIFFER_REMEDY = `This invitation is not taken into it or its ke
  * `true` when one was and it agrees with the invitation (and, online, the URL),
  * so it is kept and only the key file is written. Throws a {@link UsageError} --
  * before the prompt and before any network activity -- when it disagrees,
- * showing the user exactly what to resolve.
+ * showing the user exactly what to resolve, or when its own
+ * `linkage_terms.deduplicate` is one the invitation's terms cannot hold.
  */
 function reconcileAcceptConfig(params: {
   configPath: string;
@@ -3068,6 +3086,9 @@ function reconcileAcceptConfig(params: {
    * one read of one file.
    */
   existing: ExchangeSpec | undefined;
+  token: InvitationToken;
+  /** This party's label, which `myTerms` states. */
+  identity: string;
   myTerms: LinkageTerms;
   target?: RunnableConnectionConfig;
   /**
@@ -3110,6 +3131,12 @@ function reconcileAcceptConfig(params: {
     });
   if (takenInvitation !== undefined)
     refuseTermsTheRunWouldNotTake(takenInvitation, existing, configPath);
+  // After the comparisons above, which name the difference where there is one.
+  checkDecodedInvitation(params.token, {
+    identity: params.identity,
+    ownDeduplicate: existing.linkageTerms.deduplicate,
+    checksEndpointBroker: false,
+  });
 
   // A connection field that is "how you reach the same drop" (protocol, port,
   // credentials) may differ without aborting: it applies to this exchange only,
@@ -3512,6 +3539,7 @@ export async function handler(argv: Arguments): Promise<void> {
       const configPathOnSurface = redactAndRenderOperatorSuppliedText(
         operatorSuppliedText(options.configFile),
       );
+      const ownTerms = ready.accepted.linkageTerms;
       displayInvitation({
         token: ready.token,
         ownOutboundSend,
@@ -3523,7 +3551,7 @@ export async function handler(argv: Arguments): Promise<void> {
         pinReplacement: ready.pinReplacement,
         partnerSigns: ready.partnerSigns === true,
         ...(ownColumnByField !== undefined && { ownColumnByField }),
-        ownSideGrouped: ready.keptOwnDeduplicate === true,
+        ownSideGrouped: ownTerms.deduplicate,
         ...(keptConfigurationTake !== undefined
           ? {
               keptConfigurationTake: {
@@ -3556,10 +3584,12 @@ export async function handler(argv: Arguments): Promise<void> {
                 },
               }
             : {}),
-        ...(keptRun !== undefined && {
-          beforeRepeatedFacts: () =>
-            displayKeptRunNotices(keptRun, consentSurface, log),
-        }),
+        beforeRepeatedFacts: () => {
+          if (keptRun !== undefined)
+            displayKeptRunNotices(keptRun, consentSurface, log);
+          else if (ownTerms.deduplicate)
+            displayOwnGrouping(consentSurface, ownTerms);
+        },
       });
       // With --consent-to-terms, skip the prompt and proceed on the recorded
       // advance consent. Log the bypass so an unattended run's own log shows the

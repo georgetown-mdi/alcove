@@ -92,11 +92,16 @@ type DataBlock = "metadata" | "standardization";
 
 async function provision(params: {
   settings: KeptSettings;
+  /** The kept file's own `linkage_terms.deduplicate`. */
+  deduplicate?: boolean;
+  acceptorCsv?: string;
   blocks?: ReadonlyArray<DataBlock>;
   linkageStrategy?: "cascade" | "single-pass";
 }) {
   const {
     settings,
+    deduplicate = false,
+    acceptorCsv = ACCEPTOR_CSV,
     blocks = ["metadata"],
     linkageStrategy = "cascade",
   } = params;
@@ -104,7 +109,7 @@ async function provision(params: {
   fs.mkdirSync(drop);
   const input = path.join(work, "acceptor.csv");
   const partnerInput = path.join(work, "inviter.csv");
-  fs.writeFileSync(input, ACCEPTOR_CSV);
+  fs.writeFileSync(input, acceptorCsv);
   fs.writeFileSync(partnerInput, INVITER_CSV);
 
   const prepared = prepareForExchange(
@@ -123,7 +128,7 @@ async function provision(params: {
   const partnerConfig = path.join(work, "inviter.yaml");
   saveConfig(config, {
     connection,
-    linkageTerms,
+    linkageTerms: { ...linkageTerms, deduplicate },
     ...(blocks.includes("metadata") && { metadata: prepared.metadata }),
     ...(blocks.includes("standardization") && {
       standardization: getDefaultStandardization(
@@ -277,6 +282,50 @@ test.each([
     );
 
     expect(headerOf(accepted).includes(MATCHED_KEY_COLUMN)).toBe(written);
+  },
+  90_000,
+);
+
+test.each([
+  {
+    configured: true,
+    flags: [],
+    cardinality: "many-to-one",
+    smithRows: 2,
+  },
+  {
+    configured: false,
+    flags: ["--deduplicate"],
+    cardinality: "one-to-one",
+    smithRows: 0,
+  },
+])(
+  "linkage_terms.deduplicate: $configured governs an online acceptance over a kept file given $flags",
+  async ({ configured, flags, cardinality, smithRows }) => {
+    const { accept, exchange, partner } = await provision({
+      settings: { includeOwnColumns: "all" },
+      deduplicate: configured,
+      acceptorCsv: `${ACCEPTOR_CSV}531247869,SMITH,JOHN,19900115,west\n`,
+    });
+    const accepted = path.join(work, "accepted");
+    const exchanged = path.join(work, "exchanged");
+
+    await runBoth(
+      accept(accepted, flags),
+      partner(path.join(work, "partner-1")),
+    );
+    await runBoth(exchange(exchanged), partner(path.join(work, "partner-2")));
+
+    expect(resultText(accepted).match(/SMITH/g) ?? []).toHaveLength(smithRows);
+    expect(resultText(accepted)).toBe(resultText(exchanged));
+    for (const dir of [accepted, exchanged])
+      expect(recordOf(dir).governance).toMatchObject({
+        matching: {
+          localDeduplicate: configured,
+          partnerDeduplicate: false,
+          cardinality,
+        },
+      });
   },
   90_000,
 );
