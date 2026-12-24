@@ -215,6 +215,19 @@ that promises, and what it does not, is bounded:
   arrives, inside the terms exchange and before any linkage key or data moves.
   `alcove invite` keeping a configuration makes the check before it creates a
   server or an invitation.
+
+  Three limits of such an edit, measured with `alcove config set`:
+
+  - A comment directly above a removed setting goes with it, except that a
+    comment between a block's key and that block's first setting stays while the
+    block keeps another setting.
+  - Where the unchanged lines cannot be matched after the edit, the whole file is
+    written with standard indentation, comments kept (measured: removing the
+    first key of `connection.options`, with a blank line after it, in a file
+    indented by four spaces).
+  - The edited file is checked as a file that loads, so a placeholder host that
+    `alcove exchange` refuses
+    (`connection.server.host: REPLACE_WITH_SFTP_HOST`) can be written.
 - **Not loaded: two `role` and `is_payload` pairs.** A `metadata` column
   stated as `role: payload` with `is_payload: false`, or `role: ignored` with
   `is_payload: true`, has no choice in the console's column step, so the console

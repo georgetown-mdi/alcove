@@ -70,6 +70,18 @@ function valueOf(
 }
 
 /**
+ * The leading part of `keyPath` that the schema knows as names: all of a typed
+ * name a refusal may repeat, since the rest may be a secret.
+ */
+function knownName(keyPath: readonly string[]): string {
+  const end = keyPath.findIndex((_, index) => {
+    const kinds = settingKinds(keyPath.slice(0, index + 1));
+    return kinds.size === 0 || kinds.has("entry");
+  });
+  return keyPath.slice(0, end === -1 ? keyPath.length : end).join(".");
+}
+
+/**
  * The change of the setting `given` to `text`, or its removal where `text` is
  * `undefined`.
  *
@@ -77,8 +89,10 @@ function valueOf(
  *   credential given as itself rather than as the file that holds it.
  */
 function requestOf(given: string, text: string | undefined): OwnSettingRequest {
-  const keyPath = given.split(".").map((segment) => snakeizeKey(segment));
+  // An index is its own segment, so the list it is in is still found.
+  const keyPath = given.replaceAll("[", ".[").split(".").map(snakeizeKey);
   const name = keyPath.join(".");
+  const known = knownName(keyPath);
   if (KEY_FILE_SETTINGS.has(name))
     throw new UsageError(
       `${name} is kept in the key file, not in alcove.yaml. To replace the ` +
@@ -87,22 +101,26 @@ function requestOf(given: string, text: string | undefined): OwnSettingRequest {
     );
   if (TERMS_BLOCKS.has(keyPath[0]))
     throw new UsageError(
-      `${name} is part of the terms you agree with your partner: edit the ` +
+      `${known} is part of the terms you agree with your partner: edit the ` +
         `terms in alcove.yaml, then run 'alcove terms update' (${TERMS_CHANGE_DOC_URL}).`,
     );
   const kinds = settingKinds(keyPath);
+  // The authentication block may hold the shared secret and its expiry.
   if (
-    name.includes("[") ||
+    name === "authentication" ||
     kinds.has("entry") ||
     (text !== undefined && kinds.has("entries"))
   )
     throw new UsageError(
-      `'alcove config set' does not change ${name}. Edit it in alcove.yaml.`,
+      `'alcove config set' does not change ${known}. Edit it in alcove.yaml.`,
     );
-  if (kinds.size === 0)
+  if (known !== name)
     throw new UsageError(
-      `${name} is not a setting 'alcove config set' changes. Run 'alcove ` +
-        "config show' for the names of the settings, or edit alcove.yaml.",
+      (known === ""
+        ? "An argument you gave names no setting."
+        : `${known} has no setting by the name you gave.`) +
+        " Run 'alcove config show' for the names of the settings, or edit " +
+        "alcove.yaml.",
     );
   if (name === "connection.server.key")
     throw new UsageError(

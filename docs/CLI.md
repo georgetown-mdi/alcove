@@ -140,6 +140,7 @@ Written with `@path` references, the configuration holds no secret and can be co
 A command that edits an existing `alcove.yaml` in place -- recording a pin, filling `linkage_terms.payload.receive` on a first run, writing the address of a server `invite` created, applying a terms update, changing your own settings with `alcove config set` -- keeps every line it does not change exactly as written, spacing and comments included. The lines it adds or changes are written in the YAML writer's own style (`{ a: 1 }`, one space before a `#` comment), indented to match the lines around them. The exceptions:
 
 - A comment on the line of a key whose list or mapping is replaced is dropped with it, along with the comments inside it. A comment on the line of a single value that changes is kept.
+- Removing a setting also removes a comment directly above it, except one between a block's key and its first setting while the block keeps another, and removing the first setting of `connection.options` where a blank line follows it, in a file indented by four spaces, writes the whole file with standard (two-space) indentation, comments kept.
 - A command writes nothing where the value it changes or a mapping on that value's key path has a YAML anchor (`&name`), is an alias (`*name`), or holds a merge key (`<<`), or where a list or mapping it replaces defines an anchor that a line outside it uses, and names the line: `alcove config set` asks you to edit that line by hand, and the other commands to remove the anchor, alias, or merge key on that line so each value is written out in full, then run again. `alcove exchange`, and `alcove accept` online keeping an existing configuration, check every value they may record during the exchange before they connect, so such a file stops the run before your partner is contacted. The one exception is a change to your partner's linkage terms that the run would ask you to accept: it is checked when the change arrives, and the run stops before asking you and before any linkage data moves. `alcove invite` keeping an existing configuration checks the values it records before it creates a server or an invitation, and an offline `alcove accept` keeping one checks them before it writes any.
 - A line the writer lays out together with the change is rewritten with it: all of a flow collection written across several lines when the change falls inside it, or a comment the writer moves off its key's line when the change is right below.
 - An edit inside a flow mapping (`{ ... }`) writes that mapping out again, so a value in it written with an escape (`"\x2D"`) may come back spelled differently (`"-"`), while it loads the same.
@@ -830,12 +831,12 @@ Four settings do more than write a value:
 
 ### What it refuses
 
-Each of these is refused by name (exit 64), and nothing is written:
+Each of these is refused (exit 64), and nothing is written:
 
 - **The terms**: anything under `linkage_terms`, `metadata`, or `standardization`, and `expected_partner_deduplicate`. Edit them in `alcove.yaml`, then run `alcove terms update` ([Changing the terms](#changing-the-terms-of-an-established-partnership)).
-- **The shared secret** and its expiry, which are kept in the key file or the `key_store` secret.
+- **The shared secret** and its expiry, which are kept in the key file or the `key_store` secret, and the `authentication` block named whole. `authentication.token_max_age_days` can be set and removed.
 - **`connection.server.key`**, the coordination server's key, and **the relay lists**, `connection.turn` and the `stun` and `turn` lists of `connection.invitation_relay`, which can only be removed whole. Edit them in `alcove.yaml`.
-- **A misspelled name**, and a value the file would not load with.
+- **A misspelled name**, and a value the file would not load with. The refusal of a name repeats only the part of it that is a setting, such as `connection.server`.
 - **A setting given twice** as `NAME=VALUE`.
 
 ### How it writes

@@ -377,17 +377,18 @@ describe("a refused name", () => {
     [
       "an entry of a list",
       ["--unset", "connection.turn[0]"],
-      "does not change connection.turn[0]. Edit it in",
+      "does not change connection.turn. Edit it in",
     ],
     [
       "a misspelled name",
       ["retention_dispositon=hunter2"],
-      "retention_dispositon is not a setting",
+      "An argument you gave names no setting. Run 'alcove config show' for " +
+        "the names of the settings, or edit alcove.yaml.",
     ],
     [
       "a misspelled name to unset",
       ["--unset", "retention_dispositon"],
-      "retention_dispositon is not a setting",
+      "An argument you gave names no setting.",
     ],
     [
       "a removed flag",
@@ -413,6 +414,96 @@ describe("a refused name", () => {
     expect(stderr).not.toContain("hunter2");
     expect(fs.readFileSync(configFile, "utf8")).toBe(before);
   });
+});
+
+describe("typed text that is not a setting's name", () => {
+  const NO_SETTING = "An argument you gave names no setting.";
+  const NOT_IN_SERVER =
+    "connection.server has no setting by the name you gave.";
+  // A name is matched in snake_case, so a repeat of it may gain underscores.
+  const folded = (text: string): string =>
+    text.replaceAll("_", "").toLowerCase();
+
+  test.each<[string, string[], string, string]>([
+    [
+      "a value joined to a name to unset",
+      ["--unset", "connection.server.password=hunter2x"],
+      NOT_IN_SERVER,
+      "hunter2x",
+    ],
+    [
+      "a value in place of a name to unset",
+      ["--unset", "HUNTER2"],
+      NO_SETTING,
+      "HUNTER2",
+    ],
+    [
+      "a base64 value on its own",
+      ["cGFzc3dvcmQxMjM0NQ=="],
+      NO_SETTING,
+      "cGFzc3dvcmQxMjM0NQ",
+    ],
+    [
+      "a value inside a list entry's name",
+      ["--unset", "connection.turn[0].credential=hunter2x"],
+      "'alcove config set' does not change connection.turn. Edit it in",
+      "hunter2x",
+    ],
+    [
+      "a value past a list's name",
+      ["--unset", "connection.turn.hunter2x"],
+      "'alcove config set' does not change connection.turn. Edit it in",
+      "hunter2x",
+    ],
+    [
+      "a value joined to a term's name",
+      ["--unset", "linkage_terms.identity=hunter2x"],
+      "linkage_terms is part of the terms you agree with your partner",
+      "hunter2x",
+    ],
+    [
+      "a misspelled last part",
+      ["connection.server.hots=hunter2x"],
+      NOT_IN_SERVER,
+      "hots",
+    ],
+  ])(
+    "%s is in no output and not in the log file",
+    async (_name, args, says, typed) => {
+      seed(sftpConfig());
+      const logFile = path.join(dir, "set.log");
+      const { exit, stderr } = await runSet([...args, "--log-file", logFile]);
+      expect(exit).toBe("exit:64");
+      const logged = fs.readFileSync(logFile, "utf8");
+      for (const output of [stderr, logged]) {
+        expect(output).toContain(says);
+        expect(folded(output)).not.toContain(folded(typed));
+      }
+    },
+  );
+});
+
+test("--unset authentication is refused, so the file keeps its shared secret", async () => {
+  const text =
+    `${FILEDROP}authentication:\n` +
+    `  shared_secret: ${generateSharedSecret()}\n` +
+    '  expires: "2099-01-01T00:00:00.000Z"\n' +
+    "  token_max_age_days: 90\n";
+  seed(text);
+  const { exit, stderr } = await runSet(["--unset", "authentication"]);
+  expect(exit).toBe("exit:64");
+  expect(stderr).toContain(
+    "'alcove config set' does not change authentication. Edit it in " +
+      "alcove.yaml.",
+  );
+  expect(fs.readFileSync(configFile, "utf8")).toBe(text);
+
+  expect(
+    (await runSet(["--unset", "authentication.token_max_age_days"])).exit,
+  ).toBe("");
+  expect(fs.readFileSync(configFile, "utf8")).toBe(
+    text.replace("  token_max_age_days: 90\n", ""),
+  );
 });
 
 describe("a credential", () => {
