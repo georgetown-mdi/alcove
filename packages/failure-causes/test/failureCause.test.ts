@@ -771,7 +771,7 @@ describe("the failure-cause catalog", () => {
 
   test("payload columns not recorded read as expected", () => {
     expect(failureCauseSentence({ kind: "payload-columns-not-recorded" })).toBe(
-      "The payload columns your partner declares it sends you could not be recorded in the configuration, so the run stopped before any data moved.",
+      "The run could not record in the configuration the payload columns your partner declares it sends you, so it stopped before any data moved.",
     );
   });
 

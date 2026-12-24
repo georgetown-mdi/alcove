@@ -39,6 +39,7 @@ import { applyJobTermsProposal } from "@psi/jobClient/termsProposalClient";
 import { authoringStateFromDocument } from "@console/loadedConfig";
 import { connectionTuningOptions } from "@console/connectionTuningModel";
 import { openMountedConfiguration } from "@jobs/configLoad";
+import { payloadReceiveTakenConsoleNotice } from "@jobs/payloadReceiveTakenNotice";
 import { relayedTermsChangeOf } from "@psi/jobClient/serverJobExchangeDriver";
 
 import {
@@ -698,6 +699,68 @@ describe("a partner's terms change, met by a console run of the opened configura
     expect(refusedApply.exitCode).toBe(64);
     expect(refusedApply.output).toContain("--consent-to-terms");
     expect(readFileSync(workspace.mountedConfig, "utf8")).toBe(beforeApply);
+  });
+});
+
+/** The mounted configuration with no `linkage_terms.payload.receive`, as an
+ * operator who has not listed what they receive writes it. */
+function unsetMountedReceiveList(): void {
+  const config = parseSensitiveYaml(
+    readFileSync(workspace.mountedConfig, "utf8"),
+    "mounted configuration",
+  ) as { linkage_terms: { payload?: Record<string, unknown> } };
+  delete config.linkage_terms.payload?.receive;
+  writeFileSync(workspace.mountedConfig, stringifyYaml(config));
+}
+
+/** The partner drops the column {@link partnerStartsSendingCounty} added. */
+function partnerStopsSendingCounty(): void {
+  const config = parseSensitiveYaml(
+    readFileSync(workspace.partnerConfig, "utf8"),
+    "partner configuration",
+  ) as {
+    linkage_terms: { payload?: Record<string, unknown> };
+    metadata: Array<Record<string, unknown>>;
+  };
+  config.metadata = config.metadata.filter(({ name }) => name !== "county");
+  config.linkage_terms.payload = { ...config.linkage_terms.payload, send: [] };
+  writeFileSync(workspace.partnerConfig, stringifyYaml(config));
+  writeFileSync(path.join(workspace.partnerDir, "input.csv"), PARTNER_CSV);
+}
+
+describe("payload columns a console run of the opened configuration takes", () => {
+  test("are recorded in alcove.yaml, and a later run stops on a different list", async () => {
+    await establishPartnership();
+    partnerStartsSendingCounty();
+    unsetMountedReceiveList();
+    const manager = consoleManager();
+
+    const taking = await runAgainstPartner(manager, intentFromOpen(manager));
+    expectRunSucceeded(taking.record);
+    expectCliSucceeded(taking.partner, "exchange");
+    expect(
+      mountedDocumentOf(workspace.mount).linkageTerms.payload?.receive,
+    ).toEqual([{ name: "county" }]);
+    expect(
+      taking.record.events
+        .map(({ event }) => event)
+        .filter((event) => event.source === "payloadReceiveTaken")
+        .map((event) => event.message),
+    ).toEqual([
+      payloadReceiveTakenConsoleNotice(
+        { mode: "exchange", runsInWorkingFolder: true },
+        { columns: ["county"], columnCount: 1 },
+      ),
+    ]);
+    expect(await manager.deleteJob(taking.record.id)).toBe(true);
+
+    partnerStopsSendingCounty();
+    const later = await runAgainstPartner(manager, intentFromOpen(manager));
+    expect(later.record.terminal?.outcome).toBe("failed");
+    expect(later.record.events.at(-1)?.event.message).toBe(
+      TERMS_PROPOSAL_REFUSAL,
+    );
+    expect(later.partner.exitCode).toBe(76);
   });
 });
 

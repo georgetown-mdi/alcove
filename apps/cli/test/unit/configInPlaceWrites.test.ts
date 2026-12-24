@@ -243,6 +243,15 @@ describe.skipIf(process.platform === "win32").each(WRITERS)(
   },
 );
 
+function thrownBy(run: () => unknown): unknown {
+  try {
+    run();
+  } catch (thrown) {
+    return thrown;
+  }
+  throw new Error("the write was not declined");
+}
+
 function expectDeclined(
   named: string,
   file: string,
@@ -251,7 +260,10 @@ function expectDeclined(
   declinesBy: Writer["declinesBy"],
 ): void {
   if (declinesBy !== undefined) declinesBy(write(named));
-  else expect(() => write(named)).toThrow(named);
+  else
+    expect(sanitizeErrorForDisplay(thrownBy(() => write(named)))).toContain(
+      named,
+    );
   expect(fs.readFileSync(file, "utf8")).toBe(source);
 }
 
@@ -270,15 +282,6 @@ describe.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
       fs.symlinkSync(path.join("man\\aged", "alcove.yaml"), link);
       fs.chmodSync(managed, 0o555);
       return { link, target };
-    }
-
-    function thrownBy(run: () => unknown): unknown {
-      try {
-        run();
-      } catch (thrown) {
-        return thrown;
-      }
-      throw new Error("the write was not declined");
     }
 
     function expectNamesBoth(

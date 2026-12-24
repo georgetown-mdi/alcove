@@ -1872,8 +1872,8 @@ const SENTENCES: {
     "or data" +
     PAYLOAD_COLUMNS_DECLINED_CONFIGURATION_CLAUSES[configuration],
   "payload-columns-not-recorded": () =>
-    "The payload columns your partner declares it sends you could not be " +
-    "recorded in the configuration, so the run stopped before any data moved.",
+    "The run could not record in the configuration the payload columns your " +
+    "partner declares it sends you, so it stopped before any data moved.",
   "memory-shortfall": memoryShortfallSentence,
   "final-message-unconfirmed": ({ ending }) =>
     ending === "wait-expired"

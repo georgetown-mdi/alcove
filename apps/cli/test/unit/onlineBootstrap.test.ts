@@ -3719,7 +3719,7 @@ describe("runOnlineBootstrap", () => {
       await expect(
         runOnlineBootstrap(onlineBootstrapParams(configPath)),
       ).rejects.toThrow(
-        /could not be recorded in the configuration, so the run stopped before any data moved/,
+        /could not record in the configuration the payload columns your partner declares it sends you, so it stopped before any data moved/,
       );
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
