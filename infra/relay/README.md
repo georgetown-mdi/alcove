@@ -730,7 +730,9 @@ TCP to coturn on loopback, which opens no TLS listener and holds no key.
   `docker inspect -f '{{.Id}}' alcove-relay-front`. Read `memory.current` and
   `memory.peak` there, with `docker stats --no-stream alcove-relay-front`,
   idle and while a batch of `stun-binding.py --hold` probes holds connections
-  open through the front, and `free -m` before and after.
+  open through the front, and `free -m` before and after. The front holds at
+  most 64 of those probes from one client address (One client address's share,
+  below), so a larger batch needs more than one address.
 - **One client address's share.** The 1024 connections are shared by
   TURN, the registrar, the WebSocket relay and every routed service, so the
   server on 443 holds at most 64 connections from one client address at once,
@@ -744,7 +746,9 @@ TCP to coturn on loopback, which opens no TLS listener and holds no key.
     at once: one each to the signaling server, TURN, the WebSocket relay and,
     briefly, the registrar. So 64 is 16 parties starting together behind one
     address, or 12 where each opens a second TURN connection because its
-    machine is on two networks.
+    machine is on two networks. That is the 64 taken alone: where parties use
+    the WebSocket relay, its limit of 8 below is reached first, at the 9th
+    party.
   - **Two smaller limits inside it.** The WebSocket relay server holds at most
     8 ([The WebSocket relay](#the-websocket-relay), Quotas), and the route hop
     at most 32, every routed service counted together. Each is keyed on the

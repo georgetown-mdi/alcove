@@ -172,12 +172,12 @@ describe("nginx.conf.tmpl logging", () => {
     const refused = parsed.filter(
       ({ name, context }) => context.join(" ") === "stream map",
     );
-    expect(refused.map(({ name, args }) => [name, ...args])).toEqual(
-      expect.arrayContaining([
-        ["503", "1"],
-        ["default", "0"],
-      ]),
-    );
+    expect(refused.map(({ name, args }) => [name, ...args])).toEqual([
+      ["503", "1"],
+      ["default", "0"],
+      ["127.0.0.1", ""],
+      ["default", "$binary_remote_addr"],
+    ]);
   });
 
   // nginx writes the request line into its warn, error, crit and alert lines

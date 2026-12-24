@@ -24,11 +24,11 @@ The front listens on IPv4 only.
 
 The front holds 1024 connections at once (`worker_connections`), four for each WebSocket client: both sides of the stream server that takes port 8443, and both of the http server that terminates the TLS and passes requests to the broker.
 The stream server hands the http server each connection on a Unix socket in the container's `/tmp`, TLS unopened, behind a PROXY header naming the client's address.
-One client address holds at most 32 connections at once on each path to it, a working value raised on request, each counted from the moment it opens ([SIGNALING_SERVER_BOUNDS.md, The project's front](../../docs/spec/SIGNALING_SERVER_BOUNDS.md#web-signaling-surface-bounds)):
+One client address holds at most 32 connections at once on each path to it, a working value raised on request ([SIGNALING_SERVER_BOUNDS.md, The project's front](../../docs/spec/SIGNALING_SERVER_BOUNDS.md#web-signaling-surface-bounds)):
 
 - **Through 443**, the relay front's route hop counts each client by the address the PROXY header names, and closes a further connection unanswered ([`../relay/README.md`, The 443 front](../relay/README.md#the-443-front)).
   The relay front also holds one address to 64 connections across every service on 443.
-- **On 8443 directly**, this front's stream server counts each client by its own address, and closes a further connection unanswered. It does not count `127.0.0.1`, which every connection through the hop arrives from.
+- **On 8443 directly**, this front's stream server counts each client by its own address, each connection from the moment it opens, and closes a further one unanswered. It does not count `127.0.0.1`, which every connection through the hop arrives from.
   At four connections each, one address's 32 are 128 of the front's 1024, an eighth.
 
 A connection that sends no request within 30 seconds is closed (`client_header_timeout`).
