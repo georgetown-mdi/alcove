@@ -107,12 +107,17 @@ const GROUPS: Readonly<
 /** What a failure states about what the run sent, `"unstated"` where the tier
  * does not show it. */
 type FailureSent =
-  "nothing-left" | "nothing-sent" | "terms-may-be-sent" | "unstated";
+  | "nothing-left"
+  | "nothing-sent"
+  | "no-key-or-payload"
+  | "terms-may-be-sent"
+  | "unstated";
 
 const SENT_LINES: Readonly<Record<FailureSent, string>> = {
   "nothing-left":
     "The run stopped before connecting, and nothing left this device.",
   "nothing-sent": "The run stopped before anything was sent to your partner.",
+  "no-key-or-payload": "No linkage key or payload was sent.",
   "terms-may-be-sent": TERMS_MAY_BE_DISCLOSED,
   unstated: "",
 };
@@ -608,7 +613,7 @@ const KINDS: Readonly<Record<ManagedFailedTier, FailureKind>> = {
   },
   "partner-refused-terms": {
     group: "ask-partner",
-    sent: "terms-may-be-sent",
+    sent: "no-key-or-payload",
     notified: "after-failure",
     describe: () => ({
       cause:

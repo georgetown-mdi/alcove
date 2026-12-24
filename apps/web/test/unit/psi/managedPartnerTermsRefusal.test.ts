@@ -119,8 +119,8 @@ const stamped: ManagedExchangeLastRun = {
 
 const MESSAGE =
   "Your partner's run refused your linkage terms, which differ from theirs. " +
-  "No linkage key or payload was sent. Your partner may have your terms and " +
-  "record count. Later runs stop the same way until this is settled. Agree " +
+  "No linkage key or payload was sent. Later runs stop the same way until " +
+  "this is settled. Agree " +
   "on the linkage terms with your partner: choose Make a terms update under Change terms on this " +
   "exchange's page to send yours, or apply theirs, then run again.";
 

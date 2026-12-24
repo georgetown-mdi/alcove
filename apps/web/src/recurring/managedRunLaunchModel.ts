@@ -9,7 +9,11 @@
  * value except the record's own local `expires`.
  */
 
-import { RoundCapacityError, isSetTooLargeError } from "@alcove/errors/errors";
+import {
+  RoundCapacityError,
+  UnfinishedHelloAtEntryError,
+  isSetTooLargeError,
+} from "@alcove/errors/errors";
 import {
   isPartnerStopAtMatchingStart,
   isShardStalled,
@@ -818,10 +822,13 @@ function classifyLaunchState(
     ? earlierAttemptFileCopy(error)
     : undefined;
   if (earlierAttemptFile !== undefined)
-    return failureState(
-      "earlier-attempt-file",
-      wholeMessage(earlierAttemptFile.message),
-    );
+    return failureState("earlier-attempt-file", {
+      ...wholeMessage(earlierAttemptFile.message),
+      ...(error instanceof UnfinishedHelloAtEntryError &&
+      error.ignoredPastAgeMs !== undefined
+        ? { group: "run-again" }
+        : {}),
+    });
   const sharedName = liveTransport ? sharedNameFailure(error) : undefined;
   if (sharedName !== undefined) return sharedName;
   if (shownTier === "transport" && isShardStalled(error))

@@ -1058,21 +1058,24 @@ describe("classifyManagedRunFailure: an earlier attempt's own file in the folder
   test("names the file and the age, with no report block", () => {
     expect(refused(3_600_000)).toEqual({
       kind: "earlier-attempt-file",
-      title: "You need to do something before the next run",
+      title: "The run could not be completed",
       message:
         "A file from an earlier attempt that did not finish is still in the " +
         "folder /to-partner on the server: a-hello-9.json. Try again once it " +
         "is more than 1 hour old, or delete it on the server and try again.",
-      recovery: "none",
+      recovery: "retry",
     });
   });
 
   test("names only the deletion where no age clears the file", () => {
-    expect(refused(undefined).message).toBe(
-      "A file from an earlier attempt that did not finish is still in the " +
+    expect(refused(undefined)).toMatchObject({
+      title: "You need to do something before the next run",
+      message:
+        "A file from an earlier attempt that did not finish is still in the " +
         "folder /to-partner on the server: a-hello-9.json. Delete it on the " +
         "server, then try again.",
-    );
+      recovery: "none",
+    });
   });
 
   test("counts the files past the first", () => {
