@@ -5,7 +5,11 @@ import path from "node:path";
 import { afterEach, beforeEach, expect, test } from "vitest";
 
 import { MAX_TEXT_LENGTH } from "@alcove/linkage-terms/linkageTermsSchema";
-import { OperatorConfigError, UsageError } from "@alcove/errors/errors";
+import {
+  InternalConsistencyError,
+  OperatorConfigError,
+  UsageError,
+} from "@alcove/errors/errors";
 import {
   generateSigningIdentity,
   computeCertificateFingerprint,
@@ -90,6 +94,18 @@ test("returns null for the non-certificate modes", async () => {
   const session: SigningConfig = { mode: "session-derived" };
   await expect(resolveAt(none, "Party A", configPath())).resolves.toBeNull();
   await expect(resolveAt(session, "Party A", configPath())).resolves.toBeNull();
+});
+
+test("certificate mode with no location throws rather than running unsigned", async () => {
+  await expect(
+    resolveSigningPersist(
+      { mode: "certificate" },
+      "Party A",
+      configPath(),
+      undefined,
+      undefined,
+    ),
+  ).rejects.toThrow(InternalConsistencyError);
 });
 
 test("loads the identity and pin for certificate mode", async () => {

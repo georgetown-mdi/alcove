@@ -2849,6 +2849,52 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
       );
     });
 
+    test.skipIf(process.platform === "win32" || process.getuid?.() === 0).each([
+      { typed: "con\\fig-\u00e9", shown: "con\\fig-\u00e9" },
+      { typed: "con\u001bfig", shown: "con<1b>fig" },
+    ])(
+      "a signing settings write the filesystem refuses names the configuration path as $shown",
+      async ({ typed, shown }) => {
+        const { file } = await identityFile();
+        const input = writeInput();
+        const options = await keptConfiguration(true, input);
+        const folder = path.join(dir, typed);
+        fs.mkdirSync(folder);
+        const configFile = path.join(folder, "alcove.yaml");
+        // The invitation's pin is already on file, so the signing settings
+        // are the first write the folder refuses.
+        fs.writeFileSync(
+          configFile,
+          `${fs.readFileSync(options.configFile, "utf8")}signing:\n  mode: none\n  partner_fingerprint: ${INVITER_SIGNING_FINGERPRINT}\n`,
+        );
+        const argv = handlerArgv(
+          [
+            "sftp://host/drop",
+            await encodeInvitation(signingToken(undefined, [REQUESTED])),
+            input,
+          ],
+          {
+            "consent-to-terms": true,
+            "config-file": configFile,
+            "key-file": options.keyFile,
+            "identity-file": file,
+          },
+        );
+        fs.chmodSync(folder, 0o555);
+        try {
+          const { exitCalls, stderr } = await refusedHandler(argv);
+          expect(exitCalls).toEqual([[64]]);
+          expect(stderr).toContain(
+            "could not write your signing settings into " +
+              `${path.join(dir, shown, "alcove.yaml")} for this acceptance`,
+          );
+          expect(runOnlineBootstrapMock).not.toHaveBeenCalled();
+        } finally {
+          fs.chmodSync(folder, 0o755);
+        }
+      },
+    );
+
     test("a kept configuration naming another identity file keeps it, reports no effect, and stops naming the commands for that file", async () => {
       const { file } = await identityFile();
       const input = writeInput();

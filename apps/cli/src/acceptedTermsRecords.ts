@@ -14,7 +14,10 @@
  */
 
 import { deriveAcceptedLinkageTerms } from "@alcove/core/config/acceptedLinkageTerms";
-import { operatorSuppliedText } from "@alcove/untrusted-text/operatorSuppliedText";
+import {
+  messageWithOperatorText,
+  operatorSuppliedText,
+} from "@alcove/untrusted-text/operatorSuppliedText";
 import {
   redactAndRenderOperatorSuppliedText,
   sanitizeErrorForDisplay,
@@ -191,7 +194,7 @@ export function writeAcceptedPin(
   const refresh = refuseLocalWriteFault(
     command,
     {
-      what: `your partner's signing fingerprint into ${redactAndRenderOperatorSuppliedText(operatorSuppliedText(configPath))}`,
+      what: messageWithOperatorText`your partner's signing fingerprint into ${operatorSuppliedText(configPath)}`,
     },
     () => persistAcceptedPartnerFingerprint(configPath, fingerprint),
   );

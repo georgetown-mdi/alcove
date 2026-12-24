@@ -594,7 +594,12 @@ export async function resolveSigningPersist(
   identityFileAsWritten: string | undefined,
   location: SigningIdentityLocation | undefined,
 ): Promise<SigningPersist | null> {
-  if (signing?.mode !== "certificate" || location === undefined) return null;
+  if (signing?.mode !== "certificate") return null;
+  if (location === undefined)
+    throw new InternalConsistencyError(
+      "internal error: a certificate-mode run reached signing with no " +
+        "signing identity location",
+    );
   const identity = await loadCertificateModeIdentity(
     location,
     termsIdentity,

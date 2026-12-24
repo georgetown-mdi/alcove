@@ -6,6 +6,7 @@ import {
   keepOperatorSuppliedText,
   messageWithOperatorText,
   operatorSuppliedText,
+  type MessageWithOperatorText,
 } from "@alcove/untrusted-text/operatorSuppliedText";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 
@@ -427,7 +428,7 @@ export interface OfflineProvisioningCommand {
  */
 export function refuseLocalWriteFault<T>(
   command: OfflineProvisioningCommand,
-  written: { what: string; pathFlags?: string },
+  written: { what: string | MessageWithOperatorText; pathFlags?: string },
   write: () => T,
 ): T {
   try {

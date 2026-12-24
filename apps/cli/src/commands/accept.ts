@@ -3352,7 +3352,7 @@ async function runAcceptedExchange(
     refuseLocalWriteFault(
       ACCEPT_PROVISIONING_COMMAND,
       {
-        what: `your signing settings into ${shownPath(options.configFile)}`,
+        what: messageWithOperatorText`your signing settings into ${operatorSuppliedText(options.configFile)}`,
       },
       () => writeSigning(signing, options.configFile),
     );

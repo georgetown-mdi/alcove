@@ -470,10 +470,13 @@ test("a key store refusing the key after the pin is written says the pin was rec
   expect(reported).not.toContain("wrote nothing");
 });
 
-test.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
-  "a pin write the filesystem refuses names the configuration path with its control characters marked",
-  async () => {
-    configDir = path.join(dir, "con\u001bfig");
+test.skipIf(process.platform === "win32" || process.getuid?.() === 0).each([
+  { typed: "con\\fig-\u00e9", shown: "con\\fig-\u00e9" },
+  { typed: "con\u001bfig", shown: "con<1b>fig" },
+])(
+  "a pin write the filesystem refuses names the configuration path as $shown",
+  async ({ typed, shown }) => {
+    configDir = path.join(dir, typed);
     fs.mkdirSync(configDir);
     configFile = path.join(configDir, "alcove.yaml");
     await seedSignedConfig(ACCEPTOR_TERMS);
@@ -483,7 +486,7 @@ test.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
     );
     expect(reported).toContain(
       "could not write your partner's signing fingerprint into " +
-        `${path.join(dir, "con<1b>fig", "alcove.yaml")} for this run`,
+        `${path.join(dir, shown, "alcove.yaml")} for this run`,
     );
   },
 );
