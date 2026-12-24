@@ -3,11 +3,11 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { default as EventEmitter } from "eventemitter3";
 import { PeerError } from "peerjs";
 
-import { ConnectionError } from "@alcove/errors/errors";
 import {
   failureCauseOf,
   markFailureCause,
 } from "@alcove/failure-causes/failureCause";
+import { ConnectionError } from "@alcove/errors/errors";
 
 import {
   PartnerNoShowError,

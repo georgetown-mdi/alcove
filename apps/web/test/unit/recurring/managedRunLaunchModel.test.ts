@@ -4,11 +4,11 @@ import {
   UnfinishedHelloAtEntryError,
 } from "@alcove/errors/errors";
 import { describe, expect, test } from "vitest";
-import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import {
   failureCauseOf,
   markFailureCause,
 } from "@alcove/failure-causes/failureCause";
+import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { z } from "zod";
 
 import {
