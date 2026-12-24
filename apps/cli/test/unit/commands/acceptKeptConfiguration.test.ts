@@ -3084,7 +3084,7 @@ describe("alcove accept over a kept configuration every run would refuse", () =>
         "every exchange under this invitation would be refused: legal " +
           "agreement expired on 2000-01-01. No edit to the configuration at " +
           `${pathAsDisplayed(files.configFile)} changes that, so nothing was ` +
-          "changed. Ask your partner for a new invitation.",
+          "changed. Ask your partner to correct this and send a new invitation.",
       );
       expect(stderr).not.toContain("  - ");
       expectNothingWrittenOrAsked(files);
@@ -3134,8 +3134,7 @@ describe("alcove accept over a kept configuration every run would refuse", () =>
         "every exchange under this invitation would be refused: neither you " +
           "nor your partner expects output. No edit to the configuration at " +
           `${pathAsDisplayed(files.configFile)} changes that, so nothing was ` +
-          "changed. Ask your partner for a new invitation in which at least " +
-          "one of you receives the result.",
+          "changed. Ask your partner to correct this and send a new invitation.",
       );
       expect(stderr).not.toContain("linkage_terms.output");
       expectNothingWrittenOrAsked(files);

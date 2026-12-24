@@ -252,12 +252,9 @@ export function refuseTermsNoEditFixes(
   ).otherTermDifferences;
   if (differences.length === 0) return;
   const reasons = differences.map((difference) => difference.message);
-  const wanted = differences.some(({ kind }) => kind === "output")
-    ? " in which at least one of you receives the result"
-    : "";
   const message = messageWithOperatorText`every exchange under this invitation would be refused: ${reasons.join("; ")}. No edit to the configuration at ${operatorSuppliedText(
     configPath,
-  )} changes that, so nothing was changed. Ask your partner for a new invitation${wanted}.`;
+  )} changes that, so nothing was changed. Ask your partner to correct this and send a new invitation.`;
   throw keepOperatorSuppliedText(new UsageError(message.text), message);
 }
 

@@ -477,7 +477,7 @@ Two settings of the configuration also fail acceptance (exit 64), because every 
 - **[`linkage_terms.output`](EXCHANGE_REFERENCE.md#linkage_termsoutput)**, where it does not match the invitation's: `expects_output` must be `true` exactly where your partner shares the result, and `share_with_partner` exactly where your partner expects it. The message names each setting to change, with the file's value and the one required. Change it in the file and accept again, or pass another configuration path.
 - **[`signing.mode: session-derived`](EXCHANGE_REFERENCE.md#signingmode)**, unless this acceptance [turns signing on](#signing-at-acceptance). Set it to `certificate` or `none`.
 
-Over a kept configuration, an invitation that leaves neither party expecting a result, or whose legal agreement has expired, is refused too. No edit to the file helps: ask your partner for a new invitation.
+Over a kept configuration, an invitation that leaves neither party expecting a result, or whose legal agreement has expired, is refused too. No edit to the file helps: ask your partner to correct the terms and send a new invitation.
 
 A reused configuration keeps its connection block and linkage terms, its `linkage_terms.identity` included. An acceptance never changes those terms; a partnership changes them with [`alcove terms update` and `alcove terms apply`](#changing-the-terms-of-an-established-partnership). Three records are refreshed:
 
