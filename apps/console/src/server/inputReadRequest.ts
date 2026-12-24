@@ -47,9 +47,7 @@ export async function answerInputRead(
     return jobEmptyResponse(400);
 
   try {
-    return jobJsonResponse(
-      await read(resolvedDir, name, delimiter?.data),
-    );
+    return jobJsonResponse(await read(resolvedDir, name, delimiter?.data));
   } catch (error) {
     if (error instanceof JobInputNotFoundError) return jobEmptyResponse(404);
     if (error instanceof JobInputProfileError)
