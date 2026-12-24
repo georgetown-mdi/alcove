@@ -140,7 +140,7 @@ You should see: **Run complete**, the downloads, and a line naming the results f
 
 To run before then, agree on a time with your partner and each choose **Run exchange** on the exchange's page, once a folder is chosen.
 If misses repeat, compare the two schedules line by line, using the UTC time in **Copy this schedule for your partner**, and check this computer's clock.
-If your partner was running in the window and misses continue, choose **Re-invite with the same terms**: the exchange keeps its terms and gets a new shared secret. Your partner opens the new invitation in the browser that holds their copy of the exchange and chooses **Use it for this exchange**: their exchange takes the new secret and keeps its schedule and folder ([Recovery: fast re-invite](../../docs/MANAGED_EXCHANGE.md#recovery-fast-re-invite)).
+Over WebRTC (**Live, in this browser**), if your partner was running in the window and misses continue, choose **Re-invite with the same terms**: the exchange keeps its terms and gets a new shared secret. Your partner opens the new invitation in the browser that holds their copy of the exchange and chooses **Use it for this exchange**: their exchange takes the new secret and keeps its schedule and folder ([Recovery: fast re-invite](../../docs/MANAGED_EXCHANGE.md#recovery-fast-re-invite)).
 Then, before the invitation expires an hour after you created it, agree on a time with your partner and each choose **Run exchange**. A run left to the next window is refused, and you would re-invite again.
 
 More detail: [How retries and repeated misses work](../../docs/MANAGED_EXCHANGE.md#retry-and-repeated-misses).

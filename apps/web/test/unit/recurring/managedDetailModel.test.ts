@@ -457,11 +457,6 @@ describe("runHistoryEntries renders each kept run", () => {
       failureKind: "auth" as const,
       label: "Failed",
     },
-    {
-      outcome: "failed" as const,
-      failureKind: "storage" as const,
-      label: "Failed",
-    },
   ])(
     "a run that stopped before the data exchange ($outcome/$failureKind) asserts nothing was disclosed",
     ({ outcome, failureKind, label }) => {
@@ -474,6 +469,32 @@ describe("runHistoryEntries renders each kept run", () => {
       expect(entries[0].outcome).toBe(label);
       expect(entries[0].disclosure).toContain(
         "Nothing was disclosed - the run stopped before any data was exchanged.",
+      );
+    },
+  );
+
+  test.each([
+    { failureKind: "terms-change" as const },
+    { failureKind: "partner-refused-terms" as const },
+    { failureKind: "refused-partner-certificate" as const },
+    { failureKind: "partner-stopped-signing" as const },
+    { failureKind: "storage" as const },
+    { failureKind: "partner-set-too-large" as const },
+  ])(
+    "a run that stopped at the terms exchange ($failureKind) says the partner may have the terms and record count",
+    ({ failureKind }) => {
+      const lastRun: ManagedExchangeLastRun = {
+        at: "2026-07-01T09:00:00.000Z",
+        outcome: "failed",
+        failureKind,
+      };
+      expect(
+        runHistoryEntries(record("acceptor", { lastRun }))[0].disclosure,
+      ).toBe(
+        "No linkage key or payload was sent. Your partner may have your terms and record count.",
+      );
+      expect(lastRunMayHaveSentPayload(record("acceptor", { lastRun }))).toBe(
+        false,
       );
     },
   );
@@ -601,12 +622,10 @@ describe("lastRunMayHaveSentPayload matches the run history's own line", () => {
     { outcome: "skipped" as const, failureKind: undefined },
     { outcome: "failed" as const, failureKind: "auth" as const },
     { outcome: "failed" as const, failureKind: "input" as const },
-    { outcome: "failed" as const, failureKind: "storage" as const },
     { outcome: "failed" as const, failureKind: "terms-shortfall" as const },
     { outcome: "failed" as const, failureKind: "custody-unreadable" as const },
-    { outcome: "failed" as const, failureKind: "terms-change" as const },
   ])(
-    "a $outcome run ($failureKind) that predates the send rules it out",
+    "a $outcome run ($failureKind) that predates the terms exchange rules a send out",
     ({ outcome, failureKind }) => {
       const lastRun = lastRunOf(outcome, failureKind);
       expect(

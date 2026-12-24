@@ -35,7 +35,7 @@ export const INSTALL_OFFER_COPY: Record<InstallOffer, string> = {
   button:
     "Install Alcove as an app on this computer. The installed app runs this exchange at each window while it is open.",
   instructions:
-    "To install Alcove, click the install icon at the end of the address bar in Chrome or Edge, or in Edge's menu choose More tools > Apps > Install Alcove. In Safari on a Mac, choose File > Add to Dock. Scheduled runs need a desktop browser such as Chrome or Edge.",
+    "To install Alcove, click the install icon at the end of the address bar in Chrome or Edge, or in Edge's menu choose More tools > Apps > Install Alcove. In Safari on a Mac, choose File > Add to Dock. Scheduled runs need desktop Chrome or Edge.",
 };
 
 /**
@@ -98,7 +98,7 @@ export function keepRunningChecklist(options: {
       : {
           id: "folder",
           instruction:
-            "This browser cannot give a site a folder, so each run needs you to choose the file. Use Chrome or Edge to have runs happen with nobody present.",
+            "This browser cannot give a site a folder, so each run needs you to choose the file. Use desktop Chrome or Edge to have runs happen with nobody present.",
           done: false,
         },
   ];

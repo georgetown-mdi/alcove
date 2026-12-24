@@ -27,7 +27,7 @@ describe("fileRejectionMessage", () => {
         log: silentLog(),
       }),
     ).toBe(
-      "That file is larger than the 200 MB maximum. Choose a CSV file under 200 MB.",
+      "That file is larger than the 200 MB maximum. Choose a CSV file under 200 MB. The command-line tool takes larger files.",
     );
   });
 
@@ -51,7 +51,7 @@ describe("fileRejectionMessage", () => {
         log: silentLog(),
       }),
     ).toBe(
-      "That file is larger than the 200 MB maximum and not a supported file type. Choose a CSV file under 200 MB.",
+      "That file is larger than the 200 MB maximum and not a supported file type. Choose a CSV file under 200 MB. The command-line tool takes larger files.",
     );
   });
 
@@ -87,7 +87,7 @@ describe("fileRejectionMessage", () => {
         log: silentLog(),
       }),
     ).toBe(
-      "That file is larger than the 5 MB maximum. Choose a CSV file under 5 MB.",
+      "That file is larger than the 5 MB maximum. Choose a CSV file under 5 MB. The command-line tool takes larger files.",
     );
   });
 
@@ -123,7 +123,7 @@ describe("fileRejectionMessage", () => {
         { maxMb: 200, noun: "csv", log: silentLog() },
       ),
     ).toBe(
-      "That file is larger than the 200 MB maximum and not a supported file type. Choose a CSV file under 200 MB.",
+      "That file is larger than the 200 MB maximum and not a supported file type. Choose a CSV file under 200 MB. The command-line tool takes larger files.",
     );
   });
 

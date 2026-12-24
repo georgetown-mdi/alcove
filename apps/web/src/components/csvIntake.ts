@@ -35,7 +35,10 @@ export function fileRejectionMessage(
     reasons.push(`larger than the ${maxMb} MB maximum`);
   if (codes.has("file-invalid-type") || reasons.length === 0)
     reasons.push(kind.wrongType);
-  return `That file is ${reasons.join(" and ")}. Choose ${kind.choose} under ${maxMb} MB.`;
+  const message = `That file is ${reasons.join(" and ")}. Choose ${kind.choose} under ${maxMb} MB.`;
+  return noun === "csv" && codes.has("file-too-large")
+    ? `${message} The command-line tool takes larger files.`
+    : message;
 }
 
 /**

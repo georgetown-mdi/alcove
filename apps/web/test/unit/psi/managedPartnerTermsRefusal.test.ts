@@ -228,7 +228,9 @@ describe("a managed exchange whose partner refused its linkage terms", () => {
       lastRun: stamped,
     });
     expect(entry.failure).toBe("your partner's run refused your linkage terms");
-    expect(entry.disclosure).toMatch(/^Nothing was disclosed/);
+    expect(entry.disclosure).toMatch(
+      /^No linkage key or payload was sent\. Your partner may have your terms/,
+    );
     expect(lastRunMayHaveSentPayload({ lastRun: stamped })).toBe(false);
   });
 

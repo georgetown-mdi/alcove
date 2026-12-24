@@ -85,6 +85,7 @@ describe("keepRunningChecklist", () => {
       hasWorkingFolder: false,
     });
     expect(folder.instruction).toContain("cannot give a site a folder");
+    expect(folder.instruction).toContain("Use desktop Chrome or Edge");
     expect(folder.done).toBe(false);
   });
 });

@@ -1743,8 +1743,9 @@ exchange's page, below its run history.
   received. A run whose exchange completed and filed its record before a local
   output step failed keeps an unmarked completed entry, while the run history
   says no result file was written.
-- **A run that stopped before sending is not in it.** Nothing was disclosed; the
-  run history says what happened.
+- **A run that stopped before sending a linkage key or payload is not in it.**
+  The run history says what happened, and where your partner may have your terms
+  and record count.
 - **It is exportable** as a CSV, one row per run. A run's own record file,
   offered to download when the run completes, can also go to an auditor, and
   the verify page checks one.

@@ -313,10 +313,10 @@ describe("a managed exchange", () => {
     );
   });
 
-  test("the run history states nothing was disclosed for an entry stored without the in-round marker", () => {
+  test("the run history states no payload was sent for an entry stored without the in-round marker", () => {
     expect(lastRunMayHaveSentPayload({ lastRun: stamped })).toBe(false);
     expect(runHistoryEntries(record({ lastRun: stamped }))[0].disclosure).toBe(
-      "Nothing was disclosed - the run stopped before any data was exchanged.",
+      "No linkage key or payload was sent. Your partner may have your terms and record count.",
     );
   });
 
