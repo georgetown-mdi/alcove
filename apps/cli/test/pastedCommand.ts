@@ -1,4 +1,5 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, execSync } from "node:child_process";
+import type { ExecSyncOptions } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -53,7 +54,7 @@ export function recordingAlcove(): RecordingAlcove {
   return {
     paste(shell, line, { cwd, env }) {
       fs.rmSync(record, { force: true });
-      execFileSync(shell, shellArguments(shell, line), {
+      runLine(shell, line, {
         cwd,
         env: {
           ...process.env,
@@ -62,8 +63,6 @@ export function recordingAlcove(): RecordingAlcove {
           NODE_OPTIONS: `--require ${JSON.stringify(recorder)}`,
           PASTED_ARGUMENTS_FILE: record,
         },
-        stdio: "pipe",
-        windowsVerbatimArguments: shell === "cmd.exe",
       });
       return JSON.parse(fs.readFileSync(record, "utf8")) as string[];
     },
@@ -72,19 +71,24 @@ export function recordingAlcove(): RecordingAlcove {
   };
 }
 
-function shellArguments(shell: string, line: string): string[] {
-  switch (shell) {
-    case "cmd.exe":
-      return ["/d", "/s", "/c", `"${line}"`];
-    case "powershell.exe":
-    case "pwsh.exe":
-      return [
+/** Run `line` in `shell`: Node.js hands Command Prompt and `sh` a line as it
+ * stands, and PowerShell takes one encoded. */
+function runLine(
+  shell: string,
+  line: string,
+  options: Pick<ExecSyncOptions, "cwd" | "env">,
+): void {
+  if (shell === "sh" || shell === "cmd.exe")
+    execSync(line, { ...options, shell, stdio: "pipe" });
+  else
+    execFileSync(
+      shell,
+      [
         "-NoProfile",
         "-NonInteractive",
         "-EncodedCommand",
         Buffer.from(line, "utf16le").toString("base64"),
-      ];
-    default:
-      return ["-c", line];
-  }
+      ],
+      { ...options, stdio: "pipe" },
+    );
 }
