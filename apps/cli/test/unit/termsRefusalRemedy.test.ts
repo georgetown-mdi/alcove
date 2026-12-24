@@ -63,8 +63,8 @@ const CONFIGURED_PARTNER =
   "your configuration to match theirs, then run the same command again. Your " +
   "partner applies the update. They run the command for their version of " +
   "Alcove:\n" +
-  "  alcove terms apply @<file>\n" +
-  "  alcove apply @<file>         (Alcove 0.9.0-beta.1)";
+  '  alcove terms apply "@<file>"\n' +
+  '  alcove apply "@<file>"         (Alcove 0.9.0-beta.1)';
 const ONLINE_INVITATION =
   "Agree on the linkage terms with your partner, then set the exchange up " +
   "again from a fresh invitation with alcove invite or alcove accept.";

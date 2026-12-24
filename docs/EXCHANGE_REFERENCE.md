@@ -94,7 +94,7 @@ Three of the rules broader matching adds match on a name and a date of birth wit
 - To leave them out:
   - On Matching keys, turn off a key's checkbox. On the console, for a configuration you opened, turn off their checkboxes, choose **Save and make a terms update** on the review step, and send the update to your partner.
   - A quick exchange always uses them. Set the exchange up with an invitation instead: in the console, turn them off on Customize > Matching keys; on the command line, write a configuration with `alcove init URL INPUT_FILE`, delete them from `linkage_keys`, and run `alcove invite` and `alcove accept`.
-  - In a configuration `alcove init` wrote, delete them from `linkage_keys` before an invitation is made from it. Once the configuration serves a partnership, delete them, run `alcove terms update`, and have your partner apply what it prints with `alcove terms apply @<file>`, or `alcove apply @<file>` on Alcove 0.9.0-beta.1 ([Changing the terms of an established partnership](CLI.md#changing-the-terms-of-an-established-partnership)).
+  - In a configuration `alcove init` wrote, delete them from `linkage_keys` before an invitation is made from it. Once the configuration serves a partnership, delete them, run `alcove terms update`, and have your partner apply what it prints with `alcove terms apply "@<file>"`, or `alcove apply "@<file>"` on Alcove 0.9.0-beta.1 ([Changing the terms of an established partnership](CLI.md#changing-the-terms-of-an-established-partnership)).
   - An accepting party takes the invitation's keys whole, so it asks its partner for an invitation without them, and does not apply a terms update that contains them.
 
 #### Keys on one field

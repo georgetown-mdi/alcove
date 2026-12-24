@@ -561,7 +561,7 @@ export function partnerSignsNote(params: {
     params.keyPath === undefined ||
     params.keyPath === defaultKeyFileFor(params.configPath)
       ? ""
-      : ` --key-file ${shownCommandArgument(params.keyPath)}`;
+      : ` --key-file=${shownCommandArgument(params.keyPath)}`;
   return (
     (params.stoppedForThem
       ? "this acceptance did not run the exchange: "

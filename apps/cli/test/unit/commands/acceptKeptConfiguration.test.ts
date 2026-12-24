@@ -2762,11 +2762,11 @@ describe("alcove accept over a kept configuration and its key file", () => {
         signingToken(),
       );
       expect(stderr).toContain(
-        `  alcove identity fingerprint --config-file='${configFile}'\n` +
-          `  alcove config set --config-file='${configFile}' ` +
+        `  alcove identity fingerprint --config-file=${pathAsShellWord(configFile)}\n` +
+          `  alcove config set --config-file=${pathAsShellWord(configFile)} ` +
           "signing.mode=certificate\n" +
-          `  alcove exchange --config-file='${configFile}' ` +
-          `--key-file '${keyFile}' INPUT_FILE`,
+          `  alcove exchange --config-file=${pathAsShellWord(configFile)} ` +
+          `--key-file=${pathAsShellWord(keyFile)} INPUT_FILE`,
       );
     });
 

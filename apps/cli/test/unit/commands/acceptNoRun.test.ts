@@ -1551,7 +1551,7 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
     `  alcove config set --config-file=${pathAsShellWord(configPath)} ` +
     "signing.mode=certificate\n" +
     `  alcove exchange --config-file=${pathAsShellWord(configPath)}` +
-    (keyPath === undefined ? "" : ` --key-file ${pathAsShellWord(keyPath)}`) +
+    (keyPath === undefined ? "" : ` --key-file=${pathAsShellWord(keyPath)}`) +
     " INPUT_FILE";
   const argvSignTooCommands = (argv: Arguments): string =>
     signTooCommands(argv["config-file"] as string, argv["key-file"] as string);
@@ -2983,7 +2983,7 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
       const stderr = await runHandler(argv);
       expect(stderr).toContain(
         `\n  alcove config set --config-file=${pathAsShellWord(argv["config-file"] as string)} ` +
-          `--identity-file='${file}' signing.mode=certificate\n`,
+          `--identity-file=${pathAsShellWord(file)} signing.mode=certificate\n`,
       );
     });
 
@@ -3089,7 +3089,8 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
           `identity for "Agency B" at another path with the command below, ` +
           "with PATH replaced by that path, and name that path in " +
           "--identity-file.\n" +
-          "  alcove identity fingerprint --identity-file PATH --identity 'Agency B'\n",
+          "  alcove identity fingerprint --identity-file PATH --identity " +
+          `${pathAsShellWord("Agency B")}\n`,
       );
       expect(stderr).not.toContain("signs receipts");
       expect(stderr).not.toContain("Set linkage_terms.identity");
@@ -3264,8 +3265,7 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
             [
               "exchange",
               `--config-file=${configFile}`,
-              "--key-file",
-              keyFile,
+              `--key-file=${keyFile}`,
               "INPUT_FILE",
             ],
           ]);
@@ -3388,8 +3388,7 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
               [
                 "exchange",
                 `--config-file=${shown(configFile)}`,
-                "--key-file",
-                shown(keyFile),
+                `--key-file=${shown(keyFile)}`,
                 "INPUT_FILE",
               ],
             ]);

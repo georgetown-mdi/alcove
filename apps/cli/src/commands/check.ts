@@ -784,7 +784,8 @@ export interface CheckOptions {
  * folder was abandoned on its time limit. Each file and folder is checked
  * under the connection's `server_connect_timeout_ms`, the bound a run's
  * folder check has. Nothing is written, and of the files only the signing
- * identity and the key file are read.
+ * identity and the key file are read. `writeUnchecked` is whether there is a
+ * shared folder this system shows no write refusal for without a write.
  *
  * @throws {OperatorConfigError} where the file is missing, cannot be read or
  *   parsed, or is not a valid configuration, naming the file and the cause.
@@ -795,15 +796,20 @@ export interface CheckOptions {
 export async function configurationProblems(
   configFile: string,
   options: CheckOptions = {},
-): Promise<{ problems: CheckProblem[]; abandoned: boolean }> {
+): Promise<{
+  problems: CheckProblem[];
+  abandoned: boolean;
+  writeUnchecked: boolean;
+}> {
   const { spec } = readConfigAsWritten(configFile);
   const timeoutMs =
     spec.connection.options?.serverConnectTimeoutMs ??
     DEFAULT_SERVER_CONNECT_TIMEOUT_MS;
   // Resolving a path stats it synchronously, so it runs before any timer starts.
   const files = filesNamed(spec, configFile);
+  const folders = foldersNamed(spec);
   const checked = await Promise.all([
-    ...foldersNamed(spec).map((named) =>
+    ...folders.map((named) =>
       bounded(named, folderProblem, "folderUnreachable", timeoutMs),
     ),
     ...files.map((named) =>
@@ -833,6 +839,7 @@ export async function configurationProblems(
   return {
     problems,
     abandoned: [...checked, identity, key].some(({ abandoned }) => abandoned),
+    writeUnchecked: process.platform === "win32" && folders.length > 0,
   };
 }
 
@@ -1039,6 +1046,9 @@ function remedyText(
   }
 }
 
+const WRITE_UNCHECKED_LINE =
+  "Write access to the shared folder was not checked.";
+
 /**
  * The report `alcove check` prints for the configuration at `configFile`: a
  * line naming the file and the count, then each problem as its setting and
@@ -1083,7 +1093,8 @@ export function builder(cmd: Argv): Argv {
           "there): each file is there and readable, the shared folder is\n" +
           "there and can be read and written, the signing identity loads,\n" +
           "and, where no key_store is set, the key file holds a shared\n" +
-          "secret that has not expired. With --relay, also ask each relay a\n" +
+          "secret that has not expired. On Windows, write access to a\n" +
+          "shared folder is not checked. With --relay, also ask each relay a\n" +
           "run uses whether it answers, as alcove relay check does. Each\n" +
           "problem is printed with its setting, its cause, and what to do,\n" +
           "and the command then exits 78. Runs no exchange and writes\n" +
@@ -1141,20 +1152,21 @@ export async function handler(argv: Arguments): Promise<void> {
       });
       closeLogging = close;
       const configPath = configFileFlag(argv);
-      const { problems, abandoned } = await configurationProblems(configPath, {
-        keyFile: keyFileFlag(argv),
-        ...(argv["relay"] === true && {
-          relay: {
-            writeStatementLine: (line) =>
-              writePlainLine(redactAndSanitizeForDisplay(line)),
-          },
-        }),
-      });
+      const { problems, abandoned, writeUnchecked } =
+        await configurationProblems(configPath, {
+          keyFile: keyFileFlag(argv),
+          ...(argv["relay"] === true && {
+            relay: {
+              writeStatementLine: (line) =>
+                writePlainLine(redactAndSanitizeForDisplay(line)),
+            },
+          }),
+        });
       const output: CheckOutput = { version: CHECK_OUTPUT_VERSION, problems };
       const written = writeToStdout(
         argv["json"] === true
           ? `${asciiSafeJsonText(JSON.stringify(output))}\n`
-          : `${problemsReport(configPath, problems)}\n`,
+          : `${problemsReport(configPath, problems)}\n${writeUnchecked ? `${WRITE_UNCHECKED_LINE}\n` : ""}`,
       );
       // Not process.exit: the report may still be draining to a pipe.
       if (problems.length > 0) process.exitCode = CHECK_PROBLEMS_EXIT_CODE;

@@ -49,11 +49,15 @@ export function partnerTermsUpdateCommands(): readonly PartnerCommand[] {
   return partnerCommands("terms update", "update");
 }
 
-/** The commands a partner applies the terms update at `update` with. */
+/**
+ * The commands a partner applies the terms update at `update`, an `@` path,
+ * with. It is double-quoted because PowerShell parses a bare `@name` as
+ * splatting, and the partner's shell is not known here.
+ */
 export function partnerTermsApplyCommands(
   update: string,
 ): readonly PartnerCommand[] {
-  return partnerCommands("terms apply", "apply", update);
+  return partnerCommands("terms apply", "apply", `"${update}"`);
 }
 
 /**

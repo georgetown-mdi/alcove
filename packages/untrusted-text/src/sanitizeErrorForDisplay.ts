@@ -3,11 +3,9 @@ import { MAX_ERROR_CAUSE_DEPTH } from "@alcove/errors/failureAnnotation";
 import {
   operatorSuppliedSpans,
   operatorSuppliedValue,
-  spansOfMessage,
 } from "./operatorSuppliedText.ts";
 import type {
   DisplaySpan,
-  MessageWithOperatorText,
   OperatorSuppliedText,
 } from "./operatorSuppliedText.ts";
 import {
@@ -302,68 +300,6 @@ export function keepFirstPartyLineBreaks<E extends Error>(
   return error;
 }
 
-/**
- * Where {@link keepFirstPartyLinesWithOperatorText} keeps the spans of each
- * line, registered and symbol-keyed as {@link FIRST_PARTY_LINE_BREAK_TEXT} is.
- */
-const FIRST_PARTY_LINE_SPANS = Symbol.for(
-  "alcove.errorDisplay.firstPartyLineSpans",
-);
-
-/**
- * {@link keepFirstPartyLineBreaks} for lines composed with
- * {@link ./operatorSuppliedText.messageWithOperatorText}: inside each line the
- * spans the operator supplied render as typed and every other span is escaped.
- * Pass the error whose message is `lines` joined with `\n`; the renderer
- * checks that join and escapes the message whole where it does not hold.
- */
-export function keepFirstPartyLinesWithOperatorText<E extends Error>(
-  error: E,
-  lines: ReadonlyArray<MessageWithOperatorText>,
-): E {
-  const spanLines = lines.map(spansOfMessage);
-  if (spanLines.every((line) => line.length === 0)) return error;
-  Object.defineProperty(error, FIRST_PARTY_LINE_SPANS, {
-    value: spanLines,
-    enumerable: false,
-    configurable: true,
-  });
-  return error;
-}
-
-/**
- * The lines {@link keepFirstPartyLinesWithOperatorText} left on `link` whose
- * text joins back to `message`, or `undefined` for an unmarked link or a mark
- * that does not describe its message.
- */
-function firstPartyLineSpans(
-  link: unknown,
-  message: string,
-): ReadonlyArray<ReadonlyArray<DisplaySpan>> | undefined {
-  if (typeof link !== "object" || link === null) return undefined;
-  if (!Object.hasOwn(link, FIRST_PARTY_LINE_SPANS)) return undefined;
-  const marked = (link as Record<symbol, unknown>)[FIRST_PARTY_LINE_SPANS];
-  if (!Array.isArray(marked)) return undefined;
-  const lines: DisplaySpan[][] = [];
-  for (const line of marked as unknown[]) {
-    if (!Array.isArray(line)) return undefined;
-    const spans: DisplaySpan[] = [];
-    for (const span of line as unknown[]) {
-      if (typeof span !== "object" || span === null) return undefined;
-      const { text, operatorSupplied } = span as Partial<DisplaySpan>;
-      if (typeof text !== "string" || typeof operatorSupplied !== "boolean")
-        return undefined;
-      spans.push({ text, operatorSupplied });
-    }
-    lines.push(spans);
-  }
-  return lines
-    .map((line) => line.map((span) => span.text).join(""))
-    .join("\n") === message
-    ? lines
-    : undefined;
-}
-
 /** The text {@link ERROR_CAUSE_SEPARATOR} puts behind its newline. */
 const CAUSE_SEPARATOR_LINE_OPENING = ERROR_CAUSE_SEPARATOR.slice("\n".length);
 
@@ -480,13 +416,10 @@ export function sanitizeKeepingLineBreaks(
  * `BEGIN` marker in an operator's path costs that path and not the sentence
  * telling them what to do.
  */
-function renderSpans(
-  spans: ReadonlyArray<DisplaySpan>,
-  budget: number = COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
-): string {
+function renderSpans(spans: ReadonlyArray<DisplaySpan>): string {
   let rendered = "";
   for (const span of spans) {
-    const room = budget - rendered.length;
+    const room = COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH - rendered.length;
     if (room <= 0) break;
     const text = redactPrivateKeyMaterial(span.text);
     const shown = span.operatorSupplied
@@ -497,41 +430,6 @@ function renderSpans(
     if (shown.length > room) break;
   }
   return rendered;
-}
-
-/**
- * Render one link {@link keepFirstPartyLinesWithOperatorText} marked: each line
- * span by span ({@link renderSpans}), joined with the break, under the link's
- * one budget as in {@link renderFirstPartyLineBreaks}. A line opening on the
- * cause separator's text is led by a backslash, as
- * {@link refuseCauseSeparatorOpening} does.
- */
-function renderLinesOfSpans(
-  lines: ReadonlyArray<ReadonlyArray<DisplaySpan>>,
-): string {
-  const rendered: string[] = [];
-  let spent = 0;
-  for (const line of lines) {
-    const room = COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH - spent;
-    if (room <= 0) {
-      rendered[rendered.length - 1] += DISPLAY_TRUNCATION_MARKER;
-      break;
-    }
-    const opensOnSeparator = line
-      .map((span) => span.text)
-      .join("")
-      .startsWith(CAUSE_SEPARATOR_LINE_OPENING);
-    const shown = renderSpans(
-      opensOnSeparator
-        ? [{ text: "\\", operatorSupplied: false }, ...line]
-        : line,
-      room,
-    );
-    rendered.push(shown);
-    if (shown.length > room) break;
-    spent += shown.length + 1;
-  }
-  return rendered.join("\n");
 }
 
 /**
@@ -547,8 +445,7 @@ function renderLinesOfSpans(
  * joined with its breaks. A link marked by
  * {@link ./operatorSuppliedText.keepOperatorSuppliedText} is rendered span by
  * span, and the mark is read only where its spans join back to the link's own
- * message. A link marked by {@link keepFirstPartyLinesWithOperatorText} takes
- * both treatments.
+ * message.
  *
  * This is the display-boundary call for a raw error instance: the transport
  * and message layers keep the original error so it can be classified by type,
@@ -575,7 +472,6 @@ export function sanitizeErrorForDisplay(err: unknown): string {
     message: string;
     kept: string | undefined;
     spans: ReadonlyArray<DisplaySpan> | undefined;
-    lineSpans: ReadonlyArray<ReadonlyArray<DisplaySpan>> | undefined;
   }> = [];
   const seen = new Set<unknown>();
   let current: unknown = err;
@@ -586,7 +482,6 @@ export function sanitizeErrorForDisplay(err: unknown): string {
     let message: string;
     let kept: string | undefined;
     let spans: ReadonlyArray<DisplaySpan> | undefined;
-    let lineSpans: ReadonlyArray<ReadonlyArray<DisplaySpan>> | undefined;
     try {
       const raw = errorMessage(current);
       message = typeof raw === "string" ? raw : String(raw);
@@ -606,21 +501,14 @@ export function sanitizeErrorForDisplay(err: unknown): string {
     } catch {
       spans = undefined;
     }
-    try {
-      lineSpans = firstPartyLineSpans(current, message);
-    } catch {
-      lineSpans = undefined;
-    }
     // Suppress a link repeating the previous raw message, keeping the marked
     // one of the two so an unmarked wrapper over a marked cause of the same
     // text still renders as written.
     const previous = rawLinks[rawLinks.length - 1];
-    if (previous?.message !== message)
-      rawLinks.push({ message, kept, spans, lineSpans });
+    if (previous?.message !== message) rawLinks.push({ message, kept, spans });
     else {
       if (previous.kept === undefined) previous.kept = kept;
       if (previous.spans === undefined) previous.spans = spans;
-      if (previous.lineSpans === undefined) previous.lineSpans = lineSpans;
     }
     seen.add(current);
     // Not delegated to causeChainSome: this walk renders every link under a
@@ -644,18 +532,14 @@ export function sanitizeErrorForDisplay(err: unknown): string {
     }
     current = next;
   }
-  // The line-and-span mark describes a link completely, so it wins over the
-  // line-break form, which escapes every span.
-  const links: string[] = rawLinks.map(({ message, kept, spans, lineSpans }) =>
-    lineSpans !== undefined
-      ? renderLinesOfSpans(lineSpans)
-      : kept !== undefined
-        ? renderFirstPartyLineBreaks(kept)
-        : spans !== undefined
-          ? renderSpans(spans)
-          : sanitizeForDisplay(redactPrivateKeyMaterial(message), {
-              maxLength: COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
-            }),
+  const links: string[] = rawLinks.map(({ message, kept, spans }) =>
+    kept !== undefined
+      ? renderFirstPartyLineBreaks(kept)
+      : spans !== undefined
+        ? renderSpans(spans)
+        : sanitizeForDisplay(redactPrivateKeyMaterial(message), {
+            maxLength: COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
+          }),
   );
   // Appended after the escape and the cap, so a link that spent its budget can
   // still say the chain went on.

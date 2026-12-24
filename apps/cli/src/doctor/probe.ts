@@ -8,6 +8,7 @@ import {
   stripExtendedAcls,
   writeFileOwnerOnly,
 } from "@alcove/party-files/fileUtils";
+import { shellWord } from "@alcove/party-files/commandLine";
 
 import { windowsTroubleshootingSection } from "../docLinks";
 import { MAX_DIRECTORY_ENTRIES } from "../connection/listingGuard";
@@ -297,12 +298,12 @@ function shareArgs(
 
 /**
  * The share and exchange folder as the Windows path `alcove doctor mount`
- * takes, quoted when a part holds a space.
+ * takes, quoted for a Windows shell.
  */
 function uncPath(input: SmbProbeInput): string {
   const folders = input.subdirectory.split(/[\\/]+/).filter((p) => p !== "");
   const path = `\\\\${[input.server, input.share, ...folders].join("\\")}`;
-  return /\s/.test(path) ? `"${path}"` : path;
+  return shellWord(path, "win32");
 }
 
 /** Arguments for the share-list run that answers the authentication question. */

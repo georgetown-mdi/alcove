@@ -739,7 +739,7 @@ describe("checks that could not run are fatal, not a verdict", () => {
     );
     const check = checkById(report, "smbclient_available");
     expect(check.action).toContain(
-      "alcove doctor mount \\\\files.example.org\\exchange\\dropbox`",
+      'alcove doctor mount "\\\\files.example.org\\exchange\\dropbox"`',
     );
     expect(check.action).toContain("use a current release");
     expect(check.meaning).toContain("Nothing has been established");
@@ -755,7 +755,7 @@ describe("checks that could not run are fatal, not a verdict", () => {
       ),
     );
     expect(checkById(report, "smbclient_available").action).toContain(
-      "alcove doctor mount \\\\files.example.org\\exchange`",
+      'alcove doctor mount "\\\\files.example.org\\exchange"`',
     );
   });
 

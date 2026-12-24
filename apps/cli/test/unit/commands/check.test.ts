@@ -157,6 +157,12 @@ async function checkJson(): Promise<CheckOutput> {
   return JSON.parse(stdout) as CheckOutput;
 }
 
+/** The line a report over a shared folder ends with on Windows alone. */
+const WRITE_UNCHECKED =
+  process.platform === "win32"
+    ? ["Write access to the shared folder was not checked."]
+    : [];
+
 /** The one problem the configuration has, with the exit code it set. */
 async function onlyProblem(): Promise<CheckProblem> {
   const output = await checkJson();
@@ -179,7 +185,11 @@ describe("alcove check, a configuration with no problems", () => {
     expect(report.exit).toBe("");
     expect(report.exitCode).toBeUndefined();
     expect(report.stdout).toBe(
-      `Checked config file ${configFile}: no problems found.\n`,
+      [
+        `Checked config file ${configFile}: no problems found.`,
+        ...WRITE_UNCHECKED,
+        "",
+      ].join("\n"),
     );
   });
 
@@ -226,6 +236,40 @@ describe("alcove check, a configuration with no problems", () => {
   });
 });
 
+describe("alcove check on Windows, a folder's write access", () => {
+  const platform = Object.getOwnPropertyDescriptor(process, "platform")!;
+
+  beforeEach(() => {
+    writeIdentity(path.join(dir, "identity.json"));
+  });
+
+  afterEach(() => {
+    Object.defineProperty(process, "platform", platform);
+  });
+
+  /** The report of `config` with the process saying it is on Windows. */
+  async function reportOnWindows(config: object): Promise<string[]> {
+    writeConfig(config);
+    Object.defineProperty(process, "platform", { ...platform, value: "win32" });
+    return (await check()).stdout.trimEnd().split("\n");
+  }
+
+  test("ends the report of a configuration with a shared folder saying it was not checked", async () => {
+    expect((await reportOnWindows(filedropConfig())).at(-1)).toBe(
+      "Write access to the shared folder was not checked.",
+    );
+  });
+
+  test("is not mentioned for a configuration with no shared folder", async () => {
+    const report = await reportOnWindows({
+      connection: { channel: "sftp", server: { host: "sftp.example.org" } },
+      linkage_terms: LINKAGE_TERMS,
+    });
+    expect(report.join("\n")).toContain("Checked config file");
+    expect(report.join("\n")).not.toContain("Write access");
+  });
+});
+
 describe("alcove check, the shared folder", () => {
   test("reports a folder that is not there, naming the setting and the folder, with a mount remedy", async () => {
     const missing = path.join(dir, "not-mounted");
@@ -242,6 +286,7 @@ describe("alcove check, the shared folder", () => {
       `Checked config file ${configFile}: 1 problem found.`,
       `  connection.path: There is no folder at ${shown}.`,
       `    To fix, mount ${shown} so this process can reach it; in a container, mount it at that path.`,
+      ...WRITE_UNCHECKED,
       "",
     ]);
   });
@@ -357,6 +402,7 @@ describe("alcove check, a file the configuration names", () => {
       `Checked config file ${configFile}: 1 problem found.`,
       `  signing.identity_file: There is no file at ${path.join(dir, "identity.json")}.`,
       "    To fix, set signing.identity_file in the config file.",
+      ...WRITE_UNCHECKED,
       "",
     ]);
   });
@@ -704,7 +750,7 @@ describe("alcove check, the signing identity", () => {
         fingerprintCommand("--force", `--identity=${termsIdentity}`),
       );
       expect((await check()).stdout.split("\n")[2]).toBe(
-        `    To fix, run alcove identity fingerprint --config-file=${pathAsShellWord(configFile)} --force --identity='${termsIdentity}'`,
+        `    To fix, run alcove identity fingerprint --config-file=${pathAsShellWord(configFile)} --force --identity=${pathAsShellWord(termsIdentity)}`,
       );
       await runRemedy(found.remedy);
       expect((await checkJson()).problems).toEqual([]);
@@ -737,7 +783,7 @@ describe("alcove check, the signing identity", () => {
           ],
         });
         expect((await check()).stdout.split("\n")[2]).toBe(
-          "    To fix, run alcove identity fingerprint --config-file=-alcove.yaml --force --identity='-Test Party'",
+          `    To fix, run alcove identity fingerprint --config-file=${pathAsShellWord("-alcove.yaml")} --force --identity=${pathAsShellWord("-Test Party")}`,
         );
         await runRemedy(found.remedy);
         expect((await checkJson()).problems).toEqual([]);
@@ -1204,7 +1250,7 @@ describe("alcove check's report", () => {
       "fileMissing",
       { kind: "nameIdentity" },
       [
-        "    To fix, run alcove identity fingerprint --config-file=alcove.yaml --identity followed by your name, organization, and contact.",
+        `    To fix, run alcove identity fingerprint --config-file=${pathAsShellWord("alcove.yaml")} --identity followed by your name, organization, and contact.`,
       ],
     ],
     [
@@ -1212,7 +1258,7 @@ describe("alcove check's report", () => {
       "identityFormatOlder",
       { kind: "nameIdentity" },
       [
-        "    To fix, run alcove identity fingerprint --config-file=alcove.yaml --force --identity followed by your name, organization, and contact.",
+        `    To fix, run alcove identity fingerprint --config-file=${pathAsShellWord("alcove.yaml")} --force --identity followed by your name, organization, and contact.`,
         "    --force makes a new key, and partners who saved the old fingerprint must trust the new one.",
       ],
     ],

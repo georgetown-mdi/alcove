@@ -1653,7 +1653,7 @@ holds its shared secret. It does for a saved exchange what `alcove terms update`
   channel that delivers it unchanged; they apply it on their exchange's page, or
   with `alcove terms apply`. **Download terms update file** beside the text saves the
   same update as `terms-update-<UTC time>.txt`, the name and contents `alcove
-  update` gives its file, which `alcove terms apply @<file>` reads. A run that gets
+  update` gives its file, which `alcove terms apply "@<file>"` reads. A run that gets
   past the terms check replaces the secret an update was made under, so an
   update not applied before such a run is refused and has to be made again. A
   run that the changed terms stop replaces nothing, and the update still

@@ -26,11 +26,20 @@ export function shownWholePath(filePath: string): string {
 }
 
 /**
- * One argument of a command line printed for copying, as a POSIX shell reads
- * it back to `shown`: bare where every character is one a shell leaves alone,
- * and single-quoted otherwise, a `'` written as `'\''`.
+ * One argument of a command line printed for copying, as the shell of the
+ * system this runs on reads it back to `shown`. A POSIX shell gets it bare
+ * where every character is one a shell leaves alone, and single-quoted
+ * otherwise, a `'` written as `'\''`. On Windows anything but a plain word is
+ * double-quoted, the one quoting Command Prompt and PowerShell both read;
+ * what each still expands inside it is in docs/CLI.md, The working
+ * directory.
  */
-export function posixShellWord(shown: string): string {
+export function shellWord(
+  shown: string,
+  platform: NodeJS.Platform = process.platform,
+): string {
+  if (platform === "win32")
+    return /^[\w-]+$/.test(shown) ? shown : `"${shown.replace(/"/g, '""')}"`;
   return /^[\w@+:,./-]+$/.test(shown)
     ? shown
     : `'${shown.replace(/'/g, "'\\''")}'`;
@@ -39,12 +48,12 @@ export function posixShellWord(shown: string): string {
 /**
  * An operator's own argument -- a path or an identity name -- in a command line
  * printed for copying: rendered as any operator text is (markers, redaction,
- * the length cap), then quoted ({@link posixShellWord}), so a cut or marked
+ * the length cap), then quoted ({@link shellWord}), so a cut or marked
  * argument pastes back whole as the text shown. Every such command stands on
  * a line of its own that nothing renders or cuts again.
  */
 export function shownCommandArgument(raw: string): string {
-  return posixShellWord(shownPath(raw));
+  return shellWord(shownPath(raw));
 }
 
 /**
@@ -58,12 +67,10 @@ export function shownCommandWord(raw: string): string {
 
 /**
  * {@link shownCommandArgument} with no length cut, so a long path pastes back
- * whole. On Windows it is not quoted: neither cmd.exe nor a drive path's
- * backslashes take POSIX quoting.
+ * whole.
  */
 export function wholeCommandArgument(raw: string): string {
-  const shown = shownWholePath(raw);
-  return process.platform === "win32" ? shown : posixShellWord(shown);
+  return shellWord(shownWholePath(raw));
 }
 
 /**

@@ -559,8 +559,8 @@ describe("what a made update says about its file", () => {
         "folder that holds alcove.yaml. In the web app they paste the text " +
         "on their exchange's page. Or they apply it on the command line. " +
         "They run the command for their version of Alcove: 'alcove terms " +
-        "apply @terms-update-20261209T183307Z.txt', or 'alcove apply " +
-        "@terms-update-20261209T183307Z.txt' on Alcove 0.9.0-beta.1.",
+        "apply \"@terms-update-20261209T183307Z.txt\"', or 'alcove apply " +
+        '"@terms-update-20261209T183307Z.txt"\' on Alcove 0.9.0-beta.1.',
     );
   });
 
@@ -577,7 +577,8 @@ describe("what a made update says about its file", () => {
         "they paste it on the review step. In the web app they paste it on " +
         "their exchange's page. Or they save it to a file and apply it on " +
         "the command line. They run the command for their version of " +
-        "Alcove: 'alcove terms apply @<file>', or 'alcove apply @<file>' on " +
+        "Alcove: 'alcove terms apply \"@<file>\"', or 'alcove apply " +
+        '"@<file>"\' on ' +
         "Alcove 0.9.0-beta.1.",
     );
   });
