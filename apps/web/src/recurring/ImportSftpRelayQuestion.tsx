@@ -106,7 +106,7 @@ export function ImportSftpRelayQuestion({
       </Radio.Group>
       <div className={styles.savedRowActions}>
         <Button variant="default" onClick={submit}>
-          Import the exchange
+          Import exchange
         </Button>
         <Button variant="subtle" onClick={onCancel}>
           Cancel

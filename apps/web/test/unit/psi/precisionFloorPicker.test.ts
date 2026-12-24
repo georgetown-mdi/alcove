@@ -477,7 +477,7 @@ describe("Remove all keys asks first", () => {
       expect(asksFirst(guided)).toBe(false);
   });
 
-  test("over a key added in expert authoring, until Use the built-in rules replaces the keys", () => {
+  test("over a key added in expert authoring, until Use built-in rules replaces the keys", () => {
     const authored = editorWithAuthoredDraft(
       seeded,
       addKey(seeded.draft, "first_name"),

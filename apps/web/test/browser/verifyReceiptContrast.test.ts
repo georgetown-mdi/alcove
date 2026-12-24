@@ -217,7 +217,7 @@ describe(
           ),
         );
         await clickSettled(
-          page.getByRole("button", { name: "Verify with the signed receipt" }),
+          page.getByRole("button", { name: "Verify with signed receipt" }),
         );
         await expect
           .element(page.getByText(UNANCHORED_GUIDANCE, { exact: false }))

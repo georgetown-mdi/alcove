@@ -366,8 +366,8 @@ export function spineProblems(
   return problems;
 }
 
-/** What the review step's action does: the hosted build creates the
- * invitation, and the console runs it (`CONSOLE_RUN_LABEL`). */
+/** What the review step's action does: both builds create the invitation
+ * (`CREATE_INVITATION_LABEL`), and the console then runs the exchange. */
 export type InviterCreateAction = "create" | "run";
 
 const BEFORE_ACTION: Record<InviterCreateAction, string> = {

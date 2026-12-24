@@ -129,7 +129,7 @@ const removeButton = () =>
   page.getByRole("button", { name: "Remove Allowed relays" });
 const doneButton = () => page.getByRole("button", { name: "Done" });
 const createButton = () =>
-  page.getByRole("button", { name: "Create the invitation" });
+  page.getByRole("button", { name: "Create invitation" });
 const pageText = () => document.body.textContent;
 
 /** The exchange's own relay, which the run lists. */

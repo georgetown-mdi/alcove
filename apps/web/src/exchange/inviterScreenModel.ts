@@ -571,7 +571,7 @@ export function openedTermsSaved(
 /**
  * Whether the session's keys are an opened configuration's, which the partner
  * agreed to: Matching keys then withholds the built-in rule choice and offers
- * Use the built-in rules in its place. Decided from content:
+ * Use built-in rules in its place. Decided from content:
  * the session's keys and fields equal those of
  * {@link InviterScreenState.openedConfigurationKeys}, whatever edits led
  * there, authored keys or the guided list a Reset to defaults seeds alike.

@@ -69,20 +69,20 @@ A use ending "sent to your partner" sends that column for matched records. If yo
 
 For an SFTP invitation, this step also shows **Connect to your partner's SFTP server**, with the server and its directory, or the folder each of you writes to, fixed from the invitation:
 
-- Choose **Set the SFTP relay** and enter your relay's `wss://` address, unless the invitation names one. A relay you set replaces it.
+- Choose **Set SFTP relay** and enter your relay's `wss://` address, unless the invitation names one. A relay you set replaces it.
 - Enter your **Username** and **Password**. The password is used for this run only.
 - Enter the **Server fingerprint** if you have one. Left blank, the run shows the key the server presents and asks whether to trust it, so check it against the one from the server's administrator.
 
 ### 5. Start the exchange
 
-Choose **Start the exchange**. The status panel shows **Connecting to your partner**, then **Checking settings match**, then **Matching records** with a count of keys.
+Choose **Start exchange**. The status panel shows **Connecting to your partner**, then **Checking settings match**, then **Matching records** with a count of keys.
 
 > [!WARNING]
 > Keep this tab open until the exchange completes: closing or reloading either tab stops it for both of you.
 
 Over WebRTC, if your partner's page is not open, the screen shows **Your partner's page did not answer**. Ask your partner to open their invitation page again, then choose **Keep waiting**. If they no longer have it, ask them for a new invitation.
 
-On SFTP, after a declined key or a dropped connection, the alert asks for your password again beside **Try again**. After a refused password or a changed server key, the alert's **Change the SFTP connection** goes back to **Confirm your columns**, where you set the connection. The invitation stays valid until it expires.
+On SFTP, after a declined key or a dropped connection, the alert asks for your password again beside **Try again**. After a refused password or a changed server key, the alert's **Change SFTP connection** goes back to **Confirm your columns**, where you set the connection. The invitation stays valid until it expires.
 
 You should see: **Exchange complete** with the downloads below.
 

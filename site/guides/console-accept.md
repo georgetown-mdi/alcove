@@ -28,7 +28,7 @@ A command line invitation made while `alcove.yaml` names no server or folder, su
 
 **For a shared folder,** start the console with the shared folder added ([Your working folder](./console-start.md#your-working-folder)).
 
-**To practice first.** The accept screens offer no sample file. On the start page, choose **See how it works with example data**: it writes `alcove-sample-inviter.csv` and `alcove-sample-partner.csv` into your working folder and opens the invite screen. Nothing is created until you choose **Run it**.
+**To practice first.** The accept screens offer no sample file. On the start page, choose **See how it works with example data**: it writes `alcove-sample-inviter.csv` and `alcove-sample-partner.csv` into your working folder and opens the invite screen. Nothing is created until you choose **Create invitation**.
 Go back to `http://127.0.0.1:3000` and accept your partner's practice invitation with `alcove-sample-partner.csv`. Your partner invites from `alcove-sample-inviter.csv`; if they are not on the console, send it to them.
 For the real run, your partner sends a new invitation: see [Then go live](./console-start.md#then-go-live).
 
@@ -88,8 +88,8 @@ Under **Connect to your partner's SFTP server**, the screen reads "Your partner 
 The address and **Remote directory** are fixed by the invitation. Fill in your own sign-in:
 
 - **Username**: your account on the server.
-- **Server identity fingerprint**: the value from whoever runs the server. Or choose **Read the fingerprint from the server**, compare what it shows with theirs, and choose **Use this fingerprint** only if they match.
-- **How Alcove signs in**: **Password** or **Private key**. Choose **Choose the credential file**, then **Use this file** beside your password or key file.
+- **Server identity fingerprint**: the value from whoever runs the server. Or choose **Read fingerprint from server**, compare what it shows with theirs, and choose **Use this fingerprint** only if they match.
+- **How Alcove signs in**: **Password** or **Private key**. Choose **Choose credential file**, then **Use this file** beside your password or key file.
 
 Choose **Save connection**.
 
@@ -108,7 +108,7 @@ Nothing to set. Your working folder must not already hold `alcove.yaml` or `.alc
 ### 6. Both of you: start the exchange
 
 Check that your partner's side is running, or will start within your console's wait. If your partner invited with the server's address on the command, their command is already waiting: start as soon as you accept.
-Choose **Start the exchange**.
+Choose **Start exchange**.
 The status panel shows **Getting ready**, **Checking settings match**, then **Matching records (key 1 of 30)** and on through each key. You can leave the page: the run keeps going, and the start page brings you back to it.
 
 You should see: **Exchange complete - 41 matched records**, with **Download result** below it. 41 is the count for the sample files.

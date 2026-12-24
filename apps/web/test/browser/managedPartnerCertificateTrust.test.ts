@@ -301,7 +301,7 @@ describe("the confirmation of a signing change an invitation names", () => {
     await expect.element(page.getByText(PRESENTED)).toBeInTheDocument();
     await page
       .getByRole("button", {
-        name: "Replace the fingerprint and use this invitation",
+        name: "Replace fingerprint and use this invitation",
       })
       .click();
     expect(onConfirm).toHaveBeenCalledWith({

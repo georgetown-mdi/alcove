@@ -282,7 +282,7 @@ async function acceptInScreen(
     page.getByLabelText("Password", { exact: true }),
     TEST_PASSWORD,
   );
-  await page.getByRole("button", { name: "Start the exchange" }).click();
+  await page.getByRole("button", { name: "Start exchange" }).click();
 
   const dialog = page.getByRole("dialog", { name: HOST_KEY_CONFIRM_TITLE });
   await expect.element(dialog).toMatchTextContent(fingerprint);
@@ -327,7 +327,7 @@ describe("the hosted inviter screen against a real SFTP server", () => {
         .click();
 
       await page.getByLabelText("Over SFTP, in this browser").click();
-      await page.getByRole("button", { name: "Set the SFTP relay" }).click();
+      await page.getByRole("button", { name: "Set SFTP relay" }).click();
       await userEvent.fill(
         page.getByLabelText("SFTP relay url"),
         target.relayUrl,
@@ -347,7 +347,7 @@ describe("the hosted inviter screen against a real SFTP server", () => {
         page.getByLabelText("Password", { exact: true }),
         TEST_PASSWORD,
       );
-      await page.getByRole("button", { name: "Create the invitation" }).click();
+      await page.getByRole("button", { name: "Create invitation" }).click();
 
       const dialog = page.getByRole("dialog", { name: HOST_KEY_CONFIRM_TITLE });
       await expect.element(dialog).toMatchTextContent(fingerprint);

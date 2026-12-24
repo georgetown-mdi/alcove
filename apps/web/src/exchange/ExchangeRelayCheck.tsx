@@ -32,7 +32,7 @@ import type {
 } from "./exchangeRelayCheckModel";
 
 /** The control that shows the hosts a check contacts, before any is contacted. */
-export const EXCHANGE_RELAY_CHECK_OPEN_LABEL = "Check the relays";
+export const EXCHANGE_RELAY_CHECK_OPEN_LABEL = "Check relays";
 
 // Every step past closed names the hosts it was entered under, so a step
 // entered under other hosts than the current ones shows as closed.

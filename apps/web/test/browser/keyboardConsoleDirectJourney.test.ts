@@ -107,7 +107,7 @@ async function runByKeyboard(api: ConsoleJobApi): Promise<void> {
     control("checkbox", /^I trust the server my partner and I agreed on/),
   );
   await expectStepAccessible(app.container);
-  await activate(control("button", "Run the exchange"));
+  await activate(control("button", "Run exchange"));
 
   await vi.waitFor(() => expect(api.createdJobStreaming()).toBe(true));
   api.emitEvent({ v: 1, type: "stage", id: "confirming protocol" });

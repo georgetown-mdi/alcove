@@ -76,7 +76,7 @@ export function ManagedReplacedFingerprintRemoval({
           triggerLabel={REMOVE_REPLACED_FINGERPRINT_LABEL}
           triggerAriaLabel={REMOVE_REPLACED_FINGERPRINT_TITLE}
           title={REMOVE_REPLACED_FINGERPRINT_TITLE}
-          confirmLabel="Remove the fingerprint"
+          confirmLabel="Remove fingerprint"
           failureTitle={REPLACED_FINGERPRINT_NOT_REMOVED_TITLE}
           failureText="The replaced fingerprint was not removed. Nothing changed; try again."
           onConfirm={remove}

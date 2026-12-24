@@ -816,7 +816,7 @@ function HostKeyProbe({
               disabled={host === undefined || state.phase === "probing"}
               onClick={() => void runProbe()}
             >
-              Read the fingerprint from the server
+              Read fingerprint from server
             </Button>
             {host === undefined &&
               disabledReason !== undefined &&

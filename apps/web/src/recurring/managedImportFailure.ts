@@ -324,7 +324,7 @@ export function liveCopyReplaceLabel(
   labels: ReadonlyArray<string>,
   index: number,
 ): string {
-  if (labels.length === 1) return "Replace the saved copy";
+  if (labels.length === 1) return "Replace saved copy";
   const label = labels[index];
   return label === ""
     ? `Replace listed exchange ${index + 1}`
@@ -334,7 +334,7 @@ export function liveCopyReplaceLabel(
 /** The button on {@link liveCopyImportReason}'s alert that imports nothing
  * and keeps the `count` listed exchanges as they are. */
 export function liveCopyKeepLabel(count: number): string {
-  return count === 1 ? "Keep the saved copy" : "Keep the saved copies";
+  return count === 1 ? "Keep saved copy" : "Keep saved copies";
 }
 
 /** The button on {@link liveCopyImportReason}'s alert that adds the backup
@@ -417,7 +417,7 @@ export function storedCopyTakeLabel(
       label !== ""
         ? `"${label}"`
         : copies.length === 1
-          ? "the saved copy"
+          ? "saved copy"
           : `listed exchange ${index + 1}`;
     return `Replace ${named}`;
   }

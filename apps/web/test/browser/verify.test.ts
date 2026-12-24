@@ -370,7 +370,7 @@ async function verifyRecordAndSignedRecord(): Promise<{
     jsonFile("certificate.json", serializeCertificate(ourCertificate)),
   );
   await clickSettled(
-    page.getByRole("button", { name: "Verify with the signed receipt" }),
+    page.getByRole("button", { name: "Verify with signed receipt" }),
   );
 
   await expect
@@ -1200,7 +1200,7 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
       jsonFile("certificate.json", serializeCertificate(ourCertificate)),
     );
     await clickSettled(
-      page.getByRole("button", { name: "Verify with the signed receipt" }),
+      page.getByRole("button", { name: "Verify with signed receipt" }),
     );
 
     await expect
@@ -1277,7 +1277,7 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
       jsonFile(saved.fileName, saved.contents),
     );
     await clickSettled(
-      page.getByRole("button", { name: "Verify with the signed receipt" }),
+      page.getByRole("button", { name: "Verify with signed receipt" }),
     );
 
     await expect
@@ -1342,7 +1342,7 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
       jsonFile(other.fileName, other.contents),
     );
     await clickSettled(
-      page.getByRole("button", { name: "Verify with the signed receipt" }),
+      page.getByRole("button", { name: "Verify with signed receipt" }),
     );
 
     await expect
@@ -1400,7 +1400,7 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
       jsonFile("certificate.json", serializeCertificate(ourCertificate)),
     );
     await clickSettled(
-      page.getByRole("button", { name: "Verify with the signed receipt" }),
+      page.getByRole("button", { name: "Verify with signed receipt" }),
     );
   }
 
@@ -1466,7 +1466,7 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
       jsonFile("certificate.json", serializeCertificate(ourCertificate)),
     );
     await clickSettled(
-      page.getByRole("button", { name: "Verify with the signed receipt" }),
+      page.getByRole("button", { name: "Verify with signed receipt" }),
     );
 
     await expect
@@ -1656,12 +1656,10 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
     );
 
     await expect
-      .element(
-        page.getByRole("button", { name: "Verify with the signed receipt" }),
-      )
+      .element(page.getByRole("button", { name: "Verify with signed receipt" }))
       .toBeEnabled();
     await clickSettled(
-      page.getByRole("button", { name: "Verify with the signed receipt" }),
+      page.getByRole("button", { name: "Verify with signed receipt" }),
     );
 
     // The signed leg ran: both certificates are anchored, and what holds the
@@ -1708,9 +1706,7 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
     // re-supplied files: starting it from the signed section would open the
     // commitments no more than starting it from the top would.
     await expect
-      .element(
-        page.getByRole("button", { name: "Verify with the signed receipt" }),
-      )
+      .element(page.getByRole("button", { name: "Verify with signed receipt" }))
       .toBeDisabled();
     await expect
       .element(page.getByRole("button", { name: "Verify", exact: true }))

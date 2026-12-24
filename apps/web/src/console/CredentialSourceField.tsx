@@ -133,7 +133,7 @@ export function CredentialSourceField({
         >
           {picked !== undefined
             ? "Choose a different file"
-            : "Choose the credential file"}
+            : "Choose credential file"}
         </Button>
       )}
 
@@ -164,7 +164,7 @@ export function CredentialSourceField({
             {pasteOpen
               ? "Hide paste-the-value fallback"
               : pastedValue !== ""
-                ? "Edit the pasted value"
+                ? "Edit pasted value"
                 : "Or paste the value instead"}
           </Button>
           {!pasteOpen && pastedValue !== "" && (

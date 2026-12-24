@@ -1011,7 +1011,7 @@ describe("saved list route: a backup reconciles against the exchange it holds", 
       "info",
     );
     expect(page.getByText(/open it from the list/i).query()).toBeNull();
-    await page.getByRole("button", { name: "Replace the saved copy" }).click();
+    await page.getByRole("button", { name: "Replace saved copy" }).click();
 
     await expect
       .poll(async () => (await getManagedExchange(listed.id))?.sharedSecret)
@@ -1048,7 +1048,7 @@ describe("saved list route: a backup reconciles against the exchange it holds", 
       .toBeInTheDocument();
     expect(await listManagedExchanges()).toEqual([rotated]);
 
-    await page.getByRole("button", { name: "Keep the saved copy" }).click();
+    await page.getByRole("button", { name: "Keep saved copy" }).click();
     expect(page.getByText(LIVE_COPY_IMPORT_TITLE).query()).toBeNull();
     expect(await listManagedExchanges()).toEqual([rotated]);
 
@@ -1092,7 +1092,7 @@ describe("saved list route: a backup reconciles against the exchange it holds", 
       .element(page.getByRole("button", { name: 'Replace "Riverbend again"' }))
       .toBeInTheDocument();
 
-    await page.getByRole("button", { name: "Keep the saved copies" }).click();
+    await page.getByRole("button", { name: "Keep saved copies" }).click();
     expect(page.getByText(LIVE_COPY_IMPORT_TITLE).query()).toBeNull();
     expect(await listManagedExchanges()).toEqual(before);
 
@@ -1520,7 +1520,7 @@ describe("saved list route: a pair that signs asks for its signing identity", ()
     app.render(createElement(SavedExchanges));
     await choosePair(configuration, key);
 
-    const offered = page.getByRole("button", { name: /^Use the identity / });
+    const offered = page.getByRole("button", { name: /^Use identity / });
     await expect.element(offered).toBeInTheDocument();
     expect(offered.all()).toHaveLength(1);
     await userEvent.click(offered);
@@ -1613,7 +1613,7 @@ describe("saved list route: a pair over SFTP asks for its relay and side", () =>
     await expect.element(relayField()).toHaveValue(FILE_RELAY);
     await userEvent.click(page.getByLabelText(SIDE_LABELS.inviter));
     await userEvent.click(
-      page.getByRole("button", { name: "Import the exchange" }),
+      page.getByRole("button", { name: "Import exchange" }),
     );
 
     await expect
@@ -1639,7 +1639,7 @@ describe("saved list route: a pair over SFTP asks for its relay and side", () =>
     await expect.element(relayField()).toHaveValue(SETTING_RELAY);
     await userEvent.click(page.getByLabelText(SIDE_LABELS.acceptor));
     await userEvent.click(
-      page.getByRole("button", { name: "Import the exchange" }),
+      page.getByRole("button", { name: "Import exchange" }),
     );
 
     await expect
@@ -1657,7 +1657,7 @@ describe("saved list route: a pair over SFTP asks for its relay and side", () =>
 
     await expect.element(relayField()).toHaveValue("");
     await userEvent.click(
-      page.getByRole("button", { name: "Import the exchange" }),
+      page.getByRole("button", { name: "Import exchange" }),
     );
 
     await expect
@@ -1669,7 +1669,7 @@ describe("saved list route: a pair over SFTP asks for its relay and side", () =>
     await userEvent.fill(relayField(), "ws://relay.example.org/sftp");
     await userEvent.click(page.getByLabelText(SIDE_LABELS.inviter));
     await userEvent.click(
-      page.getByRole("button", { name: "Import the exchange" }),
+      page.getByRole("button", { name: "Import exchange" }),
     );
     await expect
       .element(page.getByText(/must start with wss:\/\//))

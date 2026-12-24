@@ -471,7 +471,7 @@ export const TERMS_PREVIEW_CHECKING_TEXT =
   "Checking what this update changes in alcove.yaml.";
 
 /** The label of the action that asks again what an update changes. */
-export const TERMS_PREVIEW_RETRY_LABEL = "Check the update again";
+export const TERMS_PREVIEW_RETRY_LABEL = "Check update again";
 
 const TERMS_PREVIEW_REFUSED_LEAD =
   "The command line refused the terms update, so it cannot be applied " +

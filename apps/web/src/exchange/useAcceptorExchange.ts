@@ -200,7 +200,7 @@ export function acceptorRetryAllowed(
 export type AcceptorLaunchSource =
   { kind: "inline"; file: File } | { kind: "workFile"; name: string };
 
-/** The launch the acceptor commits to on "Start the exchange": the decoded
+/** The launch the acceptor commits to on "Start exchange": the decoded
  * invitation, the committed name recorded in the exchange record, the acquired
  * CSV, the confirm-columns edits, and the input source. A fresh object per
  * launch keys the run effect, so a superseded or discarded launch aborts and
@@ -308,7 +308,7 @@ async function resolveJobInputSource(
 
 /**
  * The run half of the acceptor console, started the moment the launch appears
- * (the confirm-columns step's "Start the exchange" is the start; no second
+ * (the confirm-columns step's "Start exchange" is the start; no second
  * press). It mirrors {@link useInviterExchange}'s shape -- a single
  * AbortController per run, StrictMode/re-entry guards, the URL-revocation
  * effect, and an effect keyed on the launch so a superseded launch aborts and
@@ -820,10 +820,10 @@ export function useAcceptorExchange({
     })();
   }
 
-  // Start the run the moment a launch exists -- the columns step's "Start the
-  // exchange" is the start, so the acceptor dials without a second press, exactly
-  // as the inviter listens on the minted invitation. Keyed on the launch: a
-  // superseded or discarded launch aborts its run and resets.
+  // Start the run the moment a launch exists -- the columns step's
+  // "Start exchange" is the start, so the acceptor dials without a second press,
+  // exactly as the inviter listens on the minted invitation. Keyed on the
+  // launch: a superseded or discarded launch aborts its run and resets.
   const startRef = useRef(start);
   startRef.current = start;
   useEffect(() => {

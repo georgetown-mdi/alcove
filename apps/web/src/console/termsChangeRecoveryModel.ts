@@ -12,7 +12,7 @@ import type { WorkingFolderCommandLines } from "@alcove/printed-run-commands/doc
 export const APPLY_TERMS_LABEL = "Apply to alcove.yaml";
 
 /** The label of the control that follows an applied change. */
-export const REVIEW_APPLIED_TERMS_LABEL = "Review the updated terms";
+export const REVIEW_APPLIED_TERMS_LABEL = "Review updated terms";
 
 /** What the run step says once the partner's changed terms were applied. */
 export const TERMS_APPLIED_TEXT =

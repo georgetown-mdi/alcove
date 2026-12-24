@@ -57,7 +57,7 @@ the coordination server its re-invites name, its TURN, STUN and WebSocket relay
 urls, and, on a site that offers its own relay switched off, the **Use this
 site's relay server** switch. Its runs use these. An exchange saved from a
 run in this browser starts with the Connection settings that run used
-([WEB_APP.md](WEB_APP.md#connection-settings)). **Check the relays**, below
+([WEB_APP.md](WEB_APP.md#connection-settings)). **Check relays**, below
 them, checks the relays its runs list with the settings as last saved
 ([WEB_APP.md](WEB_APP.md#checking-the-relays)).
 
@@ -69,7 +69,7 @@ server and a credential for that run from Cloudflare before it connects,
 as the command line does for a `provider: cloudflare` entry under
 [`connection.turn`](EXCHANGE_REFERENCE.md#connectionturn). The run's notice
 states when that credential expires. A run waiting more than an hour for
-your partner holds an expired credential, and Check the relays does not
+your partner holds an expired credential, and Check relays does not
 check Cloudflare's relay.
 
 This browser keeps the API token for this exchange alone, apart from the
@@ -1815,7 +1815,7 @@ still
 stored, and the exchange keeps running and disclosing, but none of its runs
 files a record until the accounting is cleared. Take both steps, in order:
 
-1. **Download the stored records**, in the form they were stored, for your
+1. **Download stored records**, in the form they were stored, for your
    compliance material. It is not a run's record file, so neither the Verify
    page nor this app reads it back.
 2. **Start a fresh accounting.** After you confirm, this permanently removes the
@@ -1991,7 +1991,7 @@ exchange hold different secrets once either has run since the other. When listed
 exchanges have the same agreed terms and the same side as the backup, the import
 names them all and offers three answers:
 
-- **Replace the saved copy**, when the backup is newer because the exchange ran
+- **Replace saved copy**, when the backup is newer because the exchange ran
   on another device. The saved copy takes the backup's secret, terms, and
   schedule in place, and keeps its label, working folder, run history, and
   [accounting of disclosures](#the-accounting-of-disclosures). It is refused

@@ -576,7 +576,7 @@ function ConfirmPanel({
             Try again
           </Button>
           <Button variant="default" size="xs" onClick={onCancel}>
-            Back to the file list
+            Back to file list
           </Button>
         </Group>
       </Stack>

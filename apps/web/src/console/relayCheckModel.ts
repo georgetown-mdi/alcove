@@ -11,10 +11,10 @@ import type {
 } from "@psi/jobClient/relayCheckClient";
 
 /** The control that shows the hosts a check contacts, before any is contacted. */
-export const RELAY_CHECK_OPEN_LABEL = "Check the relay";
+export const RELAY_CHECK_OPEN_LABEL = "Check relay";
 
 /** The control that starts the check. */
-export const RELAY_CHECK_START_LABEL = "Start the check";
+export const RELAY_CHECK_START_LABEL = "Start check";
 
 /** The control that closes the hosts without a check. */
 export const RELAY_CHECK_CANCEL_LABEL = "Cancel";

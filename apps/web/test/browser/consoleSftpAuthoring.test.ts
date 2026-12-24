@@ -284,7 +284,7 @@ async function probeWithExcerpt(excerpt: string): Promise<HTMLTextAreaElement> {
   await reachReviewCreate();
   await openFormForProbe();
   await page
-    .getByRole("button", { name: "Read the fingerprint from the server" })
+    .getByRole("button", { name: "Read fingerprint from server" })
     .click();
   await expect
     .element(page.getByText("HTTP response", { exact: false }))
@@ -460,7 +460,9 @@ describe("console SFTP connection authoring", () => {
       )
       .toBeInTheDocument();
     await expect
-      .element(page.getByRole("button", { name: "Run it", exact: true }))
+      .element(
+        page.getByRole("button", { name: "Create invitation", exact: true }),
+      )
       .toBeDisabled();
   });
 
@@ -506,9 +508,7 @@ describe("console SFTP connection authoring", () => {
     await openAndFillForm();
 
     // Browse the secrets mount and pick the credential file.
-    await page
-      .getByRole("button", { name: "Choose the credential file" })
-      .click();
+    await page.getByRole("button", { name: "Choose credential file" }).click();
     await page.getByRole("button", { name: "Use partner-password" }).click();
     // The picked file is shown as a relative locator, never an absolute path.
     await expect
@@ -541,7 +541,9 @@ describe("console SFTP connection authoring", () => {
       .toBeInTheDocument();
 
     // Create now mints an invitation whose endpoint is the authored locator.
-    await page.getByRole("button", { name: "Run it", exact: true }).click();
+    await page
+      .getByRole("button", { name: "Create invitation", exact: true })
+      .click();
     await expect
       .element(page.getByRole("heading", { level: 1 }))
       .toMatchTextContent("Your invitation is ready");
@@ -615,7 +617,7 @@ describe("console SFTP connection authoring", () => {
       .element(page.getByText("A pasted value is set."))
       .toBeInTheDocument();
     await expect
-      .element(page.getByRole("button", { name: "Edit the pasted value" }))
+      .element(page.getByRole("button", { name: "Edit pasted value" }))
       .toBeInTheDocument();
 
     // Clear removes the armed value; the indicator and edit affordance go away.
@@ -795,9 +797,7 @@ describe("console SFTP connection authoring", () => {
     app.render(createElement(InviterScreen));
     await reachReviewCreate();
     await openAndFillForm();
-    await page
-      .getByRole("button", { name: "Choose the credential file" })
-      .click();
+    await page.getByRole("button", { name: "Choose credential file" }).click();
     await expect
       .element(
         page.getByText("This console has no separate secrets folder", {
@@ -879,11 +879,11 @@ describe("console SFTP connection authoring", () => {
     await reachReviewCreate();
     await openFormForProbe();
 
-    // Read the fingerprint from the server; the presented result appears with the
+    // Read fingerprint from server; the presented result appears with the
     // comparison framing and, on the exchange path, the reconciliation note (no
     // out-of-band checkbox).
     await page
-      .getByRole("button", { name: "Read the fingerprint from the server" })
+      .getByRole("button", { name: "Read fingerprint from server" })
       .click();
     await expect
       .element(page.getByText("The server presented this fingerprint"))
@@ -930,7 +930,7 @@ describe("console SFTP connection authoring", () => {
     await openFormForProbe();
 
     await page
-      .getByRole("button", { name: "Read the fingerprint from the server" })
+      .getByRole("button", { name: "Read fingerprint from server" })
       .click();
     await expect
       .element(page.getByText("Could not read the fingerprint"))
@@ -968,7 +968,7 @@ describe("console SFTP connection authoring", () => {
     await openFormForProbe();
 
     const trigger = page.getByRole("button", {
-      name: "Read the fingerprint from the server",
+      name: "Read fingerprint from server",
     });
     await trigger.click();
     await expect
@@ -1002,7 +1002,7 @@ describe("console SFTP connection authoring", () => {
     expect(probeResult().firstElementChild).toBe(region);
 
     await page
-      .getByRole("button", { name: "Read the fingerprint from the server" })
+      .getByRole("button", { name: "Read fingerprint from server" })
       .click();
     await expect
       .element(page.getByText("Could not read the fingerprint"))
@@ -1041,7 +1041,7 @@ describe("console SFTP connection authoring", () => {
 
     const region = probeAnnouncement();
     await page
-      .getByRole("button", { name: "Read the fingerprint from the server" })
+      .getByRole("button", { name: "Read fingerprint from server" })
       .click();
     await expect
       .element(page.getByText("The server presented this fingerprint"))
@@ -1074,7 +1074,7 @@ describe("console SFTP connection authoring", () => {
     await openFormForProbe();
 
     const trigger = page.getByRole("button", {
-      name: "Read the fingerprint from the server",
+      name: "Read fingerprint from server",
     });
     await trigger.click();
     // The assumption the focus repair rests on: the trigger is disabled while the
@@ -1108,7 +1108,7 @@ describe("console SFTP connection authoring", () => {
 
     const region = probeAnnouncement();
     const trigger = page.getByRole("button", {
-      name: "Read the fingerprint from the server",
+      name: "Read fingerprint from server",
     });
 
     // Setting a live region to the text it already holds is not a change, so a
@@ -1275,7 +1275,7 @@ describe("console SFTP connection authoring", () => {
     await openFormForProbe();
 
     await page
-      .getByRole("button", { name: "Read the fingerprint from the server" })
+      .getByRole("button", { name: "Read fingerprint from server" })
       .click();
     await expect
       .element(page.getByText("The server presented this fingerprint"))
@@ -1307,11 +1307,10 @@ describe("console SFTP connection authoring", () => {
         })
         .query(),
     ).toBeNull();
-    expect(
-      page.getByRole("button", { name: "Create the invitation" }).query(),
-    ).toBeNull();
     await expect
-      .element(page.getByRole("button", { name: "Run it", exact: true }))
+      .element(
+        page.getByRole("button", { name: "Create invitation", exact: true }),
+      )
       .toBeInTheDocument();
   });
 });

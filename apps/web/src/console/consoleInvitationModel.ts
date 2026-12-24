@@ -10,7 +10,7 @@ import {
 import { JOB_FILE_NAMES } from "@alcove/console-job-api/intentSchemas";
 
 import {
-  CONSOLE_RUN_LABEL,
+  CREATE_INVITATION_LABEL,
   OPEN_CONFIGURATION_LABEL,
 } from "./mountedConfiguration";
 import {
@@ -37,7 +37,7 @@ const CHECK_SETTINGS_REMEDY =
   "check the terms, the columns, and your input file";
 
 /** The last step of each remedy: the console's one action again. */
-const RUN_AGAIN = `then choose ${CONSOLE_RUN_LABEL} again.`;
+const RUN_AGAIN = `then choose ${CREATE_INVITATION_LABEL} again.`;
 
 /** `files` as a sentence names them: "alcove.yaml and .alcove.key". */
 function namedFiles(files: ReadonlyArray<WorkingFolderExchangeFileName>): {

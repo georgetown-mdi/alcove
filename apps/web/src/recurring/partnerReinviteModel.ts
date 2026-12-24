@@ -144,7 +144,7 @@ export function partnerReinviteKeepsPinNote(
 
 /** The control that confirms the change and uses the invitation. */
 export const PARTNER_REINVITE_SIGNING_CHANGE_CONFIRM =
-  "Replace the fingerprint and use this invitation";
+  "Replace fingerprint and use this invitation";
 
 /** What a taken invitation adds about the partner signing pin, by what the
  * take did to it. */

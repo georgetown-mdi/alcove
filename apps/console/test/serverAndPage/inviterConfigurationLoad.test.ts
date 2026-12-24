@@ -2449,7 +2449,7 @@ describe("the reference's fan-out configuration", () => {
 
 // Matching keys treats the keys as the opened configuration's exactly while the
 // session's keys and fields equal the ones the configuration loaded, whatever
-// edits led there, and offers Use the built-in rules wherever it withholds the
+// edits led there, and offers Use built-in rules wherever it withholds the
 // built-in rule choice.
 describe("keys from an opened configuration", () => {
   /** What Matching keys shows for the screen's session, read through the
@@ -2624,7 +2624,7 @@ describe("keys from an opened configuration", () => {
   }
 
   /** An unedited opened configuration's view: no built-in rule choice, and
-   * Use the built-in rules in its place. */
+   * Use built-in rules in its place. */
   const OPENED_VIEW: ReturnType<typeof keysView> = {
     keysFromOpenedConfiguration: true,
     guidedControls: false,
@@ -2868,7 +2868,7 @@ describe("keys from an opened configuration", () => {
     });
   });
 
-  test("Use the built-in rules on an opened configuration draws the review step's warning", () => {
+  test("Use built-in rules on an opened configuration draws the review step's warning", () => {
     const state = openedOnOtherKeys();
     expect(keysView(state).useBuiltInRulesOffered).toBe(true);
     const reviewWarning = (screen: InviterScreenState) =>
@@ -2969,7 +2969,7 @@ describe("keys from an opened configuration", () => {
     expect(inviterScreenReducer(closed, action)).toBe(closed);
   });
 
-  test("Use the built-in rules returns a loaded document to the guided list", () => {
+  test("Use built-in rules returns a loaded document to the guided list", () => {
     const document = loadedDocument();
     const guided = replaced(document, ({ editor, csv }) =>
       editorWithBuiltInKeys(editor, csv),

@@ -117,7 +117,7 @@ async function mintOverOverlongHeader() {
   await page
     .getByRole("button", { name: "Continue to review & create" })
     .click();
-  await page.getByRole("button", { name: "Create the invitation" }).click();
+  await page.getByRole("button", { name: "Create invitation" }).click();
   await expect
     .element(page.getByRole("heading", { level: 1 }))
     .toMatchTextContent("Your invitation is ready");
@@ -160,7 +160,7 @@ async function launchOverOverlongHeader() {
     }),
   );
   await userEvent.click(page.getByRole("option", { name: "Ignored" }));
-  await page.getByRole("button", { name: "Start the exchange" }).click();
+  await page.getByRole("button", { name: "Start exchange" }).click();
 }
 
 describe("the recurring-save offer after a refused deposit", () => {
@@ -187,7 +187,7 @@ describe("the recurring-save offer after a refused deposit", () => {
       .element(page.getByRole("heading", { level: 1 }))
       .toMatchTextContent("Review & create");
 
-    await page.getByRole("button", { name: "Create the invitation" }).click();
+    await page.getByRole("button", { name: "Create invitation" }).click();
     await expect
       .element(page.getByRole("heading", { level: 1 }))
       .toMatchTextContent("Your invitation is ready");
@@ -224,7 +224,7 @@ describe("the acceptor's offer after a refused deposit", () => {
       .element(page.getByRole("heading", { name: "Confirm your columns" }))
       .toBeInTheDocument();
 
-    await page.getByRole("button", { name: "Start the exchange" }).click();
+    await page.getByRole("button", { name: "Start exchange" }).click();
     await completeRun(2);
 
     // The fresh exchange's offer is open again, and the refusal it would

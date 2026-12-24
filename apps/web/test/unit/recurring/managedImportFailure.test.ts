@@ -440,7 +440,7 @@ describe("what a backup import says about an exchange already listed", () => {
 
   test("one replace button for one copy, one per copy for several, then keep and add", () => {
     expect(liveCopyReplaceLabel(["Riverbend quarterly"], 0)).toBe(
-      "Replace the saved copy",
+      "Replace saved copy",
     );
     expect(liveCopyReplaceLabel(["Riverbend quarterly", ""], 0)).toBe(
       'Replace "Riverbend quarterly"',
@@ -448,8 +448,8 @@ describe("what a backup import says about an exchange already listed", () => {
     expect(liveCopyReplaceLabel(["Riverbend quarterly", ""], 1)).toBe(
       "Replace listed exchange 2",
     );
-    expect(liveCopyKeepLabel(1)).toBe("Keep the saved copy");
-    expect(liveCopyKeepLabel(2)).toBe("Keep the saved copies");
+    expect(liveCopyKeepLabel(1)).toBe("Keep saved copy");
+    expect(liveCopyKeepLabel(2)).toBe("Keep saved copies");
     expect(LIVE_COPY_IMPORT_CONFIRM).toBe("Add as a new exchange");
     expect(LIVE_COPY_IMPORT_CONFIRM).not.toMatch(/separate/i);
   });
@@ -604,7 +604,7 @@ describe("what a pair import says about a stored exchange it may belong to", () 
     expect(reason).toMatch(/otherwise cancel/);
     expect(reason).not.toMatch(/, keep the saved copy/);
     expect(reason).toMatch(/add them as a new one/);
-    expect(storedCopyTakeLabel(copies, 0)).toBe("Replace the saved copy");
+    expect(storedCopyTakeLabel(copies, 0)).toBe("Replace saved copy");
 
     const mixed = [
       { id: "a", label: "Riverbend", state: "runs-here" },

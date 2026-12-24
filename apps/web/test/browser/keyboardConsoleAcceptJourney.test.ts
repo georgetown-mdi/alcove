@@ -109,7 +109,7 @@ async function runByKeyboard(api: ConsoleJobApi): Promise<void> {
   await activate(control("button", "Save connection"));
   await expect.element(page.getByText("Ready to try")).toBeInTheDocument();
   await expectStepAccessible(app.container);
-  await activate(control("button", "Start the exchange"));
+  await activate(control("button", "Start exchange"));
 
   await vi.waitFor(() => expect(api.createdJobStreaming()).toBe(true));
   await expectStepAccessible(app.container);

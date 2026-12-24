@@ -238,7 +238,7 @@ async function createSealedInvitation() {
   await page
     .getByRole("button", { name: "Continue to review & create" })
     .click();
-  await page.getByRole("button", { name: "Create the invitation" }).click();
+  await page.getByRole("button", { name: "Create invitation" }).click();
   await expect
     .element(page.getByRole("heading", { level: 1 }))
     .toMatchTextContent("Your invitation is ready");
@@ -894,7 +894,7 @@ describe("inviter screen", () => {
       .element(page.getByText("Resolve the problem above to continue."))
       .toBeInTheDocument();
     const createButton = page.getByRole("button", {
-      name: "Create the invitation",
+      name: "Create invitation",
     });
     await expect.element(createButton).toBeDisabled();
 
@@ -1004,7 +1004,7 @@ describe("inviter screen", () => {
       .element(page.getByText("Resolve the problem above to continue."))
       .toBeInTheDocument();
     await expect
-      .element(page.getByRole("button", { name: "Create the invitation" }))
+      .element(page.getByRole("button", { name: "Create invitation" }))
       .toBeDisabled();
 
     // The Problems entry links into the Cleaning tab, where the per-field alarm
@@ -1307,7 +1307,7 @@ describe("inviter screen", () => {
     await page
       .getByRole("button", { name: "Continue to review & create" })
       .click();
-    await page.getByRole("button", { name: "Create the invitation" }).click();
+    await page.getByRole("button", { name: "Create invitation" }).click();
     await expect
       .element(page.getByRole("heading", { level: 1 }))
       .toMatchTextContent("Your invitation is ready");
@@ -1439,7 +1439,7 @@ describe("inviter screen", () => {
         .getByRole("button", { name: "Back to Review & create" })
         .click();
       const create = page.getByRole("button", {
-        name: "Create the invitation",
+        name: "Create invitation",
       });
       await expect.element(create).toBeEnabled();
       await create.click();
@@ -2026,7 +2026,7 @@ describe("inviter screen", () => {
     // so every term is still editable.
     mintHarness.fail = new Error("internal mint failure");
     const createButton = page.getByRole("button", {
-      name: "Create the invitation",
+      name: "Create invitation",
     });
     await createButton.click();
     await expect
@@ -2063,7 +2063,7 @@ describe("inviter screen", () => {
     // to change instead of the fixed message an internal failure gets.
     await reachReviewCreate();
     const createButton = page.getByRole("button", {
-      name: "Create the invitation",
+      name: "Create invitation",
     });
 
     mintHarness.fail = transformCheckRefusal("uncompilable-step");
@@ -2124,7 +2124,7 @@ describe("inviter screen", () => {
     // command-line transport mints nothing at Create and everything at Save.
     await reachReviewCreate();
     await chooseSftpSaveFile();
-    await page.getByRole("button", { name: "Create the invitation" }).click();
+    await page.getByRole("button", { name: "Create invitation" }).click();
     await expect
       .element(page.getByRole("heading", { level: 1 }))
       .toMatchTextContent("Save your exchange file");
@@ -2204,7 +2204,7 @@ describe("inviter screen", () => {
     );
     await reachReviewCreate();
     const createButton = page.getByRole("button", {
-      name: "Create the invitation",
+      name: "Create invitation",
     });
 
     for (const [what, failure] of untaggedFailures()) {
@@ -2243,7 +2243,7 @@ describe("inviter screen", () => {
     );
     await reachReviewCreate();
     await chooseSftpSaveFile();
-    await page.getByRole("button", { name: "Create the invitation" }).click();
+    await page.getByRole("button", { name: "Create invitation" }).click();
     await expect
       .element(page.getByRole("heading", { level: 1 }))
       .toMatchTextContent("Save your exchange file");
@@ -3134,7 +3134,7 @@ describe("inviter screen", () => {
 
     // Create seals the terms and routes to the save surface, and the browser
     // NEVER started a run for a command-line transport.
-    await page.getByRole("button", { name: "Create the invitation" }).click();
+    await page.getByRole("button", { name: "Create invitation" }).click();
     await expect
       .element(page.getByRole("heading", { level: 1 }))
       .toMatchTextContent("Save your exchange file");
@@ -3166,7 +3166,7 @@ describe("inviter screen", () => {
     try {
       await reachReviewCreate();
       await chooseSftpSaveFile();
-      await page.getByRole("button", { name: "Create the invitation" }).click();
+      await page.getByRole("button", { name: "Create invitation" }).click();
       await expect
         .element(page.getByRole("heading", { level: 1 }))
         .toMatchTextContent("Save your exchange file");
@@ -3278,7 +3278,7 @@ describe("inviter screen", () => {
       await page
         .getByLabelText("Over a shared folder, run by the command-line tool")
         .click();
-      await page.getByRole("button", { name: "Create the invitation" }).click();
+      await page.getByRole("button", { name: "Create invitation" }).click();
       await expect
         .element(page.getByRole("heading", { level: 1 }))
         .toMatchTextContent("Save your exchange file");
@@ -3341,7 +3341,7 @@ describe("inviter screen", () => {
   test("the hosted save surface offers no partner accept kit", async () => {
     await reachReviewCreate();
     await chooseSftpSaveFile();
-    await page.getByRole("button", { name: "Create the invitation" }).click();
+    await page.getByRole("button", { name: "Create invitation" }).click();
     await expect
       .element(page.getByRole("heading", { level: 1 }))
       .toMatchTextContent("Save your exchange file");
@@ -3355,7 +3355,7 @@ describe("inviter screen", () => {
     try {
       await reachReviewCreate();
       await chooseSftpSaveFile();
-      await page.getByRole("button", { name: "Create the invitation" }).click();
+      await page.getByRole("button", { name: "Create invitation" }).click();
       await userEvent.fill(
         page.getByLabelText("SFTP server host"),
         "first.example.gov",
@@ -3692,7 +3692,7 @@ describe("a hosted SFTP invite run in this tab", () => {
   async function createHostedSftpInvitation() {
     await reachReviewCreate();
     await page.getByLabelText("Over SFTP, in this browser").click();
-    const create = page.getByRole("button", { name: "Create the invitation" });
+    const create = page.getByRole("button", { name: "Create invitation" });
     await expect.element(create).toBeDisabled();
     await expect
       .element(
@@ -3702,7 +3702,7 @@ describe("a hosted SFTP invite run in this tab", () => {
       )
       .toBeInTheDocument();
 
-    await page.getByRole("button", { name: "Set the SFTP relay" }).click();
+    await page.getByRole("button", { name: "Set SFTP relay" }).click();
     await userEvent.fill(page.getByLabelText("SFTP relay url"), RELAY_URL);
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await userEvent.fill(

@@ -311,7 +311,7 @@ describe("the resume offer of an invitation created to sign", () => {
   }
 
   const chooseAgain = () =>
-    page.getByRole("button", { name: "Choose the file again" });
+    page.getByRole("button", { name: "Choose file again" });
 
   async function chooseTheFileAgain() {
     await expect.element(chooseAgain()).toBeEnabled();
@@ -342,7 +342,7 @@ describe("the resume offer of an invitation created to sign", () => {
   }
 
   const loadIdentityButton = () =>
-    page.getByRole("button", { name: "Load the identity file" });
+    page.getByRole("button", { name: "Load identity file" });
 
   async function loadIdentityFile(contents: string) {
     await expect.element(loadIdentityButton()).toBeEnabled();
@@ -373,7 +373,7 @@ describe("the resume offer of an invitation created to sign", () => {
     expect(chooseAgain().query()).toBeNull();
     await expect.element(loadIdentityButton()).toBeEnabled();
     await expect
-      .element(page.getByRole("button", { name: "Discard the invitation" }))
+      .element(page.getByRole("button", { name: "Discard invitation" }))
       .toBeEnabled();
     expect(onResume).not.toHaveBeenCalled();
   });
@@ -473,7 +473,7 @@ describe("the resume offer of an invitation created to sign", () => {
     const { identity } = await goneIdentity("Dana Okafor");
     const { onResume, onDiscard } = await offer(identity.fingerprint);
 
-    await page.getByRole("button", { name: "Discard the invitation" }).click();
+    await page.getByRole("button", { name: "Discard invitation" }).click();
     expect(onDiscard).toHaveBeenCalledTimes(1);
     expect(onResume).not.toHaveBeenCalled();
     expect(await storedFingerprints()).toEqual([]);

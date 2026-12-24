@@ -23,7 +23,7 @@ The invite screen opens with the sample file `alcove-sample-inviter.csv` (100 ro
 
 Choose **Continue to matching & sharing**, then **Continue to review & create**.
 To accept in a different browser, choose **download the partner CSV** in the side panel now: it saves `alcove-sample-partner.csv` (200 rows), and the link is gone once the invitation exists.
-Choose **Create the invitation**.
+Choose **Create invitation**.
 
 ### 3. Accept it as your partner
 
@@ -32,7 +32,7 @@ Choose **Copy** beside **Invitation as a link**, and leave this tab open: reload
 - **In another tab of this browser:** open the invitation link. On **Consent & your file**, tick the consent box, enter any name, and choose **Use the sample partner file**.
 - **In a different browser:** open the link there, and on **Consent & your file** choose `alcove-sample-partner.csv`.
 
-Then choose **Accept and continue** and **Start the exchange**.
+Then choose **Accept and continue** and **Start exchange**.
 
 You should see: **Exchange complete - 41 matched records** in both tabs.
 
@@ -117,7 +117,7 @@ If you agreed to name your data sharing agreement in the invitation, choose **Le
 | **Over SFTP, in this browser** | Runs the exchange in this tab, through your organization's SFTP relay to your SFTP server, signing in with your account's password. **Run it in my own command-line tool instead** saves an exchange file for the command line | Your partner accepts in their own browser or with the command line app ([Your partner uses a different app](./index.md#your-partner-uses-a-different-app)) |
 | **Over a shared folder, run by the command-line tool** | Saves an exchange file for the command line | The same, through a shared folder |
 
-Check each line under **Exchange proposal**, then choose **Create the invitation**.
+Check each line under **Exchange proposal**, then choose **Create invitation**.
 
 > [!WARNING]
 > After you create the invitation, you cannot change its terms or relays. To change them, choose **Replace this invitation** on the next screen.
@@ -134,7 +134,7 @@ Send your partner the guide for their side too: `https://alcoveproject.org/web-a
 
 If your partner reports a term that differs from what you agreed, choose **Replace this invitation**. The link you sent stops working, and **Review & create** opens with your choices kept. Change the term, create the new invitation, and send it.
 
-Where the exchange uses a WebSocket relay, **Check the relays** shows whether each WebSocket relay accepts the exchange from your side ([Checking the relays](../../docs/WEB_APP.md#checking-the-relays)). To change a relay, replace the invitation the same way.
+Where the exchange uses a WebSocket relay, **Check relays** shows whether each WebSocket relay accepts the exchange from your side ([Checking the relays](../../docs/WEB_APP.md#checking-the-relays)). To change a relay, replace the invitation the same way.
 
 > [!WARNING]
 > Keep this tab open: closing it cancels the invitation. During the exchange, closing or reloading either tab stops it for both of you.
@@ -144,9 +144,9 @@ Where the exchange uses a WebSocket relay, **Check the relays** shows whether ea
 The page waits 10 minutes for your partner and shows the time it stops, as "This page waits until 10:24 AM for your partner to connect".
 If your partner has not connected by then, the page shows **Your partner did not connect**. Agree on a time, then choose **Keep waiting** to listen again.
 Once the invitation has expired, choose **Start over with a fresh invitation** and send the new one.
-If you reload the page, it shows **Your invitation is still open**: choose **Choose the file again** and pick the same file to keep waiting.
+If you reload the page, it shows **Your invitation is still open**: choose **Choose file again** and pick the same file to keep waiting.
 
-The exchange starts when your partner chooses **Start the exchange**.
+The exchange starts when your partner chooses **Start exchange**.
 
 You should see: **Exchange complete** with the downloads below.
 

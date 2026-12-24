@@ -171,9 +171,7 @@ test("acceptor journey reaches Done with a downloadable result driven only throu
   // advances Start -> run -> completion with no hand-fired callback: the run
   // screen is reached purely by the columns step handing its launch to the run
   // hook.
-  await userEvent.click(
-    page.getByRole("button", { name: "Start the exchange" }),
-  );
+  await userEvent.click(page.getByRole("button", { name: "Start exchange" }));
 
   // The composed journey reaches Done.
   await expect
@@ -232,9 +230,7 @@ test("a file the operator names a delimiter for runs the same journey to a resul
     .element(page.getByText("All 2 keys can match"))
     .toBeInTheDocument();
 
-  await userEvent.click(
-    page.getByRole("button", { name: "Start the exchange" }),
-  );
+  await userEvent.click(page.getByRole("button", { name: "Start exchange" }));
 
   await expect
     .element(page.getByRole("heading", { level: 1 }))

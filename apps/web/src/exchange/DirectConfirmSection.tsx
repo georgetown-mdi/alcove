@@ -406,7 +406,7 @@ export function DirectConfirmSection({
               !online
             }
           >
-            Run the exchange
+            Run exchange
           </Button>
           <Button variant="default" onClick={onBack}>
             Back

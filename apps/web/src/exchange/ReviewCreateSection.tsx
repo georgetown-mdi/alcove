@@ -37,7 +37,7 @@ import { runsInPlace } from "@alcove/console-job-api/intentSchemas";
 
 import {
   CONFIGURATION_TERMS_NOT_SAVED,
-  CONSOLE_RUN_LABEL,
+  CREATE_INVITATION_LABEL,
   OPENED_ALLOWED_RELAYS_ONLY,
   OPENED_EXCHANGE_CONTINUES,
   OPENED_EXCHANGE_RUNS_IN_PLACE,
@@ -391,7 +391,7 @@ export function ReviewCreateSection({
   keptConfiguration?: KeptConfigurationView;
 }) {
   const consoleBuild = isConsoleBuild();
-  // The console's one action, Run it, creates the invitation and runs it.
+  // The console's one action creates the invitation and runs it.
   const consoleRunsIt = consoleBuild && !continuesOpenedExchange;
   const online = useOnlineStatus();
   // Derived from the draft here rather than passed in: the signing name is a
@@ -1085,9 +1085,7 @@ export function ReviewCreateSection({
         <Button disabled={!canCreate} loading={minting} onClick={onCreate}>
           {continuesOpenedExchange
             ? START_OPENED_EXCHANGE_LABEL
-            : consoleRunsIt
-              ? CONSOLE_RUN_LABEL
-              : "Create the invitation"}
+            : CREATE_INVITATION_LABEL}
         </Button>
         <ResetToDefaultsButton
           variant="default"

@@ -1825,7 +1825,7 @@ function StalePageAccountingNotice({
               variant="default"
               onClick={() => downloadStoredAccounting(stored)}
             >
-              Download the stored records (JSON)
+              Download stored records (JSON)
             </Button>
           </div>
         </>
@@ -1947,7 +1947,7 @@ function UnreadableAccountingRecovery({
               // leaving both mounted would put two buttons under one accessible name
               // in the tree a screen reader walks.
               <Button variant="default" onClick={downloadStored}>
-                Download the stored records (JSON)
+                Download stored records (JSON)
               </Button>
             )}
             {trigger}
@@ -1971,7 +1971,7 @@ function UnreadableAccountingRecovery({
                 : "You have not downloaded the stored records from here. Download them first if you need to keep them."}
             </p>
             <Button variant="default" onClick={downloadStored}>
-              Download the stored records (JSON)
+              Download stored records (JSON)
             </Button>
           </>
         ) : (

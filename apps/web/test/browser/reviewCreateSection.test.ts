@@ -215,7 +215,7 @@ describe("ReviewCreateSection: the rules the keys were selected with", () => {
     render(editorWithKeyMoved(editorFromCsv("Dana Okafor", csv), 0, 1));
 
     await expect
-      .element(page.getByRole("button", { name: "Create the invitation" }))
+      .element(page.getByRole("button", { name: "Create invitation" }))
       .toBeEnabled();
     expect(app.container.textContent).not.toMatch(/citation/i);
   });
@@ -234,7 +234,7 @@ describe("ReviewCreateSection: an unused default value", () => {
       "A default value will not be substituted",
     );
     await expect
-      .element(page.getByRole("button", { name: "Create the invitation" }))
+      .element(page.getByRole("button", { name: "Create invitation" }))
       .toBeEnabled();
   });
 });
@@ -252,7 +252,7 @@ describe("ReviewCreateSection: the Connection settings", () => {
     ...change,
   });
   const createButton = () =>
-    page.getByRole("button", { name: "Create the invitation" });
+    page.getByRole("button", { name: "Create invitation" });
 
   test("show the coordination server and a relay line, and leave the create open", async () => {
     render(editorFromCsv("Dana Okafor", csv), {

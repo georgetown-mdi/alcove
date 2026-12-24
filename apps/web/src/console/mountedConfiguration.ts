@@ -129,7 +129,7 @@ export const MOUNTED_CONFIGURATION_UNREAD: MountedConfigurationState = {
 
 /** The control's label, naming the folder rather than a path: the browser is
  * never shown one inside the container. */
-export const OPEN_CONFIGURATION_LABEL = "Open the configuration in my folder";
+export const OPEN_CONFIGURATION_LABEL = "Open configuration in my folder";
 
 /** What the control says while nothing has been read. */
 export const OPEN_CONFIGURATION_INVITATION =
@@ -380,11 +380,12 @@ export function openedPartnerFingerprint(
 }
 
 /** The review step's start action for a run of the opened configuration. */
-export const START_OPENED_EXCHANGE_LABEL = "Start the exchange";
+export const START_OPENED_EXCHANGE_LABEL = "Start exchange";
 
-/** The label of the console's one Run action: `alcove invite`, then
- * `alcove exchange`, over the working folder's `alcove.yaml` as written. */
-export const CONSOLE_RUN_LABEL = "Run it";
+/** The review step's action where it leads to an invitation. In the console it
+ * runs `alcove invite`, then `alcove exchange`, over the working folder's
+ * `alcove.yaml` as written. */
+export const CREATE_INVITATION_LABEL = "Create invitation";
 
 /** The label of the control that closes an open configuration. */
 export const CLOSE_CONFIGURATION_LABEL = "Close this configuration";

@@ -156,7 +156,7 @@ describe("a re-read of the accounting shows that it is under way", () => {
       page.getByRole("button", { name: "Start a fresh accounting" }).query(),
     ).toBeNull();
     expect(
-      page.getByRole("button", { name: /Download the stored records/ }).query(),
+      page.getByRole("button", { name: /Download stored records/ }).query(),
     ).toBeNull();
 
     afterReset.resolve({ kind: "none" });

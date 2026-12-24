@@ -485,7 +485,7 @@ describe("direct exchange confirm and run", () => {
 
     // Run is gated behind the trust affirmation.
     await expect
-      .element(page.getByRole("button", { name: "Run the exchange" }))
+      .element(page.getByRole("button", { name: "Run exchange" }))
       .toBeDisabled();
 
     await userEvent.fill(
@@ -494,10 +494,10 @@ describe("direct exchange confirm and run", () => {
     );
     await trustAffirmation().click();
     await expect
-      .element(page.getByRole("button", { name: "Run the exchange" }))
+      .element(page.getByRole("button", { name: "Run exchange" }))
       .toBeEnabled();
 
-    await page.getByRole("button", { name: "Run the exchange" }).click();
+    await page.getByRole("button", { name: "Run exchange" }).click();
 
     // The run POSTs a zero-setup intent: mode zeroSetup, the mounted-file REFERENCE,
     // the identity, no connection field, and none of the exchange mode's secret or
@@ -594,7 +594,7 @@ describe("direct exchange confirm and run", () => {
     );
     await reachConfirm();
     await trustAffirmation().click();
-    await page.getByRole("button", { name: "Run the exchange" }).click();
+    await page.getByRole("button", { name: "Run exchange" }).click();
 
     const profile = api.captured.find((request) =>
       request.url.startsWith("/api/jobs/inputs/profile"),
@@ -740,7 +740,7 @@ describe("direct exchange confirm and run", () => {
       .getByRole("button", { name: "Continue to confirm and run" })
       .click();
     await trustAffirmation().click();
-    await page.getByRole("button", { name: "Run the exchange" }).click();
+    await page.getByRole("button", { name: "Run exchange" }).click();
     await vi.waitFor(() => {
       expect(
         api.captured.some(
@@ -877,7 +877,7 @@ describe("direct exchange confirm and run", () => {
     // A notice, not a refusal: the run is still reachable behind its affirmation.
     await trustAffirmation().click();
     await expect
-      .element(page.getByRole("button", { name: "Run the exchange" }))
+      .element(page.getByRole("button", { name: "Run exchange" }))
       .toBeEnabled();
   });
 
@@ -890,7 +890,7 @@ describe("direct exchange confirm and run", () => {
     app.render(createElement(DirectExchangeScreen));
     await reachConfirm();
     await trustAffirmation().click();
-    await page.getByRole("button", { name: "Run the exchange" }).click();
+    await page.getByRole("button", { name: "Run exchange" }).click();
 
     await vi.waitFor(() =>
       expect(api.captured.some((r) => r.url === "/api/jobs/job-7/events")).toBe(
@@ -922,7 +922,7 @@ describe("direct exchange confirm and run", () => {
     app.render(createElement(DirectExchangeScreen));
     await reachConfirm();
     await trustAffirmation().click();
-    await page.getByRole("button", { name: "Run the exchange" }).click();
+    await page.getByRole("button", { name: "Run exchange" }).click();
 
     await vi.waitFor(() =>
       expect(api.captured.some((r) => r.url === "/api/jobs/job-7/events")).toBe(
@@ -977,9 +977,9 @@ describe("direct exchange confirm and run", () => {
       .toBeInTheDocument();
     await trustAffirmation().click();
     await expect
-      .element(page.getByRole("button", { name: "Run the exchange" }))
+      .element(page.getByRole("button", { name: "Run exchange" }))
       .toBeEnabled();
-    await page.getByRole("button", { name: "Run the exchange" }).click();
+    await page.getByRole("button", { name: "Run exchange" }).click();
     await vi.waitFor(() =>
       expect(
         api.captured.filter((r) => r.url === "/api/jobs" && r.method === "POST")
@@ -997,7 +997,7 @@ describe("direct exchange confirm and run", () => {
     app.render(createElement(DirectExchangeScreen));
     await reachConfirm();
     await trustAffirmation().click();
-    await page.getByRole("button", { name: "Run the exchange" }).click();
+    await page.getByRole("button", { name: "Run exchange" }).click();
 
     await vi.waitFor(() =>
       expect(api.captured.some((r) => r.url === "/api/jobs/job-7/events")).toBe(
@@ -1037,7 +1037,7 @@ describe("direct exchange confirm and run", () => {
     // Affirm first, so the identity guard is the only thing gating Run.
     await trustAffirmation().click();
     await expect
-      .element(page.getByRole("button", { name: "Run the exchange" }))
+      .element(page.getByRole("button", { name: "Run exchange" }))
       .toBeEnabled();
 
     // A leading-dash label is refused inline (the intent schema would 400 it, which
@@ -1050,7 +1050,7 @@ describe("direct exchange confirm and run", () => {
       .element(page.getByText("Identity cannot begin with a dash"))
       .toBeInTheDocument();
     await expect
-      .element(page.getByRole("button", { name: "Run the exchange" }))
+      .element(page.getByRole("button", { name: "Run exchange" }))
       .toBeDisabled();
 
     // Correcting it clears the error and re-enables Run.
@@ -1059,7 +1059,7 @@ describe("direct exchange confirm and run", () => {
       "county-health",
     );
     await expect
-      .element(page.getByRole("button", { name: "Run the exchange" }))
+      .element(page.getByRole("button", { name: "Run exchange" }))
       .toBeEnabled();
     expect(app.container.textContent).not.toContain(
       "Identity cannot begin with a dash",
@@ -1101,7 +1101,7 @@ describe("direct exchange confirm and run", () => {
     );
 
     await trustAffirmation().click();
-    await page.getByRole("button", { name: "Run the exchange" }).click();
+    await page.getByRole("button", { name: "Run exchange" }).click();
     await vi.waitFor(() => {
       expect(
         api.captured.some(
@@ -1140,7 +1140,7 @@ describe("direct exchange confirm and run", () => {
       app.container.textContent.split(SINGLE_PASS_TERMS_STATEMENT).length,
     ).toBe(2);
     await expect
-      .element(page.getByRole("button", { name: "Run the exchange" }))
+      .element(page.getByRole("button", { name: "Run exchange" }))
       .toBeDisabled();
   });
 
@@ -1200,7 +1200,7 @@ describe("direct exchange confirm and run", () => {
     );
 
     await trustAffirmation().click();
-    await page.getByRole("button", { name: "Run the exchange" }).click();
+    await page.getByRole("button", { name: "Run exchange" }).click();
     await vi.waitFor(() => {
       expect(
         api.captured.some(
@@ -1238,7 +1238,7 @@ describe("direct exchange confirm and run", () => {
 
     await trustAffirmation().click();
     await expect
-      .element(page.getByRole("button", { name: "Run the exchange" }))
+      .element(page.getByRole("button", { name: "Run exchange" }))
       .toBeEnabled();
   });
 });
@@ -1272,7 +1272,7 @@ describe("console direct re-attaches on a busy create", () => {
     app.render(createElement(DirectExchangeScreen));
     await reachConfirm();
     await trustAffirmation().click();
-    await page.getByRole("button", { name: "Run the exchange" }).click();
+    await page.getByRole("button", { name: "Run exchange" }).click();
 
     // The busy create re-attaches to the occupying exchange under recovery-style
     // copy instead of dead-ending on the "already running an exchange" busy alert.
@@ -1366,7 +1366,7 @@ describe("console direct re-attaches on a busy create", () => {
     app.render(createElement(DirectExchangeScreen));
     await reachConfirm();
     await trustAffirmation().click();
-    await page.getByRole("button", { name: "Run the exchange" }).click();
+    await page.getByRole("button", { name: "Run exchange" }).click();
 
     // The moment the 409 is known -- before the probe settles -- the surface heads
     // reconnecting and announces it in a live region, killing the fresh-run flash.
@@ -1425,7 +1425,7 @@ describe("console direct re-attaches on a busy create", () => {
     app.render(createElement(DirectExchangeScreen));
     await reachConfirm();
     await trustAffirmation().click();
-    await page.getByRole("button", { name: "Run the exchange" }).click();
+    await page.getByRole("button", { name: "Run exchange" }).click();
 
     await expect
       .element(page.getByText("This console is already running an exchange"))
@@ -1828,7 +1828,7 @@ describe("direct exchange host-key probe (direct ceremony)", () => {
     await openDirectServerForm();
 
     await page
-      .getByRole("button", { name: "Read the fingerprint from the server" })
+      .getByRole("button", { name: "Read fingerprint from server" })
       .click();
     await expect
       .element(page.getByText("The server presented this fingerprint"))
@@ -1878,7 +1878,7 @@ describe("direct-exchange recoveries against the run's exchange record", () => {
     app.render(createElement(DirectExchangeScreen));
     await reachConfirm();
     await trustAffirmation().click();
-    await page.getByRole("button", { name: "Run the exchange" }).click();
+    await page.getByRole("button", { name: "Run exchange" }).click();
     await vi.waitFor(() =>
       expect(api.captured.some((r) => r.url === "/api/jobs/job-7/events")).toBe(
         true,
@@ -2163,7 +2163,7 @@ describe("direct exchange retry on a relayed internal fault", () => {
       app.render(createElement(DirectExchangeScreen));
       await reachConfirm();
       await trustAffirmation().click();
-      await page.getByRole("button", { name: "Run the exchange" }).click();
+      await page.getByRole("button", { name: "Run exchange" }).click();
       await vi.waitFor(() =>
         expect(
           api.captured.some((r) => r.url === "/api/jobs/job-7/events"),

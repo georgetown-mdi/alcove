@@ -193,7 +193,7 @@ function Harness() {
 }
 
 const createButton = () =>
-  page.getByRole("button", { name: "Create the invitation" });
+  page.getByRole("button", { name: "Create invitation" });
 
 const makeButton = (name: string) =>
   page.getByRole("button", { name: `Make a new identity for "${name}"` });
