@@ -377,7 +377,7 @@ function writeConfig(
  *
  * What the run persists:
  *
- * - The config is written once, after this side's terms exchange and the
+ * - A new config is created once, after this side's terms exchange and the
  *   checks after it have passed and before any linkage key or payload row
  *   moves. A data exchange that fails later leaves both the rotated key and
  *   the config, recoverable without re-inviting; a run that ends earlier -- a
@@ -385,17 +385,22 @@ function writeConfig(
  * - It holds `connection` as given: an `@path` credential reference, never
  *   the secret it names, and no `authentication`, which `saveConfig` strips
  *   regardless.
- * - A failed config write does not stop the exchange and is returned as
- *   `configWriteError`. A file that appeared at `configPath` since the
- *   command's own conflict check is such a failure, and is not overwritten.
+ * - A failed config write does not by itself stop the exchange and is
+ *   returned as `configWriteError`. A file that appeared at `configPath` since
+ *   the command's own conflict check is such a failure, and is not overwritten.
  * - With `reuseExistingConfig`, the config is kept as the accept path
- *   reconciled it with the invitation and the URL. The one edit is in place:
- *   the acceptance's record of the partner's declared deduplicate, whose lost
- *   write also leaves the exchange running.
+ *   reconciled it with the invitation and the URL, and is not rewritten whole.
+ *   The acceptance's record of the partner's declared deduplicate is edited
+ *   into it, and a lost write of that record also leaves the exchange running.
  * - Each of those two losses reports through {@link reportPersistenceLoss}:
  *   the human log states the cause, the machine-interface stream sends a
  *   `warning`, and the process exits `PERSISTENCE_LOSS_EXIT_CODE` rather than
  *   a clean 0 an unattended supervisor would take for a complete setup.
+ * - Other in-place edits stop the run when they fail: a first-use host-key pin
+ *   in a kept config, and, in a kept or new one, a filled
+ *   `linkage_terms.payload.receive` list and a signing run's first-contact
+ *   partner certificate pin. The `payload.receive` fill also stops the run
+ *   where the config write failed.
  *
  * A run that fails with both a config, written or kept, and the rotated key on
  * disk logs how to go on: retry with `alcove exchange`, or, where the
