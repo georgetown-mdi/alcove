@@ -16,3 +16,6 @@ charts/*/templates
 packages/core/test/config/fixtures/shipped
 # The PSI engine, formatted by its own prettier and clang-format configs.
 engine
+# The WiX installer definition, XML that prettier parses as JavaScript by its
+# file extension.
+*.wxs
