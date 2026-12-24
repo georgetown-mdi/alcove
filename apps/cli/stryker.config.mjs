@@ -12,6 +12,9 @@
 // set them and rounded down; raised when tests raise the score, never lowered.
 export const scoreFloors = {
   "apps/cli/src/commands/accept.ts": 75,
+  // No run has measured this file yet: the first nightly run prints its score
+  // and the floor to set.
+  "apps/cli/src/commands/acceptSigning.ts": 0,
 };
 
 export default {
@@ -20,7 +23,7 @@ export default {
   vitest: {
     configFile: "apps/cli/vitest.stryker.config.mts",
     // As in the core configuration: only the test files whose imports reach
-    // accept.ts run, narrowed per mutant by perTest.
+    // a mutated file run, narrowed per mutant by perTest.
     related: true,
   },
   mutate: Object.keys(scoreFloors),
