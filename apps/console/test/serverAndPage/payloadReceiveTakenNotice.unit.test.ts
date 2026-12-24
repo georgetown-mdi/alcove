@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import path from "node:path";
 
 import {
@@ -7,6 +8,10 @@ import {
   sanitizeForDisplay,
 } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { stringify as stringifyYaml } from "yaml";
+
+import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
+import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
 
 import {
   RELAY_TERMS_CHANGE_LIST_CAP,
@@ -31,6 +36,7 @@ import { route as EventsRoute } from "../../src/server/routes/$jobId/events";
 import {
   STUB_CLI_PATH,
   STUB_CONFIG_FILE_TOKEN,
+  VALID_SHARED_SECRET,
   awaitTerminalEmitted,
   validIntent,
   validZeroSetupIntent,
@@ -42,9 +48,9 @@ import type { RelayEvent } from "@alcove/console-job-api/relayEvent";
 
 // What the console tells an operator when a run it drove took the payload
 // columns its partner declares without asking. The CLI's own line names the
-// configuration file it wrote them into, a path inside this container, and
-// promises later exchanges hold the partner to them, which only that per-run
-// file does; the relay rebuilds the notice from the event's column list.
+// configuration file it wrote them into, a path inside this container, so the
+// relay rebuilds the notice from the event's column list, saying whether that
+// file is the working folder's alcove.yaml or one composed for the run.
 
 const { scratchDir, cleanup: removeScratchDirs } = trackScratchDirs();
 const managers: Array<JobManager> = [];
@@ -84,6 +90,38 @@ function cliTakenEvent(
 
 const CLI_TAKEN_EVENT = cliTakenEvent(["program", "county"], 3);
 
+/** A run of the operator's own shared-folder alcove.yaml, opened in the
+ * console, which runs that file in place. */
+const OPENED_RUN: JobCreateIntent = (() => {
+  const { sharedSecret: _omitted, ...intent } = validIntent();
+  return { ...intent, mountedConfigurationOpened: true };
+})();
+
+function writeOperatorPair(dataRoot: string, dropDir: string): void {
+  fs.writeFileSync(
+    path.join(dataRoot, JOB_FILE_NAMES.config),
+    stringifyYaml({
+      connection: { channel: "filedrop", path: dropDir },
+      linkage_terms: snakeizeKeys(getDefaultLinkageTerms("County Health")),
+    }),
+  );
+  fs.writeFileSync(
+    path.join(dataRoot, JOB_FILE_NAMES.key),
+    JSON.stringify({ sharedSecret: VALID_SHARED_SECRET }),
+    { mode: 0o600 },
+  );
+}
+
+const COMPOSED_RUN = {
+  mode: "exchange",
+  runsInWorkingFolder: false,
+} as const;
+const WORKING_FOLDER_RUN = {
+  mode: "exchange",
+  runsInWorkingFolder: true,
+} as const;
+const DIRECT_RUN = { mode: "zeroSetup", runsInWorkingFolder: false } as const;
+
 /** One job of `intent` driven to its terminal event, its child emitting
  * `takenEvent` and a result. */
 async function runTakingJob(
@@ -108,6 +146,10 @@ async function runTakingJob(
   managers.push(manager);
   (globalThis as { jobManagerInstance?: JobManager }).jobManagerInstance =
     manager;
+  if (intent === OPENED_RUN) {
+    writeOperatorPair(dataRoot, scratchDir(`${label}-drop`));
+    manager.openMountedConfiguration();
+  }
   const id = await manager.createJob(intent);
   const record = manager.getJob(id)!;
   await awaitTerminalEmitted(record);
@@ -124,14 +166,14 @@ function soleWarning(record: JobRecord): RelayEvent {
 }
 
 describe("the relayed fill notice states no container path", () => {
-  test("an exchange run's notice is the console's, naming the columns and where to record them", async () => {
+  test("a composed exchange run's notice names the columns and where to record them", async () => {
     const { dataRoot, record } = await runTakingJob("taken", validIntent());
     const notice = soleWarning(record);
     expect(notice.source).toBe("payloadReceiveTaken");
     expect(notice.columns).toEqual(["program", "county"]);
     expect(notice.columnCount).toBe(3);
     expect(notice.message).toBe(
-      payloadReceiveTakenConsoleNotice("exchange", {
+      payloadReceiveTakenConsoleNotice(COMPOSED_RUN, {
         columns: ["program", "county"],
         columnCount: 3,
       }),
@@ -139,11 +181,33 @@ describe("the relayed fill notice states no container path", () => {
     expect(notice.message).toContain(
       'The columns taken: "program", "county", and 1 more.',
     );
-    expect(notice.message).toContain("linkage_terms.payload.receive");
+    expect(notice.message).toContain(
+      "add them there under linkage_terms.payload.receive",
+    );
     expect(notice.message).not.toContain(dataRoot);
     expect(notice.message).not.toContain(
       path.join(record.workdir, JOB_FILE_NAMES.config),
     );
+  });
+
+  test("a run over the working folder's alcove.yaml is told they are recorded there", async () => {
+    const { dataRoot, record } = await runTakingJob(
+      "taken-working-folder",
+      OPENED_RUN,
+    );
+    expect(record.runsInWorkingFolder).toBe(true);
+    const notice = soleWarning(record);
+    expect(notice.message).toBe(
+      payloadReceiveTakenConsoleNotice(WORKING_FOLDER_RUN, {
+        columns: ["program", "county"],
+        columnCount: 3,
+      }),
+    );
+    expect(notice.message).toContain(
+      "recorded them there under linkage_terms.payload.receive",
+    );
+    expect(notice.message).not.toContain("add them there");
+    expect(notice.message).not.toContain(dataRoot);
   });
 
   test("a direct exchange's notice says no configuration records them", async () => {
@@ -153,7 +217,7 @@ describe("the relayed fill notice states no container path", () => {
     );
     const notice = soleWarning(record);
     expect(notice.message).toBe(
-      payloadReceiveTakenConsoleNotice("zeroSetup", {
+      payloadReceiveTakenConsoleNotice(DIRECT_RUN, {
         columns: ["program", "county"],
         columnCount: 3,
       }),
@@ -252,9 +316,9 @@ describe("the fill notice on the run view", () => {
         ...malformed,
       });
       expect(taken).toBeUndefined();
-      expect(payloadReceiveTakenConsoleNotice("exchange", taken)).not.toContain(
-        "The columns taken",
-      );
+      expect(
+        payloadReceiveTakenConsoleNotice(COMPOSED_RUN, taken),
+      ).not.toContain("The columns taken");
     }
   });
 });
@@ -296,15 +360,16 @@ function expectWholeNamesAndCount(
 }
 
 describe("the fill notice at the run view's budget", () => {
-  for (const [mode, intent] of [
-    ["exchange", validIntent],
-    ["zeroSetup", validZeroSetupIntent],
+  for (const [kind, intent] of [
+    ["composed", validIntent],
+    ["working-folder", () => OPENED_RUN],
+    ["direct", validZeroSetupIntent],
   ] as const)
-    test(`in ${mode} mode, shows whole names and the count for the CLI's full list`, async () => {
+    test(`for a ${kind} run, shows whole names and the count for the CLI's full list`, async () => {
       const names = namesFillingTheCliBudget();
       const columnCount = names.length + 40;
       const { id } = await runTakingJob(
-        `taken-full-${mode}`,
+        `taken-full-${kind}`,
         intent(),
         cliTakenEvent(names, columnCount),
       );
@@ -318,11 +383,11 @@ describe("the fill notice at the run view's budget", () => {
   test("never splits a name at the cut, whatever its length", () => {
     const cliNames = namesFillingTheCliBudget();
     const names = [...cliNames, ...cliNames.map((name) => `${name}_more`)];
-    for (const mode of ["exchange", "zeroSetup"] as const) {
+    for (const run of [COMPOSED_RUN, WORKING_FOLDER_RUN, DIRECT_RUN]) {
       const lastShown =
         quotedNames(
           /The columns taken: (.*), and \d+ more\.$/.exec(
-            payloadReceiveTakenConsoleNotice(mode, {
+            payloadReceiveTakenConsoleNotice(run, {
               columns: names,
               columnCount: names.length,
             }),
@@ -335,7 +400,7 @@ describe("the fill notice at the run view's budget", () => {
         );
         const [shown] = appendSanitizedRunWarning(
           [],
-          payloadReceiveTakenConsoleNotice(mode, {
+          payloadReceiveTakenConsoleNotice(run, {
             columns,
             columnCount: columns.length,
           }),
@@ -366,7 +431,10 @@ describe("the relay's column list", () => {
       columns.slice(0, RELAY_TERMS_CHANGE_LIST_CAP),
     );
     expect(
-      payloadReceiveTakenConsoleNotice("exchange", relayedTakenColumns(event!)),
+      payloadReceiveTakenConsoleNotice(
+        COMPOSED_RUN,
+        relayedTakenColumns(event!),
+      ),
     ).toMatch(/"c255", and 5 more\.$/);
   });
 

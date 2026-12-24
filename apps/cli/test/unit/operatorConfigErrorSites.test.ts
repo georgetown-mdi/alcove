@@ -41,6 +41,8 @@ import {
 // - A construction site is a `new <Identifier>(...)` whose identifier resolves
 //   to a member declaration. One written through an alias, a variable, or a
 //   factory is not seen.
+// - A second argument, the options holding a `cause` whose message renders
+//   beneath the site's own, is recorded as written.
 // - An interpolation is any expression contributing text to the first argument
 //   that is not fixed literal text. String concatenation, template spans,
 //   parentheses and the two branches of a conditional are followed; a
@@ -379,9 +381,13 @@ const RECORDED_SITES: readonly ConfigErrorSite[] = [
     file: "apps/cli/src/config/persist.ts",
     anchor: "persistFilledPayloadReceive",
     raises: "OperatorConfigError",
-    interpolates: ["failedAt( configPath, err, )"],
+    interpolates: [
+      "failureCauseSentence(cause)",
+      "{ cause: keepOperatorSuppliedText(new Error(reason.text), reason), }",
+    ],
     provenance:
-      "`configPath` is the operator's own path, as above. `err` is the failure " +
+      "the catalog's fixed sentence, over a cause link holding failedAt's " +
+      "text: `configPath` is the operator's own path, as above. `err` is the failure " +
       "of this party's own read, parse, edit or atomic replace of that file, " +
       "and failedAt states it after the path: for a failed write the " +
       "fault, which names the path and the file a link names, both marked " +
@@ -1026,10 +1032,9 @@ function foundSites(
         !members.has(refKey(resolution.declaration))
       )
         continue;
-      const message = node.arguments?.[0];
       const interpolates = new Set<string>();
-      if (message !== undefined)
-        collectInterpolations(message, source, new Set(), interpolates);
+      for (const argument of node.arguments ?? [])
+        collectInterpolations(argument, source, new Set(), interpolates);
       sites.push({
         file,
         anchor: enclosingAnchor(node),

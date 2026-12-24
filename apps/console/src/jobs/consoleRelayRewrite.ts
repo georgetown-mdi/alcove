@@ -161,7 +161,10 @@ export function relayedForConsole(
         record,
         rewrittenPartnerPinNotice(record, event),
       ),
-      record.handoff.mode,
+      {
+        mode: record.handoff.mode,
+        runsInWorkingFolder: record.runsInWorkingFolder,
+      },
     );
   if (event.type === "error")
     return rewrittenTermsProposalRefusal(

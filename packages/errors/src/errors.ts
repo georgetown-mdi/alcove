@@ -272,16 +272,17 @@ function refusalCauseChain(
 }
 
 /**
- * A local-configuration fault whose message contains only this operator's own
- * content, so the web's actionable "config" alert may show it verbatim. The alert
+ * A local-configuration fault whose message, and that of any `cause`, contains
+ * only this operator's own content, so the web's actionable "config" alert may
+ * show it verbatim. The alert
  * keys on this type, not on any {@link UsageError}: a refusal whose message can
  * contain partner-influenced text stays outside it, as `assertPayloadSendDisclosed`
  * does. Membership does not imply phase. Every construction site is enumerated by
  * `apps/cli/test/unit/operatorConfigErrorSites.test.ts` (docs/spec/CLI_EVENTS.md).
  */
 export class OperatorConfigError extends UsageError {
-  constructor(message: string) {
-    super(message);
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, options);
     this.name = "OperatorConfigError";
   }
 }

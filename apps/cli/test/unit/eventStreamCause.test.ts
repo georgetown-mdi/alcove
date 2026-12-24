@@ -399,6 +399,7 @@ test("every emitted cause passes the allowlist a consumer checks it against", ()
       invalidTerm: "linkage_terms.payload",
     },
     { kind: "payload-columns-declined", configuration: "not-written" },
+    { kind: "payload-columns-not-recorded" },
     {
       kind: "memory-shortfall",
       check: "partner-message",

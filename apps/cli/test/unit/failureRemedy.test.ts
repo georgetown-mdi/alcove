@@ -331,6 +331,7 @@ const SAMPLES: {
     { kind: "payload-columns-declined", configuration: "not-written" },
     { kind: "payload-columns-declined", configuration: "not-recorded" },
   ],
+  "payload-columns-not-recorded": [{ kind: "payload-columns-not-recorded" }],
   "memory-shortfall": MEMORY_SHORTFALLS,
   "final-message-unconfirmed": [
     { kind: "final-message-unconfirmed", ending: "wait-expired" },
@@ -1182,6 +1183,13 @@ test("declined payload columns advise running again only where a configuration i
       configuration: "not-written",
     }),
   ).toBe("Ask your partner about the columns.");
+});
+
+test("payload columns not recorded name the file to make writable or the key to set", () => {
+  expect(remedyForCause({ kind: "payload-columns-not-recorded" })).toBe(
+    "Make the configuration file writable and run again, or list the " +
+      "columns you expect under linkage_terms.payload.receive yourself.",
+  );
 });
 
 test("declined payload columns on an online setup state their remedy above the step for the saved key file", () => {

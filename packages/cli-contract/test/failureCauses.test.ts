@@ -411,6 +411,7 @@ describe("the stream field", () => {
         invalidTerm: "linkage_terms.payload",
       },
       { kind: "payload-columns-declined", configuration: "not-written" },
+      { kind: "payload-columns-not-recorded" },
     ] as const satisfies ReadonlyArray<FailureCause>) {
       const line = JSON.stringify({
         v: 1,

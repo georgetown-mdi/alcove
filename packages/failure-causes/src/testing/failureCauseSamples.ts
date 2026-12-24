@@ -149,6 +149,9 @@ export const REPRESENTATIVE_FAILURE_CAUSES: {
     kind: "payload-columns-declined",
     configuration: "not-recorded",
   },
+  "payload-columns-not-recorded": {
+    kind: "payload-columns-not-recorded",
+  },
   "memory-shortfall": {
     kind: "memory-shortfall",
     check: "partner-message",

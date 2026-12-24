@@ -390,6 +390,9 @@ export const FAILURE_CAUSE_STREAM_FIELDS: {
     kind: "payload-columns-declined",
     configuration,
   }),
+  "payload-columns-not-recorded": () => ({
+    kind: "payload-columns-not-recorded",
+  }),
   "memory-shortfall": (cause) => ({
     kind: "memory-shortfall",
     ...memoryShortfallFields(cause),
