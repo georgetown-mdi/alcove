@@ -1,4 +1,5 @@
 import {
+  AuthenticationError,
   ConnectionError,
   LinkageTermsUnsatisfiableError,
   UnfinishedHelloAtEntryError,
@@ -984,6 +985,14 @@ describe("classifyManagedRunFailure: a run over SFTP that found a file under its
 });
 
 describe("classifyManagedRunFailure: a run over SFTP whose message write was not confirmed", () => {
+  const unconfirmed = (): Error => {
+    const cause = {
+      kind: "message-write-unconfirmed",
+      failure: "write-incomplete",
+    } as const;
+    return markFailureCause(new Error(failureCauseSentence(cause)), cause);
+  };
+
   test.each([
     [{ failure: "write-incomplete" }, false],
     [{ failure: "rename-unconfirmed" }, true],
@@ -1022,20 +1031,44 @@ describe("classifyManagedRunFailure: a run over SFTP whose message write was not
   test.each([
     ["terms-shortfall", "message-write-unconfirmed"],
     ["input", "message-write-unconfirmed"],
-    ["auth", "unexplained"],
+    ["auth", "message-write-unconfirmed"],
   ] as const)("over a stored %s failure shows %s", (failureKind, shownKind) => {
-    const cause = {
-      kind: "message-write-unconfirmed",
-      failure: "write-incomplete",
-    } as const;
     const failure = classifyAgainstOneRecord(
-      markFailureCause(new Error(failureCauseSentence(cause)), cause),
+      unconfirmed(),
       record({ ...SFTP_RECORD_FIELDS, lastRun: failed(failureKind) }),
       undefined,
       NOW,
       false,
     );
     expect(failure.kind).toBe(shownKind);
+  });
+
+  test("leaves a failed-closed handshake wrapping one to the handshake", () => {
+    const failure = classifyAgainstOneRecord(
+      new AuthenticationError("key confirmation mismatch", {
+        cause: unconfirmed(),
+      }),
+      record({ ...SFTP_RECORD_FIELDS, lastRun: failed("transport") }),
+      undefined,
+      NOW,
+      false,
+    );
+    expect(failure.kind).toBe("transport");
+  });
+
+  test("shows the expiry state once the secret lapsed during the run", () => {
+    const failure = classifyAgainstOneRecord(
+      unconfirmed(),
+      record({
+        ...SFTP_RECORD_FIELDS,
+        expires: "2026-07-01T00:00:00.000Z",
+        lastRun: failed("transport"),
+      }),
+      undefined,
+      NOW,
+      false,
+    );
+    expect(failure.kind).toBe("expired");
   });
 });
 

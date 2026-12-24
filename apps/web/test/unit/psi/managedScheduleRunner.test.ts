@@ -1412,6 +1412,18 @@ describe("a window whose run could not confirm a message write", () => {
     expect(stored?.lastRun?.failureKind).toBe("auth");
   });
 
+  test("counts no miss after a no-show in the same window", async () => {
+    const { entry, stored } = await tickStamped([
+      ...noShowScript(),
+      { kind: "fail", error: unconfirmed() },
+    ]);
+
+    expect(entry.attempts).toBe(2);
+    expect(entry.disposition).toBe("failed");
+    expect(stored?.schedule?.consecutiveMisses).toBe(0);
+    expect(stored?.lastRun?.failureKind).toBe("message-write-unconfirmed");
+  });
+
   test("a shared name is attempted again", async () => {
     const { entry } = await tickStamped([
       { kind: "fail", error: await sftpSharedNameError() },

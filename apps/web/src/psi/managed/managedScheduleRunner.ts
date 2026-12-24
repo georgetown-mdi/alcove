@@ -706,8 +706,10 @@ interface ManagedScheduleWindowVerdict {
  * check, and a {@link PartnerSecretNotSavedError}, the partner's abort read
  * after this side stored that rotation. A refused partner data channel
  * ({@link isPartnerChannelNotReliable}) is read only once the partner's channel
- * opened. Any failure past the data-exchange phase boundary postdates the
- * handshake.
+ * opened. An SFTP message write that was not confirmed
+ * (`message-write-unconfirmed`) comes from a send, which needs the partner id
+ * the rendezvous read. Any failure past the data-exchange phase boundary
+ * postdates the handshake.
  *
  * Every other failure the mapper classifies -- a lapsed bound, a stored copy
  * the run cannot use, an unusable input, a terms
@@ -725,6 +727,7 @@ function attemptProvesContact(
     error instanceof ManagedExchangeSecretChangedError ||
     error instanceof PartnerSecretNotSavedError ||
     isPartnerChannelNotReliable(error) ||
+    failureCauseOf(error)?.kind === "message-write-unconfirmed" ||
     isTrustBoundaryFailure(classifyFailure(error))
   );
 }

@@ -15,8 +15,10 @@ import {
   isSetTooLargeError,
 } from "@alcove/errors/errors";
 import {
+  classifyFailure,
   isPartnerStopAtMatchingStart,
   isShardStalled,
+  isTrustBoundaryFailure,
   olderVersionOf,
 } from "@alcove/core/failureClass";
 import { divergentPartnerCertificate } from "@alcove/core/exchange/signingChecks";
@@ -617,8 +619,8 @@ export function withShownCause(
  * catalog's `partner-stopped-responding` cause takes that cause's copy
  * ({@link partnerStoppedRespondingCopy}), with the wait it reached, and a
  * stalled split whose record did not take its stamp takes that tier's. An
- * unconfirmed message write takes its own tier's whatever the record tiers as,
- * unless the record's last run is `"auth"`. A
+ * unconfirmed message write on an unexpired record takes its own tier's
+ * whatever the record tiers as, unless this run's handshake failed closed. A
  * partner who did not arrive, beside a file of theirs too old for the run,
  * takes {@link partnerFileTooOldCopy} where the plain no-show copy would show,
  * and a run refused over its own earlier file {@link earlierAttemptFileCopy}.
@@ -810,8 +812,11 @@ function classifyLaunchState(
   const tier = deriveManagedFailureTier(afterRun, local, now);
   // Where this run's stamp was not taken, the tier is an earlier run's.
   if (
-    afterRun.lastRun?.failureKind !== "auth" &&
-    failureCauseOf(error)?.kind === "message-write-unconfirmed"
+    !(
+      isTrustBoundaryFailure(classifyFailure(error)) && !dataExchangeStarted
+    ) &&
+    failureCauseOf(error)?.kind === "message-write-unconfirmed" &&
+    tier !== "expired"
   )
     return recorded("message-write-unconfirmed");
   if (

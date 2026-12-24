@@ -364,7 +364,8 @@ failed closed ran against a partner on the far end of an open channel, a
 rotation persist fails only after that handshake succeeded and the terms
 exchange derived the next secret, the partner's abort stating that it could
 not save that secret is read after this side stored it, a refusal of the partner's data channel is read only once that
-channel opened, and any failure past the data-exchange
+channel opened, an SFTP message write that was not confirmed comes from a send, which needs the partner id the
+rendezvous read, and any failure past the data-exchange
 boundary postdates the handshake. Per the
 [`consecutiveMisses`](#the-schedule-object) row, a partnership that met is a
 desync/attack question rather than a coordination-drift one, so such a window
