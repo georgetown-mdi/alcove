@@ -1361,6 +1361,74 @@ test("a linkage_terms.identity holding an unpaired surrogate is a usage error be
   }
 });
 
+test.each([
+  ["the placeholder", "REPLACE_WITH_YOUR_IDENTITY"],
+  ["blank", "   "],
+])(
+  "a name that is %s makes no identity, from the configuration or --identity",
+  async (_, name) => {
+    const configHome = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-xdg-"));
+    const text = `linkage_terms:\n  identity: "${name}"\n`;
+    try {
+      fs.writeFileSync(path.join(dir, "alcove.yaml"), text);
+      for (const options of [{}, { identity: name }]) {
+        const { stderr, thrown } = await withConfigHome(configHome, () =>
+          runFingerprint(options),
+        );
+        expect(String(thrown)).toContain("exit:64");
+        expect(stderr).toContain(
+          "no identity available to create a signing identity",
+        );
+      }
+      expectNoSigningFolder(configHome);
+      expect(fs.readdirSync(dir)).toEqual(["alcove.yaml"]);
+      expect(fs.readFileSync(path.join(dir, "alcove.yaml"), "utf8")).toBe(text);
+    } finally {
+      fs.rmSync(configHome, { recursive: true, force: true });
+    }
+  },
+);
+
+test("an identity already there is loaded under a placeholder name, unchanged and with no warning about it", async () => {
+  const idPath = path.join(dir, "id.json");
+  idFile.saveSigningIdentity(idPath, await generateSigningIdentity("Party A"));
+  const before = fs.readFileSync(idPath);
+  const warn = vi.fn();
+  const { action } = await resolveSigningIdentity({
+    identityPath: idPath,
+    configIdentity: "REPLACE_WITH_YOUR_IDENTITY",
+    force: false,
+    log: { warn, info: () => {} },
+  });
+  expect(action).toBe("Loaded");
+  expect(warn).not.toHaveBeenCalled();
+  expect(fs.readFileSync(idPath).equals(before)).toBe(true);
+});
+
+test.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+  "an identity folder that cannot be written names the path and the reason, exit 69",
+  async () => {
+    const folder = path.join(dir, "read-only");
+    fs.mkdirSync(folder, { mode: 0o500 });
+    const idPath = path.join(folder, "id.json");
+    try {
+      const { stdout, stderr, thrown } = await runFingerprint({
+        identity: "Party A",
+        "identity-file": idPath,
+      });
+      expect(String(thrown)).toContain("exit:69");
+      expect(stdout).toBe("");
+      expect(stderr).toContain(
+        `the signing key could not be written to ${idPath}: permission ` +
+          "denied (EACCES). Check that you can write to that folder.",
+      );
+      expect(fs.readdirSync(folder)).toEqual([]);
+    } finally {
+      fs.chmodSync(folder, 0o700);
+    }
+  },
+);
+
 test("a second run with no path named loads the same identity rather than making another", async () => {
   const configHome = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-xdg-"));
   try {

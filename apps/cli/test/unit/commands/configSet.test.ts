@@ -777,6 +777,39 @@ describe("signing.mode=certificate", () => {
     );
   });
 
+  test("loads a key already there under a placeholder name, with no warning about the placeholder's name", async () => {
+    seed(FILEDROP.replace("Test Party", "REPLACE_WITH_YOUR_IDENTITY"));
+    fs.mkdirSync(path.dirname(keyPath), { recursive: true });
+    saveSigningIdentity(keyPath, await generateSigningIdentity("Test Party"));
+    const before = fs.readFileSync(keyPath);
+    const { exit, stderr } = await turnOn();
+    expect(exit).toBe("");
+    expect(loaded().signing?.mode).toBe("certificate");
+    expect(fs.readFileSync(keyPath).equals(before)).toBe(true);
+    expect(stderr).toContain("states no name for you");
+    expect(stderr).not.toContain("which differs from");
+  });
+
+  test.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+    "a signing folder that cannot be made names the key's path and the reason, exit 69",
+    async () => {
+      seed(FILEDROP);
+      fs.mkdirSync(configHome, { mode: 0o500 });
+      try {
+        const { exit, stderr } = await turnOn();
+        expect(exit).toBe("exit:69");
+        expect(stderr).toContain(
+          `the signing key could not be written to ${keyPath}: permission ` +
+            "denied (EACCES). Check that you can write to that folder.",
+        );
+        expect(fs.readFileSync(configFile, "utf8")).toBe(FILEDROP);
+        expectNoSigningFolderAt(configHome);
+      } finally {
+        fs.chmodSync(configHome, 0o700);
+      }
+    },
+  );
+
   test("makes the key a configuration that already signs is missing, leaving the file as it is", async () => {
     const text = `${FILEDROP}signing:\n  mode: certificate\n`;
     seed(text);
@@ -855,6 +888,18 @@ describe("signing.mode=certificate", () => {
         "Your signing key needs your name, so nothing was written: set " +
           `linkage_terms.identity in ${configFile} to your name and ` +
           "organization, then run this command again.",
+      );
+      expectNoSigningFolderAt(configHome);
+    });
+
+    test.each([
+      ["the placeholder", "REPLACE_WITH_YOUR_IDENTITY"],
+      ["blank", '"   "'],
+    ])("a configuration whose name is %s", async (_, identity) => {
+      await expectRefused(
+        FILEDROP.replace("identity: Test Party", `identity: ${identity}`),
+        () => turnOn(),
+        "Your signing key needs your name, so nothing was written",
       );
       expectNoSigningFolderAt(configHome);
     });

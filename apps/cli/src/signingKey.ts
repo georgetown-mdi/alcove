@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { getSystemErrorMap } from "node:util";
 
 import {
   brokenIdentityRule,
@@ -10,6 +11,7 @@ import {
   TEXT_CONTROL_CHAR_MESSAGE,
   TEXT_DIRECTION_MESSAGE,
 } from "@alcove/linkage-terms/linkageTermsSchema";
+import { unnamedPartyIdentity } from "@alcove/linkage-terms/partyIdentityLabel";
 import { UsageError } from "@alcove/errors/errors";
 import { RUNTIME_ML_DSA_87_SUPPORT } from "@alcove/core/records/mlDsa87";
 import { redactAndDisplayPartyIdentity } from "@alcove/core/records/partyIdentityDisplay";
@@ -98,6 +100,7 @@ export interface SigningKeyForReceipts {
  *
  * @throws {UsageError} for a file there that does not load as a key, and
  *   where the key may not or cannot be made, with nothing written.
+ * @throws {Error} where the file system refuses the new key's folder or file.
  */
 export async function signingKeyForReceipts(
   configPath: string,
@@ -114,8 +117,7 @@ export async function signingKeyForReceipts(
   });
   if (location.kind === "unavailable")
     throw unavailableSigningIdentityError(location);
-  const name = spec.linkageTerms.identity;
-  const unnamed = name === undefined || name === "";
+  const name = namingLabel(spec.linkageTerms.identity);
   if (nothingAt(location.path)) {
     const refusal = signingKeyWriteRefusal(
       location,
@@ -125,7 +127,7 @@ export async function signingKeyForReceipts(
     if (refusal !== undefined) throw refusal;
   }
   // A link that names no file is no key either.
-  if (unnamed && !fs.existsSync(location.path))
+  if (name === undefined && !fs.existsSync(location.path))
     throw usageErrorNamingPath(
       messageWithOperatorText`Your signing key needs your name, so nothing was written: set linkage_terms.identity in ${operatorSuppliedText(
         configPath,
@@ -140,7 +142,7 @@ export async function signingKeyForReceipts(
     log,
     ownerOnlyFolder: ownerOnlySigningFolder(location),
   });
-  if (unnamed)
+  if (name === undefined)
     log.warn(
       `${shownPath(configPath)} states no name for you, so a run is refused ` +
         "unless you pass --identity. To set it, put your name and " +
@@ -151,6 +153,11 @@ export async function signingKeyForReceipts(
     fingerprint: await computeCertificateFingerprint(identity.certificate),
     made: action === "Created",
   };
+}
+
+/** `identity` where it names a party, else undefined. */
+function namingLabel(identity: string | undefined): string | undefined {
+  return unnamedPartyIdentity(identity) === undefined ? identity : undefined;
 }
 
 /**
@@ -322,14 +329,18 @@ interface ResolveSigningIdentityInput {
  * same bound identity unless `--identity` overrides; one that does not load,
  * under the name {@link readableBoundLabel} reads from it, else
  * `configIdentity`, and with a warning that the key is new before it is
- * replaced (`newKeyWarned`). Every path warns and proceeds when the identity
- * it resolves differs from `configIdentity`, a created binding and a loaded
- * one alike (see {@link warnOnIdentityDivergence}). Returns the identity and
- * the action taken; never auto-creates at any path other than this one.
+ * replaced (`newKeyWarned`). An `identityArg` or `configIdentity` that names
+ * no party ({@link unnamedPartyIdentity}) counts as none. Every path warns
+ * and proceeds when the identity it resolves differs from `configIdentity`, a
+ * created binding and a loaded one alike (see
+ * {@link warnOnIdentityDivergence}). Returns the identity and the action
+ * taken; never auto-creates at any path other than this one.
  *
  * @throws {UsageError} if no identity is available to bind a new key, before
  *   a replacement is announced or a file is written, or if the one available fails
  *   {@link assertBindableIdentity}.
+ * @throws {Error} naming `identityPath`, where the file system refuses a new
+ *   identity's owner-only folder or its first write.
  * @internal exported for testing
  */
 export async function resolveSigningIdentity(
@@ -340,12 +351,9 @@ export async function resolveSigningIdentity(
   newKeyWarned?: true;
 }> {
   const mlDsa87 = input.mlDsa87 ?? RUNTIME_ML_DSA_87_SUPPORT;
+  const configIdentity = namingLabel(input.configIdentity);
   const warnIfDivergent = (identity: SigningIdentity): void => {
-    warnOnIdentityDivergence(
-      identity.certificate,
-      input.configIdentity,
-      input.log,
-    );
+    warnOnIdentityDivergence(identity.certificate, configIdentity, input.log);
   };
 
   // With --force, a file that does not load is replaced rather than refused,
@@ -395,12 +403,13 @@ export async function resolveSigningIdentity(
   // string defaults to the one already bound, so --force alone rotates the key
   // without changing the identity.
   const identityString =
-    input.identityArg ??
-    (existing !== undefined
-      ? existing.certificate.identity
-      : ((unloadable !== undefined
-          ? readableBoundLabel(input.identityPath)
-          : undefined) ?? input.configIdentity));
+    input.identityArg !== undefined
+      ? namingLabel(input.identityArg)
+      : existing !== undefined
+        ? existing.certificate.identity
+        : ((unloadable !== undefined
+            ? readableBoundLabel(input.identityPath)
+            : undefined) ?? configIdentity);
   if (identityString === undefined || identityString.length === 0) {
     if (unloadable !== undefined)
       throw cannotReplaceUnnamedError(input.identityPath, unloadable.error);
@@ -418,8 +427,13 @@ export async function resolveSigningIdentity(
         operatorSuppliedText(input.identityPath),
       )}: ${whyNotLoaded(unloadable.error)}. ${FORCE_MAKES_A_NEW_KEY}`,
     );
-  if (input.ownerOnlyFolder !== undefined)
-    fs.mkdirSync(input.ownerOnlyFolder, { recursive: true, mode: 0o700 });
+  if (input.ownerOnlyFolder !== undefined) {
+    try {
+      fs.mkdirSync(input.ownerOnlyFolder, { recursive: true, mode: 0o700 });
+    } catch (err) {
+      throw keyWriteFailure(input.identityPath, err);
+    }
+  }
   const identity = await generateSigningIdentity(identityString, {
     format: "v2",
     mlDsa87,
@@ -438,7 +452,8 @@ export async function resolveSigningIdentity(
         warnIfDivergent(identity);
         return { identity, action: "Created" };
       } catch (err) {
-        if (!(err instanceof FileExistsError)) throw err;
+        if (!(err instanceof FileExistsError))
+          throw keyWriteFailure(input.identityPath, err);
         const winner = await loadSigningIdentity(
           input.identityPath,
           input.identityFileAsWritten,
@@ -480,6 +495,21 @@ export async function resolveSigningIdentity(
     action: "Regenerated",
     ...(unloadable !== undefined && { newKeyWarned: true }),
   };
+}
+
+/**
+ * What to throw for `err`, raised writing a new key at `identityPath`: a file
+ * system error as one naming the path, the reason and what to check, and any
+ * other error as it is.
+ */
+function keyWriteFailure(identityPath: string, err: unknown): unknown {
+  const { code, errno, syscall } = err as NodeJS.ErrnoException;
+  if (typeof code !== "string" || typeof syscall !== "string") return err;
+  const reason = getSystemErrorMap().get(errno ?? 0)?.[1];
+  const message = messageWithOperatorText`the signing key could not be written to ${operatorSuppliedText(
+    identityPath,
+  )}: ${reason === undefined ? code : `${reason} (${code})`}. Check that you can write to that folder.`;
+  return keepOperatorSuppliedText(new Error(message.text), message);
 }
 
 /**
