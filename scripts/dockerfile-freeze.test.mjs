@@ -1279,13 +1279,15 @@ describe("Dockerfile.fips certificate pins", () => {
 
   it("pins the certified provider NVR and the module version the certificate names", () => {
     // Certificate 5438. The package and version decide which build is
-    // installed; the module version string is what the installed module reports
-    // about itself, and it is the one of the two a package name cannot lie
-    // about.
+    // installed; the module name and version string are what the installed
+    // module reports about itself, which a package name cannot lie about.
     expect(argDefault("FIPS_PROVIDER_PACKAGE")).toBe(
       "openssl-fips-provider-certified",
     );
     expect(argDefault("FIPS_PROVIDER_VERSION")).toBe("3.2.2-1.amzn2023");
+    expect(argDefault("FIPS_MODULE_NAME")).toBe(
+      '"Amazon Linux 2023 - OpenSSL FIPS Provider"',
+    );
     expect(argDefault("FIPS_MODULE_VERSION")).toBe("3.2.2-799901ad7ab41d45");
   });
 
@@ -1325,11 +1327,21 @@ describe("Dockerfile.fips certificate pins", () => {
     // halves answer different questions -- which package landed, and which
     // module the loader actually activated -- and dropping either leaves the
     // other satisfiable by a build that ships an uncertified module.
-    const assertion = image.runtimeRuns.find(
-      (run) => /\btest\b/.test(run) && /\bopenssl list -providers\b/.test(run),
+    // read-module.sh refuses a module that is not active, which
+    // scripts/fips-base.test.mjs drives.
+    const assertion = image.runtimeRuns.find((run) =>
+      /\bsh \/tmp\/read-module\.sh\b/.test(run),
     );
     expect(assertion).toBeDefined();
-    expect(assertion).toContain("${FIPS_MODULE_VERSION}");
+    expect(assertion).toContain(
+      "--mount=type=bind,source=support/fips-base/read-module.sh,target=/tmp/read-module.sh",
+    );
+    expect(normalize(assertion)).toMatch(/read-module\.sh set -eux;/);
+    for (const field of ["FIPS_MODULE_NAME", "FIPS_MODULE_VERSION"]) {
+      expect(assertion).toContain(
+        `grep -Fx "${field}='\${${field}}'" /etc/alcove/fips-module.env`,
+      );
+    }
     const packageAssertion = image.runtimeRuns.find(
       (run) => /\brpm -qf\b/.test(run) && /\btest\b/.test(run),
     );
@@ -1377,22 +1389,6 @@ describe("Dockerfile.fips certificate pins", () => {
   it("points OPENSSL_CONF and OPENSSL_MODULES at what the image actually has", () => {
     expect(image.allRuntimeDests).toContain(image.runtimeEnv.OPENSSL_CONF);
     expect(image.runtimeEnv.OPENSSL_MODULES).toBe("/usr/lib64/ossl-modules");
-  });
-
-  it("puts the pinned module version into the image as an ENV", () => {
-    // The entrypoint names the module from this value rather than reading one
-    // back, which is sound only because the assertion above already compared it
-    // against what the installed module reports. Both halves are needed: drop
-    // the runtime stage's ARG redeclaration and the ENV expands to the empty
-    // string, at which point every run reports a provider it cannot name --
-    // which scripts/docker-entrypoint-fips.test.mjs holds the preamble to, and
-    // which is the whole of the per-run assurance the image offers.
-    expect(image.runtimeEnv.FIPS_MODULE_VERSION).toBe("${FIPS_MODULE_VERSION}");
-    expect(
-      image.runtime.some(
-        ({ inst, rest }) => inst === "ARG" && rest === "FIPS_MODULE_VERSION",
-      ),
-    ).toBe(true);
   });
 });
 

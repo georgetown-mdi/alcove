@@ -13,9 +13,9 @@ authentication policy -- which no test of ours can verify, so it is written
 from field experience, may be provisional, and says how far it has actually
 been confirmed.
 
-One subdirectory is not a field guide and is not verified that way:
-[`fips-probe/`](fips-probe/README.md) is a measurement harness, and CI runs it.
-Its entry is below.
+Two subdirectories are not field guides and are not verified that way:
+[`fips-probe/`](fips-probe/README.md) is a measurement harness, and `fips-base/`
+is an image build. CI runs both. Their entries are below.
 
 If you are choosing, evaluating, or operating Alcove deliberately, start at
 [`docs/`](../docs/README.md) instead. Come here when something will not start,
@@ -33,6 +33,7 @@ or when you need the provider measurements behind a FIPS claim.
 | Nothing to send IT when a network problem turns out to be theirs | [what to ask IT for](windows-network-filedrop/troubleshooting.md#what-to-ask-your-it-department-for) |
 | A Windows PC with no PowerShell, or with policy blocking it | [which version to run](windows-network-filedrop/README.md#which-version-to-run) |
 | Deciding which account to give a Docker CIFS volume, and what happens to its password | [passwords](windows-network-filedrop/passwords.md) |
+| Running Alcove on your agency's own FIPS base image | [Building on your agency's FIPS base image](../docs/DEPLOYMENT.md#building-on-your-agencys-fips-base-image) |
 | Which OpenSSL FIPS provider algorithms an Alcove container base actually serves | [fips-probe](fips-probe/README.md) |
 
 ## Each guide
@@ -65,6 +66,13 @@ it in CI, and two of its files ship inside the FIPS variant image, which runs
 them at every container start. Its own README is the reference; the readings it
 produced are recorded in
 [fips-provider-surface.md](../docs/notes/fips-provider-surface.md).
+
+## Building on your agency's FIPS base image
+
+[`fips-base/`](fips-base/Dockerfile) builds Alcove on a FIPS base image your
+agency has approved. The guide is
+[DEPLOYMENT.md](../docs/DEPLOYMENT.md#building-on-your-agencys-fips-base-image),
+and `fips_base_image.yaml` runs the build in CI.
 
 ## Maintainer notes
 

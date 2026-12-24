@@ -25,6 +25,9 @@
   "dependency_review.yaml": {
     "dependency-review": "contents: read"
   },
+  "fips_base_image.yaml": {
+    "smoke": "contents: read"
+  },
   "fips_provider_probe.yaml": {
     "probe": "contents: write",
     "resolve": "contents: read"

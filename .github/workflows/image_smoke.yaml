@@ -37,6 +37,8 @@ on:
       - "openssl-fips-only.cnf"
       - "docker-entrypoint.sh"
       - "docker-entrypoint-fips.sh"
+      # The FIPS variant's build reads its module back through this.
+      - "support/fips-base/read-module.sh"
       - ".dockerignore"
       - "apps/**"
       - "packages/**"

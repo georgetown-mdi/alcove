@@ -342,8 +342,8 @@ assertions fail the build:
 - The package that owns the installed `/usr/lib64/ossl-modules/fips.so` is the
   pinned `-certified-so` package at the pinned version, asked of the module file
   rather than of the package database.
-- The provider the loader actually activates reports the certificate's module
-  version string and `status: active`. Reaching `active` runs the module's own
+- The provider the loader actually activates reports the pinned module name, the
+  certificate's module version string and `status: active`. Reaching `active` runs the module's own
   integrity self-test, which is causally controlled: flipping one byte of
   `fips.so` makes the load fail with `SELF_TEST_post: module integrity failure`,
   and restoring the file makes it load again.
@@ -374,9 +374,9 @@ libcrypto** from the one inside the `node` binary that runs Alcove, so it
 answers for a consumer Alcove does not use; and a listing parsed for an
 assurance line has no comparison behind it, so every shape the parse reads
 wrongly becomes a false assurance rather than a failure. Which module is serving
-is not read back either: the entrypoint names the `FIPS_MODULE_VERSION` the
-runtime stage bakes in from the pinned ARG, which the build assertion above has
-already compared against the module the loader activates. So no file that ships
+is not read back either: the entrypoint names the module from
+`/etc/alcove/fips-module.env`, which the build writes from the module the loader
+activates and compares with the pinned name and version. So no file that ships
 in either image, or runs inside one, parses `openssl list` at all; the build
 assertion is the one place that does, where the system OpenSSL is the right
 consumer because what is being verified is the package just installed, and where
@@ -580,6 +580,58 @@ Between bumps, `image_smoke.yaml`'s scheduled run scans the built variant
 and reports what it finds as code-scanning alerts. That scan gates, on the
 schedule and on a pull request alike, so a finding against a pin nothing has
 touched reddens the weekly run rather than waiting for a release to refuse it.
+
+## On an agency's own base image
+
+`support/fips-base/Dockerfile` puts a released `-fips` Alcove on a base image an
+agency chooses, and leaves that base's `fips.so` as it is. The guide is in
+[DEPLOYMENT.md](../DEPLOYMENT.md#building-on-your-agencys-fips-base-image); the
+files and what the build refuses are in
+[CONTAINER_IMAGES.md](../spec/CONTAINER_IMAGES.md#the-build-on-an-agencys-base-image).
+
+The build names the base's module and does not judge it. A module that is not
+certified is neither refused nor warned about, and Alcove holds no list of
+certified modules.
+
+**What was measured.** On 2026-12-24 a trial of the recipe ran on six bases on
+`linux/arm64`, and on the certified Amazon Linux 2023 base and UBI 9 again on
+emulated `linux/amd64`. On every one the engagement probe passed, the startup
+report named the module below, `--help` ran under an arbitrary uid with gid 0,
+and the console answered. The module file's sha256 was the same before and after
+the build.
+
+| Base | Module name | Version | Node | Size, arm64 (bytes) |
+| --- | --- | --- | --- | --- |
+| Amazon Linux 2023, certified provider swapped in | Amazon Linux 2023 - OpenSSL FIPS Provider | `3.2.2-799901ad7ab41d45` | Alcove's | 515,332,087 |
+| Amazon Linux 2023, as it comes | Amazon Linux OpenSSL FIPS Provider | `3.5.8-1b7b10cc3a8425a3` | Alcove's | 510,505,793 |
+| UBI 9 | Red Hat Enterprise Linux 9 - OpenSSL FIPS Provider | `3.0.7-cda111b5812c30d4` | Alcove's | 572,772,322 |
+| UBI 10 | Red Hat Enterprise Linux 9 - OpenSSL FIPS Provider | `3.0.7-cda111b5812c30d4` | Alcove's | 575,556,887 |
+| Red Hat's Node 26 image on UBI 9 | Red Hat Enterprise Linux 9 - OpenSSL FIPS Provider | `3.0.7-cda111b5812c30d4` | The base's, linked to its OpenSSL | 772,827,973 |
+| Red Hat's minimal Node 26 image on UBI 9 | Red Hat Enterprise Linux 9 - OpenSSL FIPS Provider | `3.0.7-cda111b5812c30d4` | The base's, linked to its OpenSSL | 380,116,625 |
+
+Two containers finished an exchange over a shared folder on the certified Amazon
+Linux 2023 base, on UBI 9 and on Red Hat's Node 26 image, each with P-256 key
+exchange. A Debian base, which has no FIPS provider, was refused with the message
+naming what to install.
+
+**What the measurements do not cover.**
+
+- No run was on a host in FIPS mode.
+- UBI 10's package holds the module that calls itself "Red Hat Enterprise Linux
+  9", so the report says 9 on UBI 10.
+- No certified module here performs a post-quantum key exchange. The stock Amazon
+  module, which is not validated, performed ML-KEM-1024 in a separate measurement
+  on 2026-12-13; no exchange was run on it.
+- The trial cleared setuid and setgid bits with `find`, which Amazon Linux 2023
+  does not have, so its bits stayed there. The recipe in the tree clears them
+  with Node on every base, which the trial did not measure.
+- The trial had a different file layout from the recipe in the tree and passed
+  the Amazon swap a release snapshot, which the recipe does not. CI builds the
+  recipe in the tree on Amazon Linux 2023 with the certified provider, UBI 9,
+  UBI 10 and Red Hat's minimal Node 26 image
+  (`.github/workflows/fips_base_image.yaml`), and on no other base. Amazon Linux
+  2023 as it comes and Red Hat's standard Node 26 image have run only with the
+  trial layout.
 
 ## Why the base comes from ECR Public
 

@@ -1,0 +1,95 @@
+name: FIPS Base Image
+
+# Builds Alcove on agency-style FIPS base images, Amazon Linux 2023 and Red Hat
+# ones, with the recipe in support/fips-base/, and runs what it built
+# (scripts/fips-base-smoke.mjs, which lists them). The recipe takes a released
+# -fips image; here it takes one built from this tree, so an edit to that
+# image's entrypoint is tested with the recipe that relies on it.
+#
+# image_smoke.yaml tests the -fips image itself. This workflow is apart from it
+# so that only a change to what the recipe reads runs these builds.
+on:
+  # How a maintainer re-checks the recipe after moving a base digest.
+  workflow_dispatch:
+  pull_request:
+    branches: [main, staging]
+    paths:
+      - "support/fips-base/**"
+      - "Dockerfile.fips"
+      - "openssl-fips-only.cnf"
+      - "docker-entrypoint.sh"
+      - "docker-entrypoint-fips.sh"
+      - "support/fips-probe/**"
+      - "scripts/stage-runtime.mjs"
+      - "scripts/fips-base-smoke.mjs"
+      - "scripts/signed-exchange-smoke.mjs"
+      - "scripts/wait-container-pair.mjs"
+      - ".github/workflows/fips_base_image.yaml"
+      - "!**/*.md"
+
+# Cancel a superseded run when a newer commit lands on the same PR/branch.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    name: Build and smoke Alcove on FIPS base images
+    runs-on: ubuntu-26.04
+    permissions:
+      # actions/checkout.
+      contents: read
+    timeout-minutes: 45
+    env:
+      # A step's `if:` is not given the secrets context, so whether the Docker
+      # Hub token is set reaches the login step below through this.
+      DOCKERHUB_LOGIN: ${{ secrets.DOCKERHUB_TOKEN != '' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26"
+
+      - name: Verify vendored native tarball integrity
+        run: sha256sum -c lib/openmined-psi.js-*.tgz.sha256
+
+      # The builder's own image comes from Docker Hub. The base images come from
+      # ECR Public and Red Hat's registry, pulled anonymously.
+      - uses: ./.github/actions/docker-hub-mirror
+      - name: Log in to Docker Hub
+        if: ${{ env.DOCKERHUB_LOGIN == 'true' }}
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          driver-opts: image=moby/buildkit:v0.34.2@sha256:c5f8862f52499773af85bc07695b2379ef08e8002352b0df2c4864c91d78dabe
+          buildkitd-config-inline: |
+            [registry."docker.io"]
+              mirrors = ["mirror.gcr.io"]
+
+      # The FIPS leg of image_smoke.yaml writes this cache; this job reads it.
+      - name: Compute the layer cache week
+        id: cache_week
+        run: echo "week=$(date -u +%G-W%V)" >>"$GITHUB_OUTPUT"
+
+      - name: Build the -fips image (amd64, load into local Docker)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: Dockerfile.fips
+          load: true
+          push: false
+          tags: alcove:fips-smoke
+          cache-from: type=gha,scope=fips-${{ steps.cache_week.outputs.week }}
+
+      - name: Build and smoke it on each FIPS base image
+        run: node scripts/fips-base-smoke.mjs alcove:fips-smoke

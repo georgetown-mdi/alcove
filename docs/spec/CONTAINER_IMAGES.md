@@ -238,29 +238,29 @@ it pins beyond that, and the second OS-package inventory that comes with it.
 | --- | --- | --- |
 | Release snapshot | `--releasever=2023.12.20261218` on every `dnf` transaction | Shape-checked as a dated snapshot in `scripts/dockerfile-freeze.test.mjs`; compared against the base rootfs's own `system-release` version, asserted in the build |
 | Provider package and version | `openssl-fips-provider-certified` at `3.2.2-1.amzn2023` | `rpm -qf` on the installed `fips.so`, asserted in the build |
-| Module version string | `3.2.2-799901ad7ab41d45` | `openssl list -providers` read back, asserted in the build |
+| Module name and version string | `Amazon Linux 2023 - OpenSSL FIPS Provider`, `3.2.2-799901ad7ab41d45` | `openssl list -providers` read back by `support/fips-base/read-module.sh`, asserted in the build |
 | Base image | `public.ecr.aws/amazonlinux/amazonlinux@sha256:9285a494aa14d4abba53a79af576ac2662b2a13a103beba224293707a8fd253d`, the multi-arch index digest | Named in the `FROM` instead of the tag; the literal held in `scripts/dockerfile-freeze.test.mjs` |
 | Node runtime tarball, `x64` | `382e7f8a496c242fcfa2063d23d7904cb5b0629a6cb059e26548f047511e41ae` | `sha256sum -c` against the literal committed in the fetching `RUN`; the literal held in `scripts/dockerfile-freeze.test.mjs` |
 | Node runtime tarball, `arm64` | `47740c479c839dec174bfffccda8207540211c4d33031759fa168472f2fa6420` | as above |
 
-All three certificate pins are build `ARG`s, so what the assertions catch is a
+All four certificate pins are build `ARG`s, so what the assertions catch is a
 package layer that drifts under the committed values rather than an operator who
-changes those values. The three do not move together, and that is what keeps a
+changes those values. They do not all move together, and that is what keeps a
 partial override from passing. The `dnf swap` and the `rpm -qf` assertion both
 read `FIPS_PROVIDER_PACKAGE` and `FIPS_PROVIDER_VERSION`, so overriding those
-moves the install and its own check in step; `FIPS_MODULE_VERSION` appears in no
-`dnf` line and is read by the read-back assertion and by the `ENV` of the same
-name the runtime stage exports from it. That `ENV` is the value the entrypoint's
-per-run report names, and it is trustworthy at run time for exactly one reason:
-the assertion that compares it against the module the loader activates has
-already run in the same stage, so no green build can have an `ENV` naming a
-module other than the one installed. A build driven by hand
+moves the install and its own check in step; `FIPS_MODULE_NAME` and
+`FIPS_MODULE_VERSION` appear in no `dnf` line and are read by the read-back
+assertion alone. The entrypoint's per-run report names the module from
+`/etc/alcove/fips-module.env`, which the same step writes from the module the
+loader activates, and replaces any variable of those two names in the container's
+environment with the file's value. So no green build can name a module other than
+the one installed. A build driven by hand
 with `--build-arg` over the install pins alone therefore installs a different
 NVR, satisfies the `rpm -qf` half, and fails on the module version the loader
 reports -- it goes red, not green. A green build with a different module
-takes an override of the module version as well, which is a statement of which
-module was intended. What holds the committed defaults themselves is
-`scripts/dockerfile-freeze.test.mjs`, which pins all three as literals, and no
+takes an override of the module's name and version as well, which is a statement
+of which module was intended. What holds the committed defaults themselves is
+`scripts/dockerfile-freeze.test.mjs`, which pins all four as literals, and no
 CI path passes a build-arg -- neither `image_smoke.yaml` nor the release
 workflow's builds of this image pass one.
 
@@ -295,7 +295,7 @@ The module-version pin is the one that cannot be skipped. At least thirteen NVRs
 share the `openssl-fips-provider-latest` package name. Ten of them hold ten
 different modules with ten different `fips.so` hashes, exactly one of them
 certified; the other three, below, are the stock providers of earlier rootfs and
-of the pinned one, and their modules are unmeasured. The package name
+of the pinned one, and only the last of their modules has been read. The package name
 determines nothing:
 
     3.2.2-1.amzn2023.0.1 -> 3.2.2-799901ad7ab41d45   <- the one certificate 5438 names
@@ -303,7 +303,7 @@ determines nothing:
     3.5.5-1.amzn2023.0.5 -> 3.5.5-f06cf76f53649b34
     3.5.8-1.amzn2023.0.3 -> module version unmeasured as of 2026-10-19   <- stock in the Amazon Linux 20261016, 20261026, 20261028 and 20261029 rootfs
     3.5.8-1.amzn2023.0.4 -> module version unmeasured as of 2026-11-29   <- stock in the Amazon Linux 20261109 and 20261127 rootfs
-    3.5.8-1.amzn2023.0.5 -> module version unmeasured as of 2026-12-07   <- stock in the Amazon Linux 20261204, 20261209, 20261210 and 20261218 rootfs
+    3.5.8-1.amzn2023.0.5 -> 3.5.8-1b7b10cc3a8425a3   <- read 2026-12-24 on linux/arm64; stock in the Amazon Linux 20261204, 20261209, 20261210 and 20261218 rootfs
 
 The `-certified` name this image uses is a different package, which is what
 leaves `openssl-libs` free to float beside the pin, and the snapshot above
@@ -414,6 +414,61 @@ the image pins reports linked OpenSSL 3.5.10 (`process.versions.openssl`) beside
 an `openssl` library of 3.5.8, read on 2026-12-19 in `linux/amd64` and
 `linux/arm64` builds at the pins above. The X25519 and Ed25519 reading has not
 been re-taken on that build.
+
+## The build on an agency's base image
+
+`support/fips-base/Dockerfile` layers a released `-fips` image onto a base image
+the builder names, and leaves that base's FIPS module as it is. The guide is in
+[DEPLOYMENT.md](../DEPLOYMENT.md#building-on-your-agencys-fips-base-image), and
+the bases it was measured on are in
+[fips-variant-image.md](../notes/fips-variant-image.md#on-an-agencys-own-base-image).
+
+**Arguments.** `BASE_IMAGE` is required. Its default is a name under the reserved
+`.invalid` domain that says which argument to pass, so a build without it fails
+on that name. `ALCOVE_IMAGE` is the Alcove image, `docker.io/gumdi/alcove:latest-fips`
+by default.
+
+**What each part does.**
+
+| File | Where it runs | What it does |
+| --- | --- | --- |
+| `read-module.sh` | A stage on the base that the build discards, and `Dockerfile.fips` | Writes the module's name, version, package and sha256 to a file, which the image holds at `/etc/alcove/fips-module.env` |
+| `layer.sh` | The final stage | Picks the Node, checks the module's sha256 again, makes the uid 1000 account and the folders, and clears setuid and setgid bits |
+| `clear-setuid.mjs` | The final stage, run by `layer.sh` | Clears the setuid and setgid bits of every file on the root file system's device, following no links |
+
+`/app` and the fips-only OpenSSL configuration are copied from the Alcove image
+unchanged. The image's entrypoint is the `-fips` image's own, which reads the
+module's name and version from that file.
+
+**Which Node runs.** A base whose own Node is version 26 or later and linked to
+the base's `libcrypto` keeps it. Any other base gets the Alcove image's Node, with
+the base's `libatomic` package installed where that Node does not start without it.
+
+**What the build refuses**, each with a message saying what to do:
+
+- a base with no `/usr/lib64/ossl-modules/fips.so`, or one no package owns;
+- a base whose provider does not load, is not active, or reports no name or
+  version;
+- a base where installing the `openssl` command or `libatomic` changed the
+  module;
+- a base where the Alcove image's Node does not start;
+- an Alcove image whose entrypoint cannot name a module.
+
+It does not refuse, or warn about, a module that is not certified.
+
+**What differs from the `-fips` image.** The build installs no `samba-client`.
+The base's OS packages are not in an attribution list here, and no workflow scans
+the result.
+
+**Pins.** `al2023-certified.Dockerfile` installs the provider at the version
+`Dockerfile.fips` pins, which `scripts/fips-base.test.mjs` holds equal.
+`fips_base_image.yaml` builds on the Amazon Linux 2023 digest `Dockerfile.fips`
+names and on three Red Hat images, which `scripts/fips-base-smoke.mjs` names
+beside the module and the Node it expects on each:
+
+- `registry.access.redhat.com/ubi9/ubi@sha256:2d21cd0f4df65ece0483d3c4469887d09070077ebef20efb9f3da67016718096`
+- `registry.access.redhat.com/ubi10/ubi@sha256:ed981255cbea5a1bab30f599846805f28e16c15eb56a8c3d780978cf2fa0c552`
+- `registry.access.redhat.com/ubi9/nodejs-26-minimal@sha256:c03e19c5bc61080430d6e59dc930c849cc5651c9c4f1ff2374c4bee0fec0784d`
 
 ## What certificate 5438 attests
 
