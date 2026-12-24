@@ -73,7 +73,5 @@ test("a create-mode block is not taken, nor its credential read", () => {
     mode: "create",
     auth: { bearer: "@no-such-bearer" },
   });
-  expect(
-    provisionTaken("sftp://sftp.example.org/drop", kept),
-  ).toBeUndefined();
+  expect(provisionTaken("sftp://sftp.example.org/drop", kept)).toBeUndefined();
 });
