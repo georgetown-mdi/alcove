@@ -638,7 +638,7 @@ export interface JobRecord {
    * named a partner fingerprint, or for a run over kept files that
    * `alcove.yaml` named one at run start. A first contact is a run that held
    * none, which is what the console's own pin notice states
-   * ({@link rewrittenPartnerPinNotice}).
+   * ({@link relayedForConsole}).
    */
   partnerFingerprintPinnedAtCreation: boolean;
   /**

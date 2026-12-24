@@ -1,3 +1,11 @@
+/**
+ * The answer `POST /api/jobs/invitation/file` and
+ * `POST /api/jobs/invitation/paste` give for an invitation review
+ * ({@link JobManager.reviewInvitation}). Contract:
+ * docs/spec/SERVER_JOB_API.md, "Reading an invitation file" and "Reviewing a
+ * pasted invitation".
+ */
+
 import { jobEmptyResponse, jobJsonResponse } from "./gate";
 import { ConsoleShuttingDownError } from "./jobErrors";
 import { refusalCliMessage } from "./consoleRelayRewrite";
