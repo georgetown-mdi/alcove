@@ -30,6 +30,7 @@ import { TURN_PROVIDER_NAMES } from "@alcove/connection-settings/turnProviders";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import {
+  CLEAN_FOLDER_RESTART_REMEDY,
   PARTNER_PINNED_OTHER_FINGERPRINT_REMEDY,
   RECURRING_CERTIFICATE_REMEDY,
 } from "@psi/managed/managedFailureCopy";
@@ -171,11 +172,7 @@ const WEB_FAILURE_REMEDIES: {
     certificate === "divergent"
       ? PARTNER_PINNED_OTHER_FINGERPRINT_REMEDY
       : RECURRING_CERTIFICATE_REMEDY,
-  // Met only by a saved exchange whose imported alcove.yaml sets
-  // write_without_renaming: a one-off run does not (exchange.test.ts pins its
-  // options), and the transport reports a cut-off rename as stalled
-  // (browserSftpTransport.test.ts).
-  "message-write-unconfirmed": undefined,
+  "message-write-unconfirmed": () => CLEAN_FOLDER_RESTART_REMEDY,
   // Met only by a saved exchange whose imported alcove.yaml sets peer_id,
   // which states it in its own copy (sharedNameFailure in
   // managedRunLaunchModel.ts).

@@ -57,6 +57,7 @@ import {
   storageReach,
 } from "@psi/managed/managedFailureTiers";
 import {
+  MESSAGE_WRITE_UNCONFIRMED_TEXT,
   expiredText,
   managedFailureGroup,
   managedFailureNotice,
@@ -550,6 +551,7 @@ const MANAGED_RUN_CAUSE_PLACEMENT: Record<
   "saved-address-refused": "withheld",
   "partner-file-too-old": "withheld",
   "earlier-attempt-file": "withheld",
+  "message-write-unconfirmed": "withheld",
   "shared-name": "attributed",
   "partner-set-too-large": "withheld",
   "partner-refused-set": "withheld",
@@ -829,6 +831,14 @@ function classifyLaunchState(
         ? { group: "run-again" }
         : {}),
     });
+  if (
+    liveTransport &&
+    failureCauseOf(error)?.kind === "message-write-unconfirmed"
+  )
+    return failureState(
+      "message-write-unconfirmed",
+      MESSAGE_WRITE_UNCONFIRMED_TEXT,
+    );
   const sharedName = liveTransport ? sharedNameFailure(error) : undefined;
   if (sharedName !== undefined) return sharedName;
   if (shownTier === "transport" && isShardStalled(error))

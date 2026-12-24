@@ -6,6 +6,7 @@ import {
 import { describe, expect, test } from "vitest";
 import {
   failureCauseOf,
+  failureCauseSentence,
   markFailureCause,
 } from "@alcove/failure-causes/failureCause";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
@@ -980,6 +981,43 @@ describe("classifyManagedRunFailure: a run over SFTP that found a file under its
     expect(failure.kind).toBe("shared-name");
     expect(failure.reportedCause).toContain("both files");
   });
+});
+
+describe("classifyManagedRunFailure: a run over SFTP whose message write was not confirmed", () => {
+  test.each([
+    [{ failure: "write-incomplete" }, false],
+    [{ failure: "rename-unconfirmed" }, true],
+    [{ failure: "sequence-spent", seq: 4 }, true],
+  ] as const)(
+    "%o asks for a clean folder and offers no retry (data exchange started: %s)",
+    (found, dataExchangeStarted) => {
+      const cause = { kind: "message-write-unconfirmed", ...found } as const;
+      const failure = classifyAgainstOneRecord(
+        new ConnectionError("send failed", "transport", {
+          cause: markFailureCause(
+            new Error(failureCauseSentence(cause), {
+              cause: new Error("connection reset"),
+            }),
+            cause,
+          ),
+        }),
+        record({ ...SFTP_RECORD_FIELDS, lastRun: failed("transport") }),
+        undefined,
+        NOW,
+        dataExchangeStarted,
+      );
+      expect(failure).toEqual({
+        kind: "message-write-unconfirmed",
+        title: "You need to do something before the next run",
+        message:
+          "A message may or may not have reached your partner. Re-run the " +
+          "exchange in a clean folder; both parties must start the new " +
+          "exchange fresh.",
+        recovery: "none",
+      });
+      expect(managedRunRetryable(failure)).toBe(false);
+    },
+  );
 });
 
 describe("classifyManagedRunFailure: a partner's file too old for the run", () => {
@@ -2074,6 +2112,7 @@ describe("the launch error a classified state shows", () => {
     "saved-address-refused": "withheld",
     "partner-file-too-old": "withheld",
     "earlier-attempt-file": "withheld",
+    "message-write-unconfirmed": "withheld",
     "shared-name": "attributed",
     "partner-set-too-large": "withheld",
     "partner-refused-set": "withheld",

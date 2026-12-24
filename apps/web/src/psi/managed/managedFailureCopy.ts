@@ -432,6 +432,13 @@ export const OWN_LEFTOVER_FILES_STEP =
   "If instead the listed files are left over from an earlier run of this " +
   "side, remove them after confirming no other session is using this folder";
 
+/** The web app's `CLEAN_DIRECTORY_RESTART_REMEDY`
+ * (`@alcove/failure-causes/failureCause`), in its own word for the exchange
+ * directory. */
+export const CLEAN_FOLDER_RESTART_REMEDY =
+  "Re-run the exchange in a clean folder; both parties must start the new " +
+  "exchange fresh.";
+
 /** The copy for a browser SFTP run refused because this side's own folder
  * still holds the first file of an earlier attempt that did not finish. The
  * web app has no setting for the age and deletes no such file, so the steps

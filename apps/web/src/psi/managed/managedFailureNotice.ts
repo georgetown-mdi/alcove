@@ -20,6 +20,7 @@ import { WHERE_A_PARTNER_FINDS_ITS_FINGERPRINT } from "@alcove/core/exchange/sig
 import { dateTimeLabel } from "../formatting";
 
 import {
+  CLEAN_FOLDER_RESTART_REMEDY,
   PARTNER_KEPT_SECRET_NEXT_RUN_REACHES,
   PARTNER_MAY_HAVE_SECRET_NEXT_RUN_MAY_REACH,
   PARTNER_PINNED_OTHER_FINGERPRINT_REMEDY,
@@ -197,6 +198,14 @@ export function termsShortfallText(singleColumn: boolean): ManagedFailureText {
         },
       };
 }
+
+/** A message this run wrote to the exchange folder may or may not have reached
+ * the partner, so no run can go on from what the folder holds. */
+export const MESSAGE_WRITE_UNCONFIRMED_TEXT: ManagedFailureText = {
+  cause: "A message may or may not have reached your partner.",
+  step: CLEAN_FOLDER_RESTART_REMEDY,
+  recurs: false,
+};
 
 /** The partner's run refused how this exchange signs, by whether it signs. */
 export function partnerRefusedCertificateText(
@@ -835,7 +844,10 @@ const KINDS: Readonly<Record<ManagedFailedTier, FailureKind>> = {
 /** A failure of an SFTP run that only its live error names. The record holds the
  * run as another kind, so no scheduled window's end notifies of one. */
 export type ManagedLiveFailureKind =
-  "partner-file-too-old" | "earlier-attempt-file" | "shared-name";
+  | "partner-file-too-old"
+  | "earlier-attempt-file"
+  | "message-write-unconfirmed"
+  | "shared-name";
 
 /** The group of every kind of failure, and what its run sent. */
 const LAYOUTS: Readonly<
@@ -847,6 +859,7 @@ const LAYOUTS: Readonly<
   ...KINDS,
   "partner-file-too-old": { group: "run-again", sent: "unstated" },
   "earlier-attempt-file": { group: "fix-here", sent: "unstated" },
+  "message-write-unconfirmed": { group: "fix-here", sent: "unstated" },
   "shared-name": { group: "ask-partner", sent: "unstated" },
 };
 
