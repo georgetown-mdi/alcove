@@ -41,7 +41,7 @@ const PASTED_UPDATE_FILE_NAME = "update";
 
 /**
  * How the child ended: `applied` when it exited 0, having written the
- * configuration; `refused` when it exited non-zero, with what it last wrote
+ * configuration; `refused` when it exited non-zero, with what it wrote
  * on stderr; `timeout` when the watchdog killed it; `failed` when the update
  * could not be written for it, it could not be spawned, or a signal ended it.
  */

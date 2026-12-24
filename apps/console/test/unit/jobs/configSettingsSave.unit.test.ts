@@ -288,8 +288,8 @@ describe("saving an opened configuration's settings", () => {
     expect(result).toEqual({
       kind: "edit-refused",
       detail:
-        "connection.options.peer_timeout_ms takes a number of milliseconds " +
-        "that is a multiple of 1000, at most 604800000. Nothing was written.",
+        "connection.options.peer_timeout_ms takes a whole number of " +
+        "seconds, at most 7 days. Nothing was written.",
     });
     expect(fs.readFileSync(path.join(root, "alcove.yaml"))).toEqual(before);
   });

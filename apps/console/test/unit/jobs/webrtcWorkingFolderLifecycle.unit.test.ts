@@ -1152,6 +1152,7 @@ describe("alcove accept", () => {
     };
     expect(accepted.argv).toEqual([
       "accept",
+      "--log-level=warn",
       "--consent-to-terms",
       "--no-run",
       `--config-file=${configPathIn(dataRoot)}`,

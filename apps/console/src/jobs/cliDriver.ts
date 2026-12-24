@@ -11,13 +11,16 @@ import {
   sanitizeForDisplay,
 } from "@alcove/untrusted-text/sanitizeForDisplay";
 import {
+  TEARDOWN_LEFTOVER_FILES_CLAUSE,
+  TEARDOWN_NOTICE_OPENING,
+} from "@alcove/connection/transportTeardownNotice";
+import {
   createPrivateKeyStreamRedactor,
   redactAndFitUnescaped,
   sanitizeErrorChainLinks,
   sanitizeKeepingLineBreaks,
 } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { LOG_LINE_PREFIX } from "@alcove/untrusted-text/logger";
-import { TEARDOWN_LEFTOVER_FILES_CLAUSE } from "@alcove/connection/transportTeardownNotice";
 import { failureCauseFromUntrusted } from "@alcove/failure-causes/failureCause";
 import { parseBoundedJson } from "@alcove/untrusted-text/boundedJson";
 import { partnerOriginText } from "@alcove/untrusted-text/partnerOriginText";
@@ -131,7 +134,7 @@ export interface JobTerminalState {
  */
 export interface CliRunDiagnostics {
   /**
-   * The message the child last wrote on stderr ({@link lastStderrMessage}),
+   * The message the child's stderr ends on ({@link lastStderrMessage}),
    * read off a tail bounded to the retention cap, with private-key material
    * already redacted out of the stream it was clipped from
    * ({@link attachStderrTail}); null when the child wrote none.
@@ -225,7 +228,7 @@ export function resolveCliBinaryPath(
  * code units. Bounded so a chatty or hostile child cannot grow server memory
  * without limit.
  */
-const STDERR_TAIL_CAP = 8192;
+const STDERR_TAIL_CAP = 16_384;
 
 /**
  * The maximum length of one fd-3 line, in UTF-16 code units. A longer line is
@@ -951,7 +954,9 @@ function sanitizeValue(value: unknown): unknown {
 function attachStderrTail(child: ChildProcess): {
   read: () => CliRunDiagnostics;
 } {
-  const tail = retainRedactedTail(child.stderr, STDERR_TAIL_CAP, "end");
+  // One unit past the cap, so a window cut at its front is told from one
+  // holding all the run wrote.
+  const tail = retainRedactedTail(child.stderr, STDERR_TAIL_CAP + 1, "end");
   // Cut to its last message, tested for emptiness and searched for the
   // teardown clause HERE, the last place the bytes are a plain string: past the
   // brand nothing can read a length, a boundary or a substring off them, and a
@@ -959,10 +964,18 @@ function attachStderrTail(child: ChildProcess): {
   // one.
   return {
     read: () => {
-      const written = tail();
-      const message = lastStderrMessage(written).trim();
+      const retained = tail();
+      const written = retained.slice(-STDERR_TAIL_CAP);
+      const { message, startsWithWindow } = lastStderrMessage(written);
+      const trimmed = message.trim();
+      const cutFront = startsWithWindow && retained.length > written.length;
       return {
-        stderrTail: message.length === 0 ? null : partnerOriginText(message),
+        stderrTail:
+          trimmed.length === 0
+            ? null
+            : partnerOriginText(
+                cutFront ? DISPLAY_TRUNCATION_MARKER + trimmed : trimmed,
+              ),
         transportTeardownOverran: written.includes(
           TEARDOWN_LEFTOVER_FILES_CLAUSE,
         ),
@@ -981,20 +994,42 @@ export function withoutLogPrefixes(written: string): string {
 }
 
 /**
- * The last error a run logged on stderr and everything after it, or the last
- * line it logged at any level where it logged no error, or all of `written`
- * where it holds no logged line, without the log prefixes. The lines before it
- * are the run's progress.
+ * The message `written`, a run's kept stderr, ends on, without the log
+ * prefixes: the last error logged that is not a transport-teardown notice and
+ * everything after it, those notices left out; where every logged error is such
+ * a notice, the last of them and everything after it; where no error is logged,
+ * the last line logged at any level and everything after it; and all of
+ * `written` where it holds no logged line, which alone sets `startsWithWindow`.
+ * The lines before it are the run's progress.
  */
-function lastStderrMessage(written: string): string {
+function lastStderrMessage(written: string): {
+  message: string;
+  startsWithWindow: boolean;
+} {
   const lines = written.split("\n");
   const levels = lines.map((line) => LOG_LINE_PREFIX.exec(line)?.[1]);
-  const lastError = levels.lastIndexOf("ERROR");
+  const notices = lines.map(
+    (line, index) =>
+      levels[index] === "ERROR" &&
+      line.replace(LOG_LINE_PREFIX, "").startsWith(TEARDOWN_NOTICE_OPENING),
+  );
+  const ownError = levels
+    .map((level, index) => level === "ERROR" && !notices[index])
+    .lastIndexOf(true);
+  const anyError = levels.lastIndexOf("ERROR");
   const from =
-    lastError !== -1
-      ? lastError
-      : levels.map((level) => level !== undefined).lastIndexOf(true);
-  return withoutLogPrefixes(lines.slice(Math.max(from, 0)).join("\n"));
+    ownError !== -1
+      ? ownError
+      : anyError !== -1
+        ? anyError
+        : levels.map((level) => level !== undefined).lastIndexOf(true);
+  const kept = lines.filter(
+    (_line, index) => index >= from && (ownError === -1 || !notices[index]),
+  );
+  return {
+    message: withoutLogPrefixes(kept.join("\n")),
+    startsWithWindow: from === -1,
+  };
 }
 
 /**

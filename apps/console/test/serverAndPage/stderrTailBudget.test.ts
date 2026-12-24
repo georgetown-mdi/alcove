@@ -158,7 +158,7 @@ test("a hostile stderr tail reaches the operator's alert escaped exactly once", 
   // rewrite twice.
   expect(terminal[ERROR_MESSAGE_CHAIN_FIELD]).toEqual([
     terminal.message,
-    `the CLI last wrote on stderr: ${TREATED_TAIL}`,
+    `the CLI wrote on stderr: ${TREATED_TAIL}`,
   ]);
 
   const failure = await failureAtSeat(events);
@@ -186,7 +186,7 @@ test("a long stderr message is shown from its beginning, within one link's cap",
     PERSISTENCE_LOSS_EXIT,
   );
   const report = await reportAtSeat(events);
-  const link = report.slice(report.indexOf("the CLI last wrote on stderr: "));
+  const link = report.slice(report.indexOf("the CLI wrote on stderr: "));
   expect(link).toContain("stderr: HEADMARKERZ");
   expect(link.endsWith(DISPLAY_TRUNCATION_MARKER)).toBe(true);
   expect(link.length).toBeLessThanOrEqual(
@@ -225,9 +225,39 @@ test("a cause chain the CLI wrote keeps its lines, each a link of the report", a
   );
   const report = await reportAtSeat(events);
   expect(report.split("\ncaused by: ").slice(1)).toEqual([
-    "the CLI last wrote on stderr: config load failed",
+    "the CLI wrote on stderr: config load failed",
     "bad\\\\value at <1b>[2J line 3",
   ]);
+});
+
+test("a message whose front the window cut starts with the truncation marker", async () => {
+  const events = await eventsFromRun(
+    `[2026-09-18T00:00:00.000Z] [ERROR] [exchange] HEADMARKER` +
+      `${"Z".repeat(20_000)}TAILMARKER`,
+    STREAM_BROKE_EXIT,
+  );
+  const link = (
+    events[events.length - 1][ERROR_MESSAGE_CHAIN_FIELD] as Array<string>
+  )[1];
+  const opening = `the CLI wrote on stderr: ${DISPLAY_TRUNCATION_MARKER}Z`;
+  expect(link.slice(0, opening.length)).toBe(opening);
+  expect(link.endsWith("ZTAILMARKER")).toBe(true);
+});
+
+test("a full chain of eight 1,024-character causes is kept whole", async () => {
+  const causes = Array.from({ length: 8 }, (_unused, index) =>
+    String(index).repeat(1024),
+  );
+  const chain = `config load failed\ncaused by: ${causes.join("\ncaused by: ")}`;
+  const progress = "[2026-09-18T00:00:00.000Z] [INFO] [exchange] step\n";
+  const events = await eventsFromRun(
+    `${progress.repeat(400)}` +
+      `[2026-09-18T00:00:00.000Z] [ERROR] [exchange] ${chain}\n`,
+    STREAM_BROKE_EXIT,
+  );
+  expect(
+    (events[events.length - 1][ERROR_MESSAGE_CHAIN_FIELD] as Array<string>)[1],
+  ).toBe(`the CLI wrote on stderr: ${chain}`);
 });
 
 // Of what a child can write, a lone surrogate costs the most: JSON writes it as

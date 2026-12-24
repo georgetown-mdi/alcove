@@ -29,6 +29,9 @@ import type { JobRecord } from "./jobManager";
 import type { PartnerOriginText } from "@alcove/untrusted-text/partnerOriginText";
 import type { RelayEvent } from "@alcove/console-job-api/relayEvent";
 
+/** How the cause link naming the child's stderr introduces it. */
+const STDERR_CAUSE_LABEL = "the CLI wrote on stderr: ";
+
 /** What a refused child wrote on stderr, from its beginning, as the cause link
  * {@link InvitationRefusedError.cliMessage} describes, or null where it wrote
  * nothing. */
@@ -44,9 +47,6 @@ export function refusalCliMessage(
         }),
       )[1] ?? null);
 }
-
-/** How the cause link naming the child's stderr introduces it. */
-const STDERR_CAUSE_LABEL = "the CLI last wrote on stderr: ";
 
 /**
  * A synthesized terminal naming what the CLI printed on stderr, so an operator
@@ -111,7 +111,7 @@ export function internalFaultStopMessage(
   const reportWith = logCaptured
     ? "the run log this page offers to download"
     : stderrLinked
-      ? "what the CLI last wrote on stderr, below"
+      ? "what the CLI wrote on stderr, below"
       : "this message";
   return (
     "the exchange process stopped on a fault in Alcove itself before " +

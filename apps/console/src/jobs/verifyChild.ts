@@ -48,7 +48,7 @@ const VERDICT_BY_EXIT_CODE: ReadonlyMap<number, VerifyVerdict> = new Map([
 
 /**
  * How the child ended: `verdict` when it exited with a verdict's code and
- * printed a report; `refused` on any other exit, with what it last wrote on
+ * printed a report; `refused` on any other exit, with what it wrote on
  * stderr; `failed` when it could not be spawned or was killed.
  */
 export type VerifyChildResult =

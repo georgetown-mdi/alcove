@@ -633,11 +633,10 @@ export interface JobRecord {
    * Whether the run reported protocol files its transport close left in the
    * shared exchange directory ({@link CliRunDiagnostics.transportTeardownOverran}).
    *
-   * Set when the child's exit is reconciled and only for a run that emitted its
-   * own terminal event: the report reaches this console on the stderr tail after
-   * that event, which for a synthesized terminal already rides its cause link.
-   * A client learns it from the status body, since the run's own terminal has
-   * closed the event stream by the time the report exists.
+   * Set when the child's exit is reconciled, for every run: the report reaches
+   * this console on the stderr tail, after the run's terminal event. A client
+   * learns it from the status body, since the run's own terminal has closed the
+   * event stream by the time the report exists.
    */
   transportTeardownOverran: boolean;
   /** The reconciled terminal state, once the child has exited. */
@@ -3707,13 +3706,11 @@ export class JobManager {
    * run that emitted its own terminal event is synthesized nothing at all, so
    * no diagnosis reaches the operator twice.
    *
-   * A run that terminated itself and then reported protocol files left by an
-   * unfinished transport close puts that report on
-   * {@link JobRecord.transportTeardownOverran}, for the status body to hand a
-   * client: the report is on the tail this run's own terminal left unread, and
-   * that terminal has closed the event stream. A run whose terminal was
-   * synthesized states nothing there -- that terminal's cause link already holds
-   * the end of the tail, the report among it.
+   * Every run's report of protocol files left by an unfinished transport close
+   * goes on {@link JobRecord.transportTeardownOverran}, for the status body to
+   * hand a client: a run's own terminal has closed the event stream before the
+   * report exists, and a synthesized terminal's cause link holds the run's own
+   * error rather than the report where the run logged both.
    *
    * The only slot-release point besides the pre-spawn create failure: fires
    * on the child's `close`, so a killed child is confirmed dead before
@@ -3736,6 +3733,7 @@ export class JobManager {
       record.runStampResolved = true;
     }
     this.clearCancelTimers(record);
+    record.transportTeardownOverran = diagnostics.transportTeardownOverran;
 
     // An already-emitted terminal is authoritative: a job failed on buffer
     // overflow signals SIGKILL, and if the child's own clean exit is observed
@@ -3798,8 +3796,7 @@ export class JobManager {
             diagnostics.stderrTail,
           ),
         );
-    } else
-      record.transportTeardownOverran = diagnostics.transportTeardownOverran;
+    }
 
     this.maybeFreeSlot(record);
     this.shutdownWaits.get(record)?.resolveExited();

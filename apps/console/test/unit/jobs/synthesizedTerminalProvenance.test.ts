@@ -43,7 +43,7 @@ const BEGIN = "-----BEGIN OPENSSH PRIVATE KEY-----";
 const END = "-----END OPENSSH PRIVATE KEY-----";
 const KEY_LINE = "MIIByteslookingsecret0123456789ABCDEFabcdef+/wEHEHE";
 const REDACTION = "[redacted private key]";
-const STDERR_LABEL = "the CLI last wrote on stderr: ";
+const STDERR_LABEL = "the CLI wrote on stderr: ";
 
 /** The child's first line, ahead of whatever the case plants behind it. */
 const OPENING = "dialling the partner";

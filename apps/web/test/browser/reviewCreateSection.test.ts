@@ -543,7 +543,7 @@ describe("ReviewCreateSection: a run of an opened configuration", () => {
             update: "eyJraW5kIjoidCJ9.bWFj",
             file: WRITTEN,
             cliWarning:
-              "the CLI last wrote on stderr: linkage_terms.payload.send " +
+              "the CLI wrote on stderr: linkage_terms.payload.send " +
               "is rewritten to match",
           },
         },

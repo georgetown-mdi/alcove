@@ -44,7 +44,7 @@ describe("consoleVerifyView", () => {
       status: "verdict",
       verdict: "incomplete",
       report: "INCOMPLETE",
-      cliMessage: "the CLI last wrote on stderr: the terms file is invalid",
+      cliMessage: "the CLI wrote on stderr: the terms file is invalid",
     });
     expect(view.message).toContain("It also noted:");
     expect(view.message).toContain("the terms file is invalid");
@@ -53,7 +53,7 @@ describe("consoleVerifyView", () => {
   test("shows the CLI's message and what to do when it gave no verdict", () => {
     const view = consoleVerifyView({
       status: "refused",
-      cliMessage: "the CLI last wrote on stderr: record file is not valid",
+      cliMessage: "the CLI wrote on stderr: record file is not valid",
     });
     expect(view.color).toBe("error");
     expect(view.report).toBeUndefined();

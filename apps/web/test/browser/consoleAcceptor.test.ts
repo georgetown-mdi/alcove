@@ -701,7 +701,7 @@ describe("console acceptor of a webrtc invitation", () => {
       createRefusalOnce: {
         reason: "acceptance-refused",
         cliMessage:
-          "the CLI last wrote on stderr: this CSV has no column of type \u001b[31mssn",
+          "the CLI wrote on stderr: this CSV has no column of type \u001b[31mssn",
         filesKept: [],
       },
     });

@@ -234,8 +234,8 @@ function refusePartSecond({ setting, label, value }: OwnSettingRequest): void {
   if (setting.wholeSeconds !== true || typeof value !== "number") return;
   if (value % 1000 === 0 && value <= MAX_TIMEOUT_SECONDS * 1000) return;
   throw new UsageError(
-    `${label} takes a number of milliseconds that is a multiple of 1000, ` +
-      `at most ${MAX_TIMEOUT_SECONDS * 1000}. Nothing was written.`,
+    `${label} takes a whole number of seconds, at most ` +
+      `${MAX_TIMEOUT_SECONDS / 86_400} days. Nothing was written.`,
   );
 }
 

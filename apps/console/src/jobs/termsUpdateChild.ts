@@ -37,7 +37,7 @@ const TERMS_UPDATE_STDOUT_CAP = MAX_ENCODED_TERMS_UPDATE_LENGTH + 1024;
 /**
  * How the child ended: `made` with the update it printed, the file it saved
  * the update to or that it saved none, and what it wrote on stderr, its
- * warnings; `refused` when it exited non-zero, with what it last wrote on
+ * warnings; `refused` when it exited non-zero, with what it wrote on
  * stderr; `timeout` when the watchdog killed it; `failed` when it could not
  * be spawned, a signal ended it, or it printed something other than one
  * update line.

@@ -93,6 +93,7 @@ describe("the alcove invite argv", () => {
       expect(inviteArgv({ ...paths, lifetimeSeconds })).toEqual([
         "/app/cli.js",
         "invite",
+        "--log-level=warn",
         "--config-file=/data/alcove.yaml",
         "--key-file=/data/.alcove.key",
         `--expires-in=${lifetimeSeconds}s`,
@@ -118,6 +119,7 @@ describe("the alcove invite argv", () => {
     ).toEqual([
       "/app/cli.js",
       "invite",
+      "--log-level=warn",
       "--config-file=/data/alcove.yaml",
       "--key-file=/data/.alcove.key",
       "--expires-in=60s",
@@ -233,6 +235,7 @@ describe("a card setting reaches alcove invite through alcove.yaml, never argv",
     const argv = JSON.parse(fs.readFileSync(argvFile, "utf8")) as Array<string>;
     expect(argv.slice(2)).toEqual([
       "invite",
+      "--log-level=warn",
       `--config-file=${path.join(dataRoot, JOB_FILE_NAMES.config)}`,
       `--key-file=${path.join(dataRoot, JOB_FILE_NAMES.key)}`,
       "--expires-in=7200s",
@@ -242,7 +245,7 @@ describe("a card setting reaches alcove invite through alcove.yaml, never argv",
 });
 
 describe("an alcove invite that exits non-zero", () => {
-  test("is refused with what it last wrote, redacted, and nothing is left in the working folder", async () => {
+  test("is refused with what it wrote, redacted, and nothing is left in the working folder", async () => {
     const { manager, dataRoot } = await mintingManager({
       ...(await inviteStubEnv()),
       STUB_EXIT_CODE: "64",
@@ -277,7 +280,7 @@ describe("an alcove invite that exits non-zero", () => {
       .mintInvitation(validWebrtcInvitationRequest())
       .catch((error: unknown) => error)) as InvitationRefusedError;
     expect(refused.cliMessage).toMatch(
-      /^the CLI last wrote on stderr: the reason\ncaused by: a date\nx+\.\.\.\[truncated\]$/,
+      /^the CLI wrote on stderr: the reason\ncaused by: a date\nx+\.\.\.\[truncated\]$/,
     );
   });
 

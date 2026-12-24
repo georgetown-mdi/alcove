@@ -9,7 +9,6 @@ import { waitFor } from "@alcove/testkit/waitFor";
 
 import { stringify as stringifyYaml } from "yaml";
 
-import {} from "@alcove/untrusted-text/sanitizeForDisplay";
 import { formatLogPrefix } from "@alcove/untrusted-text/logger";
 import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import { parseSensitiveYaml } from "@alcove/document-schema/sensitiveFile";
@@ -306,7 +305,7 @@ describe("JobManager end-to-end via the stub CLI", () => {
     const chain = terminal[ERROR_MESSAGE_CHAIN_FIELD] as Array<string>;
     expect(chain[0]).toBe(terminal.message);
     expect(chain[1]).toBe(
-      "the CLI last wrote on stderr: no linkage key satisfied the " +
+      "the CLI wrote on stderr: no linkage key satisfied the " +
         "configured terms",
     );
   });
@@ -356,7 +355,7 @@ describe("JobManager end-to-end via the stub CLI", () => {
     const terminal = record.events[record.events.length - 1].event;
     const chain = terminal[ERROR_MESSAGE_CHAIN_FIELD] as Array<string>;
     expect(chain[1]).toBe(
-      "the CLI last wrote on stderr: <1b>[2J<07>\u202eevil<0d>\n" +
+      "the CLI wrote on stderr: <1b>[2J<07>\u202eevil<0d>\n" +
         "config load failed",
     );
   });
@@ -386,7 +385,7 @@ describe("JobManager end-to-end via the stub CLI", () => {
       await awaitTerminalEmitted(record);
       const terminal = record.events[record.events.length - 1].event;
       expect((terminal[ERROR_MESSAGE_CHAIN_FIELD] as Array<string>)[1]).toBe(
-        `the CLI last wrote on stderr: ${shown}`,
+        `the CLI wrote on stderr: ${shown}`,
       );
     },
   );
@@ -484,7 +483,7 @@ describe("JobManager end-to-end via the stub CLI", () => {
     expect(String(terminal.message)).not.toContain("ENOSPC");
     expect(terminal[ERROR_MESSAGE_CHAIN_FIELD]).toEqual([
       terminal.message,
-      "the CLI last wrote on stderr: ENOSPC: no space left on device",
+      "the CLI wrote on stderr: ENOSPC: no space left on device",
     ]);
   });
 
@@ -620,7 +619,7 @@ describe("a run that exits with no terminal event, by the CLI's exit-code table"
     expect(terminal.recoveryHint).toBe(true);
     expect(terminal[ERROR_MESSAGE_CHAIN_FIELD]).toEqual([
       terminal.message,
-      "the CLI last wrote on stderr: a check on the run's own state failed",
+      "the CLI wrote on stderr: a check on the run's own state failed",
     ]);
 
     const alert = await alertForRelayedRun(id, record);
@@ -631,7 +630,7 @@ describe("a run that exits with no terminal event, by the CLI's exit-code table"
       "stopped on a fault in Alcove itself before reporting it",
     );
     expect(alert.reportedCause).toContain(
-      "report the fault with what the CLI last wrote on stderr, below",
+      "report the fault with what the CLI wrote on stderr, below",
     );
     expect(alert.reportedCause).toContain("a check on the run's own state");
   });

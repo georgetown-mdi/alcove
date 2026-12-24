@@ -154,12 +154,12 @@ test.each([
   [
     "a wait that is not whole seconds",
     request("connection.options.peer_timeout_ms", 1500),
-    "connection.options.peer_timeout_ms takes a number of milliseconds that is a multiple of 1000, at most 604800000",
+    "connection.options.peer_timeout_ms takes a whole number of seconds, at most 7 days",
   ],
   [
     "a wait over 7 days",
     request("connection.options.peer_timeout_ms", 604_801_000),
-    "at most 604800000",
+    "at most 7 days",
   ],
   [
     "a setting of another channel",

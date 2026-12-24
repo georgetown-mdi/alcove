@@ -187,25 +187,25 @@ describe("POST /api/jobs maps each create error to its answer", () => {
     ["no coordination server", new SignalingServerUnavailableError(), 400, ""],
     [
       "acceptance refused",
-      new AcceptanceRefusedError("the CLI last wrote on stderr: expired"),
+      new AcceptanceRefusedError("the CLI wrote on stderr: expired"),
       400,
       JSON.stringify({
         reason: "acceptance-refused",
-        cliMessage: "the CLI last wrote on stderr: expired",
+        cliMessage: "the CLI wrote on stderr: expired",
         filesKept: [],
       }),
     ],
     [
       "acceptance refused over files already in the working folder",
       new AcceptanceRefusedError(
-        "the CLI last wrote on stderr: refusing to overwrite existing file",
+        "the CLI wrote on stderr: refusing to overwrite existing file",
         [".alcove.key"],
       ),
       400,
       JSON.stringify({
         reason: "acceptance-refused",
         cliMessage:
-          "the CLI last wrote on stderr: refusing to overwrite existing file",
+          "the CLI wrote on stderr: refusing to overwrite existing file",
         filesKept: [".alcove.key"],
       }),
     ],

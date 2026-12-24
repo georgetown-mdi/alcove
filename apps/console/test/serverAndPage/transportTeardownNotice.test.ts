@@ -2,6 +2,8 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 
 import { waitFor } from "@alcove/testkit/waitFor";
 
+import { ERROR_MESSAGE_CHAIN_FIELD } from "@alcove/console-job-api/relayErrorChain";
+import { LOG_LINE_PREFIX } from "@alcove/untrusted-text/logger";
 import { TEARDOWN_LEFTOVER_FILES_CLAUSE } from "@alcove/connection/transportTeardownNotice";
 import { WARNING_MESSAGE_MAX_DISPLAY_LENGTH } from "@alcove/untrusted-text/sanitizeForDisplay";
 
@@ -99,6 +101,24 @@ function warningsOf(record: JobRecord): Array<RelayEvent> {
 
 const RESULT_EVENT = { v: 1, type: "result", resultWritten: true };
 
+/** The line a run that failed logs for its own error. */
+const RUN_ERROR =
+  "[2026-09-18T00:00:00.000Z] [ERROR] [exchange] the partner never arrived\n";
+
+/** How the stderr cause link introduces what the child wrote. */
+const STDERR_CAUSE_LABEL = "the CLI wrote on stderr: ";
+
+/** A logged line's message, without its prefix and line break. */
+function loggedMessage(line: string): string {
+  return line.replace(LOG_LINE_PREFIX, "").trimEnd();
+}
+
+/** The stderr cause link of a finished job's terminal event. */
+function stderrLinkOf(record: JobRecord): string | undefined {
+  const terminal = record.events[record.events.length - 1].event;
+  return (terminal[ERROR_MESSAGE_CHAIN_FIELD] as Array<string>)[1];
+}
+
 /**
  * The CLI's teardown notice as it writes it on a file-channel run that deleted
  * nothing (`teardownCeilingNotice`, apps/cli/src/transportTeardown.ts), behind
@@ -171,11 +191,7 @@ describe("the job's status states what the run reported about its close", () => 
     expect(record.status).toBe("succeeded");
   });
 
-  test("a synthesized terminal keeps the tail on its cause link alone", async () => {
-    // No terminal event of its own, so the console synthesizes one whose cause
-    // link holds the end of the tail -- the teardown report among it. Stating it
-    // on the status as well would put the same report in front of the operator
-    // twice.
+  test("a synthesized terminal holds a notice that is the only error, and the status states it", async () => {
     const { manager, record } = await runJob(
       makeManager({
         events: [],
@@ -183,12 +199,46 @@ describe("the job's status states what the run reported about its close", () => 
         stderr: TEARDOWN_NOTICE_WITH_LEFTOVERS,
       }),
     );
-    expect(teardownReportedBy(manager, record)).toBe(false);
+    expect(teardownReportedBy(manager, record)).toBe(true);
     expect(record.status).toBe("failed");
-    const terminal = record.events[record.events.length - 1].event;
-    expect(terminal.type).toBe("error");
-    expect(JSON.stringify(terminal)).toContain(TEARDOWN_LEFTOVER_FILES_CLAUSE);
+    expect(stderrLinkOf(record)).toBe(
+      STDERR_CAUSE_LABEL + loggedMessage(TEARDOWN_NOTICE_WITH_LEFTOVERS),
+    );
   });
+
+  test("a teardown error then a later error reports the later one", async () => {
+    const { manager, record } = await runJob(
+      makeManager({
+        events: [],
+        exitCode: 69,
+        stderr: TEARDOWN_NOTICE_WITH_LEFTOVERS + RUN_ERROR,
+      }),
+    );
+    expect(teardownReportedBy(manager, record)).toBe(true);
+    expect(stderrLinkOf(record)).toBe(
+      STDERR_CAUSE_LABEL + loggedMessage(RUN_ERROR),
+    );
+  });
+
+  test.each([
+    ["naming left files", TEARDOWN_NOTICE_WITH_LEFTOVERS, true],
+    ["naming none", TEARDOWN_NOTICE_WITHOUT_LEFTOVERS, false],
+  ])(
+    "an error then the teardown notice %s reports the error",
+    async (_form, notice, filesLeft) => {
+      const { manager, record } = await runJob(
+        makeManager({
+          events: [],
+          exitCode: 69,
+          stderr: RUN_ERROR + notice,
+        }),
+      );
+      expect(teardownReportedBy(manager, record)).toBe(filesLeft);
+      expect(stderrLinkOf(record)).toBe(
+        STDERR_CAUSE_LABEL + loggedMessage(RUN_ERROR),
+      );
+    },
+  );
 });
 
 /** The filedrop-transport config these folds run over; the driver only passes it

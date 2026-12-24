@@ -202,7 +202,7 @@ describe("runVerifyChild", () => {
     ).toContain("the terms file could not be read");
   });
 
-  test("is refused on any other exit, with what it last wrote on stderr", async () => {
+  test("is refused on any other exit, with what it wrote on stderr", async () => {
     const result = await run({
       STUB_EXIT_CODE: "64",
       STUB_VERIFY_STDOUT: "",

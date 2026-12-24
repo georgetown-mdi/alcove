@@ -49,7 +49,7 @@ export function configShowArgv(args: {
 /**
  * How the child ended: `shown` when it exited 0 having printed a settings
  * line, passed on as printed; `refused` when it exited non-zero, with what
- * it last wrote on stderr; `failed` when it could not be spawned, was
+ * it wrote on stderr; `failed` when it could not be spawned, was
  * killed, or printed no line this reader takes.
  */
 export type ConfigShowChildResult =

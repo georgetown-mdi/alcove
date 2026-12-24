@@ -1002,8 +1002,8 @@ test("validateInvite: offline --peer-timeout keeps its own ignored-offline warni
 /** A millisecond constant as the whole-seconds figure a notice prints it as,
  *  anchored at its leading digit so one figure cannot be matched inside a
  *  longer one. */
-function waitFigure(milliseconds: number): RegExp {
-  return new RegExp(`\\b${milliseconds} ms`);
+function secondsFigure(milliseconds: number): RegExp {
+  return new RegExp(`\\b${milliseconds / 1000}s`);
 }
 
 test("persistedPeerBudgetNotice: names the file-sync default when no budget was written", () => {
@@ -1013,7 +1013,7 @@ test("persistedPeerBudgetNotice: names the file-sync default when no budget was 
     const notice = persistedPeerBudgetNotice(undefined, 900, channel);
     expect(notice).toContain("no connection.options.peer_timeout_ms");
     expect(notice).toContain("--accept-timeout (900s)");
-    expect(notice).toContain(`(${DEFAULT_PEER_TIMEOUT_MS} ms)`);
+    expect(notice).toContain(`(${DEFAULT_PEER_TIMEOUT_MS / 1000}s)`);
     expect(notice).toContain("--peer-timeout");
   }
 });
@@ -1026,9 +1026,11 @@ test("persistedPeerBudgetNotice: names the webrtc transport's own arrival defaul
   // channel-open and silence budgets are not arrival waits, so neither is named.
   const notice = persistedPeerBudgetNotice(undefined, 900, "webrtc");
   expect(notice).toContain("no connection.options.peer_timeout_ms");
-  expect(notice).toMatch(waitFigure(DEFAULT_RENDEZVOUS_TIMEOUT_MS));
-  expect(notice).not.toMatch(waitFigure(DEFAULT_CHANNEL_OPEN_TIMEOUT_MS));
-  expect(notice).not.toMatch(waitFigure(DEFAULT_WEBRTC_INACTIVITY_TIMEOUT_MS));
+  expect(notice).toMatch(secondsFigure(DEFAULT_RENDEZVOUS_TIMEOUT_MS));
+  expect(notice).not.toMatch(secondsFigure(DEFAULT_CHANNEL_OPEN_TIMEOUT_MS));
+  expect(notice).not.toMatch(
+    secondsFigure(DEFAULT_WEBRTC_INACTIVITY_TIMEOUT_MS),
+  );
   expect(notice).not.toContain("file-sync");
 });
 
@@ -1042,16 +1044,16 @@ test("persistedPeerBudgetNotice: cites the reference for a channel with no named
     "quic" as ConnectionConfig["channel"],
   );
   expect(notice).toContain("docs/EXCHANGE_REFERENCE.md");
-  expect(notice).not.toMatch(waitFigure(DEFAULT_PEER_TIMEOUT_MS));
-  expect(notice).not.toMatch(waitFigure(DEFAULT_RENDEZVOUS_TIMEOUT_MS));
+  expect(notice).not.toMatch(secondsFigure(DEFAULT_PEER_TIMEOUT_MS));
+  expect(notice).not.toMatch(secondsFigure(DEFAULT_RENDEZVOUS_TIMEOUT_MS));
 });
 
 test("persistedPeerBudgetNotice: names the recorded budget when one was written", () => {
   const notice = persistedPeerBudgetNotice(60, 900, "sftp");
-  expect(notice).toContain("connection.options.peer_timeout_ms as 60000");
+  expect(notice).toContain("connection.options.peer_timeout_ms as 60000 (60s)");
   expect(notice).toContain("--accept-timeout (900s) bounded this run alone");
   // The value that was written, not the accept window, is what a later run gets.
-  expect(notice).not.toContain(String(DEFAULT_PEER_TIMEOUT_MS));
+  expect(notice).not.toContain(`${DEFAULT_PEER_TIMEOUT_MS / 1000}s`);
 });
 
 test("validateInvite: online states the disclosed columns in the token and its terms' payload.send", async () => {
@@ -4555,7 +4557,7 @@ test("handler: a webrtc online invite reports the webrtc peer-budget defaults, n
     } as unknown as Arguments);
     const stderr = stdio.stderrWrites.join("");
     expect(exit).not.toHaveBeenCalled();
-    expect(stderr).toMatch(waitFigure(DEFAULT_RENDEZVOUS_TIMEOUT_MS));
+    expect(stderr).toMatch(secondsFigure(DEFAULT_RENDEZVOUS_TIMEOUT_MS));
     expect(stderr).not.toContain("file-sync");
   } finally {
     stdio.restore();

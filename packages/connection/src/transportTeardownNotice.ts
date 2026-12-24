@@ -1,7 +1,16 @@
-// The one piece of a run's transport-teardown notice two workspaces both
+// The pieces of a run's transport-teardown notice two workspaces both
 // handle: the CLI writes it on its operator log, and the console reads it back
 // out of the run's stderr tail. Both consume this package, so the text lives
 // here and neither side keeps a copy of the other's.
+
+/**
+ * How a run's transport-teardown notice opens, whether or not it holds
+ * {@link TEARDOWN_LEFTOVER_FILES_CLAUSE}. The CLI composes the notice from it
+ * (`teardownCeilingNotice` in apps/cli/src/transportTeardown.ts), and the
+ * console tells the notice from a run's own error by it.
+ */
+export const TEARDOWN_NOTICE_OPENING =
+  "the transport did not finish closing within ";
 
 /**
  * The clause a run's transport-teardown notice holds exactly when the

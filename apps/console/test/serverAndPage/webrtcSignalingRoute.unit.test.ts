@@ -744,7 +744,7 @@ describe("POST /api/jobs on the webrtc channel", () => {
       cliMessage: string;
     };
     expect(body.reason).toBe("acceptance-refused");
-    expect(body.cliMessage).toMatch(/^the CLI last wrote on stderr: /);
+    expect(body.cliMessage).toMatch(/^the CLI wrote on stderr: /);
     expect(body.cliMessage).toContain("on 2026-07-01");
     expect(body.cliMessage).not.toContain("\u001b");
     expect(fs.readdirSync(root)).toEqual([]);
@@ -1570,7 +1570,7 @@ describe("POST /api/jobs/invitation (an alcove invite mint)", () => {
     };
     expect(body.reason).toBe("invitation-refused");
     expect(body.filesLeft).toEqual([]);
-    expect(body.cliMessage).toMatch(/^the CLI last wrote on stderr: /);
+    expect(body.cliMessage).toMatch(/^the CLI wrote on stderr: /);
     expect(body.cliMessage).toContain("an ssn column");
     expect(body.cliMessage).not.toContain("\u001b");
     expect(fs.readdirSync(root)).toEqual([]);

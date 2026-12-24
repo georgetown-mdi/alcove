@@ -46,7 +46,7 @@ const ACCEPT_SIGKILL_GRACE_MS = 5_000;
 
 /**
  * How the child ended: `accepted` when it exited 0; `refused` when it exited
- * non-zero, with what it last wrote on stderr; `failed` when it could not be
+ * non-zero, with what it wrote on stderr; `failed` when it could not be
  * spawned or was killed.
  */
 export type AcceptChildResult =
@@ -91,6 +91,7 @@ export function acceptArgv(args: AcceptChildArgs): Array<string> {
   return [
     args.binaryPath,
     "accept",
+    "--log-level=warn",
     "--consent-to-terms",
     "--no-run",
     `--config-file=${args.configPath}`,
