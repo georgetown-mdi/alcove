@@ -42,7 +42,6 @@ import {
 } from "@exchange/directExchangeModel";
 import {
   EXCHANGE_FILES_DEFAULT,
-  ZERO_SETUP_EXCHANGE_FILES,
   exchangeFilesProblems,
 } from "@console/exchangeFilesModel";
 
@@ -606,8 +605,7 @@ describe("the agreed-server step's continue gate", () => {
     // cards' models as the step drives them, rather than by setting the flags.
     const step = gates({
       exchangeFilesBlocked:
-        exchangeFilesProblems(EXCHANGE_FILES_DEFAULT, ZERO_SETUP_EXCHANGE_FILES)
-          .length > 0,
+        exchangeFilesProblems(EXCHANGE_FILES_DEFAULT).length > 0,
       connectionTuningBlocked:
         connectionTuningProblems({
           ...CONNECTION_TUNING_DEFAULT,

@@ -92,19 +92,18 @@ import { seedRows } from "@psi/inviterEditor";
 import { ledgerOutcomeOf } from "@psi/ledger";
 
 import {
-  CONFIG_EXCHANGE_FILES,
-  SPLIT_PAIR_RETAIN_LOCKED_REASON,
-  exchangeFilesOptions,
-  exchangeFilesProblems,
-  withRequiredRetain,
-} from "@console/exchangeFilesModel";
-import {
   FILEDROP_CONNECTION_TUNING,
   SFTP_CONNECTION_TUNING,
   WEBRTC_CONNECTION_TUNING,
   connectionTuningProblems,
   withConnectionTuning,
 } from "@console/connectionTuningModel";
+import {
+  SPLIT_PAIR_RETAIN_LOCKED_REASON,
+  exchangeFilesOptions,
+  exchangeFilesProblems,
+  withRequiredRetain,
+} from "@console/exchangeFilesModel";
 import { AcceptorSftpConnectionCard } from "@console/AcceptorSftpConnectionCard";
 import { AcceptorSignalingServerNotice } from "@console/AcceptorSignalingServerNotice";
 import { ConnectionTuningCard } from "@console/ConnectionTuningCard";
@@ -1065,9 +1064,7 @@ function AcceptorInvitationScreen({
     // fixed into the launch alongside the edits so a later edit to either card
     // cannot retune a run already going.
     const options = withConnectionTuning(
-      fileSyncAccept
-        ? exchangeFilesOptions(runExchangeFiles, CONFIG_EXCHANGE_FILES)
-        : undefined,
+      fileSyncAccept ? exchangeFilesOptions(runExchangeFiles) : undefined,
       connectionTuning,
       tuningCapabilities,
     );
@@ -2182,7 +2179,6 @@ function AcceptorInvitationScreen({
                     {fileSyncAccept && offered?.fileHandling !== false && (
                       <ExchangeFilesCard
                         draft={exchangeFiles}
-                        capabilities={CONFIG_EXCHANGE_FILES}
                         {...(splitPairAccept
                           ? {
                               retainRequiredReason:
@@ -2236,8 +2232,7 @@ function AcceptorInvitationScreen({
                 acceptServerJob &&
                 fileSyncAccept &&
                 offered?.fileHandling !== false &&
-                exchangeFilesProblems(runExchangeFiles, CONFIG_EXCHANGE_FILES)
-                  .length > 0
+                exchangeFilesProblems(runExchangeFiles).length > 0
               }
               connectionTuningBlocked={
                 acceptServerJob &&

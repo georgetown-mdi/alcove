@@ -3,9 +3,7 @@ import { describe, expect, test } from "vitest";
 import { parse as parseYaml } from "yaml";
 
 import {
-  CONFIG_EXCHANGE_FILES,
   EXCHANGE_FILES_DEFAULT,
-  ZERO_SETUP_EXCHANGE_FILES,
   exchangeFilesOptions,
   exchangeFilesProblems,
 } from "@console/exchangeFilesModel";
@@ -30,7 +28,7 @@ const draft = (
 const composedOptions = (
   authored: ExchangeFilesDraft,
 ): Record<string, unknown> => {
-  const options = exchangeFilesOptions(authored, CONFIG_EXCHANGE_FILES);
+  const options = exchangeFilesOptions(authored);
   const doc = parseYaml(
     composeConfigDocument(
       validIntent(options !== undefined ? { options } : {}),
@@ -66,10 +64,7 @@ describe("the authored draft becomes an option block", () => {
   });
 
   test("retain alone yields all three on a zero-setup command line", () => {
-    const options = exchangeFilesOptions(
-      draft({ retainFiles: true }),
-      ZERO_SETUP_EXCHANGE_FILES,
-    );
+    const options = exchangeFilesOptions(draft({ retainFiles: true }));
     expect(zeroSetupOptionsArgv(options)).toEqual([
       "--retain-files",
       "--lockless-rendezvous",
@@ -113,23 +108,9 @@ describe("the authored draft becomes an option block", () => {
     expect(composedOptions(authored)).toMatchObject({
       write_without_renaming: true,
     });
-    expect(
-      zeroSetupOptionsArgv(
-        exchangeFilesOptions(authored, ZERO_SETUP_EXCHANGE_FILES),
-      ),
-    ).toEqual(["--write-without-renaming"]);
-  });
-
-  test("the foreign-file policy is withheld from a zero-setup run", () => {
-    const authored = draft({ unexpectedFiles: "warn" });
-    expect(exchangeFilesOptions(authored, CONFIG_EXCHANGE_FILES)).toEqual({
-      unexpectedFiles: "warn",
-    });
-    // A zero-setup command has no flag for it, so the card never offers it there
-    // and the draft's value never reaches an intent that would drop it.
-    expect(
-      exchangeFilesOptions(authored, ZERO_SETUP_EXCHANGE_FILES),
-    ).toBeUndefined();
+    expect(zeroSetupOptionsArgv(exchangeFilesOptions(authored))).toEqual([
+      "--write-without-renaming",
+    ]);
   });
 });
 

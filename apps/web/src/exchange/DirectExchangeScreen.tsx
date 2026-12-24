@@ -29,7 +29,6 @@ import {
 } from "@components/CsvDelimiterField";
 import {
   EXCHANGE_FILES_DEFAULT,
-  ZERO_SETUP_EXCHANGE_FILES,
   exchangeFilesOptions,
 } from "@console/exchangeFilesModel";
 import {
@@ -216,7 +215,7 @@ export function DirectExchangeScreen() {
     ...directDeduplicateIntentFields(deduplicate),
     ...(csvDelimiter !== undefined ? { csvDelimiter } : {}),
     options: withConnectionTuning(
-      exchangeFilesOptions(exchangeFiles, ZERO_SETUP_EXCHANGE_FILES),
+      exchangeFilesOptions(exchangeFiles),
       connectionTuning,
       directTuningCapabilities,
     ),

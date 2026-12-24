@@ -19,12 +19,6 @@ import {
 import { MAX_TIMER_MS } from "@alcove/connection-settings/promise";
 
 import {
-  CONFIG_EXCHANGE_FILES,
-  EXCHANGE_FILES_DEFAULT,
-  ZERO_SETUP_EXCHANGE_FILES,
-  exchangeFilesOptions,
-} from "@console/exchangeFilesModel";
-import {
   CONNECTION_PER_POLL_SHORT_INTERVAL_ADVISORY,
   CONNECTION_TUNING_DEFAULT,
   DURATION_FIELD_UNITS,
@@ -47,6 +41,10 @@ import {
   timeoutFieldPlaceholder,
   withConnectionTuning,
 } from "@console/connectionTuningModel";
+import {
+  EXCHANGE_FILES_DEFAULT,
+  exchangeFilesOptions,
+} from "@console/exchangeFilesModel";
 import { zeroSetupOptionsArgv } from "@jobs/intentArgv";
 
 import {
@@ -376,10 +374,7 @@ describe("each setting round-trips into the composed config", () => {
 
   test("the authored values reach a zero-setup command line unchanged", () => {
     const options = withConnectionTuning(
-      exchangeFilesOptions(
-        { ...EXCHANGE_FILES_DEFAULT, retainFiles: true },
-        ZERO_SETUP_EXCHANGE_FILES,
-      ),
+      exchangeFilesOptions({ ...EXCHANGE_FILES_DEFAULT, retainFiles: true }),
       draft({
         pollInterval: { magnitude: "10", unit: "m" },
         peerTimeout: { magnitude: "2", unit: "h" },
@@ -819,16 +814,13 @@ describe("the fields the two cards contribute", () => {
     timestampInFilename: "on",
     locklessRendezvous: "on",
     peerId: "alpha",
-    unexpectedFiles: "warn",
     writeWithoutRenaming: true,
   };
 
   test("are disjoint, so the merge overwrites no authored choice", () => {
     const tuning =
       connectionTuningOptions(everyTuningKnob, SFTP_CONNECTION_TUNING) ?? {};
-    const files =
-      exchangeFilesOptions(everyFileHandlingChoice, CONFIG_EXCHANGE_FILES) ??
-      {};
+    const files = exchangeFilesOptions(everyFileHandlingChoice) ?? {};
     expect(Object.keys(tuning).length).toBeGreaterThan(0);
     expect(Object.keys(files).length).toBeGreaterThan(0);
     expect(Object.keys(tuning).filter((field) => field in files)).toEqual([]);

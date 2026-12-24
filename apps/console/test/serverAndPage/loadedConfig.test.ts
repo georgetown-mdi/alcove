@@ -256,7 +256,6 @@ describe("the file-handling draft a loaded options block seeds", () => {
       timestampInFilename: true,
       locklessRendezvous: true,
       peerId: "county",
-      unexpectedFiles: "warn" as const,
       writeWithoutRenaming: true,
     };
     expect(exchangeFilesOptions(exchangeFilesFromOptions(stated))).toEqual(

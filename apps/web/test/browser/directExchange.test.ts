@@ -1568,25 +1568,6 @@ describe("direct exchange file-handling gate", () => {
     await page.getByRole("button", { name: /How files are handled/ }).click();
   }
 
-  test("withholds the control a zero-setup command line cannot hold", async () => {
-    stubJobApi({ sftp: CONFIGURED_SFTP });
-    app.render(createElement(DirectExchangeScreen));
-    await openExchangeFiles();
-
-    // The direct flow composes no configuration document, and `unexpected_files`
-    // has no CLI flag, so the card offers every control that rides the command
-    // line and not the one that does not.
-    await expect
-      .element(page.getByLabelText("Timestamped filenames"))
-      .toBeInTheDocument();
-    await expect
-      .element(page.getByLabelText("Lockless rendezvous"))
-      .toBeInTheDocument();
-    expect(
-      page.getByLabelText("If an unrecognised file appears").query(),
-    ).toBeNull();
-  });
-
   test("states the bilateral agreement as soon as retain mode goes on", async () => {
     stubJobApi({ sftp: CONFIGURED_SFTP });
     app.render(createElement(DirectExchangeScreen));

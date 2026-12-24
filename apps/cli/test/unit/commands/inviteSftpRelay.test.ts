@@ -251,7 +251,7 @@ describe("connection.sftp_relay on a filedrop connection", () => {
       "a block with a placeholder in another field",
       {
         path: "/mnt/share/drop",
-        options: { unexpected_files: "REPLACE_WITH_UNEXPECTED_FILES" },
+        options: { peer_id: "REPLACE_WITH_PEER_ID" },
       },
       "has an invalid filedrop connection block: connection: sftp_relay " +
         "applies to an sftp connection only; remove it",

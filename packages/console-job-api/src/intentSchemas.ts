@@ -170,10 +170,9 @@ export const NOTE_CONTROL_CHAR_PATTERN =
   /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/;
 
 /**
- * The tuning settings a client may set on a job: numeric, boolean, enum and
+ * The tuning settings a client may set on a job: numeric, boolean and
  * bounded-label `FileSyncOptions`, never a path, host, credential or
- * command. `connectionPerPoll` is sftp-only; `unexpectedFiles` has no CLI
- * flag, so the zero-setup arms refuse it.
+ * command. `connectionPerPoll` is sftp-only.
  * Contract: docs/spec/SERVER_JOB_CONFIGURATION.md, "The exchange intent".
  */
 export interface JobExchangeOptions {
@@ -186,7 +185,6 @@ export interface JobExchangeOptions {
   locklessRendezvous?: boolean;
   peerId?: string;
   retainFiles?: boolean;
-  unexpectedFiles?: "error" | "warn" | "ignore";
   connectionPerPoll?: boolean;
   writeWithoutRenaming?: boolean;
   ignoreFilesOlderThanMs?: number | typeof IGNORE_FILES_OLDER_THAN_INFINITE;
@@ -241,12 +239,10 @@ const jobExchangeOptionsFields = {
     .optional(),
 };
 
-// unexpected_files has no CLI flag, so only a configured run admits it. A
-// configured run's peer_id may also hold fields, from a mounted configuration;
-// a zero-setup run's comes from the console's own name control, which takes
-// none.
+// A configured run's peer_id may also hold fields, from a mounted
+// configuration; a zero-setup run's comes from the console's own name control,
+// which takes none.
 const configuredOnlyOptionsFields = {
-  unexpectedFiles: z.enum(["error", "warn", "ignore"]).optional(),
   peerId: z
     .string()
     .refine(
@@ -1479,7 +1475,6 @@ export interface JobConfigurationSettings {
   timestampInFilename?: boolean | null;
   locklessRendezvous?: boolean | null;
   peerId?: string | null;
-  unexpectedFiles?: "error" | "warn" | "ignore" | null;
   writeWithoutRenaming?: boolean | null;
   connectionPerPoll?: boolean | null;
   ignoreFilesOlderThanMs?:
@@ -1523,7 +1518,6 @@ const jobConfigurationSettingsFields = {
   timestampInFilename: jobExchangeOptionsFields.timestampInFilename.nullable(),
   locklessRendezvous: jobExchangeOptionsFields.locklessRendezvous.nullable(),
   peerId: configuredOnlyOptionsFields.peerId.nullable(),
-  unexpectedFiles: configuredOnlyOptionsFields.unexpectedFiles.nullable(),
   writeWithoutRenaming:
     jobExchangeOptionsFields.writeWithoutRenaming.nullable(),
   connectionPerPoll: z.boolean().optional().nullable(),

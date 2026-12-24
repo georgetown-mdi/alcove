@@ -78,7 +78,6 @@ const OPTION_NAMES = [
   "timestampInFilename",
   "locklessRendezvous",
   "peerId",
-  "unexpectedFiles",
   "writeWithoutRenaming",
   "connectionPerPoll",
   "ignoreFilesOlderThanMs",
@@ -195,7 +194,6 @@ describe("a saved setting opens as the operator left it", () => {
           timestampInFilename: "on",
           locklessRendezvous: "off",
           peerId: "site-a",
-          unexpectedFiles: "warn",
           writeWithoutRenaming: true,
         },
         connectionTuning: {
@@ -209,7 +207,6 @@ describe("a saved setting opens as the operator left it", () => {
       timestampInFilename: true,
       locklessRendezvous: false,
       peerId: "site-a",
-      unexpectedFiles: "warn",
       writeWithoutRenaming: true,
       ignoreFilesOlderThanMs: "infinite",
     });

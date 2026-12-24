@@ -45,7 +45,8 @@ import {
   ConnectionError,
 } from "@alcove/errors/errors";
 import { MAX_FRAME_SIZE_BYTES } from "@alcove/connection/frameSize";
-import { safeParseConnectionConfig } from "@alcove/connection-settings/connection";
+import { parseExchangeSpec } from "../../src/config/exchangeSpec.ts";
+import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import {
   isHelloTempName,
   parseSizedControlName,
@@ -5195,14 +5196,16 @@ describe.each([
     ["unexpected_files: warn", { unexpected_files: "warn" }],
     ["unexpected_files: ignore", { unexpected_files: "ignore" }],
   ])("with %s in the configuration", async (_setting, settingKeys) => {
-    const loaded = safeParseConnectionConfig({
-      channel: "filedrop",
-      path: "/test",
-      options: { ...modeKeys, ...settingKeys },
+    const { connection: config } = parseExchangeSpec({
+      connection: {
+        channel: "filedrop",
+        path: "/test",
+        options: { ...modeKeys, ...settingKeys },
+      },
+      linkage_terms: getDefaultLinkageTerms("Agency A"),
     });
-    if (!loaded.success || loaded.data.channel !== "filedrop")
-      throw new Error("the configuration did not load");
-    const config = loaded.data;
+    if (config.channel !== "filedrop")
+      throw new Error("expected a filedrop connection");
 
     const files = new Map<string, Buffer>();
     const received: unknown[] = [];

@@ -1440,19 +1440,6 @@ describe("console acceptor file-handling gate", () => {
     await page.getByRole("button", { name: /How files are handled/ }).click();
   }
 
-  test("offers the whole card, including what only a composed config holds", async () => {
-    stubServerJobAccept();
-    window.location.hash = await encodeToken(FILEDROP_ENDPOINT);
-    app.render(createElement(AcceptorScreen));
-    await openExchangeFiles();
-
-    // An accept the console conducts composes a configuration document, so the
-    // foreign-file policy -- a configuration-only key -- is offered here.
-    await expect
-      .element(page.getByLabelText("If an unrecognised file appears"))
-      .toBeInTheDocument();
-  });
-
   test("states the bilateral agreement as soon as retain mode goes on", async () => {
     stubServerJobAccept();
     window.location.hash = await encodeToken(FILEDROP_ENDPOINT);

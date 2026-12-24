@@ -142,10 +142,6 @@ import {
 } from "@psi/transportChooser";
 
 import {
-  CONFIG_EXCHANGE_FILES,
-  exchangeFilesOptions,
-} from "@console/exchangeFilesModel";
-import {
   SIGNALING_SERVER_CHANGED_ALERT,
   sameSignalingServer,
   webrtcEndpointForSignalingServer,
@@ -164,6 +160,7 @@ import {
   splitDirectoryRetainProblem,
 } from "@console/sftpConnectionChoice";
 import { consoleAcquiredCsv } from "@console/consoleAcquiredCsv";
+import { exchangeFilesOptions } from "@console/exchangeFilesModel";
 
 import {
   CONFIGURATION_SAVE_BUSY,
@@ -1349,9 +1346,7 @@ export function InviterScreen() {
   // sheet cannot describe a file-handling regime the run does not have. A
   // WebRTC run handles no files, so it takes the tuning alone.
   const runOptions = withConnectionTuning(
-    transport === "webrtc"
-      ? undefined
-      : exchangeFilesOptions(exchangeFiles, CONFIG_EXCHANGE_FILES),
+    transport === "webrtc" ? undefined : exchangeFilesOptions(exchangeFiles),
     connectionTuning,
     tuningCapabilities,
   );

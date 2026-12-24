@@ -77,7 +77,6 @@ const SETTING_KEYS: {
   timestampInFilename: "connection.options.timestamp_in_filename",
   locklessRendezvous: "connection.options.lockless_rendezvous",
   peerId: "connection.options.peer_id",
-  unexpectedFiles: "connection.options.unexpected_files",
   writeWithoutRenaming: "connection.options.write_without_renaming",
   connectionPerPoll: "connection.options.connection_per_poll",
   ignoreFilesOlderThanMs: "connection.options.ignore_files_older_than_ms",

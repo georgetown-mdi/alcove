@@ -49,14 +49,6 @@ export const LOCKLESS_RENDEZVOUS_LABEL = "Lockless rendezvous";
  */
 export type FileSyncToggle = "auto" | "on" | "off";
 
-/**
- * The foreign-file policy as the card holds it. `auto` leaves the field unset, so
- * the mode-coupled default applies (`error` on a plain delete-mode transport,
- * `warn` once retain mode or lockless rendezvous is on); the other three state
- * the schema's `unexpected_files` values explicitly.
- */
-export type UnexpectedFilesChoice = "auto" | "error" | "warn" | "ignore";
-
 /** The operator's authored file-handling choices for one exchange. `peerId` is
  * held as the raw field text; blank means unset. `loadedPeerIdTemplate` is a
  * mounted configuration's `peer_id` when it holds fields, which the name
@@ -67,7 +59,6 @@ export interface ExchangeFilesDraft {
   locklessRendezvous: FileSyncToggle;
   peerId: string;
   loadedPeerIdTemplate?: string;
-  unexpectedFiles: UnexpectedFilesChoice;
   writeWithoutRenaming: boolean;
 }
 
@@ -78,7 +69,6 @@ export const EXCHANGE_FILES_DEFAULT: ExchangeFilesDraft = {
   timestampInFilename: "auto",
   locklessRendezvous: "auto",
   peerId: "",
-  unexpectedFiles: "auto",
   writeWithoutRenaming: false,
 };
 
@@ -151,14 +141,9 @@ function toggleValue(toggle: FileSyncToggle): boolean | undefined {
  * command line. An explicitly-off toggle is left as the operator stated it, so
  * the contradiction reaches {@link exchangeFilesProblems} rather than being
  * silently corrected.
- *
- * `unexpectedFiles` is included only when the caller's flow can hold it (see
- * {@link ExchangeFilesCapabilities}); a flow that cannot must not put a value on
- * the intent that would be dropped downstream.
  */
 export function exchangeFilesOptions(
   draft: ExchangeFilesDraft,
-  capabilities: ExchangeFilesCapabilities = { unexpectedFiles: true },
 ): JobExchangeOptions | undefined {
   const timestampInFilename = toggleValue(draft.timestampInFilename);
   const locklessRendezvous = toggleValue(draft.locklessRendezvous);
@@ -168,39 +153,11 @@ export function exchangeFilesOptions(
     ...(timestampInFilename !== undefined ? { timestampInFilename } : {}),
     ...(locklessRendezvous !== undefined ? { locklessRendezvous } : {}),
     ...(peerId !== "" ? { peerId } : {}),
-    ...(capabilities.unexpectedFiles && draft.unexpectedFiles !== "auto"
-      ? { unexpectedFiles: draft.unexpectedFiles }
-      : {}),
     ...(draft.writeWithoutRenaming ? { writeWithoutRenaming: true } : {}),
   };
   const resolved = withRetainModeImplications(stated);
   return Object.keys(resolved).length === 0 ? undefined : resolved;
 }
-
-/** Which of the card's controls the calling flow can actually hold. A zero-setup
- * (Direct) run composes no configuration document, and `unexpected_files` has no
- * CLI flag, so that one control is offered only where a config document is
- * composed. */
-export interface ExchangeFilesCapabilities {
-  unexpectedFiles: boolean;
-}
-
-/** The capabilities of a flow that composes an `alcove.yaml` (the invitation
- * flows): every control the card offers reaches the run as a configuration key. */
-export const CONFIG_EXCHANGE_FILES: ExchangeFilesCapabilities = {
-  unexpectedFiles: true,
-};
-
-/**
- * The capabilities of a flow whose whole configuration is the command line (the
- * Direct, zero-setup flow). `unexpected_files` is a configuration-only key with no
- * CLI flag, so it cannot ride a zero-setup command and the card withholds it here
- * rather than accepting a value the run would drop. Retain mode's trio and the
- * party name all have flags, so those are included in full.
- */
-export const ZERO_SETUP_EXCHANGE_FILES: ExchangeFilesCapabilities = {
-  unexpectedFiles: false,
-};
 
 /**
  * Everything wrong with the draft, as messages to show beside the card -- empty
@@ -217,7 +174,6 @@ export const ZERO_SETUP_EXCHANGE_FILES: ExchangeFilesCapabilities = {
  */
 export function exchangeFilesProblems(
   draft: ExchangeFilesDraft,
-  capabilities: ExchangeFilesCapabilities = { unexpectedFiles: true },
 ): Array<string> {
   const peerId = draft.peerId.trim();
   if (peerId !== "" && !isAdmissiblePeerId(peerId)) {
@@ -225,7 +181,7 @@ export function exchangeFilesProblems(
     if (!isAdmissiblePeerIdTemplate(peerId))
       return [PEER_ID_TEMPLATE_SHAPE_MESSAGE];
   }
-  const options = exchangeFilesOptions(draft, capabilities);
+  const options = exchangeFilesOptions(draft);
   if (options === undefined) return [];
   const validation = safeParseFileSyncOptions(options);
   if (validation.success) return [];

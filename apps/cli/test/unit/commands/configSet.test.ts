@@ -396,6 +396,11 @@ describe("a refused name", () => {
       "An argument you gave names no setting.",
     ],
     [
+      "a key an older configuration may hold",
+      ["connection.options.unexpected_files=hunter2"],
+      "connection.options has no setting by the name you gave.",
+    ],
+    [
       "a removed flag",
       ["--vault-path", "hunter2"],
       "Unknown option --vault-path",

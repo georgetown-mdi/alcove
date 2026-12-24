@@ -415,15 +415,6 @@ export const OPTIONAL_SECTIONS = `# --- Optional sections (uncomment and edit to
 #     - relay.example.org
 #     - turn.cloudflare.com
 
-# unexpected_files (sftp and filedrop): what to do when a file that is not part
-# of the exchange appears in the shared directory during it. error stops the
-# exchange, warn logs the file and continues, ignore skips it. Unset, it is
-# error, or warn when retain_files or lockless_rendezvous is set. Your own
-# setting: your partner may use another. Add it under connection.options above:
-# connection:
-#   options:
-#     unexpected_files: warn
-
 # legal_agreement: the data sharing agreement authorizing this exchange, the
 # purpose of this disclosure under it, and the agreement's expiration date,
 # recorded in both parties' exchange records. purpose and expiration_date are

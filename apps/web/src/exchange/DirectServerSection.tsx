@@ -14,15 +14,12 @@ import {
   SPLIT_RETAIN_REQUIRED_TITLE,
   splitRendezvousRetainProblem,
 } from "@console/filedropRendezvousChoice";
-import {
-  ZERO_SETUP_EXCHANGE_FILES,
-  exchangeFilesProblems,
-} from "@console/exchangeFilesModel";
 import { ConnectionTuningCard } from "@console/ConnectionTuningCard";
 import { ExchangeFilesCard } from "@console/ExchangeFilesCard";
 import { RunDiagnosticsCard } from "@console/RunDiagnosticsCard";
 import { SftpConnectionCard } from "@console/SftpConnectionCard";
 import { SharedFolderExposureNotice } from "@console/SharedFolderExposureNotice";
+import { exchangeFilesProblems } from "@console/exchangeFilesModel";
 import { quickExchangeSftpRefusal } from "@console/quickExchangeSftpRefusal";
 import { splitDirectoryRetainProblem } from "@console/sftpConnectionChoice";
 import styles from "@styles/app.module.css";
@@ -114,9 +111,7 @@ export function DirectServerSection({
   const blockedReason = directServerBlockedReason({
     transport,
     transportReady,
-    exchangeFilesBlocked:
-      exchangeFilesProblems(exchangeFiles, ZERO_SETUP_EXCHANGE_FILES).length >
-      0,
+    exchangeFilesBlocked: exchangeFilesProblems(exchangeFiles).length > 0,
     connectionTuningBlocked:
       connectionTuningProblems(connectionTuning, tuningCapabilities).length > 0,
     runDiagnosticsBlocked: runDiagnosticsProblems(runDiagnostics).length > 0,
@@ -230,11 +225,7 @@ export function DirectServerSection({
         </Alert>
       )}
 
-      <ExchangeFilesCard
-        draft={exchangeFiles}
-        capabilities={ZERO_SETUP_EXCHANGE_FILES}
-        onChange={onExchangeFiles}
-      />
+      <ExchangeFilesCard draft={exchangeFiles} onChange={onExchangeFiles} />
 
       <ConnectionTuningCard
         draft={connectionTuning}
