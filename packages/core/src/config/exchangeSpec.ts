@@ -217,7 +217,8 @@ const EXCHANGE_FILE_WIDTH_BOUNDS: WidthBounds = new Map([
  * than stripped, wherever in the document it sits: a consumer writes the parse
  * result back out, so a dropped key is a setting the operator wrote and the next
  * file does not hold ({@link droppedSettingIssues}; docs/spec/EXCHANGE_FILE.md,
- * "What a consumer does with a setting it cannot honor"). One key written in
+ * "What a consumer does with a setting it cannot honor"), except the one
+ * removed setting ({@link withoutRemovedSetting}). One key written in
  * both spellings is refused by the case conversion above
  * (`keyFoldCollisionIssue`). Every refusal names its keys as the raw document
  * spells them (`unrecognizedKeysAsWritten`), the schema's own included.
@@ -274,12 +275,28 @@ function safeParseWith(
     raw,
     EXCHANGE_FILE_WIDTH_BOUNDS,
     (camelized, parsed) => [
-      ...droppedSettingIssues(raw, camelized, parsed),
+      ...droppedSettingIssues(raw, withoutRemovedSetting(camelized), parsed),
       ...exchangeFileVersionIssues(camelized, parsed, policy),
     ],
   );
   if (result.success) return result;
   return failure(withNewerFileHint(result.error.issues));
+}
+
+/**
+ * The document without `connection.options.unexpected_files`, a setting of
+ * earlier builds on `sftp` and `filedrop`: such a file that holds it loads, and
+ * nothing reads it (docs/spec/EXCHANGE_FILE.md, "A removed setting").
+ */
+function withoutRemovedSetting(camelized: unknown): unknown {
+  const document = camelized as {
+    connection?: { channel?: unknown; options?: Record<string, unknown> };
+  };
+  const channel = document.connection?.channel;
+  if (channel !== "sftp" && channel !== "filedrop") return camelized;
+  if (document.connection?.options === undefined) return camelized;
+  const { unexpectedFiles: _removed, ...options } = document.connection.options;
+  return { ...document, connection: { ...document.connection, options } };
 }
 
 /**

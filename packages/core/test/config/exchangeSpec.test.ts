@@ -697,6 +697,48 @@ test("connection.options reads write_without_renaming on sftp and filedrop", () 
   }
 });
 
+test.each([
+  ["filedrop", { path: "/mnt/share" }],
+  ["sftp", { server: { host: "sftp.example.org" } }],
+])(
+  "a %s file holding the removed unexpected_files loads without it, whatever its value",
+  (channel, fields) => {
+    const withOptions = (options: Record<string, unknown>) =>
+      safeParseExchangeSpec({
+        linkage_terms: minimalSsnTerms,
+        connection: { channel, ...fields, options },
+      });
+    for (const value of ["error", "warn", "ignore", "other"])
+      expect(
+        withOptions({ poll_interval_ms: 3000, unexpected_files: value }).data
+          ?.connection.options,
+      ).toEqual({ pollIntervalMs: 3000 });
+    // The exception is this one key: a misspelled neighbor is still refused.
+    expect(
+      withOptions({
+        unexpected_files: "warn",
+        unexpected_file: "warn",
+      }).error?.issues.map((issue) => issue.message),
+    ).toEqual([
+      `Unrecognized key: "unexpected_file"${NEWER_EXCHANGE_FILE_HINT}`,
+    ]);
+  },
+);
+
+test("a webrtc file holding unexpected_files is refused as an unread key", () => {
+  const result = safeParseExchangeSpec({
+    linkage_terms: minimalSsnTerms,
+    connection: {
+      channel: "webrtc",
+      server: { host: "peer.example.org" },
+      options: { unexpected_files: "warn" },
+    },
+  });
+  expect(result.error?.issues.map((issue) => issue.message)).toEqual([
+    `Unrecognized key: "unexpected_files"${NEWER_EXCHANGE_FILE_HINT}`,
+  ]);
+});
+
 test("connection.options refuses publish_without_rename as an unread key", () => {
   const result = safeParseExchangeSpec({
     ...minimalSpec,

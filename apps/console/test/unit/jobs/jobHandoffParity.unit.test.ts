@@ -70,7 +70,6 @@ const MAXIMAL_OPTIONS: Required<JobExchangeOptions> = {
   locklessRendezvous: true,
   timestampInFilename: true,
   peerId: "clinic-a",
-  unexpectedFiles: "warn",
   pollIntervalMs: 600_000,
   peerTimeoutMs: 7_200_000,
   inactivityTimeoutMs: 5_400_000,
@@ -96,13 +95,6 @@ const TUNING_OPTION_ROUTES: Record<
     flag: "--timestamp-in-filename",
   },
   peerId: { configKey: "peer_id", flag: "--peer-id=clinic-a" },
-  unexpectedFiles: {
-    configKey: "unexpected_files",
-    flag: null,
-    because:
-      "a configuration-only setting with no CLI flag; the zero-setup arms " +
-      "refuse it rather than accept a choice the command line would drop",
-  },
   pollIntervalMs: {
     configKey: "poll_interval_ms",
     flag: "--polling-frequency=600000ms",
@@ -175,12 +167,10 @@ function maximalExchangeIntent(): JobSftpExchangeIntent {
   });
 }
 
-/** An sftp zero-setup intent with every authorable field set. `unexpectedFiles`
- * is dropped: the zero-setup arms refuse it (see {@link TUNING_OPTION_ROUTES}). */
+/** An sftp zero-setup intent with every authorable field set. */
 function maximalZeroSetupIntent(): JobZeroSetupSftpIntent {
-  const { unexpectedFiles: _configOnly, ...zeroSetupOptions } = MAXIMAL_OPTIONS;
   return validZeroSetupSftpIntent({
-    options: zeroSetupOptions,
+    options: MAXIMAL_OPTIONS,
     eventStream: true,
     diagnosticRun: true,
     sweepExchangeFiles: true,
@@ -516,7 +506,6 @@ describe("the composed config stays one format with one validator", () => {
       locklessRendezvous: true,
       timestampInFilename: true,
       peerId: "clinic-a",
-      unexpectedFiles: "warn",
       pollIntervalMs: 600_000,
       peerTimeoutMs: 7_200_000,
       inactivityTimeoutMs: 5_400_000,

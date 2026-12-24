@@ -157,13 +157,6 @@ test("a spent SFTP reconnect budget exits 64 through the bridge", async () => {
   expectBridgedUsageExit(err, /no reconnections are left/);
 });
 
-test("an unexpected file mid-exchange exits 64 through the bridge", async () => {
-  const { bridge } = await rendezvous();
-  fs.writeFileSync(path.join(dropDir, "stray.txt"), "not part of the exchange");
-  const err = await rejection(bridge.receive());
-  expectBridgedUsageExit(err, /unexpected file\(s\) appeared/);
-});
-
 test("a corrupt partner message exits 64 through the bridge", async () => {
   const { bridge } = await rendezvous();
   // This build's version byte, so the version check passes and the short

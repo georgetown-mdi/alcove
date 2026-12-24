@@ -248,7 +248,6 @@ function probeIntentFields(): JobExchangeIntentBase & {
       locklessRendezvous: true,
       peerId: "probe",
       retainFiles: true,
-      unexpectedFiles: "warn",
       writeWithoutRenaming: true,
       ignoreFilesOlderThanMs: 1000,
     },
@@ -747,9 +746,6 @@ function disclosedOptions(options: FileSyncOptions): DisclosedFileSyncOptions {
     ...(options.peerId !== undefined ? { peerId: options.peerId } : {}),
     ...(options.retainFiles !== undefined
       ? { retainFiles: options.retainFiles }
-      : {}),
-    ...(options.unexpectedFiles !== undefined
-      ? { unexpectedFiles: options.unexpectedFiles }
       : {}),
     ...(options.connectionPerPoll !== undefined
       ? { connectionPerPoll: options.connectionPerPoll }

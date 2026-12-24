@@ -194,10 +194,6 @@ interface Options {
   // See FileSyncOptions.ignoreFilesOlderThanMs. Unset resolves to the arrival
   // budget at the use site.
   ignoreFilesOlderThanMs?: number | "infinite";
-  // For a file that appears mid-loop and is neither an exchange file nor a
-  // temp write. Unset resolves to a mode-dependent default at the use site
-  // (resolveUnexpectedFilesPolicy); an explicit value wins.
-  unexpectedFiles?: "error" | "warn" | "ignore";
   // CLI-only and never persisted (--sweep-exchange-files): absent from
   // FileSyncOptions and its schema, so it reaches here only through the
   // constructor. See
@@ -799,8 +795,6 @@ export class FileSyncConnection extends EventEmitter<Events, never> {
     if (config.options?.ignoreFilesOlderThanMs !== undefined)
       this.options.ignoreFilesOlderThanMs =
         config.options.ignoreFilesOlderThanMs;
-    if (config.options?.unexpectedFiles !== undefined)
-      this.options.unexpectedFiles = config.options.unexpectedFiles;
     if (config.options?.writeWithoutRenaming !== undefined)
       this.options.writeWithoutRenaming = config.options.writeWithoutRenaming;
     if (config.options?.peerId !== undefined) {

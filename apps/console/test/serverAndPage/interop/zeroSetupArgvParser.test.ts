@@ -19,7 +19,6 @@ import {
 } from "@console/connectionTuningModel";
 import {
   EXCHANGE_FILES_DEFAULT,
-  ZERO_SETUP_EXCHANGE_FILES,
   exchangeFilesOptions,
 } from "@console/exchangeFilesModel";
 import {
@@ -89,10 +88,11 @@ afterEach(cleanup);
  */
 function retainModeFileSyncArgs(): Array<string> {
   return zeroSetupOptionsArgv(
-    exchangeFilesOptions(
-      { ...EXCHANGE_FILES_DEFAULT, retainFiles: true, peerId: "clinic-a" },
-      ZERO_SETUP_EXCHANGE_FILES,
-    ),
+    exchangeFilesOptions({
+      ...EXCHANGE_FILES_DEFAULT,
+      retainFiles: true,
+      peerId: "clinic-a",
+    }),
   );
 }
 
@@ -211,10 +211,10 @@ describe(
 
     test("the write-without-renaming token survives a real parse", async () => {
       const optionArgs = zeroSetupOptionsArgv(
-        exchangeFilesOptions(
-          { ...EXCHANGE_FILES_DEFAULT, writeWithoutRenaming: true },
-          ZERO_SETUP_EXCHANGE_FILES,
-        ),
+        exchangeFilesOptions({
+          ...EXCHANGE_FILES_DEFAULT,
+          writeWithoutRenaming: true,
+        }),
       );
       expect(optionArgs).toEqual(["--write-without-renaming"]);
       const { argv, dir } = await captureFiledropArgv(optionArgs);
@@ -531,20 +531,6 @@ describe(
       const parsed = parseWithRealCli(mistyped, dir);
       expect(parsed.status).toBe(EXIT_USAGE);
       expect(parsed.stderr).toContain("Unknown option --retain-file;");
-    });
-
-    test("the foreign-file policy has no flag, which is why zero-setup withholds it", async () => {
-      // The capabilities gate's reason, driven rather than asserted: the card offers
-      // `unexpected_files` only where a configuration document holds it, and a
-      // zero-setup run composes none. Were it emitted anyway, the run would not
-      // silently drop the operator's choice -- the CLI would refuse the command.
-      const { argv, dir } = await captureFiledropArgv([
-        ...retainModeFileSyncArgs(),
-        "--unexpected-files=warn",
-      ]);
-      const parsed = parseWithRealCli(argv, dir);
-      expect(parsed.status).toBe(EXIT_USAGE);
-      expect(parsed.stderr).toContain("Unknown option --unexpected-files");
     });
 
     test("a split-directory sftp argv survives a real parse under retain mode", async () => {

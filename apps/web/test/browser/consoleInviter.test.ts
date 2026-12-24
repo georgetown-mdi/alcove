@@ -982,19 +982,6 @@ describe("console inviter file-handling gate", () => {
     path: "/drops/alcove",
   };
 
-  test("offers the whole card, including what only a composed config holds", async () => {
-    stubJobApi({ sftp: RUN_HERE_SFTP });
-    app.render(createElement(InviterScreen));
-    await reachReviewCreate();
-    await openExchangeFiles();
-
-    // The invitation flow composes an alcove.yaml, so every control reaches the
-    // run as a configuration key -- the foreign-file policy included.
-    await expect
-      .element(page.getByLabelText("If an unrecognised file appears"))
-      .toBeInTheDocument();
-  });
-
   test("states the bilateral agreement as soon as retain mode goes on", async () => {
     stubJobApi({ sftp: RUN_HERE_SFTP });
     app.render(createElement(InviterScreen));

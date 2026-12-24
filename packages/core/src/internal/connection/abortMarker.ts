@@ -69,7 +69,7 @@ const expectedAbortMarkerName = (writerId: string): string =>
  * True only for this party's or the peer's abort marker under its exact name,
  * the byte count included. The poll loop tolerates these two, so a planted
  * `<other>-abort-<n>.json`, or one under either id with another byte count,
- * still meets the unexpected-files policy.
+ * still draws the unexpected-file warning.
  */
 export const isExpectedAbortName = (
   name: string,
@@ -297,7 +297,7 @@ export class AbortMarkerSubsystem {
   // abandoned, leaving a temp-*.tmp. No safeDelete is attempted here: the
   // next exchange's entry-time orphaned-temp sweep removes it (in both
   // modes, since a temp is a failed in-flight write, never transcript),
-  // running before any poll-loop unexpected-files policy. A delete on the
+  // running before the poll loop looks for unexpected files. A delete on the
   // already-sick transport that just failed the rename would only add
   // another bounded wait for no gain over the self-heal.
   private async runAbortMarkerWrite(): Promise<void> {

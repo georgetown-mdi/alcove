@@ -50,9 +50,13 @@ export const ERROR_CLASS_EXIT_CODES: ReadonlyArray<{
     planted: 'a UsageError behind a ConnectionError of kind "transport"',
     code: 64,
     plant: () =>
-      new ConnectionError("the directory holds a foreign file", "transport", {
-        cause: new UsageError("unexpected file(s) appeared"),
-      }),
+      new ConnectionError(
+        "the directory holds a corrupt message file",
+        "transport",
+        {
+          cause: new UsageError("the message file is corrupt"),
+        },
+      ),
   },
   {
     planted: 'a UsageError behind a ConnectionError of kind "security"',

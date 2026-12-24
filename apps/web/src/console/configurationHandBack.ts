@@ -8,16 +8,15 @@ import { ownColumnsField } from "@psi/ownColumnsModel";
 import { resolveCsvDelimiter } from "@components/csvDelimiterChoice";
 
 import {
-  CONFIG_EXCHANGE_FILES,
-  exchangeFilesOptions,
-  exchangeFilesProblems,
-} from "./exchangeFilesModel";
-import {
   FILEDROP_CONNECTION_TUNING,
   SFTP_CONNECTION_TUNING,
   connectionTuningProblems,
   withConnectionTuning,
 } from "./connectionTuningModel";
+import {
+  exchangeFilesOptions,
+  exchangeFilesProblems,
+} from "./exchangeFilesModel";
 
 import type {
   JobConfigurationHandBack,
@@ -71,7 +70,7 @@ export interface OwnSettingsDrafts {
 export function ownSettings(drafts: OwnSettingsDrafts): OwnSettings {
   const options =
     withConnectionTuning(
-      exchangeFilesOptions(drafts.exchangeFiles, CONFIG_EXCHANGE_FILES),
+      exchangeFilesOptions(drafts.exchangeFiles),
       drafts.connectionTuning,
       drafts.channel === "sftp"
         ? SFTP_CONNECTION_TUNING
@@ -89,7 +88,6 @@ export function ownSettings(drafts: OwnSettingsDrafts): OwnSettings {
     timestampInFilename: options.timestampInFilename,
     locklessRendezvous: options.locklessRendezvous,
     peerId: options.peerId,
-    unexpectedFiles: options.unexpectedFiles,
     writeWithoutRenaming: options.writeWithoutRenaming,
     connectionPerPoll: options.connectionPerPoll,
     ignoreFilesOlderThanMs: options.ignoreFilesOlderThanMs,
@@ -145,8 +143,7 @@ export function ownSettingsHeld(drafts: OwnSettingsDrafts): boolean {
         ? SFTP_CONNECTION_TUNING
         : FILEDROP_CONNECTION_TUNING,
     ).length > 0 ||
-    exchangeFilesProblems(drafts.exchangeFiles, CONFIG_EXCHANGE_FILES).length >
-      0 ||
+    exchangeFilesProblems(drafts.exchangeFiles).length > 0 ||
     note.length > MAX_TEXT_LENGTH ||
     NOTE_CONTROL_CHAR_PATTERN.test(note) ||
     (receipts.maxAgeEnabled &&

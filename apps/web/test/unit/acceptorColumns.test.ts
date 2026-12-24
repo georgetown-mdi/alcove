@@ -35,14 +35,13 @@ import {
 import { CSV_DELIMITER_SINGLE_COLUMN_REMEDY } from "@components/csvDelimiterChoice";
 
 import {
-  CONFIG_EXCHANGE_FILES,
-  EXCHANGE_FILES_DEFAULT,
-  exchangeFilesProblems,
-} from "@console/exchangeFilesModel";
-import {
   CONNECTION_TUNING_DEFAULT,
   connectionTuningProblems,
 } from "@console/connectionTuningModel";
+import {
+  EXCHANGE_FILES_DEFAULT,
+  exchangeFilesProblems,
+} from "@console/exchangeFilesModel";
 
 import {
   RECEIPTS_DEFAULT,
@@ -982,8 +981,7 @@ describe("acceptor launch gates", () => {
       deduplicateChangedAfterConsent: false,
       connectionBlocked: false,
       exchangeFilesBlocked:
-        exchangeFilesProblems(EXCHANGE_FILES_DEFAULT, CONFIG_EXCHANGE_FILES)
-          .length > 0,
+        exchangeFilesProblems(EXCHANGE_FILES_DEFAULT).length > 0,
       connectionTuningBlocked:
         connectionTuningProblems({
           ...CONNECTION_TUNING_DEFAULT,

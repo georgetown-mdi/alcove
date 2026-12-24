@@ -26,12 +26,7 @@ import {
   withRequiredRetain,
 } from "./exchangeFilesModel";
 
-import type {
-  ExchangeFilesCapabilities,
-  ExchangeFilesDraft,
-  FileSyncToggle,
-  UnexpectedFilesChoice,
-} from "./exchangeFilesModel";
+import type { ExchangeFilesDraft, FileSyncToggle } from "./exchangeFilesModel";
 
 const TOGGLE_CHOICES: ReadonlyArray<{ value: FileSyncToggle; label: string }> =
   [
@@ -39,16 +34,6 @@ const TOGGLE_CHOICES: ReadonlyArray<{ value: FileSyncToggle; label: string }> =
     { value: "on", label: "On" },
     { value: "off", label: "Off" },
   ];
-
-const UNEXPECTED_FILES_CHOICES: ReadonlyArray<{
-  value: UnexpectedFilesChoice;
-  label: string;
-}> = [
-  { value: "auto", label: "Automatic" },
-  { value: "error", label: "Stop the exchange" },
-  { value: "warn", label: "Warn and continue" },
-  { value: "ignore", label: "Ignore" },
-];
 
 /** The collapsed summary, so a closed card is not a blind box: it names the
  * choices that change what the exchange leaves behind or how it writes. */
@@ -78,15 +63,10 @@ function draftSummary(draft: ExchangeFilesDraft): string {
  */
 export function ExchangeFilesCard({
   draft,
-  capabilities,
   retainRequiredReason,
   onChange,
 }: {
   draft: ExchangeFilesDraft;
-  /** Which controls this flow supports; a flow that composes no configuration
-   * document omits the unexpected-files control rather than accepting a value it
-   * would drop. */
-  capabilities: ExchangeFilesCapabilities;
   /** Why the run's connection requires retain mode, when it does: the card then
    * shows retain on and not editable, with this line, while `draft` keeps the
    * operator's own choice. */
@@ -96,7 +76,7 @@ export function ExchangeFilesCard({
   const [open, setOpen] = useState(false);
   const retainRequired = retainRequiredReason !== undefined;
   const shown = withRequiredRetain(draft, retainRequired);
-  const problems = exchangeFilesProblems(shown, capabilities);
+  const problems = exchangeFilesProblems(shown);
   const set = <TField extends keyof ExchangeFilesDraft>(
     key: TField,
     value: ExchangeFilesDraft[TField],
@@ -198,29 +178,6 @@ export function ExchangeFilesCard({
           value={draft.peerId}
           onChange={(event) => set("peerId", event.currentTarget.value)}
         />
-
-        {capabilities.unexpectedFiles && (
-          <NativeSelect
-            label="If an unrecognised file appears"
-            description={
-              "What to do when a file that is not part of this exchange turns " +
-              "up in the shared folder mid-run. Automatic stops the " +
-              "exchange on a plain folder and warns when the settings above " +
-              "mark it as kept in step by a sync tool."
-            }
-            value={draft.unexpectedFiles}
-            data={UNEXPECTED_FILES_CHOICES.map((choice) => ({
-              value: choice.value,
-              label: choice.label,
-            }))}
-            onChange={(event) =>
-              set(
-                "unexpectedFiles",
-                event.currentTarget.value as UnexpectedFilesChoice,
-              )
-            }
-          />
-        )}
 
         <Checkbox
           checked={draft.writeWithoutRenaming}

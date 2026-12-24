@@ -194,8 +194,6 @@ export function exchangeFilesFromOptions(
     ...(stated.peerId?.includes("%") === true
       ? { loadedPeerIdTemplate: stated.peerId }
       : {}),
-    unexpectedFiles:
-      stated.unexpectedFiles ?? EXCHANGE_FILES_DEFAULT.unexpectedFiles,
     writeWithoutRenaming:
       stated.writeWithoutRenaming ??
       EXCHANGE_FILES_DEFAULT.writeWithoutRenaming,

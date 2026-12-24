@@ -543,7 +543,6 @@ describe("buildJobHandoff composes a portable, secret-free template", () => {
           locklessRendezvous: true,
           timestampInFilename: true,
           peerId: "clinic-a",
-          unexpectedFiles: "warn",
         },
       }),
       undefined,
@@ -559,7 +558,6 @@ describe("buildJobHandoff composes a portable, secret-free template", () => {
       lockless_rendezvous: true,
       timestamp_in_filename: true,
       peer_id: "clinic-a",
-      unexpected_files: "warn",
     });
   });
 

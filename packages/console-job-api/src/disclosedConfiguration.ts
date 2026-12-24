@@ -68,7 +68,6 @@ export interface DisclosedFileSyncOptions {
   locklessRendezvous?: boolean;
   peerId?: string;
   retainFiles?: boolean;
-  unexpectedFiles?: "error" | "warn" | "ignore";
   connectionPerPoll?: boolean;
   writeWithoutRenaming?: boolean;
   ignoreFilesOlderThanMs?: number | "infinite";

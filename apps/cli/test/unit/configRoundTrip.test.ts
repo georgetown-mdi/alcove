@@ -74,7 +74,6 @@ function fileSyncOptions(variant: Variant) {
     timestampInFilename: true,
     locklessRendezvous: true,
     peerId: text(variant, "county"),
-    unexpectedFiles: pick(variant, "warn", "ignore"),
     connectionPerPoll: flipped(variant, false),
     writeWithoutRenaming: flipped(variant, true),
   };

@@ -1403,35 +1403,6 @@ export interface FileSyncOptions extends SharedOptions {
    */
   ignoreFilesOlderThanMs?: number | typeof IGNORE_FILES_OLDER_THAN_INFINITE;
   /**
-   * How to handle a file that appears in the shared directory *during* the
-   * message loop and is neither part of this exchange nor a known transient (an
-   * in-flight `temp-*.tmp` write). Directory exclusivity is a stated
-   * precondition (EXCHANGE_REFERENCE.md, "Directory exclusivity"), so such a
-   * file usually means another process or session is sharing the directory, or
-   * a sync tool produced a conflict copy or partial download.
-   *
-   * - `error`: fail the exchange with a usage error (exit 64) naming the file
-   *   and the directory path.
-   * - `warn`: log the file once per distinct name and continue.
-   * - `ignore`: skip silently.
-   *
-   * **Local, not bilateral.** Detecting a foreign file is a local observation
-   * of one's own directory view; it needs no peer agreement and has none of
-   * the mismatch-stall risk of `lockless_rendezvous`/`retain_files`. The two
-   * parties may run different values.
-   *
-   * When unset, the default is mode-coupled: `error` on a plain delete-mode
-   * transport (`sftp`/`filedrop`), `warn` when `retain_files` or
-   * `lockless_rendezvous` is set (those flags signal a sync-mediated transport
-   * that legitimately produces transient conflicts and partial downloads
-   * mid-session). An explicit value overrides the default.
-   *
-   * Governs foreign-file detection only: a peer-prefixed file that is a
-   * malformed *protocol* file (a message-shaped name a correctly configured
-   * peer cannot produce) is always reported, regardless of this setting.
-   */
-  unexpectedFiles?: "error" | "warn" | "ignore";
-  /**
    * When `true`, the SFTP transport opens a fresh SFTP session at the start of
    * each poll cycle and releases it before the loop goes idle again, instead of
    * holding one for the whole exchange. Use it when the partner's server caps
@@ -1545,7 +1516,6 @@ const FileSyncOptionsSchema: z.ZodType<FileSyncOptions> = z
         z.literal(IGNORE_FILES_OLDER_THAN_INFINITE),
       ])
       .optional(),
-    unexpectedFiles: z.enum(["error", "warn", "ignore"]).optional(),
     connectionPerPoll: z.boolean().optional(),
     writeWithoutRenaming: z.boolean().optional(),
   })

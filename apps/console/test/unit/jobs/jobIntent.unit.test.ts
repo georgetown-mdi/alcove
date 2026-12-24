@@ -1152,14 +1152,14 @@ describe("composeConfigDocument is injection-closed", () => {
 
   test("passes only the numeric/boolean option subset through", () => {
     const intent = validIntent({
-      options: { pollIntervalMs: 250, unexpectedFiles: "warn" },
+      options: { pollIntervalMs: 250, retainFiles: false },
     });
     const yaml = composeConfigDocument(intent, "/srv/jobs/abc/exchange");
     const doc = parseYaml(yaml) as {
       connection: { options?: Record<string, unknown> };
     };
     expect(doc.connection.options?.poll_interval_ms).toBe(250);
-    expect(doc.connection.options?.unexpected_files).toBe("warn");
+    expect(doc.connection.options?.retain_files).toBe(false);
   });
 });
 
@@ -1515,10 +1515,6 @@ describe("zeroSetupOptionsArgv", () => {
     expect(argv).not.toContain("--peer-id");
   });
 
-  test("emits no flag for unexpected_files, which has none", () => {
-    expect(zeroSetupOptionsArgv({ unexpectedFiles: "warn" })).toEqual([]);
-  });
-
   test("emits each tuning setting in the unit its own flag takes", () => {
     expect(
       zeroSetupOptionsArgv({
@@ -1848,14 +1844,6 @@ describe("the zero-setup arms admit the party's own field delimiter", () => {
 // so nothing an operator authors is accepted and then dropped. What has no flag
 // -- or no faithful flag form -- is refused here instead.
 describe("the zero-setup arms admit only what their argv can hold", () => {
-  test("refuses unexpectedFiles, which has no CLI flag at all", () => {
-    for (const intent of [
-      validZeroSetupIntent({ options: { unexpectedFiles: "warn" } }),
-      validZeroSetupSftpIntent({ options: { unexpectedFiles: "warn" } }),
-    ])
-      expect(jobZeroSetupIntentSchema.safeParse(intent).success).toBe(false);
-  });
-
   test("admits inactivityTimeoutMs on both arms, held to the peer timeout's bounds", () => {
     for (const build of [validZeroSetupIntent, validZeroSetupSftpIntent]) {
       for (const field of ["peerTimeoutMs", "inactivityTimeoutMs"] as const) {

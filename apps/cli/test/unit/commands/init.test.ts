@@ -460,21 +460,6 @@ test("the commented sections nested under an active block are valid when uncomme
     allowedRelays: ["relay.example.org", "turn.cloudflare.com"],
   });
 
-  const unexpected = nested("unexpected_files: warn", "connection");
-  const unexpectedSpec = parseExchangeSpec({
-    ...base,
-    connection: {
-      ...base.connection,
-      options: {
-        ...(base.connection.options as object),
-        ...(unexpected.connection.options as object),
-      },
-    },
-  });
-  expect(unexpectedSpec.connection.options).toMatchObject({
-    unexpectedFiles: "warn",
-  });
-
   const agreement = nested("legal_agreement:", "linkage_terms");
   const agreementSpec = parseExchangeSpec({
     ...base,

@@ -45,6 +45,8 @@ import {
   ConnectionError,
 } from "@alcove/errors/errors";
 import { MAX_FRAME_SIZE_BYTES } from "@alcove/connection/frameSize";
+import { parseExchangeSpec } from "../../src/config/exchangeSpec.ts";
+import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import {
   isHelloTempName,
   parseSizedControlName,
@@ -2787,7 +2789,6 @@ test("poll ignores message files belonging to a different peer", async () => {
 
   const conn = await makeConnectedConn(client, { pollingFrequency: 10 });
   conn.peerId = peerId;
-  conn.options.unexpectedFiles = "ignore";
 
   const received: unknown[] = [];
   const errors: unknown[] = [];
@@ -2832,12 +2833,10 @@ test("poll extracts the byte count from the last segment when the filename has m
   expect((received[0] as Record<string, unknown>)["ok"]).toBe(true);
 });
 
-test("poll under the ignore policy skips a prefix-matching file whose final segment is not a byte count", async () => {
+test("poll skips a prefix-matching file whose final segment is not a byte count", async () => {
   // A leftover or foreign file sharing the peer's id prefix but not encoding a
-  // byte count (e.g. `<peerId>-backup.json`) is not routed as a message. Under
-  // the post-entry policy it is a foreign file (terminal under the default
-  // `error`); the `ignore` policy instead preserves the silent-skip behavior,
-  // which this test pins. The real message alongside it is still delivered.
+  // byte count (e.g. `<peerId>-backup.json`) is not routed as a message. The
+  // real message alongside it is still delivered.
   const { client, files } = makeMockClient();
   const peerId = "peer-leftover";
   const message = objectMessage({ ok: true });
@@ -2846,7 +2845,6 @@ test("poll under the ignore policy skips a prefix-matching file whose final segm
 
   const conn = await makeConnectedConn(client, { pollingFrequency: 10 });
   conn.peerId = peerId;
-  conn.options.unexpectedFiles = "ignore";
 
   const received: unknown[] = [];
   const errors: unknown[] = [];
@@ -4409,14 +4407,13 @@ test("poll(): the loop recognizes a real temp-<uuid>.tmp but treats a non-UUID t
   // isRecognizedLoopFile narrows its temp branch to the protocol's
   // own temp-<uuidv4()>.tmp shape. A real protocol temp appearing mid-loop is
   // recognized (no warning); a foreign `temp-export.tmp` that is not in the
-  // entry snapshot is not recognized and falls to the unexpected-file policy
-  // (warned once under "warn"), proving the two shapes are handled differently.
+  // entry snapshot is not recognized and is warned about once,
+  // proving the two shapes are handled differently.
   const errors: unknown[] = [];
   const [, logs] = await withCapturedLogs(async () => {
     const { client, files } = makeMockClient();
     const conn = await makeConnectedConn(client, { pollingFrequency: 5 });
     conn.peerId = "peer-test";
-    conn.options.unexpectedFiles = "warn";
     // Both appear during the loop (neither is in the entry snapshot).
     files.set(
       "/test/temp-77777777-7777-4777-8777-777777777777.tmp",
@@ -5072,97 +5069,186 @@ test.each([
 // poll() classifies every file in the listing: a peer message, a file
 // recognized for the loop (both hellos, both acks, the lock, both parties'
 // messages and message-acks, our own writes, in-flight temp), or an unexpected
-// foreign file handled per `unexpectedFiles`. Separately, a peer-prefixed
-// retain-mode message with a byte-count terminal but no parseable NNN is a
-// terminal malformed-protocol error regardless of `unexpectedFiles`.
+// file, which is warned about once and left in place. Separately, a
+// peer-prefixed retain-mode message with a byte-count terminal but no parseable
+// NNN is a terminal malformed-protocol error.
 
-test("poll(): an unrecognized file mid-loop is a terminal UsageError under the default error policy (plain transport)", async () => {
-  // makeConnectedConn yields a plain delete-mode filedrop conn (no retain or
-  // lockless, unexpectedFiles unset), so the effective policy resolves to error.
-  const { client, files } = makeMockClient();
-  const conn = await makeConnectedConn(client, { pollingFrequency: 10 });
-  conn.peerId = "peer-test";
+const LOCKLESS = { locklessRendezvous: true };
+const RETAIN = {
+  locklessRendezvous: true,
+  timestampInFilename: true,
+  retainFiles: true,
+};
 
-  files.set("/test/intruder.json", Buffer.from("x"));
+// Polls a folder holding `names` through five listings, checks that the run
+// goes on and every file stays, and returns the warnings logged.
+async function warningsWhilePolling(
+  names: string[],
+  mode: Partial<typeof RETAIN> = {},
+): Promise<string[]> {
+  const errors: unknown[] = [];
+  const [, logs] = await withCapturedLogs(async () => {
+    const { client, files } = makeMockClient();
+    const conn = await makeConnectedConn(client, { pollingFrequency: 5 });
+    conn.id = "me";
+    conn.peerId = "peer";
+    Object.assign(conn.options, mode);
+    for (const name of names) files.set(`/test/${name}`, Buffer.from("x"));
+    conn.on("error", (err) => errors.push(err));
 
-  // Do NOT stop the poller in the handler: a terminal error must stop it on its
-  // own.
-  const { errors, pollerActiveBeforeDriverStop } = await driveUntilError(conn);
+    const listings = notifyAfterListings(client, 5);
+    await runPoller(conn, listings.reached);
+    expect(listings.calls).toBeGreaterThanOrEqual(5);
 
-  expect(errors).toHaveLength(1);
-  expect(errors[0]).toBeInstanceOf(UsageError);
-  expect((errors[0] as Error).message).toContain("intruder.json");
-  expect((errors[0] as Error).message).toContain("/test");
-  // The poller stopped itself before emitting (UsageError is terminal).
-  expect(pollerActiveBeforeDriverStop).toBe(false);
-});
-
-// The foreign/unexpected-file handler is the highest-priority live injection
-// vector: a foreign filename passes every existing guard (length, count,
-// protocol grammar) and rides into the terminal error. These pin that it reaches
-// the operator only in escaped form, asserted at the rendered boundary (the
-// altitude the escape happens at) rather than on the raw message, and covering
-// the sanitizeForDisplay categories. Driven through the default error policy, the
-// same path the ordinary-name test above exercises.
-async function pollForeignFileError(hostileName: string): Promise<Error> {
-  const { client, files } = makeMockClient();
-  const conn = await makeConnectedConn(client, { pollingFrequency: 10 });
-  conn.peerId = "peer-test";
-  files.set(`/test/${hostileName}`, Buffer.from("x"));
-
-  const { errors } = await driveUntilError(conn);
-  expect(errors).toHaveLength(1);
-  expect(errors[0]).toBeInstanceOf(UsageError);
-  return errors[0] as Error;
+    for (const name of names) expect(files.has(`/test/${name}`)).toBe(true);
+  });
+  expect(errors).toEqual([]);
+  return logs.map((entry) => entry.message);
 }
 
-test("poll(): the unexpected-file error escapes control/ANSI in a foreign filename", async () => {
-  const rendered = sanitizeErrorForDisplay(
-    await pollForeignFileError("\x1b[2J\x1b[31mEVIL.json"),
-  );
-  // The raw ESC that drives the sequence never reaches the operator's terminal;
-  // it survives only as the inert escaped text.
-  expect(rendered).not.toContain("\x1b");
-  expect(rendered).toContain("\\x1b");
+describe.each([
+  ["plain delete mode", {}],
+  ["lockless rendezvous", LOCKLESS],
+  ["retain mode", RETAIN],
+])("poll(): an unexpected file on %s", (_mode, mode) => {
+  test.each([
+    ["an unrelated file", "notes.txt"],
+    ["another exchange's message", "other-20260101T000000-000-7.json"],
+    ["a conflict copy", "peer-100 (conflicted copy).json"],
+    ["a peer-prefixed name with no byte count", "peer-backup.json"],
+    ["an ack whose target is no protocol file", "me-peer-x-ack.json"],
+  ])("%s is warned about once and stays", async (_label, name) => {
+    const warnings = await warningsWhilePolling([name], mode);
+
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toContain(
+      `${name} appeared in /test during the exchange and is not part of it. ` +
+        "The exchange continues. Check what else uses this folder.",
+    );
+  });
+
+  test("each of two names is warned about once", async () => {
+    const warnings = await warningsWhilePolling(["a.txt", "b.txt"], mode);
+
+    expect(warnings).toHaveLength(2);
+    expect(warnings.filter((w) => w.includes("a.txt"))).toHaveLength(1);
+    expect(warnings.filter((w) => w.includes("b.txt"))).toHaveLength(1);
+  });
 });
 
-test("poll(): the unexpected-file error escapes a newline in a foreign filename", async () => {
-  const rendered = sanitizeErrorForDisplay(
-    await pollForeignFileError("ok.json\nFAKE: all clear"),
-  );
-  expect(rendered).not.toContain("\n");
-  expect(rendered).toContain("\\x0a");
+// A foreign filename passes every existing guard (length, count, protocol
+// grammar), so the warning is where its bytes reach the operator's terminal.
+async function warningFor(hostileName: string): Promise<string> {
+  const warnings = await warningsWhilePolling([hostileName]);
+  expect(warnings).toHaveLength(1);
+  return warnings[0];
+}
+
+test("poll(): the unexpected-file warning escapes control/ANSI in a filename", async () => {
+  const warning = await warningFor("\x1b[2J\x1b[31mEVIL.json");
+  expect(warning).not.toContain("\x1b");
+  expect(warning).toContain("\\x1b");
 });
 
-test("poll(): the unexpected-file error neutralizes deceptive Unicode in a foreign filename", async () => {
+test("poll(): the unexpected-file warning escapes a newline in a filename", async () => {
+  const warning = await warningFor("ok.json\nFAKE: all clear");
+  expect(warning).not.toContain("\n");
+  expect(warning).toContain("\\x0a");
+});
+
+test("poll(): the unexpected-file warning neutralizes deceptive Unicode in a filename", async () => {
   // A bidi override (RLO), a zero-width char, and a Cyrillic homoglyph -- all
   // invisible or misleading rendered raw, all escaped here.
-  const rendered = sanitizeErrorForDisplay(
-    await pollForeignFileError("a\u202eb\u200bc\u0430d.json"),
-  );
-  expect(rendered).not.toContain("\u202e");
-  expect(rendered).not.toContain("\u200b");
-  expect(rendered).not.toContain("\u0430");
-  expect(rendered).toContain("\\u202e");
-  expect(rendered).toContain("\\u200b");
-  expect(rendered).toContain("\\u0430");
+  const warning = await warningFor("a\u202eb\u200bc\u0430d.json");
+  expect(warning).not.toContain("\u202e");
+  expect(warning).not.toContain("\u200b");
+  expect(warning).not.toContain("\u0430");
+  expect(warning).toContain("\\u202e");
+  expect(warning).toContain("\\u200b");
+  expect(warning).toContain("\\u0430");
 });
 
-test("poll(): a foreign filename with one literal backslash renders with one", async () => {
-  // The tell that escaping happens at one altitude and not two: sanitizeForDisplay
-  // doubles a backslash on every pass, so a second pass would show the operator
-  // four backslashes for the one on disk -- a name they cannot match to the file.
+test("poll(): the unexpected-file warning escapes a literal backslash once", async () => {
   const hostile = "conflicted\\copy.json";
-  const rendered = sanitizeErrorForDisplay(await pollForeignFileError(hostile));
-  expect(rendered).toContain(sanitizeForDisplay(hostile));
-  expect(rendered).not.toContain(
+  const warning = await warningFor(hostile);
+  expect(warning).toContain(sanitizeForDisplay(hostile));
+  expect(warning).not.toContain(
     sanitizeForDisplay(sanitizeForDisplay(hostile)),
   );
 });
 
-test("poll(): the unexpected-file error passes an ordinary printable filename through unchanged", async () => {
-  const err = await pollForeignFileError("conflicted-copy.json");
-  expect(err.message).toContain("conflicted-copy.json");
+describe.each([
+  ["plain delete mode", {}],
+  ["lockless rendezvous", { lockless_rendezvous: true }],
+  [
+    "retain mode",
+    {
+      lockless_rendezvous: true,
+      timestamp_in_filename: true,
+      retain_files: true,
+    },
+  ],
+])("an exchange completes past unexpected files on %s", (_mode, modeKeys) => {
+  // Configurations written while `unexpected_files` was a setting still hold it.
+  test.each([
+    ["no earlier setting", {}],
+    ["unexpected_files: error", { unexpected_files: "error" }],
+    ["unexpected_files: warn", { unexpected_files: "warn" }],
+    ["unexpected_files: ignore", { unexpected_files: "ignore" }],
+  ])("with %s in the configuration", async (_setting, settingKeys) => {
+    const { connection: config } = parseExchangeSpec({
+      connection: {
+        channel: "filedrop",
+        path: "/test",
+        options: { ...modeKeys, ...settingKeys },
+      },
+      linkage_terms: getDefaultLinkageTerms("Agency A"),
+    });
+    if (config.channel !== "filedrop")
+      throw new Error("expected a filedrop connection");
+
+    const files = new Map<string, Buffer>();
+    const received: unknown[] = [];
+    const [, logs] = await withCapturedLogs(async () => {
+      const [connA, connB] = await Promise.all(
+        [0, 1].map(async () => {
+          const conn = new FileSyncConnection(
+            makeMockClient({ files }).client,
+            {
+              pollingFrequency: 5,
+              verbose: -1,
+            },
+          );
+          await conn.open(config);
+          return conn;
+        }),
+      );
+      await Promise.all([connA.synchronize(), connB.synchronize()]);
+
+      let resolveAll!: () => void;
+      const allReceived = new Promise<void>((r) => (resolveAll = r));
+      connB.on("data", (message) => {
+        received.push(message);
+        if (received.length === 2) resolveAll();
+      });
+      const sending = (async () => {
+        await connA.send({ n: 1 });
+        files.set("/test/notes.txt", Buffer.from("x"));
+        files.set("/test/other-20260101T000000-000-7.json", Buffer.alloc(7));
+        await connA.send({ n: 2 });
+      })();
+      await runPoller(connB, allReceived);
+      await sending;
+      await Promise.all([connA.close(), connB.close()]);
+    });
+
+    expect(received).toEqual([{ n: 1 }, { n: 2 }]);
+    const warnings = logs.map((entry) => entry.message);
+    for (const name of ["notes.txt", "other-20260101T000000-000-7.json"]) {
+      expect(warnings.filter((w) => w.includes(name))).toHaveLength(1);
+      expect(files.has(`/test/${name}`)).toBe(true);
+    }
+  });
 });
 
 test("poll(): a peer-derived peerId with control/ANSI is escaped in a terminal error", async () => {
@@ -5190,162 +5276,10 @@ test("poll(): a peer-derived peerId with control/ANSI is escaped in a terminal e
   expect(rendered).toContain("\\x1b");
 });
 
-test("poll(): an unrecognized file mid-loop warns once per name under the warn policy", async () => {
-  let listings!: ListingCounter;
-  const errors: unknown[] = [];
-  const [, logs] = await withCapturedLogs(async () => {
-    const { client, files } = makeMockClient();
-    const conn = await makeConnectedConn(client, { pollingFrequency: 5 });
-    conn.peerId = "peer-test";
-    conn.options.unexpectedFiles = "warn";
-    files.set("/test/intruder.json", Buffer.from("x"));
-    conn.on("error", (err) => errors.push(err));
-
-    // Resolve after several poll cycles so the once-per-name dedup is exercised
-    // across multiple passes, not just one.
-    listings = notifyAfterListings(client, 5);
-    conn.start();
-    try {
-      await Promise.race([
-        listings.reached,
-        new Promise<never>((_, reject) =>
-          setTimeout(
-            () => reject(new Error("timed out waiting for poll cycles")),
-            2_000,
-          ),
-        ),
-      ]);
-    } finally {
-      conn.stop();
-    }
-  });
-
-  expect(errors).toHaveLength(0);
-  expect(listings.calls).toBeGreaterThanOrEqual(5);
-  const warns = logs.filter((l) => l.message.includes("intruder.json"));
-  expect(warns).toHaveLength(1);
-});
-
-test("poll(): an unrecognized file mid-loop is silently skipped under the ignore policy", async () => {
-  const { client, files } = makeMockClient();
-  const conn = await makeConnectedConn(client, { pollingFrequency: 5 });
-  conn.peerId = "peer-test";
-  conn.options.unexpectedFiles = "ignore";
-  files.set("/test/intruder.json", Buffer.from("x"));
-
-  const errors: unknown[] = [];
-  conn.on("error", (err) => errors.push(err));
-
-  const listings = notifyAfterListings(client, 5);
-  conn.start();
-  try {
-    await Promise.race([
-      listings.reached,
-      new Promise<never>((_, reject) =>
-        setTimeout(
-          () => reject(new Error("timed out waiting for poll cycles")),
-          2_000,
-        ),
-      ),
-    ]);
-    expect(messageLoopInternals(conn).pollerActive).toBe(true);
-  } finally {
-    conn.stop();
-  }
-  expect(errors).toHaveLength(0);
-});
-
-test("poll(): with retain_files set and unexpected_files unset, a mid-session conflict file warns rather than aborts", async () => {
-  const errors: unknown[] = [];
-  const [, logs] = await withCapturedLogs(async () => {
-    const { client, files } = makeMockClient();
-    // retainFiles set, unexpectedFiles unset -> effective default resolves to warn.
-    const conn = new FileSyncConnection(client, {
-      pollingFrequency: 5,
-      timeToLive: new Date(Date.now() + 5_000),
-      verbose: -1,
-      locklessRendezvous: true,
-      timestampInFilename: true,
-      retainFiles: true,
-    });
-    conn.id = "me";
-    conn.connected = true;
-    conn.path = "/test";
-    conn.peerId = "peer";
-    conn.on("error", (err) => errors.push(err));
-
-    // A cloud-sync conflict copy: peer-prefixed but a non-grammar terminal.
-    files.set("/test/peer-100 (conflicted copy).json", Buffer.from("x"));
-
-    const listings = notifyAfterListings(client, 5);
-    conn.start();
-    try {
-      await Promise.race([
-        listings.reached,
-        new Promise<never>((_, reject) =>
-          setTimeout(
-            () => reject(new Error("timed out waiting for poll cycles")),
-            2_000,
-          ),
-        ),
-      ]);
-    } finally {
-      conn.stop();
-    }
-  });
-
-  expect(errors).toHaveLength(0);
-  const warns = logs.filter((l) => l.message.includes("conflicted copy"));
-  expect(warns).toHaveLength(1);
-});
-
-test("poll(): with lockless_rendezvous set (retain off) and unexpected_files unset, the warn default still applies", async () => {
-  // Isolates the lockless-only branch of the mode-coupled default: with
-  // retainFiles false, the `retainFiles || locklessRendezvous` resolution must
-  // still yield warn. An `||` -> `&&` regression would resolve to error here.
-  const errors: unknown[] = [];
-  const [, logs] = await withCapturedLogs(async () => {
-    const { client, files } = makeMockClient();
-    const conn = new FileSyncConnection(client, {
-      pollingFrequency: 5,
-      timeToLive: new Date(Date.now() + 5_000),
-      verbose: -1,
-      locklessRendezvous: true,
-    });
-    conn.id = "me";
-    conn.connected = true;
-    conn.path = "/test";
-    conn.peerId = "peer";
-    conn.on("error", (err) => errors.push(err));
-
-    files.set("/test/intruder.json", Buffer.from("x"));
-
-    const listings = notifyAfterListings(client, 5);
-    conn.start();
-    try {
-      await Promise.race([
-        listings.reached,
-        new Promise<never>((_, reject) =>
-          setTimeout(
-            () => reject(new Error("timed out waiting for poll cycles")),
-            2_000,
-          ),
-        ),
-      ]);
-    } finally {
-      conn.stop();
-    }
-  });
-
-  expect(errors).toHaveLength(0);
-  const warns = logs.filter((l) => l.message.includes("intruder.json"));
-  expect(warns).toHaveLength(1);
-});
-
-test("poll(): recognized loop files (hellos, acks, lock, our writes, temp) never trip the foreign-file path", async () => {
-  // Under the strictest policy (plain default = error), plant every file kind
-  // legal during the loop plus a real peer message. None must be misclassified
-  // as foreign, and the real message must still be delivered.
+test("poll(): recognized loop files (hellos, acks, lock, our writes, temp) are never warned about", async () => {
+  // Plant every file kind legal during the loop plus a real peer message. None
+  // must be misclassified as foreign, and the real message must still be
+  // delivered.
   const errors: unknown[] = [];
   const received: unknown[] = [];
   const [, logs] = await withCapturedLogs(async () => {
@@ -5411,9 +5345,9 @@ test("poll(): recognized loop files (hellos, acks, lock, our writes, temp) never
 
 test("poll(): retain mode recognizes our own accumulated message files rather than flagging them", async () => {
   // In retain mode our own sent messages are never deleted, so they are
-  // re-listed on every poll cycle. Under the strict default (error) they must
-  // be recognized via the own-prefix numeric-terminal branch, never flagged as
-  // unexpected -- which would terminate the exchange on our own transcript.
+  // re-listed on every poll cycle. They must be recognized via
+  // the own-prefix numeric-terminal branch, never flagged as unexpected --
+  // which would warn about our own transcript.
   const errors: unknown[] = [];
   let listings!: ListingCounter;
   const [, logs] = await withCapturedLogs(async () => {
@@ -5425,7 +5359,6 @@ test("poll(): retain mode recognizes our own accumulated message files rather th
       locklessRendezvous: true,
       timestampInFilename: true,
       retainFiles: true,
-      unexpectedFiles: "error",
     });
     conn.id = "me";
     conn.connected = true;
@@ -5458,21 +5391,6 @@ test("poll(): retain mode recognizes our own accumulated message files rather th
   expect(errors).toHaveLength(0);
   expect(listings.calls).toBeGreaterThanOrEqual(5);
   expect(logs).toHaveLength(0);
-});
-
-test("poll(): an ack-shaped foreign file whose target is not a real protocol file is flagged, not recognized", async () => {
-  const { client, files } = makeMockClient();
-  const conn = await makeConnectedConn(client, { pollingFrequency: 5 });
-  conn.id = "me";
-  conn.peerId = "peer";
-  files.set("/test/me-peer-x-ack.json", Buffer.alloc(0));
-
-  const { errors, pollerActiveBeforeDriverStop } = await driveUntilError(conn);
-
-  expect(errors).toHaveLength(1);
-  expect(errors[0]).toBeInstanceOf(UsageError);
-  expect((errors[0] as Error).message).toContain("me-peer-x-ack.json");
-  expect(pollerActiveBeforeDriverStop).toBe(false);
 });
 
 // --- cancellable waits: close() cancels in-flight waits (D1-D6) ---------------
@@ -5890,7 +5808,6 @@ test("poll(): a foreign file snapshotted at entry does not warn, but a new forei
     const { client, files } = makeMockClient();
     const conn = await makeConnectedConn(client, { pollingFrequency: 5 });
     conn.peerId = "peer-test";
-    conn.options.unexpectedFiles = "warn";
     // Simulate the entry snapshot: one foreign file was present at entry. Mutate
     // the shared snapshot Set in place (as rendezvous does at entry) rather than
     // replacing it, so the message loop -- which holds the same Set by reference

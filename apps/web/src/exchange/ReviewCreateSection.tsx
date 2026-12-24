@@ -51,10 +51,6 @@ import {
   configurationSavedLine,
 } from "@console/mountedConfiguration";
 import {
-  CONFIG_EXCHANGE_FILES,
-  exchangeFilesProblems,
-} from "@console/exchangeFilesModel";
-import {
   COORDINATION_SERVER_LOADING,
   COORDINATION_SERVER_MISSING,
 } from "@console/signalingServerModel";
@@ -81,6 +77,7 @@ import { RelayCheckPanel } from "@console/RelayCheckPanel";
 import { RunDiagnosticsCard } from "@console/RunDiagnosticsCard";
 import { SftpConnectionCard } from "@console/SftpConnectionCard";
 import { SignalingServerCard } from "@console/SignalingServerCard";
+import { exchangeFilesProblems } from "@console/exchangeFilesModel";
 import { splitRendezvousRetainProblem } from "@console/filedropRendezvousChoice";
 import styles from "@styles/app.module.css";
 
@@ -543,7 +540,7 @@ export function ReviewCreateSection({
   const exchangeFilesBlocked =
     fileSyncRun &&
     connectionSettingsEditable &&
-    exchangeFilesProblems(exchangeFiles, CONFIG_EXCHANGE_FILES).length > 0;
+    exchangeFilesProblems(exchangeFiles).length > 0;
   const runDiagnosticsBlocked =
     fileSyncRun && runDiagnosticsProblems(runDiagnostics).length > 0;
   const receiptsBlocked =
@@ -908,7 +905,6 @@ export function ReviewCreateSection({
               {fileSyncRun && (
                 <ExchangeFilesCard
                   draft={exchangeFiles}
-                  capabilities={CONFIG_EXCHANGE_FILES}
                   onChange={onExchangeFiles}
                 />
               )}

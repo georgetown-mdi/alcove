@@ -1046,7 +1046,6 @@ describe("import, edit, and export on every channel", () => {
       options: {
         ...sftpConnection.options,
         peerTimeoutMs: 600_000,
-        unexpectedFiles: "warn",
         connectionPerPoll: true,
       },
       providerOptions: { readyTimeout: 20_000 },

@@ -12,15 +12,14 @@ import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTe
 import { termsUpdateFor } from "@alcove/core/config/termsUpdate";
 
 import {
-  CONFIG_EXCHANGE_FILES,
-  EXCHANGE_FILES_DEFAULT,
-  exchangeFilesOptions,
-} from "@console/exchangeFilesModel";
-import {
   CONNECTION_TUNING_DEFAULT,
   SFTP_CONNECTION_TUNING,
   withConnectionTuning,
 } from "@console/connectionTuningModel";
+import {
+  EXCHANGE_FILES_DEFAULT,
+  exchangeFilesOptions,
+} from "@console/exchangeFilesModel";
 import {
   RECEIPTS_DEFAULT,
   partnerFingerprintStatement,
@@ -158,7 +157,6 @@ function sftpDocument(
       timestampInFilename: true,
       locklessRendezvous: true,
       peerId: "county",
-      unexpectedFiles: "warn",
       writeWithoutRenaming: true,
     },
     linkageTerms: getDefaultLinkageTerms("County Health"),
@@ -373,7 +371,6 @@ describe("every step the document covers is filled in", () => {
       timestampInFilename: "on",
       locklessRendezvous: "on",
       peerId: "county",
-      unexpectedFiles: "warn",
       writeWithoutRenaming: true,
     });
   });
@@ -945,7 +942,7 @@ describe("a run started from a loaded configuration composes what a hand-authore
     const choice = csvDelimiterFromDocument(sftpDocument().csvDelimiter);
     const resolved = resolveCsvDelimiter(choice);
     const options = withConnectionTuning(
-      exchangeFilesOptions(state.exchangeFiles, CONFIG_EXCHANGE_FILES),
+      exchangeFilesOptions(state.exchangeFiles),
       state.connectionTuning,
       SFTP_CONNECTION_TUNING,
     );
@@ -983,7 +980,6 @@ describe("a run started from a loaded configuration composes what a hand-authore
         timestampInFilename: "on",
         locklessRendezvous: "on",
         peerId: "county",
-        unexpectedFiles: "warn",
         writeWithoutRenaming: true,
       },
     });

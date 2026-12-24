@@ -23,6 +23,7 @@ This changelog is a reader's summary of what Alcove does and how that changes pe
 - A signed receipt whose copy of your partner's terms a later version cannot read is no longer refused: `alcove receipt verify` and the web app verify its signatures and report the agreed-terms hash as not checked, naming the cause. See `docs/spec/SIGNED_RECEIPT.md`.
 - A result the CLI shows on a terminal has control characters, line breaks, and text-direction controls in its cells replaced with codes such as `<0a>`, and one line on stderr counts the cells changed. A pipe, a redirect, and `OUTPUT_FOLDER` get the exact bytes. See `docs/CLI.md`.
 - `alcove config set` replaces or removes the signing identity file a configuration names, and warns where the new identity is not the one your partner pinned. See `docs/CLI.md`.
+- The `unexpected_files` setting is removed. When a file Alcove does not recognize appears in the shared folder during a run, Alcove warns and goes on, and no longer stops the run. An `alcove.yaml` that still has the setting loads, and the setting has no effect. See `docs/EXCHANGE_REFERENCE.md`.
 
 ### Fixed
 
