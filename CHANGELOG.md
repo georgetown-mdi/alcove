@@ -41,6 +41,7 @@ This changelog is a reader's summary of what Alcove does and how that changes pe
 - BREAKING: 0.9.0-beta.1 refuses some configuration, key, and invitation files this release writes. Update both parties, and every machine that runs the exchange, to this release. See `docs/spec/EXCHANGE_FILE.md`.
 - BREAKING: CLI commands are grouped by what they work on: `alcove update` and `alcove apply` moved under `terms`, `alcove enroll-relay` and `alcove doctor relay` under `relay`, `alcove probe-host-key` under `doctor`, `alcove fingerprint` under `identity`, and `alcove verify-receipt` under `receipt`. An old name exits 64 and prints the new one. See `docs/CLI.md`.
 - BREAKING: a command given no signing identity path uses a default location, and `alcove invite` now refuses a signing configuration with no identity. See `docs/CLI.md`.
+- The engine for transform regular expressions, re2js, is updated to 2.10.0, which refuses a pattern naming `constructor` or `isPrototypeOf` as a Unicode class, as in `\p{constructor}`. 0.9.0-beta.1 accepted both, though neither is a Unicode class. See `docs/spec/TRANSFORM_REGEX_DIALECT.md`.
 
 ### Security
 
