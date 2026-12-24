@@ -11,9 +11,13 @@ const ROWS = [["id-1", OSC_CELL, "plain"]];
 const HEADERS = ["id", "name", "note"];
 
 const tempDirs: string[] = [];
+const stderrErrorListeners = process.stderr.listeners("error");
 
 afterEach(() => {
   vi.restoreAllMocks();
+  for (const listener of process.stderr.listeners("error"))
+    if (!stderrErrorListeners.includes(listener))
+      process.stderr.off("error", listener as (err: Error) => void);
   while (tempDirs.length > 0)
     fs.rmSync(tempDirs.pop()!, { recursive: true, force: true });
 });
@@ -79,6 +83,14 @@ test("a terminal shows the controls in a cell as codes", async () => {
   expect(stderr).toEqual([
     `1 result cell has characters shown as codes such as <0a>. ${EXACT_VALUES}\n`,
   ]);
+});
+
+test("a stderr error after the changed-cells line does not throw", async () => {
+  captureStderr();
+  await stdoutBytes(true);
+  expect(() =>
+    process.stderr.emit("error", new Error("write EPIPE")),
+  ).not.toThrow();
 });
 
 test("the stderr line counts each changed header and cell once", async () => {

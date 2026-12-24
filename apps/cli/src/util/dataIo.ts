@@ -321,7 +321,10 @@ async function writeResultToStdout(
     } as const;
     throw markFailureCause(new Error(failureCauseSentence(cause)), cause);
   }
-  if (changedCells > 0) writePromptLine(changedCellsLine(changedCells));
+  if (changedCells > 0) {
+    ignoreLaterStderrErrors();
+    writePromptLine(changedCellsLine(changedCells));
+  }
 }
 
 /**
@@ -449,6 +452,14 @@ function terminalCell(cell: string, delimiter: string): string {
   return !cell.startsWith('"') && shown.includes(delimiter)
     ? `"${shown}"`
     : shown;
+}
+
+// The exchange record is written after the result, so a stderr whose reader is
+// gone must not end the run here.
+function ignoreStderrError(): void {}
+function ignoreLaterStderrErrors(): void {
+  if (process.stderr.listeners("error").includes(ignoreStderrError)) return;
+  process.stderr.on("error", ignoreStderrError);
 }
 
 function changedCellsLine(count: number): string {
