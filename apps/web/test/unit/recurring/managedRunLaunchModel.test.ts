@@ -1,6 +1,7 @@
 import {
   ConnectionError,
   LinkageTermsUnsatisfiableError,
+  UnfinishedHelloAtEntryError,
 } from "@alcove/errors/errors";
 import { describe, expect, test } from "vitest";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
@@ -863,6 +864,53 @@ describe("classifyManagedRunFailure: a partner's file too old for the run", () =
         false,
       ).kind,
     ).toBe("transport");
+  });
+});
+
+describe("classifyManagedRunFailure: an earlier attempt's own file in the folder", () => {
+  const refused = (
+    ignoredPastAgeMs: number | undefined,
+    fileNames: ReadonlyArray<string> = ["a-hello-9.json"],
+  ): ManagedRunFailure =>
+    classifyAgainstOneRecord(
+      new UnfinishedHelloAtEntryError("the directory must be empty", {
+        folder: "/to-partner",
+        fileNames,
+        ignoredPastAgeMs,
+      }),
+      record({ lastRun: failed("transport") }),
+      undefined,
+      NOW,
+      false,
+    );
+
+  test("names the file and the age, with a retry and no report block", () => {
+    expect(refused(3_600_000)).toEqual({
+      kind: "earlier-attempt-file",
+      title: "A file from an earlier attempt is in the way",
+      message:
+        "A file from an earlier attempt that did not finish is still in the " +
+        "folder /to-partner on the server: a-hello-9.json. Try again once it " +
+        "is more than 1 hour old, or delete it on the server and try again.",
+      recovery: "retry",
+    });
+  });
+
+  test("names only the deletion where no age clears the file", () => {
+    expect(refused(undefined).message).toBe(
+      "A file from an earlier attempt that did not finish is still in the " +
+        "folder /to-partner on the server: a-hello-9.json. Delete it on the " +
+        "server, then try again.",
+    );
+  });
+
+  test("counts the files past the first", () => {
+    expect(refused(60_000, ["a-hello-9.json", "b-hello-9.json"]).message).toBe(
+      "Files from earlier attempts that did not finish are still in the " +
+        "folder /to-partner on the server: a-hello-9.json and 1 more. Try " +
+        "again once they are more than 1 minute old, or delete them on the " +
+        "server and try again.",
+    );
   });
 });
 
@@ -1829,6 +1877,7 @@ describe("the launch error a classified state shows", () => {
     "relay-registration": "withheld",
     "saved-address-refused": "withheld",
     "partner-file-too-old": "withheld",
+    "earlier-attempt-file": "withheld",
     "partner-set-too-large": "withheld",
     "partner-refused-set": "withheld",
     "partner-refused-certificate": "withheld",

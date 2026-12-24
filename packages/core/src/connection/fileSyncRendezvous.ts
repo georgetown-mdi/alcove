@@ -42,6 +42,7 @@ import {
   FrameSizeExceededError,
   PartnerProtocolRefusalError,
   TransportWriteIndeterminateError,
+  UnfinishedHelloAtEntryError,
   chainDetailCauses,
   markPeerWaitTimeout,
   markStatesItsOwnNextStep,
@@ -1473,6 +1474,7 @@ export class FileSyncRendezvous {
     }
 
     let unansweredHello: EntryScan["unansweredHello"];
+    let windowMs: number | undefined;
     if (deps.options().retainFiles && !deps.options().sweepExchangeFiles) {
       const kept = this.ignoreRetainLeftovers(
         scope,
@@ -1483,6 +1485,7 @@ export class FileSyncRendezvous {
       peerHellos = kept.peerHellos;
       unexpectedProtocol = kept.unexpectedProtocol;
       unansweredHello = kept.unansweredHello;
+      windowMs = kept.windowMs;
     }
 
     if (deps.options().sweepExchangeFiles) {
@@ -1526,9 +1529,25 @@ export class FileSyncRendezvous {
           dirsDisplay,
           unexpectedProtocol.map((e) => e.file.name),
         );
-        throw holdsOwnPatternHello
-          ? markFailureCause(refusal, sharedName)
-          : refusal;
+        if (holdsOwnPatternHello) throw markFailureCause(refusal, sharedName);
+        const onlyOutboundHellos =
+          split &&
+          unexpectedProtocol.every(
+            ({ file, dir }) =>
+              dir === outboundPath &&
+              peerIdFromControlName(file.name, "hello") !== undefined,
+          );
+        if (!onlyOutboundHellos) throw refusal;
+        throw new UnfinishedHelloAtEntryError(refusal.message, {
+          cause: refusal.cause,
+          folder: outboundPath,
+          fileNames: unexpectedProtocol.map(({ file }) => file.name),
+          ignoredPastAgeMs: unexpectedProtocol.some(({ file }) =>
+            isOwnPatternHelloName(file.name, deps.isOwnId),
+          )
+            ? undefined
+            : windowMs,
+        });
       }
 
       if (peerHellos.length > 1)
@@ -1583,7 +1602,8 @@ export class FileSyncRendezvous {
   // never deleted, and the inbound ones join startupIgnoredFiles, which every
   // later listing drops. Refuses a run whose own hello name an earlier
   // exchange already answered, since that exchange's acks would answer this
-  // run's hello. Returns the peer hellos and unexpected files left to judge.
+  // run's hello. Returns the peer hellos and unexpected files left to judge,
+  // and the age past which an unanswered hello is ignored, if any is.
   private ignoreRetainLeftovers(
     scope: RendezvousScope,
     listed: string[],
@@ -1592,6 +1612,7 @@ export class FileSyncRendezvous {
   ): Omit<EntryScan, "peerHellos"> & {
     peerHellos: FileInfo[];
     unexpectedProtocol: Array<{ file: FileInfo; dir: string }>;
+    windowMs: number | undefined;
   } {
     const { deps } = this;
     const outboundDir = scope.split ? scope.outboundPath : undefined;
@@ -1673,6 +1694,7 @@ export class FileSyncRendezvous {
         (entry) => !ignored.has(entry.file),
       ),
       unansweredHello,
+      windowMs,
     };
   }
 

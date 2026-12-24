@@ -414,6 +414,38 @@ export class BilateralModeMismatchError extends UsageError {
 }
 
 /**
+ * A retain-mode run refused at start-up because its outbound directory holds
+ * only this party's own hellos that no partner answered, left by a run that
+ * did not finish. The fields let an app state its own remedy; both names are
+ * raw, for the display sink to escape.
+ */
+export class UnfinishedHelloAtEntryError extends UsageError {
+  /** The outbound directory. */
+  readonly folder: string;
+  /** Each hello's file name; at least one. */
+  readonly fileNames: ReadonlyArray<string>;
+  /**
+   * The age in milliseconds past which a run ignores every one of them, or
+   * undefined where some are refused whatever their age.
+   */
+  readonly ignoredPastAgeMs: number | undefined;
+  constructor(
+    message: string,
+    options: ErrorOptions & {
+      folder: string;
+      fileNames: ReadonlyArray<string>;
+      ignoredPastAgeMs: number | undefined;
+    },
+  ) {
+    super(message, { cause: options.cause });
+    this.name = "UnfinishedHelloAtEntryError";
+    this.folder = options.folder;
+    this.fileNames = options.fileNames;
+    this.ignoredPastAgeMs = options.ignoredPastAgeMs;
+  }
+}
+
+/**
  * An inbound file over {@link MAX_FRAME_SIZE_BYTES}, refused at the transport read
  * layer (the pre-`get()` size check and each adapter's per-read cap) before it is
  * held in memory. A {@link UsageError}, so the poller stops instead of re-reading

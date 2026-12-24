@@ -80,6 +80,7 @@ import {
   TRUST_PRESENTED_FINGERPRINT_STEP,
   TURN_PROVIDER_CREDENTIAL_FAILURE_TITLE,
   UNEXPLAINED_FAILURE_TITLE,
+  earlierAttemptFileCopy,
   partnerFileTooOldCopy,
   partnerProtocolRefusalCopy,
   partnerProtocolRefusalMessage,
@@ -215,7 +216,8 @@ export interface ManagedRunFailure {
     | Exclude<ManagedFailureTier, "none">
     | BenignRerunOutcome
     | "saved-address-refused"
-    | "partner-file-too-old";
+    | "partner-file-too-old"
+    | "earlier-attempt-file";
   /** The surface title. */
   title: string;
   /** The operator-facing message. */
@@ -1404,6 +1406,7 @@ const MANAGED_RUN_CAUSE_PLACEMENT: Record<
   "relay-registration": "withheld",
   "saved-address-refused": "withheld",
   "partner-file-too-old": "withheld",
+  "earlier-attempt-file": "withheld",
   "partner-set-too-large": "withheld",
   "partner-refused-set": "withheld",
   "partner-refused-certificate": "withheld",
@@ -1471,7 +1474,8 @@ export function withShownCause(
  * ({@link partnerStoppedRespondingCopy}), with the wait it reached, and a
  * stalled split whose record did not take its stamp takes its own
  * ({@link SHARD_STALLED_FAILURE}). A partner who did not arrive, beside a file
- * of theirs too old for the run, takes {@link partnerFileTooOldCopy}.
+ * of theirs too old for the run, takes {@link partnerFileTooOldCopy}, and a
+ * run refused over its own earlier file {@link earlierAttemptFileCopy}.
  *
  * A derived tier reads the record reloaded after the run (`records.afterRun`),
  * since it rests on what THIS run stamped. The no-show rests on what stood
@@ -1635,6 +1639,15 @@ function classifyLaunchState(
   const fileTooOld = liveTransport ? partnerFileTooOldCopy(error) : undefined;
   if (fileTooOld !== undefined)
     return { kind: "partner-file-too-old", ...fileTooOld, recovery: "retry" };
+  const earlierAttemptFile = liveTransport
+    ? earlierAttemptFileCopy(error)
+    : undefined;
+  if (earlierAttemptFile !== undefined)
+    return {
+      kind: "earlier-attempt-file",
+      ...earlierAttemptFile,
+      recovery: "retry",
+    };
   if (shownTier === "transport" && isShardStalled(error))
     return SHARD_STALLED_FAILURE;
   return managedRunTierFailure(shownTier, afterRun, local, now);

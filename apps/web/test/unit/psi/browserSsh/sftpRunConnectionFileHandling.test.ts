@@ -304,6 +304,62 @@ describe("a browser SFTP run that found only an older file of the partner's", ()
   });
 });
 
+describe("a browser SFTP run whose tab closed while it waited, in separate folders", () => {
+  const FOLDERS = { inboundPath: "/from-partner", outboundPath: "/to-partner" };
+  const SWAPPED = { inboundPath: "/to-partner", outboundPath: "/from-partner" };
+  const HELLO = Buffer.from(
+    JSON.stringify({ locklessRendezvous: true, retainFiles: true }),
+  );
+  const LEFTOVER = `${PARTNER_ID}-hello-${HELLO.length}.json`;
+
+  const leftFor = (ageMs: number) => {
+    const path = `/to-partner/${LEFTOVER}`;
+    const files = new Map([[path, HELLO]]);
+    return {
+      files,
+      transport: transportHolding(files, new Map([[path, Date.now() - ageMs]])),
+    };
+  };
+
+  test.each(["inviter", "acceptor"] as const)(
+    "is refused within the age, and the %s's alert names the file, the age and a retry",
+    async (seat) => {
+      const { files, transport } = leftFor(1_000);
+      const error = await failureOf(
+        openOver(
+          files,
+          FOLDERS,
+          { ...RETAIN, ignoreFilesOlderThanMs: 3_600_000 },
+          transport,
+        ),
+      );
+      const failure = failureFor("exchange", error, { seat });
+      expect(failure).toMatchObject({
+        title: "A file from an earlier attempt is in the way",
+        message:
+          "A file from an earlier attempt that did not finish is still in " +
+          `the folder /to-partner on the server: ${LEFTOVER}. Try again once ` +
+          "it is more than 1 hour old, or delete it on the server and try " +
+          "again.",
+        retry: "offered",
+      });
+      expect(failure.reportedCause).toBeUndefined();
+    },
+  );
+
+  test("meets the partner once the file is past the age on both sides", async () => {
+    const { files, transport } = leftFor(60_000);
+    const [one, two] = await Promise.all([
+      openOver(files, FOLDERS, RETAIN, transport),
+      openOver(files, SWAPPED, RETAIN, transport),
+    ]);
+    await one.connection.send("from one");
+    expect(await two.connection.receive()).toBe("from one");
+    await Promise.all([one.connection.close(), two.connection.close()]);
+    expect(files.get(`/to-partner/${LEFTOVER}`)).toEqual(HELLO);
+  });
+});
+
 describe("a run whose wait for the partner is shortened", () => {
   const connection = (
     options: SFTPConnectionConfig["options"],

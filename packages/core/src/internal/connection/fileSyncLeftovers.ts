@@ -77,8 +77,9 @@ export interface RetainLeftovers {
   /** Every file ignored for the run, in either directory. */
   ignored: IgnoredLeftover[];
   /**
-   * The partner hellos among `ignored` that nobody answered and that are
-   * older than the window.
+   * The inbound hellos among `ignored` that nobody answered and that are older
+   * than the window: the partner's, never this party's own in the outbound
+   * directory.
    */
   unansweredHellos: FileInfo[];
   /**
@@ -92,11 +93,11 @@ export interface RetainLeftovers {
  * Splits the protocol files a retain-mode start-up scan found into those
  * ignored for the run and the rest, which the entry guard judges as before.
  * Ignored: every message, ack and abort marker under a non-empty id, and every
- * hello some ack answers; a partner hello nobody answered is ignored only when
- * its age, measured from its modification time, exceeds `windowMs` (undefined
- * never ignores one). A hello under an id this party writes that nobody
- * answered is never ignored. `listed` holds every name in both directories,
- * where the acks that answer a hello may be.
+ * hello some ack answers; a hello nobody answered is ignored, in either
+ * directory, only when its age, measured from its modification time, exceeds
+ * `windowMs` (undefined never ignores one). A hello under an id this party
+ * writes that nobody answered is never ignored. `listed` holds every name in
+ * both directories, where the acks that answer a hello may be.
  *
  * @internal
  */
@@ -133,13 +134,13 @@ export function classifyRetainLeftovers(input: {
       ignored.push({ file, outbound });
       return;
     }
-    if (outbound || input.isOwnId(control.id)) return;
+    if (input.isOwnId(control.id)) return;
     if (
       input.windowMs !== undefined &&
       input.now - file.modifyTime > input.windowMs
     ) {
       ignored.push({ file, outbound });
-      unansweredHellos.push(file);
+      if (!outbound) unansweredHellos.push(file);
     }
   };
   for (const file of input.inbound) consider(file, false);

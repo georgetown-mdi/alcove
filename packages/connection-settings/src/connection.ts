@@ -1392,7 +1392,8 @@ export interface FileSyncOptions extends SharedOptions {
   /**
    * In retain mode, the age past which a run starting in a folder an earlier
    * exchange left files in ignores them, in milliseconds, or `"infinite"` to
-   * never ignore. Only a partner hello nobody answered waits on this age; the
+   * never ignore. Only a hello nobody answered waits on this age, the
+   * partner's or one this party left in a separate outbound directory; the
    * scan ignores or refuses every other file whatever its age. Unset,
    * it is this side's own peer timeout ({@link SharedOptions.peerTimeoutMs},
    * or its default). A partner whose peer timeout is longer than this can be

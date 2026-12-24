@@ -167,6 +167,11 @@ not saved.
   ones, that the exchange was saved or imported with, and keeps the exchange
   files on the server where the first run did. Kept files are never deleted by
   a run, so they add up; each run leaves the earlier ones alone.
+- **A run cut short while it waited.** With two separate directories, a run
+  whose tab closed before your partner arrived leaves a file in the directory
+  you write to. The next run stops with an alert naming that file and how old
+  it must be before a run ignores it, usually 1 hour. Try again after that
+  long, or delete the file on the server.
 
 Such an exchange does not do everything a WebRTC one does. Each of these is a
 current limit, and its page says what to do instead:
