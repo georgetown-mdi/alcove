@@ -10,10 +10,11 @@ import {
   installGracefulShutdown,
   shutdownTimeoutMs,
 } from "../../../src/server/shutdown";
+import { stubPlatform } from "../../utils/stubPlatform";
 
 import type { AddressInfo } from "node:net";
 
-const SIGNALS = ["SIGINT", "SIGTERM"] as const;
+const SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
 let runnerListeners: Map<string, Array<NodeJS.SignalsListener>>;
 const servers: Array<http.Server> = [];
 
@@ -30,6 +31,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.restoreAllMocks();
   for (const signal of SIGNALS) {
     process.removeAllListeners(signal);
     for (const listener of runnerListeners.get(signal)!)
@@ -127,6 +129,22 @@ describe("installGracefulShutdown", () => {
     process.emit("SIGTERM", "SIGTERM");
     await waitFor(() => exit.mock.calls.length > 0);
     expect(ran).toEqual(["second"]);
+  });
+
+  test("the close of the console window starts it on Windows alone", async () => {
+    const { server } = await heldServer();
+    const exit = vi.fn();
+    const options = { timeoutMs: 5000, exit };
+
+    stubPlatform("linux");
+    installGracefulShutdown(server, createCloseHooks(), options);
+    expect(process.listenerCount("SIGHUP")).toBe(0);
+
+    stubPlatform("win32");
+    installGracefulShutdown(server, createCloseHooks(), options);
+    process.emit("SIGHUP", "SIGHUP");
+    await waitFor(() => exit.mock.calls.length > 0);
+    expect(exit).toHaveBeenCalledWith(0);
   });
 
   test("a repeated signal does not start a second shutdown", async () => {

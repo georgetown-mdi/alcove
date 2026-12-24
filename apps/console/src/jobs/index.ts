@@ -174,13 +174,16 @@ interface ServerCloseHooks {
 
 /**
  * Wire the job manager into the server's shutdown. The running child is
- * signalled as soon as SIGINT or SIGTERM arrives, and the server's `close` hook,
- * which the graceful shutdown awaits before the process exits, waits for that
- * child's exit. Register before the graceful-shutdown handler: signal listeners
- * run in registration order.
+ * signalled as soon as one of `signals`, the graceful shutdown's own, arrives,
+ * and the server's `close` hook, which the graceful shutdown awaits before the
+ * process exits, waits for that child's exit. Register before the
+ * graceful-shutdown handler: signal listeners run in registration order.
  */
-export function registerJobManagerShutdown(hooks: ServerCloseHooks): void {
-  for (const signal of ["SIGINT", "SIGTERM"] as const)
+export function registerJobManagerShutdown(
+  hooks: ServerCloseHooks,
+  signals: ReadonlyArray<NodeJS.Signals>,
+): void {
+  for (const signal of signals)
     process.once(signal, () => void shutdownJobManager());
   hooks.hook("close", shutdownJobManager);
 }

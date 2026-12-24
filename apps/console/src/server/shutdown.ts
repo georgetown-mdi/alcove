@@ -12,8 +12,16 @@ export const DEFAULT_SHUTDOWN_TIMEOUT_MS = 30_000;
 /** The environment variable that overrides {@link DEFAULT_SHUTDOWN_TIMEOUT_MS}. */
 const SHUTDOWN_TIMEOUT_ENV = "SHUTDOWN_TIMEOUT_MS";
 
-/** The signals that start a graceful shutdown. */
-const SHUTDOWN_SIGNALS = ["SIGINT", "SIGTERM"] as const;
+/**
+ * The signals that start a graceful shutdown. On Windows, Ctrl+C reaches Node
+ * as SIGINT and the close of the console window as SIGHUP, after which Windows
+ * ends the process within seconds whether or not it has finished.
+ */
+export function shutdownSignals(): ReadonlyArray<NodeJS.Signals> {
+  return process.platform === "win32"
+    ? ["SIGINT", "SIGTERM", "SIGHUP"]
+    : ["SIGINT", "SIGTERM"];
+}
 
 /** The shutdown bound `env` sets: a positive whole number of milliseconds, or
  * {@link DEFAULT_SHUTDOWN_TIMEOUT_MS} when it is unset or not one. */
@@ -67,9 +75,10 @@ function serverClosed(server: Server): Promise<void> {
 }
 
 /**
- * Shut `server` down on SIGINT or SIGTERM: stop accepting connections, close
- * the idle ones, await `hooks`' close handlers, then wait for the remaining
- * connections to end. Past `timeoutMs` every connection is closed regardless.
+ * Shut `server` down on a {@link shutdownSignals} signal: stop accepting
+ * connections, close the idle ones, await `hooks`' close handlers, then wait
+ * for the remaining connections to end. Past `timeoutMs` every connection is
+ * closed regardless.
  * The process then exits with status 0. A repeated signal is ignored.
  * Register after any signal listener that must run first: listeners run in
  * registration order.
@@ -109,5 +118,5 @@ export function installGracefulShutdown(
     shuttingDown = true;
     void shutdown();
   };
-  for (const signal of SHUTDOWN_SIGNALS) process.on(signal, onSignal);
+  for (const signal of shutdownSignals()) process.on(signal, onSignal);
 }

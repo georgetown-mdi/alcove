@@ -102,6 +102,11 @@
 //                     exit 143, standing in for the real CLI's cleanup on that
 //                     signal (default 0). The pending exit is written to
 //                     STUB_SIGTERM_CLEANUP_FILE, when set, just before it.
+//   STUB_IGNORE_STDIN_STOP  When "1", the stop request the console sends on
+//                     Windows, the end of standard input under
+//                     ALCOVE_STOP_ON_STDIN_END, is ignored (to test SIGKILL).
+//                     Otherwise it exits 130, in every branch that honors
+//                     STUB_IGNORE_SIGTERM, as the real CLI's interrupt does.
 //   STUB_READY_FILE   When set, this path is written once the signal handlers
 //                     above are installed, so a signalling test can wait for the
 //                     child to be ready rather than sleeping.
@@ -317,10 +322,19 @@ function exitAfterDelay(code, delayVariable = "STUB_DELAY_MS") {
   else exitOnceFlushed();
 }
 
+function armStdinStop() {
+  if (process.env.ALCOVE_STOP_ON_STDIN_END !== "1") return;
+  process.stdin.on("end", () => {
+    if (process.env.STUB_IGNORE_STDIN_STOP !== "1") process.exit(130);
+  });
+  process.stdin.resume();
+}
+
 // A console subcommand's signal handling, then its pid: STUB_IGNORE_SIGTERM so
 // the SIGKILL escalation can be exercised, and STUB_PID_FILE written after it,
 // so a test that waits for the file signals a child already prepared.
 function prepareSubcommand() {
+  armStdinStop();
   if (process.env.STUB_IGNORE_SIGTERM === "1")
     process.on("SIGTERM", () => {
       /* swallow: force escalation to SIGKILL */
@@ -789,6 +803,7 @@ function runExchangeStub() {
 
   const exitCode = Number.parseInt(process.env.STUB_EXIT_CODE ?? "0", 10);
 
+  armStdinStop();
   if (process.env.STUB_IGNORE_SIGINT === "1")
     process.on("SIGINT", () => {
       /* swallow: force escalation to SIGTERM */

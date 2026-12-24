@@ -43,6 +43,7 @@ import {
   ERROR_NEXT_STEP_FIELD,
 } from "@alcove/console-job-api/relayErrorChain";
 
+import { cliChildStopWiring, signalCliChild } from "./cliChildStop";
 import { PAYLOAD_RECEIVE_TAKEN_SOURCE } from "./payloadReceiveTakenNotice";
 
 import type { ChildProcess } from "node:child_process";
@@ -181,7 +182,8 @@ export interface CliDriverHandlers {
 
 /** A handle on a running CLI child, exposing only signal delivery. */
 export interface CliDriverHandle {
-  /** Deliver a signal to the child. Returns false if the child already exited. */
+  /** Deliver a signal to the child ({@link signalCliChild}). Returns false if
+   * the child already exited. */
   signal: (signal: NodeJS.Signals) => boolean;
   /** Whether the child is still running. */
   isRunning: () => boolean;
@@ -440,23 +442,22 @@ function runCliChild(
   handlers: CliDriverHandlers,
   extraEnv: NodeJS.ProcessEnv | undefined,
 ): CliDriverHandle {
+  const stopWiring = cliChildStopWiring();
   const child = spawn(process.execPath, [CLI_CHILD_NODE_FLAG, ...argv], {
     cwd,
     // Nothing reads the child's stdout, and an unread pipe would stall a child
     // writing past the pipe buffer short of its exit.
-    stdio: ["ignore", "ignore", "pipe", "pipe"],
+    stdio: [stopWiring.stdin, "ignore", "pipe", "pipe"],
     shell: false,
-    env: { ...sanitizedChildEnv(), ...extraEnv },
+    windowsHide: stopWiring.windowsHide,
+    env: { ...sanitizedChildEnv(), ...stopWiring.env, ...extraEnv },
   });
 
   attachFd3Reader(child, handlers);
   attachTerminalReconciliation(child, handlers, attachStderrTail(child));
 
   return {
-    signal: (signal) => {
-      if (child.exitCode !== null || child.signalCode !== null) return false;
-      return child.kill(signal);
-    },
+    signal: (signal) => signalCliChild(child, signal),
     isRunning: () => child.exitCode === null && child.signalCode === null,
   };
 }
@@ -469,6 +470,22 @@ function runCliChild(
 export const CLI_CHILD_NODE_FLAG = "--expose-gc";
 
 /**
+ * The variables Windows sets that a CLI process there reads, itself or through
+ * the system: LOCALAPPDATA names the folder its signing identity is in, and
+ * USERPROFILE is its home folder (Node's `os.homedir`). SYSTEMROOT is where
+ * Windows finds the system libraries of Node and of the `icacls`, `whoami` and
+ * PowerShell the CLI runs. TEMP is Node's temporary folder, and TMP the one
+ * Windows gives those programs, read before TEMP.
+ */
+const WINDOWS_CHILD_ENV = [
+  "LOCALAPPDATA",
+  "SYSTEMROOT",
+  "TEMP",
+  "TMP",
+  "USERPROFILE",
+] as const;
+
+/**
  * A minimal child environment, so the driven CLI inherits no ambient secrets
  * from the server process and behaves deterministically. It forwards, each
  * only when the server has it, PATH, HOME, LANG, LC_ALL and TZ; the OpenSSL
@@ -479,7 +496,8 @@ export const CLI_CHILD_NODE_FLAG = "--expose-gc";
  * was started with. The job's own inputs reach the child through files in its
  * workdir, not the environment. Shared with the host-key probe driver
  * ({@link ../jobs/sftpProbe}), which spawns the same CLI binary under the same
- * minimal environment.
+ * minimal environment. On Windows it also forwards
+ * {@link WINDOWS_CHILD_ENV}.
  */
 export function sanitizedChildEnv(): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {};
@@ -493,6 +511,7 @@ export function sanitizedChildEnv(): NodeJS.ProcessEnv {
     "OPENSSL_MODULES",
     "NODE_EXTRA_CA_CERTS",
     "NODE_OPTIONS",
+    ...(process.platform === "win32" ? WINDOWS_CHILD_ENV : []),
   ]) {
     const value = process.env[name];
     if (value !== undefined) env[name] = value;

@@ -229,10 +229,14 @@ static void PrependHeapCeiling(void) {
   free(options.text);
 }
 
-// Ctrl+C and Ctrl+Break reach every process on the console, Node.js
-// included. The launcher ignores them and waits, so Node.js handles the
-// interrupt and the launcher exits with the code it ends with.
+// Ctrl+C, Ctrl+Break and the close of the console window reach every process
+// on the console, Node.js included. The launcher leaves them to Node.js and
+// exits with the code it ends with. Windows ends the launcher as soon as its
+// handler of a close returns, which would end Node.js with it (CreateChildJob),
+// so that one never returns: wmain ends the process, or Windows does at its
+// time limit for a close.
 static BOOL WINAPI LeaveInterruptToChild(DWORD event) {
+  if (event == CTRL_CLOSE_EVENT) Sleep(INFINITE);
   return event == CTRL_C_EVENT || event == CTRL_BREAK_EVENT;
 }
 

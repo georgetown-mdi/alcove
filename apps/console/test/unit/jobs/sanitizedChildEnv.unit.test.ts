@@ -2,6 +2,8 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 
 import { sanitizedChildEnv } from "@jobs/cliDriver";
 
+import { stubPlatform } from "../../utils/stubPlatform";
+
 const FORWARDED = [
   "PATH",
   "HOME",
@@ -14,8 +16,17 @@ const FORWARDED = [
   "NODE_OPTIONS",
 ];
 
+const FORWARDED_ON_WINDOWS = [
+  "LOCALAPPDATA",
+  "SYSTEMROOT",
+  "TEMP",
+  "TMP",
+  "USERPROFILE",
+];
+
 describe("sanitizedChildEnv", () => {
   afterEach(() => {
+    vi.restoreAllMocks();
     vi.unstubAllEnvs();
   });
 
@@ -42,6 +53,25 @@ describe("sanitizedChildEnv", () => {
     expect(Object.keys(env).sort()).toEqual([...FORWARDED].sort());
     for (const name of FORWARDED) expect(env[name]).toBe(`value of ${name}`);
   });
+
+  test.each([
+    { platform: "win32", forwarded: [...FORWARDED, ...FORWARDED_ON_WINDOWS] },
+    { platform: "linux", forwarded: FORWARDED },
+    { platform: "darwin", forwarded: FORWARDED },
+  ] as const)(
+    "on $platform it forwards the variables Windows sets only where it is Windows",
+    ({ platform, forwarded }) => {
+      for (const name of [...FORWARDED, ...FORWARDED_ON_WINDOWS])
+        vi.stubEnv(name, `value of ${name}`);
+      vi.stubEnv("APPDATA", "C:\\Users\\dana\\AppData\\Roaming");
+      vi.stubEnv("PSModulePath", "C:\\Modules");
+      stubPlatform(platform);
+
+      expect(sanitizedChildEnv()).toEqual(
+        Object.fromEntries(forwarded.map((name) => [name, `value of ${name}`])),
+      );
+    },
+  );
 
   test("an OpenSSL variable the server lacks is absent from the child", () => {
     vi.stubEnv("OPENSSL_CONF", undefined);

@@ -12,6 +12,7 @@ import {
   computeCertificateFingerprint,
   generateSigningIdentity,
 } from "@alcove/core/records/signingIdentity";
+import { STOP_ON_STDIN_END_VARIABLE } from "@alcove/cli-contract";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { SigningIdentity } from "@alcove/core/records/signingIdentity";
 import { saveSigningIdentity } from "@alcove/party-files/signingIdentityFile";
@@ -208,16 +209,29 @@ function partyArgs(party: "a" | "b", output: string[]): string[] {
  * rest at speed. A result larger than the pipe's own buffer therefore cannot
  * finish leaving the party before that wait is over. Left at 0 the parent
  * reads as fast as the party writes.
+ *
+ * `stopOnStdinEnd` starts the party as the console does on Windows: a pipe on
+ * standard input, held open here, whose end the party takes as an interrupt.
  */
 function startParty(
   entry: string,
   args: string[],
-  { firstReadDelayMs = 0 }: { firstReadDelayMs?: number } = {},
+  {
+    firstReadDelayMs = 0,
+    stopOnStdinEnd = false,
+  }: { firstReadDelayMs?: number; stopOnStdinEnd?: boolean } = {},
 ): { child: ChildProcess; finished: Promise<FinishedParty> } {
   const child = spawn(
     process.execPath,
     [require.resolve("tsx/cli"), entry, ...args],
-    { cwd: work, stdio: ["ignore", "pipe", "pipe"] },
+    {
+      cwd: work,
+      stdio: [stopOnStdinEnd ? "pipe" : "ignore", "pipe", "pipe"],
+      env: {
+        ...process.env,
+        ...(stopOnStdinEnd ? { [STOP_ON_STDIN_END_VARIABLE]: "1" } : {}),
+      },
+    },
   );
   return { child, finished: collectParty(child, firstReadDelayMs) };
 }
@@ -254,7 +268,7 @@ function collectParty(
 function runParty(
   entry: string,
   args: string[],
-  options: { firstReadDelayMs?: number } = {},
+  options: { firstReadDelayMs?: number; stopOnStdinEnd?: boolean } = {},
 ): Promise<FinishedParty> {
   return startParty(entry, args, options).finished;
 }
@@ -528,10 +542,13 @@ test(
   async () => {
     // The gate's shipped budget and no leak: the real end-to-end shape. A
     // future dependency that leaves a handle armed reddens this case rather
-    // than being absorbed into a run that merely takes longer.
+    // than being absorbed into a run that merely takes longer. Party A's
+    // standard input stays open for a stop request, which must not hold it.
     const outputFolder = path.join(work, "a-out");
     const [a, b] = await Promise.all([
-      runParty(cliEntry, partyArgs("a", [outputFolder])),
+      runParty(cliEntry, partyArgs("a", [outputFolder]), {
+        stopOnStdinEnd: true,
+      }),
       runParty(cliEntry, partyArgs("b", [path.join(work, "b-out")])),
     ]);
 
@@ -606,6 +623,29 @@ test.each([
     expect(
       artifactsIn(path.join(work, "a-out"), "alcove-record", ".json"),
     ).toEqual([]);
+  },
+  CASE_TIMEOUT_MS,
+);
+
+test(
+  "the end of standard input stops a run told to act on it, as an interrupt does",
+  async () => {
+    const { child, finished } = startParty(
+      cliEntry,
+      partyArgs("a", [path.join(work, "a-out")]),
+      { stopOnStdinEnd: true },
+    );
+    await vi.waitFor(
+      () => expect(fs.readdirSync(dropDir).length).toBeGreaterThan(0),
+      { timeout: 30_000, interval: 25 },
+    );
+
+    child.stdin?.destroy();
+    const party = await finished;
+
+    expect(party.exitCode).toBe(130);
+    expect(party.signal).toBeNull();
+    expect(fs.readdirSync(dropDir)).toEqual([]);
   },
   CASE_TIMEOUT_MS,
 );
