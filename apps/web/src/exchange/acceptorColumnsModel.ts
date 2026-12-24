@@ -24,6 +24,7 @@ import {
   labelWithinSentence,
   normalizeForEditor,
   setColumnDisclosure,
+  setColumnTypeForMatching,
 } from "@psi/metadataEditing";
 
 import {
@@ -42,6 +43,7 @@ import { fieldCleaningCard } from "@psi/authoring/advancedInviteValidation";
 
 import { OFFLINE_EXCHANGE_REASON } from "@psi/offlineExchangeGate";
 
+import type { ColumnMetadata, Metadata } from "@alcove/linkage-terms/metadata";
 import type {
   LinkageField,
   LinkageKey,
@@ -51,7 +53,6 @@ import type { CSVRow } from "@alcove/csv/file";
 import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
 import type { FieldValueCoverage } from "@alcove/standardization/fieldCoverage";
 import type { LinkageKeyFitness } from "@alcove/standardization/linkageSatisfiability";
-import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 
 import type {
@@ -122,6 +123,19 @@ export interface AcceptorColumnsState {
   /** Per-field authored shared-value limit and last-name rule, keyed by field
    * name, each stating both settings whole. */
   settingsOverrides: ReadonlyMap<string, CleaningSettings>;
+  /** The columns chosen in the quick-fix mapper, so a choice can be changed
+   * there ({@link acceptorMapperEntries}). */
+  mapperPicks: ReadonlyArray<AcceptorMapperPick>;
+}
+
+/** One choice made in the quick-fix mapper. */
+export interface AcceptorMapperPick {
+  type: LinkageField["type"];
+  /** As {@link AcceptorUnsatisfiedField.field}. */
+  field?: string;
+  column: string;
+  /** The column's marks before the mapper changed them. */
+  before: ColumnMetadata;
 }
 
 /**
@@ -143,6 +157,7 @@ export function acceptorInitialColumnsState(
     inputOverrides: new Map(),
     stepOverrides: new Map(),
     settingsOverrides: new Map(),
+    mapperPicks: [],
   };
 }
 
@@ -348,6 +363,53 @@ export function acceptorVerdict(
   };
 }
 
+/**
+ * `state` with `column` chosen in the mapper for the missing field type, or the
+ * one missing common ID `field`. A choice that replaces an earlier one gives
+ * the earlier column back its marks, unless another choice reads it or it has
+ * been marked otherwise since. The type's fields are then bound to the new
+ * column by name, since a cleaning card may have bound one elsewhere.
+ */
+export function withMapperPick(
+  state: AcceptorColumnsState,
+  linkageFields: ReadonlyArray<LinkageField>,
+  { type, field, column }: Omit<AcceptorMapperPick, "before">,
+): AcceptorColumnsState {
+  const replaced = state.mapperPicks.find(
+    (pick) => pick.type === type && pick.field === field,
+  );
+  const others = state.mapperPicks.filter((pick) => pick !== replaced);
+  const restored =
+    replaced !== undefined &&
+    !others.some((pick) => pick.column === replaced.column)
+      ? state.metadata.map((entry) =>
+          entry.name === replaced.column &&
+          entry.type === type &&
+          entry.role === "linkage"
+            ? replaced.before
+            : entry,
+        )
+      : state.metadata;
+  const before =
+    state.mapperPicks.find((pick) => pick.column === column)?.before ??
+    state.metadata.find((entry) => entry.name === column);
+  if (before === undefined) return state;
+  const inputOverrides = new Map(state.inputOverrides);
+  if (field !== undefined) inputOverrides.set(field, column);
+  else if (replaced !== undefined)
+    for (const { name } of linkageFields.filter((each) => each.type === type))
+      inputOverrides.set(name, column);
+  return {
+    ...state,
+    metadata: setColumnTypeForMatching(restored, column, type),
+    inputOverrides,
+    mapperPicks: [
+      ...others.filter((pick) => pick.column !== column || pick.type === type),
+      { type, ...(field !== undefined ? { field } : {}), column, before },
+    ],
+  };
+}
+
 /** One row of the quick-fix mapper: a missing field type, or one missing common
  * ID field, with what to call it and what to choose for it. */
 export interface AcceptorUnsatisfiedField {
@@ -356,15 +418,20 @@ export interface AcceptorUnsatisfiedField {
    * missing field of the type. */
   field?: string;
   label: string;
-  description: string;
+  description?: string;
+}
+
+/** An {@link AcceptorUnsatisfiedField}, or a field the mapper supplied, with
+ * the column it reads: empty while it is missing. */
+export interface AcceptorMapperEntry extends AcceptorUnsatisfiedField {
+  column: string;
 }
 
 /**
  * What the file cannot currently produce: each missing common ID field, which
  * is one column of its own, and each other missing field type once, since one
  * column supplies every field of it. A common ID is labeled with its name, the
- * partner's own text, as consent shows it ({@link fieldLabels}). The quick-fix
- * mapper renders one Select per entry, and ONLY when this list is non-empty.
+ * partner's own text, as consent shows it ({@link fieldLabels}).
  */
 export function acceptorUnsatisfiedFields(
   columns: Array<string>,
@@ -399,6 +466,48 @@ export function acceptorUnsatisfiedFields(
           label: typeLabel,
           description: `No column is set to ${labelWithinSentence(typeLabel)} yet`,
         },
+      ];
+    },
+  );
+}
+
+/**
+ * The rows of the quick-fix mapper, in the order the terms declare the fields:
+ * what the file cannot currently produce ({@link acceptorUnsatisfiedFields}),
+ * and each field a mapper choice supplies, so the choice can be changed.
+ */
+export function acceptorMapperEntries(
+  columns: Array<string>,
+  linkageTerms: LinkageTerms,
+  editorState: { metadata: Metadata; standardization: Standardization },
+  picks: ReadonlyArray<AcceptorMapperPick>,
+): Array<AcceptorMapperEntry> {
+  const missing = acceptorUnsatisfiedFields(columns, linkageTerms, editorState);
+  const labels = fieldLabels(linkageTerms.linkageFields);
+  const seen = new Set<string>();
+  return linkageTerms.linkageFields.flatMap(
+    ({ name, type }): Array<AcceptorMapperEntry> => {
+      const field = type === "common_id" ? name : undefined;
+      const key = JSON.stringify([type, field]);
+      if (seen.has(key)) return [];
+      seen.add(key);
+      const isThis = (entry: { type: string; field?: string }) =>
+        entry.type === type && entry.field === field;
+      const unsatisfied = missing.find(isThis);
+      if (unsatisfied !== undefined) return [{ ...unsatisfied, column: "" }];
+      const column = editorState.standardization.find(
+        ({ output }) => output === name,
+      )?.input;
+      if (column === undefined || !picks.some(isThis)) return [];
+      return [
+        field === undefined
+          ? { type, label: SEMANTIC_TYPE_LABELS[type], column }
+          : {
+              type,
+              field,
+              label: labels.get(name) ?? SEMANTIC_TYPE_LABELS[type],
+              column,
+            },
       ];
     },
   );

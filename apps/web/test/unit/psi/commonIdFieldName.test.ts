@@ -24,12 +24,14 @@ import {
   editorWithRecommendedCleaning,
   keySatisfiabilityFor,
   metadataLabelingRows,
+  unusedCommonIds,
 } from "@psi/inviterEditor";
 import {
   inviterCleaningAttention,
   reviewValidation,
   spineProblems,
 } from "@psi/inviterModel";
+import { COMMON_ID_NEEDS_KEY_MESSAGE } from "@psi/authoring/advancedInviteValidation";
 import { configurationHandBack } from "@console/configurationHandBack";
 import { defaultStepsForType } from "@alcove/standardization/builtInStandardization";
 import { exportLinkageTerms } from "@psi/linkageTermsIO";
@@ -805,6 +807,40 @@ describe("naming a common ID field", () => {
     expect(label("Member number")).toBe("Common ID (Member number)");
     expect(label("common_id")).toBe("Common ID");
     expect(label("Common ID")).toBe("Common ID");
+  });
+});
+
+describe("a common ID no key uses", () => {
+  test("is listed until a key reads its column", () => {
+    expect(unusedCommonIds(seeded().draft)).toEqual(["Medicaid ID"]);
+    expect(unusedCommonIds(imported().draft)).toEqual([]);
+  });
+
+  test("is listed again once its one key is off", () => {
+    const off = editorWithKeyEnabled(imported(), 0, false);
+    expect(unusedCommonIds(off.draft)).toEqual(["Medicaid ID"]);
+  });
+
+  test("beside too little for a built-in key, blocks creating until a key is added", () => {
+    const file = csvOf(["Medicaid ID", "last_name", "dob"]);
+    const alone = editorFromCsv("Dana", file);
+    expect(alone.draft.keys).toEqual([]);
+    const { canGenerate, errors } = reviewValidation(alone);
+    expect(canGenerate).toBe(false);
+    expect(errors.keys).toBe(COMMON_ID_NEEDS_KEY_MESSAGE);
+    const loaded = editorWithImportedTerms(
+      alone,
+      file,
+      termsOver("common_id"),
+    );
+    expect(reviewValidation(loaded).errors.keys).toBeUndefined();
+  });
+
+  test("a file with neither is told its columns supply no key", () => {
+    const neither = editorFromCsv("Dana", csvOf(["last_name", "notes"]));
+    const { keys } = reviewValidation(neither).errors;
+    expect(keys).toBeDefined();
+    expect(keys).not.toBe(COMMON_ID_NEEDS_KEY_MESSAGE);
   });
 });
 

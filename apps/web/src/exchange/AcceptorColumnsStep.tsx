@@ -42,12 +42,12 @@ import {
   acceptorDisclosedColumns,
   acceptorKeptLaunchBlockedReason,
   acceptorLaunchBlockedReason,
+  acceptorMapperEntries,
   acceptorMetadataLabelingRows,
   acceptorOverlongDisclosedColumns,
   acceptorPartnerNote,
   acceptorPayloadDeclarationConflict,
   acceptorStandardizationValid,
-  acceptorUnsatisfiedFields,
   acceptorWideningOfferSentence,
   deadKeyNotice,
 } from "./acceptorColumnsModel";
@@ -95,8 +95,9 @@ function MarkedColumnList({ names }: { names: Array<string> }) {
  * console and the model, not here.
  *
  * The verdict and the launch consume the SAME `editorState`, so the visible gate
- * and the exchange that runs cannot disagree. The mapper appears only when a
- * required field type is still missing; a remap re-roles the chosen column for
+ * and the exchange that runs cannot disagree. The mapper appears where a
+ * required field type is missing, and keeps each field it supplied so the
+ * choice can be changed there; a remap re-roles the chosen column for
  * matching (it calls the console's `onRemap`, which forces role linkage), never a
  * bare retype.
  */
@@ -213,22 +214,19 @@ export function AcceptorColumnsStep({
     headingRef.current?.focus();
   }, []);
 
-  // The verdict is one stable node; it is also the focus target after a quick-fix
-  // remap, whose Select unmounts the moment its field becomes satisfiable -- focus
-  // lands on the verdict (the result) rather than falling to <body>.
-  const verdictRef = useRef<HTMLDivElement>(null);
-
   const deferredVerdictAnnouncement = useDeferredAnnouncement(
     verdict.announcement,
   );
 
   const online = useOnlineStatus();
 
-  const unsatisfiedFields = acceptorUnsatisfiedFields(
+  const mapperEntries = acceptorMapperEntries(
     columns,
     linkageTerms,
     editorState,
+    columnsState.mapperPicks,
   );
+  const fieldsMissing = mapperEntries.some(({ column }) => column === "");
   const partnerNote =
     verdict.kind === "allClear"
       ? undefined
@@ -389,15 +387,6 @@ export function AcceptorColumnsStep({
     );
   }
 
-  const remap = (missing: AcceptorUnsatisfiedField, columnName: string) => {
-    // Move focus to the verdict before the chosen Select unmounts (it does as soon
-    // as the field is satisfied), so a keyboard/screen-reader user lands on the
-    // result instead of being dropped to <body>. The verdict node is stable, so
-    // focusing it here -- ahead of the re-render -- is safe.
-    verdictRef.current?.focus();
-    onRemap(missing, columnName);
-  };
-
   return (
     <>
       <button type="button" className={styles.backlink} onClick={onBack}>
@@ -426,8 +415,8 @@ export function AcceptorColumnsStep({
             role="presentation", so nothing here announces directly; the spoken
             verdict is voiced by the deferred polite region below, decoupled so a
             verdict already present on mount is announced as an empty -> non-empty
-            transition. tabIndex=-1 keeps this the focus target after a remap. */}
-        <div ref={verdictRef} tabIndex={-1} data-testid="verdict">
+            transition. */}
+        <div data-testid="verdict">
           {verdict.kind === "blocked" ? (
             <Alert
               role="presentation"
@@ -501,30 +490,34 @@ export function AcceptorColumnsStep({
         )}
 
         {/* Directly under the verdict, co-located because it is what the operator
-            acts on next: while a field type is still missing, the quick-fix remap;
-            once every type is mappable, the static "what you'll send" summary. */}
-        {unsatisfiedFields.length > 0 ? (
+            acts on next: the quick-fix remap, for each field type still missing
+            and each one supplied here; once none is missing, the static "what
+            you'll send" summary. */}
+        {mapperEntries.length > 0 && (
           <Paper withBorder p="md">
             <Text size="sm" fw={600} mb="xs">
-              Map a column to each missing field
+              {fieldsMissing
+                ? "Map a column to each missing field"
+                : "Columns you mapped to missing fields"}
             </Text>
             <Stack gap="sm">
-              {unsatisfiedFields.map((missing) => (
+              {mapperEntries.map((entry) => (
                 // A native <select> (like the inviter's Matching & sharing table),
                 // not a Mantine portal dropdown: the mockup shows a native select
                 // here, and the console's responsive grid drives a ResizeObserver loop
                 // that mispositions a portalled dropdown. The first option is a
-                // disabled placeholder so no column is preselected.
+                // disabled placeholder so no column is preselected for a missing
+                // field.
                 <NativeSelect
-                  key={`${missing.type} ${missing.field ?? ""}`}
-                  label={missing.label}
-                  description={missing.description}
-                  value=""
+                  key={`${entry.type} ${entry.field ?? ""}`}
+                  label={entry.label}
+                  description={entry.description}
+                  value={entry.column}
                   data={[
                     { value: "", label: "Choose a column", disabled: true },
                     ...columns.map((column) => ({
                       // The option's VALUE stays the raw header -- it is the
-                      // identity `remap` binds the field to; only the label is a
+                      // identity `onRemap` binds the field to; only the label is a
                       // display string.
                       value: column,
                       label: isolatedColumnName(column),
@@ -532,13 +525,14 @@ export function AcceptorColumnsStep({
                   ]}
                   onChange={(event) => {
                     const columnName = event.currentTarget.value;
-                    if (columnName !== "") remap(missing, columnName);
+                    if (columnName !== "") onRemap(entry, columnName);
                   }}
                 />
               ))}
             </Stack>
           </Paper>
-        ) : (
+        )}
+        {!fieldsMissing && (
           <Paper withBorder p="md">
             <Text size="sm" fw={600} mb={4}>
               What you will send to your partner

@@ -13,6 +13,7 @@ import { ColumnName, isolatedColumnName } from "@components/ColumnName";
 import { useDeferredAnnouncement } from "@components/useDeferredAnnouncement";
 
 import { disclosedColumnNames } from "@alcove/linkage-terms/metadata";
+import { unusedCommonIdNote } from "@alcove/standardization/standardization";
 
 import styles from "@styles/app.module.css";
 
@@ -31,6 +32,9 @@ import type { MatchingKeyUnavailableReason } from "@alcove/linkage-terms/matchin
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { OwnColumnsChoice } from "@psi/ownColumnsModel";
 import type { SemanticType } from "@alcove/linkage-terms/semanticType";
+
+/** Where the web app and the console add a matching key. */
+const ADD_KEY_PLACE = "expert authoring on the Matching keys tab";
 
 const SEMANTIC_TYPES = Object.keys(SEMANTIC_TYPE_LABELS) as Array<SemanticType>;
 
@@ -72,6 +76,7 @@ export function MatchingSharingSection({
   onColumnType,
   onColumnDisclosure,
   commonIds,
+  unusedCommonIds = [],
   onCommonIdName,
   ownColumns,
   ownColumnsMetadata = metadata,
@@ -91,6 +96,8 @@ export function MatchingSharingSection({
   /** The common ID fields the columns declare, each named in a row under the
    * column it reads ({@link CommonIdNameInput}). */
   commonIds: ReadonlyArray<CommonIdField>;
+  /** The columns set to Common ID that no matching key uses. */
+  unusedCommonIds?: ReadonlyArray<string>;
   onCommonIdName: (name: string, typed: string) => void;
   /** Which of this party's own columns its result file holds beside the
    * partner's values, or undefined where these terms give it no result table to
@@ -159,8 +166,8 @@ export function MatchingSharingSection({
       />
       <h2>How each column is used</h2>
       <p>Confirm what each column is and what it is used for.</p>
-      <div className={styles.tableScroll}>
-        <table className={styles.dataTable}>
+      <div className={`${styles.tableScroll} ${styles.columnGridFrame}`}>
+        <table className={`${styles.dataTable} ${styles.columnGrid}`}>
           <caption className={styles.visuallyHidden}>
             Your columns: type and use
           </caption>
@@ -228,6 +235,16 @@ export function MatchingSharingSection({
                       </td>
                     </tr>
                   ))}
+                {unusedCommonIds.includes(column.name) && (
+                  <tr>
+                    <td colSpan={3} className={`${styles.small} ${styles.sub}`}>
+                      {unusedCommonIdNote(
+                        isolatedColumnName(column.name),
+                        ADD_KEY_PLACE,
+                      )}
+                    </td>
+                  </tr>
+                )}
               </Fragment>
             ))}
           </tbody>

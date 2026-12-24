@@ -101,6 +101,7 @@ import {
   guidedKeysAnnouncement,
   metadataLabelingRows,
   resetToRecommended,
+  unusedCommonIds,
 } from "@psi/inviterEditor";
 import { receiptsIntentFields } from "@psi/receiptsModel";
 import { runDiagnosticsIntentFields } from "@psi/runDiagnosticsModel";
@@ -239,6 +240,7 @@ import { TermsUpdateOffer } from "@console/TermsUpdateOffer";
 import {
   INVITER_SCREEN_INITIAL,
   INVITER_SPINE_ORDER,
+  draftCanBeMatched,
   inviterScreenReducer,
   isInviterSpineStep,
   keysFromOpenedConfiguration,
@@ -1842,8 +1844,9 @@ export function InviterScreen() {
         file,
         editor: seeded,
         notice: sanitizedNoticeFor(read.sanitizedPositions),
-        alert:
-          seeded.draft.keys.length === 0 ? unmatchableFileAlert() : undefined,
+        alert: draftCanBeMatched(seeded.draft)
+          ? undefined
+          : unmatchableFileAlert(),
       });
     });
     if (outcome.kind === "superseded") return;
@@ -1914,8 +1917,9 @@ export function InviterScreen() {
         acquired: csv,
         editor: seeded,
         notice,
-        alert:
-          seeded.draft.keys.length === 0 ? unmatchableFileAlert() : undefined,
+        alert: draftCanBeMatched(seeded.draft)
+          ? undefined
+          : unmatchableFileAlert(),
         announcement: reseedAnnouncement,
       });
     };
@@ -2584,7 +2588,7 @@ export function InviterScreen() {
   const overKeptFile =
     keptTerms !== undefined || committed.mintedOverKeptConfiguration;
   const linkable =
-    editor !== undefined && (overKeptFile || editor.draft.keys.length > 0);
+    editor !== undefined && (overKeptFile || draftCanBeMatched(editor.draft));
   const fileReady = name.trim().length > 0 && linkable;
   const sealed = editor?.sealed === true;
 
@@ -2810,9 +2814,13 @@ export function InviterScreen() {
             acquired={acquired}
             readFirstRows={readFirstRows}
             linkable={linkable}
-            keptConfiguration={overKeptFile}
-            // Beside an acquired file the one alert is that the columns build
-            // no matching key.
+            usesDefaults={
+              !overKeptFile &&
+              editor !== undefined &&
+              editor.draft.keys.length > 0
+            }
+            // Beside an acquired file the one alert is that its columns cannot
+            // be matched.
             alert={
               overKeptFile && acquired !== undefined ? undefined : intakeAlert
             }
@@ -2872,6 +2880,7 @@ export function InviterScreen() {
                 )
               }
               commonIds={commonIdFields(editor.draft)}
+              unusedCommonIds={unusedCommonIds(editor.draft)}
               onCommonIdName={(fieldName, typed) =>
                 applyEditor(editorWithCommonIdName(editor, fieldName, typed))
               }

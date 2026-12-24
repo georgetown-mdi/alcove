@@ -20,6 +20,8 @@ import {
   withTermsNotApplied,
 } from "@console/mountedConfiguration";
 
+import { commonIdFields } from "@psi/authoring/advancedInvite";
+
 import { availableTransports, transportOffered } from "@psi/transportChooser";
 import { isJobChannel } from "@alcove/console-job-api/intentSchemas";
 
@@ -52,6 +54,7 @@ import type {
   JobRendezvousConfig,
   ProfiledJobInput,
 } from "@psi/jobClient/workInputClient";
+import type { AdvancedInviteDraft } from "@psi/authoring/advancedInvite";
 import type { BrowserSigningChoice } from "@psi/browserSigning";
 import type { InviterRunBasis } from "@psi/invitation";
 import type { ReceiptsDraft } from "@psi/receiptsModel";
@@ -1081,6 +1084,12 @@ function applyAction(
           "Closed the configuration. These terms come from your own file's columns.",
       };
   }
+}
+
+/** Whether a read file can go past step 1: its columns build a matching key, or
+ * hold a common ID, which only a key the inviter writes can use. */
+export function draftCanBeMatched(draft: AdvancedInviteDraft): boolean {
+  return draft.keys.length > 0 || commonIdFields(draft).length > 0;
 }
 
 /** A function, not a constant, because the focus effect that shows a refusal

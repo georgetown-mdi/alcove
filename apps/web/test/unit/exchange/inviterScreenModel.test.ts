@@ -14,6 +14,7 @@ import { RUN_DIAGNOSTICS_DEFAULT } from "@psi/runDiagnosticsModel";
 
 import {
   INVITER_SCREEN_INITIAL,
+  draftCanBeMatched,
   inviterScreenReducer,
   unmatchableFileAlert,
 } from "@exchange/inviterScreenModel";
@@ -534,6 +535,33 @@ describe("the console's mounted-file commit", () => {
     });
     expect(first.intakeAlert).toEqual(second.intakeAlert);
     expect(first.intakeAlert).not.toBe(second.intakeAlert);
+  });
+});
+
+describe("whether a read file can go past step 1", () => {
+  const seededFrom = (columns: Array<string>) =>
+    editorFromCsv("Dana Okafor", {
+      ...csv,
+      rawRows: [Object.fromEntries(columns.map((column) => [column, "1"]))],
+      columns,
+    }).draft;
+
+  test("a Common ID beside too little for a built-in key goes on", () => {
+    const draft = seededFrom(["Medicaid ID", "last_name", "dob"]);
+    expect(draft.keys).toEqual([]);
+    expect(draftCanBeMatched(draft)).toBe(true);
+  });
+
+  test("a file with a built-in key goes on, with a Common ID or not", () => {
+    const names = ["first_name", "last_name", "dob"];
+    expect(draftCanBeMatched(seededFrom(names))).toBe(true);
+    expect(draftCanBeMatched(seededFrom(["CIN", ...names]))).toBe(true);
+  });
+
+  test("a file with neither is stopped", () => {
+    const draft = seededFrom(["last_name", "notes"]);
+    expect(draft.keys).toEqual([]);
+    expect(draftCanBeMatched(draft)).toBe(false);
   });
 });
 

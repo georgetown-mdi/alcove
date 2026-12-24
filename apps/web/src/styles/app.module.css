@@ -676,6 +676,43 @@
   vertical-align: middle;
 }
 
+.columnGridFrame {
+  container-type: inline-size;
+}
+
+/* Too narrow for the type and use menus side by side, each row stacks them. */
+@container (max-width: 640px) {
+  .columnGrid {
+    border-inline: none;
+  }
+
+  .columnGrid thead {
+    display: none;
+  }
+
+  .columnGrid tr,
+  .columnGrid tbody th,
+  .columnGrid td {
+    display: block;
+    width: 100%;
+  }
+
+  .columnGrid tbody th,
+  .columnGrid td {
+    border: none;
+    padding: 4px 0;
+  }
+
+  .columnGrid tr {
+    padding: 8px 0;
+  }
+
+  .columnGrid select,
+  .columnGrid input {
+    font-size: 13px;
+  }
+}
+
 .statusLineDanger {
   color: var(--app-danger);
 }
@@ -1392,6 +1429,14 @@
 /* Phone widths: a 16px side margin, and saved rows stack their actions under
    the row text rather than squeezing it. */
 @media (max-width: 600px) {
+  .grid {
+    padding: 24px 16px 32px 16px;
+  }
+
+  .work {
+    padding: 24px 16px 28px 16px;
+  }
+
   .lobby {
     padding: 24px 16px 32px 16px;
   }

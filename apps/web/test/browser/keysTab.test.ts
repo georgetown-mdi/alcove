@@ -21,6 +21,7 @@ import {
   editorWithAuthoredDraft,
   editorWithBuiltInKeys,
   editorWithColumnDisclosure,
+  editorWithCommonIdName,
   editorWithImportedTerms,
   editorWithKeyEnabled,
   editorWithKeyMoved,
@@ -1276,6 +1277,49 @@ function ExpertAuthoringHarness({ initial }: { initial: InviterEditor }) {
     onBack: () => undefined,
   });
 }
+
+describe("KeysTab: the terms' download while a Common ID name is refused", () => {
+  const file: AcquiredCsv = {
+    ...csv,
+    rawRows: [{ ...csv.rawRows[0], "Medicaid ID": "M1" }],
+    columns: [...csv.columns, "Medicaid ID"],
+  };
+  const named = (name: string) =>
+    editorWithCommonIdName(
+      editorFromCsv("Dana Okafor", file),
+      "common_id",
+      name,
+    );
+  const downloads = () => [
+    page.getByRole("button", { name: "Download JSON" }),
+    page.getByRole("button", { name: "Download YAML" }),
+  ];
+
+  test("neither format downloads, and each button says why", async () => {
+    app.render(
+      createElement(ExpertAuthoringHarness, { initial: named("last_name") }),
+    );
+    for (const button of downloads()) {
+      await expect.element(button).toBeDisabled();
+      await expect
+        .element(button)
+        .toHaveAccessibleDescription(
+          "The terms cannot be downloaded while a Common ID name is refused. " +
+            "Change the name under Matching & sharing.",
+        );
+    }
+  });
+
+  test("both download under a name that is not refused", async () => {
+    app.render(
+      createElement(ExpertAuthoringHarness, {
+        initial: named("Member number"),
+      }),
+    );
+    for (const button of downloads()) await expect.element(button).toBeEnabled();
+    expect(document.body.textContent).not.toContain("cannot be downloaded");
+  });
+});
 
 describe("KeysTab: removing every key in Expert authoring", () => {
   test("asks for a key in place of the built-in choice, and offers the built-in rules back", async () => {

@@ -983,8 +983,14 @@ Loaded keys all load on even where together they need more `common_id` columns
 than the input has, and the operator turns off the ones not wanted.
 Moving a `common_id` field to the column another one reads does not move that
 other field, and the column left behind has no field.
-While the page refuses one typed name, the keys it shows and the terms it
-downloads use the default name for every common ID.
+While the page refuses one typed name, the keys it shows use the default name
+for every common ID, and the terms cannot be downloaded.
+
+No built-in key reads a `common_id` field, and none is added for one.
+Where a column is a `common_id` with `role: linkage` and no key reads it, the
+inviter's page and the report of `alcove check` say so and where to add a key;
+the exchange can run without one.
+They do not say so while a key reads a field no column supplies.
 
 Only the column names the `common_id` row lists infer this type
 ([Type inference from column names](#type-inference-from-column-names)).

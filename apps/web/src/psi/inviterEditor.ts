@@ -13,6 +13,7 @@ import {
 } from "@alcove/standardization/builtInLinkageTerms";
 import {
   derivedFieldSteps,
+  unusedCommonIdColumns,
   withCommonIdAsRowLabel,
 } from "@alcove/standardization/standardization";
 
@@ -797,6 +798,13 @@ export function metadataLabelingRows(draft: AdvancedInviteDraft): Metadata {
     linkageTerms,
     standardization,
   );
+}
+
+/** The columns set to Common ID that no enabled key uses. */
+export function unusedCommonIds(draft: AdvancedInviteDraft): Array<string> {
+  const { linkageTerms, metadata, standardization } =
+    buildAdvancedInvite(draft);
+  return unusedCommonIdColumns(metadata, linkageTerms, standardization);
 }
 
 /** The fields a key element may reference, in offer order -- the authored

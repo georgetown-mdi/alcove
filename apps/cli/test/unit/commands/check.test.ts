@@ -232,6 +232,61 @@ describe("alcove check, a configuration with no problems", () => {
   });
 });
 
+describe("alcove check, a Common ID in no linkage key", () => {
+  const matched = { role: "linkage", is_payload: false };
+  const SSN = { name: "ssn", type: "ssn", ...matched };
+  const CIN = { name: "CIN", type: "common_id", ...matched };
+  const NOTE =
+    'No matching key uses the Common ID column "CIN"; to match on it, add a ' +
+    "key in linkage_terms.linkage_keys in the config file.";
+
+  test("ends the report saying so, and is no problem", async () => {
+    writeConfig({ ...filedropConfig(), metadata: [SSN, CIN] });
+    const report = await check();
+    expect(report.exit).toBe("");
+    expect(report.exitCode).toBeUndefined();
+    expect(report.stdout).toBe(
+      checkStdoutLines(
+        `Checked config file ${configFile}: no problems found.`,
+        NOTE,
+      ).join("\n"),
+    );
+    expect(await checkJson()).toEqual({
+      version: CHECK_OUTPUT_VERSION,
+      problems: [],
+    });
+  });
+
+  test("is not said where a key reads the column", async () => {
+    writeConfig({
+      ...filedropConfig(),
+      linkage_terms: {
+        ...LINKAGE_TERMS,
+        linkage_fields: [{ name: "member", type: "common_id" }],
+        linkage_keys: [{ name: "member", elements: [{ field: "member" }] }],
+      },
+      metadata: [SSN, CIN],
+    });
+    expect((await check()).stdout).toMatch(/: no problems found\.\n?$/);
+  });
+
+  test("is not said of a configuration that declares no columns", async () => {
+    writeConfig(filedropConfig());
+    expect((await check()).stdout).toMatch(/: no problems found\.\n?$/);
+  });
+
+  test("escapes the column's name for the terminal", async () => {
+    writeConfig({
+      ...filedropConfig(),
+      metadata: [SSN, { ...CIN, name: "C\u0406N" }],
+    });
+    const { stdout, stderr } = await check();
+    expect(stderr).toBe("");
+    expect(stdout).toContain("No matching key uses the Common ID column");
+    expect(stdout).not.toContain("\u0406");
+  });
+});
+
 describe("alcove check on Windows, a folder's write access", () => {
   const platform = Object.getOwnPropertyDescriptor(process, "platform")!;
 
