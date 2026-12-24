@@ -1111,6 +1111,8 @@ export function termsStatingDeclaredPayloadSend(
 
 /** Whether the terms exchange states `terms`' send set from the metadata
  * ({@link termsStatingDeclaredPayloadSend}) rather than sending it as written. */
-export function payloadSendStatedFromMetadata(terms: LinkageTerms): boolean {
+export function payloadSendStatedFromMetadata(
+  terms: Pick<LinkageTerms, "algorithm" | "output">,
+): boolean {
   return terms.algorithm !== "psi-c" && terms.output.shareWithPartner;
 }

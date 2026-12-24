@@ -15,6 +15,7 @@ import {
 } from "@alcove/standardization/builtInLinkageTerms";
 import {
   disclosedColumnNames,
+  payloadSendStatedFromMetadata,
   termsStatingDeclaredPayloadSend,
 } from "@alcove/linkage-terms/metadata";
 import { formatCount } from "@alcove/failure-causes/formatCount";
@@ -715,8 +716,10 @@ export function answersRows(
     stated?: StatedTerms;
   } = {},
 ): Array<AnswersRow> {
-  const sent = disclosedColumnNames(stated.metadata);
   const terms = stated.linkageTerms;
+  const sent = payloadSendStatedFromMetadata(terms)
+    ? disclosedColumnNames(stated.metadata)
+    : [];
   const disclosures = answersDisclosures(terms);
   return [
     {

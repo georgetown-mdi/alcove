@@ -1758,7 +1758,9 @@ describe("an opened configuration over an input no built-in key covers", () => {
       expect(savedBodies).toHaveLength(1);
       for (const block of ["linkageTerms", "metadata", "standardization"])
         expect(savedBodies[0]).not.toHaveProperty(block);
-      expect(createdBodies[0]).toMatchObject({ mountedConfigurationOpened: true });
+      expect(createdBodies[0]).toMatchObject({
+        mountedConfigurationOpened: true,
+      });
       expect(createdBodies[0]).not.toHaveProperty("metadata");
       expect(JSON.stringify(createdBodies[0])).not.toContain("program_code");
     },

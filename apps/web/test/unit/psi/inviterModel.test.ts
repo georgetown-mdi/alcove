@@ -81,7 +81,11 @@ import {
   reviewValidation,
   spineProblems,
 } from "@psi/inviterModel";
-import { inviterLedgerRows, ledgerOutcomeOf } from "@psi/ledger";
+import {
+  NOTHING_SENT_BUT_MATCHING,
+  inviterLedgerRows,
+  ledgerOutcomeOf,
+} from "@psi/ledger";
 
 import {
   availableTransports,
@@ -656,6 +660,21 @@ describe("review and create", () => {
     expect(byLabel.get("Results go to")?.value).toBe("You and your partner");
     expect(byLabel.get("Results go to")?.changeTarget).toBe("columns");
     expect(byLabel.get("How it runs")?.value).toBe("Live, in this browser");
+  });
+
+  test("the answers and the summary name no sent column where only the inviter receives results", () => {
+    const editor = editorWithOutputDirection(
+      seededSending("Dana Okafor", csv, "program_code"),
+      "inviter",
+    );
+    expect(
+      rowOf(answersRows(editor, csv, "browser", "browser"), "Columns shared"),
+    ).toMatchObject({ value: "None", mono: false });
+    expect(
+      inviterLedgerRows(editor, "browser", "browser").find(
+        ({ label }) => label === "You will send",
+      )?.muted,
+    ).toBe(NOTHING_SENT_BUT_MATCHING);
   });
 
   test("check-your-answers states no transport where the step offers no choice of one", () => {
@@ -3159,6 +3178,35 @@ describe("the terms an opened configuration states in place of the draft's", () 
       ledger.find((row) => row.label === label)?.value;
     expect(value("Matched on")).toHaveLength(linkageTerms.linkageKeys.length);
     expect(JSON.stringify(value("You will send"))).toContain("program_code");
+  });
+
+  test("a file sharing no results is shown to send no column", () => {
+    const stated = openedTermsStated(
+      {
+        linkageTerms: {
+          ...linkageTerms,
+          output: { expectsOutput: true, shareWithPartner: false },
+        },
+        metadata,
+      },
+      editor,
+    );
+    expect(
+      rowOf(
+        answersRows(editor, uncovered, "sftp", "server-job", { stated }),
+        "Columns shared",
+      ).value,
+    ).toBe("None");
+    expect(
+      inviterLedgerRows(
+        editor,
+        "sftp",
+        "server-job",
+        undefined,
+        undefined,
+        stated.linkageTerms,
+      ).find(({ label }) => label === "You will send")?.muted,
+    ).toBe(NOTHING_SENT_BUT_MATCHING);
   });
 
   test("a block the file leaves out is the draft's", () => {

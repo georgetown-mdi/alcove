@@ -12,8 +12,13 @@ import {
 import { ColumnName, isolatedColumnName } from "@components/ColumnName";
 import { useDeferredAnnouncement } from "@components/useDeferredAnnouncement";
 
-import { disclosedColumnNames } from "@alcove/linkage-terms/metadata";
+import {
+  disclosedColumnNames,
+  payloadSendStatedFromMetadata,
+} from "@alcove/linkage-terms/metadata";
 import { unusedCommonIdNote } from "@alcove/standardization/standardization";
+
+import { outputForDirection } from "@psi/authoring/advancedInviteTypes";
 
 import styles from "@styles/app.module.css";
 
@@ -123,7 +128,13 @@ export function MatchingSharingSection({
   announcement: string;
   onContinue: () => void;
 }) {
-  const sent = disclosedColumnNames(metadata);
+  const setToSend = disclosedColumnNames(metadata);
+  const sent = payloadSendStatedFromMetadata({
+    algorithm,
+    output: outputForDirection(direction),
+  })
+    ? setToSend
+    : [];
   const rowLabelColumn = ownColumnsMetadata.find(
     (column) => column.role === "identifier",
   )?.name;
@@ -299,7 +310,11 @@ export function MatchingSharingSection({
             No columns are sent to your partner
           </p>
           <p className={styles.small} style={{ margin: 0 }}>
-            Your file&apos;s columns are used only to find matches.
+            {direction === "inviter" && setToSend.length > 0
+              ? "Only you receive the matched results, so the columns set to " +
+                "be sent are not sent. To send them, change who receives the " +
+                "matched results."
+              : "Your file's columns are used only to find matches."}
           </p>
         </div>
       )}
