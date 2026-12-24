@@ -58,10 +58,10 @@ test("the retain trio is merged over the connection's own options", () => {
   const connection: ConnectionConfig = {
     channel: "sftp",
     server: { host: "sftp.example.org", username: "alice", path: "/drop" },
-    options: { peerTimeout: 60, retainFiles: false },
+    options: { peerTimeoutMs: 60, retainFiles: false },
   };
   expect(
     withInvitationRetainMode(connection, { inviterRetainsFiles: true }).options,
-  ).toEqual({ peerTimeout: 60, ...RETAIN_MODE_OPTIONS });
+  ).toEqual({ peerTimeoutMs: 60, ...RETAIN_MODE_OPTIONS });
   expect(withInvitationRetainMode(connection, {})).toBe(connection);
 });
