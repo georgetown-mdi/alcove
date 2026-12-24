@@ -6,6 +6,7 @@ import {
   buildAdvancedTerms,
   commonIdFields,
   commonIdNames,
+  commonIdsToBind,
   inviterExchangeDataSpec,
   removeElement,
 } from "@psi/authoring/advancedInvite";
@@ -20,10 +21,15 @@ import {
   editorWithFieldRemoved,
   editorWithImportedTerms,
   editorWithKeyEnabled,
+  editorWithPastedConfiguration,
   editorWithRecommendedCleaning,
   metadataLabelingRows,
 } from "@psi/inviterEditor";
-import { reviewValidation, spineProblems } from "@psi/inviterModel";
+import {
+  inviterCleaningAttention,
+  reviewValidation,
+  spineProblems,
+} from "@psi/inviterModel";
 import { configurationHandBack } from "@console/configurationHandBack";
 import { exportLinkageTerms } from "@psi/linkageTermsIO";
 import { isolatedColumnName } from "@components/ColumnName";
@@ -34,6 +40,7 @@ import { RECEIPTS_DEFAULT } from "@psi/receiptsModel";
 import type { AcquiredCsv, InviterEditor } from "@psi/inviterEditor";
 import type { AdvancedInviteDraft } from "@psi/authoring/advancedInvite";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
+import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 
 function csvOf(columns: Array<string>): AcquiredCsv {
   return {
@@ -94,7 +101,11 @@ function twoCommonIds(): InviterEditor {
       { name: "two", elements: [{ field: "two" }] },
     ],
   };
-  return editorWithImportedTerms(editor, two, terms, editor.draft.metadata);
+  return editorWithFieldInput(
+    editorWithImportedTerms(editor, two, terms, editor.draft.metadata),
+    "one",
+    "Medicaid ID",
+  );
 }
 
 /** Each common ID field: its column, its control's text, whether refused. */
@@ -443,21 +454,26 @@ describe("naming a common ID field", () => {
   ) => editorWithColumnType(from, wide, column, type).editor;
 
   /** A session with `case` typed as a second common ID column, over imported
-   * terms whose keys read a common ID field of each of `names`. */
+   * terms whose keys read a common ID field of each of `names`, the first of
+   * them read from `Medicaid ID`. */
   function overTwoColumns(names: Array<string>): InviterEditor {
     const editor = withType(editorFromCsv("Dana", wide), "case", "common_id");
-    return editorWithImportedTerms(
-      editor,
-      wide,
-      {
-        ...termsOver("one"),
-        linkageFields: names.map((name) => ({ name, type: "common_id" })),
-        linkageKeys: names.map((name) => ({
-          name: `${name} key`,
-          elements: [{ field: name }],
-        })),
-      },
-      editor.draft.metadata,
+    return editorWithFieldInput(
+      editorWithImportedTerms(
+        editor,
+        wide,
+        {
+          ...termsOver("one"),
+          linkageFields: names.map((name) => ({ name, type: "common_id" })),
+          linkageKeys: names.map((name) => ({
+            name: `${name} key`,
+            elements: [{ field: name }],
+          })),
+        },
+        editor.draft.metadata,
+      ),
+      names[0],
+      "Medicaid ID",
     );
   }
 
@@ -813,5 +829,151 @@ describe("naming a common ID field", () => {
     expect(label("Member number")).toBe("Common ID (Member number)");
     expect(label("common_id")).toBe("Common ID");
     expect(label("Common ID")).toBe("Common ID");
+  });
+});
+
+describe("loading terms over several common ID fields or columns", () => {
+  /** What pasting terms with a key over each of `keyed`, and `block`, loads
+   * onto a file whose `columns` are all common IDs. */
+  function pasted(
+    columns: Array<string>,
+    declared: Array<string>,
+    block?: Standardization,
+    keyed: Array<string> = declared,
+  ) {
+    const file = csvOf([...columns, "last_name"]);
+    const editor = columns.reduce(
+      (from, column) =>
+        editorWithColumnType(from, file, column, "common_id").editor,
+      editorFromCsv("Dana", file),
+    );
+    return editorWithPastedConfiguration(
+      editor,
+      file,
+      {
+        ...termsOver("one"),
+        linkageFields: declared.map((name) => ({ name, type: "common_id" })),
+        linkageKeys: keyed.map((name) => ({
+          name: `${name} key`,
+          elements: [{ field: name }],
+        })),
+      },
+      block,
+    );
+  }
+
+  /** The column each common ID field reads, the generated ones included. */
+  const bound = ({ draft }: InviterEditor) =>
+    Object.fromEntries(
+      draft.standardization.map(({ output, input }) => [output, input]),
+    );
+  const open = ({ draft }: InviterEditor) =>
+    commonIdsToBind(draft).fields.map(({ name }) => name);
+  const keysOn = ({ draft }: InviterEditor) =>
+    draft.keys.map(({ enabled }) => enabled);
+  const notStated = (...names: Array<string>) =>
+    names.map((output) => ({ output, reason: "column-not-stated" }));
+
+  const CHOOSE_COLUMN =
+    "A linkage key needs a Common ID, and nothing says which of your columns " +
+    "holds it. Choose its column under Cleaning.";
+
+  test("two open fields over two columns stay unbound and named until one is chosen, which settles both", () => {
+    const { editor, notLoaded } = pasted(["A", "B"], ["one", "two"]);
+    expect(bound(editor)).toEqual({ common_id: "A", common_id_2: "B" });
+    expect(open(editor)).toEqual(["one", "two"]);
+    expect(notLoaded).toEqual(notStated("one", "two"));
+    expect(keysOn(editor)).toEqual([false, false]);
+    expect(reviewValidation(editor)).toMatchObject({
+      canGenerate: false,
+      errors: { keys: CHOOSE_COLUMN },
+    });
+    expect(inviterCleaningAttention(editor, null, false)).toEqual({
+      needsAttention: true,
+      failingFieldCount: 0,
+      railValue: "2 fields need a column",
+    });
+
+    const chosen = editorWithFieldInput(editor, "one", "B");
+    expect(bound(chosen)).toEqual({ one: "B", two: "A" });
+    expect(open(chosen)).toEqual([]);
+    expect(keysOn(chosen)).toEqual([true, true]);
+    expect(reviewValidation(chosen).canGenerate).toBe(true);
+    expect(inviterCleaningAttention(chosen, null, false).needsAttention).toBe(
+      false,
+    );
+  });
+
+  test("a block naming one of two fields leaves one column for the other", () => {
+    const { editor, notLoaded } = pasted(
+      ["A", "B"],
+      ["one", "two"],
+      [{ output: "two", input: "A", steps: [] }],
+    );
+    expect(bound(editor)).toEqual({ two: "A", one: "B" });
+    expect(notLoaded).toEqual([]);
+    expect(keysOn(editor)).toEqual([true, true]);
+  });
+
+  test("a block naming the two columns in the other order is kept as stated", () => {
+    const block: Standardization = [
+      { output: "one", input: "B", steps: [{ function: "trim_whitespace" }] },
+      { output: "two", input: "A", steps: [] },
+    ];
+    const { editor, notLoaded } = pasted(["A", "B"], ["one", "two"], block);
+    expect(editor.draft.standardization).toEqual(block);
+    expect(notLoaded).toEqual([]);
+    expect(keysOn(editor)).toEqual([true, true]);
+  });
+
+  test("a block naming one of three fields leaves the other two to choose", () => {
+    const { editor, notLoaded } = pasted(
+      ["A", "B", "C"],
+      ["one", "two", "three"],
+      [{ output: "two", input: "A", steps: [] }],
+    );
+    expect(bound(editor)).toEqual({
+      two: "A",
+      common_id: "B",
+      common_id_2: "C",
+    });
+    expect(notLoaded).toEqual(notStated("one", "three"));
+    expect(keysOn(editor)).toEqual([false, true, false]);
+    // What is on can run; the open fields are stated beside Cleaning.
+    expect(reviewValidation(editor).canGenerate).toBe(true);
+    expect(inviterCleaningAttention(editor, null, false).railValue).toBe(
+      "2 fields need a column",
+    );
+  });
+
+  test.each([
+    { columns: ["A", "B"], declared: ["one"], keyed: ["one"] },
+    { columns: ["A"], declared: ["one", "two"], keyed: ["one"] },
+  ])(
+    "$declared.length field(s) over $columns.length column(s) leave the one a key reads to choose",
+    ({ columns, declared, keyed }) => {
+      const { editor, notLoaded } = pasted(columns, declared, undefined, keyed);
+      expect(open(editor)).toEqual(["one"]);
+      expect(notLoaded).toEqual(notStated("one"));
+      expect(inviterCleaningAttention(editor, null, false).railValue).toBe(
+        "1 field needs a column",
+      );
+      const chosen = editorWithFieldInput(editor, "one", "A");
+      expect(bound(chosen).one).toBe("A");
+      expect(open(chosen)).toEqual([]);
+      expect(keysOn(chosen)).toEqual([true]);
+    },
+  );
+
+  test("one field over one column takes it", () => {
+    const { editor, notLoaded } = pasted(["A"], ["one"]);
+    expect(bound(editor)).toEqual({ one: "A" });
+    expect(notLoaded).toEqual([]);
+  });
+
+  test("a field whose stated column the file lacks is named once", () => {
+    expect(
+      pasted(["A", "B"], ["one"], [{ output: "one", input: "Z" }]).notLoaded,
+    ).toEqual([{ output: "one", input: "Z", reason: "no-column" }]);
   });
 });

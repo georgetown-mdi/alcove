@@ -27,6 +27,7 @@ import { isolatedColumnName } from "@components/ColumnName";
 import {
   buildAdvancedTerms,
   commonIdFields,
+  commonIdsToBind,
   validateAdvancedInvite,
 } from "./authoring/advancedInvite";
 
@@ -100,21 +101,24 @@ function plural(count: number, noun: string): string {
  * no failing fields.
  */
 interface InviterCleaningAttention {
-  /** Whether the Cleaning tab needs attention (any failing field present). */
+  /** Whether the Cleaning tab needs attention: a failing field, a common ID
+   * field with no column chosen, or coverage unavailable. */
   needsAttention: boolean;
   /** The number of fields whose pipeline produces no value in any row, for the
    * "N field(s) failing" value. */
   failingFieldCount: number;
   /** The Customize-menu fact string: undefined (em-dash) when no attention is
-   * needed, else the value -- the failing-field count, or the
-   * coverage-unavailable state (both matching the acceptor's). */
+   * needed, else the value -- the failing-field count, the count of common ID
+   * fields with no column chosen, or the coverage-unavailable state. */
   railValue: string | undefined;
 }
 
 /** The draft's transformations whose coverage counts: all but those of a common
  * ID field no enabled key reads, which each common ID column has from the
  * start, so an empty one is no problem until a key reads it. */
-function transformationsChecked(draft: AdvancedInviteDraft): Standardization {
+export function transformationsChecked(
+  draft: AdvancedInviteDraft,
+): Standardization {
   const read = referencedLinkageFieldNames(enabledKeys(draft));
   const unread = new Set(
     commonIdFields(draft)
@@ -129,8 +133,9 @@ function transformationsChecked(draft: AdvancedInviteDraft): Standardization {
  * the full-CSV coverage, and whether the coverage sweep failed for good. A
  * silent-empty field ({@link isSilentEmpty}) is failing; the count de-duplicates
  * by field name. No file, or a null (pending) rate map, raises nothing --
- * coverage is not yet known, not a collapse. A `coverageUnavailable` sweep over
- * a loaded file raises attention with no field count.
+ * coverage is not yet known, not a collapse. A common ID field with no column
+ * chosen ({@link commonIdsToBind}) raises attention, and so does a
+ * `coverageUnavailable` sweep over a loaded file, each with no failing count.
  */
 export function inviterCleaningAttention(
   editor: InviterEditor | undefined,
@@ -145,16 +150,20 @@ export function inviterCleaningAttention(
         failing.add(transformation.output);
     }
   const failingFieldCount = failing.size;
+  const toBind =
+    editor === undefined ? 0 : commonIdsToBind(editor.draft).fields.length;
   const unavailable = editor !== undefined && coverageUnavailable;
   return {
-    needsAttention: failingFieldCount > 0 || unavailable,
+    needsAttention: failingFieldCount > 0 || toBind > 0 || unavailable,
     failingFieldCount,
     railValue:
       failingFieldCount > 0
         ? `${plural(failingFieldCount, "field")} failing`
-        : unavailable
-          ? "Coverage unavailable"
-          : undefined,
+        : toBind > 0
+          ? `${plural(toBind, "field")} ${toBind === 1 ? "needs" : "need"} a column`
+          : unavailable
+            ? "Coverage unavailable"
+            : undefined,
   };
 }
 

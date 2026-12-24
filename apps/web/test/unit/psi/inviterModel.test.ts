@@ -2137,7 +2137,7 @@ describe("customize tabs", () => {
         sent(),
         withCommonId,
         termsMatchingOn("member_number", "psi"),
-        undefined,
+        [{ output: "member_number", input: NAME }],
       );
       expect(before.draft.keys.map((key) => key.enabled)).toEqual([true]);
 

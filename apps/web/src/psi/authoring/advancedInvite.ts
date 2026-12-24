@@ -37,6 +37,7 @@ export type { CleaningNotLoaded } from "./advancedInviteDraft";
 export {
   addElement,
   addKey,
+  commonIdsToBind,
   dateInputFormatsForColumns,
   defaultStandardizationForRows,
   draftFromTerms,
@@ -44,6 +45,7 @@ export {
   draftKeysAreBuiltIn,
   draftOffersBuiltInKeys,
   draftWithBuiltInKeys,
+  draftWithCommonIdColumn,
   draftWithConfigurationCleaning,
   draftWithFieldAdded,
   draftWithKeyEnabled,

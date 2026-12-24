@@ -21,10 +21,12 @@ import { isolatedColumnName } from "@components/ColumnName";
 import {
   buildAdvancedInvite,
   commonIdFields,
+  commonIdsToBind,
   draftFromTerms,
   draftHasOfferedKeys,
   draftOffersBuiltInKeys,
   draftWithBuiltInKeys,
+  draftWithCommonIdColumn,
   draftWithCommonIdName,
   draftWithConfigurationCleaning,
   draftWithFieldAdded,
@@ -580,13 +582,19 @@ export function editorWithFieldCleaningSettings(
  * steps that derive it, since steps written for its own type could emit the
  * whole source value. A common ID field gives its column to the field that read
  * `input`, so each such column keeps one field, and the names typed for them
- * move with them. */
+ * move with them. One no column is chosen for yet takes `input`
+ * ({@link draftWithCommonIdColumn}). */
 export function editorWithFieldInput(
   editor: InviterEditor,
   output: string,
   input: string,
 ): InviterEditor {
   if (editor.sealed === true) return editor;
+  if (commonIdsToBind(editor.draft).fields.some(({ name }) => name === output))
+    return {
+      ...editor,
+      draft: draftWithCommonIdColumn(editor.draft, output, input),
+    };
   const { metadata, standardization } = editor.draft;
   const given = commonIdFields(editor.draft).some(({ name }) => name === output)
     ? standardization.find((transformation) => transformation.output === output)
@@ -629,7 +637,8 @@ export function editorWithFieldInput(
  * cleaning as the import built it. On a count-only draft the record identifier
  * the loaded keys and cleaning leave is then set not sent
  * ({@link withIdentifiersNotSent}). Returns each transformation that did not
- * load, so the caller names it rather than dropping it unseen.
+ * load, and each common ID field left with no column, so the caller names it
+ * rather than dropping it unseen.
  */
 export function editorWithConfigurationCleaning(
   editor: InviterEditor,
@@ -642,7 +651,17 @@ export function editorWithConfigurationCleaning(
       : draftWithConfigurationCleaning(editor.draft, standardization);
   return {
     editor: { ...editor, draft: draftWithCountOnlyIdentifiersNotSent(draft) },
-    notLoaded,
+    notLoaded: [
+      ...notLoaded,
+      ...commonIdsToBind(draft)
+        .fields.filter(
+          ({ name }) => !notLoaded.some(({ output }) => output === name),
+        )
+        .map(({ name }) => ({
+          output: name,
+          reason: "column-not-stated" as const,
+        })),
+    ],
   };
 }
 
