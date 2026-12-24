@@ -1,11 +1,11 @@
 import { MAX_TEXT_LENGTH } from "@alcove/linkage-terms/linkageTermsSchema";
 
 import { NOTE_CONTROL_CHAR_PATTERN } from "@alcove/console-job-api/intentSchemas";
+import { buildAdvancedInvite } from "@psi/authoring/advancedInviteTerms";
 import { matchingKeyField } from "@psi/matchingKeyModel";
 import { maxAgeDaysError } from "@psi/tokenMaxAge";
 import { ownColumnsField } from "@psi/ownColumnsModel";
 import { resolveCsvDelimiter } from "@components/csvDelimiterChoice";
-import { standardizationForTerms } from "@psi/authoring/advancedInviteTerms";
 
 import {
   CONFIG_EXCHANGE_FILES,
@@ -179,26 +179,6 @@ export interface ConfigurationTerms {
 }
 
 /**
- * The terms blocks the steps hold, as an invitation minted from them would
- * state them: `terms`, the reviewed terms, with the column metadata and the
- * cleaning reconciled to those terms.
- */
-export function configurationTerms({
-  editor,
-  terms,
-}: {
-  editor: InviterEditor;
-  terms: LinkageTerms;
-}): ConfigurationTerms {
-  const { metadata, standardization } = editor.draft;
-  return {
-    linkageTerms: terms,
-    metadata,
-    standardization: standardizationForTerms(standardization, terms),
-  };
-}
-
-/**
  * The body of a save of an opened sftp or filedrop configuration: the own
  * settings {@link changedOwnSettings} sends, `terms` where the steps changed
  * them, and the receipts card's identity location where it signs with a
@@ -301,23 +281,22 @@ export function handBackWithoutTerms(
  */
 export function configurationHandBack({
   editor,
-  terms,
   csvDelimiter,
   receipts,
 }: {
+  /** The session the review step validated. */
   editor: InviterEditor;
-  /** The terms the review step validated, as a mint would embed them. */
-  terms: LinkageTerms;
   csvDelimiter: string | undefined;
   receipts: ReceiptsDraft;
 }): HandBackWithTerms {
   const note = receipts.retentionDisposition.trim();
+  const terms = buildAdvancedInvite(editor.draft);
   return {
-    ...configurationTerms({ editor, terms }),
+    ...terms,
     ...ownChoiceFields({
       draft: editor.draft,
       sendsTerms: true,
-      stepsTerms: terms,
+      stepsTerms: terms.linkageTerms,
       fileTerms: undefined,
     }),
     ...(csvDelimiter !== undefined ? { csvDelimiter } : {}),

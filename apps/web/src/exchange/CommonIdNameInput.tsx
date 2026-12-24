@@ -1,8 +1,4 @@
-import { useState } from "react";
-
 import { TextInput } from "@mantine/core";
-
-import { normalizeLinkageTermsText } from "@psi/linkageTermsText";
 
 import { ColumnName } from "@components/ColumnName";
 
@@ -12,8 +8,6 @@ import type { CommonIdField } from "@psi/authoring/advancedInvite";
 
 /**
  * The name of one common ID field, which the partner reads beside "Common ID".
- * The text as typed is held here while the draft's normalized name matches it,
- * so a space can be typed at the end of a word.
  */
 export function CommonIdNameInput({
   field,
@@ -22,11 +16,6 @@ export function CommonIdNameInput({
   field: CommonIdField;
   onChange: (typed: string) => void;
 }) {
-  const [text, setText] = useState(field.typed);
-  const shown =
-    normalizeLinkageTermsText(text) === normalizeLinkageTermsText(field.typed)
-      ? text
-      : field.typed;
   return (
     <TextInput
       label={
@@ -35,14 +24,11 @@ export function CommonIdNameInput({
         </>
       }
       description='Your partner sees this name beside "Common ID" in the terms.'
-      value={shown}
+      value={field.typed}
       maxLength={MAX_NAME_LENGTH}
       error={field.problem}
       errorProps={{ role: "alert" }}
-      onChange={(event) => {
-        setText(event.currentTarget.value);
-        onChange(event.currentTarget.value);
-      }}
+      onChange={(event) => onChange(event.currentTarget.value)}
     />
   );
 }

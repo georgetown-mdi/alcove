@@ -130,11 +130,17 @@ export interface AdvancedInviteDraft {
   includeMatchingKey?: true;
   keys: Array<DraftKey>;
   /**
-   * The text typed as a common ID field's name that the terms schema refuses,
-   * by the name the field keeps meanwhile. Blocks generation
-   * ({@link validateAdvancedInvite}).
+   * The text typed as each common ID field's name, by the column it reads and
+   * the draft's own name for it. The keys and cleaning here hold the draft's
+   * own name; {@link buildAdvancedTerms} writes the typed one. A column edit
+   * that leaves a field no column to read keeps its entry, or adds one, so the
+   * field returns with its column ({@link setDraftMetadata}).
    */
-  refusedFieldNames?: ReadonlyMap<string, string>;
+  commonIdNames?: ReadonlyArray<{
+    column: string;
+    field: string;
+    typed: string;
+  }>;
   /**
    * The built-in rule choice the guided keys were drawn from the
    * built-in catalog with. Set by {@link seedAdvancedInvite} and

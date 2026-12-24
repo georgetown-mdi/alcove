@@ -174,14 +174,15 @@ export function KeysTab({
   // which blocks generation) takes the columns' type, then the loaded
   // document's, the order the terms' own reconciliation uses. A later entry
   // wins.
-  const keyFields = useMemo(
-    () => [
-      ...(editor.draft.importedLinkageFields ?? []),
+  const keyFields = useMemo(() => {
+    // The draft's keys read a common ID by its own name, not the typed one.
+    const { commonIdNames: _typed, ...draft } = editor.draft;
+    return [
+      ...(draft.importedLinkageFields ?? []),
       ...declaredFields,
-      ...currentTerms.linkageFields,
-    ],
-    [declaredFields, editor.draft.importedLinkageFields, currentTerms],
-  );
+      ...buildAdvancedTerms(draft).linkageFields,
+    ];
+  }, [declaredFields, editor.draft]);
   const keysAuthored = editor.keysAuthored === true;
   const offersUseBuiltInRules = useMemo(
     () => editorOffersUseBuiltInRules(editor, keysFromOpenedConfiguration),

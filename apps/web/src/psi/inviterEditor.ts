@@ -9,7 +9,6 @@
 import {
   PRECISION_FLOORS,
   authoredLinkageFields,
-  getDefaultLinkageTerms,
   precisionFloorLabel,
 } from "@alcove/standardization/builtInLinkageTerms";
 import {
@@ -20,7 +19,7 @@ import {
 import { isolatedColumnName } from "@components/ColumnName";
 
 import {
-  buildAdvancedTerms,
+  buildAdvancedInvite,
   draftFromTerms,
   draftHasOfferedKeys,
   draftOffersBuiltInKeys,
@@ -30,13 +29,12 @@ import {
   draftWithFieldAdded,
   draftWithKeyEnabled,
   draftWithPrecisionFloorSelection,
+  draftWithRecommendedCleaning,
   gradeAuthoredKeys,
-  inviterDefaultStandardization,
   seedAdvancedInvite,
   setDraftMetadata,
   setDraftMetadataKeepingKeys,
   validateAdvancedInvite,
-  withRefusedNamesRetried,
 } from "./authoring/advancedInvite";
 
 import {
@@ -678,12 +676,12 @@ export function editorWithFieldRemoved(
   if (editor.sealed === true) return editor;
   return {
     ...editor,
-    draft: withRefusedNamesRetried({
+    draft: {
       ...editor.draft,
       standardization: editor.draft.standardization.filter(
         (transformation) => transformation.output !== output,
       ),
-    }),
+    },
   };
 }
 
@@ -767,16 +765,11 @@ export function editorWithRecommendedCleaning(
   if (editor.sealed === true) return editor;
   return {
     ...editor,
-    draft: {
-      ...editor.draft,
-      standardization: inviterDefaultStandardization(
-        editor.draft.metadata,
-        getDefaultLinkageTerms(editor.draft.identity, editor.draft.metadata),
-        enabledKeys(editor.draft),
-        seedRows(csv),
-        csv.dateInputFormats,
-      ),
-    },
+    draft: draftWithRecommendedCleaning(
+      editor.draft,
+      seedRows(csv),
+      csv.dateInputFormats,
+    ),
   };
 }
 
@@ -784,11 +777,13 @@ export function editorWithRecommendedCleaning(
  * column that is the file's only ID and that no enabled key matches on is the
  * record identifier there. */
 export function metadataLabelingRows(draft: AdvancedInviteDraft): Metadata {
+  const { linkageTerms, metadata, standardization } =
+    buildAdvancedInvite(draft);
   return withCommonIdAsRowLabel(
-    draft.metadata,
-    draft.metadata.map((column) => column.name),
-    buildAdvancedTerms(draft),
-    draft.standardization,
+    metadata,
+    metadata.map((column) => column.name),
+    linkageTerms,
+    standardization,
   );
 }
 
@@ -881,15 +876,13 @@ function withMetadata(
       // a name/type-mismatched field into the agreed terms. The keysAuthored guard
       // protects only the authored/imported KEY set from the template-driven key
       // reconciliation (setDraftMetadata), never the standardization.
-      draft: withRefusedNamesRetried(
-        (editor.keysAuthored === true
-          ? setDraftMetadataKeepingKeys
-          : setDraftMetadata)(
-          editor.draft,
-          metadata,
-          seedRows(csv),
-          csv.dateInputFormats,
-        ),
+      draft: (editor.keysAuthored === true
+        ? setDraftMetadataKeepingKeys
+        : setDraftMetadata)(
+        editor.draft,
+        metadata,
+        seedRows(csv),
+        csv.dateInputFormats,
       ),
     },
     demotedIdentifiers,
@@ -929,7 +922,7 @@ export function editorWithColumnDisclosure(
   return withMetadata(editor, csv, metadata, demotedIdentifiers);
 }
 
-/** Name the common ID field `name` as its control in the column grid now reads
+/** Name the common ID field `name` as its control in the column grid reads
  * ({@link draftWithCommonIdName}). */
 export function editorWithCommonIdName(
   editor: InviterEditor,

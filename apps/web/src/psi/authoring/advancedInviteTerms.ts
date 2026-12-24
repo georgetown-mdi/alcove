@@ -9,6 +9,7 @@ import { referencedLinkageFieldNames } from "@alcove/linkage-terms/linkageTermsS
 import { normalizeLinkageTermsText } from "../linkageTermsText";
 import { payloadSendForMetadata } from "../metadataEditing";
 
+import { draftUnderBuiltNames } from "./commonIdFieldName";
 import { outputForDirection } from "./advancedInviteTypes";
 
 import type {
@@ -223,7 +224,9 @@ function payloadWithHeldSettings(
  * order, and linkage fields are filtered to those the enabled keys reference
  * (mirroring `getDefaultLinkageTerms`), a condition's field no column supplies
  * declared as an imported document or the built-in fields declare it
- * ({@link columnlessConditionField}).
+ * ({@link columnlessConditionField}). Each common ID field is stated under the
+ * name typed for it; {@link buildAdvancedInvite} gives the cleaning that reads
+ * it by that name.
  *
  * A draft opened from a console configuration also re-emits the terms settings
  * it holds ({@link AdvancedInviteDraft.heldTermsSettings}): each imported
@@ -232,7 +235,10 @@ function payloadWithHeldSettings(
  * Pure: it does not validate. {@link validateAdvancedInvite} runs the result
  * through the core schema, which stays the single validation source.
  */
-export function buildAdvancedTerms(draft: AdvancedInviteDraft): LinkageTerms {
+export function buildAdvancedTerms(
+  authored: AdvancedInviteDraft,
+): LinkageTerms {
+  const draft = draftUnderBuiltNames(authored);
   // The recommended terms for the draft's CURRENT metadata, so a column type edit
   // re-derives the offerable fields/keys in lockstep with the grid. The base
   // contains the non-authored shape (date/algorithm/deduplicate); the draft
@@ -249,7 +255,7 @@ export function buildAdvancedTerms(draft: AdvancedInviteDraft): LinkageTerms {
   // one semantic type yield two distinct fields (maiden + current name). With no
   // authored cleaning this equals baseTerms.linkageFields byte-for-byte, so the
   // guided path's terms -- and the cross-party hash -- are unchanged.
-  const authored = authoredLinkageFields(draft.metadata, draft.standardization);
+  const declared = authoredLinkageFields(draft.metadata, draft.standardization);
   // The guided/expert/seed paths filter to the fields the enabled keys reference,
   // mirroring getDefaultLinkageTerms so disabling a key drops a now-unreferenced field.
   // An IMPORTED draft (draft.importedLinkageFields present) instead reconciles against
@@ -258,11 +264,11 @@ export function buildAdvancedTerms(draft: AdvancedInviteDraft): LinkageTerms {
   // order and dropping the unreferenced ones (see reconcileImportedFields).
   const linkageFields = withColumnlessConditionFields(
     draft.importedLinkageFields === undefined
-      ? authored.filter((field) => referenced.has(field.name))
+      ? declared.filter((field) => referenced.has(field.name))
       : reconcileImportedFields(
           draft.importedLinkageFields,
           draft.keys,
-          authored,
+          declared,
           referenced,
           draft.heldTermsSettings !== undefined,
         ),
@@ -334,6 +340,29 @@ export function standardizationForTerms(
   return standardization.filter((transformation) =>
     fieldNames.has(transformation.output),
   );
+}
+
+/**
+ * What `draft` states to a mint, a saved configuration or a run: its terms
+ * ({@link buildAdvancedTerms}), its column metadata, and its cleaning
+ * reconciled to those terms ({@link standardizationForTerms}). The terms and
+ * the cleaning go together: the draft's own cleaning can read a common ID
+ * field by a name the terms do not state, and is then dropped unseen.
+ */
+export function buildAdvancedInvite(draft: AdvancedInviteDraft): {
+  linkageTerms: LinkageTerms;
+  metadata: Metadata;
+  standardization: Standardization;
+} {
+  const linkageTerms = buildAdvancedTerms(draft);
+  return {
+    linkageTerms,
+    metadata: draft.metadata,
+    standardization: standardizationForTerms(
+      draftUnderBuiltNames(draft).standardization,
+      linkageTerms,
+    ),
+  };
 }
 
 /** The inviter's edited per-party data settings, threaded into its own exchange

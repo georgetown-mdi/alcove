@@ -27,6 +27,10 @@ import {
   buildAdvancedTerms,
   columnlessConditionField,
 } from "./advancedInviteTerms";
+import {
+  draftWithDistinctCommonIds,
+  isMatchedCommonId,
+} from "./commonIdFieldName";
 import { directionForOutput } from "./advancedInviteTypes";
 
 import type {
@@ -451,19 +455,18 @@ export function draftKeysAreBuiltIn(draft: AdvancedInviteDraft): boolean {
  * column.
  */
 export function setDraftMetadataKeepingKeys(
-  draft: AdvancedInviteDraft,
+  authored: AdvancedInviteDraft,
   metadata: Metadata,
   rawRows: ReadonlyArray<CSVRow> = [],
   dateInputFormats?: ProfiledDateInputFormats,
 ): AdvancedInviteDraft {
+  const draft = draftWithDistinctCommonIds(authored, metadata);
   return {
     ...draft,
     metadata,
-    standardization: reconcileStandardization(
-      draft.standardization,
-      draft.metadata,
+    ...reconcileStandardization(
+      draft,
       metadata,
-      draft.identity,
       enabledLinkageKeys(draft.keys),
       rawRows,
       dateInputFormats,
@@ -504,20 +507,20 @@ export function setDraftMetadata(
     ),
   );
   const enabledKeys = enabledLinkageKeys(keys);
+  const reconciled = reconcileStandardization(
+    draft,
+    metadata,
+    enabledKeys,
+    rawRows,
+    dateInputFormats,
+  );
   return {
     ...draft,
     metadata,
     keys,
+    ...reconciled,
     standardization: keyGatedCleaningForKeys(
-      reconcileStandardization(
-        draft.standardization,
-        draft.metadata,
-        metadata,
-        draft.identity,
-        enabledKeys,
-        rawRows,
-        dateInputFormats,
-      ),
+      reconciled.standardization,
       metadata,
       draft.identity,
       enabledKeys,
@@ -651,28 +654,50 @@ function seededKeyGatedCleaning(
  * whose type no longer matches its column. The type change is read from
  * `prevMetadata` versus `metadata`, not from the transformation's `output`
  * name, so a field named unlike its type is judged by its column alone. A
- * semantic type the kept set no longer covers gains the recommended default
- * cleaning. With no edits this returns the unchanged default standardization.
+ * common ID field so dropped keeps its entry in `commonIdNames` and returns
+ * under its own name, which the keys read, once its column is a common ID used
+ * to match again. A semantic type the kept set no longer covers gains the
+ * recommended default cleaning. With no edits this returns the unchanged
+ * default standardization.
  */
 function reconcileStandardization(
-  prev: Standardization,
-  prevMetadata: Metadata,
+  draft: AdvancedInviteDraft,
   metadata: Metadata,
-  identity: string,
   enabledKeys: ReadonlyArray<LinkageKey>,
   rawRows: ReadonlyArray<CSVRow>,
   dateInputFormats?: ProfiledDateInputFormats,
-): Standardization {
+): Pick<AdvancedInviteDraft, "standardization" | "commonIdNames"> {
+  const { standardization: prev, metadata: prevMetadata, identity } = draft;
   const columnByName = new Map(metadata.map((column) => [column.name, column]));
   const prevTypeByName = new Map(
     prevMetadata.map((column) => [column.name, column.type]),
   );
-  const kept = prev.filter((transformation) => {
+  const unchanged = prev.filter((transformation) => {
     const column = columnByName.get(transformation.input);
     if (column === undefined || column.role !== "linkage") return false;
     const prevType = prevTypeByName.get(transformation.input);
     return prevType === undefined || prevType === column.type;
   });
+  const names = [...(draft.commonIdNames ?? [])];
+  for (const { output, input } of prev)
+    if (
+      prevTypeByName.get(input) === "common_id" &&
+      !unchanged.some((transformation) => transformation.output === output) &&
+      !names.some(({ column, field }) => column === input && field === output)
+    )
+      names.push({ column: input, field: output, typed: output });
+  const matchedBefore = new Set(
+    prevMetadata.filter(isMatchedCommonId).map(({ name }) => name),
+  );
+  const returning = names
+    .filter(
+      ({ column, field }) =>
+        !matchedBefore.has(column) &&
+        isMatchedCommonId(columnByName.get(column)) &&
+        !unchanged.some(({ output }) => output === field),
+    )
+    .map(({ column, field }) => ({ output: field, input: column }));
+  const kept = withCommonIdsCleaned(unchanged, returning, metadata, identity);
   // Typed by the field each transformation declares rather than its input
   // column, so an ssn4 field derived from an ssn column covers ssn4, not ssn.
   const fieldTypeByOutput = (standardization: Standardization) =>
@@ -708,7 +733,60 @@ function reconcileStandardization(
     const type = defaultFieldTypes.get(transformation.output);
     return type !== undefined && !coveredTypes.has(type);
   });
-  return [...kept, ...additions];
+  return {
+    standardization: [...kept, ...additions],
+    ...(names.length > 0 && { commonIdNames: names }),
+  };
+}
+
+/** `standardization` with each of `commonIds` cleaned by the recommended steps,
+ * in place of the transformation it holds of that name. */
+function withCommonIdsCleaned(
+  standardization: Standardization,
+  commonIds: ReadonlyArray<{ output: string; input: string }>,
+  metadata: Metadata,
+  identity: string,
+): Standardization {
+  const names = new Set(commonIds.map(({ output }) => output));
+  return [
+    ...standardization.filter(({ output }) => !names.has(output)),
+    ...commonIds.map(({ output, input }) => ({
+      output,
+      input,
+      ...recommendedCleaningForType(metadata, identity, "common_id"),
+    })),
+  ];
+}
+
+/**
+ * `draft` with the recommended cleaning for its columns and the keys it has
+ * turned on ({@link inviterDefaultStandardization}). A common ID field keeps
+ * its own name and column, which that cleaning states only for one named for
+ * its type.
+ */
+export function draftWithRecommendedCleaning(
+  draft: AdvancedInviteDraft,
+  rawRows: ReadonlyArray<CSVRow>,
+  dateInputFormats?: ProfiledDateInputFormats,
+): AdvancedInviteDraft {
+  const commonIdColumns = new Set(
+    draft.metadata.filter(isMatchedCommonId).map(({ name }) => name),
+  );
+  return {
+    ...draft,
+    standardization: withCommonIdsCleaned(
+      inviterDefaultStandardization(
+        draft.metadata,
+        getDefaultLinkageTerms(draft.identity, draft.metadata),
+        enabledLinkageKeys(draft.keys),
+        rawRows,
+        dateInputFormats,
+      ),
+      draft.standardization.filter(({ input }) => commonIdColumns.has(input)),
+      draft.metadata,
+      draft.identity,
+    ),
+  };
 }
 
 /** Reconcile the draft's keys against a freshly-derived offer
@@ -804,7 +882,7 @@ export function declarableFieldNames(
  * as well as a default one. `undefined` when these columns supply no
  * `role: linkage` column of the type. The date-of-birth format is the
  * `MM/DD/YYYY` default (no rows are threaded here). */
-export function recommendedCleaningForType(
+function recommendedCleaningForType(
   metadata: Metadata,
   identity: string,
   type: LinkageField["type"],

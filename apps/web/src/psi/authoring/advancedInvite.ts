@@ -12,7 +12,7 @@
  * - {@link ./advancedInviteValidation} -- the Generate gate, the import-refusal
  *   messages, and the notice that refuses nothing: a declared default value
  *   the run will not substitute.
- * - {@link ./commonIdFieldName} -- each common ID field's name and its rename.
+ * - {@link ./commonIdFieldName} -- the name typed for each common ID field.
  * - {@link ./linkageComparison} -- the key compare taken over draft-side
  *   values, pruning the explicitly-`undefined` optional properties the
  *   strict canonical equality cannot read. A lint ban keeps the rest of
@@ -48,6 +48,7 @@ export {
   draftWithFieldAdded,
   draftWithKeyEnabled,
   draftWithPrecisionFloorSelection,
+  draftWithRecommendedCleaning,
   inferDateInputFormat,
   inviterDefaultStandardization,
   moveElement,
@@ -63,17 +64,18 @@ export {
 
 export type { AuthoredKeyGrade, InviterDataEdits } from "./advancedInviteTerms";
 export {
+  buildAdvancedInvite,
   buildAdvancedTerms,
   gradeAuthoredKeys,
   inviterExchangeDataSpec,
   standardizationForTerms,
 } from "./advancedInviteTerms";
 
-export type { CommonIdField } from "./commonIdFieldName";
+export type { CommonIdField, CommonIdNames } from "./commonIdFieldName";
 export {
   commonIdFields,
+  commonIdNames,
   draftWithCommonIdName,
-  withRefusedNamesRetried,
 } from "./commonIdFieldName";
 
 export {

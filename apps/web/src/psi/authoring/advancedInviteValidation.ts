@@ -58,9 +58,9 @@ import {
   keyConditionRefusalMessage,
   keyPositionLabel,
 } from "./keyCondition";
+import { commonIdFields, draftUnderBuiltNames } from "./commonIdFieldName";
 import { declarableFieldNames, keyIsSupplyable } from "./advancedInviteDraft";
 import { buildAdvancedTerms } from "./advancedInviteTerms";
-import { commonIdFields } from "./commonIdFieldName";
 import { outputForDirection } from "./advancedInviteTypes";
 
 import type { CountOnlyShapeViolation } from "@alcove/linkage-terms/linkageTermsPolicy";
@@ -412,11 +412,12 @@ function shortfallRemedy(verdict: LinkageTermsVerdict): string {
  * key rather than a column.
  */
 export function validateAdvancedInvite(
-  draft: AdvancedInviteDraft,
+  authored: AdvancedInviteDraft,
   seed: AdvancedInviteSeed,
   now: Date = new Date(),
   { keysAuthored = false }: { keysAuthored?: boolean } = {},
 ): AdvancedValidation {
+  const draft = draftUnderBuiltNames(authored);
   const terms = buildAdvancedTerms(draft);
   const errors: Partial<Record<AdvancedField, string>> = {};
 
@@ -431,9 +432,9 @@ export function validateAdvancedInvite(
       "Choose an invitation duration between 1 second and one year.";
   }
 
-  // The schema's answer on each common ID name (fieldNameProblem), which the
-  // terms alone do not give: the draft holds a refused name outside them.
-  const refusedName = commonIdFields(draft).find(
+  // A name the terms cannot hold is left out of them (commonIdNames), so the
+  // schema below does not refuse it.
+  const refusedName = commonIdFields(authored).find(
     ({ problem }) => problem !== undefined,
   );
   if (refusedName?.problem !== undefined)

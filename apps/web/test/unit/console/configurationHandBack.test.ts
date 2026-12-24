@@ -7,8 +7,10 @@ import {
 } from "@console/configurationHandBack";
 import {
   editorFromCsv,
+  editorWithAlgorithm,
   editorWithIncludeMatchingKey,
   editorWithIncludeOwnColumns,
+  editorWithLinkageStrategy,
 } from "@psi/inviterEditor";
 import { jobConfigurationHandBackSchema } from "@alcove/console-job-api/intentSchemas";
 import { reviewValidation } from "@psi/inviterModel";
@@ -54,11 +56,10 @@ describe("the hand-back the review step sends", () => {
     const terms = reviewed(editor);
     const handBack = configurationHandBack({
       editor,
-      terms,
       csvDelimiter: "|",
       receipts: RECEIPTS_DEFAULT,
     });
-    expect(handBack.linkageTerms).toBe(terms);
+    expect(handBack.linkageTerms).toEqual(terms);
     expect(handBack.metadata).toBe(editor.draft.metadata);
     expect(handBack.csvDelimiter).toBe("|");
     expect(handBack.signing).toEqual({ mode: "none" });
@@ -75,7 +76,6 @@ describe("the hand-back the review step sends", () => {
     );
     const full = configurationHandBack({
       editor,
-      terms: reviewed(editor),
       csvDelimiter: "|",
       receipts: { ...RECEIPTS_DEFAULT, retentionDisposition: "Keep a year" },
     });
@@ -102,8 +102,7 @@ describe("the hand-back the review step sends", () => {
 
     function plainSave(stepsTerms: typeof fileTerms, held: typeof fileTerms) {
       const full = configurationHandBack({
-        editor: chosen,
-        terms: stepsTerms,
+        editor: editorWithAlgorithm(chosen, stepsTerms.algorithm),
         csvDelimiter: undefined,
         receipts: RECEIPTS_DEFAULT,
       });
@@ -168,7 +167,6 @@ describe("the hand-back the review step sends", () => {
     const editor = editorFromCsv("County Health", acquired());
     const full = configurationHandBack({
       editor,
-      terms: reviewed(editor),
       csvDelimiter: undefined,
       receipts: RECEIPTS_DEFAULT,
     });
@@ -191,19 +189,16 @@ describe("the hand-back the review step sends", () => {
       editorFromCsv("County Health", acquired()),
       "all",
     );
-    const terms = reviewed(editor);
     expect(
       configurationHandBack({
         editor,
-        terms,
         csvDelimiter: undefined,
         receipts: RECEIPTS_DEFAULT,
       }).includeOwnColumns,
     ).toBe("all");
     expect(
       configurationHandBack({
-        editor,
-        terms: { ...terms, algorithm: "psi-c" },
+        editor: editorWithAlgorithm(editor, "psi-c"),
         csvDelimiter: undefined,
         receipts: RECEIPTS_DEFAULT,
       }).includeOwnColumns,
@@ -215,10 +210,8 @@ describe("the hand-back the review step sends", () => {
       editorFromCsv("County Health", acquired()),
       true,
     );
-    const terms = reviewed(editor);
     const handBack = configurationHandBack({
       editor,
-      terms,
       csvDelimiter: undefined,
       receipts: RECEIPTS_DEFAULT,
     });
@@ -228,8 +221,7 @@ describe("the hand-back the review step sends", () => {
     );
     expect(
       configurationHandBack({
-        editor,
-        terms: { ...terms, linkageStrategy: "single-pass" },
+        editor: editorWithLinkageStrategy(editor, "single-pass"),
         csvDelimiter: undefined,
         receipts: RECEIPTS_DEFAULT,
       }),
@@ -238,10 +230,8 @@ describe("the hand-back the review step sends", () => {
 
   test("states the receipt card's mode, a disabled one included, and its note, and no partner pin", () => {
     const editor = editorFromCsv("County Health", acquired());
-    const terms = reviewed(editor);
     const signed = configurationHandBack({
       editor,
-      terms,
       csvDelimiter: undefined,
       receipts: {
         ...RECEIPTS_DEFAULT,
@@ -255,7 +245,6 @@ describe("the hand-back the review step sends", () => {
     expect(
       configurationHandBack({
         editor,
-        terms,
         csvDelimiter: undefined,
         receipts: { ...RECEIPTS_DEFAULT, mode: "session-derived" },
       }).signing,
@@ -264,10 +253,8 @@ describe("the hand-back the review step sends", () => {
 
   test("the hand-back schema refuses a partner pin under any mode", () => {
     const editor = editorFromCsv("County Health", acquired());
-    const terms = reviewed(editor);
     const handBack = configurationHandBack({
       editor,
-      terms,
       csvDelimiter: undefined,
       receipts: { ...RECEIPTS_DEFAULT, mode: "certificate" },
     });
@@ -285,14 +272,12 @@ describe("the hand-back the review step sends", () => {
 
   test("states the card's identity location for a signed save, and the schema admits it only then", () => {
     const editor = editorFromCsv("County Health", acquired());
-    const terms = reviewed(editor);
     const identityLocation = {
       mount: "secrets" as const,
       subPath: ["keys", "id.json"],
     };
     const signed = configurationHandBack({
       editor,
-      terms,
       csvDelimiter: undefined,
       receipts: { ...RECEIPTS_DEFAULT, mode: "certificate", identityLocation },
     });
@@ -301,7 +286,6 @@ describe("the hand-back the review step sends", () => {
     expect(
       configurationHandBack({
         editor,
-        terms,
         csvDelimiter: undefined,
         receipts: { ...RECEIPTS_DEFAULT, mode: "none", identityLocation },
       }).signing,
