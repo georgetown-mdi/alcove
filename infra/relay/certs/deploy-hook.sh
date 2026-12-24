@@ -17,7 +17,7 @@
 # is the same for lego and acme.sh.
 #
 # A real Let's Encrypt certificate has been deployed through this script, on
-# the 2026-09-03/04 live run (infra/relay/README.md, Design records and tests).
+# the 2026-09-03/04 live run (docs/notes/standing-relay-record.md).
 set -euo pipefail
 
 ETC=/etc/alcove-relay

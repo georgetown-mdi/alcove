@@ -4,12 +4,11 @@ title: "Rotation Hardening Design"
 
 # Rotation hardening: recognizing a stale copy, and healing a one-sided rotation
 
-_Status: proposed for the maintainer's ratification; core stages 2 and 3, the command-line item, and both parts of the web item, the history with the two stale-copy readings and the heal, are built ([The build split and its reviews](#the-build-split-and-its-reviews)).
+_Status: built, and still proposed for the maintainer's ratification.
 Decided by the maintainer's rulings: always accept the previous secret, keep the WebRTC stale-copy limit, send a random value from the responder after key confirmation inside terms message 2, store the next secret initiator first, and state the SC-12 row as it is, keeping that value's own wrap (questions 1 to 4, 7 and 8).
 Proposed, with recommendations for the maintainer to ratify: how the two values are drawn and whether the security review runs per stage (questions 5 and 6), and two choices no ruling covers ([Open questions](#open-questions)).
 Nothing here is normative.
 The rotation is specified in [SHARED_SECRET_ROTATION.md](../spec/SHARED_SECRET_ROTATION.md), the key exchange in [KEY_EXCHANGE.md](../spec/KEY_EXCHANGE.md#p-256-authenticated-key-exchange), the browser record in [MANAGED_EXCHANGE_RECORD.md](../spec/MANAGED_EXCHANGE_RECORD.md#the-secret-is-a-linear-resource), the key file in [EXCHANGE_FILE.md](../spec/EXCHANGE_FILE.md#the-key-file-schema), and the threat model this changes in [SECURITY_DESIGN.md](../SECURITY_DESIGN.md#rollback-at-rest-copies-can-silently-resurrect).
-The spec changes the design implies are listed in [Proposed spec and documentation changes](#proposed-spec-and-documentation-changes), to be made with the stage that builds each.
 See [docs/notes/README.md](README.md)._
 
 ## The two problems
@@ -17,6 +16,7 @@ See [docs/notes/README.md](README.md)._
 A recurring exchange authenticates on a shared secret that both parties replace after every completed key exchange.
 Two failures leave the parties on different secrets, and both are designed here as one change because both change the key exchange and the same threat model.
 The same change makes the next secret independent of the current one, which SP 800-57 asks of a key replacement ([The next secret](#the-next-secret-independent-of-the-current-one)).
+In this note, "today" and "the shipped derivation" mean the build before this change.
 
 - **A stale copy.**
   A restored backup, an export, a browser-profile or VM snapshot, or a duplicated key file brings back the secret it captured.
@@ -34,7 +34,8 @@ What the operator sees today:
 - On `webrtc`, the two never meet, because both rendezvous peer ids derive from the secret ([KEY_EXCHANGE.md](../spec/KEY_EXCHANGE.md#webrtc-rendezvous-peer-id-derivation)), so each side records a no-show.
 - A side that stopped mid-rotation finds its rotation-in-flight marker and warns ([EXCHANGE_FILE.md](../spec/EXCHANGE_FILE.md#the-rotation-in-flight-marker); [MANAGED_EXCHANGE_RECORD.md](../spec/MANAGED_EXCHANGE_RECORD.md#the-rotation-in-flight-marker)).
 - A browser copy restored by an import is read as the `"imported"` tier, but only beside a failed-closed handshake (`recordedFailureTier` in `apps/web/src/psi/managed/managedFailureTiers.ts`).
-  The browser runs a managed exchange over WebRTC only, holding an sftp connection for the command line to run ([managed-exchange-design.md](managed-exchange-design.md#bringing-a-command-line-configuration-back)), and over WebRTC a stale copy never reaches the handshake, so a restored stale browser copy is reported as a partner who did not arrive.
+  A stale copy of a browser record on `webrtc` never reaches the handshake, so a restored one is reported as a partner who did not arrive.
+  A browser record that runs over SFTP reaches the key exchange ([MANAGED_EXCHANGE_RECORD.md](../spec/MANAGED_EXCHANGE_RECORD.md#a-record-that-runs-over-sftp)).
 
 ## The facts the design depends on
 
@@ -67,9 +68,10 @@ NIST SP 800-57 Part 1 Rev. 5 names that a key update and forbids it:
 - **Section 8.2.3.1:** "If the new key is generated in a manner that is entirely independent of the 'value' of the old key, the process is known as re-keying. Replacement shall be accomplished using one of the key-establishment methods discussed in Section 8.1.5."
 - IRS Publication 1075's SC-12 requires SP 800-57 for key management.
 
-A reading under which the derivation is re-keying by key agreement exists, but the project claims no approved key-agreement scheme ([COMPLIANCE.md](../COMPLIANCE.md#nist-sp-800-53), SC-12), so an assessor reading the text literally is likely to refuse it.
+A reading under which the derivation is re-keying by key agreement exists, but when this was decided the project claimed no approved key-agreement scheme, so an assessor reading the text literally was likely to refuse it.
 The design makes the next secret's value independent of the current one's instead, so rotation is not key update, and makes the change in the handshake Part 1 already changes, so the handshake changes once.
-Whether it is also section 8.2.3.1's re-keying turns on that section's second sentence, the key-establishment method, which the design does not meet ([question 3](#open-questions)).
+Whether it is also section 8.2.3.1's re-keying turns on that section's second sentence, the key-establishment method, which the design did not meet when this was decided ([question 3](#open-questions)).
+The key establishment was then built to an approved scheme ([The build, 2026-10-31](key-establishment-fips-boundary.md#the-build-2026-10-31)); the SC-12 row names it and still claims no conformance to section 8.2.3.1 ([COMPLIANCE.md](../COMPLIANCE.md#nist-sp-800-53)).
 
 ### The construction
 
@@ -87,7 +89,7 @@ Whether it is also section 8.2.3.1's re-keying turns on that section's second se
 - **The field's rules.** On an authenticated run the field is required on a `proceed`: a `proceed` without a readable `N_R` ends the run on the initiator, as an omitted record count does.
   An abort carries none, and the initiator stores nothing from an abort, whatever it carries.
   A quick exchange runs no key exchange and has no session key, so it refuses a terms message 2 holding the field rather than reading past it.
-  The terms schema is a plain `z.object`, which drops an unknown key without error ([What was measured](#what-was-measured)), so each rule is a check the build writes, not one the parse gives.
+  The terms schema is a plain `z.object`, which drops an unknown key without error ([What was measured](#what-was-measured)), so each rule is a check `exchangeTerms` makes, not one the parse gives.
 - **A responder whose checks on message 3 fail sends the abort**, which today it does not.
   By then the initiator has wrapped the connection, sent terms message 1, and waits for terms message 2 under the connection's inactivity budget, an hour by default on `sftp` and `filedrop`, not the handshake's per-message bound.
   The abort is a cleartext key-exchange frame, which the AEAD layer refuses as not its envelope, a `security` failure ([CHANNEL_SECURITY.md](../spec/CHANNEL_SECURITY.md#application-layer-aead)), so the initiator fails fast.
@@ -147,7 +149,8 @@ The derivation's input has the form SP 800-56C Rev. 2 admits.
 Its section 2 "permits the use of a 'hybrid' shared secret", "a concatenation consisting of a 'standard' shared secret Z that was generated during the execution of a key-establishment scheme (as currently specified in [SP 800-56A] or [SP 800-56B]) followed by an auxiliary shared secret T that has been generated using some other method", and says its key-derivation methods "will process a hybrid Z in the same way they process a standard Z".
 `ka || N_I || N_R` is that order, with `ka` as `Z` and `N_I || N_R` as `T`.
 `ka` is the key-agreement derivation's output, never the shared secret itself, so the rotation uses the shared secret only through the scheme's key-derivation method, as SP 800-56A section 5.8 requires ([COMPLIANCE.md](../COMPLIANCE.md#nist-sp-800-53), SC-12); [question 3](#open-questions) records what the row said of it before the key-agreement derivation was built.
-The quotation was read from the publication's PDF by a text extraction that drops the formula's symbols; the words quoted came through whole, and core stage 2 checks them against the publication before the spec cites it.
+The quotation was read from the publication's PDF by a text extraction that drops the formula's symbols; the words quoted came through whole.
+[key-establishment-fips-boundary.md](key-establishment-fips-boundary.md#what-the-primary-sources-actually-say) quotes the same definition from the publication; no second check of the last clause quoted is recorded.
 
 ### What was measured
 
@@ -169,9 +172,11 @@ Driven in Node 26's `crypto.subtle`, with OpenSSL beneath it, and the repository
 - **`N_R` in terms message 2.** A value drawn by `generateKey` and wrapped under a key HKDF derives straight to `AES-KW` with the responder's label is 40 bytes, the same bytes on a second wrap, and 54 base64url characters as a field.
 - **The terms schema.** A plain `z.object`, the form of the terms message 2 schema, parses a frame holding an unknown key without error and drops the key from the result; the same object with `.strict()` refuses it (`unrecognized_keys`).
 
-Not measured here: Chromium's `AES-KW` and HKDF over the 96-byte input, which core stage 2's browser vector run measures, and the FIPS module performing the calls, which the probe's AES-KW leg measures and gates its verdict on ([CONTAINER_IMAGES.md](../spec/CONTAINER_IMAGES.md#the-aes-kw-row-behind-the-rotations-wrap)).
-The probe's draw leg gates the verdict on the draw completing, and does not measure whether the call that draws the two values ([question 5](#open-questions)) reaches the module's DRBG.
-That WebCrypto's `AES-KW`, the RFC 3394 algorithm, is SP 800-38F's KW rests on the certificate's labeling of that row: SP 800-38F itself was not read, and the spec's citation of it is checked against the publication first.
+Measured since, in the build: Chromium's `AES-KW` wraps and its HKDF over the 96-byte input reproduce the checked-in vectors (`apps/web/test/browser/kex.test.ts`), and in the `-fips` image the module performs the `AES-KW` calls ([CONTAINER_IMAGES.md](../spec/CONTAINER_IMAGES.md#the-aes-kw-row-behind-the-rotations-wrap)).
+
+Not measured: whether the call that draws the two values ([question 5](#open-questions)) reaches the module's DRBG.
+The probe's draw leg gates the verdict on the draw completing, and does not show which generator produced the bytes.
+That WebCrypto's `AES-KW`, the RFC 3394 algorithm, is SP 800-38F's KW rests on the certificate's labeling of that row: SP 800-38F itself was not read.
 
 ### What it does to the one-sided rotation
 
@@ -226,7 +231,7 @@ On `webrtc` the roles are fixed, the acceptor always the initiator ([WEBRTC_TRAN
 
 - **A heal run** completes under the previous secret and draws fresh `N_I` and `N_R` like any run, from which both sides derive a next secret with that run's `ka`.
   The ahead side's unshared current secret, which the cut run derived and only the ahead side stored, is discarded.
-- **The previous-secret rules hold unchanged:** a store replaces it, it keeps its own `expires`, a re-invite drops it, an export omits it, and every heal is reported.
+- **The previous secret follows the same rules through a heal run** ([SHARED_SECRET_ROTATION.md](../spec/SHARED_SECRET_ROTATION.md#the-previous-secret)).
   It is always accepted ([question 2](#open-questions)).
   SP 800-57 section 8.2.3.2 does not reach it: the previous secret enters no later secret, so keeping it until that side next stores is a question of how long a secret is used, not of how its replacement is made.
 
@@ -242,31 +247,22 @@ On `webrtc` the roles are fixed, the acceptor always the initiator ([WEBRTC_TRAN
 
 ### Keeping the previous secret until the partner confirms
 
-The initiator's rotation write keeps the secret the handshake used as the **previous secret**, beside the next one ([the store order](#what-it-does-to-the-one-sided-rotation)).
-The initiator drops the previous secret as soon as the AEAD layer opens the responder's first frame after terms message 3 that is not an abort, in a write made before the run ends.
-By fact 4 that frame proves the responder stored the next secret, so the previous secret is no longer needed.
-The responder's store keeps none: it is made only after `proceed` has shown that the initiator stored.
-So a side holds a previous secret only after a run in which it stored as the initiator, and it may take either role in the next run ([the store order](#what-it-does-to-the-one-sided-rotation)).
+Which store keeps the previous secret, when it is dropped and what replaces it are in [SHARED_SECRET_ROTATION.md](../spec/SHARED_SECRET_ROTATION.md#the-previous-secret).
+How each application stores it is in [EXCHANGE_FILE.md](../spec/EXCHANGE_FILE.md#the-previous-secret-and-the-rotation-history) for the key file and [MANAGED_EXCHANGE_RECORD.md](../spec/MANAGED_EXCHANGE_RECORD.md#persisted-across-runs) for the browser record.
+By fact 4 the frame that drops it proves the responder stored the next secret, so the previous secret is no longer needed.
 
-The previous secret therefore stays at rest only on the initiator of a run that ended between the initiator's store and the responder's first frame after terms message 3.
-That window is `proceed`'s transit, the responder's rotation write, and one frame back, and it is exactly the window a one-sided rotation comes from.
-In every run that failed after that frame, and every completed run as long as each sends such a frame, the previous secret is gone before the run ends; core stage 3 tests that a completed run in each exchange mode sends one.
-The cost is one more durable write per run on the initiator: an atomic key-file write on the command line, and in the browser a strict-durability record write, which a completed run can make together with its success stamp.
+It outlives its run only where the run ended between the initiator's store and the responder's first frame after terms message 3, or where its removal failed.
+The first is `proceed`'s transit, the responder's rotation write, and one frame back.
+That is exactly the window a one-sided rotation comes from.
+That a completed run in each exchange mode sends such a frame is tested in both PSI roles (`packages/core/test/initiatorDropsPreviousSecret.test.ts`).
+The cost is one more durable write per run on the initiator: an atomic key-file write on the command line, and in the browser a strict-durability record write of its own ([MANAGED_EXCHANGE_RECORD.md](../spec/MANAGED_EXCHANGE_RECORD.md#persist-before-success-ordering)).
 
-Rules that bound it:
+Why the rules are these:
 
-- **Until a store replaces it.**
-  The next run in which that side stores a next secret drops it: as initiator it keeps the secret that run used instead, until that run's confirmation, and as responder it keeps none.
-  Only a run cut before that side's store keeps a previous secret past its end.
-  No time window is involved, so there is no width to choose.
-- **It keeps its own `expires`.**
-  The previous secret takes the `expires` it had as the current secret, so under `token_max_age_days` it never outlives the policy ([SHARED_SECRET_ROTATION.md](../spec/SHARED_SECRET_ROTATION.md#expires-enforcement-and-the-expiring-soon-advisory)).
-  An expired previous secret stays at rest but is not offered.
-- **A re-invite drops it.**
-  The write that stores a fresh invitation secret removes the previous secret, so the compromise response ([SECURITY_DESIGN.md](../SECURITY_DESIGN.md#compromise-response)) ends both.
-- **An export omits it.**
-  The backup, the command-line export and the key file the web app writes hold only the current secret.
-  The previous secret exists to heal the run that was cut on the device that ran it; keeping it out of files keeps it on that device.
+- **Why a store replaces it, not a time window.** There is no width to choose.
+- **Why it keeps its own `expires`.** Under `token_max_age_days` it then never outlives the policy.
+- **Why a re-invite drops it.** The compromise response ([SECURITY_DESIGN.md](../SECURITY_DESIGN.md#compromise-response)) then ends both secrets.
+- **Why an export omits it.** It exists to heal the run that was cut on the device that ran it; keeping it out of files keeps it on that device.
   The cost: a copy moved right after a cut run cannot heal it, and recovers by re-invite as today.
 
 The rotation-in-flight marker says this side may be behind; a previous secret says this side may be ahead.
@@ -306,10 +302,10 @@ A side keeps a previous secret only when it stored as the initiator of the run t
 
 - **The inviter**, which listens, never holds a previous secret on `webrtc`, and registers under the inviter peer id of its current secret as today.
   Whether the inviter is behind or has rotated, it listens at the id of a secret the acceptor holds.
-- **The acceptor**, which dials, offers to the inviter peer id of both of its secrets while it holds a previous secret: to both at once where its client holds two outgoing offers, and otherwise to one, then to the other once the broker answers the first with `EXPIRE`, 5 to 6 s after an offer to an absent id ([WEBRTC_TRANSPORT.md](../spec/WEBRTC_TRANSPORT.md#broker-socket)).
+- **The acceptor**, which dials, waits under both of its secrets at once while it holds a previous secret, in both apps: it registers under its acceptor id of each and offers to the inviter id of the same secret ([KEY_EXCHANGE.md](../spec/KEY_EXCHANGE.md#webrtc-rendezvous-peer-id-derivation), While the acceptor holds a previous secret).
 
-The cost is a second offer per attempt, or the broker's 5 to 6 s hold of the first, in the unconfirmed state only; whether each app's client holds two outgoing offers at once is measured by the command-line and web items.
-The coordination server can see that one party offers to both ids, which links the two rotations of that partnership to it ([KEY_EXCHANGE.md](../spec/KEY_EXCHANGE.md#webrtc-rendezvous-peer-id-derivation) states what it can read today).
+The cost is a second registration and offer per attempt, in the unconfirmed state only.
+The coordination server, the registrar and each WebSocket relay dialed under the derived id can each link the two rotations of that partnership (the same section, Who can link the two rotations).
 
 ### The relay
 
@@ -327,8 +323,7 @@ So the relay key and the handshake secret are decoupled:
   A party holding no previous secret retries as today.
   That includes a side whose last store it made as responder, since that store keeps no previous secret ([the store order](#what-it-does-to-the-one-sided-rotation)): a side stopped between such a store and its registrar's answer ends its next run with the re-enrollment step, as any party stopped there does today.
 - **Its registration after a heal run** is signed under the key its registrar holds, the key of the current secret at the run's start, and not under the key of the secret the handshake used.
-  Both apps already sign with the secret held at the run's start: the command line with the secret it loaded (`registerRotatedRelayKey` in `apps/cli/src/relayKeyRotation.ts`), the browser with its copy of the record read inside the run+rotate lock ([RELAY_CREDENTIALS.md](../spec/RELAY_CREDENTIALS.md#the-invitations-relay-locator), The run credential).
-  The build keeps that true when the handshake used the previous secret.
+  Both apps sign with the secret held at the run's start, whichever secret the handshake used: the command line with the secret it loaded (`registerRotatedRelayKey` in `apps/cli/src/relayKeyRotation.ts`), the browser with its copy of the record read inside the run+rotate lock ([RELAY_CREDENTIALS.md](../spec/RELAY_CREDENTIALS.md#the-invitations-relay-locator), The run credential).
 - **The behind side's own relay** holds the key of the secret the behind side stored, since a side registers only a rotation it stored (`registerRotatedRelayKey` returns without registering when the key file still holds the run's starting secret), so its own allocation works too.
 - **A token-less default relay** ([RELAY_CREDENTIALS.md](../spec/RELAY_CREDENTIALS.md#enrolling-at-a-default-relay)) enrolls a row per derived exchange id.
   A party holding a previous secret enrolls the key and id of both secrets, two of the ten rows the registrar allows each client address, in the unconfirmed state only.
@@ -337,21 +332,20 @@ So the relay key and the handshake secret are decoupled:
 
 Stated limit: the behind side cannot allocate on the ahead side's own relay, which holds the key of a secret the behind side never stored.
 A heal run then depends on the ahead side's relayed candidate, or on the behind side's own relays.
-Whether ICE forms a path from one side's relayed candidate alone is the relay's and the browser's behavior, not measured here; the command-line item measures it against the reference relay before this limit is stated as a fact.
-Where it does not form, the run reports a no-show and re-invite recovers, as today.
-The command-line item measured the WebSocket relay: a relay holding one side's key pairs nothing, and the second dial under the previous secret's derived id pairs ([WEBSOCKET_RELAY.md](../spec/WEBSOCKET_RELAY.md#a-one-sided-allocation)).
-TURN stays unmeasured, since the development container holds no TURN server.
+Whether ICE forms a path from one side's TURN relayed candidate alone is not measured: it is the relay's and the browser's behavior, and the development container holds no TURN server.
+On the WebSocket relay it is measured: a relay holding one side's key pairs nothing, and the second dial under the previous secret's derived id pairs ([WEBSOCKET_RELAY.md](../spec/WEBSOCKET_RELAY.md#a-one-sided-allocation)).
+Where no path forms, the run reports a no-show and re-invite recovers, as today.
 
 ### What the operator is told
 
 A heal is always reported, on both sides, so that it cannot hide a copy running elsewhere.
-Drafts, for the UX review of the stages that show them:
+Each note says what happened and has the reader rule out a second copy of the exchange.
 
-- **The ahead side:** "The last run stopped before your partner saved the new secret, so this run used the one before it, and both sides now have a new secret. If neither of you had a run stop partway, ask your partner whether they ran this exchange from another copy."
-- **The behind side:** "Your partner still had the secret from before your last run stopped, so this run used it, and both sides now have a new secret. If no run of yours stopped partway, check whether this exchange also runs from another copy."
-
-On the command line the run exits 0 with that warning on the terminal and the event stream.
-In the browser it is a note on the run.
+- **On the command line** the run exits 0 ([CLI.md](../CLI.md#out-of-sync-tokens)) and warns on the terminal and the event stream (`rotationHeal`, [CLI_EVENTS.md](../spec/CLI_EVENTS.md#warning-sources)).
+  The text is `rotationHealWarning` in `apps/cli/src/protocol.ts`.
+- **In the browser** it is a note on the run and beside the run's history entry (`healedCutRotation`, [MANAGED_EXCHANGE_RECORD.md](../spec/MANAGED_EXCHANGE_RECORD.md#persisted-across-runs)).
+  The text is in `apps/web/src/psi/managed/managedHealNote.ts`.
+  The live note is stated once both sides saved the next secret: by the responder at its own save, and by the initiator once the partner's first frame shows it saved.
 
 A run that ends on the next secret's own failures says which one: a wrapped value that did not unwrap, a responder value that was missing or malformed, or a secret that expired before this side committed.
 A missing or unopenable responder value leaves nothing stored on either side, so the next run is an ordinary one; an expired secret is recovered by re-invite, as today, and a responder's expiry refusal reaches the initiator as its abort's reason.
@@ -359,13 +353,10 @@ A missing or unopenable responder value leaves nothing stored on either side, so
 - **A store that fails.** The side whose store fails sends an abort with a fixed reason of its own, which the partner reads as a known kind rather than waiting out the inactivity budget.
   The command line's save-failure message, which says the partner may already hold the rotated secret, is chosen by role: the initiator's failure leaves nothing stored anywhere, and the responder's leaves the initiator ahead, which the next run heals.
   The browser's storage failure keeps its meaning at its new point in the run.
-- **The online `alcove invite` and `alcove accept`.** They write the configuration from a hook that runs after the rotated key file is saved and before the data exchange (`apps/cli/src/onlineBootstrap.ts`), and that save first creates the key file.
-  With the save inside the terms exchange, the hook runs after the terms exchange, or the configuration, which holds no secret, is written before the handshake ([EXCHANGE_FILE.md](../spec/EXCHANGE_FILE.md#the-secrets-path)).
-  A refused run then leaves no key file on either side, so the same invitation runs again once the terms are agreed on, and the command-line item re-derives the refused-terms step [PROTOCOL.md](../spec/PROTOCOL.md#a-terms-change-at-the-terms-exchange) gives a party whose configuration write failed after its key file was saved.
+- **The online `alcove invite` and `alcove accept`.** They write the configuration in `runExchange`'s `onTermsExchanged` step, after the save inside the terms exchange ([SHARED_SECRET_ROTATION.md](../spec/SHARED_SECRET_ROTATION.md#the-rotation-at-the-terms-exchange), The caller's step after the terms exchange).
+  A run refused over the terms leaves no key file on either side, and its step is to agree on the terms and set the exchange up again from a fresh invitation ([PROTOCOL.md](../spec/PROTOCOL.md#a-terms-change-at-the-terms-exchange), Each side's next step).
 - **The rotation-in-flight marker after a refusal.** A run refused before either store rotated nothing, so the refusal is a recorded outcome that supersedes the marker ([EXCHANGE_FILE.md](../spec/EXCHANGE_FILE.md#the-rotation-in-flight-marker)); otherwise the next run would warn that the partner may hold a newer secret after a plain terms disagreement.
-  In the browser the `"terms-change"` failure kind joins the outcomes that remove the marker ([MANAGED_EXCHANGE_RECORD.md](../spec/MANAGED_EXCHANGE_RECORD.md#the-rotation-in-flight-marker)).
-
-Their wording is drafted with the stage that shows them.
+  In the browser the `"terms-change"` failure kind is among the outcomes that remove the marker ([MANAGED_EXCHANGE_RECORD.md](../spec/MANAGED_EXCHANGE_RECORD.md#the-rotation-in-flight-marker)).
 
 ### What does not heal
 
@@ -404,7 +395,7 @@ The record keeps verifiers, never the retired secrets.
   Anyone who reads the record already has the current secret, so the list lets no one authenticate who could not already; what it lets a reader learn from recorded handshakes is in [What changes in the threat model](#what-changes-in-the-threat-model).
 - **Its order is the count.** The newest verifier is one rotation old, the next two, and so on, so the list replaces the counter and states nothing either side chose.
 - **The derived-never-stored rule.** That rule exists so no stored value has to be kept consistent with the secret ([MANAGED_EXCHANGE_RECORD.md](../spec/MANAGED_EXCHANGE_RECORD.md#derived-never-stored)).
-  A verifier is derived from a secret the record no longer has, so it cannot be re-derived and nothing has to match it; the spec rule gains this one exception.
+  A verifier is derived from a secret the record no longer has, so it cannot be re-derived and nothing has to match it; the spec states it as the rule's one exception.
 
 ### The proof in the key exchange
 
@@ -423,13 +414,13 @@ The shares are fresh in every handshake, so a proof cannot be replayed into anot
 A match is a fact, not an explanation: someone holding a copy of this partnership's secrets no more than *k* rotations behind is on the other end.
 That is the partner's restored backup or second copy in the case the product guards first, and a stolen old copy otherwise, so the message keeps the confirm-with-your-partner step:
 
-- **The current side, drafted:** "The other side connected with an older copy of this exchange, no more than 3 rotations behind yours, such as an older copy of your partner's key file or saved exchange. Ask your partner to run from their newest copy; if they did not restore or copy one, treat this as a compromise and re-invite."
+- The current side fails with `PartnerCopyBehindError`, which states how many rotations behind the other copy is at most and gives the confirm-with-your-partner and compromise steps ([KEY_EXCHANGE.md](../spec/KEY_EXCHANGE.md#p-256-authenticated-key-exchange), When no secret matches).
 - The command line exits 77, the authentication failure code, as any failed key exchange does ([CLI.md](../CLI.md#out-of-sync-tokens)).
 
 ### Telling the stale side
 
 The stale side cannot check the current side's proof: the current secret is newer than anything in its history.
-The current side can still tell it, authenticated, because it holds the verifier of the stale side's secret: on a match it sends a **behind notice**, a MAC over the count *k* and both shares, keyed by `HKDF(verifier || dh)` from that verifier under a notice label of the history-verifier family, which names the sender's role and differs from the proof label, and which the stale side checks under the key it derives the same way from the verifier of its own current secret. The distinct labels and the count inside the MAC input keep a proof, made under that same verifier, from verifying as a notice when a peer reflects it, as the role-distinct confirmation labels keep a reflected confirmation from verifying ([KEY_EXCHANGE.md](../spec/KEY_EXCHANGE.md#p-256-authenticated-key-exchange), Message flow).
+The current side can still tell it, authenticated, because it holds the verifier of the stale side's secret: on a match it sends a **behind notice**, a MAC over the count *k* and both shares, keyed by `HKDF(verifier || k_his)` from that verifier under a notice label of the history-verifier family, which names the sender's role and differs from the proof label, and which the stale side checks under the key it derives the same way from the verifier of its own current secret. The distinct labels and the count inside the MAC input keep a proof, made under that same verifier, from verifying as a notice when a peer reflects it, as the role-distinct confirmation labels keep a reflected confirmation from verifying ([KEY_EXCHANGE.md](../spec/KEY_EXCHANGE.md#p-256-authenticated-key-exchange), Message flow).
 A notice that verifies shows only that the sender holds a copy newer than the stale side's, one that retired its secret.
 The count is the sender's statement: every newer copy holds that verifier and can put any count under it, so the stale side's message does not repeat it.
 
@@ -437,18 +428,17 @@ The count is the sender's statement: every newer copy holds that verifier and ca
 - Where the current side is the responder, it answers the initiator's abort with an abort that contains the notice.
   A responder answers every abort that contains a proof, with or without a notice, so the reply's arrival tells nothing to a peer with no copy.
   The initiator waits for that reply only when its own check found no match, within the per-message handshake bound ([KEY_EXCHANGE.md](../spec/KEY_EXCHANGE.md#p-256-authenticated-key-exchange), Failure handling), and a peer that sends none leaves the generic failure.
-- **The stale side, drafted:** "This copy of the exchange is older than the one on the other side. Run from your newest copy of this exchange, or ask your partner for a new invitation."
+- The stale side fails with `LocalCopyBehindError`, which states that its copy is the older one ([KEY_EXCHANGE.md](../spec/KEY_EXCHANGE.md#p-256-authenticated-key-exchange), When no secret matches).
+  Its steps are to run from the newest copy or ask for a new invitation, and the command line exits 65 ([CLI.md](../CLI.md#out-of-sync-tokens)).
 
 A notice from the current side states to a holder of an old copy how many rotations the partnership has made since.
 That holder is the partner's own operator in the case the product guards first, and the count is no more than the run cadence the shared folder's operator or the coordination server can already observe ([KEY_EXCHANGE.md](../spec/KEY_EXCHANGE.md#webrtc-rendezvous-peer-id-derivation)), so the notice is sent.
 
 ### How long the history is kept
 
-A verifier is useful only while the copy holding its secret could still connect.
-
-- **With an `expires`.** A verifier is dropped once the retired secret's own `expires` passes, since a copy holding it then refuses before connecting ([SHARED_SECRET_ROTATION.md](../spec/SHARED_SECRET_ROTATION.md#expires-enforcement-and-the-expiring-soon-advisory)).
-- **With or without one.** The list also keeps at most the 64 newest verifiers, an arbitrary working value, raised on request, so a short run cadence under a long `token_max_age_days` cannot grow it.
-  At 32 bytes each, base64url-encoded, that is under 4 KB of key file or record.
+A verifier is useful only while the copy holding its secret could still connect, so one whose secret's `expires` has passed is not checked.
+The rules for dropping entries, and the bound of 64, are in [EXCHANGE_FILE.md](../spec/EXCHANGE_FILE.md#the-previous-secret-and-the-rotation-history) and [MANAGED_EXCHANGE_RECORD.md](../spec/MANAGED_EXCHANGE_RECORD.md#persisted-across-runs) (`rotationHistory`); which entries are checked is in [SHARED_SECRET_ROTATION.md](../spec/SHARED_SECRET_ROTATION.md#the-rotation-history).
+The 64 is an arbitrary working value, raised on request, so a short run cadence under a long `token_max_age_days` cannot grow the list.
 
 A copy older than the list, or from before the history was built, gets the generic failure.
 
@@ -457,8 +447,8 @@ A copy older than the list, or from before the history was built, gets the gener
 Two browser readings use what the record already has or gains here, and need nothing on the wire:
 
 - **An import marker beside a no-show.**
-  The `"imported"` tier is read only beside a failed-closed handshake (`recordedFailureTier`), which a restored copy over WebRTC never reaches.
-  The marker is read beside the no-shows a stale restore produces, as the rotation-in-flight marker already is (`readManagedFailure`): an import since the last success, then only no-shows, is reported as a possibly stale restored copy, recovered by the newest copy or a re-invite.
+  Beside a failed-closed handshake alone, the `"imported"` tier would never reach a restored copy over WebRTC.
+  So the marker is also read beside the no-shows a stale restore produces, as the rotation-in-flight marker already is (`readManagedFailure`): an import since the last success, then only no-shows, is reported as a possibly stale restored copy, recovered by the newest copy or a re-invite ([MANAGED_EXCHANGE_RECORD.md](../spec/MANAGED_EXCHANGE_RECORD.md#the-backup-and-import-markers-local-siblings-never-in-the-artifact), The import marker).
   As for the rotation-in-flight reading, it never displaces a standing condition, and a successful run consumes it.
 - **Which copy is newer.**
   An import of a copy of a stored exchange can order the two where the histories decide it: the stored record's history holding the verifier of the import's secret means the import is older, and the import's history holding the stored one's means it is newer.
@@ -471,7 +461,7 @@ The export artifact and the command-line export include the history, so a moved 
 
 | Channel | A stale copy | A one-sided rotation |
 | ------- | ------------ | -------------------- |
-| `sftp` | Detected in the key exchange when the copy is within the partner's history. The current side is told how far behind the copy is at most, and to confirm with the partner; the stale side receives the behind notice. Older copies: the generic failure. | Heals at the next run in the key exchange, whichever side initiates; both sides are told. |
+| `sftp` | Detected in the key exchange when the copy is within the partner's history. The current side is told how far behind the copy is at most, and to confirm with the partner; the stale side receives the behind notice. Older copies: the generic failure. A browser record that [runs over SFTP](../spec/MANAGED_EXCHANGE_RECORD.md#a-record-that-runs-over-sftp) reaches the key exchange the same way. | Heals at the next run in the key exchange, whichever side initiates; both sides are told. |
 | `filedrop` | As for `sftp`: the rendezvous is the shared folder. | As for `sftp`. |
 | `webrtc`, browser | Not detected across the wire. The restored copy's import marker beside its no-shows is reported as a possibly stale restore; the current side sees no-shows. A copy exactly one rotation behind a side still holding its previous secret heals instead. | Heals at the next run: the acceptor, the only side that can be ahead there, offers to the inviter id of both secrets; both sides are told. Subject to the relay limit. |
 | `webrtc`, command line | Not detected across the wire. Both sides see no-shows; the CLI has no import marker, so its no-show message names a restored or copied key file among the causes. | As for the browser. |
@@ -480,7 +470,7 @@ The export artifact and the command-line export include the history, so a moved 
 
 - **A counter cannot fire on WebRTC.** Correct; the design keeps no counter. On `webrtc` a stale copy is reported locally (the import marker in the browser, the no-show message on the command line) and not across the wire, a stated limit the maintainer chose ([question 1](#open-questions)). The one-sided rotation does heal there, through the two-id rendezvous.
 - **A counter compared before authentication is advisory.** Replaced by the history proof, which only a holder of the retired secret or of a later copy can make, and by the behind notice, which only a holder of that secret's verifier can make. The proof bounds how old the peer's copy is and the notice shows that the sender's copy is newer; only the notice's count is the sender's statement, and the stale side's message does not show it.
-- **The previous secret lengthens a captured copy's live window.** It is held only after a run cut between the initiator's store and the responder's first frame after terms message 3, and is offered until a run in which that side stores replaces it, a re-invite removes it, or its `expires` passes: runs that miss the partner and a failed confirmation write leave it in place, and one with no `expires` has no time limit ([SHARED_SECRET_ROTATION.md](../spec/SHARED_SECRET_ROTATION.md#the-previous-secret), Until a store replaces it; [KEY_EXCHANGE.md](../spec/KEY_EXCHANGE.md#webrtc-rendezvous-peer-id-derivation), Only then). Where the partner is behind, the previous secret is the partner's current one and live anyway; where it is not, a captured copy of it stays live until that side next stores, or until its `expires`, instead of ending with the cut run. An attacker who can cut a run can extend a captured secret for that long. An attacker who drops terms message 3 on every run keeps it live on both sides for as long as the dropping continues, because the responder never stores a next secret and the initiator keeps the secret both still share as its previous one; one who drops message 3 or terms message 2 on every run keeps the current secret live the same way, with no previous secret involved. Terms messages are frames the AEAD layer seals, so a party on the path can drop them but not read them. Every heal is reported on both sides, so terms message 3 dropped every time shows as a heal at every run, the signal to re-invite ([What the operator is told](#what-the-operator-is-told)). [Question 2](#open-questions) is where that is weighed.
+- **The previous secret lengthens a captured copy's live window.** How long it is held and offered, with no time limit where it has no `expires`, is in [SHARED_SECRET_ROTATION.md](../spec/SHARED_SECRET_ROTATION.md#the-previous-secret) (Until a store replaces it) and [KEY_EXCHANGE.md](../spec/KEY_EXCHANGE.md#webrtc-rendezvous-peer-id-derivation) (Only then). Where the partner is behind, the previous secret is the partner's current one and live anyway; where it is not, a captured copy of it stays live until that side next stores, or until its `expires`, instead of ending with the cut run. An attacker who can cut a run can extend a captured secret for that long. An attacker who drops terms message 3 on every run keeps it live on both sides for as long as the dropping continues, because the responder never stores a next secret and the initiator keeps the secret both still share as its previous one; one who drops message 3 or terms message 2 on every run keeps the current secret live the same way, with no previous secret involved. Terms messages are frames the AEAD layer seals, so a party on the path can drop them but not read them. Every heal is reported on both sides, so terms message 3 dropped every time shows as a heal at every run, the signal to re-invite ([What the operator is told](#what-the-operator-is-told)). [Question 2](#open-questions) is where that is weighed.
 - **The previous secret can hide a stale restore or a self-fork.** A copy restored from before a completed run is not healed: the previous secret was dropped when that run's partner frame arrived, and the history proof reports the copy instead. The remaining case, a copy exactly one rotation behind a run that was itself cut, is indistinguishable from the failure the window heals, and the heal is reported on both sides with the question that exposes a second copy.
 - **The registrar has replaced the previous relay key.** The relay credential is decoupled from the handshake secret, and a registration the cut run left pending is retried under the previous secret's key, so each side's own relay works; the behind side's allocation on the ahead side's relay is the stated limit.
 - **A wire change pre-release.** Every change is to the key exchange's existing three messages and its abort, plus one field of terms message 2. The protocol-version tag is reserved for a suite change, and the strict message schemas fail a mismatched build closed at parse ([KEY_EXCHANGE.md](../spec/KEY_EXCHANGE.md#p-256-authenticated-key-exchange), Protocol-version tag), so before the first release the change takes no version decision; after it, the same change would strand every deployed peer with a parse failure.
@@ -488,7 +478,7 @@ The export artifact and the command-line export include the history, so a moved 
 ## What changes in the threat model
 
 - **A secret can authenticate a second handshake.** Today each secret authenticates one completed handshake and is retired ([SECURITY_DESIGN.md](../SECURITY_DESIGN.md#token-format-and-entropy) states it is never reused). With the previous secret, a secret whose run was cut between the initiator's store and the responder's first frame after terms message 3 authenticates one more, the heal, and one more again for each heal cut the same way. An organization whose rotation policy forbids that is the subject of [question 2](#open-questions).
-- **A superseded secret is at rest** on the initiator of a cut run, under the same custody as the current secret, until a run in which that side stores replaces it or a re-invite removes it; past its `expires` it stays at rest but is not offered ([SHARED_SECRET_ROTATION.md](../spec/SHARED_SECRET_ROTATION.md#the-previous-secret), Until a store replaces it).
+- **A superseded secret is at rest** on the initiator of a cut run, under the same custody as the current secret, for as long as [SHARED_SECRET_ROTATION.md](../spec/SHARED_SECRET_ROTATION.md#the-previous-secret) states (Until a store replaces it).
 - **Frames before authentication say more.** Message 2 always has a second tag and a history proof; an abort can have a proof and a notice. None verifies for a party with no copy. Message 2's additions are sent on every handshake and the abort's proof on every failed one, so neither tells an outcome; the notice is addressed only to a proven holder of an old copy, though on `sftp` and `filedrop` the transport operator can read it, as it can message 3's flag ([KEY_EXCHANGE.md](../spec/KEY_EXCHANGE.md#p-256-authenticated-key-exchange), What a transport operator reads).
 - **A recorded handshake cannot be checked against a secret without one of its ephemeral private keys.** The history proof and the behind notice are keyed from a verifier and that handshake's `k_his`, which only a holder of the initiator's or the responder's ephemeral private key can compute. So someone who later obtains a secret, or a later copy of the record, key file or export, cannot tell from recorded frames, such as those the shared folder's operator can record on `sftp` and `filedrop`, which handshakes used it. A party to the handshake can check it, since it held one of the two keys; that is the check the design makes.
 - **The coordination server can link two rotations** of a partnership in the unconfirmed state, from the acceptor's offers to two ids.
@@ -509,87 +499,21 @@ The export artifact and the command-line export include the history, so a moved 
 - **Against an outsider, the next secret rests on either party's randomness.** An adversary who can predict one party's randomness computes the ECDH shared secret, its derived blocks and that party's value, but not the other value, which travels under a key derived from the session key; it computes the next secret only when it can predict both parties' randomness ([The construction](#the-construction)).
   The shipped derivation mixes the pre-shared secret into the rotated secret, so an adversary who predicts both gets nothing today: the design keeps the one-party case and loses the both-parties case, which every next secret independent of the current one loses.
 
-## Proposed spec and documentation changes
+## Where each part is specified
 
-Each change lands with the stage that builds it, so the spec keeps describing the code.
-The stages are those of [The build split and its reviews](#the-build-split-and-its-reviews): core stage 2 (the independent next secret), core stage 3 (the previous secret and the history), the command-line item, and the web item.
+The build came in three core stages and two application items.
+Core stage 1 amended this note, core stage 2 built the independent next secret, and core stage 3 built the previous secret and the history.
 
-- **[KEY_EXCHANGE.md](../spec/KEY_EXCHANGE.md#p-256-authenticated-key-exchange)**, P-256 authenticated key exchange.
-  - Core stage 2: the wrapped `N_I` in message 3 bound as the MAC input of the initiator's tag, with `h`, `ck`, the session key, the confirmation key and the responder's tag unchanged and the wrapped value not mixed into `h`; the responder's abort on a failure of message 3, and how the initiator, which has wrapped the connection by then, reads it; `alcove-shared-secret-wrap-v2`, `alcove-shared-secret-wrap-responder-v2` and `alcove-shared-secret-next-v2` in the label space in place of `alcove-shared-secret-rotation-v2`; and regenerated vectors that fix both values and record both wrapped values and the next secret derived from them and the vector's `dh`, which the independent generator computes with OpenSSL's `id-aes256-wrap` and `node:crypto`'s HKDF.
-  - Core stage 3: the second tag and the history proof in message 2, each responder tag binding the byte of the field it is sent in, the flag in message 3 beside the wrapped value under the initiator's tag, `HMAC(confirm_key, "alcove-kex-v2:initiator-confirm" || h || flag || wrapped)`, the expected initiator tag computed once message 3 is read, the abort's proof and notice, the trial verification and the constant work on both sides, and the history-verifier label family in the label space, with distinct proof and notice labels per role and the count inside the notice's MAC input.
-- **[PROTOCOL.md](../spec/PROTOCOL.md#a-terms-change-at-the-terms-exchange)**, the terms exchange.
-  - Core stage 2: the wrapped `N_R` on the terms-exchange envelope beside the record count ([Role resolution and work minimization](../spec/PROTOCOL.md#role-resolution-and-work-minimization)), required on an authenticated terms message 2 that proceeds, absent from an abort, and refused on a quick exchange; the fixed abort reasons for a failed store and an expired secret; and the store points of the store order.
-  - Core stage 3: the initiator's drop of its previous secret on the responder's first frame after terms message 3 that is not an abort.
-  - The command-line item: the refused-terms step for an online `alcove invite` or `alcove accept` whose configuration write failed after its key file was saved, re-derived for the save's place in the terms exchange.
-- **[SHARED_SECRET_ROTATION.md](../spec/SHARED_SECRET_ROTATION.md)**, Shared-secret rotation, rewritten.
-  - Core stage 2: each party draws a 32-byte value, the initiator's sent in message 3 and the responder's in terms message 2, each under AES-KW (SP 800-38F) with its own key derived from the session key; `ka` defined as the handshake's whole key-agreement output, `dh` for the P-256 handshake; both store `HKDF(ka || N_I || N_R, "alcove-shared-secret-next-v2", 32)`, and why `ka` is mixed in; the rotation as a step of the terms exchange, and the store order; the strength statement, kept as it reads; and the "recompute it independently" paragraph.
-    `expires` enforcement's post-handshake check moves into the terms exchange, to each side's last point before a store that would leave the partner behind: the responder's before terms message 2, the initiator's just before its store, with the responder's window stated as terms message 2's transit.
-  - Core stage 3: the initiator's previous secret, its drop, and the history append.
-- **[KEY_EXCHANGE.md](../spec/KEY_EXCHANGE.md#webrtc-rendezvous-peer-id-derivation)**, WebRTC rendezvous peer-id derivation, with the command-line and web items: the acceptor's offer to the inviter id of both secrets while it holds a previous secret.
-  Relay credential derivation, Registering the rotated relay key, and Enrolling at a default relay: the relay rules in [The relay](#the-relay), the credential rule with core stage 3 and the registration and enrollment rules with the app items.
-- **[EXCHANGE_FILE.md](../spec/EXCHANGE_FILE.md#the-key-file-schema)**, the key file.
-  With core stage 2, for the command line: the rotation-in-flight marker's Write order, where a run writes the marker only as the responder and a marker already present stays until a recorded outcome supersedes it, and its What it means, since only a responder's marker records that the partner may have saved a secret this file does not hold ([Keeping the previous secret until the partner confirms](#keeping-the-previous-secret-until-the-partner-confirms)).
-  With core stage 3: the previous secret and its `expires`, the history, the rotation-in-flight marker's "no previous secret is kept", and the key the pending relay registration's retry is signed under.
-  With the command-line item: the marker's supersession by a refusal before either store, and the online provisioning paths, per [What the operator is told](#what-the-operator-is-told).
-- **[MANAGED_EXCHANGE_RECORD.md](../spec/MANAGED_EXCHANGE_RECORD.md#the-secret-is-a-linear-resource)**.
-  Core stage 2: the persist-before-success steps, where the initiator's rotation write lands before it sends `proceed` and the responder's on reading it; and the rotation-in-flight marker's Written rule, where a run writes the marker only as the responder and a marker already present stays until a recorded outcome supersedes it.
-  The web item: the linear-resource rule that neither party keeps the old secret, the single-owner invariant's "there is no grace window", the persist-before-success steps for the previous secret (stored by the initiator, then the confirmation write), the rotation-in-flight marker and the `"terms-change"` failure kind among the outcomes that remove it, the key the pending relay registration's retry is signed under, the exception to derived-never-stored, the export artifact (history in, previous secret out) and its no-anti-rollback caveat, the import marker read beside a no-show, and the replace question stating an order.
-- **[SECURITY_DESIGN.md](../SECURITY_DESIGN.md#recurring-exchange-authentication)**.
-  Core stage 2, for the independent next secret: the "both parties independently derive the same replacement token" sentence; in Token format and entropy, the sentence that rotation derives the replacement deterministically from the session key with no extra round-trip, while the rotated secret's strength sentence stays as it reads; the one-shot web exchange's "derives the rotated replacement secret"; and Key-agreement design's statement of the active adversary.
-  Core stage 3 and the app items: the one-sided write paragraph, the never-reused sentence, the compromise response's "valid until the next successful exchange", the primary controls, and the rollback section, each per [What changes in the threat model](#what-changes-in-the-threat-model).
-- **[COMPLIANCE.md](../COMPLIANCE.md#nist-sp-800-53)**, the SC-12 row, with core stage 2, a sentence the build makes true ([question 3](#open-questions)): rotation makes the next shared secret's value independent of the current one's, so it is not the key update SP 800-57 Part 1 Rev. 5 section 8.2.3.2 forbids; the next secret is derived from the handshake's key-agreement output and a random value from each party, each value transported under AES-KW (SP 800-38F) with a key derived from the session key, the initiator's in key-exchange message 3 and the responder's in terms message 2.
-  The gaps are stated with it: the wrapping keys and the next secret rest on the key establishment the row already disclaims, so the approved key-agreement scheme SP 800-57 section 8.1.5.2.3 asks for is not met; the derivation takes the hybrid shared-secret form of SP 800-56C Rev. 2 section 2 without the scheme that form presumes; and where the random values come from is unmeasured.
-  The probe's draw and AES-KW legs gate its verdict, and an engaged transcript shows the module performing the AES-KW calls ([CONTAINER_IMAGES.md](../spec/CONTAINER_IMAGES.md#the-aes-kw-row-behind-the-rotations-wrap)).
-  The row makes no claim of conformance to section 8.2.3.1.
-  The row's statement that every operation is a `crypto.subtle` call changes or stays as [question 5](#open-questions) decides.
-- **[CHANNEL_SECURITY.md](../spec/CHANNEL_SECURITY.md#authenticated-abort-marker)**, with core stage 2: the abort marker's paragraph, which names `alcove-shared-secret-rotation-v2` among the labels its own is distinct from.
-  The decision to bind no associated data stands: terms message 2 is a frame of the one stream its direction already carries.
-- **[CONTAINER_IMAGES.md](../spec/CONTAINER_IMAGES.md#the-approved-algorithm-rows-behind-the-measured-call-shapes)**, with core stage 2: an `AES-KW` row for the call shape the probe leg measures.
-- **[CLI.md](../CLI.md#out-of-sync-tokens)**, Out-of-sync tokens, and [MANAGED_EXCHANGE.md](../MANAGED_EXCHANGE.md#desync-detection-and-recovery), with the command-line and web items: the heal, its message, and when re-invite is still the recovery.
-  CLI.md's two statements that the token is replaced after each successful authentication handshake, before the data exchange, with the command-line item: the replacement lands in the terms exchange.
-- **[managed-exchange-design.md](managed-exchange-design.md#the-grace-window)**, with the web item: the grace window and single-device ownership sections point here.
+- **The handshake's fields, tags, labels and vectors**, and the acceptor's two rendezvous ids: [KEY_EXCHANGE.md](../spec/KEY_EXCHANGE.md).
+- **The two values, the next secret, the store order, `expires`, the previous secret and the history**: [SHARED_SECRET_ROTATION.md](../spec/SHARED_SECRET_ROTATION.md).
+- **The terms exchange**: [PROTOCOL.md](../spec/PROTOCOL.md#role-resolution-and-work-minimization), and its refusals under [A terms change at the terms exchange](../spec/PROTOCOL.md#a-terms-change-at-the-terms-exchange).
+- **The relays**: [RELAY_CREDENTIALS.md](../spec/RELAY_CREDENTIALS.md) and [WEBSOCKET_RELAY.md](../spec/WEBSOCKET_RELAY.md#a-one-sided-allocation).
+- **What each application stores**: [EXCHANGE_FILE.md](../spec/EXCHANGE_FILE.md#the-previous-secret-and-the-rotation-history) and [MANAGED_EXCHANGE_RECORD.md](../spec/MANAGED_EXCHANGE_RECORD.md#persisted-across-runs).
+- **Why the AEAD layer still binds no associated data**: [CHANNEL_SECURITY.md](../spec/CHANNEL_SECURITY.md#associated-data-is-not-bound).
+- **The threat model and the compliance claims**: [SECURITY_DESIGN.md](../SECURITY_DESIGN.md#recurring-exchange-authentication), [COMPLIANCE.md](../COMPLIANCE.md#nist-sp-800-53) (SC-12) and [CONTAINER_IMAGES.md](../spec/CONTAINER_IMAGES.md#the-aes-kw-row-behind-the-rotations-wrap).
+- **What the operator does**: [CLI.md](../CLI.md#out-of-sync-tokens) and [MANAGED_EXCHANGE.md](../MANAGED_EXCHANGE.md#desync-detection-and-recovery).
 
-## The build split and its reviews
-
-Three items, the first ahead of the other two, which are independent of each other.
-
-1. **Core: the key exchange and the history**, in three stages, each its own pull request: stage 1 is this note's amendment, and stages 2 and 3 build.
-   - **Stage 2, the independent next secret.**
-     The drawing of both values, `N_I`'s AES-KW wrap in message 3 under the tag, `N_R`'s field and wrap in terms message 2 with the field's rules, both unwraps and their failure paths, the rotation as a step of `exchangeTerms` awaiting each app's rotation write in the store order, the abort reasons for a failed store and an expired secret, the `expires` checks at each side's commit point, the derivation over `ka || N_I || N_R`, the three labels in place of the rotation label, the vectors' fixed values, wrapped bytes and next secret, the browser vector run that measures Chromium's `AES-KW` and HKDF over the 96-byte input, and a check of the SP 800-56C Rev. 2 section 2 wording quoted in [The construction](#the-construction) against the publication before the spec cites it.
-     A probe leg in `support/fips-probe/` for the `AES-KW` call and for whether the call that draws the two values in the FIPS image draws from the module's DRBG; until it shows that, no document says either value comes from the module.
-     The `COMPLIANCE.md` SC-12 sentence the construction makes true.
-     Both apps pass their rotation write; an app step tied to the write's place, such as the online flows' configuration hook, moves with it, and the command-line and web items give each its final form.
-     Both apps write the rotation-in-flight marker only as the run's responder.
-     Until stage 3 and the app items give the initiator a previous secret, a cut between the initiator's store and the responder's store (a lost `proceed` included) is not healed and needs a re-invite, as a lost message 3 does today.
-     Until the command-line and web items land, a run refused at the terms exchange leaves the marker standing, so the warning it raises at the next run is a false one.
-     **Security review: required.** It changes the handshake and the terms exchange, and replaces how the next secret is made: the two wraps, their keys' derivation, the responder value and the next secret's derivation; its scope names the terms exchange.
-   - **Stage 3, the previous secret and the history.**
-     The message changes, the trial verification, the history verifier and its proofs and notice, the labels and their label-space check, the regenerated key-exchange vectors, the key-file schema fields, the initiator's drop after the terms exchange with its test per exchange mode, and the relay-credential rule.
-     `authenticateConnection` takes the previous secret and the history and returns which secret each side used and what the peer proved.
-     Both apps adapt their call sites only, passing no previous secret and an empty history, so their behavior is unchanged while the wire shape is new.
-     **Security review: required.** It adds frames read before authentication, and its review reads the combined handshake ([question 6](#open-questions)).
-2. **Command line.**
-   The key file's previous secret, its rotation and confirmation writes, the history append and pruning, the acceptor's offers to both inviter ids in the WebRTC attempt cycle, the relay registration and enrollment rules, the measurement of one-sided relay allocation against the reference relay, and the messages and exit codes.
-   With them, the online flows' configuration hook after the terms exchange, the marker's supersession by a refusal before either store, and the save-failure message chosen by role ([What the operator is told](#what-the-operator-is-told)).
-   It tests the pending registration's retry under the previous secret's relay key against a registrar still holding that key and against one already holding the current key.
-   **Security review: required**, scoped to the superseded secret at rest and the second rendezvous offer, not the protocol.
-3. **Web application.**
-   The record's previous secret and history, under the run+rotate lock with strict-durability writes; exports omitting the previous secret and including the history; the acceptor's offers to both inviter ids in the browser rendezvous, and both ids in the default-relay enrollment; the `"terms-change"` outcome removing the marker, and the storage failure at its new point; the heal notes; the import marker beside a no-show; the import's order.
-   It tests the managed run's pending-registration retry under the previous secret's relay key as item 2 does.
-   It lands as two pull requests: first the history, its exports, the import marker beside a no-show and the import's order; then the heal, whole, since without the two-id rendezvous a browser heal never meets.
-   **Security review: required**, scoped as for item 2, plus a UX review for the notes and the replace question.
-   Choices the heal pull request made, each a proposal for that review:
-   - The record keeps `previousSharedSecret` and `previousExpires` as optional fields and its `schemaVersion` stays: a build that predates them drops them at its next write, which loses one heal and misstates nothing.
-   - A heal is recorded as `healedCutRotation` on the run's `"succeeded"` entry, and the run history picks the ahead or behind note by the record's side, since over WebRTC only the acceptor keeps a previous secret.
-   - Both dials take the TURN credential minted from the current secret, as the command line's do, so the default relay's TURN url is listed only once the current secret's enrollment confirms; its WebSocket relay url is listed under each secret whose enrollment confirmed.
-   - A drop of the previous secret that fails ends the run, as core's `partnerStored` rule states, and is recorded as the run's failure; the previous secret stays for the next run.
-   - The partner-storage copy says the next run can still reach the partner only while the record holds a previous secret the run would offer, read at render, and keeps the re-invite as the step offered for runs that keep failing; with none it names the re-invite alone.
-     Its standing condition clears on a successful run, the maintainer's decision of 2026-11-02, unless it holds the operator's compromise response; it is the one standing condition a run clears.
-   - The live heal note is stated once both sides saved the next secret: the responder at its own save, the initiator once the partner's first frame shows it saved.
-   - A browser inviter whose save fails names the next run as the step only where its acceptor completed the key exchange under its previous secret, as the command line's responder does; the failed save's run entry keeps that as `nextRunHeals`, so the next visit names the next run too, until a handshake fails closed or a run succeeds.
-   - No import, a backup restore or a command-line pair, carries a previous secret onto the record, as no export writes one.
-
-Each item lands its own spec changes, with its wording-change list, and the `SECURITY_DESIGN.md` changes it makes true.
+The browser heal's own choices, the timing of its live note among them, were its builder's and await the maintainer's ratification.
 
 ## Open questions
 
@@ -604,23 +528,24 @@ Questions 1 to 4, 7 and 8 are decided; questions 5 and 6 each carry a recommenda
 2. **Whether the previous secret is always accepted.**
    Decided: (a), with (b) to be built if it becomes necessary.
    On 2026-11-02 the maintainer kept (a), with the hold as the spec states it, after the security review of the WebRTC heal found the hold longer than one run.
-   - (a) Always, with no setting: it is held only after a cut run, and offered until a run in which that side stores replaces it, a re-invite removes it, or its `expires` passes, with no time limit where it has no `expires` ([SHARED_SECRET_ROTATION.md](../spec/SHARED_SECRET_ROTATION.md#the-previous-secret), Until a store replaces it); every heal is reported.
+   - (a) Always, with no setting, held and offered as [SHARED_SECRET_ROTATION.md](../spec/SHARED_SECRET_ROTATION.md#the-previous-secret) states; every heal is reported.
    - (b) On by default, with a per-exchange setting to refuse it, for an organization whose rotation policy forbids a second use of a credential.
    - (c) Off by default, with a setting to turn it on.
 
    A reading of SP 800-63B-4 against the previous secret found the secret outside that publication's scope, which is the authenticators of a natural-person subscriber, and found no text there that asks for (b).
 3. **What the SC-12 row says about the wrapping key and the next secret's derivation.**
    SP 800-57 section 8.1.5.2.2.2 asks that "a key-wrapping key shall be generated and distributed in accordance with Sections 8.1.5.2.1 and 8.1.5.2.2 or established using a key-establishment scheme as defined in Section 8.1.5.2.3".
-   The wrapping keys are not generated and distributed but derived from the session key the handshake establishes, so the second alternative is the one that reaches them, and Section 8.1.5.2.3 asks for approved key-agreement schemes; the SC-12 row claims no SP 800-56A scheme for the session key the wrapping keys derive from.
-   The next secret's derivation takes the key-agreement output, in the hybrid form SP 800-56C Rev. 2 admits but without the scheme that form presumes.
+   The wrapping keys are not generated and distributed but derived from the session key the handshake establishes, so the second alternative is the one that reaches them, and Section 8.1.5.2.3 asks for approved key-agreement schemes; when this was decided, the SC-12 row claimed no SP 800-56A scheme for the session key the wrapping keys derive from.
+   The next secret's derivation takes the key-agreement output, in the hybrid form SP 800-56C Rev. 2 admits, and then did so without the scheme that form presumes.
    Decided: (a), widened to state every gap, on the maintainer's ruling: "For the decision, I'd say we state it as it is for now but try to find out how to use an approved scheme."
    The row states rotation as value independence, not key update, with each value under AES-KW, the initiator's in key-exchange message 3 and the responder's in terms message 2, which holds only with `N_R`'s own wrap kept ([question 8](#open-questions)).
-   It states the gaps: the wrapping keys and the next secret rest on the key establishment it disclaims, so section 8.1.5.2.3 is not met; the SP 800-56C hybrid form is used without its scheme; and the random values' source is unmeasured, while the probe's AES-KW leg shows the module performing the AES-KW calls ([CONTAINER_IMAGES.md](../spec/CONTAINER_IMAGES.md#the-aes-kw-row-behind-the-rotations-wrap)).
-   It makes no claim of conformance to section 8.2.3.1; the sentence is in [Proposed spec and documentation changes](#proposed-spec-and-documentation-changes).
-   How the project could use an approved key-agreement scheme, which would close those gaps, is research the maintainer asked for, outside this design.
-   - (a) State it beside the rotation sentence: the wrapping keys come from the same session key, and the next secret from the same key-agreement output, whose scheme the row already disclaims.
+   When this was decided, the row stated these gaps: the wrapping keys and the next secret rested on the key establishment it disclaimed, so section 8.1.5.2.3 was not met; the SP 800-56C hybrid form was used without its scheme; and the random values' source was unmeasured.
+   How the project could use an approved key-agreement scheme was [researched](key-establishment-fips-boundary.md#an-approved-key-agreement-scheme-researched-2026-10-29) and [built](key-establishment-fips-boundary.md#the-build-2026-10-31) outside this design.
+   The row names that scheme and states one gap, the random values' source, while the probe's AES-KW leg shows the module performing the AES-KW calls ([COMPLIANCE.md](../COMPLIANCE.md#nist-sp-800-53), SC-12; [CONTAINER_IMAGES.md](../spec/CONTAINER_IMAGES.md#the-aes-kw-row-behind-the-rotations-wrap)).
+   It makes no claim of conformance to section 8.2.3.1.
+   - (a) State it beside the rotation sentence: the wrapping keys come from the same session key, and the next secret from the same key-agreement output, whose scheme the row then disclaimed.
    - (b) Say nothing about SP 800-57 section 8.2.3 in the row, leaving the build to meet a requirement no reader is shown.
-   - (c) Recast key establishment as an approved scheme, which [key-establishment-fips-boundary.md](key-establishment-fips-boundary.md#the-decision) weighed and set aside, and the research above looks at again.
+   - (c) Recast key establishment as an approved scheme, which [key-establishment-fips-boundary.md](key-establishment-fips-boundary.md#the-decision) weighed and set aside, and the research above looked at again.
 4. **Whether a predictable initiator may expose the next secret.**
    With the next secret derived from the key-agreement output and the initiator's value alone, an outsider who can predict the initiator's randomness computes every next secret, which the shipped derivation does not allow.
    Decided: (c), on the maintainer's ruling, "OK, do option 3 then.", with `N_R` placed in terms message 2 rather than a frame of its own by a later ruling of the maintainer; built in core stage 2, and [The construction](#the-construction) and [What it does to the one-sided rotation](#what-it-does-to-the-one-sided-rotation) are written for it.
@@ -633,7 +558,8 @@ Questions 1 to 4, 7 and 8 are decided; questions 5 and 6 each carry a recommenda
    - (a) Draw each value with `crypto.subtle.generateKey` as an extractable 256-bit HMAC key, which `wrapKey` takes as it is, and export its raw bytes for the derivation. Recommended, for the maintainer to ratify: the row's sentence stays true, and the value has to be a `CryptoKey` for the wrap anyway ([What was measured](#what-was-measured)).
    - (b) Draw each value with `crypto.getRandomValues`, as an invitation token is drawn, import it as a key to wrap it, and have the row name that call as the one source outside `crypto.subtle`.
 
-   Either way the probe leg asks whether the call reaches the module's DRBG, and no document says the values come from the module until it shows that.
+   Option (a) is what was built ([SHARED_SECRET_ROTATION.md](../spec/SHARED_SECRET_ROTATION.md), The two values).
+   Either way the probe's draw leg does not show which generator produced the bytes, so no document says the values come from the module ([CONTAINER_IMAGES.md](../spec/CONTAINER_IMAGES.md#the-aes-kw-row-behind-the-rotations-wrap)).
 6. **Whether the security review runs per stage or once.**
    - (a) Per stage: core stages 2 and 3 each have a required review, stage 2's naming the terms exchange in its scope, since part of its change is there, and stage 3's reading the combined handshake. Recommended, for the maintainer to ratify: each stage changes the handshake and is a pull request of its own, so each review reads a diff of reviewable size, and stage 3's keeps the whole handshake in view.
    - (b) Once, over the two stages stacked, as one protocol review of the wraps, the responder value, the next secret, the second tag, the proofs and the notice.

@@ -14,9 +14,9 @@
 # listener on 80 that exists only to answer the challenge.
 #
 # A real Let's Encrypt certificate has been issued through this script, by
-# DNS-01 through Cloudflare, on the 2026-09-03/04 live run (infra/relay/README.md,
-# Design records and tests). A forced Let's Encrypt staging issuance of every
-# name by TLS-ALPN-01 passed on the host on 2026-12-21.
+# DNS-01 through Cloudflare, on the 2026-09-03/04 live run
+# (docs/notes/standing-relay-record.md). A forced Let's Encrypt staging issuance
+# of every name by TLS-ALPN-01 passed on the host on 2026-12-21.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
