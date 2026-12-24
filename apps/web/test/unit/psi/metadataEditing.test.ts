@@ -752,6 +752,35 @@ describe("the common ID column type", () => {
   });
 });
 
+describe("a column with role: identifier", () => {
+  test.each(
+    SEMANTIC_TYPES.flatMap((type) => [
+      { type, isPayload: false },
+      { type, isPayload: true },
+    ]),
+  )(
+    "is offered its own use, once, whatever its type: $type, is_payload: $isPayload",
+    ({ type, isPayload }) => {
+      const column: ColumnMetadata = {
+        name: "record",
+        type,
+        role: "identifier",
+        isPayload,
+      };
+      const options = disclosureOptions(column, true);
+      const values = options.map(({ value }) => value);
+      expect(new Set(values).size).toBe(values.length);
+      expect(
+        options.find(({ value }) => value === disclosureOf(column))?.label,
+      ).toBe(
+        isPayload
+          ? "Unique record identifier - sent to your partner"
+          : "Unique record identifier - not sent",
+      );
+    },
+  );
+});
+
 describe("withIndefiniteArticle", () => {
   test("reads each type label with the article it is spoken with", () => {
     const article: Record<SemanticType, "a" | "an"> = {

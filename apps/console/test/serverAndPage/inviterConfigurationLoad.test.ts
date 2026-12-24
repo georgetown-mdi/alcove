@@ -43,10 +43,6 @@ import {
   resolveCsvDelimiter,
 } from "@components/csvDelimiterChoice";
 import {
-  configurationHandBack,
-  configurationTerms as configurationTermsOf,
-} from "@console/configurationHandBack";
-import {
   csvDelimiterFromDocument,
   editorWithLoadedTerms,
   termsEditedSinceOpened,
@@ -76,9 +72,11 @@ import {
   spineProblems,
 } from "@psi/inviterModel";
 import { EMPTY_SFTP_FORM } from "@console/sftpConnectionForm";
+import { configurationHandBack } from "@console/configurationHandBack";
 
 import {
   addKey,
+  buildAdvancedInvite,
   buildAdvancedTerms,
   draftOffersBuiltInKeys,
   removeKey,
@@ -1482,7 +1480,6 @@ describe("a column whose is_payload does not follow its role", () => {
     if (applied.editor === undefined) throw new Error("expected an editor");
     const handedBack = configurationHandBack({
       editor: applied.editor,
-      terms: getDefaultLinkageTerms("County Health"),
       csvDelimiter: undefined,
       receipts: RECEIPTS_DEFAULT,
     });
@@ -1525,7 +1522,6 @@ describe("a column whose is_payload does not follow its role", () => {
       if (applied.editor === undefined) throw new Error("expected an editor");
       const handedBack = configurationHandBack({
         editor: applied.editor,
-        terms: getDefaultLinkageTerms("County Health"),
         csvDelimiter: undefined,
         receipts: RECEIPTS_DEFAULT,
       });
@@ -1587,7 +1583,6 @@ describe("a record identifier beside another identifier-typed column", () => {
       if (applied.editor === undefined) throw new Error("expected an editor");
       const handedBack = configurationHandBack({
         editor: applied.editor,
-        terms: getDefaultLinkageTerms("County Health"),
         csvDelimiter: undefined,
         receipts: RECEIPTS_DEFAULT,
       });
@@ -1966,7 +1961,6 @@ describe("terms settings with no control reach the run and the hand-back", () =>
     if (state.editor === undefined) throw new Error("expected an editor");
     return configurationHandBack({
       editor: state.editor,
-      terms: reviewedTerms(state),
       csvDelimiter: undefined,
       receipts: RECEIPTS_DEFAULT,
     }).linkageTerms;
@@ -2280,7 +2274,6 @@ describe("a configuration whose cleaning splits a value", () => {
 
       const saved = configurationHandBack({
         editor,
-        terms,
         csvDelimiter: undefined,
         receipts: RECEIPTS_DEFAULT,
       });
@@ -2352,7 +2345,6 @@ describe("the reference's fan-out configuration", () => {
 
     const saved = configurationHandBack({
       editor,
-      terms,
       csvDelimiter: undefined,
       receipts: RECEIPTS_DEFAULT,
     });
@@ -2837,10 +2829,7 @@ describe("keys from an opened configuration", () => {
     if (reviewed === undefined) throw new Error("expected reviewed terms");
     expect(termsEditedSinceOpened(used.loadedTermsBaseline, editor)).toBe(true);
 
-    const action = openedTermsSaved(
-      editor,
-      configurationTermsOf({ editor, terms: reviewed }),
-    );
+    const action = openedTermsSaved(editor, buildAdvancedInvite(editor.draft));
     if (action === undefined) throw new Error("expected a baseline");
     const saved = inviterScreenReducer(used, action);
     expect(termsEditedSinceOpened(saved.loadedTermsBaseline, editor)).toBe(
@@ -2853,7 +2842,7 @@ describe("keys from an opened configuration", () => {
       }),
     ).toBeUndefined();
     expect(keysView(saved).keysFromOpenedConfiguration).toBe(true);
-    expect(saved.loadedConfiguration?.linkageTerms).toBe(reviewed);
+    expect(saved.loadedConfiguration?.linkageTerms).toEqual(reviewed);
     expect(saved.loadedConfiguration?.transport).toBe(
       used.loadedConfiguration?.transport,
     );
@@ -2878,10 +2867,7 @@ describe("keys from an opened configuration", () => {
     const { editor } = seatedEditor(notPlaced);
     const reviewed = reviewValidation(editor).terms;
     if (reviewed === undefined) throw new Error("expected reviewed terms");
-    const action = openedTermsSaved(
-      editor,
-      configurationTermsOf({ editor, terms: reviewed }),
-    );
+    const action = openedTermsSaved(editor, buildAdvancedInvite(editor.draft));
     if (action === undefined) throw new Error("expected a baseline");
     const saved = inviterScreenReducer(notPlaced, action);
     expect(
@@ -2904,10 +2890,7 @@ describe("keys from an opened configuration", () => {
     const { editor } = seatedEditor(used);
     const reviewed = reviewValidation(editor).terms;
     if (reviewed === undefined) throw new Error("expected reviewed terms");
-    const action = openedTermsSaved(
-      editor,
-      configurationTermsOf({ editor, terms: reviewed }),
-    );
+    const action = openedTermsSaved(editor, buildAdvancedInvite(editor.draft));
     if (action === undefined) throw new Error("expected a baseline");
     const closed = inviterScreenReducer(used, {
       type: "loaded-configuration-discarded",
@@ -3003,7 +2986,6 @@ describe("a configuration holding a missing-field condition", () => {
 
     const saved = configurationHandBack({
       editor,
-      terms,
       csvDelimiter: undefined,
       receipts: RECEIPTS_DEFAULT,
     });
@@ -3061,7 +3043,6 @@ describe("a configuration whose key element splits a value", () => {
     if (terms === undefined) throw new Error("expected reviewed terms");
     return configurationHandBack({
       editor,
-      terms,
       csvDelimiter: undefined,
       receipts: RECEIPTS_DEFAULT,
     }).linkageTerms;

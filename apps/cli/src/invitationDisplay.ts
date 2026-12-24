@@ -608,8 +608,9 @@ function displayLinkageKey(
   // The derived field one-liner, above the declared rules: the only other
   // line at this key's own level besides the key's own (partner-authored)
   // name, so a heading scan does not read only inviter-chosen strings.
-  // Each entry is a fixed compact label plus a fixed breadth marker, so the
-  // joined line holds no partner text and cannot be misread across the
+  // Each entry is a fixed compact label plus a fixed breadth marker. The one
+  // partner text in it is a common ID's name, whose quotes a quote inside the
+  // name cannot close, so the joined line cannot be misread across the
   // separator.
   emit(
     `      matches on: ${key.headerFields.join(" - ")}` +
@@ -697,9 +698,9 @@ function displayLinkageFields(
 
 /**
  * The entries of the matched on line, each common ID entry with the columns
- * of this party's input its fields read. The partner's field name is not
- * shown, so the column is what tells the operator which of their own IDs is
- * compared. `columnByField` is the binding `matchedFieldColumns` returns.
+ * of this party's input its field reads, after the field's name in the terms.
+ * The column tells the operator which of their own IDs is compared.
+ * `columnByField` is the binding `matchedFieldColumns` returns.
  */
 function matchedOnEntries(
   linkageTerms: LinkageTerms,

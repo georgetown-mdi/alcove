@@ -20,6 +20,7 @@ import type {
   LinkageField,
   LinkageKey,
 } from "@alcove/linkage-terms/linkageTermsSchema";
+import type { CommonIdNames } from "./commonIdFieldName";
 import type { DraftKey } from "./advancedInviteTypes";
 
 /** The control's label, description and empty-choice placeholder. Under
@@ -44,11 +45,13 @@ export const KEY_CONDITION_CONTROL = {
  * The fields the control offers for `key`: each declared field of a type a
  * condition admits that none of the key's elements reads, plus the key's
  * current choice, so a choice an edit has since made invalid stays visible
- * beside the message that refuses it.
+ * beside the message that refuses it. `names` gives each common ID the name it
+ * is labeled with.
  */
 export function keyConditionOptions(
   declaredFields: ReadonlyArray<LinkageField>,
   key: LinkageKey,
+  names?: CommonIdNames,
 ): Array<{ value: string; label: string }> {
   const read = new Set(key.elements.map((element) => element.field));
   const current = key.condition?.missingField;
@@ -58,7 +61,10 @@ export function keyConditionOptions(
         admitsMissingFieldConditionType(field.type) &&
         (!read.has(field.name) || field.name === current),
     )
-    .map((field) => ({ value: field.name, label: linkageFieldLabel(field) }));
+    .map((field) => ({
+      value: field.name,
+      label: linkageFieldLabel(field, names),
+    }));
   if (
     current !== undefined &&
     !options.some((option) => option.value === current)
@@ -69,7 +75,7 @@ export function keyConditionOptions(
       label:
         declared === undefined
           ? sanitizeForDisplay(current)
-          : linkageFieldLabel(declared),
+          : linkageFieldLabel(declared, names),
     });
   }
   return options;

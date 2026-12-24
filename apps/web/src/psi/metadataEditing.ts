@@ -117,8 +117,8 @@ export function disclosureChoicesForType(
  * the column the run labels the result's rows by. Where that column has
  * `role: linkage`, no linkage key reads it: its two `match` choices are then
  * worded as the record identifier it is, and the choices themselves do not
- * change. A common ID column a configuration gave `role: identifier` is
- * offered the identifier choices beside its type's own.
+ * change. A column a configuration gave `role: identifier` is offered the
+ * identifier choices beside its type's own, so its current choice is listed.
  */
 export function disclosureOptions(
   column: ColumnMetadata,
@@ -129,7 +129,7 @@ export function disclosureOptions(
       ? { match: "identifier", "match-sent": "identifier-sent" }
       : {};
   const choices = disclosureChoicesForType(column.type);
-  if (column.type === "common_id" && column.role === "identifier")
+  if (column.role === "identifier" && !choices.includes("identifier"))
     choices.unshift("identifier", "identifier-sent");
   return choices.map((choice) => ({
     value: choice,

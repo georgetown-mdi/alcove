@@ -206,6 +206,28 @@ export const hostileVariants: ReadonlyArray<{
     },
   },
   {
+    name: "two common ID fields",
+    source: {
+      ...hostileSource,
+      linkageTerms: {
+        ...hostileTerms,
+        linkageFields: [
+          { name: `member${BEL}"number`, type: "common_id" },
+          { name: `plan${RLO}code`, type: "common_id" },
+        ],
+        linkageKeys: [
+          {
+            name: `key${BEL}one`,
+            elements: [
+              { field: `member${BEL}"number` },
+              { field: `plan${RLO}code` },
+            ],
+          },
+        ],
+      },
+    },
+  },
+  {
     name: "a webrtc endpoint naming a relay",
     source: {
       ...hostileSource,

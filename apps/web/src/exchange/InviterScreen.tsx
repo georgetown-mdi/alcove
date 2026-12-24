@@ -78,6 +78,7 @@ import {
   editorWithBuiltInKeys,
   editorWithColumnDisclosure,
   editorWithColumnType,
+  editorWithCommonIdName,
   editorWithDeduplicate,
   editorWithFieldAdded,
   editorWithFieldCleaningSettings,
@@ -104,6 +105,11 @@ import { runDiagnosticsIntentFields } from "@psi/runDiagnosticsModel";
 
 import { browserSigner, browserSigningFingerprint } from "@psi/browserSigning";
 import {
+  buildAdvancedInvite,
+  commonIdFields,
+  outputForDirection,
+} from "@psi/authoring/advancedInvite";
+import {
   cleaningCoverageProblems,
   inviterCleaningAttention,
   inviterRailFacts,
@@ -113,7 +119,6 @@ import {
 } from "@psi/inviterModel";
 import { inviterLedgerRows, ledgerOutcomeOf } from "@psi/ledger";
 import { matchingKeyWithheldReason } from "@psi/matchingKeyModel";
-import { outputForDirection } from "@psi/authoring/advancedInvite";
 import { ownColumnsActionable } from "@psi/ownColumnsModel";
 
 import {
@@ -194,7 +199,6 @@ import {
 } from "@console/loadedConfig";
 import {
   configurationHandBack,
-  configurationTerms,
   handBackWithoutTerms,
   ownChoiceFields,
   ownSettings,
@@ -751,11 +755,9 @@ export function InviterScreen() {
   const currentHandBack = useMemo(() => {
     if (!handsBackInPlace || editor === undefined) return undefined;
     const validation = reviewValidation(editor);
-    if (!validation.canGenerate || validation.terms === undefined)
-      return undefined;
+    if (!validation.canGenerate) return undefined;
     return configurationHandBack({
       editor,
-      terms: validation.terms,
       csvDelimiter,
       receipts,
     });
@@ -1251,9 +1253,7 @@ export function InviterScreen() {
     )
       return undefined;
     const sendsTerms = savesTerms && openedTermsEdited;
-    const terms = sendsTerms
-      ? configurationTerms({ editor, terms: settingsTerms })
-      : undefined;
+    const terms = sendsTerms ? buildAdvancedInvite(editor.draft) : undefined;
     const choices = ownChoiceFields({
       draft: editor.draft,
       sendsTerms,
@@ -2058,8 +2058,7 @@ export function InviterScreen() {
     )
       return;
     const validation = reviewValidation(editor);
-    const builtTerms = validation.canGenerate ? validation.terms : undefined;
-    if (keptTerms === undefined && builtTerms === undefined) return;
+    if (keptTerms === undefined && !validation.canGenerate) return;
     // The create gate holds a refused Allowed relays line; repeated here so no
     // invitation names relays the field does not show.
     if (allowedRelaysOffered && !allowedRelayLines.ok) return;
@@ -2307,13 +2306,7 @@ export function InviterScreen() {
       const settings: InviterSettingsInput = {
         inviterName: editor.draft.identity,
         ...source,
-        ...(builtTerms !== undefined
-          ? {
-              linkageTerms: builtTerms,
-              metadata: editor.draft.metadata,
-              standardization: editor.draft.standardization,
-            }
-          : {}),
+        ...(validation.canGenerate ? buildAdvancedInvite(editor.draft) : {}),
         includeOwnColumns: editor.draft.includeOwnColumns ?? "none",
         includeMatchingKey: editor.draft.includeMatchingKey === true,
         ...(csvDelimiter !== undefined ? { csvDelimiter } : {}),
@@ -2453,7 +2446,7 @@ export function InviterScreen() {
     const cliTransport: CliTransport = transport;
     if (saveExchangeError(cliTransport, saveFields) !== undefined) return;
     const validation = reviewValidation(editor);
-    if (!validation.canGenerate || validation.terms === undefined) return;
+    if (!validation.canGenerate) return;
     dispatch({ type: "save-started" });
     try {
       const minted = await generateInvitation({
@@ -2461,9 +2454,7 @@ export function InviterScreen() {
         ...source,
         location: invitationLocation(),
         lifetimeSeconds: editor.draft.lifetimeSeconds,
-        linkageTerms: validation.terms,
-        metadata: editor.draft.metadata,
-        standardization: editor.draft.standardization,
+        ...buildAdvancedInvite(editor.draft),
         includeOwnColumns: editor.draft.includeOwnColumns ?? "none",
         includeMatchingKey: editor.draft.includeMatchingKey === true,
         ...(csvDelimiter !== undefined ? { csvDelimiter } : {}),
@@ -2818,6 +2809,10 @@ export function InviterScreen() {
                     choice,
                   ),
                 )
+              }
+              commonIds={commonIdFields(editor.draft)}
+              onCommonIdName={(fieldName, typed) =>
+                applyEditor(editorWithCommonIdName(editor, fieldName, typed))
               }
               ownColumns={
                 ownColumnsActionable({

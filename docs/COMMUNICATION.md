@@ -46,7 +46,7 @@ Every part of the default terms is adjustable in place; there is no separate adv
 
 - its name, on the file step, and the invitation duration, on the review-and-create step;
 - what the exchange produces -- the matching method, then who receives the matched results: both parties, only the inviter, or only the partner ("neither receives" is not offered) -- at the top of the confirm-disclosure step, grouped as the consent review groups them, ahead of the column choices both constrain;
-- a column metadata grid mapping each column to a semantic type and one disclosure choice (used to match, unique record identifier, sent to your partner, or ignored), on the confirm-disclosure step;
+- a column metadata grid mapping each column to a semantic type and one disclosure choice (used to match, unique record identifier, sent to your partner, or ignored), and naming each Common ID, which the partner sees beside its type, on the confirm-disclosure step;
 - which linkage keys are active and in what order, with a per-key indicator of whether the inviter's columns satisfy it, plus the linkage strategy, in the Matching keys tab. Choosing `single-pass` over the default `cascade` shows its disclosure tradeoff (fewer round trips over a high-latency channel in exchange for disclosing more) and writes terms stating that choice, which both parties must agree on or the exchange aborts. The disclosure mechanics are in [PROTOCOL.md](spec/PROTOCOL.md);
 - an optional legal agreement -- a reference, with a purpose and an expiration date where the agreement states them -- shown to the partner before they accept, in an Agreement tab.
 

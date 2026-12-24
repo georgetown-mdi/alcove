@@ -130,6 +130,17 @@ export interface AdvancedInviteDraft {
   includeMatchingKey?: true;
   keys: Array<DraftKey>;
   /**
+   * The text typed as each common ID field's name, by the column it reads and
+   * the draft's own name for it. The keys and cleaning here hold the draft's
+   * own name; {@link buildAdvancedTerms} writes the typed one. An entry applies
+   * only while that field reads that column, and never creates the field.
+   */
+  commonIdNames?: ReadonlyArray<{
+    column: string;
+    field: string;
+    typed: string;
+  }>;
+  /**
    * The built-in rule choice the guided keys were drawn from the
    * built-in catalog with. Set by {@link seedAdvancedInvite} and
    * {@link draftWithPrecisionFloorSelection}; absent on a draft built from a
@@ -178,6 +189,7 @@ export type AdvancedField =
   | "legalExpiration"
   | "output"
   | "payload"
+  | "fieldName"
   | "keys"
   | "standardization";
 

@@ -324,8 +324,9 @@ function MissingFieldConditionBlock({
  * key's name and a derived one-liner of the fields it matches on, and the expanded
  * body is the per-element transform/swap/fuzzy detail ({@link MatchKeyDetails}).
  * The field one-liner is derived from the schema-validated semantic types
- * ({@link InvitationKeySummary.headerFields}), so a partner-controlled key name
- * cannot misrepresent what the key matches on.
+ * ({@link InvitationKeySummary.headerFields}), with a common ID's name in quotes
+ * after its type, so a partner-controlled key name cannot misrepresent what the
+ * key matches on.
  *
  * aria-expanded/aria-controls on the toggle, the id on the always-mounted wrapper
  * (not the Collapse panel) so it stays a stable target, and the panel hidden from
@@ -351,10 +352,11 @@ function MatchKeyDisclosure({
   const oneFieldId = useId();
   const reduceMotion = useReducedMotion();
   // Always-visible, AT-associated breadth signal. The "Matches on " lead-in
-  // and the markers are fixed copy, and each field entry is a fixed compact
-  // label: the sanitized unknown-field fallback is unreachable for a decoded
-  // token (a dangling field reference is rejected at decode) and cosmetic-only
-  // if ever reached, so the joined line contains no unescaped partner text.
+  // and the markers are fixed copy, and each field entry is a compact label
+  // with, for a common ID, its name escaped and quoted: the sanitized
+  // unknown-field fallback is unreachable for a decoded token (a dangling field
+  // reference is rejected at decode) and cosmetic-only if ever reached, so the
+  // joined line contains no unescaped partner text.
   const subline = (
     <Text id={sublineId} size="xs" c="dimmed">
       Matches on {keyFieldsLine(summary)}

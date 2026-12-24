@@ -64,9 +64,10 @@ import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 /**
  * Label per linkage-field type. `type` is a schema-validated enum, so the
- * labels render verbatim; the field `name` is partner free text and is not
- * shown. Typed {@link Displayable} because a label shares display fields with
- * the sanitized fallback in {@link summarizeKey}.
+ * labels render verbatim; the field `name` is partner free text, shown only
+ * beside a `common_id` label ({@link fieldLabelsByName}). Typed
+ * {@link Displayable} because a label shares display fields with the sanitized
+ * fallback in {@link summarizeKey}.
  */
 const FIELD_TYPE_LABELS: Record<LinkageField["type"], Displayable> = {
   first_name: displayText`First name`,
@@ -108,6 +109,61 @@ const COMPACT_FIELD_TYPE_LABELS: Record<LinkageField["type"], Displayable> = {
   state: displayText`state`,
   county: displayText`county`,
 };
+
+/** One linkage field's {@link FIELD_TYPE_LABELS} and
+ * {@link COMPACT_FIELD_TYPE_LABELS} labels as shown for that field. */
+interface FieldLabels {
+  full: Displayable;
+  compact: Displayable;
+}
+
+/**
+ * Whether a `common_id` field's name is the words of its type's label, however
+ * capitalized or separated (`common_id`, `Common ID`), so a display shows them
+ * once.
+ */
+export function nameRepeatsCommonIdLabel(name: string): boolean {
+  return name.toLowerCase().replace(/[ _-]+/g, "") === "commonid";
+}
+
+/**
+ * Each field's labels by field name. A `common_id` label is followed by the
+ * field's name, redacted, escaped, and in quotes, since the type alone does not
+ * say which ID is meant. The name is left out where it repeats the label, unless
+ * a second field's name does too. A quote inside the name is escaped, so a name
+ * cannot close its own quotes in a line that lists several fields.
+ */
+function fieldLabelsByName(
+  fields: ReadonlyArray<LinkageField>,
+): Map<string, FieldLabels> {
+  const severalRepeatTheLabel =
+    fields.filter(
+      ({ name, type }) =>
+        type === "common_id" && nameRepeatsCommonIdLabel(name),
+    ).length > 1;
+  return new Map(
+    fields.map(({ name, type }) => {
+      const full = FIELD_TYPE_LABELS[type];
+      const compact = COMPACT_FIELD_TYPE_LABELS[type];
+      if (
+        type !== "common_id" ||
+        (nameRepeatsCommonIdLabel(name) && !severalRepeatTheLabel)
+      )
+        return [name, { full, compact }];
+      const shown = redactAndSanitizeForDisplay(name).replaceAll(
+        '"',
+        '\\"',
+      ) as Displayable;
+      return [
+        name,
+        {
+          full: displayText`${full} "${shown}"`,
+          compact: displayText`${compact} "${shown}"`,
+        },
+      ];
+    }),
+  );
+}
 
 /**
  * Label per fuzzy-comparison expansion (a schema-validated enum). Each loosens
@@ -287,8 +343,9 @@ interface InvitationTransformSummary {
  */
 interface InvitationKeyElementSummary {
   /**
-   * Fixed label for the field's type, or the sanitized raw name when the
-   * reference does not resolve.
+   * The label for the field's type, with a common ID field's own name
+   * ({@link fieldLabelsByName}), or the sanitized raw name when the reference
+   * does not resolve.
    */
   fieldLabel: Displayable;
   /**
@@ -535,7 +592,8 @@ export interface InvitationSummary {
    * appearance, with no breadth markers or grouping. A field only a key's
    * missing-field condition reads is marked as read only for whether it is
    * present (`matchedFieldEntry`). Always visible above the collapsed detail.
-   * An unresolved reference falls back to its sanitized name.
+   * Each common ID field is an entry of its own, with its name. An unresolved
+   * reference falls back to its sanitized name.
    */
   matchedFields: Array<Displayable>;
   /** PII fields involved, each with its label and declared constraints. */
@@ -894,7 +952,8 @@ function elementBreadthMarker(
  */
 const PRESENCE_ONLY_MARKER = displayText`only whether it is present`;
 
-/** One compact matched-field label with the names of the fields that share it. */
+/** One compact matched-field label with the names of the fields that share it:
+ * exactly one for a common ID. */
 interface MatchedFieldGroup {
   label: Displayable;
   /** {@link PRESENCE_ONLY_MARKER} where only a key condition reads the fields. */
@@ -940,13 +999,15 @@ export function matchedFieldEntry(
  * The fields the keys read grouped by compact label, in order of first
  * appearance: each label with the names of the fields that share it. A field
  * only a key's missing-field condition reads takes
- * {@link PRESENCE_ONLY_MARKER} and a group of its own. An unresolved
- * reference falls back to its sanitized name.
+ * {@link PRESENCE_ONLY_MARKER} and a group of its own, and each `common_id`
+ * field is a group of its own. An unresolved reference falls back to its
+ * sanitized name.
  */
 function matchedFieldGroups(terms: LinkageTerms): Array<MatchedFieldGroup> {
   const fieldByName = new Map(
     terms.linkageFields.map((field) => [field.name, field.type]),
   );
+  const labels = fieldLabelsByName(terms.linkageFields);
   const elementFields = new Set(
     terms.linkageKeys.flatMap((key) =>
       key.elements.map((element) => element.field),
@@ -955,22 +1016,22 @@ function matchedFieldGroups(terms: LinkageTerms): Array<MatchedFieldGroup> {
   const groups = new Map<string, MatchedFieldGroup>();
   for (const key of terms.linkageKeys) {
     for (const field of linkageKeyFieldNames(key)) {
-      const type = fieldByName.get(field);
       const label =
-        type !== undefined
-          ? COMPACT_FIELD_TYPE_LABELS[type]
-          : redactAndSanitizeForDisplay(field);
+        labels.get(field)?.compact ?? redactAndSanitizeForDisplay(field);
       const marker = elementFields.has(field)
         ? undefined
         : PRESENCE_ONLY_MARKER;
-      const entry = matchedFieldEntry({ label, marker });
-      const group = groups.get(entry) ?? {
+      const groupKey = JSON.stringify([
+        matchedFieldEntry({ label, marker }),
+        fieldByName.get(field) === "common_id" ? field : null,
+      ]);
+      const group = groups.get(groupKey) ?? {
         label,
         ...(marker !== undefined && { marker }),
         fields: [],
       };
       if (!group.fields.includes(field)) group.fields.push(field);
-      groups.set(entry, group);
+      groups.set(groupKey, group);
     }
   }
   return [...groups.values()];
@@ -1062,30 +1123,25 @@ function summarizeConditionLines(
 
 /**
  * Reduce one linkage key to its display summary. `fieldByName` maps a field
- * `name` to its semantic type; an unresolved element or swap reference falls
- * back to the sanitized raw string. `fanOutMatches` is whether the agreed
- * algorithm and strategy match a candidate set.
+ * `name` to its semantic type and `fieldLabels` to its labels; an unresolved
+ * element or swap reference falls back to the sanitized raw string.
+ * `fanOutMatches` is whether the agreed algorithm and strategy match a
+ * candidate set.
  */
 function summarizeKey(
   key: LinkageKey,
   fields: ReadonlyArray<LinkageField>,
   fieldByName: Map<string, LinkageField["type"]>,
+  fieldLabels: ReadonlyMap<string, FieldLabels>,
   fanOutMatches: boolean,
   algorithm: Algorithm,
 ): InvitationKeySummary {
-  const labelForField = (fieldName: string): Displayable => {
-    const type = fieldByName.get(fieldName);
-    return type !== undefined
-      ? FIELD_TYPE_LABELS[type]
-      : redactAndSanitizeForDisplay(fieldName);
-  };
+  const labelForField = (fieldName: string): Displayable =>
+    fieldLabels.get(fieldName)?.full ?? redactAndSanitizeForDisplay(fieldName);
 
-  const compactLabelForField = (fieldName: string): Displayable => {
-    const type = fieldByName.get(fieldName);
-    return type !== undefined
-      ? COMPACT_FIELD_TYPE_LABELS[type]
-      : redactAndSanitizeForDisplay(fieldName);
-  };
+  const compactLabelForField = (fieldName: string): Displayable =>
+    fieldLabels.get(fieldName)?.compact ??
+    redactAndSanitizeForDisplay(fieldName);
 
   const elements: Array<InvitationKeyElementSummary> = key.elements.map(
     (element) => {
@@ -1145,8 +1201,12 @@ function summarizeKey(
     const marker = elementBreadthMarker(element, fanOutMatches);
     const entry =
       marker !== undefined ? displayText`${label} (${marker})` : label;
-    if (seenHeaderFields.has(entry)) continue;
-    seenHeaderFields.add(entry);
+    const entryKey = JSON.stringify([
+      entry,
+      fieldByName.get(element.field) === "common_id" ? element.field : null,
+    ]);
+    if (seenHeaderFields.has(entryKey)) continue;
+    seenHeaderFields.add(entryKey);
     headerFields.push(entry);
   }
   if (key.condition !== undefined)
@@ -1327,18 +1387,19 @@ export function summarizeInvitation(
     terms.linkageFields.map((field) => [field.name, field.type]),
   );
 
+  const fieldLabels = fieldLabelsByName(terms.linkageFields);
+
   // Collapse fields identical for display (same label, constraint phrases and
   // allowed-character class), such as a maiden and a current name both typed
-  // `first_name`. The key is the JSON encoding of the triple, since a plain
-  // join is not injective when a phrase or class holds the separator. It is
-  // built from the sanitized strings, so fields differing only in characters
-  // sanitization folds together also collapse.
+  // `first_name`, but never two `common_id` fields, which can be different IDs.
+  // The key is a JSON encoding, since a plain join is not injective when a
+  // phrase or class holds the separator.
   const seenFields = new Set<string>();
   const linkageFields: Array<InvitationFieldSummary> = [];
   for (const field of terms.linkageFields) {
     const allowed = allowedCharactersClass(field);
     const summary: InvitationFieldSummary = {
-      label: FIELD_TYPE_LABELS[field.type],
+      label: fieldLabels.get(field.name)?.full ?? FIELD_TYPE_LABELS[field.type],
       constraints: describeConstraints(field),
       ...(allowed !== undefined ? { allowedCharacters: allowed } : {}),
     };
@@ -1346,6 +1407,7 @@ export function summarizeInvitation(
       summary.label,
       summary.constraints,
       summary.allowedCharacters ?? null,
+      field.type === "common_id" ? field.name : null,
     ]);
     if (seenFields.has(dedupeKey)) continue;
     seenFields.add(dedupeKey);
@@ -1412,6 +1474,7 @@ export function summarizeInvitation(
         key,
         terms.linkageFields,
         fieldByName,
+        fieldLabels,
         fanOutMatches,
         terms.algorithm,
       ),

@@ -28,6 +28,7 @@ import {
   columnlessConditionField,
 } from "./advancedInviteTerms";
 import { directionForOutput } from "./advancedInviteTypes";
+import { withCommonIdNamesMoved } from "./commonIdFieldName";
 
 import type {
   LinkageField,
@@ -342,24 +343,22 @@ function offeredKeysKeepingFlags(
 }
 
 /** `draft` with `keys` in place of its own, and the cleaning a phone, email or
- * ZIP key holds following them, as it follows a key turned on or off by hand
- * ({@link draftWithKeyEnabled}). */
-function draftWithGuidedKeys(
+ * ZIP key holds following them. A common ID this leaves reading another column
+ * takes the name typed for it along. */
+function draftWithKeys(
   draft: AdvancedInviteDraft,
   keys: Array<DraftKey>,
-  selection: PrecisionFloorSelection,
 ): AdvancedInviteDraft {
-  return {
+  return withCommonIdNamesMoved(draft, {
     ...draft,
     keys,
-    precisionFloorSelection: selection,
     standardization: keyGatedCleaningForKeys(
       draft.standardization,
       draft.metadata,
       draft.identity,
       enabledLinkageKeys(keys),
     ),
-  };
+  });
 }
 
 /**
@@ -376,13 +375,12 @@ export function draftWithPrecisionFloorSelection(
   draft: AdvancedInviteDraft,
   selection: PrecisionFloorSelection,
 ): AdvancedInviteDraft {
-  return draftWithGuidedKeys(
-    draft,
+  return draftWithKeys(
+    { ...draft, precisionFloorSelection: selection },
     offeredKeysKeepingFlags(
       draft.keys,
       offerableDraftKeys(draft.identity, draft.metadata, selection),
     ),
-    selection,
   );
 }
 
@@ -403,9 +401,9 @@ export function draftOffersBuiltInKeys(draft: AdvancedInviteDraft): boolean {
  * starts with for its current columns ({@link seededKeysAndCleaning}): the
  * way back to the guided list from keys written in the expert editor or
  * loaded from a terms document. An imported document's field declarations
- * go with its keys; the columns and the rest of the settings
- * stay. Returns `draft` itself where the columns supply no built-in key
- * ({@link draftOffersBuiltInKeys}).
+ * and the names typed for common IDs go with the keys; the columns and the
+ * rest of the settings stay. Returns `draft` itself where the columns supply
+ * no built-in key ({@link draftOffersBuiltInKeys}).
  */
 export function draftWithBuiltInKeys(
   draft: AdvancedInviteDraft,
@@ -413,7 +411,11 @@ export function draftWithBuiltInKeys(
   dateInputFormats?: ProfiledDateInputFormats,
 ): AdvancedInviteDraft {
   if (!draftOffersBuiltInKeys(draft)) return draft;
-  const { importedLinkageFields: _importedLinkageFields, ...kept } = draft;
+  const {
+    importedLinkageFields: _importedLinkageFields,
+    commonIdNames: _commonIdNames,
+    ...kept
+  } = draft;
   return {
     ...kept,
     ...seededKeysAndCleaning(
@@ -548,19 +550,12 @@ export function draftWithKeyEnabled(
   index: number,
   enabled: boolean,
 ): AdvancedInviteDraft {
-  const keys = draft.keys.map((entry, at) =>
-    at === index ? { ...entry, enabled } : entry,
-  );
-  return {
-    ...draft,
-    keys,
-    standardization: keyGatedCleaningForKeys(
-      draft.standardization,
-      draft.metadata,
-      draft.identity,
-      enabledLinkageKeys(keys),
+  return draftWithKeys(
+    draft,
+    draft.keys.map((entry, at) =>
+      at === index ? { ...entry, enabled } : entry,
     ),
-  };
+  );
 }
 
 /** Whether `transformation` is the cleaning an enabled key over a
@@ -709,6 +704,44 @@ function reconcileStandardization(
     return type !== undefined && !coveredTypes.has(type);
   });
   return [...kept, ...additions];
+}
+
+/**
+ * `draft` with the recommended cleaning for its columns and the keys it has
+ * turned on ({@link inviterDefaultStandardization}). A common ID field keeps
+ * its own name and column, which that cleaning states only for one named for
+ * its type.
+ */
+export function draftWithRecommendedCleaning(
+  draft: AdvancedInviteDraft,
+  rawRows: ReadonlyArray<CSVRow>,
+  dateInputFormats?: ProfiledDateInputFormats,
+): AdvancedInviteDraft {
+  const { metadata, identity } = draft;
+  const commonIds = draft.standardization.filter(({ input }) =>
+    metadata.some(
+      ({ name, type, role }) =>
+        name === input && type === "common_id" && role === "linkage",
+    ),
+  );
+  const names = new Set(commonIds.map(({ output }) => output));
+  return {
+    ...draft,
+    standardization: [
+      ...inviterDefaultStandardization(
+        metadata,
+        getDefaultLinkageTerms(identity, metadata),
+        enabledLinkageKeys(draft.keys),
+        rawRows,
+        dateInputFormats,
+      ).filter(({ output }) => !names.has(output)),
+      ...commonIds.map(({ output, input }) => ({
+        output,
+        input,
+        ...recommendedCleaningForType(metadata, identity, "common_id"),
+      })),
+    ],
+  };
 }
 
 /** Reconcile the draft's keys against a freshly-derived offer

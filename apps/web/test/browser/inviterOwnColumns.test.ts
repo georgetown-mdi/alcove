@@ -63,6 +63,8 @@ async function mount(
       metadata: columns,
       onColumnType: () => undefined,
       onColumnDisclosure: () => undefined,
+      commonIds: [],
+      onCommonIdName: () => undefined,
       ownColumns,
       onOwnColumns: (choice: OwnColumnsChoice) => chosen.push(choice),
       matchingKey: { chosen: false, withheld: undefined },

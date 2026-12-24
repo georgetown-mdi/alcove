@@ -36,6 +36,7 @@ import {
 import {
   addElement,
   addKey,
+  commonIdNames,
   draftKeysAreBuiltIn,
   moveElement,
   removeAllKeys,
@@ -227,9 +228,20 @@ export function ExpertKeyEditor({
     [draft],
   );
 
-  const fieldOptions = declaredFields.map((field) => ({
+  // The draft reads a common ID by its own name; what is shown is the name the
+  // terms give it.
+  const names = useMemo(() => commonIdNames(draft), [draft]);
+  const elementLabelFor = ({ name, field }: LinkageKeyElement): string =>
+    sanitizeForDisplay(name ?? names.get(field) ?? field);
+  // Two fields can share a name while creating is blocked, and Mantine's Select
+  // throws on a repeated value.
+  const offeredFields = declaredFields.filter(
+    ({ name }, at) =>
+      declaredFields.findIndex((field) => field.name === name) === at,
+  );
+  const fieldOptions = offeredFields.map((field) => ({
     value: field.name,
-    label: linkageFieldLabel(field),
+    label: linkageFieldLabel(field, names),
   }));
   // `.at(0)` (not `[0]`) so the type is genuinely `string | undefined` -- the
   // declared field list can be empty (a file with no linkage columns), which the
@@ -334,7 +346,7 @@ export function ExpertKeyEditor({
             const value = elementIdentifier(el);
             if (seenSwapIds.has(value)) return [];
             seenSwapIds.add(value);
-            return [{ value, label: sanitizeForDisplay(value) }];
+            return [{ value, label: elementLabelFor(el) }];
           });
           return (
             <Paper key={keyId} withBorder p="sm" component="li">
@@ -445,9 +457,7 @@ export function ExpertKeyEditor({
                           // The element's own identifier (alias or field), named in its
                           // controls and announcements -- matching the key/step controls,
                           // which name their item rather than its bare ordinal.
-                          const elementLabel = sanitizeForDisplay(
-                            elementIdentifier(element),
-                          );
+                          const elementLabel = elementLabelFor(element);
                           return (
                             <Paper
                               key={idFor(elementIds.current, element)}
@@ -688,7 +698,7 @@ export function ExpertKeyEditor({
                             : KEY_CONDITION_CONTROL.description
                         }
                         placeholder={KEY_CONDITION_CONTROL.placeholder}
-                        data={keyConditionOptions(declaredFields, key)}
+                        data={keyConditionOptions(declaredFields, key, names)}
                         value={key.condition?.missingField ?? null}
                         clearable
                         size="xs"

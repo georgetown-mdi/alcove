@@ -58,6 +58,7 @@ import {
   keyConditionRefusalMessage,
   keyPositionLabel,
 } from "./keyCondition";
+import { commonIdFields, draftUnderBuiltNames } from "./commonIdFieldName";
 import { declarableFieldNames, keyIsSupplyable } from "./advancedInviteDraft";
 import { buildAdvancedTerms } from "./advancedInviteTerms";
 import { outputForDirection } from "./advancedInviteTypes";
@@ -411,11 +412,12 @@ function shortfallRemedy(verdict: LinkageTermsVerdict): string {
  * key rather than a column.
  */
 export function validateAdvancedInvite(
-  draft: AdvancedInviteDraft,
+  authored: AdvancedInviteDraft,
   seed: AdvancedInviteSeed,
   now: Date = new Date(),
   { keysAuthored = false }: { keysAuthored?: boolean } = {},
 ): AdvancedValidation {
+  const draft = draftUnderBuiltNames(authored);
   const terms = buildAdvancedTerms(draft);
   const errors: Partial<Record<AdvancedField, string>> = {};
 
@@ -429,6 +431,14 @@ export function validateAdvancedInvite(
     errors.lifetime =
       "Choose an invitation duration between 1 second and one year.";
   }
+
+  // A name the terms cannot hold is left out of them (commonIdNames), so the
+  // schema below does not refuse it.
+  const refusedName = commonIdFields(authored).find(
+    ({ problem }) => problem !== undefined,
+  );
+  if (refusedName?.problem !== undefined)
+    errors.fieldName = refusedName.problem;
 
   // A key is supplyable when every field it references can be declared
   // (keyIsSupplyable); one that is not dangles the built terms (the referential-integrity
@@ -584,7 +594,11 @@ export function validateAdvancedInvite(
     // generation.
     const schemaFields = new Map<AdvancedField, Set<string>>();
     for (const issue of parsed.error.issues) {
-      const field = fieldForIssuePath(issue.path);
+      // A name two fields hold is stated at the name control, not the key list.
+      const field =
+        errors.fieldName !== undefined && issue.path[0] === "linkageFields"
+          ? "fieldName"
+          : fieldForIssuePath(issue.path);
       const seen = schemaFields.get(field);
       if (seen === undefined) schemaFields.set(field, new Set([issue.message]));
       else seen.add(issue.message);
@@ -932,6 +946,9 @@ function messageForField(field: AdvancedField): string {
       // own message in validateAdvancedInvite; this covers a schema failure on a
       // sent column (e.g. an over-long column name from the CSV).
       return "One or more columns you are sending cannot be used; adjust which columns are sent.";
+    case "fieldName":
+      // Set directly in validateAdvancedInvite, as "standardization" is.
+      return "Enter a Common ID name.";
     case "keys":
       return "Enable at least one linkage key.";
     case "standardization":
