@@ -101,8 +101,8 @@ export type ManagedRunPhase =
 /** The attended run's whole state on the surface. */
 export interface ManagedRunState {
   phase: ManagedRunPhase;
-  /** The run's non-fatal notices, in arrival order. Shown beside the outputs, or
-   * beside the failure of a run that stopped after raising one. */
+  /** The run's non-fatal notices, in arrival order. Shown while the run goes on,
+   * then beside its outputs or its failure. */
   warnings: ReadonlyArray<Displayable>;
   /** What the agreed `deduplicate` values resolved to, reported once the terms
    * are agreed on, so the running copy can state the pair. */

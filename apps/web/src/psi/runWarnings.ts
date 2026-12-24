@@ -47,8 +47,8 @@ export function appendSanitizedRunWarning<TWarning extends string>(
  * own (`partnerFileTooOldCopy`, ./managed/managedFailureCopy.ts). */
 export const PARTNER_FILE_TOO_OLD_RUN_NOTICE =
   "A file from your partner is in the folder, but it is too old for this " +
-  "run, so this run waits for a new one. If your partner is already running, " +
-  "ask them to start their run again.";
+  "run, so this run is waiting for a new one. Ask your partner to start their " +
+  "run again.";
 
 /** How to send an undeclared column of a one-off run. */
 const ONE_OFF_UNDECLARED_COLUMNS_REMEDY =
