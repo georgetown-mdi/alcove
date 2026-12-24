@@ -11,6 +11,10 @@
  */
 
 import {
+  CREDENTIAL_FILE_FIELDS,
+  credentialFileReference,
+} from "@alcove/printed-run-commands/connectionPathFields";
+import {
   IdentityFormatVersionError,
   signingIdentityRefusalReason,
 } from "@alcove/party-files/signingIdentityFile";
@@ -35,10 +39,6 @@ import {
 } from "@alcove/untrusted-text/operatorSuppliedText";
 import { DEFAULT_MAX_DISPLAY_LENGTH } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { UsageError } from "@alcove/errors/errors";
-import {
-  CREDENTIAL_FILE_FIELDS,
-  credentialFileReference,
-} from "@alcove/printed-run-commands/connectionPathFields";
 import { pathToWriteInConfigFile } from "@alcove/party-files/configFilePaths";
 
 import { rawChainLinks } from "./consoleRelayRewrite";
