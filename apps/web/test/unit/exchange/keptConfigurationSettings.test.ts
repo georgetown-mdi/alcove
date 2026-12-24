@@ -470,7 +470,7 @@ describe("the console's Run over a kept alcove.yaml", () => {
     expect(KEPT_SHARED_FOLDER_UNMOUNTED).toBe(
       "Your alcove.yaml runs over a shared folder, and none is mounted on " +
         "this console. Start the console again with the shared folder " +
-        "mounted at /rendezvous, then run it.",
+        "mounted at /rendezvous, then create the invitation.",
     );
   });
 });

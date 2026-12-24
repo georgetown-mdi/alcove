@@ -115,7 +115,7 @@ async function completeRun(
   await recorder.at(INVITER, inviter, "exchange in progress");
   await enter(recorder, ACCEPTOR, acceptor, "exchange in progress", () =>
     acceptor
-      .locator('button:has-text("Start the exchange"):enabled')
+      .locator('button:has-text("Start exchange"):enabled')
       .click({ timeout: LOAD_TIMEOUT_MS }),
   );
   const parties = [
@@ -247,15 +247,11 @@ async function inviteOnHosted(
     await inviter
       .getByRole("button", { name: "Continue to review & create" })
       .click();
-    await inviter
-      .getByRole("button", { name: "Create the invitation" })
-      .waitFor();
+    await inviter.getByRole("button", { name: "Create invitation" }).waitFor();
   });
   let link = "";
   await enter(recorder, INVITER, inviter, "invitation ready", async () => {
-    await inviter
-      .getByRole("button", { name: "Create the invitation" })
-      .click();
+    await inviter.getByRole("button", { name: "Create invitation" }).click();
     await inviter
       .getByRole("heading", { name: "Your invitation is ready" })
       .waitFor({ timeout: LOAD_TIMEOUT_MS });
@@ -346,7 +342,7 @@ describe.skipIf(!hasHostedBuild)("the hosted build's default flows", () => {
           .getByRole("button", { name: "Accept and continue" })
           .click();
         await acceptor
-          .getByRole("button", { name: "Start the exchange" })
+          .getByRole("button", { name: "Start exchange" })
           .waitFor({ timeout: LOAD_TIMEOUT_MS });
       },
     );
@@ -505,13 +501,13 @@ describe.skipIf(!hasConsoleBuild)("the console build's default flows", () => {
         .getByRole("button", { name: "Continue to review & create" })
         .click();
       await inviter
-        .getByRole("button", { name: "Run it", exact: true })
+        .getByRole("button", { name: "Create invitation", exact: true })
         .waitFor();
     });
     let invitation = "";
     await enter(recorder, INVITER, inviter, "invitation ready", async () => {
       await inviter
-        .getByRole("button", { name: "Run it", exact: true })
+        .getByRole("button", { name: "Create invitation", exact: true })
         .click({ timeout: LOAD_TIMEOUT_MS });
       await inviter
         .getByRole("button", { name: "Copy invitation as text" })
@@ -565,7 +561,7 @@ describe.skipIf(!hasConsoleBuild)("the console build's default flows", () => {
           .getByRole("button", { name: "Accept and continue" })
           .click();
         await acceptor
-          .getByRole("button", { name: "Start the exchange" })
+          .getByRole("button", { name: "Start exchange" })
           .waitFor({ timeout: LOAD_TIMEOUT_MS });
       },
     );

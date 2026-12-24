@@ -248,7 +248,7 @@ describe("the sample partner file on the consent step", () => {
     // The Clear is withheld once the consent gate admits the rows.
     expect(page.getByRole("button", { name: "Clear" }).query()).toBeNull();
     await expect
-      .element(page.getByRole("button", { name: "Start the exchange" }))
+      .element(page.getByRole("button", { name: "Start exchange" }))
       .toBeEnabled();
   });
 
@@ -365,7 +365,7 @@ async function uploadRealFile() {
 
 /** Start the exchange from the columns step; the run stays in flight. */
 async function startRun() {
-  await page.getByRole("button", { name: "Start the exchange" }).click();
+  await page.getByRole("button", { name: "Start exchange" }).click();
   await vi.waitFor(() => expect(lifecycleCalls).toHaveLength(1));
 }
 

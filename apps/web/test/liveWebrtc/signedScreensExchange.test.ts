@@ -303,7 +303,7 @@ describe("a signed exchange through the web app's screens and a signing CLI", ()
     const browserIdentityFile = downloads.captured[0].text;
 
     await userEvent.click(
-      page.getByRole("button", { name: "Create the invitation" }),
+      page.getByRole("button", { name: "Create invitation" }),
     );
     await expect
       .element(page.getByRole("heading", { level: 1 }))
@@ -360,9 +360,7 @@ describe("a signed exchange through the web app's screens and a signing CLI", ()
       .element(page.getByLabelText("Your fingerprint", { exact: true }))
       .toHaveTextContent(made.fingerprint);
 
-    await userEvent.click(
-      page.getByRole("button", { name: "Start the exchange" }),
-    );
+    await userEvent.click(page.getByRole("button", { name: "Start exchange" }));
     await expectBothReceiptsVerify({
       started,
       browserFingerprint: made.fingerprint,

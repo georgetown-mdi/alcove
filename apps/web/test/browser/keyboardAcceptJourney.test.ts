@@ -173,7 +173,7 @@ async function acceptByKeyboard(): Promise<void> {
     .element(page.getByText("All 2 keys can match"))
     .toBeInTheDocument();
   await expectStepAccessible(app.container);
-  await activate(control("button", "Start the exchange"));
+  await activate(control("button", "Start exchange"));
 
   await expect
     .element(page.getByRole("heading", { level: 1 }))

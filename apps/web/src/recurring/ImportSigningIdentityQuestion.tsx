@@ -148,7 +148,7 @@ export function ImportSigningIdentityQuestion({
             disabled={busy}
             onClick={() => onChoose(identity.fingerprint)}
           >
-            {`Use the identity ${fingerprintStart(identity.fingerprint)}${replaced.has(identity.fingerprint) ? ` ${REPLACED_OPTION_SUFFIX}` : ""}`}
+            {`Use identity ${fingerprintStart(identity.fingerprint)}${replaced.has(identity.fingerprint) ? ` ${REPLACED_OPTION_SUFFIX}` : ""}`}
           </Button>
         ))}
         <FileButton
@@ -159,7 +159,7 @@ export function ImportSigningIdentityQuestion({
         >
           {(props) => (
             <Button variant="default" loading={busy} {...props}>
-              Load the identity file
+              Load identity file
             </Button>
           )}
         </FileButton>

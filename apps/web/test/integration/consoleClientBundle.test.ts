@@ -133,7 +133,7 @@ test("the built console client renders the console's routes from the built serve
     // and the console profile is baked into the bundle.
     await page.goto(`${url}/exchange`);
     await page
-      .getByRole("button", { name: "Open the configuration in my folder" })
+      .getByRole("button", { name: "Open configuration in my folder" })
       .waitFor({ timeout: 30_000 });
 
     expect(pageErrors).toEqual([]);

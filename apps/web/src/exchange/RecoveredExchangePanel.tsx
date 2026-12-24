@@ -186,7 +186,7 @@ function LeftoverFolderNotice({
       )}
       <Group mt="md">
         <Button variant="default" onClick={onKeep}>
-          Keep the folder
+          Keep folder
         </Button>
         <Button
           color="error"
@@ -195,7 +195,7 @@ function LeftoverFolderNotice({
           aria-haspopup="dialog"
           onClick={() => setConfirming(true)}
         >
-          Discard the folder
+          Discard folder
         </Button>
       </Group>
       <Modal
@@ -217,7 +217,7 @@ function LeftoverFolderNotice({
             loading={discarding}
             onClick={discard}
           >
-            Discard the folder
+            Discard folder
           </Button>
         </Group>
       </Modal>

@@ -141,7 +141,7 @@ async function reachColumns(
     .toBeInTheDocument();
 }
 
-const start = () => page.getByRole("button", { name: "Start the exchange" });
+const start = () => page.getByRole("button", { name: "Start exchange" });
 
 /** Type the account and start the run, returning it. */
 async function typeAccountAndStart(password = PASSWORD) {
@@ -238,7 +238,7 @@ describe("a hosted SFTP accept run in this tab", () => {
       )
       .toBeInTheDocument();
 
-    await page.getByRole("button", { name: "Set the SFTP relay" }).click();
+    await page.getByRole("button", { name: "Set SFTP relay" }).click();
     await userEvent.fill(page.getByLabelText("SFTP relay url"), OWN_RELAY);
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await expect.element(start()).toBeEnabled();

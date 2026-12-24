@@ -366,7 +366,7 @@ describe("filled-primary contrast in each interaction state (WCAG 2.1 AA)", () =
   const surfaces = [
     {
       name: "button label",
-      render: () => createElement(FilledButton, null, "Start the exchange"),
+      render: () => createElement(FilledButton, null, "Start exchange"),
       rootSelector: ".mantine-Button-root",
       textOf: (root: HTMLElement) => getComputedStyle(root).color,
     },

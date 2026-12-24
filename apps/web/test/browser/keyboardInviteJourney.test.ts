@@ -96,7 +96,7 @@ async function inviteByKeyboard(): Promise<CapturedLifecycle> {
 
   await expectHeadingFocused(/Review/);
   await expectStepAccessible(app.container);
-  await activate(control("button", "Create the invitation"));
+  await activate(control("button", "Create invitation"));
 
   await expectHeadingFocused("Your invitation is ready");
   await expectStepAccessible(app.container);

@@ -24,7 +24,7 @@ Screen: Step 1 of 3 - Your file
 
 Enter **Your name or agency**. Your partner sees it in the terms.
 Leave **How your file separates fields** at **Comma** unless your file uses tabs, pipes or semicolons.
-Under **Choose a file from your folder**, choose **Select** beside your CSV file, check the columns and sample values it shows, and choose **Use this file**.
+Under **Choose a file from your folder**, choose **Select** beside your CSV file and check its columns. **Show the first rows** shows how the file was read. Then choose **Use this file**.
 Choose **Continue to matching & sharing**.
 
 ### 3. Matching & sharing
@@ -73,8 +73,8 @@ Choose **Over SFTP, run here**, then **Add connection**, and fill in your own ac
 - **SFTP server address**: the host only, such as `sftp.example.org`. For a port other than 22, choose **Advanced** and fill in **Port**.
 - **Username**: your account on the server.
 - **Remote directory**: the folder on the server both of you use, such as `/exchanges/state-county`.
-- **Server identity fingerprint**: ask whoever runs the server. It starts with `SHA256:`. Or choose **Read the fingerprint from the server**, compare what it shows with theirs, and choose **Use this fingerprint**.
-- **How Alcove signs in**: **Password** or **Private key**. Choose **Choose the credential file**, then **Use this file** beside your password or key file.
+- **Server identity fingerprint**: ask whoever runs the server. It starts with `SHA256:`. Or choose **Read fingerprint from server**, compare what it shows with theirs, and choose **Use this fingerprint**.
+- **How Alcove signs in**: **Password** or **Private key**. Choose **Choose credential file**, then **Use this file** beside your password or key file.
 
 Choose **Save connection**. The card shows **READY TO TRY**.
 The invitation holds the server and directory, never your credentials. Your partner signs in with their own account.
@@ -90,7 +90,7 @@ To use another coordination server, type its `wss://` address under **Coordinati
 
 :::
 
-Check each line under **Exchange proposal**, then choose **Run it**. After that, to change the terms, choose **Replace this invitation** on the next screen.
+Check each line under **Exchange proposal**, then choose **Create invitation**. After that, to change the terms, choose **Replace this invitation** on the next screen.
 
 ### 5. Send the invitation
 
@@ -112,7 +112,7 @@ To change the terms before your partner connects, choose **Replace this invitati
 
 ### 6. Both of you: run the exchange
 
-Your console starts waiting as soon as you choose **Run it**. It waits 1 hour over SFTP or a shared folder, 10 minutes over WebRTC, so agree on the time.
+Your console starts waiting as soon as you choose **Create invitation**. It waits 1 hour over SFTP or a shared folder, 10 minutes over WebRTC, so agree on the time.
 Keep the console running. You can leave the page: the run keeps going, and the start page brings you back to it.
 The status panel shows **Getting ready**, **Checking settings match**, then **Matching records (key 1 of 30)** and on through each key.
 

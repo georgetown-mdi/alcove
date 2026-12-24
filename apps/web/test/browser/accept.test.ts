@@ -831,7 +831,7 @@ describe("acceptor screen: consent gate and parse-behind-consent", () => {
         .element(page.getByRole("heading", { name: "Confirm your columns" }))
         .toBeInTheDocument();
       await userEvent.click(
-        page.getByRole("button", { name: "Start the exchange" }),
+        page.getByRole("button", { name: "Start exchange" }),
       );
       // The same observation sees the run once it does start.
       await vi.waitFor(() => expect(lifecycleCalls).toHaveLength(1));
@@ -855,6 +855,33 @@ describe("acceptor screen: consent gate and parse-behind-consent", () => {
     const fileCard = document.querySelector('[class*="fileCard"]');
     expect(fileCard?.textContent).toMatch(/\d+\s*(KB|MB)/);
     expect(fileCard?.textContent).not.toMatch(/rows/);
+  });
+
+  test("the chosen file's first rows show on request, before consent", async () => {
+    await reachConsent();
+    const fileInput = page.elementLocator(
+      document.querySelector('input[type="file"]') as HTMLElement,
+    );
+    const rows = Array.from({ length: 8 }, (_unused, i) => `Row${i},Smith\n`);
+    await userEvent.upload(
+      fileInput,
+      csvFile(`first_name,last_name\n${rows.join("")}`),
+    );
+    const firstRows = page.getByRole("button", { name: "Show the first rows" });
+    await expect.element(firstRows).toHaveAttribute("aria-expanded", "false");
+    await firstRows.click();
+    await expect
+      .element(page.getByRole("cell", { name: "Row4" }))
+      .toBeInTheDocument();
+    expect(page.getByRole("cell", { name: /^Row/ }).elements()).toHaveLength(5);
+
+    // Choosing another file shuts it, so the new file's rows are not shown unasked.
+    await userEvent.upload(
+      fileInput,
+      csvFile("first_name,last_name\nCara,Cole\n"),
+    );
+    await expect.element(firstRows).toHaveAttribute("aria-expanded", "false");
+    expect(document.body.textContent).not.toContain("Cara");
   });
 
   test("an unreadable CSV shows the could-not-read alert and preserves every input", async () => {
@@ -1024,13 +1051,13 @@ describe("acceptor screen: confirm your columns (verdict, mapper, launch)", () =
       .toBeInTheDocument();
   }
 
-  test("a blocked file shows the exact block copy and disables Start the exchange", async () => {
+  test("a blocked file shows the exact block copy and disables Start exchange", async () => {
     await reachColumns("notes\nhello\n");
     await expect
       .element(page.getByText("This file cannot match yet"))
       .toBeInTheDocument();
     await expect
-      .element(page.getByRole("button", { name: "Start the exchange" }))
+      .element(page.getByRole("button", { name: "Start exchange" }))
       .toBeDisabled();
 
     // The verdict is announced from a separate stable polite region, not the
@@ -1058,7 +1085,7 @@ describe("acceptor screen: confirm your columns (verdict, mapper, launch)", () =
     // An exchange runs every agreed key, so the run boundary refuses this file --
     // and the launch says so here, where the operator can still act on it.
     await expect
-      .element(page.getByRole("button", { name: "Start the exchange" }))
+      .element(page.getByRole("button", { name: "Start exchange" }))
       .toBeDisabled();
     await expect
       .element(page.getByTestId("launch-blocked-reason"))
@@ -1082,7 +1109,7 @@ describe("acceptor screen: confirm your columns (verdict, mapper, launch)", () =
       page.getByText("Map a column to each missing field").query(),
     ).toBeNull();
     await expect
-      .element(page.getByRole("button", { name: "Start the exchange" }))
+      .element(page.getByRole("button", { name: "Start exchange" }))
       .toBeEnabled();
   });
 
@@ -1127,7 +1154,7 @@ describe("acceptor screen: confirm your columns (verdict, mapper, launch)", () =
         "All 2 linkage keys can be satisfied by your columns",
       );
     await expect
-      .element(page.getByRole("button", { name: "Start the exchange" }))
+      .element(page.getByRole("button", { name: "Start exchange" }))
       .toBeEnabled();
   });
 
@@ -1142,7 +1169,7 @@ describe("acceptor screen: confirm your columns (verdict, mapper, launch)", () =
     expect(region.element().getAttribute("role")).toBe("status");
     expect(region.element().textContent).toBe("");
     // Nothing blocks, so the button is live and describes itself with nothing.
-    const start = page.getByRole("button", { name: "Start the exchange" });
+    const start = page.getByRole("button", { name: "Start exchange" });
     await expect.element(start).toBeEnabled();
     expect(start.element().getAttribute("aria-describedby")).toBeNull();
   });
@@ -1176,7 +1203,7 @@ describe("acceptor screen: confirm your columns (verdict, mapper, launch)", () =
     expect(region.textContent).toBe(
       "Set your columns to the missing field types above before you can start.",
     );
-    const start = page.getByRole("button", { name: "Start the exchange" });
+    const start = page.getByRole("button", { name: "Start exchange" });
     await expect.element(start).toBeDisabled();
     expect(
       document.getElementById(
@@ -1189,7 +1216,7 @@ describe("acceptor screen: confirm your columns (verdict, mapper, launch)", () =
     // Inference makes the first identifier column the record identifier, so the
     // single-identifier rule does not close the launch.
     await reachColumns("id,identifier,first_name,last_name\n1,2,Alice,Smith\n");
-    const start = page.getByRole("button", { name: "Start the exchange" });
+    const start = page.getByRole("button", { name: "Start exchange" });
     await expect.element(start).toBeEnabled();
     expect(
       page.getByTestId("launch-blocked-reason").element().textContent,
@@ -1363,9 +1390,7 @@ describe("acceptor screen: confirm your columns (verdict, mapper, launch)", () =
     await expect
       .element(page.getByText("For each matched row: first_name."))
       .toBeInTheDocument();
-    await userEvent.click(
-      page.getByRole("button", { name: "Start the exchange" }),
-    );
+    await userEvent.click(page.getByRole("button", { name: "Start exchange" }));
     await vi.waitFor(() => expect(launchHarness.last).toBeDefined());
     expect(
       launchHarness.last?.edits?.metadata.find(
@@ -1492,11 +1517,9 @@ describe("acceptor screen: confirm your columns (verdict, mapper, launch)", () =
     );
   });
 
-  test("Start the exchange launches the minimal run stub holding the edited spec", async () => {
+  test("Start exchange launches the minimal run stub holding the edited spec", async () => {
     await reachColumns("first_name,last_name\nAlice,Smith\n");
-    await userEvent.click(
-      page.getByRole("button", { name: "Start the exchange" }),
-    );
+    await userEvent.click(page.getByRole("button", { name: "Start exchange" }));
     // The columns package's terminal stub -- the next package replaces it.
     await expect
       .element(page.getByRole("heading", { name: "Exchange in progress" }))
@@ -1624,9 +1647,7 @@ describe("acceptor screen: confirm your columns (verdict, mapper, launch)", () =
       .element(page.getByRole("heading", { name: "Confirm your columns" }))
       .toBeInTheDocument();
 
-    await userEvent.click(
-      page.getByRole("button", { name: "Start the exchange" }),
-    );
+    await userEvent.click(page.getByRole("button", { name: "Start exchange" }));
     await vi.waitFor(() => expect(lifecycleCalls).toHaveLength(1));
     expect(csvLoadHarness.called).toBe(1);
     expect(launchHarness.last?.csvDelimiter).toBe(",");
@@ -1732,7 +1753,7 @@ describe("acceptor columns step: several Common ID fields", () => {
       name: 'Common ID "case number"',
       exact: true,
     });
-    const start = page.getByRole("button", { name: "Start the exchange" });
+    const start = page.getByRole("button", { name: "Start exchange" });
     await expect.element(medicaid).toHaveValue("");
     await expect.element(caseNumber).toHaveValue("");
 
@@ -2195,7 +2216,7 @@ describe("acceptor columns step: an invitation that lists no columns to receive"
         "difference; a partner that cannot answer stops the exchange there.",
     );
 
-    const start = page.getByRole("button", { name: "Start the exchange" });
+    const start = page.getByRole("button", { name: "Start exchange" });
     await expect.element(start).toBeEnabled();
     expect(start.element().getAttribute("aria-describedby")).toBeNull();
     expect(app.container.textContent).not.toContain("before you can start");
@@ -2206,7 +2227,7 @@ describe("acceptor columns step: an invitation that lists no columns to receive"
     // render no notice and no reason, and the launch stays available.
     mountStep(acceptorTerms);
     await expect
-      .element(page.getByRole("button", { name: "Start the exchange" }))
+      .element(page.getByRole("button", { name: "Start exchange" }))
       .toBeEnabled();
     expect(
       page
@@ -2220,7 +2241,7 @@ describe("acceptor columns step: an invitation that lists no columns to receive"
       .toBeInTheDocument();
     expect(
       page
-        .getByRole("button", { name: "Start the exchange" })
+        .getByRole("button", { name: "Start exchange" })
         .element()
         .getAttribute("aria-describedby"),
     ).toBeNull();
@@ -2285,7 +2306,7 @@ describe("acceptor columns step: the single record identifier hint", () => {
   test("is absent with one record identifier", async () => {
     mountStep(acceptorInitialColumnsState(columns).metadata);
     await expect
-      .element(page.getByRole("button", { name: "Start the exchange" }))
+      .element(page.getByRole("button", { name: "Start exchange" }))
       .toBeEnabled();
     expect(page.getByTestId("identifier-conflict").query()).toBeNull();
     expect(app.container.textContent).not.toContain(hint);
@@ -2352,13 +2373,13 @@ describe("acceptor columns step: a key whose cleaning drops every record", () =>
       "warn",
     );
     await expect
-      .element(page.getByRole("button", { name: "Start the exchange" }))
+      .element(page.getByRole("button", { name: "Start exchange" }))
       .toBeDisabled();
   });
 });
 
 describe("acceptor screen: run and completion", () => {
-  // Consent, name, a fully-covered file, then Start the exchange -- the columns
+  // Consent, name, a fully-covered file, then Start exchange -- the columns
   // step's launch, which auto-starts the run. The run token has a future expiry
   // and a declared payload send. Returns once the captured lifecycle exists so
   // callers can drive its callbacks right away.
@@ -2387,9 +2408,7 @@ describe("acceptor screen: run and completion", () => {
     await expect
       .element(page.getByRole("heading", { name: "Confirm your columns" }))
       .toBeInTheDocument();
-    await userEvent.click(
-      page.getByRole("button", { name: "Start the exchange" }),
-    );
+    await userEvent.click(page.getByRole("button", { name: "Start exchange" }));
     await vi.waitFor(() => expect(lifecycleCalls).toHaveLength(1));
   }
 
@@ -2674,9 +2693,7 @@ describe("acceptor screen: run and completion", () => {
       .element(page.getByRole("heading", { name: "Confirm your columns" }))
       .toBeInTheDocument();
     await markSent("comment");
-    await userEvent.click(
-      page.getByRole("button", { name: "Start the exchange" }),
-    );
+    await userEvent.click(page.getByRole("button", { name: "Start exchange" }));
     await vi.waitFor(() => expect(lifecycleCalls).toHaveLength(1));
 
     lifecycleCall(0).onResult(
@@ -3318,7 +3335,7 @@ describe("acceptor screen: run and completion", () => {
       .element(page.getByText("1 of 2 keys can match"))
       .toBeInTheDocument();
     await expect
-      .element(page.getByRole("button", { name: "Start the exchange" }))
+      .element(page.getByRole("button", { name: "Start exchange" }))
       .toBeDisabled();
     expect(lifecycleCalls).toHaveLength(0);
   });
@@ -3620,7 +3637,7 @@ describe("AcceptorScreen: this party's own deduplicate", () => {
     await userEvent.click(ownSide());
     await forwardToColumns();
 
-    const start = page.getByRole("button", { name: "Start the exchange" });
+    const start = page.getByRole("button", { name: "Start exchange" });
     await expect.element(start).toBeDisabled();
     await expect
       .element(
@@ -3743,9 +3760,7 @@ describe("AcceptorScreen: the review's Allowed relays", () => {
     await userEvent.click(
       page.getByRole("button", { name: "Accept and continue" }),
     );
-    await userEvent.click(
-      page.getByRole("button", { name: "Start the exchange" }),
-    );
+    await userEvent.click(page.getByRole("button", { name: "Start exchange" }));
     await vi.waitFor(() => expect(lifecycleCalls).toHaveLength(1));
   }
 

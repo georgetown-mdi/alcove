@@ -156,8 +156,8 @@ export function AcceptorColumnsStep({
    * accept, which need no per-exchange connection. */
   connectionSection?: ReactNode;
   /** Whether launch is blocked pending the transport connection (an SFTP accept
-   * with no connection authored yet). ORs into the column-verdict gate so "Start
-   * the exchange" cannot mint a run with nowhere to connect. */
+   * with no connection authored yet). ORs into the column-verdict gate so
+   * "Start exchange" cannot mint a run with nowhere to connect. */
   connectionBlocked?: boolean;
   /** The blocked-launch sentence for {@link connectionBlocked}, where the
    * connection card names the one field still to fill in. */
@@ -374,7 +374,7 @@ export function AcceptorColumnsStep({
                 : undefined
             }
           >
-            Start the exchange
+            Start exchange
           </Button>
           <p
             id={launchBlockedReasonId}
@@ -706,7 +706,7 @@ export function AcceptorColumnsStep({
               : undefined
           }
         >
-          Start the exchange
+          Start exchange
         </Button>
         <ResetToDefaultsButton
           variant="subtle"

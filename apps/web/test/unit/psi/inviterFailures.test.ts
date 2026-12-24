@@ -644,7 +644,7 @@ describe("failureFor", () => {
         "move alcove.yaml and .alcove.key out of your working folder",
       );
       expect(failure.message).toContain(
-        "choose Open the configuration in my folder",
+        "choose Open configuration in my folder",
       );
       expect(failure.message).toContain("Keep the .alcove.key you move");
     },

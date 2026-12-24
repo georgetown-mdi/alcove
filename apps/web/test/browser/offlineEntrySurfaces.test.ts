@@ -135,6 +135,7 @@ function mountDirectConfirmSection() {
   app.render(
     createElement(DirectConfirmSection, {
       profile: directProfile,
+      csvDelimiter: undefined,
       identity: "",
       onIdentity: noop,
       linkageStrategy: DIRECT_LINKAGE_STRATEGY_DEFAULT,
@@ -183,7 +184,7 @@ describe("the inviter's create action", () => {
     setConnectivity(false);
     await reachReviewCreate();
 
-    const create = page.getByRole("button", { name: "Create the invitation" });
+    const create = page.getByRole("button", { name: "Create invitation" });
     await expect.element(create).toBeDisabled();
     expect(createStatusLine()).toBe(OFFLINE_EXCHANGE_REASON);
 
@@ -205,7 +206,7 @@ describe("the inviter's create action", () => {
       .click();
 
     await expect
-      .element(page.getByRole("button", { name: "Create the invitation" }))
+      .element(page.getByRole("button", { name: "Create invitation" }))
       .toBeEnabled();
     expect(createStatusLine()).toBe("Ready to create.");
   });
@@ -216,7 +217,7 @@ describe("the acceptor's launch", () => {
     setConnectivity(false);
     mountAcceptorColumnsStep();
 
-    const launch = page.getByRole("button", { name: "Start the exchange" });
+    const launch = page.getByRole("button", { name: "Start exchange" });
     await expect.element(launch).toBeDisabled();
     expect(launchBlockedReason()).toBe(OFFLINE_EXCHANGE_REASON);
 
@@ -232,7 +233,7 @@ describe("the console's direct run", () => {
     setConnectivity(false);
     mountDirectConfirmSection();
 
-    const run = page.getByRole("button", { name: "Run the exchange" });
+    const run = page.getByRole("button", { name: "Start exchange" });
     await expect.element(run).toBeDisabled();
     await expect
       .element(page.getByText(OFFLINE_EXCHANGE_REASON, { exact: false }))

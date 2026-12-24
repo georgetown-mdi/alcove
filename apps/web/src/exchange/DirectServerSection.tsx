@@ -254,7 +254,7 @@ export function DirectServerSection({
             disabled={!canContinue}
             aria-describedby={canContinue ? undefined : blockedReasonId}
           >
-            Continue to confirm and run
+            Continue to confirm and start
           </Button>
         )}
         <Button variant="default" onClick={onBack}>

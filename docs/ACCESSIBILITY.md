@@ -53,6 +53,7 @@ The keyboard-only journeys reach the states that need a run or a loaded file, an
 | A recurring exchange (`/saved/$id`) | ready to run; recorded runs and a relay; on a schedule; not stored; after saving from an accepted exchange | route states, accept journey |
 | Page not found | an address no route matches | route states |
 | Confirm dialogs | open, then closed with Escape | `browser/dialogKeyboard.test.ts` |
+| The chosen file's first rows (`FirstRows`), in both apps | open over a wide table; could not be read | `browser/firstRows.test.ts` |
 
 ### Console screens and states
 
@@ -74,7 +75,7 @@ The console keyboard-only journeys reach the states that need input, and run the
 | The relay check (`RelayCheckPanel`), after a failed WebRTC run | offered, closed; the working folder's files rule it out | the files cannot be read | the hosts it contacts; running; a verdict; ended without a verdict | invite journey |
 | How a WebRTC invitation connects, accepting (`AcceptorSignalingServerNotice`) | not applicable | not applicable | terms review of a WebRTC invitation | console states |
 | Accepting over the partner's SFTP server | not applicable | not reached | terms review; consent and your file; columns | console states, accept journey |
-| Quick exchange (`/direct`) | file step | stopped, with Start over | the agreed server; confirm and run; in progress; complete | console states, quick exchange journey |
+| Quick exchange (`/direct`) | file step | stopped, with Start over | the agreed server; confirm and start; in progress; complete | console states, quick exchange journey |
 | A run the console conducts, inviting | not applicable | failed, with Try again; stopped on the partner's changed terms; a run of the opened configuration stopped on them, with the control that applies them, and an apply refused with its command lines | invitation ready; in progress; a warning; complete, with the recurring hand-off; the partner's changed terms applied to alcove.yaml | invite journey |
 | A run the console conducts, accepting | not applicable | failed | in progress; complete | accept journey |
 

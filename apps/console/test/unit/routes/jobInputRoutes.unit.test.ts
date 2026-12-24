@@ -6,18 +6,26 @@ import path from "node:path";
 import { afterEach, describe, expect, test, vi } from "vitest";
 
 import { MAX_TRANSFORM_PATTERN_LENGTH } from "@alcove/linkage-terms/linkageTermsSchema";
+import { SIGNING_IDENTITY_FILE_NAME } from "@alcove/console-job-api/intentSchemas";
 
 import { MAX_COVERAGE_BODY_BYTES } from "@jobs/workInputs";
+import { readJobApiConfig } from "@jobs/gate";
+import { useJobManager } from "@jobs/index";
 
 import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
 
 import { route as CoverageRoute } from "../../../src/server/routes/inputs/coverage";
+import { route as FirstRowsRoute } from "../../../src/server/routes/inputs/first-rows";
 import { route as InputsRoute } from "../../../src/server/routes/inputs/index";
 import { route as ProfileRoute } from "../../../src/server/routes/inputs/profile";
 import { route as SamplesRoute } from "../../../src/server/routes/inputs/samples";
 
-import { STUB_CLI_PATH } from "../../utils/jobFixtures";
+import {
+  STUB_CLI_PATH,
+  TEST_HOST_KEY_FINGERPRINT,
+} from "../../utils/jobFixtures";
 
+import type { JobManager } from "@jobs/jobManager";
 import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 
 const { scratchDir, cleanup: removeScratchDirs } = trackScratchDirs();
@@ -53,7 +61,10 @@ const STANDARDIZATION: Standardization = [
   },
 ];
 
-afterEach(() => {
+afterEach(async () => {
+  const globals = globalThis as { jobManagerInstance?: JobManager };
+  await globals.jobManagerInstance?.shutdown();
+  globals.jobManagerInstance = undefined;
   vi.restoreAllMocks();
   vi.unstubAllEnvs();
   removeScratchDirs();
@@ -87,14 +98,18 @@ function enable(options: { inputDir?: string } = {}): string {
   return dataRoot;
 }
 
-function profileRequest(name: string, delimiter?: string): Request {
+function inputReadRequest(
+  read: "profile" | "first-rows",
+  name: string,
+  delimiter?: string,
+): Request {
   const query =
     `name=${encodeURIComponent(name)}` +
     (delimiter === undefined
       ? ""
       : `&delimiter=${encodeURIComponent(delimiter)}`);
   return new Request(
-    `http://localhost/api/jobs/inputs/profile?${query}`,
+    `http://localhost/api/jobs/inputs/${read}?${query}`,
     // A synthetic Request sets no Host; the gate's loopback allowlist needs one.
     { headers: { host: "localhost" } },
   );
@@ -135,7 +150,14 @@ async function listing(): Promise<Response> {
 
 async function profile(name: string, delimiter?: string): Promise<Response> {
   return (await handlersOf(ProfileRoute).GET({
-    request: profileRequest(name, delimiter),
+    request: inputReadRequest("profile", name, delimiter),
+    params: {},
+  })) as Response;
+}
+
+async function firstRows(name: string, delimiter?: string): Promise<Response> {
+  return (await handlersOf(FirstRowsRoute).GET({
+    request: inputReadRequest("first-rows", name, delimiter),
     params: {},
   })) as Response;
 }
@@ -148,10 +170,11 @@ async function coverage(body: unknown): Promise<Response> {
 }
 
 describe("gating parity: every route is dark when disabled", () => {
-  test("all three routes are 404 when JOB_DATA_ROOT is unset", async () => {
+  test("every route is 404 when JOB_DATA_ROOT is unset", async () => {
     vi.stubEnv("JOB_DATA_ROOT", "");
     expect((await listing()).status).toBe(404);
     expect((await profile("input.csv")).status).toBe(404);
+    expect((await firstRows("input.csv")).status).toBe(404);
     expect((await coverage(coverageBody("input.csv"))).status).toBe(404);
   });
 });
@@ -307,6 +330,80 @@ describe("GET /api/jobs/inputs/profile", () => {
     // the underlying read error embeds.
     expect(raw).not.toContain(dir);
     expect(raw).not.toContain("111223333");
+  });
+});
+
+describe("GET /api/jobs/inputs/first-rows", () => {
+  test("sends five rows of the chosen file and no more, uncached and unlogged", async () => {
+    const dir = scratchDir("inputs");
+    const cells = Array.from({ length: 9 }, (_unused, i) => `cell-${i}`);
+    fs.writeFileSync(
+      path.join(dir, "input.csv"),
+      ["name", ...cells].join("\n"),
+    );
+    enable({ inputDir: dir });
+    const written = [
+      vi.spyOn(process.stdout, "write"),
+      vi.spyOn(process.stderr, "write"),
+    ];
+    const response = await firstRows("input.csv");
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toContain("no-store");
+    expect(await response.json()).toEqual({
+      columns: ["name"],
+      rows: cells.slice(0, 5).map((cell) => [cell]),
+    });
+    expect(JSON.stringify(written.map((spy) => spy.mock.calls))).not.toContain(
+      "cell-",
+    );
+    expect(fs.readdirSync(dir)).toEqual(["input.csv"]);
+  });
+
+  test("reads by the delimiter named, and refuses one outside the accepted set", async () => {
+    const { dir, name } = inputDirWithTabFixture();
+    enable({ inputDir: dir });
+    const body = (await (await firstRows(name, "tab")).json()) as {
+      columns: Array<string>;
+    };
+    expect(body.columns).toEqual(["ssn", "last_name", "date_of_birth"]);
+    expect((await firstRows(name, "||")).status).toBe(400);
+  });
+
+  test("404 for an unknown or inadmissible name, 400 with the code for a bad file", async () => {
+    const dir = scratchDir("inputs");
+    fs.writeFileSync(path.join(dir, "empty.csv"), "");
+    enable({ inputDir: dir });
+    expect((await firstRows("missing.csv")).status).toBe(404);
+    expect((await firstRows("../escape")).status).toBe(404);
+    const refused = await firstRows("empty.csv");
+    expect(refused.status).toBe(400);
+    expect(await refused.json()).toEqual({ error: "not_a_csv" });
+  });
+
+  test("answers for a file the listing hides as for a missing one", async () => {
+    const { dir } = inputDirWithFixture();
+    enable({ inputDir: dir });
+    const keyFile = path.join(dir, "id_ed25519");
+    fs.writeFileSync(keyFile, "-----BEGIN KEY-----\nsecret\n");
+    const manager = useJobManager(readJobApiConfig());
+    if (manager === null) throw new Error("the job API is not enabled");
+    manager.authorSftpServer({
+      host: "partner.example",
+      username: "linkage",
+      hostKeyFingerprint: TEST_HOST_KEY_FINGERPRINT,
+      credential: { kind: "ref", ref: `@${keyFile}`, credType: "private_key" },
+    });
+    fs.writeFileSync(path.join(dir, SIGNING_IDENTITY_FILE_NAME), FIXTURE_CSV);
+
+    const missing = await firstRows("missing.csv");
+    const missingBody = await missing.text();
+    for (const name of ["id_ed25519", SIGNING_IDENTITY_FILE_NAME]) {
+      const hidden = await firstRows(name);
+      expect(hidden.status).toBe(missing.status);
+      expect(await hidden.text()).toBe(missingBody);
+    }
+    expect(missing.status).toBe(404);
+    expect((await firstRows("input.csv")).status).toBe(200);
   });
 });
 

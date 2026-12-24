@@ -288,7 +288,7 @@ describe("sample data", () => {
       const attention = inviterCleaningAttention(editor, rates, false);
       expect(attention.failingFieldCount).toBe(0);
       expect(attention.needsAttention).toBe(false);
-      // A coverage problem disables Create the invitation.
+      // A coverage problem disables Create invitation.
       expect(cleaningCoverageProblems(editor, rates)).toEqual([]);
       // Every name and date of birth survives cleaning, so none is a
       // placeholder the default cleaning drops.

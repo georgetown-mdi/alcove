@@ -10,7 +10,9 @@ import {
 import { Alert, Button, Group, VisuallyHidden } from "@mantine/core";
 import { IconAlertCircle } from "@tabler/icons-react";
 
+import { FIRST_ROWS_LIMIT } from "@alcove/console-job-api/workInputResponses";
 import { decodeInvitation } from "@alcove/core/config/invitation";
+import { firstRowsOf } from "@alcove/csv/file";
 import { mintExchangeFile } from "@alcove/core/config/exchangeFile";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
@@ -385,11 +387,11 @@ import type {
   HostedSftpConnectionValues,
 } from "./hostedSftpConnection";
 
+import type { CSVFirstRows, CSVRow } from "@alcove/csv/file";
 import type {
   SFTPEndpoint,
   WebRTCEndpoint,
 } from "@alcove/core/config/invitation";
-import type { CSVRow } from "@alcove/csv/file";
 import type { SFTPConnectionConfig } from "@alcove/connection-settings/connection";
 import type { SemanticType } from "@alcove/linkage-terms/semanticType";
 import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
@@ -1867,6 +1869,16 @@ export function InviterScreen() {
     dispatch({ type: "read-finished" });
   }
 
+  function readFirstRows(): Promise<CSVFirstRows> {
+    return Promise.resolve(
+      firstRowsOf(
+        acquired?.columns ?? [],
+        acquired?.rawRows ?? [],
+        FIRST_ROWS_LIMIT,
+      ),
+    );
+  }
+
   // Commit a profiled mounted file (the console picker's "Use this file") as
   // the acquired file. A blank header cell is refused early with the shared
   // unnameable alert (as readFile does), or @alcove/linkage-terms's inferMetadata would throw
@@ -2796,6 +2808,7 @@ export function InviterScreen() {
             onDelimiterChange={changeDelimiter}
             reading={reading}
             acquired={acquired}
+            readFirstRows={readFirstRows}
             linkable={linkable}
             keptConfiguration={overKeptFile}
             // Beside an acquired file the one alert is that the columns build

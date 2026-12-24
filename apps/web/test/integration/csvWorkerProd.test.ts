@@ -172,7 +172,7 @@ describe.each(deployments)(
           // starts listening for the partner immediately -- no partner is needed for
           // the share surface to render.
           await page
-            .getByRole("button", { name: "Create the invitation" })
+            .getByRole("button", { name: "Create invitation" })
             .click({ timeout: SPINE_TIMEOUT_MS });
 
           // The share block appears only after generateInvitation resolves, which

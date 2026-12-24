@@ -228,7 +228,7 @@ describe("a pending signing change", () => {
 
   test("the confirm control and its text name the replacement of the pin", () => {
     expect(PARTNER_REINVITE_SIGNING_CHANGE_CONFIRM).toBe(
-      "Replace the fingerprint and use this invitation",
+      "Replace fingerprint and use this invitation",
     );
     expect(PARTNER_REINVITE_SIGNING_CHANGE_TEXT).toContain(
       "later runs accept only the new one",

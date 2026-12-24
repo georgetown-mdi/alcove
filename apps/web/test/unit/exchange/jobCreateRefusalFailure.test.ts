@@ -138,7 +138,7 @@ describe("the job-create refusal copy", () => {
         "invitation you opened. It lets go of one when its exchange starts " +
         "or the console restarts. Go back to the start page. If this " +
         "invitation's alcove.yaml is in your working folder, choose Open " +
-        "the configuration in my folder on the first step of a new " +
+        "configuration in my folder on the first step of a new " +
         "exchange. Otherwise, open the invitation again.",
     );
   });

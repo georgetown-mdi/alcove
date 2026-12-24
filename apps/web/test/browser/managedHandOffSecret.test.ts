@@ -123,7 +123,7 @@ describe("the managed record a one-shot hand-off deposits", () => {
     await page
       .getByRole("button", { name: "Continue to review & create" })
       .click();
-    await page.getByRole("button", { name: "Create the invitation" }).click();
+    await page.getByRole("button", { name: "Create invitation" }).click();
     await expect
       .element(page.getByRole("heading", { level: 1 }))
       .toMatchTextContent("Your invitation is ready");
@@ -165,7 +165,7 @@ describe("the managed record a one-shot hand-off deposits", () => {
       page.getByRole("textbox", { name: "Allowed relays" }),
       "Review.Example.org\nbackup.example.org:443",
     );
-    await page.getByRole("button", { name: "Create the invitation" }).click();
+    await page.getByRole("button", { name: "Create invitation" }).click();
     await expect
       .element(page.getByRole("heading", { level: 1 }))
       .toMatchTextContent("Your invitation is ready");
@@ -267,5 +267,5 @@ async function acceptAndStart(): Promise<void> {
   );
   await expect.element(page.getByText("cohort.csv")).toBeInTheDocument();
   await page.getByRole("button", { name: "Accept and continue" }).click();
-  await page.getByRole("button", { name: "Start the exchange" }).click();
+  await page.getByRole("button", { name: "Start exchange" }).click();
 }

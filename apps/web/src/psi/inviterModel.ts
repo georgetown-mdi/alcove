@@ -366,13 +366,14 @@ export function spineProblems(
   return problems;
 }
 
-/** What the review step's action does: the hosted build creates the
- * invitation, and the console runs it (`CONSOLE_RUN_LABEL`). */
-export type InviterCreateAction = "create" | "run";
+/** What the review step's action does: create the invitation
+ * (`CREATE_INVITATION_LABEL`), or start an opened configuration's exchange
+ * (`START_OPENED_EXCHANGE_LABEL`). */
+export type InviterCreateAction = "create" | "start";
 
 const BEFORE_ACTION: Record<InviterCreateAction, string> = {
   create: "before you can create.",
-  run: "before you can run it.",
+  start: "before you can start the exchange.",
 };
 
 /** The sentence a live region speaks for the problems the work column lists
@@ -565,11 +566,11 @@ export function inviterCreateStatus(
       `Resolve ${gates.problemCount === 1 ? "the problem" : `the ${gates.problemCount} problems`} above to continue.`,
       problemsAboveAnnouncement(gates.problemCount, action),
     );
-  return action === "run"
+  return action === "start"
     ? {
         ready: true,
-        statusLine: "Ready to run.",
-        announcement: "Ready to run the exchange.",
+        statusLine: "Ready to start.",
+        announcement: "Ready to start the exchange.",
       }
     : {
         ready: true,

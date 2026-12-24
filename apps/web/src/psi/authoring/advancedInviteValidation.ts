@@ -1073,4 +1073,4 @@ function changedTypeMessage(
 
 /** The label of the Matching keys action that replaces keys written in Expert
  * authoring or loaded from a document with the built-in rules. */
-export const USE_BUILT_IN_RULES_LABEL = "Use the built-in rules";
+export const USE_BUILT_IN_RULES_LABEL = "Use built-in rules";

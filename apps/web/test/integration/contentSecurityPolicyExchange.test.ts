@@ -197,7 +197,7 @@ describe.skipIf(!hasHostedBuild)(
               timeout: STEP_TIMEOUT_MS,
             });
           await inviter
-            .getByRole("button", { name: "Create the invitation" })
+            .getByRole("button", { name: "Create invitation" })
             .click({ timeout: STEP_TIMEOUT_MS });
           await inviter
             .getByRole("button", { name: "Copy invitation as a link" })
@@ -233,7 +233,7 @@ describe.skipIf(!hasHostedBuild)(
             .getByRole("button", { name: "Accept and continue" })
             .click({ timeout: STEP_TIMEOUT_MS });
           await acceptor
-            .getByRole("button", { name: "Start the exchange" })
+            .getByRole("button", { name: "Start exchange" })
             .click({ timeout: LOAD_TIMEOUT_MS });
 
           for (const party of [acceptor, inviter])

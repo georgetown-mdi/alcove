@@ -416,6 +416,7 @@ export function DirectExchangeScreen() {
         {step === "confirm" && consoleSource !== undefined && (
           <DirectConfirmSection
             profile={consoleSource}
+            csvDelimiter={csvDelimiter}
             identity={identity}
             onIdentity={setIdentity}
             linkageStrategy={linkageStrategy}

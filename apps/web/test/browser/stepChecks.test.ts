@@ -34,7 +34,7 @@ test("the step checks scan a control the pointer rests on in its resting state",
       createElement(
         "button",
         { type: "button", className: "step-checks-probe" },
-        "Start the exchange",
+        "Start exchange",
       ),
     ),
   );
@@ -64,12 +64,12 @@ test("the step checks leave focus on the control the journey reached", async () 
         createElement(
           "button",
           { key: "start", type: "button" },
-          "Start the exchange",
+          "Start exchange",
         ),
       ],
     }),
   );
-  const button = page.getByRole("button", { name: "Start the exchange" });
+  const button = page.getByRole("button", { name: "Start exchange" });
   await expect.element(button).toBeInTheDocument();
   button.element().focus();
   await expect.element(button).toHaveFocus();

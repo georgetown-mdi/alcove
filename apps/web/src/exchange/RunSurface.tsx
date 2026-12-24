@@ -1044,7 +1044,7 @@ export function untakenRecordConfirm(
  * failure is in this party's SFTP connection (`RunFailure.changeSftpConnection`):
  * back to the step where that connection is set.
  */
-export const CHANGE_SFTP_CONNECTION_LABEL = "Change the SFTP connection";
+export const CHANGE_SFTP_CONNECTION_LABEL = "Change SFTP connection";
 
 /**
  * One recovery a failure surface offers -- Try again, Start over, Back to

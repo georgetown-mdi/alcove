@@ -347,7 +347,7 @@ describe("consoleInvitationMintAlert", () => {
         "The CLI refused to create the invitation, and nothing was left in " +
         "your working folder. The CLI wrote on stderr: error: the terms " +
         "need an ssn column. Check the terms, the columns, and your input " +
-        "file, then choose Run it again.",
+        "file, then choose Create invitation again.",
     });
   });
 
@@ -362,7 +362,7 @@ describe("consoleInvitationMintAlert", () => {
     ).toBe(
       "The CLI refused to create the invitation, and nothing was left in " +
         "your working folder. It gave no reason. Check the terms, the " +
-        "columns, and your input file, then choose Run it again.",
+        "columns, and your input file, then choose Create invitation again.",
     );
   });
 
@@ -403,7 +403,7 @@ describe("consoleInvitationMintAlert", () => {
       "The CLI refused to create the invitation. It gave no reason. The " +
         "console could not remove alcove.yaml and .alcove.key from your " +
         "working folder. Remove them, check the terms, the columns, and your " +
-        "input file, then choose Run it again.",
+        "input file, then choose Create invitation again.",
     );
   });
 
@@ -440,7 +440,7 @@ describe("consoleInvitationMintAlert", () => {
       "The CLI refused to create the invitation. This CSV has no column " +
         "member_id. The CLI used the alcove.yaml in your working folder, " +
         "and the console left that file as it is. Follow the CLI's " +
-        "message, then choose Run it again.",
+        "message, then choose Create invitation again.",
     );
   });
 
@@ -460,7 +460,7 @@ describe("consoleInvitationMintAlert", () => {
       `The CLI refused to create the invitation. The Vault secret ${held} ` +
         "The CLI used the alcove.yaml in your working folder, and the " +
         "console left that file as it is. Follow the CLI's message, then " +
-        "choose Run it again.",
+        "choose Create invitation again.",
     );
   });
 
@@ -476,7 +476,7 @@ describe("consoleInvitationMintAlert", () => {
       "The CLI refused to create the invitation. It gave no reason. The CLI " +
         "used the alcove.yaml in your working folder, and the console left " +
         "that file as it is. Check that file and your input file, then " +
-        "choose Run it again.",
+        "choose Create invitation again.",
     );
   });
 
@@ -491,7 +491,7 @@ describe("consoleInvitationMintAlert", () => {
       "The CLI refused to create the invitation. It gave no reason. Your " +
         "working folder already has alcove.yaml and .alcove.key, and the " +
         "console left them as they are. To run the exchange set up there, " +
-        "choose Open the configuration in my folder on the first step of a " +
+        "choose Open configuration in my folder on the first step of a " +
         "new exchange. To start a new exchange instead, move alcove.yaml " +
         "and .alcove.key out of your working folder, then try again. Keep the " +
         ".alcove.key you move: the exchange it belongs to cannot run " +
@@ -523,7 +523,7 @@ describe("consoleInvitationMintAlert", () => {
       message:
         "Something went wrong while creating the invitation, and the " +
         "console could not remove alcove.yaml from your working folder. " +
-        "Remove it, then choose Run it again.",
+        "Remove it, then choose Create invitation again.",
     });
   });
 
@@ -624,7 +624,7 @@ describe("the console acceptance's alerts", () => {
     const { message } = consoleAcceptanceRefusedAlert(null, ["alcove.yaml"]);
     expect(message).toContain(
       "Your working folder already has alcove.yaml, and the console left it " +
-        "as it is. To run the exchange set up there, choose Open the " +
+        "as it is. To run the exchange set up there, choose Open " +
         "configuration in my folder",
     );
     expect(message).not.toContain("Keep the .alcove.key");

@@ -103,7 +103,7 @@ const WIDENING_OFFER_MATCHED_WITH_IDENTIFIER =
 
 /** The launch is open and its reason line is empty. */
 async function expectLaunchOpen() {
-  const start = page.getByRole("button", { name: "Start the exchange" });
+  const start = page.getByRole("button", { name: "Start exchange" });
   await expect.element(start).toBeEnabled();
   expect(start.element().getAttribute("aria-describedby")).toBeNull();
   expect(page.getByTestId("launch-blocked-reason").element().textContent).toBe(

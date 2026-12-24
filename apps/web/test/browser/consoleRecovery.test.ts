@@ -548,7 +548,7 @@ describe("console strand recovery panel", () => {
       .toBeInTheDocument();
     await expect.element(page.getByText("job-gone")).toBeInTheDocument();
 
-    await page.getByRole("button", { name: "Keep the folder" }).click();
+    await page.getByRole("button", { name: "Keep folder" }).click();
     await vi.waitFor(() =>
       expect(window.localStorage.getItem(ATTACHMENT_KEY)).toBeNull(),
     );
@@ -573,7 +573,7 @@ describe("console strand recovery panel", () => {
     });
     app.render(createElement(InviterScreen));
 
-    await page.getByRole("button", { name: "Discard the folder" }).click();
+    await page.getByRole("button", { name: "Discard folder" }).click();
     const dialog = page.getByRole("dialog");
     await expect.element(dialog.getByText(".alcove.key")).toBeInTheDocument();
     await expect
@@ -585,7 +585,7 @@ describe("console strand recovery panel", () => {
       ),
     ).toBe(false);
 
-    await dialog.getByRole("button", { name: "Discard the folder" }).click();
+    await dialog.getByRole("button", { name: "Discard folder" }).click();
     await vi.waitFor(() =>
       expect(
         api.captured.some(
@@ -612,10 +612,10 @@ describe("console strand recovery panel", () => {
     });
     app.render(createElement(InviterScreen));
 
-    await page.getByRole("button", { name: "Discard the folder" }).click();
+    await page.getByRole("button", { name: "Discard folder" }).click();
     await page
       .getByRole("dialog")
-      .getByRole("button", { name: "Discard the folder" })
+      .getByRole("button", { name: "Discard folder" })
       .click();
     await vi.waitFor(() =>
       expect(
@@ -643,10 +643,10 @@ describe("console strand recovery panel", () => {
     });
     app.render(createElement(InviterScreen));
 
-    await page.getByRole("button", { name: "Discard the folder" }).click();
+    await page.getByRole("button", { name: "Discard folder" }).click();
     await page
       .getByRole("dialog")
-      .getByRole("button", { name: "Discard the folder" })
+      .getByRole("button", { name: "Discard folder" })
       .click();
     await vi.waitFor(() =>
       expect(
@@ -686,7 +686,7 @@ describe("console strand recovery panel", () => {
     await expect
       .element(page.getByText("Files from an exchange before a restart"))
       .toBeInTheDocument();
-    await page.getByRole("button", { name: "Discard the folder" }).click();
+    await page.getByRole("button", { name: "Discard folder" }).click();
     const dialog = page.getByRole("dialog");
     await expect.element(dialog.getByText("input.csv")).toBeInTheDocument();
     await expect

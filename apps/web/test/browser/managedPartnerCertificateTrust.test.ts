@@ -132,7 +132,7 @@ async function workingFolder(): Promise<FileSystemDirectoryHandle> {
 const app = createAppMount();
 
 const trustButton = () =>
-  page.getByRole("button", { name: "Trust the presented fingerprint" });
+  page.getByRole("button", { name: "Trust presented fingerprint" });
 
 async function storedPin(id: string): Promise<string | undefined> {
   return (await getManagedExchange(id))?.exchangeFile.signing
@@ -301,7 +301,7 @@ describe("the confirmation of a signing change an invitation names", () => {
     await expect.element(page.getByText(PRESENTED)).toBeInTheDocument();
     await page
       .getByRole("button", {
-        name: "Replace the fingerprint and use this invitation",
+        name: "Replace fingerprint and use this invitation",
       })
       .click();
     expect(onConfirm).toHaveBeenCalledWith({

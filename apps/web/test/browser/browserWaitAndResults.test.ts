@@ -140,7 +140,7 @@ async function createInvitation() {
   await page
     .getByRole("button", { name: "Continue to review & create" })
     .click();
-  await page.getByRole("button", { name: "Create the invitation" }).click();
+  await page.getByRole("button", { name: "Create invitation" }).click();
   await expect
     .element(page.getByRole("heading", { level: 1 }))
     .toMatchTextContent("Your invitation is ready");
@@ -173,9 +173,7 @@ async function launchAccept() {
   await expect
     .element(page.getByRole("heading", { name: "Confirm your columns" }))
     .toBeInTheDocument();
-  await userEvent.click(
-    page.getByRole("button", { name: "Start the exchange" }),
-  );
+  await userEvent.click(page.getByRole("button", { name: "Start exchange" }));
   await vi.waitFor(() => expect(lifecycleCalls).toHaveLength(1));
 }
 
@@ -370,7 +368,7 @@ describe("waiting again on an invitation after a reload", () => {
         containing("This file does not match the invitation"),
       );
 
-    await page.getByRole("button", { name: "Discard the invitation" }).click();
+    await page.getByRole("button", { name: "Discard invitation" }).click();
     expect(
       page
         .getByRole("heading", { name: "Your invitation is still open" })
@@ -443,7 +441,7 @@ describe("replacing an invitation while it waits", () => {
     )?.parentElement;
     expect(nameRow?.textContent).toContain("Dana Okafor");
 
-    await page.getByRole("button", { name: "Create the invitation" }).click();
+    await page.getByRole("button", { name: "Create invitation" }).click();
     await expect
       .element(page.getByRole("heading", { level: 1 }))
       .toMatchTextContent("Your invitation is ready");

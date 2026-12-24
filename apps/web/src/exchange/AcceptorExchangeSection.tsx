@@ -220,7 +220,7 @@ export function AcceptorExchangeSection({
   // no record to recover until that create returns its id.
   const checkingInvitation = serverJob && jobId === undefined;
 
-  // The h1 takes focus on mount: the acceptor pressed "Start the exchange",
+  // The h1 takes focus on mount: the acceptor pressed "Start exchange",
   // whose button unmounts, and the console host does not drive focus for this
   // step, so a keyboard or screen-reader user lands on the run screen.
   const headingRef = useRunHeadingFocus({
@@ -333,7 +333,7 @@ export function AcceptorExchangeSection({
               <FailureRecoveryButton
                 label={
                   failure.invitationNotHeld === true
-                    ? "Go to the start page"
+                    ? "Go to start page"
                     : "Start over with a fresh invitation"
                 }
                 onAct={onAbandon}

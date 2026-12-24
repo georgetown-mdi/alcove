@@ -147,7 +147,7 @@ export function SftpRelaySetting({
         summary={summaryOf(setting)}
         isSet={setting.kind !== "none"}
         settingName="SFTP relay"
-        setLabel="Set the SFTP relay"
+        setLabel="Set SFTP relay"
         actionRef={actionRef}
         onOpen={() => {
           setText(setting.kind === "set" ? setting.url : "");

@@ -99,15 +99,15 @@ async function runByKeyboard(api: ConsoleJobApi): Promise<void> {
   await reachAgreedServerByKeyboard();
   await expect.element(page.getByText("Ready to try")).toBeInTheDocument();
   await expectStepAccessible(app.container);
-  await activate(control("button", "Continue to confirm and run"));
+  await activate(control("button", "Continue to confirm and start"));
 
-  await expectHeadingFocused("Confirm and run");
+  await expectHeadingFocused("Confirm and start");
   await typeInto(control("textbox", "Your identity (optional)"), "County");
   await toggle(
     control("checkbox", /^I trust the server my partner and I agreed on/),
   );
   await expectStepAccessible(app.container);
-  await activate(control("button", "Run the exchange"));
+  await activate(control("button", "Start exchange"));
 
   await vi.waitFor(() => expect(api.createdJobStreaming()).toBe(true));
   api.emitEvent({ v: 1, type: "stage", id: "confirming protocol" });

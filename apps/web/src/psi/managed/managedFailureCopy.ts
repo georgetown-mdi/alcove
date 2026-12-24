@@ -228,8 +228,7 @@ export const PARTNER_REINVITE_SECTION_TITLE =
 
 /** The label of the control that makes the presented fingerprint the
  * exchange's partner pin. */
-export const TRUST_PRESENTED_FINGERPRINT_LABEL =
-  "Trust the presented fingerprint";
+export const TRUST_PRESENTED_FINGERPRINT_LABEL = "Trust presented fingerprint";
 
 /** The step once the operator has trusted the presented fingerprint. */
 export const TRUSTED_PARTNER_CERTIFICATE_STEP =

@@ -109,7 +109,7 @@ export const USE_FOR_SAVED_EXCHANGE_LABEL = "Use it for this exchange";
 export const ACCEPT_AS_NEW_EXCHANGE_LABEL = "Accept it as a new exchange";
 
 /** The control that opens the exchange the invitation was taken into. */
-export const OPEN_SAVED_EXCHANGE_LABEL = "Open the exchange";
+export const OPEN_SAVED_EXCHANGE_LABEL = "Open exchange";
 
 /** The title over a taken invitation. */
 export function savedExchangeTakenTitle(

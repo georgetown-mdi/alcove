@@ -155,7 +155,7 @@ const DIVERGENT_MESSAGE =
   `${DIVERGENT} ${STOPPED_BEFORE_DATA} Ask your partner for their ` +
   "fingerprint and check it against the presented one on this exchange's " +
   "page. If they changed signing identity and the presented fingerprint is " +
-  "theirs, choose 'Trust the presented fingerprint' there. If they did not " +
+  "theirs, choose 'Trust presented fingerprint' there. If they did not " +
   "change it, ask them to sign with the identity whose fingerprint is on " +
   "file. Then run this exchange again. Where your partner finds their " +
   "fingerprint: the web app shows it under 'Signed receipt', and the " +
@@ -170,8 +170,8 @@ const REPLACED_MESSAGE =
   `${REPLACED_ON}. Ask them to sign with their current signing identity, ` +
   "whose fingerprint is on file, then run this exchange again. The replaced " +
   "identity's signatures are only as strong as P-256. If they tell you they " +
-  "went back to the replaced identity on purpose, choose 'Trust the " +
-  "presented fingerprint' on this exchange's page.";
+  "went back to the replaced identity on purpose, choose 'Trust presented " +
+  "fingerprint' on this exchange's page.";
 
 /** {@link signingRecord} whose replaced fingerprint is `replaced`, as a
  * verified succession leaves it. */

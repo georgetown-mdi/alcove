@@ -648,6 +648,11 @@
   position: relative;
 }
 
+.firstRows th,
+.firstRows td {
+  white-space: nowrap;
+}
+
 .dataTable {
   width: 100%;
   border-collapse: collapse;

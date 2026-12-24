@@ -135,7 +135,7 @@ describe("this browser's own SFTP relay", () => {
   test("saves a wss url to this browser, and removes it", async () => {
     const changes: Array<SftpRelayRead> = [];
     renderSetting((setting) => changes.push(setting));
-    await page.getByRole("button", { name: "Set the SFTP relay" }).click();
+    await page.getByRole("button", { name: "Set SFTP relay" }).click();
     await userEvent.fill(
       page.getByRole("textbox", { name: "SFTP relay url" }),
       "  wss://relay.example.org/sftp ",
@@ -157,7 +157,7 @@ describe("this browser's own SFTP relay", () => {
 
   test("refuses a url core refuses, with core's reason, and stores nothing", async () => {
     renderSetting();
-    await page.getByRole("button", { name: "Set the SFTP relay" }).click();
+    await page.getByRole("button", { name: "Set SFTP relay" }).click();
     await userEvent.fill(
       page.getByRole("textbox", { name: "SFTP relay url" }),
       "https://relay.example.org/sftp",
@@ -171,7 +171,7 @@ describe("this browser's own SFTP relay", () => {
 
   test("refuses a blank Save where none is set, and stores nothing", async () => {
     renderSetting();
-    await page.getByRole("button", { name: "Set the SFTP relay" }).click();
+    await page.getByRole("button", { name: "Set SFTP relay" }).click();
     await userEvent.fill(
       page.getByRole("textbox", { name: "SFTP relay url" }),
       "   ",

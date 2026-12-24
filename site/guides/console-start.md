@@ -167,8 +167,8 @@ To stop the console, press Ctrl-C in the window where you started it.
 > Stopping the console stops an exchange that is running, and the restarted console forgets it. Run it again with your partner. An invitation that was still waiting cannot be accepted any more: create a new one.
 
 Each run's folder stays in your working folder.
-When you start the console again and open it in the same browser, it shows **Files from an exchange before a restart**, naming the folder, with **Keep the folder** and **Discard the folder**.
-**Keep the folder** leaves it for you to copy files out; **Discard the folder** deletes it.
+When you start the console again and open it in the same browser, it shows **Files from an exchange before a restart**, naming the folder, with **Keep folder** and **Discard folder**.
+**Keep folder** leaves it for you to copy files out; **Discard folder** deletes it.
 
 A WebRTC exchange's `alcove.yaml` and `.alcove.key` stay in your working folder. Move both out before you start a new WebRTC exchange.
 An SFTP connection you set up is forgotten when the console stops; set it up again.

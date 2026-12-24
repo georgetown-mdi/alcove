@@ -966,14 +966,14 @@ describe("the list", () => {
     await expect
       .element(
         page.getByRole("button", {
-          name: `Use the identity ${oldStart} (replaced)`,
+          name: `Use identity ${oldStart} (replaced)`,
         }),
       )
       .toBeInTheDocument();
     await expect
       .element(
         page.getByRole("button", {
-          name: `Use the identity ${successorStart}`,
+          name: `Use identity ${successorStart}`,
           exact: true,
         }),
       )
@@ -992,7 +992,7 @@ describe("the list", () => {
     await expect
       .element(
         page.getByRole("button", {
-          name: `Use the identity ${oldStart}`,
+          name: `Use identity ${oldStart}`,
           exact: true,
         }),
       )

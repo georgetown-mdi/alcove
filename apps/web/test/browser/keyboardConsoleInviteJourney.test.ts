@@ -347,7 +347,7 @@ async function runByKeyboard(api: ConsoleJobApi): Promise<void> {
   await reachReviewByKeyboard();
   await expect.element(page.getByText("Ready to try")).toBeInTheDocument();
   await expectStepAccessible(app.container);
-  await activate(control("button", "Run it"));
+  await activate(control("button", "Create invitation"));
 
   await expectHeadingFocused("Your invitation is ready");
   await vi.waitFor(() => expect(api.createdJobStreaming()).toBe(true));
@@ -577,7 +577,7 @@ test("console invite: the SFTP form's host-key probe presents a fingerprint, fro
     },
   });
   await openSftpFormByKeyboard();
-  await activate(control("button", "Read the fingerprint from the server"));
+  await activate(control("button", "Read fingerprint from server"));
   await expect
     .element(page.getByText("The server presented this fingerprint:"))
     .toBeInTheDocument();
@@ -604,7 +604,7 @@ test("console invite: the SFTP form's host-key probe fails on a server that is n
     },
   });
   await openSftpFormByKeyboard();
-  await activate(control("button", "Read the fingerprint from the server"));
+  await activate(control("button", "Read fingerprint from server"));
   await expect
     .element(page.getByText("Could not read the fingerprint"))
     .toBeInTheDocument();
@@ -634,7 +634,7 @@ test("console invite: browsing the secrets folder for the credential file, from 
     },
   });
   await openSftpFormByKeyboard();
-  await activate(control("button", "Choose the credential file"));
+  await activate(control("button", "Choose credential file"));
   await expect
     .element(page.getByRole("button", { name: "Open ssh" }))
     .toBeInTheDocument();
@@ -693,7 +693,7 @@ async function failWebrtcRunByKeyboard(
   await expect
     .element(page.getByText("wss://signal.example.org:8443/api/"))
     .toBeInTheDocument();
-  await activate(control("button", "Run it"));
+  await activate(control("button", "Create invitation"));
   await expectHeadingFocused("Your invitation is ready");
   await vi.waitFor(() => expect(api.createdJobStreaming()).toBe(true));
   api.emitEvent({ v: 1, type: "stage", id: "confirming protocol" });

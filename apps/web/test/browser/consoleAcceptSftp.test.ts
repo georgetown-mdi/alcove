@@ -386,10 +386,10 @@ describe("console SFTP accept: a split-directory invitation", () => {
       .element(page.getByText(SPLIT_PAIR_RETAIN_LOCKED_REASON))
       .toBeInTheDocument();
     await expect
-      .element(page.getByRole("button", { name: "Start the exchange" }))
+      .element(page.getByRole("button", { name: "Start exchange" }))
       .toBeEnabled();
 
-    await page.getByRole("button", { name: "Start the exchange" }).click();
+    await page.getByRole("button", { name: "Start exchange" }).click();
     await vi.waitFor(() =>
       expect(
         api.captured.some(
@@ -446,7 +446,7 @@ describe("console SFTP accept: author-then-launch", () => {
       )
       .toBeInTheDocument();
     await expect
-      .element(page.getByRole("button", { name: "Start the exchange" }))
+      .element(page.getByRole("button", { name: "Start exchange" }))
       .toBeDisabled();
   });
 
@@ -507,11 +507,11 @@ describe("console SFTP accept: author-then-launch", () => {
     // The card flips to the authored state and launch unblocks.
     await expect.element(page.getByText("Ready to try")).toBeInTheDocument();
     await expect
-      .element(page.getByRole("button", { name: "Start the exchange" }))
+      .element(page.getByRole("button", { name: "Start exchange" }))
       .toBeEnabled();
 
     // Start the exchange: the console runs it as a server job on the sftp arm.
-    await page.getByRole("button", { name: "Start the exchange" }).click();
+    await page.getByRole("button", { name: "Start exchange" }).click();
     await expect
       .element(page.getByRole("heading", { level: 1 }))
       .toMatchTextContent("Exchange in progress");
@@ -570,7 +570,7 @@ describe("console SFTP accept: author-then-launch", () => {
     // remote directory it names, so the split-rendezvous retain requirement is not
     // its rule and cannot stand between the operator and the launch.
     await expect
-      .element(page.getByRole("button", { name: "Start the exchange" }))
+      .element(page.getByRole("button", { name: "Start exchange" }))
       .toBeEnabled();
     expect(app.container.textContent).not.toContain(
       SPLIT_RENDEZVOUS_RETAIN_REQUIREMENT,
@@ -638,7 +638,7 @@ describe("console SFTP accept: the connection the console holds", () => {
       .element(page.getByRole("button", { name: "Set up connection" }))
       .toBeInTheDocument();
     await expect
-      .element(page.getByRole("button", { name: "Start the exchange" }))
+      .element(page.getByRole("button", { name: "Start exchange" }))
       .toBeDisabled();
   });
 
@@ -654,7 +654,7 @@ describe("console SFTP accept: the connection the console holds", () => {
     await authorConnection();
     const putIndex = api.captured.findIndex(isSftpPut);
 
-    await page.getByRole("button", { name: "Start the exchange" }).click();
+    await page.getByRole("button", { name: "Start exchange" }).click();
     await vi.waitFor(() => expect(api.hasEventStream()).toBe(true));
     api.emitEvent({
       v: 1,

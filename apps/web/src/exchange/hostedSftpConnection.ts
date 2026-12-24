@@ -157,7 +157,7 @@ export function hostedSftpCreateHeld(
 }
 
 /**
- * Why "Start the exchange" holds a hosted SFTP accept, whose server, port and
+ * Why "Start exchange" holds a hosted SFTP accept, whose server, port and
  * directory the invitation names: the relay first, then the account fields in
  * the card's reading order. Undefined when the run can start.
  */

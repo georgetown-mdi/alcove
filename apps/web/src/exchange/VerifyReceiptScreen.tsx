@@ -1173,7 +1173,7 @@ export function VerifyReceiptScreen() {
                 onClick={() => void runVerify()}
                 disabled={!canVerify || oneCsvStarvesRun}
               >
-                Verify with the signed receipt
+                Verify with signed receipt
               </Button>
               {signedReady && (
                 <Text size="xs" c="dimmed" mt={4}>

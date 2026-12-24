@@ -244,7 +244,7 @@ export function ResumeInvitationOffer({
           >
             {(props) => (
               <Button {...props} loading={loadingIdentity}>
-                Load the identity file
+                Load identity file
               </Button>
             )}
           </FileButton>
@@ -262,7 +262,7 @@ export function ResumeInvitationOffer({
                 loading={reading}
                 disabled={signing === undefined}
               >
-                Choose the file again
+                Choose file again
               </Button>
             )}
           </FileButton>
@@ -272,7 +272,7 @@ export function ResumeInvitationOffer({
           disabled={reading || loadingIdentity}
           onClick={onDiscard}
         >
-          Discard the invitation
+          Discard invitation
         </Button>
       </Group>
       {identityMissing && identityRefusal !== undefined && (

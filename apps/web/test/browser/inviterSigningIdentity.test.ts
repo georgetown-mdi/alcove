@@ -84,7 +84,7 @@ afterEach(async () => {
 });
 
 const createButton = () =>
-  page.getByRole("button", { name: "Create the invitation" });
+  page.getByRole("button", { name: "Create invitation" });
 const cardHeader = () => page.getByRole("button", { name: /^Signed receipt/ });
 const signAs = () => page.getByRole("combobox", { name: "Sign as" });
 

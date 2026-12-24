@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 
 import {
+  fetchJobInputFirstRows,
   fetchJobInputProfile,
   fetchJobInputs,
   fetchJobRendezvous,
@@ -129,6 +130,38 @@ describe("fetchJobInputs", () => {
     expect(
       await fetchJobInputs(() => Promise.reject(new Error("down"))),
     ).toEqual({ kind: "error" });
+  });
+});
+
+describe("fetchJobInputFirstRows", () => {
+  const FIRST_ROWS = { columns: ["a", "b"], rows: [["1", "2"]] };
+
+  test("asks for the named file by the delimiter chosen", async () => {
+    const fetchImpl = vi.fn(() => Promise.resolve(jsonResponse(FIRST_ROWS)));
+    expect(await fetchJobInputFirstRows("a b.csv", "\t", fetchImpl)).toEqual(
+      FIRST_ROWS,
+    );
+    expect(fetchImpl).toHaveBeenCalledWith(
+      "/api/jobs/inputs/first-rows?name=a%20b.csv&delimiter=%09",
+      { method: "GET" },
+    );
+  });
+
+  test("rejects a refusal and any body that is not five aligned rows at most", async () => {
+    const answers = [
+      jsonResponse({ error: "parse_failed" }, 400),
+      jsonResponse(null),
+      jsonResponse({ columns: ["a"], rows: "1" }),
+      jsonResponse({ columns: ["a"], rows: [[1]] }),
+      jsonResponse({ columns: ["a", "b"], rows: [["1"]] }),
+      jsonResponse({ columns: ["a"], rows: Array(6).fill(["1"]) }),
+    ];
+    for (const answer of answers)
+      await expect(
+        fetchJobInputFirstRows("a.csv", undefined, () =>
+          Promise.resolve(answer),
+        ),
+      ).rejects.toThrow("the first rows could not be read");
   });
 });
 

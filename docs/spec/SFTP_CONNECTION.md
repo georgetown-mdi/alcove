@@ -364,7 +364,7 @@ A limit: a file name the server lists is used as the server gives it, joined to 
   The run connection (`apps/web/src/psi/transport/sftpRunConnection.ts`) gives core that step (`hostKeyMismatchGuidance`); the CLI's, which names a configuration edit or an interactive re-run, is core's default.
   The run connection marks that refusal as stating its own next step (`markStatesItsOwnNextStep`), so the inviter's and the acceptor's alerts show the refusal with the browser's step as their message, in place of the fixed copy for a failed partner check.
   Both alerts take the title "The SFTP server's key does not match" (`HOST_KEY_MISMATCH_TITLE`, `isBrowserHostKeyMismatch` in `apps/web/src/psi/transport/browserSsh/browserHostKeyMismatch.ts`).
-  Each offers one action, "Change the SFTP connection" (`CHANGE_SFTP_CONNECTION_LABEL`), back to where that party's SFTP connection is set, and no Try again.
+  Each offers one action, "Change SFTP connection" (`CHANGE_SFTP_CONNECTION_LABEL`), back to where that party's SFTP connection is set, and no Try again.
   The inviter's goes to Review & create and replaces the invitation, whose link then stops working.
   The acceptor's goes to the columns step and keeps the invitation, which stays valid until it expires.
   Each alert says what its action does to the invitation.

@@ -1201,7 +1201,7 @@ describe("managed exchange detail run schedule", () => {
     await expect
       .element(
         page.getByRole("button", {
-          name: "Check readiness for the next window",
+          name: "Check readiness for next window",
         }),
       )
       .toBeInTheDocument();
@@ -2642,7 +2642,7 @@ describe("recovering an accounting this version cannot read", () => {
     );
 
     const download = page.getByRole("button", {
-      name: /Download the stored records/,
+      name: /Download stored records/,
     });
     const reset = page.getByRole("button", {
       name: "Start a fresh accounting",
@@ -2691,7 +2691,7 @@ describe("recovering an accounting this version cannot read", () => {
       );
 
       await page
-        .getByRole("button", { name: /Download the stored records/ })
+        .getByRole("button", { name: /Download stored records/ })
         .click();
 
       // The click's handler downloads inside the event dispatch, so the anchor
@@ -2729,7 +2729,7 @@ describe("recovering an accounting this version cannot read", () => {
       );
 
       await page
-        .getByRole("button", { name: /Download the stored records/ })
+        .getByRole("button", { name: /Download stored records/ })
         .click();
 
       await downloads.settled();
@@ -2808,7 +2808,7 @@ describe("recovering an accounting this version cannot read", () => {
       }),
     );
     const download = () =>
-      page.getByRole("button", { name: /Download the stored records/ });
+      page.getByRole("button", { name: /Download stored records/ });
     await expect.element(download()).toBeInTheDocument();
     expect(download().elements()).toHaveLength(1);
 
@@ -2854,7 +2854,7 @@ describe("recovering an accounting this version cannot read", () => {
       );
 
       await page
-        .getByRole("button", { name: /Download the stored records/ })
+        .getByRole("button", { name: /Download stored records/ })
         .click();
       await page
         .getByRole("button", { name: "Start a fresh accounting" })
@@ -2922,7 +2922,7 @@ describe("recovering an accounting this version cannot read", () => {
 
     // No download it cannot honor, and the accurate reason for its absence.
     expect(
-      page.getByRole("button", { name: /Download the stored records/ }).query(),
+      page.getByRole("button", { name: /Download stored records/ }).query(),
     ).toBeNull();
     await expect
       .element(page.getByText("no export of it from here", { exact: false }))
@@ -2955,7 +2955,7 @@ describe("recovering an accounting this version cannot read", () => {
       .element(page.getByRole("button", { name: /Export this accounting/ }))
       .toBeInTheDocument();
     expect(
-      page.getByRole("button", { name: /Download the stored records/ }).query(),
+      page.getByRole("button", { name: /Download stored records/ }).query(),
     ).toBeNull();
     expect(
       page.getByRole("button", { name: "Start a fresh accounting" }).query(),
@@ -3069,7 +3069,7 @@ describe("why an accounting or its note could not be read", () => {
     ).toBeNull();
     expect(
       page
-        .getByRole("button", { name: "Download the stored records (JSON)" })
+        .getByRole("button", { name: "Download stored records (JSON)" })
         .query(),
     ).toBeNull();
     expect(
@@ -3102,7 +3102,7 @@ describe("why an accounting or its note could not be read", () => {
     await expect
       .element(
         page.getByRole("button", {
-          name: "Download the stored records (JSON)",
+          name: "Download stored records (JSON)",
         }),
       )
       .toBeInTheDocument();
@@ -3243,7 +3243,7 @@ describe("an accounting a newer version of the app filed", () => {
       ).toBeNull();
 
       await page
-        .getByRole("button", { name: /Download the stored records/ })
+        .getByRole("button", { name: /Download stored records/ })
         .click();
 
       // The click's handler downloads inside the event dispatch, so the anchor
@@ -3297,7 +3297,7 @@ describe("an accounting that could not be read at all", () => {
       page.getByRole("button", { name: "Start a fresh accounting" }).query(),
     ).toBeNull();
     expect(
-      page.getByRole("button", { name: /Download the stored records/ }).query(),
+      page.getByRole("button", { name: /Download stored records/ }).query(),
     ).toBeNull();
     // And it is not the app-upgrade copy: nothing here says an upgrade stranded
     // the records or that the exchange can no longer add to them.
@@ -3402,7 +3402,7 @@ describe("an accounting read still in flight", () => {
       page.getByRole("button", { name: /Export this accounting/ }).query(),
     ).toBeNull();
     expect(
-      page.getByRole("button", { name: /Download the stored records/ }).query(),
+      page.getByRole("button", { name: /Download stored records/ }).query(),
     ).toBeNull();
     expect(
       page.getByRole("button", { name: "Start a fresh accounting" }).query(),

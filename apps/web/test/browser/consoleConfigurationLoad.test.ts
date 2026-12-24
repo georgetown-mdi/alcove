@@ -2569,7 +2569,7 @@ describe("the review step of an opened configuration's run", () => {
       .toHaveValue("NEWER-UPDATE");
   });
 
-  test("Matching keys offers Use the built-in rules over the configuration's keys, before and after an edit, in no note", async () => {
+  test("Matching keys offers Use built-in rules over the configuration's keys, before and after an edit, in no note", async () => {
     await goToReview();
     const useBuiltInRules = page.getByRole("button", {
       name: USE_BUILT_IN_RULES_LABEL,

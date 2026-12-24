@@ -5,10 +5,13 @@ import { expect, test, vi } from "vitest";
 import {
   assertLeadingLineWithinByteCeiling,
   CSV_LINE_BYTE_CEILING,
+  CsvLineByteCeilingError,
   CsvRowParseError,
   guardStreamLineByteCeiling,
+  firstRowsOf,
   loadCSVColumnSample,
   loadCSVFile,
+  loadCSVFirstRows,
   streamCSVRows,
 } from "../src/file.ts";
 import { UsageError } from "@alcove/errors/errors";
@@ -797,3 +800,209 @@ test("loadCSVColumnSample reads the stripped header the exchange keys on", async
   expect(sampled.sampledColumn).toBe("dob");
   expect(sampled.sample).toEqual(["1990-01-02", "1985-12-31"]);
 });
+
+/** A header and `count` numbered rows. */
+function numberedRows(count: number): string {
+  const rows = Array.from({ length: count }, (_unused, i) => `${i},row ${i}\n`);
+  return `id,name\n${rows.join("")}`;
+}
+
+test("loadCSVFirstRows: the header and the first rows, equal to a whole read's", async () => {
+  const read = await loadCSVFirstRows(streamOf(numberedRows(20)), 5);
+  const whole = await loadCSVFile(streamOf(numberedRows(20)));
+  expect(read.columns).toEqual(["id", "name"]);
+  expect(read.rows).toHaveLength(5);
+  expect(read).toEqual(firstRowsOf(whole.meta.fields ?? [], whole.data, 5));
+});
+
+test("loadCSVFirstRows: the limit holds where the rows arrive in small chunks", async () => {
+  const read = await loadCSVFirstRows(chunkedStreamOf(numberedRows(20), 7), 5);
+  expect(read.rows).toEqual(
+    [0, 1, 2, 3, 4].map((i) => [String(i), `row ${i}`]),
+  );
+});
+
+test("loadCSVFirstRows: stops and closes the source rather than reading to its end", async () => {
+  const endless = new Readable({
+    read() {
+      this.push(Buffer.from("1,again\n".repeat(1000)));
+    },
+  });
+  endless.unshift(Buffer.from("id,name\n"));
+  const read = await loadCSVFirstRows(endless, 5);
+  expect(read.rows).toHaveLength(5);
+  expect(endless.destroyed).toBe(true);
+});
+
+test("loadCSVFirstRows: a browser File is read the same way", async () => {
+  const file = new File([numberedRows(20)], "people.csv");
+  const read = await loadCSVFirstRows(
+    file as unknown as Parameters<typeof loadCSVFirstRows>[0],
+    5,
+  );
+  expect(read.rows).toHaveLength(5);
+});
+
+test("loadCSVFirstRows: fewer rows than the limit, none, and an empty file", async () => {
+  expect((await loadCSVFirstRows(streamOf("a,b\n1,2\n"), 5)).rows).toEqual([
+    ["1", "2"],
+  ]);
+  expect(await loadCSVFirstRows(streamOf("a,b\n"), 5)).toEqual({
+    columns: ["a", "b"],
+    rows: [],
+  });
+  expect((await loadCSVFirstRows(streamOf(""), 5)).columns).toEqual([]);
+});
+
+test("loadCSVFirstRows: takes the delimiter named, and refuses a faulted row", async () => {
+  expect(
+    (await loadCSVFirstRows(streamOf("a\tb\n1\t2\n"), 5, "\t")).rows,
+  ).toEqual([["1", "2"]]);
+  await expect(
+    loadCSVFirstRows(streamOf("a,b\n1,2,3\n"), 5),
+  ).rejects.toBeInstanceOf(CsvRowParseError);
+});
+
+type FirstRowsSource = Parameters<typeof loadCSVFirstRows>[0];
+
+const firstRowsSources: Array<[string, (content: string) => FirstRowsSource]> =
+  [
+    ["a Node stream", (content) => streamOf(content)],
+    [
+      "a File",
+      (content) =>
+        new File([content], "input.csv") as unknown as FirstRowsSource,
+    ],
+  ];
+
+/** Data rows `from` to `to`, one line each. */
+function idRows(from: number, to: number): string {
+  let rows = "";
+  for (let i = from; i <= to; i += 1) rows += `${i},row ${i}\n`;
+  return rows;
+}
+
+const firstFive = {
+  columns: ["id", "name"],
+  rows: [1, 2, 3, 4, 5].map((i) => [String(i), `row ${i}`]),
+};
+
+test.each(firstRowsSources)(
+  "loadCSVFirstRows: blank lines among the first rows are not rows, from %s",
+  async (_name, sourceOf) => {
+    for (const content of [
+      `id,name\n${idRows(1, 2)}\n${idRows(3, 8)}`,
+      `id,name\n${"\n".repeat(12)}${idRows(1, 5)}`,
+      `\n\nid,name\n${idRows(1, 1)}\n\n${idRows(2, 7)}`,
+    ]) {
+      expect(await loadCSVFirstRows(sourceOf(content), 5)).toEqual(firstFive);
+    }
+  },
+);
+
+test.each(firstRowsSources)(
+  "loadCSVFirstRows: a fault after the rows is not reported, from %s",
+  async (_name, sourceOf) => {
+    for (const faulted of [
+      "6,row 6,extra\n",
+      "6\n",
+      '6,"row"6\n',
+      '6,"unterminated\n',
+    ]) {
+      const content = `id,name\n\n${idRows(1, 5)}${faulted}${idRows(7, 8)}`;
+      await expect(loadCSVFile(sourceOf(content))).rejects.toBeInstanceOf(
+        CsvRowParseError,
+      );
+      expect(await loadCSVFirstRows(sourceOf(content), 5)).toEqual(firstFive);
+    }
+  },
+);
+
+test.each(firstRowsSources)(
+  "loadCSVFirstRows: a fault within the rows fails the read, from %s",
+  async (_name, sourceOf) => {
+    for (const content of [
+      `id,name\n\n\n${idRows(1, 4)}5,row 5,extra\n${idRows(6, 8)}`,
+      `id,name\n${idRows(1, 4)}5,"row"5\n${idRows(6, 8)}`,
+      `id,name\n${idRows(1, 2)}3,"unterminated\n${idRows(4, 8)}`,
+      `id,"name"x\n${idRows(1, 8)}`,
+      `id,"name\n${idRows(1, 8)}`,
+    ]) {
+      await expect(
+        loadCSVFirstRows(sourceOf(content), 5),
+      ).rejects.toBeInstanceOf(CsvRowParseError);
+    }
+  },
+);
+
+test.each(firstRowsSources)(
+  "loadCSVFirstRows: splits rows at the newline the whole read uses, from %s",
+  async (_name, sourceOf) => {
+    // Five rows with bare CRs outnumber the CRLFs among the first six lines,
+    // so a newline guessed from those lines alone differs from the file's.
+    for (const [header, lead, cells] of [
+      ["note", "", ["a\rb\rc"]],
+      ["id,note", "1,", ["1", "a\rb\rc"]],
+    ] as const) {
+      const content = `${header}\r\n${`${lead}a\rb\rc\r\n`.repeat(5)}${`${lead}plain\r\n`.repeat(100)}`;
+      const whole = await loadCSVFile(sourceOf(content));
+      const expected = firstRowsOf(whole.meta.fields ?? [], whole.data, 5);
+      expect(expected.rows).toEqual(Array.from({ length: 5 }, () => cells));
+      expect(await loadCSVFirstRows(sourceOf(content), 5)).toEqual(expected);
+    }
+  },
+);
+
+test("loadCSVFirstRows: equals a whole read's however the text is split", async () => {
+  const content =
+    'id;id;note\r\n\r\n1;a;"two\r\nlines"\r\n2;b;"a ""b"""\r\n\r\n' +
+    "3;c;x\r\n4;d;y\r\n5;e;z\r\n6;f;w";
+  const whole = await loadCSVFile(
+    streamOf(content),
+    CSV_LINE_BYTE_CEILING,
+    "detect",
+  );
+  const expected = firstRowsOf(whole.meta.fields ?? [], whole.data, 5);
+  expect(expected.rows).toHaveLength(5);
+  for (const pieceSize of [1, 7, content.length]) {
+    expect(
+      await loadCSVFirstRows(chunkedStreamOf(content, pieceSize), 5, "detect"),
+    ).toEqual(expected);
+  }
+});
+
+test("loadCSVFirstRows: stops reading a large File once it holds the rows", async () => {
+  let pulls = 0;
+  let cancelled = false;
+  const encoder = new TextEncoder();
+  const file = new File(["id,name\n"], "large.csv");
+  Object.defineProperty(file, "stream", {
+    value: () =>
+      new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(encoder.encode(`id,name\n\n${idRows(1, 3)}`));
+        },
+        pull(controller) {
+          pulls += 1;
+          controller.enqueue(encoder.encode(idRows(4, 1000)));
+        },
+        cancel() {
+          cancelled = true;
+        },
+      }),
+  });
+  expect(await loadCSVFirstRows(file as unknown as FirstRowsSource, 5)).toEqual(
+    firstFive,
+  );
+  expect(cancelled).toBe(true);
+  expect(pulls).toBeLessThan(5);
+});
+
+test.each(firstRowsSources)(
+  "loadCSVFirstRows: holds the single-line byte ceiling, from %s",
+  async (_name, sourceOf) => {
+    await expect(
+      loadCSVFirstRows(sourceOf("a".repeat(100)), 5, undefined, 16),
+    ).rejects.toBeInstanceOf(CsvLineByteCeilingError);
+  },
+);

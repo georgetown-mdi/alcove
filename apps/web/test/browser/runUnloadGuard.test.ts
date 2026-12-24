@@ -94,7 +94,7 @@ describe("leaving the page during a live browser exchange", () => {
     await page
       .getByRole("button", { name: "Continue to review & create" })
       .click();
-    await page.getByRole("button", { name: "Create the invitation" }).click();
+    await page.getByRole("button", { name: "Create invitation" }).click();
 
     // The mint is where the unsaved-work guard disarms and this browser starts
     // listening for the partner, so from here a confirmed unload is the live
@@ -152,9 +152,7 @@ describe("leaving the page during a live browser exchange", () => {
     await expect
       .element(page.getByRole("heading", { name: "Confirm your columns" }))
       .toBeInTheDocument();
-    await userEvent.click(
-      page.getByRole("button", { name: "Start the exchange" }),
-    );
+    await userEvent.click(page.getByRole("button", { name: "Start exchange" }));
 
     // The launch is where the unsaved-work guard disarms and this seat starts
     // dialing, so from here a confirmed unload is the live run's own guard.

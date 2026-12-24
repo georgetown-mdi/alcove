@@ -238,7 +238,7 @@ async function createSealedInvitation() {
   await page
     .getByRole("button", { name: "Continue to review & create" })
     .click();
-  await page.getByRole("button", { name: "Create the invitation" }).click();
+  await page.getByRole("button", { name: "Create invitation" }).click();
   await expect
     .element(page.getByRole("heading", { level: 1 }))
     .toMatchTextContent("Your invitation is ready");
@@ -894,7 +894,7 @@ describe("inviter screen", () => {
       .element(page.getByText("Resolve the problem above to continue."))
       .toBeInTheDocument();
     const createButton = page.getByRole("button", {
-      name: "Create the invitation",
+      name: "Create invitation",
     });
     await expect.element(createButton).toBeDisabled();
 
@@ -1004,7 +1004,7 @@ describe("inviter screen", () => {
       .element(page.getByText("Resolve the problem above to continue."))
       .toBeInTheDocument();
     await expect
-      .element(page.getByRole("button", { name: "Create the invitation" }))
+      .element(page.getByRole("button", { name: "Create invitation" }))
       .toBeDisabled();
 
     // The Problems entry links into the Cleaning tab, where the per-field alarm
@@ -1095,6 +1095,42 @@ describe("inviter screen", () => {
     await expect
       .element(page.getByLabelText(usedLabel("program_code")))
       .toHaveValue("payload");
+  });
+
+  test("the read file's first rows show on request, and shut on another file", async () => {
+    app.render(createElement(InviterScreen));
+    await expect
+      .element(page.getByText("Drag your CSV here", { exact: false }))
+      .toBeInTheDocument();
+    const fileInput = page.elementLocator(
+      document.querySelector('input[type="file"]') as HTMLElement,
+    );
+    const upload = (content: string, name: string) =>
+      userEvent.upload(
+        fileInput,
+        new File([content], name, { type: "text/csv" }),
+      );
+    const rows = Array.from({ length: 8 }, (_unused, i) => `Row${i},Smith\n`);
+    await upload(`first_name,last_name\n${rows.join("")}`, "first.csv");
+    const firstRows = page.getByRole("button", { name: "Show the first rows" });
+    await expect.element(firstRows).toHaveAttribute("aria-expanded", "false");
+    await firstRows.click();
+    await expect
+      .element(page.getByRole("cell", { name: "Row4" }))
+      .toBeInTheDocument();
+    expect(page.getByRole("cell", { name: /^Row/ }).elements()).toHaveLength(5);
+
+    await upload("first_name,last_name\nCara,Cole\n", "second.csv");
+    await expect.element(page.getByText("second.csv")).toBeInTheDocument();
+    await expect.element(firstRows).toHaveAttribute("aria-expanded", "false");
+    expect(document.body.textContent).not.toContain("Cara");
+
+    await userEvent.selectOptions(
+      page.getByLabelText("How your file separates fields"),
+      "other",
+    );
+    await expect.element(firstRows).not.toBeInTheDocument();
+    await expect.element(page.getByText("second.csv")).toBeInTheDocument();
   });
 
   test("navigation never writes the file to storage or disk", async () => {
@@ -1278,7 +1314,7 @@ describe("inviter screen", () => {
     await page
       .getByRole("button", { name: "Continue to review & create" })
       .click();
-    await page.getByRole("button", { name: "Create the invitation" }).click();
+    await page.getByRole("button", { name: "Create invitation" }).click();
     await expect
       .element(page.getByRole("heading", { level: 1 }))
       .toMatchTextContent("Your invitation is ready");
@@ -1410,7 +1446,7 @@ describe("inviter screen", () => {
         .getByRole("button", { name: "Back to Review & create" })
         .click();
       const create = page.getByRole("button", {
-        name: "Create the invitation",
+        name: "Create invitation",
       });
       await expect.element(create).toBeEnabled();
       await create.click();
@@ -1997,7 +2033,7 @@ describe("inviter screen", () => {
     // so every term is still editable.
     mintHarness.fail = new Error("internal mint failure");
     const createButton = page.getByRole("button", {
-      name: "Create the invitation",
+      name: "Create invitation",
     });
     await createButton.click();
     await expect
@@ -2034,7 +2070,7 @@ describe("inviter screen", () => {
     // to change instead of the fixed message an internal failure gets.
     await reachReviewCreate();
     const createButton = page.getByRole("button", {
-      name: "Create the invitation",
+      name: "Create invitation",
     });
 
     mintHarness.fail = transformCheckRefusal("uncompilable-step");
@@ -2095,7 +2131,7 @@ describe("inviter screen", () => {
     // command-line transport mints nothing at Create and everything at Save.
     await reachReviewCreate();
     await chooseSftpSaveFile();
-    await page.getByRole("button", { name: "Create the invitation" }).click();
+    await page.getByRole("button", { name: "Create invitation" }).click();
     await expect
       .element(page.getByRole("heading", { level: 1 }))
       .toMatchTextContent("Save your exchange file");
@@ -2175,7 +2211,7 @@ describe("inviter screen", () => {
     );
     await reachReviewCreate();
     const createButton = page.getByRole("button", {
-      name: "Create the invitation",
+      name: "Create invitation",
     });
 
     for (const [what, failure] of untaggedFailures()) {
@@ -2214,7 +2250,7 @@ describe("inviter screen", () => {
     );
     await reachReviewCreate();
     await chooseSftpSaveFile();
-    await page.getByRole("button", { name: "Create the invitation" }).click();
+    await page.getByRole("button", { name: "Create invitation" }).click();
     await expect
       .element(page.getByRole("heading", { level: 1 }))
       .toMatchTextContent("Save your exchange file");
@@ -2355,6 +2391,44 @@ describe("inviter screen", () => {
     expect(document.querySelector(`.${styles.fileCard}`)).toBeNull();
     expect(document.querySelector(`.${styles.callout}`)).toBeNull();
     await expect.element(continueButton).toBeDisabled();
+  });
+
+  test("the first rows of a file leave the page while another is read", async () => {
+    app.render(createElement(InviterScreen));
+    await expect.element(page.getByLabelText("Your name")).toBeInTheDocument();
+    const upload = (content: string, name: string) =>
+      userEvent.upload(
+        page.elementLocator(
+          document.querySelector('input[type="file"]') as HTMLElement,
+        ),
+        new File([content], name, { type: "text/csv" }),
+      );
+    const control = page.getByRole("button", { name: "Show the first rows" });
+    const table = page.getByRole("table", { name: "First rows of the file" });
+
+    await upload("first_name,last_name\nAnn,Lee\n", "first.csv");
+    await control.click();
+    await expect.element(table).toBeInTheDocument();
+    expect(app.container.textContent).toContain("Ann");
+
+    csvLoadHarness.defer = true;
+    await upload("first_name,last_name\nCara,Cole\n", "second.csv");
+    await vi.waitFor(() => expect(csvLoadHarness.resolve).toBeDefined());
+    await expect.poll(() => table.query()).toBeNull();
+    expect(control.query()).toBeNull();
+    expect(app.container.textContent).not.toContain("Ann");
+    expect(app.container.textContent).not.toContain("Lee");
+
+    csvLoadHarness.resolve?.({
+      data: [{ first_name: "Cara", last_name: "Cole" }],
+      errors: [],
+      meta: {
+        fields: ["first_name", "last_name"],
+        sanitizedColumnPositions: [],
+      },
+    });
+    await expect.element(control).toHaveAttribute("aria-expanded", "false");
+    expect(app.container.textContent).not.toContain("Ann");
   });
 
   test("post-create: the share screen offers the artifacts while listening", async () => {
@@ -3105,7 +3179,7 @@ describe("inviter screen", () => {
 
     // Create seals the terms and routes to the save surface, and the browser
     // NEVER started a run for a command-line transport.
-    await page.getByRole("button", { name: "Create the invitation" }).click();
+    await page.getByRole("button", { name: "Create invitation" }).click();
     await expect
       .element(page.getByRole("heading", { level: 1 }))
       .toMatchTextContent("Save your exchange file");
@@ -3137,7 +3211,7 @@ describe("inviter screen", () => {
     try {
       await reachReviewCreate();
       await chooseSftpSaveFile();
-      await page.getByRole("button", { name: "Create the invitation" }).click();
+      await page.getByRole("button", { name: "Create invitation" }).click();
       await expect
         .element(page.getByRole("heading", { level: 1 }))
         .toMatchTextContent("Save your exchange file");
@@ -3249,7 +3323,7 @@ describe("inviter screen", () => {
       await page
         .getByLabelText("Over a shared folder, run by the command-line tool")
         .click();
-      await page.getByRole("button", { name: "Create the invitation" }).click();
+      await page.getByRole("button", { name: "Create invitation" }).click();
       await expect
         .element(page.getByRole("heading", { level: 1 }))
         .toMatchTextContent("Save your exchange file");
@@ -3312,7 +3386,7 @@ describe("inviter screen", () => {
   test("the hosted save surface offers no partner accept kit", async () => {
     await reachReviewCreate();
     await chooseSftpSaveFile();
-    await page.getByRole("button", { name: "Create the invitation" }).click();
+    await page.getByRole("button", { name: "Create invitation" }).click();
     await expect
       .element(page.getByRole("heading", { level: 1 }))
       .toMatchTextContent("Save your exchange file");
@@ -3326,7 +3400,7 @@ describe("inviter screen", () => {
     try {
       await reachReviewCreate();
       await chooseSftpSaveFile();
-      await page.getByRole("button", { name: "Create the invitation" }).click();
+      await page.getByRole("button", { name: "Create invitation" }).click();
       await userEvent.fill(
         page.getByLabelText("SFTP server host"),
         "first.example.gov",
@@ -3663,7 +3737,7 @@ describe("a hosted SFTP invite run in this tab", () => {
   async function createHostedSftpInvitation() {
     await reachReviewCreate();
     await page.getByLabelText("Over SFTP, in this browser").click();
-    const create = page.getByRole("button", { name: "Create the invitation" });
+    const create = page.getByRole("button", { name: "Create invitation" });
     await expect.element(create).toBeDisabled();
     await expect
       .element(
@@ -3673,7 +3747,7 @@ describe("a hosted SFTP invite run in this tab", () => {
       )
       .toBeInTheDocument();
 
-    await page.getByRole("button", { name: "Set the SFTP relay" }).click();
+    await page.getByRole("button", { name: "Set SFTP relay" }).click();
     await userEvent.fill(page.getByLabelText("SFTP relay url"), RELAY_URL);
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await userEvent.fill(

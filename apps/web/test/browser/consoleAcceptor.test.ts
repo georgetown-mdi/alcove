@@ -391,7 +391,7 @@ describe("console acceptor of a webrtc invitation", () => {
     expect(
       page.getByRole("button", { name: /How files are handled/ }).query(),
     ).toBeNull();
-    await page.getByRole("button", { name: "Start the exchange" }).click();
+    await page.getByRole("button", { name: "Start exchange" }).click();
     await expect
       .element(page.getByRole("heading", { level: 1 }))
       .toMatchTextContent("Exchange in progress");
@@ -475,7 +475,7 @@ describe("console acceptor of a webrtc invitation", () => {
     expect(setupRequests()).toEqual([]);
 
     await page.getByRole("button", { name: "Accept and continue" }).click();
-    await page.getByRole("button", { name: "Start the exchange" }).click();
+    await page.getByRole("button", { name: "Start exchange" }).click();
     // The same observation sees the setup once the launch starts it.
     await vi.waitFor(() =>
       expect(setupRequests()).toEqual([
@@ -734,7 +734,7 @@ describe("console acceptor of a webrtc invitation", () => {
     expect(page.getByRole("button", { name: "Try again" }).query()).toBeNull();
     await page.getByRole("button", { name: "Back to your columns" }).click();
     await expect
-      .element(page.getByRole("button", { name: "Start the exchange" }))
+      .element(page.getByRole("button", { name: "Start exchange" }))
       .toBeInTheDocument();
   });
 
@@ -757,7 +757,7 @@ describe("console acceptor of a webrtc invitation", () => {
       document.querySelectorAll('[role="alert"] button, [role="alert"] a'),
     );
     expect(actions.map((action) => action.textContent.trim())).toEqual([
-      "Go to the start page",
+      "Go to start page",
     ]);
     expect(actions[0].getAttribute("href")).toBe("/quick");
   });
@@ -829,7 +829,7 @@ describe("console acceptor once the invitation is accepted", () => {
     await page.getByRole("button", { name: "Back to your columns" }).click();
     await page.getByRole("button", { name: /How files are handled/ }).click();
     await page.getByLabelText("Keep every exchange file").click();
-    await page.getByRole("button", { name: "Start the exchange" }).click();
+    await page.getByRole("button", { name: "Start exchange" }).click();
     await vi.waitFor(() => expect(api.hasEventStream()).toBe(true));
     const [refused, retried] = api.captured
       .filter(
@@ -1366,11 +1366,11 @@ async function reachAcceptColumns() {
     .toBeInTheDocument();
 }
 
-// The same walk, through the launch: "Start the exchange" fires the console job
+// The same walk, through the launch: "Start exchange" fires the console job
 // create.
 async function reachAcceptStart() {
   await reachAcceptColumns();
-  await page.getByRole("button", { name: "Start the exchange" }).click();
+  await page.getByRole("button", { name: "Start exchange" }).click();
 }
 
 describe("console acceptor sanitized-header notice", () => {
@@ -1398,7 +1398,7 @@ describe("console acceptor sanitized-header notice", () => {
       .toBeInTheDocument();
     // A notice, not a refusal: the launch is still offered.
     await expect
-      .element(page.getByRole("button", { name: "Start the exchange" }))
+      .element(page.getByRole("button", { name: "Start exchange" }))
       .toBeEnabled();
   });
 });
@@ -1491,7 +1491,7 @@ describe("console acceptor file-handling gate", () => {
       .toBeInTheDocument();
     expect(app.container.textContent).toContain(RETAIN_MODE_BILATERAL_NOTICE);
     await expect
-      .element(page.getByRole("button", { name: "Start the exchange" }))
+      .element(page.getByRole("button", { name: "Start exchange" }))
       .toBeEnabled();
   });
 
@@ -1516,7 +1516,7 @@ describe("console acceptor file-handling gate", () => {
       )
       .toBeInTheDocument();
     await expect
-      .element(page.getByRole("button", { name: "Start the exchange" }))
+      .element(page.getByRole("button", { name: "Start exchange" }))
       .toBeDisabled();
     // The disabled button's reason is spoken, not only shown.
     await expect
@@ -1533,7 +1533,7 @@ describe("console acceptor file-handling gate", () => {
       "auto",
     );
     await expect
-      .element(page.getByRole("button", { name: "Start the exchange" }))
+      .element(page.getByRole("button", { name: "Start exchange" }))
       .toBeEnabled();
   });
 
@@ -1559,10 +1559,10 @@ describe("console acceptor file-handling gate", () => {
       SPLIT_RENDEZVOUS_RETAIN_REQUIREMENT,
     );
     await expect
-      .element(page.getByRole("button", { name: "Start the exchange" }))
+      .element(page.getByRole("button", { name: "Start exchange" }))
       .toBeEnabled();
 
-    await page.getByRole("button", { name: "Start the exchange" }).click();
+    await page.getByRole("button", { name: "Start exchange" }).click();
     await vi.waitFor(() =>
       expect(
         api.captured.some(
@@ -1621,7 +1621,7 @@ describe("console acceptor server-job keep-open callout", () => {
     await expect
       .element(page.getByRole("heading", { name: "Confirm your columns" }))
       .toBeInTheDocument();
-    await page.getByRole("button", { name: "Start the exchange" }).click();
+    await page.getByRole("button", { name: "Start exchange" }).click();
 
     // The console is running the accept: the keep-open callout names the run the tab
     // is holding, the same copy the inviter's server-job run shows.

@@ -215,7 +215,7 @@ describe("ReviewCreateSection: the rules the keys were selected with", () => {
     render(editorWithKeyMoved(editorFromCsv("Dana Okafor", csv), 0, 1));
 
     await expect
-      .element(page.getByRole("button", { name: "Create the invitation" }))
+      .element(page.getByRole("button", { name: "Create invitation" }))
       .toBeEnabled();
     expect(app.container.textContent).not.toMatch(/citation/i);
   });
@@ -234,7 +234,7 @@ describe("ReviewCreateSection: an unused default value", () => {
       "A default value will not be substituted",
     );
     await expect
-      .element(page.getByRole("button", { name: "Create the invitation" }))
+      .element(page.getByRole("button", { name: "Create invitation" }))
       .toBeEnabled();
   });
 });
@@ -252,7 +252,7 @@ describe("ReviewCreateSection: the Connection settings", () => {
     ...change,
   });
   const createButton = () =>
-    page.getByRole("button", { name: "Create the invitation" });
+    page.getByRole("button", { name: "Create invitation" });
 
   test("show the coordination server and a relay line, and leave the create open", async () => {
     render(editorFromCsv("Dana Okafor", csv), {
@@ -340,6 +340,9 @@ describe("ReviewCreateSection: a run of an opened configuration", () => {
         }),
       )
       .toBeInTheDocument();
+    expect(app.container.textContent).toContain(
+      "Check every term before you create the invitation.",
+    );
   });
 
   test("a run that makes no invitation offers no duration", async () => {
@@ -362,6 +365,10 @@ describe("ReviewCreateSection: a run of an opened configuration", () => {
         }),
       )
       .toBeInTheDocument();
+    expect(app.container.textContent).toContain(
+      "Check every term before you start the exchange.",
+    );
+    expect(app.container.textContent).toContain("Ready to start.");
   });
 
   test("a configuration saved back rather than run offers no duration", async () => {
@@ -381,6 +388,18 @@ describe("ReviewCreateSection: a run of an opened configuration", () => {
       page.getByRole("rowheader", { name: "Invitation duration" }).query(),
     ).toBeNull();
     expect(app.container.textContent).not.toContain("Shared now, it expires");
+    await expect
+      .element(page.getByRole("button", { name: START_OPENED_EXCHANGE_LABEL }))
+      .toBeDisabled();
+    expect(
+      page.getByRole("button", { name: "Create invitation" }).query(),
+    ).toBeNull();
+    expect(app.container.textContent).toContain(
+      "Check every term before you save your changes.",
+    );
+    expect(app.container.textContent).not.toContain(
+      "before you create the invitation",
+    );
   });
 
   test("changed terms are warned of, and the run can still start", async () => {

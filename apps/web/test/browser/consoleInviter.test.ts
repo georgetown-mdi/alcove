@@ -113,6 +113,14 @@ const CLIENTS_PROFILE = {
   ],
 };
 
+const CLIENTS_FIRST_ROWS = {
+  columns: CLIENTS_PROFILE.columns,
+  rows: [
+    ["1", "Ann", "Lee", "01/02/1990", "A"],
+    ["2", "Bo", "Ray", "03/04/1985", "B"],
+  ],
+};
+
 interface CapturedRequest {
   url: string;
   method: string;
@@ -298,6 +306,8 @@ function stubJobApi(options: StubOptions = {}): {
               ? new Response(null, { status: options.profileStatus })
               : jsonResponse(profile),
         );
+      if (url.startsWith("/api/jobs/inputs/first-rows"))
+        return Promise.resolve(jsonResponse(CLIENTS_FIRST_ROWS));
       if (url === "/api/jobs/inputs/coverage")
         return Promise.resolve(
           options.coverageStatus !== undefined
@@ -698,8 +708,8 @@ describe("console inviter file picker states", () => {
 });
 
 describe("console inviter two-stage pick", () => {
-  test("selecting a file shows a pre-commit confirm panel with columns, rows, and samples", async () => {
-    stubJobApi();
+  test("selecting a file shows a pre-commit confirm panel with columns, rows, and the first rows on request", async () => {
+    const { captured } = stubJobApi();
     app.render(createElement(InviterScreen));
     await userEvent.fill(page.getByLabelText("Your name"), "Dana Okafor");
     await page.getByRole("button", { name: "Select clients.csv" }).click();
@@ -708,12 +718,22 @@ describe("console inviter two-stage pick", () => {
     await expect
       .element(page.getByText("Confirm this file"))
       .toBeInTheDocument();
-    // The per-column sample peek shows the profiled sample values (the dob sample
-    // appears only here).
-    await expect.element(page.getByText("Sample values")).toBeInTheDocument();
+    // No value from the file shows, or is asked for, until the operator opens it.
+    const firstRows = page.getByRole("button", { name: "Show the first rows" });
+    await expect.element(firstRows).toHaveAttribute("aria-expanded", "false");
+    expect(app.container.textContent).not.toContain("01/02/1990");
+    const asked = () =>
+      captured
+        .map(({ url }) => url)
+        .filter((url) => url.startsWith("/api/jobs/inputs/first-rows"));
+    expect(asked()).toEqual([]);
+    await firstRows.click();
     await expect
-      .element(page.getByText("01/02/1990", { exact: false }))
+      .element(page.getByRole("cell", { name: "01/02/1990" }))
       .toBeInTheDocument();
+    expect(asked()).toEqual([
+      "/api/jobs/inputs/first-rows?name=clients.csv&delimiter=%2C",
+    ]);
 
     // Committing seeds the screen: the row is marked Selected and Continue enables.
     await page.getByRole("button", { name: "Use this file" }).click();
@@ -894,8 +914,8 @@ describe("console inviter browser signing identity", () => {
       "Load an identity from a file": page.getByRole("button", {
         name: "Load an identity from a file",
       }),
-      "Load the identity file": page.getByRole("button", {
-        name: "Load the identity file",
+      "Load identity file": page.getByRole("button", {
+        name: "Load identity file",
       }),
       "Save certificate": page.getByRole("button", {
         name: "Save certificate",
@@ -998,7 +1018,9 @@ describe("console inviter file-handling gate", () => {
       .toBeInTheDocument();
     expect(app.container.textContent).toContain(RETAIN_MODE_BILATERAL_NOTICE);
     await expect
-      .element(page.getByRole("button", { name: "Run it", exact: true }))
+      .element(
+        page.getByRole("button", { name: "Create invitation", exact: true }),
+      )
       .toBeEnabled();
   });
 
@@ -1023,7 +1045,9 @@ describe("console inviter file-handling gate", () => {
       .element(page.getByText("Writing without renaming"))
       .toBeInTheDocument();
 
-    await page.getByRole("button", { name: "Run it", exact: true }).click();
+    await page
+      .getByRole("button", { name: "Create invitation", exact: true })
+      .click();
     await vi.waitFor(() => {
       expect(
         api.captured.some(
@@ -1061,7 +1085,9 @@ describe("console inviter file-handling gate", () => {
       )
       .toBeInTheDocument();
     await expect
-      .element(page.getByRole("button", { name: "Run it", exact: true }))
+      .element(
+        page.getByRole("button", { name: "Create invitation", exact: true }),
+      )
       .toBeDisabled();
     // Shown beside the action, and voiced for a screen reader at the button.
     await expect
@@ -1072,7 +1098,7 @@ describe("console inviter file-handling gate", () => {
     await expect
       .element(
         page.getByText(
-          "Resolve the file-handling settings above before you can run it.",
+          "Resolve the file-handling settings above before you can create.",
         ),
       )
       .toBeInTheDocument();
@@ -1087,9 +1113,13 @@ describe("console inviter file-handling gate", () => {
       "auto",
     );
     await expect
-      .element(page.getByRole("button", { name: "Run it", exact: true }))
+      .element(
+        page.getByRole("button", { name: "Create invitation", exact: true }),
+      )
       .toBeEnabled();
-    await expect.element(page.getByText("Ready to run.")).toBeInTheDocument();
+    await expect
+      .element(page.getByText("Ready to create."))
+      .toBeInTheDocument();
   });
 });
 
@@ -1115,7 +1145,9 @@ describe("console inviter diagnostics gate", () => {
     await setCheckbox(SWEEP_CONTROL_LABEL, true);
 
     await expect
-      .element(page.getByRole("button", { name: "Run it", exact: true }))
+      .element(
+        page.getByRole("button", { name: "Create invitation", exact: true }),
+      )
       .toBeDisabled();
     // Shown beside the action, and voiced for a screen reader at the button.
     await expect
@@ -1128,7 +1160,7 @@ describe("console inviter diagnostics gate", () => {
     await expect
       .element(
         page.getByText(
-          "Resolve the diagnostics-and-recovery settings above before you can run it.",
+          "Resolve the diagnostics-and-recovery settings above before you can create.",
         ),
       )
       .toBeInTheDocument();
@@ -1136,9 +1168,13 @@ describe("console inviter diagnostics gate", () => {
     await setCheckbox(SWEEP_CONFIRMATION_LABEL, true);
 
     await expect
-      .element(page.getByRole("button", { name: "Run it", exact: true }))
+      .element(
+        page.getByRole("button", { name: "Create invitation", exact: true }),
+      )
       .toBeEnabled();
-    await expect.element(page.getByText("Ready to run.")).toBeInTheDocument();
+    await expect
+      .element(page.getByText("Ready to create."))
+      .toBeInTheDocument();
   });
 });
 
@@ -1164,7 +1200,9 @@ describe("console inviter split-rendezvous retain gate", () => {
       .element(page.getByLabelText("Over a shared folder, run here"))
       .toBeChecked();
     await expect
-      .element(page.getByRole("button", { name: "Run it", exact: true }))
+      .element(
+        page.getByRole("button", { name: "Create invitation", exact: true }),
+      )
       .toBeDisabled();
     expect(app.container.textContent).toContain(
       SPLIT_RENDEZVOUS_RETAIN_REQUIREMENT,
@@ -1172,7 +1210,9 @@ describe("console inviter split-rendezvous retain gate", () => {
 
     await turnRetainModeOn();
     await expect
-      .element(page.getByRole("button", { name: "Run it", exact: true }))
+      .element(
+        page.getByRole("button", { name: "Create invitation", exact: true }),
+      )
       .toBeEnabled();
   });
 
@@ -1187,7 +1227,9 @@ describe("console inviter split-rendezvous retain gate", () => {
     await reachReviewCreate();
     await turnRetainModeOn();
     await expect
-      .element(page.getByRole("button", { name: "Run it", exact: true }))
+      .element(
+        page.getByRole("button", { name: "Create invitation", exact: true }),
+      )
       .toBeEnabled();
 
     await setRetainMode(false);
@@ -1195,7 +1237,9 @@ describe("console inviter split-rendezvous retain gate", () => {
       .element(page.getByLabelText("Keep every exchange file"))
       .not.toBeChecked();
     await expect
-      .element(page.getByRole("button", { name: "Run it", exact: true }))
+      .element(
+        page.getByRole("button", { name: "Create invitation", exact: true }),
+      )
       .toBeDisabled();
     expect(app.container.textContent).toContain(
       SPLIT_RENDEZVOUS_RETAIN_REQUIREMENT,
@@ -1247,7 +1291,9 @@ describe("console inviter over WebRTC", () => {
     const field = page.getByLabelText("Coordination server or web app address");
     await expect.element(field).toHaveValue("");
     await expect
-      .element(page.getByRole("button", { name: "Run it", exact: true }))
+      .element(
+        page.getByRole("button", { name: "Create invitation", exact: true }),
+      )
       .toBeDisabled();
     await expect
       .element(
@@ -1276,7 +1322,9 @@ describe("console inviter over WebRTC", () => {
       page.getByRole("button", { name: /How files are handled/ }).query(),
     ).toBeNull();
 
-    await page.getByRole("button", { name: "Run it", exact: true }).click();
+    await page
+      .getByRole("button", { name: "Create invitation", exact: true })
+      .click();
     await expect
       .element(page.getByRole("heading", { level: 1 }))
       .toMatchTextContent("Your invitation is ready");
@@ -1517,7 +1565,9 @@ describe("console inviter over WebRTC", () => {
       ownRelay,
     });
 
-    await page.getByRole("button", { name: "Run it", exact: true }).click();
+    await page
+      .getByRole("button", { name: "Create invitation", exact: true })
+      .click();
     await expect
       .element(page.getByRole("heading", { level: 1 }))
       .toMatchTextContent("Your invitation is ready");
@@ -1641,7 +1691,9 @@ describe("console inviter over WebRTC", () => {
     await expect.element(websocketField).toHaveValue(ownRelay.websocket);
     await page.getByRole("button", { name: "Cancel" }).click();
 
-    await page.getByRole("button", { name: "Run it", exact: true }).click();
+    await page
+      .getByRole("button", { name: "Create invitation", exact: true })
+      .click();
     await expect
       .element(page.getByRole("heading", { level: 1 }))
       .toMatchTextContent("Your invitation is ready");
@@ -1744,7 +1796,9 @@ describe("console inviter over WebRTC", () => {
 
     await page.getByLabelText("Over WebRTC, run here").click();
     await expect
-      .element(page.getByRole("button", { name: "Run it", exact: true }))
+      .element(
+        page.getByRole("button", { name: "Create invitation", exact: true }),
+      )
       .toBeDisabled();
     expect(app.container.textContent).toContain(
       "Checking the coordination server.",
@@ -1779,7 +1833,9 @@ describe("console inviter over WebRTC", () => {
 
     // Another tab sets a different server.
     api.setWebrtc({ ...shown, host: "other.example.org" });
-    await page.getByRole("button", { name: "Run it", exact: true }).click();
+    await page
+      .getByRole("button", { name: "Create invitation", exact: true })
+      .click();
     await expect
       .element(page.getByText("The coordination server or relay changed"))
       .toBeInTheDocument();
@@ -1820,7 +1876,9 @@ describe("console inviter mint and run", () => {
       .toBeInTheDocument();
 
     // SFTP is the default; create routes to the live run (share screen).
-    await page.getByRole("button", { name: "Run it", exact: true }).click();
+    await page
+      .getByRole("button", { name: "Create invitation", exact: true })
+      .click();
     await expect
       .element(page.getByRole("heading", { level: 1 }))
       .toMatchTextContent("Your invitation is ready");
@@ -1976,7 +2034,9 @@ describe("console inviter mint and run", () => {
       .element(page.getByLabelText("Over a shared folder, run here"))
       .toBeChecked();
 
-    await page.getByRole("button", { name: "Run it", exact: true }).click();
+    await page
+      .getByRole("button", { name: "Create invitation", exact: true })
+      .click();
     await expect
       .element(page.getByRole("heading", { level: 1 }))
       .toMatchTextContent("Your invitation is ready");
@@ -2078,7 +2138,9 @@ describe("console inviter names its transport in How it runs", () => {
       expect(answersHowItRuns()).toBe(label);
       expect(ledgerHowItRuns()).toBe(label);
 
-      await page.getByRole("button", { name: "Run it", exact: true }).click();
+      await page
+        .getByRole("button", { name: "Create invitation", exact: true })
+        .click();
       await expect
         .element(page.getByRole("heading", { level: 1 }))
         .toMatchTextContent("Your invitation is ready");
@@ -2113,7 +2175,9 @@ describe("console inviter never renders the recurring-save offer", () => {
       .element(page.getByLabelText("Live, in this browser"))
       .toBeDisabled();
 
-    await page.getByRole("button", { name: "Run it", exact: true }).click();
+    await page
+      .getByRole("button", { name: "Create invitation", exact: true })
+      .click();
     await expect
       .element(page.getByRole("heading", { level: 1 }))
       .toMatchTextContent("Your invitation is ready");
@@ -2146,7 +2210,9 @@ describe("console inviter run teardown and abandonment", () => {
     api: ReturnType<typeof stubJobApi>,
   ): Promise<void> {
     await reachReviewCreate();
-    await page.getByRole("button", { name: "Run it", exact: true }).click();
+    await page
+      .getByRole("button", { name: "Create invitation", exact: true })
+      .click();
     await expect
       .element(page.getByRole("heading", { level: 1 }))
       .toMatchTextContent("Your invitation is ready");
@@ -2584,7 +2650,9 @@ describe("console inviter re-attaches on a busy create", () => {
     });
     app.render(createElement(InviterScreen));
     await reachReviewCreate();
-    await page.getByRole("button", { name: "Run it", exact: true }).click();
+    await page
+      .getByRole("button", { name: "Create invitation", exact: true })
+      .click();
 
     // The busy create re-attaches to the occupying exchange under recovery-style
     // copy instead of dead-ending on the "already running an exchange" alert.
@@ -2687,7 +2755,9 @@ describe("console inviter re-attaches on a busy create", () => {
     });
     app.render(createElement(InviterScreen));
     await reachReviewCreate();
-    await page.getByRole("button", { name: "Run it", exact: true }).click();
+    await page
+      .getByRole("button", { name: "Create invitation", exact: true })
+      .click();
 
     // The moment the 409 is known -- before the probe settles -- the surface heads
     // reconnecting and announces it in a live region, killing the fresh-run flash.
@@ -2765,7 +2835,9 @@ describe("console inviter partner accept kit", () => {
       });
       app.render(createElement(InviterScreen));
       await reachReviewCreate();
-      await page.getByRole("button", { name: "Run it", exact: true }).click();
+      await page
+        .getByRole("button", { name: "Create invitation", exact: true })
+        .click();
       await expect
         .element(page.getByRole("heading", { level: 1 }))
         .toMatchTextContent("Your invitation is ready");
@@ -2816,7 +2888,9 @@ describe("console inviter partner accept kit", () => {
       app.render(createElement(InviterScreen));
       await reachReviewCreate();
       await turnRetainModeOn();
-      await page.getByRole("button", { name: "Run it", exact: true }).click();
+      await page
+        .getByRole("button", { name: "Create invitation", exact: true })
+        .click();
       await expect
         .element(page.getByRole("heading", { level: 1 }))
         .toMatchTextContent("Your invitation is ready");
@@ -2850,7 +2924,9 @@ describe("console inviter partner accept kit", () => {
       app.render(createElement(InviterScreen));
       await reachReviewCreate();
       await turnLocklessRendezvousOn();
-      await page.getByRole("button", { name: "Run it", exact: true }).click();
+      await page
+        .getByRole("button", { name: "Create invitation", exact: true })
+        .click();
       await expect
         .element(page.getByRole("heading", { level: 1 }))
         .toMatchTextContent("Your invitation is ready");
@@ -2884,7 +2960,9 @@ describe("console inviter partner accept kit", () => {
       });
       app.render(createElement(InviterScreen));
       await reachReviewCreate();
-      await page.getByRole("button", { name: "Run it", exact: true }).click();
+      await page
+        .getByRole("button", { name: "Create invitation", exact: true })
+        .click();
       await expect
         .element(page.getByRole("heading", { level: 1 }))
         .toMatchTextContent("Your invitation is ready");
@@ -2918,7 +2996,9 @@ describe("console inviter partner accept kit", () => {
       });
       app.render(createElement(InviterScreen));
       await reachReviewCreate();
-      await page.getByRole("button", { name: "Run it", exact: true }).click();
+      await page
+        .getByRole("button", { name: "Create invitation", exact: true })
+        .click();
       await expect
         .element(page.getByRole("heading", { level: 1 }))
         .toMatchTextContent("Your invitation is ready");
@@ -2958,7 +3038,9 @@ describe("console inviter recurring hand-off availability", () => {
     });
     app.render(createElement(InviterScreen));
     await reachReviewCreate();
-    await page.getByRole("button", { name: "Run it", exact: true }).click();
+    await page
+      .getByRole("button", { name: "Create invitation", exact: true })
+      .click();
     await expect
       .element(page.getByRole("heading", { level: 1 }))
       .toMatchTextContent("Your invitation is ready");
@@ -3008,7 +3090,9 @@ describe("console inviter receipt on a failed run", () => {
     api: ReturnType<typeof stubJobApi>,
   ): Promise<void> {
     await reachReviewCreate();
-    await page.getByRole("button", { name: "Run it", exact: true }).click();
+    await page
+      .getByRole("button", { name: "Create invitation", exact: true })
+      .click();
     await vi.waitFor(() =>
       expect(api.captured.some((r) => r.url === "/api/jobs/job-7/events")).toBe(
         true,
@@ -3091,7 +3175,9 @@ describe("console inviter exchange record on a terminated run", () => {
     api: ReturnType<typeof stubJobApi>,
   ): Promise<void> {
     await reachReviewCreate();
-    await page.getByRole("button", { name: "Run it", exact: true }).click();
+    await page
+      .getByRole("button", { name: "Create invitation", exact: true })
+      .click();
     await vi.waitFor(() =>
       expect(api.captured.some((r) => r.url === "/api/jobs/job-7/events")).toBe(
         true,
@@ -3397,7 +3483,10 @@ describe("console inviter reads the working folder's alcove.yaml again on return
     app.render(createElement(InviterScreen));
     await reachReviewCreate();
     expect(page.getByText(KEPT_LINE).query()).toBeNull();
-    const create = page.getByRole("button", { name: "Run it", exact: true });
+    const create = page.getByRole("button", {
+      name: "Create invitation",
+      exact: true,
+    });
     await expect.element(create).toBeEnabled();
     const readsBefore = showReads(api);
 
@@ -3471,7 +3560,9 @@ describe("console inviter reads the working folder's alcove.yaml again on return
       .element(page.getByText(KEPT_SHARED_FOLDER_UNMOUNTED).first())
       .toBeInTheDocument();
     await expect
-      .element(page.getByRole("button", { name: "Run it", exact: true }))
+      .element(
+        page.getByRole("button", { name: "Create invitation", exact: true }),
+      )
       .toBeDisabled();
     expect(api.captured.some((r) => r.url === "/api/jobs/invitation")).toBe(
       false,
@@ -3482,7 +3573,10 @@ describe("console inviter reads the working folder's alcove.yaml again on return
     const api = stubJobApi({ silentEmptyCoverage: true });
     app.render(createElement(InviterScreen));
     await reachReviewCreate();
-    const run = page.getByRole("button", { name: "Run it", exact: true });
+    const run = page.getByRole("button", {
+      name: "Create invitation",
+      exact: true,
+    });
     const problems = () =>
       document.querySelector('section[aria-label="Problems"]');
     // The coverage sweep is debounced, so its problems arrive after the step.
@@ -3494,7 +3588,9 @@ describe("console inviter reads the working folder's alcove.yaml again on return
     await expect.element(page.getByText(KEPT_LINE)).toBeInTheDocument();
     await expect.element(run).toBeEnabled();
     expect(problems()).toBeNull();
-    await expect.element(page.getByText("Ready to run.")).toBeInTheDocument();
+    await expect
+      .element(page.getByText("Ready to create."))
+      .toBeInTheDocument();
 
     await run.click();
     await vi.waitFor(() =>
@@ -3517,7 +3613,8 @@ describe("console inviter reads the working folder's alcove.yaml again on return
   };
   const mints = (api: ReturnType<typeof stubJobApi>) =>
     api.captured.filter((r) => r.url === "/api/jobs/invitation");
-  const run = () => page.getByRole("button", { name: "Run it", exact: true });
+  const run = () =>
+    page.getByRole("button", { name: "Create invitation", exact: true });
   async function reachRunOverUncoveredInput() {
     await userEvent.fill(page.getByLabelText("Your name"), "Dana Okafor");
     await page.getByRole("button", { name: "Select clients.csv" }).click();
@@ -3610,7 +3707,7 @@ describe("console inviter reads the working folder's alcove.yaml again on return
     await expect
       .element(page.getByText(/This CSV has no column member_id\./))
       .toMatchTextContent(
-        "Follow the CLI's message, then choose Run it again.",
+        "Follow the CLI's message, then choose Create invitation again.",
       );
     await run().click();
     await vi.waitFor(() => expect(mints(api)).toHaveLength(2));

@@ -7,7 +7,7 @@
  * Every full SSN is a random number the default `ssn` cleaning keeps, so the
  * full-SSN rules can match on it. Were every one dropped, the `ssn` field would
  * have no value in any row, and the invite screen's coverage check would
- * disable Create the invitation.
+ * disable Create invitation.
  */
 
 /** The filename the inviter's sample downloads and seeds under. */
