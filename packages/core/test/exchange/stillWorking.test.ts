@@ -885,7 +885,11 @@ describe("a partner on an older version", () => {
       await partner.send(queued);
       await partner.close();
       const ended = await local.terminated();
-      const raised = await partnerAbortOrConnectionEnd(layer.conn, ended, ended);
+      const raised = await partnerAbortOrConnectionEnd(
+        layer.conn,
+        ended,
+        ended,
+      );
       expect(raised).toBeInstanceOf(PartnerProtocolRefusalError);
       expect((raised as Error).message).toBe(message);
     },
