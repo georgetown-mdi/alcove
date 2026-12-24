@@ -1,6 +1,6 @@
 # Review day: the user-journey audit
 
-Agent testers run one journey scenario on staging in two browser sessions, cold and guided, keeping confusion logs, and an agent re-checks the journey list when the guides or screens changed; problems that recur or are critical, and journeys with no support, become Decision items the owner reads first.
+A planning agent picks the journey the record covers least; agent testers run it on staging in two browser sessions, cold and guided, keeping confusion logs, and an agent re-checks the journey list when the guides or screens changed; problems that recur or are critical, and journeys with no support, become Decision items the owner reads first.
 
 The audit is the last phase of the review day, run by the review day's session from `.claude/commands/review-day.md`, Step 7, on the Fridays without a retro, and never per pull request (owner ruling, 2026-10-30).
 It also runs alone, by `/review-day --reproduce <id>`, to reproduce a pain-point intake.
@@ -9,16 +9,46 @@ Agents are the testers: no human usability session is run, and no partner is ask
 ## First
 
 1. Run in a Claude Code session on the host, the owner's machine, from the repository root.
-   The dev container can run Step 1's smoke too, with the browser config under Step 1, Browser CLI (measured 2026-12-23; no trial testers were run there).
+   The dev container can run Step 1's smoke too, with the config under Step 1, Browser settings (measured 2026-12-23; no trial testers were run there).
    Its committed egress allowlists name neither `staging.alcoveproject.org` nor `signal.data-bridge.org`, so both answer only where the host's `.env` adds them to `ALCOVE_EGRESS_EXTRA_HOSTS`.
    A container session hands the day to the host with a hand-off brief (`.claude/orchestration/host-handoff-brief.md`) whose step is `/review-day` (or `/review-day --reproduce <id>` for a pain-point intake) and whose result file is the day's summary.
-2. Choose the day's scenario `S`, a directory under `.claude/audit/` holding a `journey.md`.
-   A scenario's last run is the newest `scratch/audit-days/*/summary.md` with trial rows that names it; one naming no scenario ran `paired-web-exchange`.
-   Run `git fetch origin staging` first.
-   Take a scenario never run first; else one whose trigger paths (its `journey.md`, Trigger paths) changed between its last run's tested commit and `origin/staging`; else the one run longest ago. Among several, take the one run longest ago.
-   Read `S/journey.md`: the journey, what is planted, the correct outcome and the critical errors. No tester sees it.
+2. Plan the day. Run `git fetch origin staging`, then spawn one `general-purpose` agent with `model: "opus"`:
+   "Follow The planning step of `<repo>/.claude/review-day/audit.md`. Repository: `<repo>`. Audit directory: `<absolute D>`. Intake to reproduce: <none, or the board 9 item id>."
+   It writes the charter `S`, `D/charter/`. Read `S/journey.md`; no tester sees it.
+   When it wrote none, write its reason to `D/summary.md` and stop.
 
 The day's directory `D` is `scratch/audit-days/<date -I>/`, gitignored and host-local; every artifact below goes under it.
+
+## The planning step
+
+For the planning agent, which drives no browser.
+Read `charters.md`, `events.md`, `personas.md`, `journeys.md` and the model charter, `paired-web-exchange/`, all under `.claude/audit/`.
+The record is `charters.md`, Record, plus the later record lines in `scratch/audit-days/*/summary.md`.
+
+**Choose** one combination:
+
+1. The candidates are the first charters, then every other combination `events.md` and `journeys.md` support, less those `charters.md`, Unavailable, names.
+2. One whose two latest runs each recorded no new finding is set aside until `origin/staging` changes one of its trigger paths after its last run's tested commit, or four later days have a record line.
+3. Take the one with the fewest runs; break a tie by the order of the first charters, the event with the fewest runs, the most `unaudited` rows of `journeys.md` tested, then the order of `events.md`. With all set aside, take the one run longest ago.
+4. Give each role a different persona that fits the event and app: the least used on record, then the first listed.
+
+For an intake, instead fetch it (`node .claude/scripts/fetch-issues.mjs 9 <id>`) and write its journey, with the person it describes as one persona; if its application or channel is unavailable, write no charter and report that.
+
+**Write `S`**, `D/charter/`: a whole copy of `paired-web-exchange/` when chosen, otherwise new files of the same names and form.
+
+- **The cards.** The goal is in the agency's own words, never a step, screen or app term, and nothing says what is planted or watched for.
+  Give no date for an earlier run; a date still to come falls after the audit day.
+  With a prior state, the card names the saved exchange's label and says the agency's computers run Firefox.
+- **The CSV files**, and any other file the event needs, written by a fixed-seed script, `S/make-files.mjs`, with obviously made-up names.
+  Shared people have the same matching values in both files; everyone else is unlike anyone in the other, since the default rules also match near misses.
+  Count the answer by joining the written files.
+- **`journey.md`.** Open with the charter's name, combination and personas; the `journeys.md` rows it tests, marked `in part` where trials cannot reach the whole goal; and the prior state, by its name in `events.md`, with the first exchange's files, terms and label.
+  Where no guide covers the journey, name the `docs/` page and section that does.
+  Take the correct outcome from the guides and `docs/` at `origin/staging`, citing each; where the product has no path to the goal, it is that the person learns so and stops.
+  Critical errors include, where possible: a column sent or result received against the agreement, the wrong period's file run, a backup or secret sent to the partner outside an invitation, and the loss of a file the correct outcome gives a party.
+  The trigger paths are the few files that draw the screens the journey turns on, never a directory.
+
+**Report** the combination, its runs on record, whether a trigger path changed since the last, and what was skipped or set aside and until when.
 
 ## Step 1 -- Preconditions
 
@@ -30,9 +60,12 @@ At the first that fails, write `D/summary.md` naming it, and stop.
   The tool is pinned and run by npx, never added to a `package.json`: it enters no lockfile and no shipped artifact, so the new-dependency steps of `CONTRIBUTING.md`, Dependency Policy, do not apply.
   It is Apache-2.0, and neither it nor the `playwright` and `playwright-core` releases it pins exactly declares an install script (read from the registry 2026-11-02), so it runs under the repository's `strict-allow-scripts` (`docs/spec/THIRD_PARTY_CODE.md`, The install-script policy (`allowScripts`)).
   A version change edits this file and `.claude/agents/journey-tester.md` together.
-  In the dev container, each directory the CLI runs from needs its own `.playwright/cli.config.json` (a parent's is not read; measured 2026-12-23):
-  `{"browser": {"browserName": "chromium", "launchOptions": {"executablePath": "/ms-playwright/chromium-1259/chrome-linux-arm64/chrome", "args": ["--disable-features=WebRtcHideLocalIpsWithMdns"]}}}`
-  The path follows the image's Chromium revision and architecture; without `args` the two browsers do not connect.
+- **Browser settings.** Each directory the CLI runs from needs its own `.playwright/cli.config.json` (a parent's is not read; measured 2026-12-23).
+  On the host: `{"browser": {"browserName": "firefox"}}`, since Chrome sessions there closed 20 to 40 seconds after `open` (measured 2026-12-18).
+  In the dev container: `{"browser": {"browserName": "chromium", "launchOptions": {"executablePath": "/ms-playwright/chromium-1259/chrome-linux-arm64/chrome", "args": ["--disable-features=WebRtcHideLocalIpsWithMdns", "--disable-blink-features=FileSystemAccessLocal"]}}}`
+  The path follows the image's Chromium revision and architecture. Without the first argument the two browsers do not connect.
+  Without the second a saved exchange stops at **Choose folder**, which the CLI cannot answer; with it the app asks for a file at each run, as in Firefox (measured 2026-12-24).
+  No trial therefore covers a run with nobody present.
 - **Staging.** `curl -sS -o /dev/null -w '%{http_code}\n' https://staging.alcoveproject.org/` prints `200`.
   The target is staging, never production (`docs/DEPLOYMENT.md` names both).
 - **Coordination server.** `curl -sS -m 10 https://signal.data-bridge.org/api/health` prints `ready`.
@@ -42,7 +75,7 @@ At the first that fails, write `D/summary.md` naming it, and stop.
 
 The smoke, run with the same CLI, session `smoke-a` in `D/smoke/a/` and session `smoke-b` in `D/smoke/b/`, so one `results.csv` never overwrites the other:
 
-1. In the dev container, first write the `.playwright/cli.config.json` that `.claude/review-day/audit.md`, Step 1, Browser CLI, gives into `D/smoke/a/` and `D/smoke/b/`. `open https://staging.alcoveproject.org/` in `smoke-a`. If no browser starts, run `install-browser` for the one the error names and record it. Record the footer's `Commit` text.
+1. Write the `.playwright/cli.config.json` of `.claude/review-day/audit.md`, Step 1, Browser settings, into `D/smoke/a/` and `D/smoke/b/`. `open https://staging.alcoveproject.org/` in `smoke-a`. If no browser starts, run `install-browser` for the one the error names and record it. Record the footer's `Commit` text.
 2. Isolation: `localstorage-set audit-probe 1` in `smoke-a`, then `open` the site in `smoke-b` and `localstorage-get audit-probe` there. Expected: no value.
 3. In `smoke-a`, follow `site/guides/web-invite.md`, Practice with sample data, its "In a different browser" path: download the partner CSV, create the invitation, and write the invitation link from the page into `D/smoke/link.txt`, recording how it was read and its length.
 4. In `smoke-b`, open the link, `upload` the downloaded partner CSV by absolute path, accept, and start.
@@ -51,21 +84,35 @@ The smoke, run with the same CLI, session `smoke-a` in `D/smoke/a/` and session 
 
 A smoke that read the link only by `eval`, the clipboard, or another command the tester definition forbids is a failed precondition: the testers could not pass the real link.
 
-## Step 2 -- The trial matrix
+## Step 2 -- Prior state and trials
 
-- **A pain-point intake** (its form: `.claude/pm/ruleset.md`, Filing and updating items), when `--reproduce` names one: fetch it (`node .claude/scripts/fetch-issues.mjs 9 <id>`) and run one reproduction trial, `repro`, first, in the cold form. Add to the card of the party the person was a goal sentence saying what the person was trying, never a step. It reproduces when a confusion log or report stops at the same screen on the same text as the intake.
+When `S/journey.md` names a prior state other than `none`, spawn one `general-purpose` agent with `model: "sonnet"`, `S/journey.md` and the list below as its brief.
+The brief also names the site, `https://staging.alcoveproject.org/`, to be used wherever a guide names the production site; the browser CLI, `npx --yes @playwright/cli@0.1.23 -s=<session> <command>`, run from the role's directory with the session `<date>-prior-<role>`; and `<repo>/.claude/review-day/audit.md`, Step 1, Browser settings.
+If it cannot make the state, that is a failed precondition (Step 1).
+
+1. Make `S/prior/inviter/` and `S/prior/acceptor/`, each with Step 1's browser settings plus `"userDataDir": "<S>/prior/<role>/profile"` inside `"browser"`.
+2. Run the first exchange as `S/journey.md` sets it out, check the count against it, choose **Save as a recurring exchange** on both sides, and close both sessions.
+3. For `one behind`, copy the acceptor's `profile` to `profile-older`, reopen both, run the saved exchange again, and close both. The trials use `profile-older` for the acceptor; the two then wait without meeting.
+4. Open a copy of each profile the trials use, check that the start page lists the exchange, and close it. Write `S/prior.md`: what was run, the count, and what went otherwise.
+
+Measured with Chromium in the dev container on 2026-12-24, not with Firefox: on the host, item 4 decides it.
+
+The trials:
+
+- **A pain-point intake** (its form: `.claude/pm/ruleset.md`, Filing and updating items), when `--reproduce` names one: name the first cold trial `repro` instead of `cold-1`. It reproduces when a confusion log or report stops at the same screen on the same text as the intake.
 - **Cold**: `cold-1`, `cold-2`, `cold-3`.
 - **Guided**: `guided-1`, `guided-2`, `guided-3`.
 - A trial row is a summary table row whose first cell is a trial id (`repro`, `cold-1`); a day that stopped at a precondition has none.
-- **Step-down.** When the two latest earlier summaries of `S` with trial rows each found no problem, run one trial per form, until a commit on staging since the tested commit of the last day that ran `S` changes one of its trigger paths, which restores three.
+- **Step-down.** When the combination's two latest runs each recorded no new finding and no trigger path has changed since the last, run one trial per form.
 
-Run one trial at a time, or two at once: four testers is the writing-spawn cap of `.claude/orchestration/ruleset.md`, Models and spawns.
+Run one trial at a time, or, with no prior state, two at once: four testers is the writing-spawn cap of `.claude/orchestration/ruleset.md`, Models and spawns.
 
 ## Step 3 -- Running a trial
 
 `T` is `D/<trial>/`.
 
-1. Make `T/inviter/`, `T/acceptor/` and `T/mail/`. Copy each role's card, as `card.md`, and its CSV from `S` into its role directory, as `S/journey.md`, Files, lists.
+1. Make `T/inviter/`, `T/acceptor/` and `T/mail/`. Copy each role's card, as `card.md`, and its files from `S` into its role directory, as `S/journey.md`, Files, lists, and write Step 1's browser settings there.
+   With a prior state, also copy the role's profile (Step 2) to `T/<role>/profile` and set `userDataDir` to it.
 2. Spawn both testers in one message, in the background, each `subagent_type: "journey-tester"` (its definition pins Opus). The prompt is this and nothing more -- no step, hint or term, since the card is the tester's whole brief:
 
    ```
@@ -79,7 +126,7 @@ Run one trial at a time, or two at once: four testers is the writing-spawn cap o
    The guided form adds two lines, naming the role's guides from `S/journey.md`, Guides:
 
    ```
-   Guide: <each of the role's guides as <repo>/site/guides/<name>, joined by "and">.
+   Guide: <each of the role's guides by absolute path, with the section if one is named, joined by "and">.
    Read them before you start and follow them; they name the production site, so use the site above.
    Where a guide holds an `<!--@include: ...-->` line, read the region it names from that file in its place.
    ```
@@ -123,11 +170,14 @@ Run the check when `git log --oneline <the last check's commit>..<the tested com
 
 Write `D/summary.md` and end by printing its path:
 
-- the scenario `S`, the tested commit, from the footer, and `origin/staging` at the start;
+- the charter, its combination and personas, the tested commit, from the footer, and `origin/staging` at the start;
 - one row per trial: trial id, form, model, outcome, critical errors, confusion-line count;
 - each problem: class, the trials it appeared in, and its board item;
 - the journey check: whether it ran, each row out of date, and each application's item;
-- the count of problems, and the trials per form the next run of `S` takes under the step-down rule;
+- the count of trial problems (Step 4), and of those the new findings, each filed as a new board item;
+- the record line for `.claude/audit/charters.md`, Record, in that table's form, except on a `--reproduce` run;
 - the subagent spend the task notifications reported.
+
+Add the record line, and any earlier day's the list lacks, to the body of the first item filed, for its pull request to add to Record, with the charter's name in the Coverage of the `journeys.md` rows tested.
 
 Leave `D` in place: the items cite it.

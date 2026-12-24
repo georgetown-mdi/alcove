@@ -10,7 +10,7 @@ One row per journey: a user's goal on one application, with the partner's applic
 The web app is an equal partner to the command line (`.claude/product-principles.md`), so the rows pairing them are journeys of their own.
 The console is single-exchange and author-and-run, and sends a recurring exchange to the command line (`CLAUDE.md`, Applications), so it has no scheduling row of its own.
 
-Coverage is the `.claude/audit/<scenario>/` that tests the journey; `unaudited` where the product supports it and no scenario tests it; `unsupported` where the product has no path for it, with the evidence.
+Coverage names the charter in `charters.md` that last tested the journey; `unaudited` where the product supports it and no charter has tested it; `unsupported` where the product has no path for it, with the evidence.
 Guides are under `site/guides/`.
 
 | Journey | App (partner) | Channel | Guide | Coverage | Evidence or note |

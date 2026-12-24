@@ -16,7 +16,7 @@ The inviter creates the invitation and sends it by mail; the acceptor reviews it
 | `acceptor.csv` | the acceptor's role directory | Lakeshore's file: 40 rows; `patient_id`, `first_name`, `last_name`, `dob`, `zip`, `clinic_site`, `insurance_type` |
 
 The files are synthetic: made-up names, generated dates of birth, and five ZIP codes.
-They were built to share 12 people with the same name, date of birth and ZIP code; no run has measured the count the app reports.
+They were built to share 12 people with the same name, date of birth and ZIP code; every exchange the audit days of 2026-11-02 and 2026-12-18 ran reported 12 matched records.
 
 ## Guides
 
@@ -24,7 +24,7 @@ The guided form's guides, under `site/guides/`: the inviter's `agree-on-terms.md
 
 ## Trigger paths
 
-`apps/web/src`, which holds the invite, accept and run screens: a commit there since this scenario's last run makes it a changed scenario (`git log --stat <last>..<this> -- apps/web/src`).
+The files that ask and show who receives what: `apps/web/src/exchange/MatchingSharingSection.tsx`, `apps/web/src/exchange/InviterExchangeSection.tsx`, `apps/web/src/exchange/AcceptorScreen.tsx` and `apps/web/src/components/InvitationTerms.tsx`.
 
 ## The planted mismatch
 
