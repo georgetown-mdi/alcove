@@ -140,7 +140,6 @@ import {
 import { dateTimeLabel } from "@psi/formatting";
 import { matchingKeyTurnedOffNotice } from "@psi/matchingKeyModel";
 
-import { COMMAND_LINE_EXPORT_HEADING } from "./managedCronExportModel";
 import { PARTNER_REINVITE_TITLE } from "./partnerReinviteModel";
 
 import type {
@@ -1155,15 +1154,6 @@ const RECORDED_MISSED_FAILURE: ManagedRunFailure = {
     "Otherwise try again; if it keeps failing, re-invite your partner.",
 };
 
-/** The step that gives this side another name. This app has no control for
- * `peer_id`, and an import of the files refuses while the exchange they came
- * from is still saved here. */
-const CHANGE_NAME_ON_THIS_SIDE =
-  "To change this side's name instead, download the two files under " +
-  `"${COMMAND_LINE_EXPORT_HEADING}" on this exchange's page, change ` +
-  "peer_id in the alcove.yaml, remove this exchange from this browser, and " +
-  "import both files.";
-
 /** The state of an SFTP run that found a file with this side's own name in
  * the exchange folder, as it started or while it waited, or `undefined` for
  * any other failure. Only a record whose imported alcove.yaml sets `peer_id`
@@ -1182,8 +1172,7 @@ function sharedNameFailure(error: unknown): ManagedRunFailure | undefined {
     title: SHARED_NAME_TITLE,
     message:
       "The exchange folder holds a file with this side's name, so the run " +
-      `stopped without meeting your partner. ${step}, then run again. ` +
-      CHANGE_NAME_ON_THIS_SIDE +
+      `stopped without meeting your partner. ${step}, then run again.` +
       (atEntry ? ` ${OWN_LEFTOVER_FILES_STEP}, then run again.` : ""),
     recovery: "retry",
   };

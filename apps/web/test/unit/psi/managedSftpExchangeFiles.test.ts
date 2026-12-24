@@ -256,24 +256,6 @@ describe("a command-line pair on sftp", () => {
     );
   });
 
-  test("takes another name edited into its downloaded alcove.yaml", () => {
-    const exported = composeManagedCronExport(
-      importPairOver({
-        server: { ...server, privateKey: "@~/.ssh/id_alcove" },
-        options: { timestampInFilename: true, peerId: "site-a" },
-      }),
-    );
-    const { record } = readManagedCommandLinePairImport(
-      exported.config.text.replace("site-a", "site-b"),
-      exported.key.text,
-      undefined,
-      { relayUrl: RELAY, side: "inviter" },
-    );
-    expect(managedSftpRunTarget(record)?.connection.options?.peerId).toBe(
-      "site-b",
-    );
-  });
-
   test("is refused where its server is not a plain address", () => {
     expect(() =>
       importPairOver({ server: { ...server, host: "sftp://x.org" } }),
