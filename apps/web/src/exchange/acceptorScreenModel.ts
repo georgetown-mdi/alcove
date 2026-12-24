@@ -419,7 +419,14 @@ export type AcceptorScreenAction =
    * linkage, not a bare retype), a cleaning edit sets an override layer, and a
    * reset returns to the seed. */
   | { type: "metadata-changed"; metadata: Metadata }
-  | { type: "column-remapped"; semanticType: SemanticType; column: string }
+  | {
+      type: "column-remapped";
+      semanticType: SemanticType;
+      /** The one field the column is chosen for, where the type does not say:
+       * a common ID. */
+      field?: string;
+      column: string;
+    }
   | {
       type: "field-steps-changed";
       output: string;
@@ -721,6 +728,13 @@ export function acceptorScreenReducer(
                 action.column,
                 action.semanticType,
               ),
+              ...(action.field !== undefined
+                ? {
+                    inputOverrides: new Map(
+                      state.columnsState.inputOverrides,
+                    ).set(action.field, action.column),
+                  }
+                : {}),
             },
           };
     case "field-steps-changed":

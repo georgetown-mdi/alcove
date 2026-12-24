@@ -40,7 +40,12 @@ import {
   getDefaultStandardization,
 } from "@alcove/standardization/builtInStandardization";
 import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLinkageTerms";
-import { runPipeline } from "@alcove/standardization/standardization";
+import { decideLinkageTermsVerdict } from "@alcove/standardization/linkageSatisfiability";
+import {
+  resolveFieldColumns,
+  runPipeline,
+} from "@alcove/standardization/standardization";
+import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
 
@@ -204,7 +209,7 @@ describe("inferring common_id from a column name", () => {
       expect(inferred(name, mode)?.type).toBe("identifier");
   });
 
-  test("of two such columns, the first is matched on, as with other types", () => {
+  test("of two such columns, neither is matched on until one is bound", () => {
     const metadata = inferMetadata(["CIN", "Medicaid ID", "last_name"], []);
     expect(metadata.map((column) => [column.name, column.type])).toEqual([
       ["CIN", "common_id"],
@@ -212,10 +217,10 @@ describe("inferring common_id from a column name", () => {
       ["last_name", "last_name"],
     ]);
     expect(
-      getDefaultStandardization(metadata, termsWithCommonId).find(
-        (transformation) => transformation.output === "member_number",
-      )?.input,
-    ).toBe("CIN");
+      getDefaultStandardization(metadata, termsWithCommonId).map(
+        ({ output }) => output,
+      ),
+    ).toEqual(["last_name"]);
   });
 
   test("some column name infers every type but other", () => {
@@ -233,6 +238,120 @@ describe("inferring common_id from a column name", () => {
 
   test("its missing column is declared in metadata", () => {
     expect([...SEMANTIC_TYPES_DECLARED_IN_METADATA]).toEqual(["common_id"]);
+  });
+});
+
+describe("binding common_id fields to columns", () => {
+  const id = (name: string): Metadata[number] => ({
+    name,
+    type: "common_id",
+    role: "linkage",
+    isPayload: false,
+  });
+  const terms = (...names: Array<string>): LinkageTerms => ({
+    ...termsWithCommonId,
+    linkageFields: names.map((name) => ({ name, type: "common_id" })),
+    linkageKeys: names.map((name) => ({ name, elements: [{ field: name }] })),
+  });
+  /** The column and undecided mark of each field. */
+  const resolved = (
+    fields: Array<string>,
+    columns: Array<string>,
+    standardization?: Standardization,
+  ) =>
+    [
+      ...resolveFieldColumns(
+        terms(...fields),
+        standardization,
+        columns.map(id),
+      ),
+    ].map(([name, { column, undecided }]) => [name, column, undecided]);
+
+  test("the type binds one field to one column", () => {
+    for (const standardization of [undefined, []])
+      expect(resolved(["one"], ["A"], standardization)).toEqual([
+        ["one", "A", undefined],
+      ]);
+  });
+
+  test.each([
+    ["one field, two columns", ["one"], ["A", "B"]],
+    ["two fields, one column", ["one", "two"], ["A"]],
+    ["two fields, two columns", ["one", "two"], ["A", "B"]],
+  ])(
+    "it binds none of %s, and each is undecided",
+    (_label, fields, columns) => {
+      for (const standardization of [undefined, []])
+        expect(resolved(fields, columns, standardization)).toEqual(
+          fields.map((name) => [name, undefined, true]),
+        );
+      const metadata = columns.map(id);
+      expect(getDefaultStandardization(metadata, terms(...fields))).toEqual([]);
+      const verdict = decideLinkageTermsVerdict(
+        columns,
+        terms(...fields),
+        undefined,
+        metadata,
+      );
+      expect(verdict.unsatisfiableKeys).toHaveLength(fields.length);
+      expect(verdict.unsatisfiedFieldColumns).toEqual(
+        fields.map((name) => ({
+          field: { name, type: "common_id" },
+          column: undefined,
+          undecided: true,
+        })),
+      );
+    },
+  );
+
+  test("a transformation binds the field it names, and leaves the other undecided while a column is unread", () => {
+    const one = [{ output: "one", input: "B" }];
+    expect(resolved(["one", "two"], ["A", "B"], one)).toEqual([
+      ["one", "B", undefined],
+      ["two", undefined, true],
+    ]);
+    expect(resolved(["one", "two"], ["B"], one)).toEqual([
+      ["one", "B", undefined],
+      ["two", undefined, undefined],
+    ]);
+  });
+
+  test("two fields read one column where a transformation names it for each", () => {
+    expect(
+      resolved(
+        ["one", "two"],
+        ["A"],
+        [
+          { output: "one", input: "A" },
+          { output: "two", input: "A" },
+        ],
+      ),
+    ).toEqual([
+      ["one", "A", undefined],
+      ["two", "A", undefined],
+    ]);
+  });
+
+  test("a key whose missing-field condition reads an undecided field is not run as if every record lacked it", () => {
+    const conditional: LinkageTerms = {
+      ...terms("one", "two"),
+      linkageKeys: [
+        {
+          name: "one where no two",
+          elements: [{ field: "one" }],
+          condition: { missingField: "two" },
+        },
+      ],
+    };
+    const standing = (columns: Array<string>) =>
+      decideLinkageTermsVerdict(
+        columns,
+        conditional,
+        [{ output: "one", input: "A" }],
+        columns.map(id),
+      ).keys.map(({ fitness }) => fitness);
+    expect(standing(["A", "B"])).toEqual(["unsatisfiable"]);
+    expect(standing(["A"])).toEqual(["satisfiable"]);
   });
 });
 

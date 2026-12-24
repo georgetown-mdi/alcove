@@ -1453,7 +1453,7 @@ describe("a column whose is_payload does not follow its role", () => {
       expect(column).toMatchObject(stated);
       expect(disclosureOf(column)).toBe(choice);
       expect(
-        disclosureOptions(column, true).map(({ value }) => value),
+        disclosureOptions(column, undefined).map(({ value }) => value),
       ).toContain(choice);
     },
   );

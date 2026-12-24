@@ -31,7 +31,7 @@ import { useDeferredAnnouncement } from "@components/useDeferredAnnouncement";
 import { useOnlineStatus } from "@components/useOnlineStatus";
 
 import { overlongColumnsAlert, sanitizedColumnsAlert } from "@psi/columnNames";
-import { labelWithinSentence } from "@psi/metadataEditing";
+import { unmatchedCommonIdUses } from "@psi/metadataEditing";
 
 import styles from "@styles/app.module.css";
 
@@ -48,7 +48,7 @@ import {
   acceptorPartnerNote,
   acceptorPayloadDeclarationConflict,
   acceptorStandardizationValid,
-  acceptorUnsatisfiedTypes,
+  acceptorUnsatisfiedFields,
   acceptorWideningOfferSentence,
   deadKeyNotice,
 } from "./acceptorColumnsModel";
@@ -61,16 +61,13 @@ import { ReviewLine } from "./KeptConfigurationReview";
 
 import type {
   AcceptorColumnsState,
+  AcceptorUnsatisfiedField,
   AcceptorVerdictViewModel,
 } from "./acceptorColumnsModel";
-import type {
-  LinkageField,
-  LinkageTerms,
-} from "@alcove/linkage-terms/linkageTermsSchema";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { ReactNode } from "react";
 import type { ReviewedKeptConfiguration } from "@alcove/cli-contract";
-import type { SemanticType } from "@alcove/linkage-terms/semanticType";
 import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 
 /**
@@ -197,8 +194,12 @@ export function AcceptorColumnsStep({
    * step shows the columns that file sends and no column controls. */
   keptConfiguration?: ReviewedKeptConfiguration;
   onMetadataChange: (next: Metadata) => void;
-  /** Bind a missing field type to a chosen column, forcing role linkage. */
-  onRemap: (type: SemanticType, columnName: string) => void;
+  /** Bind a missing field type, or one missing common ID field, to a chosen
+   * column, forcing role linkage. */
+  onRemap: (
+    missing: Pick<AcceptorUnsatisfiedField, "type" | "field">,
+    columnName: string,
+  ) => void;
   onReset: () => void;
   onLaunch: () => void;
   /** Return to the consent step to choose a different file. */
@@ -224,7 +225,7 @@ export function AcceptorColumnsStep({
 
   const online = useOnlineStatus();
 
-  const unsatisfiedTypes = acceptorUnsatisfiedTypes(
+  const unsatisfiedFields = acceptorUnsatisfiedFields(
     columns,
     linkageTerms,
     editorState,
@@ -251,12 +252,27 @@ export function AcceptorColumnsStep({
     () => acceptorMetadataLabelingRows(columns, linkageTerms, editorState),
     [columns, linkageTerms, editorState],
   );
+  const unmatchedCommonIds = useMemo(
+    () =>
+      unmatchedCommonIdUses(
+        editorState.metadata,
+        columns,
+        linkageTerms,
+        editorState.standardization,
+      ),
+    [columns, linkageTerms, editorState],
+  );
   // The offer, read from the model over the whole declared set rather than the
   // names painted below, so the offer's choices are the ones the operator would
   // meet, a column that labels the rows included.
   const wideningOffer = useMemo(
-    () => acceptorWideningOfferSentence(linkageTerms, labelingMetadata),
-    [linkageTerms, labelingMetadata],
+    () =>
+      acceptorWideningOfferSentence(
+        linkageTerms,
+        labelingMetadata,
+        unmatchedCommonIds,
+      ),
+    [linkageTerms, labelingMetadata, unmatchedCommonIds],
   );
   // The cap keeps a flooded declaration from putting the metadata grid the operator
   // has to edit, and the launch control below it, past a screenful of partner text.
@@ -389,13 +405,13 @@ export function AcceptorColumnsStep({
     );
   }
 
-  const remap = (type: LinkageField["type"], columnName: string) => {
+  const remap = (missing: AcceptorUnsatisfiedField, columnName: string) => {
     // Move focus to the verdict before the chosen Select unmounts (it does as soon
     // as the field is satisfied), so a keyboard/screen-reader user lands on the
     // result instead of being dropped to <body>. The verdict node is stable, so
     // focusing it here -- ahead of the re-render -- is safe.
     verdictRef.current?.focus();
-    onRemap(type, columnName);
+    onRemap(missing, columnName);
   };
 
   return (
@@ -503,22 +519,22 @@ export function AcceptorColumnsStep({
         {/* Directly under the verdict, co-located because it is what the operator
             acts on next: while a field type is still missing, the quick-fix remap;
             once every type is mappable, the static "what you'll send" summary. */}
-        {unsatisfiedTypes.length > 0 ? (
+        {unsatisfiedFields.length > 0 ? (
           <Paper withBorder p="md">
             <Text size="sm" fw={600} mb="xs">
               Map a column to each missing field
             </Text>
             <Stack gap="sm">
-              {unsatisfiedTypes.map(({ type, label }) => (
+              {unsatisfiedFields.map((missing) => (
                 // A native <select> (like the inviter's Matching & sharing table),
                 // not a Mantine portal dropdown: the mockup shows a native select
                 // here, and the console's responsive grid drives a ResizeObserver loop
                 // that mispositions a portalled dropdown. The first option is a
                 // disabled placeholder so no column is preselected.
                 <NativeSelect
-                  key={type}
-                  label={label}
-                  description={`No column is set to ${labelWithinSentence(label)} yet`}
+                  key={`${missing.type} ${missing.field ?? ""}`}
+                  label={missing.label}
+                  description={missing.description}
                   value=""
                   data={[
                     { value: "", label: "Choose a column", disabled: true },
@@ -532,7 +548,7 @@ export function AcceptorColumnsStep({
                   ]}
                   onChange={(event) => {
                     const columnName = event.currentTarget.value;
-                    if (columnName !== "") remap(type, columnName);
+                    if (columnName !== "") remap(missing, columnName);
                   }}
                 />
               ))}
@@ -667,10 +683,7 @@ export function AcceptorColumnsStep({
           onChange={onMetadataChange}
           caption="Your columns: type and use"
           partnerReceivesResult={partnerReceivesResult}
-          rowLabelColumn={
-            labelingMetadata.find((column) => column.role === "identifier")
-              ?.name
-          }
+          unmatchedCommonIds={unmatchedCommonIds}
         />
 
         {!standardizationValid && (

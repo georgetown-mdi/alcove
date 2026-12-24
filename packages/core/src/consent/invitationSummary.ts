@@ -133,7 +133,7 @@ export function nameRepeatsCommonIdLabel(name: string): boolean {
  * a second field's name does too. A quote inside the name is escaped, so a name
  * cannot close its own quotes in a line that lists several fields.
  */
-function fieldLabelsByName(
+export function fieldLabelsByName(
   fields: ReadonlyArray<LinkageField>,
 ): Map<string, FieldLabels> {
   const severalRepeatTheLabel =

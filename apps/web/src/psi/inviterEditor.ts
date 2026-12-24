@@ -20,6 +20,7 @@ import { isolatedColumnName } from "@components/ColumnName";
 
 import {
   buildAdvancedInvite,
+  commonIdFields,
   draftFromTerms,
   draftHasOfferedKeys,
   draftOffersBuiltInKeys,
@@ -42,6 +43,7 @@ import {
   hasMultipleIdentifiers,
   setColumnDisclosure,
   setColumnType,
+  unmatchedCommonIdUses,
   withIdentifiersNotSent,
 } from "./metadataEditing";
 import { SAVE_AND_MAKE_TERMS_UPDATE_LABEL } from "./termsUpdateLabels";
@@ -71,7 +73,7 @@ import type { PrecisionFloorSelection } from "@alcove/standardization/builtInLin
 import type { SemanticType } from "@alcove/linkage-terms/semanticType";
 import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 
-import type { DisclosureChoice } from "./metadataEditing";
+import type { DisclosureChoice, UnmatchedCommonIdUse } from "./metadataEditing";
 
 import type { CleaningSettings } from "./standardizationAuthoring";
 
@@ -576,24 +578,31 @@ export function editorWithFieldCleaningSettings(
 /** Rebind a cleaned field to a different input column. A field bound to a
  * column it is derived from (`ssn4` from an `ssn` column) takes the default
  * steps that derive it, since steps written for its own type could emit the
- * whole source value. The name typed for a common ID moves with it. */
+ * whole source value. A common ID field gives its column to the field that read
+ * `input`, so each such column keeps one field, and the names typed for them
+ * move with them. */
 export function editorWithFieldInput(
   editor: InviterEditor,
   output: string,
   input: string,
 ): InviterEditor {
   if (editor.sealed === true) return editor;
-  const rebound = editor.draft.standardization.map((transformation) =>
+  const { metadata, standardization } = editor.draft;
+  const given = commonIdFields(editor.draft).some(({ name }) => name === output)
+    ? standardization.find((transformation) => transformation.output === output)
+        ?.input
+    : undefined;
+  const rebound = standardization.map((transformation) =>
     transformation.output === output
       ? { ...transformation, input }
-      : transformation,
+      : given !== undefined && transformation.input === input
+        ? { ...transformation, input: given }
+        : transformation,
   );
-  const fieldType = authoredLinkageFields(editor.draft.metadata, rebound).find(
+  const fieldType = authoredLinkageFields(metadata, rebound).find(
     (field) => field.name === output,
   )?.type;
-  const columnType = editor.draft.metadata.find(
-    (column) => column.name === input,
-  )?.type;
+  const columnType = metadata.find((column) => column.name === input)?.type;
   const steps =
     fieldType === undefined || columnType === undefined
       ? undefined
@@ -669,8 +678,8 @@ export function editorWithPastedConfiguration(
   );
 }
 
-/** Remove an authored same-typed field's transformation, and the name typed
- * for it where it is a common ID. */
+/** Remove an authored same-typed field's transformation. Not offered for a
+ * common ID, whose column's type or use is what adds and removes its field. */
 export function editorWithFieldRemoved(
   editor: InviterEditor,
   output: string,
@@ -682,9 +691,6 @@ export function editorWithFieldRemoved(
       ...editor.draft,
       standardization: editor.draft.standardization.filter(
         (transformation) => transformation.output !== output,
-      ),
-      commonIdNames: editor.draft.commonIdNames?.filter(
-        ({ field }) => field !== output,
       ),
     },
   };
@@ -785,6 +791,21 @@ export function metadataLabelingRows(draft: AdvancedInviteDraft): Metadata {
   const { linkageTerms, metadata, standardization } =
     buildAdvancedInvite(draft);
   return withCommonIdAsRowLabel(
+    metadata,
+    metadata.map((column) => column.name),
+    linkageTerms,
+    standardization,
+  );
+}
+
+/** What each common ID column no enabled key matches on is used for
+ * ({@link unmatchedCommonIdUses}). */
+export function draftUnmatchedCommonIds(
+  draft: AdvancedInviteDraft,
+): Map<string, UnmatchedCommonIdUse> {
+  const { linkageTerms, metadata, standardization } =
+    buildAdvancedInvite(draft);
+  return unmatchedCommonIdUses(
     metadata,
     metadata.map((column) => column.name),
     linkageTerms,

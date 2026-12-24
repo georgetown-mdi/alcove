@@ -19,6 +19,7 @@ import {
 } from "@alcove/linkage-terms/metadata";
 import { InternalConsistencyError, UsageError } from "@alcove/errors/errors";
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
+import { defaultStepsForType } from "@alcove/standardization/builtInStandardization";
 import { matchedFieldColumns } from "@alcove/standardization/standardization";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import {
@@ -51,7 +52,6 @@ import {
 import type { KeyStoreConfig } from "@alcove/core/config/keyStore";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
-import type { SemanticType } from "@alcove/linkage-terms/semanticType";
 import type { ExchangeDataSpec, PreparedExchange } from "@alcove/core/exchange";
 import { detectFileConflicts } from "@alcove/party-files/fileUtils";
 import { assertPathsSavable } from "@alcove/party-files/configFilePaths";
@@ -180,9 +180,10 @@ import { configureLogging } from "../util/logging";
 import { promptConfirmOrClosed } from "../util/prompt";
 import {
   checkLinkageSatisfiability,
-  columnTypesLeftToDeclare,
+  columnSettingsLeft,
   RUN_BLOCK_CONSEQUENCE,
   warnColumnsTheInvitationWillNotAccept,
+  type ColumnSettingsLeft,
   type LinkagePreflightMessaging,
 } from "./linkagePreflight";
 import {
@@ -337,7 +338,8 @@ function builderWithoutKeyStore(cmd: Argv): Argv {
             "coordination server the invitation names (offline) or your URL\n" +
             "(online). It stops instead under --no-run, or when the config does\n" +
             "not send a column the invitation requests or a common_id column's\n" +
-            "type is not set: set it in the config, then run 'alcove exchange'.\n" +
+            "type is not set, or nothing says which column each common_id field\n" +
+            "reads: set it in the config, then run 'alcove exchange'.\n" +
             "It also stops when your partner signs receipts and you have no\n" +
             "signing identity: it prints the commands that make one and run the\n" +
             "exchange.",
@@ -833,10 +835,10 @@ interface OfflineAcceptReady extends AcceptReadyShared {
    */
   unsentRequestedColumns: ReadonlyArray<string>;
   /**
-   * The types the operator sets on a column of the configuration this
-   * acceptance writes before it can run; empty where none is missing.
+   * What the operator sets on the columns of the configuration this
+   * acceptance writes before it can run; empty where nothing is missing.
    */
-  columnTypesToSet: ReadonlyArray<SemanticType>;
+  columnSettingsToMake: ColumnSettingsLeft;
   /** Why an acceptance that had everything a run needs did not run. */
   stop?: AcceptStop;
   /**
@@ -892,7 +894,8 @@ interface AcceptValidation {
 /**
  * Why an acceptance that could run the exchange stops after writing its
  * files: the operator passed `--no-run`, or no input column has a type the
- * terms match on that the operator sets, or the configuration the run would
+ * terms match on that the operator sets, or nothing says which column each
+ * common ID field of the terms reads, or the configuration the run would
  * use does not send a column the invitation requests, so the inviting party
  * would refuse the run until the operator declares it, or the invitation's
  * inviter signs receipts and the configuration does not, so both parties
@@ -903,12 +906,12 @@ type AcceptStop = "noRun" | "columnTypes" | "requestedColumns" | "partnerSigns";
 /** The stop an acceptance that could run takes, if any. */
 function acceptStop(
   run: boolean,
-  columnTypesToSet: ReadonlyArray<SemanticType>,
+  columnSettingsToMake: ColumnSettingsLeft,
   unsentRequestedColumns: ReadonlyArray<string>,
   partnerSigns: boolean,
 ): AcceptStop | undefined {
   if (!run) return "noRun";
-  if (columnTypesToSet.length > 0) return "columnTypes";
+  if (columnSettingsToMake.types.length > 0) return "columnTypes";
   if (unsentRequestedColumns.length > 0) return "requestedColumns";
   return partnerSigns ? "partnerSigns" : undefined;
 }
@@ -954,11 +957,14 @@ function keptDataBlocks(
  * input is first graded against those terms on the verdict the run boundary
  * enforces, and a requested column it lacks is refused.
  *
- * Where a new configuration's input lacks only a column type the operator
- * sets, `columnTypesToSet` names it and nothing is refused. The metadata then
- * lists every column, so the one to type is there to edit, and no
- * standardization is stated: one written before the column has its type would
- * leave that column uncleaned, where a run given none infers it.
+ * Where a new configuration's input lacks only what the operator sets on its
+ * columns, `columnSettingsToMake` names it and nothing is refused. The metadata
+ * then lists every column, so the one to type is there to edit. Where the type
+ * says which column a field reads, no standardization is stated: one written
+ * before the column has its type would leave that column uncleaned, where a run
+ * given none infers it. Where it does not, the standardization is stated whole,
+ * with an entry for each such field whose `input` is
+ * {@link PLACEHOLDER_INPUT_COLUMN}, which no run reads as a column.
  */
 function acceptedDataSpec(params: {
   myTerms: LinkageTerms;
@@ -971,7 +977,7 @@ function acceptedDataSpec(params: {
   csvDelimiter: string | undefined;
 }): {
   dataSpec: ResolvedDataSpec;
-  columnTypesToSet: ReadonlyArray<SemanticType>;
+  columnSettingsToMake: ColumnSettingsLeft;
 } {
   const {
     myTerms,
@@ -990,12 +996,12 @@ function acceptedDataSpec(params: {
   // `role: payload`, which no standardization can bind to a linkage field.
   if (kept !== undefined && kept.metadata === undefined && rows !== undefined)
     kept.metadata = inferMetadata(rows.columns, rows.sanitizedColumnPositions);
-  const columnTypesToSet =
+  const columnSettingsToMake: ColumnSettingsLeft =
     rows !== undefined && !keepsConfiguration
-      ? columnTypesLeftToDeclare(rows.columns, myTerms)
-      : [];
+      ? columnSettingsLeft(rows.columns, myTerms)
+      : { types: [], fields: [] };
   if (rows !== undefined) {
-    if (columnTypesToSet.length === 0)
+    if (columnSettingsToMake.types.length === 0)
       checkLinkageSatisfiability(
         rows.columns,
         myTerms,
@@ -1008,8 +1014,8 @@ function acceptedDataSpec(params: {
     refuseRequestedColumnsTheInputLacks(requestedColumns, rows.columns);
   }
   const delimiter = csvDelimiter !== undefined ? { csvDelimiter } : {};
-  if (rows !== undefined && columnTypesToSet.length > 0) {
-    const { linkageTerms, metadata } = buildDataSpec({
+  if (rows !== undefined && columnSettingsToMake.types.length > 0) {
+    const { linkageTerms, metadata, standardization } = buildDataSpec({
       terms: myTerms,
       identity: myIdentity,
       rows,
@@ -1019,8 +1025,24 @@ function acceptedDataSpec(params: {
       ),
     });
     return {
-      dataSpec: { linkageTerms, metadata, ...delimiter },
-      columnTypesToSet,
+      dataSpec: {
+        linkageTerms,
+        metadata,
+        ...(columnSettingsToMake.fields.length > 0
+          ? {
+              standardization: [
+                ...standardization,
+                ...columnSettingsToMake.fields.map((output) => ({
+                  output,
+                  input: PLACEHOLDER_INPUT_COLUMN,
+                  steps: defaultStepsForType("common_id"),
+                })),
+              ],
+            }
+          : {}),
+        ...delimiter,
+      },
+      columnSettingsToMake,
     };
   }
   return {
@@ -1034,7 +1056,7 @@ function acceptedDataSpec(params: {
         })),
       ...delimiter,
     },
-    columnTypesToSet,
+    columnSettingsToMake,
   };
 }
 
@@ -1940,7 +1962,7 @@ async function validateOnlineAccept(
     csvDelimiter,
     runsExchange: run && !partnerSigns,
   });
-  const { dataSpec, columnTypesToSet } = acceptedDataSpec({
+  const { dataSpec, columnSettingsToMake } = acceptedDataSpec({
     myTerms,
     myIdentity,
     rows,
@@ -1955,7 +1977,7 @@ async function validateOnlineAccept(
   );
   const stop = acceptStop(
     run,
-    columnTypesToSet,
+    columnSettingsToMake,
     unsentRequestedColumns,
     partnerSigns,
   );
@@ -2000,7 +2022,7 @@ async function validateOnlineAccept(
       ...(endpointDirectories !== undefined ? { endpointDirectories } : {}),
       dataSpec,
       unsentRequestedColumns,
-      columnTypesToSet,
+      columnSettingsToMake,
       stop,
       keptConfigurationTake: keptTake,
     };
@@ -2052,7 +2074,7 @@ async function validateOnlineAccept(
         : {}),
       dataSpec,
       unsentRequestedColumns,
-      columnTypesToSet,
+      columnSettingsToMake,
       keptConfigurationTake: keptTake,
       keptRun,
     };
@@ -2204,7 +2226,7 @@ async function validateOfflineAccept(
             (!reuseExistingConfig || mayRunKept),
         })
       : undefined;
-  const { dataSpec, columnTypesToSet } = acceptedDataSpec({
+  const { dataSpec, columnSettingsToMake } = acceptedDataSpec({
     myTerms,
     myIdentity,
     rows,
@@ -2219,7 +2241,7 @@ async function validateOfflineAccept(
   );
   const stop = acceptStop(
     run,
-    columnTypesToSet,
+    columnSettingsToMake,
     unsentRequestedColumns,
     partnerSigns,
   );
@@ -2413,7 +2435,7 @@ async function validateOfflineAccept(
     ...(endpointDirectories !== undefined ? { endpointDirectories } : {}),
     dataSpec,
     unsentRequestedColumns,
-    columnTypesToSet,
+    columnSettingsToMake,
     ...((endpointCanRunExchange || keptCanRunExchange) && stop !== undefined
       ? { stop }
       : {}),
@@ -2874,6 +2896,9 @@ function refuseRequestedColumnsTheInputLacks(
 const RUN_EXCHANGE_NEXT =
   "Run 'alcove exchange' with your input file to conduct the exchange.";
 
+/** The `input` of a standardization entry whose column the operator names. */
+const PLACEHOLDER_INPUT_COLUMN = "REPLACE_WITH_YOUR_COLUMN";
+
 /** Whether a filedrop connection names any of its folders by name alone. */
 function holdsFiledropFolderName(connection: ConnectionConfig): boolean {
   return (
@@ -2886,21 +2911,37 @@ function holdsFiledropFolderName(connection: ConnectionConfig): boolean {
 
 /**
  * The next step of an acceptance whose terms match on a column type no input
- * column has: set it in the configuration written, then `alcove exchange`.
+ * column has, or on common ID fields nothing gives a column: set each in the
+ * configuration written, then `alcove exchange`. A field's name is the
+ * partner's, escaped here at the log sink, one per line.
  * Where that is what stopped an acceptance that would have run, it says so
  * first.
  */
 function columnTypesNote(params: {
-  columnTypesToSet: ReadonlyArray<SemanticType>;
+  columnSettingsToMake: ColumnSettingsLeft;
   configPath: string;
   stoppedForThem: boolean;
 }): string {
-  const types = params.columnTypesToSet.join(" or ");
+  const types = params.columnSettingsToMake.types.join(" or ");
+  const stopped = params.stoppedForThem
+    ? "this acceptance did not run the exchange: "
+    : "";
+  const { fields } = params.columnSettingsToMake;
+  if (fields.length > 0)
+    return (
+      `${stopped}nothing states which column of your input file each of these ` +
+      `${types} fields of the invitation reads:\n` +
+      fields
+        .map((name) => `  - ${redactAndSanitizeForDisplay(name)}\n`)
+        .join("") +
+      `In ${shownPath(params.configPath)}, find each field's entry in the ` +
+      "standardization block by its output, and set its input to the name of " +
+      `your column. In the metadata block, set type: ${types} and role: ` +
+      "linkage on each of those columns. Then run 'alcove exchange' with " +
+      "your input file."
+    );
   return (
-    (params.stoppedForThem
-      ? "this acceptance did not run the exchange: "
-      : "") +
-    `the invitation's terms match on a column of type ${types}, and no column ` +
+    `${stopped}the invitation's terms match on a column of type ${types}, and no column ` +
     "of your input file has that type. In the metadata block of " +
     `${shownPath(params.configPath)}, set type: ${types} and role: linkage on ` +
     "the column to match on, then run 'alcove exchange' with your input file."
@@ -3106,7 +3147,9 @@ export async function handler(argv: Arguments): Promise<void> {
           ? matchedFieldColumns(
               ownMetadata,
               ready.token.linkageTerms,
-              ready.dataSpec.standardization,
+              ready.dataSpec.standardization?.filter(
+                ({ input }) => input !== PLACEHOLDER_INPUT_COLUMN,
+              ),
             )
           : undefined;
       // The coordination server this acceptance will dial itself, stated above
@@ -3739,7 +3782,7 @@ async function writeAcceptedFiles(
       )}, seeding the connection block from the ` +
         "invitation's endpoint; it needs no credentials of your own." +
         (ready.unsentRequestedColumns.length === 0 &&
-        ready.columnTypesToSet.length === 0
+        ready.columnSettingsToMake.types.length === 0
           ? ` ${RUN_EXCHANGE_NEXT}`
           : ""),
     );
@@ -3749,7 +3792,7 @@ async function writeAcceptedFiles(
         operatorSuppliedText(configPath),
       )}, with the connection from the URL and your connection flags.` +
         (ready.unsentRequestedColumns.length === 0 &&
-        ready.columnTypesToSet.length === 0
+        ready.columnSettingsToMake.types.length === 0
           ? ` ${RUN_EXCHANGE_NEXT}`
           : ""),
     );
@@ -3784,10 +3827,10 @@ async function writeAcceptedFiles(
       )}; fill in the connection block before ` +
         `running 'alcove exchange'. ${CONNECTION_BLOCK_NOTICE}`,
     );
-  if (ready.columnTypesToSet.length > 0)
+  if (ready.columnSettingsToMake.types.length > 0)
     log.info(
       columnTypesNote({
-        columnTypesToSet: ready.columnTypesToSet,
+        columnSettingsToMake: ready.columnSettingsToMake,
         configPath,
         stoppedForThem: ready.stop === "columnTypes",
       }),

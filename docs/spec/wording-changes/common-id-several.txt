@@ -1,0 +1,7 @@
+- Each binds to the accepting party's first `common_id` column unless that party's own standardization binds it to another. -> Its type alone binds a `common_id` field to a column only where the terms declare one such field and the party's `metadata` holds one `role: linkage` column of the type.
+- In the web app, an inviter with two common ID columns who binds a `common_id` field to the other column, then turns its key off and on, loses the name typed for it: the page shows the field's default name again. -> -
+- - -> A [`common_id`](#common_id) field binds this way only where the type leaves one choice.
+- - -> With more of either, the type does not say which ID a column holds, so a field binds only to the column a party's own standardization names for it, and an unnamed one is reported as unsatisfiable before the exchange runs.
+- - -> A party may name one column for two fields.
+- - -> A key's missing-field condition reads such an unbound field as unsatisfiable too while a `common_id` column is left that no field reads.
+- - -> For a `common_id` field, rule (2) applies only where the terms declare one such field and the metadata one such column ([DEFAULT_STANDARDIZATION.md](DEFAULT_STANDARDIZATION.md#common_id)).

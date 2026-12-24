@@ -8,6 +8,7 @@ import {
   withCommonIdAsRowLabel,
 } from "@alcove/standardization/standardization";
 import { decideLinkageTermsVerdict } from "@alcove/standardization/linkageSatisfiability";
+import { defaultStepsForType } from "@alcove/standardization/builtInStandardization";
 import { isSilentEmpty } from "@alcove/standardization/fieldCoverage";
 import { isStepValid } from "@alcove/standardization/standardizationStepParams";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
@@ -18,8 +19,10 @@ import {
   DISCLOSURE_LABELS,
   SEMANTIC_TYPE_LABELS,
   disclosedColumnNames,
+  disclosureLabel,
   disclosureOf,
   hasMultipleIdentifiers,
+  labelWithinSentence,
   normalizeForEditor,
   setColumnDisclosure,
 } from "@psi/metadataEditing";
@@ -34,6 +37,7 @@ import {
 } from "@psi/standardizationAuthoring";
 
 import { defaultStandardizationForRows } from "@psi/authoring/advancedInvite";
+import { fieldLabels } from "@psi/authoring/linkageFieldLabel";
 
 import { fieldCleaningCard } from "@psi/authoring/advancedInviteValidation";
 
@@ -55,9 +59,12 @@ import type {
   CleaningSettings,
   FieldStepOverride,
 } from "@psi/standardizationAuthoring";
+import type {
+  DisclosureChoice,
+  UnmatchedCommonIdUse,
+} from "@psi/metadataEditing";
 import type { AcceptorDataEdits } from "@psi/acceptInvitation";
 import type { AlertContent } from "@components/csvIntake";
-import type { DisclosureChoice } from "@psi/metadataEditing";
 import type { ProfiledDateInputFormats } from "@psi/authoring/advancedInvite";
 
 /**
@@ -154,7 +161,9 @@ export function acceptorInitialColumnsState(
  * 2. Input-column overrides are applied FIRST, but only the ones that still bind to a
  *    `role: linkage` column of a type the field may read
  *    ({@link fieldSourceColumnTypes}; a stale override is dropped so it
- *    never drives a column the pipeline would refuse).
+ *    never drives a column the pipeline would refuse). A common ID field that
+ *    cleaning leaves out, since the file or the terms hold several, is added
+ *    with its default steps once it has one.
  * 3. Authored step overrides are applied over that; {@link applyStepOverrides} gates
  *    each on the current input column, so a step authored against the old column is
  *    seen as stale and dropped after a remap rather than silently cleaning a different
@@ -191,12 +200,26 @@ export function acceptorColumnsEditorState(
     )
       effectiveInputOverrides.set(output, column);
   }
-  const baseStandardization = defaultStandardizationForRows(
+  const defaultStandardization = defaultStandardizationForRows(
     metadata,
     linkageTerms,
     rawRows,
     dateInputFormats,
   );
+  const cleaned = new Set(defaultStandardization.map(({ output }) => output));
+  const baseStandardization = [
+    ...defaultStandardization,
+    ...[...effectiveInputOverrides]
+      .filter(
+        ([output]) =>
+          fieldByName.get(output)?.type === "common_id" && !cleaned.has(output),
+      )
+      .map(([output, input]) => ({
+        output,
+        input,
+        steps: defaultStepsForType("common_id"),
+      })),
+  ];
   const standardization = applyCleaningSettingsOverrides(
     applyStepOverrides(
       applyInputOverrides(
@@ -329,34 +352,60 @@ export function acceptorVerdict(
   };
 }
 
-/** One row of the quick-fix mapper: a missing field type and its human label. */
-interface AcceptorUnsatisfiedType {
+/** One row of the quick-fix mapper: a missing field type, or one missing common
+ * ID field, with what to call it and what to choose for it. */
+export interface AcceptorUnsatisfiedField {
   type: LinkageField["type"];
+  /** The common ID field the choice is for; absent where it is for every
+   * missing field of the type. */
+  field?: string;
   label: string;
+  description: string;
 }
 
 /**
- * The field types the file cannot currently produce, de-duplicated by type (several
- * fields can share a type). `LinkageField["type"]` is a closed semantic-type enum,
- * so its label is safe; the partner-controlled field NAME is never exposed. The
- * quick-fix mapper renders one Select per entry, and ONLY when this list is
- * non-empty.
+ * What the file cannot currently produce: each missing common ID field, which
+ * is one column of its own, and each other missing field type once, since one
+ * column supplies every field of it. A common ID is labeled with its name, the
+ * partner's own text, as consent shows it ({@link fieldLabels}). The quick-fix
+ * mapper renders one Select per entry, and ONLY when this list is non-empty.
  */
-export function acceptorUnsatisfiedTypes(
+export function acceptorUnsatisfiedFields(
   columns: Array<string>,
   linkageTerms: LinkageTerms,
   editorState: { metadata: Metadata; standardization: Standardization },
-): Array<AcceptorUnsatisfiedType> {
+): Array<AcceptorUnsatisfiedField> {
   const verdict = decideLinkageTermsVerdict(
     columns,
     linkageTerms,
     editorState.standardization,
     editorState.metadata,
   );
-  const seen = new Map<LinkageField["type"], string>();
-  for (const { field } of verdict.unsatisfiedFieldColumns)
-    seen.set(field.type, SEMANTIC_TYPE_LABELS[field.type]);
-  return [...seen.entries()].map(([type, label]) => ({ type, label }));
+  const labels = fieldLabels(linkageTerms.linkageFields);
+  const seen = new Set<LinkageField["type"]>();
+  return verdict.unsatisfiedFieldColumns.flatMap(
+    ({ field: { name, type } }): Array<AcceptorUnsatisfiedField> => {
+      const typeLabel = SEMANTIC_TYPE_LABELS[type];
+      if (type === "common_id")
+        return [
+          {
+            type,
+            field: name,
+            label: labels.get(name) ?? typeLabel,
+            description: "Choose the column in your file that holds this ID",
+          },
+        ];
+      if (seen.has(type)) return [];
+      seen.add(type);
+      return [
+        {
+          type,
+          label: typeLabel,
+          description: `No column is set to ${labelWithinSentence(typeLabel)} yet`,
+        },
+      ];
+    },
+  );
 }
 
 /**
@@ -864,18 +913,27 @@ export function acceptorWidenedMetadata(
  * Counts columns, not declaration entries: a declaration naming one held
  * column twice offers one column.
  * Names the choice {@link acceptorWidenedMetadata} applies to each column, read
- * from the marks it returns.
+ * from the marks it returns and worded as the grid words it, by
+ * `unmatchedCommonIds` (`unmatchedCommonIdUses`).
  */
 export function acceptorWideningOfferSentence(
   linkageTerms: LinkageTerms,
   metadata: Metadata,
+  unmatchedCommonIds: ReadonlyMap<string, UnmatchedCommonIdUse> = new Map(),
 ): string | undefined {
   const widenable = widenableDeclaredColumns(linkageTerms, metadata);
   if (widenable.length === 0) return undefined;
   const label = (choice: DisclosureChoice) => `"${DISCLOSURE_LABELS[choice]}"`;
-  const choices = acceptorWidenedMetadata(linkageTerms, metadata)
-    .filter((column) => widenable.includes(column.name))
-    .map(disclosureOf);
+  const unmatchedLabel = `"${disclosureLabel("match-sent", "no-key")}"`;
+  const widened = acceptorWidenedMetadata(linkageTerms, metadata).filter(
+    (column) => widenable.includes(column.name),
+  );
+  const choices = widened.map((column) =>
+    disclosureOf(column) === "match-sent" &&
+    unmatchedCommonIds.get(column.name) === "no-key"
+      ? "unmatched-sent"
+      : disclosureOf(column),
+  );
   const one = widenable.length === 1;
   const pronoun = one ? "it" : "them";
   const allInFile =
@@ -885,8 +943,10 @@ export function acceptorWideningOfferSentence(
     : `the ${one ? "one" : "ones"} in your file`;
   const distinct = [...new Set(choices)];
   if (distinct.length === 1)
-    return ` To send ${target}, set ${pronoun} to ${label(distinct[0])} below.`;
-  const count = (choice: DisclosureChoice) =>
+    return ` To send ${target}, set ${pronoun} to ${
+      distinct[0] === "unmatched-sent" ? unmatchedLabel : label(distinct[0])
+    } below.`;
+  const count = (choice: (typeof choices)[number]) =>
     choices.filter((c) => c === choice).length;
   const settings: Array<string> = [];
   if (count("identifier-sent") > 0)
@@ -895,6 +955,10 @@ export function acceptorWideningOfferSentence(
     settings.push(
       `${count("match-sent") === 1 ? "the column" : "the columns"} used to match to ${label("match-sent")}`,
     );
+  if (count("unmatched-sent") > 0)
+    settings.push(
+      `${count("unmatched-sent") === 1 ? "the Common ID column" : "the Common ID columns"} in no matching key to ${unmatchedLabel}`,
+    );
   if (count("payload") > 0)
     settings.push(
       `${count("payload") === 1 ? "the other column" : "the other columns"} to ${label("payload")}`,
@@ -902,7 +966,7 @@ export function acceptorWideningOfferSentence(
   return ` To send ${target}, set ${joinClauses(settings)} below.`;
 }
 
-/** Two or three clauses joined as one list: "a and b", "a, b, and c". */
+/** Two or more clauses joined as one list: "a and b", "a, b, and c". */
 function joinClauses(clauses: Array<string>): string {
   if (clauses.length <= 2) return clauses.join(" and ");
   return `${clauses.slice(0, -1).join(", ")}, and ${clauses[clauses.length - 1]}`;
@@ -977,7 +1041,9 @@ export function acceptorCleaningAttention(
  * the inviter, or undefined while every key is covered. It names each key by
  * the field types its elements draw on -- never a key or field name from the
  * terms, a column header, or a value -- since it leaves this page outside the
- * exchange. Keys naming the same types are listed once with a count.
+ * exchange. Keys naming the same types are listed once with a count. Undefined
+ * too while all that is missing is this party's choice of which column holds
+ * which common ID.
  */
 export function acceptorPartnerNote(
   columns: Array<string>,
@@ -993,6 +1059,15 @@ export function acceptorPartnerNote(
   const total = verdict.keys.length;
   const supplied = verdict.keys.filter((k) => k.fitness === "satisfiable");
   if (total === 0 || supplied.length === total) return undefined;
+  const absent = verdict.unsatisfiedFieldColumns.filter(
+    ({ undecided }) => !undecided,
+  );
+  if (
+    absent.length === 0 &&
+    verdict.unsatisfiedFieldColumns.length > 0 &&
+    verdict.deadKeys.length === 0
+  )
+    return undefined;
   const typeOf = new Map(
     linkageTerms.linkageFields.map((field) => [field.name, field.type]),
   );
@@ -1041,11 +1116,7 @@ export function acceptorPartnerNote(
       ...listed(dead),
     );
   const missing = [
-    ...new Set(
-      verdict.unsatisfiedFieldColumns.map(
-        ({ field }) => SEMANTIC_TYPE_LABELS[field.type],
-      ),
-    ),
+    ...new Set(absent.map(({ field }) => SEMANTIC_TYPE_LABELS[field.type])),
   ];
   if (missing.length > 0)
     lines.push("", `Field types my file does not have: ${missing.join(", ")}.`);

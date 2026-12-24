@@ -12,6 +12,8 @@ import {
   MAX_PEOPLE_PER_VALUE_REFUSAL,
   transformationWithCleaningSettings,
 } from "@psi/standardizationAuthoring";
+import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
+
 import { StandardizationCards } from "@components/StandardizationCards";
 import { columnSamplesFromRows } from "@psi/columnSamples";
 
@@ -397,6 +399,57 @@ describe("StandardizationCards: the limit and last-name rule beside the steps", 
       .toBeInTheDocument();
     expect(limitInput().elements()).toHaveLength(0);
     expect(valuesInput().elements()).toHaveLength(0);
+  });
+});
+
+describe("StandardizationCards: several common ID fields", () => {
+  const ids: Metadata = ["A", "B"].map((name) => ({
+    name,
+    type: "common_id",
+    role: "linkage",
+    isPayload: false,
+  }));
+  const fields = [
+    { name: 'x", last name\u202e', type: "common_id" as const },
+    { name: "case number", type: "common_id" as const },
+  ];
+
+  test("each card shows its field's name, escaped, and offers no removal", async () => {
+    render(
+      fields.map(({ name: output }, at) => ({
+        output,
+        input: ids[at].name,
+        steps: [],
+      })),
+      { metadata: ids, declaredFields: fields, onRemoveField: () => {} },
+    );
+    await expandFieldCards();
+    const [hostile, plain] = page
+      .getByTestId("field-card-toggle")
+      .elements()
+      .map(({ textContent }) => textContent);
+    expect(hostile).toContain(
+      `Common ID "${sanitizeForDisplay(fields[0].name).replaceAll('"', '\\"')}"`,
+    );
+    expect(hostile).not.toContain("\u202e");
+    expect(plain).toContain('Common ID "case number"');
+    await expect
+      .element(page.getByRole("combobox", { name: "Column to clean" }).first())
+      .toBeInTheDocument();
+    expect(
+      page.getByRole("button", { name: "Remove this field" }).elements(),
+    ).toHaveLength(0);
+  });
+
+  test("a name the inviter typed is the one its card shows", async () => {
+    render([{ output: "common_id", input: "A", steps: [] }], {
+      metadata: ids,
+      declaredFields: [{ name: "common_id", type: "common_id" }],
+      commonIdNames: new Map([["common_id", "Member number"]]),
+    });
+    await expect
+      .element(page.getByTestId("field-card-toggle"))
+      .toHaveTextContent('Common ID "Member number"');
   });
 });
 

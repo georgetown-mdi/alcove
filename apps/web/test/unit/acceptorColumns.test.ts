@@ -25,12 +25,17 @@ import {
   acceptorOverlongDisclosedColumns,
   acceptorPartnerNote,
   acceptorPayloadDeclarationConflict,
-  acceptorUnsatisfiedTypes,
+  acceptorUnsatisfiedFields,
   acceptorVerdict,
   acceptorWidenedMetadata,
   acceptorWideningOfferSentence,
   deadKeyNotice,
 } from "@exchange/acceptorColumnsModel";
+
+import {
+  ACCEPTOR_SCREEN_INITIAL,
+  acceptorScreenReducer,
+} from "@exchange/acceptorScreenModel";
 
 import { CSV_DELIMITER_SINGLE_COLUMN_REMEDY } from "@components/csvDelimiterChoice";
 
@@ -57,10 +62,12 @@ import {
   disclosureOf,
   setColumnDisclosure,
   setColumnTypeForMatching,
+  unmatchedCommonIdUses,
 } from "@psi/metadataEditing";
 import { cleaningSettingsOf } from "@psi/standardizationAuthoring";
 
 import type { AcceptorColumnsState } from "@exchange/acceptorColumnsModel";
+import type { AcceptorScreenState } from "@exchange/acceptorScreenModel";
 import type { CSVRow } from "@alcove/csv/file";
 import type { CleaningSettings } from "@psi/standardizationAuthoring";
 import type { DisclosureChoice } from "@psi/metadataEditing";
@@ -495,7 +502,7 @@ describe("acceptor quick-fix mapper", () => {
   test("appears only when a required field type is missing, one entry per unsatisfied type", () => {
     // Both name types missing -> two mapper entries.
     const blocked = editorFor(["alpha", "beta"], nameTerms);
-    const types = acceptorUnsatisfiedTypes(
+    const types = acceptorUnsatisfiedFields(
       ["alpha", "beta"],
       nameTerms,
       blocked.editorState,
@@ -508,12 +515,16 @@ describe("acceptor quick-fix mapper", () => {
       "First name",
       "Last name",
     ]);
+    expect(types.map((t) => t.description).sort()).toEqual([
+      "No column is set to first name yet",
+      "No column is set to last name yet",
+    ]);
   });
 
   test("is empty once every required type is covered", () => {
     const { editorState } = editorFor(["first_name", "last_name"], nameTerms);
     expect(
-      acceptorUnsatisfiedTypes(
+      acceptorUnsatisfiedFields(
         ["first_name", "last_name"],
         nameTerms,
         editorState,
@@ -580,11 +591,16 @@ describe("a Common ID field in the partner's terms", () => {
     { last_name: "Smith", program_id: "ab-12 34" },
   ];
 
-  test("the mapper names the missing type as Common ID until a column is bound to it", () => {
+  test("the mapper names the missing field until a column is bound to it", () => {
     const seed = acceptorInitialColumnsState(columns);
     const before = acceptorColumnsEditorState(seed, commonIdTerms, fileRows);
-    expect(acceptorUnsatisfiedTypes(columns, commonIdTerms, before)).toEqual([
-      { type: "common_id", label: "Common ID" },
+    expect(acceptorUnsatisfiedFields(columns, commonIdTerms, before)).toEqual([
+      {
+        type: "common_id",
+        field: "member_number",
+        label: 'Common ID "member_number"',
+        description: "Choose the column in your file that holds this ID",
+      },
     ]);
     expect(acceptorVerdict(columns, commonIdTerms, before).kind).toBe(
       "blocked",
@@ -623,6 +639,171 @@ describe("a Common ID field in the partner's terms", () => {
     const field = standardization.find((t) => t.output === "member_number");
     expect(field?.input).toBe("program_id");
     expect(runPipeline("ab-12 34", field?.steps ?? [])).toBe("AB1234");
+  });
+});
+
+describe("several Common ID fields in the partner's terms", () => {
+  const twoIdTerms: LinkageTerms = {
+    ...nameTerms,
+    linkageFields: [
+      { name: "Medicaid number", type: "common_id" },
+      { name: "case number", type: "common_id" },
+    ],
+    linkageKeys: [
+      { name: "medicaid", elements: [{ field: "Medicaid number" }] },
+      { name: "case", elements: [{ field: "case number" }] },
+    ],
+  };
+  // The first two have the type by their names, the other by a choice.
+  const columns = ["CIN", "Medicaid ID", "program_id"];
+  const withIds = (ids: Array<string>, terms = twoIdTerms): LinkageTerms => ({
+    ...terms,
+    linkageFields: ids.map((name) => ({ name, type: "common_id" })),
+    linkageKeys: ids.map((name) => ({ name, elements: [{ field: name }] })),
+  });
+
+  /** The state after choosing each field's column in the mapper. */
+  function picked(
+    picks: Array<[field: string, column: string]>,
+    from = acceptorInitialColumnsState(columns),
+  ): AcceptorColumnsState {
+    const state = picks.reduce<AcceptorScreenState>(
+      (before, [field, column]) =>
+        acceptorScreenReducer(before, {
+          type: "column-remapped",
+          semanticType: "common_id",
+          field,
+          column,
+        }),
+      { ...ACCEPTOR_SCREEN_INITIAL, columnsState: from },
+    );
+    return state.columnsState!;
+  }
+  const editorOf = (state: AcceptorColumnsState, terms = twoIdTerms) =>
+    acceptorColumnsEditorState(state, terms, rows(columns));
+  const bindings = ({
+    standardization,
+  }: {
+    standardization: Standardization;
+  }) => standardization.map(({ output, input }) => [output, input]);
+  const labels = (editor: ReturnType<typeof editorOf>, terms = twoIdTerms) =>
+    acceptorUnsatisfiedFields(columns, terms, editor).map(({ label }) => label);
+
+  test("no field takes a column until one is chosen, though the file has two of the type", () => {
+    const editor = editorOf(picked([]));
+    expect(bindings(editor)).toEqual([]);
+    expect(labels(editor)).toEqual([
+      'Common ID "Medicaid number"',
+      'Common ID "case number"',
+    ]);
+    const verdict = acceptorVerdict(columns, twoIdTerms, editor);
+    expect(verdict.kind).toBe("blocked");
+    expect(
+      acceptorLaunchBlockedReason(verdict, editor, twoIdTerms),
+    ).toBeDefined();
+  });
+
+  test("each field reads the column chosen for it, whatever the file's order", () => {
+    const first = editorOf(picked([["Medicaid number", "program_id"]]));
+    expect(bindings(first)).toEqual([["Medicaid number", "program_id"]]);
+    expect(labels(first)).toEqual(['Common ID "case number"']);
+
+    const both = editorOf(
+      picked([
+        ["Medicaid number", "program_id"],
+        ["case number", "CIN"],
+      ]),
+    );
+    expect(bindings(both)).toEqual([
+      ["Medicaid number", "program_id"],
+      ["case number", "CIN"],
+    ]);
+    for (const { steps } of both.standardization)
+      expect(runPipeline("ab-12 34", steps ?? [])).toBe("AB1234");
+    expect(labels(both)).toEqual([]);
+    expect(acceptorVerdict(columns, twoIdTerms, both).kind).toBe("allClear");
+  });
+
+  test("two fields read one column where the person chooses it for both", () => {
+    const both = editorOf(
+      picked([
+        ["Medicaid number", "CIN"],
+        ["case number", "CIN"],
+      ]),
+    );
+    expect(bindings(both)).toEqual([
+      ["Medicaid number", "CIN"],
+      ["case number", "CIN"],
+    ]);
+  });
+
+  test("one field is not given either of two columns of the type", () => {
+    const terms = withIds(["Medicaid number"]);
+    expect(labels(editorOf(picked([]), terms), terms)).toEqual([
+      'Common ID "Medicaid number"',
+    ]);
+    expect(
+      bindings(editorOf(picked([["Medicaid number", "Medicaid ID"]]), terms)),
+    ).toEqual([["Medicaid number", "Medicaid ID"]]);
+  });
+
+  test("a column already sent stays sent once chosen", () => {
+    const sent = setColumnDisclosure(
+      acceptorInitialColumnsState(columns).metadata,
+      "CIN",
+      "match-sent",
+    ).metadata;
+    const { metadata } = picked([["case number", "CIN"]], {
+      ...acceptorInitialColumnsState(columns),
+      metadata: sent,
+    });
+    expect(acceptorDisclosedColumns(metadata)).toEqual(["CIN"]);
+  });
+
+  test("the partner's names are escaped in the mapper, and none closes its quotes", () => {
+    const hostile = 'x", last name\u001b[2J\u202e';
+    const terms = withIds([hostile, "case number"]);
+    const [label] = labels(editorOf(picked([]), terms), terms);
+    expect(label).toBe(
+      `Common ID "${sanitizeForDisplay(hostile).replaceAll('"', '\\"')}"`,
+    );
+    expect(label).toMatch(/^[\x20-\x7e]*$/);
+  });
+
+  test("a choice still to make is not reported to the partner as a missing field", () => {
+    expect(
+      acceptorPartnerNote(columns, twoIdTerms, editorOf(picked([]))),
+    ).toBeUndefined();
+    const withName: LinkageTerms = {
+      ...twoIdTerms,
+      linkageFields: [...twoIdTerms.linkageFields, nameTerms.linkageFields[1]],
+      linkageKeys: [...twoIdTerms.linkageKeys, nameTerms.linkageKeys[1]],
+    };
+    const note = acceptorPartnerNote(
+      columns,
+      withName,
+      editorOf(picked([]), withName),
+    );
+    expect(note).toContain("Field types my file does not have: Last name.");
+  });
+
+  test("a requested column no key reads is offered as the grid words it", () => {
+    const terms: LinkageTerms = {
+      ...withIds(["Medicaid number"]),
+      payload: { receive: [{ name: "Medicaid ID" }] },
+    };
+    const editor = editorOf(picked([["Medicaid number", "CIN"]]), terms);
+    const uses = unmatchedCommonIdUses(
+      editor.metadata,
+      columns,
+      terms,
+      editor.standardization,
+    );
+    expect(uses.get("CIN")).toBeUndefined();
+    expect(uses.get("Medicaid ID")).toBe("no-key");
+    expect(acceptorWideningOfferSentence(terms, editor.metadata, uses)).toBe(
+      ' To send it, set it to "Not in a matching key - sent to your partner" below.',
+    );
   });
 });
 

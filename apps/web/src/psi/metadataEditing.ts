@@ -2,10 +2,18 @@ import {
   disclosedColumnNames,
   inferMetadata,
 } from "@alcove/linkage-terms/metadata";
+import {
+  matchedFieldColumns,
+  withCommonIdAsRowLabel,
+} from "@alcove/standardization/standardization";
 
 import type { ColumnMetadata, Metadata } from "@alcove/linkage-terms/metadata";
-import type { Payload } from "@alcove/linkage-terms/linkageTermsSchema";
+import type {
+  LinkageTerms,
+  Payload,
+} from "@alcove/linkage-terms/linkageTermsSchema";
 import type { SemanticType } from "@alcove/linkage-terms/semanticType";
+import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 
 /**
  * The pure model behind the web metadata grid: the collapsed disclosure control,
@@ -112,28 +120,80 @@ export function disclosureChoicesForType(
   return ["match", "match-sent", "payload", "ignored"];
 }
 
+/** What a `role: linkage` common ID column no linkage key reads is used for:
+ * the run labels the result's rows by it, or does nothing with it but send it
+ * where it is marked sent. */
+export type UnmatchedCommonIdUse = "labels-rows" | "no-key";
+
+/** The two `match` choices as worded for such a column. */
+const UNMATCHED_COMMON_ID_LABELS: Record<
+  UnmatchedCommonIdUse,
+  Pick<typeof DISCLOSURE_LABELS, "match" | "match-sent">
+> = {
+  "labels-rows": {
+    match: DISCLOSURE_LABELS.identifier,
+    "match-sent": DISCLOSURE_LABELS["identifier-sent"],
+  },
+  "no-key": {
+    match: "Not in a matching key - not sent",
+    "match-sent": "Not in a matching key - sent to your partner",
+  },
+};
+
+/** The {@link UnmatchedCommonIdUse} of each `role: linkage` common ID column no
+ * key of `terms` reads, by column name. `columns` are the input's. */
+export function unmatchedCommonIdUses(
+  metadata: Metadata,
+  columns: ReadonlyArray<string>,
+  terms: LinkageTerms,
+  standardization: Standardization,
+): Map<string, UnmatchedCommonIdUse> {
+  const matched = new Set(
+    matchedFieldColumns(metadata, terms, standardization).values(),
+  );
+  const rowLabel = withCommonIdAsRowLabel(
+    metadata,
+    columns,
+    terms,
+    standardization,
+  ).find(({ role }) => role === "identifier")?.name;
+  return new Map(
+    metadata
+      .filter(
+        ({ name, type, role }) =>
+          type === "common_id" && role === "linkage" && !matched.has(name),
+      )
+      .map(({ name }) => [name, name === rowLabel ? "labels-rows" : "no-key"]),
+  );
+}
+
+/** The grid's wording of `choice` for a column whose
+ * {@link unmatchedCommonIdUses} entry is `use`. */
+export function disclosureLabel(
+  choice: DisclosureChoice,
+  use: UnmatchedCommonIdUse | undefined,
+): string {
+  return use !== undefined && (choice === "match" || choice === "match-sent")
+    ? UNMATCHED_COMMON_ID_LABELS[use][choice]
+    : DISCLOSURE_LABELS[choice];
+}
+
 /**
- * The options the grid's use control offers for `column`. `labelsRows` marks
- * the column the run labels the result's rows by. Where that column has
- * `role: linkage`, no linkage key reads it: its two `match` choices are then
- * worded as the record identifier it is, and the choices themselves do not
- * change. A column a configuration gave `role: identifier` is offered the
- * identifier choices beside its type's own, so its current choice is listed.
+ * The options the grid's use control offers for `column`, worded by its
+ * {@link unmatchedCommonIdUses} entry, `use`. A column a configuration gave
+ * `role: identifier` is offered the identifier choices beside its type's own,
+ * so its current choice is listed.
  */
 export function disclosureOptions(
   column: ColumnMetadata,
-  labelsRows: boolean,
+  use: UnmatchedCommonIdUse | undefined,
 ): Array<{ value: DisclosureChoice; label: string }> {
-  const worded: Partial<Record<DisclosureChoice, DisclosureChoice>> =
-    labelsRows && column.role === "linkage"
-      ? { match: "identifier", "match-sent": "identifier-sent" }
-      : {};
   const choices = disclosureChoicesForType(column.type);
   if (column.role === "identifier" && !choices.includes("identifier"))
     choices.unshift("identifier", "identifier-sent");
   return choices.map((choice) => ({
     value: choice,
-    label: DISCLOSURE_LABELS[worded[choice] ?? choice],
+    label: disclosureLabel(choice, use),
   }));
 }
 
@@ -295,7 +355,8 @@ export function setColumnType(
  * disclosure (`role: linkage`, not sent). Not {@link setColumnType}: that
  * helper preserves an existing disclosure across a type change, which would
  * leave a `payload`-inferred column stuck at `payload` and the field
- * unsatisfiable. No single-identifier enforcement is needed -- `match` is
+ * unsatisfiable. A column already of the type and used to match is left as it
+ * is, sent or not. No single-identifier enforcement is needed -- `match` is
  * never the identifier role.
  */
 export function setColumnTypeForMatching(
@@ -304,7 +365,8 @@ export function setColumnTypeForMatching(
   type: SemanticType,
 ): Metadata {
   return metadata.map((column) =>
-    column.name === columnName
+    column.name === columnName &&
+    (column.type !== type || column.role !== "linkage")
       ? applyDisclosure({ ...column, type }, "match")
       : column,
   );

@@ -13,6 +13,7 @@ import {
 import { CleaningErrorBoundary } from "@components/CleaningErrorBoundary";
 import { StandardizationCards } from "@components/StandardizationCards";
 
+import { commonIdNames } from "@psi/authoring/advancedInvite";
 import { declaredFieldsFor } from "@psi/inviterEditor";
 import styles from "@styles/app.module.css";
 
@@ -91,6 +92,7 @@ export function CleaningTab({
     () => declaredFieldsFor(editor.draft),
     [editor.draft],
   );
+  const names = useMemo(() => commonIdNames(editor.draft), [editor.draft]);
   const resetKey = editor.draft.standardization
     .map((transformation) => `${transformation.output}=${transformation.input}`)
     .join(",");
@@ -101,8 +103,9 @@ export function CleaningTab({
         rates,
         standardization: editor.draft.standardization,
         declaredFields,
+        commonIdNames: names,
       }),
-    [rates, editor.draft.standardization, declaredFields],
+    [rates, editor.draft.standardization, declaredFields, names],
   );
   const unavailableMessage = coverageUnavailableMessage(coverageRefusedColumns);
   const coverageAnnouncement = coverageUnavailable
@@ -148,6 +151,7 @@ export function CleaningTab({
         <StandardizationCards
           standardization={editor.draft.standardization}
           declaredFields={declaredFields}
+          commonIdNames={names}
           metadata={editor.draft.metadata}
           columnSamples={columnSamples}
           onStepsChange={(output, _input, steps) => onFieldSteps(output, steps)}

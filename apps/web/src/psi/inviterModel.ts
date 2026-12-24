@@ -16,6 +16,7 @@ import {
 import { disclosedColumnNames } from "@alcove/linkage-terms/metadata";
 import { formatCount } from "@alcove/failure-causes/formatCount";
 import { isSilentEmpty } from "@alcove/standardization/fieldCoverage";
+import { referencedLinkageFieldNames } from "@alcove/linkage-terms/linkageTermsSchema";
 import { runsSinglePassLink } from "@alcove/linkage-terms/linkageTermsPolicy";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { summarizeInvitation } from "@alcove/core/consent/invitationSummary";
@@ -25,6 +26,7 @@ import { isolatedColumnName } from "@components/ColumnName";
 
 import {
   buildAdvancedTerms,
+  commonIdFields,
   validateAdvancedInvite,
 } from "./authoring/advancedInvite";
 
@@ -68,6 +70,7 @@ import type {
   LinkageTerms,
 } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { FieldValueCoverage } from "@alcove/standardization/fieldCoverage";
+import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 
 import type { AcquiredCsv, InviterEditor } from "./inviterEditor";
 
@@ -108,6 +111,19 @@ interface InviterCleaningAttention {
   railValue: string | undefined;
 }
 
+/** The draft's transformations whose coverage counts: all but those of a common
+ * ID field no enabled key reads, which each common ID column has from the
+ * start, so an empty one is no problem until a key reads it. */
+function transformationsChecked(draft: AdvancedInviteDraft): Standardization {
+  const read = referencedLinkageFieldNames(enabledKeys(draft));
+  const unread = new Set(
+    commonIdFields(draft)
+      .map(({ name }) => name)
+      .filter((name) => !read.has(name)),
+  );
+  return draft.standardization.filter(({ output }) => !unread.has(output));
+}
+
 /**
  * Derive the Cleaning tab's attention state from the session's standardization,
  * the full-CSV coverage, and whether the coverage sweep failed for good. A
@@ -123,7 +139,7 @@ export function inviterCleaningAttention(
 ): InviterCleaningAttention {
   const failing = new Set<string>();
   if (editor !== undefined && rates !== null)
-    for (const transformation of editor.draft.standardization) {
+    for (const transformation of transformationsChecked(editor.draft)) {
       const rate = rates.get(transformation.output);
       if (rate !== undefined && isSilentEmpty(rate))
         failing.add(transformation.output);
@@ -291,7 +307,7 @@ export function cleaningCoverageProblems(
   }
   const seen = new Set<string>();
   const problems: Array<SpineProblem> = [];
-  for (const transformation of editor.draft.standardization) {
+  for (const transformation of transformationsChecked(editor.draft)) {
     const rate = rates.get(transformation.output);
     if (rate === undefined || !isSilentEmpty(rate)) continue;
     if (seen.has(transformation.output)) continue;

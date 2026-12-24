@@ -14,12 +14,12 @@ import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import {
   demotionNotice,
+  draftUnmatchedCommonIds,
   editorFromCsv,
   editorWithColumnDisclosure,
   editorWithColumnType,
   editorWithCommonIdName,
   editorWithImportedTerms,
-  metadataLabelingRows,
 } from "@psi/inviterEditor";
 import { commonIdFields } from "@psi/authoring/advancedInvite";
 import { inviterLedgerRows } from "@psi/ledger";
@@ -82,7 +82,7 @@ const csv = csvOf(["client_id", "first_name", "last_name", "dob", bidiColumn]);
 function mountMetadata(
   metadata: Metadata,
   announcement: string,
-  ownColumnsMetadata?: Metadata,
+  unmatchedCommonIds?: ReturnType<typeof draftUnmatchedCommonIds>,
 ) {
   const noop = () => undefined;
   app.render(
@@ -97,7 +97,7 @@ function mountMetadata(
       commonIds: [],
       onCommonIdName: noop,
       ownColumns: "none" as const,
-      ownColumnsMetadata,
+      unmatchedCommonIds,
       onOwnColumns: noop,
       matchingKey: { chosen: false, withheld: undefined },
       onMatchingKey: noop,
@@ -185,21 +185,21 @@ describe("inviter sharing summary: one column name in both voices", () => {
   });
 });
 
-describe("a common ID in the column table", () => {
-  /** The use the table shows for the column. */
-  function shownUse(name: string): string | undefined {
-    return page
-      .getByLabelText(`How ${isolatedColumnName(name)} is used`)
-      .element()
-      .querySelector("option:checked")?.textContent;
-  }
+/** The use the table shows for the column. */
+function shownUse(name: string): string | undefined {
+  return page
+    .getByLabelText(`How ${isolatedColumnName(name)} is used`)
+    .element()
+    .querySelector("option:checked")?.textContent;
+}
 
+describe("a common ID in the column table", () => {
   test("is the record identifier where it labels the rows, not used to match", async () => {
     const { draft } = editorFromCsv(
       "Dana Okafor",
       csvOf(["Medicaid ID", "first_name", "last_name", "dob"]),
     );
-    mountMetadata(draft.metadata, "", metadataLabelingRows(draft));
+    mountMetadata(draft.metadata, "", draftUnmatchedCommonIds(draft));
     await expect
       .element(page.getByRole("heading", { name: "How each column is used" }))
       .toBeInTheDocument();
@@ -232,13 +232,12 @@ describe("a common ID in the column table", () => {
 describe("a common ID's name in the column table", () => {
   const NAME_LABEL = "Common ID name for Medicaid ID";
 
+  const acquired = csvOf(["Medicaid ID", "case", "last_name", "dob"]);
+
   /** The step over a live draft, so an edit reads back what the draft holds. */
   function LiveSection() {
     const [editor, setEditor] = useState(() =>
-      editorFromCsv(
-        "Dana Okafor",
-        csvOf(["Medicaid ID", "first_name", "last_name", "dob"]),
-      ),
+      editorFromCsv("Dana Okafor", acquired),
     );
     const noop = () => undefined;
     return createElement(MatchingSharingSection, {
@@ -247,9 +246,14 @@ describe("a common ID's name in the column table", () => {
       direction: "both",
       onDirection: noop,
       metadata: editor.draft.metadata,
-      onColumnType: noop,
+      onColumnType: (column, type) =>
+        setEditor(
+          (current) =>
+            editorWithColumnType(current, acquired, column, type).editor,
+        ),
       onColumnDisclosure: noop,
       commonIds: commonIdFields(editor.draft),
+      unmatchedCommonIds: draftUnmatchedCommonIds(editor.draft),
       onCommonIdName: (name, typed) =>
         setEditor((current) => editorWithCommonIdName(current, name, typed)),
       ownColumns: "none",
@@ -270,6 +274,24 @@ describe("a common ID's name in the column table", () => {
     await userEvent.type(input, "Member number");
     await expect.element(input).toHaveValue("Member number");
     await expect.element(input).toHaveFocus();
+  });
+
+  test("each column set to Common ID has its own name, and is not shown as matched on", async () => {
+    app.render(createElement(LiveSection));
+    await userEvent.selectOptions(
+      page.getByLabelText(`Type for ${isolatedColumnName("case")}`),
+      "common_id",
+    );
+    const second = page.getByLabelText("Common ID name for case");
+    await expect.element(second).toHaveValue("common_id_2");
+    await userEvent.fill(second, "Case number");
+    await userEvent.fill(page.getByLabelText(NAME_LABEL), "Medicaid number");
+    await expect.element(second).toHaveValue("Case number");
+    await expect
+      .element(page.getByLabelText(NAME_LABEL))
+      .toHaveValue("Medicaid number");
+    for (const column of ["Medicaid ID", "case"])
+      expect(shownUse(column)).toBe("Not in a matching key - not sent");
   });
 
   test("a refused name stays as typed, with what to do about it", async () => {

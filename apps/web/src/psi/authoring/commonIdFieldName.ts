@@ -149,8 +149,8 @@ export function draftWithCommonIdName(
   };
 }
 
-/** `after`, an edit of `before` that leaves its columns' types and uses as they
- * are, with each typed name moved to the column its field reads in `after`. */
+/** `after`, an edit of `before` that changes which columns its common ID fields
+ * read, with each typed name moved to the column its field reads in `after`. */
 export function withCommonIdNamesMoved(
   before: AdvancedInviteDraft,
   after: AdvancedInviteDraft,
@@ -162,7 +162,7 @@ export function withCommonIdNamesMoved(
     if (to !== column)
       names = names
         ?.filter(({ field }) => field !== name)
-        .concat({ column: to, field: name, typed });
+        .concat(typed === name ? [] : { column: to, field: name, typed });
   }
   return { ...after, commonIdNames: names };
 }
@@ -213,20 +213,13 @@ export function draftUnderBuiltNames(
       }),
     };
   };
-  const cleaned = new Set(draft.standardization.map(({ output }) => output));
   const { commonIdNames: _typed, ...kept } = draft;
   return {
     ...kept,
-    standardization: [
-      ...draft.standardization.map((transformation) => ({
-        ...transformation,
-        output: renamed(transformation.output),
-      })),
-      // Without a transformation, a field is always named for its type.
-      ...commonIdFields(draft)
-        .filter(({ name }) => names.has(name) && !cleaned.has(name))
-        .map(({ name, column }) => ({ output: renamed(name), input: column })),
-    ],
+    standardization: draft.standardization.map((transformation) => ({
+      ...transformation,
+      output: renamed(transformation.output),
+    })),
     keys: draft.keys.map((entry) => ({ ...entry, key: renamedKey(entry.key) })),
     ...(draft.importedLinkageFields !== undefined && {
       importedLinkageFields: draft.importedLinkageFields.map((field) => ({

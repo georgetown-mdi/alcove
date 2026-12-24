@@ -116,6 +116,8 @@ terms declare the fields:
   transformation, the first `role: linkage` column whose semantic `type` equals
   the field's type (see
   [Linkage participation](PROTOCOL.md#linkage-participation-the-role-axis)).
+  A [`common_id`](#common_id) field binds this way only where the type leaves
+  one choice.
   One field is derived when the input has no `role: linkage` column of its
   type: an `ssn4`
   field with no `role: linkage` column of type `ssn4` binds to the first
@@ -965,11 +967,15 @@ A name that is only the words "Common ID", such as `common_id`, is left out
 where no other field's is.
 Two `common_id` fields in a partner's terms show as two entries, each with its
 name.
-Each binds to the accepting party's first `common_id` column unless that
-party's own standardization binds it to another.
-In the web app, an inviter with two common ID columns who binds a `common_id`
-field to the other column, then turns its key off and on, loses the name typed
-for it: the page shows the field's default name again.
+Its type alone binds a `common_id` field to a column only where the terms
+declare one such field and the party's `metadata` holds one `role: linkage`
+column of the type.
+With more of either, the type does not say which ID a column holds, so a field
+binds only to the column a party's own standardization names for it, and an
+unnamed one is reported as unsatisfiable before the exchange runs.
+A party may name one column for two fields.
+A key's missing-field condition reads such an unbound field as unsatisfiable
+too while a `common_id` column is left that no field reads.
 While the page refuses one typed name, the keys it shows and the terms it
 downloads use the default name for every common ID.
 

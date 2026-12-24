@@ -18,6 +18,8 @@ import {
   decideLinkageTermsVerdict,
   summarizeLinkageShortfall,
 } from "@alcove/standardization/linkageSatisfiability";
+import { getDefaultStandardization } from "@alcove/standardization/builtInStandardization";
+import { matchedFieldColumns } from "@alcove/standardization/standardization";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import {
   keepFirstPartyLineBreaks,
@@ -88,6 +90,16 @@ const DECLARE_COLUMN_TYPE_REMEDY =
   `type ${[...SEMANTIC_TYPES_DECLARED_IN_METADATA].join(" or ")} and the ` +
   "role linkage. That block then lists every column the exchange uses. See " +
   `${DECLARE_COLUMN_TYPE_DOC_URL}.`;
+
+/**
+ * What follows {@link DECLARE_COLUMN_TYPE_REMEDY} where the type alone leaves
+ * open which column a field reads. The block replaces the inferred cleaning
+ * whole, so it lists the other fields too.
+ */
+const BIND_FIELD_REMEDY =
+  "In its standardization block, give each of those fields an entry whose " +
+  "output is the field's name and whose input is its column. That block then " +
+  "lists every field the linkage keys read, each with its steps.";
 
 /** `clause` as the start of a sentence. */
 function asSentence(clause: string): string {
@@ -165,16 +177,31 @@ function needsDeclaredType({
   );
 }
 
+/** Whether `blocking` are fields the type alone does not give a column: several
+ * of one type, or one with several columns of its type to choose from. */
+function needBinding(
+  blocking: LinkageTermsVerdict["unsatisfiedFieldColumns"],
+): boolean {
+  return blocking.length > 1 || blocking.some(({ undecided }) => undecided);
+}
+
 /**
- * The verdict once the operator declares on one of this CSV's columns the one
- * `type` its keys lack, for a column that leaves every key its columns;
- * `undefined` where name inference lacks no such type or no column does that,
- * a header read as one column with a separator in it included.
+ * The verdict once the operator declares on this CSV's columns the one `type`
+ * its keys lack, for columns that leave every key its own; `undefined` where
+ * name inference lacks no such type or no column does that, a header read as
+ * one column with a separator in it included. `fields` names each field the
+ * operator also has to bind to its column ({@link needBinding}).
  */
 function gradeWithTypeDeclared(
   columns: string[],
   terms: LinkageTerms,
-): { type: SemanticType; verdict: LinkageTermsVerdict } | undefined {
+):
+  | {
+      type: SemanticType;
+      fields: ReadonlyArray<string>;
+      verdict: LinkageTermsVerdict;
+    }
+  | undefined {
   if (columns.length === 1 && /[,;|\t]/.test(columns[0])) return undefined;
   const blocking = blockingFieldColumns(
     decideLinkageTermsVerdict(columns, terms),
@@ -186,6 +213,36 @@ function gradeWithTypeDeclared(
   if (type === undefined || otherTypes.length > 0) return undefined;
 
   const metadata = inferMetadataForEveryColumn(columns, []);
+  if (needBinding(blocking)) {
+    const read = new Set(
+      matchedFieldColumns(metadata, terms, undefined).values(),
+    );
+    const free = metadata.filter(
+      ({ name }) => name.length <= MAX_NAME_LENGTH && !read.has(name),
+    );
+    if (free.length < blocking.length) return undefined;
+    const fields = blocking.map(({ field }) => field.name);
+    // Any choice of free columns grades alike, since only presence is read.
+    const chosen = free.slice(0, fields.length);
+    const typed = metadata.map((column) =>
+      chosen.includes(column)
+        ? { ...column, type, role: "linkage" as const }
+        : column,
+    );
+    return {
+      type,
+      fields,
+      verdict: decideLinkageTermsVerdict(
+        columns,
+        terms,
+        [
+          ...getDefaultStandardization(metadata, terms),
+          ...fields.map((output, at) => ({ output, input: chosen[at].name })),
+        ],
+        typed,
+      ),
+    };
+  }
   // Fields bind by type and role, so one column of each pair answers for the
   // rest. A configuration naming a column past the length limit does not load.
   const candidates = new Map(
@@ -202,23 +259,36 @@ function gradeWithTypeDeclared(
         column === candidate ? { ...column, type, role: "linkage" } : column,
       ),
     );
-    if (verdict.unsatisfiableKeys.length === 0) return { type, verdict };
+    if (verdict.unsatisfiableKeys.length === 0)
+      return { type, fields: [], verdict };
   }
   return undefined;
 }
 
+/** What the operator sets in the configuration an acceptance writes, before the
+ * linkage keys have their columns. */
+export interface ColumnSettingsLeft {
+  /** The type to declare on a column. */
+  types: ReadonlyArray<SemanticType>;
+  /** The fields to bind to a column too, where the type alone does not say
+   * which one each reads. */
+  fields: ReadonlyArray<string>;
+}
+
 /**
- * The type to declare on one of this CSV's columns, where the terms are then
- * fully satisfied; empty where they are already or no column so typed satisfies
- * them. Graded on name inference, as an acceptance writing its first
+ * The {@link ColumnSettingsLeft} on this CSV's columns, where the terms are
+ * then fully satisfied; empty where they are already or no column so set
+ * satisfies them. Graded on name inference, as an acceptance writing its first
  * configuration is.
  */
-export function columnTypesLeftToDeclare(
+export function columnSettingsLeft(
   columns: string[],
   terms: LinkageTerms,
-): ReadonlyArray<SemanticType> {
+): ColumnSettingsLeft {
   const typed = gradeWithTypeDeclared(columns, terms);
-  return typed?.verdict.fullySatisfied ? [typed.type] : [];
+  return typed?.verdict.fullySatisfied
+    ? { types: [typed.type], fields: typed.fields }
+    : { types: [], fields: [] };
 }
 
 /**
@@ -300,8 +370,10 @@ export function checkLinkageSatisfiability(
   // that name and not the first-party text composed after it.
   const blockingUnsatisfied = blockingFieldColumns(verdict);
   const details = [
-    ...blockingUnsatisfied.map(({ field, column }) => {
+    ...blockingUnsatisfied.map(({ field, column, undecided }) => {
       const fieldName = redactPrivateKeyMaterial(field.name);
+      if (undecided)
+        return `nothing states which column of this CSV linkage field ${fieldName} (${field.type}) reads`;
       return column === undefined
         ? `this CSV has no column of type ${field.type} for linkage field ${fieldName}`
         : `this CSV has no column ${redactPrivateKeyMaterial(column)}, which linkage field ${fieldName} (${field.type}) reads`;
@@ -349,6 +421,9 @@ export function checkLinkageSatisfiability(
       asClause(
         [
           DECLARE_COLUMN_TYPE_REMEDY,
+          ...(needBinding(blockingUnsatisfied.filter(needsDeclaredType))
+            ? [BIND_FIELD_REMEDY]
+            : []),
           asSentence(
             remedies.length > 0
               ? `${remedies.join(" and ")}, ${messaging.blockRemedy}`

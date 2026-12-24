@@ -71,6 +71,7 @@ import styles from "@styles/app.module.css";
 import {
   columnEditKeysAnnouncement,
   demotionNotice,
+  draftUnmatchedCommonIds,
   editorFromCsv,
   editorReprofiled,
   editorWithAlgorithm,
@@ -2870,6 +2871,7 @@ export function InviterScreen() {
                   : undefined
               }
               ownColumnsMetadata={metadataLabelingRows(editor.draft)}
+              unmatchedCommonIds={draftUnmatchedCommonIds(editor.draft)}
               onOwnColumns={(choice) =>
                 applyEditor(editorWithIncludeOwnColumns(editor, choice))
               }

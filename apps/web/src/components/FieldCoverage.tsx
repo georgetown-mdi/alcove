@@ -1,10 +1,11 @@
 import { Alert, Text } from "@mantine/core";
 import { IconAlertCircle } from "@tabler/icons-react";
 
-import { SEMANTIC_TYPE_LABELS } from "@psi/metadataEditing";
+import { fieldLabels } from "@psi/authoring/linkageFieldLabel";
 import { isSilentEmpty } from "@alcove/standardization/fieldCoverage";
 import { refusedColumnsSentence } from "@psi/columnNames";
 
+import type { CommonIdNames } from "@psi/authoring/advancedInvite";
 import type { FieldValueCoverage } from "@alcove/standardization/fieldCoverage";
 import type { LinkageField } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { OverlongColumnName } from "@psi/columnNames";
@@ -67,21 +68,22 @@ export function silentEmptyAnnouncement({
   rates,
   standardization,
   declaredFields,
+  commonIdNames,
 }: {
   rates: ReadonlyMap<string, FieldValueCoverage> | null;
   standardization: Standardization;
   declaredFields: ReadonlyArray<LinkageField>;
+  /** The names an inviter typed for its common ID fields. */
+  commonIdNames?: CommonIdNames;
 }): string {
   if (rates === null) return "";
-  const typeByName = new Map(
-    declaredFields.map((field) => [field.name, field.type]),
-  );
+  const labelByName = fieldLabels(declaredFields, commonIdNames);
   const labels = new Set<string>();
   for (const transformation of standardization) {
     const rate = rates.get(transformation.output);
-    const type = typeByName.get(transformation.output);
-    if (rate !== undefined && type !== undefined && isSilentEmpty(rate))
-      labels.add(SEMANTIC_TYPE_LABELS[type]);
+    const label = labelByName.get(transformation.output);
+    if (rate !== undefined && label !== undefined && isSilentEmpty(rate))
+      labels.add(label);
   }
   if (labels.size === 0) return "";
   return `Coverage warning: ${[...labels].join(", ")} ${

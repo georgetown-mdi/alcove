@@ -450,7 +450,9 @@ export function defaultStepsForType(
  * type to the field name. Semantic types without defaults (`identifier`,
  * `other`) are skipped, as are linkage fields with no `role: linkage`
  * column of their type, except an `ssn4` field, which is derived from the
- * first `role: linkage` `ssn` column when the input has no `ssn4` one.
+ * first `role: linkage` `ssn` column when the input has no `ssn4` one. A
+ * `common_id` field is skipped too where the terms or the metadata hold
+ * several of the type, which does not say which column each field reads.
  *
  * An `ssn`, `phone_number` or `email_address` field's transformation also
  * states `maxPeoplePerValue`, the shared-value screen over the whole file. A
