@@ -122,8 +122,8 @@ test("a replaced identity file that does not load is named without a command it 
     afterRead: await readGivenIdentity(after),
   });
   expect(notice).toContain(
-    `The identity it named before, at ${old}, is damaged or is not a ` +
-      "signing identity, so the two cannot be shown to be the same identity.",
+    `The identity it named before, at ${old}, is damaged or is not one ` +
+      "Alcove made, so the two cannot be shown to be the same identity.",
   );
   expect(notice).not.toContain("command below");
 });
