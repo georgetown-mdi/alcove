@@ -462,6 +462,23 @@ describe("the admission policies in docs/DEPLOYMENT.md", () => {
       ]);
   });
 
+  it("skips an update that changes no container's or init container's image", () => {
+    const images = (object, list) => `${object}.spec.${list}.map(c, c.image)`;
+    const changed = (list) =>
+      `${images("object", list)} != ${images("oldObject", list)}`;
+    for (const policy of [signature, attestation])
+      expect(policy.spec.matchConditions).toEqual([
+        {
+          name: "created-or-image-changed",
+          expression: [
+            "request.operation == 'CREATE'",
+            changed("containers"),
+            changed("?initContainers.orValue([])"),
+          ].join(" || "),
+        },
+      ]);
+  });
+
   it("matches the same pods and images in both policies", () => {
     expect(attestation.spec.matchConstraints).toEqual(
       signature.spec.matchConstraints,

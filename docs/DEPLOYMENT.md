@@ -1259,7 +1259,7 @@ The example is two [Kyverno](https://kyverno.io/) `ImageValidatingPolicy` object
 
 - **Both policies** have been run on Kubernetes 1.37 with Kyverno 1.20 against release v0.9.0-beta.2's image from Docker Hub and from ghcr.io. Each admits the release image and refuses one with neither signature nor attestation, whether it arrives in a new pod or as a change to a running pod's container or init container. An ordinary pod update and a Job running the release image were not refused.
 - **The signature policy requires the Cosign signature itself.** It refuses an image that has only the attestation, as `cosign verify` does. It admits v0.9.0-beta.1's image from ghcr.io, which has a signature and no attestation in the registry; the attestation policy refuses that one.
-- **Limit: a policy can block pods and Jobs that were already running.** It checks every later update of them too. With the attestation policy applied while v0.9.0-beta.1's image was running, the pod could not be labelled, though it could be deleted, and a Job running that image did not complete. Apply a policy when nothing it refuses is running.
+- **Limit: a policy does not stop what is already running.** It checks a new pod, and an update that changes an image. With the attestation policy applied while v0.9.0-beta.1's image was running, a new pod of that image was refused, while the running pod could still be labelled and deleted, and its Job completed. This was run with the attestation policy only.
 - **Kyverno 1.19.** Neither policy below has been run on it. A `ClusterPolicy`, which Kyverno 1.20 no longer accepts, admitted release v0.9.0-beta.1's image on 1.19.2 only with `type: SigstoreBundle` on its `verifyImages` rule.
 
 The release signs with Cosign 3, which stores the signature as a Sigstore bundle. The Sigstore policy-controller does not yet verify that format: version 0.13.1 refuses the release image. Whether OpenShift's own `ClusterImagePolicy` verifies it has not been tried.
@@ -1286,6 +1286,9 @@ spec:
         apiVersions: [v1]
         operations: [CREATE, UPDATE]
         resources: [pods]
+  matchConditions:
+    - name: created-or-image-changed
+      expression: "request.operation == 'CREATE' || object.spec.containers.map(c, c.image) != oldObject.spec.containers.map(c, c.image) || object.spec.?initContainers.orValue([]).map(c, c.image) != oldObject.spec.?initContainers.orValue([]).map(c, c.image)"
   matchImageReferences:
     - glob: "docker.io/gumdi/alcove*"
     - glob: "index.docker.io/gumdi/alcove*"
@@ -1323,6 +1326,9 @@ spec:
         apiVersions: [v1]
         operations: [CREATE, UPDATE]
         resources: [pods]
+  matchConditions:
+    - name: created-or-image-changed
+      expression: "request.operation == 'CREATE' || object.spec.containers.map(c, c.image) != oldObject.spec.containers.map(c, c.image) || object.spec.?initContainers.orValue([]).map(c, c.image) != oldObject.spec.?initContainers.orValue([]).map(c, c.image)"
   matchImageReferences:
     - glob: "docker.io/gumdi/alcove*"
     - glob: "index.docker.io/gumdi/alcove*"
@@ -1345,7 +1351,7 @@ spec:
       message: the image has no verified release build provenance attestation
 ```
 
-Kyverno checks each pod when it is created and each time it is updated, in the namespaces it watches. A `kubectl set image` that puts an unsigned Alcove image in a running pod is refused, and the pod keeps the image it had. Both policies check a pod's containers and its init containers: the manifests above run the image as a container, and as an init container too to copy a signing identity ([Mounting the signing identity](#mounting-the-signing-identity)). An image the globs do not name is admitted, alone or beside the release image in the same pod.
+Kyverno checks each pod when it is created, and again when an update changes the image of a container or init container, in the namespaces it watches. The `matchConditions` entry leaves every other update unchecked. A `kubectl set image` that puts an unsigned Alcove image in a running pod is refused, and the pod keeps the image it had. Both policies check a pod's containers and its init containers: the manifests above run the image as a container, and as an init container too to copy a signing identity ([Mounting the signing identity](#mounting-the-signing-identity)). An image the globs do not name is admitted, alone or beside the release image in the same pod.
 
 ## See also
 
