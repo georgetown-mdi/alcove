@@ -1,9 +1,9 @@
 /**
  * The note a managed run states when its key exchange completed under a
  * previous secret, healing a run cut between the two saves of a rotation
- * (docs/notes/rotation-hardening.md, "What the operator is told"). Both sides
- * state it, so that a heal cannot hide a copy of the exchange running
- * elsewhere.
+ * (docs/spec/MANAGED_EXCHANGE_RECORD.md, "Persisted across runs",
+ * `healedCutRotation`). Both sides state it, so that a heal cannot hide a copy
+ * of the exchange running elsewhere.
  */
 
 import type { ManagedExchangeRecord } from "./managedExchangeRecord";

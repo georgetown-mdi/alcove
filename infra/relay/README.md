@@ -124,62 +124,9 @@ address and byte counts, and this section does not describe that relay.
 
 ## Design records and tests
 
-This reference is verified this far, and a claim beyond it is one to check in
-your own environment:
-
-- The docker path runs end to end on an instance launched from
-  [`aws/provision.md`](aws/provision.md), with `verify.sh` passing every probe.
-- The podman/Quadlet path and the per-exchange secrets table run on stand-in
-  hosts beside coturn 4.18.0, not on a relay instance.
-- The registrar, the lapse sweep, and `max-allocate-lifetime` run beside
-  coturn 4.18.0 on a docker host and a podman host, both installed by
-  `install.sh`.
-- [The 443 front](#the-443-front) is installed on the project's relay host
-  and passed `verify.sh` through it (13 checks), with signaling answering on
-  443, in its one-hop form. Its route hop, the registrar behind it with the
-  client's address in the PROXY header, its TURN server terminating TLS and
-  passing the client's address to coturn, and a relayed exchange from a
-  443-only client are not yet measured there. coturn 4.19.1 taking a
-  PROXY v1 header on its `tcp-proxy-port`, and using the header's address
-  as the client's, was driven in Docker on 2026-11-29, and so were
-  [coturn's settings](#coturns-settings) and `verify.sh`'s TLS-floor probe
-  against the front. Its tests under
-  `scripts/` drive `render-front.sh` and hold the template to coturn's
-  listener, not nginx; the registrar's tests drive its PROXY header reader
-  with a header written by the test, and `stun-binding.py`'s tests drive it
-  against a STUN answer written by the test, not by nginx or coturn.
-- [The OS update](#os-updates) has not yet run on the project's relay
-  host, so where the host records its release lock, and what its first run
-  restarted, are not yet recorded here.
-- `verify.sh` probes the allocation and its refusals, not exchange traffic,
-  unless `ALCOVE_RELAY_VERIFY_PEER` names a responsive peer. What a relayed
-  exchange through this relay covers is in
-  [standing-relay-delivery.md](../../docs/notes/standing-relay-delivery.md).
-- [The WebSocket relay](#the-websocket-relay), its unit, its route on the
-  front and its `verify.sh` probe ran on the project's relay host on
-  2026-10-19, installed from the promoted `main` by the host pull and
-  `install.sh`. The probe passed through the front (25 checks, none
-  failing): two sockets paired and a 32-byte message crossed. nginx loaded
-  the front's WebSocket relay server there, and from the public internet the
-  upgrade at `/relay` was answered 101 and at another path 404. The tests drive `websocket-pair.py`
-  against the relay itself, started as its unit starts it, behind a TLS
-  server the test runs in the front's place, with keys
-  `register-exchange.sh` wrote, and `websocket-address-limit.py` against it
-  behind such a server holding a bound for each address of its own. On the
-  project's relay host on 2026-10-25, the front's bound counted the address
-  the PROXY header names: 8 sockets from the host's private address and one
-  from `127.0.0.1` were upgraded, a ninth from the private address was
-  closed during the TLS handshake, and with the bound removed that ninth
-  socket was upgraded.
-- [The counts publisher and the alarms](#monitoring) ran on the project's
-  relay host on 2026-10-15; [the playbook's
-  responses](PLAYBOOK.md#responses) have not yet run there, and
-  `alcove-relay-busy-refusals` is not yet created there. The tests drive the
-  publisher against a stubbed `aws` and hold its timer out of the busy hours.
-- [The traffic budget](#the-traffic-budget) has not yet run on the project's
-  relay host. Its tests drive the script with the clock, the counters and
-  `systemctl` replaced. coturn's `stun-only` was measured on 2026-12-23
-  against 4.19.2 built from its release tag, not the pinned image.
+What of this reference has run, where and when, and what has not yet, is in
+[`docs/notes/standing-relay-record.md`](../../docs/notes/standing-relay-record.md).
+A claim beyond that record is one to check in your own environment.
 
 The measurement this reference implements, and the shapes it rules out, are in
 [`docs/notes/webrtc-relay-deployment.md`](../../docs/notes/webrtc-relay-deployment.md);
@@ -280,7 +227,7 @@ change.
 | `websocket-pair.py` | Two sockets at the WebSocket relay over TLS, paired under one exchange's key and passing one message and the close; `verify.sh` runs it through the front |
 | `websocket-address-limit.py` | Eight sockets at the WebSocket relay over TLS from one address and one from another, all upgraded, and a ninth from the first, closed unanswered; `verify.sh` runs it through the front to check its bound for each client address |
 | `relay_budget.py`, `alcove-relay-budget.service` | [The traffic budget](#the-traffic-budget): counts what the host sends and pauses the relays. `relay_budget.py status` prints the count; it exits 0 when the relays may run, 3 when they are paused, and 1 when the count is not being kept or the relays have not taken the last change |
-| `verify.sh` | Ten probes, listed in its header. Checks that [the traffic budget](#the-traffic-budget) is in force where `relay.env` sets one; while the relays are paused it prints a `PAUSED` line, skips the probes that need them, and passes if the rest do. Drives a real TURNS handshake, a TLS 1.0 and a TLS 1.1 handshake on 443 that the front must refuse, a Binding through the front that coturn must answer with the client's own address rather than a loopback one, a real allocation, a probe that an allocation toward an internal address is refused, and the secrets table: two keys registered for the run both allocate, an unregistered key and a credential keyed with a key's decoded bytes are refused, and a revoked key's new allocation is refused. Each name in `ALCOVE_RELAY_FRONT_ROUTES` must answer on 443 with a certificate that verifies for it. Where the host holds a registrar token it also asks the registrar, at its own name on 443 where it has one: a registration with the token reaches the mapping and the table, calls with no token or a wrong one are then answered 401 and change nothing, and a revocation with the token removes the key from both; with no token it says it skipped the registrar. Where `relay.env` names the WebSocket relay it runs `websocket-pair.py` through the front at that name: two sockets pair under a key registered for the run, and one message and the close cross; it then runs `websocket-address-limit.py` through the front from the address it connects from and from `127.0.0.1`. With no name it says it skipped the WebSocket relay. Its exchanges are under the ids `alcove-verify-a`, `-b`, `-registrar`, and `-websocket`, a prefix every other caller is refused. On exit it revokes them, each in one transaction, and warns naming the exchange id, never the key, for any it could not revoke. Passes only on an observed refusal: a question that could not be asked reports UNCLEAR and fails. Connects to the realm's name by default; `ALCOVE_RELAY_VERIFY_CONNECT` overrides the TCP connect target while the realm still names the SNI and TURN realm -- `install.sh` sets it to the instance's private address for the end-of-install run, because EC2 does not hairpin an instance's traffic back to its own Elastic IP, while the daily timer stays on the public name so it fails if that path breaks. `ALCOVE_RELAY_VERIFY_WAIT` sets how many seconds it retries a TLS handshake for the realm through the 443 front, and then a Binding through it to coturn, waiting for a just-(re)started front and coturn behind it to come up; 30 by default |
+| `verify.sh` | Ten probes of the running relay, run by `install.sh` and daily; its header states what each one asks, when one is skipped, and what counts as a pass |
 | `mint-credential.sh` | One time-limited credential under the static secret, on a host that holds one: `<expiry>:<name>` as the username, the base64 HMAC-SHA1 of it as the password |
 | `relay.env.example` | The host's one configuration file, copied to `/etc/alcove-relay/relay.env` |
 | `certs/` | ACME renewal by TLS-ALPN-01 or DNS-01: the timer and its unit, `renew.sh`, the deploy hook, and the example of `acme.env` |
@@ -814,7 +761,7 @@ TCP to coturn on loopback, which opens no TLS listener and holds no key.
   refuses under that bound, at `warn` (`limit_conn_log_level`): `limiting
   connections by zone "alcove_websocket_relay"`, naming the client's
   address, the one the PROXY header from 443 names, as `client:`.
-  `verify.sh` checks for it (see the verification list below). That line is
+  `verify.sh` checks for it (its header, WebSocket relay). That line is
   not yet measured on the project's relay host.
 - **The broker.** The broker's TLS front ([infra/broker](../broker/README.md))
   listens on 8443 and presents its own certificate, so on a host that runs it,

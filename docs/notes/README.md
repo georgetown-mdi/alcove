@@ -94,6 +94,7 @@ a restatement.
 | [signing-identity-custody.md](signing-identity-custody.md) | Resolving the signing identity like a credential | withdrawn |
 | [site-layout.md](site-layout.md) | A layout for the site's sources | built |
 | [standing-relay-delivery.md](standing-relay-delivery.md) | How the standing relay is delivered | built |
+| [standing-relay-record.md](standing-relay-record.md) | How far the relay reference is verified | measured |
 | [task-cache-trial.md](task-cache-trial.md) | Whether a task cache would cut local check time | measured |
 | [terms-comparison.md](terms-comparison.md) | Comparing the two parties' linkage terms | built |
 | [turn-provisioning-governance.md](turn-provisioning-governance.md) | TURN provisioning against partners' governance | built |

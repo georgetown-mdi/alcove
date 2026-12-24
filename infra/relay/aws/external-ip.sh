@@ -17,7 +17,7 @@
 # Run on the relay instance during the 2026-09-03/04 live run. render-config.sh
 # calls this script by its default ALCOVE_RELAY_EXTERNAL_IP_HELPER and renders
 # the private address it prints as relay-ip= (infra/relay/install.sh, the verify
-# step; infra/relay/README.md, Design records and tests).
+# step; docs/notes/standing-relay-record.md).
 set -euo pipefail
 
 IMDS="${ALCOVE_RELAY_IMDS:-http://169.254.169.254}"
