@@ -71,8 +71,14 @@ export interface BrowserSigningIdentity {
 export type SigningIdentityListing =
   | { kind: "usable"; identity: BrowserSigningIdentity }
   /** A stored entry this build cannot sign with, listed so it can be
-   * deleted: `storedUnder` is its key. */
-  | { kind: "unusable"; storedUnder: string };
+   * deleted: `storedUnder` is its key, and `predecessorFingerprint` the
+   * fingerprint of the certificate its succession statement names, where that
+   * certificate can be read. */
+  | {
+      kind: "unusable";
+      storedUnder: string;
+      predecessorFingerprint?: string;
+    };
 
 /**
  * The command line's identity file for an identity made in this browser,
@@ -137,13 +143,20 @@ export function successorOf(
 }
 
 /** The fingerprints of the identities in `held` that a held identity
- * replaced. */
+ * replaced, one this build cannot sign with included. */
 export function replacedFingerprints(
   held: ReadonlyArray<SigningIdentityListing>,
 ): Set<string> {
+  const predecessors = new Set(
+    held.map((entry) =>
+      entry.kind === "usable"
+        ? entry.identity.predecessorFingerprint
+        : entry.predecessorFingerprint,
+    ),
+  );
   return new Set(
     held.flatMap((entry) =>
-      entry.kind === "usable" && successorOf(entry.identity, held) !== undefined
+      entry.kind === "usable" && predecessors.has(entry.identity.fingerprint)
         ? [entry.identity.fingerprint]
         : [],
     ),
@@ -708,6 +721,23 @@ async function storedSuccession(
   return statement;
 }
 
+/** The fingerprint of the certificate an unusable stored entry's succession
+ * statement names, the statement not checked, or `undefined` where the entry
+ * has none that can be read. */
+async function unusableEntryPredecessor(
+  raw: unknown,
+): Promise<string | undefined> {
+  const { succession } = (raw ?? {}) as Record<string, unknown>;
+  const { certificate } = (succession ?? {}) as Record<string, unknown>;
+  try {
+    return await computeCertificateFingerprint(
+      await parseCertificate(certificate),
+    );
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * The identity a stored entry holds, checked: each private key it holds is
  * not extractable, its certificate parses and self-verifies, its succession
@@ -795,7 +825,16 @@ export async function listSigningIdentities(): Promise<
           identity: await storedIdentity(storedUnder, values[index]),
         };
       } catch {
-        return { kind: "unusable", storedUnder };
+        const predecessorFingerprint = await unusableEntryPredecessor(
+          values[index],
+        );
+        return {
+          kind: "unusable",
+          storedUnder,
+          ...(predecessorFingerprint !== undefined && {
+            predecessorFingerprint,
+          }),
+        };
       }
     }),
   );

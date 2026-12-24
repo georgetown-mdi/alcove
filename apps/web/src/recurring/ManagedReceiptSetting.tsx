@@ -124,6 +124,7 @@ export function ManagedReceiptSetting({
       <SignedReceiptCard
         choice={choice}
         partyName={partyName}
+        partyNameFixed
         onChoice={choose}
       />
       {partnerNote !== undefined && (

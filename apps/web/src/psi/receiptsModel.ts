@@ -642,6 +642,24 @@ export function receiptsProblems(
 }
 
 /**
+ * What a draft with {@link receiptsProblems} holds the run on: the signing key
+ * the card is making (`makingKey`), where its absence is the only problem, or
+ * the card's settings. Undefined where nothing does.
+ */
+export function receiptsHold(
+  draft: ReceiptsDraft,
+  identity: string,
+  makingKey: boolean,
+): "settings" | "making-key" | undefined {
+  const problems = receiptsProblems(draft, identity);
+  if (problems.length === 0) return undefined;
+  return makingKey &&
+    problems.every((problem) => problem === IDENTITY_MISSING_PROBLEM)
+    ? "making-key"
+    : "settings";
+}
+
+/**
  * What the console says about where the signing identity lands under the
  * DEFAULT location, before the operator asks for one: the console's one mounted
  * working directory, because the key must outlive the job.
@@ -982,6 +1000,24 @@ interface ReceiptsAdvisory {
 }
 
 /**
+ * Whether the console's report establishes that the shared folder holds the
+ * working folder, where a key made at the default location lands. A hedged,
+ * unread, or absent report does not, and neither does a run over the shared
+ * folders an opened configuration names (`sharedFoldersFromFile`).
+ */
+export function sharedFolderHoldsWorkingFolder(
+  consoleRendezvous: JobRendezvousConfig | undefined,
+  sharedFoldersFromFile: boolean,
+): boolean {
+  return (
+    !sharedFoldersFromFile &&
+    consoleRendezvous?.configured === true &&
+    consoleRendezvous.sharesDataRoot === true &&
+    consoleRendezvous.sharesDataRootUncertain === false
+  );
+}
+
+/**
  * The non-blocking advisories the draft draws. Warn and guide, never a
  * block: every one is a legitimate run the command line accepts too.
  * Grouped by severity; the order here is the order within a group.
@@ -1047,10 +1083,10 @@ export function receiptsAdvisories(
       },
       { message: RECEIPT_LOCATION_NOTICE, severity: "info" },
     ];
-  const sharedLayoutEstablished =
-    rendezvous?.configured === true &&
-    rendezvous.sharesDataRoot === true &&
-    rendezvous.sharesDataRootUncertain === false;
+  const sharedLayoutEstablished = sharedFolderHoldsWorkingFolder(
+    consoleRendezvous,
+    sharedFoldersFromFile,
+  );
   return [
     ...(separatelyMounted || sharedFoldersFromFile
       ? []

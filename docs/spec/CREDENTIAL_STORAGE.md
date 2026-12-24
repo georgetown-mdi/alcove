@@ -865,8 +865,8 @@ certificate, the ML-DSA-87 key. The code is
   an ECDSA-only one where it cannot. It stores the private keys imported from
   that file not extractable. The signed-receipt setting calls it when the
   operator turns the setting on and the store lists no entries, usable or not,
-  and when they press its button for a new one. A listing that fails makes
-  none. An identity still being made when the operator turns the setting off is
+  and when they press its button for a new one. Turning it on makes none where
+  the listing fails or the party name is blank. An identity still being made when the operator turns the setting off is
   stored, not chosen, and its file is not offered. The page
   holds the file's text, the one readable copy of the private keys, only to
   offer it as a download named `alcove-signing-identity-<name>.json`, the name
@@ -958,7 +958,14 @@ certificate, the ML-DSA-87 key. The code is
   signed receipt on an exchange run in the browser, with an identity made,
   chosen from this store, or loaded from a file through the same calls as the
   list. The run signs with the stored `CryptoKey`, which is not extractable.
-  The console withholds the setting, for the reason above.
+  The console withholds the setting, for the reason above. Turning the setting
+  on chooses the stored identity whose certificate names exactly the party name,
+  where exactly one such identity is usable and not replaced. An identity is
+  replaced where the succession statement of another stored entry names its
+  certificate, whether or not that entry is usable; an unusable entry's
+  statement is read without its checks, and one that cannot be read replaces
+  nothing. Where the store has entries and no such identity, the operator
+  chooses.
 - **A resumed invitation whose identity is gone.** An invitation kept for a
   resume holds its identity's fingerprint alone. Where no usable entry is
   stored under it, the resume offer takes an identity file through

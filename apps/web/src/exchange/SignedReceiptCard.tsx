@@ -68,7 +68,8 @@ function summaryOf(choice: BrowserSigningChoice): string {
  * The signed receipt of an exchange this browser runs, and the identity that
  * signs it: one already in this browser, a new one, or one loaded from a
  * file, all through the browser's identity store. Turning the receipt on
- * chooses the one usable identity there, or makes one where there is none.
+ * chooses the one usable identity there named `partyName` that none replaced,
+ * or makes one where the store has no entry.
  * Choosing an identity sets the exchange's party name to the one its
  * certificate states, through `onChoice`. A new identity is named `partyName`,
  * and its file is offered until the receipt is turned off, Done, another make
@@ -77,15 +78,22 @@ function summaryOf(choice: BrowserSigningChoice): string {
 export function SignedReceiptCard({
   choice,
   partyName,
+  partyNameFixed = false,
   fixed = false,
+  onMakingKey,
   onChoice,
 }: {
   choice: BrowserSigningChoice;
   /** The party name the exchange's terms state. */
   partyName: string;
+  /** The agreed terms fix the party name, so choosing an identity cannot change
+   * it. */
+  partyNameFixed?: boolean;
   /** The identity is fixed on what a minted invitation states: shown, with no
    * change offered. */
   fixed?: boolean;
+  /** Told whether an identity is being made. */
+  onMakingKey?: (making: boolean) => void;
   onChoice: (choice: BrowserSigningChoice) => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -96,6 +104,8 @@ export function SignedReceiptCard({
   const [made, setMade] = useState<{ name: string; written: boolean }>();
   const [refusal, setRefusal] = useState<string>();
   const [listFailed, setListFailed] = useState(false);
+  const [noneUsable, setNoneUsable] = useState(false);
+  const [making, setMaking] = useState(false);
   const [busy, setBusy] = useState(false);
   const offer = useRef<SigningIdentityFileOffer | undefined>(undefined);
   const unmounted = useRef(false);
@@ -124,7 +134,9 @@ export function SignedReceiptCard({
     if (unmounted.current) return undefined;
     setListFailed(false);
     setReplaced(replacedFingerprints(entries));
-    setIdentities(usableIdentities(entries));
+    const usable = usableIdentities(entries);
+    setIdentities(usable);
+    setNoneUsable(entries.length > 0 && usable.length === 0);
     return entries;
   }, []);
 
@@ -141,6 +153,11 @@ export function SignedReceiptCard({
   useEffect(() => {
     if (choice.kind === "off") requests.invalidate();
   }, [choice.kind, requests]);
+
+  useEffect(() => {
+    onMakingKey?.(making);
+    return () => onMakingKey?.(false);
+  }, [making, onMakingKey]);
 
   function replaceOffer(next: SigningIdentityFileOffer | undefined) {
     offer.current?.discard();
@@ -167,6 +184,7 @@ export function SignedReceiptCard({
   }
 
   async function make(request: number): Promise<void> {
+    setMaking(true);
     try {
       const created = await createSigningIdentity(partyNameRef.current);
       if (applies(request)) {
@@ -176,18 +194,26 @@ export function SignedReceiptCard({
       } else created.file.discard();
     } catch (error) {
       if (applies(request)) setRefusal(signingIdentityFailureMessage(error));
+    } finally {
+      setMaking(false);
     }
     await readListing();
   }
 
-  /** Choose the one key this browser holds, or make one where it holds none.
+  /** Choose the one key this browser holds under the party name that no other
+   * replaced, or make one where it holds none at all and the party has a name.
    * A listing that failed says nothing about what it holds, so it makes none. */
   async function chooseOrMake(request: number): Promise<void> {
     const entries = await readListing();
     if (entries === undefined || !applies(request)) return;
-    const usable = usableIdentities(entries);
-    if (usable.length === 1) choose(usable[0]);
-    else if (entries.length === 0) await make(request);
+    const replacedByAnother = replacedFingerprints(entries);
+    const own = usableIdentities(entries).filter(
+      ({ name, fingerprint }) =>
+        name === partyNameRef.current && !replacedByAnother.has(fingerprint),
+    );
+    if (own.length === 1) choose(own[0]);
+    else if (entries.length === 0 && partyNameRef.current.trim() !== "")
+      await make(request);
   }
 
   async function read(file: File, request: number): Promise<void> {
@@ -262,6 +288,11 @@ export function SignedReceiptCard({
             <NativeSelect
               disabled={fixed}
               label="Sign as"
+              description={
+                partyNameFixed
+                  ? undefined
+                  : "Your partner sees the name on the key you choose."
+              }
               value={chosen?.fingerprint ?? ""}
               data={[
                 { value: "", label: "Choose a signing key", disabled: true },
@@ -281,6 +312,12 @@ export function SignedReceiptCard({
             {listFailed && (
               <Text size="sm" c="error">
                 {IDENTITY_LIST_FAILED_MESSAGE}
+              </Text>
+            )}
+            {noneUsable && !listFailed && !fixed && (
+              <Text size="sm" c="error">
+                The signing keys in this browser cannot be used. Make a new one,
+                or load one from its file.
               </Text>
             )}
             {chosen !== undefined && (
@@ -313,8 +350,8 @@ export function SignedReceiptCard({
             )}
             {chosen !== undefined && (
               <Text size="sm" c="dimmed">
-                A partner who does not trust this key yet will be asked to: send
-                them the fingerprint to check.
+                Send your partner this fingerprint, so they can check that the
+                key is yours.
               </Text>
             )}
             {nameProblem !== undefined && (

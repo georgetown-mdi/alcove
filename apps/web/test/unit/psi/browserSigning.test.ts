@@ -7,6 +7,7 @@ import {
 
 import {
   BROWSER_SIGNING_OFF,
+  MAKING_SIGNING_KEY,
   NO_SIGNING_IDENTITY_PROBLEM,
   acceptedInvitationPin,
   browserRunSigningOptions,
@@ -44,6 +45,19 @@ describe("browserSigningProblem", () => {
       NO_SIGNING_IDENTITY_PROBLEM,
     );
     expect(browserSigner(choice)).toBe(undefined);
+  });
+
+  test("a signing exchange whose key is being made says so, until one is chosen", () => {
+    const party = "County Health Dept";
+    expect(
+      browserSigningProblem({ kind: "on", identity: undefined }, party, true),
+    ).toBe(MAKING_SIGNING_KEY);
+    expect(
+      browserSigningProblem({ kind: "on", identity: IDENTITY }, party, true),
+    ).toBe(undefined);
+    expect(browserSigningProblem(BROWSER_SIGNING_OFF, party, true)).toBe(
+      undefined,
+    );
   });
 
   test("a party name the identity does not sign as says a new identity is needed, in one sentence", () => {

@@ -1,7 +1,11 @@
 - It is anchored here, at an explicit operator action, rather than at run time for the reason the CLI anchors it at `alcove identity fingerprint`: the partner must pin the fingerprint before the exchange, so the identity has to exist before the run rather than during it. -> It is anchored here, at the operator's own action, rather than at run time for the reason the CLI anchors it at `alcove identity fingerprint`: the partner must pin the fingerprint before the exchange, so the identity has to exist before the run rather than during it.
 - - -> The signed-receipt setting calls it when the operator turns the setting on and the store lists no entries, usable or not, and when they press its button for a new one.
-- - -> A listing that fails makes none.
+- - -> Turning it on makes none where the listing fails or the party name is blank.
+- - -> Turning the setting on chooses the stored identity whose certificate names exactly the party name, where exactly one such identity is usable and not replaced.
+- - -> An identity is replaced where the succession statement of another stored entry names its certificate, whether or not that entry is usable; an unusable entry's statement is read without its checks, and one that cannot be read replaces nothing.
+- - -> Where the store has entries and no such identity, the operator chooses.
 - - -> An identity still being made when the operator turns the setting off is stored, not chosen, and its file is not offered.
 - - -> The console's page sends the request when the operator chooses the signed receipt, and again when they press its fingerprint button.
-- - -> That choice sends nothing where the exchange states no party name, or where the configuration run in place names an identity file other than the one the card shows.
+- - -> That choice sends nothing where the exchange states no party name, where the configuration run in place names an identity file other than the one the card shows, or where the identity would be created in the working folder and `GET /api/jobs/rendezvous` establishes that the shared folder holds it (`sharesDataRoot` true and `sharesDataRootUncertain` false), unless the run uses the shared folders an opened configuration names.
+- - -> A choice made while an earlier request for the same location is unanswered takes that request's answer and sends none of its own.
 - - -> A configuration that opens with `mode: "certificate"` sends nothing until the button is pressed.

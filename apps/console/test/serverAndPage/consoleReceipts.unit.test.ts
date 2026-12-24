@@ -45,11 +45,13 @@ import {
   maxAgeCadenceNote,
   partnerFingerprintStatement,
   receiptsAdvisories,
+  receiptsHold,
   receiptsIntentFields,
   receiptsProblems,
   receiptsSummary,
   receiptsWithField,
   receiptsWithResolvedIdentity,
+  sharedFolderHoldsWorkingFolder,
   signingIdentityDivergence,
 } from "@psi/receiptsModel";
 import {
@@ -1583,6 +1585,38 @@ describe("the receipts card's model", () => {
       "Signed receipt, retention note, partner fingerprint set at first exchange",
     );
     expect(fingerprintRequestProblem("Agency A")).toBeUndefined();
+  });
+
+  test("only a report that establishes the shared layout says the shared folder holds the working folder", () => {
+    expect(sharedFolderHoldsWorkingFolder(SHARED_RENDEZVOUS, false)).toBe(true);
+    expect(sharedFolderHoldsWorkingFolder(SHARED_RENDEZVOUS, true)).toBe(false);
+    for (const rendezvous of [
+      UNCERTAIN_SHARED_RENDEZVOUS,
+      SEPARATE_RENDEZVOUS,
+      { configured: false },
+      undefined,
+    ])
+      expect(sharedFolderHoldsWorkingFolder(rendezvous, false)).toBe(false);
+  });
+
+  test("a key being made holds the run on itself only where its absence is the one problem", () => {
+    const signing: ReceiptsDraft = { ...RECEIPTS_DEFAULT, mode: "certificate" };
+    expect(receiptsHold(signing, "County Health", true)).toBe("making-key");
+    expect(receiptsHold(signing, "County Health", false)).toBe("settings");
+    expect(
+      receiptsHold(
+        { ...signing, retentionDisposition: "a".repeat(MAX_TEXT_LENGTH + 1) },
+        "County Health",
+        true,
+      ),
+    ).toBe("settings");
+    expect(
+      receiptsHold(
+        { ...signing, ownFingerprint: OWN_FINGERPRINT },
+        "County Health",
+        true,
+      ),
+    ).toBeUndefined();
   });
 
   test("the shared-mount advisory raises above the notices", () => {

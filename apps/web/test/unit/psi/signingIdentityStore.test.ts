@@ -1049,13 +1049,19 @@ describe("upgrading an identity", () => {
     await expect(getSigningIdentity(identity.fingerprint)).rejects.toThrow(
       /succession statement fails check 5/,
     );
-    expect(
-      (await listSigningIdentities()).find(
-        (listing) =>
-          listing.kind === "unusable" &&
-          listing.storedUnder === identity.fingerprint,
-      ),
-    ).toBeDefined();
+    const listing = await listSigningIdentities();
+    expect(listing).toContainEqual({
+      kind: "unusable",
+      storedUnder: identity.fingerprint,
+      predecessorFingerprint: predecessor,
+    });
+    expect(replacedFingerprints(listing)).toEqual(new Set([predecessor]));
+
+    entry["succession"] = { certificate: {}, signature: "A".repeat(86) };
+    expect(await listSigningIdentities()).toContainEqual({
+      kind: "unusable",
+      storedUnder: identity.fingerprint,
+    });
   });
 
   test("the upgraded identity's file, at the longest name the terms state, is within the identity file cap and loads elsewhere", async () => {

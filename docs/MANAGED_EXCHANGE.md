@@ -108,8 +108,9 @@ relay they list.
 A saved exchange that runs in this browser has its own **Signed receipt**
 setting, on its page. It starts from how the run you saved it from signed, and
 offers the choices of the invite and accept screens: turn on **Sign a receipt**,
-which makes your signing key if this browser has none and uses the one it has
-if there is exactly one; choose, make, or load another; or turn it off.
+which makes your signing key if this browser has none, and chooses the key under
+your party name if there is exactly one that you have not upgraded; choose,
+make, or load another; or turn it off.
 **Save receipt setting** applies the change to later runs, scheduled ones
 included. The console does not show it.
 

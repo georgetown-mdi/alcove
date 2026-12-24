@@ -22,6 +22,9 @@ export const BROWSER_SIGNING_OFF: BrowserSigningChoice = { kind: "off" };
 export const NO_SIGNING_IDENTITY_PROBLEM =
   "Choose the key that signs your receipt, or turn the signed receipt off.";
 
+/** Why a signing exchange cannot start yet: its key is being made. */
+export const MAKING_SIGNING_KEY = "Making your signing key.";
+
 /** What the signed-receipt setting says when the identities stored in this
  * browser cannot be listed. */
 export const IDENTITY_LIST_FAILED_MESSAGE =
@@ -37,14 +40,17 @@ export function signingNameProblem(identityName: string): string {
 /**
  * Why the exchange cannot start with this setting, as one sentence, or
  * `undefined` where it can. `partyName` is the name the exchange's terms
- * state, which the certificate must state exactly.
+ * state, which the certificate must state exactly. `makingKey` is whether the
+ * setting is making a key.
  */
 export function browserSigningProblem(
   choice: BrowserSigningChoice,
   partyName: string,
+  makingKey = false,
 ): string | undefined {
   if (choice.kind === "off") return undefined;
-  if (choice.identity === undefined) return NO_SIGNING_IDENTITY_PROBLEM;
+  if (choice.identity === undefined)
+    return makingKey ? MAKING_SIGNING_KEY : NO_SIGNING_IDENTITY_PROBLEM;
   if (choice.identity.name !== partyName)
     return signingNameProblem(choice.identity.name);
   return undefined;

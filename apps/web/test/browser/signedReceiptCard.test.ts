@@ -16,6 +16,7 @@ import {
 
 import {
   IDENTITY_LIST_FAILED_MESSAGE,
+  MAKING_SIGNING_KEY,
   NO_SIGNING_IDENTITY_PROBLEM,
   browserSigningFingerprint,
 } from "@psi/browserSigning";
@@ -59,9 +60,12 @@ import type { SigningIdentity } from "@alcove/core/records/signingIdentity";
  */
 
 /** While `fails` is set, the card's listing of stored identities rejects, as
- * a store that cannot be read does; while `gate` is, it waits. */
+ * a store that cannot be read does; while `gate` is, it waits; while `entries`
+ * is, it lists those. */
 const listing = vi.hoisted(() => ({
   fails: false,
+  entries: undefined as
+    ReadonlyArray<SigningIdentityStore.SigningIdentityListing> | undefined,
   gate: undefined as Promise<void> | undefined,
 }));
 
@@ -87,6 +91,7 @@ vi.mock("@psi/signingIdentityStore", async (importOriginal) => {
       await listing.gate;
       if (listing.fails)
         throw new Error("the identity store could not be opened");
+      if (listing.entries !== undefined) return [...listing.entries];
       return await actual.listSigningIdentities();
     },
     createSigningIdentity: async (name: string) => {
@@ -254,6 +259,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   listing.fails = false;
+  listing.entries = undefined;
   listing.gate = undefined;
   making.gate = undefined;
   loading.gate = undefined;
@@ -272,7 +278,12 @@ describe("the signed-receipt setting on the invite's review step", () => {
     await turnSigningOn();
 
     await expect.element(createButton()).toBeDisabled();
-    expect(app.container.textContent).toContain(NO_SIGNING_IDENTITY_PROBLEM);
+    await vi.waitFor(() => {
+      expect(app.container.textContent).toContain(MAKING_SIGNING_KEY);
+      expect(app.container.textContent).not.toContain(
+        NO_SIGNING_IDENTITY_PROBLEM,
+      );
+    });
 
     gate.open();
     await expect
@@ -318,16 +329,47 @@ describe("the signed-receipt setting on the invite's review step", () => {
       .toBeInTheDocument();
   });
 
-  test("reusing an identity in this browser fills the party name from its certificate, and a different name is one sentence that holds the create", async () => {
-    const { identity, file } =
-      await createSigningIdentity("County Health Dept");
-    file.discard();
+  test("chooses the one key under the party name, whatever other names are here", async () => {
+    const own = await createSigningIdentity("Dana Okafor");
+    own.file.discard();
+    (await createSigningIdentity("County Health Dept")).file.discard();
+    making.started = 0;
     app.render(createElement(Harness));
     await turnSigningOn();
 
     await expect
-      .element(page.getByRole("combobox", { name: "Sign as" }))
-      .toHaveValue(identity.fingerprint);
+      .element(page.getByLabelText("Signer in the run"))
+      .toHaveTextContent(own.identity.fingerprint);
+    expect(app.container.textContent).toContain(
+      "Send your partner this fingerprint, so they can check that the key is yours.",
+    );
+    expect(making.started).toBe(0);
+  });
+
+  test("a key under another name waits to be picked, then fills the party name from its certificate, and a different name is one sentence that holds the create", async () => {
+    const { identity, file } =
+      await createSigningIdentity("County Health Dept");
+    file.discard();
+    making.started = 0;
+    app.render(createElement(Harness));
+    await turnSigningOn();
+
+    const signAs = page.getByRole("combobox", { name: "Sign as" });
+    await expect
+      .element(page.getByRole("option", { name: /^County Health Dept/ }))
+      .toBeInTheDocument();
+    await expect.element(makeButton("Dana Okafor")).toBeEnabled();
+    await expect.element(signAs).toHaveValue("");
+    await expect
+      .element(signAs)
+      .toHaveAccessibleDescription(
+        "Your partner sees the name on the key you choose.",
+      );
+    expect(app.container.textContent).toContain(NO_SIGNING_IDENTITY_PROBLEM);
+    expect(making.started).toBe(0);
+
+    await userEvent.selectOptions(signAs, identity.fingerprint);
+    await expect.element(signAs).toHaveValue(identity.fingerprint);
     await expect.element(makeButton("County Health Dept")).toBeInTheDocument();
     expect(await listSigningIdentities()).toHaveLength(1);
     await expect.element(createButton()).toBeEnabled();
@@ -460,8 +502,8 @@ describe("the signed-receipt setting on the invite's review step", () => {
       .not.toBeInTheDocument();
   });
 
-  test("with several identities here, chooses none and makes none", async () => {
-    for (const name of ["County Health Dept", "Dana Okafor"])
+  test("with several identities under the party name, chooses none and makes none", async () => {
+    for (const name of ["Dana Okafor", "Dana Okafor"])
       (await createSigningIdentity(name)).file.discard();
     making.started = 0;
     const gate = createGate();
@@ -470,8 +512,60 @@ describe("the signed-receipt setting on the invite's review step", () => {
     await turnSigningOn();
     gate.open();
 
+    await vi.waitFor(() =>
+      expect(
+        page.getByRole("option", { name: /^Dana Okafor/ }).elements(),
+      ).toHaveLength(2),
+    );
+    await expect.element(makeButton("Dana Okafor")).toBeEnabled();
     await expect
-      .element(page.getByRole("option", { name: /^County Health Dept/ }))
+      .element(page.getByRole("combobox", { name: "Sign as" }))
+      .toHaveValue("");
+    expect(making.started).toBe(0);
+  });
+
+  test("a replaced key is not chosen: its usable replacement is", async () => {
+    const old = await createSigningIdentity("Dana Okafor");
+    old.file.discard();
+    const next = await createSigningIdentity("Dana Okafor");
+    next.file.discard();
+    listing.entries = [
+      { kind: "usable", identity: old.identity },
+      {
+        kind: "usable",
+        identity: {
+          ...next.identity,
+          predecessorFingerprint: old.identity.fingerprint,
+        },
+      },
+    ];
+    app.render(createElement(Harness));
+    await turnSigningOn();
+
+    await expect
+      .element(page.getByLabelText("Signer in the run"))
+      .toHaveTextContent(next.identity.fingerprint);
+  });
+
+  test("a replaced key whose replacement cannot be used stays in the list, marked, and is not chosen", async () => {
+    const old = await createSigningIdentity("Dana Okafor");
+    old.file.discard();
+    making.started = 0;
+    listing.entries = [
+      { kind: "usable", identity: old.identity },
+      {
+        kind: "unusable",
+        storedUnder: "N".repeat(43),
+        predecessorFingerprint: old.identity.fingerprint,
+      },
+    ];
+    app.render(createElement(Harness));
+    await turnSigningOn();
+
+    await expect
+      .element(
+        page.getByRole("option", { name: /^Dana Okafor .*\(replaced\)$/ }),
+      )
       .toBeInTheDocument();
     await expect.element(makeButton("Dana Okafor")).toBeEnabled();
     await expect
@@ -480,8 +574,24 @@ describe("the signed-receipt setting on the invite's review step", () => {
     expect(making.started).toBe(0);
   });
 
+  test("with only keys that cannot be used, says so and makes none", async () => {
+    listing.entries = [{ kind: "unusable", storedUnder: "N".repeat(43) }];
+    app.render(createElement(Harness));
+    await turnSigningOn();
+
+    await expect
+      .element(
+        page.getByText(
+          "The signing keys in this browser cannot be used. Make a new one, or load one from its file.",
+        ),
+      )
+      .toBeInTheDocument();
+    await expect.element(makeButton("Dana Okafor")).toBeEnabled();
+    expect(making.started).toBe(0);
+  });
+
   test.for(["", "   "])(
-    "with no usable party name (%j), says so and makes none",
+    "with a blank party name (%j), makes none and shows no error",
     async (partyName) => {
       function Card() {
         const [choice, setChoice] = useState<BrowserSigningChoice>({
@@ -498,13 +608,13 @@ describe("the signed-receipt setting on the invite's review step", () => {
 
       await expect
         .element(
-          page
-            .getByRole("alert")
-            .getByText("Enter a name for the signing key."),
+          page.getByRole("button", { name: "Load a signing key from a file" }),
         )
-        .toBeInTheDocument();
+        .toBeEnabled();
+      await flushPendingUpdates();
       await expect.element(signCheckbox()).toBeChecked();
-      expect(await listSigningIdentities()).toEqual([]);
+      expect(page.getByRole("alert").query()).toBeNull();
+      expect(making.started).toBe(0);
     },
   );
 

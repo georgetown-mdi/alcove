@@ -49,6 +49,7 @@ import {
   receiptsSummary,
   receiptsWithField,
   receiptsWithResolvedIdentity,
+  sharedFolderHoldsWorkingFolder,
   signingIdentityDivergence,
   upgradeIdentityCommand,
 } from "@psi/receiptsModel";
@@ -220,6 +221,14 @@ interface FingerprintFailure {
   command?: CommandLines;
 }
 
+/** A signing-key request the console has not answered yet. */
+interface RunningRequest {
+  answer: Promise<SigningFingerprintOutcome>;
+  /** The identity-location key it reads a fingerprint at, or undefined for an
+   * upgrade. */
+  readsAt: string | undefined;
+}
+
 /**
  * The console's "Receipts and record keeping" card: whether this exchange
  * produces a third-party-verifiable signed receipt beside its ordinary record,
@@ -237,8 +246,9 @@ interface FingerprintFailure {
  * drives the CLI's own `identity fingerprint` command, which is
  * create-or-reuse, so the button that sends it again shows the same value. A
  * draft that arrives with the mode on sends nothing until that button is
- * pressed, and neither does a choice where the exchange has no party name or
- * the file run in place names a signing key of its own.
+ * pressed, and neither does a choice where the exchange has no party name, the
+ * file run in place names a signing key of its own, or the key would be made in
+ * a folder the console reports as shared with the partner.
  */
 export function ReceiptsCard({
   draft,
@@ -248,6 +258,7 @@ export function ReceiptsCard({
   maxAgeOffered = true,
   inPlaceSigningIdentity,
   partnerFingerprint,
+  onMakingKey,
   onChange,
 }: {
   draft: ReceiptsDraft;
@@ -280,6 +291,8 @@ export function ReceiptsCard({
    * from its source: the accepted invitation, or the opened configuration
    * while the run is of that file. Absent is a first contact. */
   partnerFingerprint?: ReceiptsPartnerFingerprint;
+  /** Told whether a request that makes the missing key is running. */
+  onMakingKey?: (making: boolean) => void;
   onChange: (draft: ReceiptsDraft) => void;
 }) {
   const requestProblemId = useId();
@@ -317,6 +330,10 @@ export function ReceiptsCard({
   // put back one read from a key the draft no longer names.
   const fingerprintRequests = useRequestGeneration();
   const identityLocationKey = JSON.stringify(draft.identityLocation ?? null);
+  // The request the console is running, which it answers even once disowned.
+  // It runs one at a time, so a later request takes this one's answer, or waits
+  // for it, rather than being refused as busy.
+  const running = useRef<RunningRequest>(undefined);
   // Defence in depth for a non-secure origin, where the clipboard API is absent
   // and the value is still selectable by hand. The typings promise it is always
   // there, which is why this check exists by design rather than as redundancy.
@@ -341,6 +358,13 @@ export function ReceiptsCard({
   );
   const cadenceNote = maxAgeCadenceNote(draft);
   const fileNamesAnotherKey = inPlaceSigningIdentity?.kind === "file";
+  const makesKeyInSharedFolder =
+    draft.identityLocation === undefined &&
+    sharedFolderHoldsWorkingFolder(rendezvous, sharedFoldersFromFile);
+  const makingKey =
+    resolving &&
+    draft.identityLocation === undefined &&
+    draft.ownFingerprint === undefined;
   const divergent = signingIdentityDivergence(draft, identity) !== undefined;
   const regenerationNotice = identityRegenerationNotice(
     draft.identityLocation !== undefined,
@@ -372,9 +396,33 @@ export function ReceiptsCard({
     if (!signedReceiptJustChosen.current || draft.mode !== "certificate")
       return;
     signedReceiptJustChosen.current = false;
-    if (requestProblem !== undefined || fileNamesAnotherKey) return;
+    if (
+      requestProblem !== undefined ||
+      fileNamesAnotherKey ||
+      makesKeyInSharedFolder
+    )
+      return;
     void resolveFingerprint();
   });
+
+  useEffect(() => {
+    onMakingKey?.(makingKey);
+    return () => onMakingKey?.(false);
+  }, [makingKey, onMakingKey]);
+
+  /** Send a request and hold it as the running one until it is answered.
+   * `readsAt` is the location key it reads a fingerprint at. */
+  function send(
+    request: () => Promise<SigningFingerprintOutcome>,
+    readsAt?: string,
+  ): Promise<SigningFingerprintOutcome> {
+    const sent: RunningRequest = { answer: request(), readsAt };
+    running.current = sent;
+    void sent.answer.finally(() => {
+      if (running.current === sent) running.current = undefined;
+    });
+    return sent.answer;
+  }
 
   /** Show what a request that produced a value read off the identity. */
   function showIdentity(
@@ -399,7 +447,9 @@ export function ReceiptsCard({
     setFailure(undefined);
     setUpgradedStatement(undefined);
     setCertificateNotExported(false);
-    const outcome = await upgradeSigningIdentity({ exportCertificate });
+    const outcome = await send(() =>
+      upgradeSigningIdentity({ exportCertificate }),
+    );
     if (!fingerprintRequests.isCurrent(request)) return;
     setUpgrading(false);
     if (outcome.kind !== "ok") {
@@ -424,10 +474,22 @@ export function ReceiptsCard({
     setUpgradedStatement(undefined);
     setCertificateNotExported(false);
     const location = draftRef.current.identityLocation;
-    const outcome = await resolveSigningFingerprint(identity, {
-      exportCertificate,
-      ...(location !== undefined ? { identityLocation: location } : {}),
-    });
+    const earlier = running.current;
+    let outcome: SigningFingerprintOutcome;
+    if (earlier !== undefined && earlier.readsAt === identityLocationKey)
+      outcome = await earlier.answer;
+    else {
+      await earlier?.answer;
+      if (!fingerprintRequests.isCurrent(request)) return;
+      outcome = await send(
+        () =>
+          resolveSigningFingerprint(identity, {
+            exportCertificate,
+            ...(location !== undefined ? { identityLocation: location } : {}),
+          }),
+        identityLocationKey,
+      );
+    }
     if (!fingerprintRequests.isCurrent(request)) return;
     setResolving(false);
     if (outcome.kind !== "ok") {
@@ -458,7 +520,9 @@ export function ReceiptsCard({
           label="What this exchange produces"
           description={
             draft.identityLocation === undefined
-              ? "Each party signs a signed receipt with a key of its own. Choosing it makes your signing key if you have none."
+              ? makesKeyInSharedFolder || fileNamesAnotherKey
+                ? "Each party signs with a key of its own."
+                : "Each party signs with a key of its own. Choosing the signed receipt makes yours in your working folder if there is none there."
               : "Each party signs a signed receipt with a key of its own. Choosing it reads your signing key from the file you picked."
           }
           value={draft.mode}
@@ -516,7 +580,9 @@ export function ReceiptsCard({
                   onClick={() => void resolveFingerprint()}
                 >
                   {draft.ownFingerprint !== undefined
-                    ? "Show it again"
+                    ? exportCertificate
+                      ? "Write out my certificate"
+                      : "Show it again"
                     : draft.identityLocation === undefined
                       ? "Create or show my fingerprint"
                       : "Show my fingerprint"}
@@ -571,9 +637,8 @@ export function ReceiptsCard({
                     {exportedName !== undefined
                       ? ` Your public certificate is in ${exportedName}.`
                       : ""}{" "}
-                    {justCreated
-                      ? "Your partner will be asked to trust this key: send them the fingerprint to check."
-                      : "A partner who does not trust this key yet will be asked to: send them the fingerprint to check."}
+                    Send your partner this fingerprint, so they can check that
+                    the key is yours.
                   </Text>
                   {divergent && (
                     <Text size="sm" c="error">

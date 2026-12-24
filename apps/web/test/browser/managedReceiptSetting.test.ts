@@ -291,7 +291,7 @@ describe("a saved exchange's receipt setting", () => {
     expect(saved).toEqual([]);
   });
 
-  test("turned on for an exchange whose one key here is for another name, says so and makes none", async () => {
+  test("turned on for an exchange whose one key here is for another name, chooses none and makes none", async () => {
     const other = await createSigningIdentity("State Education Agency");
     other.file.discard();
     const { saved } = renderSaving(record());
@@ -300,12 +300,24 @@ describe("a saved exchange's receipt setting", () => {
     await clickSettled(signCheckbox());
 
     await expect
-      .element(
-        page.getByText(
-          'A different name needs a new key: this one signs as "State Education Agency".',
-        ),
-      )
+      .element(page.getByRole("option", { name: /^State Education Agency/ }))
       .toBeInTheDocument();
+    await expect
+      .element(
+        page.getByRole("button", {
+          name: `Make a new signing key for "${PARTY}"`,
+        }),
+      )
+      .toBeEnabled();
+    await expect
+      .element(page.getByRole("combobox", { name: "Sign as" }))
+      .toHaveValue("");
+    expect(app.container.textContent).not.toContain(
+      "A different name needs a new key",
+    );
+    expect(app.container.textContent).not.toContain(
+      "Your partner sees the name on the key you choose.",
+    );
     await expect.element(saveButton()).toBeDisabled();
     expect(await listSigningIdentities()).toHaveLength(1);
     expect(saved).toEqual([]);
