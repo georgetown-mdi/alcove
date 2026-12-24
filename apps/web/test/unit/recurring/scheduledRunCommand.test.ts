@@ -26,13 +26,13 @@ import {
   unmountableBindPathsNotice,
 } from "@recurring/scheduledRunCommand";
 import {
-  dockerRunArgv,
-  unmountableBindPaths,
-} from "@alcove/printed-run-commands/dockerRunCommand";
-import {
   HANDOFF_PATH_PLACEHOLDERS,
   windowsBindPathHostSource,
 } from "@alcove/printed-run-commands/handoffBindPaths";
+import {
+  dockerRunArgv,
+  unmountableBindPaths,
+} from "@alcove/printed-run-commands/dockerRunCommand";
 import { parseHandoff } from "@psi/managed/recurringHandoff";
 import { runScheduleFor } from "@recurring/scheduleTemplates";
 
