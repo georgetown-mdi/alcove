@@ -1,6 +1,6 @@
 /**
- * The paths a scheduled container run of a configuration mounts at their own
- * path, and the log it appends to: shared by the console's recurring-run
+ * The paths a scheduled container run of a configuration mounts, and the log
+ * it appends to: shared by the console's recurring-run
  * hand-off and the managed exchange's command-line export, which the
  * browser composes, so this module imports nothing from Node.
  */
@@ -13,6 +13,8 @@ import {
   credentialFileReference,
 } from "./connectionPathFields.ts";
 
+import { CONSOLE_MOUNT_POINTS } from "./containerMountPoints.ts";
+
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 
 import type {
@@ -20,7 +22,7 @@ import type {
   SftpServer,
 } from "./connectionPathFields.ts";
 
-/** A host path the scheduled container run mounts at the same path. */
+/** A path the scheduled container run mounts, as the container reads it. */
 export interface HandoffBindPath {
   path: string;
   /** Whether the run only reads it: a credential or signing identity file. */
@@ -45,25 +47,23 @@ export const HANDOFF_LOG_FILE_NAME = "exchange.log";
 export const HANDOFF_SIGNING_IDENTITY_PLACEHOLDER =
   "/path/to/your/signing-identity.json";
 
-/** The placeholder the filedrop shared folder is shown as in the exchange
- * config's `connection.path`. */
+/** The placeholder for the shared folder on the scheduling machine, which a
+ * Docker line mounts at its fixed mount point. */
 export const HANDOFF_SHARED_DIRECTORY_PLACEHOLDER =
   "/path/to/your/shared-directory";
 
-/** The placeholder a split console's INBOUND (peer-written) rendezvous mount is
- * shown as, in the exchange config's `connection.inbound_path`. Named for the
- * direction rather than "shared": the two folders are not one. */
+/** The placeholder for the inbound (peer-written) folder of a pair on the
+ * scheduling machine. */
 export const HANDOFF_INBOUND_DIRECTORY_PLACEHOLDER =
   "/path/to/your/inbound-directory";
 
-/** The placeholder a split console's OUTBOUND (self-written) rendezvous mount is
- * shown as, in `connection.outbound_path` and on `--outbound-path`. */
+/** The placeholder for the outbound (self-written) folder of a pair on the
+ * scheduling machine. */
 export const HANDOFF_OUTBOUND_DIRECTORY_PLACEHOLDER =
   "/path/to/your/outbound-directory";
 
 /** The host paths a hand-off names as placeholders, which the operator
- * replaces with paths on the scheduling machine: each bind path the
- * composition writes in place of a path of its own. */
+ * replaces with paths on the scheduling machine. */
 export const HANDOFF_PATH_PLACEHOLDERS: ReadonlyArray<string> = [
   HANDOFF_SIGNING_IDENTITY_PLACEHOLDER,
   HANDOFF_CREDENTIAL_PATH_PLACEHOLDER.slice(1),
@@ -72,6 +72,51 @@ export const HANDOFF_PATH_PLACEHOLDERS: ReadonlyArray<string> = [
   HANDOFF_INBOUND_DIRECTORY_PLACEHOLDER,
   HANDOFF_OUTBOUND_DIRECTORY_PLACEHOLDER,
 ];
+
+/**
+ * Where on the scheduling machine the bind path `path` of `bindPaths` is
+ * mounted from: the shared folder's placeholder for a fixed mount point, named
+ * for the direction where `bindPaths` holds a pair, and `path` itself for any
+ * other.
+ */
+export function bindPathHostSource(
+  path: string,
+  bindPaths: ReadonlyArray<HandoffBindPath>,
+): string {
+  const { sharedFolder, outboundSharedFolder } = CONSOLE_MOUNT_POINTS;
+  if (path === outboundSharedFolder)
+    return HANDOFF_OUTBOUND_DIRECTORY_PLACEHOLDER;
+  if (path !== sharedFolder) return path;
+  return bindPaths.some((bound) => bound.path === outboundSharedFolder)
+    ? HANDOFF_INBOUND_DIRECTORY_PLACEHOLDER
+    : HANDOFF_SHARED_DIRECTORY_PLACEHOLDER;
+}
+
+/** A shared folder placeholder as a Windows line names it. */
+function windowsPlaceholder(placeholder: string): string {
+  return `C:${placeholder.replaceAll("/", "\\")}`;
+}
+
+/** The shared folder placeholders a Windows line names, which the operator
+ * replaces with paths on the scheduling machine. */
+export const WINDOWS_SHARED_FOLDER_PLACEHOLDERS: ReadonlyArray<string> = [
+  HANDOFF_SHARED_DIRECTORY_PLACEHOLDER,
+  HANDOFF_INBOUND_DIRECTORY_PLACEHOLDER,
+  HANDOFF_OUTBOUND_DIRECTORY_PLACEHOLDER,
+].map(windowsPlaceholder);
+
+/**
+ * {@link bindPathHostSource} on a Windows scheduling machine: the placeholder
+ * for a shared folder at a fixed mount point, and undefined for any other
+ * path, since a Windows path cannot be the same path inside the container.
+ */
+export function windowsBindPathHostSource(
+  path: string,
+  bindPaths: ReadonlyArray<HandoffBindPath>,
+): string | undefined {
+  const source = bindPathHostSource(path, bindPaths);
+  return source === path ? undefined : windowsPlaceholder(source);
+}
 
 /**
  * The absolute paths `handoffSpec` names outside the folder the run starts in

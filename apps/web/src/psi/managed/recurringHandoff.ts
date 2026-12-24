@@ -3,6 +3,8 @@ import {
   readBoundedJson,
 } from "@psi/jobClient/jobApiBody";
 
+import { CONSOLE_MOUNT_POINTS } from "@alcove/printed-run-commands/containerMountPoints";
+
 import type {
   HandoffLauncher,
   HandoffSigningSetting,
@@ -189,6 +191,8 @@ export function unsetSigningSettingsCaveat(
   );
 }
 
+const { sharedFolder, outboundSharedFolder } = CONSOLE_MOUNT_POINTS;
+
 /**
  * The panel's "Before you schedule it" list, in order: a signing setting
  * Alcove would refuse to run without, the machine-specific paths to set, the
@@ -200,6 +204,14 @@ export function handoffCaveats(handoff: JobHandoff): Array<string> {
   if (handoff.signingSettingsToSet !== undefined)
     caveats.push(unsetSigningSettingsCaveat(handoff.signingSettingsToSet));
   const workingFolder = handoff.template.kind === "workingFolder";
+  const split = handoff.bindPaths.some(
+    ({ path }) => path === outboundSharedFolder,
+  );
+  const installed = split
+    ? "For an installed Alcove, set both to the folders on the machine that " +
+      "runs the schedule."
+    : "For an installed Alcove, set it to the shared folder on the machine " +
+      "that runs the schedule.";
   if (channel === "sftp" && workingFolder)
     caveats.push(
       "The connection details and host-key fingerprint are in alcove.yaml, " +
@@ -208,8 +220,15 @@ export function handoffCaveats(handoff: JobHandoff): Array<string> {
     );
   else if (channel === "filedrop" && workingFolder)
     caveats.push(
-      "The shared folder path in alcove.yaml is this console's. Set it to " +
-        "the shared folder on the machine that runs the schedule.",
+      split
+        ? "The Docker commands mount your two shared folders at " +
+            `${sharedFolder} and ${outboundSharedFolder}. If alcove.yaml ` +
+            "names other paths, set connection.inbound_path to " +
+            `${sharedFolder} and connection.outbound_path to ` +
+            `${outboundSharedFolder}. ${installed}`
+        : `The Docker commands mount the shared folder at ${sharedFolder}. ` +
+            "If alcove.yaml names another path, set connection.path to " +
+            `${sharedFolder}. ${installed}`,
     );
   else if (channel === "sftp")
     caveats.push(
@@ -217,10 +236,22 @@ export function handoffCaveats(handoff: JobHandoff): Array<string> {
         "but the credential path is a placeholder - set it to the " +
         "credential file on the machine that runs the schedule.",
     );
+  else if (channel === "filedrop" && handoff.template.kind === "config")
+    caveats.push(
+      split
+        ? `alcove.yaml names your two shared folders at ${sharedFolder} and ` +
+            `${outboundSharedFolder}, where the Docker commands mount them. ` +
+            installed
+        : `alcove.yaml names the shared folder at ${sharedFolder}, where the ` +
+            `Docker commands mount it. ${installed}`,
+    );
   else if (channel === "filedrop")
     caveats.push(
-      "The shared folder path is a placeholder. Set it to the shared " +
-        "folder on the machine that runs the schedule.",
+      split
+        ? "The two shared folder paths are placeholders. Set them to the " +
+            "folders on the machine that runs the schedule."
+        : "The shared folder path is a placeholder. Set it to the shared " +
+            "folder on the machine that runs the schedule.",
     );
   if (credentialPasted)
     caveats.push(

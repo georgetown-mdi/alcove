@@ -32,6 +32,7 @@
     "@alcove/failure-causes": "file:../../packages/failure-causes",
     "@alcove/linkage-terms": "file:../../packages/linkage-terms",
     "@alcove/party-files": "file:../../packages/party-files",
+    "@alcove/printed-run-commands": "file:../../packages/printed-run-commands",
     "@alcove/relay-protocol": "file:../../packages/relay-protocol",
     "@alcove/standardization": "file:../../packages/standardization",
     "@alcove/untrusted-text": "file:../../packages/untrusted-text",

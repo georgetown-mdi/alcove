@@ -511,8 +511,8 @@ A bind mount keeps its host directory's ownership inside the container, so every
 docker run --rm -p 127.0.0.1:3000:3000 \
   --user "$(id -u):$(id -g)" \
   --env JOB_SFTP_CREDENTIAL_DIR=/tmp/alcove-sftp-credentials \
-  --env JOB_DATA_ROOT=/data \
-  -v /host/work:/data \
+  --env JOB_DATA_ROOT=/work \
+  -v /host/work:/work \
   docker.io/gumdi/alcove:latest serve
 ```
 
@@ -631,8 +631,8 @@ docker run --rm --network alcove-egress --dns 192.0.2.53 \
 # Console
 docker run --rm --network alcove-egress --dns 192.0.2.53 \
   -p 127.0.0.1:3000:3000 \
-  --env JOB_DATA_ROOT=/data \
-  -v /host/work:/data \
+  --env JOB_DATA_ROOT=/work \
+  -v /host/work:/work \
   docker.io/gumdi/alcove:latest serve
 ```
 

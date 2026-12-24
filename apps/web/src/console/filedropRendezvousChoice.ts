@@ -1,5 +1,5 @@
 // Relative: scripts/docker-lines.test.mjs loads this file without the web aliases.
-import { CONSOLE_MOUNT_POINTS } from "@alcove/console-job-api/consoleMountPoints";
+import { CONSOLE_MOUNT_POINTS } from "@alcove/printed-run-commands/containerMountPoints";
 
 import type { AcceptKitEndpoint } from "@exchange/acceptKit";
 import type { FileDropEndpoint } from "@alcove/core/config/invitation";

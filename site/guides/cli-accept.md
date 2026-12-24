@@ -134,10 +134,10 @@ Use the directory and fingerprint your partner sent. For an SSH key, write `priv
 ```yaml
 connection:
   channel: filedrop
-  path: /mnt/share/exchanges/plan-coc
+  path: /rendezvous
 ```
 
-The path is read inside the container, so mount the shared folder at the same path: add `-v /mnt/share/exchanges/plan-coc:/mnt/share/exchanges/plan-coc` before the image name on every command. On Windows, mount it at a path such as `/share` (`-v "D:\shares\plan-coc:/share"`) and write `path: /share`.
+The path is read inside the container, where the shared folder goes at `/rendezvous`: add `-v /mnt/share/exchanges/plan-coc:/rendezvous` before the image name on every command, with your own folder before the colon (on Windows, `-v "D:\shares\plan-coc:/rendezvous"`).
 
 == WebRTC
 

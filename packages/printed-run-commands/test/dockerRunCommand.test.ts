@@ -7,6 +7,8 @@ import {
   workingFolderCommand,
 } from "@alcove/printed-run-commands/dockerRunCommand";
 
+import { windowsBindPathHostSource } from "@alcove/printed-run-commands/handoffBindPaths";
+
 import type { ScheduledRunSource } from "@alcove/printed-run-commands/dockerRunCommand";
 
 const IMAGE = "ghcr.io/georgetown-mdi/alcove:1.2.3";
@@ -128,6 +130,52 @@ describe("the docker run argv", () => {
     expect(
       dockerRunArgv(source, "docker", "/folder", { interactive: true }),
     ).toEqual(["docker", "run", "--rm", "-it", ...tail]);
+  });
+
+  test("mounts a shared folder at its fixed mount point and any other path at itself", () => {
+    const mounts = (paths: ReadonlyArray<string>) =>
+      dockerRunArgv(
+        {
+          argv: ["alcove", "exchange"],
+          bindPaths: paths.map((path) => ({ path, readOnly: false })),
+          image: IMAGE,
+        },
+        "docker",
+        "/folder",
+      )?.filter((token) => token.startsWith("type=bind,"));
+    expect(mounts(["/rendezvous", "/srv/exchange"])).toEqual([
+      "type=bind,src=/folder,dst=/work",
+      "type=bind,src=/path/to/your/shared-directory,dst=/rendezvous",
+      "type=bind,src=/srv/exchange,dst=/srv/exchange",
+    ]);
+    expect(mounts(["/rendezvous", "/rendezvous-out"])).toEqual([
+      "type=bind,src=/folder,dst=/work",
+      "type=bind,src=/path/to/your/inbound-directory,dst=/rendezvous",
+      "type=bind,src=/path/to/your/outbound-directory,dst=/rendezvous-out",
+    ]);
+  });
+
+  test("mounts only the shared folders from a Windows host", () => {
+    const mounts = (paths: ReadonlyArray<string>) => {
+      const bindPaths = paths.map((path) => ({ path, readOnly: false }));
+      return dockerRunArgv(
+        { argv: ["alcove", "exchange"], bindPaths, image: IMAGE },
+        "docker",
+        "C:\\folder",
+        {
+          bindPathSource: (path) => windowsBindPathHostSource(path, bindPaths),
+        },
+      )?.filter((token) => token.startsWith("type=bind,"));
+    };
+    expect(mounts(["/rendezvous", "/srv/credential"])).toEqual([
+      "type=bind,src=C:\\folder,dst=/work",
+      "type=bind,src=C:\\path\\to\\your\\shared-directory,dst=/rendezvous",
+    ]);
+    expect(mounts(["/rendezvous", "/rendezvous-out"])).toEqual([
+      "type=bind,src=C:\\folder,dst=/work",
+      "type=bind,src=C:\\path\\to\\your\\inbound-directory,dst=/rendezvous",
+      "type=bind,src=C:\\path\\to\\your\\outbound-directory,dst=/rendezvous-out",
+    ]);
   });
 
   test("runs as the operator under the engine asked for, before the mounts", () => {

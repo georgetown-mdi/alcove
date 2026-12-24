@@ -47,6 +47,11 @@ import { PLACEHOLDER_SSH_USERNAME } from "@alcove/core/config/endpointProducer";
 import { PROJECT_SITE_URL } from "@components/projectLinks";
 
 import {
+  CONSOLE_MOUNT_POINTS,
+  CONTAINER_WORK_FOLDER,
+} from "@alcove/printed-run-commands/containerMountPoints";
+
+import {
   OPERATOR_USER_FLAG,
   PODMAN_USER_NAMESPACE_FLAG,
 } from "@alcove/printed-run-commands/containerAccount";
@@ -153,25 +158,15 @@ const COSIGN_RELEASES_URL = "https://github.com/sigstore/cosign/releases";
  * parses a bare `@name` as splatting. */
 export const INVITATION_FILE_ARGUMENT = `"@${INVITATION_FILE_NAME}"`;
 
-/** The container mount point the sheet's commands bind the partner's own
- * working folder to. It is the image's own working directory, part of the
- * published `docker run` form -- a fixed string in the partner's future
- * command, not a path from the inviter's machine. */
-const WORK_MOUNT = "/work";
-
-/** The container mount point the filedrop commands bind the partner's own
- * shared folder to. Fixed, like {@link WORK_MOUNT}. */
-const SYNC_MOUNT = "/sync";
-
-/** The container mount points a split filedrop's commands bind the partner's own
- * two folders to -- the one they read the inviter's files out of, and the one they
- * write their own into. Fixed, like {@link SYNC_MOUNT}, and named for the direction
- * they have on the PARTNER's side, which is the side the sheet is written for. */
-const INBOUND_SYNC_MOUNT = "/sync-in";
-const OUTBOUND_SYNC_MOUNT = "/sync-out";
+/** The container mount points the filedrop commands bind the partner's own
+ * folders to: the shared folder, or the one they read the inviter's files out
+ * of, and the one they write their own into. Inbound and outbound are the
+ * partner's, the side the sheet is written for. */
+const { sharedFolder: SHARED_MOUNT, outboundSharedFolder: OUTBOUND_MOUNT } =
+  CONSOLE_MOUNT_POINTS;
 
 /** The container mount point and file name the sftp exchange command reads
- * the partner's password from. Fixed, like {@link WORK_MOUNT}. */
+ * the partner's password from. */
 const SECRETS_MOUNT = "/run/secrets";
 const PASSWORD_FILE_NAME = "sftp-password.txt";
 
@@ -272,7 +267,7 @@ function releasePageUrl(version: string | undefined): string {
  * `"$PWD:/work"` as a variable reference, while this form reaches docker as
  * one argument there and in bash and POSIX sh. Every line runs under those
  * shells in `.github/workflows/windows_resolution.yaml` and the unit tests. */
-const WORK_FOLDER_MOUNT = `-v "\${PWD}:${WORK_MOUNT}"`;
+const WORK_FOLDER_MOUNT = `-v "\${PWD}:${CONTAINER_WORK_FOLDER}"`;
 
 // The one rule for which bilateral agreement the sheet names: retain mode
 // already implies the lockless rendezvous, so its text wins; otherwise the
@@ -442,10 +437,12 @@ function filedropSteps(
   return [
     ...(split
       ? [
-          `4. In alcove.yaml, change inbound_path to ${INBOUND_SYNC_MOUNT} and`,
-          `   outbound_path to ${OUTBOUND_SYNC_MOUNT}`,
+          `4. In alcove.yaml, change inbound_path to ${SHARED_MOUNT} and`,
+          `   outbound_path to ${OUTBOUND_MOUNT}`,
         ]
-      : [`4. In alcove.yaml, change path under connection: to ${SYNC_MOUNT}`]),
+      : [
+          `4. In alcove.yaml, change path under connection: to ${SHARED_MOUNT}`,
+        ]),
     "",
     ...(split
       ? [
@@ -453,8 +450,8 @@ function filedropSteps(
           "   folder is on your machine:",
           "",
           `     docker run --rm ${WORK_FOLDER_MOUNT} ` +
-            `-v "/path/to/the/folder/you/read:${INBOUND_SYNC_MOUNT}" ` +
-            `-v "/path/to/the/folder/you/write:${OUTBOUND_SYNC_MOUNT}" ` +
+            `-v "/path/to/the/folder/you/read:${SHARED_MOUNT}" ` +
+            `-v "/path/to/the/folder/you/write:${OUTBOUND_MOUNT}" ` +
             `${commandImage(version)} exchange${bilateralFlag(settings)} ` +
             "your-file.csv ./results",
         ]
@@ -463,7 +460,7 @@ function filedropSteps(
           "   where that folder is on your machine:",
           "",
           `     docker run --rm ${WORK_FOLDER_MOUNT} ` +
-            `-v "/path/to/your/shared/folder:${SYNC_MOUNT}" ` +
+            `-v "/path/to/your/shared/folder:${SHARED_MOUNT}" ` +
             `${commandImage(version)} exchange${bilateralFlag(settings)} ` +
             "your-file.csv ./results",
         ]),

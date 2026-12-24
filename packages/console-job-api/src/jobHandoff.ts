@@ -3,9 +3,11 @@ import type { HandoffBindPath } from "@alcove/printed-run-commands/handoffBindPa
 /**
  * The recurring-run hand-off: a portable, secret-free template for running a
  * console exchange as a scheduled `alcove` command. Machine-independent
- * settings are filled in; machine-specific paths are placeholders. It never
- * contains a secret or
- * a container-internal path (`apps/console/src/jobs/handoff.ts`). Contract:
+ * settings are filled in; machine-specific paths are placeholders, and the
+ * shared folders are named at the fixed mount points (`CONSOLE_MOUNT_POINTS`
+ * in `@alcove/printed-run-commands/containerMountPoints`). It never contains a
+ * secret or any other container-internal path
+ * (`apps/console/src/jobs/handoff.ts`). Contract:
  * docs/spec/SERVER_JOB_HANDOFF.md, "The recurring-run hand-off".
  */
 export interface JobHandoff {
@@ -36,7 +38,7 @@ export interface JobHandoff {
   signingSettingsToSet?: Array<HandoffSigningSetting>;
   /**
    * The absolute paths outside the exchange folder the template names, which
-   * the published image reads only when each is mounted at the same path.
+   * the published image reads only when a file or folder is mounted at each.
    */
   bindPaths: Array<HandoffBindPath>;
   /** The template itself. */

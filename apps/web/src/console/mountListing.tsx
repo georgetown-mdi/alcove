@@ -10,6 +10,7 @@ import {
 } from "@mantine/core";
 import { IconAlertCircle, IconRefresh } from "@tabler/icons-react";
 
+import { CONTAINER_WORK_FOLDER } from "@alcove/printed-run-commands/containerMountPoints";
 import { PROJECT_SITE_URL } from "@components/projectLinks";
 import { alertRoleFor } from "@theme";
 
@@ -98,8 +99,9 @@ const RUNNING_THE_CONTAINER_URL = `${PROJECT_SITE_URL}/docs/CONSOLE#running-the-
 /** The one-folder start command the notice below shows, with the folder left
  * for the operator to fill in. */
 const SINGLE_FOLDER_RUN_COMMAND =
-  "docker run --rm -p 127.0.0.1:3000:3000 -v <your folder>:/work " +
-  "--env JOB_DATA_ROOT=/work docker.io/gumdi/alcove serve";
+  "docker run --rm -p 127.0.0.1:3000:3000 " +
+  `-v <your folder>:${CONTAINER_WORK_FOLDER} ` +
+  `--env JOB_DATA_ROOT=${CONTAINER_WORK_FOLDER} docker.io/gumdi/alcove serve`;
 
 /**
  * The state both pickers show when the console was started without a working

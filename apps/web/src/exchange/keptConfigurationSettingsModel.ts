@@ -8,6 +8,7 @@
  */
 
 import { CONFIG_SETTING_PROBLEM_TEXT } from "@alcove/cli-contract";
+import { CONSOLE_MOUNT_POINTS } from "@alcove/printed-run-commands/containerMountPoints";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import { cliMessageSentence } from "@console/consoleInvitationModel";
@@ -225,7 +226,7 @@ export function keptTermsBeforeMint({
 export const KEPT_SHARED_FOLDER_UNMOUNTED =
   "Your alcove.yaml runs over a shared folder, and none is mounted on this " +
   "console. Start the console again with the shared folder mounted at " +
-  "/rendezvous, then run it.";
+  `${CONSOLE_MOUNT_POINTS.sharedFolder}, then run it.`;
 
 /** Why Run is held over a kept file on a shared folder while the console's
  * report of its mount has not arrived. */

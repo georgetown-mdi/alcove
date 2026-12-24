@@ -31,10 +31,6 @@ import {
   SftpUnavailableError,
 } from "@jobs/jobErrors";
 import {
-  HANDOFF_INBOUND_DIRECTORY_PLACEHOLDER,
-  HANDOFF_OUTBOUND_DIRECTORY_PLACEHOLDER,
-} from "@jobs/handoff";
-import {
   JobApiRequestError,
   createServerJobExchangeDriver,
 } from "@psi/jobClient/serverJobExchangeDriver";
@@ -1875,7 +1871,7 @@ describe("a split-provisioned filedrop console", () => {
     expect(connectionArgs).toContain(`--outbound-path=${outbound}`);
   });
 
-  test("places both legs on the hand-off template as placeholders", async () => {
+  test("names both legs on the hand-off template at the fixed mount points", async () => {
     const { manager, inbound, outbound } = splitManager({
       events: [RESULT_EVENT],
     });
@@ -1885,8 +1881,8 @@ describe("a split-provisioned filedrop console", () => {
     const handoff = manager.getJobHandoff(id)!;
     const yaml =
       handoff.template.kind === "config" ? handoff.template.yaml : "";
-    expect(yaml).toContain(HANDOFF_INBOUND_DIRECTORY_PLACEHOLDER);
-    expect(yaml).toContain(HANDOFF_OUTBOUND_DIRECTORY_PLACEHOLDER);
+    expect(yaml).toMatch(/inbound_path: "?\/rendezvous"?$/m);
+    expect(yaml).toMatch(/outbound_path: "?\/rendezvous-out"?$/m);
     expect(yaml).not.toContain(inbound);
     expect(yaml).not.toContain(outbound);
   });

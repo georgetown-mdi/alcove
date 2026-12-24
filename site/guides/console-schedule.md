@@ -54,29 +54,37 @@ Where `.alcove.key` is:
 For SFTP, it says "the credential path is a placeholder": in `alcove.yaml`, the line `password: "@/path/to/your/credential-file"` (or `private_key:`) must name your password or key file on the scheduling machine.
 The host key is already pinned, so scheduled runs connect without a prompt.
 
-Set each path the same way in the commands, then:
+Then set the paths for your platform:
 
 ::: tabs platform
 
 == Windows
 
-The Task Scheduler line mounts only the exchange folder. For a password file at `C:\alcove\secrets\sftp-password.txt`, set `password: "@/secrets/sftp-password.txt"` in `alcove.yaml`, and add this before the image name in the line:
+The Windows commands do not mount a password or key file. For a password file at `C:\alcove\secrets\sftp-password.txt`, set `password: "@/secrets/sftp-password.txt"` in `alcove.yaml`, and add this before the image name in each Windows command:
 
 ```text
 --mount type=bind,src=C:\alcove\secrets\sftp-password.txt,dst=/secrets/sftp-password.txt,readonly
 ```
 
-For WebRTC, add no mount. For a shared folder, add one for the shared folder instead, mounted at the path `alcove.yaml` gives under `connection.path`, as **Before you schedule it** lists: `--mount "type=bind,src=D:\shares\state-county,dst=<that path>"`.
+For WebRTC, add no mount.
+
+For a shared folder, replace `C:\path\to\your\shared-directory` in each Windows command with the folder's path, such as `D:\shares\state-county`, and leave `/rendezvous` as written. If `connection.path` in `alcove.yaml` names another path, set it to `/rendezvous`. Docker cannot mount a mapped drive or a network path: for a folder on one, follow [Using a network file drop with Alcove on Windows](../../support/windows-network-filedrop/README.md) to make a volume. Then, in each Windows command, replace `type=bind,src=C:\path\to\your\shared-directory` with `type=volume,src=alcove-sync`, using your volume's name in place of `alcove-sync`.
 
 == macOS
 
-Replace `/path/to/your/credential-file` in `alcove.yaml` and in each Docker command with the real path, such as `/Users/you/alcove-secrets/sftp-password.txt`. The commands mount it at that same path.
+Replace `/path/to/your/credential-file` in `alcove.yaml` and in each Docker command with the real path, such as `/Users/you/alcove-secrets/sftp-password.txt`. The commands mount it at that same path. Set any other file path the same way.
+
+For a shared folder, replace `/path/to/your/shared-directory` in each Docker command with the folder's path, and leave `/rendezvous` as written. If `connection.path` in `alcove.yaml` names another path, set it to `/rendezvous`.
 
 == Linux
 
-Replace `/path/to/your/credential-file` in `alcove.yaml` and in each Docker command with the real path, such as `/home/you/alcove-secrets/sftp-password.txt`. The commands mount it at that same path.
+Replace `/path/to/your/credential-file` in `alcove.yaml` and in each Docker command with the real path, such as `/home/you/alcove-secrets/sftp-password.txt`. The commands mount it at that same path. Set any other file path the same way.
+
+For a shared folder, replace `/path/to/your/shared-directory` in each Docker command with the folder's path, and leave `/rendezvous` as written. If `connection.path` in `alcove.yaml` names another path, set it to `/rendezvous`.
 
 :::
+
+With separate inbound and outbound folders, the commands name `inbound-directory` and `outbound-directory` in place of `shared-directory`: replace each with that folder's path, and leave `/rendezvous` and `/rendezvous-out` as written. In `alcove.yaml`, set `connection.inbound_path` to `/rendezvous` and `connection.outbound_path` to `/rendezvous-out`.
 
 Replace `/path/to/your/exchange-folder` in each command with your exchange folder.
 
@@ -96,7 +104,7 @@ The panel shows the **Run the exchange** command for Windows too, labeled **Wind
 docker run --rm --mount "type=bind,src=C:\alcove\state-county,dst=/work" --mount "type=bind,src=C:\alcove\secrets\sftp-password.txt,dst=/secrets/sftp-password.txt,readonly" docker.io/gumdi/alcove:latest exchange --log-file=exchange.log alcove-sample-partner.csv ./
 ```
 
-Use your input file's name from the panel in place of `alcove-sample-partner.csv`. For WebRTC, leave out the second `--mount`. For a shared folder, replace it with one for the shared folder, mounted at the path `alcove.yaml` gives under `connection.path`, as **Before you schedule it** lists: `--mount "type=bind,src=D:\shares\state-county,dst=<that path>"`.
+Use your input file's name from the panel in place of `alcove-sample-partner.csv`. For WebRTC, leave out the second `--mount`. For a shared folder, the second `--mount` is the one the panel's command holds, with the folder you set in step 3: `--mount "type=bind,src=D:\shares\state-county,dst=/rendezvous"`.
 
 == macOS
 

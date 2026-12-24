@@ -359,6 +359,69 @@ describe("alcove check, the shared folder", () => {
     }
   });
 
+  describe("in the image", () => {
+    beforeEach(() => {
+      vi.stubEnv(SIGNING_FOLDER_VARIABLE, "/run/signing");
+    });
+    afterEach(() => {
+      vi.unstubAllEnvs();
+    });
+
+    /** The lines telling the operator what to do. */
+    async function fixLines(config: object): Promise<string[]> {
+      writeConfig(config);
+      const report = await check();
+      expect(report.exitCode).toBe(CHECK_PROBLEMS_EXIT_CODE);
+      return report.stdout
+        .split("\n")
+        .filter((line) => line.startsWith("    To fix, "));
+    }
+
+    test("offers the fixed mount point for a folder missing outside it", async () => {
+      const shown = sharedFolderAsOpened("/sync");
+      expect(await fixLines(filedropConfig({ path: "/sync" }))).toEqual([
+        `    To fix, mount the folder at ${shown}, or mount it at /rendezvous ` +
+          "and set connection.path to /rendezvous in the config file.",
+      ]);
+      expect(await onlyProblem()).toEqual({
+        setting: "connection.path",
+        cause: { kind: "folderMissing", path: shown },
+        remedy: { kind: "mountFolder", folder: shown },
+      });
+    });
+
+    test("offers each folder of a pair its own fixed mount point", async () => {
+      const pair = filedropConfig({
+        inbound_path: "/sync-in",
+        outbound_path: "/sync-out",
+        options: {
+          retain_files: true,
+          timestamp_in_filename: true,
+          lockless_rendezvous: true,
+        },
+      });
+      expect(await fixLines(pair)).toEqual([
+        `    To fix, mount the folder at ${sharedFolderAsOpened("/sync-in")}, ` +
+          "or mount it at /rendezvous and set connection.inbound_path to " +
+          "/rendezvous in the config file.",
+        `    To fix, mount the folder at ${sharedFolderAsOpened("/sync-out")}, ` +
+          "or mount it at /rendezvous-out and set connection.outbound_path " +
+          "to /rendezvous-out in the config file.",
+      ]);
+    });
+
+    test.each(["/rendezvous", "/rendezvous/county", "/rendezvous-out"])(
+      "asks for the mount alone where the missing folder is %s",
+      async (folder) => {
+        const shown = sharedFolderAsOpened(folder);
+        expect(await fixLines(filedropConfig({ path: folder }))).toEqual([
+          `    To fix, mount ${shown} so this process can reach it; in a ` +
+            "container, mount it at that path.",
+        ]);
+      },
+    );
+  });
+
   test("checks each folder of a split pair at its own setting", async () => {
     const outbound = path.join(dir, "outbound");
     writeConfig(

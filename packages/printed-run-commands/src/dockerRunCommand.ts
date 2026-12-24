@@ -12,6 +12,9 @@ import {
   shellJoinCommand,
 } from "./commandLineQuoting.ts";
 
+import { CONTAINER_WORK_FOLDER } from "./containerMountPoints.ts";
+import { bindPathHostSource } from "./handoffBindPaths.ts";
+
 import type { ContainerEngine } from "./containerAccount.ts";
 import type { HandoffBindPath } from "./handoffBindPaths.ts";
 import type { ImageRegistry } from "./alcoveImage.ts";
@@ -22,9 +25,6 @@ import type { ImageRegistry } from "./alcoveImage.ts";
  * through: the recurring-run hand-offs' and each command-line step the
  * console's copy names ({@link workingFolderCommand}).
  */
-
-/** The image's working directory, where the folder is mounted. */
-export const CONTAINER_WORK_FOLDER = "/work";
 
 /** The console's working folder placeholder, in a one-off command its copy
  * names. */
@@ -145,9 +145,10 @@ export function shellJoinRunArgv(
 
 /**
  * The `docker run` argv over `folder`: the folder mounted at the image's
- * working directory and, unless `mountBindPaths` is false, each bind path at
- * its own path, so every path the configuration names resolves inside the
- * container as it does outside. `interactive` gives the run a terminal.
+ * working directory and each bind path at the path the configuration names,
+ * from that path on the host or, for a shared folder at a fixed mount point,
+ * from its placeholder ({@link bindPathHostSource}). `interactive` gives the
+ * run a terminal.
  * `operatorAccountFor` runs the container as the operator's own account under
  * that engine, for a Linux host, whose mounted folder the image's own account
  * cannot write. Undefined when a bind path cannot be mounted
@@ -159,15 +160,14 @@ export function dockerRunArgv(
   folder: string,
   {
     interactive = false,
-    mountBindPaths = true,
     operatorAccountFor,
-    bindPathSource = (path) => path,
+    bindPathSource = (path) => bindPathHostSource(path, bindPaths),
   }: {
     interactive?: boolean;
-    mountBindPaths?: boolean;
     operatorAccountFor?: ContainerEngine;
-    /** The host side of a bind path's mount, its own path unless given. */
-    bindPathSource?: (path: string) => string;
+    /** The host side of a bind path's mount, or undefined to leave the path
+     * unmounted. */
+    bindPathSource?: (path: string) => string | undefined;
   } = {},
 ): Array<string> | undefined {
   if (unmountableBindPaths(bindPaths).length > 0) return undefined;
@@ -180,11 +180,10 @@ export function dockerRunArgv(
       ? operatorAccountOption(operatorAccountFor)
       : []),
     ...mountOption(folder, CONTAINER_WORK_FOLDER, false),
-    ...(mountBindPaths
-      ? bindPaths.flatMap(({ path, readOnly }) =>
-          mountOption(bindPathSource(path), path, readOnly),
-        )
-      : []),
+    ...bindPaths.flatMap(({ path, readOnly }) => {
+      const source = bindPathSource(path);
+      return source === undefined ? [] : mountOption(source, path, readOnly);
+    }),
     image,
     ...alcoveArgs(argv),
   ];

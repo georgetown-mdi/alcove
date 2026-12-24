@@ -120,10 +120,10 @@ function exchangeCommand(endpoint: AcceptKitEndpoint, flag = ""): string {
     );
   return endpoint.split === true
     ? '     docker run --rm -v "${PWD}:/work" -v "/path/to/the/folder/you/read:' +
-        '/sync-in" -v "/path/to/the/folder/you/write:/sync-out" ' +
+        '/rendezvous" -v "/path/to/the/folder/you/write:/rendezvous-out" ' +
         `docker.io/gumdi/alcove:1.4.2 exchange${flag} your-file.csv ./results`
     : '     docker run --rm -v "${PWD}:/work" -v "/path/to/your/shared/folder:' +
-        `/sync" docker.io/gumdi/alcove:1.4.2 exchange${flag} your-file.csv ` +
+        `/rendezvous" docker.io/gumdi/alcove:1.4.2 exchange${flag} your-file.csv ` +
         "./results";
 }
 
@@ -178,7 +178,7 @@ describe("accept kit, per-channel shape", () => {
     const step = (endpoint: AcceptKitEndpoint): string =>
       section(sheet(endpoint), "4. In alcove.yaml", "5. Run the exchange");
     expect(step(FILEDROP)).toContain(
-      "change path under connection: to /sync\n",
+      "change path under connection: to /rendezvous\n",
     );
     expect(step(UNNAMED_FILEDROP)).toBe(step(FILEDROP));
     expect(step(UNNAMED_FILEDROP_SPLIT)).toBe(step(FILEDROP_SPLIT));
@@ -630,10 +630,12 @@ describe("accept kit, a split filedrop rendezvous", () => {
   test("directs a two-mount run, and sends the launcher route to a pair", () => {
     const text = retainSheet(FILEDROP_SPLIT);
     expect(text).toContain(
-      "change inbound_path to /sync-in and\n   outbound_path to /sync-out\n",
+      "change inbound_path to /rendezvous and\n   outbound_path to /rendezvous-out\n",
     );
-    expect(text).toContain('-v "/path/to/the/folder/you/read:/sync-in"');
-    expect(text).toContain('-v "/path/to/the/folder/you/write:/sync-out"');
+    expect(text).toContain('-v "/path/to/the/folder/you/read:/rendezvous"');
+    expect(text).toContain(
+      '-v "/path/to/the/folder/you/write:/rendezvous-out"',
+    );
     // The launcher provisions a pair, so its route tells the reader which
     // folder is which.
     const launcher = section(text, `${LAUNCHER_HEADING}\n`);
@@ -642,7 +644,7 @@ describe("accept kit, a split filedrop rendezvous", () => {
     expect(launcher).toContain("the folder you read from first");
     expect(launcher).toContain("inside one exchange folder");
     // The single-folder route's own mount never appears.
-    expect(text).not.toContain('":/sync ');
+    expect(text).not.toContain("/path/to/your/shared/folder");
   });
 
   test("holds both folder names to the printable-ASCII contract", () => {

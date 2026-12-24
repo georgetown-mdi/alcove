@@ -46,10 +46,12 @@ For an SSH key, write `private_key: "@id_ed25519"` instead, with the key file in
 == Shared folder
 
 ```sh
-alcove init --identity "Northside Health Plan" file:///mnt/share/exchanges/plan-coc input.csv
+alcove init --identity "Northside Health Plan" file:///rendezvous input.csv
 ```
 
-The path is read inside the container, so mount the shared folder at the same path: add `-v /mnt/share/exchanges/plan-coc:/mnt/share/exchanges/plan-coc` before the image name on every command. On Windows, mount it at a path such as `/share` (`-v "D:\shares\plan-coc:/share"`) and give `alcove init` the address `file:///share`.
+The path is read inside the container, where the shared folder goes at `/rendezvous`: add `-v /mnt/share/exchanges/plan-coc:/rendezvous` before the image name on every command, with your own folder before the colon (on Windows, `-v "D:\shares\plan-coc:/rendezvous"`).
+
+In step 4, add `--folder-name plan-coc` to `alcove invite`, with your folder's name. Without it, the invitation calls the folder `rendezvous`.
 
 == WebRTC
 

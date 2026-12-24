@@ -14,6 +14,8 @@ import {
   type CheckRelayCauseKind,
   type CheckRemedy,
 } from "@alcove/cli-contract";
+import { defaultSigningFolder } from "@alcove/cli-contract/signing-identity-location";
+import { CONSOLE_MOUNT_POINTS } from "@alcove/printed-run-commands/containerMountPoints";
 import { DEFAULT_SERVER_CONNECT_TIMEOUT_MS } from "@alcove/connection-settings/connection";
 import { keyFileRefusedAsNewer } from "@alcove/core/config/keyFile";
 import { reasonTermsCannotStateIdentity } from "@alcove/linkage-terms/linkageTermsSchema";
@@ -942,6 +944,31 @@ function newInvitationText(cause: CheckCauseKind): string {
 /** The configuration block an acceptance writes from the invitation's relay. */
 const INVITATION_RELAY_BLOCK = "connection.invitation_relay.";
 
+/** The fixed mount point each shared folder setting's folder goes at in a
+ * container. */
+const FIXED_MOUNT_POINTS: Partial<Record<string, string>> = {
+  "connection.path": CONSOLE_MOUNT_POINTS.sharedFolder,
+  "connection.inbound_path": CONSOLE_MOUNT_POINTS.sharedFolder,
+  "connection.outbound_path": CONSOLE_MOUNT_POINTS.outboundSharedFolder,
+};
+
+/** The fixed mount point to offer for `setting`'s missing `folder`: undefined
+ * outside the image, which alone has mount points, and for a folder already at
+ * or under one. */
+function mountPointToOffer(
+  setting: string,
+  folder: string,
+): string | undefined {
+  const { sharedFolder, outboundSharedFolder } = CONSOLE_MOUNT_POINTS;
+  const atMountPoint = [sharedFolder, outboundSharedFolder].some(
+    (mountPoint) =>
+      folder === mountPoint || folder.startsWith(`${mountPoint}/`),
+  );
+  return atMountPoint || !defaultSigningFolder().inImage
+    ? undefined
+    : FIXED_MOUNT_POINTS[setting];
+}
+
 /**
  * What each remedy tells the operator to do about a problem of `cause` in the
  * configuration at `configFile`.
@@ -972,7 +999,17 @@ function remedyText(
           ? "which their invitation set."
           : "which names the same relay as their invitation.")
       );
-    case "mountFolder":
+    case "mountFolder": {
+      const mountPoint =
+        cause.kind === "folderMissing"
+          ? mountPointToOffer(setting, remedy.folder)
+          : undefined;
+      if (mountPoint !== undefined)
+        return (
+          `mount the folder at ${shownPath(remedy.folder)}, or mount it at ` +
+          `${mountPoint} and set ${setting} to ${mountPoint} in the config ` +
+          "file."
+        );
       if (cause.kind === "keyFileMounted")
         return `mount the folder ${shownPath(remedy.folder)}${INSTEAD_OF_THE_KEY_FILE_ALONE}.`;
       if (setting === KEY_SETTING && cause.kind === "folderUnreachable")
@@ -985,6 +1022,7 @@ function remedyText(
         `mount ${shownPath(remedy.folder)} so this process can reach it; ` +
         "in a container, mount it at that path."
       );
+    }
     case "grantAccess":
       return (
         "give the user this process runs as permission to " +

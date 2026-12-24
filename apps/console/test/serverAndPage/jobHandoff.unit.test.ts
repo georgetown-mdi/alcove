@@ -9,12 +9,7 @@ import { safeParseExchangeSpec } from "@alcove/core/config/exchangeSpec";
 
 import {
   HANDOFF_CREDENTIAL_PATH_PLACEHOLDER,
-  HANDOFF_INBOUND_DIRECTORY_PLACEHOLDER,
-  HANDOFF_INBOUND_DIRECTORY_URL_PLACEHOLDER,
-  HANDOFF_OUTBOUND_DIRECTORY_PLACEHOLDER,
   HANDOFF_PASSPHRASE_PATH_PLACEHOLDER,
-  HANDOFF_SHARED_DIRECTORY_PLACEHOLDER,
-  HANDOFF_SHARED_DIRECTORY_URL_PLACEHOLDER,
   HANDOFF_SIGNING_IDENTITY_PLACEHOLDER,
   buildJobHandoff,
 } from "@jobs/handoff";
@@ -51,6 +46,7 @@ import {
   validZeroSetupSftpIntent,
 } from "../utils/jobFixtures";
 
+import type * as NodeUrlModule from "node:url";
 import type { JobManager as JobManagerType } from "@jobs/jobManager";
 
 type Handlers = Record<
@@ -165,15 +161,15 @@ describe("buildJobHandoff composes a portable, secret-free template", () => {
       filedropSplit: false,
     });
     expect(filedrop.bindPaths).toEqual([
-      { path: HANDOFF_SHARED_DIRECTORY_PLACEHOLDER, readOnly: false },
+      { path: "/rendezvous", readOnly: false },
     ]);
     const zeroSetup = buildJobHandoff(validZeroSetupIntent(), undefined, {
       credentialPasted: false,
       filedropSplit: true,
     });
     expect(zeroSetup.bindPaths).toEqual([
-      { path: HANDOFF_INBOUND_DIRECTORY_PLACEHOLDER, readOnly: false },
-      { path: HANDOFF_OUTBOUND_DIRECTORY_PLACEHOLDER, readOnly: false },
+      { path: "/rendezvous", readOnly: false },
+      { path: "/rendezvous-out", readOnly: false },
     ]);
   });
 
@@ -352,7 +348,7 @@ describe("buildJobHandoff composes a portable, secret-free template", () => {
     }
   });
 
-  test("an sftp or filedrop run over the working folder's files hands them off, binding the placeholders of the paths its alcove.yaml names", () => {
+  test("an sftp or filedrop run over the working folder's files hands them off, binding what its alcove.yaml names", () => {
     const sftp = buildJobHandoff(
       validSftpIntent({ signing: { mode: "certificate" } }),
       undefined,
@@ -389,12 +385,12 @@ describe("buildJobHandoff composes a portable, secret-free template", () => {
     expect(filedrop.template.kind).toBe("workingFolder");
     expect(filedrop.credentialPasted).toBe(false);
     expect(filedrop.bindPaths).toEqual([
-      { path: HANDOFF_INBOUND_DIRECTORY_PLACEHOLDER, readOnly: false },
-      { path: HANDOFF_OUTBOUND_DIRECTORY_PLACEHOLDER, readOnly: false },
+      { path: "/rendezvous", readOnly: false },
+      { path: "/rendezvous-out", readOnly: false },
     ]);
   });
 
-  test("a filedrop exchange placeholders the shared directory path", () => {
+  test("a filedrop exchange names the shared folder at its fixed mount point", () => {
     const handoff = buildJobHandoff(validIntent(), undefined, {
       credentialPasted: false,
       filedropSplit: false,
@@ -404,10 +400,10 @@ describe("buildJobHandoff composes a portable, secret-free template", () => {
     const yaml =
       handoff.template.kind === "config" ? handoff.template.yaml : "";
     expect(yaml).toContain("filedrop");
-    expect(yaml).toContain(HANDOFF_SHARED_DIRECTORY_PLACEHOLDER);
+    expect(yaml).toMatch(/^ *path: "?\/rendezvous"?$/m);
   });
 
-  test("a split filedrop exchange placeholders BOTH rendezvous directories", () => {
+  test("a split filedrop exchange names both folders at their fixed mount points", () => {
     const handoff = buildJobHandoff(
       validIntent({
         options: {
@@ -424,15 +420,14 @@ describe("buildJobHandoff composes a portable, secret-free template", () => {
     const connection = (
       parseYaml(yaml) as { connection: Record<string, unknown> }
     ).connection;
-    expect(connection.inbound_path).toBe("/path/to/your/inbound-directory");
-    expect(connection.outbound_path).toBe("/path/to/your/outbound-directory");
+    expect(connection.inbound_path).toBe("/rendezvous");
+    expect(connection.outbound_path).toBe("/rendezvous-out");
     expect(connection.path).toBeUndefined();
-    // The template stays a config the CLI would load: both machine-specific paths
-    // are placeholders, and nothing about this console survives into it.
+    // The template stays a config the CLI would load.
     expect(safeParseExchangeSpec(parseYaml(yaml)).success).toBe(true);
   });
 
-  test("a split filedrop zero-setup run placeholders the locator and the flag", () => {
+  test("a split filedrop zero-setup run names the fixed mount points in the locator and the flag", () => {
     const handoff = buildJobHandoff(
       validZeroSetupIntent({
         options: {
@@ -446,10 +441,8 @@ describe("buildJobHandoff composes a portable, secret-free template", () => {
     );
     const argv =
       handoff.template.kind === "command" ? handoff.template.argv : [];
-    expect(argv).toContain(HANDOFF_INBOUND_DIRECTORY_URL_PLACEHOLDER);
-    expect(argv).toContain(
-      `--outbound-path=${HANDOFF_OUTBOUND_DIRECTORY_PLACEHOLDER}`,
-    );
+    expect(argv).toContain("file:///rendezvous");
+    expect(argv).toContain("--outbound-path=/rendezvous-out");
     expect(argv.slice(-2)).toEqual(["input.csv", "./"]);
   });
 
@@ -462,7 +455,7 @@ describe("buildJobHandoff composes a portable, secret-free template", () => {
     });
     const yaml =
       handoff.template.kind === "config" ? handoff.template.yaml : "";
-    expect(yaml).not.toContain("/path/to/your/inbound-directory");
+    expect(yaml).not.toContain("/rendezvous");
   });
 
   test("an sftp zero-setup run composes a command with placeholder credential", () => {
@@ -493,7 +486,7 @@ describe("buildJobHandoff composes a portable, secret-free template", () => {
     expect(argv.slice(-2)).toEqual(["input.csv", "./"]);
   });
 
-  test("a filedrop zero-setup run composes a placeholder file:// locator command", () => {
+  test("a filedrop zero-setup run composes a file:// locator at the fixed mount point", () => {
     const handoff = buildJobHandoff(validZeroSetupIntent(), undefined, {
       credentialPasted: false,
       filedropSplit: false,
@@ -501,8 +494,41 @@ describe("buildJobHandoff composes a portable, secret-free template", () => {
     expect(handoff.mode).toBe("zeroSetup");
     const argv =
       handoff.template.kind === "command" ? handoff.template.argv : [];
-    expect(argv).toContain(HANDOFF_SHARED_DIRECTORY_URL_PLACEHOLDER);
+    expect(argv).toContain("file:///rendezvous");
     expect(argv.slice(-2)).toEqual(["input.csv", "./"]);
+  });
+
+  test("a filedrop zero-setup run's locator holds no drive letter where the console resolves paths as Windows does", async () => {
+    vi.resetModules();
+    vi.doMock("node:url", async (importOriginal) => {
+      const original = await importOriginal<typeof NodeUrlModule>();
+      return {
+        ...original,
+        pathToFileURL: (file: string) =>
+          original.pathToFileURL(path.win32.resolve("C:\\", file), {
+            windows: true,
+          }),
+      };
+    });
+    try {
+      const { zeroSetupFiledropArgv } = await import("@jobs/intentArgv");
+      expect(zeroSetupFiledropArgv("/rendezvous")).toEqual([
+        "file:///C:/rendezvous",
+      ]);
+      const windowsConsole = await import("@jobs/handoff");
+      const { argv } = windowsConsole.buildJobHandoff(
+        validZeroSetupIntent(),
+        undefined,
+        { credentialPasted: false, filedropSplit: true },
+      ).template;
+      expect(argv.slice(1, 3)).toEqual([
+        "file:///rendezvous",
+        "--outbound-path=/rendezvous-out",
+      ]);
+    } finally {
+      vi.doUnmock("node:url");
+      vi.resetModules();
+    }
   });
 
   // The hand-off is what the operator graduates to cron with, so a run that kept
@@ -559,7 +585,7 @@ describe("buildJobHandoff composes a portable, secret-free template", () => {
     // The flags sit between the connection locator and the trailing positionals,
     // so the command displays (and parses) as the CLI's own form.
     expect(argv[0]).toBe("alcove");
-    expect(argv[1]).toBe(HANDOFF_SHARED_DIRECTORY_URL_PLACEHOLDER);
+    expect(argv[1]).toBe("file:///rendezvous");
     expect(argv.slice(-2)).toEqual(["input.csv", "./"]);
   });
 
@@ -904,7 +930,7 @@ describe("GET /api/jobs/:jobId/handoff", () => {
     expect(yaml).toContain(HANDOFF_CREDENTIAL_PATH_PLACEHOLDER);
   });
 
-  test("a filedrop exchange job returns a placeholdered shared-directory config", async () => {
+  test("a filedrop exchange job returns a config naming the fixed mount point", async () => {
     const manager = seedManager();
     const id = await createJob(validIntent());
     // The composed run config points at the real rendezvous mount; the hand-off
@@ -914,7 +940,7 @@ describe("GET /api/jobs/:jobId/handoff", () => {
     const parsed = parseHandoff(await response.json());
     expect(parsed?.channel).toBe("filedrop");
     const yaml = parsed?.template.kind === "config" ? parsed.template.yaml : "";
-    expect(yaml).toContain(HANDOFF_SHARED_DIRECTORY_PLACEHOLDER);
+    expect(yaml).toMatch(/^ *path: "?\/rendezvous"?$/m);
     expect(yaml).not.toContain(path.dirname(rendezvous));
   });
 
@@ -940,18 +966,24 @@ describe("GET /api/jobs/:jobId/handoff", () => {
     );
   });
 
-  test("a zero-setup filedrop job returns a placeholder file:// command", async () => {
+  test("a zero-setup filedrop job returns a file:// command at the fixed mount point", async () => {
     seedManager();
     const id = await createJob(validZeroSetupIntent());
     const response = await getHandoff(id);
     const parsed = parseHandoff(await response.json());
     const argv =
       parsed?.template.kind === "command" ? parsed.template.argv : [];
-    expect(argv).toContain(HANDOFF_SHARED_DIRECTORY_URL_PLACEHOLDER);
+    expect(argv).toContain("file:///rendezvous");
   });
 });
 
 describe("handoffCaveats (the panel's before-you-schedule list)", () => {
+  /** What a hand-off of a pair of shared folders binds. */
+  const PAIR = [
+    { path: "/rendezvous", readOnly: false },
+    { path: "/rendezvous-out", readOnly: false },
+  ];
+
   /** A recomposed hand-off on `channel`. */
   function handoffWith(
     channel: "sftp" | "filedrop" | "webrtc",
@@ -964,7 +996,10 @@ describe("handoffCaveats (the panel's before-you-schedule list)", () => {
       keyFileBesideConfiguration: true,
       credentialPasted,
       usedSigningIdentity: false,
-      bindPaths: [],
+      bindPaths:
+        channel === "filedrop"
+          ? [{ path: "/rendezvous", readOnly: false }]
+          : [],
       template: {
         kind: "config",
         yaml: "connection:\n",
@@ -988,7 +1023,7 @@ describe("handoffCaveats (the panel's before-you-schedule list)", () => {
     expect(handoffCaveats(handoff)).toEqual([]);
   });
 
-  test("a working-folder hand-off names the console's own credential or shared folder path to set", () => {
+  test("a working-folder hand-off names the credential path to set and where the shared folder is mounted", () => {
     const inWorkingFolder = (channel: "sftp" | "filedrop") => ({
       ...handoffWith(channel),
       template: {
@@ -1004,15 +1039,54 @@ describe("handoffCaveats (the panel's before-you-schedule list)", () => {
     );
     expect(sftp.join(" ")).not.toContain("placeholder");
     expect(handoffCaveats(inWorkingFolder("filedrop"))).toEqual([
-      "The shared folder path in alcove.yaml is this console's. Set it to " +
-        "the shared folder on the machine that runs the schedule.",
+      "The Docker commands mount the shared folder at /rendezvous. If " +
+        "alcove.yaml names another path, set connection.path to " +
+        "/rendezvous. For an installed Alcove, set it to the shared folder " +
+        "on the machine that runs the schedule.",
+    ]);
+    expect(
+      handoffCaveats({ ...inWorkingFolder("filedrop"), bindPaths: PAIR }),
+    ).toEqual([
+      "The Docker commands mount your two shared folders at /rendezvous and " +
+        "/rendezvous-out. If alcove.yaml names other paths, set " +
+        "connection.inbound_path to /rendezvous and " +
+        "connection.outbound_path to /rendezvous-out. For an installed " +
+        "Alcove, set both to the folders on the machine that runs the " +
+        "schedule.",
     ]);
   });
 
-  test("a placeholder shared directory is one to set", () => {
+  test("a recomposed configuration names where the shared folder is mounted", () => {
     expect(handoffCaveats(handoffWith("filedrop"))).toEqual([
+      "alcove.yaml names the shared folder at /rendezvous, where the Docker " +
+        "commands mount it. For an installed Alcove, set it to the shared " +
+        "folder on the machine that runs the schedule.",
+    ]);
+    expect(
+      handoffCaveats({ ...handoffWith("filedrop"), bindPaths: PAIR }),
+    ).toEqual([
+      "alcove.yaml names your two shared folders at /rendezvous and " +
+        "/rendezvous-out, where the Docker commands mount them. For an " +
+        "installed Alcove, set both to the folders on the machine that runs " +
+        "the schedule.",
+    ]);
+  });
+
+  test("a quick exchange command's shared folder placeholder is one to set", () => {
+    const command = {
+      ...handoffWith("filedrop"),
+      template: {
+        kind: "command" as const,
+        argv: ["alcove", "file:///rendezvous", "input.csv", "./"],
+      },
+    };
+    expect(handoffCaveats(command)).toEqual([
       "The shared folder path is a placeholder. Set it to the shared " +
         "folder on the machine that runs the schedule.",
+    ]);
+    expect(handoffCaveats({ ...command, bindPaths: PAIR })).toEqual([
+      "The two shared folder paths are placeholders. Set them to the " +
+        "folders on the machine that runs the schedule.",
     ]);
   });
 

@@ -7,7 +7,6 @@ import {
 } from "@alcove/printed-run-commands/commandLineQuoting";
 
 import {
-  CONTAINER_WORK_FOLDER,
   alcoveArgs,
   dockerRunArgv,
   shellJoinRunArgv,
@@ -15,10 +14,16 @@ import {
 } from "@alcove/printed-run-commands/dockerRunCommand";
 
 import {
+  HANDOFF_PATH_PLACEHOLDERS,
+  WINDOWS_SHARED_FOLDER_PLACEHOLDERS,
+  bindPathHostSource,
+  windowsBindPathHostSource,
+} from "@alcove/printed-run-commands/handoffBindPaths";
+import {
   IMAGE_ACCOUNT_ID,
   OPERATOR_USER_FLAG,
 } from "@alcove/printed-run-commands/containerAccount";
-import { HANDOFF_PATH_PLACEHOLDERS } from "@alcove/printed-run-commands/handoffBindPaths";
+import { CONTAINER_WORK_FOLDER } from "@alcove/printed-run-commands/containerMountPoints";
 
 import {
   cronIntervalGuard,
@@ -166,11 +171,29 @@ export function podmanRunCommand(
   return engineRunCommand(source, "podman");
 }
 
+/** The arguments an installed `alcove` runs `source` with: a shared folder the
+ * argv names at a fixed mount point is named by its own path, since only a
+ * container has the mount point. */
+function installedAlcoveArgs({
+  argv,
+  bindPaths,
+}: ScheduledRunSource): Array<string> {
+  const hostSpellings = new Map(
+    bindPaths.flatMap(({ path }) => {
+      const source = bindPathHostSource(path, bindPaths);
+      return ["file://", "--outbound-path="].map(
+        (prefix) => [prefix + path, prefix + source] as const,
+      );
+    }),
+  );
+  return alcoveArgs(argv).map((token) => hostSpellings.get(token) ?? token);
+}
+
 /** The command a person runs once by hand from the exchange folder with an
  * installed `alcove`. */
-function installedRunCommand({ argv }: ScheduledRunSource): string {
+function installedRunCommand(source: ScheduledRunSource): string {
   return shellJoinCommand(
-    ["alcove", ...alcoveArgs(argv)],
+    ["alcove", ...installedAlcoveArgs(source)],
     () => false,
     holdsPathPlaceholder,
   );
@@ -216,7 +239,7 @@ export function podmanCronLine(
 /** The crontab line running an installed `alcove` from the exchange folder on
  * `schedule`. */
 function installedCronLine(
-  { argv }: ScheduledRunSource,
+  source: ScheduledRunSource,
   schedule?: RunSchedule,
 ): string {
   const join = (tokens: ReadonlyArray<string>) =>
@@ -224,27 +247,36 @@ function installedCronLine(
   return cronLine(
     join(["cd", EXCHANGE_FOLDER_PLACEHOLDER]) +
       " && " +
-      join([INSTALLED_ALCOVE_PLACEHOLDER, ...alcoveArgs(argv)]),
+      join([INSTALLED_ALCOVE_PLACEHOLDER, ...installedAlcoveArgs(source)]),
     schedule,
   );
 }
 
 /**
  * The `docker run` argv for Windows, which Docker Desktop runs without an
- * account option. It mounts the folder alone, since a Windows path cannot be
- * mounted at the same path inside the container; the panel names each bind
- * path to mount by hand. Undefined when a bind path cannot be mounted.
+ * account option. It mounts the exchange folder and the shared folders; the
+ * panel names each other bind path to mount by hand. Undefined when a bind path
+ * cannot be mounted.
  */
 function windowsRunArgv(source: ScheduledRunSource): Array<string> | undefined {
   return dockerRunArgv(source, "docker", WINDOWS_EXCHANGE_FOLDER_PLACEHOLDER, {
-    mountBindPaths: false,
+    bindPathSource: (path) => windowsBindPathHostSource(path, source.bindPaths),
   });
 }
 
-/** Whether a Windows line's token holds the exchange folder placeholder, which
- * is quoted so a folder path with a space stays one argument. */
+/** The folder placeholders a Windows line names, which the operator
+ * replaces. */
+const WINDOWS_FOLDER_PLACEHOLDERS: ReadonlyArray<string> = [
+  WINDOWS_EXCHANGE_FOLDER_PLACEHOLDER,
+  ...WINDOWS_SHARED_FOLDER_PLACEHOLDERS,
+];
+
+/** Whether a Windows line's token holds a folder placeholder, which is quoted
+ * so a folder path with a space stays one argument. */
 function holdsWindowsFolderPlaceholder(token: string): boolean {
-  return token.includes(WINDOWS_EXCHANGE_FOLDER_PLACEHOLDER);
+  return WINDOWS_FOLDER_PLACEHOLDERS.some((placeholder) =>
+    token.includes(placeholder),
+  );
 }
 
 /** The `docker run` command a person runs once by hand on Windows, in
@@ -386,21 +418,48 @@ export function unmountableBindPathsNotice(
   );
 }
 
+/** `items` as an English list. */
+function joinedWithAnd(items: ReadonlyArray<string>): string {
+  return items.length > 1
+    ? `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`
+    : (items[0] ?? "");
+}
+
 /**
- * The caveat for the paths outside the exchange folder the Docker lines mount
- * at their own path, which the Task Scheduler line leaves to the operator.
+ * The caveat for the paths outside the exchange folder the Docker lines mount,
+ * a shared folder at its fixed mount point and any other path at itself, the
+ * latter of which the Windows lines leave to the operator.
  */
 export function bindPathsCaveat(
   bindPaths: ReadonlyArray<HandoffBindPath>,
 ): string {
-  const paths = bindPaths.map(({ path }) => path).join(", ");
-  return (
-    `The Docker commands for Linux and macOS mount ${paths} at the same path inside the ` +
-    "container, so Alcove finds each where this hand-off names it. When you " +
-    "set one of these paths, set it the same way in the Docker commands. The " +
-    "Windows command and the Task Scheduler line mount only the exchange " +
-    "folder: for each path, add " +
-    "--mount type=bind,src=FILE,dst=PATH before the image name, with FILE " +
-    "the folder or file on your machine and PATH the path named here."
-  );
+  const mounts = bindPaths.map(({ path }) => ({
+    path,
+    source: bindPathHostSource(path, bindPaths),
+  }));
+  const fixed = mounts.filter(({ path, source }) => source !== path);
+  const samePath = mounts.filter(({ path, source }) => source === path);
+  const sentences: Array<string> = [];
+  if (fixed.length > 0)
+    sentences.push(
+      "The Docker commands mount " +
+        joinedWithAnd(fixed.map(({ path, source }) => `${source} at ${path}`)) +
+        ". Replace each /path/to/your/ path (C:\\path\\to\\your\\ in the " +
+        "Windows commands) with your own folder, and leave " +
+        `${joinedWithAnd(fixed.map(({ path }) => path))} as written.`,
+    );
+  if (samePath.length > 0) {
+    const paths = samePath.map(({ path }) => path).join(", ");
+    sentences.push(
+      `The Docker commands for Linux and macOS mount ${paths} at the same ` +
+        "path inside the container, so Alcove finds each where this hand-off " +
+        "names it. When you set one of these paths, set it the same way in " +
+        "the Docker commands. The Windows command and the Task Scheduler " +
+        "line do not mount these paths: for each, add " +
+        "--mount type=bind,src=FILE,dst=PATH before the image name, with " +
+        "FILE the folder or file on your machine and PATH its path inside " +
+        `the container (${paths}).`,
+    );
+  }
+  return sentences.join(" ");
 }
