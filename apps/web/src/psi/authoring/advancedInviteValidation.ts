@@ -594,7 +594,7 @@ export function validateAdvancedInvite(
     // generation.
     const schemaFields = new Map<AdvancedField, Set<string>>();
     for (const issue of parsed.error.issues) {
-      // A name two fields hold is the name control's to fix, not the key list's.
+      // A name two fields hold is stated at the name control, not the key list.
       const field =
         errors.fieldName !== undefined && issue.path[0] === "linkageFields"
           ? "fieldName"

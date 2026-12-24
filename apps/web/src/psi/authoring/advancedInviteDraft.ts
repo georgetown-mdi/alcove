@@ -27,10 +27,7 @@ import {
   buildAdvancedTerms,
   columnlessConditionField,
 } from "./advancedInviteTerms";
-import {
-  draftWithDistinctCommonIds,
-  isMatchedCommonId,
-} from "./commonIdFieldName";
+import { isMatchedCommonId } from "./commonIdFieldName";
 import { directionForOutput } from "./advancedInviteTypes";
 
 import type {
@@ -455,12 +452,11 @@ export function draftKeysAreBuiltIn(draft: AdvancedInviteDraft): boolean {
  * column.
  */
 export function setDraftMetadataKeepingKeys(
-  authored: AdvancedInviteDraft,
+  draft: AdvancedInviteDraft,
   metadata: Metadata,
   rawRows: ReadonlyArray<CSVRow> = [],
   dateInputFormats?: ProfiledDateInputFormats,
 ): AdvancedInviteDraft {
-  const draft = draftWithDistinctCommonIds(authored, metadata);
   return {
     ...draft,
     metadata,

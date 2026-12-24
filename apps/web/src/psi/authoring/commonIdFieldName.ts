@@ -84,12 +84,18 @@ export function commonIdFields(
       )
       .flatMap(({ elements }) => elements.map((element) => element.name));
   return fields.map((field) => {
+    // The keys could not tell the two apart, whatever name is typed.
+    if (otherTypes.includes(field.name))
+      return {
+        ...field,
+        problem:
+          "Another column's type already uses this Common ID's original name. " +
+          "Change that column's type.",
+      };
     const name = builtName(field);
     const problem =
       nameProblem(name) ??
       (taken.includes(name) ||
-      // The keys could not tell the two apart, whatever name is typed.
-      otherTypes.includes(field.name) ||
       fields.some((other) => other !== field && builtName(other) === name)
         ? "Another field already has this Common ID name. Enter a different one."
         : partNames(field.name).includes(name)
@@ -141,7 +147,7 @@ export type CommonIdNames = ReadonlyMap<string, string>;
 
 /** Each common ID field of `draft` the built terms name differently. Empty
  * while the terms cannot hold one of the names, which blocks generation, so
- * what is shown meanwhile is the draft's own names, which are all distinct. */
+ * what is shown meanwhile is the draft's own names. */
 export function commonIdNames(draft: AdvancedInviteDraft): CommonIdNames {
   if (draft.commonIdNames === undefined) return new Map();
   const fields = commonIdFields(draft);
@@ -153,12 +159,13 @@ export function commonIdNames(draft: AdvancedInviteDraft): CommonIdNames {
   );
 }
 
-/** `draft` with its common ID fields renamed as `names` states, everywhere it
- * reads one. */
-function withCommonIdsRenamed(
+/** `draft` as its terms are built from it: each common ID field under the name
+ * typed for it, everywhere it reads one, and no typed name left to apply. */
+export function draftUnderBuiltNames(
   draft: AdvancedInviteDraft,
-  names: CommonIdNames,
 ): AdvancedInviteDraft {
+  const names = commonIdNames(draft);
+  if (names.size === 0) return draft;
   const renamed = (field: string) => names.get(field) ?? field;
   const renamedKey = (key: LinkageKey): LinkageKey => {
     // A swap names an element by its alias, or by its field where it has none.
@@ -182,8 +189,9 @@ function withCommonIdsRenamed(
     };
   };
   const cleaned = new Set(draft.standardization.map(({ output }) => output));
+  const { commonIdNames: _typed, ...kept } = draft;
   return {
-    ...draft,
+    ...kept,
     standardization: [
       ...draft.standardization.map((transformation) => ({
         ...transformation,
@@ -201,62 +209,5 @@ function withCommonIdsRenamed(
         name: renamed(field.name),
       })),
     }),
-  };
-}
-
-/** `draft` as its terms are built from it: each common ID field under the name
- * typed for it, and no typed name left to apply. */
-export function draftUnderBuiltNames(
-  draft: AdvancedInviteDraft,
-): AdvancedInviteDraft {
-  const names = commonIdNames(draft);
-  if (names.size === 0) return draft;
-  const { commonIdNames: _typed, ...renamed } = withCommonIdsRenamed(
-    draft,
-    names,
-  );
-  return renamed;
-}
-
-/**
- * `draft` with another name of its own for each common ID field whose name a
- * column of `metadata` declares a field of another type under: a document can
- * name a common ID `ssn`, and with a column then typed as an SSN, the keys
- * could not tell the two fields apart. The name shown and built stays.
- */
-export function draftWithDistinctCommonIds(
-  draft: AdvancedInviteDraft,
-  metadata: Metadata,
-): AdvancedInviteDraft {
-  const otherTypes = authoredLinkageFields(metadata)
-    .filter(({ type }) => type !== "common_id")
-    .map(({ name }) => name);
-  const clashing = commonIdFields(draft).filter(({ name }) =>
-    otherTypes.includes(name),
-  );
-  if (clashing.length === 0) return draft;
-  const used = new Set([
-    ...(draft.importedLinkageFields ?? []).map(({ name }) => name),
-    ...draft.keys.flatMap(({ key }) =>
-      key.elements.flatMap(({ name, field }) => [name ?? field, field]),
-    ),
-  ]);
-  const names = new Map(
-    clashing.map(({ name }) => {
-      let own = `common_id_${name}`;
-      while (used.has(own)) own += "_";
-      return [name, own];
-    }),
-  );
-  return {
-    ...withCommonIdsRenamed(draft, names),
-    commonIdNames: [
-      ...(draft.commonIdNames ?? []).filter(({ field }) => !names.has(field)),
-      ...clashing.map(({ column, name, typed }) => ({
-        column,
-        field: names.get(name) ?? name,
-        typed,
-      })),
-    ],
   };
 }
