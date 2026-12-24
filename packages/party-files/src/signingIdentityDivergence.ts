@@ -13,7 +13,7 @@ import { CONFIG_SET_WORDS, type EditWords } from "./editWords.ts";
 
 const DIVERGENCE_CONSEQUENCE =
   "Your partner verifies a receipt against the identity in the agreed terms, " +
-  "so they will reject a receipt signed under this certificate, and an " +
+  "so they will reject a receipt signed with this key, and an " +
   "exchange configured this way is refused before it runs.";
 
 /**
@@ -88,16 +88,16 @@ export function assertIdentityMatchesAgreedTerms(
     throw new OperatorConfigError(
       "this exchange signs receipts (signing.mode: certificate), but the " +
         "signing identity is bound to a name linkage terms cannot hold " +
-        `(${unstatable}), so your partner would refuse the certificate. ` +
+        `(${unstatable}), so your partner would refuse it. ` +
         `${CONFIG_SET_WORDS.rekeyIdentity} ` +
         `linkage_terms.identity is "${termsIdentity}".`,
     );
   throw new OperatorConfigError(
     "this exchange signs receipts (signing.mode: certificate), but the " +
       "signing identity is bound to a name other than linkage_terms.identity, " +
-      "so your partner would refuse the certificate before any data is sent. " +
+      "so your partner would refuse it before any data is sent. " +
       `${CONFIG_SET_WORDS.reconcileIdentity} ` +
-      `The certificate is bound to "${certificate.identity}"; ` +
+      `The signing identity is bound to "${certificate.identity}"; ` +
       `linkage_terms.identity is "${termsIdentity}".`,
   );
 }

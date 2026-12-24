@@ -159,7 +159,8 @@ const RETAIN_MODE_IMPLIED = [
  * loaded ({@link changedTermsBlocks}). Nothing is written where nothing
  * changed; otherwise the write is {@link writeConfigInPlace}'s. A saved path
  * that is not portable is warned of through `options.log`, the `config` logger
- * unless given.
+ * unless given. With `options.write` false, every check runs and what would
+ * change is returned, and nothing is written.
  *
  * @throws {UsageError} for a file that cannot be read or does not load, a
  *   refused edit, or an edited document that would not load.
@@ -168,7 +169,7 @@ export function persistOwnSettings(
   configPath: string,
   editsFor: (loaded: ExchangeSpec) => readonly SettingEdit[],
   blocks: TermsBlocks = {},
-  options: SavedPathWarningOptions = {},
+  options: SavedPathWarningOptions & { write?: boolean } = {},
 ): OwnSettingsWrite {
   const words = options.words ?? CONFIG_SET_WORDS;
   const anchorRefusal = `${words.editor} does not change it. Edit that line by hand.`;
@@ -242,8 +243,10 @@ export function persistOwnSettings(
     "was left unchanged: with these settings it would not load",
     "",
   );
-  writeConfigInPlace(configPath, serialized, words.again);
-  warnOfNonPortableSavedPaths(configPath, nonPortable, options);
+  if (options.write !== false) {
+    writeConfigInPlace(configPath, serialized, words.again);
+    warnOfNonPortableSavedPaths(configPath, nonPortable, options);
+  }
   return { changes, blockChanges, before: loaded, spec };
 }
 

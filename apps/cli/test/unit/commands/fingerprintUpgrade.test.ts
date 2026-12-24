@@ -527,7 +527,7 @@ describe("--upgrade", () => {
     });
     expect((thrown as Error).message).toBe("exit:64");
     expect(stderr).toContain(
-      "An upgrade keeps the identity the certificate is bound to, so the " +
+      "An upgrade keeps the name the identity is bound to, so the " +
         "identity was not upgraded. Make a new one with 'alcove identity fingerprint " +
         "--force --identity NAME' instead",
     );

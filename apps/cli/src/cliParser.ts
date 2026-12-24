@@ -175,8 +175,8 @@ export function buildCli(argv: string[]): Argv {
       // Registered with a builder and no handler, as `doctor` is.
       .command(
         "identity",
-        "Print this party's signing certificate fingerprint, creating the " +
-          "signing identity if it does not exist (identity fingerprint)",
+        "Print the fingerprint of this party's signing key, making the key " +
+          "if there is none (identity fingerprint)",
         identityBuilder,
       )
       // Registered with a builder and no handler, as `doctor` is.

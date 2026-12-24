@@ -4,6 +4,7 @@ import {
 } from "@alcove/connection-settings/connection";
 import { UsageError } from "@alcove/errors/errors";
 import type { ConnectionConfig } from "@alcove/connection-settings/connection";
+import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 
 import {
   pathsNameOneFile,
@@ -264,8 +265,11 @@ export async function changeOwnSettings(params: {
   words?: EditWords;
   /** Where a saved path that is not portable is warned of. */
   log?: { warn: (message: string) => void };
+  /** Run on the changed configuration once every check of the change passes and
+   * before the file is written. Where it throws, the file is unchanged. */
+  beforeWrite?: (changed: ExchangeSpec) => Promise<void>;
 }): Promise<OwnSettingsChange> {
-  const { configPath, requests, blocks, words, log } = params;
+  const { configPath, requests, blocks, words, log, beforeWrite } = params;
   for (const request of requests) refusePartSecond(request);
   const file = requests
     .filter(({ setting }) => setting.keyPath.join(".") === IDENTITY_FILE)
@@ -274,28 +278,26 @@ export async function changeOwnSettings(params: {
     typeof file === "string"
       ? { file, read: await readGivenIdentity(file) }
       : undefined;
-  const written = persistOwnSettings(
-    configPath,
-    (loaded) => {
-      if (givenIdentity !== undefined)
-        refuseUnloadedReplacement({
-          configPath,
-          stated: loaded.signing?.identityFile,
-          given: givenIdentity.file,
-          read: givenIdentity.read,
-          words,
-        });
-      const stated = loaded.connection.channel;
-      const channel = channelAfter(requests, stated);
-      return requests.map((request) => {
-        refuseOffChannel(configPath, request, channel, stated);
-        return ownSettingEdit(configPath, request);
+  const editsFor = (loaded: ExchangeSpec): SettingEdit[] => {
+    if (givenIdentity !== undefined)
+      refuseUnloadedReplacement({
+        configPath,
+        stated: loaded.signing?.identityFile,
+        given: givenIdentity.file,
+        read: givenIdentity.read,
+        words,
       });
-    },
-    blocks,
-    { log, words },
-  );
-  return { ...written, givenIdentity };
+    const stated = loaded.connection.channel;
+    const channel = channelAfter(requests, stated);
+    return requests.map((request) => {
+      refuseOffChannel(configPath, request, channel, stated);
+      return ownSettingEdit(configPath, request);
+    });
+  };
+  const persist = (write: boolean): OwnSettingsWrite =>
+    persistOwnSettings(configPath, editsFor, blocks, { log, words, write });
+  if (beforeWrite !== undefined) await beforeWrite(persist(false).spec);
+  return { ...persist(true), givenIdentity };
 }
 
 /**

@@ -12,8 +12,11 @@ import {
   settingToChange,
   warnOfIdentityChange,
   type OwnSettingRequest,
+  type OwnSettingsChange,
 } from "@alcove/party-files/ownSettings";
 import { operatorSuppliedText } from "@alcove/untrusted-text/operatorSuppliedText";
+import { shownPath } from "@alcove/party-files/commandLine";
+import { signingIdentitySourceWords } from "@alcove/party-files/signingIdentityLocation";
 import { redactAndRenderOperatorSuppliedText } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 import type { FileSyncOptions } from "@alcove/connection-settings/connection";
@@ -37,7 +40,9 @@ import { runOrExit } from "../util/exit";
 import { singleValue } from "../util/flags";
 import { configureLogging, logLevelFlag } from "../util/logging";
 import { declarePositionals } from "../util/positionals";
+import { signingKeyForReceipts } from "../signingKey";
 import { vaultKeyStore } from "../vaultKeyStore";
+import type { SigningKeyForReceipts } from "../signingKey";
 
 const KEY_FILE_SETTINGS = new Set([
   "authentication.shared_secret",
@@ -52,6 +57,7 @@ const TERMS_BLOCKS = new Set([
 ]);
 
 const POLL_INTERVAL = "connection.options.poll_interval_ms";
+const SIGNING_MODE = "signing.mode";
 const CONNECTION_PER_POLL = "connection.options.connection_per_poll";
 
 /** `text` as the file holds it at `name`, where the schema takes `kinds`. */
@@ -263,6 +269,24 @@ function reportKeyStoreChange(
     );
 }
 
+function signingKeyPlace({ location }: SigningKeyForReceipts): string {
+  return `${shownPath(location.path)} (${signingIdentitySourceWords(location.source)})`;
+}
+
+/** Tell the operator which key signs once signed receipts are turned on. */
+function reportSigningKey(
+  key: SigningKeyForReceipts,
+  log: { info: (text: string) => void },
+): void {
+  log.info(
+    key.made
+      ? `Made your signing key at ${signingKeyPlace(key)}.`
+      : `Your receipts are signed with the signing key already at ${signingKeyPlace(key)}.`,
+  );
+  log.info(`Its fingerprint is ${key.fingerprint}.`);
+  log.info("Send your partner the fingerprint, so they can check it.");
+}
+
 export function builder(cmd: Argv): Argv {
   return addLoggingOptions(
     declarePositionals(cmd, {
@@ -276,7 +300,9 @@ export function builder(cmd: Argv): Argv {
           "comments included. VALUE is written as the file holds it, so a\n" +
           "wait is in milliseconds. Every change is checked first, and if\n" +
           "one is refused nothing is written. Give a credential as the file\n" +
-          "that holds it: NAME=@path. 'alcove config show' prints the names.",
+          "that holds it: NAME=@path. 'alcove config show' prints the names.\n\n" +
+          "signing.mode=certificate turns signed receipts on, making your\n" +
+          "signing key first if there is none.",
       )
       .epilog(`See ${OWN_SETTINGS_DOC_URL}`)
       .positional("settings", {
@@ -308,15 +334,52 @@ export async function handler(argv: Arguments): Promise<void> {
       closeLogging = close;
       const configPath = configFileFlag(argv);
       const requests = requestsOf(argv);
-      const change = await changeOwnSettings({ configPath, requests });
+      const requested = (name: string): boolean =>
+        requests.some(({ label }) => label === name);
+      // The key's checks and the change of its file can state one warning.
+      const warned = new Set<string>();
+      const identityLog = {
+        info: (text: string) => log.info(text),
+        warn: (text: string) => {
+          if (!warned.has(text)) log.warn(text);
+          warned.add(text);
+        },
+      };
+      let signingKey: SigningKeyForReceipts | undefined;
+      let change: OwnSettingsChange;
+      try {
+        change = await changeOwnSettings({
+          configPath,
+          requests,
+          beforeWrite: async (changed) => {
+            if (
+              requested(SIGNING_MODE) &&
+              changed.signing?.mode === "certificate"
+            )
+              signingKey = await signingKeyForReceipts(
+                configPath,
+                changed,
+                identityLog,
+              );
+          },
+        });
+      } catch (err) {
+        if (signingKey?.made === true)
+          log.info(
+            `Made your signing key at ${signingKeyPlace(signingKey)}. ` +
+              "The next try uses this key.",
+          );
+        throw err;
+      }
       const shownConfig = redactAndRenderOperatorSuppliedText(
         operatorSuppliedText(configPath),
       );
       if (change.changes.length === 0) {
         log.info(
           `config file ${shownConfig} already states these settings; ` +
-            "nothing was written.",
+            `${signingKey?.made === true ? "it was not changed" : "nothing was written"}.`,
         );
+        if (signingKey !== undefined) reportSigningKey(signingKey, log);
         return;
       }
       log.info(
@@ -325,10 +388,9 @@ export async function handler(argv: Arguments): Promise<void> {
           ...change.changes.map(changeLine),
         ].join("\n"),
       );
-      await warnOfIdentityChange(configPath, change, log);
+      if (signingKey !== undefined) reportSigningKey(signingKey, log);
+      await warnOfIdentityChange(configPath, change, identityLog);
       reportKeyStoreChange(change.before.keyStore, change.spec.keyStore, log);
-      const requested = (name: string): boolean =>
-        requests.some(({ label }) => label === name);
       const { channel } = change.spec.connection;
       const options = change.spec.connection.options as
         FileSyncOptions | undefined;

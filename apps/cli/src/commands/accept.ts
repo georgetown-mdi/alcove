@@ -363,8 +363,8 @@ function builderWithoutKeyStore(cmd: Argv): Argv {
             "type is not set, or nothing says which column each common_id field\n" +
             "reads: set it in the config, then run 'alcove exchange'.\n" +
             "It also stops when your partner signs receipts and you have no\n" +
-            "signing identity: it prints the commands that make one and run the\n" +
-            "exchange.",
+            "signing key: it prints the commands that turn signed receipts on,\n" +
+            "making the key, and run the exchange.",
         ),
       // --consent-to-terms records advance consent to this invitation's disclosed
       // terms, skipping the interactive prompt so accept can run unattended. It is

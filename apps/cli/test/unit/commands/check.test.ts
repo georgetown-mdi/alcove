@@ -39,6 +39,7 @@ import {
 import { buildCli } from "../../../src/cliParser";
 import { problemsReport } from "../../../src/commands/check";
 import { saveKeyFile } from "../../../src/keyFile";
+import { IDENTITY_EXAMPLE } from "../../../src/partyIdentity";
 import {
   denyDirectoryWrites,
   restoreDirectoryWrites,
@@ -816,6 +817,40 @@ describe("alcove check, the signing identity", () => {
       expect((await checkJson()).problems).toEqual([]);
     });
 
+    test("passes a padded, decomposed name as written, and the check then finds no problem", async () => {
+      const termsIdentity = "  Rene\u0301 Test Party  ";
+      const file = path.join(dir, "identity.json");
+      writeIdentity(file, { ...identity, version: `${IDENTITY_FAMILY}v0` });
+      writeConfig({
+        ...certificateConfig("./identity.json"),
+        linkage_terms: { ...LINKAGE_TERMS, identity: termsIdentity },
+      });
+      const found = await onlyProblem();
+      expect(found.remedy).toEqual(
+        fingerprintCommand("--force", `--identity=${termsIdentity}`),
+      );
+      await runRemedy(found.remedy);
+      expect((await checkJson()).problems).toEqual([]);
+      const replaced = await loadSigningIdentity(file);
+      expect(replaced?.certificate.identity).toBe(termsIdentity);
+    });
+
+    test("never passes the example name as --identity, and the command given is accepted", async () => {
+      const file = path.join(dir, "identity.json");
+      writeIdentity(file, { ...identity, version: `${IDENTITY_FAMILY}v0` });
+      writeConfig({
+        ...certificateConfig("./identity.json"),
+        linkage_terms: { ...LINKAGE_TERMS, identity: IDENTITY_EXAMPLE },
+      });
+      const found = await onlyProblem();
+      expect(found.remedy).toEqual(fingerprintCommand("--force"));
+      await runRemedy(found.remedy);
+      expect(await onlyProblem()).toMatchObject({
+        cause: { kind: "identityNameDiffers" },
+        remedy: { kind: "changeSetting", setting: "linkage_terms.identity" },
+      });
+    });
+
     test("passes a path and a name beginning with '-' as one argument each", async () => {
       const termsIdentity = "-Test Party";
       writeIdentity(path.join(dir, "identity.json"), {
@@ -852,6 +887,22 @@ describe("alcove check, the signing identity", () => {
       }
     });
 
+    test("never passes the placeholder as --identity under terms that still hold it", async () => {
+      const file = path.join(dir, "identity.json");
+      writeIdentity(file, { ...identity, version: `${IDENTITY_FAMILY}v0` });
+      writeConfig({
+        ...certificateConfig("./identity.json"),
+        linkage_terms: {
+          ...LINKAGE_TERMS,
+          identity: "REPLACE_WITH_YOUR_IDENTITY",
+        },
+      });
+      const remedies = (await checkJson()).problems
+        .filter(({ setting }) => setting === "signing.identity_file")
+        .map(({ remedy }) => remedy);
+      expect(remedies).toEqual([fingerprintCommand("--force")]);
+    });
+
     describe("under terms that name no identity", () => {
       const { identity: _named, ...UNNAMED_TERMS } = LINKAGE_TERMS;
 
@@ -882,27 +933,34 @@ describe("alcove check, the signing identity", () => {
         },
       );
 
-      test("asks for a name, in words, for a file whose name cannot be read", async () => {
-        const file = path.join(dir, "identity.json");
-        writeIdentity(file, {
-          ...identity,
-          version: `${IDENTITY_FAMILY}v0`,
-          certificate: { ...identity.certificate, identity: undefined },
-        });
-        writeUnnamedConfig();
-        expect(await onlyProblem()).toEqual({
-          setting: "signing.identity_file",
-          cause: { kind: "identityFormatOlder", path: file },
-          remedy: { kind: "nameIdentity" },
-        });
-        const lines = (await check()).stdout.split("\n");
-        expect(lines.slice(2)).toEqual(
-          checkStdoutLines(
-            `    To fix, run alcove identity fingerprint --config-file=${pathAsShellWord(configFile)} --force --identity followed by your name, organization, and contact.`,
-            "    --force makes a new key, and partners who saved the old fingerprint must trust the new one.",
-          ),
-        );
-      });
+      test.each([
+        ["cannot be read", undefined],
+        ["is the placeholder", "REPLACE_WITH_YOUR_IDENTITY"],
+        ["is blank", "   "],
+      ])(
+        "asks for a name, in words, for a file whose name %s",
+        async (_, name) => {
+          const file = path.join(dir, "identity.json");
+          writeIdentity(file, {
+            ...identity,
+            version: `${IDENTITY_FAMILY}v0`,
+            certificate: { ...identity.certificate, identity: name },
+          });
+          writeUnnamedConfig();
+          expect(await onlyProblem()).toEqual({
+            setting: "signing.identity_file",
+            cause: { kind: "identityFormatOlder", path: file },
+            remedy: { kind: "nameIdentity" },
+          });
+          const lines = (await check()).stdout.split("\n");
+          expect(lines.slice(2)).toEqual(
+            checkStdoutLines(
+              `    To fix, run alcove identity fingerprint --config-file=${pathAsShellWord(configFile)} --force --identity followed by your name, organization, and contact.`,
+              "    --force makes a new key, and partners who saved the old fingerprint must trust the new one.",
+            ),
+          );
+        },
+      );
     });
   });
 

@@ -198,13 +198,15 @@ export function unavailableSigningIdentityError(
 }
 
 /**
- * The refusal of `alcove identity fingerprint` to write a signing key to the
- * identity file beside the configuration where that file is inside
- * `sharedFolder`, a folder the exchange shares with the partner.
+ * The refusal to write a signing key to the identity file beside the
+ * configuration where that file is inside `sharedFolder`, a folder the
+ * exchange shares with the partner. `namedWith` is how the command that
+ * makes the key takes another path.
  */
 export function identityInSharedFolderError(
   location: SigningIdentityLocation,
   sharedFolder: string,
+  namedWith = "signing.identity_file or --identity-file",
 ): UsageError {
   const instead =
     location.unmountedFolder !== undefined
@@ -218,7 +220,7 @@ export function identityInSharedFolderError(
     location.path,
   )}, which is inside the shared folder ${operatorSuppliedText(
     sharedFolder,
-  )}, where your partner can read its private key and sign as you; nothing was written. ${instead}, or name a path outside the shared folder with signing.identity_file or --identity-file.`;
+  )}, where your partner can read its private key and sign as you; nothing was written. ${instead}, or name a path outside the shared folder with ${namedWith}.`;
   return keepOperatorSuppliedText(new UsageError(message.text), message);
 }
 
@@ -315,13 +317,13 @@ export function unmountedSigningFolderHolding(
 }
 
 /**
- * The refusal of `alcove identity fingerprint` to write a signing key to a path the
- * operator named under `unmountedFolder`, the image's signing folder with
+ * The refusal to write a signing key to a path the operator named under `unmountedFolder`, the image's signing folder with
  * nothing mounted at it, where the file is lost when the container is removed.
  */
 export function identityInUnmountedFolderError(
   location: SigningIdentityLocation,
   unmountedFolder: string,
+  namedWith = "signing.identity_file or --identity-file",
 ): UsageError {
   const named = location.namedAs ?? location.path;
   const resolved = resolveNamedPath(location.path);
@@ -335,7 +337,7 @@ export function identityInUnmountedFolderError(
     unmountedFolder,
   )} where nothing is mounted, so it would be kept inside the container and lost when the container is removed; nothing was written. Mount a folder at ${operatorSuppliedText(
     unmountedFolder,
-  )}, or name a path in a folder that is mounted with signing.identity_file or --identity-file.`;
+  )}, or name a path in a folder that is mounted with ${namedWith}.`;
   return keepOperatorSuppliedText(new UsageError(message.text), message);
 }
 

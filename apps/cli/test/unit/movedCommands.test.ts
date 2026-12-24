@@ -245,8 +245,10 @@ test("the command a beta.1 alcove.yaml's signing comment names is refused toward
   expect(stdout).toBe("");
 });
 
-test("this version's template comment names the signing command by its new name", () => {
-  expect(signingCommentCommand(OPTIONAL_SECTIONS)).toBe("identity fingerprint");
+test("this version's template comment names the command that turns signed receipts on", () => {
+  expect(signingCommentCommand(OPTIONAL_SECTIONS)).toBe(
+    "config set signing.mode=certificate",
+  );
 });
 
 test("a mistyped new name is still answered by the quick exchange's typo hint", async () => {

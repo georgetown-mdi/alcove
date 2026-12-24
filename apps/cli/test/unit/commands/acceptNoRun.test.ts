@@ -1659,13 +1659,14 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
     "iWD-ZB69Oz6gOpaX_OoC7sD8ohIZj2lETC9qbl-IbPg";
   const SIGN_TOO_LINE =
     "signing.mode: your partner signs receipts, so the " +
-    "exchange is refused until you sign too: make a signing identity with " +
-    "'alcove identity fingerprint' and set signing.mode to certificate";
+    "exchange is refused until you sign too: turn signed receipts on with " +
+    "'alcove config set signing.mode=certificate', which makes your signing " +
+    "key if you have none";
   /** The commands that sign, for the configuration at `configPath` and the
    * key file at `keyPath`, or a key store where it is undefined. */
   const signTooCommands = (configPath: string, keyPath?: string): string =>
-    " does not sign. To create a signing identity and sign, run:\n" +
-    `  alcove identity fingerprint --config-file=${pathAsShellWord(configPath)}\n` +
+    " does not sign. To turn signed receipts on, making your signing key, " +
+    "run:\n" +
     `  alcove config set --config-file=${pathAsShellWord(configPath)} ` +
     "signing.mode=certificate\n" +
     `  alcove exchange --config-file=${pathAsShellWord(configPath)}` +
@@ -1779,7 +1780,7 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
       expect(connectToBroker).not.toHaveBeenCalled();
       expect(stderr).toContain(
         `${NOT_RUN}your partner signs receipts and the exchange is refused ` +
-          "until you sign too, but no signing identity of yours was found, so " +
+          "until you sign too, but no signing key of yours was found, so " +
           "the configuration written to ",
       );
       expect(stderr).toContain(argvSignTooCommands(argv));
@@ -1812,7 +1813,7 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
     expect(stderr).toContain(SIGN_TOO_LINE);
     expect(stderr).toContain(
       "your partner signs receipts and the exchange is refused until you " +
-        "sign too, but no signing identity of yours was found, so the " +
+        "sign too, but no signing key of yours was found, so the " +
         "configuration written to ",
     );
     expect(stderr).not.toContain("did not run the exchange");
@@ -1927,7 +1928,7 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
     expect(stderr).toContain(SIGN_TOO_LINE);
     expect(stderr).toContain(
       "your partner signs receipts and the exchange is refused until you " +
-        "sign too, but no signing identity of yours was found, so the " +
+        "sign too, but no signing key of yours was found, so the " +
         "configuration written to ",
     );
   });
@@ -2696,7 +2697,7 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
     expect(stderr).toContain(SIGN_TOO_LINE);
     expect(stderr).toContain(
       `${NOT_RUN}your partner signs receipts and the exchange is refused ` +
-        "until you sign too, but no signing identity of yours was found, so " +
+        "until you sign too, but no signing key of yours was found, so " +
         `the existing configuration at ${options.configFile}` +
         signTooCommands(options.configFile, options.keyFile),
     );
@@ -3044,9 +3045,8 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
       );
       expect(runOnlineBootstrapMock).not.toHaveBeenCalled();
       expect(stderr).toContain(
-        " does not sign. To create the signing identity file it names and " +
-          "sign, run:\n" +
-          `  alcove identity fingerprint --config-file=${pathAsShellWord(options.configFile)}\n` +
+        " does not sign. To turn signed receipts on, making the signing key " +
+          "it names, run:\n" +
           `  alcove config set --config-file=${pathAsShellWord(options.configFile)} ` +
           "signing.mode=certificate\n",
       );
@@ -3375,7 +3375,6 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
           );
           const stderr = await runHandler(argv);
           expect(pastedCalls(commandLines(stderr))).toEqual([
-            ["identity", "fingerprint", `--config-file=${configFile}`],
             [
               "config",
               "set",
@@ -3498,7 +3497,6 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
             );
             expect(runOnlineBootstrapMock).not.toHaveBeenCalled();
             expect(pastedCalls(commandLines(stderr))).toEqual([
-              ["identity", "fingerprint", `--config-file=${shown(configFile)}`],
               [
                 "config",
                 "set",

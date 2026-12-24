@@ -15,7 +15,11 @@ import {
 import YAML from "yaml";
 import type { FileSyncOptions } from "@alcove/connection-settings/connection";
 import type { SigningIdentity } from "@alcove/core/records/signingIdentity";
-import { saveSigningIdentity } from "@alcove/party-files/signingIdentityFile";
+import * as fileUtils from "@alcove/party-files/fileUtils";
+import {
+  loadSigningIdentity,
+  saveSigningIdentity,
+} from "@alcove/party-files/signingIdentityFile";
 
 import { buildCli } from "../../../src/cliParser";
 import { loadConfig } from "../../../src/config/exchangeConfig";
@@ -23,6 +27,10 @@ import { saveKeyFile } from "../../../src/keyFile";
 import { captureProcessExit } from "../../exitCapture";
 import { captureStdio } from "../../loggingTestSupport";
 import { parentThroughLink, pathAsShellWord } from "../../platformPaths";
+import {
+  withConfigHome,
+  withSigningEnvironment,
+} from "../../signingEnvironment";
 
 const PARTNER_FINGERPRINT = "iWD-ZB69Oz6gOpaX_OoC7sD8ohIZj2lETC9qbl-IbPg";
 
@@ -134,6 +142,11 @@ async function runSet(
     exit,
     stderr: [...stdio.stderrWrites, ...consoleErrors].join("\n"),
   };
+}
+
+/** Fail where a key's folder was made in the per-user folder `configHome`. */
+function expectNoSigningFolderAt(configHome: string): void {
+  expect(fs.existsSync(path.join(configHome, "alcove"))).toBe(false);
 }
 
 function loaded() {
@@ -684,6 +697,311 @@ describe("the write", () => {
   });
 });
 
+describe("signing.mode=certificate", () => {
+  const MODE = "signing.mode=certificate";
+  let configHome: string;
+  let keyPath: string;
+
+  beforeEach(() => {
+    configHome = path.join(dir, "config-home");
+    keyPath = path.join(configHome, "alcove", "alcove-signing-identity.json");
+  });
+
+  const turnOn = (...args: string[]) =>
+    withConfigHome(configHome, () => runSet([MODE, ...args]));
+
+  async function fingerprintAt(file: string): Promise<string> {
+    const identity = await loadSigningIdentity(file);
+    if (identity === undefined) throw new Error(`no key at ${file}`);
+    return computeCertificateFingerprint(identity.certificate);
+  }
+
+  /** The config-set lines at info level, without their prefix. */
+  const infoLines = (stderr: string): string[] =>
+    stderr
+      .split("\n")
+      .filter((line) => line.includes("[INFO] [config-set] "))
+      .map((line) => line.replace(/^.*\[config-set\] /, ""));
+
+  test("makes the key once, owner-only, and says where it is, its fingerprint, and to send it to the partner", async () => {
+    seed(FILEDROP);
+    const { exit, stderr } = await turnOn();
+    expect(exit).toBe("");
+    expect(loaded().signing?.mode).toBe("certificate");
+    const fingerprint = await fingerprintAt(keyPath);
+    expect(infoLines(stderr).slice(1)).toEqual([
+      `Made your signing key at ${keyPath} (in your signing folder).`,
+      `Its fingerprint is ${fingerprint}.`,
+      "Send your partner the fingerprint, so they can check it.",
+    ]);
+    if (process.platform !== "win32") {
+      expect(fs.statSync(keyPath).mode & 0o777).toBe(0o600);
+      expect(fs.statSync(path.dirname(keyPath)).mode & 0o777).toBe(0o700);
+    }
+    const made = fs.readFileSync(keyPath);
+
+    const again = await turnOn();
+    expect(again.exit).toBe("");
+    expect(again.stderr).toContain("nothing was written.");
+    expect(again.stderr).toContain(
+      `signed with the signing key already at ${keyPath} (in your signing folder).`,
+    );
+    expect(again.stderr).toContain(`Its fingerprint is ${fingerprint}.`);
+    expect(fs.readFileSync(keyPath).equals(made)).toBe(true);
+  });
+
+  test("leaves a key already there byte for byte, one with no ML-DSA-87 key included", async () => {
+    seed(FILEDROP);
+    fs.mkdirSync(path.dirname(keyPath), { recursive: true });
+    saveSigningIdentity(keyPath, await generateSigningIdentity("Test Party"));
+    const before = fs.readFileSync(keyPath);
+    const { exit, stderr } = await turnOn();
+    expect(exit).toBe("");
+    expect(loaded().signing?.mode).toBe("certificate");
+    expect(fs.readFileSync(keyPath).equals(before)).toBe(true);
+    expect(stderr).not.toContain("Made your signing key");
+    expect(stderr).toContain(await fingerprintAt(keyPath));
+  });
+
+  test("warns that a run needs --identity where a key is there and no name is set", async () => {
+    seed(FILEDROP.replace("  identity: Test Party\n", ""));
+    fs.mkdirSync(path.dirname(keyPath), { recursive: true });
+    saveSigningIdentity(keyPath, await generateSigningIdentity("Test Party"));
+    const { exit, stderr } = await turnOn();
+    expect(exit).toBe("");
+    expect(loaded().signing?.mode).toBe("certificate");
+    expect(stderr).toContain(
+      `[WARN] [config-set] ${configFile} states no name for you, so a run is ` +
+        "refused unless you pass --identity. To set it, put your name and " +
+        "organization in linkage_terms.identity in that file.",
+    );
+  });
+
+  test("loads a key already there under a placeholder name, with no warning about the placeholder's name", async () => {
+    seed(FILEDROP.replace("Test Party", "REPLACE_WITH_YOUR_IDENTITY"));
+    fs.mkdirSync(path.dirname(keyPath), { recursive: true });
+    saveSigningIdentity(keyPath, await generateSigningIdentity("Test Party"));
+    const before = fs.readFileSync(keyPath);
+    const { exit, stderr } = await turnOn();
+    expect(exit).toBe("");
+    expect(loaded().signing?.mode).toBe("certificate");
+    expect(fs.readFileSync(keyPath).equals(before)).toBe(true);
+    expect(stderr).toContain("states no name for you");
+    expect(stderr).not.toContain("which differs from");
+  });
+
+  test.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+    "a signing folder that cannot be made names the key's path and the reason, exit 69",
+    async () => {
+      seed(FILEDROP);
+      fs.mkdirSync(configHome, { mode: 0o500 });
+      try {
+        const { exit, stderr } = await turnOn();
+        expect(exit).toBe("exit:69");
+        expect(stderr).toContain(
+          `the signing key could not be written to ${keyPath}: permission ` +
+            "denied (EACCES). Check that you can write to that folder.",
+        );
+        expect(fs.readFileSync(configFile, "utf8")).toBe(FILEDROP);
+        expectNoSigningFolderAt(configHome);
+      } finally {
+        fs.chmodSync(configHome, 0o700);
+      }
+    },
+  );
+
+  test("makes the key a configuration that already signs is missing, leaving the file as it is", async () => {
+    const text = `${FILEDROP}signing:\n  mode: certificate\n`;
+    seed(text);
+    const { exit, stderr } = await turnOn();
+    expect(exit).toBe("");
+    expect(fs.readFileSync(configFile, "utf8")).toBe(text);
+    expect(stderr).toContain(
+      "already states these settings; it was not changed.",
+    );
+    expect(stderr).toContain(`Made your signing key at ${keyPath}`);
+  });
+
+  test("makes the key at a signing.identity_file set in the same command", async () => {
+    seed(FILEDROP);
+    const named = path.join(fs.realpathSync(dir), "named.json");
+    const { exit, stderr } = await turnOn(`signing.identity_file=${named}`);
+    expect(exit).toBe("");
+    expect(stderr).toContain(
+      `Made your signing key at ${named} (named by signing.identity_file).`,
+    );
+    expect(loaded().signing).toMatchObject({
+      mode: "certificate",
+      identityFile: named,
+    });
+    await fingerprintAt(named);
+    expectNoSigningFolderAt(configHome);
+  });
+
+  test("warns once of a key bound to another name", async () => {
+    seed(FILEDROP);
+    const other = path.join(dir, "other.json");
+    saveSigningIdentity(other, await generateSigningIdentity("Agency B"));
+    const { exit, stderr } = await turnOn(`signing.identity_file=${other}`);
+    expect(exit).toBe("");
+    expect(stderr.split('is bound to "Agency B"')).toHaveLength(2);
+  });
+
+  test.each(["signing.mode=none", "csv_delimiter=;"])(
+    "%s makes no key",
+    async (setting) => {
+      seed(FILEDROP);
+      const { exit, stderr } = await withConfigHome(configHome, () =>
+        runSet([setting]),
+      );
+      expect(exit).toBe("");
+      expect(stderr).not.toContain("signing key");
+      expectNoSigningFolderAt(configHome);
+    },
+  );
+
+  describe("refused, with alcove.yaml unchanged", () => {
+    async function expectRefused(
+      text: string,
+      run: () => Promise<{ exit: string; stderr: string }>,
+      refusal: string,
+    ): Promise<void> {
+      seed(text);
+      const { exit, stderr } = await run();
+      expect(exit).toBe("exit:64");
+      expect(stderr).toContain(refusal);
+      expect(stderr).not.toContain("Made your signing key");
+      expect(fs.readFileSync(configFile, "utf8")).toBe(text);
+    }
+
+    test("a file there that is not a key, which is left as it is", async () => {
+      fs.mkdirSync(path.dirname(keyPath), { recursive: true });
+      fs.writeFileSync(keyPath, "not a key\n");
+      await expectRefused(FILEDROP, () => turnOn(), keyPath);
+      expect(fs.readFileSync(keyPath, "utf8")).toBe("not a key\n");
+    });
+
+    test("a configuration that states no name", async () => {
+      await expectRefused(
+        FILEDROP.replace("  identity: Test Party\n", ""),
+        () => turnOn(),
+        "Your signing key needs your name, so nothing was written: set " +
+          `linkage_terms.identity in ${configFile} to your name and ` +
+          "organization, then run this command again.",
+      );
+      expectNoSigningFolderAt(configHome);
+    });
+
+    test.each([
+      ["the placeholder", "REPLACE_WITH_YOUR_IDENTITY"],
+      ["blank", '"   "'],
+    ])("a configuration whose name is %s", async (_, identity) => {
+      await expectRefused(
+        FILEDROP.replace("identity: Test Party", `identity: ${identity}`),
+        () => turnOn(),
+        "Your signing key needs your name, so nothing was written",
+      );
+      expectNoSigningFolderAt(configHome);
+    });
+
+    test("another setting in the command that is refused, before a key is made", async () => {
+      await expectRefused(
+        FILEDROP,
+        () =>
+          turnOn(
+            "connection.options.retain_files=true",
+            "--unset",
+            "connection.options.lockless_rendezvous",
+            "connection.options.lockless_rendezvous=false",
+          ),
+        "retain_files requires lockless_rendezvous",
+      );
+      expectNoSigningFolderAt(configHome);
+    });
+
+    test("in the image with nothing mounted, a configuration inside the shared folder", async () => {
+      const signingFolder = path.join(dir, "run-signing");
+      const shared = fs.realpathSync(dir);
+      await expectRefused(
+        FILEDROP.replace("/mnt/share/drop", `'${shared}'`),
+        () =>
+          withSigningEnvironment({ ALCOVE_SIGNING_DIR: signingFolder }, () =>
+            runSet([MODE]),
+          ),
+        "or name a path outside the shared folder with signing.identity_file.",
+      );
+      expect(
+        fs.existsSync(path.join(shared, ".alcove-signing-identity.json")),
+      ).toBe(false);
+    });
+
+    test("in the image with nothing mounted, a key named under the signing folder", async () => {
+      const signingFolder = path.join(dir, "run-signing");
+      await expectRefused(
+        FILEDROP,
+        () =>
+          withSigningEnvironment({ ALCOVE_SIGNING_DIR: signingFolder }, () =>
+            runSet([
+              MODE,
+              `signing.identity_file=${path.join(signingFolder, "id.json")}`,
+            ]),
+          ),
+        "or name a path in a folder that is mounted with signing.identity_file.",
+      );
+      expect(fs.existsSync(signingFolder)).toBe(false);
+    });
+
+    test.skipIf(process.platform === "win32")(
+      "a link at the key's path that names no file",
+      async () => {
+        const link = path.join(fs.realpathSync(dir), "link.json");
+        fs.symlinkSync(path.join(dir, "absent.json"), link);
+        await expectRefused(
+          FILEDROP,
+          () => turnOn(`signing.identity_file=${link}`),
+          "is a symbolic link that names no file",
+        );
+        expect(fs.existsSync(path.join(dir, "absent.json"))).toBe(false);
+      },
+    );
+
+    test.skipIf(process.platform === "win32")(
+      "a link that names no file, where the configuration states no name",
+      async () => {
+        const link = path.join(fs.realpathSync(dir), "link.json");
+        fs.symlinkSync(path.join(dir, "absent.json"), link);
+        await expectRefused(
+          FILEDROP.replace("  identity: Test Party\n", ""),
+          () => turnOn(`signing.identity_file=${link}`),
+          "Your signing key needs your name, so nothing was written",
+        );
+        expect(fs.existsSync(path.join(dir, "absent.json"))).toBe(false);
+      },
+    );
+  });
+
+  test("a failed write of alcove.yaml says the key is kept, and the next try uses it", async () => {
+    seed(FILEDROP);
+    const write = vi
+      .spyOn(fileUtils, "writeFileInPlace")
+      .mockImplementationOnce(() => {
+        throw Object.assign(new Error("read-only"), { code: "EROFS" });
+      });
+    const { exit, stderr } = await turnOn();
+    expect(write).toHaveBeenCalledOnce();
+    expect(exit).toMatch(/^exit:[1-9]/);
+    expect(stderr).toContain(
+      `Made your signing key at ${keyPath} (in your signing folder). ` +
+        "The next try uses this key.",
+    );
+    expect(fs.readFileSync(configFile, "utf8")).toBe(FILEDROP);
+    const made = fs.readFileSync(keyPath);
+    expect((await turnOn()).exit).toBe("");
+    expect(loaded().signing?.mode).toBe("certificate");
+    expect(fs.readFileSync(keyPath).equals(made)).toBe(true);
+  });
+});
+
 describe("signing.identity_file", () => {
   describe("in place of the file the configuration names", () => {
     const PIN_BROKEN =
@@ -782,7 +1100,7 @@ describe("signing.identity_file", () => {
         'the signing identity is bound to "Agency B", which differs from ' +
           'linkage_terms.identity "Test Party" in the config. Your partner ' +
           "verifies a receipt against the identity in the agreed terms, so " +
-          "they will reject a receipt signed under this certificate, and an " +
+          "they will reject a receipt signed with this key, and an " +
           "exchange configured this way is refused before it runs. Set " +
           "linkage_terms.identity to the name the identity is bound to, or " +
           "create a new identity",

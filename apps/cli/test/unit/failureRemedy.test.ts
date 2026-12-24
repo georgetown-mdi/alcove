@@ -539,9 +539,9 @@ test.each([
     SAMPLES["partner-refused-certificate"][0],
     "Your partner stopped the exchange because they sign receipts and this " +
       "exchange does not.\n" +
-      "To sign too, make a signing identity with 'alcove identity fingerprint', set " +
-      'signing.mode to "certificate" (\'alcove config set ' +
-      "signing.mode=certificate'), then run again. Or ask your partner to " +
+      "To sign too, turn signed receipts on with 'alcove config set " +
+      "signing.mode=certificate', which makes your signing key if you have " +
+      "none, then run again. Or ask your partner to " +
       "stop signing receipts for this exchange, then run again.",
   ],
   [

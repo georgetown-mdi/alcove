@@ -149,9 +149,9 @@ export const PARTNER_SIGNS_NO_CONFIGURATION_STEP = `To go on, ${PARTNER_STOPS_SI
 
 const PARTNER_REFUSED_CERTIFICATE_REMEDIES = {
   absent:
-    "To sign too, make a signing identity with 'alcove identity " +
-    "fingerprint', set signing.mode to \"certificate\" ('alcove config set " +
-    "signing.mode=certificate'), then run again. Or " +
+    "To sign too, turn signed receipts on with 'alcove config set " +
+    "signing.mode=certificate', which makes your signing key if you have " +
+    "none, then run again. Or " +
     `${PARTNER_STOPS_SIGNING_STEP}, then run again.`,
   divergent:
     "If your partner pinned another of your signing identities, set " +

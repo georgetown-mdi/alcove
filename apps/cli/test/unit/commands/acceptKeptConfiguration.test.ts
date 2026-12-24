@@ -2401,16 +2401,16 @@ describe("alcove accept over a kept configuration and its key file", () => {
   describe("an invitation whose inviter signs receipts, taken where this party does not", () => {
     const SIGN_TOO_LINE =
       "signing.mode: your partner signs receipts, so the " +
-      "exchange is refused until you sign too: make a signing identity with " +
-      "'alcove identity fingerprint' and set signing.mode to certificate";
+      "exchange is refused until you sign too: turn signed receipts on with " +
+      "'alcove config set signing.mode=certificate', which makes your " +
+      "signing key if you have none";
     const SIGN_TOO_NOTE =
       "your partner signs receipts and the exchange is refused until you " +
-      "sign too, but no signing identity of yours was found, so the existing " +
+      "sign too, but no signing key of yours was found, so the existing " +
       "configuration at ";
     const signTooCommands = (files: KeptFiles): string =>
-      `${files.configFile} does not sign. To create a signing identity and ` +
-      "sign, run:\n" +
-      `  alcove identity fingerprint --config-file=${pathAsShellWord(files.configFile)}\n` +
+      `${files.configFile} does not sign. To turn signed receipts on, ` +
+      "making your signing key, run:\n" +
       `  alcove config set --config-file=${pathAsShellWord(files.configFile)} ` +
       "signing.mode=certificate\n" +
       `  alcove exchange --config-file=${pathAsShellWord(files.configFile)} INPUT_FILE`;
@@ -2982,7 +2982,7 @@ describe("alcove accept over a kept configuration and its key file", () => {
         signingToken(),
       );
       expect(stderr).toContain(
-        `  alcove identity fingerprint --config-file=${pathAsShellWord(configFile)}\n` +
+        "making your signing key, run:\n" +
           `  alcove config set --config-file=${pathAsShellWord(configFile)} ` +
           "signing.mode=certificate\n" +
           `  alcove exchange --config-file=${pathAsShellWord(configFile)} ` +
