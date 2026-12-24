@@ -194,8 +194,8 @@ The terms, column roles, and cleaning steps are reapplied to whichever input fil
 
 Your file's terms are used until you change them here:
 
-- While you leave the terms, column roles, and cleaning steps as your file states them, the review step and the **This exchange** panel show your file's terms and keys. The console does not check whether the terms can match your input file: `alcove exchange` checks that when the run starts, and the console shows its answer.
-- Once you change one of them on the steps, the console shows your changed terms and checks them as it does for a new invitation, before **Start exchange** or **Save and make a terms update** saves them.
+- While you leave the terms, column roles, and cleaning steps as your file states them, the review step and the **This exchange** panel show your file's terms and keys, and the matching and sharing step names the columns your file sends. The console does not check whether the terms can match your input file: `alcove exchange` checks that when the run starts, and the console shows its answer.
+- Once you change one of them on the steps, the console shows your changed terms and checks them as it does for a new invitation, before **Start exchange** or **Save and make a terms update** saves them. Setting a change back undoes it, unless the notice names a setting the steps could not hold: the start then saves what the steps show. To return to your file's terms, choose **Close this configuration** and open it again before you start.
 - If opening the configuration again fails, the console shows the terms on the steps and checks them before it creates an invitation.
 
 ### Changing the terms with your partner

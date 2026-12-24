@@ -1829,6 +1829,79 @@ describe("an opened configuration over an input no built-in key covers", () => {
     },
   );
 
+  /** A file with two record identifiers, the first sent: the steps hold one,
+   * so the open leaves `client_id` unused there. */
+  const TWO_IDENTIFIERS = STATED_COLUMNS.map((column) =>
+    column.name === "client_id"
+      ? { ...column, isPayload: true }
+      : column.name === "program_code"
+        ? { ...column, type: "identifier", role: "identifier" }
+        : column,
+  );
+
+  test.each(CHANNELS)(
+    "a %s file whose sent identifier the steps cannot hold is named as sent, until an edit, which its start saves though set back",
+    async (channel) => {
+      await openOverUncoveredInput(
+        channel,
+        { document: { ...DOCUMENTS[channel], metadata: TWO_IDENTIFIERS } },
+        CLIENTS_PROFILE,
+      );
+      await page
+        .getByRole("button", { name: "Continue to matching & sharing" })
+        .click();
+      const noneSent = page.getByText("No columns are sent to your partner");
+      const chips = () =>
+        [...document.querySelectorAll("li")].map((item) => item.textContent);
+      const use = page.getByLabelText(/How .*client_id.* is used/);
+      await expect.element(use).toHaveValue("ignored");
+      expect(chips()).toContain("client_id");
+      expect(noneSent.query()).toBeNull();
+
+      await userEvent.selectOptions(use, "payload");
+      await userEvent.selectOptions(use, "ignored");
+      await expect.element(noneSent).toBeInTheDocument();
+      await page
+        .getByRole("button", { name: "Continue to review & create" })
+        .click();
+      expect(columnsShared()).toContain("None");
+      await expect
+        .element(page.getByText(EDITED_TERMS_TITLE).first())
+        .toBeInTheDocument();
+
+      await start().click();
+      await vi.waitFor(() => expect(createdBodies).toHaveLength(1));
+      expect(savedBodies).toHaveLength(1);
+      const { metadata } = savedBodies[0] as {
+        metadata: typeof STATED_COLUMNS;
+      };
+      expect(metadata.find(({ name }) => name === "client_id")).toMatchObject({
+        role: "ignored",
+        isPayload: false,
+      });
+    },
+  );
+
+  test.each(CHANNELS)(
+    "a column role changed and set back over a %s file the steps hold whole is no edit",
+    async (channel) => {
+      await openOverUncoveredInput(channel, {}, CLIENTS_PROFILE);
+      await page
+        .getByRole("button", { name: "Continue to matching & sharing" })
+        .click();
+      const use = page.getByLabelText(/How .*program_code.* is used/);
+      await userEvent.selectOptions(use, "payload");
+      await userEvent.selectOptions(use, "ignored");
+      await page
+        .getByRole("button", { name: "Continue to review & create" })
+        .click();
+      await start().click();
+      await vi.waitFor(() => expect(createdBodies).toHaveLength(1));
+      for (const block of ["linkageTerms", "metadata", "standardization"])
+        expect(savedBodies[0]).not.toHaveProperty(block);
+    },
+  );
+
   test.each(CHANNELS)(
     "a start after a cleaning-only edit writes the cleaning into a %s file",
     async (channel) => {

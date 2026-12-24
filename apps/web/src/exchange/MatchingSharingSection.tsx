@@ -37,6 +37,7 @@ import type { MatchingKeyUnavailableReason } from "@alcove/linkage-terms/matchin
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { OwnColumnsChoice } from "@psi/ownColumnsModel";
 import type { SemanticType } from "@alcove/linkage-terms/semanticType";
+import type { StatedTerms } from "@psi/inviterModel";
 
 /** Where the web app and the console add a matching key. */
 const ADD_KEY_PLACE = "expert authoring under Customize > Matching keys";
@@ -78,6 +79,7 @@ export function MatchingSharingSection({
   direction,
   onDirection,
   metadata,
+  openedTerms,
   onColumnType,
   onColumnDisclosure,
   commonIds,
@@ -96,6 +98,10 @@ export function MatchingSharingSection({
   direction: OutputDirection;
   onDirection: (direction: OutputDirection) => void;
   metadata: Metadata;
+  /** The terms and column roles of an opened configuration the steps left
+   * unchanged, which its run sends columns by: the columns named as sent are
+   * then these, not the grid's. */
+  openedTerms?: Pick<StatedTerms, "linkageTerms" | "metadata">;
   onColumnType: (columnName: string, type: SemanticType) => void;
   onColumnDisclosure: (columnName: string, choice: DisclosureChoice) => void;
   /** The common ID fields the columns declare, each named in a row under the
@@ -128,11 +134,13 @@ export function MatchingSharingSection({
   announcement: string;
   onContinue: () => void;
 }) {
-  const setToSend = disclosedColumnNames(metadata);
-  const sent = payloadSendStatedFromMetadata({
-    algorithm,
-    output: outputForDirection(direction),
-  })
+  const setToSend = disclosedColumnNames(openedTerms?.metadata ?? metadata);
+  const sent = payloadSendStatedFromMetadata(
+    openedTerms?.linkageTerms ?? {
+      algorithm,
+      output: outputForDirection(direction),
+    },
+  )
     ? setToSend
     : [];
   const rowLabelColumn = ownColumnsMetadata.find(

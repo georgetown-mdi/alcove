@@ -1378,6 +1378,94 @@ describe("a loaded configuration reaches the editor once a file is read", () => 
   });
 });
 
+describe("an edit of an opened configuration's steps", () => {
+  function openedOver(document: Partial<DisclosedExchangeDocument>) {
+    return withFileRead(
+      loadedInto(INVITER_SCREEN_INITIAL, sftpDocument(document)),
+    );
+  }
+
+  function edited(
+    state: InviterScreenState,
+    edit: (editor: InviterEditor, csv: AcquiredCsv) => InviterEditor,
+  ): InviterScreenState {
+    if (state.editor === undefined || state.acquired === undefined)
+      throw new Error("expected an editor over a committed file");
+    return inviterScreenReducer(state, {
+      type: "editor-applied",
+      editor: edit(state.editor, state.acquired),
+    });
+  }
+
+  /** `program_code` sent, then set back to what the open left it as. */
+  function sentAndSetBack(state: InviterScreenState): InviterScreenState {
+    return (["payload", "ignored"] as const).reduce(
+      (held, choice) =>
+        edited(
+          held,
+          (editor, csv) =>
+            editorWithColumnDisclosure(editor, csv, "program_code", choice)
+              .editor,
+        ),
+      state,
+    );
+  }
+
+  function warned(state: InviterScreenState): boolean {
+    if (state.editor === undefined) throw new Error("expected an editor");
+    return termsEditedSinceOpened(state.loadedTermsBaseline, state.editor);
+  }
+
+  test("set back over steps that hold the file whole is no edit", () => {
+    const opened = openedOver({ metadata: statedColumns() });
+    const back = sentAndSetBack(opened);
+    expect(openedTermsStanding(back)).toEqual(openedTermsStanding(opened));
+    expect(warned(back)).toBe(false);
+  });
+
+  test("set back over steps that could not hold a sent identifier stays an edit, which the partner's terms differ from", () => {
+    const opened = openedOver({
+      metadata: statedColumns().map((column) =>
+        column.name === "client_id"
+          ? { ...column, isPayload: true }
+          : column.name === "last_name"
+            ? { ...column, type: "identifier", role: "identifier" }
+            : column,
+      ),
+    });
+    expect(columnRole(opened, "client_id")?.role).toBe("ignored");
+    expect(openedTermsStanding(opened)).toBeDefined();
+    expect(warned(opened)).toBe(false);
+
+    const back = sentAndSetBack(opened);
+    expect(openedTermsStanding(back)).toBeUndefined();
+    expect(warned(back)).toBe(true);
+    expect(
+      warned(
+        edited(
+          back,
+          (editor, csv) =>
+            editorWithColumnDisclosure(editor, csv, "client_id", "payload")
+              .editor,
+        ),
+      ),
+    ).toBe(false);
+  });
+
+  test("set back over steps that could not hold the cleaning stays an edit, with the partner's terms unchanged", () => {
+    const opened = openedOver({
+      metadata: statedColumns(),
+      standardization: [
+        { output: "first_name", input: "household_id", steps: [] },
+      ],
+    });
+    expect(openedTermsStanding(opened)).toBeDefined();
+    const back = sentAndSetBack(opened);
+    expect(openedTermsStanding(back)).toBeUndefined();
+    expect(warned(back)).toBe(false);
+  });
+});
+
 describe("a configuration that does not say which column holds a common ID", () => {
   const columns = ["CIN", "Medicaid ID", "last_name"];
   const csv: AcquiredCsv = {

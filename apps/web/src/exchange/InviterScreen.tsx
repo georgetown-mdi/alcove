@@ -2938,6 +2938,9 @@ export function InviterScreen() {
                 applyEditor(editorWithOutputDirection(editor, direction))
               }
               metadata={editor.draft.metadata}
+              {...(openedTermsShown !== undefined
+                ? { openedTerms: openedTermsShown }
+                : {})}
               onColumnType={(columnName: string, type: SemanticType) =>
                 applyColumnEdit(
                   editor,

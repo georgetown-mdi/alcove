@@ -276,13 +276,16 @@ export interface InviterScreenState {
   /** The terms the open configuration built when they reached
    * {@link loadedTermsFile}, the part the partner binds, in canonical form
    * (`canonicalPartnerBoundTerms`): the draft's own terms are compared against
-   * it to warn of an edit the partner does not hold. Set with that file and
+   * it to warn of an edit the partner does not hold. Set with that file,
+   * corrected to the file's column roles by {@link afterOperatorEdit}, and
    * dropped with the configuration. */
   loadedTermsBaseline: string | undefined;
   /** What the steps built when the open configuration filled them over
    * {@link loadedTermsFile} (`stepsTermsText`), or what they built when a save
    * wrote their terms into it: while they build it, the file's terms stand
-   * ({@link openedTermsStanding}). Undefined before the terms reach a file. */
+   * ({@link openedTermsStanding}). Undefined before the terms reach a file,
+   * and once the operator edits steps that could not hold all of the file's
+   * ({@link afterOperatorEdit}). */
   loadedStepsText: string | undefined;
   /** The linkage keys and fields of the last opened configuration's terms when
    * they reached the input file, in canonical form
@@ -734,6 +737,43 @@ export function sectionToRestore(
   });
 }
 
+/**
+ * The draft an operator's edit leaves. Where the open could not place all of
+ * the file's terms on the steps, setting an edit back gives what the steps
+ * held and not what the file states, so the first edit ends the file's terms
+ * standing. The partner-bound terms are then compared against the draft as it
+ * was opened, under the role and disclosure the file states for each column.
+ */
+function afterOperatorEdit(
+  state: InviterScreenState,
+  editor: InviterEditor,
+): Partial<InviterScreenState> {
+  const { mountedConfiguration, loadedStepsText } = state;
+  if (
+    state.editor === undefined ||
+    loadedStepsText === undefined ||
+    mountedConfiguration.status !== "opened" ||
+    (mountedConfiguration.notApplied ?? []).length === 0 ||
+    stepsTermsText(editor) === loadedStepsText
+  )
+    return { editor };
+  const stated = state.loadedConfiguration?.metadata ?? [];
+  const metadata = state.editor.draft.metadata.map((column) => {
+    const own = stated.find(({ name }) => name === column.name);
+    return own === undefined
+      ? column
+      : { ...column, role: own.role, isPayload: own.isPayload };
+  });
+  return {
+    editor,
+    loadedStepsText: undefined,
+    loadedTermsBaseline: canonicalPartnerBoundTerms({
+      ...state.editor,
+      draft: { ...state.editor.draft, metadata },
+    }),
+  };
+}
+
 /** Apply one action to the inviter console's state. */
 export function inviterScreenReducer(
   state: InviterScreenState,
@@ -896,11 +936,15 @@ function applyAction(
     case "editor-applied":
       // Non-announcing edits clear the live region, so a stale notice never
       // lingers and a repeated identical notice re-announces.
-      return { ...state, editor: action.editor, editorAnnouncement: "" };
+      return {
+        ...state,
+        ...afterOperatorEdit(state, action.editor),
+        editorAnnouncement: "",
+      };
     case "editor-replaced":
       return {
         ...state,
-        editor: action.editor,
+        ...afterOperatorEdit(state, action.editor),
         editorAnnouncement: action.announcement,
       };
     case "editor-announced":
@@ -908,7 +952,7 @@ function applyAction(
     case "column-edited":
       return {
         ...state,
-        editor: action.editor,
+        ...afterOperatorEdit(state, action.editor),
         announcement: action.announcement,
         editorAnnouncement: action.editorAnnouncement,
       };
