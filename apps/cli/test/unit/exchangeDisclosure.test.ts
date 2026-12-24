@@ -1028,6 +1028,60 @@ test("a grouping this party declares states what it discloses, in its own terms"
   expect(lines).toContain(DEDUPLICATE_PARTNER_DECLARED_SIDE_NOTE);
 });
 
+const GROUPING_DISCLOSURES = [
+  DEDUPLICATE_PARTNER_DECLARED_DISCLOSURE_STATEMENT,
+  CONSENT_FACTS.partnerReadsDuplicateGrouping.note,
+  CONSENT_FACTS.partnerDuplicateGroupingWithheld.note,
+];
+
+test.each<{
+  linkageStrategy: LinkageTerms["linkageStrategy"];
+  shareWithPartner: boolean;
+  receive?: { name: string }[];
+  states: string;
+}>([
+  ...(["cascade", "single-pass"] as const).map((linkageStrategy) => ({
+    linkageStrategy,
+    shareWithPartner: true,
+    receive: [],
+    states: DEDUPLICATE_PARTNER_DECLARED_DISCLOSURE_STATEMENT,
+  })),
+  // A cascade sends the grouping whatever the payload declaration says.
+  ...[[], undefined].map((receive) => ({
+    linkageStrategy: "cascade" as const,
+    shareWithPartner: false,
+    receive,
+    states: CONSENT_FACTS.partnerReadsDuplicateGrouping.note,
+  })),
+  {
+    linkageStrategy: "single-pass",
+    shareWithPartner: false,
+    receive: [],
+    states: CONSENT_FACTS.partnerDuplicateGroupingWithheld.note,
+  },
+  ...[[{ name: "site" }], undefined].map((receive) => ({
+    linkageStrategy: "single-pass" as const,
+    shareWithPartner: false,
+    receive,
+    states: CONSENT_FACTS.partnerReadsDuplicateGrouping.note,
+  })),
+])(
+  "a grouping under $linkageStrategy, partner receives: $shareWithPartner, receive: $receive, states what the partner is sent of it",
+  ({ linkageStrategy, shareWithPartner, receive, states }) => {
+    const lines = rendered({
+      ...localTerms,
+      deduplicate: true,
+      linkageStrategy,
+      output: { expectsOutput: true, shareWithPartner },
+      ...(receive !== undefined && { payload: { receive } }),
+    });
+    expect(
+      GROUPING_DISCLOSURES.filter((note) => lines.includes(`    ${note}`)),
+    ).toEqual([states]);
+    expect(lines).toContain(`    ${DEDUPLICATE_PARTNER_DECLARED_SIDE_NOTE}`);
+  },
+);
+
 /** {@link localTerms} with a key that splits one value into several match
  * candidates, the shape that raises the fan-out fact on this display. */
 const splittingKeyTerms: LinkageTerms = {

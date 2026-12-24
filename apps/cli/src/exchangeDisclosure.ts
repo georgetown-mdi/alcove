@@ -306,8 +306,10 @@ export function renderExchangeDisclosure(
  * Whether this party groups its own records under its own `linkageTerms`, in
  * the lines `alcove exchange` states it in, and, where it does, what the
  * grouping discloses and which party pays it, in the wording for a seat where
- * each party declares its own value against its own file. Those two notes are
- * withheld where the strategy applies no grouping, since that run is refused.
+ * each party declares its own value against its own file. A partner these terms
+ * give no result is described by what its process is sent of the grouping.
+ * Those two notes are withheld where the strategy applies no grouping, since
+ * that run is refused.
  */
 export function displayOwnGrouping(
   emit: ConsentSurfaceSink,
@@ -323,9 +325,19 @@ export function displayOwnGrouping(
     linkageTerms.deduplicate &&
     summarizeInvitation({ linkageTerms }).deduplicateApplied
   ) {
-    emit(`    ${DEDUPLICATE_PARTNER_DECLARED_DISCLOSURE_STATEMENT}`);
+    emit(`    ${ownGroupingDisclosure(linkageTerms)}`);
     emit(`    ${DEDUPLICATE_PARTNER_DECLARED_SIDE_NOTE}`);
   }
+}
+
+function ownGroupingDisclosure(linkageTerms: LinkageTerms): string {
+  if (linkageTerms.output.shareWithPartner)
+    return DEDUPLICATE_PARTNER_DECLARED_DISCLOSURE_STATEMENT;
+  return CONSENT_FACTS[
+    withholdsPartnerAssociationTable(linkageTerms)
+      ? "partnerDuplicateGroupingWithheld"
+      : "partnerReadsDuplicateGrouping"
+  ].note;
 }
 
 /**
