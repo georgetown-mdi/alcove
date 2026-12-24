@@ -185,8 +185,8 @@ const shownBoolean = (value: boolean) =>
  * Each `linkage_terms.output` setting of `ownTerms` to change where a run
  * under them refuses `partnerTerms` over the output, as core's comparison
  * finds it: its value and the one `requiredOutput`, the output this party's
- * terms derived from the partner's state, has. Empty where the run would take
- * the two.
+ * terms derived from the partner's state, has, with `deduplicate` where the
+ * required output cannot hold it. Empty where the run would take the two.
  */
 export function outputDifferencesTheRunRefuses(
   ownTerms: LinkageTerms,
@@ -198,7 +198,7 @@ export function outputDifferencesTheRunRefuses(
     partnerTerms,
   ).otherTermDifferences.some(({ kind }) => kind === "output");
   if (!refused) return [];
-  return (
+  const output = (
     [
       ["linkage_terms.output.expects_output", "expectsOutput"],
       ["linkage_terms.output.share_with_partner", "shareWithPartner"],
@@ -210,6 +210,17 @@ export function outputDifferencesTheRunRefuses(
       existing: shownBoolean(ownTerms.output[key]),
       incoming: shownBoolean(requiredOutput[key]),
     }));
+  // The schema refuses deduplicate without expects_output.
+  return ownTerms.deduplicate && !requiredOutput.expectsOutput
+    ? [
+        ...output,
+        {
+          field: "linkage_terms.deduplicate",
+          existing: shownBoolean(true),
+          incoming: shownBoolean(false),
+        },
+      ]
+    : output;
 }
 
 /**

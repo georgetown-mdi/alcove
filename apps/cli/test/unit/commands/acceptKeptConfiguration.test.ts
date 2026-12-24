@@ -2961,6 +2961,35 @@ describe("alcove accept over a kept configuration every run would refuse", () =>
     expectNothingWrittenOrAsked(files);
   });
 
+  test("a kept deduplicate the required output cannot hold is listed with it beside another term", async () => {
+    const files = keptFiles({
+      extra: {
+        linkageTerms: {
+          ...sampleTerms("Agency B"),
+          linkageKeys: sampleTerms("Agency B").linkageKeys.slice(1),
+          output: RECEIVES,
+          deduplicate: true,
+        },
+      },
+      keyFile: false,
+    });
+    const token = takeToken();
+    const { exitCalls, stderr } = await accept(files, {
+      ...token,
+      linkageTerms: { ...token.linkageTerms, output: RECEIVES },
+    });
+    expect(exitCalls).toEqual([[64]]);
+    expect(stderr).toContain("  - linkage_keys: existing");
+    expect(stderr).toContain(
+      "  - linkage_terms.output.expects_output: existing true vs required " +
+        "false",
+    );
+    expect(stderr).toContain(
+      "  - linkage_terms.deduplicate: existing true vs required false",
+    );
+    expectNothingWrittenOrAsked(files);
+  });
+
   test.each(FORMS)(
     "$form, $stored: a conflicting output and partner deduplicate are both named, and editing both is accepted",
     async (form) => {
