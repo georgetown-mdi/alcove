@@ -17,13 +17,14 @@ name: CLI Build and Test
 #
 # It also runs on every push to staging, with no path scoping, so a conflict
 # between two pull requests that were each green on their own shows on the
-# merged tip.
+# merged tip; and on every push to main, whose runs the relay host reads before
+# it takes the commit (infra/host-pull/README.md).
 
 on:
   pull_request:
     branches: [main, staging]
   push:
-    branches: [staging]
+    branches: [main, staging]
   # The ship gate. In a called run the github context is the caller's: a tag
   # push, or the dispatch of a release dry run.
   workflow_call:
@@ -53,12 +54,13 @@ on:
           chroot-native=${{ jobs.chroot-native.result }}
           smb-doctor=${{ jobs.smb-doctor.result }}
 
-# Cancel a superseded run when a newer commit lands on the same PR/branch. Not
-# keyed on github.workflow, which in a called run is the caller's name. A
-# release's tests get a group no other run can share.
+# Cancel a superseded run when a newer commit lands on the same PR/branch,
+# except on main, where a run in progress is never cancelled. Not keyed on
+# github.workflow, which in a called run is the caller's name. A release's
+# tests get a group no other run can share.
 concurrency:
-  group: cli-build-and-test-${{ inputs.release && format('run-{0}', github.run_id) || format('ref-{0}', github.head_ref || github.ref) }}
-  cancel-in-progress: true
+  group: cli-build-and-test-${{ github.event_name }}-${{ inputs.release && format('run-{0}', github.run_id) || format('ref-{0}', github.head_ref || github.ref) }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 # Least privilege: this build/test gate only needs to read the repo.
 permissions:
@@ -183,15 +185,16 @@ jobs:
           # that the CLI's WebSocket transport will dial. Its suite stands up
           # its relays on loopback ephemeral ports and spawns its runner in a
           # fresh mkdtemp directory. It runs on this gate because the gate runs
-          # on every pull request and every push to staging, and the relay
-          # checks each proof with core's code, which this gate's scope covers.
+          # on every pull request and every push to staging or main, and the
+          # relay checks each proof with core's code, which this gate's scope
+          # covers.
           - suite: websocket relay
             command: npm run test:unit -w packages/websocket-relay
           # The PeerJS broker (packages/peerjs-broker): its realm, queues,
           # reaper and socket bounds, its options and its runner. Its suite
           # stands up its servers on loopback ephemeral ports. It runs on this
           # gate for the reason the relay's does: the gate runs on every pull
-          # request and every push to staging.
+          # request and every push to staging or main.
           - suite: peerjs broker
             command: npm run test:unit -w packages/peerjs-broker
           # What the broker and the two relays share
@@ -331,9 +334,9 @@ jobs:
   # Gated to same-repository (non-fork) PRs, pushes and releases: this is the
   # one leg that runs a whole test process as root via passwordless sudo, so it
   # is not exposed to fork PRs, which run untrusted workflow/code. Branch PRs
-  # (this repo's normal flow), pushes to staging and releases get full chroot
-  # coverage. If this job is ever made a required status check, configure branch
-  # protection so the skipped fork-PR run does not block the PR.
+  # (this repo's normal flow), pushes and releases get full chroot coverage. If
+  # this job is ever made a required status check, configure branch protection so
+  # the skipped fork-PR run does not block the PR.
   chroot-native:
     name: Hardened native sshd (chroot)
     needs: scope

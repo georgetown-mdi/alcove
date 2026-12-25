@@ -342,7 +342,7 @@ export function pathFilterViolations(
     const workflow = workflowDocument(root, file);
     if (!pushExempt.includes(file) && !pushesOnStaging(workflow)) {
       violations.push(
-        `${file} declares no on.push trigger with branches listing staging, so it does not run on the merged staging tip and a conflict between two pull requests that were each green on their own merges unnoticed. A gating workflow runs on push to staging; add \`push: branches: [staging]\`, or list it in PUSH_EXEMPT_WORKFLOWS in scripts/check-merge-gate-identities.mjs with the reason a push run catches nothing.`,
+        `${file} declares no on.push trigger with branches listing staging, so it does not run on the merged staging tip and a conflict between two pull requests that were each green on their own merges unnoticed. A gating workflow runs on push to staging, and on push to main, whose runs the relay host reads; add \`push: branches: [main, staging]\`, or list it in PUSH_EXEMPT_WORKFLOWS in scripts/check-merge-gate-identities.mjs with the reason a push run catches nothing.`,
       );
     }
     const { declared, filters } = pullRequestTrigger(workflow);

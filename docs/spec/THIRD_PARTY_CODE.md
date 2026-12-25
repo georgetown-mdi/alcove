@@ -119,7 +119,7 @@ The engine does not track upstream `OpenMined/PSI`: upstream is never merged, an
 
 | Control | Where |
 | --- | --- |
-| The C++ tests on Linux x64, Linux arm64 and macOS, the clang-format lint, the packed core's C++ tests in WebAssembly, the JavaScript package's tests on both backends on Linux and macOS, and a build that leaves `MODULE.bazel.lock` unchanged | `.github/workflows/psi_engine.yaml`, on every pull request touching `engine/`, every push to `staging`, and weekly |
+| The C++ tests on Linux x64, Linux arm64 and macOS, the clang-format lint, the packed core's C++ tests in WebAssembly, the JavaScript package's tests on both backends on Linux and macOS, and a build that leaves `MODULE.bazel.lock` unchanged | `.github/workflows/psi_engine.yaml`, on every pull request touching `engine/`, every push to `staging` or `main`, and weekly |
 | Code scanning of the engine's C/C++, and of its TypeScript within the JavaScript/TypeScript analysis | `.github/workflows/codeql.yaml` |
 | Dependabot version updates for the engine's npm tree and the workflow's actions, weekly, with a cooldown | `.github/dependabot.yml`, the `npm` block at `/engine` and the `github-actions` block |
 | Private vulnerability reporting | This repository's [SECURITY.md](../../SECURITY.md), which `engine/SECURITY.md` names |

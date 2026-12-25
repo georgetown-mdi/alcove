@@ -460,12 +460,20 @@ export const workflowRuns = (runs) =>
   JSON.stringify(runs.map((run, index) => ({ id: 1000 + index, ...run })));
 
 /**
- * The promotion's push runs of TIP, and the same commit's earlier push to
- * staging.
+ * The promotion's push runs of TIP, and those of the same commit's earlier push
+ * to staging, which a later push there cancelled.
  */
 export const GREEN = [
-  workflowRun("Static Checks", { head_branch: "staging" }),
-  workflowRun("CLI Build and Test", { head_branch: "staging" }),
+  workflowRun("Static Checks", {
+    head_branch: "staging",
+    conclusion: "cancelled",
+  }),
+  workflowRun("CLI Build and Test", {
+    head_branch: "staging",
+    conclusion: "cancelled",
+  }),
+  workflowRun("Static Checks"),
+  workflowRun("CLI Build and Test"),
   workflowRun("CodeQL"),
   workflowRun("Deploy to Cloudflare Pages"),
 ];
