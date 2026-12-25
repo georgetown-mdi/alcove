@@ -2,9 +2,10 @@
 // Shared CLI file test check.
 //
 // A file under apps/cli/src that two or more files under apps/cli/src/commands/
-// import has rules several commands rely on, so some unit test under
+// import has rules each of them relies on, so some unit test under
 // apps/cli/test/unit must import it. This check fails and names each such file
-// that no test there imports.
+// that no test there imports. One command can have several files there, so a
+// file they share is held to this too.
 //
 // It reads imports with the TypeScript parser, and TypeScript places each at its
 // file, so a relative path and a package name count alike. On both sides:
@@ -139,12 +140,12 @@ export function checkSharedCliTests({ root = repositoryRoot } = {}) {
   if (untested.length === 0)
     return {
       ok: true,
-      message: `a unit test imports each of the ${shared.length} files two or more commands share.`,
+      message: `a unit test imports each of the ${shared.length} files two or more command files share.`,
     };
   return {
     ok: false,
     message: [
-      "two or more commands share each of these files, and no unit test imports it:",
+      "two or more command files share each of these files, and no unit test imports it:",
       ...untested.map(
         ({ file, commands }) => `  ${file} (${commands.length} command files)`,
       ),

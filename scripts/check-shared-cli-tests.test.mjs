@@ -77,7 +77,7 @@ const sharedBy = (statement, test) =>
 
 const IMPORT = 'import { rule } from "../rule";';
 
-/** What the check says of `rule.ts`, or undefined where no commands share it. */
+/** What the check says of `rule.ts`, or undefined where no two command files share it. */
 const ruleIn = (root) => sharedCliFiles(root).find(({ file }) => file === RULE);
 
 describe("a shared file", () => {
@@ -85,7 +85,7 @@ describe("a shared file", () => {
     const { ok, message } = checkSharedCliTests({ root: sharedBy(IMPORT) });
     expect(ok).toBe(false);
     expect(message).toBe(
-      "two or more commands share each of these files, and no unit test imports it:\n" +
+      "two or more command files share each of these files, and no unit test imports it:\n" +
         `  ${RULE} (2 command files)\n` +
         "Add a unit test under apps/cli/test/unit that imports the file and tests its rules.",
     );
@@ -96,7 +96,7 @@ describe("a shared file", () => {
     expect(checkSharedCliTests({ root })).toEqual({
       ok: true,
       message:
-        "a unit test imports each of the 2 files two or more commands share.",
+        "a unit test imports each of the 2 files two or more command files share.",
     });
   });
 
