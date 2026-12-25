@@ -49,7 +49,8 @@ It is the session's last step: the board alone holds the state afterwards.
    sets out.
 3. Consult the PM once over the whole list, through a `project-manager` spawn
    that holds the list, your opinion on each, the consequences of the docket's
-   rulings, and the owner's instruction above quoted verbatim. The quoted
+   rulings, and the owner's instruction above quoted verbatim, with the
+   paragraph under it on the 2026-12-25 revision. The quoted
    instruction is the owner's delegation for the batch: relayed verbatim in
    the spawn prompt, it licenses filing every item you and the PM agree on
    (`.claude/pm/ruleset.md`, Filing and updating items).

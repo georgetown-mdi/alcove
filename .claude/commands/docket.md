@@ -75,9 +75,9 @@ Run only when the owner invokes this command; never start the docket unasked.
    earlier answer as step 2 says before it becomes a docket item, and one that
    step drops goes to `/follow-ups` with the answer cited. A presented line
    that is a plain fault, leaving the owner nothing to choose, is the
-   session's to fix: list the fix as a potential follow-up and record the line
-   in the rulings file as not presented. Only a real choice reaches the
-   docket. The gathered lines left become docket items, broken out by session;
+   session's to fix: list the fix as a follow-up the filing pass files and
+   does not decline, and record the line in the rulings file as not presented.
+   Only a real choice reaches the docket. The gathered lines left become docket items, broken out by session;
    the closing-list lines left each get their own message after the last
    decision item, headed "Ratification N of M" and laid out as the Present
    section sets out, with its score and both lenses' reasons, its

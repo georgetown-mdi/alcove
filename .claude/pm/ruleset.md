@@ -30,7 +30,7 @@ docs (an SVG under `docs/img/`) has an acceptance bullet naming the
 `doc-figure` skill (`.claude/skills/doc-figure/SKILL.md`), which holds the
 method.
 
-**Light -- the default.** A task that adds no new behavior: a correction,
+**Light -- the default.** A small task that adds no new behavior: a correction,
 a sweep, a test pin, a doc or spec line, a deferred review finding. Its whole
 body is under 20 lines -- one summary sentence, one to three acceptance bullets,
 the affected file or area -- with no implementation notes and no open questions.
@@ -51,8 +51,9 @@ One sentence: what is wrong or missing, and what done looks like.
 ```
 
 **Full.** Reserved for genuine capability work -- a new module, protocol step,
-command, or config surface, something a contributor cannot pick up from three
-bullets. A deferred review finding is a light item, never this one.
+command, or config surface -- and for a broad refactor or rename, something a
+contributor cannot pick up from three bullets. A deferred review finding is a
+light item, never this one.
 
 ```markdown
 ## Summary
@@ -344,7 +345,7 @@ filing without it.
 
 Both boards have `Epic` (free text) and `Order` (a number).
 
-An epic is optional on filing: set one of the twelve below when it clearly
+An epic is optional on filing: set one of the epics below when it clearly
 fits, and otherwise leave the field unset. Do not invent a new epic. There are
 two kinds. A project has a finish line, and the owner closes it when that line
 is met; its entry then leaves this list. Every other epic is a topic, which
