@@ -182,7 +182,10 @@ describe("a start", () => {
         ? readdirSync(target).filter(
             (name) => name === path.basename(credential),
           )
-        : readdirSync(target, options)) as typeof fs.readdirSync);
+        : readdirSync(
+            target,
+            options as { withFileTypes: true },
+          )) as typeof fs.readdirSync);
     start();
     expect(fs.existsSync(credential)).toBe(true);
   });
