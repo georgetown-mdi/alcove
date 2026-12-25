@@ -15,6 +15,7 @@ import {
   NO_STUN_URL_WARNING,
   openWebRtcPeerSession,
   relaysLeftOutWarning,
+  StoredSecretsReplacedError,
 } from "../../../src/connection/webrtc/weriftPeer";
 import { snapshotDiagnosticSinkAndLevel } from "../../loggingTestSupport";
 import { waitFor } from "../../support";
@@ -202,6 +203,7 @@ async function startRendezvous(options: {
   dropSecondUnder?: string;
   expectedRegistrations: number;
   onRegistered?: () => void;
+  loadedSecretsStored?: () => Promise<boolean>;
   /** The ICE servers the run lists; absent is one STUN entry. */
   iceServers?: Array<{ urls: string }>;
   relaysLeftOut?: string[];
@@ -245,6 +247,7 @@ async function startRendezvous(options: {
     channelOpenTimeoutMs: 10_000,
     signal: teardown.signal,
     onRegistered: options.onRegistered,
+    loadedSecretsStored: options.loadedSecretsStored,
     peerConnectionFactory: () => {
       const peer = new ScriptedPeer();
       peers.push(peer);
@@ -483,6 +486,7 @@ describe("an acceptor id the coordination server still holds from a dropped run"
         onRegistered: () => {
           registrations += 1;
         },
+        loadedSecretsStored: () => Promise.resolve(true),
       });
       expect(await settled(session)).toBe(false);
 
@@ -606,16 +610,104 @@ describe("an acceptor id the coordination server still holds from a dropped run"
     ]);
   });
 
-  test("a run holding no previous secret is refused at once", async () => {
+  test("an id freed once the key store holds other secrets ends the wait with the refusal, and nothing is offered", async () => {
     holdClock();
+    const { session, sockets } = await startRendezvous({
+      role: "acceptor",
+      sharedSecret: CURRENT,
+      previousSharedSecret: PREVIOUS,
+      rendezvousTimeoutMs: WAIT_MS,
+      held: await heldIds([CURRENT, PREVIOUS], 2_000),
+      expectedRegistrations: 2,
+      loadedSecretsStored: () => Promise.resolve(false),
+    });
+    expect(await settled(session)).toBe(false);
+    await vi.advanceTimersByTimeAsync(10_000);
+
+    const failure = await session.catch((err: unknown) => err);
+    expect(failure).toBeInstanceOf(StoredSecretsReplacedError);
+    expect((failure as ConnectionError).kind).toBe("usage");
+    expect((failure as ConnectionError).message).toBe(ID_TAKEN_MESSAGE);
+    expect(sockets.flatMap((socket) => socket.offeredTo())).toEqual([]);
+    expect(sockets.every((socket) => socket.closeCalls > 0)).toBe(true);
+  });
+
+  test.each([
+    { refused: "its own id", heldSecret: PREVIOUS },
+    { refused: "the other secret's id alone", heldSecret: CURRENT },
+  ])(
+    "a partner whose channel opens after the key store took other secrets is not taken, where the wait was refused $refused",
+    async ({ heldSecret }) => {
+      holdClock();
+      const previous = await idsOf(PREVIOUS);
+      let stored = true;
+      const { session, legUnder } = await startRendezvous({
+        role: "acceptor",
+        sharedSecret: CURRENT,
+        previousSharedSecret: PREVIOUS,
+        rendezvousTimeoutMs: WAIT_MS,
+        held: await heldIds([heldSecret], 2_000),
+        expectedRegistrations: 2,
+        loadedSecretsStored: () => Promise.resolve(stored),
+      });
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(await settled(session)).toBe(false);
+      const { socket, peer } = legUnder(previous.acceptor);
+      expect(socket.offeredTo()).toContain(previous.inviter);
+
+      stored = false;
+      peer.channels[0]!.open();
+      await expect(session).rejects.toThrow(ID_TAKEN_MESSAGE);
+      expect(peer.closeCalls).toBeGreaterThan(0);
+    },
+  );
+
+  test("a key store that cannot be read ends the wait with its own failure", async () => {
+    holdClock();
+    const unreadable = new Error("the key store could not be read");
+    const { session, sockets } = await startRendezvous({
+      role: "acceptor",
+      sharedSecret: CURRENT,
+      previousSharedSecret: PREVIOUS,
+      rendezvousTimeoutMs: WAIT_MS,
+      held: await heldIds([CURRENT, PREVIOUS], 400),
+      expectedRegistrations: 2,
+      loadedSecretsStored: () => Promise.reject(unreadable),
+    });
+    await vi.advanceTimersByTimeAsync(5_000);
+    await expect(session).rejects.toBe(unreadable);
+    expect(sockets.flatMap((socket) => socket.offeredTo())).toEqual([]);
+  });
+
+  test("a wait never refused does not read the key store", async () => {
+    const current = await idsOf(CURRENT);
+    const loadedSecretsStored = vi.fn(() => Promise.resolve(false));
+    const { session, legUnder } = await startRendezvous({
+      role: "acceptor",
+      sharedSecret: CURRENT,
+      previousSharedSecret: PREVIOUS,
+      expectedRegistrations: 2,
+      loadedSecretsStored,
+    });
+    const { peer } = legUnder(current.acceptor);
+    peer.channels[0]!.open();
+    expect((await session).channel).toBe(peer.channels[0]);
+    expect(loadedSecretsStored).not.toHaveBeenCalled();
+  });
+
+  test("a run holding no previous secret is refused at once, and does not read the key store", async () => {
+    holdClock();
+    const loadedSecretsStored = vi.fn(() => Promise.resolve(true));
     const { session, sockets } = await startRendezvous({
       role: "acceptor",
       sharedSecret: CURRENT,
       rendezvousTimeoutMs: WAIT_MS,
       held: await heldIds([CURRENT], BROKER_HOLD_MS),
       expectedRegistrations: 1,
+      loadedSecretsStored,
     });
     await expect(session).rejects.toThrow(ID_TAKEN_MESSAGE);
     expect(sockets).toHaveLength(1);
+    expect(loadedSecretsStored).not.toHaveBeenCalled();
   });
 });

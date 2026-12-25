@@ -30,6 +30,25 @@ import type { RendezvousRole } from "@alcove/relay-protocol/rendezvousRoles";
 
 const webRtcDials = vi.hoisted(() => [] as Array<Record<string, unknown>>);
 
+/** Relays handed out in place of dialed ones, while any are left. */
+const relaysToPark = vi.hoisted(() => [] as Array<ParkedRelay>);
+
+vi.mock(
+  "../../../src/connection/webrtc/websocketRelayConnection",
+  async (importActual) => {
+    const actual =
+      await importActual<
+        typeof import("../../../src/connection/webrtc/websocketRelayConnection")
+      >();
+    return {
+      ...actual,
+      parkWebSocketRelay: (
+        ...args: Parameters<typeof actual.parkWebSocketRelay>
+      ) => relaysToPark.shift() ?? actual.parkWebSocketRelay(...args),
+    };
+  },
+);
+
 vi.mock(
   "../../../src/connection/webrtc/webrtcMessageConnection",
   async (importActual) => ({
@@ -47,11 +66,14 @@ vi.mock(
 
 const { CLI_RELAY_FALLBACK, openWebRtcWithRelayFallback } =
   await import("../../../src/connection/webrtc/relayFallback");
+const { StoredSecretsReplacedError } =
+  await import("../../../src/connection/webrtc/weriftPeer");
 
 snapshotDiagnosticSinkAndLevel();
 
 afterEach(() => {
   webRtcDials.length = 0;
+  relaysToPark.length = 0;
 });
 
 /** Capture every logged line at `level` and above. */
@@ -207,6 +229,17 @@ test("a refused lossy partner channel ends the run after a path failure, even wh
   expect(relay.closeCalls).toBe(1);
 });
 
+test("a refusal over replaced secrets ends the run after a path failure", async () => {
+  const relay = new FakeRelay("wss://a.test/relay", true);
+  const { outcome, webRtc } = race("acceptor", [relay]);
+  webRtc.pathFails();
+  await settle();
+  const refusal = new StoredSecretsReplacedError();
+  webRtc.fails(refusal);
+  await expect(outcome).rejects.toBe(refusal);
+  expect(relay.closeCalls).toBe(1);
+});
+
 test("both budgets expiring together fail with the WebRTC failure and log each relay's refusal", async () => {
   const lines = captureLines(logLibrary.levels.INFO);
   const a = new FakeRelay("wss://a.test/relay");
@@ -309,6 +342,71 @@ test("an empty relay list opens WebRTC alone and dials no relay socket", async (
   expect(webRtcDials).toHaveLength(1);
   expect(webRtcDials[0]).not.toHaveProperty("onPathFailed");
   expect(socketFactory).not.toHaveBeenCalled();
+});
+
+/** Open an acceptor's run whose one relay opens after a WebRTC path failure. */
+async function openOverRelay(options: {
+  idTaken: boolean;
+  loadedSecretsStored: () => Promise<boolean>;
+}) {
+  const relay = new FakeRelay("wss://relay.test/relay", true);
+  relaysToPark.push(relay);
+  const opening = openWebRtcWithRelayFallback(
+    {
+      location: BROKER,
+      role: "acceptor",
+      sharedSecret: "secret",
+      previousSharedSecret: "previous",
+      loadedSecretsStored: options.loadedSecretsStored,
+    },
+    [
+      {
+        url: relay.url,
+        source: "own",
+        exchangeId: "exchange",
+        relayKey: "0".repeat(64),
+        role: "acceptor",
+      },
+    ],
+  );
+  opening.catch(() => {});
+  await vi.waitFor(() => expect(webRtcDials).toHaveLength(1));
+  const dial = webRtcDials[0] as {
+    onIdTaken: () => void;
+    onPathFailed: (failure: WebRtcPathFailure) => void;
+  };
+  if (options.idTaken) dial.onIdTaken();
+  dial.onPathFailed("signaling-unreachable");
+  relay.open();
+  return { opening, relay };
+}
+
+test("a relay that opens in a run refused at the coordination server is closed where the key store holds other secrets", async () => {
+  const { opening, relay } = await openOverRelay({
+    idTaken: true,
+    loadedSecretsStored: () => Promise.resolve(false),
+  });
+  await expect(opening).rejects.toBeInstanceOf(StoredSecretsReplacedError);
+  expect(relay.connection.closes).toBe(1);
+});
+
+test("a relay that opens in a run refused at the coordination server carries the exchange where the key store holds the same secrets", async () => {
+  const { opening, relay } = await openOverRelay({
+    idTaken: true,
+    loadedSecretsStored: () => Promise.resolve(true),
+  });
+  expect(await opening).toBe(relay.connection);
+  expect(relay.connection.closes).toBe(0);
+});
+
+test("a relay that opens in a run never refused carries the exchange with no read of the key store", async () => {
+  const loadedSecretsStored = vi.fn(() => Promise.resolve(false));
+  const { opening, relay } = await openOverRelay({
+    idTaken: false,
+    loadedSecretsStored,
+  });
+  expect(await opening).toBe(relay.connection);
+  expect(loadedSecretsStored).not.toHaveBeenCalled();
 });
 
 test("a listed relay is dialed as the WebRTC rendezvous starts", async () => {

@@ -439,6 +439,15 @@ export interface WebRtcPeerOptions {
   previousSharedSecret?: string;
   /** The store holding {@link previousSharedSecret}; the key file when absent. */
   previousSecretKeptIn?: KeyStoreKind;
+  /**
+   * Whether the run's key store still holds {@link sharedSecret} and
+   * {@link previousSharedSecret}. Read only in a wait under both secrets that
+   * the coordination server refused as `ID-TAKEN`: another run may have held
+   * the id, and replaced the secrets since this one loaded them.
+   */
+  loadedSecretsStored?: () => Promise<boolean>;
+  /** Called each time a wait under both secrets is refused as `ID-TAKEN`. */
+  onIdTaken?: () => void;
   /** ICE servers, already resolved. Empty or absent selects werift's default. */
   iceServers?: Array<RTCIceServer>;
   /**
@@ -1217,6 +1226,33 @@ const ID_STILL_HELD_NOTICE =
   "the coordination server still holds this party's peer id from an earlier " +
   "connection; registering again shortly";
 
+/**
+ * The `ID-TAKEN` refusal of a run whose key store holds other secrets than the
+ * run loaded: another run of this side held the id, and rotated them.
+ */
+export class StoredSecretsReplacedError extends BrokerIdTakenError {}
+
+/**
+ * Check, in a run the coordination server refused as `ID-TAKEN`, that its key
+ * store still holds the secrets it loaded.
+ *
+ * @throws {StoredSecretsReplacedError} when it does not.
+ */
+export async function assertLoadedSecretsStored(
+  options: Pick<WebRtcPeerOptions, "loadedSecretsStored">,
+): Promise<void> {
+  if ((await options.loadedSecretsStored?.()) === false)
+    throw new StoredSecretsReplacedError();
+}
+
+/** How each rendezvous of a wait under two secrets treats an `ID-TAKEN`. */
+interface HeldIdRetry {
+  /** Record a refusal, which either rendezvous may have met. */
+  refused(): void;
+  /** {@link assertLoadedSecretsStored} once either was refused, else nothing. */
+  assertSecretsStored(): Promise<void>;
+}
+
 /** What a rendezvous whose signal aborted rejects with, at every phase. */
 function rendezvousCancelledError(): ConnectionError {
   return new ConnectionError("the WebRTC rendezvous was cancelled", "closed");
@@ -1328,9 +1364,11 @@ export async function openWebRtcPeerSession(
  * unless a partner it met keeps it going; any other failure ends both, as it
  * would end a single rendezvous. A first registration answered `ID-TAKEN` is
  * tried again: a party holds a previous secret after a run that was cut, whose
- * ids the broker may still hold. Both build from one configured list, so the
- * first logs the lines {@link buildPeerConfiguration} gives for it, once for
- * the run, and the second logs none.
+ * ids the broker may still hold. Once either is refused, each offers to a
+ * partner and takes its channel only while the key store holds the secrets the
+ * run loaded. Both build from one configured list, so the first logs the lines
+ * {@link buildPeerConfiguration} gives for it, once for the run, and the second
+ * logs none.
  */
 async function openUnderBothSecrets(
   options: WebRtcPeerOptions,
@@ -1347,6 +1385,16 @@ async function openUnderBothSecrets(
     registered = true;
     options.onRegistered?.();
   };
+  let idTaken = false;
+  const heldId: HeldIdRetry = {
+    refused: () => {
+      idTaken = true;
+      options.onIdTaken?.();
+    },
+    assertSecretsStored: async () => {
+      if (idTaken) await assertLoadedSecretsStored(options);
+    },
+  };
   const legs = [options.sharedSecret, previousSharedSecret].map(
     (secret, index) => {
       const ended = new AbortController();
@@ -1362,7 +1410,7 @@ async function openUnderBothSecrets(
         },
         {
           notices: index === 0 ? log : SILENT_PEER_CONFIGURATION_NOTICES,
-          retryHeldFirstId: true,
+          heldId,
         },
       ).then(
         (session) => ({ session }),
@@ -1396,16 +1444,16 @@ async function openUnderBothSecrets(
 /**
  * {@link openWebRtcPeerSession} under the one secret `options` names. The
  * first attempt logs its configuration's lines to `notices`; later attempts
- * log none. `retryHeldFirstId` tries a first registration answered `ID-TAKEN`
- * again as a later one is, instead of failing at once; one refused to the end
- * fails with that first refusal.
+ * log none. `heldId` tries a first registration answered `ID-TAKEN` again as a
+ * later one is, instead of failing at once; one refused to the end fails with
+ * that first refusal.
  */
 async function openRendezvous(
   options: WebRtcPeerOptions,
   {
     notices = log,
-    retryHeldFirstId = false,
-  }: { notices?: PeerConfigurationNotices; retryHeldFirstId?: boolean } = {},
+    heldId,
+  }: { notices?: PeerConfigurationNotices; heldId?: HeldIdRetry } = {},
 ): Promise<WebRtcPeerSession> {
   const {
     location,
@@ -1524,8 +1572,9 @@ async function openRendezvous(
           err instanceof BrokerSocketDroppedError
         )
           onPathFailed?.("signaling-unreachable");
-        if (!retryHeldFirstId || !(err instanceof BrokerIdTakenError))
+        if (heldId === undefined || !(err instanceof BrokerIdTakenError))
           throw err;
+        heldId.refused();
         firstRefusal = err;
       }
     }
@@ -1562,6 +1611,7 @@ async function openRendezvous(
           err instanceof BrokerUnreachableError ||
           err instanceof BrokerSocketDroppedError;
         if (!idTaken && !unreachable) throw err;
+        if (idTaken) heldId?.refused();
         if (unreachable) onPathFailed?.("signaling-unreachable");
         // The deadline cut this open short, so the wait for the partner ran
         // out, not the open's own bound the clipped number would report.
@@ -1602,7 +1652,6 @@ async function openRendezvous(
     }
   };
 
-  // Only attempt 0 can report: a first registration that fails ends the run.
   const reportRegistered = (): void => {
     try {
       onRegistered?.();
@@ -1648,6 +1697,8 @@ async function openRendezvous(
     };
     try {
       broker = await register(negotiation, attempt > 0);
+      await heldId?.assertSecretsStored();
+      if (signal?.aborted) throw rendezvousCancelledError();
       if (attempt === 0) reportRegistered();
       const remainingMs = deadline - Date.now();
       const finalAttempt = remainingMs <= attemptMs * FINAL_ATTEMPT_STRETCH;
@@ -1663,6 +1714,7 @@ async function openRendezvous(
       const channel = result.opened;
       assertSctpDrainSupported(peer);
       await logSelectedCandidatePair(peer, signal);
+      await heldId?.assertSecretsStored();
       // Take the state hook back off the negotiation, whose interest in it
       // ended when the channel opened.
       // Reaching `failed` or `closed` is the partner lost: docs/spec/WEBRTC_TRANSPORT.md#the-clean-close.

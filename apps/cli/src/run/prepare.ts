@@ -265,6 +265,18 @@ function rendezvousPreviousSecret(
   )?.sharedSecret;
 }
 
+/** Whether `keyStore` still holds the secrets the run loaded into `auth`. */
+async function holdsLoadedSecrets(
+  keyStore: KeyStore,
+  auth: Pick<AuthPersist, "sharedSecret" | "previousSharedSecret">,
+): Promise<boolean> {
+  const stored = await keyStore.load({ warnOnPermissive: false });
+  return (
+    stored?.sharedSecret === auth.sharedSecret &&
+    stored.previousSharedSecret === auth.previousSharedSecret
+  );
+}
+
 /**
  * The parked-receive deadline a file-sync run's message bridge applies: the
  * configured `inactivity_timeout_ms`, else core's default. `peer_timeout_ms`
@@ -495,11 +507,17 @@ async function checkRunLocalInputs(params: {
     previousSharedSecret,
   );
   const webRtcDial =
-    dialed.options.previousSharedSecret === undefined || keyStore === undefined
+    dialed.options.previousSharedSecret === undefined ||
+    auth === null ||
+    keyStore === undefined
       ? dialed
       : {
           ...dialed,
-          options: { ...dialed.options, previousSecretKeptIn: keyStore.kind },
+          options: {
+            ...dialed.options,
+            previousSecretKeptIn: keyStore.kind,
+            loadedSecretsStored: () => holdsLoadedSecrets(keyStore, auth),
+          },
         };
   return {
     keyStore,
