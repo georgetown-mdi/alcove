@@ -21,7 +21,9 @@ later message from the caller as new input.
 - The project's own threat model governs what counts as a finding:
   `docs/SECURITY_DESIGN.md`, Threat model, and `.claude/product-principles.md`,
   The principles ("Don't put obstacles in their way" and "Be strict about data
-  reaching anyone outside the two parties"). Read both before you review.
+  reaching anyone outside the two parties"). Read both before you review. A
+  control over remote or browser-delivered content the operator cannot inspect
+  stays a hard refusal (`CLAUDE.md`, Applications).
 - Scope the branch the brief names, by ref: `git diff "origin/staging...<branch>"`
   (three-dot), never `HEAD` and never a checkout -- your session's checkout is not
   reliably the branch under review. Widen only if the brief says to.
