@@ -203,6 +203,19 @@ const RELAY_KEY_REFUSED_REMEDIES = {
     "partner for a new invitation.",
 } as const;
 
+const INVITATION_RELAY_KEY_REFUSED_REMEDIES = {
+  "not-enrolled":
+    "The relay came from your partner's invitation " +
+    "(connection.invitation_relay). Ask your partner to enroll the exchange " +
+    "at its registrar, or to send a new invitation, then run the exchange " +
+    "again.",
+  "other-key":
+    "The relay came from your partner's invitation " +
+    "(connection.invitation_relay). Ask your partner to have the key it " +
+    "holds for this exchange replaced with the current one, or to send a new " +
+    "invitation, then run the exchange again.",
+} as const;
+
 /**
  * States that a host-key probe makes a single connection attempt; shared by
  * the `doctor host-key` help and the first-use trust remedy so both say the
@@ -466,7 +479,7 @@ export const CLI_FAILURE_REMEDIES: {
   "turn-credential-not-minted": turnCredentialNotMintedRemedy,
   "relay-key-refused": ({ state }, { relayFromInvitation }) =>
     relayFromInvitation === true && state !== "other-key-after-rotation"
-      ? INVITATION_RELAY_SETTING_REMEDY
+      ? INVITATION_RELAY_KEY_REFUSED_REMEDIES[state]
       : RELAY_KEY_REFUSED_REMEDIES[state],
   "relay-proof-expired": relayProofExpiredRemedy,
   "relay-connection-failed": (cause) => {

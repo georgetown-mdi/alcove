@@ -1542,12 +1542,25 @@ test("a refused hello, a message out of turn and a drop after the start each sta
 test("a refused key names the enroll command for this side's own relay, and the partner for one their invitation named", async () => {
   const own = await relayDial();
   const invited = await invitationRelayDial();
-  for (const code of [4003, 4004]) {
+  for (const [code, partnerStep] of [
+    [
+      4003,
+      "Ask your partner to enroll the exchange at its registrar, or to send " +
+        "a new invitation, then run the exchange again.",
+    ],
+    [
+      4004,
+      "Ask your partner to have the key it holds for this exchange replaced " +
+        "with the current one, or to send a new invitation, then run the " +
+        "exchange again.",
+    ],
+  ] as const) {
     expect(failureRemedy(relayRefusalError(own, code, ""))).toContain(
       "alcove relay enroll",
     );
     expect(failureRemedy(relayRefusalError(invited, code, ""))).toBe(
-      INVITATION_REMEDY,
+      "The relay came from your partner's invitation " +
+        `(connection.invitation_relay). ${partnerStep}`,
     );
   }
   const options = { afterCutRotation: true };
