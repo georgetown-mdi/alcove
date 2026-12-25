@@ -1,4 +1,4 @@
-import { Button, Text } from "@mantine/core";
+import { Button } from "@mantine/core";
 
 import {
   MAKE_TERMS_UPDATE_LABEL,

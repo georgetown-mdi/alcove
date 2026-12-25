@@ -13,16 +13,15 @@ import { CAPTURED_STDERR_CAP } from "@jobs/capturedCliChild";
 import { JobManager } from "@jobs/jobManager";
 import { termsPreviewDigest } from "@jobs/pastedTermsApply";
 
+import { MAX_JOB_STATUS_RESPONSE_BYTES } from "@psi/jobClient/jobApiBody";
 import { applyConsoleTermsUpdate } from "@psi/jobClient/termsUpdateClient";
 import { applyJobTermsProposal } from "@psi/jobClient/termsProposalClient";
 import { termsApplyWarningNotice } from "@console/termsUpdateModel";
 
-import { MAX_JOB_STATUS_RESPONSE_BYTES } from "@psi/jobClient/jobApiBody";
-
 import { tempDataRoot } from "@alcove/testkit/scratchDirs";
 
-import { route as RunApplyRoute } from "../../src/server/routes/$jobId/apply-terms";
 import { route as PastedApplyRoute } from "../../src/server/routes/config/apply-terms";
+import { route as RunApplyRoute } from "../../src/server/routes/$jobId/apply-terms";
 
 import {
   STUB_CLI_PATH,
@@ -190,30 +189,33 @@ const PATHS: Array<
   ],
 ];
 
-describe.each(PATHS)("the warning a successful apply of %s prints", (_, run) => {
-  test("is shown escaped once, without its log prefix", async () => {
-    const { outcome } = await run(
-      `${WARN_PREFIX}every run will be refused: ${PARTNER_VALUE}\n`,
-    );
-    expect(outcome.kind).toBe("applied");
-    const notice = termsApplyWarningNotice(outcome);
-    expect(notice).toBe(
-      "The command line warned while applying the update. The CLI wrote on " +
-        `stderr: every run will be refused: ${ESCAPED_ONCE}.`,
-    );
-  });
+describe.each(PATHS)(
+  "the warning a successful apply of %s prints",
+  (_, run) => {
+    test("is shown escaped once, without its log prefix", async () => {
+      const { outcome } = await run(
+        `${WARN_PREFIX}every run will be refused: ${PARTNER_VALUE}\n`,
+      );
+      expect(outcome.kind).toBe("applied");
+      const notice = termsApplyWarningNotice(outcome);
+      expect(notice).toBe(
+        "The command line warned while applying the update. The CLI wrote on " +
+          `stderr: every run will be refused: ${ESCAPED_ONCE}.`,
+      );
+    });
 
-  test("is still an applied change where it fills the captured stderr", async () => {
-    const { outcome, answeredBytes } = await run(
-      `${WARN_PREFIX}${"\u20ac".repeat(CAPTURED_STDERR_CAP)}\n`,
-    );
-    expect(answeredBytes).toBeGreaterThan(MAX_JOB_STATUS_RESPONSE_BYTES);
-    expect(outcome.kind).toBe("applied");
-    expect(termsApplyWarningNotice(outcome)).toContain("\\u20ac\\u20ac");
-  });
+    test("is still an applied change where it fills the captured stderr", async () => {
+      const { outcome, answeredBytes } = await run(
+        `${WARN_PREFIX}${"\u20ac".repeat(CAPTURED_STDERR_CAP)}\n`,
+      );
+      expect(answeredBytes).toBeGreaterThan(MAX_JOB_STATUS_RESPONSE_BYTES);
+      expect(outcome.kind).toBe("applied");
+      expect(termsApplyWarningNotice(outcome)).toContain("\\u20ac\\u20ac");
+    });
 
-  test("is absent where the command printed nothing", async () => {
-    const { outcome } = await run("");
-    expect(outcome).toStrictEqual({ kind: "applied" });
-  });
-});
+    test("is absent where the command printed nothing", async () => {
+      const { outcome } = await run("");
+      expect(outcome).toStrictEqual({ kind: "applied" });
+    });
+  },
+);
