@@ -43,6 +43,10 @@ import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import { writeFileInPlace } from "@alcove/party-files/fileUtils";
 
 import type { ReconcileDiff } from "./config/reconcileDiffs";
+import {
+  registrationPathname,
+  signalingDefaultsApplied,
+} from "./connection/webrtc/brokerClient";
 import { fileKeyStore, type KeyStore } from "./keyStore";
 import { loadKeyFile, type KeyFile } from "./keyFile";
 import { connectionFromEndpoint } from "./invitationEndpoint";
@@ -293,8 +297,9 @@ function foldersOf(server: {
  * The settings `endpoint` names differently from `kept`, in the order the
  * confirmation lists them. An SFTP connection compares its server, its
  * folder or folder pair (the invitation's pair as this party reads it), and
- * its `sftp_relay`; a WebRTC one its coordination server. A shared-folder
- * connection names this party's own paths, so its folders are not compared.
+ * its `sftp_relay`; a WebRTC one its coordination server, by the host, port
+ * and path a run dials for each. A shared-folder connection names this
+ * party's own paths, so its folders are not compared.
  */
 export function keptSettingDifferences(
   kept: ConnectionConfig,
@@ -334,11 +339,15 @@ export function keptSettingDifferences(
       });
   }
   if (kept.channel === "webrtc" && endpoint.channel === "webrtc") {
+    const seeded = connectionFromEndpoint(endpoint).connection;
+    if (seeded.channel !== "webrtc") return [];
     const { server } = kept;
+    const own = signalingDefaultsApplied(server);
+    const invited = signalingDefaultsApplied(seeded.server);
     if (
       server.host.toLowerCase() !== endpoint.host.toLowerCase() ||
-      server.port !== endpoint.port ||
-      server.path !== endpoint.path
+      own.port !== invited.port ||
+      registrationPathname(own.path) !== registrationPathname(invited.path)
     )
       differences.push({
         setting: "coordinationServer",

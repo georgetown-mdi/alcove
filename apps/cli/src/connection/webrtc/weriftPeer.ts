@@ -41,6 +41,7 @@ import {
   BrokerSocketDroppedError,
   BrokerUnreachableError,
   connectToBroker,
+  signalingDefaultsApplied,
 } from "./brokerClient";
 import {
   describeSelectedCandidatePair,
@@ -639,7 +640,7 @@ export function brokerLocationFromConnection(
   server: WebRTCConnectionConfig["server"],
   inform: (message: string) => void = (message) => log.info(message),
 ): BrokerLocation {
-  const secure = server.secure ?? true;
+  const { secure, port, path } = signalingDefaultsApplied(server);
   // The connection schema admits port 0 (an OS-assigned ephemeral port) because
   // it is a legal port number; nothing listens on it, so refuse it here with the
   // field named rather than dial `:0` and report a connect failure.
@@ -647,9 +648,8 @@ export function brokerLocationFromConnection(
     throw new UsageError(
       `this webrtc connection's server port (${server.port}) is not a ` +
         "dialable port; set `port` to a value between 1 and 65535, or omit it " +
-        `to use the default (${secure ? 443 : 80})`,
+        `to use the default (${signalingDefaultsApplied({ secure }).port})`,
     );
-  const path = server.path ?? "/";
   const moved = authorityMovingSignalingField({ host: server.host, path });
   if (moved === "host") throw new UsageError(WEBRTC_BROKER_HOST_REFUSED);
   if (moved === "path") throw new UsageError(WEBRTC_BROKER_PATH_REFUSED);
@@ -658,7 +658,7 @@ export function brokerLocationFromConnection(
   if (!secure) inform(PLAINTEXT_SIGNALING_NOTICE);
   return {
     host: server.host,
-    port: server.port ?? (secure ? 443 : 80),
+    port,
     path,
     key: server.key ?? DEFAULT_BROKER_KEY,
     secure,

@@ -120,6 +120,32 @@ export interface BrokerMessage {
   payload?: unknown;
 }
 
+/**
+ * The scheme, port and path a webrtc connection's `server` block dials: TLS
+ * where it names no `secure`, the scheme's standard port where it names no
+ * `port`, and the root where it names no `path`.
+ */
+export function signalingDefaultsApplied(server: {
+  port?: number;
+  path?: string;
+  secure?: boolean;
+}): Pick<BrokerLocation, "port" | "path" | "secure"> {
+  const secure = server.secure ?? true;
+  return {
+    secure,
+    port: server.port ?? (secure ? 443 : 80),
+    path: server.path ?? "/",
+  };
+}
+
+/**
+ * The pathname a registration requests of a server mounted at `path`: one
+ * separator precedes `peerjs`, so `/psi` and `/psi/` request the same one.
+ */
+export function registrationPathname(path: string): string {
+  return `${path.endsWith("/") ? path.slice(0, -1) : path}/peerjs`;
+}
+
 /** The broker message types this client acts on. */
 export const BROKER_MESSAGE = {
   open: "OPEN",
@@ -500,12 +526,7 @@ function brokerUrl(
   token: string,
 ): string {
   const url = brokerAuthority(location);
-  // A path of "/" must not produce "//peerjs"; anything else keeps its shape and
-  // gains exactly one separator.
-  const base = location.path.endsWith("/")
-    ? location.path.slice(0, -1)
-    : location.path;
-  url.pathname = `${base}/peerjs`;
+  url.pathname = registrationPathname(location.path);
   url.search = new URLSearchParams({
     key: location.key,
     id,
