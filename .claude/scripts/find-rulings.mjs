@@ -8,6 +8,7 @@
 // Usage:
 //   node find-rulings.mjs <word> [word ...]
 //   node find-rulings.mjs --section <name> <word> [word ...]
+//   node find-rulings.mjs --fresh <word> [word ...]
 //
 // A hit holds every given word, case-insensitively, each starting at a word
 // start: `poll` matches `polling`, and `sent` does not match `consent`. Pass the decision's 2-3 most specific subject words. Sections, in
@@ -68,6 +69,8 @@
 // the host, whatever its words. A run that reuses one prints a note saying when
 // the listing was read; without that note the boards were read by the run
 // itself. An older listing is never used, not even when a fresh one fails.
+// Anything written since a listing is not in it: `--fresh` lists both boards
+// again, whatever is kept, and keeps the new listings in place of the old.
 //
 // Worked example, a made-up question of whether the default poll interval is
 // 5 seconds, which the owner had already ruled twice:
@@ -106,9 +109,10 @@ export const SECTION_NAMES = [
 ];
 
 const USAGE =
-  "Usage: node find-rulings.mjs [--section <name>] <word> [word ...]\n" +
+  "Usage: node find-rulings.mjs [--section <name>] [--fresh] <word> [word ...]\n" +
   "       (searches both boards in every status, docs, rules, the staging log, and scratch/;\n" +
-  "       --section prints one section in full, uncut)\n" +
+  "       --section prints one section in full, uncut; --fresh lists both boards again\n" +
+  "       instead of reusing a kept listing)\n" +
   `       section names: ${SECTION_NAMES.join(", ")}\n`;
 
 const BOARDS = [9, 10];
@@ -406,19 +410,19 @@ function keptListing(path) {
 
 /**
  * Every item of `board`, as { items, readAt, reused }: the listing kept in
- * `directory` when it was read less than LISTING_REUSE_MS ago, else a fresh one,
- * which is kept in its place. `readAt` is when the listing began, since a page
- * already read misses a change made before the last one. The file is replaced by
- * a rename, so runs side by side each read a whole one. A listing that cannot be
- * kept is still returned.
+ * `directory` when it was read less than LISTING_REUSE_MS ago and `fresh` is not
+ * set, else a new one, which is kept in its place. `readAt` is when the listing
+ * began, since a page already read misses a change made before the last one. The
+ * file is replaced by a rename, so runs side by side each read a whole one. A
+ * listing that cannot be kept is still returned.
  */
 export async function boardListing(
   board,
-  { directory, now = Date.now, fetchItems = fetchAllItems },
+  { directory, fresh = false, now = Date.now, fetchItems = fetchAllItems },
 ) {
   const path = join(directory, `find-rulings.board-${board}.json`);
   const readAt = now();
-  const kept = keptListing(path);
+  const kept = fresh ? null : keptListing(path);
   const age = kept === null ? Infinity : readAt - kept.readAt;
   if (age >= 0 && age < LISTING_REUSE_MS) return { ...kept, reused: true };
   const items = await fetchItems(board, { withBody: true });
@@ -439,12 +443,12 @@ export async function boardListing(
 export function reuseNote(board, readAt, now = Date.now()) {
   const minutes = Math.floor((now - readAt) / 60_000);
   const time = new Date(readAt).toISOString().slice(0, 19);
-  return `note: board ${board} as listed at ${time}Z, ${minutes} min ago; it shows no change since then, so read an item you need current by id with fetch-issues.mjs`;
+  return `note: board ${board} as listed at ${time}Z, ${minutes} min ago; anything written since is not in it, and --fresh reads the boards again`;
 }
 
-async function boardHits(words, directory) {
+async function boardHits(words, { directory, fresh }) {
   const results = await Promise.allSettled(
-    BOARDS.map((board) => boardListing(board, { directory })),
+    BOARDS.map((board) => boardListing(board, { directory, fresh })),
   );
   const items = [];
   const failures = [];
@@ -753,13 +757,14 @@ export function renderSection(section, { notes = [] } = {}) {
 }
 
 /**
- * The words and the `--section` name in `argv`, or an `error` message. A
- * `--section` value must be one of SECTION_NAMES, and at least one word is
- * required.
+ * The words, the `--section` name and whether `--fresh` is in `argv`, or an
+ * `error` message. A `--section` value must be one of SECTION_NAMES, and at
+ * least one word is required.
  */
 export function parseArgs(argv) {
   const words = [];
   let section = null;
+  let fresh = false;
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === "--section" || arg.startsWith("--section=")) {
@@ -769,10 +774,13 @@ export function parseArgs(argv) {
         return {
           words,
           section,
+          fresh,
           error: `unknown section ${value === undefined ? "(none given)" : JSON.stringify(value)}; the section names are ${SECTION_NAMES.join(", ")}`,
         };
       }
       section = value;
+    } else if (arg === "--fresh") {
+      fresh = true;
     } else if (arg.trim() !== "") {
       words.push(arg);
     }
@@ -780,6 +788,7 @@ export function parseArgs(argv) {
   return {
     words,
     section,
+    fresh,
     error: words.length === 0 ? "no words given" : null,
   };
 }
@@ -793,6 +802,7 @@ async function main() {
   const {
     words,
     section: onlySection,
+    fresh,
     error,
   } = parseArgs(process.argv.slice(2));
   if (error !== null) {
@@ -803,7 +813,7 @@ async function main() {
   const notes = [];
   let incomplete = false;
 
-  const boards = boardHits(words, primaryScratch(root));
+  const boards = boardHits(words, { directory: primaryScratch(root), fresh });
   try {
     git(["fetch", "--quiet", "origin", "staging"], root);
   } catch {

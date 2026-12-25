@@ -117,10 +117,25 @@ describe("a kept board listing", () => {
     ).toMatchObject({ reused: false, items: [{ id: 2 }] });
   });
 
-  it("is named with its time and age", () => {
-    expect(reuseNote(9, START, START + 4.5 * 60_000)).toContain(
+  it("is read again on --fresh, and the new one kept", async () => {
+    const { list } = listings();
+    await list(START);
+    const second = { items: [{ id: 2 }], readAt: START + 1 };
+    expect(await list(START + 1, { fresh: true })).toEqual({
+      ...second,
+      reused: false,
+    });
+    expect(await list(START + 2)).toEqual({ ...second, reused: true });
+  });
+
+  it("is named with its time, its age and the flag that reads again", () => {
+    const note = reuseNote(9, START, START + 4.5 * 60_000);
+    expect(note).toContain(
       "board 9 as listed at 2026-01-05T14:00:00Z, 4 min ago",
     );
+    expect(note).toContain("anything written since is not in it");
+    expect(note).toContain("--fresh reads the boards again");
+    expect(note).not.toContain("\n");
   });
 
   // The stub's short listing fails a run that fetches, so a second run that
@@ -146,6 +161,15 @@ describe("a kept board listing", () => {
     expect(second.stdout).toMatch(/note: board 9 as listed at \S+Z, 0 min ago/);
     expect(second.stdout).toMatch(/note: board 10 as listed at/);
     expect(second.stdout).not.toContain("could not search board");
+
+    const third = await runBoardScript(
+      "find-rulings.mjs",
+      ["--fresh", ...args],
+      { cwd: fixture.dir, listing: "short" },
+    );
+    expect(third.stdout).toContain("could not search board 9");
+    expect(third.stdout).toContain("could not search board 10");
+    expect(third.stdout).not.toContain("as listed at");
   });
 });
 
@@ -428,10 +452,15 @@ describe("parseArgs", () => {
     expect(parseArgs(["poll", "--section", "docs", "interval"])).toEqual({
       words: ["poll", "interval"],
       section: "docs",
+      fresh: false,
       error: null,
     });
     expect(parseArgs(["--section=commits", "poll"]).section).toBe("commits");
     expect(parseArgs(["poll"]).section).toBeNull();
+    expect(parseArgs(["poll", "--fresh"])).toMatchObject({
+      words: ["poll"],
+      fresh: true,
+    });
   });
 
   it("names the valid sections for an unknown or missing one", () => {

@@ -177,7 +177,8 @@ which one it has rather than trusting the caller:
 
 - each base must be an ancestor of its own head;
 - the post-rebase base must descend from the pre-rebase one, or hold all its
-  changes, as it does once a stacked branch's parent is squash-merged (below);
+  changes, as it does once a stacked branch's parent is squash-merged (below,
+  with what that check misses);
 - the attested head must NOT be an ancestor of the new head.
 
 The last is the discriminator. A base sync leaves a merge commit whose first
@@ -195,12 +196,18 @@ from the parent's old head to the reviewed head, and from the new base to the
 rebased head. The pre-rebase base to name is therefore the parent's old head,
 which the verifier treats as a second parent of the new base.
 
-It does so only when the new base holds everything the old one did. It merges
-the old base into the new one with `git merge-tree` and refuses when the merged
-tree differs from the new base at any path but markdown and the spec
+It merges the old base into the new one with `git merge-tree` and refuses when
+the merged tree differs from the new base at any path but markdown and the spec
 wording-change lists. Without that check, a pre-rebase base naming one of the
 branch's own commits, which the rebase then dropped, would hold: neither end's
 diff contains the dropped commit.
+
+The check misses one such commit: one that only puts a line of the parent's back
+to the text the parent started from. The three-way merge takes the new base's
+side, so the run reports HOLDS although the rebase dropped the commit. The base
+to name is therefore the merged parent pull request's head, as
+`gh pr view <parent> --json headRefOid` prints it. A branch that was not stacked
+on that head is refused, and takes a round.
 
 | What happened to the stacked branch | Verdict |
 | --- | --- |

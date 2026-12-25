@@ -19,16 +19,21 @@
 // included, at both ends -- unless a claim in the ledger's rows names the path,
 // or any claim names no file.
 // Refuses on shape unless each base is an ancestor of its own head, the new base
-// descends from the old, and the pre-rebase head is not an ancestor of the new
-// head. A diff record it does not model fails the run.
+// descends from the old or holds all its changes (below), and the pre-rebase
+// head is not an ancestor of the new head. A diff record it does not model fails
+// the run.
 //
 // A branch stacked on a parent that was squash-merged since names the parent's
 // old head, the commit the reviewed head was stacked on, as its pre-rebase base.
 // The new base does not descend from it, so the run merges it into the new base
 // (`git merge-tree`, no ref or worktree touched) and takes it as a second parent
 // of the new base when that merge changes nothing there but exempt paths. A
-// change it holds that the new base lacks, or that conflicts with it, refuses:
-// it could be the branch's own commit, which no comparison would cover.
+// change it holds that the new base lacks, or that conflicts with it, refuses,
+// so a base naming a commit of the branch's own is refused too, except where
+// that commit only puts a line of the parent's back to the text the parent
+// started from: the merge takes the new base's side, and a rebase that dropped
+// the commit reports HOLDS. The base to name is therefore the merged parent pull
+// request's head, as `gh pr view <parent> --json headRefOid` prints it.
 //
 // Exit codes: 0 the property holds; 1 it is violated or a changed path could
 // not be verified; 2 usage, a shape this path does not apply to, an unreadable
@@ -89,9 +94,11 @@ export function isAncestor({ ancestor, descendant, git }) {
 /**
  * The paths, exempt ones aside, that merging `oldBase` into `newBase` would
  * change in `newBase`: where `oldBase` holds a change `newBase` lacks or
- * conflicts with. Empty when all of it landed there, as a squash merge of
- * `oldBase` leaves it. `git merge-tree` exits 1 on a conflict and still prints
- * the merged tree, whose conflicted files then differ; any other failure throws.
+ * conflicts with. Empty after a squash merge of `oldBase`. A three-way merge
+ * reads text `oldBase` put back to the merge base's as unchanged, so an empty
+ * result does not show that every commit of `oldBase` landed. `git merge-tree`
+ * exits 1 on a conflict and still prints the merged tree, whose conflicted files
+ * then differ; any other failure throws.
  */
 export function unlandedPaths({ oldBase, newBase, git }) {
   const mergeArgs = ["merge-tree", "--write-tree", "--no-messages"];
@@ -554,7 +561,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   );
   if (parentSquashed)
     process.stdout.write(
-      `${oldBase} is taken as the old head of a squash-merged parent: ${newBase} does not descend from it but holds all its changes, markdown aside\n`,
+      `${oldBase} is taken as the old head of a squash-merged parent: ${newBase} does not descend from it, and merging it in changes nothing there, markdown aside\n`,
     );
 
   if (collected.unreadable.length > 0) {

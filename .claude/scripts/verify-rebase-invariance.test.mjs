@@ -896,6 +896,21 @@ describe("a branch stacked on a parent that was squash-merged", () => {
     );
   });
 
+  // The limit the script's header states.
+  it("does not see a branch commit that puts a line of the parent's back", () => {
+    const fixture = stackedFixture();
+    fixture.git(["switch", "-q", "-c", "undo", fixture.parentHead]);
+    fixture.write("src/parent.ts", spaced(1));
+    const undo = fixture.commit("Undo the parent's line");
+    expect(
+      unlandedPaths({
+        oldBase: undo,
+        newBase: fixture.newBase,
+        git: fixture.git,
+      }),
+    ).toEqual([]);
+  });
+
   it("does not count markdown the merge reworded", () => {
     const fixture = stackedFixture(({ write }) =>
       write("docs/notes.md", "# Notes\n\nReworded at the merge.\n"),
