@@ -22,6 +22,7 @@ import {
   managedRunReinvites,
   managedRunRetryable,
   managedRunTierFailure,
+  recordedRunFailure,
   termsChangeTakenOnFailure,
   withShownCause,
 } from "@recurring/managedRunLaunchModel";
@@ -1215,12 +1216,11 @@ describe("classifyManagedRunFailure: an SFTP server refusing connections", () =>
       kind: "sftp-connections-refused",
       title: "The run could not be completed",
       message:
-        "The SFTP server is refusing connections from this address for a " +
+        "The SFTP server was refusing connections from this address for a " +
         "short time, usually after failed sign-ins: it answered " +
         '"Not allowed at this time" where it should have identified ' +
-        "itself. Wait a few minutes, then try again. The address the " +
-        "server refuses is the SFTP relay's, which this page connects " +
-        "through.",
+        "itself. Wait a few minutes, then try again. The refused address " +
+        "is the SFTP relay's, which this page connects through.",
       recovery: "retry",
     });
   });
@@ -1244,20 +1244,17 @@ describe("classifyManagedRunFailure: an SFTP server refusing connections", () =>
       outcome: "failed",
       failureKind: "sftp-connections-refused",
     });
-    const laterVisit = managedRunFailureFromRecord(
-      record({ ...SFTP_RECORD_FIELDS, lastRun }),
-      undefined,
-      NOW,
+    const after = record({ ...SFTP_RECORD_FIELDS, lastRun });
+    expect(recordedRunFailure(after, undefined, NOW, false)).toEqual(
+      shown(new BrowserSshConnectionsRefusedError()),
     );
-    expect(laterVisit).toEqual(shown(new BrowserSshConnectionsRefusedError()));
+    expect(recordedRunFailure(after, undefined, NOW, true)).toBeUndefined();
   });
 
-  test("shows the transport alert at a later visit to a record without the kind", () => {
-    const laterVisit = withCopy(
-      managedRunFailureFromRecord(stored, undefined, NOW),
-    );
-    expect(laterVisit.kind).toBe("transport");
-    expect(laterVisit.message).not.toContain("refusing connections");
+  test("shows no alert at a later visit to a record without the kind", () => {
+    expect(
+      recordedRunFailure(stored, undefined, NOW, false),
+    ).toBeUndefined();
   });
 
   test("records a transport failure once the data exchange began", () => {

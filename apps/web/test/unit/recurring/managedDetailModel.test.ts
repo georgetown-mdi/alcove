@@ -933,18 +933,13 @@ describe("runHistoryEntries lists the runs the record keeps", () => {
         recentRuns,
       }),
     );
-    expect(refused.failure).toBeUndefined();
-    expect(refused.failureDetail).toBe(
-      "The SFTP server is refusing connections from this address for a " +
-        "short time, usually after failed sign-ins: it answered " +
-        '"Not allowed at this time" where it should have identified ' +
-        "itself. Wait a few minutes, then try again. The address the " +
-        "server refuses is the SFTP relay's, which this page connects " +
-        "through.",
+    expect(refused.failure).toBe(
+      "the SFTP server was refusing connections from this address for a " +
+        "short time, which waiting a few minutes and running again clears",
     );
+    expect(refused.failureDetail).toBeUndefined();
     expect(refused.disclosure).toContain("Nothing was disclosed");
     expect(transport.failure).toBe("the connection failed");
-    expect(transport.failureDetail).toBeUndefined();
   });
 
   test("gives a TURN key failure stored without its reason one line for all of them", () => {

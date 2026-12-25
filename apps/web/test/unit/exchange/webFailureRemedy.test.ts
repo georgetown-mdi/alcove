@@ -485,8 +485,8 @@ test("the SFTP host-key, server and file causes take the remedy this app can act
 
 test("a refused connection names the SFTP relay's address as the refused one", () => {
   expect(webRemedyForCause({ kind: "sftp-connections-refused" })).toBe(
-    `${SFTP_CONNECTIONS_REFUSED_REMEDY} The address the server refuses is ` +
-      "the SFTP relay's, which this page connects through.",
+    `${SFTP_CONNECTIONS_REFUSED_REMEDY} The refused address is the SFTP ` +
+      "relay's, which this page connects through.",
   );
 });
 

@@ -592,7 +592,7 @@ A failed run's title is one of these:
 - **The run could not be completed.** Running again is the step. It is notified
   only where a change you made since has cleared the cause, where your
   partner's terms changed and the change was declined, or, over SFTP, where the
-  server is refusing connections for a short time, usually after failed
+  server was refusing connections for a short time, usually after failed
   sign-ins (wait a few minutes, then try again); other failures of this kind
   wait for your next visit.
 

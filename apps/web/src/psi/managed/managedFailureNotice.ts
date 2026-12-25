@@ -508,16 +508,6 @@ function partnerStorageText(
   };
 }
 
-/** The SFTP server is refusing connections for a time, in the words the
- * one-off exchange states it in. */
-export function sftpConnectionsRefusedText(): ManagedFailureText {
-  return {
-    cause: failureCauseSentence({ kind: "sftp-connections-refused" }),
-    step: SFTP_CONNECTIONS_REFUSED_WEB_REMEDY,
-    notification: { step: SFTP_CONNECTIONS_REFUSED_REMEDY },
-  };
-}
-
 const TEMPORARY_PROBLEM =
   "This is usually a temporary connection problem, not a problem with your " +
   "data.";
@@ -793,7 +783,15 @@ const KINDS: Readonly<Record<ManagedFailedTier, FailureKind>> = {
     group: "run-again",
     sent: "unstated",
     notified: "after-failure",
-    describe: () => sftpConnectionsRefusedText(),
+    // Past tense: a later visit reads this once the refusal has ended.
+    describe: () => ({
+      cause:
+        "The SFTP server was refusing connections from this address for a " +
+        "short time, usually after failed sign-ins: it answered " +
+        '"Not allowed at this time" where it should have identified itself.',
+      step: SFTP_CONNECTIONS_REFUSED_WEB_REMEDY,
+      notification: { step: SFTP_CONNECTIONS_REFUSED_REMEDY },
+    }),
   },
   // The record holds no wait, so the time is stated only for a WebRTC run,
   // whose wait is fixed: an SFTP run's follows from the two record counts.

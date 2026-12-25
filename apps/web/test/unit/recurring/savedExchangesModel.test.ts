@@ -197,7 +197,7 @@ describe("savedExchangeRow", () => {
       NOW,
     );
     expect(row.status).toBe(
-      "Last run stopped: the SFTP server is refusing connections " +
+      "Last run stopped: the SFTP server was refusing connections " +
         `(${dateTimeLabel(new Date(at))}); wait a few minutes, then try again`,
     );
   });

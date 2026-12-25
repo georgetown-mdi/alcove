@@ -246,8 +246,8 @@ export const PARTNER_REFUSED_SET_REMEDY =
 /** The web app's remedy for an SFTP server refusing connections: the server
  * sees the SFTP relay's address, not this browser's. */
 export const SFTP_CONNECTIONS_REFUSED_WEB_REMEDY =
-  `${SFTP_CONNECTIONS_REFUSED_REMEDY} The address the server refuses is ` +
-  "the SFTP relay's, which this page connects through.";
+  `${SFTP_CONNECTIONS_REFUSED_REMEDY} The refused address is the SFTP ` +
+  "relay's, which this page connects through.";
 
 /** The remedy for such a run on an exchange that signs nothing, live or
  * recorded, in the words every surface states it in (docs/WEB_APP.md, Running

@@ -390,7 +390,7 @@ A limit: a file name the server lists is used as the server gives it, joined to 
 - **A refused connection.**
   A server whose whole answer is OpenSSH's refusal line makes `connectBrowserSsh` reject with `BrowserSshConnectionsRefusedError`, tagged with the catalog's `sftp-connections-refused` cause, in place of the relay's close (`browserSshClient.ts`).
   A one-off exchange's alert, on either seat, takes the title "The SFTP server is refusing connections", states the catalog's sentence for the cause and the browser's remedy, which says that the refused address is the SFTP relay's, and offers Try again.
-  A saved exchange a person runs shows the sentence and remedy as its message, unless the exchange has expired, or this run's own outcome was not saved over an earlier failure whose alert comes first.
+  A saved exchange a person runs states the refusal in the past tense, with that remedy, as its message, unless the exchange has expired, or this run's own outcome was not saved over an earlier failure whose alert comes first.
   A standing condition an earlier run raised shows in its own section beside the alert.
   The run is recorded as an `"sftp-connections-refused"` failure, as a scheduled run's is ([MANAGED_EXCHANGE_RECORD.md](MANAGED_EXCHANGE_RECORD.md), the `lastRun` row), so the run history, a later visit's alert, and the between-visit notification name the refusal too.
 - **A refused rename.**
