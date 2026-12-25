@@ -11,6 +11,7 @@ import {
   PARTNER_CHANNEL_NOT_RELIABLE_REMEDY,
   PARTNER_STOPPED_AT_MATCHING_REMEDY,
   PARTNER_STOPPED_RESPONDING_REMEDY,
+  SFTP_CONNECTIONS_REFUSED_LINE,
   SFTP_CONNECTIONS_REFUSED_REMEDY,
   failureCauseSentence,
 } from "@alcove/failure-causes/failureCause";
@@ -786,9 +787,10 @@ const KINDS: Readonly<Record<ManagedFailedTier, FailureKind>> = {
     // Past tense: a later visit reads this once the refusal has ended.
     describe: () => ({
       cause:
-        "The SFTP server was refusing connections from this address for a " +
-        "short time, usually after failed sign-ins: it answered " +
-        '"Not allowed at this time" where it should have identified itself.',
+        "The SFTP server was refusing connections from the SFTP relay's " +
+        "address for a short time, usually after failed sign-ins: it " +
+        `answered "${SFTP_CONNECTIONS_REFUSED_LINE.trimEnd()}" where it ` +
+        "should have identified itself.",
       step: SFTP_CONNECTIONS_REFUSED_WEB_REMEDY,
       notification: { step: SFTP_CONNECTIONS_REFUSED_REMEDY },
     }),

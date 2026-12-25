@@ -177,7 +177,7 @@ const TIERS: Record<
   "sftp-connections-refused": [
     RUN_AGAIN,
     ["failed"],
-    "The SFTP server was refusing connections from this address for a short " +
+    "The SFTP server was refusing connections from the SFTP relay's address for a short " +
       "time, usually after failed sign-ins: it answered " +
       '"Not allowed at this time" where it should have identified itself. ' +
       "Wait a few minutes, then try again.",

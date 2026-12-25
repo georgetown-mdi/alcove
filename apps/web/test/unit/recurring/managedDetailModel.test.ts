@@ -934,8 +934,8 @@ describe("runHistoryEntries lists the runs the record keeps", () => {
       }),
     );
     expect(refused.failure).toBe(
-      "the SFTP server was refusing connections from this address for a " +
-        "short time, which waiting a few minutes and running again clears",
+      "the SFTP server was refusing connections from the SFTP relay's address " +
+        "for a short time",
     );
     expect(refused.failureDetail).toBeUndefined();
     expect(refused.disclosure).toContain("Nothing was disclosed");

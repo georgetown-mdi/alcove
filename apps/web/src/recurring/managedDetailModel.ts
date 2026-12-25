@@ -482,8 +482,8 @@ const FAILURE_KIND_LABELS: Record<
   "message-write-unconfirmed":
     "a message may or may not have reached your partner",
   "sftp-connections-refused":
-    "the SFTP server was refusing connections from this address for a short " +
-    "time, which waiting a few minutes and running again clears",
+    "the SFTP server was refusing connections from the SFTP relay's address " +
+    "for a short time",
   "terms-change": "your partner's terms changed",
   cancelled: "you stopped the run",
 };

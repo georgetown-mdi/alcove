@@ -1216,7 +1216,7 @@ describe("classifyManagedRunFailure: an SFTP server refusing connections", () =>
       kind: "sftp-connections-refused",
       title: "The run could not be completed",
       message:
-        "The SFTP server was refusing connections from this address for a " +
+        "The SFTP server was refusing connections from the SFTP relay's address for a " +
         "short time, usually after failed sign-ins: it answered " +
         '"Not allowed at this time" where it should have identified ' +
         "itself. Wait a few minutes, then try again. The refused address " +
