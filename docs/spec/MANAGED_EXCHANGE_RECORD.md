@@ -626,9 +626,9 @@ re-invite: the secret compare and the run+rotate lock.
 (`takesPartnerReinvite`) takes a fresh invitation from its partner in place.
 The invitation reaches it three ways: pasted on the record's page, read on that page from an invitation file the operator chooses (`readInvitationFile`, under `MAX_INVITATION_FILE_BYTES`) into the same field, or opened on the accept page, which offers it as for [a webrtc record](#a-webrtc-record-taking-its-partners-invitation).
 A file the browser cannot read, one past that bound, and one holding only whitespace are refused with the start page's text, and the field is left as it was.
-The take is not held while a file is read, or while the pin note shown before a take is worked out.
+The take is held until the page has read the field's text, which gives the pin note and says whether the partner signs; it is not held while a file is read.
+Where the partner signs and the record does not, the take also waits until this party turns signing on, and one write stores the new secret and the signing setting.
 A take started while a file is read uses the field's text from before the file, and the file's text then replaces the take's message.
-A take started before the pin note shows keeps the pin as any take does, and its message states the pin.
 The text is decoded as an invitation; under the run+rotate lock, taken
 with `ifAvailable`, the stored record is read and narrowed.
 The driver (`apps/web/src/psi/managed/managedReinviteAcceptDriver.ts`) then
