@@ -722,6 +722,7 @@ It goes through the driver, the reading, the refusals, the pin handling and the 
   An invitation whose `inviterRetainsFiles` is true is offered to no record, since every take refuses it.
   An entry that does not parse is skipped, and a store that cannot be read offers nothing.
   The first record returned is chosen first.
+  A limit: the page reads whether a record signs when it lists the record, so where signing is turned off in another tab after that, the take leaves the exchange unsigned, and a partner that signs refuses each run until signing is turned on again under **Signed receipt** on the exchange's page or the partner stops signing.
 - **How a record is found.** The invitation states no record id, so the match is on terms alone. Where several records match, the operator chooses one; the operator may also accept the invitation as a new exchange.
   The take reads the chosen record again under the run+rotate lock, taken with `ifAvailable`, or queued once the offer's stop control has stopped this window's waiting run, and the in-use and used-before refusals are made there, whatever the offer read.
 - **The connection.** The rotation states the invitation's endpoint as `webrtcEndpoint`. `applyManagedExchangeAcceptedReinvite` requires one on a webrtc record and refuses one on an sftp record.

@@ -19,3 +19,4 @@
 - - -> A refusal or a fault of that second review leaves the text held.
 - - -> The answer is `200 { "status": "not-held" }` for a reference the console does not hold, for which the page sends the operator back to the start page, to open the configuration in the working folder where it is that invitation's, or else the invitation again.
 - - -> Once the accept page has made a signing key over a kept `alcove.yaml`, it asks here again, a page opened by a link under the reference its own review answered, and until it has the answer it says so and does not let the operator continue.
+- - -> A limit: the page reads whether a record signs when it lists the record, so where signing is turned off in another tab after that, the take leaves the exchange unsigned, and a partner that signs refuses each run until signing is turned on again under **Signed receipt** on the exchange's page or the partner stops signing.
