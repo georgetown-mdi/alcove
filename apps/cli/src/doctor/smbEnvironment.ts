@@ -1,10 +1,9 @@
 import { UsageError } from "@alcove/errors/errors";
 
 // The input contract `alcove doctor` reads. It is the environment, not flags:
-// the caller is the Windows file-drop setup script (and the host-side launcher
-// that follows it), which already passes these names to the container, and the
-// password must not become an argv value that every `ps` on the machine can
-// read. Keeping the whole set in one place means the non-secret fields cannot
+// the caller is the Windows file-drop setup script, which already passes these
+// names to the container, and the password must not become an argv value that
+// every `ps` on the machine can read. Keeping the whole set in one place means the non-secret fields cannot
 // drift onto the command line one at a time and take the password with them.
 
 /** The SMB dialects the setup script offers to pin. */

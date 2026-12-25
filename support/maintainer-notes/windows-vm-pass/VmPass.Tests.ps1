@@ -1,8 +1,9 @@
 <#
 .SYNOPSIS
     Smoke over the Windows VM pass driver beside it: console input into a
-    Command Prompt set /p, and the Read-Host stand-in driving Start-Alcove.ps1
-    against a stub engine, with the share password kept off every screen.
+    Command Prompt set /p, and the Read-Host stand-in driving
+    Setup-AlcoveFileDrop.ps1 against a stub engine, with the share password
+    kept off every screen.
     Run it through ..\ci-resolution-tests.ps1.
 #>
 
@@ -83,40 +84,27 @@ Describe 'The Read-Host stand-in' {
             'echo password=%SMB_PASS% 1>&2',
             'echo READY 1>&2',
             'exit /b 0')
-
-        # The stub engine starts nothing, so something else answers on the
-        # console's port.
-        $script:Listener = New-Object -TypeName Net.Sockets.TcpListener -ArgumentList ([Net.IPAddress]::Loopback, 0)
-        $script:Listener.Start()
-        $script:ListenerPort = ([Net.IPEndPoint] $script:Listener.LocalEndpoint).Port
-    }
-
-    AfterAll {
-        if ($script:Listener) { $script:Listener.Stop() }
     }
 
     It 'removes the password from a screen' {
         Protect-Screen "before $($script:SmokePassword) after" | Should -Be 'before <password removed> after'
     }
 
-    It 'drives the launcher to the console and back, the password off its screen' {
-        New-Item -ItemType File -Path $script:Pass.StopFile -Force | Out-Null
+    It 'drives the setup script to its closing screen, the password off it' {
         $path = @($script:StubBin,
             (Join-Path $env:SystemRoot 'System32'),
             $env:SystemRoot,
             (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0')) -join ';'
 
-        $run = Invoke-StandInRun -Name 'smoke-launcher' -Target (Get-Launcher) -Environment @{ PATH = $path } `
-            -Arguments @{ DataRoot = (Get-WorkFolder 'op'); RendezvousDir = '\\alcove-ci-server\exchange\drop'
-                VolumeName = 'alcove-smoke'; Port = $script:ListenerPort; NoBrowser = $true } `
-            -Answers @('y', 'ciuser', '', '@password', '@wait-stop-file')
+        $run = Invoke-StandInRun -Name 'smoke-setup' -Target (Get-SetupScript) -Environment @{ PATH = $path } `
+            -Arguments @{ DropPath = '\\alcove-ci-server\exchange\drop'; VolumeName = 'alcove-smoke' } `
+            -Answers @('y', 'ciuser', '', '@password', 'y')
         $shape = Get-RunShape $run
-        $artifact = Get-Content -Raw -LiteralPath (Join-Path $script:Pass.Artifacts 'smoke-launcher.txt')
+        $artifact = Get-Content -Raw -LiteralPath (Join-Path $script:Pass.Artifacts 'smoke-setup.txt')
 
         $run.TimedOut | Should -BeFalse -Because $shape
         $run.Exit | Should -Be 0 -Because $shape
-        $run.Screen | Should -Match 'The console is at' -Because $shape
-        $run.Screen | Should -Match 'The console has stopped\.' -Because $shape
+        $run.Screen | Should -Match 'Ready to run an exchange' -Because $shape
         $run.Screen | Should -Match 'Password: \(password\)' -Because $shape
         $run.Screen | Should -Match 'password=<password removed>' -Because $shape
         $run.Screen | Should -Not -Match $script:SmokePassword

@@ -61,8 +61,8 @@ on:
       - "tsconfig.library.json"
       # The FIPS leg runs both harnesses out of this directory.
       - "support/fips-probe/**"
-      # The file-drop setup and launcher scripts delegate every check they make
-      # to a capability of the image, and the capability step below exercises
+      # The file-drop setup scripts delegate every check they make to a
+      # capability of the image, and the capability step below exercises
       # what they invoke against the image this job builds. The edit that can
       # break that gate is a support-script edit, so it has to be inside the
       # trigger; the two scripts beside it derive the set and drive the runs.
@@ -687,8 +687,8 @@ jobs:
       # a derived dependency with nothing to exercise it fails the run.
       #
       # Against the image this job just built, which is the right subject for the
-      # launchers and the setup scripts: they ship stamped with a release's
-      # manifest digest, so their image is locked to the commit they were built
+      # setup scripts: they ship stamped with a release's manifest digest, so
+      # their image is locked to the commit they were built
       # from and a script that outruns the source tree in the same pull request is
       # caught here. The published job below asks the same of the floating tag,
       # which the commands on the setup pages and the web app's accept kit run.

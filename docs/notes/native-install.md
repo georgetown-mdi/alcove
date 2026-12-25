@@ -348,7 +348,7 @@ What the console drives, in place of "The console drives the process in the cont
 
 ### How the double-click entry differs from the host launchers
 
-The host launchers are being removed.
+The host launchers, `Start-Alcove.ps1` and `start-alcove.sh`, have been removed.
 The owner, 2026-12-19, verbatim: "I guess what I don't understand is why we bridged the gap from helping users run in the recommended way (docker invocations where they can see what is happening and know how their data will be accessed), to just running it for them." and "Just running random powershell or command scripts will likely be treated with justified skepticism."
 
 The native entry is not a launcher revived:

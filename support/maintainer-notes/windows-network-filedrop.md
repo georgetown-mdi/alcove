@@ -29,31 +29,23 @@ folder and reading the DFS tab.
   unattended exchange. It never runs them. It shows each command it runs, and
   asks before the image download, the first write to the share, and the
   replacement of a volume. `ConvertTo-PastedArgument` quotes what it prints.
-- `Start-Alcove.ps1` -- the launcher: the same ground plus starting the console
-  and opening it. It dot-sources the setup script with `-LoadFunctionsOnly` for
-  the path resolution, the credential prompts and the CIFS volume sequence
-  rather than carrying a second copy of any of them, which is why the two travel
-  together. A release publishes both, the Command Prompt script and its helper
-  beside them, with the release's digest stamped into each script that runs an
-  image; a copy that is not stamped refuses to run.
-- `start-alcove.sh` -- the launcher for macOS and Linux. It shares only the
-  doctor's exit codes with the PowerShell one; there is no resolution
-  machinery in it, because a path the host can see is a path the engine can.
+  A release publishes it, the Command Prompt script and that script's helper,
+  with the release's version and digest stamped into the two that run an image;
+  a copy that is not stamped refuses to run.
 - `README.md` -- the setup page, covering this script and the Command Prompt
   one alike.
 - `troubleshooting.md` -- the page the script's errors cite by section name.
 - `passwords.md` -- the account decision, cited by the script in two places.
 
-The three scripts listed above run the doctor without `--json`, print the lines
-it writes, and branch on its exit code alone: 0 passes, 78 offers a run again,
-69 and 64 stop, and 125 and above are Docker failing to start the container.
+It and the Command Prompt script run the doctor without `--json`, print the
+lines it writes, and branch on its exit code alone: 0 passes, 78 offers a run
+again, 69 and 64 stop, and 125 and above are Docker failing to start the
+container.
 
-The two PowerShell scripts and the Command Prompt script go one step further: a
-code none of those names is first checked against the engine, because a stopped
-engine makes `docker run` exit 1 (recorded below as P4b), so when the version
-query no longer answers they say Docker stopped rather than blaming the script.
-`start-alcove.sh` does not make that check and reports such a code as one it
-does not know.
+Both go one step further: a code none of those names is first checked against
+the engine, because a stopped engine makes `docker run` exit 1 (recorded below
+as P4b), so when the version query no longer answers they say Docker stopped
+rather than blaming the script.
 
 The Command Prompt script and its container-side shell script have their own
 notes, [`cmd_windows-network-filedrop.md`](cmd_windows-network-filedrop.md).
@@ -70,6 +62,11 @@ copy of a diagnostic is a copy that drifts, which is the argument that eventuall
 moved the whole battery into the image.
 
 ## State
+
+The dated passes and measurements on this page also ran two launcher scripts,
+`Start-Alcove.ps1` and `start-alcove.sh`, which started the console for the
+operator and have since been removed. Where a record names a launcher, it means
+one of those.
 
 **The CIFS volume pins `uid=1000,gid=1000`, and that mapping is measured
 against a native Windows server, 17 September 2026.** The published image runs
@@ -243,84 +240,19 @@ their calls at. It reaches those functions by dot-sourcing the script with
 `-LoadFunctionsOnly`, a switch that defines the functions and stops before the
 setup flow; two of its tests hold that switch to its contract from both sides,
 since a guard that swallowed the flow would leave every operator with a script
-that does nothing. Of what lies past resolution, the credential and volume
-sequences are reached only through the launcher's suite below; the container
-checks are verified by the passes above and by nothing else.
+that does nothing. What lies past resolution is driven against a stub engine:
+the credential and volume sequences, and each screen the checks lead to.
 `ci-resolution-tests.ps1` runs the suites and reports them as check-run
 annotations, which is all a reader of a CI run can see.
 
-**The launchers, as of 6 August 2026: both are driven end to end against a stub
-engine.** `scripts/start-alcove-launcher.test.mjs` drives `start-alcove.sh` on
-Linux CI against a stub engine on PATH -- a real process reading the real
-argument vector, so the mounts and the publish binding are asserted as the
-engine receives them. Covered: the unstamped refusal, and
-that it happens before the engine is touched at all; the sourcing contract from
-both sides; the doctor's lines printed verbatim, a carriage return in them
-blanked; a 78 running again on yes; a declined run again; a 69 that is not
-offered again; 125, 64 and an unknown code each stopping; the docker-then-podman
-order; the
-account the container is run as and the pasted-credential scratch override that
-travels with it, with the host's own kind stubbed each way and `id` stubbed at
-root, where a sudo run takes the account sudo names and a root run naming none
--- or naming root in either number, however that number is spelled -- passes no
-identity and no override at all; the read-only bind on the input mount, and the
-writable rendezvous bind beside it when one folder was given as both; a battery
-per folder the console is given, and one battery when the same folder was given
-for all of them; what each folder has to answer -- an input
-folder that reads and will not write carrying on, an unreadable one stopping,
-and a folder given as both the input and the rendezvous held to the writes; and
-one pass reaching the console. Nothing there pulls the real image, opens a
-browser, or reaches a network.
-
-**What the identity route has not been driven against is an engine.**
-`start-alcove.sh` runs the container as the operator's own account on a Linux
-host, which is the answer to a bind mount carrying host ownership through to an
-image that runs as a fixed number. The stub engine reads the argument vector and
-answers; what it cannot say is what a real one does with it. Rootless podman is
-the case to drive first: it maps a container account into a subordinate range
-rather than onto the host account of the same number, so `--user` there may need
-`--userns=keep-id` beside it or instead of it, and only a run settles which.
-That is why the troubleshooting page offers that flag as something to try rather
-than as the fix, and says there that we have not run it.
-Docker Engine on Linux, where the route was chosen, has been reasoned about and
-not run either. The macOS branch passes no identity at all, which is what it did
-before this, so nothing there is newly unmeasured. The read-only bind on the
-input mount belongs to the same list: the suite asserts that `:ro` is in the
-argument vector, and what an engine refuses through it is a question only a run
-answers. So does the troubleshooting page's account of a folder writable only
-through a supplementary group -- what `--user` does with the other groups a
-login carries has been reasoned about here and not run.
-
-`Start-Alcove.ps1` is covered by `Start-Alcove.Tests.ps1`: the screen under
-each exit code of the doctor, the loop that offers a run again on 78 and the
-sign-in again with no as its default, the release stamp, the registry order, the
-console's argument vector, the parameter-name reader the dot-source protects
-itself with, the engine it chooses, and both engine wrappers on a PC with no
-docker.
-
-Its network flow is driven end to end on the runner: a stamped copy of the
-launcher, the setup script beside it, a stub `docker.cmd` first on a PATH
-holding no other engine, and a listener the suite itself holds open on the
-console's port. That run answers the confirmation prompt from a redirected
-standard input, creates the volume, runs the `doctor mount` battery over it,
-starts the detached container and waits for the port -- and asserts that the
-`-VolumeName` the operator passed reaches the volume, the battery, the console's
-rendezvous mount and the removal line the run prints, none of them carrying the
-setup script's default in its place. One substitution: the copy of the setup
-script beside the launcher answers `Read-ShareCredential` from a definition of
-its own, because `Read-Host -AsSecureString` reads the console rather than a
-redirected standard input, which the suite holds as a case of its own. Nothing
-else is stubbed, and the `param()` block whose collision the run is there to
-catch is the real one.
-
 **What every stub above cannot reach is the image, and that is measured
-separately.** Each of these scripts delegates its checks to a capability of
+separately.** Each setup script delegates its checks to a capability of
 `ghcr.io/georgetown-mdi/alcove`, and a stub engine answers for the image whatever the image
 would really have said. `image_smoke.yaml`'s capability gate closes that: it
 derives the set from the scripts -- the Alcove argument vectors they hand a
 container, and the helper scripts the `.cmd` pipes into a shell in it -- and runs
 each against a real image, once against the one the job just built -- the
-subject for the launchers and setup scripts, which run their release's digest --
+subject for the setup scripts, which run their release's digest --
 and once a week against the published `ghcr.io/georgetown-mdi/alcove:latest`
 the setup pages' own commands run. A helper's in-image tools are resolved by its own run rather than listed,
 and a call site added to any of these scripts fails
@@ -329,11 +261,10 @@ unmeasured is the same as everywhere else here: Windows, a real share, and the
 `.cmd` path's own batch flow around the helpers it pipes in. Detail:
 [docs/spec/CONTAINER_IMAGES.md](../../docs/spec/CONTAINER_IMAGES.md).
 
-The folder picker, its typed fallback, the credential prompt itself and the
-paths that need a real engine and a real share were executed by the 17 September
-2026 pass below, against the launcher as it then stood.
+The credential prompt itself and the paths that need a real engine and a real
+share were executed by the 17 September 2026 pass below.
 
-The 3 November 2026 pass below drove all three scripts again with an image
+The 3 November 2026 pass below drove the scripts again with an image
 built from staging, on Docker Desktop and Podman, against a real share, their
 prompts answered by a stand-in or typed as console input rather than by a
 person:
@@ -355,36 +286,16 @@ link's target.
 **Constrained language mode is driven in CI by a policy, measured on 27 October
 2026 (run 40505959607) to take effect.** `ConstrainedLanguage.Tests.ps1`,
 run alone by the workflow's `clm` job, sets the machine environment variable
-`__PSLockdownPolicy=4` and runs both scripts in new `powershell.exe` sessions
-against the stub engine. It asserts:
-
-- the setup script's preflight refusal, its pointer to the Command Prompt
-  script, exit 1, and no call reaching the engine;
-- the launcher's warning, its typed folder prompt in place of the picker, and a
-  folder on this PC reaching the console.
-
-A network folder typed into the launcher's prompt -- a mapped letter and a UNC
-path over the runner's loopback share -- is recorded as a `Measured_`
-annotation rather than asserted. That the variable puts a new session in
-ConstrainedLanguage with no restart is measured: the `Rig_clm` annotation of
-that run shows child sessions started by `-Command` and by `-File` in
-ConstrainedLanguage while the harness session stayed FullLanguage, and the
-suite passed 5 of 5. The suite's first test, and a harness check in
-`ci-resolution-tests.ps1`, fail the job when the sessions under test ran in any
-other mode. A real WDAC or AppLocker policy on a managed endpoint is not what
-this drives.
-
-What the `Measured_clm_*` annotations of that run show, against the stub engine:
-a mapped letter (`Y:\drop`) and a UNC path (`\\localhost\<share>\drop`) typed at
-the launcher's prompt under constrained language each start the console, with
-the typed path passed as a bind mount (`--volume Y:\drop:/rendezvous`, and
-`--volume \\localhost\<share>\drop:/rendezvous`) and no network-share volume
-created (`volume_create=false`).
-
-Against Docker Desktop on the 3 November 2026 pass below, outside constrained
-language, the same two binds of a real share did not reach it: a `-v` of a
-folder on a mapped letter ran (exit 0) and listed an empty folder, and the UNC
-form was refused (exit 125, "is not a valid Windows path").
+`__PSLockdownPolicy=4` and runs the setup script in a new `powershell.exe`
+session against the stub engine. It asserts the script's preflight refusal, its
+pointer to the Command Prompt script, exit 1, and no call reaching the engine.
+That the variable puts a new session in ConstrainedLanguage with no restart is
+measured: the `Rig_clm` annotation of that run shows child sessions started by
+`-Command` and by `-File` in ConstrainedLanguage while the harness session
+stayed FullLanguage, and the suite passed 5 of 5. The suite's first test, and a
+harness check in `ci-resolution-tests.ps1`, fail the job when the sessions under
+test ran in any other mode. A real WDAC or AppLocker policy on a managed
+endpoint is not what this drives.
 
 **The web app's Task Scheduler lines are driven in CI under two cultures.**
 `ScheduleLines.Tests.ps1`, run alone by the workflow's `schedule` job, reads
@@ -467,47 +378,30 @@ letter mapped to it, an elevated `Get-SmbConnection` lists the target share by
 the server's own name beside the namespace share (`Q3_resolve`,
 `smb_connections`).
 
-The launcher's CIFS volume options are the setup script's -- since 5 August 2026
-literally, through `New-ShareVolume`, which the launcher calls with `-Engine`
-naming whichever engine it found. Its credential prompts, its password-comma
-refusal and its volume replace-or-refuse sequence are the setup script's copies
-too, reached through the same dot-source: the launcher's own copies of all three
-were deleted rather than kept in step.
-
-**The engine.** All three scripts run docker when it answers and podman
+**The engine.** Both scripts run docker when it answers and podman
 otherwise, since some operators have no Docker access and use Podman.
 
-- Each chooses in a function of its own -- `Find-ContainerEngine` in the
-  launcher, `Find-SetupEngine` in the setup script -- because the launcher
-  chooses before it can load the setup script, and in a constrained language
-  mode never loads it.
-- An engine counts only when it answers. The launcher asks each a bare
-  `version`; the setup script asks docker the `{{.Server.Os}}` question its
-  Windows-containers check reads, and podman a bare `version`, since podman's
-  `{{.Server.Os}}` field has not been tried here.
+- The setup script chooses in `Find-SetupEngine`.
+- An engine counts only when it answers. The setup script asks docker the
+  `{{.Server.Os}}` question its Windows-containers check reads, and podman a
+  bare `version`, since podman's `{{.Server.Os}}` field has not been tried here.
 - Every later engine command each script runs goes through the engine chosen,
   and every message naming an engine names that one, with one shared line per
   engine saying how to start it.
-- Covered against stubs: the launcher's suite drives the choice in each
-  order and the screen when neither answers; the setup suite drives its choice
-  and a whole run through a stub podman behind a docker that does not answer.
+- Covered against stubs: the setup suite drives the choice, when neither answers
+  too, and a whole run through a stub podman behind a docker that does not
+  answer.
 - Run against Podman 6.1.4 by the 3 November 2026 pass below, as far as the
-  engine choice: with docker off the PATH and the machine running, the
-  launcher printed "Using podman." and the setup script "Podman is running.";
-  with the machine stopped, each printed "Podman is installed but is not
-  answering." and exited 1. No container ran under Podman on that pass.
+  engine choice: with docker off the PATH and the machine running, the setup
+  script printed "Podman is running."; with the machine stopped, it printed
+  "Podman is installed but is not answering." and exited 1. No container ran
+  under Podman on that pass.
 - The Command Prompt script chooses as the setup script does; its notes say
   how, and what its suite covers.
 
-What that sharing costs the launcher, and what to look at first on a real
-Windows pass: it now prints the setup script's fuller credential preamble and
-its longer refusals, names the device it is creating the volume for, and says
-that the volume is mounted the first time it is used. Nothing there changes
-what it does.
-
-CI runs both PowerShell scripts to their Windows-containers refusal against
-the hosted runner's own engine, which serves Windows containers. The Command
-Prompt script's own branch is not covered.
+CI runs the PowerShell script to its Windows-containers refusal against the
+hosted runner's own engine, which serves Windows containers. The Command Prompt
+script's own branch is not covered.
 
 Both `docker run` calls that replaced the here-strings -- the argument vectors
 that invoke `doctor probe` and `doctor mount`, the exit codes the script
@@ -521,8 +415,7 @@ it being wrong is a wrong message rather than a wrong outcome.
 A copy of the image on the PC older than the doctor is not looked for: such an
 image answers `doctor probe` with 64, which the setup scripts cannot tell from a
 refused value, so their text for 64 names both causes and the `docker pull` of
-the floating tag that removes the second. The launchers run the digest they
-were released with, so an older copy is not one they can meet.
+the floating tag that removes the second.
 
 A later pass ran the script in the form it had on 30 July 2026, from Windows
 against the same
@@ -1081,7 +974,7 @@ becomes available, measure the premise first -- if `Get-SmbConnection` does
 name the target, a much smaller fix exists.
 
 **Briefly reversed, then removed: the suggestion as an offer.**
-`Start-Alcove.ps1` once asked `Get-SmbConnection` for a correction when the
+A launcher once asked `Get-SmbConnection` for a correction when the
 operator said the resolved server and share were wrong, and offered what it
 found. The offer is gone. It was reached only after a declined confirmation, it
 needed rights an ordinary operator's window has not been shown to hold, and on
@@ -1370,7 +1263,8 @@ pair on one share.
 
 Two folders on one share take one volume of the folder that holds both, mounted
 at `/rendezvous`, with each folder named by `JOB_RENDEZVOUS_DIR` and
-`JOB_RENDEZVOUS_OUTBOUND_DIR`: the form the launcher's pair was measured in.
+`JOB_RENDEZVOUS_OUTBOUND_DIR`: the form the pair of the 17 September 2026
+pass was measured in.
 [DEPLOYMENT.md](../../docs/DEPLOYMENT.md) describes a volume for each folder at
 the console's two fixed paths, which no run has measured on one share.
 

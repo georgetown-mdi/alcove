@@ -32,7 +32,7 @@ permissions:
 
 jobs:
   # What `ghcr.io/georgetown-mdi/alcove:latest` answers, and what it ships. The
-  # launchers and setup scripts run their release's digest, but the commands on
+  # setup scripts run their release's digest, but the commands on
   # the setup pages and the web app's accept kit on a `main` build run that
   # floating tag, which is published only from a version tag: a capability can be
   # on the default branch and absent from the tag for as long as no release has

@@ -5,13 +5,11 @@
 
 .DESCRIPTION
     Each lap's screen is saved to <WorkRoot>\artifacts\<lap>.txt with the share
-    password removed. Laps: SelfTest, V1.1-V1.7, V2.1-V2.3, Podman, V3.2-V3.4,
-    V4.1, V4.2, V5. Every name of the lab -- the share's drive, its account,
-    the DFS path and its target -- is a parameter.
-
-    There is no V3.1: over an RDP session UI Automation found no tab in the
-    folder's Properties sheet, so the DFS tab is not read and V3.4 runs on the
-    known target.
+    password removed. Laps: SelfTest, V1.1-V1.4, V1.7, V2.1-V2.3, Podman, V3.2,
+    V4.1, V5; the pass records in ..\windows-network-filedrop.md name laps by
+    these numbers, so a removed lap's number is not reused. Every name of the
+    lab -- the share's drive, its account, the DFS path and its target -- is a
+    parameter.
 
     The share password is read from a DPAPI file that -SaveSecret writes from a
     masked prompt. It reaches the scripts as a SecureString through
@@ -50,13 +48,12 @@ $script:SourceRoot = (Resolve-Path (Join-Path $script:HelperFolder '..\..\..')).
 $script:PowerShellExe = Join-Path $PSHOME 'powershell.exe'
 $script:Image = 'ghcr.io/georgetown-mdi/alcove:latest'
 
-# The scripts' own Hide-Secret and engine wrapper, loaded into a module so that
-# their parameters and variables stay out of this script's scope.
+# The setup script's own Hide-Secret and engine wrapper, loaded into a module so
+# that its parameters and variables stay out of this script's scope.
 New-Module -Name AlcoveVmPassScripts -ScriptBlock {
     param([string] $Folder)
-    . (Join-Path $Folder 'Start-Alcove.ps1') -LoadFunctionsOnly
     . (Join-Path $Folder 'Setup-AlcoveFileDrop.ps1') -LoadFunctionsOnly
-    Export-ModuleMember -Function 'Hide-Secret', 'Invoke-EngineQuiet'
+    Export-ModuleMember -Function 'Hide-Secret', 'Invoke-Docker'
 } -ArgumentList $script:GuideFolder | Import-Module -Force
 
 function Initialize-Pass {
@@ -64,8 +61,7 @@ function Initialize-Pass {
 
     $script:Pass = @{
         Work = Join-Path $Root 'work'; Artifacts = Join-Path $Root 'artifacts'
-        Runs = Join-Path $Root 'run'; Launcher = Join-Path $Root 'launcher'
-        StopFile = Join-Path $Root 'run\stop'; SecretFile = $Secret
+        Runs = Join-Path $Root 'run'; SecretFile = $Secret
     }
     foreach ($key in $Lab.Keys) { $script:Pass[$key] = $Lab[$key] }
     foreach ($folder in @($script:Pass.Work, $script:Pass.Artifacts, $script:Pass.Runs)) {
@@ -133,7 +129,7 @@ function Start-StandInRun {
 
     $requestFile = Join-Path $script:Pass.Runs ('request-' + [guid]::NewGuid().ToString('N') + '.json')
     $request = [ordered]@{ target = $Target; arguments = $Arguments; answers = [string[]] $Answers
-        secretFile = $script:Pass.SecretFile; stopFile = $script:Pass.StopFile }
+        secretFile = $script:Pass.SecretFile }
     [IO.File]::WriteAllText($requestFile, ($request | ConvertTo-Json -Depth 4))
 
     $info = New-Object Diagnostics.ProcessStartInfo
@@ -157,8 +153,6 @@ function Complete-StandInRun {
     if (-not $exited) {
         $Run.Process.Kill()
         $Run.Process.WaitForExit(10000) | Out-Null
-        # The launcher's console container is named for its process.
-        Invoke-EngineQuiet -EngineArgs @('stop', "alcove-console-$($Run.Process.Id)") | Out-Null
     }
     $screen = ''
     foreach ($stream in @($Run.Out, $Run.Err)) {
@@ -241,7 +235,7 @@ function Send-AtPrompt {
 
 function Invoke-Engine {
     param([string[]] $EngineArgs)
-    Invoke-EngineQuiet -EngineArgs $EngineArgs
+    Invoke-Docker -DockerArgs $EngineArgs
 }
 
 function Invoke-Detached {
@@ -300,39 +294,19 @@ function Remove-Volumes {
     foreach ($name in $Names) { Invoke-Engine @('volume', 'rm', $name) | Out-Null }
 }
 
-function Get-ConsoleReport {
-    param([string] $Route, [int] $Port = 3000)
-    try { return (Invoke-RestMethod -Uri "http://127.0.0.1:$Port/api/jobs/$Route" -TimeoutSec 5) } catch { return $null }
-}
-
 function Wait-ConsoleReport {
-    <#  The console's report once it answers, or nothing when the run ends
-        first or it never answers. #>
-    param($Run, [string] $Route = 'rendezvous', [int] $TimeoutSeconds = 600)
+    <#  The console's report of its shared folder once it answers, or nothing
+        when it never does. #>
+    param([int] $TimeoutSeconds = 600)
 
     $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
     while ((Get-Date) -lt $deadline) {
-        $report = Get-ConsoleReport -Route $Route
+        $report = $null
+        try { $report = Invoke-RestMethod -Uri 'http://127.0.0.1:3000/api/jobs/rendezvous' -TimeoutSec 5 } catch { }
         if ($report) { return $report }
-        if ($Run -and $Run.Process.HasExited) { return $null }
         Start-Sleep -Seconds 3
     }
     return $null
-}
-
-function Get-Launcher {
-    <#  A copy of the launcher stamped with the image digest, as a release
-        stamps it, with the setup script beside it. #>
-    if (-not $script:Pass.ImageDigest) { throw '-ImageDigest is needed for a launcher lap' }
-    New-Item -ItemType Directory -Path $script:Pass.Launcher -Force | Out-Null
-    $source = Get-Content -Raw -LiteralPath (Join-Path $script:GuideFolder 'Start-Alcove.ps1')
-    $placeholderLine = "`$AlcoveImageDigest = '@@ALCOVE_IMAGE_DIGEST@@'"
-    $stamped = $source.Replace($placeholderLine, "`$AlcoveImageDigest = '$($script:Pass.ImageDigest)'")
-    if ($stamped -eq $source) { throw 'the launcher has no digest placeholder to stamp' }
-    $launcher = Join-Path $script:Pass.Launcher 'Start-Alcove.ps1'
-    [IO.File]::WriteAllText($launcher, $stamped)
-    Copy-Item -LiteralPath (Join-Path $script:GuideFolder 'Setup-AlcoveFileDrop.ps1') -Destination $script:Pass.Launcher -Force
-    return $launcher
 }
 
 function Get-SetupFolder {
@@ -502,56 +476,6 @@ function Invoke-LapExchange {
     Write-LapResult -Name 'V1.4' -Exit $null -Reasons $reasons -Notes $notes
 }
 
-function Invoke-LauncherLap {
-    <#  A launcher run that reaches the console: its reports read while it
-        runs, then stopped through the stop file. Returns the lap's reasons. #>
-    param([string] $Name, [hashtable] $Arguments, [string[]] $Answers, [scriptblock] $WhileRunning = {})
-
-    $launcherArguments = @{ DataRoot = (Get-WorkFolder 'op'); NoBrowser = $true }
-    foreach ($key in $Arguments.Keys) { $launcherArguments[$key] = $Arguments[$key] }
-    Remove-Item -LiteralPath $script:Pass.StopFile -Force -ErrorAction SilentlyContinue
-    $run = Start-StandInRun -Target (Get-Launcher) -Arguments $launcherArguments -Answers ($Answers + '@wait-stop-file')
-    $report = Wait-ConsoleReport -Run $run
-    $reasons = @()
-    if (-not $report) { $reasons += 'the console never answered' } else { $reasons += @(& $WhileRunning $report) }
-    New-Item -ItemType File -Path $script:Pass.StopFile -Force | Out-Null
-    $done = Complete-StandInRun -Run $run -Name $Name
-    $reasons += @(Get-ScreenReasons -Screen $done.Screen -Has @('The console is at http://127.0.0.1:3000', 'The console has stopped.'))
-    if ($done.Exit -ne 0) { $reasons += "exit $($done.Exit)" }
-    return @{ Exit = $done.Exit; Screen = $done.Screen; Reasons = @($reasons | Where-Object { $_ }) }
-}
-
-function Invoke-LapLauncherOneFolder {
-    $lap = Invoke-LauncherLap -Name 'V1.5' -Answers (@('Y') + (Get-CredentialAnswers)) `
-        -Arguments @{ RendezvousDir = (Get-DropFolder 'alcove-vm-1'); VolumeName = 'alcove-vm-l1' } -WhileRunning {
-        param($report)
-        if ($report.configured -ne $true) { 'rendezvous not configured' }
-        if ($report.folderName -ne 'alcove-vm-1') { "folderName '$($report.folderName)'" }
-        $image = Get-ConsoleReport -Route 'image'
-        if (-not $image -or $image.digest -ne $script:Pass.ImageDigest) { 'the image report lacks the stamped digest' }
-        if (-not $image -or $image.registry -ne 'docker.io') { "registry '$($image.registry)'" }
-    }
-    Remove-Volumes @('alcove-vm-l1')
-    Write-LapResult -Name 'V1.5' -Exit $lap.Exit -Reasons $lap.Reasons
-}
-
-function Invoke-LapLauncherPair {
-    $inbound = Get-DropFolder 'alcove-vm-2\partner-writes'
-    $outbound = Get-DropFolder 'alcove-vm-2\operator-writes'
-    $script:VolumesBefore = Get-VolumeNames
-    $lap = Invoke-LauncherLap -Name 'V1.6' -Answers (@('Y') + (Get-CredentialAnswers)) -Arguments @{
-        RendezvousDir = $inbound; RendezvousOutboundDir = $outbound; VolumeName = 'alcove-vm-l2' } -WhileRunning {
-        param($report)
-        $made = @(Get-VolumeNames | Where-Object { $script:VolumesBefore -notcontains $_ })
-        if ($made.Count -ne 1) { "$($made.Count) volumes made, not one" }
-        if ($report.split -ne $true) { 'the report is not split' }
-        if ($report.folderName -ne 'partner-writes') { "folderName '$($report.folderName)'" }
-        if ($report.outboundFolderName -ne 'operator-writes') { "outboundFolderName '$($report.outboundFolderName)'" }
-    }
-    Remove-Volumes @('alcove-vm-l2', 'alcove-vm-l2-outbound')
-    Write-LapResult -Name 'V1.6' -Exit $lap.Exit -Reasons $lap.Reasons
-}
-
 function Invoke-LapCommandPrompt {
     <#  V1.7: the Command Prompt script typed at its own console, then the
         console command it prints run over the pass's own folders. #>
@@ -589,20 +513,17 @@ function Invoke-LapCommandPrompt {
 }
 
 function Invoke-EngineCheckLaps {
-    <#  The three scripts against a missing or silent engine: each stops at
-        its preflight with the message given, exit 1. #>
-    param([string] $Prefix, [string] $Path, [string] $LauncherSays, [string] $SetupSays)
+    <#  The two setup scripts against a missing or silent engine: each stops
+        at its preflight with the message given, exit 1. #>
+    param([string] $Prefix, [string] $Path, [string] $Says)
 
     $environment = @{ PATH = $Path }
     $drop = Get-DropFolder 'alcove-vm-1'
     $runs = @(
-        @{ Name = "$Prefix-SA"; Says = $LauncherSays
-            Run = { Invoke-StandInRun -Name "$Prefix-SA" -Target (Get-Launcher) -Environment $environment `
-                    -Arguments @{ DataRoot = (Get-WorkFolder 'op'); RendezvousDir = $drop; VolumeName = 'alcove-vm-noengine' } } },
-        @{ Name = "$Prefix-SF"; Says = $SetupSays
+        @{ Name = "$Prefix-SF"
             Run = { Invoke-StandInRun -Name "$Prefix-SF" -Target (Get-SetupScript) -Environment $environment `
                     -Arguments @{ DropPath = $drop; VolumeName = 'alcove-vm-noengine' } } },
-        @{ Name = "$Prefix-CMD"; Says = $SetupSays
+        @{ Name = "$Prefix-CMD"
             Run = {
                 $savedPath = $env:PATH
                 $env:PATH = $Path
@@ -612,7 +533,7 @@ function Invoke-EngineCheckLaps {
             } })
     foreach ($entry in $runs) {
         $run = & $entry.Run
-        $reasons = @(Get-ScreenReasons -Screen $run.Screen -Has @($entry.Says) -Lacks @('Part 1'))
+        $reasons = @(Get-ScreenReasons -Screen $run.Screen -Has @($Says) -Lacks @('Part 1'))
         if ($run.Exit -ne 1) { $reasons += "exit $($run.Exit)" }
         Write-LapResult -Name $entry.Name -Exit $run.Exit -Reasons $reasons
     }
@@ -621,11 +542,10 @@ function Invoke-EngineCheckLaps {
 function Invoke-LapNoEngine {
     Set-PodmanMachine stop
     Invoke-EngineCheckLaps -Prefix 'V2.1a' -Path (Get-PathWithout @('docker', 'podman')) `
-        -LauncherSays 'Neither docker nor podman is installed on this PC.' `
-        -SetupSays 'Neither docker nor podman is installed on this PC.'
+        -Says 'Neither docker nor podman is installed on this PC.'
     $stopped = Set-DockerDesktop stop
     Invoke-EngineCheckLaps -Prefix 'V2.1b' -Path $env:PATH `
-        -LauncherSays 'Docker is installed but is not answering.' -SetupSays 'Docker is installed but is not answering.'
+        -Says 'Docker is installed but is not answering.'
     $started = Set-DockerDesktop start
     if (-not $stopped -or -not $started) { Write-LapResult -Name 'V2.1-engine' -Exit $null -Reasons @("Docker Desktop stopped=$stopped started=$started") }
 }
@@ -636,19 +556,13 @@ function Invoke-LapEngineStopsMidRun {
     Set-PodmanMachine stop
     $drop = Get-DropFolder 'alcove-vm-1'
     $answers = @('Y', "@stop-docker:$($script:Pass.ShareAccount)", '', '@password', 'y')
-    $laps = @(
-        @{ Name = 'V2.2-SA'; Target = (Get-Launcher); Wrong = 'published with the image it runs'
-            Arguments = @{ DataRoot = (Get-WorkFolder 'op'); RendezvousDir = $drop; VolumeName = 'alcove-vm-stopped'; NoBrowser = $true } },
-        @{ Name = 'V2.2-SF'; Target = (Get-SetupScript); Wrong = 'newer copy of this script'
-            Arguments = @{ DropPath = $drop; VolumeName = 'alcove-vm-stopped' } })
-    foreach ($lap in $laps) {
-        Set-DockerDesktop start | Out-Null
-        $run = Invoke-StandInRun -Name $lap.Name -Target $lap.Target -Arguments $lap.Arguments -Answers $answers
-        $stoppedRun = Invoke-Engine @('run', '--rm', $script:Image, '--version')
-        $reasons = @(Get-ScreenReasons -Screen $run.Screen -Has @('Docker stopped during the checks.') -Lacks @($lap.Wrong))
-        Write-LapResult -Name $lap.Name -Exit $run.Exit -Reasons $reasons `
-            -Notes @("docker run with the engine stopped exits $($stoppedRun.ExitCode)")
-    }
+    Set-DockerDesktop start | Out-Null
+    $run = Invoke-StandInRun -Name 'V2.2-SF' -Target (Get-SetupScript) `
+        -Arguments @{ DropPath = $drop; VolumeName = 'alcove-vm-stopped' } -Answers $answers
+    $stoppedRun = Invoke-Engine @('run', '--rm', $script:Image, '--version')
+    $reasons = @(Get-ScreenReasons -Screen $run.Screen -Has @('Docker stopped during the checks.') -Lacks @('newer copy of this script'))
+    Write-LapResult -Name 'V2.2-SF' -Exit $run.Exit -Reasons $reasons `
+        -Notes @("docker run with the engine stopped exits $($stoppedRun.ExitCode)")
     Set-DockerDesktop start | Out-Null
     Remove-Volumes @('alcove-vm-stopped')
 }
@@ -698,7 +612,7 @@ function Invoke-LapInterrupt {
             $requestFile = Join-Path $script:Pass.Runs 'interrupt.json'
             [IO.File]::WriteAllText($requestFile, ([ordered]@{ target = (Get-SetupScript); answers = @('@made-up-password', 'y')
                         arguments = @{ Server = $stallAddress; Share = 'stall'; VolumeName = 'alcove-vm-stall'; Username = 'stalltest'; Domain = '' }
-                        secretFile = ''; stopFile = $script:Pass.StopFile } | ConvertTo-Json -Depth 4))
+                        secretFile = '' } | ConvertTo-Json -Depth 4))
             $process = Start-Process -FilePath $script:PowerShellExe -PassThru -ArgumentList (
                 "-NoProfile -ExecutionPolicy Bypass -File `"$(Join-Path $script:HelperFolder 'ReadHostStandIn.ps1')`" -RequestFile `"$requestFile`"")
             $console = @{ Process = $process; Out = '' }
@@ -753,15 +667,12 @@ function Invoke-LapPodman {
     $path = Get-PathWithout @('docker')
     $drop = Get-DropFolder 'alcove-vm-1'
     Set-PodmanMachine start
-    $run = Invoke-StandInRun -Name 'Podman-choice-SA' -Target (Get-Launcher) -Environment @{ PATH = $path } -Answers @('n') `
-        -Arguments @{ DataRoot = (Get-WorkFolder 'op'); RendezvousDir = $drop; VolumeName = 'alcove-vm-podman' }
-    Write-LapResult -Name 'Podman-choice-SA' -Exit $run.Exit -Reasons @(Get-ScreenReasons -Screen $run.Screen -Has @('Using podman.'))
     $run = Invoke-StandInRun -Name 'Podman-choice-SF' -Target (Get-SetupScript) -Environment @{ PATH = $path } -Answers @('n') `
         -Arguments @{ DropPath = $drop; VolumeName = 'alcove-vm-podman' }
     Write-LapResult -Name 'Podman-choice-SF' -Exit $run.Exit -Reasons @(Get-ScreenReasons -Screen $run.Screen -Has @('Podman is running.'))
     Set-PodmanMachine stop
     Invoke-EngineCheckLaps -Prefix 'Podman-stopped' -Path $path `
-        -LauncherSays 'Podman is installed but is not answering.' -SetupSays 'Podman is installed but is not answering.'
+        -Says 'Podman is installed but is not answering.'
 }
 
 function Invoke-LapDfsSetup {
@@ -784,32 +695,6 @@ function Invoke-LapDfsSetup {
     }
     Remove-Volumes @('alcove-vm-dfs')
     Write-LapResult -Name 'V3.2' -Exit $run.Exit -Reasons $reasons
-}
-
-function Invoke-LapDfsDeclined {
-    $run = Invoke-StandInRun -Name 'V3.3' -Target (Get-Launcher) -Answers @('n') -Arguments @{
-        DataRoot = (Get-WorkFolder 'op'); RendezvousDir = $script:Pass.DfsPath; VolumeName = 'alcove-vm-dfs-sa'; NoBrowser = $true }
-    $reasons = @(Get-ScreenReasons -Screen $run.Screen -Has @('read the DFS tab', '-RendezvousDir'))
-    if ($run.Exit -eq 0) { $reasons += 'exit 0' }
-    if ((Get-VolumeNames) -contains 'alcove-vm-dfs-sa') { $reasons += 'volume alcove-vm-dfs-sa was made' }
-    Write-LapResult -Name 'V3.3' -Exit $run.Exit -Reasons $reasons
-}
-
-function Invoke-LapDfsManual {
-    <#  V3.4: the launcher given the namespace's known target, the path
-        the DFS tab names. #>
-    $parts = $script:Pass.DfsTarget.TrimStart('\').Split('\')
-    $lap = Invoke-LauncherLap -Name 'V3.4' -Answers (@('Y') + (Get-CredentialAnswers)) `
-        -Arguments @{ RendezvousDir = $script:Pass.DfsTarget; VolumeName = 'alcove-vm-dfs-manual' } -WhileRunning {
-        param($report)
-        if ($report.configured -ne $true) { 'rendezvous not configured' }
-    }
-    $reasons = @($lap.Reasons)
-    foreach ($expected in @("Server:       $($parts[0])", "Share:        $($parts[1])", "Subdirectory: $($parts[2..($parts.Count - 1)] -join '/')")) {
-        if ($lap.Screen -notmatch [regex]::Escape($expected)) { $reasons += "screen lacks '$expected'" }
-    }
-    Remove-Volumes @('alcove-vm-dfs-manual')
-    Write-LapResult -Name 'V3.4' -Exit $lap.Exit -Reasons $reasons
 }
 
 function Invoke-LapBinds {
@@ -835,36 +720,16 @@ function Invoke-LapBinds {
     Write-LapResult -Name 'V4.1' -Exit $null -Reasons $reasons
 }
 
-function Invoke-LapConstrainedVector {
-    <#  V4.2: what the launcher passes under a constrained language mode, a
-        network folder as a bind, against the real engine. Expected refused. #>
-    $folder = Get-DropFolder 'alcove-vm-clm'
-    Set-Content -LiteralPath (Join-Path $folder 'alcove-vm-marker') -Value 'x'
-    $paths = @($folder.TrimEnd('\'))
-    $shareRoot = (Get-PSDrive -Name $script:Pass.DriveRoot.Substring(0, 1)).DisplayRoot
-    if ($shareRoot) { $paths += $shareRoot.TrimEnd('\') + '\alcove-vm-clm' }
-    $reasons = @(); $notes = @(); $log = ''
-    foreach ($path in $paths) {
-        $run = Invoke-Engine @('run', '--rm', '-v', "${path}:/rendezvous", '--entrypoint', 'ls', $script:Image, '/rendezvous')
-        $log += "== $path exit $($run.ExitCode)`n$($run.Output)`n"
-        $notes += "$path exit $($run.ExitCode)"
-        if ($run.Output -match 'alcove-vm-marker') { $reasons += "$path listed the marker" }
-    }
-    $null = Save-Artifact -Name 'V4.2' -Text $log
-    Write-LapResult -Name 'V4.2' -Exit $null -Reasons $reasons -Notes $notes
-}
-
 function Invoke-LapCleanUp {
     $containers = @('alcove-vm-party-a', 'alcove-vm-party-b', 'alcove-vm-cmd-console', 'alcove-vm-stall-445')
-    $volumes = @('alcove-vm-1a', 'alcove-vm-1b', 'alcove-vm-wrong', 'alcove-vm-l1', 'alcove-vm-l2', 'alcove-vm-l2-outbound',
-        'alcove-vm-cmd', 'alcove-vm-noengine', 'alcove-vm-stopped', 'alcove-vm-stall', 'alcove-vm-podman',
-        'alcove-vm-dfs', 'alcove-vm-dfs-sa', 'alcove-vm-dfs-manual')
+    $volumes = @('alcove-vm-1a', 'alcove-vm-1b', 'alcove-vm-wrong', 'alcove-vm-cmd', 'alcove-vm-noengine',
+        'alcove-vm-stopped', 'alcove-vm-stall', 'alcove-vm-podman', 'alcove-vm-dfs')
     foreach ($name in $containers) { Invoke-Engine @('rm', '-f', $name) | Out-Null }
     Remove-Volumes $volumes
     Invoke-Engine @('image', 'rm', 'alpine/socat') | Out-Null
-    $folders = @($script:Pass.Work, $script:Pass.Runs, $script:Pass.Launcher)
+    $folders = @($script:Pass.Work, $script:Pass.Runs)
     if ($script:Pass.DriveRoot) {
-        $folders += @('alcove-vm-1', 'alcove-vm-2', 'alcove-vm-3', 'alcove-vm-clm' | ForEach-Object { Join-Path $script:Pass.DriveRoot $_ })
+        $folders += @('alcove-vm-1', 'alcove-vm-3' | ForEach-Object { Join-Path $script:Pass.DriveRoot $_ })
     }
     foreach ($folder in $folders) { Remove-Item -LiteralPath $folder -Recurse -Force -ErrorAction SilentlyContinue }
     if ($script:Pass.DfsTarget) {
@@ -923,18 +788,13 @@ $laps = [ordered]@{
     'V1.2' = { Invoke-LapWrongPassword }
     'V1.3' = { Invoke-SetupLap -Name 'V1.3' -Volume 'alcove-vm-1b' }
     'V1.4' = { Invoke-LapExchange }
-    'V1.5' = { Invoke-LapLauncherOneFolder }
-    'V1.6' = { Invoke-LapLauncherPair }
     'V1.7' = { Invoke-LapCommandPrompt }
     'V2.1' = { Invoke-LapNoEngine }
     'V2.2' = { Invoke-LapEngineStopsMidRun }
     'V2.3' = { Invoke-LapInterrupt }
     'Podman' = { Invoke-LapPodman }
     'V3.2' = { Invoke-LapDfsSetup }
-    'V3.3' = { Invoke-LapDfsDeclined }
-    'V3.4' = { Invoke-LapDfsManual }
     'V4.1' = { Invoke-LapBinds }
-    'V4.2' = { Invoke-LapConstrainedVector }
     'V5' = { Invoke-LapCleanUp }
 }
 if (-not $laps.Contains($Lap)) { throw "-Lap is one of: $($laps.Keys -join ', ')" }

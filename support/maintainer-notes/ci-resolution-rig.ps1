@@ -328,7 +328,7 @@ try {
     try {
         # A hosted runner has no reason to be serving SMB, so the Server service
         # may be stopped. Start it rather than let Q1 answer "no" for a reason
-        # the launcher-phase rig would simply have fixed -- and report both
+        # starting it would simply have fixed -- and report both
         # states, since needing the start is itself part of the answer.
         $serverService = Get-Service -Name LanmanServer -ErrorAction SilentlyContinue
         $serverServiceBefore = 'absent'

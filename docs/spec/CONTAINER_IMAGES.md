@@ -884,7 +884,7 @@ a failure; the image vulnerability scan and its report run regardless.
 
 ## What the shipped setup scripts ask of the image
 
-The Windows and POSIX file-drop scripts in `support/windows-network-filedrop/`
+The Windows file-drop setup scripts in `support/windows-network-filedrop/`
 delegate every check they make to a capability of the image: they hand a
 container an Alcove argument vector, or they pipe one of their helper scripts
 into a shell in it and depend on the tools that shell resolves. That is a
@@ -921,18 +921,18 @@ a dependency the run could not reach and fails the gate. The evidence is the
 verdict document.
 
 **Two legs, asserting different things.** The build-time leg runs against the
-image the job just built. That is the right subject for `Start-Alcove.ps1`,
-`start-alcove.sh` and the two Windows file-drop setup scripts, which ship stamped
-with a release's manifest digest and are therefore locked to the commit they were
-built from, and it catches a support script that outran the source tree in the
-same pull request. The commands on the setup pages and the web app's accept kit
-on a `main` build run the floating tag instead, so a second leg runs against
+image the job just built. That is the right subject for the two Windows
+file-drop setup scripts, which ship stamped with a release's manifest digest and
+are therefore locked to the commit they were built from, and it catches a
+support script that outran the source tree in the same pull request. The
+commands on the setup pages and the web app's accept kit on a `main` build run
+the floating tag instead, so a second leg runs against
 `ghcr.io/georgetown-mdi/alcove:latest` on the weekly schedule and on demand.
-That leg is not a merge gate: the commonest
-reading of a gap there is that the capability is on the default branch and no
-release has been cut since, whose remedy is a release rather than a held merge.
-Both legs print the digest the reference resolved to rather than the reference
-they asked for, because the floating tag moves.
+That leg is not a merge gate: the commonest reading of a gap there is that the
+capability is on the default branch and no release has been cut since, whose
+remedy is a release rather than a held merge. Both legs print the digest the
+reference resolved to rather than the reference they asked for, because the
+floating tag moves.
 
 Both legs are scoped to the default image. It is the one published without the
 `-fips` suffix, at `ghcr.io/georgetown-mdi/alcove` and `docker.io/gumdi/alcove`,
@@ -1132,8 +1132,8 @@ The helper container receives the share password in its environment
 (`--env SMB_PASS`) and, for the volume check, a bind of the CIFS volume, and it
 is pulled on exactly the HTTPS-intercepting networks the probe exists to
 diagnose. So both setup scripts name it by digest: each is published as a
-release asset with that release's version and manifest digest stamped in, as the
-launchers are ([RELEASES.md](../RELEASES.md#stamped-launchers)), and runs
+release asset with that release's version and manifest digest stamped in
+([RELEASES.md](../RELEASES.md#stamped-setup-scripts)), and runs
 `docker.io/gumdi/alcove@<digest>`, or the same digest from
 `ghcr.io/georgetown-mdi/alcove` when the Docker Hub download fails. A registry
 that sends a different image fails the engine's digest check, so either way the

@@ -24,9 +24,8 @@ describe("what the shipped scripts are read to ask of the image", () => {
   const derived = deriveImageDependencies(repositoryRoot());
   const vectors = derived.cli.map((entry) => entry.argv.join(" "));
 
-  it("derives both doctor batteries the setup and launcher scripts run", () => {
+  it("derives both doctor batteries the setup scripts run", () => {
     expect(vectors).toContain("doctor probe");
-    expect(vectors).toContain("doctor mount /rz");
     // Read off the setup scripts, which keep the path a literal at the call site:
     // one held in a variable derives as a vector with no path.
     expect(vectors).toContain("doctor mount /rendezvous");
@@ -84,10 +83,10 @@ describe("the argument-vector reader", () => {
     ).toEqual([["doctor", "mount", "/rz"]]);
   });
 
-  it("reads a shell vector following the image the launcher resolves", () => {
+  it("reads a shell vector following the variable that holds the image", () => {
     expect(
       argvOnLine(
-        '"$ALCOVE_ENGINE" run --rm "$(alcove_image)" doctor mount /rz --json',
+        '"$ENGINE" run --rm "$ALCOVE_IMAGE" doctor mount /rz --json',
         COMMANDS,
       ),
     ).toEqual([["doctor", "mount", "/rz", "--json"]]);
@@ -95,10 +94,7 @@ describe("the argument-vector reader", () => {
 
   it("reads a vector handed to an argument-vector parameter", () => {
     expect(
-      argvOnLine(
-        "Invoke-DoctorLoop -BatteryArgs @('doctor', 'probe')",
-        COMMANDS,
-      ),
+      argvOnLine("Invoke-Docker -DockerArgs @('doctor', 'probe')", COMMANDS),
     ).toEqual([["doctor", "probe"]]);
   });
 
@@ -175,16 +171,14 @@ describe("folding a script into logical lines", () => {
   });
 
   it("keeps a hash inside a parameter expansion from truncating the line", () => {
-    const source = 'hex=${DIGEST#sha256:}; run "$(alcove_image)" doctor probe';
+    const source = 'hex=${DIGEST#sha256:}; run "$ALCOVE_IMAGE" doctor probe';
     expect(deriveCliCapabilities({ "a.sh": source }, COMMANDS)).toEqual([
       { argv: ["doctor", "probe"], sites: ["a.sh:1"] },
     ]);
   });
 
   it("folds a shell line continued with a backslash", () => {
-    const source = ['run --rm "$(alcove_image)" \\', "  doctor probe"].join(
-      "\n",
-    );
+    const source = ['run --rm "$ALCOVE_IMAGE" \\', "  doctor probe"].join("\n");
     expect(deriveCliCapabilities({ "a.sh": source }, COMMANDS)).toEqual([
       { argv: ["doctor", "probe"], sites: ["a.sh:1"] },
     ]);

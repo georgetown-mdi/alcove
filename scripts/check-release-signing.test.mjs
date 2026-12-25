@@ -276,7 +276,7 @@ const mainDeploy = (overrides = {}) =>
 describe("the certificate arguments a source publishes", () => {
   it("reads every occurrence of both flags", () => {
     // The document publishes the command three times -- the image, the FIPS
-    // variant, and the launcher digest -- and every copy is one of the values
+    // variant, and a setup script's digest -- and every copy is one of the values
     // the agreement rule holds together.
     const { identities, issuers } = certificateFlags(releasesDocSource);
     expect(identities.length).toBeGreaterThan(1);
