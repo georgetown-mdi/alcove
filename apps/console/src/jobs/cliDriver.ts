@@ -43,9 +43,9 @@ import {
   ERROR_NEXT_STEP_FIELD,
 } from "@alcove/console-job-api/relayErrorChain";
 
-import { identityFlag } from "./capturedCliChild";
 import { cliChildStopWiring, signalCliChild } from "./cliChildStop";
 import { PAYLOAD_RECEIVE_TAKEN_SOURCE } from "./payloadReceiveTakenNotice";
+import { identityFlag } from "./capturedCliChild";
 
 import type { ChildProcess } from "node:child_process";
 import type { FailureCause } from "@alcove/failure-causes/failureCause";

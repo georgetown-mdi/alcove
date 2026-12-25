@@ -19,8 +19,8 @@ import {
 import { CONSOLE_MOUNT_POINTS } from "@alcove/printed-run-commands/containerMountPoints";
 import { isAcceptanceIntent } from "@alcove/console-job-api/intentSchemas";
 
-import { identityFlag } from "./capturedCliChild";
 import { zeroSetupOptionsArgv, zeroSetupSftpArgv } from "./intentArgv";
+import { identityFlag } from "./capturedCliChild";
 
 import {
   composeFiledropConfigSpec,
