@@ -1,0 +1,27 @@
+- `PORT` | The port the console server listens on. Unset -> `3000`. -> `PORT` | The port the console server listens on. Unset -> `3000`, or on [the native Windows install](#a-start-on-the-native-windows-install) a free port where `3000` is taken.
+- - -> `GET` | `/api/jobs/console-id` | `200` `{ "id" }` | The id this console made at its start on the native Windows install, by which a later start recognizes it (see [A start on the native Windows install](#a-start-on-the-native-windows-install)). `404` on a console the native launcher did not start.
+- - -> `ALCOVE_NATIVE_LAUNCHER` | `1` -> the native Windows launcher started this server, and it starts as [A start on the native Windows install](#a-start-on-the-native-windows-install) states. Set by `alcove.exe` alone; unset in the container.
+- - -> A start on the native Windows install
+- - -> Where `ALCOVE_NATIVE_LAUNCHER` is `1`, the server does the following at its start, and nowhere else.
+- - -> It sets `VITE_DEPLOYMENT_PROFILE` to `console` itself.
+- - -> **The working folder.**
+- - -> `JOB_DATA_ROOT` where it is set.
+- - -> Else the current folder, unless that is the home folder or a drive root.
+- - -> From those it is the folder used last, and where none is recorded or it is not there, `Alcove` in the home folder, created if missing.
+- - -> **The port.**
+- - -> Where `PORT` is unset and `3000` is in use or refused to this account, the server listens on a free port.
+- - -> Where `PORT` is set, a port in use refuses the start.
+- - -> **The record.**
+- - -> The account's Alcove folder, `%LOCALAPPDATA%\alcove`, holds `consoles\<process id>.json`, `{ "id", "folder", "port" }`, for each running console, and `last-folder.json`, `{ "folder" }`.
+- - -> A console writes its own file once it listens and removes it as it shuts down.
+- - -> A start removes the files of processes that have ended.
+- - -> A record that cannot be read or written is reported in the console window, and the start goes on without it.
+- - -> **A folder with a running console.**
+- - -> The start opens that console's address in the browser and starts no server.
+- - -> It does so only where `GET /api/jobs/console-id` on the recorded port of `127.0.0.1` answers the recorded id within 3 seconds (an arbitrary working value), so a port that another program, or another account's console, has since taken is not opened.
+- - -> **The browser.**
+- - -> Once the server listens, it opens its own address in the default browser.
+- - -> The id is a random UUID made at each start.
+- - -> It is not a credential: the server answers it to any request the route gate admits, and nothing is admitted by it.
+- - -> A program of another account that read the id while the console ran, and then took its port after an abrupt end, is therefore not told apart from the console.
+- - -> Where the native launcher started the console and the data root holds the scratch directory, as the home folder does, the refusal says that Alcove keeps its credential folder there and asks for another working folder.

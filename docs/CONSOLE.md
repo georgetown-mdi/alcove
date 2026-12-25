@@ -20,6 +20,14 @@ Pass `serve` as the first argument to run the console instead of the headless CL
 
 `serve` starts one Node process that serves the web page and the job API on the same port. It listens on `PORT`, 3000 by default, at the address `HOST` names; the image sets `HOST=0.0.0.0` so that the published port reaches it, and outside a container the server binds `127.0.0.1` unless `HOST` says otherwise. On Ctrl-C it stops a running exchange, waits for its CLI to exit, and then exits. The variables, including the shutdown timeout, are in [SERVER_JOB_API.md](spec/SERVER_JOB_API.md#environment-variables).
 
+On a native Windows install, run `alcove serve` in the folder you want to work in, or open **Alcove console** from the Start menu:
+
+- **The folder.** From a terminal in your home folder or at a drive's root, and from the Start menu, the console works in the folder you used last. The first time, that is `Alcove` in your home folder, which it makes. The window names the folder, and says so when the one you used last is gone. `JOB_DATA_ROOT`, where you set it, is used instead.
+- **The port.** Where port 3000 is in use the console takes a free one, unless you set `PORT`. Your browser opens at its address, which the window also shows.
+- **A second start.** On a folder with a running console it opens that console. On another folder it starts a second one.
+
+Your home folder itself cannot be the working folder, because Alcove keeps its own credential folder inside it. Pick or make a folder for the exchange.
+
 The console's optional folders have fixed paths inside the container. Mount a folder at its path and the console uses it; leave a folder unmounted and the console does without it, or falls back as the table says. The working folder has no fixed path: `JOB_DATA_ROOT` names where you mounted it, and the commands below use `/work`.
 
 | Folder | Mount it at | When |
