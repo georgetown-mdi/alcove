@@ -36,9 +36,9 @@ export type CliTransport = Extract<Transport, "sftp" | "filedrop">;
 /**
  * The fields the operator authors on the save surface. SFTP needs a host and a
  * remote directory, or two; a shared-directory exchange needs only the
- * directory both parties can reach. Both are held here so the surface's single form model
- * holds whichever the transport uses; the validators read only the fields
- * their transport requires.
+ * directory both parties can reach. Both are held here so the surface's single
+ * form model holds whichever the transport uses; the validators read only the
+ * fields their transport requires.
  */
 export interface SaveExchangeFields {
   /** SFTP server host (SFTP only). */
@@ -192,7 +192,9 @@ interface SaveExchangeError {
  * Validate the authored fields for the chosen transport, returning the first
  * blocking error or `undefined` when the fields are savable. SFTP requires a
  * non-empty host; a remote directory is optional (the CLI defaults it) unless
- * there are two, which are checked as the SFTP step checks them.
+ * there are two, which are both required and then checked as the SFTP step
+ * checks them. A blank one has this page's own message, as the step's names a
+ * control the page does not have.
  * Filedrop requires an absolute shared directory (an exchange with no host has
  * only the directory to locate it).
  */
@@ -203,6 +205,18 @@ export function saveExchangeError(
   if (transport === "sftp") {
     if (fields.host.trim() === "")
       return { field: "host", message: "Enter the SFTP server host." };
+    if (fields.outboundDirectory !== undefined) {
+      if (fields.remoteDirectory.trim() === "")
+        return {
+          field: "remoteDirectory",
+          message: "Enter the folder your partner writes to.",
+        };
+      if (fields.outboundDirectory.trim() === "")
+        return {
+          field: "outboundDirectory",
+          message: "Enter the folder you write to.",
+        };
+    }
     const folders = hostedSftpFolderErrors({
       path: fields.remoteDirectory,
       outboundPath: fields.outboundDirectory,
@@ -279,9 +293,10 @@ export function endpointRequestFor(
  * Assemble the exchange-file input from the minted invitation and the authored
  * locator. The connection holds the SAME host/path {@link endpointRequestFor}
  * put in the token, with the retain-mode options where
- * {@link saveRetainsFiles}; the linkage terms, metadata, standardization, and disclosed
- * payload columns are read off the invitation the code was minted from, so the
- * config and the token agree by derivation rather than by a parallel rebuild.
+ * {@link saveRetainsFiles}; the linkage terms, metadata, standardization, and
+ * disclosed payload columns are read off the invitation the code was minted
+ * from, so the config and the token agree by derivation rather than by a
+ * parallel rebuild.
  */
 export function exchangeFileInputFor(
   transport: CliTransport,

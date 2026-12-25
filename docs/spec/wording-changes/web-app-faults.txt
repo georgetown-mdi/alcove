@@ -5,3 +5,5 @@
 - - -> The page states the stop, and shows no advice to run the exchange again beside it.
 - - -> **A run past that point goes on**, and the page says so while it does.
 - - -> A run in another window or tab, or in the installed app, is not reached.
+- - -> **A run pressed but not yet started is not stopped.**
+- - -> One still in its network check or folder permission prompt starts after the answer, and its start takes the advice off the page.

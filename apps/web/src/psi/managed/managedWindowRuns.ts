@@ -2,8 +2,9 @@
  * The runs of saved exchanges this app window holds the run+rotate lock for,
  * and the stop a re-invite or a relay enrollment offers, and the answer that
  * something does not add up makes, while one of them waits for its partner
- * (docs/spec/MANAGED_EXCHANGE_CUSTODY.md, Single-owner invariant). A window reaches only its own runs: a run another window or the
- * installed app holds is not listed here, and nothing signals across windows.
+ * (docs/spec/MANAGED_EXCHANGE_CUSTODY.md, Single-owner invariant). A window
+ * reaches only its own runs: a run another window or the installed app holds is
+ * not listed here, and nothing signals across windows.
  *
  * The run decides whether a stop lands, not the page. A stop is honored only
  * before the run starts its key exchange, where a responder run writes its

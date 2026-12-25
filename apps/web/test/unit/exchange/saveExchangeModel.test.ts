@@ -19,6 +19,10 @@ import {
   PRE_RUN_TRUST_FOOTER,
   settledTrustFooter,
 } from "@exchange/trustFooter";
+import {
+  OWN_FOLDER_LABEL,
+  PARTNER_FOLDER_LABEL,
+} from "@recurring/managedDetailModel";
 
 import { RETAIN_MODE_OPTIONS } from "@alcove/core/config/invitationFileHandling";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
@@ -138,6 +142,43 @@ describe("save-surface field validation", () => {
         outboundDirectory: splitFields.remoteDirectory,
       }),
     ).toBeDefined();
+  });
+
+  test("a blank SFTP folder is asked for by its label on the page", () => {
+    for (const [folders, field, label] of [
+      [{ remoteDirectory: "  " }, "remoteDirectory", PARTNER_FOLDER_LABEL],
+      [{ outboundDirectory: "  " }, "outboundDirectory", OWN_FOLDER_LABEL],
+      [
+        { remoteDirectory: "", outboundDirectory: "" },
+        "remoteDirectory",
+        PARTNER_FOLDER_LABEL,
+      ],
+    ] as const)
+      expect(saveExchangeError("sftp", { ...splitFields, ...folders })).toEqual({
+        field,
+        message: `Enter the ${label.toLowerCase()}.`,
+      });
+  });
+
+  test("no message names a control the save page does not have", () => {
+    const folders = ["", "  ", ".", "a", "/a", "/a/", "/b", "C:\\a"];
+    const messages = new Set<string>();
+    for (const transport of ["sftp", "filedrop"] as const)
+      for (const host of ["", "sftp.example"])
+        for (const directory of folders)
+          for (const outboundDirectory of [undefined, ...folders]) {
+            const error = saveExchangeError(transport, {
+              ...EMPTY_SAVE_FIELDS,
+              host,
+              remoteDirectory: directory,
+              outboundDirectory,
+              sharedDirectory: directory,
+            });
+            if (error !== undefined) messages.add(error.message);
+          }
+    expect(messages).toContain("Choose two different folders.");
+    for (const message of messages)
+      expect(message).not.toContain("Use one folder");
   });
 
   test("filedrop requires an absolute shared directory", () => {
