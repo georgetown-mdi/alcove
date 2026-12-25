@@ -1591,7 +1591,7 @@ describe("console acceptor refused over a signing key outside the working folder
     await expect
       .element(page.getByRole("alert"))
       .toMatchTextContent(
-        `alcove-signing-identity.json in ${folder}, or ` +
+        `alcove-signing-identity.json in ${folder}, a file it links to, or ` +
           ".alcove-signing-identity.json in your working folder, is in a folder",
       );
   });
