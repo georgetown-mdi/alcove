@@ -80,7 +80,10 @@ that key in Cloudflare stops a lost token from working and leaves your
 other keys alone. A backup, a command-line export and an invitation never
 hold the token. An exchange restored from a backup or imported from the
 command line keeps the key id but not the token, so its first run stops and
-asks you to enter the token under Connection settings. The command-line
+asks you to enter the token under Connection settings. When a run stops on
+the key, the run history says why and what to check: no token saved in this
+browser, or Cloudflare refusing the key with HTTP 401 (a wrong token or key
+id) or 404 (a deleted key). The command-line
 export reads the token from `cloudflare-api-token.txt` in the folder it runs
 in, which you create.
 

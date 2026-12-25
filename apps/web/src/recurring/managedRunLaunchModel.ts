@@ -52,7 +52,7 @@ import {
 } from "@psi/managed/managedRun";
 import {
   ProviderTurnMintError,
-  providerTurnTokenMissingText,
+  turnKeyFailureOf,
 } from "@psi/transport/providerTurn";
 import {
   deriveManagedFailureTier,
@@ -83,6 +83,7 @@ import { meetingPointFromSecret } from "@psi/managed/managedMeetingPoint";
 import { recordedPartnerCertificateTrust } from "@psi/managed/managedRecordPartnerCertificate";
 
 import {
+  turnKeyFailureText,
   webFailureMessage,
   webRemedyForCause,
 } from "@exchange/webFailureRemedy";
@@ -177,8 +178,8 @@ function wholeMessage(message: string): ManagedFailureText {
 
 /** The text of a run whose mint from its TURN key yielded no servers. */
 function turnCredentialText(error: ProviderTurnMintError): ManagedFailureText {
-  if (error.failure === "no-token")
-    return providerTurnTokenMissingText(error.provider);
+  const keyFailure = turnKeyFailureOf(error);
+  if (keyFailure !== undefined) return turnKeyFailureText(keyFailure);
   const cause = failureCauseOf(error);
   return {
     cause: sanitizeErrorForDisplay(error),

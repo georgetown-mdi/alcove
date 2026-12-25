@@ -17,6 +17,8 @@ import {
   clearManagedExchanges,
   createManagedExchange,
   deleteManagedExchange,
+  getManagedExchange,
+  recordManagedExchangeLastRun,
   replaceManagedExchangeFromImport,
   updateManagedExchangeLocalFields,
 } from "@psi/managed/managedExchangeStore";
@@ -737,7 +739,7 @@ describe("a run that could not mint from its provider key", () => {
     expect(atNextVisit?.kind).toBe("transport");
   });
 
-  test("the saved-exchanges list and the run history name the key and the setting", () => {
+  test("the saved-exchanges list names the key and the setting", () => {
     const lastRun = rerunFailureLastRun(
       providerTurnMintError("cloudflare", { kind: "no-token" }),
       AT,
@@ -752,13 +754,82 @@ describe("a run that could not mint from its provider key", () => {
     expect(savedExchangeRow(record, undefined, AT).status).toMatch(
       /^Last run stopped: the exchange's TURN key could not be used \(.+\); check its key id and API token under Connection settings$/,
     );
-    expect(runHistoryEntries(record)[0]).toMatchObject({
-      failure:
-        "the TURN key's API token was not saved in this browser or was refused",
-      disclosure:
-        "Nothing was disclosed - the run stopped before any data was exchanged.",
-    });
   });
+
+  const CHECK_BOTH =
+    'Check the "Cloudflare TURN key id" and the "Cloudflare TURN key API ' +
+    "token\" under Connection settings on this exchange's page, then run it " +
+    "again.";
+
+  test.each([
+    {
+      name: "with no token saved",
+      status: undefined,
+      reason: "no-token",
+      detail:
+        "This browser has no API token saved for this exchange's Cloudflare " +
+        "TURN key. Enter it under Connection settings on this exchange's " +
+        "page, then run it again.",
+    },
+    {
+      name: "whose token or key id is refused",
+      status: 401,
+      reason: 401,
+      detail:
+        "Cloudflare refused the TURN key id or its API token: it answered " +
+        `HTTP 401. ${CHECK_BOTH}`,
+    },
+    {
+      name: "whose key is deleted",
+      status: 404,
+      reason: 404,
+      detail:
+        "Cloudflare refused the TURN key id or its API token: it answered " +
+        'HTTP 404. Check the "Cloudflare TURN key id" under Connection ' +
+        "settings on this exchange's page, then run it again.",
+    },
+  ])(
+    "the run history of a mint $name states what happened and the step",
+    async ({ status, reason, detail }) => {
+      const saved =
+        status === undefined
+          ? await createManagedExchange(
+              webrtcExchange({ turn: [], stun: [], provider: PROVIDER }),
+            )
+          : await savedWithToken();
+      const api = stubbedApi(status, { errors: [{ message: TOKEN }] });
+      const error = await managedRunRelayPlan(
+        runnableManagedExchangeOrRefuse(saved),
+        { providerTurn: { transport: { fetch: api.fetch } } },
+      ).then(
+        () => undefined,
+        (caught: unknown) => caught,
+      );
+      const lastRun = rerunFailureLastRun(error, AT, false, false);
+      if (lastRun === undefined) throw new Error("the run recorded nothing");
+
+      await recordManagedExchangeLastRun(saved.id, lastRun, AT);
+      const stored = await getManagedExchange(saved.id);
+      if (stored === undefined) throw new Error("the record is gone");
+      const [entry] = runHistoryEntries(stored);
+
+      expect(stored.lastRun?.turnKeyFailure).toEqual({
+        provider: "cloudflare",
+        reason,
+      });
+      expect(entry).toMatchObject({
+        outcome: "Failed",
+        failureDetail: detail,
+        disclosure:
+          "Nothing was disclosed - the run stopped before any data was exchanged.",
+      });
+      expect(entry.failure).toBeUndefined();
+      for (const value of [stored.lastRun, stored.recentRuns, entry]) {
+        expect(JSON.stringify(value)).not.toContain(TOKEN);
+        expect(JSON.stringify(value)).not.toContain(KEY_ID);
+      }
+    },
+  );
 });
 
 describe("a pair import of a configuration naming a provider key beside a TURN url", () => {

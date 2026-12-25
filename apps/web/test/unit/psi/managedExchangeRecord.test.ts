@@ -997,6 +997,36 @@ describe("parseManagedExchangeRecord reader-rejects-unknown", () => {
     expect(safeParseManagedExchangeRecord(written).success).toBe(false);
   });
 
+  test.each(["no-token", 401, 403, 404] as const)(
+    "keeps why a TURN key stopped a run: %s",
+    (reason) => {
+      const lastRun: ManagedExchangeLastRun = {
+        at: "2026-07-14T09:00:00.000Z",
+        outcome: "failed",
+        failureKind: "turn-provider-credential",
+        turnKeyFailure: { provider: "cloudflare", reason },
+      };
+      const record = buildManagedExchangeRecord(newExchange({ lastRun }));
+      expect(parseManagedExchangeRecord(record).lastRun).toEqual(lastRun);
+    },
+  );
+
+  test.each([
+    { provider: "cloudflare", reason: 500 },
+    { provider: "cloudflare", reason: "no-token", keyId: "0123456789abcdef" },
+  ])("rejects a TURN key failure it does not recognize: %o", (failure) => {
+    const written = {
+      ...buildManagedExchangeRecord(newExchange()),
+      lastRun: {
+        at: "2026-07-14T09:00:00.000Z",
+        outcome: "failed",
+        failureKind: "turn-provider-credential",
+        turnKeyFailure: failure,
+      },
+    };
+    expect(safeParseManagedExchangeRecord(written).success).toBe(false);
+  });
+
   test("rejects a bound it does not recognize", () => {
     const future = {
       ...buildManagedExchangeRecord(newExchange()),

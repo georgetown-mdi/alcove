@@ -16,6 +16,7 @@ import {
   SFTP_LOCK_FILE_NOT_CREATED_REMEDY,
   UNREAD_MESSAGES_OVER_LIMIT_REMEDY,
   failureCauseOf,
+  failureCauseSentence,
   relayConnectionFailedRemedy,
   relayProofExpiredRemedy,
   relayRegistrarUnreachableRemedy,
@@ -38,6 +39,7 @@ import {
   PROVIDER_SETTING,
   TURN_PROVIDER_KEY_ID_LABEL,
   TURN_PROVIDER_TOKEN_LABEL,
+  providerTurnTokenMissingText,
 } from "@psi/transport/providerTurn";
 import { FINAL_MESSAGE_UNCONFIRMED_WEB_REMEDY } from "@psi/runWarnings";
 import { RETAIN_FILES_LABEL } from "@console/exchangeFilesModel";
@@ -48,6 +50,7 @@ import type {
   FailureCauseKind,
   FailureCauseOfKind,
 } from "@alcove/failure-causes/failureCause";
+import type { TurnKeyFailure } from "@psi/transport/providerTurn";
 
 /** The title over a run whose partner's messages arrived faster than this
  * side read them; shared by the one-shot exchange and the console. */
@@ -327,6 +330,24 @@ export function webRemedyForCause(cause: FailureCause): string | undefined {
         ((c: FailureCause) => string) | undefined)
     : undefined;
   return remedy?.(cause);
+}
+
+/** What a run a TURN key stopped states, and its step: a saved exchange's
+ * run alert and its run history both read it. */
+export function turnKeyFailureText({ provider, reason }: TurnKeyFailure): {
+  cause: string;
+  step: string;
+} {
+  if (reason === "no-token") return providerTurnTokenMissingText(provider);
+  const cause = {
+    kind: "turn-key-refused",
+    provider,
+    status: reason,
+  } as const;
+  return {
+    cause: failureCauseSentence(cause),
+    step: webRemedyForCause(cause) ?? "",
+  };
 }
 
 /**

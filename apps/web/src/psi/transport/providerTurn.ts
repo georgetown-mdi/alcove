@@ -15,6 +15,7 @@ import {
   turnProviderMintFailureCause,
 } from "@alcove/core/turnProvider";
 import {
+  failureCauseOf,
   failureCauseSentence,
   markFailureCause,
 } from "@alcove/failure-causes/failureCause";
@@ -26,6 +27,7 @@ import type {
   TurnProviderTransport,
 } from "@alcove/core/turnProvider";
 import type { OwnRelayProvider } from "./ownRelaySetting";
+import type { TURN_KEY_REFUSED_STATUSES } from "@alcove/connection-settings/turnProviders";
 
 /** Where an exchange's provider TURN key is set, as a failure names it. */
 export const PROVIDER_SETTING =
@@ -93,6 +95,29 @@ export class ProviderTurnMintError extends Error {
   get retryable(): boolean {
     return this.failure === "not-issued";
   }
+}
+
+/**
+ * Why a TURN key stops every run until its setting changes: this browser holds
+ * no API token for it, or the status with which the provider refused the token
+ * or key id. It holds neither of the two.
+ */
+export interface TurnKeyFailure {
+  provider: OwnRelayProvider["provider"];
+  reason: "no-token" | (typeof TURN_KEY_REFUSED_STATUSES)[number];
+}
+
+/** The {@link TurnKeyFailure} of a run's mint, or `undefined` where running
+ * again can succeed. */
+export function turnKeyFailureOf(
+  error: ProviderTurnMintError,
+): TurnKeyFailure | undefined {
+  const { provider } = error;
+  if (error.failure === "no-token") return { provider, reason: "no-token" };
+  const cause = failureCauseOf(error);
+  return cause?.kind === "turn-key-refused"
+    ? { provider, reason: cause.status }
+    : undefined;
 }
 
 /** What a run with no token saved to mint with states, and its step. */

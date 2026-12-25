@@ -886,6 +886,19 @@ describe("runHistoryEntries lists the runs the record keeps", () => {
     ]);
   });
 
+  test("gives a TURN key failure stored without its reason one line for all of them", () => {
+    const lastRun: ManagedExchangeLastRun = {
+      at: "2026-07-01T09:00:00.000Z",
+      outcome: "failed",
+      failureKind: "turn-provider-credential",
+    };
+    const [entry] = runHistoryEntries(record("inviter", { lastRun }));
+    expect(entry.failure).toBe(
+      "the TURN key's API token was not saved in this browser or was refused",
+    );
+    expect(entry.failureDetail).toBeUndefined();
+  });
+
   test.each([
     { failureKind: "auth", failure: /authenticate your partner/ },
     { failureKind: "transport", failure: /connection failed/ },

@@ -45,6 +45,10 @@ import { KEY_FILE_FIELD_SCHEMAS } from "@alcove/core/config/keyFile";
 import { MAX_REGISTRAR_RETRY_AFTER_SECONDS } from "@alcove/core/relayRegistrarClient";
 import { ROTATION_HISTORY_MAX_ENTRIES } from "@alcove/core/rotationHistory";
 import { StoredRecordExchangeSpecSchema } from "@alcove/core/config/exchangeSpec";
+import {
+  TURN_KEY_REFUSED_STATUSES,
+  TURN_PROVIDERS,
+} from "@alcove/connection-settings/turnProviders";
 import { maxCodeUnits } from "@alcove/document-schema/maxCodeUnits";
 
 import { z } from "zod";
@@ -73,6 +77,7 @@ import type { DivergentPartnerCertificate } from "@alcove/core/exchange/signingC
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { FormatMigrations } from "@alcove/document-schema/formatMigration";
 import type { KeyFile } from "@alcove/core/config/keyFile";
+import type { TurnKeyFailure } from "../transport/providerTurn";
 import type { RotationHistoryEntry } from "@alcove/core/rotationHistory";
 import type { ZodType } from "zod";
 
@@ -564,6 +569,10 @@ export interface ManagedExchangeLastRun {
    * it at later visits; where it is absent they say the next run may reach
    * the partner. */
   nextRunHeals?: true;
+  /** Present on a `"turn-provider-credential"` failure: which provider's TURN
+   * key stopped the run, and why. The run history states it; an entry stored
+   * without it gets the one line covering every reason. */
+  turnKeyFailure?: TurnKeyFailure;
   /** Present only on a `"refused-partner-certificate"` failure where the
    * partner presented a certificate other than the pin: the pin the run
    * checked and the fingerprint presented, both digests this browser holds or
@@ -906,6 +915,12 @@ export const lastRunSchema: ZodType<ManagedExchangeLastRun> = z.object({
   refusedInRound: z.literal(true).optional(),
   healedCutRotation: z.literal(true).optional(),
   nextRunHeals: z.literal(true).optional(),
+  turnKeyFailure: z
+    .strictObject({
+      provider: z.enum(TURN_PROVIDERS),
+      reason: z.literal(["no-token", ...TURN_KEY_REFUSED_STATUSES]),
+    })
+    .optional(),
   partnerCertificate: z
     .strictObject({
       pinned: z.string().regex(FINGERPRINT_REGEX),
