@@ -60,6 +60,7 @@ import {
   keyFolderToCheck,
   reportSigningKey,
   signingKeyForReceipts,
+  signingKeyPlaceNow,
   signingKeyWriteRefusal,
   type KeyWriteRefusalFor,
 } from "../signingKey";
@@ -495,8 +496,9 @@ function sharedFolderLine(
 /**
  * What an acceptance for which {@link foundAcceptSigningIdentity} found no
  * file can offer: the key made at the same location once the invitation is
- * accepted. A key found in the meantime is the one that signs. Where the key
- * may not or cannot be written there, no offer, and why.
+ * accepted. A key found there in the meantime is the one that signs, and a
+ * location that has changed by then is refused. Where the key may not or
+ * cannot be written there, no offer, and why.
  */
 export function signingKeyOffer(
   params: UnflaggedSigningParams & {
@@ -526,6 +528,7 @@ export function signingKeyOffer(
     };
   }
   const line = sharedFolderLine(shared, location);
+  const askedAbout = signingKeyPlaceNow(location);
   return {
     key: {
       keyPath: location.path,
@@ -553,6 +556,7 @@ export function signingKeyOffer(
           },
           log,
           writeRefusal,
+          askedAbout,
         );
         const identityPath = key.location.path;
         const persist = await signingPersistFor({

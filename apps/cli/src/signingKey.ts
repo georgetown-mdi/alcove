@@ -47,6 +47,7 @@ import {
   configurationInSharedFolderError,
   identityInUnmountedFolderError,
   locateOwnSigningIdentity,
+  resolveNamedFile,
   signingIdentitySourceWords,
   unavailableSigningIdentityError,
   unmountedSigningFolderHolding,
@@ -140,10 +141,12 @@ export type KeyWriteRefusalFor = (
 /**
  * The signing key the configuration `spec`, at `configPath`, signs receipts
  * with, made where the location it resolves to holds none. A key already
- * there is loaded and left as it is.
+ * there is loaded and left as it is. `askedAbout` is the place a question
+ * named for the key ({@link signingKeyPlaceNow}).
  *
- * @throws {UsageError} for a file there that does not load as a key, and
- *   where the key may not or cannot be made, with nothing written.
+ * @throws {UsageError} for a location other than `askedAbout`, for a file
+ *   there that does not load as a key, and where the key may not or cannot be
+ *   made, with nothing written.
  * @throws {Error} where the file system refuses the new key's folder or file.
  */
 export async function signingKeyForReceipts(
@@ -152,6 +155,7 @@ export async function signingKeyForReceipts(
   log: ResolveSigningIdentityInput["log"],
   writeRefusal: KeyWriteRefusalFor = (location, connection) =>
     signingKeyWriteRefusal(location, connection, "signing.identity_file"),
+  askedAbout?: SigningKeyPlace,
 ): Promise<SigningKeyForReceipts> {
   const asWritten = spec.signing?.identityFile;
   const location = locateOwnSigningIdentity({
@@ -163,6 +167,7 @@ export async function signingKeyForReceipts(
   });
   if (location.kind === "unavailable")
     throw unavailableSigningIdentityError(location);
+  if (askedAbout !== undefined) refuseChangedPlace(askedAbout, location);
   const name = namingLabel(spec.linkageTerms.identity);
   // False for a link that names no file, which is no key either.
   if (!fs.existsSync(location.path)) {
@@ -195,6 +200,41 @@ export async function signingKeyForReceipts(
     fingerprint: await computeCertificateFingerprint(identity.certificate),
     made: action === "Created",
   };
+}
+
+/** A signing key's location as a question named it, and the file it was then,
+ * with the links of its folders followed. */
+export interface SigningKeyPlace {
+  path: string;
+  file: string;
+}
+
+/** `location` as {@link signingKeyForReceipts} compares it later. */
+export function signingKeyPlaceNow(
+  location: SigningIdentityLocation,
+): SigningKeyPlace {
+  return { path: location.path, file: resolveNamedFile(location.path) };
+}
+
+/** Refuse a key at `location` where the question named another place, or
+ * where a link has since moved the place it named. */
+function refuseChangedPlace(
+  askedAbout: SigningKeyPlace,
+  location: SigningIdentityLocation,
+): void {
+  const { path: place, file } = signingKeyPlaceNow(location);
+  if (place === askedAbout.path && file === askedAbout.file) return;
+  const [before, after] =
+    place === askedAbout.path
+      ? [askedAbout.file, file]
+      : [askedAbout.path, place];
+  throw usageErrorNamingPath(
+    messageWithOperatorText`the place for your signing key changed after you were asked about it, from ${operatorSuppliedText(
+      before,
+    )} to ${operatorSuppliedText(
+      after,
+    )}, so no key was made and nothing was written. Run this command again to be asked about the place it goes in.`,
+  );
 }
 
 /** Where `key` is, and how that place was chosen. */
