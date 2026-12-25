@@ -1,6 +1,6 @@
 # Host hand-off brief template
 
-A hand-off brief moves steps the dev container cannot take -- ones that need Docker, the open internet, a cloud account, another machine, or the owner's hands -- to a Claude Code session on the host. That session reads `CLAUDE.md`, and `.claude/orchestration/ruleset.md` only before it spawns an agent (Host rules in the Template), so everything it works under travels in the brief. Work that needs a whole host session rather than steps is seeded as Host orchestration sessions, below, sets out.
+A hand-off brief moves steps the dev container cannot take -- ones that need Docker, the open internet, a cloud account, another machine, or the owner's hands -- to a Claude Code session on the host. That session reads `CLAUDE.md`, and `.claude/orchestration/ruleset.md` only before it spawns an agent (Host rules in the Template), so everything it works under travels in the brief. A step on a lab host is not handed off while the container's lab route is open (`.devcontainer/README.md`, Lab hosts over SSH): the session runs it there, after the test the prompt in `.claude/skills/shortlist-backlog/SKILL.md` gives. Work that needs a whole host session rather than steps is seeded as Host orchestration sessions, below, sets out.
 
 A hand-off asks the owner for as little as it can. The owner's part is the launch and the few steps only his hands can take -- a sign-in, a password, a physical click -- and the host session or a script does everything else. A brief whose owner part is more than a few actions is redesigned before it goes out.
 

@@ -23,6 +23,9 @@ push:
   minutes, kept in the primary checkout's `scratch/`, and then prints when the
   listing was read; `--fresh` lists both boards again and replaces the kept
   listings
+- `close-session.mjs`, run at the end of `/follow-ups`: it marks the session's
+  continuation brief closed, and refuses while an open item the session log or
+  the pending file names has a "Brief owed since" line
 - `context-size.mjs`, which prints the session's context size in tokens, read
   from the usage of the last model call in the session's transcript, against
   the compaction window `.claude/settings.json` sets

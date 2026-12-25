@@ -4,7 +4,8 @@
 // items-connection listing (fetchAllItems) and the aliased node lookup
 // (fetchItems). Every item is a draft with Status "Todo" and Epic
 // STUB_EPIC. `ALCOVE_STUB_LISTING=short` serves a listing whose one page holds
-// fewer items than the count it reports. Driven through lib/stubbedBoardRun.mjs.
+// fewer items than the count it reports. `ALCOVE_STUB_BODIES`, a JSON map of
+// `<board>/<id>` to a body, gives those listed items a body. Driven through lib/stubbedBoardRun.mjs.
 
 import { pvtiNodeId } from "./projectItems.mjs";
 import {
@@ -36,10 +37,15 @@ const fieldValues = (order) => ({
 function listing(projectNumber) {
   const short = process.env.ALCOVE_STUB_LISTING === "short";
   const served = short ? STUB_ITEM_COUNT - 1 : STUB_ITEM_COUNT;
+  const bodies = JSON.parse(process.env.ALCOVE_STUB_BODIES ?? "{}");
   const nodes = Array.from({ length: served }, (_, idx) => ({
     id: pvtiNodeId(projectNumber, STUB_FIRST_ID + idx),
     fieldValues: fieldValues(idx),
-    content: { __typename: "DraftIssue", title: `Stub item ${idx}` },
+    content: {
+      __typename: "DraftIssue",
+      title: `Stub item ${idx}`,
+      body: bodies[`${projectNumber}/${STUB_FIRST_ID + idx}`] ?? "",
+    },
   }));
   return {
     organization: {

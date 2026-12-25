@@ -20,14 +20,15 @@ const SCRIPTS_DIR = fileURLToPath(new URL("..", import.meta.url));
 /**
  * Run `script` (a file name under .claude/scripts) with `args` and resolve to
  * { code, signal, stdout, stderr }. `listing: "short"` makes the stub serve a
- * listing one item short of the count it reports. `closeStdout` closes the
+ * listing one item short of the count it reports. `bodies` maps
+ * `<board>/<id>` to the body a listing gives that item. `closeStdout` closes the
  * read end of the child's stdout before it writes, as `| head -0` would, so
  * its first write fails with EPIPE. `cwd` is the child's directory.
  */
 export function runBoardScript(
   script,
   args,
-  { listing = "full", closeStdout = false, cwd } = {},
+  { listing = "full", bodies = {}, closeStdout = false, cwd } = {},
 ) {
   return new Promise((resolve, reject) => {
     const child = spawn(
@@ -39,6 +40,7 @@ export function runBoardScript(
           ...process.env,
           GH_TOKEN: "stub-token",
           ALCOVE_STUB_LISTING: listing,
+          ALCOVE_STUB_BODIES: JSON.stringify(bodies),
         },
         stdio: ["ignore", "pipe", "pipe"],
       },

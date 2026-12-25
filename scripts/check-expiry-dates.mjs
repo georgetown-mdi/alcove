@@ -13,7 +13,8 @@
 //     shape .claude/hooks/block-sleep-poll.mjs sets;
 //   - every check CHECKS_DATED_IN_FILE below names, run by neither list, by
 //     the date line it names in that check's file: capRaiseCheck and
-//     fixReviewCheck in .claude/scripts/check-review-ledger-dispositions.mjs.
+//     fixReviewCheck in .claude/scripts/check-review-ledger-dispositions.mjs,
+//     and owedBriefs in .claude/scripts/close-session.mjs.
 //
 // A date is the last day, UTC, the entry passes. A new check or hook picks its
 // own date when it is proposed. A renewal follows the entry's record since its
@@ -61,6 +62,11 @@ export const CHECKS_DATED_IN_FILE = [
     check: "fixReviewCheck",
     file: ".claude/scripts/check-review-ledger-dispositions.mjs",
     constant: "FIX_REVIEW_CHECK_EXPIRES_ON",
+  },
+  {
+    check: "owedBriefs",
+    file: ".claude/scripts/close-session.mjs",
+    constant: "OWED_BRIEFS_CHECK_EXPIRES_ON",
   },
 ];
 

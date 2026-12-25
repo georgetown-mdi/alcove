@@ -48,8 +48,9 @@ Add it to the continuation brief's owner notes, never replacing what is there, s
 - The owner delegates the task and review budgets to you: raise one when the raise delivers value to users or the product, recorded as `.claude/commands/assess-review.md`, Step 2, sets out.
 - In the dev container, a candidate the shortlist tags `action: host-session` leaves this session's work:
   seed its host session in the same session and give the owner the launch line as soon as the seed is written, never behind container work, and held only while he is unavailable, as Pings sets out (`.claude/orchestration/host-handoff-brief.md`, Host orchestration sessions).
-- For a single step that needs resources outside the container -- Docker, the open internet -- stop and ask, or hold the question while he is unavailable, as Pings sets out:
-  the owner runs it or hands it to a host session (`CLAUDE.md`, Spawns and reports).
+- A single step that needs resources outside the container -- Docker, the open internet -- is a handoff to start, not a question to ask:
+  write its brief when the step comes up and give the owner the launch line as soon as the run can start, held only while he is unavailable, as Pings sets out.
+  A step on a lab host is the session's own while the lab route is open (`.claude/orchestration/host-handoff-brief.md`).
 - The rest -- working on as pull requests merge and across compactions, parking decisions, and the docket and follow-ups only on the owner's trigger -- is `.claude/orchestration/ruleset.md`, Session lifecycle.
 
 ## Pings

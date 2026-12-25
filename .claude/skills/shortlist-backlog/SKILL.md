@@ -43,10 +43,17 @@ means possibly already underway -- check for an existing branch or PR before
 treating it as free), Order (one sequence across both boards, lower first),
 dependencies the body names (an unmet "Depends on" disqualifies), and value
 (rank by what the item gives users and how much other work it unblocks,
-never by size or difficulty). An item waiting on
-a host step (Docker, the open internet, a cloud account, another machine, the
-owner's hands) or on a scope or product call only the owner makes is a
-candidate, never a skip.
+never by size or difficulty). An item that needs a host step (Docker, the open
+internet, a cloud account, another machine, the owner's hands) is ranked by
+the same measure and returned as a handoff to start. One waiting on a scope or
+product call only the owner makes is a candidate too, never a skip.
+
+A step on a lab host (a timing run on the Linux bench box, a test on the
+Windows VMs) is container work, with no action tag, while the lab route is open
+(.devcontainer/README.md, Lab hosts over SSH). When a candidate needs one, test
+the route once: /etc/alcove-egress-proxy/filter lists .internal names, and that
+section's status command, with -o BatchMode=yes -o ConnectTimeout=10, prints a
+guest's state. If either fails, it is a host step like any other.
 
 Before listing an In Progress item or a candidate (the up-to-10 pool you
 would otherwise list; not every item on the boards), check whether merged work
@@ -82,7 +89,7 @@ Return ONLY this, as raw text (it is data for the caller, not a message):
    <board> <itemId> [<status>] [<epic>/<order>] <title> -- <why now, or the
    blocker>
    A candidate a "Part of" PR partly delivered says so: "partly delivered by
-   #N". A candidate waiting on a host step ends "action: handoff -- <the
+   #N". A candidate needing a host step ends "action: handoff -- <the
    step>", one waiting on the owner's call "action: decision -- <the
    question>". A candidate whose body shows any of these is worked as a
    whole orchestration session on the host, and ends "action: host-session
@@ -101,8 +108,8 @@ Return ONLY this, as raw text (it is data for the caller, not a message):
      (.devcontainer/README.md): a browser other than its Playwright Chromium,
      which runs the browser, interop and live WebRTC suites; a Docker daemon,
      for an image build or run or the Kubernetes example check
-     (docs/TESTING.md); the bench box (docs/notes/psi-masking-curve-spike.md)
-     or a host with the memory for the CLI stress tier (docs/TESTING.md); or
+     (docs/TESTING.md); a lab host, when the lab route is not open; a host
+     with the memory for the CLI stress tier (docs/TESTING.md); or
      the owner's accounts: a cloud account, the relay host, or a repository
      ruleset, environment or secret, which the container's token cannot
      change (CLAUDE.md).
@@ -114,10 +121,16 @@ Return ONLY this, as raw text (it is data for the caller, not a message):
    and treat an answer the owner gave in his own words, quoted verbatim, as
    .claude/product-principles.md, Earlier answers, says; where that says not
    to ask him again, emit "ruled -- <board>/<itemId>" instead. Documented
-   behavior and a ruling with no owner quote never replace the decision tag. An item whose body already cites its brief or Decision
-   item is listed with that citation and no action tag. One whose body has a
-   "Brief owed since <date>: ..." or "Decision item owed since <date>: ..."
-   line is listed with that line in place of a new action tag.
+   behavior and a ruling with no owner quote never replace the decision tag. An item whose
+   body already cites its Decision item or host-session seed is listed with
+   that citation and no action tag. One whose body has a "Decision item owed
+   since <date>: ..." line is listed with that line in place of a new action
+   tag; a "Brief owed since" line changes no tag. One whose body cites a
+   handoff brief and no result: when a file named like the brief but ending
+   .result.md stands beside it, the run has started, so the line ends "action:
+   handoff -- read <the result's path>"; otherwise it ends "action: handoff --
+   launch <the brief's path>", with "once <the condition>" added when the brief
+   or the body names one not yet met, such as a promotion or a quiet period.
 2. Delivered, owner closes: every item the check above found delivered, one
    line each, never among the candidates:
    <board> <itemId> [<status>] <title> -- satisfied by <#N or host result
@@ -126,7 +139,7 @@ Return ONLY this, as raw text (it is data for the caller, not a message):
    Every line here cites a merged PR or the host result path a "Delivered
    by:" line names; an item with neither stays a candidate.
 3. A closing 1-2 line recommendation naming the 2-4 picks for the next
-   session by user value and unblocking power.
+   session, handoffs included, by user value and unblocking power.
 Do not include issue bodies or full board listings in your return.
 ```
 
@@ -139,9 +152,11 @@ Keep the delivered list in the session's pending file
 (`.claude/commands/orchestrate.md`, First, step 2) for the follow-ups pass's
 final action items, where the owner confirms and closes each item on it: a
 close blocks no branch, and mid-work the owner is asked only what does
-(`.claude/orchestration/ruleset.md`, Decisions, briefs and reporting). Take every action line in this session: write the handoff brief or file
-the Decision item, as `.claude/orchestration/ruleset.md`, Decisions, briefs
-and reporting, sets out, or, for a host-session line, take the candidate out
+(`.claude/orchestration/ruleset.md`, Decisions, briefs and reporting). Take
+every action line in this session: write the handoff brief unless the line names
+one, and give the owner its launch line once the run can start, or read the
+result where the line names one, or file the Decision item, all as that
+section sets out, or, for a host-session line, take the candidate out
 of this session's work and seed its host session as
 `.claude/orchestration/host-handoff-brief.md`, Host orchestration sessions,
 sets out, giving the owner its launch line as soon as the seed is written,
@@ -149,7 +164,7 @@ never behind container work. Then record it on the candidate item with
 `.claude/scripts/edit-issue.mjs` -- a dated line naming the brief's path or
 the Decision item's id, written under the whole-body rule in
 `.claude/pm/ruleset.md`, Filing and updating items; a "ruled --" line is no action, but record its board item id the same way. The next shortlist
-keys off a body citing it, so it does not emit the action again. An action
+keys off a body citing it, so a brief is not written twice. A decision
 line the session does not take becomes a docket entry in the follow-ups pass
 (step 5 of `.claude/commands/follow-ups.md`), as a listed "owed since" line
 already is. Fetch only the chosen items' bodies yourself
