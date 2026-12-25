@@ -903,7 +903,7 @@ describe("a terms update the partner sends by hand, pasted into the console", ()
         update: previewed.update,
         previewDigest: previewed.previewDigest,
       }),
-    ).toEqual({ kind: "applied", stderrTail: null });
+    ).toEqual({ kind: "applied" });
     const applied = mountedDocumentOf(workspace.mount);
     expect(applied.linkageTerms.payload?.receive).toEqual([{ name: "county" }]);
 
