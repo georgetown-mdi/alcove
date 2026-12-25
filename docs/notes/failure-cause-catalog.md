@@ -24,15 +24,32 @@ A no-show whose cause holds the ignored-hello fact (this run ignored, at start-u
 
 ## States no cause names
 
-The CLI's remedy module also states the step for two states only the CLI reaches: an online `alcove invite` or `alcove accept` that saved its key file and stopped without writing its configuration (`keyFileSavedConfigNotWrittenRemedy`), or that stopped before it saved its key file while its partner may have saved the next secret (`keyFileNotSavedRemedy`). Neither is a catalog cause, for three reasons:
+The CLI's remedy module also states the step for a state only the CLI reaches: what an online `alcove invite` or `alcove accept` left when it ended (`OnlineSetupState`). It has six cases:
 
-- The console runs `alcove exchange` alone, so no second app reports them.
+- No rotated key saved.
+- A key saved and no configuration written.
+- A key saved, and a file that appeared at the configuration path after the conflict check.
+- A key saved, and an existing configuration kept whose step did not complete.
+- The key and the configuration both in place.
+- Both in place on a run the partner's abort ended.
+
+It is no catalog cause, for three reasons:
+
+- The console runs `alcove exchange` alone, so no second app reports it.
 - The state comes with whatever failure ended the run, or with an interrupt that raises no error at all, and an error holds one cause.
 - It is no fact of an existing cause either: those state why a partner or a place could not be reached, not what a run left on disk.
 
-So `apps/cli/src/protocol.ts` records the first state, with the configuration the online commands pass it, on the error the run ends with. The command boundary states the step in place of a catalog remedy, and the signal handler states it on an interrupt. The second takes the place of the rotation line the run logs beneath the error or on the interrupt.
+So `apps/cli/src/protocol.ts` works the state out from the run's own record and the configuration the online commands pass it:
 
-The rotation line states what the store order left the two parties holding, and is no catalog cause for the same three reasons. The failure site and the signal handler both write it through one builder, `keyFileStateStep`, from the rotation standing, whether the run is an online setup, the first state above, and how the run ended: on a failure, whether the failure states its own step and whether it was an authentication failure. So the two read alike but for when the run stopped. A failed write to the key file during a run (`keyFileWriteFailure`) takes its wording from the same module, which `protocol.ts` names only by the write that failed.
+- Where the configuration step did not complete (the second, third, and fourth cases), it records the state on the error the run ends with. The command boundary states the step (`keyFileSavedConfigNotWrittenRemedy`) in place of a catalog remedy, and the signal handler states it on an interrupt. Where a file appeared at the configuration path and the failure left the two sides holding different secrets, the step is to delete the key and move that file before starting again, not to run `alcove exchange`.
+- With both in place, the run logs one line beneath the error or on the interrupt, naming `alcove exchange`, in place of the rotation line. It logs none where the two sides hold different secrets.
+- With no key saved, where the partner may have saved the next secret, `keyFileNotSavedRemedy` takes the place of the rotation line.
+
+Where the partner may have saved the next secret and this side did not, the run logs that line, or a run with no online setup its rotation line, beneath an error that states its own step too, since that step does not say it. It logs neither beneath this side's own failed key save, whose message does.
+
+Where the exchange had completed, on a failure or an interrupt, no line says to retry, to delete the key file, or to start again. A setup with no configuration is told to keep its key and recreate the configuration (`recreateConfigurationClause`), one that kept or wrote its configuration gets the line saying a later run uses `alcove exchange`, and a setup that found a file at its configuration path is told to keep its key, move that file, and recreate the configuration (`configAppearedLateAfterExchangeStep`). The one partner refusal (exit 76) that follows a completed exchange takes `UNUSABLE_PARTNER_DATA_NEXT_STEP` (`util/exit.ts`) in place of the refusal's step. `protocol.ts` records the completion from its run record, and the command boundary also reads it from exit 73.
+
+The rotation line states what the store order left the two parties holding, and is no catalog cause for the same three reasons. The failure site and the signal handler both write it through one builder, `keyFileStateStep`, from the rotation standing, what an online setup left, and how the run ended: whether the exchange had completed, and on a failure, whether the failure states its own step and whether it was an authentication failure. So the two read alike but for when the run stopped. After a completed exchange, a run with no online setup logs no line. A failed write to the key file during a run (`keyFileWriteFailure`) takes its wording from the same module, which `protocol.ts` names only by the write that failed.
 
 ## Advice written outside the remedy maps
 
@@ -160,7 +177,7 @@ The parts:
 - **A terms change not taken at the terms exchange: built.** Three kinds, two raised by the CLI's terms-change handler (`termsChange.ts`) and one by its configuration writer (`config/persist.ts`):
   - `terms-change-not-taken`, with the `reason`: a run with no terminal on stdin (`unattended`) or a change reaching terms the run was prepared under (`not-continuable`), each writing the partner's terms beside the configuration; terms that would leave the configuration unable to load (`would-not-load`, with the `invalidTerm`); or the operator's no at the prompt (`declined`). For a proposal the CLI's remedy names the `alcove terms apply` command that applies it, read off a second tag the handler sets; the others ask the operator to run again or to ask the partner.
   - `payload-columns-declined`, with the `configuration`: the operator's no to a partner's first declared payload columns, on a run with no configuration (`none`), an online setup that wrote none (`not-written`), or a configuration that recorded no columns (`not-recorded`). On an online setup that saved its key file, the remedy stays above the step for that state rather than giving way to it, since it answers the decline, which that step does not.
-  - `payload-columns-not-recorded`, the partner's first declared payload columns taken and not written into the configuration. The file and the reason are a link of the CLI's cause chain, marked as the operator's text, and never a fact. The CLI's remedy names `linkage_terms.payload.receive`; the console, whose runs take the columns without asking, names its working folder's alcove.yaml and shows the chain. It is an `OperatorConfigError` with no mark of its own step, so the key-file state line still prints.
+  - `payload-columns-not-recorded`, the partner's first declared payload columns taken and not written into the configuration. The file and the reason are a link of the CLI's cause chain, marked as the operator's text, and never a fact. The CLI's remedy names `linkage_terms.payload.receive`; the console, whose runs take the columns without asking, names its working folder's alcove.yaml and shows the chain. It is an `OperatorConfigError` with no mark of its own step, so the key-file state line still prints. An online setup whose configuration was not written raises it too, from `protocol.ts`, and there the step for that state takes the remedy's place.
 
   The first two keep `OperatorConfigError` (exit 64, `config`) and the mark of an error stating its own step, so no retry advice prints beneath them. No sentence names a path: the configuration's path is the operator's own text, rendered as given in the terms display and the prompt above the failure, and a cause fact would be escaped at the sink instead. The console runs the CLI with no terminal, so it meets only the unattended and not-continuable refusals, and states them from the event's `termsChange` in its own words; the browser raises none of the three. So the console binds the first two to none, and the public web app all three.
 - **A memory shortfall: built.** One kind, `memory-shortfall`, with the `check` that refused and its figures: this party's own records, whose least need is over the main thread's heap limit, before any contact (`own-input`, `inputHeapCheck.ts`), and a partner message that needs more memory than is available when it arrives (`partner-message`, `psiMemoryBudget.ts`). They are one kind because each states a need over what the process has, and the `check` picks the step. A run that may run short is warned of instead, and a warning has no cause.
@@ -193,7 +210,7 @@ Left as they are:
 - What the CLI and the web app say of a relay key registration outside a run's failure: the key file that could not be read back or written after a registration, and the catch around it in `commands/exchange.ts`, both after a completed rotation and ending no run; and the refusals of `alcove relay enroll` and of the web app's enrollment form, which run no exchange.
 - The console's two terms refusals (`TERMS_PROPOSAL_REFUSAL` and `TERMS_CHANGE_REFUSAL`, `jobs/consoleRelayRewrite.ts`). The failure already has the cause `terms-change-not-taken`. The server replaces the CLI's message, which names paths of the container, before it relays it, and which text applies follows the server's own record of whether the run used the opened configuration, which is no fact of the cause.
 - The console's lost event stream (`EVENT_STREAM_LOST_MESSAGE`, `psi/jobClient/serverJobExchangeDriver.ts`): the page lost sight of a run that may still be going on, so it is no failure of the run and has no cause.
-- Run-ending advice a later part takes: the two online-setup failures (`onlineBootstrap.ts`).
+- What a completed online setup logs about a configuration it did not write (`logOnlineBootstrapOutcome`, `onlineBootstrap.ts`), beside exit 73: the exchange completed, so it ends no run. It takes its step from `recreateConfigurationClause`, or `configAppearedLateAfterExchangeStep` for a file that appeared at the configuration path (`failureRemedy.ts`), as a run that fails after a completed exchange does.
 
 The remedy-type guard follows the three parts.
 

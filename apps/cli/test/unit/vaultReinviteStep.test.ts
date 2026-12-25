@@ -130,7 +130,7 @@ describe("a Vault run's remedies", () => {
     const step = keyFileStateStep(
       {
         standing: "unchanged",
-        onlineSetup: { kept: true },
+        onlineSetup: { state: "key-not-saved", kept: true },
         keyStoreKind: "vault",
       },
       { kind: "failed", errorStatesItsStep: false, authenticationFailed: true },
@@ -142,7 +142,7 @@ describe("a Vault run's remedies", () => {
     const step = keyFileStateStep(
       {
         standing: "partner-may-lead",
-        onlineSetup: { kept: true },
+        onlineSetup: { state: "key-not-saved", kept: true },
         keyStoreKind: "vault",
       },
       { kind: "failed", errorStatesItsStep: false },
@@ -162,7 +162,7 @@ describe("a Vault run's remedies", () => {
         keyFileStateStep(
           {
             standing,
-            onlineSetup: { kept: false },
+            onlineSetup: { state: "key-not-saved", kept: false },
             keyStoreKind: "vault",
           },
           { kind: "failed", errorStatesItsStep: false, authenticationFailed },

@@ -67,7 +67,14 @@ const step = (
   ending: RunEnding,
   onlineSetup?: { kept: boolean },
 ): string | undefined =>
-  keyFileStateStep({ standing, onlineSetup, keyStoreKind: "file" }, ending);
+  keyFileStateStep(
+    {
+      standing,
+      onlineSetup: onlineSetup && { state: "key-not-saved", ...onlineSetup },
+      keyStoreKind: "file",
+    },
+    ending,
+  );
 
 describe("the key-file state step", () => {
   test("an interrupt states the failure site's wording for each standing", () => {
@@ -140,16 +147,15 @@ describe("the key-file state step", () => {
     const setup = {
       keyPath: "/k/.alcove.key",
       configPath: "/k/alcove.yaml",
-      kept: false,
-      configWriteFailed: false,
-    };
+      state: "configuration-not-written",
+      writeFailed: false,
+    } as const;
     expect(
       keyFileStateStep(
         {
           standing: "partner-may-lag",
-          onlineSetup: { kept: false },
+          onlineSetup: setup,
           keyStoreKind: "file",
-          keyFileSavedConfigNotWritten: setup,
         },
         INTERRUPTED,
       ),

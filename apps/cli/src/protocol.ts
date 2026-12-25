@@ -25,6 +25,7 @@ import {
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import {
   classifyFailure,
+  firstLinkBehindTransportWraps,
   isPartnerNextSecretStoreFailure,
   isTrustBoundaryFailure,
 } from "@alcove/core/failureClass";
@@ -49,7 +50,10 @@ import {
   selectRunRelay,
 } from "@alcove/core/relayCredential";
 import { getLogger } from "@alcove/untrusted-text/logger";
-import { operatorSuppliedText } from "@alcove/untrusted-text/operatorSuppliedText";
+import {
+  messageWithOperatorText,
+  operatorSuppliedText,
+} from "@alcove/untrusted-text/operatorSuppliedText";
 import {
   redactAndRenderOperatorSuppliedText,
   redactAndSanitizeForDisplay,
@@ -100,19 +104,21 @@ import { pathForSystem } from "@alcove/party-files/realPath";
 import { LocalFSClient } from "./connection/localFSClient";
 import {
   bothSweptStep,
+  configurationStepIncomplete,
   failureRemedy,
   isConfigAppearedLate,
   keyFileStateStep,
   keyFileWriteFailure,
   markArrivalWait,
+  markExchangeCompleted,
   markKeyFileSavedConfigNotWritten,
   markInactivityLimitRun,
   markKeyStoreKind,
   missingReceiptWarning,
   remedyAboveSetupStep,
   type ArrivalWait,
-  type KeyFileSavedConfigNotWritten,
   type OnlineSetupConfiguration,
+  type OnlineSetupState,
   type RotationStanding,
 } from "./failureRemedy";
 import { markTermsRefusalRun } from "./termsRefusalRemedy";
@@ -122,6 +128,7 @@ import { openWebRtcWithRelayFallback } from "./connection/webrtc/relayFallback";
 import { webSocketRelayDialsFor } from "./connection/webrtc/websocketRelayDial";
 import { FinalFrameUnconfirmedError } from "./connection/webrtc/webrtcMessageConnection";
 import {
+  payloadColumnsNotRecorded,
   persistPartnerCertificateMove,
   persistPartnerFingerprint,
 } from "./config";
@@ -1293,29 +1300,39 @@ function rotationStanding(run: RunLifecycle): RotationStanding {
 }
 
 /**
- * The {@link KeyFileSavedConfigNotWritten} state of an online setup's run that
- * saved its rotated key in `keyStore` and has not started its configuration
- * step, or whose step failed, else `undefined`.
+ * What `run`, an online setup saving its rotated key in `keyStore`, has left on
+ * disk so far, or `undefined` on any other run. `failure` is what ended the
+ * run, absent while it goes on and on an interrupt.
  */
-function keyFileSavedConfigNotWritten(
+function onlineSetupState(
   run: RunLifecycle,
   keyStore: KeyStore | undefined,
   onlineSetup: OnlineSetup | undefined,
-): KeyFileSavedConfigNotWritten | undefined {
-  if (onlineSetup === undefined || keyStore === undefined || !run.tokenRotated)
-    return undefined;
-  const stepFailed = run.configWriteError !== undefined;
-  if (run.configWriteStarted && !stepFailed) return undefined;
-  return {
-    configPath: onlineSetup.configPath,
-    kept: onlineSetup.kept,
+  failure?: unknown,
+): OnlineSetupState | undefined {
+  if (onlineSetup === undefined) return undefined;
+  const { configPath, kept, accepting } = onlineSetup;
+  if (keyStore === undefined || !run.tokenRotated)
+    return { state: "key-not-saved", kept };
+  const files = {
+    configPath,
     keyPath: keyStore.location,
     keyStoreKind: keyStore.kind,
-    configWriteFailed: stepFailed && !onlineSetup.kept,
-    ...(isConfigAppearedLate(run.configWriteError) && {
-      configAppearedLate: true,
-    }),
   };
+  const writeFailed = run.configWriteError !== undefined;
+  if (!run.configWriteStarted || writeFailed) {
+    if (kept) return { ...files, state: "configuration-kept" };
+    return isConfigAppearedLate(run.configWriteError)
+      ? {
+          ...files,
+          state: "configuration-appeared-late",
+          retryCannotReconnect: isNoHealSaveFailure(failure),
+        }
+      : { ...files, state: "configuration-not-written", writeFailed };
+  }
+  return firstLinkBehindTransportWraps(failure) instanceof PeerAbortError
+    ? { ...files, state: "partner-ended", accepting }
+    : { ...files, state: "configuration-in-place" };
 }
 
 const NO_HEAL_SAVE_FAILURE = annotationKey<true>("no-heal save failure");
@@ -2290,9 +2307,14 @@ export interface RunProtocolOptions {
  * (`keyFileSavedConfigNotWrittenRemedy`): on the error it rejects with,
  * which the command boundary renders, or from the signal handler on an
  * interrupt. A run that stopped before saving its key file, where its partner
- * may have saved the next secret, states `keyFileNotSavedRemedy`. Both come
- * from {@link keyFileStateStep} on an interrupt. Omit
- * it on the no-auth path and from every other caller; passing it with
+ * may have saved the next secret, states `keyFileNotSavedRemedy`, and one that
+ * stopped with its key and configuration both in place logs that a later run
+ * uses `alcove exchange`. All come from {@link keyFileStateStep} on an
+ * interrupt. Once the exchange has completed, none says to retry or start
+ * over, and a run with no online setup states no line. A run whose
+ * configuration was not written stops where it would record a
+ * `payload.receive` fill, before any data moves. Omit it on the no-auth path
+ * and from every other caller; passing it with
  * `auth: null` is rejected up front, since an unauthenticated exchange has no
  * acceptance step.
  *
@@ -2522,15 +2544,10 @@ export async function runProtocol(
     const step = keyFileStateStep(
       {
         standing: rotationStanding(run),
-        onlineSetup,
+        onlineSetup: onlineSetupState(run, build.keyStore, onlineSetup),
         keyStoreKind: auth?.keyStore.kind ?? "file",
-        keyFileSavedConfigNotWritten: keyFileSavedConfigNotWritten(
-          run,
-          build.keyStore,
-          onlineSetup,
-        ),
       },
-      { kind: "interrupted" },
+      { kind: "interrupted", exchangeComplete: run.exchangeComplete },
     );
     if (step !== undefined) log.warn(step);
   }
@@ -2693,7 +2710,20 @@ export async function runProtocol(
       verbosity,
       saveIntent,
       signing,
-      recordPayloadReceiveFill,
+      recordPayloadReceiveFill:
+        recordPayloadReceiveFill === undefined
+          ? undefined
+          : (columns) => {
+              const setup = onlineSetupState(run, build.keyStore, onlineSetup);
+              if (
+                setup?.state === "configuration-not-written" ||
+                setup?.state === "configuration-appeared-late"
+              )
+                throw payloadColumnsNotRecorded(
+                  messageWithOperatorText`${operatorSuppliedText(setup.configPath)} was not written`,
+                );
+              return recordPayloadReceiveFill(columns);
+            },
       payloadReceiveFillNotice,
       onPayloadReceiveFill,
       onTermsChange,
@@ -2971,7 +3001,10 @@ export async function runProtocol(
     // command boundary shows its fixed step (fixedNextStep), which rules
     // out a retry, so the line states the token state without prescribing
     // one. An authentication failure (exit 77) rules out a retry too, but no
-    // fixed step prints beneath it, so its line states the step.
+    // fixed step prints beneath it, so its line states the step. A failure's
+    // own step does not say that the partner may hold the next secret, so that
+    // line prints beneath it too, except where this side's own save failed,
+    // whose message does.
     const hintAlreadyEmitted = statesItsOwnNextStep(reported);
     const authenticationFailed =
       exitCodeForError(reported) === AUTHENTICATION_FAILED_EXIT_CODE;
@@ -2981,6 +3014,10 @@ export async function runProtocol(
       fixedNextStep(reported) !== undefined;
     run.rotation?.release();
     const standing = rotationStanding(run);
+    const partnerLeadUnstated =
+      standing === "partner-may-lead" &&
+      !run.rotationStoreBegan &&
+      run.signalReceived === undefined;
     // A responder that wrote its marker and then reached the terms exchange,
     // where the run ended with neither side able to have stored, has nothing
     // for the next run to report.
@@ -2993,27 +3030,31 @@ export async function runProtocol(
       build.keyStore !== undefined
     )
       await clearRotationInFlightMarker(build.keyStore, auth.sharedSecret, log);
-    // An online setup that saved its key file and wrote no configuration
-    // gets the step for that state instead of a rotation line: the
-    // command boundary renders it beneath this error, and on a signal the
-    // handler has already stated it.
-    const setup = keyFileSavedConfigNotWritten(
-      run,
-      build.keyStore,
-      onlineSetup,
-    );
-    if (setup !== undefined) markKeyFileSavedConfigNotWritten(reported, setup);
-    else if (!hintAlreadyEmitted) {
+    const setup = onlineSetupState(run, build.keyStore, onlineSetup, reported);
+    // The command boundary renders the step for an incomplete configuration
+    // step beneath this error. With both files in place the line is logged
+    // here even beneath an error that states its own step, since it names the
+    // command a later run uses, except where the signal handler stated it or
+    // the two sides hold different secrets.
+    if (run.exchangeComplete) markExchangeCompleted(reported);
+    if (setup !== undefined && configurationStepIncomplete(setup))
+      markKeyFileSavedConfigNotWritten(reported, setup);
+    else if (
+      setup === undefined || setup.state === "key-not-saved"
+        ? !hintAlreadyEmitted || partnerLeadUnstated
+        : run.signalReceived === undefined && !isNoHealSaveFailure(reported)
+    ) {
       const rotationLine = keyFileStateStep(
         {
           standing,
-          onlineSetup,
+          onlineSetup: setup,
           keyStoreKind: auth?.keyStore.kind ?? "file",
         },
         {
           kind: "failed",
           errorStatesItsStep: retryRuledOut,
           authenticationFailed: run.authStarted && authenticationFailed,
+          exchangeComplete: run.exchangeComplete,
         },
       );
       if (rotationLine !== undefined) log.error(rotationLine);

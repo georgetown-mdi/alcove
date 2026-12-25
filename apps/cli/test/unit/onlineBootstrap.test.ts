@@ -26,7 +26,6 @@ import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTe
 import {
   ConnectionError,
   InternalConsistencyError,
-  PeerAbortError,
   RoundSetLimitError,
   UsageError,
 } from "@alcove/errors/errors";
@@ -103,7 +102,6 @@ import {
   linkageStrategyNote,
   singlePassDisclosureNotice,
 } from "../../src/linkageStrategyNote";
-import { markNoHealSaveFailure } from "../../src/protocol";
 import type { KeyStore } from "../../src/keyStore";
 import { openInputSource } from "../../src/util/dataIo";
 import { promptConfirm } from "../../src/util/prompt";
@@ -117,7 +115,7 @@ import {
 import { MAX_TIMEOUT_SECONDS } from "../../src/util/flags";
 import { openEventStream } from "../../src/eventStream";
 import { assertFirstRoundFits } from "../../src/firstRoundFits";
-import { configAppearedLateStepShown } from "../../src/failureRemedy";
+import { configAppearedLateRefusal } from "../../src/failureRemedy";
 import {
   assertHostKeyTrustCanBeEstablished,
   establishHostKeyTrust,
@@ -149,14 +147,7 @@ function vaultStoreStub(): KeyStore {
 // rejects. saveConfig is left real, so the assertions check the actual file.
 // The preflight that raises the undeclared-columns notice stays real,
 // spy-wrapped so the ordering test below can place it against the host-key step.
-vi.mock("../../src/protocol", async (importActual) => {
-  const actual = await importActual<typeof import("../../src/protocol")>();
-  return {
-    runProtocol: vi.fn(),
-    markNoHealSaveFailure: actual.markNoHealSaveFailure,
-    isNoHealSaveFailure: actual.isNoHealSaveFailure,
-  };
-});
+vi.mock("../../src/protocol", () => ({ runProtocol: vi.fn() }));
 vi.mock("../../src/run/prepare", async (importActual) => {
   const actual = await importActual<typeof import("../../src/run/prepare")>();
   return { ...actual, preflightRun: vi.fn(actual.preflightRun) };
@@ -3246,7 +3237,7 @@ describe("runOnlineBootstrap", () => {
         () => undefined,
         (err: unknown) => err,
       );
-      expect((thrown as Error).message).toContain("refusing to overwrite");
+      expect((thrown as Error).message).toContain("a file appeared at");
       const spans = operatorSuppliedSpans(
         thrown as Error,
         (thrown as Error).message,
@@ -3261,7 +3252,7 @@ describe("runOnlineBootstrap", () => {
     }
   });
 
-  test("the refusal of a config that appeared late and the completion summary state the same step for the same file", async () => {
+  test("a config that appeared late is refused with no step, and the completion summary says to keep the key", async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-bootstrap-"));
     const configPath = path.join(dir, "alcove.yaml");
     vi.mocked(runProtocol).mockImplementation((async (
@@ -3278,16 +3269,10 @@ describe("runOnlineBootstrap", () => {
     try {
       const params = onlineBootstrapParams(configPath);
       const { configWriteError } = await runOnlineBootstrap(params);
-      const step = configAppearedLateStepShown(configPath);
-      expect(step).toBe(
-        `Move the file at ${configPath} elsewhere, then recreate ` +
-          `${configPath} to match your connection and linkage settings and ` +
-          "run 'alcove exchange'.",
-      );
       const refusal = sanitizeErrorForDisplay(configWriteError);
       expect(refusal).toBe(
-        `refusing to overwrite ${configPath}: a file appeared there after ` +
-          `the initial conflict check. The rotated key was saved. ${step}`,
+        `a file appeared at ${configPath} after the initial conflict check, ` +
+          "so the configuration was not written. The rotated key was saved.",
       );
 
       const log = {
@@ -3303,10 +3288,13 @@ describe("runOnlineBootstrap", () => {
       });
       const summary = String(vi.mocked(log.error).mock.calls[0]?.[0]);
       expect(summary).toBe(
-        `exchange complete and the rotated key was saved to ${params.keyPath}, ` +
+        `the rotated key was saved to ${params.keyPath}, ` +
           `but a file appeared at ${configPath} after the initial conflict ` +
-          `check, so the configuration was not written. ${step} Keep the key ` +
-          "file private.",
+          "check, so the configuration was not written. The exchange " +
+          `completed, so keep ${params.keyPath} and do not re-invite. Move ` +
+          `the file at ${configPath} elsewhere, then recreate ${configPath} ` +
+          "to match your connection and linkage settings before you run " +
+          "'alcove exchange' again. Keep the key file private.",
       );
       for (const message of [refusal, summary])
         expect(message).not.toMatch(/delete/i);
@@ -3314,187 +3302,6 @@ describe("runOnlineBootstrap", () => {
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });
-
-  test("names both written paths as the operator typed them when the exchange then fails", async () => {
-    // Handshake and both writes succeeded, then the exchange failed: the note
-    // telling the operator to retry with 'alcove exchange' names the two files
-    // they would look for.
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-bootstrap-"));
-    const configPath = backslashedPath(dir, "alcove.yaml");
-    vi.mocked(runProtocol).mockImplementation((async (
-      ...callArgs: unknown[]
-    ) => {
-      const writeConfig = writeConfigArg(callArgs);
-      await writeConfig();
-      throw new Error("data exchange failed");
-    }) as never);
-
-    const params = onlineBootstrapParams(configPath);
-    const errors: string[] = [];
-    const errorSink = vi
-      .spyOn(getLogger(params.loggerName), "error")
-      .mockImplementation((...args: unknown[]) => {
-        errors.push(args.map(String).join(" "));
-      });
-    try {
-      await expect(runOnlineBootstrap(params)).rejects.toThrow(
-        "data exchange failed",
-      );
-      const line = errors.find((entry) => entry.includes("are on disk"));
-      expect(line).toContain(configPath);
-      expect(line).toContain(params.keyPath);
-      expect(line).not.toContain(configPath.replaceAll("\\", "\\\\"));
-    } finally {
-      errorSink.mockRestore();
-      fs.rmSync(dir, { recursive: true, force: true });
-    }
-  });
-
-  test.each([
-    [
-      "an initiator told its partner could not save the rotated secret",
-      "Your partner could not save the new shared secret, so the exchange stopped.",
-    ],
-    [
-      "a responder whose own save of the rotated secret failed",
-      "the next shared secret could not be saved: Your partner may already hold the rotated token.",
-    ],
-  ])("logs no recovery note and fails 77 for %s", async (_label, message) => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-bootstrap-"));
-    const configPath = path.join(dir, "alcove.yaml");
-    vi.mocked(runProtocol).mockImplementation((async (
-      ...callArgs: unknown[]
-    ) => {
-      const writeConfig = writeConfigArg(callArgs);
-      await writeConfig();
-      throw markNoHealSaveFailure(withExitCode(new Error(message), 77));
-    }) as never);
-
-    const params = onlineBootstrapParams(configPath);
-    const errors: string[] = [];
-    const errorSink = vi
-      .spyOn(getLogger(params.loggerName), "error")
-      .mockImplementation((...args: unknown[]) => {
-        errors.push(args.map(String).join(" "));
-      });
-    try {
-      const thrown = await runOnlineBootstrap(params).then(
-        () => undefined,
-        (err: unknown) => err,
-      );
-      expect((thrown as Error).message).toBe(message);
-      expect(exitCodeForError(thrown)).toBe(77);
-      expect(errors.filter((entry) => entry.includes("are on disk"))).toEqual(
-        [],
-      );
-    } finally {
-      errorSink.mockRestore();
-      fs.rmSync(dir, { recursive: true, force: true });
-    }
-  });
-
-  test("still logs the recovery note for an ordinary failure after the handshake", async () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-bootstrap-"));
-    const configPath = path.join(dir, "alcove.yaml");
-    vi.mocked(runProtocol).mockImplementation((async (
-      ...callArgs: unknown[]
-    ) => {
-      const writeConfig = writeConfigArg(callArgs);
-      await writeConfig();
-      throw withExitCode(new Error("data exchange failed"), 77);
-    }) as never);
-
-    const params = onlineBootstrapParams(configPath);
-    const errors: string[] = [];
-    const errorSink = vi
-      .spyOn(getLogger(params.loggerName), "error")
-      .mockImplementation((...args: unknown[]) => {
-        errors.push(args.map(String).join(" "));
-      });
-    try {
-      await expect(runOnlineBootstrap(params)).rejects.toThrow(
-        "data exchange failed",
-      );
-      const notes = errors.filter((entry) => entry.includes("are on disk"));
-      expect(notes).toHaveLength(1);
-      expect(notes[0]).toContain(
-        "retry with 'alcove exchange' to recover without re-inviting.",
-      );
-      expect(notes[0]).not.toContain("Your partner ended the exchange");
-    } finally {
-      errorSink.mockRestore();
-      fs.rmSync(dir, { recursive: true, force: true });
-    }
-  });
-
-  // A check that refuses on one side only can end the partner's run before
-  // its configuration step, so a run that wrote or kept its configuration and
-  // then reads the partner's abort names both steps rather than promising
-  // that a retry recovers.
-  test.each([
-    ["an inviter", "bare", undefined, false],
-    ["an inviter", "behind a transport wrap", undefined, false],
-    ["an acceptor", "bare", false, false],
-    ["an acceptor", "behind a transport wrap", true, false],
-    ["an acceptor keeping its configuration", "bare", false, true],
-  ] as const)(
-    "%s told of its partner's abort after its configuration step names both steps (abort %s)",
-    async (_label, shape, expectedPartnerDeduplicate, reuseExistingConfig) => {
-      const dir = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-bootstrap-"));
-      const configPath = path.join(dir, "alcove.yaml");
-      const base = onlineBootstrapParams(configPath);
-      if (reuseExistingConfig)
-        saveConfig(configPath, {
-          connection: base.connection,
-          ...base.dataSpec,
-        });
-      vi.mocked(runProtocol).mockImplementation((async (
-        ...callArgs: unknown[]
-      ) => {
-        const writeConfig = writeConfigArg(callArgs);
-        await writeConfig();
-        const abort = new PeerAbortError();
-        throw shape === "bare"
-          ? abort
-          : new ConnectionError("receive failed", "transport", {
-              cause: abort,
-            });
-      }) as never);
-
-      const params = {
-        ...base,
-        ...(expectedPartnerDeduplicate === undefined
-          ? {}
-          : { expectedPartnerDeduplicate }),
-        ...(reuseExistingConfig ? { reuseExistingConfig } : {}),
-      };
-      const errors: string[] = [];
-      const errorSink = vi
-        .spyOn(getLogger(params.loggerName), "error")
-        .mockImplementation((...args: unknown[]) => {
-          errors.push(args.map(String).join(" "));
-        });
-      const startOver =
-        expectedPartnerDeduplicate === undefined
-          ? `delete ${params.keyPath}, then run 'alcove invite' without a URL to make a new invitation from ${configPath}.`
-          : `run 'alcove accept' on the new invitation your partner sends, which replaces the key at ${params.keyPath} in place.`;
-      try {
-        await expect(runOnlineBootstrap(params)).rejects.toBeInstanceOf(
-          shape === "bare" ? PeerAbortError : ConnectionError,
-        );
-        expect(errors).toEqual([
-          `Your partner ended the exchange after the terms were exchanged. ` +
-            `The configuration at ${configPath} and the rotated key at ` +
-            `${params.keyPath} are on disk. If your partner's run says to ` +
-            `start again from a new invitation, ${startOver} Otherwise, ` +
-            `retry with 'alcove exchange'.`,
-        ]);
-      } finally {
-        errorSink.mockRestore();
-        fs.rmSync(dir, { recursive: true, force: true });
-      }
-    },
-  );
 
   test("passes a webrtc connection through to the exchange and the saved config", async () => {
     // The inviter's own webrtc connection reaches runProtocol unchanged (role
@@ -3790,44 +3597,6 @@ describe("runOnlineBootstrap", () => {
       ).rejects.toThrow(
         /could not record in the configuration the payload columns your partner declares it sends you, so it stopped before any data moved/,
       );
-    } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
-    }
-  });
-});
-
-describe("runOnlineBootstrap, when the acceptance hook wrote no configuration", () => {
-  test("stops the run at the fill rather than recording nothing", async () => {
-    // The acceptance hook's write fails (a file appeared at the path during
-    // the handshake), which runProtocol records and continues past. A run
-    // that then fills a receive list has nowhere to record it, so it stops
-    // before any data moves instead of holding the partner to a list no later
-    // run reads.
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-bootstrap-"));
-    const configPath = path.join(dir, "alcove.yaml");
-    const recorded: unknown[] = [];
-    vi.mocked(runProtocol).mockImplementation((async (
-      ...callArgs: unknown[]
-    ) => {
-      fs.writeFileSync(configPath, "operator: file\n");
-      const writeConfig = optionsArg(callArgs).onlineSetup?.writeConfig as
-        (() => void | Promise<void>) | undefined;
-      try {
-        await writeConfig?.();
-      } catch (err) {
-        recorded.push(err);
-      }
-      await optionsArg(callArgs).recordPayloadReceiveFill?.(["dob"]);
-      return {};
-    }) as never);
-    try {
-      await expect(
-        runOnlineBootstrap(onlineBootstrapParams(configPath)),
-      ).rejects.toThrow(
-        /could not be recorded as linkage_terms\.payload\.receive, because .* was not written, so the run stopped before any data moved/,
-      );
-      expect(recorded).toHaveLength(1);
-      expect(fs.readFileSync(configPath, "utf8")).toBe("operator: file\n");
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
@@ -4449,150 +4218,6 @@ describe("runOnlineBootstrap", () => {
     }
   });
 
-  // A recovery note must point the user at `alcove exchange` only when the config
-  // is actually on disk. These tests spy on the (silenced) named logger that
-  // runOnlineBootstrap resolves internally via getLogger(loggerName).
-  const RECOVERY_NOTE = "retry with 'alcove exchange'";
-
-  test("notes the config is on disk when the exchange fails after the config was written", async () => {
-    // Hook writes the config (real saveConfig), then the exchange fails. The user
-    // must be told the config + key are on disk so they retry with
-    // `alcove exchange` rather than re-inviting.
-    vi.mocked(runProtocol).mockImplementation((async (
-      ...callArgs: unknown[]
-    ) => {
-      const writeConfig = writeConfigArg(callArgs);
-      await writeConfig();
-      throw new Error("data exchange failed");
-    }) as never);
-
-    const log = getLogger("bootstrap-recovery-test");
-    log.setLevel("silent");
-    const errorSpy = vi.spyOn(log, "error");
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-bootstrap-"));
-    const configPath = path.join(dir, "alcove.yaml");
-    try {
-      await expect(
-        runOnlineBootstrap({
-          ...onlineBootstrapParams(configPath),
-          loggerName: "bootstrap-recovery-test",
-        }),
-      ).rejects.toThrow("data exchange failed");
-      expect(fs.existsSync(configPath)).toBe(true);
-      expect(
-        errorSpy.mock.calls.some(
-          (c) => typeof c[0] === "string" && c[0].includes(RECOVERY_NOTE),
-        ),
-      ).toBe(true);
-    } finally {
-      errorSpy.mockRestore();
-      fs.rmSync(dir, { recursive: true, force: true });
-    }
-  });
-
-  test("does not log a config-on-disk note when the handshake fails", async () => {
-    // The handshake fails before the hook runs, so the config is not on disk; no
-    // recovery note must claim otherwise.
-    vi.mocked(runProtocol).mockImplementation((async () => {
-      throw new Error("partner declined the invitation");
-    }) as never);
-
-    const log = getLogger("bootstrap-recovery-test");
-    log.setLevel("silent");
-    const errorSpy = vi.spyOn(log, "error");
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-bootstrap-"));
-    const configPath = path.join(dir, "alcove.yaml");
-    try {
-      await expect(
-        runOnlineBootstrap({
-          ...onlineBootstrapParams(configPath),
-          loggerName: "bootstrap-recovery-test",
-        }),
-      ).rejects.toThrow("partner declined");
-      expect(fs.existsSync(configPath)).toBe(false);
-      expect(
-        errorSpy.mock.calls.some(
-          (c) => typeof c[0] === "string" && c[0].includes(RECOVERY_NOTE),
-        ),
-      ).toBe(false);
-    } finally {
-      errorSpy.mockRestore();
-      fs.rmSync(dir, { recursive: true, force: true });
-    }
-  });
-
-  test("with reuseExistingConfig does not log a recovery note when the handshake fails before the key is saved", async () => {
-    // Reuse keeps a pre-existing config (on disk), but a pre-handshake failure
-    // (declined, expired, unreachable) never reaches the hook, so runProtocol never
-    // saves the rotated key. The recovery note must not fire: `alcove exchange`
-    // would fail on the missing key. This guards the keyPersisted gate -- before
-    // it, `reuseExistingConfig` alone fired the note regardless of the key.
-    vi.mocked(runProtocol).mockImplementation((async () => {
-      throw new Error("partner declined the invitation");
-    }) as never);
-
-    const log = getLogger("bootstrap-recovery-test");
-    log.setLevel("silent");
-    const errorSpy = vi.spyOn(log, "error");
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-bootstrap-"));
-    const configPath = path.join(dir, "alcove.yaml");
-    try {
-      fs.writeFileSync(configPath, "channel: filedrop\npath: /mnt/share\n");
-      await expect(
-        runOnlineBootstrap({
-          ...onlineBootstrapParams(configPath),
-          loggerName: "bootstrap-recovery-test",
-          reuseExistingConfig: true,
-        }),
-      ).rejects.toThrow("partner declined");
-      expect(
-        errorSpy.mock.calls.some(
-          (c) => typeof c[0] === "string" && c[0].includes(RECOVERY_NOTE),
-        ),
-      ).toBe(false);
-    } finally {
-      errorSpy.mockRestore();
-      fs.rmSync(dir, { recursive: true, force: true });
-    }
-  });
-
-  test("with reuseExistingConfig logs the recovery note when the exchange fails after the handshake", async () => {
-    // The complement of the test above: the handshake succeeds (hook reached, so
-    // the rotated key is saved) and the reused config is on disk, then the exchange
-    // fails. Both files are present, so the note must point at `alcove exchange`.
-    vi.mocked(runProtocol).mockImplementation((async (
-      ...callArgs: unknown[]
-    ) => {
-      const writeConfig = writeConfigArg(callArgs);
-      await writeConfig();
-      throw new Error("data exchange failed");
-    }) as never);
-
-    const log = getLogger("bootstrap-recovery-test");
-    log.setLevel("silent");
-    const errorSpy = vi.spyOn(log, "error");
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-bootstrap-"));
-    const configPath = path.join(dir, "alcove.yaml");
-    try {
-      fs.writeFileSync(configPath, "channel: filedrop\npath: /mnt/share\n");
-      await expect(
-        runOnlineBootstrap({
-          ...onlineBootstrapParams(configPath),
-          loggerName: "bootstrap-recovery-test",
-          reuseExistingConfig: true,
-        }),
-      ).rejects.toThrow("data exchange failed");
-      expect(
-        errorSpy.mock.calls.some(
-          (c) => typeof c[0] === "string" && c[0].includes(RECOVERY_NOTE),
-        ),
-      ).toBe(true);
-    } finally {
-      errorSpy.mockRestore();
-      fs.rmSync(dir, { recursive: true, force: true });
-    }
-  });
-
   /**
    * The rendered refusal an interactive online run's payload-column
    * confirmation returns when the operator declines, for a configuration that
@@ -4646,113 +4271,64 @@ describe("runOnlineBootstrap", () => {
     expect(message).not.toContain("Run the exchange again");
   });
 
-  /**
-   * The lines `runOnlineBootstrap` logs at error level for a run whose
-   * runProtocol rejects with `failure`, after invoking the hook when
-   * `reachHook` is set.
-   */
-  async function errorLinesAfterFailure(params: {
-    failure: Error;
-    reachHook: boolean;
-    reuseExistingConfig: boolean;
-    keyStore?: KeyStore;
-  }): Promise<{
-    lines: string[];
-    configPath: string;
-    keyPath: string;
-    onlineSetup: RunProtocolOptions["onlineSetup"];
-  }> {
-    let onlineSetup: RunProtocolOptions["onlineSetup"];
-    vi.mocked(runProtocol).mockImplementation((async (
-      ...callArgs: unknown[]
-    ) => {
-      onlineSetup = optionsArg(callArgs).onlineSetup;
-      if (params.reachHook) await writeConfigArg(callArgs)();
-      throw params.failure;
-    }) as never);
-    const log = getLogger("bootstrap-recovery-test");
-    log.setLevel("silent");
-    const lines: string[] = [];
-    const errorSpy = vi
-      .spyOn(log, "error")
-      .mockImplementation((...args: unknown[]) => {
-        lines.push(args.map(String).join(" "));
-      });
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-bootstrap-"));
-    const configPath = path.join(dir, "alcove.yaml");
-    const bootstrapParams = {
-      ...onlineBootstrapParams(configPath),
-      loggerName: "bootstrap-recovery-test",
-      reuseExistingConfig: params.reuseExistingConfig,
-      ...(params.keyStore !== undefined ? { keyStore: params.keyStore } : {}),
-    };
-    try {
-      if (params.reuseExistingConfig)
-        fs.writeFileSync(configPath, "channel: filedrop\npath: /mnt/share\n");
-      await expect(runOnlineBootstrap(bootstrapParams)).rejects.toBe(
-        params.failure,
-      );
-      return {
-        lines,
-        configPath,
-        keyPath: bootstrapParams.keyPath,
-        onlineSetup,
-      };
-    } finally {
-      errorSpy.mockRestore();
-      fs.rmSync(dir, { recursive: true, force: true });
-    }
-  }
-
-  // runProtocol states the step for a run that saved its key file and stopped
-  // before the hook, from the configuration this passes it
-  // (protocol.test.ts, "an online setup cut between its key-file save and its
-  // configuration step"); the bootstrap adds no line of its own.
-  test.each([false, true])(
-    "a run with reuseExistingConfig %s that ends before its hook passes runProtocol its configuration and logs nothing itself",
-    async (reuseExistingConfig) => {
-      const { lines, configPath, onlineSetup } = await errorLinesAfterFailure({
-        failure: new Error("the exchange directory went away"),
-        reachHook: false,
-        reuseExistingConfig,
-      });
-      expect(onlineSetup).toEqual({
-        configPath,
-        kept: reuseExistingConfig,
-        writeConfig: expect.any(Function),
-      });
-      expect(lines).toEqual([]);
+  // The step for whatever a failed run left is runProtocol's to state, from
+  // the configuration this passes it (protocol.test.ts, "an online setup with
+  // its key and configuration both in place").
+  test.each([
+    { side: "an inviter", declared: undefined, kept: false, reachHook: false },
+    { side: "an inviter", declared: undefined, kept: false, reachHook: true },
+    { side: "an acceptor", declared: false, kept: false, reachHook: true },
+    { side: "an acceptor", declared: true, kept: false, reachHook: true },
+    { side: "an acceptor", declared: false, kept: true, reachHook: false },
+    { side: "an acceptor", declared: false, kept: true, reachHook: true },
+  ])(
+    "a failed run of $side (partner deduplicate: $declared, configuration kept: $kept, hook reached: $reachHook) passes runProtocol its configuration and logs nothing itself",
+    async ({ declared, kept, reachHook }) => {
+      const accepting = declared !== undefined;
+      const failure = new Error("the exchange directory went away");
+      let onlineSetup: RunProtocolOptions["onlineSetup"];
+      vi.mocked(runProtocol).mockImplementation((async (
+        ...callArgs: unknown[]
+      ) => {
+        onlineSetup = optionsArg(callArgs).onlineSetup;
+        if (reachHook) await writeConfigArg(callArgs)();
+        throw failure;
+      }) as never);
+      const log = getLogger("bootstrap-recovery-test");
+      log.setLevel("silent");
+      const errorSpy = vi.spyOn(log, "error");
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-bootstrap-"));
+      const configPath = path.join(dir, "alcove.yaml");
+      const params = onlineBootstrapParams(configPath);
+      try {
+        if (kept)
+          saveConfig(configPath, {
+            connection: params.connection,
+            ...params.dataSpec,
+          });
+        await expect(
+          runOnlineBootstrap({
+            ...params,
+            loggerName: "bootstrap-recovery-test",
+            reuseExistingConfig: kept,
+            ...(accepting ? { expectedPartnerDeduplicate: declared } : {}),
+          }),
+        ).rejects.toBe(failure);
+        expect(onlineSetup).toEqual({
+          configPath,
+          kept,
+          accepting,
+          writeConfig: expect.any(Function),
+        });
+        expect(errorSpy).not.toHaveBeenCalled();
+      } finally {
+        errorSpy.mockRestore();
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
     },
   );
 
-  test("a run that reached the hook keeps the retry note", async () => {
-    const { lines, configPath, keyPath } = await errorLinesAfterFailure({
-      failure: new Error("data exchange failed"),
-      reachHook: true,
-      reuseExistingConfig: false,
-    });
-    expect(lines).toEqual([
-      `the configuration at ${configPath} and the rotated key at ${keyPath} ` +
-        `are on disk; retry with 'alcove exchange' to recover without ` +
-        `re-inviting.`,
-    ]);
-  });
-
-  test("a run that reached the hook with its key in Vault names the secret in the retry note", async () => {
-    const { lines, configPath } = await errorLinesAfterFailure({
-      failure: new Error("data exchange failed"),
-      reachHook: true,
-      reuseExistingConfig: true,
-      keyStore: vaultStoreStub(),
-    });
-    expect(lines).toEqual([
-      `the configuration at ${configPath} and the rotated key in ` +
-        `${VAULT_SECRET} are saved; retry with 'alcove exchange' to recover ` +
-        `without re-inviting.`,
-    ]);
-  });
-
-  test("resolves interrupted, with the recovery note, when a signal cuts the run short after the handshake", async () => {
+  test("resolves interrupted when a signal cuts the run short after the handshake", async () => {
     vi.mocked(runProtocol).mockImplementation((async (
       ...callArgs: unknown[]
     ) => {
@@ -4761,25 +4337,15 @@ describe("runOnlineBootstrap", () => {
       return { outcome: "interrupted" };
     }) as never);
 
-    const log = getLogger("bootstrap-recovery-test");
-    log.setLevel("silent");
-    const errorSpy = vi.spyOn(log, "error");
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-bootstrap-"));
     const configPath = path.join(dir, "alcove.yaml");
     try {
       const result = await runOnlineBootstrap({
         ...onlineBootstrapParams(configPath),
-        loggerName: "bootstrap-recovery-test",
       });
       expect(result).toEqual({ outcome: "interrupted" });
       expect(fs.existsSync(configPath)).toBe(true);
-      expect(
-        errorSpy.mock.calls.some(
-          (c) => typeof c[0] === "string" && c[0].includes(RECOVERY_NOTE),
-        ),
-      ).toBe(true);
     } finally {
-      errorSpy.mockRestore();
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });
@@ -4850,6 +4416,38 @@ describe("logOnlineBootstrapOutcome", () => {
     expect(msg).toContain("rotated key was saved to .alcove.key");
     expect(msg).toContain("could not be written to alcove.yaml");
     expect(msg).not.toContain("saved config to");
+    expect(msg).toBe(
+      "exchange complete and the rotated key was saved to .alcove.key, but " +
+        "the configuration could not be written to alcove.yaml (its cause " +
+        "was logged when the write failed), so keep .alcove.key and do not " +
+        "re-invite; recreate alcove.yaml to match your connection and " +
+        "linkage settings before you run 'alcove exchange' again. Keep the " +
+        "key file private.",
+    );
+  });
+
+  test("a config that appeared late, with the key in Vault, says to keep the key in the secret", () => {
+    const log = {
+      info: vi.fn(),
+      warn: vi.fn(),
+      error: vi.fn(),
+    } as unknown as ReturnType<typeof getLogger>;
+    logOnlineBootstrapOutcome(log, {
+      outcome: "completed",
+      configFile: "alcove.yaml",
+      keyFile: ".alcove.key",
+      keyStore: vaultStoreStub(),
+      configWriteError: configAppearedLateRefusal("alcove.yaml"),
+    });
+    expect(vi.mocked(log.error).mock.calls[0][0]).toBe(
+      `the rotated key was saved in ${VAULT_SECRET}, ` +
+        "but a file appeared at alcove.yaml after the initial conflict " +
+        "check, so the configuration was not written. The exchange " +
+        `completed, so keep the rotated key in ${VAULT_SECRET} and do not ` +
+        "re-invite. Move the file at alcove.yaml elsewhere, then recreate " +
+        "alcove.yaml to match your connection and linkage settings before " +
+        "you run 'alcove exchange' again.",
+    );
   });
 
   test("a reused config reports the existing config and the rotated key", () => {
@@ -4991,7 +4589,7 @@ describe("runOnlineBootstrap", () => {
       );
       expect(configWriteError).toBeInstanceOf(UsageError);
       expect((configWriteError as Error).message).toContain(
-        "refusing to overwrite",
+        "a file appeared at",
       );
       expect(fs.readFileSync(configPath, "utf8")).toBe(existing);
     } finally {

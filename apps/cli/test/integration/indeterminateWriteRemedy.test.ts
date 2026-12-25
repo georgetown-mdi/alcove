@@ -145,6 +145,7 @@ async function runAttempt(options: AttemptOptions): Promise<AttemptOutcome> {
   const onlineSetup = {
     configPath: path.join(work, `${tag}-alcove.yaml`),
     kept: false,
+    accepting: false,
     writeConfig: () => {
       authenticated += 1;
       if (authenticated === 2) options.stageOnceAuthenticated?.(srv);

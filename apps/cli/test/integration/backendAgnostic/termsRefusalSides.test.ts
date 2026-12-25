@@ -109,6 +109,7 @@ async function run(
             onlineSetup: {
               configPath: path.join(work, `${name}.yaml`),
               kept: false,
+              accepting: false,
               writeConfig,
             },
           }),
@@ -245,7 +246,12 @@ test("an online accept refused at the deduplicate check writes no configuration 
   expect(
     acceptingRendered.endsWith(
       `\n${keyFileSavedConfigNotWrittenRemedy(
-        { configPath, kept: false, keyPath, configWriteFailed: false },
+        {
+          state: "configuration-not-written",
+          configPath,
+          keyPath,
+          writeFailed: false,
+        },
         { kind: "failed", errorStatesItsStep: true },
       )}`,
     ),
@@ -314,7 +320,12 @@ test("an online accept that declines the payload columns writes no configuration
   expect(
     acceptingRendered.endsWith(
       `\n${keyFileSavedConfigNotWrittenRemedy(
-        { configPath, kept: false, keyPath, configWriteFailed: false },
+        {
+          state: "configuration-not-written",
+          configPath,
+          keyPath,
+          writeFailed: false,
+        },
         { kind: "failed", errorStatesItsStep: true },
       )}`,
     ),

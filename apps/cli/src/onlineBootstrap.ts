@@ -1,16 +1,6 @@
-import {
-  OperatorConfigError,
-  PeerAbortError,
-  UsageError,
-} from "@alcove/errors/errors";
-import { firstLinkBehindTransportWraps } from "@alcove/core/failureClass";
 import { deriveHistoryVerifier } from "@alcove/core/rotationHistory";
 import { getLogger } from "@alcove/untrusted-text/logger";
-import {
-  keepOperatorSuppliedText,
-  messageWithOperatorText,
-  operatorSuppliedText,
-} from "@alcove/untrusted-text/operatorSuppliedText";
+import { operatorSuppliedText } from "@alcove/untrusted-text/operatorSuppliedText";
 import { redactAndRenderOperatorSuppliedText } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import type { ServerProvision } from "@alcove/connection-settings/connection";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
@@ -28,10 +18,11 @@ import {
 } from "./config";
 import { outcomeLineWriter } from "./exchangeOutcome";
 import {
-  configAppearedLateStep,
-  configAppearedLateStepShown,
+  configAppearedLateAfterExchangeStep,
+  configAppearedLateClauseShown,
+  configAppearedLateRefusal,
   isConfigAppearedLate,
-  markConfigAppearedLate,
+  recreateConfigurationClause,
 } from "./failureRemedy";
 import type { ResolvedDataSpec } from "./dataSpec";
 import { fileKeyStore, type KeyStore } from "./keyStore";
@@ -50,7 +41,6 @@ import {
   type HostKeyPersistence,
 } from "./hostKeyTrust";
 import {
-  isNoHealSaveFailure,
   runProtocol,
   type AuthPersist,
   type ProtocolConnectionConfig,
@@ -77,49 +67,6 @@ export interface OnlineBootstrapResult {
   outcome: RunProtocolResult["outcome"];
   /** The config write's failure, when the hook could not write it. */
   configWriteError?: unknown;
-}
-
-// The note for a run that wrote or kept its configuration and then read its
-// partner's abort. A check that refuses on one side only (the acceptor's
-// deduplicate check, the receiving side's payload-fill confirmation) leaves
-// the partner a key file and no configuration to retry from; the partner's
-// run states which step it needs.
-function partnerEndedAfterConfigurationNote(params: {
-  config: string;
-  key: RotatedKeyWords;
-  accepting: boolean;
-}): string {
-  const { config, key, accepting } = params;
-  const startOver = accepting
-    ? `run 'alcove accept' on the new invitation your partner sends, ` +
-      `which replaces the key ${key.place} in place`
-    : `delete ${key.location}, then run 'alcove invite' without a URL to ` +
-      `make a new invitation from ${config}`;
-  return (
-    `Your partner ended the exchange after the terms were exchanged. The ` +
-    `configuration at ${config} and the rotated key ${key.place} ${key.kept}. ` +
-    `If your partner's run says to start again from a new invitation, ` +
-    `${startOver}. Otherwise, retry with 'alcove exchange'.`
-  );
-}
-
-/** How a message names where the run saved its rotated key. */
-interface RotatedKeyWords {
-  /** The store's location, rendered for display. */
-  location: string;
-  /** "at" or "in" the location. */
-  place: string;
-  /** What the configuration and the key are, together. */
-  kept: string;
-}
-
-function rotatedKeyWords(keyStore: KeyStore): RotatedKeyWords {
-  const location = redactAndRenderOperatorSuppliedText(
-    operatorSuppliedText(keyStore.location),
-  );
-  return keyStore.kind === "file"
-    ? { location, place: `at ${location}`, kept: "are on disk" }
-    : { location, place: `in ${location}`, kept: "are saved" };
 }
 
 /** What {@link runOnlineBootstrap} takes. */
@@ -258,51 +205,6 @@ interface OnlineBootstrapParams {
   onSignalingRegistered?: () => void;
 }
 
-/** What an online run has put on disk so far. */
-interface OnlineSetupState {
-  /** Set once {@link writeConfig} has written a fresh config. */
-  configWritten: boolean;
-  /**
-   * Set when {@link writeConfig} is reached, which `runProtocol` calls only
-   * after the terms exchange has saved the rotated key. A run keeping its
-   * config never sets `configWritten`, so this is what tells one that saved
-   * its key from one that ended earlier and cannot retry with it.
-   */
-  keyPersisted: boolean;
-}
-
-/**
- * Tell the operator how to go on from a run that stopped with both a config
- * and the rotated key on disk; log nothing for any other run.
- */
-function logRecoveryNoteIfOnDisk(
-  params: OnlineBootstrapParams,
-  keyStore: KeyStore,
-  state: OnlineSetupState,
-  err?: unknown,
-): void {
-  if (!(
-    state.configWritten ||
-    (params.reuseExistingConfig && state.keyPersisted)
-  ))
-    return;
-  const config = redactAndRenderOperatorSuppliedText(
-    operatorSuppliedText(params.configPath),
-  );
-  const key = rotatedKeyWords(keyStore);
-  getLogger(params.loggerName).error(
-    firstLinkBehindTransportWraps(err) instanceof PeerAbortError
-      ? partnerEndedAfterConfigurationNote({
-          config,
-          key,
-          accepting: params.expectedPartnerDeduplicate !== undefined,
-        })
-      : `the configuration at ${config} and the rotated key ${key.place} ` +
-          `${key.kept}; retry with 'alcove exchange' to recover without ` +
-          `re-inviting.`,
-  );
-}
-
 /**
  * The `onlineSetup.writeConfig` step `runProtocol` calls; what it writes and
  * when is stated on {@link runOnlineBootstrap}.
@@ -310,9 +212,7 @@ function logRecoveryNoteIfOnDisk(
 function writeConfig(
   params: OnlineBootstrapParams,
   eventStream: EventStreamEmitter | undefined,
-  state: OnlineSetupState,
 ): void {
-  state.keyPersisted = true;
   if (params.reuseExistingConfig) {
     // A prior acceptance's value left here would falsely abort the next
     // recurring exchange.
@@ -333,18 +233,8 @@ function writeConfig(
     // immaterial with a single user on the machine.
     return;
   }
-  const configAppearedLate = (): UsageError => {
-    const message = messageWithOperatorText`refusing to overwrite ${operatorSuppliedText(
-      params.configPath,
-    )}: a file appeared there after the initial conflict check. The rotated key was saved. ${configAppearedLateStep(
-      params.configPath,
-    )}`;
-    return markConfigAppearedLate(
-      keepOperatorSuppliedText(new UsageError(message.text), message),
-    );
-  };
   if (detectFileConflicts([params.configPath]).length > 0)
-    throw configAppearedLate();
+    throw configAppearedLateRefusal(params.configPath);
   const firstConfig: ExchangeSpec = {
     connection: params.connection,
     ...params.dataSpec,
@@ -363,16 +253,16 @@ function writeConfig(
       : {}),
   };
   try {
-    // Synchronous, so `configWritten` below is set only after the write.
+    // Synchronous, so the notice below follows the write.
     saveConfig(params.configPath, firstConfig, {
       exclusive: true,
       log: getLogger(params.loggerName),
     }) satisfies void;
   } catch (err) {
-    if (err instanceof FileExistsError) throw configAppearedLate();
+    if (err instanceof FileExistsError)
+      throw configAppearedLateRefusal(params.configPath);
     throw err;
   }
-  state.configWritten = true;
   if (params.inviterSigningFingerprint !== undefined) {
     const notice = acceptedPinNotice(
       "set",
@@ -417,15 +307,11 @@ function writeConfig(
  *   first-contact partner certificate pin. The `payload.receive` fill also
  *   stops the run where the config write failed.
  *
- * A run that fails with both a config, written or kept, and the rotated key on
- * disk logs how to go on: retry with `alcove exchange`, or, where the
- * partner's abort ended it, retry or start over, since the partner may hold no
- * configuration. It then rejects with the exchange error, which the handler
- * reports. A run a signal cut short logs the same note and resolves with
- * `outcome: "interrupted"`; the caller writes no completion summary for it. A
- * run that stopped between saving the key and the config step gets its next
- * step from `runProtocol`, which takes this run's configuration as
- * `onlineSetup`.
+ * A run that fails rejects with the exchange error, which the handler reports.
+ * One a signal cut short resolves with `outcome: "interrupted"`; the caller
+ * writes no completion summary for it. How to go on from the key and the
+ * config either left is stated by `runProtocol`, which takes this run's
+ * configuration as `onlineSetup`.
  */
 export async function runOnlineBootstrap(
   params: OnlineBootstrapParams,
@@ -509,94 +395,66 @@ export async function runOnlineBootstrap(
     { options: { peerTimeout: params.runOnlyPeerTimeoutSeconds } },
   ) as ProtocolConnectionConfig;
 
-  const state: OnlineSetupState = { configWritten: false, keyPersisted: false };
-  try {
-    const runResult = await runProtocol({
-      connection: liveConnection,
-      auth,
-      prepared: params.prepared,
-      output: params.output,
-      csvDelimiter: params.csvDelimiter,
-      verbosity: params.verbosity,
-      loggerName: params.loggerName,
-      logFile: params.logFile,
-      writeRecord: params.writeRecord,
-      signing,
-      signingWithoutRecordWarned,
-      undeclaredColumnsWarned,
-      memoryBudgetReported,
-      arrivalWait:
-        params.runOnlyPeerTimeoutSeconds === undefined
-          ? "exchange"
-          : "online-invitation",
-      onSignalingRegistered: params.onSignalingRegistered,
-      writeOutcomeLine: outcomeLineWriter(
-        getLogger(params.loggerName),
-        params.writePlainLine,
-      ),
-      onlineSetup: {
-        configPath: params.configPath,
-        kept: params.reuseExistingConfig === true,
-        writeConfig: () => writeConfig(params, eventStream, state),
-      },
-      // The machine stream opened above is undefined when the flag is off,
-      // which is runProtocol's own "no stream" state.
-      fileSyncRuntime: {
-        sweepExchangeFiles: params.sweepExchangeFiles,
-        forceRetainSweep: params.forceRetainSweep,
-        meetLonePartnerOfAnyAge: params.meetLonePartnerOfAnyAge,
-        writeWithoutRenamingNoticeShown: params.writeWithoutRenamingNoticeShown,
+  const runResult = await runProtocol({
+    connection: liveConnection,
+    auth,
+    prepared: params.prepared,
+    output: params.output,
+    csvDelimiter: params.csvDelimiter,
+    verbosity: params.verbosity,
+    loggerName: params.loggerName,
+    logFile: params.logFile,
+    writeRecord: params.writeRecord,
+    signing,
+    signingWithoutRecordWarned,
+    undeclaredColumnsWarned,
+    memoryBudgetReported,
+    arrivalWait:
+      params.runOnlyPeerTimeoutSeconds === undefined
+        ? "exchange"
+        : "online-invitation",
+    onSignalingRegistered: params.onSignalingRegistered,
+    writeOutcomeLine: outcomeLineWriter(
+      getLogger(params.loggerName),
+      params.writePlainLine,
+    ),
+    onlineSetup: {
+      configPath: params.configPath,
+      kept: params.reuseExistingConfig === true,
+      accepting: params.expectedPartnerDeduplicate !== undefined,
+      writeConfig: () => writeConfig(params, eventStream),
+    },
+    // The machine stream opened above is undefined when the flag is off,
+    // which is runProtocol's own "no stream" state.
+    fileSyncRuntime: {
+      sweepExchangeFiles: params.sweepExchangeFiles,
+      forceRetainSweep: params.forceRetainSweep,
+      meetLonePartnerOfAnyAge: params.meetLonePartnerOfAnyAge,
+      writeWithoutRenamingNoticeShown: params.writeWithoutRenamingNoticeShown,
+      eventStream,
+    },
+    recordPayloadReceiveFill: (columns) =>
+      persistFilledPayloadReceive(params.configPath, columns),
+    payloadReceiveFillNotice: (columns) =>
+      reportPayloadReceiveFill({
+        columns,
+        recordedIn: params.configPath,
+        unattendedWriter:
+          params.interactive === true ? undefined : params.writePlainLine,
         eventStream,
-      },
-      // Record a receive list the run fills into the configuration the step
-      // above wrote or kept. A run whose configuration write failed has none
-      // to record into, so it stops before any data moves, as a failed record
-      // does.
-      recordPayloadReceiveFill: (columns) => {
-        if (state.configWritten || params.reuseExistingConfig === true) {
-          persistFilledPayloadReceive(params.configPath, columns);
-          return;
-        }
-        const message = messageWithOperatorText`the payload columns your partner declares it sends could not be recorded as linkage_terms.payload.receive, because ${operatorSuppliedText(
-          params.configPath,
-        )} was not written, so the run stopped before any data moved. Resolve the configuration write error reported above and run again.`;
-        throw keepOperatorSuppliedText(
-          new OperatorConfigError(message.text),
-          message,
-        );
-      },
-      payloadReceiveFillNotice: (columns) =>
-        reportPayloadReceiveFill({
-          columns,
-          recordedIn: params.configPath,
-          unattendedWriter:
-            params.interactive === true ? undefined : params.writePlainLine,
-          eventStream,
-          log: getLogger(params.loggerName),
-        }),
-      onPayloadReceiveFill: payloadReceiveFillConfirmation({
-        configPath: params.configPath,
-        configWrittenAfterChecks: params.reuseExistingConfig !== true,
-        interactive: params.interactive === true,
         log: getLogger(params.loggerName),
       }),
-    });
+    onPayloadReceiveFill: payloadReceiveFillConfirmation({
+      configPath: params.configPath,
+      configWrittenAfterChecks: params.reuseExistingConfig !== true,
+      interactive: params.interactive === true,
+      log: getLogger(params.loggerName),
+    }),
+  });
 
-    if (runResult.outcome === "interrupted") {
-      logRecoveryNoteIfOnDisk(params, keyStore, state);
-      return { outcome: "interrupted" };
-    }
-    return {
-      outcome: "completed",
-      configWriteError: runResult.configWriteError,
-    };
-  } catch (err) {
-    // A rotated secret one side could not save leaves the two on different
-    // secrets, and the error states the new invitation instead.
-    if (!isNoHealSaveFailure(err))
-      logRecoveryNoteIfOnDisk(params, keyStore, state, err);
-    throw err;
-  }
+  return runResult.outcome === "interrupted"
+    ? { outcome: "interrupted" }
+    : { outcome: "completed", configWriteError: runResult.configWriteError };
 }
 
 /**
@@ -628,7 +486,9 @@ export function logOnlineBootstrapOutcome(
   const keyStore = params.keyStore ?? fileKeyStore(params.keyFile);
   const inStore = keyStore.kind !== "file";
   // " to PATH" or " in LOCATION", after "saved".
-  const keyPlace = `${inStore ? " in" : " to"} ${rotatedKeyWords(keyStore).location}`;
+  const keyPlace = `${inStore ? " in" : " to"} ${redactAndRenderOperatorSuppliedText(
+    operatorSuppliedText(keyStore.location),
+  )}`;
   const keepPrivate = inStore ? "" : " Keep the key file private.";
   if (params.reuseExistingConfig && params.configWriteError === undefined) {
     // Reuse skips the config write, so there is normally no configWriteError; the
@@ -656,21 +516,24 @@ export function logOnlineBootstrapOutcome(
   const configFileDisplay = redactAndRenderOperatorSuppliedText(
     operatorSuppliedText(params.configFile),
   );
+  const files = {
+    configPath: params.configFile,
+    keyPath: keyStore.location,
+    keyStoreKind: keyStore.kind,
+  };
   if (isConfigAppearedLate(params.configWriteError)) {
     log.error(
-      `exchange complete and the rotated key was saved${keyPlace}, but a ` +
-        `file appeared at ${configFileDisplay} after the initial ` +
-        `conflict check, so the configuration was not written. ` +
-        `${configAppearedLateStepShown(params.configFile)}${keepPrivate}`,
+      `the rotated key was saved${keyPlace}, but ` +
+        `${configAppearedLateClauseShown(params.configFile)}. ` +
+        `${configAppearedLateAfterExchangeStep(files)}${keepPrivate}`,
     );
     return;
   }
   log.error(
     `exchange complete and the rotated key was saved${keyPlace}, ` +
       `but the configuration could not be written to ${configFileDisplay} ` +
-      `(its cause was logged when the write failed). The rotated key is saved, ` +
-      `so you do not need to re-invite: recreate ${configFileDisplay} to ` +
-      `match your connection and linkage settings before running a recurring ` +
-      `'alcove exchange'.${keepPrivate}`,
+      `(its cause was logged when the write failed), so ` +
+      recreateConfigurationClause(files) +
+      keepPrivate,
   );
 }

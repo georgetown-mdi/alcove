@@ -9,6 +9,7 @@ import YAML from "yaml";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import { PeerAbortError } from "@alcove/errors/errors";
+import { getLogger } from "@alcove/untrusted-text/logger";
 
 // An online invite or accept that wrote its configuration and then read its
 // partner's abort tells the operator how to start over from a new invitation
@@ -23,6 +24,7 @@ vi.mock("../../src/protocol", async (importActual) => {
 
 import { handler as acceptHandler } from "../../src/commands/accept";
 import { handler as inviteHandler } from "../../src/commands/invite";
+import { keyFileStateStep } from "../../src/failureRemedy";
 import { saveKeyFile } from "../../src/keyFile";
 import { runProtocol, type RunProtocolOptions } from "../../src/protocol";
 import { captureProcessExit } from "../exitCapture";
@@ -44,16 +46,34 @@ beforeEach(() => {
   const drop = path.join(dir, "drop");
   fs.mkdirSync(drop);
   dropUrl = pathToFileURL(drop).href;
-  // The exchange saves the rotated key, runs the configuration step, and then
-  // reads the partner's abort.
+  // The exchange saves the rotated key, runs the configuration step, reads the
+  // partner's abort, and logs the line for that state.
   vi.mocked(runProtocol).mockImplementation((async (
     options: RunProtocolOptions,
   ) => {
-    if (options.auth?.keyStore !== undefined)
-      saveKeyFile(options.auth.keyStore.location, {
-        sharedSecret: generateSharedSecret(),
-      });
-    await options.onlineSetup?.writeConfig();
+    const { auth, onlineSetup, loggerName } = options;
+    if (auth === null || onlineSetup === undefined)
+      throw new Error("not an online setup");
+    saveKeyFile(auth.keyStore.location, {
+      sharedSecret: generateSharedSecret(),
+    });
+    await onlineSetup.writeConfig();
+    getLogger(loggerName).error(
+      keyFileStateStep(
+        {
+          standing: "both-stored",
+          onlineSetup: {
+            state: "partner-ended",
+            configPath: onlineSetup.configPath,
+            accepting: onlineSetup.accepting,
+            keyPath: auth.keyStore.location,
+            keyStoreKind: auth.keyStore.kind,
+          },
+          keyStoreKind: auth.keyStore.kind,
+        },
+        { kind: "failed", errorStatesItsStep: true },
+      ),
+    );
     throw new PeerAbortError();
   }) as never);
 });
