@@ -11,6 +11,10 @@ import { failureRemedy } from "../../failureRemedy";
 
 import { openWebRtcMessageConnection } from "./webrtcMessageConnection";
 import { parkWebSocketRelay } from "./websocketRelayConnection";
+import {
+  assertLoadedSecretsStored,
+  StoredSecretsReplacedError,
+} from "./weriftPeer";
 
 import type { WebRtcMessageConnectionOptions } from "./webrtcMessageConnection";
 import type {
@@ -29,9 +33,9 @@ import type { RelayFallbackAdapter } from "@alcove/core/connection/relayFallback
 
 /**
  * The command-line application's side of the race: a certificate that did not
- * verify, and a partner's channel refused as unreliable, stay fatal after a
- * path failure, and a relay's address and every
- * failure are logged redacted and escaped.
+ * verify, a partner's channel refused as unreliable, and a key store holding
+ * other secrets than the run loaded stay fatal after a path failure, and a
+ * relay's address and every failure are logged redacted and escaped.
  *
  * @internal
  */
@@ -43,6 +47,7 @@ export const CLI_RELAY_FALLBACK: RelayFallbackAdapter<MessageConnection> = {
   },
   isFatal: (error) =>
     error instanceof AuthenticationError ||
+    error instanceof StoredSecretsReplacedError ||
     failureCauseOf(error)?.kind === "partner-channel-not-reliable",
   displayUrl: (url) => redactAndSanitizeForDisplay(url),
   describeWebRtcFailure: (error) => sanitizeErrorForDisplay(error),
@@ -56,7 +61,9 @@ export const CLI_RELAY_FALLBACK: RelayFallbackAdapter<MessageConnection> = {
 /**
  * Open the run's connection to its partner: over WebRTC alone when the run
  * lists no WebSocket relay, which dials nothing else, and otherwise raced
- * against those relays by {@link raceWebRtcAgainstRelays}.
+ * against those relays by {@link raceWebRtcAgainstRelays}. A run the
+ * coordination server refused as `ID-TAKEN` takes a partner on a relay only
+ * while its key store holds the secrets it loaded, as over WebRTC.
  *
  * @param relayOptions Tests only.
  */
@@ -75,15 +82,30 @@ export async function openWebRtcWithRelayFallback(
       ...relayOptions,
     }),
   );
-  const { connection } = await raceWebRtcAgainstRelays(
+  let idTaken = false;
+  const { connection, path } = await raceWebRtcAgainstRelays(
     {
       role: options.role,
       relays: parked,
       signal: options.signal,
       openWebRtc: ({ signal, onPathFailed }) =>
-        openWebRtcMessageConnection({ ...options, signal, onPathFailed }),
+        openWebRtcMessageConnection({
+          ...options,
+          signal,
+          onPathFailed,
+          onIdTaken: () => {
+            idTaken = true;
+          },
+        }),
     },
     CLI_RELAY_FALLBACK,
   );
+  if (path.kind === "websocket-relay" && idTaken)
+    try {
+      await assertLoadedSecretsStored(options);
+    } catch (err) {
+      CLI_RELAY_FALLBACK.closeUnused(connection);
+      throw err;
+    }
   return connection;
 }

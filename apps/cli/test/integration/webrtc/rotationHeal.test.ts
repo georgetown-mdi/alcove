@@ -9,13 +9,18 @@ import {
   beforeEach,
   expect,
   test,
+  vi,
 } from "vitest";
+import logLibrary from "loglevel";
 
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { prepareForExchange } from "@alcove/core/exchange";
 import { deriveHistoryVerifier } from "@alcove/core/rotationHistory";
+import { deriveRendezvousPeerId } from "@alcove/core/rendezvous";
+import { setDiagnosticSink, setLogLevel } from "@alcove/untrusted-text/logger";
 import { withCapturedLogs } from "@alcove/untrusted-text/testing/capturedLogs";
 
+import { ID_TAKEN_MESSAGE } from "../../../src/connection/webrtc/brokerClient";
 import { loadKeyFile, saveKeyFile } from "../../../src/keyFile";
 import { runProtocol } from "../../../src/protocol";
 import {
@@ -29,7 +34,6 @@ import { startRefusingStunServer } from "./refusingStunServer";
 
 import type { KeyFile } from "../../../src/keyFile";
 import type { EventStreamEmitter } from "../../../src/eventStream";
-import type { ProtocolConnectionConfig } from "../../../src/protocol";
 import type { BrokerProcess } from "../../signaling/brokerProcess";
 import type { RefusingStunServer } from "./refusingStunServer";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
@@ -126,6 +130,53 @@ function keyStoreFailingRemoval(keyFilePath: string): KeyStore {
   return failing;
 }
 
+/** Run one party on the secrets `keyFile` holds, from the key file at `keyFilePath`. */
+function runParty(
+  role: Role,
+  keyFilePath: string,
+  keyFile: KeyFile,
+  options: {
+    name?: string;
+    storeFor?: (keyFilePath: string) => KeyStore;
+    peerTimeoutMs?: number;
+    emitted?: Array<[string, string]>;
+  } = {},
+): Promise<unknown> {
+  const { name = role, storeFor = fileKeyStore } = options;
+  return runProtocol({
+    connection: {
+      channel: "webrtc",
+      server: {
+        host: "127.0.0.1",
+        port: broker.port,
+        path: broker.path,
+        key: broker.key,
+        secure: false,
+      },
+      role,
+      stun: stun.iceServers.map((server) => String(server.urls)),
+      options: {
+        peerTimeoutMs: options.peerTimeoutMs ?? 60_000,
+        inactivityTimeoutMs: 60_000,
+      },
+    },
+    auth: {
+      sharedSecret: keyFile.sharedSecret,
+      keyStore: storeFor(keyFilePath),
+      previousSharedSecret: keyFile.previousSharedSecret,
+      rotationHistory: keyFile.rotationHistory,
+    },
+    prepared:
+      role === "inviter"
+        ? prepared("Inviter", ["Bob", "Carol"])
+        : prepared("Acceptor", ["Bob", "Dave"]),
+    output: path.join(work, `${name}-out`),
+    verbosity: -1,
+    loggerName: `webrtc-heal-${name}`,
+    fileSyncRuntime: { eventStream: recordingEmitter(options.emitted ?? []) },
+  });
+}
+
 /** Run both parties from the key files given, settling each. */
 async function runBoth(
   keyFiles: Record<Role, KeyFile>,
@@ -135,50 +186,22 @@ async function runBoth(
   emitted: Record<Role, Array<[string, string]>>;
   heals: Record<Role, string[]>;
 }> {
-  const connection = (role: Role): ProtocolConnectionConfig => ({
-    channel: "webrtc",
-    server: {
-      host: "127.0.0.1",
-      port: broker.port,
-      path: broker.path,
-      key: broker.key,
-      secure: false,
-    },
-    role,
-    stun: stun.iceServers.map((server) => String(server.urls)),
-    options: { peerTimeoutMs: 60_000, inactivityTimeoutMs: 60_000 },
-  });
   const emitted: Record<Role, Array<[string, string]>> = {
     inviter: [],
     acceptor: [],
   };
-  const party = (role: Role, data: PreparedExchange) => {
+  const party = (role: Role) => {
     const keyFilePath = path.join(work, `${role}.key`);
-    const keyFile = keyFiles[role];
-    saveKeyFile(keyFilePath, keyFile);
-    return runProtocol({
-      connection: connection(role),
-      auth: {
-        sharedSecret: keyFile.sharedSecret,
-        keyStore: storeFor(keyFilePath),
-        previousSharedSecret: keyFile.previousSharedSecret,
-        rotationHistory: keyFile.rotationHistory,
-      },
-      prepared: data,
-      output: path.join(work, `${role}-out`),
-      verbosity: -1,
-      loggerName: `webrtc-heal-${role}`,
-      fileSyncRuntime: { eventStream: recordingEmitter(emitted[role]) },
+    saveKeyFile(keyFilePath, keyFiles[role]);
+    return runParty(role, keyFilePath, keyFiles[role], {
+      storeFor,
+      emitted: emitted[role],
     });
   };
   // The plaintext-signaling warning and the heal's own warning are the run's
   // to print; this file reads the heal from the event stream instead.
   const [[inviter, acceptor]] = await withCapturedLogs(
-    () =>
-      Promise.allSettled([
-        party("inviter", prepared("Inviter", ["Bob", "Carol"])),
-        party("acceptor", prepared("Acceptor", ["Bob", "Dave"])),
-      ]),
+    () => Promise.allSettled([party("inviter"), party("acceptor")]),
     (level) => level === "WARN" || level === "ERROR",
   );
   const healsOf = (role: Role) =>
@@ -194,6 +217,35 @@ async function runBoth(
 
 function keyFileOf(role: Role): KeyFile {
   return loadKeyFile(path.join(work, `${role}.key`))!;
+}
+
+/**
+ * Register at the broker under the acceptor id `secret` derives, as a dropped
+ * run's socket still is, and return what frees it, in place of the broker's
+ * liveness timeout.
+ */
+async function holdAcceptorId(secret: string): Promise<() => void> {
+  const id = await deriveRendezvousPeerId(secret, "acceptor");
+  const query = new URLSearchParams({
+    key: broker.key,
+    id,
+    token: "dropped-run",
+    version: "1.5.5",
+  });
+  const mount = broker.path.replace(/\/+$/, "");
+  const socket = new WebSocket(
+    `ws://127.0.0.1:${broker.port}${mount}/peerjs?${query.toString()}`,
+  );
+  await new Promise<void>((resolve, reject) => {
+    socket.addEventListener("message", ({ data }) => {
+      if (String(data).includes('"OPEN"')) resolve();
+      else reject(new Error(`the broker answered ${String(data)}`));
+    });
+    socket.addEventListener("error", () =>
+      reject(new Error("the broker refused the socket")),
+    );
+  });
+  return () => socket.close();
 }
 
 test("the run after a cut meets the inviter left on the secret before it, completes, and both report the heal", async () => {
@@ -247,6 +299,133 @@ test("an acceptor still holding the secret before one both saved meets its partn
   expect(acceptor.sharedSecret).toBe(keyFileOf("inviter").sharedSecret);
   expect(acceptor.sharedSecret).not.toBe(current);
   expect(acceptor.previousSharedSecret).toBeUndefined();
+}, 180_000);
+
+test.each(["current", "previous"] as const)(
+  "an acceptor whose ids the broker still holds from a dropped run completes with an inviter on its %s secret once they are freed",
+  async (partnerOn) => {
+    const current = generateSharedSecret();
+    const previous = generateSharedSecret();
+    const releases = await Promise.all([current, previous].map(holdAcceptorId));
+    const freed = setTimeout(() => {
+      for (const release of releases) release();
+    }, 3_000);
+
+    try {
+      const { settled } = await runBoth({
+        acceptor: { sharedSecret: current, previousSharedSecret: previous },
+        inviter: { sharedSecret: partnerOn === "current" ? current : previous },
+      });
+      expect(settled.inviter.status).toBe("fulfilled");
+      expect(settled.acceptor.status).toBe("fulfilled");
+      expect(keyFileOf("acceptor").sharedSecret).toBe(
+        keyFileOf("inviter").sharedSecret,
+      );
+    } finally {
+      clearTimeout(freed);
+      for (const release of releases) release();
+    }
+  },
+  180_000,
+);
+
+test("an acceptor refused its ids completes where the key file was written again with the same secrets before they are freed", async () => {
+  const current = generateSharedSecret();
+  const keyFile = {
+    sharedSecret: current,
+    previousSharedSecret: generateSharedSecret(),
+  };
+  const releases = await Promise.all(
+    [keyFile.sharedSecret, keyFile.previousSharedSecret].map(holdAcceptorId),
+  );
+  const freed = setTimeout(() => {
+    saveKeyFile(path.join(work, "acceptor.key"), keyFile);
+    for (const release of releases) release();
+  }, 2_000);
+
+  try {
+    const { settled } = await runBoth({
+      acceptor: keyFile,
+      inviter: { sharedSecret: current },
+    });
+    expect(settled.inviter.status).toBe("fulfilled");
+    expect(settled.acceptor.status).toBe("fulfilled");
+    expect(keyFileOf("acceptor").sharedSecret).toBe(
+      keyFileOf("inviter").sharedSecret,
+    );
+  } finally {
+    clearTimeout(freed);
+    for (const release of releases) release();
+  }
+}, 180_000);
+
+test("a second acceptor run, refused while the first rotated, ends with the refusal: it meets no partner on the secret the first removed, and leaves the key file as the first saved it", async () => {
+  const retired = generateSharedSecret();
+  const loaded = {
+    sharedSecret: generateSharedSecret(),
+    previousSharedSecret: retired,
+  };
+  const keyFilePath = path.join(work, "acceptor.key");
+  const holderKeyFilePath = path.join(work, "holder.key");
+  saveKeyFile(keyFilePath, loaded);
+  saveKeyFile(path.join(work, "inviter.key"), {
+    sharedSecret: loaded.sharedSecret,
+  });
+  saveKeyFile(holderKeyFilePath, { sharedSecret: retired });
+  let refusals = 0;
+  setDiagnosticSink((_method, _prefix, args) => {
+    if (args.join(" ").includes("still holds this party's peer id"))
+      refusals += 1;
+  });
+  setLogLevel(logLibrary.levels.DEBUG);
+
+  const first = runParty("acceptor", keyFilePath, loaded, { name: "first" });
+  first.catch(() => {});
+  for (const secret of [loaded.sharedSecret, retired])
+    await vi.waitFor(
+      async () => {
+        const release = await holdAcceptorId(secret).catch(() => undefined);
+        release?.();
+        expect(release).toBeUndefined();
+      },
+      { timeout: 20_000, interval: 500 },
+    );
+  refusals = 0;
+  const second = runParty("acceptor", keyFilePath, loaded, { name: "second" });
+  second.catch(() => {});
+  await vi.waitFor(() => expect(refusals).toBeGreaterThanOrEqual(2), {
+    timeout: 20_000,
+    interval: 50,
+  });
+
+  await Promise.all([
+    first,
+    runParty("inviter", path.join(work, "inviter.key"), {
+      sharedSecret: loaded.sharedSecret,
+    }),
+  ]);
+  const saved = fs.readFileSync(keyFilePath, "utf8");
+  const [holderOutcome, secondOutcome] = await Promise.allSettled([
+    runParty(
+      "inviter",
+      holderKeyFilePath,
+      { sharedSecret: retired },
+      { name: "holder", peerTimeoutMs: 20_000 },
+    ),
+    second,
+  ]);
+
+  expect(secondOutcome.status).toBe("rejected");
+  expect(
+    ((secondOutcome as PromiseRejectedResult).reason as Error).message,
+  ).toBe(ID_TAKEN_MESSAGE);
+  expect(holderOutcome.status).toBe("rejected");
+  expect(fs.readFileSync(keyFilePath, "utf8")).toBe(saved);
+  expect(keyFileOf("acceptor").sharedSecret).toBe(
+    keyFileOf("inviter").sharedSecret,
+  );
+  expect(keyFileOf("acceptor").previousSharedSecret).toBeUndefined();
+  expect(loadKeyFile(holderKeyFilePath)!.sharedSecret).toBe(retired);
 }, 180_000);
 
 test.skipIf(process.getuid?.() === 0)(

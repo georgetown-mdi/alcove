@@ -1,0 +1,23 @@
+- The rendezvous budget is checked only as an attempt starts, and a registration after the first waits for `OPEN` no longer than the time left in it. -> The rendezvous budget is checked only as an attempt starts, and a registration after the first, or a retry of a first one, waits for `OPEN` no longer than the time left in it.
+- A first registration answered `ID-TAKEN` fails at once, as above. -> A first registration answered `ID-TAKEN` fails at once, as above, unless the run waits under two secrets.
+- ID-taken retry window | 2 min | How long a CLI registration after the first that is answered `ID-TAKEN` is tried again; above the broker's 90 s liveness timeout for a socket that vanished without closing -> ID-taken retry window | 2 min | How long a CLI registration after the first, or any registration of a CLI or browser acceptor waiting under two secrets, that is answered `ID-TAKEN` is tried again, not counting a registration already under way at its end; above the broker's 90 s liveness timeout for a socket that vanished without closing
+- - -> **An id still held from a dropped run.**
+- - -> An acceptor that holds a previous secret most often follows a run that was cut, so the coordination server may still hold either acceptor id.
+- - -> A registration refused for that reason, a first one included, is tried again beside the wait under the other secret, which goes on ([Re-registering the same id](WEBRTC_TRANSPORT.md#connection-attempts)).
+- - -> Both ids are tried because the partner may be on either secret, and because a dropped run that itself held a previous secret had registered both.
+- - -> Stated limit: a second run of the same side, which is refused the same way, ends only once the retry window or its wait for the partner does, not at once, and goes on if the first run ends before then with the stored secrets unchanged.
+- - -> **Secrets another run replaced.**
+- - -> Once a CLI wait under both secrets has been refused as `ID-TAKEN`, the run reads its key store again after each registration, before it offers to a partner, and when a channel or a WebSocket relay opens, before the key exchange.
+- - -> Where the store holds other secrets than the run loaded, as after another run of this side rotated them, the run ends with the `ID-TAKEN` refusal and writes nothing to the store.
+- - -> A run that waits under one secret alone, or was never refused, makes no such read.
+- - -> In a browser, a lock serializes the runs of one saved exchange in one profile, and each reads the record once it has the lock.
+- - -> Stated limit: secrets that another run writes to the key file between the last read and this run's save go unseen, as they do between any CLI run's first read of its key file and its save.
+- - -> **Two secrets, and an id still held.**
+- - -> An acceptor waiting under its current and its previous secret ([KEY_EXCHANGE.md](KEY_EXCHANGE.md#webrtc-rendezvous-peer-id-derivation), While the acceptor holds a previous secret) tries a first registration answered `ID-TAKEN` again too, under either secret, on the schedule and for the window a later one gets.
+- - -> Still refused when the window or the rendezvous budget ends, whichever is first, the wait fails with the refusal a first registration gets.
+- - -> A registration already under way when the window ends is waited for, so the wait can fail up to one broker registration budget after the window.
+- - -> A browser acceptor waiting under two secrets does the same: each try is a new PeerJS peer under the same id, and its wait for the partner is counted from the first refusal, so the retry does not lengthen the wait.
+- - -> A browser run registers once otherwise and has no other retry.
+- - -> A CLI retry of a first registration answered `ID-TAKEN` that fails this way is tried again as a later registration is, since the refusal showed the server reachable; a browser's fails the wait.
+- - -> Where the time left in the rendezvous budget cut a browser's retry short and the server never confirmed it, the wait fails with the refusal, not with the budget's expiry, and the try is no path failure ([Falling back to the WebSocket relay](#falling-back-to-the-websocket-relay)).
+- - -> Stated limit: where the run lists a WebSocket relay and its WebRTC path has already failed, a key store that cannot be read ends the run when the wait on the relay does, not at once.
