@@ -9,12 +9,14 @@
 
 import crypto from "node:crypto";
 import fs from "node:fs";
+import path from "node:path";
 
 import {
   parseSensitiveJson,
   parseSensitiveYaml,
 } from "@alcove/document-schema/sensitiveFile";
 import { KeyFileSchema } from "@alcove/core/config/keyFile";
+import { normalizeFiledropPath } from "@alcove/core/connection/fileSyncConnection";
 
 import {
   CREDENTIAL_FILE_FIELDS,
@@ -372,6 +374,28 @@ export function workingFolderConnection(
 ): Record<string, unknown> | undefined {
   const connection = workingFolderDocument(dataRoot)?.connection;
   return isMapping(connection) ? connection : undefined;
+}
+
+/**
+ * The shared folders the `connection` block of the working folder's
+ * `alcove.yaml` names (`path`, or `inbound_path` and `outbound_path`, under
+ * either spelling), as `alcove exchange` opens them, read once without
+ * following a link. A relative folder is left out: `alcove exchange` refuses a
+ * file naming one. Empty where no folder can be read.
+ */
+export function workingFolderSharedFolders(dataRoot: string): Array<string> {
+  const connection = workingFolderConnection(dataRoot);
+  if (connection === undefined) return [];
+  return [
+    connection.path,
+    connection.inbound_path,
+    connection.inboundPath,
+    connection.outbound_path,
+    connection.outboundPath,
+  ]
+    .filter((folder) => typeof folder === "string" && folder !== "")
+    .map((folder) => normalizeFiledropPath(folder as string))
+    .filter((folder) => path.isAbsolute(folder));
 }
 
 /**

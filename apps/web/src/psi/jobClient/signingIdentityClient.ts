@@ -27,6 +27,8 @@ import type { JobSigningIdentityLocation } from "@alcove/console-job-api/intentS
  *   this call minted it, so the card can distinguish "here is your fingerprint"
  *   from "your signing identity was just created". The file names are the mount's,
  *   for copy that tells the operator what to look for and what to send.
+ *   `identityFolder` is the path of the folder the key is in, which the console
+ *   states where that can be outside the working folder.
  *   `boundIdentity` is the party name the identity is bound to, which a reused
  *   identity holds from when it was created rather than from this request's
  *   label: it is what the console compares with the run's agreed terms. Absent
@@ -64,6 +66,7 @@ export type SigningFingerprintOutcome =
       fingerprint: string;
       created: boolean;
       identityFileName: string;
+      identityFolder?: string;
       certificateFileName?: string;
       boundIdentity?: string;
       upgradable?: true;
@@ -96,6 +99,7 @@ function fingerprintOutcomeOf(body: unknown): SigningFingerprintOutcome {
     fingerprint,
     created,
     identityFileName,
+    identityFolder,
     certificateFileName,
     boundIdentity,
     upgradable,
@@ -116,6 +120,11 @@ function fingerprintOutcomeOf(body: unknown): SigningFingerprintOutcome {
   if (typeof created !== "boolean") return { kind: "error" };
   if (!isPlainFileName(identityFileName)) return { kind: "error" };
   if (
+    identityFolder !== undefined &&
+    (typeof identityFolder !== "string" || identityFolder.length === 0)
+  )
+    return { kind: "error" };
+  if (
     certificateFileName !== undefined &&
     !isPlainFileName(certificateFileName)
   )
@@ -127,6 +136,7 @@ function fingerprintOutcomeOf(body: unknown): SigningFingerprintOutcome {
     fingerprint,
     created,
     identityFileName,
+    ...(identityFolder !== undefined ? { identityFolder } : {}),
     ...(certificateFileName !== undefined ? { certificateFileName } : {}),
     ...(boundIdentity !== undefined ? { boundIdentity } : {}),
     ...(upgradable === true ? { upgradable } : {}),
@@ -153,7 +163,7 @@ function isBoundIdentity(value: unknown): value is string {
 /** Whether a value is a bare file name: a non-empty single segment containing no
  * separator and no `..`, so what is rendered names a file in one directory rather
  * than describing a location. */
-function isPlainFileName(value: unknown): value is string {
+export function isPlainFileName(value: unknown): value is string {
   return (
     typeof value === "string" &&
     value.length > 0 &&

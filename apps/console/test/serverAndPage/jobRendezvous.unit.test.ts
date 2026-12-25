@@ -30,6 +30,8 @@ import {
   useJobRendezvousProvisioning,
 } from "@jobs/jobRendezvous";
 
+import { stubPlatform } from "../utils/stubPlatform";
+
 import type { RendezvousLeg } from "@jobs/jobRendezvous";
 
 const dirs: Array<string> = [];
@@ -235,6 +237,7 @@ function withUnreadableStat<T>(unreadable: string, body: () => T): T {
 }
 
 afterEach(() => {
+  vi.restoreAllMocks();
   for (const dir of dirs.splice(0))
     fs.rmSync(dir, { recursive: true, force: true });
   (
@@ -480,6 +483,27 @@ describe("the split rendezvous a second mount provisions", () => {
       "the inbound one at /rendezvous and the outbound one at /rendezvous-out",
     );
     expect(problem).toContain("read its own writes");
+  });
+
+  test.each([
+    {
+      fault: "two legs that are one directory",
+      env: {
+        JOB_RENDEZVOUS_DIR: "/mnt/share",
+        JOB_RENDEZVOUS_OUTBOUND_DIR: "/mnt/share",
+      },
+      named: ["JOB_RENDEZVOUS_DIR", "JOB_RENDEZVOUS_OUTBOUND_DIR"],
+    },
+    {
+      fault: "an outbound leg with no inbound one",
+      env: { JOB_RENDEZVOUS_OUTBOUND_DIR: "/mnt/out" },
+      named: ["JOB_RENDEZVOUS_DIR"],
+    },
+  ])("on Windows, $fault names the settings", ({ env, named }) => {
+    stubPlatform("win32");
+    const problem = resolveJobRendezvousProvisioning(env).problem;
+    for (const name of named) expect(problem).toContain(name);
+    expect(problem).not.toContain("/rendezvous");
   });
 
   test("an outbound leg NESTED in the inbound one is refused too", () => {

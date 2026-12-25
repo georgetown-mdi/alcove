@@ -10,6 +10,7 @@ import path from "node:path";
 
 import { isAdmissibleInputName } from "@alcove/console-job-api/workInputName";
 
+import { accountSigningIdentityEntryTest } from "./signingIdentity";
 import { isConsoleOwnedFolderName } from "./consoleOwnedFiles";
 import { readBoundedMountedBytes } from "./boundedMountedFile";
 import { resolveMountFile } from "./mountBrowse";
@@ -28,13 +29,19 @@ export function isWorkingFolderFileChoice(name: string): boolean {
  * ones {@link isWorkingFolderFileChoice} admits and the real path is a
  * regular file directly in the folder's real path. A link is followed, so a
  * link to a console-owned file, a dot-prefixed file, a file in a subfolder or
- * one outside the folder is unavailable. No byte of the file is read.
+ * one outside the folder is unavailable. So is the account's signing identity
+ * on Windows ({@link accountSigningIdentityEntryTest}). The chosen file is not
+ * read as text here.
  */
 export function resolveWorkingFolderFileChoice(
   dataRoot: string,
   name: string,
 ): { kind: "file"; path: string } | { kind: "file-unavailable" } {
-  if (!isWorkingFolderFileChoice(name)) return { kind: "file-unavailable" };
+  if (
+    !isWorkingFolderFileChoice(name) ||
+    accountSigningIdentityEntryTest(dataRoot, dataRoot)(name)
+  )
+    return { kind: "file-unavailable" };
   const resolved = resolveMountFile(dataRoot, [name]);
   if (resolved === null) return { kind: "file-unavailable" };
   let realRoot: string;

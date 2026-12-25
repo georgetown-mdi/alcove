@@ -21,7 +21,7 @@ import {
 } from "@alcove/printed-run-commands/connectionPathFields";
 import { composedSigning } from "@alcove/console-job-api/intentSchemas";
 
-import { runCapturedCliChild } from "./capturedCliChild";
+import { identityFlag, runCapturedCliChild } from "./capturedCliChild";
 import { statedSettings } from "./ownSettingsEdit";
 
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
@@ -96,7 +96,7 @@ export function acceptArgv(args: AcceptChildArgs): Array<string> {
     "--no-run",
     `--config-file=${args.configPath}`,
     `--key-file=${args.keyPath}`,
-    ...(args.identity !== undefined ? [`--identity=${args.identity}`] : []),
+    ...(args.identity !== undefined ? [identityFlag(args.identity)] : []),
     ...(args.csvDelimiter !== undefined
       ? [`--csv-delimiter=${args.csvDelimiter}`]
       : []),

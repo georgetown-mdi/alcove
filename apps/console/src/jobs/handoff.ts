@@ -20,6 +20,7 @@ import { CONSOLE_MOUNT_POINTS } from "@alcove/printed-run-commands/containerMoun
 import { isAcceptanceIntent } from "@alcove/console-job-api/intentSchemas";
 
 import { zeroSetupOptionsArgv, zeroSetupSftpArgv } from "./intentArgv";
+import { identityFlag } from "./capturedCliChild";
 
 import {
   composeFiledropConfigSpec,
@@ -338,7 +339,9 @@ function buildZeroSetupHandoffTemplate(
     "alcove",
     ...connectionArgs,
     ...zeroSetupOptionsArgv(intent.options),
-    ...(intent.identity !== undefined ? [`--identity=${intent.identity}`] : []),
+    ...(intent.identity !== undefined
+      ? [handoffIdentityFlag(intent.identity)]
+      : []),
     ...(intent.linkageStrategy !== undefined
       ? [`--linkage-strategy=${intent.linkageStrategy}`]
       : []),
@@ -349,6 +352,15 @@ function buildZeroSetupHandoffTemplate(
     ...handoffRunArgs(intent),
   ];
   return { template: { kind: "command", argv }, bindPaths };
+}
+
+/** The `--identity` token of the copyable command, plain unless the label
+ * begins and ends with the same quote mark: the CLI's argument parser would
+ * take that pair off, so {@link identityFlag} adds one for it to take. */
+function handoffIdentityFlag(label: string): string {
+  return /^(["'])[^]*\1$/.test(label)
+    ? identityFlag(label)
+    : `--identity=${label}`;
 }
 
 /** The delimiter as the copyable command spells it: a tab is the word `tab`,

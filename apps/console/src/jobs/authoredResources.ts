@@ -9,6 +9,10 @@ import {
   SignalingServerAuthoringSupersededError,
 } from "./jobErrors";
 import {
+  consoleSigningIdentityPaths,
+  defaultSigningIdentity,
+} from "./signingIdentity";
+import {
   validateAuthoredSftpServer,
   validateSuppliedCredential,
 } from "./sftpServer";
@@ -19,7 +23,6 @@ import { mountedInPlaceConfiguration } from "./configLoad";
 import { referencedCredentialPaths } from "./referencedCredentialFiles";
 import { removeSftpCredentialFile } from "./sftpScratch";
 import { resolveAuthoredSignalingServer } from "./signalingServer";
-import { signingIdentityPath } from "./signingIdentity";
 import { unreadableCredentialFields } from "./credentialReadability";
 
 import type {
@@ -292,7 +295,7 @@ export class AuthoredResources {
       ...(this.credentialScratchDir !== undefined
         ? { scratchDir: this.credentialScratchDir }
         : {}),
-      identityPaths: [signingIdentityPath(this.dataRoot)],
+      identityPaths: consoleSigningIdentityPaths(this.dataRoot),
     };
   }
 
@@ -408,13 +411,16 @@ export class AuthoredResources {
   }
 
   /** The credential and signing-identity files the authored connection and
-   * the opened configuration reference, which the input listing leaves out
+   * the opened configuration reference, and the account's signing identity
+   * where that is the default, which the input listing leaves out
    * ({@link referencedCredentialPaths}). */
   referencedCredentialPaths(): Set<string> {
+    const identity = defaultSigningIdentity(this.dataRoot);
     return referencedCredentialPaths(
       this.dataRoot,
       this.authoredSftpServer,
       this.host.openedDocument(),
+      identity.inAccountFolder ? identity.path : undefined,
     );
   }
 

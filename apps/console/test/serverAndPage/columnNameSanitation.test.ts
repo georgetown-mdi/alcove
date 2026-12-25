@@ -128,7 +128,7 @@ describe("the console's profile behind the direct-exchange and picker seats", ()
     const dir = scratchDir("bidi");
     fs.writeFileSync(path.join(dir, "input.csv"), CSV, "utf8");
 
-    const profile = await profileJobInput(dir, "input.csv");
+    const profile = await profileJobInput(dir, "input.csv", new Set());
     expect(profile.columns).toEqual(SANITIZED);
     expect(profile.sanitizedColumnPositions).toEqual([5]);
     // The per-column samples are keyed by the same stripped name the seat marks.
@@ -144,7 +144,7 @@ describe("a header that leaves a column unnamed", () => {
   async function profileOf(content: string) {
     const dir = scratchDir("bidi");
     fs.writeFileSync(path.join(dir, "input.csv"), content, "utf8");
-    const profile = await profileJobInput(dir, "input.csv");
+    const profile = await profileJobInput(dir, "input.csv", new Set());
     return {
       columns: profile.columns,
       sanitizedColumnPositions: profile.sanitizedColumnPositions,

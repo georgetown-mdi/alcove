@@ -1,7 +1,10 @@
+import path from "node:path";
+
 import { z } from "zod";
 
 import { holdsPrivateKeyMaterial } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { maxCodeUnits } from "@alcove/document-schema/maxCodeUnits";
+import { unnamedPartyIdentity } from "@alcove/linkage-terms/partyIdentityLabel";
 
 import {
   IDENTITY_CONTROL_CHAR_MESSAGE,
@@ -10,7 +13,6 @@ import {
   IDENTITY_DIRECTION_CHAR_PATTERN,
   IDENTITY_PRIVATE_KEY_MESSAGE,
   MAX_IDENTITY_LENGTH,
-  SIGNING_IDENTITY_FILE_NAME,
   jobSigningIdentityLocationSchema,
 } from "@alcove/console-job-api/intentSchemas";
 
@@ -26,8 +28,13 @@ import {
 import {
   SIGNING_CERTIFICATE_FILE_NAME,
   SigningIdentityLocationError,
+  defaultSigningIdentity,
 } from "@jobs/signingIdentity";
-import { jobEmptyResponse, jobJsonResponse } from "@jobs/gate";
+import {
+  jobEmptyResponse,
+  jobJsonResponse,
+  readJobApiConfig,
+} from "@jobs/gate";
 import { formatFirstIssue } from "@jobs/schemaIssueMessage";
 
 import { defineJobRoute } from "../../jobRoute";
@@ -40,8 +47,10 @@ import type { SigningFingerprintResult } from "@jobs/signingIdentity";
  * holds the identity. `.strictObject` rejects any unmodeled key, and
  * `identityLocation` is a mount id plus path segments the SERVER resolves
  * against `JOB_SECRETS_DIR`, so the request still cannot name a path to read
- * or write. The label is held to the shared label contract
- * (`@alcove/console-job-api/intentSchemas`): bounded by
+ * or write. A blank label is refused by the test the CLI reads `--identity`
+ * with, since the CLI takes a blank one as absent and would bind the working
+ * folder's `alcove.yaml` name instead. The label is otherwise held to the
+ * shared label contract (`@alcove/console-job-api/intentSchemas`): bounded by
  * {@link MAX_IDENTITY_LENGTH}, refused a leading `-`, and refused any control or
  * text-direction character and any private key material -- the last three are
  * critical rather than defensive, since the label binds into a long-lived
@@ -52,7 +61,9 @@ import type { SigningFingerprintResult } from "@jobs/signingIdentity";
 const fingerprintBodySchema = z.strictObject({
   identity: z
     .string()
-    .min(1)
+    .refine((label) => unnamedPartyIdentity(label) !== "absent", {
+      message: "identity must not be blank",
+    })
     .check(maxCodeUnits(MAX_IDENTITY_LENGTH))
     .regex(/^[^-]/, "identity must not begin with '-'")
     .refine((label) => !IDENTITY_CONTROL_CHAR_PATTERN.test(label), {
@@ -90,9 +101,9 @@ function asksForUpgrade(body: unknown): boolean {
 /**
  * The typed 200 envelope for a fingerprint attempt that RAN: a completed attempt
  * is always a 200 with a discriminated body. Success includes the re-validated
- * fingerprint, whether this call created the identity, the two mount FILE
- * NAMES the console's copy points the operator at -- names, never paths, so no
- * container location crosses the boundary -- and the party name the identity is
+ * fingerprint, whether this call created the identity, the two FILE
+ * NAMES the console's copy points the operator at, the default identity's
+ * folder on Windows, and the party name the identity is
  * bound to, absent when the file names none the console can read. Anything else
  * is a category (`refused` / `absent` / `timeout` / `error`), so the client
  * reads the outcome from the body rather than from the status.
@@ -103,21 +114,20 @@ function asksForUpgrade(body: unknown): boolean {
  * schema admitted, so the client bounds it and the card escapes it where it
  * shows it.
  *
- * The identity's file name is the console's own constant at the default
- * location, and the last segment the request picked at a configured one -- a
- * value the browse already admitted as a single segment, echoed rather than
- * composed, so no container location crosses either way.
+ * No container location crosses: the folder is sent only by the native
+ * Windows install, where it is one of the operator's own account
+ * ({@link identityPlace}).
  */
 function fingerprintEnvelope(
   result: SigningFingerprintResult,
-  identityFileName: string,
+  place: IdentityPlace,
 ): Record<string, unknown> {
   if (result.kind !== "ok") return { status: result.kind };
   return {
     status: "ok",
     fingerprint: result.fingerprint,
     created: result.created,
-    identityFileName,
+    ...place,
     ...(result.certificateExported
       ? { certificateFileName: SIGNING_CERTIFICATE_FILE_NAME }
       : {}),
@@ -134,25 +144,39 @@ function fingerprintEnvelope(
   };
 }
 
+/** Where the envelope says the identity is. */
+interface IdentityPlace {
+  identityFileName: string;
+  identityFolder?: string;
+}
+
 /**
- * The file name the envelope reports: the console's own constant at the default
- * location, and the picked locator's LAST SEGMENT at a configured one. The body
- * schema holds `subPath` to at least one segment, so an empty locator never
- * reaches here.
+ * The place the envelope reports: the default identity's file name, with its
+ * folder on Windows, where that is the account's or the working folder
+ * ({@link defaultSigningIdentity}), and the picked locator's LAST SEGMENT at a
+ * configured location, echoed rather than composed. The body schema holds
+ * `subPath` to at least one segment, so an empty locator never reaches here.
  */
-function pickedFileName(
+function identityPlace(
   location: { subPath: Array<string> } | undefined,
-): string {
-  if (location === undefined) return SIGNING_IDENTITY_FILE_NAME;
-  return location.subPath[location.subPath.length - 1];
+): IdentityPlace {
+  if (location !== undefined)
+    return { identityFileName: location.subPath[location.subPath.length - 1] };
+  const identity = defaultSigningIdentity(readJobApiConfig().dataRoot);
+  return {
+    identityFileName: path.basename(identity.path),
+    ...(process.platform === "win32"
+      ? { identityFolder: path.dirname(identity.path) }
+      : {}),
+  };
 }
 
 /**
  * `POST /api/jobs/signing/fingerprint` -- create-or-reuse this party's signing
  * identity at the location the operator configured and return its fingerprint,
  * so they can send it to their partner before a signed exchange.
- * Create-or-reuse at the console's default location in the mounted working
- * directory; READ ONLY at
+ * Create-or-reuse at the console's default location
+ * ({@link defaultSigningIdentity}); READ ONLY at
  * a location of the operator's own, where nothing there is answered `absent`.
  *
  * It is the console's whole signing-identity surface, narrow by design: it can
@@ -163,9 +187,9 @@ function pickedFileName(
  * action stays on the command line (`alcove identity fingerprint --force`).
  *
  * The request contains an identity label, a boolean, and a mount locator ONLY;
- * the response contains a fingerprint, a created flag, file names, and the bound
- * party name ONLY -- never a container path (every path stays with the manager,
- * {@link JobManager.resolveSigningFingerprint}; child stderr is discarded before
+ * the response contains a fingerprint, a created flag, file names, the default
+ * identity's folder on Windows, and the bound party name ONLY -- never a
+ * container path (child stderr is discarded before
  * it reaches this layer). `gateJobRoute` 404s a hosted build or an unset
  * `JOB_DATA_ROOT`; the body is capped at
  * {@link MAX_SIGNING_FINGERPRINT_BODY_BYTES} (413 over, 400 unparseable).
@@ -199,6 +223,9 @@ export const route = defineJobRoute({
           ? parsed.data.identityLocation
           : undefined;
       const exportCertificate = parsed.data.exportCertificate === true;
+      // Read before the run, in the same turn as the manager resolves the path
+      // it hands the child, so both are one file.
+      const place = identityPlace(identityLocation);
       let result: SigningFingerprintResult;
       try {
         result = await gate.manager.resolveSigningFingerprint(
@@ -224,9 +251,7 @@ export const route = defineJobRoute({
           return jobJsonResponse({ error: error.message }, 400);
         return jobEmptyResponse(500);
       }
-      return jobJsonResponse(
-        fingerprintEnvelope(result, pickedFileName(identityLocation)),
-      );
+      return jobJsonResponse(fingerprintEnvelope(result, place));
     },
   },
 });

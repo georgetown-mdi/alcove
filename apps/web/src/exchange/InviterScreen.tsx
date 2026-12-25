@@ -1518,6 +1518,7 @@ export function InviterScreen() {
     partnerCertificateAnswered,
     abandonRun,
   } = useInviterExchange({
+    accountSigningIdentity: rendezvous?.accountSigningIdentity,
     invitation: runsLive ? invitation : undefined,
     inviterName: editor?.draft.identity ?? "",
     channel: transport,

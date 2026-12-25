@@ -207,7 +207,7 @@ describe("the alcove accept connection argv", () => {
       "--no-run",
       "--config-file=/data/alcove.yaml",
       "--key-file=/data/.alcove.key",
-      "--identity=Accepting Org",
+      '--identity="Accepting Org"',
       "--deduplicate",
       "--retain-files",
       "--outbound-path=/rendezvous/out",
@@ -308,7 +308,7 @@ describe("the alcove accept argv", () => {
       "--no-run",
       "--config-file=/data/alcove.yaml",
       "--key-file=/data/.alcove.key",
-      "--identity=Accepting Org",
+      '--identity="Accepting Org"',
       "@/tmp/alcove-accept-x/invitation",
       "/inputs/clients.csv",
     ]);
@@ -339,7 +339,7 @@ describe("the alcove accept argv", () => {
       "--no-run",
       "--config-file=/data/alcove.yaml",
       "--key-file=/data/.alcove.key",
-      "--identity=Accepting Org",
+      '--identity="Accepting Org"',
       "--csv-delimiter=\t",
       "@/tmp/alcove-accept-x/invitation",
       "/inputs/clients.csv",
@@ -350,7 +350,7 @@ describe("the alcove accept argv", () => {
     "keeps a label of %j inside its own token",
     (identity) => {
       const argv = acceptArgv({ ...paths, identity });
-      expect(argv).toContain(`--identity=${identity}`);
+      expect(argv).toContain(`--identity="${identity}"`);
       expect(argv).toHaveLength(10);
       expect(argv.at(-2)).toBe("@/tmp/alcove-accept-x/invitation");
     },

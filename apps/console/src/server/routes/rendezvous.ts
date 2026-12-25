@@ -1,8 +1,50 @@
+import path from "node:path";
+
+import {
+  defaultSigningIdentity,
+  signingIdentityDirectories,
+} from "@jobs/signingIdentity";
+import { jobJsonResponse, readJobApiConfig } from "@jobs/gate";
+import {
+  jobRendezvousDirs,
+  rendezvousHoldsAnyDirectory,
+  useJobRendezvousProvisioning,
+} from "@jobs/jobRendezvous";
 import { gateJobRoute } from "@jobs/routeSupport";
-import { jobJsonResponse } from "@jobs/gate";
-import { useJobRendezvousProvisioning } from "@jobs/jobRendezvous";
 
 import { defineJobRoute } from "../jobRoute";
+
+/**
+ * What the body adds on Windows, and nothing elsewhere: `onWindows`, and the
+ * default signing identity where it is outside the working folder, as where
+ * the account's folder holds it or will. That is its folder and file name,
+ * whether a shared folder holds that folder, or the folder of the file a link
+ * there names, with the same two booleans `sharesDataRoot` has, and whether the
+ * working folder holds a different identity. Read per request, since a key can
+ * appear between one and the next.
+ */
+function windowsFields(
+  sharedFolders: ReadonlyArray<string>,
+): Record<string, unknown> {
+  if (process.platform !== "win32") return {};
+  const identity = defaultSigningIdentity(readJobApiConfig().dataRoot);
+  if (!identity.inAccountFolder) return { onWindows: true };
+  const folder = path.dirname(identity.path);
+  const { holds, uncertain } = rendezvousHoldsAnyDirectory(
+    sharedFolders,
+    signingIdentityDirectories(identity.path),
+  );
+  return {
+    onWindows: true,
+    accountSigningIdentity: {
+      folder,
+      fileName: path.basename(identity.path),
+      inSharedFolder: holds,
+      inSharedFolderUncertain: uncertain,
+      alsoInWorkingFolder: identity.alsoInWorkingFolder,
+    },
+  };
+}
 
 /**
  * `GET /api/jobs/rendezvous` -- report whether a filedrop exchange can run here, how
@@ -12,7 +54,7 @@ import { defineJobRoute } from "../jobRoute";
  *
  * The body is `{ configured, split?, locator?, folderName?, outboundLocator?,
  * outboundFolderName?, sharesDataRoot?, sharesDataRootUncertain?,
- * hasOwnSharedFolder?, problem? }`.
+ * hasOwnSharedFolder?, onWindows?, accountSigningIdentity?, problem? }`.
  * `configured` reports the mount alone: the rendezvous mount defaults to
  * `JOB_DATA_ROOT` when `JOB_RENDEZVOUS_DIR` is unset, so once the job API is
  * enabled the filedrop transport is available.
@@ -25,7 +67,8 @@ import { defineJobRoute } from "../jobRoute";
  *
  * `sharesDataRoot` says whether a rendezvous leg holds the mounted working
  * directory, so the folder the partner syncs is also the folder this party's
- * signing key lives in. Always present on a `configured: true` body, and a boolean
+ * signing key lives in, unless `accountSigningIdentity` names another. Always
+ * present on a `configured: true` body, and a boolean
  * ONLY -- never the path that decided it, which stays server-side with the rest of
  * them. It signals the single-mount layout that the surfaces warning about the
  * key's location cannot otherwise tell from a separately provisioned rendezvous.
@@ -38,6 +81,11 @@ import { defineJobRoute } from "../jobRoute";
  * console, rather than the rendezvous falling back to `JOB_DATA_ROOT`: the first
  * is synced whatever exchange runs. Always present on a `configured: true` body,
  * and a boolean only.
+ *
+ * `onWindows` is `true` on every body of a console running on Windows,
+ * `configured: false` ones included, and on none elsewhere.
+ * `accountSigningIdentity` is beside it where the default signing identity is
+ * outside the working folder ({@link windowsFields}).
  *
  * `problem` is why a filedrop exchange cannot run as provisioned. It rides a
  * `configured: false` body, because the console cannot run one: it is what turns
@@ -54,13 +102,15 @@ export const route = defineJobRoute({
       const gate = gateJobRoute(request);
       if (gate.kind === "response") return gate.response;
       const rendezvous = useJobRendezvousProvisioning();
+      const windows = windowsFields(jobRendezvousDirs(rendezvous));
       if (rendezvous.problem !== undefined)
         return jobJsonResponse({
           configured: false,
           problem: rendezvous.problem,
+          ...windows,
         });
       if (rendezvous.dir === undefined)
-        return jobJsonResponse({ configured: false });
+        return jobJsonResponse({ configured: false, ...windows });
       const { folderName, locator, outboundFolderName, outboundLocator } =
         rendezvous;
       return jobJsonResponse({
@@ -73,6 +123,7 @@ export const route = defineJobRoute({
         ...(folderName === undefined ? {} : { folderName }),
         ...(outboundLocator === undefined ? {} : { outboundLocator }),
         ...(outboundFolderName === undefined ? {} : { outboundFolderName }),
+        ...windows,
       });
     },
   },

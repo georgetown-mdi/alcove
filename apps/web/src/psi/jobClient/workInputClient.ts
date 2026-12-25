@@ -7,6 +7,7 @@ import {
   readBoundedJson,
   readJsonOrNull,
 } from "./jobApiBody";
+import { isPlainFileName } from "./signingIdentityClient";
 
 import type {
   JobInputListing,
@@ -124,6 +125,14 @@ function profileErrorReasonOf(body: unknown): JobInputProfileUnavailableReason {
  * the console, so one is synced whatever exchange runs, rather than its working
  * folder standing in for one. Absent where the body does not answer.
  *
+ * `onWindows` reports a console running on Windows, which is always the native
+ * install, since the image is Linux: a text for it names a setting to start the
+ * console with, never a mount.
+ *
+ * `accountSigningIdentity` is where this party's default signing key is, or will
+ * be made, where that is outside the working folder. Absent, it is the working
+ * folder.
+ *
  * `problem` is why the console cannot run a filedrop exchange as provisioned,
  * in the operator's own terms; it accompanies `configured: false`, so the
  * unavailable state holds its own remedy. */
@@ -137,7 +146,45 @@ export interface JobRendezvousConfig {
   sharesDataRoot?: boolean;
   sharesDataRootUncertain?: boolean;
   hasOwnSharedFolder?: boolean;
+  onWindows?: true;
+  accountSigningIdentity?: AccountSigningIdentity;
   problem?: string;
+}
+
+/** This party's default signing key in a folder of the account's own, as on a
+ * native Windows console: the folder's path, the key file's name, whether a
+ * shared folder of the console holds that folder, with the two booleans
+ * {@link JobRendezvousConfig} gives the working folder, and whether a different
+ * key file is in the working folder. */
+export interface AccountSigningIdentity {
+  folder: string;
+  fileName: string;
+  inSharedFolder: boolean;
+  inSharedFolderUncertain: boolean;
+  alsoInWorkingFolder: boolean;
+}
+
+/** The body's `accountSigningIdentity` as a field to spread, or nothing where it
+ * names no file. Anything but an explicit `false` reads as shared, and as
+ * uncertain unless the body established it, as `sharesDataRoot` does. */
+function accountSigningIdentityField(
+  value: unknown,
+): Pick<JobRendezvousConfig, "accountSigningIdentity"> {
+  if (!isRecord(value)) return {};
+  const { folder, fileName, inSharedFolder, inSharedFolderUncertain } = value;
+  if (typeof folder !== "string" || folder.length === 0) return {};
+  if (!isPlainFileName(fileName)) return {};
+  return {
+    accountSigningIdentity: {
+      folder,
+      fileName,
+      inSharedFolder: inSharedFolder !== false,
+      inSharedFolderUncertain:
+        inSharedFolder !== false &&
+        !(inSharedFolder === true && inSharedFolderUncertain === false),
+      alsoInWorkingFolder: value.alsoInWorkingFolder === true,
+    },
+  };
 }
 
 function isStringArray(value: unknown): value is Array<string> {
@@ -421,21 +468,25 @@ async function probeJobRendezvous(
       MAX_JOB_STATUS_RESPONSE_BYTES,
     );
     if (!isRecord(body) || typeof body.configured !== "boolean") return null;
+    const windows = {
+      ...(body.onWindows === true ? { onWindows: true as const } : {}),
+      ...accountSigningIdentityField(body.accountSigningIdentity),
+    };
     if (!body.configured) {
       const problem = body.problem;
       // An unavailable mount the console gave a reason for keeps it, so the seat
       // that reports the state names the variable to set rather than the generic
       // "nothing is mounted".
       return typeof problem === "string" && problem.length > 0
-        ? { configured: false, problem }
-        : { configured: false };
+        ? { configured: false, ...windows, problem }
+        : { configured: false, ...windows };
     }
     const locator = body.locator;
     // A configured mount the body names no locator for cannot mint an invitation,
     // so it is treated as unavailable rather than as a filedrop card that refuses
     // at create time.
     if (typeof locator !== "string" || locator.length === 0)
-      return { configured: false };
+      return { configured: false, ...windows };
     const folderName = body.folderName;
     const split = body.split === true;
     const outboundLocator =
@@ -446,7 +497,8 @@ async function probeJobRendezvous(
     // A split console whose body names no outbound locator could mint only half
     // a pair, which core refuses at the mint; degrade to unavailable rather than
     // offering a card that fails there.
-    if (split && outboundLocator === undefined) return { configured: false };
+    if (split && outboundLocator === undefined)
+      return { configured: false, ...windows };
     const outboundFolderName = body.outboundFolderName;
     // Anything but an explicit `false` is treated as the shared layout: a body that
     // does not answer leaves the identity-location warning raised rather than
@@ -472,6 +524,7 @@ async function probeJobRendezvous(
       ...(typeof body.hasOwnSharedFolder === "boolean"
         ? { hasOwnSharedFolder: body.hasOwnSharedFolder }
         : {}),
+      ...windows,
       // A malformed name degrades to "the console cannot name the folder", which
       // is the direction the accept kit is safe to fail in.
       ...(typeof folderName === "string" && folderName.length > 0
@@ -494,30 +547,38 @@ async function probeJobRendezvous(
 }
 
 /**
- * Read the console's rendezvous configuration, retrying a failed probe in-page. A
- * transient probe failure (a non-2xx, a network error, or a malformed body) retries
- * up to `attempts` times before failing safe, so a momentary hiccup recovers without a
- * page reload rather than silently disabling the filedrop transport for the session.
- *
- * Fail-safe toward "unavailable": once the attempts are spent the result is
- * `{ configured: false }`, so filedrop is offered only when the console confirms a
- * mount. A definitive `200` (configured or not) returns at once without retrying.
+ * The console's rendezvous configuration, or undefined where it gave no answer.
+ * A transient probe failure (a non-2xx, a network error, or a malformed body)
+ * retries up to `attempts` times, so a momentary hiccup recovers without a page
+ * reload. A definitive `200` (configured or not) returns at once without
+ * retrying.
  *
  * `attempts` and `delay` are injectable so a test drives the retry deterministically
  * without a real timer.
  */
-export async function fetchJobRendezvous(
+export async function readJobRendezvous(
   fetchImpl: typeof fetch = fetch,
   attempts: number = RENDEZVOUS_PROBE_ATTEMPTS,
   delay: (ms: number) => Promise<void> = (ms) =>
     new Promise((resolve) => setTimeout(resolve, ms)),
-): Promise<JobRendezvousConfig> {
+): Promise<JobRendezvousConfig | undefined> {
   for (let attempt = 0; attempt < attempts; attempt++) {
     const result = await probeJobRendezvous(fetchImpl);
     if (result !== null) return result;
     if (attempt < attempts - 1) await delay(RENDEZVOUS_PROBE_RETRY_MS);
   }
-  return { configured: false };
+  return undefined;
+}
+
+/**
+ * {@link readJobRendezvous}, failing safe toward "unavailable": no answer is
+ * `{ configured: false }`, so filedrop is offered only when the console confirms
+ * a mount.
+ */
+export async function fetchJobRendezvous(
+  ...args: Parameters<typeof readJobRendezvous>
+): Promise<JobRendezvousConfig> {
+  return (await readJobRendezvous(...args)) ?? { configured: false };
 }
 
 /** Validate a coverage response body's `rates` into the coverage array, or null

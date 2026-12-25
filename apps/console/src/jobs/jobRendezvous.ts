@@ -358,9 +358,14 @@ function splitPairProblem(
     return (
       "The inbound and outbound shared folders are the same folder, " +
       "or one is inside the other, so this console would read its own writes " +
-      "as your partner's. Mount two separate folders, the inbound one at " +
-      `${CONSOLE_MOUNT_POINTS.sharedFolder} and the outbound one at ` +
-      `${CONSOLE_MOUNT_POINTS.outboundSharedFolder}, and start the console again.`
+      "as your partner's. " +
+      (process.platform === "win32"
+        ? `Set ${JOB_RENDEZVOUS_DIR_ENV} (inbound) and ` +
+          `${JOB_RENDEZVOUS_OUTBOUND_DIR_ENV} (outbound) to two separate ` +
+          "folders, and start the console again."
+        : "Mount two separate folders, the inbound one at " +
+          `${CONSOLE_MOUNT_POINTS.sharedFolder} and the outbound one at ` +
+          `${CONSOLE_MOUNT_POINTS.outboundSharedFolder}, and start the console again.`)
     );
   if (locator === undefined || outboundLocator === undefined)
     return (
@@ -412,8 +417,11 @@ export function rendezvousSplitFaults(
     return {
       problem:
         "This console has an outbound shared folder but no inbound one. " +
-        "Mount the folder your partner writes into at " +
-        `${CONSOLE_MOUNT_POINTS.sharedFolder} and start the console again.`,
+        (process.platform === "win32"
+          ? `Set ${JOB_RENDEZVOUS_DIR_ENV} to the folder your partner ` +
+            "writes into and start the console again."
+          : "Mount the folder your partner writes into at " +
+            `${CONSOLE_MOUNT_POINTS.sharedFolder} and start the console again.`),
     };
   const inbound = resolvePathForms(dir);
   const outbound = resolvePathForms(outboundDir);
@@ -547,6 +555,23 @@ export function rendezvousHoldsDirectory(
     if (alias.holds) uncertainHold = true;
   }
   return { holds: uncertainHold, uncertain: uncertainHold };
+}
+
+/**
+ * {@link rendezvousHoldsDirectory} over several directories: a hold where a leg
+ * holds any of them, uncertain only where none is positively established.
+ */
+export function rendezvousHoldsAnyDirectory(
+  legs: ReadonlyArray<string>,
+  targets: ReadonlyArray<string>,
+): DirectoryHoldVerdict {
+  const verdicts = targets.map((target) =>
+    rendezvousHoldsDirectory(legs, target),
+  );
+  if (verdicts.some((verdict) => verdict.holds && !verdict.uncertain))
+    return { holds: true, uncertain: false };
+  const holds = verdicts.some((verdict) => verdict.holds);
+  return { holds, uncertain: holds };
 }
 
 /**

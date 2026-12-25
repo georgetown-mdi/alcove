@@ -1,9 +1,12 @@
+import path from "node:path";
+
 import {
   INVITATION_BROWSE_PURPOSE,
   TERMS_UPDATE_BROWSE_PURPOSE,
   VERIFY_BROWSE_PURPOSE,
 } from "@alcove/console-job-api/mountBrowsePurpose";
 import { jobJsonResponse, readJobApiConfig } from "@jobs/gate";
+import { accountSigningIdentityEntryTest } from "@jobs/signingIdentity";
 import { gateJobRoute } from "@jobs/routeSupport";
 import { isConsoleOwnedFolderName } from "@jobs/consoleOwnedFiles";
 import { listMountEntries } from "@jobs/mountBrowse";
@@ -25,7 +28,9 @@ import { defineJobRoute } from "../../../jobRoute";
  * bytes are read. The console's own top-level files -- the key file, the
  * configuration and its saved copy, the signing identity and its certificate,
  * and the job working directories -- are left out, so the picker never offers
- * one of them as a credential. A listing asked with `purpose=verify`
+ * one of them as a credential, and so, at any level, is the account's signing
+ * identity on Windows ({@link accountSigningIdentityEntryTest}). A listing
+ * asked with `purpose=verify`
  * ({@link VERIFY_BROWSE_PURPOSE}) keeps them: a run's exchange record is in
  * its job working directory. One asked with `purpose=terms-update`
  * ({@link TERMS_UPDATE_BROWSE_PURPOSE}) or `purpose=invitation`
@@ -66,16 +71,24 @@ export const route = defineJobRoute({
         });
       }
       const listing = listMountEntries(dataRoot, subPath);
-      const keepConsoleNames =
-        subPath.length > 0 || purpose === VERIFY_BROWSE_PURPOSE;
+      if (purpose === VERIFY_BROWSE_PURPOSE)
+        return jobJsonResponse({
+          configured: true,
+          readable: listing.readable,
+          entries: listing.entries,
+        });
+      const isAccountIdentity = accountSigningIdentityEntryTest(
+        dataRoot,
+        path.join(dataRoot, ...subPath),
+      );
       return jobJsonResponse({
         configured: true,
         readable: listing.readable,
-        entries: keepConsoleNames
-          ? listing.entries
-          : listing.entries.filter(
-              (entry) => !isConsoleOwnedFolderName(entry.name),
-            ),
+        entries: listing.entries.filter(
+          ({ name }) =>
+            !isAccountIdentity(name) &&
+            (subPath.length > 0 || !isConsoleOwnedFolderName(name)),
+        ),
       });
     },
   },

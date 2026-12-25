@@ -1127,6 +1127,7 @@ function AcceptorInvitationScreen({
     abandonRun,
   } = useAcceptorExchange({
     launch,
+    accountSigningIdentity: rendezvous?.accountSigningIdentity,
     ...(committedHostedSftp !== undefined && {
       hostedSftp: {
         ...committedHostedSftp,

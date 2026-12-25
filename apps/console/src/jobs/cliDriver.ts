@@ -45,6 +45,7 @@ import {
 
 import { cliChildStopWiring, signalCliChild } from "./cliChildStop";
 import { PAYLOAD_RECEIVE_TAKEN_SOURCE } from "./payloadReceiveTakenNotice";
+import { identityFlag } from "./capturedCliChild";
 
 import type { ChildProcess } from "node:child_process";
 import type { FailureCause } from "@alcove/failure-causes/failureCause";
@@ -395,7 +396,7 @@ export function spawnZeroSetupJob(args: {
     binaryPath,
     ...connectionArgs,
     ...optionArgs,
-    ...(identity !== undefined ? [`--identity=${identity}`] : []),
+    ...(identity !== undefined ? [identityFlag(identity)] : []),
     ...(linkageStrategy !== undefined
       ? [`--linkage-strategy=${linkageStrategy}`]
       : []),

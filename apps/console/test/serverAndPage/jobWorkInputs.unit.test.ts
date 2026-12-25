@@ -146,6 +146,23 @@ describe("listJobInputs", () => {
     expect(listing.files[0].sizeBytes).toBeGreaterThan(0);
   });
 
+  test("compares a credential's path in the native real-path form", () => {
+    const dir = tempDir("input");
+    writeFixture(dir, "people.csv");
+    const credential = writeFixture(dir, "password");
+    const real = fs.realpathSync.native;
+    // The two forms agree on Linux; on Windows the native one gives the case
+    // and long names on disk, which this spelling stands in for.
+    vi.spyOn(fs.realpathSync, "native").mockImplementation((file) =>
+      real(file).toString().toUpperCase(),
+    );
+    const listing = listJobInputs(
+      dir,
+      new Set([fs.realpathSync.native(credential)]),
+    );
+    expect(listing.files.map((file) => file.name)).toEqual(["people.csv"]);
+  });
+
   test("leaves out the files the console and an exchange write into the folder", () => {
     const dir = tempDir("input");
     writeFixture(dir, "people.csv");
@@ -195,14 +212,14 @@ describe("profileJobInput reads by the party's own delimiter", () => {
   test("reads a tab-separated file as one column when no delimiter is named", async () => {
     const dir = tempDir("input");
     writeTabFixture(dir);
-    const profile = await profileJobInput(dir, "tabbed.csv");
+    const profile = await profileJobInput(dir, "tabbed.csv", new Set());
     expect(profile.columns).toHaveLength(1);
   });
 
   test("reads its columns when the party names the tab", async () => {
     const dir = tempDir("input");
     writeTabFixture(dir);
-    const profile = await profileJobInput(dir, "tabbed.csv", "\t");
+    const profile = await profileJobInput(dir, "tabbed.csv", new Set(), "\t");
     expect(profile.columns).toEqual(["ssn", "first_name", "last_name"]);
     expect(profile.rowCount).toBe(2);
   });
@@ -210,7 +227,12 @@ describe("profileJobInput reads by the party's own delimiter", () => {
   test("takes the delimiter from the file under detect", async () => {
     const dir = tempDir("input");
     writeTabFixture(dir);
-    const profile = await profileJobInput(dir, "tabbed.csv", "detect");
+    const profile = await profileJobInput(
+      dir,
+      "tabbed.csv",
+      new Set(),
+      "detect",
+    );
     expect(profile.columns).toEqual(["ssn", "first_name", "last_name"]);
   });
 });
@@ -219,7 +241,7 @@ describe("profileJobInput", () => {
   test("profiles columns, row count, samples, and date format in one pass", async () => {
     const dir = tempDir("input");
     writeFixture(dir);
-    const profile = await profileJobInput(dir, "input.csv");
+    const profile = await profileJobInput(dir, "input.csv", new Set());
     expect(profile.name).toBe("input.csv");
     expect(profile.rowCount).toBe(8);
     expect(profile.columns).toEqual([
@@ -262,7 +284,7 @@ describe("profileJobInput", () => {
       "second,ctor2,proto2",
     ].join("\n");
     fs.writeFileSync(path.join(dir, "proto.csv"), csv);
-    const profile = await profileJobInput(dir, "proto.csv");
+    const profile = await profileJobInput(dir, "proto.csv", new Set());
     expect(profile.columns).toEqual(["__proto__", "constructor", "prototype"]);
     expect(profile.columnSamples.map((sample) => sample.column)).toEqual([
       "__proto__",
@@ -288,7 +310,7 @@ describe("profileJobInput", () => {
     const { data } = await loadCSVFile(
       fs.createReadStream(path.join(dir, "input.csv")),
     );
-    const profile = await profileJobInput(dir, "input.csv");
+    const profile = await profileJobInput(dir, "input.csv", new Set());
     const expected = profile.columns.flatMap((column) => {
       const format = inferDateFormat(columnValues(data, column));
       return format === undefined ? [] : [{ column, format }];
@@ -307,7 +329,7 @@ describe("profileJobInput", () => {
       "Bo,12/31/1985,1985-12-31",
     ].join("\n");
     fs.writeFileSync(path.join(dir, "dates.csv"), csv);
-    const profile = await profileJobInput(dir, "dates.csv");
+    const profile = await profileJobInput(dir, "dates.csv", new Set());
     expect(profile.dateInputFormats).toEqual([
       { column: "dob", format: "MM/DD/YYYY" },
       { column: "birth_date", format: "YYYY-MM-DD" },
@@ -316,22 +338,24 @@ describe("profileJobInput", () => {
 
   test("throws JobInputNotFoundError for an unknown name", async () => {
     const dir = tempDir("input");
-    await expect(profileJobInput(dir, "missing.csv")).rejects.toBeInstanceOf(
-      JobInputNotFoundError,
-    );
+    await expect(
+      profileJobInput(dir, "missing.csv", new Set()),
+    ).rejects.toBeInstanceOf(JobInputNotFoundError);
   });
 
   test("throws JobInputNotFoundError for an inadmissible name", async () => {
     const dir = tempDir("input");
-    await expect(profileJobInput(dir, "../escape")).rejects.toBeInstanceOf(
-      JobInputNotFoundError,
-    );
+    await expect(
+      profileJobInput(dir, "../escape", new Set()),
+    ).rejects.toBeInstanceOf(JobInputNotFoundError);
   });
 
   test("classifies an empty file as not_a_csv", async () => {
     const dir = tempDir("input");
     fs.writeFileSync(path.join(dir, "empty.csv"), "");
-    await expect(profileJobInput(dir, "empty.csv")).rejects.toMatchObject({
+    await expect(
+      profileJobInput(dir, "empty.csv", new Set()),
+    ).rejects.toMatchObject({
       code: "not_a_csv",
     });
   });
@@ -344,7 +368,9 @@ describe("profileJobInput", () => {
       path.join(dir, "huge.csv"),
       "a".repeat(CSV_LINE_BYTE_CEILING + 8),
     );
-    await expect(profileJobInput(dir, "huge.csv")).rejects.toMatchObject({
+    await expect(
+      profileJobInput(dir, "huge.csv", new Set()),
+    ).rejects.toMatchObject({
       code: "too_large",
     });
   });
@@ -358,7 +384,7 @@ describe("profileJobInput", () => {
     vi.spyOn(fs, "createReadStream").mockReturnValue(
       stream as unknown as fs.ReadStream,
     );
-    const promise = profileJobInput(dir, "input.csv");
+    const promise = profileJobInput(dir, "input.csv", new Set());
     // Let the parser attach its stream listeners before the read faults, so the error
     // flows through the parser rather than showing up as an uncaught 'error'.
     await new Promise((resolve) => setImmediate(resolve));
@@ -430,7 +456,12 @@ describe("coverageJobInput", () => {
   test("equals computeFieldCoverage over the same rows", async () => {
     const dir = tempDir("input");
     writeFixture(dir);
-    const rates = await coverageJobInput(dir, "input.csv", standardization);
+    const rates = await coverageJobInput(
+      dir,
+      "input.csv",
+      standardization,
+      new Set(),
+    );
     const { data } = await loadCSVFile(
       fs.createReadStream(path.join(dir, "input.csv")),
     );
@@ -441,7 +472,7 @@ describe("coverageJobInput", () => {
   test("throws JobInputNotFoundError for an unknown name", async () => {
     const dir = tempDir("input");
     await expect(
-      coverageJobInput(dir, "missing.csv", standardization),
+      coverageJobInput(dir, "missing.csv", standardization, new Set()),
     ).rejects.toBeInstanceOf(JobInputNotFoundError);
   });
 
@@ -455,6 +486,7 @@ describe("coverageJobInput", () => {
         dir,
         "input.csv",
         standardization,
+        new Set(),
         undefined,
         controller.signal,
       ),
@@ -471,6 +503,7 @@ describe("coverageJobInput", () => {
       dir,
       "input.csv",
       standardization,
+      new Set(),
       undefined,
       controller.signal,
     );

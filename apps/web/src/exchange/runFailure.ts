@@ -72,6 +72,10 @@ import {
   moveOutOfWorkingFolderStep,
 } from "@console/consoleInvitationModel";
 import {
+  JOB_FILE_NAMES,
+  SIGNING_IDENTITY_FILE_NAME,
+} from "@alcove/console-job-api/intentSchemas";
+import {
   JobApiRequestError,
   JobIntentColumnNameError,
   RelayedSelfExplainingError,
@@ -95,8 +99,8 @@ import {
 } from "@console/consoleFailureCause";
 import { AcceptedSignalingServerUnsetError } from "@psi/jobClient/signalingServerClient";
 import { CSV_DELIMITER_SINGLE_COLUMN_REMEDY } from "@components/csvDelimiterChoice";
-import { JOB_FILE_NAMES } from "@alcove/console-job-api/intentSchemas";
 import { SPLIT_RENDEZVOUS_RETAIN_ALERT } from "@console/filedropRendezvousChoice";
+import { accountSigningKeyPlace } from "@psi/receiptsModel";
 import { browserSftpSignInRecovery } from "@psi/transport/browserSsh/browserSftpSignInRefusal";
 import { consoleJobColumnRefusalAlert } from "@psi/columnNames";
 import { failedWithDefaultRelayOff } from "@psi/transport/iceGathering";
@@ -159,6 +163,7 @@ import type {
   JobInputSource,
   RelayedTermsChange,
 } from "@psi/jobClient/serverJobExchangeDriver";
+import type { AccountSigningIdentity } from "@psi/jobClient/workInputClient";
 import type { ExchangeErrorCategory } from "@psi/exchangeLifecycle";
 import type { ExchangeSeat } from "./exchangeRun";
 
@@ -365,6 +370,9 @@ export interface FailureContext {
   seat?: ExchangeSeat;
   /** Whether the draft picked a signing identity location. */
   identityLocationPicked?: boolean;
+  /** Where the console's default signing key is, where that is outside the
+   * working folder. */
+  accountSigningIdentity?: AccountSigningIdentity;
   /** Whether this party's input read as a single column. */
   singleColumnInput?: boolean;
   /** Whether this side set a name for itself under the exchange-files card. */
@@ -499,6 +507,9 @@ type JobCreateRefusalFailure = Omit<RunFailure, "retry" | "category"> & {
 interface JobCreateRefusalContext {
   seat: ExchangeSeat;
   identityLocationPicked: boolean;
+  /** The console's default signing key, where that is outside the working
+   * folder. */
+  accountSigningIdentity?: AccountSigningIdentity;
   /** The server a changed-server refusal names. */
   sftpServer?: RefusedSftpServer;
 }
@@ -510,6 +521,15 @@ const SIGNING_IDENTITY_GUIDE_SECTION =
 const SIGNING_KEY_MAY_BE_COPIED_SENTENCE =
   "A key that was in that folder may already have been copied: the console " +
   `guide says what to do, under "${SIGNING_IDENTITY_GUIDE_SECTION}".`;
+
+/** The files a console whose default signing key is `account` refuses a
+ * shared-folder run over. */
+function defaultKeyFilesPhrase(account: AccountSigningIdentity): string {
+  return (
+    `${accountSigningKeyPlace(account)}, a file it links to, or ${SIGNING_IDENTITY_FILE_NAME} in ` +
+    "your working folder"
+  );
+}
 
 /**
  * The alert for each token a refused job create names, keyed so a token with
@@ -528,21 +548,31 @@ const JOB_CREATE_REFUSAL_FAILURES: Record<
   // draft is in, so the copy is chosen here: naming a location the operator
   // never picked calls their only signing key a leftover and offers an action
   // they cannot take. Both claim presence alone -- the console reads the path
-  // and never the file.
-  [SIGNING_IDENTITY_IN_RENDEZVOUS_REFUSAL]: ({ identityLocationPicked }) => ({
+  // and never the file. A default outside the working folder adds a path: the
+  // console refuses over a key file in the working folder there too.
+  [SIGNING_IDENTITY_IN_RENDEZVOUS_REFUSAL]: ({
+    identityLocationPicked,
+    accountSigningIdentity,
+  }) => ({
     category: "config",
     title: "This exchange shares your signing key's folder",
     message: identityLocationPicked
       ? "The console did not start this exchange: a file at the location you " +
-        "picked for your signing key, or at its default path in your " +
-        "working folder, is in a folder the exchange shares with your " +
+        "picked for your signing key, or " +
+        (accountSigningIdentity === undefined
+          ? "at its default path in your working folder"
+          : defaultKeyFilesPhrase(accountSigningIdentity)) +
+        ", is in a folder the exchange shares with your " +
         "partner, who could use a signing key there to sign receipts in your " +
         "name. Move the file out of every folder you share with a partner. " +
         "If you moved the one you picked, pick it again in its new place. " +
         "Then run the exchange again. " +
         SIGNING_KEY_MAY_BE_COPIED_SENTENCE
-      : "The console did not start this exchange: a file at your signing " +
-        "key's path is in a folder the exchange shares with your " +
+      : "The console did not start this exchange: " +
+        (accountSigningIdentity === undefined
+          ? "a file at your signing key's path"
+          : `${defaultKeyFilesPhrase(accountSigningIdentity)},`) +
+        " is in a folder the exchange shares with your " +
         "partner, who could use a signing key there to sign receipts in your " +
         "name. Share a folder that does not hold that file, then run the " +
         "exchange again. " +
@@ -722,8 +752,13 @@ function workingFolderHoldsExchangeFailure(
 type FailureContent = Omit<RunFailure, "retry">;
 
 /** {@link FailureContext} with its defaults filled in. */
-type ResolvedFailureContext = Pick<FailureContext, "inputSource" | "channel"> &
-  Required<Omit<FailureContext, "inputSource" | "channel">>;
+type ResolvedFailureContext = Pick<
+  FailureContext,
+  "inputSource" | "channel" | "accountSigningIdentity"
+> &
+  Required<
+    Omit<FailureContext, "inputSource" | "channel" | "accountSigningIdentity">
+  >;
 
 /** The alert of one family of failures, or undefined for a failure outside
  * it. */
@@ -743,6 +778,7 @@ function consoleApiRefusalContent(
     channel,
     seat,
     identityLocationPicked,
+    accountSigningIdentity,
   }: ResolvedFailureContext,
 ): FailureContent | undefined {
   // The console already holds an exchange (its single slot is occupied), so the
@@ -779,6 +815,7 @@ function consoleApiRefusalContent(
     return JOB_CREATE_REFUSAL_FAILURES[error.refusalReason]({
       seat,
       identityLocationPicked,
+      accountSigningIdentity,
       ...(error.refusedSftpServer !== undefined
         ? { sftpServer: error.refusedSftpServer }
         : {}),
@@ -1543,6 +1580,7 @@ function failureContentFor(
     channel,
     seat = "inviter",
     identityLocationPicked = false,
+    accountSigningIdentity,
     singleColumnInput = false,
     thisSideNamed = false,
     sweepExchangeFiles = false,
@@ -1554,6 +1592,7 @@ function failureContentFor(
     channel,
     seat,
     identityLocationPicked,
+    accountSigningIdentity,
     singleColumnInput,
     thisSideNamed,
     sweepExchangeFiles,

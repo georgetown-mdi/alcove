@@ -269,10 +269,11 @@ const FINGERPRINT_USAGE_EXIT_CODE = 64;
  * anything already at the name. The real command creates via a temp file plus
  * linkSync, so an existing name is EEXIST -- a dangling symlink included, which
  * a plain write would follow, creating the key in whatever directory the link
- * points at.
+ * points at. A missing folder is made first, as the real command's writer does.
  */
 function createIdentityExclusively(filePath) {
   try {
+    fs.mkdirSync(path.dirname(filePath), { recursive: true });
     fs.writeFileSync(filePath, JSON.stringify({ stub: "identity" }), {
       flag: "wx",
     });

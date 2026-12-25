@@ -27,8 +27,6 @@ import { useRequestGeneration } from "@utils/requestGeneration";
 
 import {
   CERTIFICATE_EXPORT_NOTICE,
-  CERTIFICATE_NOT_EXPORTED_NOTICE,
-  EXPORT_CERTIFICATE_COMMAND,
   IDENTITY_MISSING_PROBLEM,
   MAX_AGE_DAYS_LABEL,
   MAX_AGE_LABEL,
@@ -37,6 +35,9 @@ import {
   RETENTION_NOTE_NOTICE,
   RETENTION_NOTE_PLACEHOLDER,
   SIGNING_IDENTITY_DIVERGENCE_POINTER,
+  certificateNotExportedNotice,
+  defaultCommandBelow,
+  defaultFingerprintCommand,
   fingerprintCommand,
   fingerprintRequestProblem,
   identityRegenerationNotice,
@@ -49,8 +50,9 @@ import {
   receiptsSummary,
   receiptsWithField,
   receiptsWithResolvedIdentity,
-  sharedFolderHoldsWorkingFolder,
+  sharedFolderHoldsDefaultKey,
   signingIdentityDivergence,
+  signingKeyFolderShown,
   upgradeIdentityCommand,
 } from "@psi/receiptsModel";
 import { maxAgeDaysError } from "@psi/tokenMaxAge";
@@ -59,16 +61,20 @@ import styles from "@styles/app.module.css";
 import { DisclosureSection } from "../components/DisclosureSection";
 
 import { IN_PLACE_IDENTITY_WRITTEN_NOTICE } from "./mountedConfiguration";
+import { IdentityCommandLines } from "./IdentityCommandLines";
 import { SigningIdentityLocationField } from "./SigningIdentityLocationField";
 import { WorkingFolderCommandLines } from "./WorkingFolderCommandLines";
 
 import type {
+  AccountSigningIdentity,
+  JobRendezvousConfig,
+} from "@psi/jobClient/workInputClient";
+import type {
+  IdentityCommand,
   ReceiptsDraft,
   ReceiptsPartnerFingerprint,
 } from "@psi/receiptsModel";
-import type { WorkingFolderCommandLines as CommandLines } from "@alcove/printed-run-commands/dockerRunCommand";
 import type { InPlaceSigningIdentityShown } from "./mountedConfiguration";
-import type { JobRendezvousConfig } from "@psi/jobClient/workInputClient";
 import type { SigningFingerprintOutcome } from "@psi/jobClient/signingIdentityClient";
 import type { SigningMode } from "@alcove/core/config/signing";
 
@@ -94,10 +100,14 @@ const MODE_CHOICES: Array<{ value: SigningMode; label: string }> = [
  * create name that file and a read instead: the identity is not in the data
  * root, nothing is created at the picked path except through the
  * file-removed-mid-check window a read-only mount closes, and the folder
- * holding it may be mounted read-only. */
+ * holding it may be mounted read-only. Where the default key is outside the
+ * working folder (`account`), they name its folder. On a console running on
+ * Windows (`onWindows`), none names a mount. */
 function fingerprintFailureMessage(
   outcome: Exclude<SigningFingerprintOutcome, { kind: "ok" }>,
   identityLocationPicked: boolean,
+  account: AccountSigningIdentity | undefined,
+  onWindows: boolean,
 ): FingerprintFailure {
   switch (outcome.kind) {
     case "absent":
@@ -131,27 +141,40 @@ function fingerprintFailureMessage(
           }
         : {
             message:
-              "Your signing key could not be created or read in your " +
-              "working folder. Check that the folder is writable, that any " +
-              "signing key already in it is intact, and that any " +
-              "alcove.yaml there is valid YAML. If that folder is also the " +
+              (account === undefined
+                ? "Your signing key could not be created or read in your " +
+                  "working folder. Check that the folder is writable, that any " +
+                  "signing key already in it is intact, and that any " +
+                  "alcove.yaml there is valid YAML. If that folder"
+                : "Your signing key could not be created or read in " +
+                  `${signingKeyFolderShown(account.folder)}. Check that the ` +
+                  "folder is writable, that any signing key already in it is " +
+                  "intact, and that any alcove.yaml in your working folder is " +
+                  "valid YAML. If your working folder") +
+              " is also the " +
               "one your partner syncs into, the alcove.yaml may be theirs, so " +
               "read it before changing your own setup. An alcove.yaml your " +
               "partner wrote cannot move where your key is written or change " +
               "whose name it binds, because both are passed explicitly here. " +
-              "Fix what you find and try again. The command below for your " +
-              "system prints the reason.",
-            command: fingerprintCommand(false),
+              "Fix what you find and try again. " +
+              `The ${defaultCommandBelow(account)} prints the reason.`,
+            command: defaultFingerprintCommand(account),
           };
     case "syncing":
       return {
         message:
           "A shared-folder exchange is still open on this console, and it " +
-          "syncs the folder your signing key would be written into. " +
-          "Wait for that exchange to finish, discard it, then create your " +
-          "key. Or start the console again with the shared folder " +
-          `mounted on its own at ${CONSOLE_MOUNT_POINTS.sharedFolder}, so ` +
-          "your key is never in it.",
+          "syncs the folder your signing key would be written into" +
+          (account === undefined
+            ? ""
+            : `, ${signingKeyFolderShown(account.folder)}`) +
+          ". Wait for that exchange to finish, discard it, then create your " +
+          "key. Or start the console again with " +
+          (onWindows
+            ? "JOB_RENDEZVOUS_DIR set to a folder that does not hold it."
+            : "the shared folder mounted on its own at " +
+              `${CONSOLE_MOUNT_POINTS.sharedFolder}, so your key is never in it.`) +
+          " If an alcove.yaml names that folder, change the folder there instead, to one that does not hold your key.",
       };
     case "invalid":
       return { message: outcome.message };
@@ -189,28 +212,30 @@ function fingerprintFailureMessage(
 function upgradeFailureMessage(
   outcome: Exclude<SigningFingerprintOutcome, { kind: "ok" }>,
   exportCertificate: boolean,
+  account: AccountSigningIdentity | undefined,
+  onWindows: boolean,
 ): FingerprintFailure {
   switch (outcome.kind) {
     case "refused":
       return {
         message:
-          "Your signing key was not upgraded and is unchanged. The " +
-          "command below for your system upgrades it, or prints the reason " +
-          "it cannot, such as a signing key file that changed while the " +
-          "upgrade ran.",
-        command: upgradeIdentityCommand(exportCertificate),
+          "Your signing key was not upgraded and is unchanged. " +
+          `The ${defaultCommandBelow(account)} upgrades it, or prints ` +
+          "the reason it cannot, such as a signing key file that changed " +
+          "while the upgrade ran.",
+        command: upgradeIdentityCommand(exportCertificate, account),
       };
     case "timeout":
     case "error":
       return {
         message:
-          "The upgrade did not finish. Run the command below for your system: " +
+          `The upgrade did not finish. Run the ${defaultCommandBelow(account)}: ` +
           "it says what your signing key file holds, and upgrades it if " +
           "it was not.",
-        command: upgradeIdentityCommand(exportCertificate),
+        command: upgradeIdentityCommand(exportCertificate, account),
       };
     default:
-      return fingerprintFailureMessage(outcome, false);
+      return fingerprintFailureMessage(outcome, false, account, onWindows);
   }
 }
 
@@ -218,7 +243,7 @@ function upgradeFailureMessage(
  * points to, where it names one. */
 interface FingerprintFailure {
   message: string;
-  command?: CommandLines;
+  command?: IdentityCommand;
 }
 
 /** A signing-key request the console has not answered yet. */
@@ -248,7 +273,7 @@ interface RunningRequest {
  * draft that arrives with the mode on sends nothing until that button is
  * pressed, and neither does a choice where the exchange has no party name, the
  * file run in place names a signing key of its own, or the key would be made in
- * a folder shared with the partner ({@link sharedFolderHoldsWorkingFolder}).
+ * a folder shared with the partner ({@link sharedFolderHoldsDefaultKey}).
  */
 export function ReceiptsCard({
   draft,
@@ -280,7 +305,8 @@ export function ReceiptsCard({
   rendezvous: JobRendezvousConfig | undefined;
   /** For a run over the shared folders an opened configuration names, whether
    * one of them is or holds the working folder; undefined where the run uses
-   * the console's own, which `rendezvous` describes. */
+   * the console's own, which `rendezvous` describes. Not read where
+   * `rendezvous` places the default key outside the working folder. */
   openedFolderHoldsWorkingFolder?: boolean;
   /** Whether the card offers the shared secret's maximum age: only where this
    * console runs the exchange, since only its run composes the setting. An
@@ -312,6 +338,7 @@ export function ReceiptsCard({
   // is escaped where it renders below -- the browse's own listing escapes it the
   // same way.
   const [identityFileName, setIdentityFileName] = useState<string>();
+  const [identityFolder, setIdentityFolder] = useState<string>();
   const [justCreated, setJustCreated] = useState(false);
   const [upgradable, setUpgradable] = useState(false);
   const [upgrading, setUpgrading] = useState(false);
@@ -358,6 +385,8 @@ export function ReceiptsCard({
   );
   const notices = advisories.filter((advisory) => advisory.severity === "info");
   const requestProblem = fingerprintRequestProblem(identity);
+  const account = rendezvous?.accountSigningIdentity;
+  const onWindows = rendezvous?.onWindows === true;
   const partnerStatement = partnerFingerprintStatement(
     draft,
     partnerFingerprint,
@@ -366,7 +395,7 @@ export function ReceiptsCard({
   const fileNamesAnotherKey = inPlaceSigningIdentity?.kind === "file";
   const makesKeyInSharedFolder =
     draft.identityLocation === undefined &&
-    sharedFolderHoldsWorkingFolder(
+    sharedFolderHoldsDefaultKey(
       rendezvous,
       openedFolderHoldsWorkingFolder,
       runSyncsSharedFolder,
@@ -378,7 +407,9 @@ export function ReceiptsCard({
   const divergent = signingIdentityDivergence(draft, identity) !== undefined;
   const regenerationNotice = identityRegenerationNotice(
     draft.identityLocation !== undefined,
+    account,
   );
+  const notExportedNotice = certificateNotExportedNotice(account);
   const upgradeNotice = identityUpgradeNotice(draft.identityLocation?.subPath);
   const set = <TField extends keyof ReceiptsDraft>(
     field: TField,
@@ -439,6 +470,7 @@ export function ReceiptsCard({
     outcome: Extract<SigningFingerprintOutcome, { kind: "ok" }>,
   ): void {
     setIdentityFileName(outcome.identityFileName);
+    setIdentityFolder(outcome.identityFolder);
     setExportedName(outcome.certificateFileName);
     setJustCreated(outcome.created);
     setUpgradable(outcome.upgradable === true);
@@ -463,7 +495,9 @@ export function ReceiptsCard({
     if (!fingerprintRequests.isCurrent(request)) return;
     setUpgrading(false);
     if (outcome.kind !== "ok") {
-      setFailure(upgradeFailureMessage(outcome, exportCertificate));
+      setFailure(
+        upgradeFailureMessage(outcome, exportCertificate, account, onWindows),
+      );
       return;
     }
     showIdentity(outcome);
@@ -503,7 +537,14 @@ export function ReceiptsCard({
     if (!fingerprintRequests.isCurrent(request)) return;
     setResolving(false);
     if (outcome.kind !== "ok") {
-      setFailure(fingerprintFailureMessage(outcome, location !== undefined));
+      setFailure(
+        fingerprintFailureMessage(
+          outcome,
+          location !== undefined,
+          account,
+          onWindows,
+        ),
+      );
       return;
     }
     showIdentity(outcome);
@@ -532,9 +573,14 @@ export function ReceiptsCard({
             draft.identityLocation === undefined
               ? makesKeyInSharedFolder || fileNamesAnotherKey
                 ? "Each party signs with a key of its own."
-                : "Each party signs with a key of its own. Choosing the signed receipt makes yours in your working folder if there is none there."
+                : `Each party signs with a key of its own. Choosing the signed receipt makes yours in ${
+                    account === undefined
+                      ? "your working folder"
+                      : signingKeyFolderShown(account.folder)
+                  } if there is none there.`
               : "Each party signs a signed receipt with a key of its own. Choosing it reads your signing key from the file you picked."
           }
+          descriptionProps={{ className: styles.wrapLongText }}
           value={draft.mode}
           data={MODE_CHOICES}
           onChange={(event) => {
@@ -548,6 +594,8 @@ export function ReceiptsCard({
           <>
             <SigningIdentityLocationField
               location={draft.identityLocation}
+              account={account}
+              onWindows={onWindows}
               {...(inPlaceSigningIdentity?.kind === "file"
                 ? { fileIdentity: inPlaceSigningIdentity.identityFile }
                 : {})}
@@ -632,14 +680,21 @@ export function ReceiptsCard({
                       </CopyButton>
                     ) : null}
                   </Group>
-                  <Text size="xs" c="dimmed" role="status">
+                  <Text
+                    size="xs"
+                    c="dimmed"
+                    role="status"
+                    className={styles.wrapLongText}
+                  >
                     {justCreated
                       ? "Your signing key was made"
                       : "Your signing key was already set up"}
                     {identityFileName !== undefined
                       ? ` (${sanitizeForDisplay(identityFileName)} in ${
                           draft.identityLocation === undefined
-                            ? "your folder"
+                            ? identityFolder === undefined
+                              ? "your folder"
+                              : signingKeyFolderShown(identityFolder)
                             : "your secrets folder"
                         })`
                       : ""}
@@ -671,10 +726,10 @@ export function ReceiptsCard({
                         role="status"
                         className={styles.wrapLongText}
                       >
-                        {CERTIFICATE_NOT_EXPORTED_NOTICE}
+                        {notExportedNotice.message}
                       </Text>
-                      <WorkingFolderCommandLines
-                        command={EXPORT_CERTIFICATE_COMMAND}
+                      <IdentityCommandLines
+                        command={notExportedNotice.command}
                         ariaLabel="command exporting your public certificate"
                       />
                     </>
@@ -709,11 +764,16 @@ export function ReceiptsCard({
               )}
               {failure !== undefined && (
                 <>
-                  <Text role="alert" c="error" size="sm">
+                  <Text
+                    role="alert"
+                    c="error"
+                    size="sm"
+                    className={styles.wrapLongText}
+                  >
                     {failure.message}
                   </Text>
                   {failure.command !== undefined && (
-                    <WorkingFolderCommandLines
+                    <IdentityCommandLines
                       command={failure.command}
                       ariaLabel="fingerprint command"
                     />
@@ -740,7 +800,7 @@ export function ReceiptsCard({
               classNames={{ body: styles.wrapLongText }}
             >
               <Text size="sm">{regenerationNotice.message}</Text>
-              <WorkingFolderCommandLines
+              <IdentityCommandLines
                 command={regenerationNotice.command}
                 ariaLabel="command replacing your signing key"
               />

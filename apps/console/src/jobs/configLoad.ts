@@ -89,7 +89,7 @@ import {
 } from "./consoleOwnedFiles";
 import {
   consoleSigningIdentityLocation,
-  signingIdentityPath,
+  consoleSigningIdentityPaths,
 } from "./signingIdentity";
 import { jobRendezvousLegs, rendezvousHoldsDirectory } from "./jobRendezvous";
 import { isPathWithin } from "./pathContainment";
@@ -623,7 +623,7 @@ export function credentialFieldFindings(
         { [field]: value },
         root,
         { folder: root, secrets: secretsDir },
-        [signingIdentityPath(root)],
+        consoleSigningIdentityPaths(root),
       ) !== undefined
     ) {
       findings.consoleOwned.push(name);

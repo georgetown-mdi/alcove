@@ -333,7 +333,7 @@ describe("spawnZeroSetupJob drives the literal $0 form", () => {
       identity: "county-health",
       linkageStrategy: "single-pass",
     });
-    expect(argv).toContain("--identity=county-health");
+    expect(argv).toContain('--identity="county-health"');
     expect(argv).toContain("--linkage-strategy=single-pass");
     // Never a two-token pair: a bare flag would let a value be parsed separately.
     expect(argv).not.toContain("--identity");
@@ -350,10 +350,23 @@ describe("spawnZeroSetupJob drives the literal $0 form", () => {
       eventStream: false,
       identity: "--save",
     });
-    expect(argv).toContain("--identity=--save");
+    expect(argv).toContain('--identity="--save"');
     expect(argv).not.toContain("--save");
     expect(argv).not.toContain("--identity");
   });
+
+  test.each(['"Agency A"', "''"])(
+    "passes the quoted name %s inside a pair the CLI takes off",
+    async (identity) => {
+      const argv = await captureZeroSetupArgv({
+        workdir: scratchDir("zs-driver"),
+        connectionArgs: ["file:///srv/jobs/abc/rendezvous"],
+        eventStream: false,
+        identity,
+      });
+      expect(argv).toContain(`--identity="${identity}"`);
+    },
+  );
 });
 
 describe("a driven exchange child's stdout", () => {
