@@ -30,6 +30,8 @@ import { tempDataRoot } from "@alcove/testkit/scratchDirs";
 
 import { route as CreateRoute } from "../../../src/server/routes/index";
 import { route as InvitationRoute } from "../../../src/server/routes/invitation";
+import { route as SftpCredentialRoute } from "../../../src/server/routes/config/sftp-credential";
+import { route as SftpRoute } from "../../../src/server/routes/sftp/index";
 
 import {
   validIntent,
@@ -274,5 +276,38 @@ describe("POST /api/jobs/invitation answers a refused mint as the create does", 
     ["applying terms", new TermsApplyBusyError()],
   ] as const)("%s is an empty 409", async (_label, error) => {
     expect(await mintRefusedWith(error)).toEqual({ status: 409, body: "" });
+  });
+});
+
+describe("a pasted credential's PUT during shutdown is an empty 503", () => {
+  test.each([
+    ["/api/jobs/sftp", SftpRoute, "authorSftpServer"],
+    [
+      "/api/jobs/config/sftp-credential",
+      SftpCredentialRoute,
+      "supplyServerCredential",
+    ],
+  ] as const)("%s", async (url, route, method) => {
+    globals.jobManagerInstance = {
+      [method]: () => {
+        throw new ConsoleShuttingDownError();
+      },
+    } as unknown as JobManager;
+    const handlers = route.handlers as Record<
+      string,
+      (ctx: { request: Request; params: Record<string, string> }) => unknown
+    >;
+    const response = (await handlers.PUT({
+      request: new Request(`http://localhost${url}`, {
+        method: "PUT",
+        headers: { "content-type": "application/json", host: "localhost" },
+        body: "{}",
+      }),
+      params: {},
+    })) as Response;
+    expect({
+      status: response.status,
+      body: await response.text(),
+    }).toEqual({ status: 503, body: "" });
   });
 });

@@ -2264,8 +2264,13 @@ export class JobManager {
     }
   }
 
-  /** {@link AuthoredResources.authorSftpServer} */
+  /**
+   * {@link AuthoredResources.authorSftpServer}
+   *
+   * @throws {ConsoleShuttingDownError} after {@link shutdown}.
+   */
   authorSftpServer(rawBody: unknown): SftpConnectionProjection {
+    if (this.shuttingDown) throw new ConsoleShuttingDownError();
     return this.authoredResources.authorSftpServer(rawBody);
   }
 
@@ -2289,11 +2294,16 @@ export class JobManager {
     this.authoredResources.clearAuthoredSftpServer();
   }
 
-  /** {@link AuthoredResources.supplyServerCredential} */
+  /**
+   * {@link AuthoredResources.supplyServerCredential}
+   *
+   * @throws {ConsoleShuttingDownError} after {@link shutdown}.
+   */
   supplyServerCredential(rawBody: unknown): {
     supplied: Array<string>;
     warnings: Array<string>;
   } {
+    if (this.shuttingDown) throw new ConsoleShuttingDownError();
     return this.authoredResources.supplyServerCredential(rawBody);
   }
 
