@@ -49,7 +49,8 @@ export function KeptConfigurationSigning({
   onReviewAgain,
 }: {
   makesKeyFor: string | undefined;
-  /** The fingerprint of the key a yes made. */
+  /** The fingerprint of the key accepting signs with, or of the key a yes
+   * made. */
   fingerprint: string | undefined;
   review: KeptFileReviewState;
   turnsOn: boolean;

@@ -187,6 +187,7 @@ import {
   browserHeldKeyNotice,
   consoleHeldKeyNotice,
   consoleOfferLines,
+  consolePickedKeyNotice,
   keptConfigurationOffer,
   offersSignedReceipts,
 } from "./partnerSignsOfferModel";
@@ -815,7 +816,8 @@ function AcceptorInvitationScreen({
   // The review step's Continue: commit its Allowed relays and move on, or stay
   // where a line is refused. The reducer reads the same text this render
   // parsed, so the two cannot disagree. Where the step named a signing key this
-  // side has, that key signs; among several, the last step asks which.
+  // side has, that key signs; among several, the last step asks which. A key
+  // file picked on the console's last step stays the one that signs.
   function continueFromReview() {
     dispatch({ type: "review-continued" });
     if (!allowedRelayLines.ok || !connectionRead.ok) return;
@@ -830,15 +832,20 @@ function AcceptorInvitationScreen({
               : undefined,
         },
       });
-    if (signingNotTaken && heldKeys.kind === "console")
+    if (signingNotTaken && heldKeys.kind === "console") {
+      const signed = receiptsWithField(receipts, "mode", "certificate");
       dispatch({
         type: "receipts-chosen",
-        draft: receiptsWithResolvedIdentity(
-          receiptsWithField(receipts, "mode", "certificate"),
-          heldKeys.key.fingerprint,
-          heldKeys.key.boundIdentity,
-        ),
+        draft:
+          receipts.identityLocation !== undefined
+            ? signed
+            : receiptsWithResolvedIdentity(
+                signed,
+                heldKeys.key.fingerprint,
+                heldKeys.key.boundIdentity,
+              ),
       });
+    }
     goToStep("consent");
   }
 
@@ -1158,14 +1165,19 @@ function AcceptorInvitationScreen({
             : heldKeys.identities,
         )
       : heldKeys.kind === "console"
-        ? consoleHeldKeyNotice(
-            {
-              name: heldKeys.key.boundIdentity,
-              fingerprint: heldKeys.key.fingerprint,
-            },
-            rendezvous,
-            acceptChannel === "filedrop",
-          )
+        ? receipts.identityLocation !== undefined
+          ? consolePickedKeyNotice(
+              receipts.ownFingerprint,
+              receipts.boundIdentity,
+            )
+          : consoleHeldKeyNotice(
+              {
+                name: heldKeys.key.boundIdentity,
+                fingerprint: heldKeys.key.fingerprint,
+              },
+              rendezvous,
+              acceptChannel === "filedrop",
+            )
         : undefined;
   const tuningCapabilities =
     acceptChannel === "sftp"

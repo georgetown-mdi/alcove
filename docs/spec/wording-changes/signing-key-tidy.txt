@@ -4,3 +4,4 @@
 - - -> `GET` | `/api/jobs/signing/fingerprint` | `200` typed envelope | Read the signing identity at the console's default location, for the accept page to name; it creates nothing and spawns no CLI. `{ "status": "ok", "fingerprint", "boundIdentity" }`, `boundIdentity` being the party name the identity is bound to; `{ "status": "absent" }` where there is none; `{ "status": "unreadable" }` where the file there gives no certificate.
 - - -> The step then names that identity and its fingerprint, going on chooses the signed receipt with it, and no request that could create one is sent.
 - - -> Where accepting turns signing on, the step names the fingerprint the review's `setsCertificateSigning` states.
+- - -> Where a file is picked for the identity on the last step, the step names that file's identity instead, and going on keeps the picked file.

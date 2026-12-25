@@ -35,6 +35,7 @@ import {
   listSigningIdentities,
 } from "@psi/signingIdentityStore";
 import { ACCEPTED_INVITATION_STORAGE_KEY } from "@exchange/acceptedInvitation";
+import { ManagedReceiptSetting } from "@recurring/ManagedReceiptSetting";
 import { AcceptorScreen } from "@exchange/AcceptorScreen";
 import { INVITATION_FILE_EMPTY } from "@exchange/invitationFile";
 import { PARTNER_SIGNS } from "@alcove/core/consent/partnerSigns";
@@ -45,6 +46,7 @@ import { loadManagedSigner } from "@psi/managed/managedSigningIdentity";
 import { runnableManagedExchangeOrRefuse } from "@psi/managed/managedExchangeRecord";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
+import { openDisclosure } from "./collapsePanels";
 import { acceptorTerms } from "./acceptFixtures";
 
 import type {
@@ -324,6 +326,10 @@ describe("the accept page's offer of a re-invitation to a saved exchange", () =>
   });
 });
 
+const CHOOSE_ANOTHER_KEY =
+  "To sign with another key, choose it under Signed receipt in this " +
+  "exchange's own settings first, then open the invitation again.";
+
 describe("the offer of an invitation from a partner who signs", () => {
   const signCheckbox = () =>
     page.getByRole("checkbox", { name: "Sign a receipt" });
@@ -375,6 +381,67 @@ describe("the offer of an invitation from a partner who signs", () => {
         fingerprint: earlier.fingerprint,
       });
     expect(await loadManagedSigner(stored)).toBeDefined();
+  });
+
+  test("a key chosen in the exchange's own settings signs, with nothing asked", async () => {
+    const earlier = (await createSigningIdentity("Riverbend Clinic")).identity;
+    const saved = await createManagedExchange(webrtcUnsigned("Riverbend"));
+    const { encoded, secret } = await reinvitation(
+      WEBRTC_ENDPOINT,
+      PARTNER_PIN,
+    );
+    openOnAcceptPage(encoded);
+    await expect
+      .element(page.getByText(CHOOSE_ANOTHER_KEY))
+      .toBeInTheDocument();
+    app.unmount();
+
+    app.render(
+      createElement(ManagedReceiptSetting, {
+        record: saved,
+        onSave: async (edits) => {
+          await updateManagedExchangeLocalFields(saved.id, edits);
+        },
+      }),
+    );
+    await openDisclosure(/Signed receipt/);
+    await signCheckbox().click();
+    await page
+      .getByRole("button", { name: /^Make a new signing key for/ })
+      .click();
+    await expect
+      .poll(async () => (await listSigningIdentities()).length)
+      .toBe(2);
+    const other = (await listSigningIdentities()).flatMap((entry) =>
+      entry.kind === "usable" &&
+      entry.identity.fingerprint !== earlier.fingerprint
+        ? [entry.identity.fingerprint]
+        : [],
+    )[0];
+    await expect
+      .element(page.getByLabelText("Your fingerprint", { exact: true }))
+      .toHaveTextContent(other);
+    await page.getByRole("button", { name: "Save receipt setting" }).click();
+    await expect
+      .element(page.getByText("Receipt setting saved."))
+      .toBeInTheDocument();
+    app.unmount();
+
+    openOnAcceptPage(encoded);
+    await expect.element(offerHeading()).toBeInTheDocument();
+    await expect.element(useButton()).toBeEnabled();
+    expect(page.getByText(PARTNER_SIGNS).query()).toBeNull();
+    expect(signCheckbox().query()).toBeNull();
+    await useButton().click();
+    await expect
+      .element(page.getByText('Invitation used for "Riverbend"'))
+      .toBeInTheDocument();
+    const stored = await getManagedExchange(saved.id);
+    expect(stored?.sharedSecret).toBe(secret);
+    expect(stored?.signingIdentity).toEqual({
+      kind: "browser",
+      fingerprint: other,
+    });
   });
 
   test("several keys under its name wait for one to be chosen", async () => {
@@ -518,6 +585,7 @@ describe("the SFTP exchange page's fresh-invitation box", () => {
           .element(page.getByText(earlier.fingerprint))
           .toBeInTheDocument();
         expect(signs().query()).toBeNull();
+        expect(page.getByText(CHOOSE_ANOTHER_KEY).query()).toBeNull();
       }
       await expect.element(use()).toBeEnabled();
       await use().click();

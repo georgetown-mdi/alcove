@@ -81,8 +81,8 @@ export interface HeldSigningKeyNotice {
 
 /** A signing key as the page names it. */
 export interface NamedSigningKey {
-  /** The name it signs as. */
-  name: string;
+  /** The name it signs as, absent where none was read from the key. */
+  name?: string;
   fingerprint: string;
 }
 
@@ -105,15 +105,23 @@ export function browserHeldKeyNotice(
   };
 }
 
-/** The notice for a saved exchange that takes the invitation. */
+/** The notice for a saved exchange that takes the invitation.
+ * `hasReceiptSetting` is whether the exchange's own page can choose its key. */
 export function savedExchangeHeldKeyNotice(
   keys: ReadonlyArray<NamedSigningKey>,
+  hasReceiptSetting: boolean,
 ): HeldSigningKeyNotice {
   return {
     lines: [
       PARTNER_SIGNS,
       "This saved exchange does not sign them. If you use this invitation for " +
         `it, it signs with ${keys.length === 1 ? "the signing key" : "the key you choose"} below from then on.`,
+      ...(keys.length === 1 && hasReceiptSetting
+        ? [
+            "To sign with another key, choose it under Signed receipt in this " +
+              "exchange's own settings first, then open the invitation again.",
+          ]
+        : []),
     ],
     keys,
   };
@@ -194,13 +202,31 @@ export function consoleHeldKeyNotice(
       ...(shared
         ? [
             "That folder is shared with your partner, who could read the key " +
-              "and sign as you.",
+              "and sign as you. The receipts settings on the last step say " +
+              "how to keep it somewhere else.",
           ]
         : withheld || warned
           ? [CHECK_KEY_FOLDER]
           : []),
     ],
     keys: [key],
+  };
+}
+
+/** The notice for a key file picked in the console's receipts settings, which
+ * signs in place of the default one. `fingerprint` is absent until those
+ * settings read it. */
+export function consolePickedKeyNotice(
+  fingerprint: string | undefined,
+  name: string | undefined,
+): HeldSigningKeyNotice {
+  return {
+    lines: [
+      PARTNER_SIGNS,
+      "You sign with the signing key file you picked in the settings on the " +
+        "last step.",
+    ],
+    keys: fingerprint === undefined ? [] : [{ name, fingerprint }],
   };
 }
 

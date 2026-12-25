@@ -36,6 +36,7 @@ export function useSavedExchangeSigning({
   partyName,
   signs,
   partnerFingerprint,
+  hasReceiptSetting,
 }: {
   exchangeId: string;
   /** The name the exchange's terms give this party. */
@@ -44,6 +45,8 @@ export function useSavedExchangeSigning({
   signs: boolean;
   /** The signing fingerprint the invitation states for its inviter. */
   partnerFingerprint: string | undefined;
+  /** The exchange's page offers its receipt setting. */
+  hasReceiptSetting: boolean;
 }): {
   /** The offer, or null where there is none to make. */
   offer: ReactNode;
@@ -91,7 +94,9 @@ export function useSavedExchangeSigning({
     const signer = own.length === 1 ? own[0].fingerprint : picked;
     return {
       offer: (
-        <SigningKeysHeld notice={savedExchangeHeldKeyNotice(own)}>
+        <SigningKeysHeld
+          notice={savedExchangeHeldKeyNotice(own, hasReceiptSetting)}
+        >
           {own.length > 1 && (
             <NativeSelect
               label="Sign as"

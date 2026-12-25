@@ -40,7 +40,7 @@ Read each section against what you agreed on:
 - **Matching strategies**: the fields you match on. If the screen says some keys are marked less certain, open **Matching strategies** to see which ([What you match on](./agree-on-terms.md#what-you-match-on)).
 
 Open **Other details** and leave **Let several of my records match one of my partner's** unticked unless you agreed otherwise. **Other details** also lists the personal data used, any allowed-character rules your partner set, and notes on fields with several values per record: ask your partner about anything you did not agree on.
-If the screen says your partner signs receipts, you must sign too, or the exchange is refused. If this browser has a signing key, the screen shows its name and fingerprint, and there is nothing to tick. If not, tick **Turn on signed receipts**. If you have a signing key from another computer or browser, choose **Load a signing key from a file** and pick it.
+If the screen says your partner signs receipts, you must sign too, or the exchange is refused. If this browser has a signing key, the screen shows its name and fingerprint, and there is nothing to tick. If not, tick **Turn on signed receipts**. If you have a signing key from another computer or browser, choose **Load a signing key from a file** and pick it. Where there was nothing to tick, that button is under **Signed receipt** on the **Confirm your columns** screen.
 If anything differs from what you agreed on, stop and ask your partner for a new invitation. Otherwise choose **Continue: consent & your file**.
 
 ### 3. Consent & your file

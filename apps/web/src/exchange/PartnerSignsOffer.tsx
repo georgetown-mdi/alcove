@@ -56,7 +56,9 @@ export function SigningKeysHeld({
     <PartnerSignsOffer lines={lines}>
       {keys.map(({ name, fingerprint }) => (
         <Text key={fingerprint} size="sm" className={styles.wrapAnywhere}>
-          {`Signs as "${redactAndDisplayPartyIdentity(name)}", fingerprint `}
+          {name === undefined
+            ? "Fingerprint "
+            : `Signs as "${redactAndDisplayPartyIdentity(name)}", fingerprint `}
           <span className={styles.mono}>{fingerprint}</span>
         </Text>
       ))}
