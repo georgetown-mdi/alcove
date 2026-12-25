@@ -95,7 +95,7 @@ describe("the confirmation gate", () => {
   });
 });
 
-describe("the answer that something does not add up", () => {
+describe("the suspected-compromise answer", () => {
   const answered = fold([
     { type: "compromise-answered", answer: "writing", run: undefined },
     { type: "compromise-answered", answer: "written" },

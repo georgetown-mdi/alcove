@@ -1272,9 +1272,9 @@ since each party derives its rendezvous from the secret it holds
 persist failure finds no partner, recorded as a no-show, or fails closed at the
 handshake where the two do meet.
 
-#### The answer that something does not add up
+#### The suspected-compromise answer
 
-The two-outcome gate's "something does not add up" reply (see [Telling a desync
+The two-outcome gate's "I suspect a compromise" reply (see [Telling a desync
 from an attack](../MANAGED_EXCHANGE.md#telling-a-desync-from-an-attack)) turns
 the exchange's schedule off: one write removes the record's `schedule`, and
 nothing else of the answer is stored. The page then states that the schedule is

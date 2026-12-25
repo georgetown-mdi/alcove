@@ -493,7 +493,7 @@ function tickSeams(
   };
 }
 
-describe("a scheduled attempt stopped by the answer that something does not add up", () => {
+describe("a scheduled attempt stopped by the suspected-compromise answer", () => {
   test("is the window's last: the write that starts before the stop is read before a next attempt", async () => {
     const record = await scheduledRecord();
     const waiting = deferred();

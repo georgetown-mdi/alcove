@@ -1,7 +1,7 @@
 /**
  * The runs of saved exchanges this app window holds the run+rotate lock for,
- * and the stop a re-invite or a relay enrollment offers, and the answer that
- * something does not add up makes, while one of them waits for its partner
+ * and the stop a re-invite or a relay enrollment offers, and the
+ * suspected-compromise answer makes, while one of them waits for its partner
  * (docs/spec/MANAGED_EXCHANGE_CUSTODY.md, Single-owner invariant). A window
  * reaches only its own runs: a run another window or the installed app holds is
  * not listed here, and nothing signals across windows.

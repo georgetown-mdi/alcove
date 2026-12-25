@@ -452,8 +452,8 @@ notification](#the-between-visit-notification)).
 Repeated misses do not pause the schedule. Three things stop the attempts:
 turning the schedule off under **Local settings**; removing the exchange (see
 [Removing a managed exchange](#removing-a-managed-exchange)); and answering
-"something does not add up" at a failure check, which turns the schedule off
-(see [Telling a desync from an attack](#telling-a-desync-from-an-attack)).
+"I suspect a compromise" at a failure check, which turns the schedule off (see
+[Telling a desync from an attack](#telling-a-desync-from-an-attack)).
 
 ### Where a scheduled run's results go
 
@@ -1436,9 +1436,10 @@ your partner over another channel, asking them:
   device](#running-from-one-device)).
 
 Their reply feeds a **two-outcome gate**. "The partner confirmed a real failure
-on their side" proceeds to re-invite. "Something does not add up" is treated as
-compromise and routes to the [compromise
-response](SECURITY_DESIGN.md#compromise-response). You make the call, with your
+on their side" proceeds to re-invite. "I suspect a compromise" routes to the
+[compromise response](SECURITY_DESIGN.md#compromise-response). Choose it when
+you cannot identify your partner, when your partner reports no failure of their
+own, or when something else points to interference. You make the call, with your
 partner.
 
 The answer turns the exchange's schedule off, and the page says so and shows the

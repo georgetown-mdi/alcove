@@ -3355,8 +3355,8 @@ describe("a record an earlier build put on hold", () => {
   const answeredAt = "2026-07-14T15:00:00.000Z";
   const laterAt = "2026-07-14T18:00:00.000Z";
 
-  /** The stored value of a scheduled exchange whose operator answered that
-   * something did not add up, as an earlier build wrote it. */
+  /** The stored value of a scheduled exchange whose operator gave the
+   * suspected-compromise answer, as an earlier build wrote it. */
   function onHold(kind = "auth") {
     return {
       ...buildManagedExchangeRecord(newExchange({ schedule })),

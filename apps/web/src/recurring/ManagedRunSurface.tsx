@@ -171,7 +171,7 @@ export function ManagedRunSurface({ id }: { id: string }) {
       },
     );
   // The Tier-2 confirmation gate: once the operator confirms a real partner-side
-  // failure, the surface proceeds to re-invite; a "does not add up" reply routes to
+  // failure, the surface proceeds to re-invite; a suspected compromise routes to
   // the advice and turns the schedule off instead.
   const confirmationGated = managedConfirmationGranted(recovery, liveFailure);
   const { compromiseAnswer } = recovery;

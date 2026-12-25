@@ -147,7 +147,7 @@ function ClearFailureAlert() {
   );
 }
 
-/** What the page shows once the operator answers that something does not add up:
+/** What the page shows once the operator gives the suspected-compromise answer:
  * the advice, what became of this window's run, and that the schedule is off, or
  * still on where the write that turns it off failed. It withholds nothing. */
 export function CompromiseAdvice({
@@ -224,8 +224,8 @@ interface StandingConditionSectionProps {
  *
  * The copy and which clearance applies are the pure model's
  * ({@link managedStandingConditionView}); this renders them. The unexplained tier
- * goes through the same two-outcome gate the live Tier-2 failure uses, so a reply
- * that does not add up turns the schedule off here exactly as it does there, and
+ * goes through the same two-outcome gate the live Tier-2 failure uses, so a
+ * suspected compromise turns the schedule off here exactly as it does there, and
  * clears nothing. Every other tier's explanation the record already holds, so it
  * gets the re-invite recovery and a short acknowledgement instead of an attack
  * checklist (docs/MANAGED_EXCHANGE.md, "Telling a desync from an attack").
@@ -592,9 +592,9 @@ function ConfirmationPanel({
           color="error"
           variant="light"
           disabled={busy}
-          onClick={() => onResolve("does-not-add-up")}
+          onClick={() => onResolve("suspected-compromise")}
         >
-          {confirmation.doesNotAddUpOption}
+          {confirmation.suspectedCompromiseOption}
         </Button>
       </p>
     </div>

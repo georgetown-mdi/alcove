@@ -576,8 +576,8 @@ async function occupyWindow(
       if (error instanceof ManagedRunStoppedError) {
         // This window's re-invite or relay enrollment stopped the attempt
         // before it met the partner, and queued for the lock: the next
-        // attempt runs once that lands, over the record it leaves. The answer
-        // that something does not add up queues nothing; the loop head's read
+        // attempt runs once that lands, over the record it leaves. The
+        // suspected-compromise answer queues nothing; the loop head's read
         // finds its schedule off.
         disposition ??= "unattempted";
         await seams.awaitLockTurn(id);

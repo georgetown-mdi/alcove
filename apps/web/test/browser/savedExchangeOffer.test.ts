@@ -217,7 +217,7 @@ describe("the accept page's offer of a re-invitation to a saved exchange", () =>
     );
   });
 
-  test("takes the invitation into an exchange answered as not adding up", async () => {
+  test("takes the invitation into an exchange answered as a suspected compromise", async () => {
     const saved = await createManagedExchange(sftpExchange("Lakeside monthly"));
     const failedAt = Date.now() - 120_000;
     await recordManagedExchangeLastRun(

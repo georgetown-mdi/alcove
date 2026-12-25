@@ -445,7 +445,7 @@ describe("the gate the confirmation clearance presents", () => {
     expect(routeConfirmationReply("confirmed-partner-failure")).toBe(
       "reinvite",
     );
-    expect(routeConfirmationReply("does-not-add-up")).toBe(
+    expect(routeConfirmationReply("suspected-compromise")).toBe(
       "compromise-response",
     );
   });
@@ -471,6 +471,8 @@ describe("the gate the confirmation clearance presents", () => {
     expect(confirmation.confirmedOption).toBe(
       "Partner confirmed their own failure",
     );
-    expect(confirmation.doesNotAddUpOption).toBe("Something does not add up");
+    expect(confirmation.suspectedCompromiseOption).toBe(
+      "I suspect a compromise",
+    );
   });
 });

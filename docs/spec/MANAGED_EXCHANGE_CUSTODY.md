@@ -141,9 +141,9 @@ releases it. A stopped scheduled attempt ends that attempt, not its window,
 and counts no miss; the window waits for a queued turn of the lock, asked
 only once the stopped attempt has unwound, so its next attempt follows the
 operation, reads the record afresh, and runs on the secret the re-invite
-stored. A stopped attended run records nothing. The [answer that something does
-not add up](MANAGED_EXCHANGE_RECORD.md#the-answer-that-something-does-not-add-up)
-makes the same stop with no operation to queue. No signal crosses windows: a
+stored. A stopped attended run records nothing. The [suspected-compromise
+answer](MANAGED_EXCHANGE_RECORD.md#the-suspected-compromise-answer) makes the
+same stop with no operation to queue. No signal crosses windows: a
 run another window or tab, or the installed app, holds is only described.
 
 ### Persist-before-success ordering

@@ -11,7 +11,7 @@ import type { ManagedStandingConditionView } from "./managedStandingConditionMod
 
 /**
  * The managed run surface's failure recovery: the confirmation gate a live failure
- * asks, the answer that something does not add up, the standing condition's
+ * asks, the suspected-compromise answer, the standing condition's
  * clearance, and the re-invite mint. No rendering and no I/O -- the surface makes
  * each store write and reports its outcome here as an action.
  *
@@ -108,7 +108,7 @@ function reinviteFailureAlert(
   };
 }
 
-/** The operator's answer that something does not add up, by the write that turns
+/** The operator's suspected-compromise answer, by the write that turns
  * the schedule off for it; `"none"` where none was given, or where a run, the
  * partner's confirmation or the partner's new invitation has since dropped
  * it. */

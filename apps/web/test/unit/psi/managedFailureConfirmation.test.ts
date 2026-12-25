@@ -158,7 +158,9 @@ describe("composeManagedFailureConfirmation", () => {
     const confirmation = composeManagedFailureConfirmation(record());
     expect(confirmation.message).toBe(composeConfirmationMessage(record()));
     expect(confirmation.confirmedOption).toMatch(/confirmed/i);
-    expect(confirmation.doesNotAddUpOption).toMatch(/does not add up/i);
+    expect(confirmation.suspectedCompromiseOption).toBe(
+      "I suspect a compromise",
+    );
   });
 });
 
@@ -169,8 +171,8 @@ describe("routeConfirmationReply: the two-outcome gate", () => {
     );
   });
 
-  test("anything that does not add up routes to the compromise response", () => {
-    expect(routeConfirmationReply("does-not-add-up")).toBe(
+  test("a suspected compromise routes to the compromise response", () => {
+    expect(routeConfirmationReply("suspected-compromise")).toBe(
       "compromise-response",
     );
   });

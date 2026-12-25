@@ -38,15 +38,15 @@ import type { ManagedExchangeRecord } from "./managedExchangeRecord";
 
 /** The two outcomes the operator picks after the partner replies -- the two-outcome
  * gate, not a free-form judgment. `"confirmed-partner-failure"` is "the partner
- * confirmed a real failure on their side"; `"does-not-add-up"` is "something does not
- * add up" (an unconfirmed identity, no partner-side failure, or a reported second
- * run-place). */
-type ConfirmationOutcome = "confirmed-partner-failure" | "does-not-add-up";
+ * confirmed a real failure on their side"; `"suspected-compromise"` is the
+ * operator suspecting one (an unconfirmed identity, no partner-side failure, or a
+ * reported second run-place). */
+type ConfirmationOutcome = "confirmed-partner-failure" | "suspected-compromise";
 
 /** Where the gate routes each outcome: a confirmed partner-side failure proceeds to
- * fast re-invite; anything that does not add up is treated as compromise and routed to
- * the fixed compromise response (turn the schedule off, stop a run waiting for the
- * partner, and show the advice), NOT a quiet re-invite. */
+ * fast re-invite; a suspected compromise is routed to the fixed compromise
+ * response (turn the schedule off, stop a run waiting for the partner, and show
+ * the advice), NOT a quiet re-invite. */
 type ConfirmationRoute = "reinvite" | "compromise-response";
 
 /** The composed confirmation the Tier-2 surface renders: the forwardable message the
@@ -61,9 +61,9 @@ interface ManagedFailureConfirmation {
    * option is the one that clears the condition and re-invites on the channel the
    * message went out on. The three asks behind it are in that message. */
   confirmedOption: string;
-  /** The label for the "something does not add up" gate option, which routes to the
+  /** The label for the suspected-compromise gate option, which routes to the
    * compromise response. */
-  doesNotAddUpOption: string;
+  suspectedCompromiseOption: string;
 }
 
 /**
@@ -143,15 +143,15 @@ export function composeManagedFailureConfirmation(
   return {
     message: composeConfirmationMessage(record),
     confirmedOption: "Partner confirmed their own failure",
-    doesNotAddUpOption: "Something does not add up",
+    suspectedCompromiseOption: "I suspect a compromise",
   };
 }
 
 /**
  * Route the partner's reply through the two-outcome gate: a confirmed real
- * partner-side failure proceeds to fast re-invite; anything that does not add up is
- * treated as compromise and routed to the compromise response. There is no third
- * "maybe" outcome: an unconfirmed reply always routes as compromise.
+ * partner-side failure proceeds to fast re-invite; a suspected compromise is
+ * routed to the compromise response. There is no third "maybe" outcome: an
+ * unconfirmed reply always routes as compromise.
  */
 export function routeConfirmationReply(
   outcome: ConfirmationOutcome,
@@ -161,7 +161,7 @@ export function routeConfirmationReply(
     : "compromise-response";
 }
 
-/** The compromise-response copy the "something does not add up" leg shows: it names
+/** The compromise-response copy the suspected-compromise leg shows: it names
  * the fixed compromise response -- treat the exchange's secret as exposed, stop
  * running the exchange, do not re-invite the way the last invitation went -- and
  * points at the operator's usual security process. It invents no new security
@@ -186,7 +186,7 @@ export const COMPROMISE_RUN_GOES_ON_NOTE =
   "and goes on.";
 
 /** What the page states of an exchange with no schedule, once the operator
- * answers that something does not add up and while an unexplained failure
+ * gives the suspected-compromise answer and while an unexplained failure
  * stands. */
 export const SCHEDULE_OFF_NOTE =
   "This exchange's schedule is off. Scheduled runs start only if you turn it " +

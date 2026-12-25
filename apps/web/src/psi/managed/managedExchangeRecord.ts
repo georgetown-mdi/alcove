@@ -926,8 +926,8 @@ export const standingConditionSchema: ZodType<ManagedStandingCondition> = z
   .strict();
 
 /** A stored record, or a backup's `local` block, that an earlier build put on
- * hold: its standing condition holds the operator's answer that something did
- * not add up. */
+ * hold: its standing condition holds the operator's suspected-compromise
+ * answer. */
 const storedHoldSchema = z.object({
   standingCondition: z.strictObject({
     since: z.iso.datetime(),

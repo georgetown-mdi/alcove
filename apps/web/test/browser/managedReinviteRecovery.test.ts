@@ -208,7 +208,7 @@ describe("reinviteManagedExchange rotates the stored secret and returns it", () 
   });
 });
 
-describe("a re-invite after the answer that something does not add up", () => {
+describe("a re-invite after the suspected-compromise answer", () => {
   test("goes through, clears the condition, and leaves the schedule off", async () => {
     const anchor = new Date(Date.now() + 86_400_000).toISOString();
     const record = await createManagedExchange(

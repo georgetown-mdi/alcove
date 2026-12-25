@@ -825,7 +825,7 @@ describe("field-scoped lastRun write", () => {
   });
 });
 
-describe("the write behind the answer that something does not add up", () => {
+describe("the write behind the suspected-compromise answer", () => {
   const failedAt = "2026-01-06T14:30:00.000Z";
 
   async function failedScheduledExchange(): Promise<RunnableManagedExchangeRecord> {
