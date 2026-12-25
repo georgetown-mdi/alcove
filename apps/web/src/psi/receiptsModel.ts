@@ -975,8 +975,9 @@ export function accountIdentitySharedFolderAdvisory(
   account: AccountSigningIdentity,
 ): string {
   return (
-    "This console shares your signing key's folder, " +
-    `${signingKeyFolderShown(account.folder)}, with your partner. A shared-folder ` +
+    "This console shares your signing key with your partner: the shared folder " +
+    `holds ${signingKeyFolderShown(account.folder)}, or the key file there is ` +
+    "a link to a file in the shared folder. A shared-folder " +
     "exchange is refused while your key is there, and whoever reads the key " +
     "can sign receipts in your name, for every exchange, with every partner. " +
     ACCOUNT_IDENTITY_SHARED_FOLDER_REMEDY

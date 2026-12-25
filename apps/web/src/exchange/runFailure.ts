@@ -526,7 +526,7 @@ const SIGNING_KEY_MAY_BE_COPIED_SENTENCE =
  * shared-folder run over. */
 function defaultKeyFilesPhrase(account: AccountSigningIdentity): string {
   return (
-    `${accountSigningKeyPlace(account)}, or ${SIGNING_IDENTITY_FILE_NAME} in ` +
+    `${accountSigningKeyPlace(account)}, a file it links to, or ${SIGNING_IDENTITY_FILE_NAME} in ` +
     "your working folder"
   );
 }

@@ -126,7 +126,7 @@ describe("the job-create refusal copy", () => {
       ).message;
     const files =
       "alcove-signing-identity.json in C:\\Users\\dana\\AppData\\Local\\alcove, " +
-      "or .alcove-signing-identity.json in your working folder, is in a folder " +
+      "a file it links to, or .alcove-signing-identity.json in your working folder, is in a folder " +
       "the exchange shares with your partner,";
     expect(copy(false, true)).toContain(
       `The console did not start this exchange: ${files}`,
