@@ -46,7 +46,8 @@ import {
   removalTargets,
   xargsCommandIndex,
 } from "./lib/deletions.mjs";
-import { commandOf, eventForTools } from "./lib/event.mjs";
+import { refuse, runAsHook } from "./lib/bashHooks.mjs";
+import { commandOf } from "./lib/event.mjs";
 import {
   LEADING_SHELL_WORDS,
   readGitGlobalOptions,
@@ -67,12 +68,11 @@ const CANDIDATE = /[$`]|xargs/;
 // positional or special parameter, `${`, and `$(`.
 const EXPANSION_START = /[A-Za-z0-9_{(@*#?$!-]/;
 
-function refuse(reason) {
-  process.stderr.write(
+function block(reason) {
+  refuse(
     `Blocked by block-nonliteral-deletions hook: ${reason}.\n` +
       "Print the value in a separate call, then run the deletion with the literal path written out.\n",
   );
-  process.exit(2);
 }
 
 function stripQuotes(word) {
@@ -169,11 +169,9 @@ function xargsDeletion(command) {
   return deletion(invocation(command.args.slice(start)));
 }
 
-function main() {
-  const event = eventForTools("Bash");
-  if (event === null) process.exit(0); // unreadable, or another tool
+export function check(event) {
   const command = commandOf(event);
-  if (command === null || !CANDIDATE.test(command)) process.exit(0);
+  if (command === null || !CANDIDATE.test(command)) return;
 
   for (const pipeline of splitPipelines(command)) {
     for (const stage of splitStages(pipeline)) {
@@ -181,7 +179,7 @@ function main() {
       if (entry?.name === "xargs") {
         const fed = xargsDeletion(entry);
         if (fed !== null) {
-          refuse(
+          block(
             `\`xargs\` hands \`${fed.label}\` its operands from its input, so no path is written out`,
           );
         }
@@ -190,17 +188,12 @@ function main() {
       const found = deletion(entry);
       const operand = found?.operands.find((word) => expanded.has(word));
       if (operand !== undefined) {
-        refuse(
+        block(
           `the \`${found.label}\` operand \`${operand}\` is not a literal path, and the owner approves a deletion by reading its path`,
         );
       }
     }
   }
-  process.exit(0);
 }
 
-try {
-  main();
-} catch {
-  process.exit(0); // fail open: never wedge Bash on an unexpected hook error
-}
+runAsHook(import.meta.url, check);

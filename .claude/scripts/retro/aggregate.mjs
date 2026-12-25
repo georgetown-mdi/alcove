@@ -215,13 +215,19 @@ function textOf(content) {
  * The denial class of a tool result's text: `hook:<name>` or `hook:unknown`
  * for a hook's refusal, and for an error result `isolation`, `global-guard`,
  * `blocked-other`, `permission-deny` or `deny-rule`; null for anything else.
+ * A hook is named by its refusal, which opens "Blocked by <name> hook", or else
+ * by the file the harness ran: the Bash hooks run from one file. A call that
+ * several hooks refused is classed by the first.
  */
 export function classifyDenial(txt, isErr) {
   const t = txt.slice(0, 600);
   const hook = t.match(
     /^(?:PreToolUse|PostToolUse|UserPromptSubmit)[^\n]{0,40}hook error[^\n]*?hooks\/([a-z0-9-]+)\.(?:mjs|py|js)/,
   );
-  if (hook) return "hook:" + hook[1];
+  if (hook) {
+    const named = /\bBlocked by ([a-z0-9-]+) hook\b/.exec(t);
+    return "hook:" + (named ?? hook)[1];
+  }
   if (/^(?:PreToolUse|PostToolUse)[^\n]{0,40}hook (?:error|blocking)/.test(t)) {
     return "hook:unknown";
   }

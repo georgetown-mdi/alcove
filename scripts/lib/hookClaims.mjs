@@ -2,7 +2,13 @@
 // makes, and the "Enforced by `<hook>.mjs`" claims the rule ledgers make about
 // them. Shared by check-enforcement-claims.mjs, check-rule-ledgers.mjs and
 // check-expiry-dates.mjs, so the three agree on what a claim and a registration
-// are.
+// are. A registration of the Bash hooks' runner stands for one of each hook it
+// runs as well as for the runner itself.
+
+import {
+  BASH_HOOKS,
+  BASH_HOOK_RUNNER,
+} from "../../.claude/hooks/lib/bashHooks.mjs";
 
 /** The every-spawn rule ledger, the default source of a claim. */
 export const CLAUDE_MD = "CLAUDE.md";
@@ -29,8 +35,15 @@ export function registeredHooks(settings) {
     for (const entry of entries ?? []) {
       for (const hook of entry.hooks ?? []) {
         const file = /hooks\/([\w.-]+\.mjs)/.exec(hook.command ?? "")?.[1];
-        if (file) {
-          registrations.push({ file, event, matcher: entry.matcher ?? "*" });
+        if (!file) continue;
+        const files =
+          file === BASH_HOOK_RUNNER ? [file, ...BASH_HOOKS] : [file];
+        for (const each of files) {
+          registrations.push({
+            file: each,
+            event,
+            matcher: entry.matcher ?? "*",
+          });
         }
       }
     }

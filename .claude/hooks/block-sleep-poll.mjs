@@ -43,7 +43,8 @@
 // feeds stderr back to Claude. An unexpected failure allows (fail open).
 // Rationale: docs/notes/agent-hooks-and-scripts.md.
 
-import { commandOf, eventForTools } from "./lib/event.mjs";
+import { refuse, runAsHook } from "./lib/bashHooks.mjs";
+import { commandOf } from "./lib/event.mjs";
 import { posix } from "node:path";
 
 import {
@@ -415,7 +416,7 @@ function isUnboundedBackground(command) {
 const BOUNDED_LOOP = "timeout 170 sh -c 'until <test>; do sleep 2; done'";
 
 function blockUnboundedLoop() {
-  process.stderr.write(
+  refuse(
     "Blocked by block-sleep-poll hook: this loop waits with no upper bound, so if " +
       "what it waits for never happens it keeps running after this session has " +
       "returned. A `timeout` outside the loop does not bound it.\n" +
@@ -424,11 +425,10 @@ function blockUnboundedLoop() {
       "or an iteration counter -- " +
       "`n=0; until <test> || [ $((n+=1)) -gt 80 ]; do sleep 2; done`.\n",
   );
-  process.exit(2);
 }
 
 function blockUnboundedBackground() {
-  process.stderr.write(
+  refuse(
     "Blocked by block-sleep-poll hook: a run_in_background command has no timeout " +
       "of its own, so every command it runs must open with `timeout <N>` (N not " +
       "zero), apart from a leading `cd DIR` or `VAR=value` and a trailing `echo` " +
@@ -441,11 +441,10 @@ function blockUnboundedBackground() {
       "where no `timeout` is on PATH, run it in the foreground with a raised " +
       "timeout.\n",
   );
-  process.exit(2);
 }
 
 function blockNakedSleep(seconds) {
-  process.stderr.write(
+  refuse(
     `Blocked by block-sleep-poll hook: this call is a bare ${seconds}-second sleep, ` +
       "which polls rather than waits -- every poll re-bills this session's whole context.\n" +
       "Wait one of the three ways that cost nothing while they wait: run the command in " +
@@ -454,14 +453,11 @@ function blockNakedSleep(seconds) {
       "or loop on the condition itself inside one " +
       `bounded call, repeated until the test passes (\`${BOUNDED_LOOP}\`).\n`,
   );
-  process.exit(2);
 }
 
-function main() {
-  const event = eventForTools("Bash");
-  if (event === null) process.exit(0); // unreadable, or another tool
+export function check(event) {
   const command = commandOf(event);
-  if (command === null) process.exit(0);
+  if (command === null) return;
   const seconds = nakedSleepSeconds(command);
   if (seconds !== null && seconds >= MINIMUM_BLOCKED_SECONDS) {
     blockNakedSleep(seconds);
@@ -470,11 +466,6 @@ function main() {
   if (event.tool_input.run_in_background === true) {
     if (isUnboundedBackground(command)) blockUnboundedBackground();
   }
-  process.exit(0);
 }
 
-try {
-  main();
-} catch {
-  process.exit(0); // fail open: never wedge Bash on an unexpected hook error
-}
+runAsHook(import.meta.url, check);

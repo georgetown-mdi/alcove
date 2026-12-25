@@ -56,7 +56,8 @@ import {
   squashSuffix,
   subjectBudget,
 } from "../../scripts/lib/squashSubjectBudget.mjs";
-import { commandOf, eventCwd, eventForTools } from "./lib/event.mjs";
+import { refuse, runAsHook } from "./lib/bashHooks.mjs";
+import { commandOf, eventCwd } from "./lib/event.mjs";
 import {
   HEREDOC_MARK,
   HEREDOC_OPENER,
@@ -170,7 +171,7 @@ function block(title, prNumber) {
     prNumber === null
       ? " The pull request has no number yet, so the four-digit suffix every pull request here has is assumed."
       : "";
-  process.stderr.write(
+  refuse(
     `Blocked by block-over-budget-pr-title hook: the title is ${title.length} characters ` +
       `and the budget is ${budget}: "${title}".\n` +
       `GitHub squash-merges, so this title becomes the commit subject with "${squashSuffix(prNumber)}" ` +
@@ -179,7 +180,6 @@ function block(title, prNumber) {
       `Shorten the title to ${budget} characters or fewer; a board item's own title is usually longer ` +
       "than that, so write a shorter one for the pull request.\n",
   );
-  process.exit(2);
 }
 
 /** The indexes of the heredocs whose opener stands inside the statement. */
@@ -288,21 +288,18 @@ const NORMALIZER_ADVICE =
   "<pr-number> --body-file -`.\n";
 
 function blockSquash({ problems, wrapped }) {
-  process.stderr.write(
+  refuse(
     "Blocked by block-over-budget-pr-title hook: this squash comment breaks the " +
       "body rules in `CONTRIBUTING.md`, Commit Messages (at most " +
       `${BODY_MAX_WORDS} words, wrapped at ${BODY_WRAP_COLUMNS}):\n` +
       problems.map((problem) => `  - ${problem}\n`).join("") +
       (wrapped ? NORMALIZER_ADVICE : ""),
   );
-  process.exit(2);
 }
 
-async function main() {
-  const event = eventForTools("Bash");
-  if (event === null) process.exit(0); // unreadable, or another tool
+export function check(event) {
   const command = commandOf(event);
-  if (command === null) process.exit(0);
+  if (command === null) return;
 
   for (const segment of splitSegments(command)) {
     const words = wordsOf(segment);
@@ -340,9 +337,6 @@ async function main() {
     }
     for (const path of writtenPathsIn(words)) written.add(resolve(cwd, path));
   }
-  process.exit(0);
 }
 
-main().catch(() => {
-  process.exit(0); // fail open: never wedge Bash on an unexpected hook error
-});
+runAsHook(import.meta.url, check);

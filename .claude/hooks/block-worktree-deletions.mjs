@@ -57,7 +57,8 @@ import {
   isPathOperand,
   removalTargets,
 } from "./lib/deletions.mjs";
-import { commandOf, eventCwd, eventForTools } from "./lib/event.mjs";
+import { refuse, runAsHook } from "./lib/bashHooks.mjs";
+import { commandOf, eventCwd } from "./lib/event.mjs";
 import {
   readGitGlobalOptions,
   splitPipelines,
@@ -147,7 +148,7 @@ function firstTreeGitWouldNotSkip(root) {
 }
 
 function block(reason) {
-  process.stderr.write(
+  refuse(
     `Blocked by block-worktree-deletions hook: ${reason}.\n` +
       "An agent worktree holds work that exists nowhere else until it is committed, so " +
       "deleting one destroys it unrecoverably -- there is no branch, stash, or reflog " +
@@ -168,7 +169,6 @@ function block(reason) {
       "line and nothing more -- the limits listed in its header are real, so rephrasing " +
       "around this refusal defeats it and destroys the tree anyway.\n",
   );
-  process.exit(2);
 }
 
 function treeCount(root) {
@@ -519,12 +519,10 @@ function exportedAssignments(command) {
   });
 }
 
-function main() {
-  const event = eventForTools("Bash");
-  if (event === null) process.exit(0); // unreadable, or another tool
+export function check(event) {
   const command = commandOf(event);
-  if (command === null) process.exit(0);
-  if (!mentionsDeletion(command)) process.exit(0);
+  if (command === null) return;
+  if (!mentionsDeletion(command)) return;
 
   const sessionCwd = eventCwd(event) ?? process.cwd();
   const session = worktreeContext(sessionCwd);
@@ -570,11 +568,6 @@ function main() {
     const moved = commands.length === 1 ? chdirTarget(commands[0]) : null;
     if (moved !== null) cwd = resolve(cwd, moved);
   }
-  process.exit(0);
 }
 
-try {
-  main();
-} catch {
-  process.exit(0); // fail open: never wedge Bash on an unexpected hook error
-}
+runAsHook(import.meta.url, check);

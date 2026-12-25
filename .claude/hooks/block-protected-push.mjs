@@ -27,7 +27,8 @@
 
 import { resolve } from "node:path";
 
-import { commandOf, eventCwd, eventForTools } from "./lib/event.mjs";
+import { refuse, runAsHook } from "./lib/bashHooks.mjs";
+import { commandOf, eventCwd } from "./lib/event.mjs";
 import {
   git,
   leadingCdDestination,
@@ -43,11 +44,10 @@ export const EXPIRES_ON = "2027-06-30";
 const PROTECTED = new Set(["staging", "main"]);
 
 function block(reason) {
-  process.stderr.write(
+  refuse(
     `Blocked by block-protected-push hook: ${reason}.\n` +
       "staging and main are protected; open a PR from a feature branch instead.\n",
   );
-  process.exit(2);
 }
 
 // If this segment invokes `git push`, return the `-C` redirects it holds and
@@ -140,11 +140,9 @@ function barePushVerdict(cwd) {
   return "bare 'git push' has no resolvable upstream; specify an explicit destination, e.g. 'git push -u origin <branch>'";
 }
 
-function main() {
-  const event = eventForTools("Bash");
-  if (event === null) process.exit(0); // unreadable, or another tool
+export function check(event) {
   const command = commandOf(event);
-  if (command === null || !command.includes("push")) process.exit(0);
+  if (command === null || !command.includes("push")) return;
   const cwd = resolve(eventCwd(event) ?? process.cwd());
   const standing = leadingCdDestination(command, cwd) ?? cwd;
 
@@ -171,11 +169,6 @@ function main() {
       if (PROTECTED.has(dst)) block(`push targets protected branch '${dst}'`);
     }
   }
-  process.exit(0);
 }
 
-try {
-  main();
-} catch {
-  process.exit(0); // fail open: never wedge Bash on an unexpected hook error
-}
+runAsHook(import.meta.url, check);

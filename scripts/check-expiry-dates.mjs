@@ -29,7 +29,8 @@
 // which lists every entry whose date falls before that day. For each, either
 // renew it with a new date, or delete it: the check's script, its test, its
 // root package.json script and its entry in scripts/run-checks.mjs; or the
-// hook file, its test, its registration in .claude/settings.json and any
+// hook file, its test, its registration in .claude/settings.json or its
+// BASH_HOOKS entry in .claude/hooks/lib/bashHooks.mjs, and any
 // `Enforced by` line naming it; or, for a check dated in its file, its code,
 // its tests, its date line and its CHECKS_DATED_IN_FILE entry.
 //

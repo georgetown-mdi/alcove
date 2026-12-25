@@ -147,7 +147,7 @@ function run(fixture, args, { cwd = fixture.root, env = {}, path } = {}) {
 const PROMPT = `Read scratch/handoffs/${SLUG}.md and follow it. Its Contract and Host rules bind this session.`;
 
 describe("host-handoff.sh launch", () => {
-  it("starts claude in the checkout on claude-sonnet-5-5 at high effort with the brief's prompt, and exits 0 once the result is written", () => {
+  it("starts claude in the checkout on sonnet at high effort with the brief's prompt, and exits 0 once the result is written", () => {
     const fixture = checkout();
     const { status, stdout, stderr } = run(
       fixture,
@@ -161,7 +161,7 @@ describe("host-handoff.sh launch", () => {
     expect(fixture.claudeCall()).toEqual([
       fixture.root,
       "--model",
-      "claude-sonnet-5-5",
+      "sonnet",
       "--effort",
       "high",
       PROMPT,
@@ -194,7 +194,7 @@ describe("host-handoff.sh launch", () => {
       run(fixture, [`scratch/handoffs/${SLUG}.md`]);
       expect(fixture.claudeCall().slice(1, 5), level).toEqual([
         "--model",
-        "claude-sonnet-5-5",
+        "sonnet",
         "--effort",
         level,
       ]);
@@ -208,7 +208,7 @@ describe("host-handoff.sh launch", () => {
     expect(fixture.claudeCall()).toEqual([
       fixture.root,
       "--model",
-      "claude-sonnet-5-5",
+      "sonnet",
       "--effort",
       "high",
       PROMPT,
@@ -243,7 +243,7 @@ describe("host-handoff.sh --check", () => {
     ]);
     expect(status).toBe(0);
     expect(fixture.claudeCall()).toBeNull();
-    expect(stdout).toContain("host-handoff: model: claude-sonnet-5-5");
+    expect(stdout).toContain("host-handoff: model: sonnet");
     expect(stdout).toContain("host-handoff: effort: high");
     expect(stdout).toContain(
       `host-handoff: result file: scratch/handoffs/${SLUG}.result.md`,
@@ -251,9 +251,7 @@ describe("host-handoff.sh --check", () => {
     expect(stdout).toContain(
       `host-handoff: owner actions: 0, at most ${OWNER_ACTION_BOUND}`,
     );
-    expect(stdout).toContain(
-      `claude --model claude-sonnet-5-5 --effort high '${PROMPT}'`,
-    );
+    expect(stdout).toContain(`claude --model sonnet --effort high '${PROMPT}'`);
   });
 
   it("prints the effort the brief's Effort line names", () => {
@@ -265,7 +263,7 @@ describe("host-handoff.sh --check", () => {
     expect(status).toBe(0);
     expect(stdout).toContain("host-handoff: effort: xhigh");
     expect(stdout).toContain(
-      `claude --model claude-sonnet-5-5 --effort xhigh '${PROMPT}'`,
+      `claude --model sonnet --effort xhigh '${PROMPT}'`,
     );
   });
 });
@@ -312,7 +310,7 @@ describe("host-handoff.sh refusals", () => {
   });
 
   it("refuses a Model line with no model in backticks", () => {
-    for (const model of ["claude-sonnet-5-5", "`two words`", "`$(id)`"]) {
+    for (const model of ["sonnet", "`two words`", "`$(id)`"]) {
       const fixture = checkout({ brief: briefText({ model }) });
       const { status, stderr } = run(fixture, [
         "--check",
@@ -419,7 +417,7 @@ describe("host-handoff.sh and the brief template", () => {
     ]);
     expect(stderr).toBe("");
     expect(status).toBe(0);
-    expect(stdout).toContain("host-handoff: model: claude-sonnet-5-5");
+    expect(stdout).toContain("host-handoff: model: sonnet");
     expect(stdout).toContain("host-handoff: effort: high");
   });
 
@@ -544,7 +542,7 @@ describe("host-handoff.sh --help", () => {
     const { status, stdout } = run(fixture, ["--help"]);
     expect(status).toBe(0);
     expect(stdout).toContain("Usage: bash .claude/scripts/host-handoff.sh");
-    expect(stdout).toContain("claude-sonnet-5-5");
+    expect(stdout).toContain("sonnet");
     expect(stdout).toContain("or high when");
   });
 });

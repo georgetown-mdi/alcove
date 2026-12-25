@@ -23,9 +23,9 @@
 // have become visible and this hook must exempt by spawn origin or it wedges
 // /review-round --role.
 //
-// Fail-open scaffolding follows block-protected-push.mjs: JSON event on stdin,
-// exit 0 allows, exit 2 blocks and feeds stderr back to Claude. A missed block
-// costs an ungated review round, not a security boundary, so every unexpected
+// Fail-open scaffolding follows block-primary-checkout-writes.mjs: JSON event
+// on stdin, exit 0 allows, exit 2 blocks and feeds stderr back to Claude. A
+// missed block costs an ungated review round, not a security boundary, so every unexpected
 // error fails OPEN rather than wedge Agent spawns.
 
 import { eventForTools } from "./lib/event.mjs";

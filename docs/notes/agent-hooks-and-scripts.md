@@ -9,6 +9,38 @@ Each hook's or session script's header states its contract: what it refuses or d
 This note holds the reasoning behind those contracts: the incident or failure each exists for, the alternatives measured and declined, and the limits each accepts.
 See [docs/notes/README.md](README.md)._
 
+## One process for the Bash hooks
+
+[`.claude/hooks/run-bash-hooks.mjs`](../../.claude/hooks/run-bash-hooks.mjs), running each hook in [`.claude/hooks/lib/bashHooks.mjs`](../../.claude/hooks/lib/bashHooks.mjs), `BASH_HOOKS`
+
+### Why it exists
+
+Eleven hooks gate a Bash call, and as eleven registrations each started a Node process on every call.
+Almost all of that cost was starting Node, not deciding.
+Measured 2026-12-25 in the dev container over 40 Bash calls sampled from its transcripts, two passes: 0.27 to 0.29 CPU-seconds a call as eleven processes, 0.05 to 0.06 as one.
+
+### What stays separate
+
+Each hook is still a file that runs by itself, and its test drives it that way.
+The runner loads each with its own `import()` and calls its `check` inside its own error handler, so a hook that throws, or calls `process.exit`, leaves the other ten in force.
+Before, a hook that could not load exited 1, which the harness records in the transcript as a non-blocking error; the runner exits 1 with the same report when no other hook refuses.
+
+### What the harness does with two refusals
+
+Measured 2026-12-25 on Claude Code 2.1.358, a `claude -p` run against a local stand-in for the Messages API that asked for one Bash call:
+
+- With two hooks that both exit 2, the call is refused and the agent is given one refusal's text, that of the hook that answered last, whichever its place in the list.
+- A hook that exits 1 lets the call run, and its stderr goes to the transcript and not to the agent.
+- A hook with no `timeout` that takes 75 s to refuse still refuses.
+
+The runner prints every refusal, in list order, so the agent reads both reasons at once.
+
+### Stated limits
+
+- The hooks run one after another, so their times add. One that never returns holds up the rest until the harness's hook timeout, past which the call runs unchecked by any of them; as separate processes it cost only its own refusal.
+- A fault in `lib/bashHooks.mjs`, or in the runner, stops all eleven. A fault in `lib/event.mjs` or `lib/shell.mjs` did so before as well, since every hook imports them.
+- A hook's `check` is synchronous: a refusal thrown after an `await` is not seen.
+
 ## Non-executable-delta verifier
 
 [`.claude/scripts/verify-nonexecutable-delta.mjs`](../../.claude/scripts/verify-nonexecutable-delta.mjs)

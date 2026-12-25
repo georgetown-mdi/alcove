@@ -18,6 +18,9 @@
 // `.claude/worktrees/agent-a`, `cd a b` lands in `.claude/worktrees/agent-b`.
 //
 // What it allows by design:
+//   - any call whose event has an `agent_id`, which only a subagent's has: a
+//     subagent's directory is reset between its calls, so its `cd` moves
+//     nothing later
 //   - a `cd` into the tree the call is already being made from: the session is
 //     already there, so nothing moves
 //   - a `cd` to the `.claude/worktrees` root itself, which is no worktree
@@ -37,7 +40,8 @@
 
 import { resolve } from "node:path";
 
-import { commandOf, eventCwd, eventForTools } from "./lib/event.mjs";
+import { refuse, runAsHook } from "./lib/bashHooks.mjs";
+import { commandOf, eventCwd } from "./lib/event.mjs";
 import { leadingCdDestination } from "./lib/shell.mjs";
 import { isInside, worktreeContext } from "./lib/worktrees.mjs";
 
@@ -45,7 +49,7 @@ import { isInside, worktreeContext } from "./lib/worktrees.mjs";
 export const EXPIRES_ON = "2027-06-30";
 
 function block(tree) {
-  process.stderr.write(
+  refuse(
     `Blocked by block-worktree-cd hook: this command opens with a \`cd\` into ${tree}, ` +
       "which changes this session's working directory to that worktree for every later call. " +
       "Spawns that are not worktree-isolated may write only under the session's working " +
@@ -53,30 +57,24 @@ function block(tree) {
       `Scope the call instead: \`env -C ${tree} <command>\`, or \`git -C ${tree} <args>\` ` +
       "for a git question about that tree.\n",
   );
-  process.exit(2);
 }
 
-function main() {
-  const event = eventForTools("Bash");
-  if (event === null) process.exit(0); // unreadable, or another tool
+export function check(event) {
+  if (typeof event.agent_id === "string" && event.agent_id !== "") return;
   const command = commandOf(event);
-  if (command === null) process.exit(0);
+  if (command === null) return;
 
   const from = resolve(
     eventCwd(event) ?? process.env.CLAUDE_PROJECT_DIR ?? process.cwd(),
   );
   const destination = leadingCdDestination(command, from);
-  if (destination === null) process.exit(0);
+  if (destination === null) return;
 
   const context = worktreeContext(destination);
-  if (context === null || context.tree === null) process.exit(0);
-  if (isInside(from, context.tree)) process.exit(0); // already homed there
+  if (context === null || context.tree === null) return;
+  if (isInside(from, context.tree)) return; // already homed there
 
   block(context.tree);
 }
 
-try {
-  main();
-} catch {
-  process.exit(0); // fail open: never wedge Bash on an unexpected hook error
-}
+runAsHook(import.meta.url, check);

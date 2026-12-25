@@ -28,7 +28,8 @@
 // the one before EXPIRES_ON.
 
 import { commandName } from "./lib/deletions.mjs";
-import { commandOf, eventForTools } from "./lib/event.mjs";
+import { refuse, runAsHook } from "./lib/bashHooks.mjs";
+import { commandOf } from "./lib/event.mjs";
 import {
   COMMAND_PREFIX_WORDS,
   LEADING_SHELL_WORDS,
@@ -93,24 +94,19 @@ function isListBounded(statements, last) {
   return statements[index].bounded;
 }
 
-function refuse(happened, remedy) {
-  process.stderr.write(
-    `Blocked by block-detached-launch hook: ${happened}.\n${remedy}\n`,
-  );
-  process.exit(2);
+function block(happened, remedy) {
+  refuse(`Blocked by block-detached-launch hook: ${happened}.\n${remedy}\n`);
 }
 
-function main() {
-  const event = eventForTools("Bash");
-  if (event === null) process.exit(0); // unreadable, or another tool
+export function check(event) {
   const command = commandOf(event);
-  if (command === null) process.exit(0);
+  if (command === null) return;
   const statements = statementsOf(peelHeredocs(command).skeleton).map(
     readStatement,
   );
   const detaching = statements.find(({ name }) => DETACHING_COMMANDS.has(name));
   if (detaching !== undefined) {
-    refuse(
+    block(
       `\`${detaching.name}\` leaves a process TaskStop cannot end`,
       "Drop it, and start the command in a call of its own with run_in_background: " +
         "true, as `timeout 3600 <command>`.",
@@ -118,13 +114,13 @@ function main() {
   }
   const inSubagent =
     typeof event.agent_id === "string" && event.agent_id !== "";
-  if (!inSubagent) process.exit(0);
+  if (!inSubagent) return;
   const unbounded = statements.some(
     ({ terminator }, index) =>
       terminator === "&" && !isListBounded(statements, index),
   );
   if (unbounded) {
-    refuse(
+    block(
       "a command, group or loop this subagent puts in the background with `&` " +
         "has no `timeout <N>` around it",
       "Bound it: `timeout 600 <command> &`, or `timeout 600 sh -c 'a & b & wait'`. " +
@@ -132,11 +128,6 @@ function main() {
         "`timeout 3600 <command>`.",
     );
   }
-  process.exit(0);
 }
 
-try {
-  main();
-} catch {
-  process.exit(0); // fail open: never wedge Bash on an unexpected hook error
-}
+runAsHook(import.meta.url, check);

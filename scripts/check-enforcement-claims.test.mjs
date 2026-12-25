@@ -7,6 +7,7 @@ import {
   enforcementViolations,
   hookInventory,
 } from "./check-enforcement-claims.mjs";
+import { BASH_HOOKS } from "../.claude/hooks/lib/bashHooks.mjs";
 import { enforcementClaims, registeredHooks } from "./lib/hookClaims.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -205,5 +206,27 @@ describe("enforcement claim check", () => {
     expect(registrations).toEqual([
       { file: "a-hook.mjs", event: "PreToolUse", matcher: "Agent" },
     ]);
+  });
+
+  it("reads the Bash runner's registration as one of each hook it runs", () => {
+    const registrations = registeredHooks({
+      hooks: {
+        PreToolUse: [
+          {
+            matcher: "Bash",
+            hooks: [{ command: "node .claude/hooks/run-bash-hooks.mjs" }],
+          },
+        ],
+      },
+    });
+    expect(registrations).toEqual(
+      ["run-bash-hooks.mjs", ...BASH_HOOKS].map((file) => ({
+        file,
+        event: "PreToolUse",
+        matcher: "Bash",
+      })),
+    );
+    const real = readRepo().registrations.filter((r) => r.matcher === "Bash");
+    expect(real).toEqual(expect.arrayContaining(registrations));
   });
 });
