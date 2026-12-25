@@ -7,7 +7,7 @@ Checked at commit: `13904dafa890b99730f7ecb2bbf58d63a6262005`.
 Watched paths, whose change since the last check starts the audit day's journey check: `site/guides/`, `apps/web/src/`, `apps/cli/src/`.
 
 One row per journey: a user's goal on one application, with the partner's application in brackets where it matters.
-The web app is an equal partner to the command line (`.claude/product-principles.md`), so the rows pairing them are journeys of their own.
+The web app is an equal partner to the command line (`docs/DESIGN.md`, Web application), so the rows pairing them are journeys of their own.
 The console is single-exchange and author-and-run, and sends a recurring exchange to the command line (`CLAUDE.md`, Applications), so it has no scheduling row of its own.
 
 Coverage names the charter in `charters.md` that last tested the journey; `unaudited` where the product supports it and no charter has tested it; `unsupported` where the product has no path for it, with the evidence.

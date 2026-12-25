@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 //
-// Search every place a standing owner ruling can live, so a session runs one
-// command before it files or presents a decision. A question a ruling the
-// owner gave in his own words, quoted verbatim, already answers is not filed
-// and not docketed: the ruling is cited instead. Every other hit is context.
+// Search every place an earlier answer of the owner's can live, so a session
+// runs one command before it files or presents a decision. How an answer he
+// gave in his own words, quoted verbatim, is treated:
+// .claude/product-principles.md, Earlier answers. Every other hit is
+// agent-written context.
 //
 // Usage:
 //   node find-rulings.mjs <word> [word ...]

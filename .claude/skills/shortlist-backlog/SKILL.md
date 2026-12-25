@@ -113,8 +113,9 @@ Return ONLY this, as raw text (it is data for the caller, not a message):
    condition that step meets.
    Before emitting a decision tag, run
    node .claude/scripts/find-rulings.mjs <the question's 2-3 subject words>
-   and when a ruling the owner gave in his own words, quoted verbatim, answers
-   the question, emit "ruled -- <board>/<itemId>" instead; documented
+   and treat an answer the owner gave in his own words, quoted verbatim, as
+   .claude/product-principles.md, Earlier answers, says; where that says not
+   to ask him again, emit "ruled -- <board>/<itemId>" instead. Documented
    behavior and a ruling with no owner quote never replace the decision tag. An item whose body already cites its brief or Decision
    item is listed with that citation and no action tag. One whose body has a
    "Brief owed since <date>: ..." or "Decision item owed since <date>: ..."

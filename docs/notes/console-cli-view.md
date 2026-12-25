@@ -16,6 +16,7 @@ The owner took the design at the 2026-12-18 docket, verbatim: "Let's do that, an
 The console's server runs `alcove` commands as children in the working folder and passes their JSON through, deciding nothing.
 Its interface holds only the CLI's last answer.
 CLAUDE.md, Applications, states the console in these terms.
+The owner, 2026-11-30: "Part of the sales pitch is that the console is just a fancy skin over the CLI app."
 
 The console is an application of its own: its server is [`apps/console`](../../apps/console/README.md), and its page is built from `apps/web`.
 

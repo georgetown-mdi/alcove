@@ -37,7 +37,7 @@ Why the day works this way: `docs/notes/review-day.md`.
      They do not narrow your scope.
      A finding they raised that is still true in the code is raised again with `Prior: <file>`; one the code has since fixed is not.
    - Rulings: `node $R/.claude/scripts/find-rulings.mjs <2-3 subject words>` (sandbox off).
-     Nothing re-asks a question the owner ruled in his own words.
+     An answer the owner gave in his own words is treated as `$R/.claude/product-principles.md`, Earlier answers, says.
 6. Verify every claim in the code; cite `path:line` at `$SHA`; quote at most three lines per finding.
    A claim that something is absent (no test, no caller, no bound) cites the command whose output shows it.
    Label anything you did not open as unverified.

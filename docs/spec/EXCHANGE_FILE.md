@@ -452,7 +452,7 @@ release shipped, or a page production served
   `alcove.yaml` and `version` for the key file, with a migration step from each
   earlier version. Raising a number's maximum is the exception: it moves no
   version, and an older build refuses a value above its own maximum, naming the
-  setting.
+  setting. A version no served build wrote absorbs later changes.
 - **The step for `alcove.yaml`.** A version that only adds fields reads every
   earlier version's file as written, through the version table
   ([The format version](#the-format-version)), and a writer states it only in a

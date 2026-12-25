@@ -71,29 +71,29 @@ Run only when the owner invokes this command; never start the docket unasked.
    standing line is not presented: record it as standing, the same way as a
    ruling. Record the result's `excludedAsRuled` and `skippedPrs` lines, which
    no lens judged, beside the standing lines, each excluded line with the
-   ruling it cites. A presented line is checked against
-   standing rulings as step 2 says before it becomes a docket item, and one a
-   ruling already decides goes to `/follow-ups` as a defect against that
-   ruling. The gathered lines left become docket items, broken out by session;
+   ruling it cites. A presented line is checked for an
+   earlier answer as step 2 says before it becomes a docket item, and one that
+   step drops goes to `/follow-ups` with the answer cited. The gathered lines
+   left become docket items, broken out by session;
    the closing-list lines left each get their own message after the last
    decision item, headed "Ratification N of M" and laid out as the Present
    section sets out, with its score and both lenses' reasons, its
    best-user-experience option, and its as-built option priced by what it
    leaves users with, never "No cost"; the owner's word on each is recorded
    the same way as a ruling.
-2. Drop any item the owner has already ruled on, in this session or in a board
-   item or repository file. To find such a ruling, run
+2. Look for the owner's earlier answers on each item, in this session or in a
+   board item or repository file. To find them, run
    `node .claude/scripts/find-rulings.mjs <the decision's 2-3 subject words>`
    (its first line counts each section's matches and cuts, owner-quoted lines
    print first, and `--section <name>` prints a cut section in full) and
-   read every hit's body section in full, then apply the ruling test
-   (`.claude/orchestration/ruleset.md`, Decisions, briefs and reporting): a
-   ruling that passes it, a "not to be re-raised" line above all, drops the
-   item. As a second net, fetch
+   read every hit's body section in full, then treat each answer he gave in
+   his own words, quoted verbatim, as `.claude/product-principles.md`, Earlier
+   answers, says, and drop an item only where that says not to ask him again.
+   As a second net, fetch
    the item's epic siblings
    (`node .claude/scripts/list-epic.mjs <project> "<Epic>"`) and every item its
    body names (`node .claude/scripts/fetch-issues.mjs <project> <itemId> ...`),
-   and cite the ruling in the item's background when one bears on it. A
+   and cite the answer in the item's background when one bears on it. A
    decision with no board item is filed as a Decision item first (the ruleset's
    "the board is the only queue"), so the item, its board and its epic are
    always known.

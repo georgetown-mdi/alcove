@@ -342,7 +342,7 @@ He ratified the wording below ("Sounds good."); item 4 applies it.
 - "It operates on one mounted working directory" becomes "It operates on one working directory: a mount in the container, or the folder the operator picks in the native install";
 - "the plain CLI plus cron/scheduler" is unchanged.
 
-`.claude/product-principles.md`, "The console's browser does no exchange work", from "The console drives the process in the container, which is the thing that can be locked down" to:
+What the console drives, in place of "The console drives the process in the container, which is the thing that can be locked down":
 
 > The console drives the CLI process: in the container by default, which is the thing that can be locked down, or in the native install, where the operator's account is the only bound and the documentation says so.
 
