@@ -211,7 +211,7 @@ change.
 | `turnserver.conf.tmpl` | The hardened coturn configuration, with `__PLACEHOLDER__` values. coturn's TURN listener is its `tcp-proxy-port`, plain TURN over TCP on loopback, port 5350, behind [the 443 front](#the-443-front), which terminates TLS; it also answers [STUN over UDP](#stun-over-udp) on port 3478 of the private address. It sets `no-tcp-relay`, because the exchange never asks for a TCP relay transport to a peer, and `verify.sh` probes that such an allocation is refused. What each setting was measured to do is in [coturn's settings](#coturns-settings). Tracked; the rendered file is not |
 | `front.conf.tmpl`, `render-front.sh` | [The 443 front](#the-443-front)'s nginx configuration and the script that writes this host's routes into it. `install.sh` checks the result with `nginx -t` before it writes `/etc/alcove-relay/front.conf` |
 | `front/Dockerfile`, `alcove-relay-front.container`, `alcove-relay-front-docker.service` | The front's nginx image pin, and its unit on a podman host and on a docker host, paired as the relay's two units are. Both run `alcove-relay-front.service` from the tag `install.sh` builds, with the relay's certificate mounted |
-| `stun-binding.py` | One STUN Binding over TLS, printing the client address the server answers with; `verify.sh` runs it through the front and fails on a loopback answer |
+| `stun-binding.py` | One STUN Binding over TLS or UDP, printing the client address the server answers with, or with `--udp --allocate` one TURN Allocate with no credential, printing how it was answered. `verify.sh` runs the Binding through the front and fails on a loopback answer, and runs both UDP requests at port 3478 |
 | `render-config.sh` | Substitutes the template at mode 600. Run at install and again on every start, because a stopped and started instance comes back on a different address and a stale `external-ip` advertises a candidate nobody can reach. The cloud seam is one variable: an executable printing `<public>/<private>`. While the relays are paused it adds `stun-only` ([The traffic budget](#the-traffic-budget)) |
 | `alcove-relay.container` | The Quadlet unit for a podman host, installed at `/etc/containers/systemd/`. systemd is the only supervisor; there is no container daemon under it |
 | `alcove-relay-docker.service` | The same container on a docker host: a plain systemd unit running `docker run` in the foreground, installed as `/etc/systemd/system/alcove-relay.service`. Same image, mounts, and flags as the Quadlet unit -- the two are edited together |
@@ -227,7 +227,7 @@ change.
 | `websocket-pair.py` | Two sockets at the WebSocket relay over TLS, paired under one exchange's key and passing one message and the close; `verify.sh` runs it through the front |
 | `websocket-address-limit.py` | Eight sockets at the WebSocket relay over TLS from one address and one from another, all upgraded, and a ninth from the first, closed unanswered; `verify.sh` runs it through the front to check its bound for each client address |
 | `relay_budget.py`, `alcove-relay-budget.service` | [The traffic budget](#the-traffic-budget): counts what the host sends and pauses the relays. `relay_budget.py status` prints the count; it exits 0 when the relays may run, 3 when they are paused, and 1 when the count is not being kept or the relays have not taken the last change |
-| `verify.sh` | Ten probes of the running relay, run by `install.sh` and daily; its header states what each one asks, when one is skipped, and what counts as a pass |
+| `verify.sh` | Eleven probes of the running relay, run by `install.sh` and daily; its header states what each one asks, when one is skipped, and what counts as a pass |
 | `mint-credential.sh` | One time-limited credential under the static secret, on a host that holds one: `<expiry>:<name>` as the username, the base64 HMAC-SHA1 of it as the password |
 | `relay.env.example` | The host's one configuration file, copied to `/etc/alcove-relay/relay.env` |
 | `certs/` | ACME renewal by TLS-ALPN-01 or DNS-01: the timer and its unit, `renew.sh`, the deploy hook, and the example of `acme.env` |
@@ -295,6 +295,13 @@ A web application build can name it as its default relay's STUN url
   which exchange asked.
 - **In a pause** at [the traffic budget](#the-traffic-budget) coturn still
   answers it, because this host can be the only STUN server a client asks.
+- **The daily check.** `verify.sh` sends a Binding and a TURN Allocate with
+  no credential to UDP 3478. It fails when the Binding gets no answer, when
+  the Allocate succeeds, or when the Allocate's answer has a SOFTWARE
+  attribute, and passes the Allocate only on error 401. In a pause it sends
+  the Binding alone. Both requests were run on 2026-12-25 against coturn
+  4.19.2 built from its release tag in a dev container, not against the live
+  relay or through its cloud firewall.
 - **The settings.** A second `listening-ip`, the private address, and
   `listening-port=3478`, with `no-udp` not set. UDP cannot pass through the
   443 front, which names a TCP client's address in a PROXY header and has no
@@ -1060,7 +1067,7 @@ its maximum run time:
 - **The maximums.** The pull's hour is the bound `pull.sh`'s own timeouts are
   sized to (its header). The OS update's hour is more than twice the 23-minute
   upgrade measured under [OS updates](#os-updates). The verification's 30
-  minutes are above the sum of `verify.sh`'s own timeouts, about 23 minutes
+  minutes are above the sum of `verify.sh`'s own timeouts, about 24 minutes
   with one front route and about four minutes more with the WebSocket relay. The renewals' 10 minutes are a working value, not a
   measured one: neither `renew.sh` bounds its ACME client.
 - **A host that was down** at a job's start runs the renewals and the

@@ -5,20 +5,22 @@
 # run on 2026-09-03/04: 6 pass / 0 fail / 0 unclear
 # (docs/notes/standing-relay-record.md). The exit statuses and message strings the
 # probes below key on are what that run measured against a live coturn instance,
-# not documented shapes assumed in advance. Fix what a later run gets wrong rather than
-# loosening a probe until it passes.
+# not documented shapes assumed in advance; the UDP 3478 probe's statuses were
+# measured against coturn 4.19.2 in a dev container. Fix what a later run gets
+# wrong rather than loosening a probe until it passes.
 #
-# Ten probes, in the order a failure matters:
+# Eleven probes, in the order a failure matters:
 #
 #   traffic budget
 #                 where relay.env sets one: the service that keeps the count is
 #                 running and the relays have taken its last pause or resume. A
-#                 pause is not a failure. In one, the allocation, internal-peer,
-#                 secrets table and WebSocket relay probes are skipped, and said
-#                 so, since the relays refuse them; the rest still run, and
-#                 decide the exit status
-#   handshake     a real TLS handshake on 443/tcp, and the certificate the relay
-#                 serves for its own realm
+#                 pause is not a failure. In one, the UDP 3478 Allocate and the
+#                 allocation, internal-peer, secrets table and WebSocket relay
+#                 probes are skipped, and said so, since the relays refuse or
+#                 ignore them; the rest still run, and decide the exit status
+#   handshake     a real TLS handshake on 443/tcp, which fails unless the
+#                 certificate verifies for the relay's realm, and that
+#                 certificate's issuer and expiry
 #   TLS floor     a TLS 1.0 and a TLS 1.1 handshake on 443/tcp, each of which
 #                 the front must refuse
 #   client address
@@ -26,6 +28,9 @@
 #                 with this client's address rather than a loopback one: the
 #                 address a browser is told it connected from, and Firefox
 #                 gathers no relay candidate when it is loopback
+#   UDP 3478      a STUN Binding, which coturn must answer, and a TURN Allocate
+#                 with no credential, which it must refuse with error 401 in an
+#                 answer holding no SOFTWARE attribute
 #   front routes  each name ALCOVE_RELAY_FRONT_ROUTES routes, answered on 443
 #                 with a certificate that verifies for it
 #   allocation    a real TURN allocation through that handshake, with a
@@ -208,7 +213,7 @@ certificate_report() {
 }
 
 if ! HS="$(echo | bounded 20 openssl s_client -connect "$CONNECT:443" -servername "$REALM" \
-  -verify_return_error 2>&1)"; then
+  -verify_hostname "$REALM" -verify_return_error 2>&1)"; then
   # -verify_return_error ends the handshake on an unverifiable chain before
   # s_client prints the certificate, so an untrusted or self-signed one -- the
   # case the diagnostics below exist for -- is exactly the case they would have
@@ -267,6 +272,35 @@ case "$MAPPED_STATUS" in
   *) report unclear "could not ask coturn for this client's address through the front" \
        "$(printf '%s' "$MAPPED" | tr '\n' ' ' | cut -c1-160)" ;;
 esac
+
+# --- UDP 3478 -------------------------------------------------------------------
+# Sent to coturn itself, since the front passes no UDP (README.md, STUN over
+# UDP). Exit 5 is a loopback client address, which is right where CONNECT is one.
+UDP_STATUS=0
+UDP_OUT="$(bounded 30 python3 -B "$HERE/stun-binding.py" --udp "$CONNECT" 3478 2>&1)" || UDP_STATUS=$?
+UDP_DETAIL="$(printf '%s' "$UDP_OUT" | tr '\n' ' ' | cut -c1-160)"
+case "$UDP_STATUS" in
+  0|5) report pass "coturn answered a STUN Binding on UDP 3478" "$UDP_DETAIL" ;;
+  3|4) report fail "coturn gave no usable answer to a STUN Binding on UDP 3478" \
+         "$UDP_DETAIL; check that the firewall admits UDP 3478, and journalctl -u alcove-relay.service" ;;
+  *) report unclear "could not ask coturn for a STUN Binding answer on UDP 3478" "$UDP_DETAIL" ;;
+esac
+# In a pause coturn runs stun-only and ignores an Allocate.
+if [ "$PAUSED" = 1 ]; then
+  skip_paused "the refusal of an Allocate with no credential on UDP 3478 was"
+else
+  UDP_STATUS=0
+  UDP_OUT="$(bounded 30 python3 -B "$HERE/stun-binding.py" --udp "$CONNECT" 3478 --allocate 2>&1)" || UDP_STATUS=$?
+  UDP_DETAIL="$(printf '%s' "$UDP_OUT" | tr '\n' ' ' | cut -c1-160)"
+  case "$UDP_STATUS" in
+    0) report pass "an Allocate with no credential on UDP 3478 was refused, in an answer with no SOFTWARE attribute" ;;
+    6) report fail "the answer to an Allocate on UDP 3478 has a SOFTWARE attribute" \
+         "$UDP_DETAIL; check that /etc/alcove-relay/turnserver.conf does not set software-attribute" ;;
+    7) report fail "an Allocate with no credential on UDP 3478 was NOT refused" \
+         "check that /etc/alcove-relay/turnserver.conf sets use-auth-secret" ;;
+    *) report unclear "could not tell whether an Allocate with no credential on UDP 3478 was refused" "$UDP_DETAIL" ;;
+  esac
+fi
 
 # --- front routes ----------------------------------------------------------------
 # Each name ALCOVE_RELAY_FRONT_ROUTES routes must reach a service that presents

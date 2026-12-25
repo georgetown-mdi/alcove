@@ -1,4 +1,4 @@
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import {
   chmodSync,
   existsSync,
@@ -8,6 +8,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
+import tls from "node:tls";
 import { afterEach, describe, expect, it } from "vitest";
 
 import {
@@ -30,8 +31,8 @@ import {
 } from "./lib/relayFixture.mjs";
 
 // verify.sh run on a fixture host (lib/relayFixture.mjs): the registrar probe,
-// the wait for the relay, the probes through the front on 443 and the TURNS
-// client, and the cleanup. relay-verify-websocket.test.mjs drives the WebSocket
+// the wait for the relay, the probes through the front on 443, on UDP 3478 and
+// with the TURNS client, and the cleanup. relay-verify-websocket.test.mjs drives the WebSocket
 // relay probe.
 
 afterEach(removeFixtureHosts);
@@ -282,11 +283,12 @@ describe.skipIf(runningAsRoot)(
       };
     };
     const waitRun = `s_client -connect 127.0.0.1:443 -servername ${REALM}`;
+    const verifyingRun = `${waitRun} -verify_hostname ${REALM} -verify_return_error`;
 
     it("retries a TLS handshake for the realm through 443 until it completes, then probes", () => {
       const { result, runs } = verifyWithHandshakes(2, 20);
       expect(runs.slice(0, 3)).toEqual([waitRun, waitRun, waitRun]);
-      expect(runs[3]).toBe(`${waitRun} -verify_return_error`);
+      expect(runs[3]).toBe(verifyingRun);
       expect(result.stdout).not.toContain("no TLS handshake through");
     });
 
@@ -298,7 +300,7 @@ describe.skipIf(runningAsRoot)(
       expect(result.stdout).toContain(
         "FAIL     no TLS handshake through 127.0.0.1:443 after 2s",
       );
-      const waits = runs.indexOf(`${waitRun} -verify_return_error`);
+      const waits = runs.indexOf(verifyingRun);
       expect(waits).toBeGreaterThanOrEqual(2);
       expect(runs.slice(0, waits).every((run) => run === waitRun)).toBe(true);
       expect(result.stdout).toContain(`FAIL     TLS handshake on ${REALM}:443`);
@@ -331,8 +333,9 @@ describe.skipIf(runningAsRoot)(
         join(stubDir, "python3"),
         [
           "#!/bin/bash",
-          'case "${2:-}" in',
-          "  */stun-binding.py)",
+          'case "${2:-} ${3:-}" in',
+          "  */stun-binding.py\\ --udp) exit 3 ;;",
+          "  */stun-binding.py\\ *)",
           `    printf '%s\\n' "$*" >> '${argv}'`,
           `    [ "$(grep -c . '${argv}')" -gt ${unanswered} ] || exit 3`,
           `    printf '%s\\n' '${line}'`,
@@ -568,7 +571,9 @@ describe.skipIf(runningAsRoot)(
         ],
         python3: [
           'case "${2:-}" in',
-          `  */stun-binding.py) echo 'XOR-MAPPED-ADDRESS'; exit ${loopback ? 5 : 0} ;;`,
+          "  */stun-binding.py)",
+          `    printf '%s\\n' "$*" >> '${join(host.root, "python-argv.log")}'`,
+          `    echo 'XOR-MAPPED-ADDRESS'; exit ${loopback ? 5 : 0} ;;`,
           "esac",
           `exec '${join(host.root, "python3")}' "$@"`,
         ],
@@ -633,10 +638,14 @@ describe.skipIf(runningAsRoot)(
         result.stdout
           .split("\n")
           .filter((line) => line.endsWith("the relays are paused")),
-      ).toHaveLength(3);
+      ).toHaveLength(4);
       expect(result.stdout).toContain(
         "PASS     coturn answered a Binding through the front",
       );
+      expect(result.stdout).toContain(
+        "PASS     coturn answered a STUN Binding on UDP 3478",
+      );
+      expect(host.pythonArgv()).not.toContain("--allocate");
       expect(result.stdout).toMatch(/\n\d+ pass, 0 fail, 0 unclear\n$/);
       expect(host.runtimeRuns().join("\n")).not.toContain("turnutils_uclient");
       expect(host.pythonArgv()).not.toContain("websocket-pair.py");
@@ -650,6 +659,215 @@ describe.skipIf(runningAsRoot)(
       const result = host.verify(answering(host, { loopback: true }));
       expect(result.status).toBe(1);
       expect(result.stdout).toMatch(/ pass, 1 fail, 0 unclear\n$/);
+    });
+  },
+);
+
+describe.skipIf(runningAsRoot)("verify.sh UDP 3478", { timeout: 60000 }, () => {
+  // A python3 that answers for stun-binding.py's two UDP runs with the exit
+  // statuses given, and runs every other script on the fixture's python3.
+  const verifyWithUdp = ({ binding = 0, allocate = 0 } = {}) => {
+    const host = fixtureHost();
+    const stubDir = join(host.root, "udp-stub");
+    mkdirSync(stubDir);
+    const argv = join(host.root, "udp-argv.log");
+    writeFileSync(argv, "");
+    writeFileSync(
+      join(stubDir, "python3"),
+      [
+        "#!/bin/bash",
+        'if [[ "${2:-}" == */stun-binding.py && "${3:-}" == --udp ]]; then',
+        `  printf '%s\\n' "$*" >> '${argv}'`,
+        "  echo 'what the probe printed'",
+        `  [ "\${6:-}" != --allocate ] || exit ${allocate}`,
+        `  exit ${binding}`,
+        "fi",
+        `exec '${join(host.root, "python3")}' "$@"`,
+        "",
+      ].join("\n"),
+    );
+    chmodSync(join(stubDir, "python3"), 0o755);
+    const result = host.verify({ PATH: `${stubDir}:${host.env.PATH}` });
+    return {
+      result,
+      runs: readFileSync(argv, "utf8").split("\n").filter(Boolean),
+    };
+  };
+
+  const answeredRun = once(() => verifyWithUdp());
+
+  it("sends a Binding and an Allocate to port 3478 of the connect target", () => {
+    const { runs } = answeredRun();
+    expect(runs).toEqual([
+      expect.stringMatching(
+        /^-B \S+\/stun-binding\.py --udp 127\.0\.0\.1 3478$/,
+      ),
+      expect.stringMatching(
+        /^-B \S+\/stun-binding\.py --udp 127\.0\.0\.1 3478 --allocate$/,
+      ),
+    ]);
+  });
+
+  it("passes on an answered Binding and a refused Allocate", () => {
+    const { result } = answeredRun();
+    expect(result.stdout).toContain(
+      "PASS     coturn answered a STUN Binding on UDP 3478",
+    );
+    expect(result.stdout).toContain(
+      "PASS     an Allocate with no credential on UDP 3478 was refused, in an answer with no SOFTWARE attribute",
+    );
+  });
+
+  it.each([
+    [5, "PASS     coturn answered a STUN Binding on UDP 3478"],
+    [3, "FAIL     coturn gave no usable answer to a STUN Binding on UDP 3478"],
+    [4, "FAIL     coturn gave no usable answer to a STUN Binding on UDP 3478"],
+    [2, "UNCLEAR  could not ask coturn for a STUN Binding answer on UDP 3478"],
+  ])("reports a Binding probe exiting %i", (binding, line) => {
+    const { result } = verifyWithUdp({ binding });
+    expect(result.stdout).toContain(line);
+  });
+
+  it.each([
+    [6, "FAIL     the answer to an Allocate on UDP 3478 has a SOFTWARE"],
+    [7, "FAIL     an Allocate with no credential on UDP 3478 was NOT refused"],
+    [3, "UNCLEAR  could not tell whether an Allocate with no credential"],
+    [4, "UNCLEAR  could not tell whether an Allocate with no credential"],
+  ])("reports an Allocate probe exiting %i", (allocate, line) => {
+    const { result } = verifyWithUdp({ allocate });
+    expect(result.status).toBe(1);
+    expect(result.stdout).toContain(line);
+  });
+});
+
+describe.skipIf(runningAsRoot)(
+  "verify.sh realm handshake",
+  { timeout: 60000 },
+  () => {
+    // A CA and a certificate it signs for `name`.
+    const signedCertificate = (dir, name) => {
+      const openssl = (...args) => {
+        const made = spawnSync("openssl", args, {
+          cwd: dir,
+          encoding: "utf8",
+        });
+        expect(made.status, made.stderr).toBe(0);
+      };
+      const key = ["-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256"];
+      openssl(
+        "req",
+        "-x509",
+        ...key,
+        "-nodes",
+        "-days",
+        "30",
+        "-subj",
+        "/CN=test authority",
+        "-keyout",
+        "ca.key",
+        "-out",
+        "ca.pem",
+      );
+      openssl(
+        "req",
+        ...key,
+        "-nodes",
+        "-subj",
+        `/CN=${name}`,
+        "-keyout",
+        "leaf.key",
+        "-out",
+        "leaf.csr",
+      );
+      writeFileSync(join(dir, "leaf.ext"), `subjectAltName=DNS:${name}\n`);
+      openssl(
+        "x509",
+        "-req",
+        "-in",
+        "leaf.csr",
+        "-CA",
+        "ca.pem",
+        "-CAkey",
+        "ca.key",
+        "-CAcreateserial",
+        "-days",
+        "30",
+        "-extfile",
+        "leaf.ext",
+        "-out",
+        "leaf.pem",
+      );
+    };
+
+    // verify.sh's s_client runs, sent to a TLS server here in place of port
+    // 443 and trusting the test authority; the real openssl judges the
+    // certificate by the arguments verify.sh gave it.
+    const verifyAgainstCertificate = async (name) => {
+      const host = fixtureHost();
+      const stubDir = join(host.root, "tls-stub");
+      mkdirSync(stubDir);
+      signedCertificate(stubDir, name);
+      const server = tls.createServer(
+        {
+          key: readFileSync(join(stubDir, "leaf.key")),
+          cert: readFileSync(join(stubDir, "leaf.pem")),
+        },
+        (socket) => {
+          socket.on("error", () => {});
+          socket.resume();
+          socket.end();
+        },
+      );
+      server.on("tlsClientError", () => {});
+      await new Promise((done) => server.listen(0, "127.0.0.1", done));
+      const realOpenssl = process.env.PATH.split(":")
+        .map((dir) => join(dir, "openssl"))
+        .find(existsSync);
+      writeFileSync(
+        join(stubDir, "openssl"),
+        [
+          "#!/bin/bash",
+          `[ "$1" = s_client ] || exec ${realOpenssl} "$@"`,
+          "args=()",
+          'for argument in "$@"; do',
+          `  [ "$argument" != 127.0.0.1:443 ] || argument=127.0.0.1:${server.address().port}`,
+          '  args+=("$argument")',
+          "done",
+          `exec ${realOpenssl} "\${args[@]}" -CAfile '${join(stubDir, "ca.pem")}'`,
+          "",
+        ].join("\n"),
+      );
+      chmodSync(join(stubDir, "openssl"), 0o755);
+      try {
+        return await new Promise((done) => {
+          const child = spawn(BASH, [join(relay, "verify.sh")], {
+            env: {
+              ...host.env,
+              PATH: `${stubDir}:${host.env.PATH}`,
+              ALCOVE_RELAY_VERIFY_CONNECT: "127.0.0.1",
+              ALCOVE_RELAY_VERIFY_WAIT: "0",
+            },
+            stdio: ["ignore", "pipe", "ignore"],
+          });
+          let stdout = "";
+          child.stdout.on("data", (data) => (stdout += data));
+          child.on("close", () => done(stdout));
+        });
+      } finally {
+        await new Promise((done) => server.close(done));
+      }
+    };
+
+    it("passes a certificate issued for the realm", async () => {
+      const stdout = await verifyAgainstCertificate(REALM);
+      expect(stdout).toContain(`PASS     TLS handshake on ${REALM}:443`);
+    });
+
+    it("fails a certificate a trusted authority issued for another name", async () => {
+      const stdout = await verifyAgainstCertificate("other.example");
+      expect(stdout).toContain(`FAIL     TLS handshake on ${REALM}:443`);
+      expect(stdout).toContain("hostname mismatch");
+      expect(stdout).toContain("PASS     the certificate is issued by");
     });
   },
 );

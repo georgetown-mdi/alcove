@@ -69,7 +69,7 @@ describe.skipIf(runningAsRoot)(
 
     // websocket-address-limit.py is driven in scripts/relay-websocket.test.mjs;
     // here a python3 answers for both WebSocket probes, websocket-pair.py
-    // passing, and runs every other script on the real python3. A journalctl
+    // passing, and runs every other script on the fixture's python3. A journalctl
     // stands in for the front's journal, printing `journal` and exiting
     // `journalStatus`.
     const PROBE_PASSED =
@@ -103,9 +103,6 @@ describe.skipIf(runningAsRoot)(
         ].join("\n"),
       );
       chmodSync(join(stubDir, "journalctl"), 0o755);
-      const realPython = process.env.PATH.split(":")
-        .map((dir) => join(dir, "python3"))
-        .find(existsSync);
       writeFileSync(
         join(stubDir, "python3"),
         [
@@ -117,7 +114,7 @@ describe.skipIf(runningAsRoot)(
           `    printf '%s\\n' '${line}'`,
           `    exit ${status} ;;`,
           "esac",
-          `exec ${realPython} "$@"`,
+          `exec '${join(host.root, "python3")}' "$@"`,
           "",
         ].join("\n"),
       );
