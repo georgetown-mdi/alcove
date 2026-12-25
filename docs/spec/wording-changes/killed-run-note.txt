@@ -2,16 +2,16 @@
 - Each party produces a self-attested record of what it disclosed, on every exchange path and on every run that disclosed, whether or not that run finished (see [When a record is owed](#when-a-record-is-owed)). -> Each party produces a self-attested record of what it disclosed, on every exchange path and on every run that disclosed, whether or not that run finished (see [When a record is owed](#when-a-record-is-owed)), except a run that is killed (see [A run that is killed](#a-run-that-is-killed)).
 - The record is therefore produced on every path out of the exchange from that point on -- the run returning normally, and the run terminating anywhere after the send: in the rest of the payload exchange (the partner's reply never arriving, or arriving as a frame the [wire schema](PROTOCOL.md#output) refuses), in the check that refuses any column sent to a party receiving no payload (`assertNoPayloadReceived`), in the check that refuses a received column set differing from the partner's agreed `payload.send` (`assertPayloadMatchesAgreedSend`), or in the [signed-receipt step](SIGNED_RECEIPT.md#the-signed-receipt-step) after it. -> The record is therefore produced on every path the run itself takes out of the exchange from that point on -- the run returning normally, and the run terminating anywhere after the send: in the rest of the payload exchange (the partner's reply never arriving, or arriving as a frame the [wire schema](PROTOCOL.md#output) refuses), in the check that refuses any column sent to a party receiving no payload (`assertNoPayloadReceived`), in the check that refuses a received column set differing from the partner's agreed `payload.send` (`assertPayloadMatchesAgreedSend`), or in the [signed-receipt step](SIGNED_RECEIPT.md#the-signed-receipt-step) after it.
 - It is the conservative direction for an accounting: a record may over-report a disclosure whose frame never arrived, and it never omits one that did. -> It is the conservative direction for an accounting: a record may over-report a disclosure whose frame never arrived, and no run that ends by itself omits one that did.
-- - -> `unfinishedRun` | An earlier run of this exchange started sending its payload and left the note it saves first, with no exchange record, so data may have gone out that no record shows ([EXCHANGE_RECORD.md](EXCHANGE_RECORD.md#a-run-that-is-killed)). The message names the time that run started sending and the note's path, and allows for a run that is still going. The run goes on. Raised once, before any network contact, and only on a run that writes a record.
+- - -> `unfinishedRun` | An earlier run of this exchange may have sent its payload, and no exchange record of it was saved: the note it saves just before sending is still there ([EXCHANGE_RECORD.md](EXCHANGE_RECORD.md#a-run-that-is-killed)). The message names the time that run was about to send and the note's path, and allows for a run that is still going. The run goes on. Raised once, before any network contact, and only on a run that writes a record.
 - - -> Member | Type | Meaning
 - - -> Where none is set, the command also looks beside the key file for the note an earlier run left with no exchange record saved, and reports it [apart from the problems](#an-unfinished-run).
 - - -> `unfinishedRun` | object | The note an earlier run left, [below](#an-unfinished-run). Absent where there is none. Additive under the same schema version.
 - - -> An unfinished run
-- - -> An earlier run started sending its payload and left the note it saves first, with no exchange record, so data may have gone out that no record shows ([EXCHANGE_RECORD.md](EXCHANGE_RECORD.md#a-run-that-is-killed)).
+- - -> An earlier run may have sent its payload, and no exchange record of it was saved: the note it saves just before sending is still there ([EXCHANGE_RECORD.md](EXCHANGE_RECORD.md#a-run-that-is-killed)).
 - - -> It is not a problem and does not change the exit code.
 - - -> A run that is still going has such a note too.
 - - -> `path` | string | The absolute path of the note, which is beside the key file.
-- - -> `startedAt` | string | When that run started sending, a UTC datetime ending in `Z`. Absent where the note no longer states it.
+- - -> `startedAt` | string | When that run was about to send, a UTC datetime ending in `Z`. Absent where the note no longer states it.
 - - -> [A run that is killed](#a-run-that-is-killed) writes no record.
 - - -> A run that is killed
 - - -> A process ended from outside takes no path out of the exchange, so it writes no record: a `SIGKILL`, an abort, a memory limit, or a loss of power ends it where it is.
@@ -29,7 +29,7 @@
 - - -> No account name or credential is in it.
 - - -> Later runs of one exchange thus share a note, and runs of different exchanges in one folder do not.
 - - -> **What it holds.**
-- - -> Text for a person to read, in an owner-only file: that data may have been sent and no exchange record of it saved, the time the run started sending as a UTC datetime, the partner's self-asserted `identity`, escaped for display, and what to do.
+- - -> Text for a person to read, in an owner-only file: that data may have been sent and no exchange record of it saved, the time the run was about to send as a UTC datetime, the partner's self-asserted `identity`, escaped for display, and what to do.
 - - -> It holds no matched data, no payload value, no count, and no secret.
 - - -> **When it is removed.**
 - - -> Once the run's record is written, on a completed run and on a terminated one, and where the run ends with no record owed.

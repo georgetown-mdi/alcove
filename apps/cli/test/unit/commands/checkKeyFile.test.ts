@@ -133,11 +133,10 @@ describe("alcove check, the key file", () => {
     expect(report.exitCode).toBeUndefined();
     expect(report.stdout).toContain("no problems found.");
     expect(report.stdout.split("\n")).toContain(
-      `An earlier run started sending your data to your partner at ${startedAt}, ` +
-        "and no exchange record of it was saved, so data may have gone out " +
-        "that no record shows. If that run is still going, it saves its " +
-        "record when it ends. If not, and you keep an account of what you " +
-        "disclose, add that run to it. Its note is at " +
+      `An earlier run may have sent your data to your partner at ${startedAt}, ` +
+        "and no exchange record of it was saved. If that run is still going, " +
+        "it saves its record when it ends. If not, and you keep an account " +
+        "of what you disclose, add that run to it. Its note is at " +
         `${notePath}, and the next run reports it and then replaces it.`,
     );
   });

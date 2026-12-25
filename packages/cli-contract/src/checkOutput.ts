@@ -186,9 +186,9 @@ export interface CheckProblem {
 }
 
 /**
- * A note an earlier run left beside the key file, where that run started
- * sending its payload and no exchange record of it was saved: the absolute
- * `path` of the note, and in `startedAt` when that run started sending, a UTC
+ * A note an earlier run left beside the key file, where that run may have sent
+ * its payload and no exchange record of it was saved: the absolute `path` of
+ * the note, and in `startedAt` when that run was about to send, a UTC
  * datetime, absent where the note no longer states it.
  */
 export interface CheckUnfinishedRun {

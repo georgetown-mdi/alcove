@@ -9,6 +9,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type * as FailureRecords from "@alcove/core/exchange/failureRecords";
 import type * as PayloadExchange from "@alcove/core/payloadExchange";
+import type * as FileUtils from "@alcove/party-files/fileUtils";
 import type * as Logger from "@alcove/untrusted-text/logger";
 import type { HandshakeRole } from "@alcove/connection/handshakeRole";
 
@@ -18,9 +19,19 @@ const mockState = vi.hoisted(() => ({
   warnings: [] as string[],
   recordWriteFails: false,
   recordUnbuilt: false,
+  writeThrowsInPlace: false,
   beforeFirstPart: undefined as ((role: string) => void) | undefined,
   beforeReceive: undefined as ((role: string) => void) | undefined,
 }));
+
+vi.mock("@alcove/party-files/fileUtils", async (importActual) => {
+  const actual = await importActual<typeof FileUtils>();
+  const writeFileOwnerOnly: typeof actual.writeFileOwnerOnly = (...args) => {
+    actual.writeFileOwnerOnly(...args);
+    if (mockState.writeThrowsInPlace) throw new Error("the write failed");
+  };
+  return { ...actual, writeFileOwnerOnly };
+});
 
 vi.mock("@alcove/untrusted-text/logger", async (importActual) => {
   const actual = await importActual<typeof Logger>();
@@ -159,6 +170,7 @@ beforeEach(() => {
   mockState.warnings.length = 0;
   mockState.recordWriteFails = false;
   mockState.recordUnbuilt = false;
+  mockState.writeThrowsInPlace = false;
   mockState.beforeFirstPart = undefined;
   mockState.beforeReceive = undefined;
 });
@@ -283,7 +295,9 @@ describe("the note a run saves", () => {
       const { status, events } = await runA({ role, keyFiles });
 
       expect(status).toBe("fulfilled");
-      const startedAt = /^Started sending: (.*)$/m.exec(atFirstPart ?? "")?.[1];
+      const startedAt = /^About to send at: (.*)$/m.exec(
+        atFirstPart ?? "",
+      )?.[1];
       expect(Date.parse(startedAt!)).toBeGreaterThanOrEqual(before);
       expect(atFirstPart).toBe(unfinishedRunNoteText(startedAt!, "B"));
       expect(fs.existsSync(notePath)).toBe(false);
@@ -444,7 +458,7 @@ describe("a note an earlier run left", () => {
     const note = readUnfinishedRunNote(quickNoteA);
     expect(note).toEqual({ path: quickNoteA });
     expect(unfinishedRunNotice(note!, "run")).toContain(
-      "started sending your data to your partner, and no",
+      "may have sent your data to your partner, and no",
     );
   });
 
@@ -498,6 +512,20 @@ test("the first of two runs of one exchange to end leaves the second's note", ()
   expect(mockState.warnings).toEqual([]);
 });
 
+test("a note whose write fails with the file in place is still removed", () => {
+  mockState.writeThrowsInPlace = true;
+  const note = ownUnfinishedRunNote(quickNoteA, getLogger("test-a"));
+  note.save("B");
+  expect(fs.existsSync(quickNoteA)).toBe(true);
+
+  note.remove();
+
+  expect(fs.existsSync(quickNoteA)).toBe(false);
+  expect(mockState.warnings).toEqual([
+    expect.stringContaining("could not be saved"),
+  ]);
+});
+
 describe("the note's name", () => {
   const connection = {
     channel: "sftp",
@@ -541,7 +569,7 @@ describe("the note's name", () => {
 test("the partner's name takes one line of the note, whatever it holds", () => {
   const text = unfinishedRunNoteText(
     EARLIER,
-    "Partner\nStarted sending: 1999-01-01T00:00:00Z",
+    "Partner\nAbout to send at: 1999-01-01T00:00:00Z",
   );
   expect(text.split("\n")).toHaveLength(
     unfinishedRunNoteText(EARLIER, "Partner").split("\n").length,

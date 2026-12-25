@@ -21,7 +21,7 @@ import { runArtifactFolder } from "./resultFile";
 // killed after that leaves something saying that data may have gone out.
 // Contract: docs/spec/EXCHANGE_RECORD.md, A run that is killed.
 
-const STARTED_LABEL = "Started sending: ";
+const STARTED_LABEL = "About to send at: ";
 const STARTED_LINE = new RegExp(
   `^${STARTED_LABEL}(\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?Z)\\r?$`,
   "m",
@@ -84,7 +84,7 @@ export function unfinishedRunNotePath(run: {
   );
 }
 
-/** The text of the note of a run that starts sending at `startedAt`. */
+/** The text of the note of a run that is about to send at `startedAt`. */
 export function unfinishedRunNoteText(
   startedAt: string,
   partnerIdentity: string | undefined,
@@ -112,7 +112,7 @@ What to do:
 /** A note a run left. */
 export interface UnfinishedRunNote {
   path: string;
-  /** When that run started sending, where the note still says. */
+  /** When that run was about to send, where the note still says. */
   startedAt?: string;
 }
 
@@ -153,11 +153,10 @@ export function unfinishedRunNotice(
     operatorSuppliedText(note.path),
   );
   return (
-    `An earlier run started sending your data to your partner${at}, and no ` +
-    "exchange record of it was saved, so data may have gone out that no " +
-    "record shows. If that run is still going, it saves its record when it " +
-    "ends. If not, and you keep an account of what you disclose, add that " +
-    `run to it. Its note is at ${location}, ` +
+    `An earlier run may have sent your data to your partner${at}, and no ` +
+    "exchange record of it was saved. If that run is still going, it saves " +
+    "its record when it ends. If not, and you keep an account of what you " +
+    `disclose, add that run to it. Its note is at ${location}, ` +
     (reader === "run"
       ? "and this run's own note replaces it when this run starts sending."
       : "and the next run reports it and then replaces it.")
@@ -188,14 +187,15 @@ export function ownUnfinishedRunNote(
           new Date().toISOString(),
           partnerIdentity,
         );
-        writeFileOwnerOnly(notePath, text);
+        // Set first: the write can fail with the file already in place.
         savedText = text;
+        writeFileOwnerOnly(notePath, text);
       } catch (err) {
         log.warn(
           `the note that this run is about to send data could not be saved ` +
             `to ${location} (${sanitizeErrorForDisplay(err)}). The run goes ` +
-            "on. If it is killed before it ends, no file will say that data " +
-            "may have gone out.",
+            "on. If it is killed before it ends, there may be no file saying " +
+            "that data may have gone out.",
         );
       }
     },
@@ -207,7 +207,8 @@ export function ownUnfinishedRunNote(
           fs.rmSync(notePath, { force: true });
         savedText = undefined;
       } catch (err) {
-        if ((err as NodeJS.ErrnoException).code === "ENOENT") return;
+        // A failed save can leave a folder, or nothing, at this path.
+        if (!isFileThere(notePath)) return;
         log.warn(
           `this run's note at ${location} could not be removed ` +
             `(${sanitizeErrorForDisplay(err)}). Delete it: this run ended, ` +

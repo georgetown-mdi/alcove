@@ -173,7 +173,7 @@ The closed set of `source` values. `WARNING_SOURCES` in `packages/cli-contract/s
 | `previousSecretKept` | A completed run could not remove the previous shared secret from its key file or Vault secret once its partner had saved the new one ([SHARED_SECRET_ROTATION.md](SHARED_SECRET_ROTATION.md#the-previous-secret), The drop). The message says that a later run replaces it or, where the Vault secret changed after the run read it, that another copy of the exchange may be running and to stop that copy. Raised once, after the output stage and before the `metrics` event, and only on a run that stored first; a run that ends on an `error` event raises none. The cause of the failed removal goes to the human log alone. The exit code is the run's own. Its text is fixed for each kind of key store and for that changed secret. |
 | `partnerMlDsa87NotChecked` | The partner's signing certificate has an ML-DSA-87 key, and this process cannot verify ML-DSA-87, so the receipt swap checked only the partner's ECDSA signatures and wrote the receipt as received ([SIGNED_RECEIPT.md](SIGNED_RECEIPT.md#the-v2-signed-receipt), The live step). The message names where `alcove receipt verify` checks the rest. Raised once, after the receipt swap, and only on a signing run. Its text is fixed. |
 | `runFilesInSharedFolder` | One of the run's own files is inside a folder a `filedrop` run shares with its partner, so the partner can read it: the output folder, or the working directory where the run writes its record there, the key file, the signing identity file, or the log file. The message names the file and the folder and says where to move it. Raised once for each such file, before any network contact, and only on a `filedrop` run. |
-| `unfinishedRun` | An earlier run of this exchange started sending its payload and left the note it saves first, with no exchange record, so data may have gone out that no record shows ([EXCHANGE_RECORD.md](EXCHANGE_RECORD.md#a-run-that-is-killed)). The message names the time that run started sending and the note's path, and allows for a run that is still going. The run goes on. Raised once, before any network contact, and only on a run that writes a record. |
+| `unfinishedRun` | An earlier run of this exchange may have sent its payload, and no exchange record of it was saved: the note it saves just before sending is still there ([EXCHANGE_RECORD.md](EXCHANGE_RECORD.md#a-run-that-is-killed)). The message names the time that run was about to send and the note's path, and allows for a run that is still going. The run goes on. Raised once, before any network contact, and only on a run that writes a record. |
 
 The console relay passes every value above through unchanged on its own job event stream, where the notices it composes itself take a disjoint set of values ([SERVER_JOB_SUBPROCESS.md](SERVER_JOB_SUBPROCESS.md#warning-sources-on-the-job-stream)).
 
@@ -706,14 +706,14 @@ A fault in Alcove itself ends the command either way.
 
 ### An unfinished run
 
-An earlier run started sending its payload and left the note it saves first, with no exchange record, so data may have gone out that no record shows ([EXCHANGE_RECORD.md](EXCHANGE_RECORD.md#a-run-that-is-killed)).
+An earlier run may have sent its payload, and no exchange record of it was saved: the note it saves just before sending is still there ([EXCHANGE_RECORD.md](EXCHANGE_RECORD.md#a-run-that-is-killed)).
 It is not a problem and does not change the exit code.
 A run that is still going has such a note too.
 
 | Member | Type | Meaning |
 | ------ | ---- | ------- |
 | `path` | string | The absolute path of the note, which is beside the key file. |
-| `startedAt` | string | When that run started sending, a UTC datetime ending in `Z`. Absent where the note no longer states it. |
+| `startedAt` | string | When that run was about to send, a UTC datetime ending in `Z`. Absent where the note no longer states it. |
 
 ### A problem
 
