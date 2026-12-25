@@ -826,6 +826,12 @@ describe("denials", () => {
       ),
     ).toBe("hook:block-sleep-poll");
     expect(
+      classifyDenial(
+        'PreToolUse:Bash hook error: [node "$CLAUDE_PROJECT_DIR/.claude/hooks/run-bash-hooks.mjs"]: Blocked by block-worktree-cd hook: this command',
+        true,
+      ),
+    ).toBe("hook:block-worktree-cd");
+    expect(
       classifyDenial("PreToolUse:Edit hook blocking error from command", true),
     ).toBe("hook:unknown");
     expect(

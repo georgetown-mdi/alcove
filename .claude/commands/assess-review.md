@@ -245,8 +245,7 @@ there is the one the brief describes.
   tree already exists and is where its work belongs.
 - Direct EVERY command in the brief to that path explicitly -- `env -C <TREE>
   <command>` or `git -C <TREE> <args>`, once per command. A single leading `cd`
-  does not scope the commands after it, and `block-worktree-cd.mjs` refuses a
-  `cd <TREE> && <command>` form.
+  does not scope the calls after it.
 - **Direct the implementer's scratch to `/tmp`**, never the branch worktree
   (`.claude/agents/implementer.md`, Discipline).
 - **A small fix travels as its exact edit.** For a fix under roughly 20 lines,
@@ -270,8 +269,6 @@ there is the one the brief describes.
   run, as `CLAUDE.md`, Writing, tooling and commits, says. The integration
   tiers are left to CI, which reruns when
   the session pushes the fix. Report what the spawn ran and what it reported.
-- A fix implementer's report that names a handoff is continued the same way:
-  `.claude/commands/start-issue.md`, Orchestrating.
 
 Then record what you decided. The round's row in
 `PRIMARY/scratch/review-rounds/<key>.jsonl` contains a `dispositions` entry per

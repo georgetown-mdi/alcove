@@ -64,6 +64,17 @@ describe("block-worktree-cd hook", () => {
     ]);
   });
 
+  it("allows a subagent's call, whose cd moves no later one", () => {
+    const event = {
+      tool_name: "Bash",
+      tool_input: { command: `cd ${SIBLING} && npm test` },
+      cwd: PROJECT,
+    };
+    expect(runHook({ ...event, agent_id: "a1b2c3" }).status).toBe(0);
+    expect(runHook({ ...event, agent_id: "" }).status).toBe(2);
+    expect(runHook(event).status).toBe(2);
+  });
+
   it("resolves a relative target against the directory of the call", () => {
     expectBlocked([
       "cd .claude/worktrees/agent-sibling && npm test",

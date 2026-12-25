@@ -187,13 +187,6 @@ steps above. When the instruction is to orchestrate:
   /assess-review's own triage pass: you run the triage and make the calls, but
   the edits go to one implementer per branch, a small fix included as its exact
   text in the brief. The orchestrating session edits nothing on any branch.
-  When an implementer's report names a handoff, spawn a fresh implementer
-  from the handoff and the branch's committed diff to finish the work, its
-  prompt naming the handoff's path. When the handoff landed in a `mktemp -d`
-  directory, because the trial's path was refused, copy it to
-  `scratch/compaction-trial/handoffs/<implementer's agent id>.md` in the primary
-  checkout before spawning, and name that path: the trial links a continuation
-  to its predecessor's arm only by that path.
 - **Delegate the reading.** Exploration of the issue's surface goes to a spawn
   that returns a compact digest; your own context holds diff stats,
   `fetch-issues.mjs` output, and agent reports, nothing more -- the same reason

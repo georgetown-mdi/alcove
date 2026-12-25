@@ -21,7 +21,8 @@ import { statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, relative, resolve } from "node:path";
 
-import { commandOf, eventCwd, eventForTools } from "./lib/event.mjs";
+import { refuse, runAsHook } from "./lib/bashHooks.mjs";
+import { commandOf, eventCwd } from "./lib/event.mjs";
 import { canonicalPath, nearestExistingDirectory } from "./lib/paths.mjs";
 import { peelCommandPrefix, splitSegments, tokenize } from "./lib/shell.mjs";
 import {
@@ -270,7 +271,7 @@ function worktreeOf(path) {
 }
 
 function block(target, resolved, worktree) {
-  process.stderr.write(
+  refuse(
     `Blocked by block-tmp-symlink-worktree-writes hook: '${target}' is written as scratch under ` +
       `/tmp, but it resolves to '${resolved}', inside the git worktree at '${worktree}'. This ` +
       "write would land on repository content instead of on scratch, and every command on the " +
@@ -282,21 +283,18 @@ function block(target, resolved, worktree) {
       "slash empties what it points at instead. If the destination really is in the repository, " +
       "write it by its own path rather than through /tmp.\n",
   );
-  process.exit(2);
 }
 
-function main() {
-  const event = eventForTools("Bash");
-  if (event === null) process.exit(0); // unreadable, or another tool
+export function check(event) {
   const command = commandOf(event);
-  if (command === null) process.exit(0);
+  if (command === null) return;
 
   const cwd = eventCwd(event) ?? process.cwd();
   // Nothing on a line that names no scratch directory, run from outside one, can
   // resolve out of scratch, and skipping it keeps the filesystem probes below off
   // every unrelated Bash call.
   if (!TMP_ROOTS.some((root) => command.includes(root)) && !isUnderTmp(cwd)) {
-    process.exit(0);
+    return;
   }
 
   for (const target of writeTargets(command)) {
@@ -308,11 +306,6 @@ function main() {
     const worktree = worktreeOf(resolved);
     if (worktree !== null) block(target, resolved, worktree);
   }
-  process.exit(0);
 }
 
-try {
-  main();
-} catch {
-  process.exit(0); // fail open: never wedge Bash on an unexpected hook error
-}
+runAsHook(import.meta.url, check);

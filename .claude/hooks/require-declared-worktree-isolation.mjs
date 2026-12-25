@@ -17,7 +17,7 @@
 // present isolation and does not match. So the false-positive surface is narrow and
 // a legitimate call is never wedged by a stray mention of the word.
 //
-// Fail-open scaffolding follows block-protected-push.mjs: JSON event on stdin, exit
+// Fail-open scaffolding follows block-primary-checkout-writes.mjs: JSON event on stdin, exit
 // 0 allows, exit 2 blocks and feeds stderr back to Claude. This is an ergonomics /
 // process gate, not a security boundary -- nothing catastrophic slips through a
 // missed block (worst case is a collision the author will see) -- so every

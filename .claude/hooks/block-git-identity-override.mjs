@@ -16,7 +16,8 @@
 // unexpected failure here falls through to exit 0 (fail open) so a bug in this hook
 // can never wedge every Bash command.
 
-import { commandOf, eventForTools } from "./lib/event.mjs";
+import { refuse, runAsHook } from "./lib/bashHooks.mjs";
+import { commandOf } from "./lib/event.mjs";
 import {
   COMMAND_PREFIX_WORDS,
   peelCommandPrefix,
@@ -36,12 +37,11 @@ const IDENTITY_ENV = new Set([
 ]);
 
 function block(reason) {
-  process.stderr.write(
+  refuse(
     `Blocked by block-git-identity-override hook: ${reason}.\n` +
       "Let git resolve the identity from .git/config; if the configured identity is " +
       "wrong, say so to the maintainer instead of overriding it on the command line.\n",
   );
-  process.exit(2);
 }
 
 // The shared prefix words, plus `export`: `export FOO=bar` sets the same
@@ -207,12 +207,10 @@ function configWriteTarget(args) {
   return key !== undefined && isIdentityKey(key) ? key : null;
 }
 
-function main() {
-  const event = eventForTools("Bash");
-  if (event === null) process.exit(0); // unreadable, or another tool
+export function check(event) {
   const command = commandOf(event);
-  if (command === null) process.exit(0);
-  if (!command.includes("git") && !command.includes("GIT_")) process.exit(0);
+  if (command === null) return;
+  if (!command.includes("git") && !command.includes("GIT_")) return;
 
   for (const segment of splitSegments(command)) {
     const { assignments, rest } = splitCommandPrefix(argumentWords(segment));
@@ -242,11 +240,6 @@ function main() {
       if (key) block(`'git config' writes '${key}'`);
     }
   }
-  process.exit(0);
 }
 
-try {
-  main();
-} catch {
-  process.exit(0); // fail open: never wedge Bash on an unexpected hook error
-}
+runAsHook(import.meta.url, check);

@@ -27,7 +27,8 @@
 // unexpected failure allows (fail open). Rationale:
 // docs/notes/agent-hooks-and-scripts.md.
 
-import { commandOf, eventForTools } from "./lib/event.mjs";
+import { refuse, runAsHook } from "./lib/bashHooks.mjs";
+import { commandOf } from "./lib/event.mjs";
 import {
   PREFIX_FLAGS_WITH_VALUE,
   peelCommandPrefix,
@@ -65,7 +66,7 @@ function largestWrapperSeconds(command) {
 }
 
 function blockShortBackground() {
-  process.stderr.write(
+  refuse(
     "Blocked by block-subagent-short-background hook: this subagent's " +
       "run_in_background command has no `timeout` wrapper over " +
       `${WAIT_IN_TURN_SECONDS} s, and ending your turn to wait for a shorter run ` +
@@ -82,25 +83,17 @@ function blockShortBackground() {
       `\`timeout <N>\`, N over ${WAIT_IN_TURN_SECONDS} s: ` +
       "`timeout 3600 sh -c 'npm run build && npm test'; echo exit=$?`.\n",
   );
-  process.exit(2);
 }
 
-function main() {
-  const event = eventForTools("Bash");
-  if (event === null) process.exit(0); // unreadable, or another tool
-  if (event.tool_input?.run_in_background !== true) process.exit(0);
+export function check(event) {
+  if (event.tool_input?.run_in_background !== true) return;
   const agentId = event.agent_id;
-  if (typeof agentId !== "string" || agentId === "") process.exit(0);
+  if (typeof agentId !== "string" || agentId === "") return;
   const command = commandOf(event);
-  if (command === null) process.exit(0);
+  if (command === null) return;
   if (largestWrapperSeconds(command) <= WAIT_IN_TURN_SECONDS) {
     blockShortBackground();
   }
-  process.exit(0);
 }
 
-try {
-  main();
-} catch {
-  process.exit(0); // fail open: never wedge Bash on an unexpected hook error
-}
+runAsHook(import.meta.url, check);

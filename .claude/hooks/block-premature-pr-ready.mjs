@@ -31,8 +31,7 @@
 //
 // ../scripts/watch-prs.mjs imports `viewPullRequest`, `gateFindings` and
 // `ciPending` to make this gate's decision before it marks a pull request
-// ready, so importing this file runs no hook: it gates only as the process's
-// entry point.
+// ready, so importing this file runs no hook.
 //
 // Exit 0 allows the call; exit 2 blocks it and feeds stderr back to Claude.
 // Fails open on an unreadable event and on any error before a `gh pr ready` is
@@ -42,20 +41,15 @@
 // docs/notes/agent-hooks-and-scripts.md.
 
 import { spawnSync } from "node:child_process";
-import {
-  existsSync,
-  mkdtempSync,
-  realpathSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { parseRepositorySlug } from "../../scripts/check-merge-gate-identities.mjs";
 import { isSquashComment } from "../scripts/format-squash-message.mjs";
-import { commandOf, eventCwd, eventForTools } from "./lib/event.mjs";
+import { Refusal, refuse, runAsHook } from "./lib/bashHooks.mjs";
+import { commandOf, eventCwd } from "./lib/event.mjs";
 import { ledgerPath } from "./lib/reviewLock.mjs";
 import {
   leadingCdDestination,
@@ -111,8 +105,7 @@ const UNEXPECTED =
   "ready; retry the call, and report it to the maintainer if it repeats";
 
 function block(reason) {
-  process.stderr.write(`Blocked by block-premature-pr-ready hook: ${reason}\n`);
-  process.exit(2);
+  refuse(`Blocked by block-premature-pr-ready hook: ${reason}\n`);
 }
 
 const FALSE_FLAG_VALUE = /^(?:false|f|0)$/i;
@@ -522,41 +515,29 @@ function gate(invocation, cwd) {
 
 let gating = false;
 
-function main() {
-  const event = eventForTools("Bash");
-  if (event === null) process.exit(0); // unreadable, or another tool
+function gateCall(event) {
   const command = commandOf(event);
-  if (command === null || !command.includes("ready")) process.exit(0);
+  if (command === null || !command.includes("ready")) return;
   const invocations = splitSegments(command)
     .map(readyInvocation)
     .filter((invocation) => invocation !== null);
-  if (invocations.length === 0) process.exit(0);
+  if (invocations.length === 0) return;
 
   gating = true;
   const called = resolve(eventCwd(event) ?? process.cwd());
   const cwd = leadingCdDestination(command, called) ?? called;
   for (const invocation of invocations) gate(invocation, cwd);
-  process.exit(0);
 }
 
-/** Whether this file is the process's entry point rather than an import. */
-function invokedAsHook() {
+export function check(event) {
   try {
-    return (
-      realpathSync(process.argv[1] ?? "") === fileURLToPath(import.meta.url)
-    );
-  } catch {
-    return false;
-  }
-}
-
-if (invokedAsHook()) {
-  try {
-    main();
-  } catch {
+    gateCall(event);
+  } catch (error) {
     // Before a `gh pr ready` is found an error fails open, so no other Bash call
     // can be wedged; after, the call it would allow is the one being gated.
-    if (gating) block(`${UNEXPECTED}.`);
-    process.exit(0);
+    if (error instanceof Refusal || !gating) throw error;
+    block(`${UNEXPECTED}.`);
   }
 }
+
+runAsHook(import.meta.url, check);
