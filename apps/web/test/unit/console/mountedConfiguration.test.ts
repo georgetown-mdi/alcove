@@ -1021,7 +1021,7 @@ describe("the terms of an opened configuration changed here", () => {
       termsEdited: true,
       continuesOpenedExchange: true,
     });
-    expect(warning?.message).toMatch(/still holds its terms as they were/);
+    expect(warning?.message).toMatch(/differ from the ones your partner holds/);
     expect(warning?.message).toMatch(
       /Starting the exchange saves these terms to alcove\.yaml/,
     );

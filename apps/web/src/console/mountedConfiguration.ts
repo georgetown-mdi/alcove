@@ -575,18 +575,11 @@ export function editedTermsWarning(
   if (state.status !== "opened" || !termsEdited) return undefined;
   if (!continuesOpenedExchange) return undefined;
   const savesAndMakesUpdate = state.keyFileFault === undefined;
-  const [changed, wayBack] = termsPlacedInPart(state)
-    ? [
-        "This page would save terms that differ from the ones your partner holds.",
-        "close the configuration and open it again",
-      ]
-    : [
-        "You changed the matching terms of the configuration you opened, and " +
-          "your partner still holds its terms as they were.",
-        "undo the change",
-      ];
+  const wayBack = termsPlacedInPart(state)
+    ? "close the configuration and open it again"
+    : "undo the change";
   const lines = [
-    changed,
+    "This page would save terms that differ from the ones your partner holds.",
     "Starting the exchange saves these terms to alcove.yaml, and your " +
       "partner refuses the run until they apply them. To keep the terms " +
       `your partner holds, ${wayBack} before you start.`,

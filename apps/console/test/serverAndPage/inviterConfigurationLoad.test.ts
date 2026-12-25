@@ -3288,7 +3288,7 @@ describe("keys from an opened configuration", () => {
     expect(seatedEditor(used).editor.keysAuthored).toBeUndefined();
     expect(keysView(used).keysFromOpenedConfiguration).toBe(false);
     expect(reviewWarning(used)?.message).toMatch(
-      /^You changed the matching terms of the configuration you opened/,
+      /^This page would save terms that differ from the ones your partner holds\. /,
     );
   });
 
