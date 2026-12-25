@@ -818,6 +818,9 @@ The digests are compared in the check and never printed.
 Last, in each chart namespace, it runs `alcove identity fingerprint` on a signing identity held in a Secret, twice, under the chart's pod settings: once with the Secret mounted directly at `defaultMode: 0600`, and once as the chart mounts it with `signing.identitySecret` set.
 It reads the mode from the CLI's permission warning in each log, and fails unless the direct mount is reported at `0640` and the chart's copy draws no warning ([Mounting the signing identity](DEPLOYMENT.md#mounting-the-signing-identity)).
 
+Those four passes, each in a namespace of its own, run at the same time on the one cluster, and each output line of a pass is prefixed with its namespace.
+A failing pass prints its namespace's diagnostics and the others run to their end; the check then fails, naming every pass that failed.
+
 `scripts/helm-chart.test.mjs` renders the chart's defaults with `helm template` and holds them to the manifests in DEPLOYMENT.md, field for field apart from labels, along with `helm lint --strict` and each value's effect.
 It also packages the chart as the release workflow does and pushes it to a registry it runs on loopback, checking the file name, the `Digest:` line `helm push` prints, and the rule the release depends on: the same bytes and the same modification time give one digest, and a byte-identical copy with another time gives another.
 Without `helm` on the host its rendering legs skip and say so; `static_checks.yaml` installs the version `.github/actions/setup-helm` pins, so a change to the manifests alone is held to the chart there.

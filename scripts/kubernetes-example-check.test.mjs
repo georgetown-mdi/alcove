@@ -1,7 +1,15 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { spawnSync } from "node:child_process";
+import {
+  chmodSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { parseAllDocuments } from "yaml";
 
 import { publishedCertificatePair } from "./check-release-signing.mjs";
@@ -14,6 +22,8 @@ import {
   jsonDocuments,
   nodeImageVersion,
   readBackFailures,
+  run,
+  runPasses,
   scratchOf,
   signingIdentityFailures,
 } from "./kubernetes-example-check.mjs";
@@ -520,4 +530,205 @@ describe("the admission policies in docs/DEPLOYMENT.md", () => {
       PROVENANCE_PREDICATE_TYPE,
     );
   });
+});
+
+describe("run", () => {
+  const node = (script, ...rest) => ["-e", script, ...rest];
+  const failing = node(
+    "process.stderr.write('no such thing'); process.exit(3)",
+  );
+
+  it("throws with the command line and stderr, unless the failure is allowed", async () => {
+    await expect(run(process.execPath, failing)).rejects.toThrow(
+      /exit\(3\) exited 3:\nno such thing$/,
+    );
+    await expect(
+      run(process.execPath, failing, { allowFailure: true }),
+    ).resolves.toMatchObject({ status: 3, stderr: "no such thing" });
+  });
+
+  it("withholds the arguments and stderr of a secret command", async () => {
+    const script = node(
+      "process.stderr.write(process.argv[1]); process.exit(1)",
+      "the-invitation",
+    );
+    const error = await run(process.execPath, script, { secret: true }).catch(
+      (thrown) => thrown,
+    );
+    expect(error.message).toMatch(/exited 1; its 14 bytes of stderr/);
+    expect(error.message).not.toContain("the-invitation");
+  });
+
+  it("feeds its input, and allows a command that leaves it unread", async () => {
+    const echo = node("process.stdin.pipe(process.stdout)");
+    await expect(
+      run(process.execPath, echo, { input: "given" }),
+    ).resolves.toMatchObject({ status: 0, stdout: "given" });
+    await expect(
+      run(process.execPath, node("process.exit(0)"), {
+        input: "x".repeat(4 * 1024 * 1024),
+      }),
+    ).resolves.toMatchObject({ status: 0 });
+  });
+
+  it("throws for a command that does not exist, failure allowed or not", async () => {
+    await expect(
+      run("alcove-no-such-command", [], { allowFailure: true }),
+    ).rejects.toThrow(/ENOENT/);
+  });
+});
+
+describe("runPasses", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  const captured = (stream) => {
+    const chunks = [];
+    vi.spyOn(stream, "write").mockImplementation((chunk) => {
+      chunks.push(String(chunk));
+      return true;
+    });
+    return () => chunks.join("").split("\n").filter(Boolean);
+  };
+  const tick = () => new Promise((resolve) => setTimeout(resolve, 5));
+  const fakeKubectl = () => {
+    const calls = [];
+    const kubectl = async (args) => {
+      calls.push(args);
+      return { stdout: `${args[2]} of ${args[1]}\n` };
+    };
+    return { calls, kubectl };
+  };
+
+  it("lets the other passes end, then fails naming each failed pass", async () => {
+    const out = captured(process.stdout);
+    captured(process.stderr);
+    const ended = [];
+    const pass = (namespace, fails) => ({
+      namespace,
+      describe: namespace,
+      run: async () => {
+        if (fails) throw new Error("broke");
+        await tick();
+        ended.push(namespace);
+      },
+    });
+    const passes = [
+      pass("one", true),
+      pass("two"),
+      pass("three", true),
+      pass("four"),
+      pass("five"),
+    ];
+    await expect(runPasses(fakeKubectl().kubectl, passes)).rejects.toThrow(
+      /^2 of 5 passes failed: one, three$/,
+    );
+    expect(ended.sort()).toEqual(["five", "four", "two"]);
+    for (const { namespace } of passes) {
+      const lines = out().filter((line) => line.startsWith(`[${namespace}] `));
+      expect(lines[0]).toBe(`[${namespace}] === started: ${namespace} ===`);
+      expect(lines.at(-1)).toMatch(
+        /=== (completed in|failed after) \d+ s ===$/,
+      );
+    }
+  });
+
+  it("prints a failed pass's error and its own namespace's diagnostics", async () => {
+    captured(process.stdout);
+    const errors = captured(process.stderr);
+    const { calls, kubectl } = fakeKubectl();
+    const passes = ["fine", "broken"].map((namespace) => ({
+      namespace,
+      describe: namespace,
+      run: async () => {
+        if (namespace === "broken") throw new Error("no key\nwas saved");
+      },
+    }));
+    await expect(runPasses(kubectl, passes)).rejects.toThrow(/broken/);
+    expect(calls.map((args) => args.slice(0, 3))).toEqual([
+      ["-n", "broken", "get"],
+      ["-n", "broken", "describe"],
+      ["-n", "broken", "describe"],
+    ]);
+    expect(errors()).toEqual([
+      "[broken] no key",
+      "[broken] was saved",
+      "[broken] get of broken",
+      "[broken] describe of broken",
+      "[broken] describe of broken",
+    ]);
+  });
+
+  it("runs all the passes it is given at the same time", async () => {
+    captured(process.stdout);
+    let running = 0;
+    let seen = 0;
+    const passes = Array.from({ length: 6 }, (_, index) => ({
+      namespace: `pass-${index}`,
+      describe: "",
+      run: async () => {
+        seen = Math.max(seen, ++running);
+        await tick();
+        running--;
+      },
+    }));
+    await runPasses(fakeKubectl().kubectl, passes);
+    expect(seen).toBe(6);
+  });
+});
+
+// The whole script over stand-ins for the four tools it runs, where every
+// pass fails at its first `docker run`. The stand-ins are shell scripts.
+describe.skipIf(process.platform === "win32")("the script's passes", () => {
+  const stubs = {
+    kind: "exit 0",
+    helm: "exit 0",
+    docker: "exit 1",
+    kubectl: [
+      'case "$*" in',
+      `  *"version -o json"*) echo '{"serverVersion":{"gitVersion":"v1.0.0"}}' ;;`,
+      `  *"--dry-run=client"*) echo '{"kind":"List","items":[]}' ;;`,
+      '  *"get jobs,pods,pvc"*) echo "objects of $4" ;;',
+      "esac",
+    ].join("\n"),
+  };
+
+  it("runs all four, and names each with its own namespace's diagnostics", () => {
+    const bin = mkdtempSync(join(tmpdir(), "alcove-k8s-stubs-"));
+    try {
+      for (const [name, body] of Object.entries(stubs)) {
+        writeFileSync(join(bin, name), `#!/bin/sh\n${body}\n`);
+        chmodSync(join(bin, name), 0o755);
+      }
+      const result = spawnSync(
+        process.execPath,
+        ["scripts/kubernetes-example-check.mjs", "alcove:test"],
+        {
+          cwd: REPOSITORY_ROOT,
+          encoding: "utf8",
+          env: {
+            ...process.env,
+            PATH: `${bin}${delimiter}${process.env.PATH}`,
+          },
+          timeout: 30_000,
+        },
+      );
+      const namespaces = [
+        "alcove-image-user",
+        "alcove-arbitrary-uid",
+        "alcove-chart-image-user",
+        "alcove-chart-arbitrary-uid",
+      ];
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain(
+        `4 of 4 passes failed: ${namespaces.join(", ")}`,
+      );
+      for (const namespace of namespaces) {
+        expect(result.stderr).toContain(
+          `[${namespace}] objects of ${namespace}\n`,
+        );
+      }
+    } finally {
+      rmSync(bin, { recursive: true, force: true });
+    }
+  }, 60_000);
 });
