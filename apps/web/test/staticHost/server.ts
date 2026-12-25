@@ -1,6 +1,6 @@
-import { createHash } from "node:crypto";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { extname, join, resolve, sep } from "node:path";
+import { createHash } from "node:crypto";
 import { createServer } from "node:http";
 
 import { headersForPath, parseHeadersFile } from "./headersFile";
