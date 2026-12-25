@@ -3,8 +3,8 @@ import path from "node:path";
 import { z } from "zod";
 
 import { holdsPrivateKeyMaterial } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
-import { unnamedPartyIdentity } from "@alcove/linkage-terms/partyIdentityLabel";
 import { maxCodeUnits } from "@alcove/document-schema/maxCodeUnits";
+import { unnamedPartyIdentity } from "@alcove/linkage-terms/partyIdentityLabel";
 
 import {
   IDENTITY_CONTROL_CHAR_MESSAGE,

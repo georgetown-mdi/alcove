@@ -1,15 +1,15 @@
 import path from "node:path";
 
+import {
+  defaultSigningIdentity,
+  signingIdentityDirectories,
+} from "@jobs/signingIdentity";
 import { jobJsonResponse, readJobApiConfig } from "@jobs/gate";
 import {
   jobRendezvousDirs,
   rendezvousHoldsAnyDirectory,
   useJobRendezvousProvisioning,
 } from "@jobs/jobRendezvous";
-import {
-  defaultSigningIdentity,
-  signingIdentityDirectories,
-} from "@jobs/signingIdentity";
 import { gateJobRoute } from "@jobs/routeSupport";
 
 import { defineJobRoute } from "../jobRoute";

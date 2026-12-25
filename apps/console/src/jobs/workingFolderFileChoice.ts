@@ -10,10 +10,10 @@ import path from "node:path";
 
 import { isAdmissibleInputName } from "@alcove/console-job-api/workInputName";
 
+import { accountSigningIdentityEntryTest } from "./signingIdentity";
 import { isConsoleOwnedFolderName } from "./consoleOwnedFiles";
 import { readBoundedMountedBytes } from "./boundedMountedFile";
 import { resolveMountFile } from "./mountBrowse";
-import { accountSigningIdentityEntryTest } from "./signingIdentity";
 
 import type { WorkingFolderFileStatus } from "@alcove/console-job-api/mountBrowsePurpose";
 
