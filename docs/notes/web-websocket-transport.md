@@ -571,10 +571,17 @@ The reading after a ruling is how this note applies the ruling to the fork, not 
    - The relay is always in the browser's ICE servers, not added on a retry: "I want the production site to work without frictions, so whatever that takes."
    - The relay is monitored for abuse.
 
-   None of it is built.
+   As built:
+
+   - The registrar enrolls a relay key without the relay-owner token ([RELAY_CREDENTIALS.md](../spec/RELAY_CREDENTIALS.md#enrolling-without-a-token)).
+     The browser enrolls right before each run that uses the relay, not when the invitation is created ([RELAY_CREDENTIALS.md](../spec/RELAY_CREDENTIALS.md#enrolling-at-a-default-relay)).
+   - The registrar keeps counts for the relay's monitoring to read ([infra/relay/README.md](../../infra/relay/README.md#what-it-counts)).
+   - Superseded 2026-10-22: the always-on default.
+     Production and staging offer the relay switched off, and the demo site alone lists it in every browser exchange ([turn-provisioning-governance.md](turn-provisioning-governance.md#what-this-record-assumes)).
+
    What it changes for this fork:
 
-   - **The one-shot gap's cause goes away once that enrollment is built.** A one-shot production exchange will have a row in the table coturn reads, the table this fork's reading checks the relay's proof against, so registration as ruled admits it with no change to the mechanism, since the later ruling reaches this relay (below).
+   - **The one-shot gap's cause goes away with that enrollment.** A one-shot exchange that uses the relay has a row in the table coturn reads, the table this fork's reading checks the relay's proof against, so registration as ruled admits it with no change to the mechanism, since the later ruling reaches this relay (below).
    - **The trade's argument against possession is weaker.** It rested on the direction that a relay is never public, which the later ruling reverses for the TURN relay, and the ruling below for this relay too.
 
    **A ruling on the WebSocket relay (2026-10-15).**
