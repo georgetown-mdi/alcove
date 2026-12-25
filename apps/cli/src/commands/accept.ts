@@ -763,9 +763,13 @@ interface AcceptReadyShared {
   /** Beside `partnerSigns`: the kept configuration names a signing identity
    * file, so turning signing on needs no path. */
   keptNamesIdentityFile?: true;
+  /** Beside `partnerSigns`: no key was offered, since it may not be written
+   * where it would go. */
+  signingKeyRefused?: true;
   /** The signing identity this acceptance signs with: the one
-   * `--identity-file` names, which it writes into the configuration, or the
-   * one found where no flag names one. */
+   * `--identity-file` names, which it writes into the configuration, the one
+   * found where no flag names one, or the one the operator took the offer to
+   * make, whose key may not exist until `signsWith` is called. */
   signing?: AcceptSigning;
   /**
    * The opened, empty store the kept configuration's `key_store` or the
@@ -1323,6 +1327,24 @@ function withOwnFolders(
 }
 
 /**
+ * The connection a new configuration written from `token`'s endpoint takes,
+ * as far as the folders it shares go: this party's folder paths placed in a
+ * shared-folder one.
+ */
+function offlineNewConnection(
+  token: InvitationToken,
+  folderPath: string | undefined,
+  outboundPath: string | undefined,
+): ConnectionConfig {
+  const { connection, seeded } = connectionFromEndpoint(
+    token.connectionEndpoint,
+  );
+  return seeded && connection.channel === "filedrop"
+    ? withOwnFolders(connection, folderPath, outboundPath)
+    : connection;
+}
+
+/**
  * The connection an online acceptance uses: the one its URL and flags build,
  * validated before the input file is read, with a split pair the invitation's
  * endpoint names grafted on where neither `--outbound-path` nor
@@ -1471,8 +1493,9 @@ export async function validateAccept(params: {
    * Ask the operator whether to turn signed receipts on, making the signing
    * key at `keyPath`, where the invitation's inviter signs, this party does
    * not, and no key is found. Asked once the invitation's terms have passed
-   * their checks, and not where `identityFile` names the key. Omitted where
-   * nobody can answer, which signs only with a key already there.
+   * their checks, and not where `identityFile` names the key or the key may
+   * not be written, which is said instead. Omitted where nobody can answer,
+   * which signs only with a key already there.
    */
   askToSign?: (keyPath: string) => Promise<boolean>;
   /**
@@ -1607,31 +1630,45 @@ export async function validateAccept(params: {
     resolveIdentity(
       await identityFromFlagOrPrompt(options.identity, askIdentity),
     );
-  const { accepted, brokerAuthority, signing, csvDelimiter, keptTake } =
-    await checkAcceptance({
-      token,
-      kept,
-      identity: myIdentity,
-      options,
-      log,
-      ...(askToSign !== undefined && { askToSign }),
-      ...(identityFile !== undefined && {
-        identityFlag: {
-          identityFile,
-          runsSigned:
-            run &&
-            keptConfig?.signing?.mode === "certificate" &&
-            (resolved.mode === "online" ||
-              (keptConfig.connection.channel === "webrtc" &&
-                resolved.input !== undefined)),
-        },
-      }),
-      suppliedCsvDelimiter: csvDelimiterArg,
-      ownDeduplicate: keptConfig === undefined && ownDeduplicate === true,
-      checksEndpointBroker:
-        resolved.mode !== "online" && keptConfig === undefined,
-      emit: consentSurfaceSink({ log, toPromptStream: !consentToTerms }),
-    });
+  const {
+    accepted,
+    brokerAuthority,
+    signing,
+    signingKeyRefused,
+    csvDelimiter,
+    keptTake,
+  } = await checkAcceptance({
+    token,
+    kept,
+    identity: myIdentity,
+    options,
+    log,
+    ...(askToSign !== undefined && {
+      signingOffer: {
+        ask: askToSign,
+        newConnection: () =>
+          online !== undefined
+            ? online.connection
+            : offlineNewConnection(token, folderPath, options.outboundPath),
+      },
+    }),
+    ...(identityFile !== undefined && {
+      identityFlag: {
+        identityFile,
+        runsSigned:
+          run &&
+          keptConfig?.signing?.mode === "certificate" &&
+          (resolved.mode === "online" ||
+            (keptConfig.connection.channel === "webrtc" &&
+              resolved.input !== undefined)),
+      },
+    }),
+    suppliedCsvDelimiter: csvDelimiterArg,
+    ownDeduplicate: keptConfig === undefined && ownDeduplicate === true,
+    checksEndpointBroker:
+      resolved.mode !== "online" && keptConfig === undefined,
+    emit: consentSurfaceSink({ log, toPromptStream: !consentToTerms }),
+  });
   const partnerSigns =
     signing === undefined &&
     partnerSignsWhereYouDoNot(
@@ -1684,6 +1721,7 @@ export async function validateAccept(params: {
       ...(signing !== undefined && { signing }),
       ...(partnerSigns && {
         partnerSigns,
+        ...(signingKeyRefused && { signingKeyRefused }),
         ...(keptConfig?.signing?.identityFile !== undefined && {
           keptNamesIdentityFile: true,
         }),
@@ -1753,6 +1791,8 @@ interface CheckedAcceptance {
   brokerAuthority: DialedBrokerHostAndPort | undefined;
   /** The signing identity this acceptance signs with, if any. */
   signing: AcceptSigning | undefined;
+  /** A signing key was not offered, since it may not be written. */
+  signingKeyRefused?: true;
   /** The delimiter this acceptance reads its input by. */
   csvDelimiter: string | undefined;
   /** What taking the invitation into the kept configuration and its stored
@@ -1764,7 +1804,7 @@ interface CheckedAcceptance {
  * The checks of an acceptance made under the name `identity`, over the
  * configuration `kept` where there is one ({@link openKeptAcceptance}), in
  * this order: the signing identity, then the invitation's own terms, then
- * what a take of it writes. `askToSign` is asked after them. `emit` shows
+ * what a take of it writes. `signingOffer` is made after them. `emit` shows
  * what the signing lines state.
  *
  * @throws {UsageError} for a signing identity or terms refused, telling
@@ -1779,16 +1819,28 @@ async function checkAcceptance(params: {
   /** `--identity-file`, and whether this acceptance runs signed with the kept
    * configuration's identity (see {@link acceptSigningIdentity}). */
   identityFlag?: { identityFile: string; runsSigned: boolean };
-  /** See {@link validateAccept}. */
-  askToSign?: (keyPath: string) => Promise<boolean>;
+  /** Where a signing key can be offered: the question (see
+   * {@link validateAccept}), and the connection a new configuration takes. */
+  signingOffer?: {
+    ask: (keyPath: string) => Promise<boolean>;
+    newConnection: () => ConnectionConfig;
+  };
   suppliedCsvDelimiter?: string | undefined;
   ownDeduplicate?: boolean;
   checksEndpointBroker?: boolean;
   emit: ConsentSurfaceSink;
   onRefusal?: (reason: InvitationRefusalReason) => void;
 }): Promise<CheckedAcceptance> {
-  const { token, kept, identity, options, log, identityFlag, askToSign, emit } =
-    params;
+  const {
+    token,
+    kept,
+    identity,
+    options,
+    log,
+    identityFlag,
+    signingOffer,
+    emit,
+  } = params;
   const { configFile: configPath } = options;
   const keptSettings = kept?.config.signing;
   const signingParams = {
@@ -1808,7 +1860,7 @@ async function checkAcceptance(params: {
       ? await acceptSigningIdentity({ ...signingParams, ...identityFlag })
       : await foundAcceptSigningIdentity({
           ...signingParams,
-          atTerminal: askToSign !== undefined,
+          atTerminal: signingOffer !== undefined,
         });
   if (
     token.inviterSigningFingerprint === undefined &&
@@ -1853,8 +1905,9 @@ async function checkAcceptance(params: {
         })
       : undefined;
   const { inviterSigningFingerprint } = token;
+  let signingKeyRefused: true | undefined;
   if (
-    askToSign !== undefined &&
+    signingOffer !== undefined &&
     identityFlag === undefined &&
     signing === undefined &&
     inviterSigningFingerprint !== undefined &&
@@ -1863,13 +1916,24 @@ async function checkAcceptance(params: {
     const offer = signingKeyOffer({
       ...signingParams,
       inviterSigningFingerprint,
+      newConnection: signingOffer.newConnection,
     });
-    if (await askToSign(offer.keyPath)) {
+    if (offer.notOffered !== undefined) {
+      for (const line of offer.notOffered) emit(line);
+      signingKeyRefused = true;
+    } else if (await signingOffer.ask(offer.keyPath)) {
       emit(offer.line);
       signing = offer.signing;
     }
   }
-  return { accepted, brokerAuthority, signing, csvDelimiter, keptTake };
+  return {
+    accepted,
+    brokerAuthority,
+    signing,
+    ...(signingKeyRefused && { signingKeyRefused }),
+    csvDelimiter,
+    keptTake,
+  };
 }
 
 /**
@@ -3394,6 +3458,7 @@ export async function handler(argv: Arguments): Promise<void> {
         allowedRelays: ready.allowedRelays,
         pinReplacement: ready.pinReplacement,
         partnerSigns: ready.partnerSigns === true,
+        signingKeyRefused: ready.signingKeyRefused === true,
         ...(ownColumnByField !== undefined && { ownColumnByField }),
         ownSideGrouped: ownTerms.deduplicate,
         ...(keptConfigurationTake !== undefined
@@ -3416,6 +3481,7 @@ export async function handler(argv: Arguments): Promise<void> {
                     operatorSuppliedText(ready.signing.defaultIdentityFile),
                   ),
                 }),
+                signingIdentityMade: ready.signing?.makesKey === true,
                 runsExchange: keptRun !== undefined,
                 ...(keptRun !== undefined && { runWrites: keptRun.writes }),
               },
@@ -3723,19 +3789,17 @@ interface KeptRecordsRefresh {
 }
 
 /**
- * Write what this acceptance records into the kept configuration at
- * `keptConfigPath`, leaving the rest of the user's config untouched. Each
- * caller writes the key after these, so a failure here leaves none behind.
+ * Refuse, with nothing written, a value {@link writeKeptConfigurationRecords}
+ * writes that the file at `keptConfigPath` reaches through a YAML anchor,
+ * alias, or merge key.
  */
-function writeKeptConfigurationRecords(
+function assertKeptRecordsUnanchored(
   ready: OfflineAcceptReady,
   keptConfigPath: string,
   retainModeSettings: ReadonlyArray<RetainModeSetting> = [],
-): KeptRecordsRefresh {
+): void {
   const { signing } = ready;
   const { invitationRelay, inviterSigningFingerprint } = ready.accepted;
-  // Each write below is its own, so a path one of them would refuse
-  // is refused here, before the first leaves the file changed.
   assertRunConfigWritesUnanchored(
     keptConfigPath,
     [
@@ -3753,6 +3817,23 @@ function writeKeptConfigurationRecords(
     ],
     "writing the configuration or the key file",
   );
+}
+
+/**
+ * Write what this acceptance records into the kept configuration at
+ * `keptConfigPath`, leaving the rest of the user's config untouched. Each
+ * caller writes the key after these, so a failure here leaves none behind.
+ */
+function writeKeptConfigurationRecords(
+  ready: OfflineAcceptReady,
+  keptConfigPath: string,
+  retainModeSettings: ReadonlyArray<RetainModeSetting> = [],
+): KeptRecordsRefresh {
+  const { signing } = ready;
+  const { invitationRelay, inviterSigningFingerprint } = ready.accepted;
+  // Each write below is its own, so a path one of them would refuse
+  // is refused here, before the first leaves the file changed.
+  assertKeptRecordsUnanchored(ready, keptConfigPath, retainModeSettings);
   // The operator has just re-consented to THIS invitation's terms (the
   // prompt above, or --consent-to-terms, gates every write here), so
   // the machine-managed consent record is rewritten while the
@@ -3809,6 +3890,11 @@ async function takeIntoKeptConfiguration(
   const keptRunEventStream =
     keptRun !== undefined ? openEventStream(options.eventStream) : undefined;
   // Ahead of the writes, so a key that cannot be made leaves them unmade.
+  assertKeptRecordsUnanchored(
+    ready,
+    options.configFile,
+    take.retainModeSettings,
+  );
   await ready.signing?.signsWith(ready.connection);
   // Widened by the assertion: the write callback assigns it, which
   // control-flow narrowing does not follow.
@@ -3891,6 +3977,7 @@ async function takeIntoKeptConfiguration(
         stoppedForThem: ready.stop === "partnerSigns",
         keptConfiguration: true,
         namesIdentityFile: ready.keptNamesIdentityFile === true,
+        keyRefused: ready.signingKeyRefused === true,
       }),
     );
   if (keptRun !== undefined)
@@ -3919,6 +4006,10 @@ async function writeAcceptedFiles(
   // Opened at the decision to run, as {@link runAcceptedExchange} opens it.
   const keptRunEventStream =
     keptRun !== undefined ? openEventStream(options.eventStream) : undefined;
+  if (ready.reuseExistingConfig) {
+    assertReusedConfigPresent(options.configFile);
+    assertKeptRecordsUnanchored(ready, options.configFile);
+  }
   // Ahead of the writes, so a key that cannot be made leaves them unmade.
   await signing?.signsWith(ready.connection);
   const spec: ExchangeSpec = {
@@ -4080,6 +4171,7 @@ async function writeAcceptedFiles(
         stoppedForThem: ready.stop === "partnerSigns",
         keptConfiguration: ready.reuseExistingConfig,
         namesIdentityFile: ready.keptNamesIdentityFile === true,
+        keyRefused: ready.signingKeyRefused === true,
       }),
     );
   const pinNotice =

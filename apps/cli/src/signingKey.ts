@@ -100,11 +100,17 @@ interface SigningKeySettings {
   signing?: { identityFile?: string | undefined } | undefined;
 }
 
+/** Why a key may not be written at `location` for `connection`, if it may not
+ * ({@link signingKeyWriteRefusal}), in the words of the command making it. */
+export type KeyWriteRefusalFor = (
+  location: SigningIdentityLocation,
+  connection: SharedFolderConnection,
+) => UsageError | undefined;
+
 /**
  * The signing key the configuration `spec`, at `configPath`, signs receipts
  * with, made where the location it resolves to holds none. A key already
- * there is loaded and left as it is. `namedWith` is how the command takes
- * another path for the key.
+ * there is loaded and left as it is.
  *
  * @throws {UsageError} for a file there that does not load as a key, and
  *   where the key may not or cannot be made, with nothing written.
@@ -114,7 +120,8 @@ export async function signingKeyForReceipts(
   configPath: string,
   spec: SigningKeySettings,
   log: ResolveSigningIdentityInput["log"],
-  namedWith = "signing.identity_file",
+  writeRefusal: KeyWriteRefusalFor = (location, connection) =>
+    signingKeyWriteRefusal(location, connection, "signing.identity_file"),
 ): Promise<SigningKeyForReceipts> {
   const asWritten = spec.signing?.identityFile;
   const location = locateOwnSigningIdentity({
@@ -128,11 +135,7 @@ export async function signingKeyForReceipts(
     throw unavailableSigningIdentityError(location);
   const name = namingLabel(spec.linkageTerms.identity);
   if (nothingAt(location.path)) {
-    const refusal = signingKeyWriteRefusal(
-      location,
-      spec.connection,
-      namedWith,
-    );
+    const refusal = writeRefusal(location, spec.connection);
     if (refusal !== undefined) throw refusal;
   }
   // A link that names no file is no key either.

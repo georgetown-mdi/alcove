@@ -100,7 +100,10 @@ import {
   sampleToken,
 } from "../../invitationDisplayTestSupport";
 import { captureStdio } from "../../loggingTestSupport";
-import { configHomeVariables } from "../../signingEnvironment";
+import {
+  configHomeVariables,
+  expectNoSigningFolder,
+} from "../../signingEnvironment";
 import {
   pathAsDisplayed,
   pathAsShellWord,
@@ -2524,6 +2527,10 @@ describe("alcove accept over a kept configuration and its key file", () => {
       expect(promptConfirmMock).toHaveBeenCalledTimes(2);
       expect(stderr).toContain(`You have no signing key at ${identityFile}.`);
       expect(stderr).toContain(`Made your signing key at ${identityFile}`);
+      expect(stderr).toContain(
+        "signing.mode: set to certificate, with signing.identity_file " +
+          "named-identity.json; accepting makes your signing key there",
+      );
       expect(stderr).not.toContain(SIGN_TOO_LINE);
       expect(fs.existsSync(identityFile)).toBe(true);
       expect(keptConfig(files)["signing"]).toEqual({
@@ -2542,6 +2549,106 @@ describe("alcove accept over a kept configuration and its key file", () => {
       await accept(files, signingToken(), "no", undefined, {}, "yes");
       expect(fs.existsSync(identityFile)).toBe(false);
       expectUnchanged(files);
+    });
+
+    /** Put the default signing folder under a folder of the test's own. */
+    function ownConfigHome(): string {
+      const configHome = fs.mkdtempSync(path.join(dir, "config-home-"));
+      for (const [name, value] of Object.entries(
+        configHomeVariables(configHome),
+      ))
+        vi.stubEnv(name, value);
+      return configHome;
+    }
+
+    test("the take summary says accepting makes the key at the default location", async () => {
+      const configHome = ownConfigHome();
+      const files = keptFiles();
+      const { stderr } = await accept(
+        files,
+        signingToken(),
+        "no",
+        undefined,
+        {},
+        "yes",
+      );
+      expect(stderr).toContain(
+        "signing.mode: set to certificate, signing with your signing " +
+          `identity at ${pathAsDisplayed(path.join(configHome, "alcove", "alcove-signing-identity.json"))}; ` +
+          "accepting makes your signing key there",
+      );
+      expectUnchanged(files);
+      expectNoSigningFolder(configHome);
+    });
+
+    test.each([
+      { writing: "a take into the stored key", keyFile: true },
+      { writing: "the first key", keyFile: false },
+    ])(
+      "a written setting reached through a YAML anchor is refused with no signing key made ($writing)",
+      async ({ keyFile }) => {
+        const configHome = ownConfigHome();
+        const files = keptFiles({ keyFile });
+        fs.appendFileSync(
+          files.configFile,
+          "signing: &s\n  mode: none\nabout:\n  copy: *s\n",
+        );
+        const config = fs.readFileSync(files.configFile, "utf8");
+        const { exitCalls, stderr } = await accept(
+          files,
+          signingToken(),
+          "yes",
+          undefined,
+          {},
+          "yes",
+        );
+        expect(exitCalls).toEqual([[64]]);
+        expect(stderr).toContain(
+          "uses a YAML anchor, alias, or merge key for signing.",
+        );
+        expectNoSigningFolder(configHome);
+        expect(fs.readFileSync(files.configFile, "utf8")).toBe(config);
+        expect(
+          fs.existsSync(files.keyFile)
+            ? fs.readFileSync(files.keyFile, "utf8")
+            : undefined,
+        ).toBe(files.key);
+      },
+    );
+
+    test("a kept key path under an unmounted signing folder is not offered, and the reason names the setting", async () => {
+      const folder = path.join(fs.realpathSync(dir), "run-signing");
+      vi.stubEnv("ALCOVE_SIGNING_DIR", folder);
+      const files = keptFiles({
+        extra: {
+          signing: {
+            mode: "none",
+            identityFile: path.join(folder, "id.json"),
+          },
+        },
+      });
+      const { exitCalls, stderr } = await accept(
+        files,
+        signingToken(),
+        "yes",
+        undefined,
+        {},
+        "yes",
+      );
+      expect(exitCalls).toEqual([]);
+      expect(promptConfirmMock.mock.calls).toEqual([[TAKE_QUESTION]]);
+      expect(stderr).toContain(
+        "Signed receipts are not offered: your signing identity would be " +
+          "written at ",
+      );
+      expect(stderr).toContain(
+        "or name a path in a folder that is mounted with signing.identity_file.",
+      );
+      expect(stderr).not.toContain("alcove identity fingerprint");
+      expect(stderr).toContain(
+        " signing.identity_file=PATH signing.mode=certificate\n",
+      );
+      expect(fs.existsSync(folder)).toBe(false);
     });
 
     test("a kept configuration that signs is taken and runs, with no line about signing", async () => {

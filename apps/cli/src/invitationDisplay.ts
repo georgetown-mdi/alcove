@@ -934,7 +934,8 @@ export function logDecisionFacts(
  *
  * `partnerSigns` is set where the invitation states the inviter's signing
  * fingerprint and the configuration the acceptance writes or keeps does not
- * sign ({@link logPartnerSigns}).
+ * sign ({@link logPartnerSigns}). `signingKeyRefused` beside it is set where
+ * the signing key may not be written where it would go.
  *
  * `keptConfigurationTake` is what taking the invitation into a kept
  * configuration and its stored key writes, present only on such a take
@@ -961,6 +962,7 @@ export function displayInvitation(params: {
   allowedRelays?: ReadonlyArray<string>;
   pinReplacement?: PartnerPinReplacement;
   partnerSigns?: boolean;
+  signingKeyRefused?: boolean;
   keptConfigurationTake?: KeptConfigurationTakeOnSurface;
   keptRunWrites?: KeptRunWritesOnSurface;
   ownColumnByField?: ReadonlyMap<string, string>;
@@ -978,6 +980,7 @@ export function displayInvitation(params: {
     allowedRelays,
     pinReplacement,
     partnerSigns = false,
+    signingKeyRefused = false,
     keptConfigurationTake,
     keptRunWrites,
     ownColumnByField,
@@ -1247,7 +1250,7 @@ export function displayInvitation(params: {
   logDecisionFacts(emit, summary, ownOutboundSend);
   if (endpointDirectories !== undefined)
     logEndpointDirectoryLines(emit, endpointDirectories.directories);
-  if (partnerSigns) logPartnerSigns(emit);
+  if (partnerSigns) logPartnerSigns(emit, signingKeyRefused);
   if (pinReplacement !== undefined)
     logPartnerPinReplacement(emit, pinReplacement, promptFollows);
   if (keptConfigurationTake !== undefined)
@@ -1267,6 +1270,8 @@ export interface KeptConfigurationTakeOnSurface {
   /** The signing identity at the default location the take signs with,
    * with `signing.mode: certificate` and no `signing.identity_file`. */
   signingIdentityDefault?: Displayable;
+  /** Accepting makes the signing identity the take names. */
+  signingIdentityMade?: boolean;
   /** The acceptance runs the exchange from the two once the take is
    * written. */
   runsExchange?: boolean;
@@ -1350,6 +1355,7 @@ function logKeptConfigurationTake(
     keyLocation,
     signingIdentityFile,
     signingIdentityDefault,
+    signingIdentityMade = false,
     runsExchange = false,
     runWrites,
   }: KeptConfigurationTakeOnSurface,
@@ -1374,15 +1380,18 @@ function logKeptConfigurationTake(
       "  signing.partner_fingerprint: set to the invitation's, " +
         sanitizeForDisplay(take.setsPin),
     );
+  const made = signingIdentityMade
+    ? "; accepting makes your signing key there"
+    : "";
   if (signingIdentityFile !== undefined)
     emit(
       "  signing.mode: set to certificate, with signing.identity_file " +
-        signingIdentityFile,
+        `${signingIdentityFile}${made}`,
     );
   if (signingIdentityDefault !== undefined)
     emit(
       "  signing.mode: set to certificate, signing with your signing " +
-        `identity at ${signingIdentityDefault}`,
+        `identity at ${signingIdentityDefault}${made}`,
     );
   if (take.recordsPartnerDeduplicate !== undefined)
     emit(
@@ -1427,16 +1436,23 @@ export const SIGN_TOO_STEP =
   "turn signed receipts on with 'alcove config set " +
   "signing.mode=certificate', which makes your signing key if you have none";
 
+/** {@link SIGN_TOO_STEP} where the signing key may not be written where it
+ * would go. */
+const SIGN_ELSEWHERE_STEP =
+  "turn signed receipts on with 'alcove config set " +
+  "signing.identity_file=PATH signing.mode=certificate', with PATH another " +
+  "place for your signing key";
+
 /**
  * The line saying the partner signs receipts where the configuration the
  * acceptance writes or keeps does not, so the exchange is refused until this
  * party signs too.
  */
-function logPartnerSigns(emit: ConsentSurfaceSink): void {
+function logPartnerSigns(emit: ConsentSurfaceSink, keyRefused: boolean): void {
   emit(
     "  signing.mode: your partner signs receipts, so the " +
       "exchange is refused until you sign too: " +
-      SIGN_TOO_STEP,
+      (keyRefused ? SIGN_ELSEWHERE_STEP : SIGN_TOO_STEP),
   );
 }
 

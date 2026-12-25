@@ -260,10 +260,13 @@ party signs with. In the image with nothing mounted at /run/signing, a
 command that makes the identity creates it beside the configuration, except where that
 file is inside a folder the configuration's filedrop connection shares (path,
 inbound_path or outbound_path), where a partner could read its private key and
-sign as this party. There it writes nothing and exits 64, naming /run/signing
-and signing.identity_file, or --identity-file where alcove accept writes a new
-configuration, and alcove identity fingerprint refuses a --force
-regeneration or an upgrade of an identity already there the same way. It decides this with the test
+sign as this party. There alcove identity fingerprint and alcove config set
+write nothing and exit 64, naming /run/signing and signing.identity_file, and
+alcove identity fingerprint refuses a --force regeneration or an upgrade of an
+identity already there the same way. alcove accept makes no offer there: it
+says why, naming /run/signing and signing.identity_file, or, for a new
+configuration, /run/signing and --identity-file with the command that makes the
+key first, and goes on as it does with no key. Each decides this with the test
 alcove exchange warns by, over the folders the configuration file names; a
 folder a later run is given with --outbound-path is not checked. Where it
 creates the identity there, alcove identity fingerprint says once that a signing folder
@@ -281,7 +284,8 @@ through the links and the current-folder and parent-folder segments of its
 folders. Every command reads and writes the resolved location. A command that
 makes the identity creates the folders missing on the way to that location. In
 the image with nothing mounted at /run/signing, it refuses a resolved path under
-/run/signing, before it makes a key, exiting 64 and naming both remedies. So
+/run/signing, before it makes a key, exiting 64 and naming both remedies;
+alcove accept makes no offer for such a path and says why. So
 /run/signing/../x is not refused, and /run//signing/x and an alias of
 /run/signing are. An identity written into any other part of the container's
 own filesystem is lost with the container.
