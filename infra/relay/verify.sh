@@ -5,9 +5,9 @@
 # run on 2026-09-03/04: 6 pass / 0 fail / 0 unclear
 # (docs/notes/standing-relay-record.md). The exit statuses and message strings the
 # probes below key on are what that run measured against a live coturn instance,
-# not documented shapes assumed in advance, except the UDP 3478 probe's, which
-# has not run against coturn. Fix what a later run gets wrong rather than
-# loosening a probe until it passes.
+# not documented shapes assumed in advance; the UDP 3478 probe's statuses were
+# measured against coturn 4.19.2 in a dev container. Fix what a later run gets
+# wrong rather than loosening a probe until it passes.
 #
 # Eleven probes, in the order a failure matters:
 #
@@ -295,7 +295,7 @@ else
   case "$UDP_STATUS" in
     0) report pass "an Allocate with no credential on UDP 3478 was refused, in an answer with no SOFTWARE attribute" ;;
     6) report fail "the answer to an Allocate on UDP 3478 has a SOFTWARE attribute" \
-         "$UDP_DETAIL; check that /etc/alcove-relay/turnserver.conf sets no-software-attribute" ;;
+         "$UDP_DETAIL; check that /etc/alcove-relay/turnserver.conf does not set software-attribute" ;;
     7) report fail "an Allocate with no credential on UDP 3478 was NOT refused" \
          "check that /etc/alcove-relay/turnserver.conf sets use-auth-secret" ;;
     *) report unclear "could not tell whether an Allocate with no credential on UDP 3478 was refused" "$UDP_DETAIL" ;;

@@ -299,7 +299,9 @@ A web application build can name it as its default relay's STUN url
   no credential to UDP 3478. It fails when the Binding gets no answer, when
   the Allocate succeeds, or when the Allocate's answer has a SOFTWARE
   attribute, and passes the Allocate only on error 401. In a pause it sends
-  the Binding alone.
+  the Binding alone. Both requests were run on 2026-12-25 against coturn
+  4.19.2 built from its release tag in a dev container, not against the live
+  relay or through its cloud firewall.
 - **The settings.** A second `listening-ip`, the private address, and
   `listening-port=3478`, with `no-udp` not set. UDP cannot pass through the
   443 front, which names a TCP client's address in a PROXY header and has no
@@ -313,8 +315,6 @@ A web application build can name it as its default relay's STUN url
   naming a relay address (not measured yet, below). The cloud firewall
   admits none of these.
 - **Not measured yet:**
-  - how coturn answers `verify.sh`'s two requests here: its tests play each
-    answer from a local server;
   - whether coturn refuses a TURN allocation over UDP 3478 made with a valid
     credential; the template sets nothing that refuses one, so a party
     holding one could allocate over plain UDP under the same quotas, peer
