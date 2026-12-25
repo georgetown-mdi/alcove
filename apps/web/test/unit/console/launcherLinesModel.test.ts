@@ -5,6 +5,7 @@ import {
   launcherIntro,
   launcherLines,
   launcherNetworkShareNote,
+  launcherPastedCredentialNote,
 } from "@console/launcherLinesModel";
 import { CRONTAB_ACCOUNT_NOTE } from "@recurring/scheduledRunCommand";
 
@@ -291,5 +292,27 @@ describe("the launcher lines' text", () => {
     );
     expect(note).toContain("\\\\server\\share\\folder");
     expect(note).not.toMatch(/drive of this PC/);
+  });
+});
+
+describe("the note on a pasted credential", () => {
+  const remedy =
+    "Save the credential as a file in your working folder, set the " +
+    "credential path in alcove.yaml to that file's name, and keep that " +
+    "folder out of any sync.";
+
+  test("says a scheduled run cannot read a file the console does not keep", () => {
+    expect(launcherPastedCredentialNote(undefined)).toBe(
+      "A scheduled run cannot read the file the console wrote your pasted " +
+        `SFTP credential to. ${remedy}`,
+    );
+  });
+
+  test("says these lines do not mount the volume that keeps it", () => {
+    expect(launcherPastedCredentialNote("mount")).toBe(
+      "A scheduled run reads the file the console wrote your pasted SFTP " +
+        "credential to only in a container with the same volume at the same " +
+        `path, which these lines do not mount. ${remedy}`,
+    );
   });
 });

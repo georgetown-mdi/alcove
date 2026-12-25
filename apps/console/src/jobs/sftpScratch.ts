@@ -10,8 +10,11 @@ import {
   startedByNativeLauncher,
 } from "./jobEnv";
 import { WORKDIR_MODE, createOwnerOnlyFile } from "./workdir";
+import {
+  isKeptCredentialEntry,
+  warnCredentialEntryLeft,
+} from "./keptCredentials";
 import { JobApiConfigError } from "./gate";
-import { isKeptCredentialEntry } from "./keptCredentials";
 import { isPathWithin } from "./pathContainment";
 import { isProcessRunning } from "./processRunning";
 
@@ -54,7 +57,8 @@ export function resolveSftpCredentialScratchDir(
  * assert it resolves strictly OUTSIDE every operator mount -- the data root,
  * every rendezvous mount, the secrets mount, and the work-input directory,
  * each in both nesting directions -- create it owner-only, and remove every
- * credential no `alcove.yaml` names ({@link sweepPastedCredentials}). A
+ * credential no `alcove.yaml` names ({@link sweepPastedCredentials}), refusing
+ * the start where one cannot be removed. A
  * scratch dir coinciding with, nesting under, or containing any of those
  * mounts would expose a pasted secret or be destroyed by the boot sweep, so it
  * refuses the boot. Containment is checked
@@ -94,7 +98,9 @@ export function setupSftpCredentialScratchDir(
   }
   assertScratchOutside(realpathIfPresent(resolved), exclusions);
   try {
-    sweepPastedCredentials(resolved, dataRoot);
+    sweepFolder(resolved, dataRoot, [], (_name, error) => {
+      throw error;
+    });
   } catch (error) {
     throw scratchFsError(resolved, "swept", error);
   }
@@ -273,38 +279,58 @@ function realpathIfPresent(dir: string): string {
 }
 
 /**
- * Whether `name`, an entry of the scratch directory, is the subdirectory of
- * another console that is still running. An id Windows has since given to
- * another program counts as running, so what a console left under it waits for
- * a later start's sweep.
+ * Whether `name`, a directory in the scratch directory, is one a console made
+ * there that no other running console uses. Only Windows makes any, each named
+ * by a process id. An id Windows has since given to another program counts as
+ * running, so what a console left under it waits for a later sweep.
  */
-function belongsToRunningConsole(name: string): boolean {
+function isSweptConsoleDir(name: string): boolean {
   if (process.platform !== "win32" || !/^[1-9]\d*$/.test(name)) return false;
   const pid = Number(name);
-  return pid !== process.pid && isProcessRunning(pid);
+  return pid === process.pid || !isProcessRunning(pid);
 }
 
 /**
  * Remove from the scratch directory every pasted credential that no
  * `alcove.yaml` may still name ({@link isKeptCredentialEntry}) and that is not
  * one of `held`, the files this console uses now, with the subdirectories this
- * empties. A running console's own ({@link belongsToRunningConsole}) is left
- * alone. It runs at the server's start, at its stop, and wherever the console
- * lets go of a credential. A missing or unreadable directory is a no-op.
+ * empties. A directory no console made there, such as a volume's `lost+found`,
+ * and a running console's own are left alone ({@link isSweptConsoleDir}). It
+ * runs at the server's start, at its stop, and wherever the console lets go of
+ * a credential. A missing or unreadable directory is a no-op. It never throws:
+ * an entry it cannot handle is logged and left for the next sweep.
  */
 export function sweepPastedCredentials(
   scratchDir: string,
   dataRoot: string,
   held: ReadonlyArray<string> = [],
 ): void {
-  for (const entry of entriesOf(scratchDir)) {
-    const entryPath = path.join(scratchDir, entry.name);
-    if (entry.isDirectory()) {
-      if (belongsToRunningConsole(entry.name)) continue;
-      sweepPastedCredentials(entryPath, dataRoot, held);
-      if (fs.readdirSync(entryPath).length === 0) fs.rmdirSync(entryPath);
-    } else if (!isKeptCredentialEntry(entryPath, dataRoot, held))
-      fs.rmSync(entryPath, { force: true });
+  sweepFolder(scratchDir, dataRoot, held, warnCredentialEntryLeft);
+}
+
+/** {@link sweepPastedCredentials} of `folder`, giving `unhandled` each entry
+ * that threw. `ownsDirectories` is false below the scratch directory, where a
+ * console makes none. */
+function sweepFolder(
+  folder: string,
+  dataRoot: string,
+  held: ReadonlyArray<string>,
+  unhandled: (name: string, error: unknown) => void,
+  ownsDirectories = true,
+): void {
+  for (const entry of entriesOf(folder)) {
+    const entryPath = path.join(folder, entry.name);
+    try {
+      if (!entry.isDirectory()) {
+        if (!isKeptCredentialEntry(entryPath, dataRoot, held))
+          fs.rmSync(entryPath, { force: true });
+      } else if (ownsDirectories && isSweptConsoleDir(entry.name)) {
+        sweepFolder(entryPath, dataRoot, held, unhandled, false);
+        if (fs.readdirSync(entryPath).length === 0) fs.rmdirSync(entryPath);
+      }
+    } catch (error) {
+      unhandled(entry.name, error);
+    }
   }
 }
 

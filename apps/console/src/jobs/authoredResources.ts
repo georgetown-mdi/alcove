@@ -1,3 +1,5 @@
+import fs from "node:fs";
+
 import {
   CREDENTIAL_FILE_FIELDS,
   CREDENTIAL_FILE_FIELD_SPELLINGS,
@@ -33,6 +35,7 @@ import type {
 import type { AuthoredSignalingServer } from "./signalingServer";
 import type { CredentialFileField } from "@alcove/printed-run-commands/connectionPathFields";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { HandoffKeptCredential } from "@alcove/console-job-api/jobHandoff";
 import type { RefusedSftpServer } from "@alcove/console-job-api/jobCreateRefusal";
 import type { RendezvousLeg } from "./jobRendezvous";
 import type { SignalingServerProjection } from "@alcove/console-job-api/signalingServer";
@@ -43,6 +46,14 @@ import type { SuppliedServerCredential } from "./sftpServer";
 const SUPPLIED_CREDENTIAL_NOT_OPEN_MESSAGE =
   "Your working folder holds no SFTP alcove.yaml for this credential. Open " +
   "the configuration again.";
+
+function isRegularFile(filePath: string): boolean {
+  try {
+    return fs.statSync(filePath).isFile();
+  } catch {
+    return false;
+  }
+}
 
 /** What {@link AuthoredResources} reads of the manager holding it, each as it
  * is when read. */
@@ -404,25 +415,37 @@ export class AuthoredResources {
       : pastedCredentialPlace(this.credentialScratchDir);
   }
 
-  /** Whether any credential `@path` among `credentials`, opened from
-   * `referenceBase` ({@link credentialReferencePath}), is a file in the
-   * pasted-credential scratch directory. */
-  namesPastedCredential(
+  /** The first credential `@path` among `credentials`, opened from
+   * `referenceBase` ({@link credentialReferencePath}), that is in the
+   * pasted-credential scratch directory, else undefined. */
+  namedPastedCredential(
     credentials: Partial<Record<CredentialFileField, string>>,
     referenceBase: string,
-  ): boolean {
+  ): string | undefined {
     const scratchDir = this.credentialScratchDir;
-    if (scratchDir === undefined) return false;
-    return CREDENTIAL_FILE_FIELDS.some((field) => {
+    if (scratchDir === undefined) return undefined;
+    for (const field of CREDENTIAL_FILE_FIELDS) {
       const filePath = credentialReferencePath(
         credentials[field],
         referenceBase,
       );
-      return (
+      if (
         filePath !== undefined &&
         isPathWithin(scratchDir, filePath, "strictly-under")
-      );
-    });
+      )
+        return filePath;
+    }
+    return undefined;
+  }
+
+  /** Where the pasted credential at `filePath` is kept, undefined where no
+   * regular file is there or it goes with the container. */
+  keptPastedCredential(
+    filePath: string | undefined,
+  ): HandoffKeptCredential | undefined {
+    if (filePath === undefined || !isRegularFile(filePath)) return undefined;
+    const place = this.pastedCredentialPlace();
+    return place === "container" ? undefined : place;
   }
 
   /** The credential and signing-identity files the authored connection and

@@ -99,10 +99,12 @@ describe("the credential folder on Windows", () => {
     const removed = [
       path.join(shared, String(endedPid()), "credential"),
       path.join(shared, String(process.pid), "credential"),
+    ];
+    const notMadeByAConsole = [
       path.join(shared, "not-a-console", "credential"),
       path.join(shared, "0", "credential"),
     ];
-    for (const file of [running, ...removed]) {
+    for (const file of [running, ...removed, ...notMadeByAConsole]) {
       fs.mkdirSync(path.dirname(file), { recursive: true });
       fs.writeFileSync(file, "secret");
     }
@@ -112,8 +114,26 @@ describe("the credential folder on Windows", () => {
       setupSftpCredentialScratchDir(shared, path.join(base, "data-root"), []),
     ).toBe(shared);
 
-    expect(fs.readdirSync(shared)).toEqual([String(process.ppid)]);
-    expect(fs.readFileSync(running, "utf8")).toBe("secret");
+    expect(fs.readdirSync(shared).sort()).toEqual(
+      ["0", "not-a-console", String(process.ppid)].sort(),
+    );
+    for (const file of [running, ...notMadeByAConsole])
+      expect(fs.readFileSync(file, "utf8")).toBe("secret");
+  });
+
+  test("a directory inside an ended console's subfolder keeps that subfolder", () => {
+    const base = scratchDir("windows-nested");
+    const shared = path.join(base, "sftp-credentials");
+    const own = path.join(shared, String(endedPid()));
+    const nested = path.join(own, "4242", "credential");
+    fs.mkdirSync(path.dirname(nested), { recursive: true });
+    fs.writeFileSync(nested, "secret");
+    fs.writeFileSync(path.join(own, "loose"), "secret");
+
+    setupSftpCredentialScratchDir(shared, path.join(base, "data-root"), []);
+
+    expect(fs.readdirSync(own)).toEqual(["4242"]);
+    expect(fs.readFileSync(nested, "utf8")).toBe("secret");
   });
 
   test("a credential alcove.yaml names outlasts the console that wrote it", () => {
@@ -210,8 +230,8 @@ describe("the credential folder on Windows", () => {
       },
     );
     expect(
-      resources.namesPastedCredential({ password: `@${swept}` }, dataRoot),
-    ).toBe(true);
+      resources.namedPastedCredential({ password: `@${swept}` }, dataRoot),
+    ).toBe(swept);
 
     const running = path.join(shared, String(process.ppid), "credential");
     fs.mkdirSync(path.dirname(running));

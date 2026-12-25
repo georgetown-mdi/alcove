@@ -1,9 +1,13 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { endNaming, recordNaming } from "@jobs/keptCredentials";
+import {
+  getDiagnosticSink,
+  setDiagnosticSink,
+} from "@alcove/untrusted-text/logger";
 import {
   materializeSftpCredential,
   pastedCredentialPlace,
@@ -19,6 +23,7 @@ const { scratchDir, cleanup } = trackScratchDirs();
 let base: string;
 let scratch: string;
 let work: string;
+let restoreSink: (() => void) | undefined;
 
 beforeEach(() => {
   base = scratchDir("kept-credentials");
@@ -28,7 +33,12 @@ beforeEach(() => {
   fs.mkdirSync(work);
 });
 
-afterEach(cleanup);
+afterEach(() => {
+  vi.restoreAllMocks();
+  restoreSink?.();
+  restoreSink = undefined;
+  cleanup();
+});
 
 function configurationNaming(credential: string): string {
   return [
@@ -80,8 +90,6 @@ describe("a start", () => {
   test("deletes one that was never saved, and what an interrupted write left", () => {
     const credential = materializeSftpCredential(scratch, "pasted-secret");
     fs.writeFileSync(`${credential}.tmp.12`, "pasted-sec");
-    fs.mkdirSync(path.join(scratch, "77", "deeper"), { recursive: true });
-    fs.writeFileSync(path.join(scratch, "77", "deeper", "left"), "secret");
     start();
     expect(fs.readdirSync(scratch)).toEqual([]);
   });
@@ -167,6 +175,87 @@ describe("a write that ends without naming the credential", () => {
     endNaming(credential, work, recordNaming(credential, work));
     sweepPastedCredentials(scratch, work);
     expect(fs.existsSync(credential)).toBe(true);
+  });
+});
+
+/** Make every delete of `entry` fail as a file this account may not
+ * delete does. */
+function refuseDelete(entry: string): void {
+  const rmSync = fs.rmSync;
+  vi.spyOn(fs, "rmSync").mockImplementation((target, options) => {
+    if (target === entry)
+      throw Object.assign(new Error(`EPERM: ${entry}`), { code: "EPERM" });
+    rmSync(target, options);
+  });
+}
+
+/** The warnings the console logged, one string each. */
+function loggedWarnings(): () => Array<string> {
+  const lines: Array<string> = [];
+  const previous = getDiagnosticSink();
+  setDiagnosticSink((method, _prefix, args) => {
+    if (method === "warn") lines.push(args.map(String).join(" "));
+  });
+  restoreSink = () => setDiagnosticSink(previous);
+  return () => lines;
+}
+
+describe("an entry a sweep cannot handle", () => {
+  test("refuses the start where it is a credential that cannot be deleted", () => {
+    const credential = materializeSftpCredential(scratch, "pasted-secret");
+    refuseDelete(credential);
+    expect(() => start()).toThrow(
+      expect.objectContaining({
+        name: "JobApiConfigError",
+        message: expect.stringContaining("swept (EPERM)") as string,
+      }) as Error,
+    );
+  });
+
+  test("is logged after startup by name and errno, and the others are swept", () => {
+    const warnings = loggedWarnings();
+    const [stuck, other] = [1, 2].map(() =>
+      materializeSftpCredential(scratch, "pasted-secret"),
+    );
+    refuseDelete(stuck);
+    sweepPastedCredentials(scratch, work);
+    expect(fs.readdirSync(scratch)).toEqual([path.basename(stuck)]);
+    expect(fs.existsSync(other)).toBe(false);
+    expect(warnings()).toEqual([
+      `Could not check or delete ${path.basename(stuck)} in the console's ` +
+        "credential folder (EPERM). The console tries again later; to " +
+        "remove it now, delete it yourself.",
+    ]);
+  });
+
+  test("is logged where it is a record a write cannot drop", () => {
+    const warnings = loggedWarnings();
+    const credential = materializeSftpCredential(scratch, "pasted-secret");
+    const recordedHere = recordNaming(credential, work);
+    const [record] = fs
+      .readdirSync(scratch)
+      .filter((name) => name !== path.basename(credential));
+    refuseDelete(path.join(scratch, record));
+    expect(() => endNaming(credential, work, recordedHere)).not.toThrow();
+    expect(warnings()).toEqual([expect.stringContaining(record)]);
+  });
+
+  test("is never a directory the console did not make", () => {
+    const warnings = loggedWarnings();
+    const lost = path.join(scratch, "lost+found");
+    fs.mkdirSync(path.join(scratch, "77"), { recursive: true });
+    fs.mkdirSync(lost);
+    fs.writeFileSync(path.join(lost, "found"), "data");
+    fs.chmodSync(lost, 0o000);
+    try {
+      start();
+      sweepPastedCredentials(scratch, work);
+    } finally {
+      fs.chmodSync(lost, 0o700);
+    }
+    expect(fs.readdirSync(scratch).sort()).toEqual(["77", "lost+found"]);
+    expect(fs.readdirSync(lost)).toEqual(["found"]);
+    expect(warnings()).toEqual([]);
   });
 });
 

@@ -753,8 +753,8 @@ interface RunSource {
 
 /** The credentials a run signs in to its SFTP server with. */
 interface RunCredential {
-  /** Whether one of them is a credential pasted into the console. */
-  pasted: boolean;
+  /** The one that is a credential pasted into the console, if one is. */
+  pastedPath: string | undefined;
   fields: Partial<Record<CredentialFileField, string>>;
   /** The `--server-*` tokens for supplied credentials
    * ({@link AuthoredResources.suppliedCredentialArgv}). */
@@ -1123,7 +1123,11 @@ export class JobManager {
     // that a retry of an acceptance first writes a changed one there
     // (changedAcceptanceServer); every other sftp run composes the authored one.
     let serverEntry: JobSftpServerEntry | undefined;
-    const credential: RunCredential = { pasted: false, fields: {}, args: [] };
+    const credential: RunCredential = {
+      pastedPath: undefined,
+      fields: {},
+      args: [],
+    };
     if (
       intent.channel === "sftp" &&
       (pairToRunOver !== undefined || inPlace !== undefined)
@@ -1135,7 +1139,7 @@ export class JobManager {
         inPlace !== undefined
           ? inPlace.serverCredentials
           : workingFolderServerCredentials(this.dataRoot);
-      credential.pasted = this.authoredResources.namesPastedCredential(
+      credential.pastedPath = this.authoredResources.namedPastedCredential(
         credential.fields,
         referenceBase,
       );
@@ -1150,8 +1154,8 @@ export class JobManager {
         throw new SftpUnavailableError();
       serverEntry = this.authoredResources.authoredSftpServer;
       credential.fields = serverEntry;
-      credential.pasted =
-        this.authoredResources.authoredMaterializedCredentialPath !== undefined;
+      credential.pastedPath =
+        this.authoredResources.authoredMaterializedCredentialPath;
     }
     return { serverEntry, credential };
   }
@@ -1330,10 +1334,11 @@ export class JobManager {
             intent.channel === "sftp"
           ) {
             credential.fields = workingFolderServerCredentials(this.dataRoot);
-            credential.pasted = this.authoredResources.namesPastedCredential(
-              credential.fields,
-              this.dataRoot,
-            );
+            credential.pastedPath =
+              this.authoredResources.namedPastedCredential(
+                credential.fields,
+                this.dataRoot,
+              );
           }
         }
         if (workingFolderPair.accepted !== undefined)
@@ -1347,7 +1352,7 @@ export class JobManager {
           );
         if (changedServer !== undefined) {
           credential.fields = workingFolderServerCredentials(this.dataRoot);
-          credential.pasted = acceptanceCredentialPath !== undefined;
+          credential.pastedPath = acceptanceCredentialPath;
         }
       } else if (
         pairToRunOver !== undefined &&
@@ -2648,8 +2653,10 @@ export class JobManager {
           intent.signing?.partnerFingerprint !== undefined;
     const handoff = composedFromIntent(() =>
       buildJobHandoff(intent, serverEntry, {
-        credentialPasted: credential.pasted,
-        pastedCredentialsKept: this.pastedCredentialPlace() === "account",
+        credentialPasted: credential.pastedPath !== undefined,
+        credentialKept: this.authoredResources.keptPastedCredential(
+          credential.pastedPath,
+        ),
         filedropSplit:
           runsFileInPlace && sharedFolders !== undefined
             ? sharedFolders.legs.some(([, leg]) => leg === "inbound")

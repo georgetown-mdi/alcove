@@ -1095,16 +1095,34 @@ describe("handoffCaveats (the panel's before-you-schedule list)", () => {
     );
   });
 
-  test("a pasted credential the console keeps is not to be saved again here", () => {
-    const caveats = handoffCaveats({
-      ...handoffWith("sftp", true),
-      credentialKept: true,
-    }).join(" ");
-    expect(caveats).toContain(
+  test.each([
+    [
+      "account",
       "An installed Alcove reads that file when your account runs it on this " +
-        "computer.",
-    );
-    expect(caveats).not.toContain("A scheduled run cannot read");
+        "computer. For a container or another machine, save the credential " +
+        "to a file there and set the credential path to that file.",
+    ],
+    [
+      "mount",
+      "A scheduled run reads that file only in a container with the same " +
+        "volume at the same path. Otherwise, save the credential to a file " +
+        "and set the credential path to that file.",
+    ],
+  ] as const)(
+    "a pasted credential kept on the %s says which run reads it",
+    (credentialKept, readers) => {
+      const handoff = { ...handoffWith("sftp", true), credentialKept };
+      expect(parseHandoff(handoff)).toEqual(handoff);
+      const caveats = handoffCaveats(handoff).join(" ");
+      expect(caveats).toContain(readers);
+      expect(caveats).not.toContain("A scheduled run cannot read");
+    },
+  );
+
+  test("a kept credential in no named place is a malformed hand-off", () => {
+    expect(
+      parseHandoff({ ...handoffWith("sftp", true), credentialKept: true }),
+    ).toBeNull();
   });
 
   test("the list leads with a missing signing setting and ends on the pin", () => {

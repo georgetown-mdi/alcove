@@ -37,6 +37,7 @@ import type {
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 
 import type {
+  HandoffKeptCredential,
   HandoffSigningSetting,
   JobHandoff,
   JobHandoffTemplate,
@@ -160,14 +161,14 @@ function workingFolderHandoff(
   intent: JobExchangeIntent,
   {
     credentialPasted,
-    pastedCredentialsKept,
+    credentialKept,
     filedropSplit,
     credentials,
     keyStoreNamed,
     document,
   }: {
     credentialPasted: boolean;
-    pastedCredentialsKept: boolean;
+    credentialKept: HandoffKeptCredential | undefined;
     filedropSplit: boolean;
     credentials: Partial<Record<CredentialFileField, string>>;
     keyStoreNamed: boolean;
@@ -197,8 +198,10 @@ function workingFolderHandoff(
     usedKeyFile: !namesKeyStore,
     keyFileBesideConfiguration: !namesKeyStore,
     credentialPasted: intent.channel === "sftp" && credentialPasted,
-    ...(intent.channel === "sftp" && credentialPasted && pastedCredentialsKept
-      ? { credentialKept: true }
+    ...(intent.channel === "sftp" &&
+    credentialPasted &&
+    credentialKept !== undefined
+      ? { credentialKept }
       : {}),
     usedSigningIdentity,
     bindPaths: uniqueAbsoluteBindPaths([
@@ -389,10 +392,10 @@ interface JobHandoffRunFacts {
    */
   credentialPasted: boolean;
   /**
-   * Whether the file of a pasted credential `alcove.yaml` names is one an
-   * installed Alcove run by the same account reads. Absent is false.
+   * Where the console keeps the pasted credential `alcove.yaml` names, stated
+   * only for a file that is there. Absent where it keeps none.
    */
-  pastedCredentialsKept?: boolean;
+  credentialKept?: HandoffKeptCredential;
   /**
    * Whether this console provisions the inbound/outbound rendezvous pair. Read
    * only on the filedrop channel, whose template it decides between the single
@@ -430,7 +433,7 @@ export function buildJobHandoff(
   serverEntry: JobSftpServerEntry | undefined,
   {
     credentialPasted,
-    pastedCredentialsKept = false,
+    credentialKept,
     filedropSplit,
     keyStoreNamed = false,
     workingFolder,
@@ -451,7 +454,7 @@ export function buildJobHandoff(
   if (intent.channel === "webrtc" || workingFolder !== undefined)
     return workingFolderHandoff(intent, {
       credentialPasted,
-      pastedCredentialsKept,
+      credentialKept,
       filedropSplit,
       credentials: workingFolder?.credentials ?? {},
       keyStoreNamed,

@@ -9,6 +9,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { JOB_FILE_NAMES } from "@alcove/console-job-api/intentSchemas";
+import { getLogger } from "@alcove/untrusted-text/logger";
 import { parseSensitiveYaml } from "@alcove/document-schema/sensitiveFile";
 import { writeFileOwnerOnly } from "@alcove/party-files/fileUtils";
 
@@ -18,6 +19,21 @@ import {
 } from "./consoleOwnedFiles";
 import { MAX_CONFIGURATION_FILE_BYTES } from "./configLoad";
 import { readBoundedMountedFile } from "./boundedMountedFile";
+
+const log = getLogger("job-api");
+
+/** Warn that `name`, an entry of the folder of pasted credentials, could not
+ * be checked or deleted. The errno alone is taken from `error`, whose message
+ * holds a path. */
+export function warnCredentialEntryLeft(name: string, error: unknown): void {
+  const code =
+    error instanceof Error && "code" in error ? String(error.code) : "unknown";
+  log.warn(
+    `Could not check or delete ${name} in the console's credential folder ` +
+      `(${code}). The console tries again later; to remove it now, delete ` +
+      "it yourself.",
+  );
+}
 
 /** A credential's file name, the UUID the console gave it. */
 const CREDENTIAL_NAME = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
@@ -117,8 +133,13 @@ export function endNaming(
   recordedHere: boolean,
 ): void {
   const names = namesCredential(configurationPath(dataRoot), credential);
-  if (names === "no" || (names === "absent" && recordedHere))
-    fs.rmSync(recordPath(credential, dataRoot), { force: true });
+  if (names !== "no" && !(names === "absent" && recordedHere)) return;
+  const record = recordPath(credential, dataRoot);
+  try {
+    fs.rmSync(record, { force: true });
+  } catch (error) {
+    warnCredentialEntryLeft(path.basename(record), error);
+  }
 }
 
 /** Whether the `alcove.yaml` that `record` is of may still name `credential`:

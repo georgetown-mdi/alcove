@@ -6,6 +6,7 @@ import {
 import { CONSOLE_MOUNT_POINTS } from "@alcove/printed-run-commands/containerMountPoints";
 
 import type {
+  HandoffKeptCredential,
   HandoffLauncher,
   HandoffSigningSetting,
   JobHandoff,
@@ -71,7 +72,11 @@ export function parseHandoff(body: unknown): JobHandoff | null {
   if (typeof usedKeyFile !== "boolean") return null;
   if (typeof keyFileBesideConfiguration !== "boolean") return null;
   if (typeof credentialPasted !== "boolean") return null;
-  if (credentialKept !== undefined && typeof credentialKept !== "boolean")
+  if (
+    credentialKept !== undefined &&
+    credentialKept !== "account" &&
+    credentialKept !== "mount"
+  )
     return null;
   if (typeof usedSigningIdentity !== "boolean") return null;
   const parsedSigningSettings = parseSigningSettings(signingSettingsToSet);
@@ -88,7 +93,7 @@ export function parseHandoff(body: unknown): JobHandoff | null {
     usedKeyFile,
     keyFileBesideConfiguration,
     credentialPasted,
-    ...(credentialKept === true ? { credentialKept } : {}),
+    ...(credentialKept === undefined ? {} : { credentialKept }),
     usedSigningIdentity,
     ...(parsedSigningSettings.length > 0
       ? { signingSettingsToSet: parsedSigningSettings }
@@ -197,6 +202,19 @@ export function unsetSigningSettingsCaveat(
 
 const { sharedFolder, outboundSharedFolder } = CONSOLE_MOUNT_POINTS;
 
+/** Which scheduled run reads a kept credential's file, and what any other
+ * needs. */
+const KEPT_CREDENTIAL_READERS: Record<HandoffKeptCredential, string> = {
+  account:
+    "An installed Alcove reads that file when your account runs it on this " +
+    "computer. For a container or another machine, save the credential to a " +
+    "file there and set the credential path to that file.",
+  mount:
+    "A scheduled run reads that file only in a container with the same " +
+    "volume at the same path. Otherwise, save the credential to a file and " +
+    "set the credential path to that file.",
+};
+
 /**
  * The panel's "Before you schedule it" list, in order: a signing setting
  * Alcove would refuse to run without, the machine-specific paths to set, the
@@ -216,14 +234,11 @@ export function handoffCaveats(handoff: JobHandoff): Array<string> {
       "runs the schedule."
     : "For an installed Alcove, set it to the shared folder on the machine " +
       "that runs the schedule.";
-  if (credentialKept === true)
+  if (credentialKept !== undefined)
     caveats.push(
       "The connection details and host-key fingerprint are in alcove.yaml, " +
         "which also names the file the console keeps your pasted SFTP " +
-        "credential in. An installed Alcove reads that file when your " +
-        "account runs it on this computer. For a container or another " +
-        "machine, save the credential to a file there and set the " +
-        "credential path to that file.",
+        `credential in. ${KEPT_CREDENTIAL_READERS[credentialKept]}`,
     );
   else if (channel === "sftp" && workingFolder)
     caveats.push(
@@ -266,7 +281,7 @@ export function handoffCaveats(handoff: JobHandoff): Array<string> {
         : "The shared folder path is a placeholder. Set it to the shared " +
             "folder on the machine that runs the schedule.",
     );
-  if (credentialPasted && credentialKept !== true)
+  if (credentialPasted && credentialKept === undefined)
     caveats.push(
       "A scheduled run cannot read the file the console wrote your pasted " +
         "SFTP credential to. Save the credential to a file on the " +
