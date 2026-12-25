@@ -81,5 +81,6 @@ test("reports a healthy shared folder as fine though resolving a file's path out
     problems: [],
     abandoned: false,
     unusedCommonIds: [],
+    signedReceipts: expect.objectContaining({ state: "on" }),
   });
 });

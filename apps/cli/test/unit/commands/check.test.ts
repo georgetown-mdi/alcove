@@ -22,10 +22,12 @@ import {
   type CheckRemedy,
 } from "@alcove/cli-contract";
 import {
+  BESIDE_CONFIGURATION_IDENTITY_FILE_NAME,
   SIGNING_FOLDER_VARIABLE,
   SIGNING_IDENTITY_FILE_NAME,
 } from "@alcove/cli-contract/signing-identity-location";
 import {
+  computeCertificateFingerprint,
   generateSigningIdentity,
   SIGNING_IDENTITY_V2_VERSION,
   SIGNING_IDENTITY_VERSION,
@@ -46,12 +48,14 @@ import {
 } from "../../directoryWriteAccess";
 import { captureProcessExit } from "../../exitCapture";
 import { captureStdio } from "../../loggingTestSupport";
+import { SIGNED_RECEIPTS_OFF_LINE } from "../../signedReceiptsOffLine";
 import {
   checkStdoutLines,
   pathAsShellWord,
   sharedFolderAsOpened,
 } from "../../platformPaths";
 import { denyReads, restoreReads } from "../../readAccess";
+import { configHomeVariables } from "../../signingEnvironment";
 
 const LINKAGE_TERMS = {
   version: "1.0.0",
@@ -186,6 +190,7 @@ describe("alcove check, a configuration with no problems", () => {
     expect(report.stdout).toBe(
       checkStdoutLines(
         `Checked config file ${configFile}: no problems found.`,
+        `Signed receipts are on, with the signing key at ${path.join(dir, "identity.json")} (named by signing.identity_file).`,
       ).join("\n"),
     );
   });
@@ -252,6 +257,7 @@ describe("alcove check, a Common ID in no linkage key", () => {
     expect(report.stdout).toBe(
       checkStdoutLines(
         `Checked config file ${configFile}: no problems found.`,
+        SIGNED_RECEIPTS_OFF_LINE,
         NOTE,
         `${TERMS_UPDATE} --config-file=${pathAsShellWord(configFile)}`,
       ).join("\n"),
@@ -289,12 +295,22 @@ describe("alcove check, a Common ID in no linkage key", () => {
       },
       metadata: [SSN, CIN],
     });
-    expect((await check()).stdout).toMatch(/: no problems found\.\n?$/);
+    expect((await check()).stdout).toBe(
+      checkStdoutLines(
+        `Checked config file ${configFile}: no problems found.`,
+        SIGNED_RECEIPTS_OFF_LINE,
+      ).join("\n"),
+    );
   });
 
   test("is not said of a configuration that declares no columns", async () => {
     writeConfig(filedropConfig());
-    expect((await check()).stdout).toMatch(/: no problems found\.\n?$/);
+    expect((await check()).stdout).toBe(
+      checkStdoutLines(
+        `Checked config file ${configFile}: no problems found.`,
+        SIGNED_RECEIPTS_OFF_LINE,
+      ).join("\n"),
+    );
   });
 
   test("escapes the column's name for the terminal", async () => {
@@ -359,6 +375,7 @@ describe("alcove check, the shared folder", () => {
         `Checked config file ${configFile}: 1 problem found.`,
         `  connection.path: There is no folder at ${shown}.`,
         `    To fix, mount ${shown} so this process can reach it; in a container, mount it at that path.`,
+        SIGNED_RECEIPTS_OFF_LINE,
       ),
     );
   });
@@ -411,6 +428,7 @@ describe("alcove check, the shared folder", () => {
             `Checked config file ${configFile}: 1 problem found.`,
             `  connection.path: This process could not read and write in the folder ${shown}.`,
             `    To fix, give the user this process runs as permission to read and write in ${shown}; in a container, that is the user the container runs as.`,
+            SIGNED_RECEIPTS_OFF_LINE,
           ),
         );
       } finally {
@@ -539,6 +557,7 @@ describe("alcove check, a file the configuration names", () => {
         `Checked config file ${configFile}: 1 problem found.`,
         `  signing.identity_file: There is no file at ${path.join(dir, "identity.json")}.`,
         "    To fix, set signing.identity_file in the config file.",
+        `    If you have no signing key yet, run alcove identity fingerprint --config-file=${pathAsShellWord(configFile)}`,
       ),
     );
   });
@@ -1550,6 +1569,7 @@ describe.each([
           `Checked config file ${configFile}: 1 problem found.`,
           problemLine,
           `    To fix, agree with your partner on a correction to ${setting}: one of you changes it and runs 'alcove terms update', and the other applies that with 'alcove terms apply'.`,
+          SIGNED_RECEIPTS_OFF_LINE,
         ).join("\n"),
       );
     });
@@ -1575,4 +1595,253 @@ test("alcove check reports no problem for an agreement that has not expired", as
     },
   });
   expect((await checkJson()).problems).toEqual([]);
+});
+
+// The image's signing folder as the image sets it, which no test machine has.
+const IMAGE_SIGNING_FOLDER = "/run/signing";
+
+describe.each(["image", "native"] as const)(
+  "alcove check, signed receipts, %s signing folder",
+  (form) => {
+    let signingFolder: string;
+
+    beforeEach(() => {
+      const configHome = path.join(dir, "config-home");
+      signingFolder = path.join(configHome, "alcove");
+      if (form === "image") {
+        signingFolder = path.join(dir, "run-signing");
+        vi.stubEnv(SIGNING_FOLDER_VARIABLE, signingFolder);
+      } else {
+        for (const [name, value] of Object.entries(
+          configHomeVariables(configHome),
+        ))
+          vi.stubEnv(name, value);
+      }
+    });
+
+    afterEach(() => {
+      vi.unstubAllEnvs();
+    });
+
+    function inSigningFolder(): string {
+      fs.mkdirSync(signingFolder, { recursive: true });
+      return path.join(signingFolder, SIGNING_IDENTITY_FILE_NAME);
+    }
+
+    function besideConfiguration(): string {
+      return path.join(dir, BESIDE_CONFIGURATION_IDENTITY_FILE_NAME);
+    }
+
+    const signing = { mode: "certificate" };
+
+    /** Both forms of a check with no problem, and the report's last line. */
+    async function lineWithNoProblem(config: object): Promise<string> {
+      writeConfig(config);
+      const json = await check("--json");
+      expect(json.exitCode).toBeUndefined();
+      expect(JSON.parse(json.stdout)).toEqual({
+        version: CHECK_OUTPUT_VERSION,
+        problems: [],
+      });
+      const report = await check();
+      expect(report.exit).toBe("");
+      expect(report.exitCode).toBeUndefined();
+      const [header, line, ...rest] = report.stdout.split("\n");
+      expect(header).toBe(
+        `Checked config file ${configFile}: no problems found.`,
+      );
+      expect(rest).toEqual(checkStdoutLines());
+      const all = json.stdout + report.stdout + report.stderr;
+      expect(all).not.toContain(identity.privateKey.d);
+      expect(all).not.toContain(
+        await computeCertificateFingerprint(identity.certificate),
+      );
+      return line;
+    }
+
+    function onLine(file: string, source: string): string {
+      return `Signed receipts are on, with the signing key at ${file} (${source}).`;
+    }
+
+    function offLine(file: string, source: string): string {
+      return `${SIGNED_RECEIPTS_OFF_LINE} There is already a key file at ${file} (${source}).`;
+    }
+
+    test("signs with a key the configuration names", async () => {
+      writeIdentity(path.join(dir, "identity.json"));
+      expect(
+        await lineWithNoProblem(certificateConfig("./identity.json")),
+      ).toBe(
+        onLine(
+          path.join(dir, "identity.json"),
+          "named by signing.identity_file",
+        ),
+      );
+    });
+
+    test("signs with the key in the signing folder", async () => {
+      const file = inSigningFolder();
+      writeIdentity(file);
+      expect(await lineWithNoProblem({ ...filedropConfig(), signing })).toBe(
+        onLine(file, "in your signing folder"),
+      );
+    });
+
+    test("signs with the key beside the configuration", async () => {
+      writeIdentity(besideConfiguration());
+      expect(await lineWithNoProblem({ ...filedropConfig(), signing })).toBe(
+        onLine(besideConfiguration(), "beside your configuration"),
+      );
+    });
+
+    test.each([
+      ["no signing block", undefined],
+      ["signing.mode none", { mode: "none" }],
+    ])(
+      "says receipts are off with %s and no key, creating nothing",
+      async (_name, block) => {
+        expect(
+          await lineWithNoProblem({ ...filedropConfig(), signing: block }),
+        ).toBe(SIGNED_RECEIPTS_OFF_LINE);
+        expect(fs.existsSync(signingFolder)).toBe(false);
+        expect(fs.existsSync(besideConfiguration())).toBe(false);
+      },
+    );
+
+    test("with receipts off, names the key in the signing folder", async () => {
+      const file = inSigningFolder();
+      writeIdentity(file);
+      expect(await lineWithNoProblem(filedropConfig())).toBe(
+        offLine(file, "in your signing folder"),
+      );
+    });
+
+    test("with receipts off, names the key beside the configuration", async () => {
+      writeIdentity(besideConfiguration());
+      expect(await lineWithNoProblem(filedropConfig())).toBe(
+        offLine(besideConfiguration(), "beside your configuration"),
+      );
+    });
+
+    test("with receipts off, names the key signing.identity_file names", async () => {
+      writeIdentity(path.join(dir, "identity.json"));
+      expect(
+        await lineWithNoProblem({
+          ...filedropConfig(),
+          signing: { mode: "none", identity_file: "./identity.json" },
+        }),
+      ).toBe(
+        offLine(
+          path.join(dir, "identity.json"),
+          "named by signing.identity_file",
+        ),
+      );
+    });
+
+    test("says receipts are off beside a problem, which alone sets the exit code", async () => {
+      writeConfig(filedropConfig({ path: path.join(dir, "absent") }));
+      expect((await onlyProblem()).setting).toBe("connection.path");
+      const report = await check();
+      expect(report.exitCode).toBe(CHECK_PROBLEMS_EXIT_CODE);
+      expect(report.stdout.split("\n")).toContain(SIGNED_RECEIPTS_OFF_LINE);
+    });
+
+    test("reports a key missing from the default place with where it looked and the command", async () => {
+      const file = inSigningFolder();
+      writeConfig({ ...filedropConfig(), signing });
+      expect(await onlyProblem()).toEqual({
+        setting: "signing.identity_file",
+        cause: { kind: "fileMissing", path: file },
+        remedy: fingerprintCommand(),
+      });
+      expect((await check()).stdout.split("\n")).toEqual(
+        checkStdoutLines(
+          `Checked config file ${configFile}: 1 problem found.`,
+          `  signing.identity_file: There is no file at ${file}.`,
+          `    To fix, run alcove identity fingerprint --config-file=${pathAsShellWord(configFile)}`,
+        ),
+      );
+      expect(fs.existsSync(file)).toBe(false);
+    });
+
+    test("reports a key missing from a named path with a command that makes one there", async () => {
+      const file = path.join(dir, "identity.json");
+      writeConfig(certificateConfig("./identity.json"));
+      expect(await onlyProblem()).toEqual({
+        setting: "signing.identity_file",
+        cause: { kind: "fileMissing", path: file },
+        remedy: { kind: "changeSetting", setting: "signing.identity_file" },
+      });
+      expect((await check()).stdout.split("\n")).toEqual(
+        checkStdoutLines(
+          `Checked config file ${configFile}: 1 problem found.`,
+          `  signing.identity_file: There is no file at ${file}.`,
+          "    To fix, set signing.identity_file in the config file.",
+          `    If you have no signing key yet, run alcove identity fingerprint --config-file=${pathAsShellWord(configFile)}`,
+        ),
+      );
+      expect(fs.existsSync(file)).toBe(false);
+      await runRemedy(fingerprintCommand());
+      expect((await check()).stdout.split("\n")[1]).toBe(
+        onLine(file, "named by signing.identity_file"),
+      );
+    });
+
+    test("asks for a name, in words, for a key missing from a named path under terms that name none", async () => {
+      const { identity: _named, ...unnamedTerms } = LINKAGE_TERMS;
+      writeConfig({
+        ...certificateConfig("./identity.json"),
+        linkage_terms: unnamedTerms,
+      });
+      expect((await check()).stdout.split("\n")[3]).toBe(
+        `    If you have no signing key yet, run alcove identity fingerprint --config-file=${pathAsShellWord(configFile)} --identity followed by your name, organization, and contact.`,
+      );
+    });
+  },
+);
+
+describe("alcove check, signed receipts in the image with nothing mounted", () => {
+  beforeEach(() => {
+    vi.stubEnv(SIGNING_FOLDER_VARIABLE, IMAGE_SIGNING_FOLDER);
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  test.each([
+    ["on", { mode: "certificate" }, "Signed receipts are on, with the"],
+    ["off", undefined, "There is already a key file at"],
+  ])(
+    "with receipts %s, names the key beside the configuration",
+    async (_state, signing, words) => {
+      const file = path.join(dir, BESIDE_CONFIGURATION_IDENTITY_FILE_NAME);
+      writeIdentity(file);
+      writeConfig({ ...filedropConfig(), signing });
+      expect((await checkJson()).problems).toEqual([]);
+      const line = (await check()).stdout.split("\n")[1];
+      expect(line).toContain(words);
+      expect(line).toContain(`${file} (beside your configuration).`);
+    },
+  );
+
+  test("reports a missing key beside the configuration, where a run looks", async () => {
+    writeConfig({ ...filedropConfig(), signing: { mode: "certificate" } });
+    const file = path.join(dir, BESIDE_CONFIGURATION_IDENTITY_FILE_NAME);
+    expect(await onlyProblem()).toEqual({
+      setting: "signing.identity_file",
+      cause: { kind: "fileMissing", path: file },
+      remedy: fingerprintCommand(),
+    });
+    expect((await check()).stdout).not.toContain("Signed receipts");
+  });
+});
+
+test("alcove check passes over a signing.identity_file no run reads that cannot name a file here", async () => {
+  writeConfig({
+    ...filedropConfig(),
+    signing: { mode: "none", identity_file: "C:identity.json" },
+  });
+  expect((await checkJson()).problems).toEqual([]);
+  expect((await check()).stdout.split("\n")[1]).toBe(SIGNED_RECEIPTS_OFF_LINE);
 });

@@ -22,6 +22,7 @@ import {
 } from "@alcove/standardization/standardization";
 import { DEFAULT_SERVER_CONNECT_TIMEOUT_MS } from "@alcove/connection-settings/connection";
 import { keyFileRefusedAsNewer } from "@alcove/core/config/keyFile";
+import { UsageError } from "@alcove/errors/errors";
 import { WebSocketRelayCloseCode } from "@alcove/relay-protocol/websocketRelayCloseCodes";
 import { reasonTermsCannotStateIdentity } from "@alcove/linkage-terms/linkageTermsSchema";
 import { unnamedPartyIdentity } from "@alcove/linkage-terms/partyIdentityLabel";
@@ -44,6 +45,11 @@ import {
   readableBoundLabel,
   signingIdentityRefusalReason,
 } from "@alcove/party-files/signingIdentityFile";
+import {
+  locateOwnSigningIdentity,
+  signingIdentitySourceWords,
+} from "@alcove/party-files/signingIdentityLocation";
+import type { SigningIdentityLocation } from "@alcove/party-files/signingIdentityLocation";
 import { shownCommandWord, shownPath } from "@alcove/party-files/commandLine";
 import { pathForSystem } from "@alcove/party-files/realPath";
 
@@ -490,7 +496,8 @@ async function identityLoadProblem(
  * `signing.identity_file` whose file `fileProblems` already reports is left
  * there. An identity at the default location is first checked as a file,
  * one that is not there remedied by making it. Whether its check as a file was
- * abandoned on its time limit is reported with the problem.
+ * abandoned on its time limit is reported with the problem, and where the
+ * identity loads, the location it loaded from.
  */
 async function identityProblem(
   spec: ExchangeSpec,
@@ -498,7 +505,7 @@ async function identityProblem(
   files: readonly Named[],
   fileProblems: readonly CheckProblem[],
   timeoutMs: number,
-): Promise<Checked> {
+): Promise<Checked & { loaded?: SigningIdentityLocation }> {
   const none: Checked = { found: undefined, abandoned: false };
   const { signing } = spec;
   if (signing?.mode !== "certificate") return none;
@@ -533,15 +540,92 @@ async function identityProblem(
       };
     if (asFile.found !== undefined) return asFile;
   }
+  const found = await identityLoadProblem(
+    spec,
+    configFile,
+    location.path,
+    signing.identityFile,
+  );
   return {
-    found: await identityLoadProblem(
-      spec,
-      configFile,
-      location.path,
-      signing.identityFile,
-    ),
+    found,
     abandoned: false,
+    ...(found === undefined && { loaded: location }),
   };
+}
+
+/** What `alcove check` reports of signed receipts beside the problems. */
+export type SignedReceipts =
+  /** The configuration signs, with the key that loaded from `key`. */
+  | { state: "on"; key: SigningIdentityLocation }
+  /**
+   * The configuration signs and nothing is at the path it names: `problem`
+   * says so, and `make` is how to make a key there.
+   */
+  | { state: "missing"; problem: CheckProblem; make: CheckRemedy }
+  /** The configuration does not sign; `key` is a file a signing run would read. */
+  | { state: "off"; key?: SigningIdentityLocation };
+
+/**
+ * Signed receipts as off, with the key file already where a run of `spec`
+ * would look for one if it signed. The file is opened and nothing is read.
+ * Whether that was abandoned on its time limit is reported with it.
+ */
+async function signedReceiptsOff(
+  spec: ExchangeSpec,
+  configFile: string,
+  timeoutMs: number,
+): Promise<{ receipts: SignedReceipts; abandoned: boolean }> {
+  const none = { receipts: { state: "off" } as const, abandoned: false };
+  const written = spec.signing?.identityFile;
+  let configured: string | undefined;
+  try {
+    configured =
+      written === undefined
+        ? undefined
+        : resolveConfigFilePath(configFile, IDENTITY_SETTING, written);
+  } catch (err) {
+    // No run reads this setting while signing is off, so it is no problem.
+    if (err instanceof UsageError) return none;
+    throw err;
+  }
+  const location = locateOwnSigningIdentity({ configured, configFile });
+  if (location.kind === "unavailable") return none;
+  const { found, abandoned } = await bounded(
+    { setting: IDENTITY_SETTING, path: location.path },
+    fileProblem,
+    "fileUnreadable",
+    timeoutMs,
+  );
+  return found === undefined
+    ? { receipts: { state: "off", key: location }, abandoned }
+    : { ...none, abandoned };
+}
+
+/**
+ * What the report says of signed receipts for a configuration that signs,
+ * given the problems found and the location a key loaded from: nothing where
+ * a problem other than a missing key at a named path already covers it.
+ */
+function signedReceiptsOn(
+  spec: ExchangeSpec,
+  configFile: string,
+  problems: readonly CheckProblem[],
+  loaded: SigningIdentityLocation | undefined,
+): SignedReceipts | undefined {
+  if (loaded !== undefined) return { state: "on", key: loaded };
+  const missing = problems.find(
+    ({ setting, cause, remedy }) =>
+      setting === IDENTITY_SETTING &&
+      cause.kind === "fileMissing" &&
+      remedy.kind === "changeSetting",
+  );
+  return (
+    missing && {
+      state: "missing",
+      problem: missing,
+      make: identityCommand(configFile, false, spec.linkageTerms?.identity),
+    }
+  );
 }
 
 const KEY_SETTING = "key_store";
@@ -903,11 +987,12 @@ export interface CheckOptions {
  * invitation's registrar and each relay a run uses, with whether any check of
  * a file or folder was abandoned on its time limit, and what was learned of
  * the relays where a run uses them and they were to be asked. The common ID
- * columns no linkage key reads are returned beside the problems, not as one.
+ * columns no linkage key reads are returned beside the problems, not as one,
+ * as is what to report of signed receipts.
  * Each file and folder is checked under the connection's
  * `server_connect_timeout_ms`, the bound a run's folder check has. Nothing is
- * written, and of the files only the signing identity and the key file are
- * read.
+ * written, and of the files only the signing identity of a configuration that
+ * signs and the key file are read.
  *
  * @throws {OperatorConfigError} where the file is missing, cannot be read or
  *   parsed, or is not a valid configuration, naming the file and the cause.
@@ -923,6 +1008,7 @@ export async function configurationProblems(
   abandoned: boolean;
   relays?: RelayFindings;
   unusedCommonIds: string[];
+  signedReceipts?: SignedReceipts;
 }> {
   const { spec } = readConfigAsWritten(configFile);
   const timeoutMs =
@@ -948,6 +1034,13 @@ export async function configurationProblems(
     timeoutMs,
   );
   if (identity.found !== undefined) problems.push(identity.found);
+  const signs = spec.signing?.mode === "certificate";
+  const off = signs
+    ? undefined
+    : await signedReceiptsOff(spec, configFile, timeoutMs);
+  const signedReceipts =
+    off?.receipts ??
+    signedReceiptsOn(spec, configFile, problems, identity.loaded);
   const keyFile = options.keyFile ?? defaultKeyFileFor(configFile);
   if (options.relay !== undefined && spec.connection.channel !== "webrtc")
     options.relay.writeStatementLine(
@@ -984,9 +1077,12 @@ export async function configurationProblems(
   }
   return {
     problems,
-    abandoned: [...checked, identity, key].some(({ abandoned }) => abandoned),
+    abandoned: [...checked, identity, off, key].some(
+      (result) => result?.abandoned === true,
+    ),
     ...(relays !== undefined && { relays }),
     unusedCommonIds: commonIdsInNoKey(spec),
+    ...(signedReceipts !== undefined && { signedReceipts }),
   };
 }
 
@@ -1293,6 +1389,32 @@ function remedyText(
   }
 }
 
+/** The signing key's path, and how that place was chosen. */
+function shownKey({ path: file, source }: SigningIdentityLocation): string {
+  return `${shownPath(file)} (${signingIdentitySourceWords(source)})`;
+}
+
+/** The report's line on signed receipts, where no problem line covers it. */
+function signedReceiptsLines(receipts: SignedReceipts | undefined): string[] {
+  switch (receipts?.state) {
+    case "on":
+      return [
+        `Signed receipts are on, with the signing key at ${shownKey(receipts.key)}.`,
+      ];
+    case "off":
+      return [
+        "Signed receipts are off. They are optional, but a partner who signs " +
+          "refuses a run that does not. A signing key is a private key that " +
+          "signs a receipt of each exchange, so it can be checked later." +
+          (receipts.key === undefined
+            ? ""
+            : ` There is already a key file at ${shownKey(receipts.key)}.`),
+      ];
+    default:
+      return [];
+  }
+}
+
 /** Ends every report on Windows, where `fs.access` reads no access list. */
 const WRITE_UNCHECKED_LINE = "Write access to folders was not checked.";
 
@@ -1301,11 +1423,14 @@ const WRITE_UNCHECKED_LINE = "Write access to folders was not checked.";
  * line naming the file and the count, then each problem as its setting and
  * cause, with the remedy on a line under it, and under a remedy that replaces
  * the signing identity, what that means for partners. Where the relays were
- * asked, a line then names each that answered. `given` holds the files the
- * command line named, for the `alcove relay` commands this report words
- * itself. The report ends with the note for each of `unusedCommonIds`, and how
- * a key added for one reaches a partner who has the terms, unless a problem
- * found is remedied by a new invitation, which gives the partner the terms.
+ * asked, a line then names each that answered. A line then says of
+ * `signedReceipts` whether they are on or off and where the signing key is;
+ * for a key missing from a named path, how to make one goes under that
+ * problem. `given` holds the files the command line named, for the
+ * `alcove relay` commands this report words itself. The report ends with the
+ * note for each of `unusedCommonIds`, and how a key added for one reaches a
+ * partner who has the terms, unless a problem found is remedied by a new
+ * invitation, which gives the partner the terms.
  */
 export function problemsReport(
   configFile: string,
@@ -1313,6 +1438,7 @@ export function problemsReport(
   relays?: RelayFindings,
   given: Partial<RelayCheckFiles> = {},
   unusedCommonIds: readonly string[] = [],
+  signedReceipts?: SignedReceipts,
 ): string {
   const file = shownPath(configFile);
   const count =
@@ -1344,6 +1470,18 @@ export function problemsReport(
     );
     if (replacesIdentity(remedy, cause.kind))
       lines.push(`    ${FORCE_MAKES_A_NEW_KEY}`);
+    if (signedReceipts?.state === "missing" && signedReceipts.problem === found)
+      lines.push(
+        `    If you have no signing key yet, ${remedyText(
+          signedReceipts.make,
+          setting,
+          cause,
+          configFile,
+          given,
+          false,
+          newInvitation,
+        )}`,
+      );
   }
   if (relays !== undefined && relays.refusal === undefined)
     lines.push(
@@ -1352,6 +1490,7 @@ export function problemsReport(
       ),
       `For more on each relay, run ${commandOverGivenFiles("alcove relay check", given)}`,
     );
+  lines.push(...signedReceiptsLines(signedReceipts));
   lines.push(
     ...unusedCommonIds.map((column) =>
       unusedCommonIdNote(
@@ -1443,7 +1582,7 @@ export async function handler(argv: Arguments): Promise<void> {
       closeLogging = close;
       const configPath = configFileFlag(argv);
       const keyFile = keyFileFlag(argv);
-      const { problems, abandoned, relays, unusedCommonIds } =
+      const { problems, abandoned, relays, unusedCommonIds, signedReceipts } =
         await configurationProblems(configPath, {
           keyFile,
           ...(argv["relay"] === true && {
@@ -1472,6 +1611,7 @@ export async function handler(argv: Arguments): Promise<void> {
                 ...(argv["key-file"] !== undefined && { keyFile }),
               },
               unusedCommonIds,
+              signedReceipts,
             )}\n${unchecked}`,
       );
       // Not process.exit: the report may still be draining to a pipe.

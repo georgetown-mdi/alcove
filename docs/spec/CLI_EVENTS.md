@@ -662,6 +662,8 @@ A path is resolved before the checks start, with no time limit, as a run resolve
 
 Where `signing.mode` is `certificate`, the command then loads the signing identity where a run finds it, with the load a run makes before it connects: at `signing.identity_file`, else at the default location, which it first checks as a file as above.
 It and the key file are the files the command reads, and the load is skipped where the check of `signing.identity_file` as a file already found a problem.
+Where `signing.mode` is not `certificate`, the command checks as a file what a run would read as the signing identity if it signed, and reports no problem for it.
+The report, and not the line, says whether signed receipts are on or off and where the signing identity is.
 
 Where the configuration sets no `key_store`, the command then checks the key file a run reads, at `--key-file` or `.alcove.key` beside the configuration, resolved as a run resolves it: first as a file, as above, then read as a run reads it before it connects.
 A stated limit: the key file is read whole and with no time limit, as a run reads it, so a large file at the path is held in memory before it is checked, one too large to read as text is reported as `keyMalformed`, and a read that does not answer holds the command, as it holds a run.
