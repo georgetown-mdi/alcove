@@ -1,0 +1,1 @@
+- The Windows path was not run. -> Run on Windows in CI on 2026-12-25, with a worker inside a native call that outlasted the run: the process ended once, with exit code 1, on the stall and on a closed standard input, after a stall and with none, and a command file that started a stalled run read `ERRORLEVEL 1`.

@@ -1,12 +1,6 @@
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { once } from "node:events";
-import {
-  mkdtempSync,
-  readdirSync,
-  rmSync,
-  writeFileSync,
-  writeSync,
-} from "node:fs";
+import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -261,13 +255,13 @@ describe.skipIf(process.platform === "win32")(
   },
 );
 
-// Windows has no replacement for a process, so the CLI ends itself there.
+// Windows has no replacement for a process, so the CLI kills its own there,
+// which ends it with code 1 whatever code it meant to give.
 describe.runIf(process.platform === "win32")(
   "a process on Windows whose PSI worker hangs in a native call",
   { timeout: TEST_TIMEOUT_MS },
   () => {
     const stalled = shardStalledError(STALL_MS).message;
-    let firstStatus: number | null | undefined;
 
     const loads = (): string[] =>
       readdirSync(dir).filter((name) => name.startsWith("loaded-"));
@@ -276,15 +270,8 @@ describe.runIf(process.platform === "win32")(
       for (const name of loads()) rmSync(join(dir, name));
     });
 
-    // Written to the descriptor: Vitest prints no console line of a test that
-    // passes.
-    const report = (facts: Record<string, unknown>): void => {
-      writeSync(1, `\nstuck PSI worker on Windows: ${JSON.stringify(facts)}\n`);
-    };
-
     test.each([
       { when: "it stalls", own: 69, stallMs: STALL_MS },
-      { when: "it stalls, a second time", own: 69, stallMs: STALL_MS },
       {
         when: "its standard input closes after the stall",
         own: 130,
@@ -296,8 +283,8 @@ describe.runIf(process.platform === "win32")(
         stallMs: NEVER_MS,
       },
     ])(
-      "ends once, with the code of every such end, when $when",
-      async ({ when, own, stallMs }) => {
+      "ends once, with code 1 in place of $own, when $when",
+      async ({ own, stallMs }) => {
         const probe = startNode(
           [
             "--import",
@@ -311,22 +298,16 @@ describe.runIf(process.platform === "win32")(
         );
         try {
           await printed(probe, stallMs === NEVER_MS ? "BUSY" : stalled);
-          const from = Date.now();
           if (own !== 69) probe.child.stdin!.end();
-          const end = await endOf(probe);
-          const afterMs = Date.now() - from;
-          report({ when, own, end, afterMs, loads: loads(), ...probe.output });
-          expect(end).toEqual({ status: expect.any(Number), signal: null });
+          expect(await endOf(probe)).toEqual({ status: 1, signal: null });
           expect(loads()).toHaveLength(1);
-          firstStatus ??= end?.status;
-          expect(end?.status).toBe(firstStatus);
         } finally {
           probe.child.kill("SIGKILL");
         }
       },
     );
 
-    test("gives a command file that started it that code", async () => {
+    test("gives a command file that started it code 1", async () => {
       const file = join(dir, "run.cmd");
       const words = [
         process.execPath,
@@ -344,13 +325,9 @@ describe.runIf(process.platform === "win32")(
       const probe = start("cmd.exe", ["/d", "/c", file]);
       try {
         await printed(probe, stalled);
-        const end = await endOf(probe);
-        if (end !== undefined) await printed(probe, "ERRORLEVEL ");
-        report({ when: "started by a command file", end, ...probe.output });
-        expect(end).toBeDefined();
-        expect(probe.output.stdout).toMatch(/^ERRORLEVEL -?\d+\r?$/m);
-        if (firstStatus !== undefined)
-          expect(probe.output.stdout).toContain(`ERRORLEVEL ${firstStatus}`);
+        expect(await endOf(probe)).toBeDefined();
+        await printed(probe, "ERRORLEVEL ");
+        expect(probe.output.stdout).toMatch(/^ERRORLEVEL 1\r?$/m);
       } finally {
         if (probe.child.exitCode === null)
           spawnSync("taskkill", ["/pid", String(probe.child.pid), "/t", "/f"]);

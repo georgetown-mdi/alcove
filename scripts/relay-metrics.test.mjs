@@ -621,14 +621,53 @@ describe("publish-metrics.sh", () => {
         ...["req", "-x509", "-newkey", "rsa:2048", "-nodes"],
         ...["-subj", "/CN=example.org", "-keyout", key, "-out", first],
       );
-      // x509 takes a lifetime of 0 days, which req refuses.
-      for (const days of [0, 11, 41, 61]) {
+      const save = (name, certificate) =>
         writeFileSync(
-          join(certificates, `${days}.pem`),
-          readFileSync(key, "utf8") +
-            openssl("x509", "-in", first, "-signkey", key, "-days", `${days}`),
+          join(certificates, `${name}.pem`),
+          readFileSync(key, "utf8") + certificate,
+        );
+      for (const days of [11, 41, 61]) {
+        save(
+          days,
+          openssl("x509", "-in", first, "-signkey", key, "-days", `${days}`),
         );
       }
+      // Not every openssl takes a lifetime of 0 days or fewer, so `ca` is
+      // given the two dates of the expired certificate.
+      const request = join(certificates, "request.csr");
+      openssl(
+        ...["req", "-new", "-key", key],
+        ...["-subj", "/CN=example.org", "-out", request],
+      );
+      const config = join(certificates, "ca.cnf");
+      writeFileSync(
+        config,
+        [
+          "[ca]",
+          "default_ca = test_ca",
+          "[test_ca]",
+          `database = ${join(certificates, "index.txt")}`,
+          `serial = ${join(certificates, "serial")}`,
+          `new_certs_dir = ${certificates}`,
+          "default_md = sha256",
+          "policy = any_name",
+          "[any_name]",
+          "commonName = supplied",
+          "",
+        ].join("\n"),
+      );
+      writeFileSync(join(certificates, "index.txt"), "");
+      writeFileSync(join(certificates, "serial"), "01\n");
+      // YYMMDDHHMMSSZ, `ms` from now.
+      const date = (ms) =>
+        `${new Date(Date.now() + ms).toISOString().replace(/\D/g, "").slice(2, 14)}Z`;
+      const expired = join(certificates, "expired.crt");
+      openssl(
+        ...["ca", "-batch", "-selfsign", "-notext", "-config", config],
+        ...["-keyfile", key, "-in", request, "-out", expired],
+        ...["-startdate", date(-2 * 86_400_000), "-enddate", date(-60_000)],
+      );
+      save(0, readFileSync(expired, "utf8"));
       ports.front = await serve({ "relay.example.org": 61 });
       ports.registrar = await serve({ "registrar.example.org": 61 });
       ports.olderRegistrar = await serve({ "registrar.example.org": 11 });
