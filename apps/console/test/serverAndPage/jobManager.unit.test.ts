@@ -1050,7 +1050,9 @@ describe("createJob failure cleanup", () => {
   test("a failed workdir write removes the directory, rethrows, and frees the slot", async () => {
     const manager = makeManager({ events: [RESULT_EVENT], exitCode: 0 });
     const root = roots[roots.length - 1];
-    vi.mocked(writeJobFile).mockRejectedValueOnce(new Error("disk full"));
+    vi.mocked(writeJobFile).mockImplementationOnce(() => {
+      throw new Error("disk full");
+    });
     await expect(manager.createJob(validIntent())).rejects.toThrow("disk full");
     expect(fs.readdirSync(root)).toEqual([]);
     // The slot did not leak: a fresh job is immediately acceptable and runs.
@@ -1067,7 +1069,9 @@ describe("createJob failure cleanup", () => {
     });
     const root = roots[roots.length - 1];
     armSftpConnection(manager);
-    vi.mocked(writeJobFile).mockRejectedValueOnce(new Error("disk full"));
+    vi.mocked(writeJobFile).mockImplementationOnce(() => {
+      throw new Error("disk full");
+    });
     await expect(manager.createJob(validSftpIntent())).rejects.toThrow(
       "disk full",
     );

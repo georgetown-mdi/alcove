@@ -17,7 +17,9 @@ import {
   resolveSftpCredentialScratchDir,
   setupSftpCredentialScratchDir,
 } from "@jobs/sftpScratch";
+import { AuthoredResources } from "@jobs/authoredResources";
 import { JOB_SFTP_CREDENTIAL_DIR_ENV } from "@jobs/jobEnv";
+import { validateSuppliedCredential } from "@jobs/sftpServer";
 
 import { createCloseHooks } from "../../../src/server/shutdown";
 
@@ -105,14 +107,11 @@ describe("the credential folder on Windows", () => {
     }
     fs.writeFileSync(path.join(shared, "loose"), "secret");
 
-    const own = setupSftpCredentialScratchDir(
-      shared,
-      path.join(base, "data-root"),
-      [],
-    );
+    expect(
+      setupSftpCredentialScratchDir(shared, path.join(base, "data-root"), []),
+    ).toBe(shared);
 
-    expect(own).toBe(path.join(shared, String(process.pid)));
-    expect(fs.readdirSync(own)).toEqual([]);
+    expect(fs.readdirSync(path.join(shared, String(process.pid)))).toEqual([]);
     expect(fs.readdirSync(shared).sort()).toEqual(
       [String(process.ppid), String(process.pid)].sort(),
     );
@@ -143,9 +142,11 @@ describe("the credential folder on Windows", () => {
   });
 
   test("a pasted credential's access list is narrowed before it is written", () => {
-    const own = scratchDir("windows-materialize");
-    const file = materializeSftpCredential(own, "hunter2");
+    const shared = scratchDir("windows-materialize");
+    const own = path.join(shared, String(process.pid));
+    const file = materializeSftpCredential(shared, "hunter2");
     expect(fs.readFileSync(file, "utf8")).toBe("hunter2");
+    expect(path.dirname(file)).toBe(own);
     expect(fs.readdirSync(own)).toEqual([path.basename(file)]);
     const runs = icaclsRuns();
     expect(runs).toHaveLength(1);
@@ -154,14 +155,53 @@ describe("the credential folder on Windows", () => {
   });
 
   test("a credential whose access list cannot be narrowed is not kept", () => {
-    const own = scratchDir("windows-materialize-refused");
+    const shared = scratchDir("windows-materialize-refused");
     const failing = scratchDir("windows-icacls-failing");
     fs.writeFileSync(path.join(failing, "icacls"), "#!/bin/sh\nexit 5\n", {
       mode: 0o755,
     });
     vi.stubEnv("PATH", `${failing}${path.delimiter}${process.env.PATH}`);
-    expect(() => materializeSftpCredential(own, "hunter2")).toThrow();
-    expect(fs.readdirSync(own)).toEqual([]);
+    expect(() => materializeSftpCredential(shared, "hunter2")).toThrow();
+    expect(fs.readdirSync(path.join(shared, String(process.pid)))).toEqual([]);
+  });
+
+  test("a path in another console's subfolder is a pasted credential", () => {
+    const base = scratchDir("windows-other-console");
+    const dataRoot = path.join(base, "data-root");
+    fs.mkdirSync(dataRoot);
+    const shared = setupSftpCredentialScratchDir(
+      path.join(base, "sftp-credentials"),
+      dataRoot,
+      [],
+    );
+    const swept = path.join(shared, String(endedPid()), "credential");
+    const resources = new AuthoredResources(
+      { dataRoot, jobSecretsDir: undefined, credentialScratchDir: shared },
+      {
+        rendezvousLegs: () => [],
+        heldPairCredentialPath: () => undefined,
+        openedDocument: () => undefined,
+      },
+    );
+    expect(
+      resources.namesPastedCredential({ password: `@${swept}` }, dataRoot),
+    ).toBe(true);
+
+    const running = path.join(shared, String(process.ppid), "credential");
+    fs.mkdirSync(path.dirname(running));
+    fs.writeFileSync(running, "secret");
+    expect(() =>
+      validateSuppliedCredential(
+        "password",
+        { kind: "ref", ref: `@${running}` },
+        {
+          dataRoot,
+          rendezvousDirs: [],
+          scratchDir: shared,
+          identityPaths: [],
+        },
+      ),
+    ).toThrow("belongs to the console");
   });
 
   test("the server's close removes this console's credentials alone", async () => {
@@ -199,7 +239,7 @@ test("a run's files have their access lists narrowed before they are written", a
     scratchDir("windows-workdir"),
     generateJobId(),
   );
-  const file = await writeJobFile(workdir, ".alcove.key", "secret");
+  const file = writeJobFile(workdir, ".alcove.key", "secret");
   expect(fs.readFileSync(file, "utf8")).toBe("secret");
   expect(fs.readdirSync(workdir)).toEqual([".alcove.key"]);
   const runs = icaclsRuns();

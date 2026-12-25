@@ -11,7 +11,7 @@ Intended readers are implementors writing a supervisor against the job API and s
 
 ## Workdir layout
 
-Each job gets a workdir at `<dataRoot>/<jobId>/`, created mode `0o700` (owner-only, `rwx------`), with an explicit `chmod` after `mkdir` because a restrictive umask is not guaranteed. Creation fails if the directory already exists, so a reused id cannot clobber an existing job. The data root itself is created (recursively) if missing. Inside the workdir, the server writes its own files at fixed, server-chosen names, each mode `0o600` (owner-only, `rw-------`, again `chmod`-enforced after write), and the CLI writes the run's artifacts under names it stamps per run:
+Each job gets a workdir at `<dataRoot>/<jobId>/`, created mode `0o700` (owner-only, `rwx------`), with an explicit `chmod` after `mkdir` because a restrictive umask is not guaranteed. Creation fails if the directory already exists, so a reused id cannot clobber an existing job. The data root itself is created (recursively) if missing. Inside the workdir, the server writes its own files at fixed, server-chosen names, each mode `0o600` (owner-only, `rw-------`, set before its content is written), and the CLI writes the run's artifacts under names it stamps per run:
 
 | Name | Contents |
 | ---- | -------- |

@@ -62,9 +62,10 @@ export function resolveSftpCredentialScratchDir(
  * JobApiConfigError} that refuses startup, matching the console's posture.
  *
  * On Windows several consoles of one account share the directory, so each keeps
- * its credentials in a subdirectory named by its process id, which is the one
- * returned, and the sweep leaves a running console's
- * ({@link belongsToRunningConsole}).
+ * its credentials in a subdirectory of its own ({@link ownScratchDir}), and the
+ * sweep leaves a running console's ({@link belongsToRunningConsole}). The
+ * directory returned is the shared one: a file anywhere under it is a pasted
+ * credential, whichever console wrote it.
  */
 export function setupSftpCredentialScratchDir(
   scratchDir: string,
@@ -95,54 +96,48 @@ export function setupSftpCredentialScratchDir(
     throw scratchFsError(resolved, "swept", error);
   }
   if (process.platform !== "win32") return resolved;
-  const own = path.join(resolved, String(process.pid));
+  const own = ownScratchDir(resolved);
   try {
     fs.mkdirSync(own);
   } catch (error) {
     throw scratchFsError(own, "created", error);
   }
-  return own;
+  return resolved;
+}
+
+/** Where this console writes its credentials: on Windows a subdirectory of the
+ * scratch directory named by its process id, elsewhere the directory itself. */
+function ownScratchDir(scratchDir: string): string {
+  return process.platform === "win32"
+    ? path.join(scratchDir, String(process.pid))
+    : scratchDir;
 }
 
 /**
  * Remove this console's own subdirectory of the scratch directory
- * ({@link setupSftpCredentialScratchDir}) and every credential in it, as the
- * server stops. Elsewhere than on Windows it does nothing: the container takes
- * the directory with it.
+ * ({@link ownScratchDir}) and every credential in it, as the server stops.
+ * Elsewhere than on Windows it does nothing: the container takes the directory
+ * with it.
  */
 export function removeOwnSftpCredentialScratchDir(scratchDir: string): void {
   if (process.platform !== "win32") return;
-  fs.rmSync(scratchDir, { recursive: true, force: true });
+  fs.rmSync(ownScratchDir(scratchDir), { recursive: true, force: true });
 }
 
 /**
  * Materialize a pasted credential value to a server-owned file under
- * `scratchDir` with a server-generated name, readable by this account alone
- * ({@link createOwnerOnlyFile}), returning its absolute path. The value is
- * written and then dropped: the caller holds it only between request parse and
- * this write. A failure after the file is created (a partial write, a chmod
- * that cannot set the mode) best-effort
- * removes the file before rethrowing the ORIGINAL error; a cleanup that
- * itself fails is swallowed so it cannot mask that error, and the boot sweep
- * is the safety check for any residue it leaves.
+ * `scratchDir` ({@link ownScratchDir}) with a server-generated name, readable
+ * by this account alone, returning its absolute path. The value is written and
+ * then dropped: the caller holds it only between request parse and this write.
+ * A failed write removes what it wrote ({@link createOwnerOnlyFile}), and the
+ * boot sweep is the safety check for any residue.
  */
 export function materializeSftpCredential(
   scratchDir: string,
   value: string,
 ): string {
-  const filePath = path.join(scratchDir, crypto.randomUUID());
-  try {
-    createOwnerOnlyFile(filePath, value);
-  } catch (error) {
-    try {
-      fs.rmSync(filePath, { force: true });
-    } catch {
-      // Cleanup is best-effort: a delete that itself fails (EROFS/EIO) must not
-      // mask the original write/chmod error, and the boot sweep is the safety
-      // check for the residue it leaves.
-    }
-    throw error;
-  }
+  const filePath = path.join(ownScratchDir(scratchDir), crypto.randomUUID());
+  createOwnerOnlyFile(filePath, value);
   return filePath;
 }
 

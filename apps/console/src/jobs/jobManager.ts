@@ -1346,7 +1346,7 @@ export class JobManager {
         await this.setPairAllowedRelays(pairToRunOver, intent.allowedRelays);
       const created = await createWorkdir(this.dataRoot, id);
       workdir = created.workdir;
-      const started = await this.startJobInWorkdir({
+      const started = this.startJobInWorkdir({
         intent,
         id,
         workdir: created.workdir,
@@ -2584,7 +2584,7 @@ export class JobManager {
     );
   }
 
-  private async startJobInWorkdir({
+  private startJobInWorkdir({
     intent,
     id,
     workdir,
@@ -2597,7 +2597,7 @@ export class JobManager {
     workingFolderPair,
     sharedFolders,
     settingsWarnings,
-  }: RunPlan): Promise<string> {
+  }: RunPlan): string {
     // Exchange composes a config document and a key file into the workdir;
     // zero-setup writes NEITHER -- its connection rides argv and it has no
     // shared secret, so the workdir holds only input (when inline) and the run's
@@ -2616,18 +2616,14 @@ export class JobManager {
     else if (isAcceptanceIntent(intent))
       throw new Error("an acceptance reached its run without its pair");
     else if (intent.mode !== "zeroSetup")
-      exchangeDocuments = await this.writeExchangeDocuments(
+      exchangeDocuments = this.writeExchangeDocuments(
         intent,
         workdir,
         serverEntry,
         identityPath,
       );
 
-    const inputPath = await this.writeJobInput(
-      intent,
-      workdir,
-      mountedInputPath,
-    );
+    const inputPath = this.writeJobInput(intent, workdir, mountedInputPath);
     const logPath =
       intent.diagnosticRun === true
         ? workdirArtifactPath(workdir, JOB_FILE_NAMES.log)
@@ -2783,12 +2779,12 @@ export class JobManager {
    * resources ({@link composeDocumentByChannel}); the key file holds the shared
    * secret. Not reached on the zero-setup path, which writes neither.
    */
-  private async writeExchangeDocuments(
+  private writeExchangeDocuments(
     intent: WorkdirComposedExchangeIntent,
     workdir: string,
     serverEntry: JobSftpServerEntry | undefined,
     identityPath: string,
-  ): Promise<ExchangeFilePaths> {
+  ): ExchangeFilePaths {
     const configDocument = composedFromIntent(() =>
       composeDocumentByChannel(
         intent,
@@ -2798,12 +2794,12 @@ export class JobManager {
         identityPath,
       ),
     );
-    const configPath = await writeJobFile(
+    const configPath = writeJobFile(
       workdir,
       JOB_FILE_NAMES.config,
       configDocument,
     );
-    const keyPath = await writeJobFile(
+    const keyPath = writeJobFile(
       workdir,
       JOB_FILE_NAMES.key,
       composeKeyFileDocument(intent),
@@ -2905,11 +2901,11 @@ export class JobManager {
    * CLI at the operator-mounted file in place (nothing is copied into the workdir);
    * otherwise the inline `inputCsv` content is written to the fixed workdir name.
    */
-  private async writeJobInput(
+  private writeJobInput(
     intent: JobCreateIntent,
     workdir: string,
     mountedInputPath: string | undefined,
-  ): Promise<string> {
+  ): string {
     if (mountedInputPath !== undefined) return mountedInputPath;
     if (intent.inputCsv !== undefined)
       return writeJobFile(workdir, JOB_FILE_NAMES.input, intent.inputCsv);

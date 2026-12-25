@@ -123,38 +123,26 @@ export function workdirArtifactPath(workdir: string, name: string): string {
 }
 
 /**
- * Create `filePath` holding `content`, readable by this account alone, failing
- * where anything is at the name. The mode is 0o600, with an explicit chmod since
- * a restrictive umask is not guaranteed. On Windows, where a mode narrows
- * nothing, the access list names this account alone ({@link writeFileOwnerOnly}).
+ * Create `filePath` holding `content`, readable by this account alone
+ * ({@link writeFileOwnerOnly}), failing where anything is at the name.
  */
 export function createOwnerOnlyFile(filePath: string, content: string): void {
-  if (process.platform === "win32") {
-    writeFileOwnerOnly(filePath, content, { exclusive: true });
-    return;
-  }
-  fs.writeFileSync(filePath, content, { flag: "wx", mode: JOB_FILE_MODE });
-  fs.chmodSync(filePath, JOB_FILE_MODE);
+  writeFileOwnerOnly(filePath, content, { exclusive: true });
 }
 
 /**
- * Write a file into a job workdir, readable by this account alone, as
- * {@link createOwnerOnlyFile} does. The name is a server constant (see
+ * Write a file into a job workdir, readable by this account alone
+ * ({@link writeFileOwnerOnly}). The name is a server constant (see
  * JOB_FILE_NAMES) and is joined to the already-verified workdir; content is the
  * client-supplied bytes.
  */
-export async function writeJobFile(
+export function writeJobFile(
   workdir: string,
   name: string,
   content: string,
-): Promise<string> {
+): string {
   const filePath = path.join(workdir, name);
-  if (process.platform === "win32") {
-    writeFileOwnerOnly(filePath, content);
-    return filePath;
-  }
-  await fsp.writeFile(filePath, content, { mode: JOB_FILE_MODE });
-  await fsp.chmod(filePath, JOB_FILE_MODE);
+  writeFileOwnerOnly(filePath, content);
   return filePath;
 }
 
