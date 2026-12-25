@@ -1441,10 +1441,10 @@ that it failed on their side too?" "Yes, they confirmed it" proceeds to
 re-invite. "No, or I'm not sure" routes to the [compromise
 response](SECURITY_DESIGN.md#compromise-response). Above the question, the page
 says to wait for your partner's reply, and to answer no if you cannot tell that
-it is really them or they ran the exchange from more than one place. Also answer
+it is really them or they ran the exchange from more than one place. Running from
+more than one place can be an accident, but is treated the same way. Also answer
 no when your partner saw no failure of their own or something else points to
-interference. A second run-place can be an accident but is treated the same way.
-You make the call, with your partner.
+interference. You make the call, with your partner.
 
 Answering no turns the exchange's schedule off, and the page says so and shows
 the advice: treat the secret as exposed, stop running the exchange, and do not
