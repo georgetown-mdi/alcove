@@ -81,11 +81,44 @@ describe("the offer over a kept alcove.yaml", () => {
     settings: [{ key: "linkage_terms.identity", source: "file", value }],
   });
   const settings = stating("Harbor Clinic");
+  const over = (channel: string): WorkingFolderSettingsAnswer => ({
+    kind: "shown",
+    settings: [
+      { key: "connection.channel", source: "file", value: channel },
+      {
+        key: "linkage_terms.identity",
+        source: "file",
+        value: "Harbor Clinic",
+      },
+    ],
+  });
 
   test("makes the key for the name the file states", () => {
     expect(keptConfigurationOffer(kept, settings, APART, false)).toMatchObject({
       makesKeyFor: "Harbor Clinic",
     });
+  });
+
+  test("makes the key over an SFTP file that keeps other remote folders", () => {
+    const offer = keptConfigurationOffer(
+      {
+        ...kept,
+        keptSettings: [{ setting: "folder", invitation: "/a", kept: "/b" }],
+      },
+      over("sftp"),
+      APART,
+      false,
+    );
+    expect(offer.makesKeyFor).toBe("Harbor Clinic");
+    expect(offer.lines.join(" ")).not.toMatch(CHECK_FOLDER);
+  });
+
+  test("asks to check the folder over a file that exchanges over a shared folder", () => {
+    expect(
+      keptConfigurationOffer(kept, over("filedrop"), APART, true).lines.join(
+        " ",
+      ),
+    ).toMatch(CHECK_FOLDER);
   });
 
   test.each([
@@ -98,12 +131,9 @@ describe("the offer over a kept alcove.yaml", () => {
       APART,
     ],
     [
-      "a shared folder of the file's own",
-      {
-        ...kept,
-        keptSettings: [{ setting: "folder", invitation: "/a", kept: "/b" }],
-      },
-      settings,
+      "a file that exchanges over a shared folder",
+      kept,
+      over("filedrop"),
       APART,
     ],
     ["the working folder shared", kept, settings, SHARED],
@@ -111,10 +141,10 @@ describe("the offer over a kept alcove.yaml", () => {
     ["no report on the shared folder", kept, settings, NO_ANSWER],
   ] as const)(
     "leaves the key to alcove config set over %s",
-    (_state, over, answer, rendezvous) => {
+    (_state, configuration, answer, rendezvous) => {
       expect(
         keptConfigurationOffer(
-          over as ReviewedKeptConfiguration,
+          configuration as ReviewedKeptConfiguration,
           answer as WorkingFolderSettingsAnswer,
           rendezvous,
           true,

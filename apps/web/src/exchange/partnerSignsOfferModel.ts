@@ -22,6 +22,10 @@ import {
 } from "@psi/receiptsModel";
 import { SIGNING_IDENTITY_FILE_NAME } from "@alcove/console-job-api/intentSchemas";
 
+import {
+  keptConfigurationTransport,
+  keptConfigurationView,
+} from "./keptConfigurationSettingsModel";
 import { keptConfigurationOf } from "./keptConfigurationReviewModel";
 
 import type { AcceptableInvitation } from "@psi/acceptInvitation";
@@ -188,8 +192,9 @@ function keptIdentity(
  * the place `alcove accept` then finds it, for the name the file states as
  * `settings` lists it, and only where nothing says that place may be shared.
  * Otherwise `alcove config set` makes it, which reads the file itself: where
- * the file names a key file, states no name the page has read, or keeps a
- * shared folder of its own, which the console's report does not describe.
+ * the file names a key file, states no name the page has read, or exchanges
+ * over a shared folder, which the console's report does not describe and which
+ * may be the folder the key goes in.
  * `keyMade` is whether a yes here already made the key.
  */
 export function keptConfigurationOffer(
@@ -217,7 +222,7 @@ export function keptConfigurationOffer(
   const mayBeShared =
     withheld ||
     warned ||
-    kept.keptSettings.some(({ setting }) => setting === "folder");
+    keptConfigurationTransport(keptConfigurationView(settings)) === "filedrop";
   const identity = keptIdentity(settings);
   return {
     lines: [

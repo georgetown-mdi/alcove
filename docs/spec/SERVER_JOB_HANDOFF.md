@@ -135,7 +135,7 @@ Where the console's working folder keeps an `alcove.yaml`, the page shows no rec
 
 - where the file names an identity file of its own;
 - where the page has read no usable `linkage_terms.identity` from the file;
-- where the file keeps a `folder` setting of its own;
+- where the file exchanges over a shared folder (`connection.channel` is `filedrop`);
 - where the conditions above would withhold the request, or the page warns that the identity's folder may be shared.
 
 Whether the page establishes that the folder is shared is judged by where the identity would be created:

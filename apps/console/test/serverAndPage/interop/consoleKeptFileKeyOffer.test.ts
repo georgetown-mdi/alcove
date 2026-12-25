@@ -1,0 +1,175 @@
+import fs from "node:fs";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+
+import { afterEach, expect, test, vi } from "vitest";
+
+import {
+  cliEntry,
+  expectCliSucceeded,
+  fillInFileDropConnection,
+  invitationFrom,
+  startCli,
+} from "@alcove/testkit/cliParty";
+import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
+
+import { JOB_FILE_NAMES } from "@alcove/console-job-api/intentSchemas";
+import { JobManager } from "@jobs/jobManager";
+import { fetchWorkingFolderSettings } from "@psi/jobClient/workingFolderSettingsClient";
+import { keptConfigurationOffer } from "@exchange/partnerSignsOfferModel";
+import { reviewConsoleInvitationPaste } from "@psi/jobClient/invitationFileClient";
+
+import { route as ConfigShowRoute } from "../../../src/server/routes/config/show";
+import { route as InvitationPasteRoute } from "../../../src/server/routes/invitation/paste";
+
+/**
+ * Whether the accept page offers to make the signing key over an `alcove.yaml`
+ * kept in the working folder, from the real `alcove`'s own answers: its review
+ * of the invitation and its `config show` listing of the file, each through
+ * the console's route and the page's client.
+ */
+
+const CSV =
+  "ssn,first_name,last_name,date_of_birth\n" +
+  "111223333,bob,smith,1990-01-02\n";
+const CONSOLE_IDENTITY = "Agency B, b@agency-b.example";
+
+/** A console whose report says no shared folder holds the working folder. */
+const SHARED_FOLDER_APART = {
+  configured: true,
+  sharesDataRoot: false,
+  hasOwnSharedFolder: true,
+};
+
+const { scratchDir, cleanup } = trackScratchDirs();
+let manager: JobManager | undefined;
+
+afterEach(async () => {
+  await manager?.shutdown();
+  manager = undefined;
+  delete (globalThis as { jobManagerInstance?: JobManager }).jobManagerInstance;
+  vi.unstubAllEnvs();
+  cleanup();
+});
+
+/** Run the real `alcove` in `cwd` as an operator there does. */
+async function alcove(cwd: string, ...args: Array<string>) {
+  const run = await startCli({ args, cwd, timeoutMs: 60_000 });
+  expectCliSucceeded(run, args.join(" "));
+  return run;
+}
+
+type Handler = (context: {
+  request: Request;
+  params: Record<string, string>;
+}) => Promise<Response>;
+
+/** A fetch answering from the console's own route handlers. */
+async function routeFetch(
+  input: string | URL | Request,
+  init?: RequestInit,
+): Promise<Response> {
+  const url = new URL(String(input), "http://localhost");
+  const route = [ConfigShowRoute, InvitationPasteRoute].find(
+    ({ path: routePath }) => routePath === url.pathname,
+  );
+  if (route === undefined) throw new Error(`no route for ${url.pathname}`);
+  const handlers = route.handlers as Record<string, Handler>;
+  return handlers[init?.method ?? "GET"]({
+    request: new Request(url, {
+      ...init,
+      headers: { host: "localhost", "content-type": "application/json" },
+    }),
+    params: {},
+  });
+}
+
+/** The page's offer over the `alcove.yaml` an earlier invitation to `url` left
+ * in the working folder, its connection then changed by `edit`, for a fresh
+ * invitation. */
+async function offerOverKeptFile(
+  url: string,
+  edit: (workingFolder: string) => unknown,
+) {
+  const partnerDir = scratchDir("kept-offer-partner");
+  const dataRoot = scratchDir("kept-offer-console");
+  vi.stubEnv("XDG_CONFIG_HOME", scratchDir("kept-offer-config"));
+  vi.stubEnv("ALCOVE_SIGNING_DIR", "");
+  vi.stubEnv("VITE_DEPLOYMENT_PROFILE", "console");
+  vi.stubEnv("JOB_DATA_ROOT", dataRoot);
+  manager = new JobManager({ dataRoot, binaryPath: cliEntry });
+  (globalThis as { jobManagerInstance?: JobManager }).jobManagerInstance =
+    manager;
+
+  fs.writeFileSync(path.join(partnerDir, "input.csv"), CSV);
+  await alcove(
+    partnerDir,
+    "init",
+    "--identity",
+    "Agency A, a@agency-a.example",
+    url,
+    "input.csv",
+  );
+  const invite = async () => invitationFrom(await alcove(partnerDir, "invite"));
+  const earlier = path.join(partnerDir, "invitation.txt");
+  fs.writeFileSync(earlier, await invite());
+  await alcove(
+    dataRoot,
+    "accept",
+    "--consent-to-terms",
+    "--no-run",
+    "--identity",
+    CONSOLE_IDENTITY,
+    `@${earlier}`,
+  );
+  await edit(dataRoot);
+  fs.rmSync(path.join(partnerDir, JOB_FILE_NAMES.key));
+
+  const review = await reviewConsoleInvitationPaste(await invite(), routeFetch);
+  if (review.kind !== "held" || review.keptConfiguration === undefined)
+    throw new Error(`no kept configuration: ${JSON.stringify(review)}`);
+  return {
+    keptSettings: review.keptConfiguration.keptSettings.map(
+      ({ setting }) => setting,
+    ),
+    offer: keptConfigurationOffer(
+      review.keptConfiguration,
+      await fetchWorkingFolderSettings(routeFetch),
+      SHARED_FOLDER_APART,
+      review.review.connectionEndpoint?.channel === "filedrop",
+    ),
+  };
+}
+
+const CHECK_FOLDER = /not a folder you share with your partner/;
+
+test("a kept file whose shared folder is the working folder is left to alcove config set", async () => {
+  const { offer } = await offerOverKeptFile(
+    pathToFileURL(scratchDir("kept-offer-drop")).href,
+    (workingFolder) =>
+      fillInFileDropConnection({
+        configPath: path.join(workingFolder, JOB_FILE_NAMES.config),
+        dropDir: workingFolder,
+        pollIntervalMs: 1000,
+        peerTimeoutMs: 60_000,
+      }),
+  );
+  expect(offer.makesKeyFor).toBeUndefined();
+  expect(offer.lines.join(" ")).toMatch(CHECK_FOLDER);
+});
+
+test("a kept SFTP file with a remote folder of its own is offered the key", async () => {
+  const { keptSettings, offer } = await offerOverKeptFile(
+    "sftp://partner.sftp.test/drop",
+    (workingFolder) =>
+      alcove(
+        workingFolder,
+        "config",
+        "set",
+        "connection.server.path=/elsewhere",
+      ),
+  );
+  expect(keptSettings).toEqual(["folder"]);
+  expect(offer.makesKeyFor).toBe(CONSOLE_IDENTITY);
+  expect(offer.lines.join(" ")).not.toMatch(CHECK_FOLDER);
+});
