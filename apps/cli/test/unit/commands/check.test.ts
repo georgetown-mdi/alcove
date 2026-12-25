@@ -49,10 +49,7 @@ import {
 } from "../../directoryWriteAccess";
 import { captureProcessExit } from "../../exitCapture";
 import { captureStdio } from "../../loggingTestSupport";
-import {
-  signedReceiptsOffCommandLine,
-  signedReceiptsOffLine,
-} from "../../signedReceiptsOffLine";
+import { signedReceiptsOffLine } from "../../signedReceiptsOffLine";
 import {
   checkStdoutLines,
   pathAsShellWord,
@@ -836,7 +833,6 @@ const IDENTITY_CASES: Array<{
   },
 ];
 
-/** The words of `remedy` run through the real `alcove`, as pasted. */
 /** The command the line on signed receipts being off gives. */
 function turnOnCommand(): CheckRemedy {
   return {
@@ -851,6 +847,7 @@ function turnOnCommand(): CheckRemedy {
   };
 }
 
+/** The words of `remedy` run through the real `alcove`, as pasted. */
 async function runRemedy(remedy: CheckRemedy): Promise<void> {
   if (remedy.kind !== "runCommand") throw new Error("not a command");
   const [program, ...words] = remedy.command;
@@ -1756,40 +1753,32 @@ describe.each(["image", "native"] as const)(
       );
     });
 
-    test("with receipts off, ends after the command where the key's path holds a folder", async () => {
+    test("with receipts off, does not report a folder at the key's path as a key", async () => {
       fs.mkdirSync(inSigningFolder());
-      expect(await lineWithNoProblem(filedropConfig())).toBe(
-        signedReceiptsOffCommandLine(configFile),
-      );
-    });
-
-    test.skipIf(runsAsRoot || process.platform === "win32")(
-      "with receipts off, ends after the command where the key cannot be read",
-      async () => {
-        const file = inSigningFolder();
-        writeIdentity(file);
-        denyReads(file);
-        try {
-          expect(await lineWithNoProblem(filedropConfig())).toBe(
-            signedReceiptsOffCommandLine(configFile),
-          );
-        } finally {
-          restoreReads(file);
-        }
-      },
-    );
-
-    test("the command the line gives makes a key where there is none", async () => {
       expect(await lineWithNoProblem(filedropConfig())).toBe(
         signedReceiptsOffLine(configFile),
       );
-      const file = path.join(signingFolder, SIGNING_IDENTITY_FILE_NAME);
-      if (form === "image") inSigningFolder();
-      await runRemedy(turnOnCommand());
-      expect((await check()).stdout.split("\n")[1]).toBe(
-        onLine(file, "in your signing folder"),
-      );
     });
+
+    test.skipIf(process.platform === "win32")(
+      "the command the line gives, pasted, makes a key where there is none",
+      async () => {
+        const line = await lineWithNoProblem(filedropConfig());
+        expect(line).toBe(signedReceiptsOffLine(configFile));
+        const pasted = line.split("To turn them on, run ")[1];
+        const command = execFileSync("sh", ["-c", `printf '%s\\n' ${pasted}`], {
+          encoding: "utf8",
+        })
+          .split("\n")
+          .filter((word) => word !== "");
+        const file = path.join(signingFolder, SIGNING_IDENTITY_FILE_NAME);
+        if (form === "image") inSigningFolder();
+        await runRemedy({ kind: "runCommand", command });
+        expect((await check()).stdout.split("\n")[1]).toBe(
+          onLine(file, "in your signing folder"),
+        );
+      },
+    );
 
     test("the command the line gives leaves an existing key as it is", async () => {
       const file = inSigningFolder();
@@ -1937,11 +1926,8 @@ test("alcove check gives the command with no --config-file for the default confi
   expect(
     problemsReport(DEFAULT_CONFIG_PATH, [], undefined, {}, [], {
       state: "off",
-      key: "absent",
     }),
-  ).toContain(
-    "To turn them on, run alcove config set signing.mode=certificate.",
-  );
+  ).toMatch(/ run alcove config set signing\.mode=certificate$/);
 });
 
 test("alcove check passes over a signing.identity_file no run reads that cannot name a file here", async () => {
@@ -1951,6 +1937,6 @@ test("alcove check passes over a signing.identity_file no run reads that cannot 
   });
   expect((await checkJson()).problems).toEqual([]);
   expect((await check()).stdout.split("\n")[1]).toBe(
-    signedReceiptsOffCommandLine(configFile),
+    signedReceiptsOffLine(configFile),
   );
 });

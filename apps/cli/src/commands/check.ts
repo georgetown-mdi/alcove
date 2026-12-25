@@ -567,29 +567,21 @@ export type SignedReceipts =
    * says so, and `make` is how to make a key there.
    */
   | { state: "missing"; problem: CheckProblem; make: CheckRemedy }
-  /**
-   * The configuration does not sign. `key` is the file a signing run would
-   * read, `"absent"` where no file is there, or `"unusable"`.
-   */
-  | { state: "off"; key: SigningIdentityLocation | "absent" | "unusable" };
+  /** The configuration does not sign; `key` is a file a signing run would read. */
+  | { state: "off"; key?: SigningIdentityLocation };
 
 /**
- * Signed receipts as off, with what is where a run of `spec` would look for
- * its key if it signed: a file, no file, or something unusable, which is one
- * this process cannot read, one that is not a file, one that does not answer
- * within `timeoutMs`, or a path written in a form this system cannot open. The
- * report does not check that a file there loads. Whether looking for it was
- * abandoned on its time limit is reported with it.
+ * Signed receipts as off, with the key file already where a run of `spec`
+ * would look for one if it signed. The report does not check that the file
+ * loads. Whether looking for it was abandoned on its time limit is reported
+ * with it.
  */
 async function signedReceiptsOff(
   spec: ExchangeSpec,
   configFile: string,
   timeoutMs: number,
 ): Promise<{ receipts: SignedReceipts; abandoned: boolean }> {
-  const unusable = {
-    receipts: { state: "off", key: "unusable" } as const,
-    abandoned: false,
-  };
+  const none = { receipts: { state: "off" } as const, abandoned: false };
   const written = spec.signing?.identityFile;
   let configured: string | undefined;
   try {
@@ -599,24 +591,20 @@ async function signedReceiptsOff(
         : resolveUnreadConfigFilePath(configFile, IDENTITY_SETTING, written);
   } catch (err) {
     // No run reads this setting while signing is off, so it is no problem.
-    if (err instanceof UsageError) return unusable;
+    if (err instanceof UsageError) return none;
     throw err;
   }
   const location = locateOwnSigningIdentity({ configured, configFile });
-  if (location.kind === "unavailable") return unusable;
+  if (location.kind === "unavailable") return none;
   const { found, abandoned } = await bounded(
     { setting: IDENTITY_SETTING, path: location.path },
     fileProblem,
     "fileUnreadable",
     timeoutMs,
   );
-  const key =
-    found === undefined
-      ? location
-      : found.cause.kind === "fileMissing"
-        ? "absent"
-        : "unusable";
-  return { receipts: { state: "off", key }, abandoned };
+  return found === undefined
+    ? { receipts: { state: "off", key: location }, abandoned }
+    : { ...none, abandoned };
 }
 
 /**
@@ -1422,19 +1410,17 @@ function signedReceiptsLines(
       return [
         `Signed receipts are on, with the signing key at ${shownKey(receipts.key)}.`,
       ];
-    case "off": {
-      const turnOn =
-        "Signed receipts are off. They are optional, but a partner who signs " +
-        "refuses a run that does not. To turn them on, run alcove config " +
-        `set${configFileArgument(configFile)} signing.mode=certificate.`;
-      if (receipts.key === "unusable") return [turnOn];
+    case "off":
       return [
-        receipts.key === "absent"
-          ? `${turnOn} It makes your signing key, a private key that signs a ` +
-            "receipt of each exchange."
-          : `${turnOn} You already have a signing key file at ${shownKey(receipts.key)}.`,
+        "Signed receipts are off. With them on, your signing key, a private " +
+          "key, signs a receipt of each exchange. They are optional, but a " +
+          "partner who signs refuses a run that does not." +
+          (receipts.key === undefined
+            ? ""
+            : ` You already have a signing key file at ${shownKey(receipts.key)}.`) +
+          " To turn them on, run alcove config " +
+          `set${configFileArgument(configFile)} signing.mode=certificate`,
       ];
-    }
     default:
       return [];
   }

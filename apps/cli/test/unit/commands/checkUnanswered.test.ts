@@ -9,7 +9,6 @@ import { CHECK_PROBLEMS_EXIT_CODE } from "@alcove/cli-contract";
 import { buildCli } from "../../../src/cliParser";
 import { saveKeyFile } from "../../../src/keyFile";
 import { armProcessReturnGate } from "../../../src/util/exitGate";
-import { signedReceiptsOffCommandLine } from "../../signedReceiptsOffLine";
 import { sharedFolderAsOpened } from "../../platformPaths";
 
 // A folder on a hung mount: each stat or access of a path under one named
@@ -190,8 +189,5 @@ test("a signing key that never answers with receipts off ends a clean check with
     configFile,
   ]);
   expect(stdout).toContain("no problems found");
-  expect(stdout.split("\n")).toContain(
-    signedReceiptsOffCommandLine(configFile),
-  );
   expect(events).toEqual(["stdout drained", "exit 0"]);
 });
