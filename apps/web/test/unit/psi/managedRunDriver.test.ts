@@ -2356,9 +2356,7 @@ describe("filing the run's disclosure", () => {
 
     await runDriver(new AbortController().signal, onWarning);
 
-    expect(mockedAppendDisclosure.mock.calls).toEqual([
-      [RECORD.id, record, undefined],
-    ]);
+    expect(mockedAppendDisclosure.mock.calls).toEqual([[RECORD.id, record]]);
     // The entry is in the accounting, so there is no loss to state -- and
     // nothing for the next visit to read, which a note would assert.
     expect(onWarning).not.toHaveBeenCalled();
@@ -2408,9 +2406,7 @@ describe("filing the run's disclosure", () => {
       "results blob failed",
     );
 
-    expect(mockedAppendDisclosure.mock.calls).toEqual([
-      [RECORD.id, record, undefined],
-    ]);
+    expect(mockedAppendDisclosure.mock.calls).toEqual([[RECORD.id, record]]);
     expect(record.outcome).toBe("completed");
   });
 
@@ -2585,7 +2581,7 @@ describe("filing a stopped run's disclosure", () => {
 
     await expect(running).rejects.toThrow("connection closed");
     expect(mockedAppendDisclosure.mock.calls).toEqual([
-      [RECORD.id, audit.record, undefined],
+      [RECORD.id, audit.record],
     ]);
     expect(audit.record.outcome).toBe("receipt-swap-terminated");
   });
@@ -2605,7 +2601,7 @@ describe("filing a stopped run's disclosure", () => {
     );
 
     expect(mockedAppendDisclosure.mock.calls).toEqual([
-      [RECORD.id, audit.record, undefined],
+      [RECORD.id, audit.record],
     ]);
   });
 
@@ -2666,7 +2662,7 @@ describe("filing a stopped run's disclosure", () => {
       message: expect.stringContaining("payload disclosure mismatch"),
     });
     expect(mockedAppendDisclosure.mock.calls).toEqual([
-      [RECORD.id, audit.record, undefined],
+      [RECORD.id, audit.record],
     ]);
     expect(
       audit.record.governance.payloadReceived.map((column) => column.name),
@@ -2936,9 +2932,12 @@ describe("the note a run leaves before it sends", () => {
     await runDriver(new AbortController().signal);
 
     expect(mockedAppendDisclosure.mock.calls).toEqual([
-      [RECORD.id, audit.record, notedAt()],
+      [RECORD.id, audit.record],
     ]);
-    expect(mockedDropMayHaveSent).not.toHaveBeenCalled();
+    expect(mockedDropMayHaveSent.mock.calls).toEqual([[RECORD.id, notedAt()]]);
+    expect(mockedAppendDisclosure.mock.invocationCallOrder[0]).toBeLessThan(
+      mockedDropMayHaveSent.mock.invocationCallOrder[0],
+    );
   });
 
   test("is replaced by the stopped run's record", async () => {
@@ -2954,9 +2953,61 @@ describe("the note a run leaves before it sends", () => {
     );
 
     expect(mockedAppendDisclosure.mock.calls).toEqual([
-      [RECORD.id, audit.record, notedAt()],
+      [RECORD.id, audit.record],
     ]);
-    expect(mockedDropMayHaveSent).not.toHaveBeenCalled();
+    expect(mockedDropMayHaveSent.mock.calls).toEqual([[RECORD.id, notedAt()]]);
+    expect(mockedAppendDisclosure.mock.invocationCallOrder[0]).toBeLessThan(
+      mockedDropMayHaveSent.mock.invocationCallOrder[0],
+    );
+  });
+
+  test("that cannot be removed leaves a completed run's record filed, with no not-filed notice", async () => {
+    openConnection();
+    const audit = await auditOf("completed");
+    mockedRunExchange.mockImplementationOnce(
+      sendingThen(() => Promise.resolve(minimalExchangeResult({ audit }))),
+    );
+    mockedDropMayHaveSent.mockRejectedValueOnce(new Error("quota exceeded"));
+    const warned = vi.spyOn(log, "warn").mockImplementation(() => {});
+    const onWarning = vi.fn();
+
+    const result = await runDriver(new AbortController().signal, onWarning);
+
+    expect(result.exchange).toEqual({ ...OUTPUTS, keyExchangeSuite: 3 });
+    expect(mockedAppendDisclosure.mock.calls).toEqual([
+      [RECORD.id, audit.record],
+    ]);
+    expect(onWarning).not.toHaveBeenCalledWith(DISCLOSURE_NOT_FILED_WARNING);
+    expect(mockedNoteUnfiled).not.toHaveBeenCalled();
+    expect(warned.mock.calls.map(([message]) => String(message))).toEqual([
+      expect.stringContaining("could not be removed"),
+    ]);
+    warned.mockRestore();
+  });
+
+  test("that cannot be removed leaves a stopped run's record filed, with no not-filed notice", async () => {
+    openConnection();
+    const audit = await auditOf("receipt-swap-terminated");
+    mockedRunExchange.mockImplementationOnce(
+      sendingThen(() => Promise.reject(new Error("data channel closed"))),
+    );
+    mockedRecordFromFailure.mockReturnValueOnce(audit);
+    mockedDropMayHaveSent.mockRejectedValueOnce(new Error("quota exceeded"));
+    const warned = vi.spyOn(log, "warn").mockImplementation(() => {});
+    const onWarning = vi.fn();
+
+    await expect(
+      runDriver(new AbortController().signal, onWarning),
+    ).rejects.toThrow("data channel closed");
+
+    expect(mockedAppendDisclosure.mock.calls).toEqual([
+      [RECORD.id, audit.record],
+    ]);
+    expect(onWarning).not.toHaveBeenCalledWith(
+      STOPPED_DISCLOSURE_NOT_FILED_WARNING,
+    );
+    expect(mockedNoteUnfiled).not.toHaveBeenCalled();
+    warned.mockRestore();
   });
 
   test("is replaced by the unfiled entry where the record cannot be filed", async () => {
@@ -2995,9 +3046,9 @@ describe("the note a run leaves before it sends", () => {
     ).rejects.toThrow("the notice surface failed");
 
     expect(mockedAppendDisclosure.mock.calls).toEqual([
-      [RECORD.id, audit.record, notedAt()],
+      [RECORD.id, audit.record],
     ]);
-    expect(mockedDropMayHaveSent).not.toHaveBeenCalled();
+    expect(mockedDropMayHaveSent.mock.calls).toEqual([[RECORD.id, notedAt()]]);
   });
 
   test("is dropped where the run ends owing no record", async () => {

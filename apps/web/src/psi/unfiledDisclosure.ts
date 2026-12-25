@@ -210,8 +210,10 @@ export interface UnfiledDisclosure {
   /** Set where a record for this run is stored and this build's record format
    * refuses it, so the UI does not claim nothing was kept. */
   unreadableRecordRetained?: true;
-  /** Set where the run did not finish and may have sent, which nothing
-   * settles: a surface never states it as a run that disclosed. */
+  /** Set where the run may have sent and left its entry: it did not finish, or
+   * could not clear it. The entry settles neither whether the run sent nor
+   * whether its record was saved: a surface never states it as a run that
+   * disclosed. */
   mayHaveSent?: true;
 }
 

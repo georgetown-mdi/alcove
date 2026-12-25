@@ -261,9 +261,8 @@ describe("what a run that could not file leaves", () => {
 describe("the entry a run leaves before it sends", () => {
   const OTHER_AT = "2026-06-01T09:00:00.000Z";
 
-  test("stands until the run's record is filed, and an earlier run's stays", async () => {
+  test("stands until the run drops it, and an earlier run's stays", async () => {
     const created = await createManagedExchange(newExchange());
-    const record = await disclosureRecord();
     await noteMayHaveSentRun(created.id, OTHER_AT);
     await noteMayHaveSentRun(created.id, NOTED_AT);
     expect(await readUnfiledDisclosures(created.id)).toEqual({
@@ -274,9 +273,8 @@ describe("the entry a run leaves before it sends", () => {
       ],
     });
 
-    await appendDisclosureRecordToStore(created.id, record, NOTED_AT);
+    await dropMayHaveSentRun(created.id, NOTED_AT);
 
-    expect(await accountingEntries(created.id)).toEqual([record]);
     expect(await readUnfiledDisclosures(created.id)).toEqual({
       kind: "unfiled",
       disclosures: [{ at: OTHER_AT, mayHaveSent: true }],
@@ -287,14 +285,6 @@ describe("the entry a run leaves before it sends", () => {
     const created = await createManagedExchange(newExchange());
     await noteMayHaveSentRun(created.id, NOTED_AT);
     await dropMayHaveSentRun(created.id, NOTED_AT);
-    expect(await rawStored(unfiledDisclosureKey(created.id))).toBeUndefined();
-
-    await noteMayHaveSentRun(created.id, NOTED_AT);
-    await appendDisclosureRecordToStore(
-      created.id,
-      await disclosureRecord(),
-      NOTED_AT,
-    );
     expect(await rawStored(unfiledDisclosureKey(created.id))).toBeUndefined();
   });
 
@@ -316,37 +306,18 @@ describe("the entry a run leaves before it sends", () => {
     });
   });
 
-  test("stands where the accounting refuses the record", async () => {
+  test("a note this build cannot read refuses the entry and is left as stored", async () => {
     const created = await createManagedExchange(newExchange());
-    await noteMayHaveSentRun(created.id, NOTED_AT);
-    await putRawStored(created.id, { filed: "yesterday" });
-
-    await expect(
-      appendDisclosureRecordToStore(
-        created.id,
-        await disclosureRecord(),
-        NOTED_AT,
-      ),
-    ).rejects.toThrow();
-
-    expect(await readUnfiledDisclosures(created.id)).toEqual({
-      kind: "unfiled",
-      disclosures: [{ at: NOTED_AT, mayHaveSent: true }],
-    });
-  });
-
-  test("a note this build cannot read refuses the entry and never the record", async () => {
-    const created = await createManagedExchange(newExchange());
-    const record = await disclosureRecord();
     const unreadable = { noted: "yesterday" };
     await putRawStored(unfiledDisclosureKey(created.id), unreadable);
 
     await expect(noteMayHaveSentRun(created.id, NOTED_AT)).rejects.toThrow(
       "already stored",
     );
-    await appendDisclosureRecordToStore(created.id, record, NOTED_AT);
+    await expect(dropMayHaveSentRun(created.id, NOTED_AT)).rejects.toThrow(
+      "already stored",
+    );
 
-    expect(await accountingEntries(created.id)).toEqual([record]);
     expect(await rawStored(unfiledDisclosureKey(created.id))).toEqual(
       unreadable,
     );

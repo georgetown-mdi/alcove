@@ -531,8 +531,8 @@ function knownToHaveDisclosed(disclosure: UnfiledDisclosure): boolean {
   return disclosure.mayHaveSent !== true;
 }
 
-/** The instants, phrased for display, of the runs that did not finish and may
- * have sent, oldest first. */
+/** The instants, phrased for display, of the runs whose entry says only that
+ * they may have sent, oldest first. */
 export function mayHaveSentRuns(
   disclosures: ReadonlyArray<UnfiledDisclosure>,
 ): Array<{ key: string; when: string }> {

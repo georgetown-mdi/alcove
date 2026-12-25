@@ -1511,8 +1511,8 @@ function DisclosureAccountingView({
  * cannot read states that a run is missing without naming it, since the fact and
  * the record are separate things at rest. A flagged run -- the one this
  * browser could store nothing about -- names the two places the run may still be
- * stated, since neither is certain to name it. A run that did not finish and may
- * have sent is stated apart from all of them, and never as one that disclosed
+ * stated, since neither is certain to name it. A run that may have sent is stated
+ * apart from all of them, and never as one that disclosed
  * ({@link MayHaveSentAlert}).
  *
  * Nothing is offered for a read that never reached the store: it is the
@@ -1610,9 +1610,10 @@ function UnfiledDisclosureNotice({
 }
 
 /**
- * The runs that did not finish and may have sent, each by the time it was about
- * to send. A run still going in another tab is one of them until it files its
- * record, so the copy allows for that.
+ * The runs whose note that they may have sent still stands, each by the time it
+ * was about to send: a run that did not finish, one that could not clear its
+ * note, and one still going in another tab. A run's record can be in the
+ * accounting all the same, so the copy does not say there is none.
  */
 function MayHaveSentAlert({
   runs,
@@ -1630,10 +1631,9 @@ function MayHaveSentAlert({
       mt="sm"
     >
       <p>
-        No record of {runs.length === 1 ? "this run" : "these runs"} was saved,
-        so the accounting below has no entry for{" "}
-        {runs.length === 1 ? "it" : "them"}. Some, all, or none of your data may
-        have reached your partner.
+        The accounting below may have no entry for{" "}
+        {runs.length === 1 ? "this run" : "these runs"}. Some, all, or none of
+        your data may have reached your partner.
       </p>
       {runs.map(({ key, when }) => (
         <div key={key} className={styles.dlRow}>
@@ -1642,10 +1642,9 @@ function MayHaveSentAlert({
       ))}
       <p>
         If a run of this exchange is still going, it saves its record when it
-        ends. If not, and you keep an account of disclosures, add{" "}
-        {runs.length === 1 ? "this run" : "these runs"} to it. Your partner can
-        tell you whether they received anything. You can run this exchange
-        again.
+        ends. If not, and you keep an account of disclosures, check that it has{" "}
+        {runs.length === 1 ? "this run" : "these runs"}. Your partner can tell
+        you whether they received anything. You can run this exchange again.
       </p>
     </Alert>
   );

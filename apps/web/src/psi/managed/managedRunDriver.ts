@@ -301,8 +301,8 @@ export interface ManagedRunDriverConfig {
    * keep their default budget. */
   peerWaitTimeoutMs?: number;
   /** A non-fatal, operator-relevant notice raised mid-run, from nine sources:
-   * an earlier run that did not finish and may have sent
-   * ({@link runMayHaveSentNotice});
+   * an earlier run that left its note that it may have
+   * sent ({@link runMayHaveSentNotice});
    * the deduplicating cardinality and the pair-table projection the agreed terms
    * resolved to ({@link describeResolvedRunShape}); the receive list the run
    * filled from the partner's declared columns ({@link payloadReceiveFilledNotice}); a file
@@ -834,11 +834,11 @@ export function runManagedExchangeInBrowser(
     signal.removeEventListener("abort", cutRunOnCancel);
   });
 
-  /** Tell the operator, before any contact, of each earlier run that may have
-   * sent and saved no record, until a run that completed or failed is recorded
-   * after it; the exchange's page goes on showing it. A missed window does not
-   * count, since it can be stamped with no run made. This run holds the lock,
-   * so none of them is still going in this browser. */
+  /** Tell the operator, before any contact, of each earlier run whose note
+   * that it may have sent still stands, until a run that completed or failed is
+   * recorded after it; the exchange's page goes on showing it. A missed window
+   * does not count, since it can be stamped with no run made. This run holds
+   * the lock, so none of them is still going in this browser. */
   async function reportRunsThatMayHaveSent(
     current: RunnableManagedExchangeRecord,
   ): Promise<void> {
@@ -1037,8 +1037,10 @@ async function noteRunMayHaveSent(id: string, at: string): Promise<void> {
   }
 }
 
-/** Drop the entry {@link noteRunMayHaveSent} left, for a run that ended owing
- * no record. A failure is logged, so it does not replace the run's outcome. */
+/** Drop the entry {@link noteRunMayHaveSent} left, for a run that filed its
+ * record or ended owing none. It is a write of its own, after the filing, so a
+ * note that cannot be written never costs the run its record. A failure is
+ * logged, so it does not replace the run's outcome. */
 async function dropRunMayHaveSent(
   id: string,
   at: string | undefined,
@@ -1049,8 +1051,8 @@ async function dropRunMayHaveSent(
   } catch (error) {
     log.warn(
       `managed exchange ${id}: the note that this run was about to send data ` +
-        `could not be removed (${sanitizeErrorForDisplay(error)}). This run ` +
-        "ended, and the exchange's page goes on showing it as one that may " +
+        `could not be removed (${sanitizeErrorForDisplay(error)}). If it was ` +
+        "saved, the exchange's page goes on showing this run as one that may " +
         "have sent data.",
     );
   }
@@ -1122,12 +1124,14 @@ async function appendDisclosure(
     return;
   }
   try {
-    await appendDisclosureRecordToStore(id, audit.record, mayHaveSentAt);
+    await appendDisclosureRecordToStore(id, audit.record);
   } catch (error) {
     log.error("managed re-run: filing the disclosure record failed:", error);
     onWarning?.(DISCLOSURE_NOT_FILED_WARNING);
     await noteUnfiledDisclosure(id, audit.record, mayHaveSentAt);
+    return;
   }
+  await dropRunMayHaveSent(id, mayHaveSentAt);
 }
 
 /**
@@ -1193,7 +1197,7 @@ async function fileTerminatedDisclosure(
     return;
   }
   try {
-    await appendDisclosureRecordToStore(id, audit.record, mayHaveSentAt);
+    await appendDisclosureRecordToStore(id, audit.record);
   } catch (failure) {
     log.error(
       "managed re-run: filing a stopped run's disclosure record failed:",
@@ -1201,7 +1205,9 @@ async function fileTerminatedDisclosure(
     );
     onWarning?.(STOPPED_DISCLOSURE_NOT_FILED_WARNING);
     await noteUnfiledDisclosure(id, audit.record, mayHaveSentAt);
+    return;
   }
+  await dropRunMayHaveSent(id, mayHaveSentAt);
 }
 
 /** `carried`'s next-secret inputs, removed from it: the rotation the data

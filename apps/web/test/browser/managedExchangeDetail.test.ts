@@ -4007,6 +4007,10 @@ describe("a run whose record never reached the accounting", () => {
     expect(page.getByText("has no entry here").query()).toBeNull();
     const alert = title.element().closest('[role="status"], [role="alert"]');
     expect(alert).not.toBeNull();
+    expect(alert?.textContent).toContain(
+      "The accounting below may have no entry for this run.",
+    );
+    expect(alert?.textContent).toContain("check that it has this run.");
     expect(alert?.querySelectorAll("button")).toHaveLength(0);
   });
 

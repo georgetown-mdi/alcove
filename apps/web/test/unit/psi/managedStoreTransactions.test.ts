@@ -757,26 +757,27 @@ describe("a throw inside a transaction aborts it", () => {
   });
 });
 
-describe("removing a run's entry never costs the run its record", () => {
+describe("dropping the entry a run left before it sent", () => {
   const OTHER_AT = "2026-02-07T14:00:00.000Z";
   const quota = new DOMException("the disk is full", "QuotaExceededError");
 
-  const noteKey = (id: string) => String(unfiledDisclosureKey(id));
   const storedNote = (id: string) =>
-    fake.stored(MANAGED_EXCHANGE_DB_NAME, DISCLOSURES, noteKey(id));
+    fake.stored(
+      MANAGED_EXCHANGE_DB_NAME,
+      DISCLOSURES,
+      String(unfiledDisclosureKey(id)),
+    );
 
-  test("a note whose write fails leaves the record filed and the note as it was", async () => {
+  test("that fails leaves the record filed and the note as it was", async () => {
     const { id } = await createRunnable();
     const filed = await disclosureRecord();
     await noteMayHaveSentRun(id, OTHER_AT);
     await noteMayHaveSentRun(id, AT);
     const before = storedNote(id);
-    fake.failRequests(
-      ({ key, operation }) => key === noteKey(id) && operation === "put",
-      quota,
-    );
+    await appendDisclosureRecordToStore(id, filed);
+    fake.failRequests(on(DISCLOSURES, "put"), quota);
 
-    await appendDisclosureRecordToStore(id, filed, AT);
+    await expect(dropMayHaveSentRun(id, AT)).rejects.toBe(quota);
 
     await expect(readDisclosureAccounting(id)).resolves.toMatchObject({
       kind: "accounting",
@@ -786,43 +787,19 @@ describe("removing a run's entry never costs the run its record", () => {
     expect(fake.openConnections()).toBe(0);
   });
 
-  test("throws where the record cannot be filed alone either", async () => {
-    const { id } = await createRunnable();
-    await noteMayHaveSentRun(id, AT);
-    const before = storedNote(id);
-    const opened = fake.transactions.length;
-    fake.failRequests(on(DISCLOSURES, "put"), quota);
-
-    await expect(
-      appendDisclosureRecordToStore(id, await disclosureRecord(), AT),
-    ).rejects.toBe(quota);
-
-    // A failed request rejects the call before the abort it causes lands.
-    await vi.waitFor(() =>
-      expect(fake.transactions.slice(opened).map((t) => t.outcome)).toEqual([
-        "abort",
-        "abort",
-      ]),
-    );
-    expect(
-      fake.stored(MANAGED_EXCHANGE_DB_NAME, DISCLOSURES, id),
-    ).toBeUndefined();
-    expect(storedNote(id)).toEqual(before);
-    expect(fake.openConnections()).toBe(0);
-  });
-
-  test("a note holding no entry of this run is not written", async () => {
+  test("writes nothing where the note holds no entry of this run", async () => {
     const { id } = await createRunnable();
     await noteMayHaveSentRun(id, OTHER_AT);
-    const written: Array<string | undefined> = [];
-    fake.failRequests(({ key, operation }) => {
-      if (operation === "put" || operation === "delete") written.push(key);
+    const written: Array<string> = [];
+    fake.failRequests(({ operation }) => {
+      if (operation === "put" || operation === "delete")
+        written.push(operation);
       return false;
     }, quota);
 
-    await appendDisclosureRecordToStore(id, await disclosureRecord(), AT);
+    await dropMayHaveSentRun(id, AT);
 
-    expect(written).toEqual([id]);
+    expect(written).toEqual([]);
   });
 });
 

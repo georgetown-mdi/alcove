@@ -9,16 +9,16 @@
  * Three operations, one per state the shortfall can be in: note it as the run
  * ends, read it at the next visit, and file the retained records once the store
  * takes them. Two more keep the entry a run notes just before it sends: note
- * that it may have sent, and drop that entry where the run owes no record; a
- * run that files its record, or notes that it could not, drops the entry in
- * that same transaction (where the filing's transaction fails, the record is
- * filed alone and the entry stays). The filing is the append the run would have
+ * that it may have sent, and drop that entry once the run has filed its record
+ * or where it owes none; a run that notes that it could not file drops the
+ * entry in that same transaction. The filing is the append the run would have
  * made -- the accounting's own pure append, idempotent on the record's binding
  * nonce -- so a retry that reaches the store twice cannot inflate the count of
  * disclosures.
  *
- * The note and the accounting are written in ONE transaction wherever both move,
- * so an entry cannot be dropped from the note without landing in the accounting.
+ * Filing what the note retained writes the note and the accounting in ONE
+ * transaction, so an entry cannot be dropped from the note without landing in
+ * the accounting.
  *
  * Where the note cannot be written -- storage full, an open that does not
  * complete, or a stored note this build cannot read, which a write leaves exactly
@@ -251,8 +251,9 @@ export async function noteMayHaveSentRun(
 }
 
 /**
- * Drop the entry {@link noteMayHaveSentRun} left at `at`, for a run that ended
- * owing no record. An absent entry is a no-op.
+ * Drop the entry {@link noteMayHaveSentRun} left at `at`, for a run that filed
+ * its record or ended owing none. Where no such entry is stored, nothing is
+ * written.
  *
  * @throws as {@link noteMayHaveSentRun} does.
  */
@@ -264,6 +265,7 @@ export async function dropMayHaveSentRun(
     const stored = noteToMergeInto(raw);
     if (stored === undefined) return;
     const left = withoutMayHaveSentRun(stored, at);
+    if (left?.entries.length === stored.entries.length) return;
     if (left === undefined) store.delete(unfiledDisclosureKey(id));
     else store.put(left, unfiledDisclosureKey(id));
   });

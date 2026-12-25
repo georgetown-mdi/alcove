@@ -283,14 +283,15 @@ export const PARTNER_ML_DSA_87_NOT_CHECKED_RUN_NOTICE =
 
 /**
  * The notice a saved exchange's run raises, before it contacts the partner, of
- * an earlier run that did not finish and may have sent at `at`, an ISO 8601
- * instant (docs/spec/EXCHANGE_RECORD.md, "A run that is killed").
+ * an earlier run whose note that it may have sent at `at`, an ISO 8601 instant,
+ * still stands (docs/spec/EXCHANGE_RECORD.md, "A run that is killed").
  */
 export function runMayHaveSentNotice(at: string): string {
   return (
-    "An earlier run of this exchange did not finish. It may have sent your " +
-    `columns to your partner at ${dateTimeLabel(new Date(at))}, and no record ` +
-    "of it was saved. If you keep an account of disclosures, add that run to " +
-    "it. This run goes on."
+    "An earlier run of this exchange did not finish, or could not clear its " +
+    "note. It may have sent your columns to your partner at " +
+    `${dateTimeLabel(new Date(at))}, and its record may not have been saved. ` +
+    "If you keep an account of disclosures, check that it has that run. This " +
+    "run goes on."
   );
 }

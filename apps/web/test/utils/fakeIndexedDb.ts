@@ -21,8 +21,6 @@ export interface FakeTransactionLog {
 export interface FakeRequestTarget {
   store: string;
   operation: FakeOperation;
-  /** The key the request names, absent on one over the whole store. */
-  key?: string;
 }
 
 type FakeOperation =
@@ -185,7 +183,6 @@ export function createFakeIndexedDb(): FakeIndexedDb {
       store: string,
       operation: FakeOperation,
       run: QueuedRequest["run"],
-      key?: string,
     ): FakeRequest {
       if (finished)
         throw new DOMException(
@@ -195,7 +192,7 @@ export function createFakeIndexedDb(): FakeIndexedDb {
       if (mode === "readonly" && WRITES.has(operation))
         throw new DOMException("readonly transaction", "ReadOnlyError");
       const request = new FakeRequest();
-      queue.push({ request, target: { store, operation, key }, run });
+      queue.push({ request, target: { store, operation }, run });
       schedule();
       return request;
     }
@@ -213,8 +210,7 @@ export function createFakeIndexedDb(): FakeIndexedDb {
         );
       const sortedKeys = () => [...data.keys()].sort();
       return {
-        get: (key: string) =>
-          issue(name, "get", (d) => d.get(String(key)), String(key)),
+        get: (key: string) => issue(name, "get", (d) => d.get(String(key))),
         getAll: () =>
           issue(name, "getAll", (d) =>
             [...d.keys()].sort().map((key) => d.get(key)),
@@ -222,41 +218,25 @@ export function createFakeIndexedDb(): FakeIndexedDb {
         getAllKeys: () => issue(name, "getAllKeys", () => sortedKeys()),
         put: (value: unknown, key?: string) => {
           const cloned = structuredClone(value);
-          const at = keyOf(cloned, key);
-          return issue(
-            name,
-            "put",
-            (d) => {
-              d.set(at, cloned);
-              return at;
-            },
-            at,
-          );
+          return issue(name, "put", (d) => {
+            d.set(keyOf(cloned, key), cloned);
+            return keyOf(cloned, key);
+          });
         },
         add: (value: unknown, key?: string) => {
           const cloned = structuredClone(value);
-          const at = keyOf(cloned, key);
-          return issue(
-            name,
-            "add",
-            (d) => {
-              if (d.has(at))
-                throw new DOMException(`key ${at} exists`, "ConstraintError");
-              d.set(at, cloned);
-              return at;
-            },
-            at,
-          );
+          return issue(name, "add", (d) => {
+            const at = keyOf(cloned, key);
+            if (d.has(at))
+              throw new DOMException(`key ${at} exists`, "ConstraintError");
+            d.set(at, cloned);
+            return at;
+          });
         },
         delete: (key: string) =>
-          issue(
-            name,
-            "delete",
-            (d) => {
-              d.delete(String(key));
-            },
-            String(key),
-          ),
+          issue(name, "delete", (d) => {
+            d.delete(String(key));
+          }),
         clear: () =>
           issue(name, "clear", (d) => {
             d.clear();
