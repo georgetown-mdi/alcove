@@ -26,7 +26,7 @@ Add it to the continuation brief's owner notes, never replacing what is there, s
    A new brief is `scratch/continuation-<date -I>.md`, with the next letter added (`b`, `c`) when that name is taken.
    The session keeps three files under `scratch/`, the two beside the brief taking its date and letter:
    - The brief is a state document, rewritten in place when anything in it changes and never appended to as a timeline:
-     the state; the owner's notes still in force, in his words; each branch in flight on one entry, cut to one line or deleted when it merges; the background tasks, a `watch-prs.mjs` watch named by the pull requests it watches and their flags, never by its task id, so re-arming it with nothing else changed rewrites nothing; the queue and the next step; and the paths of the other two files and of each docket's rulings file.
+     the state; the owner's notes still in force, in his words; each branch in flight on one entry, cut to one line or deleted when it merges; the background tasks, the `watch-prs.mjs` watch named by its `--list` file, never by its task id, so neither re-arming it nor adding a pull request rewrites anything; the queue and the next step; and the paths of the other two files and of each docket's rulings file.
      It shrinks as work lands.
    - `session-log-<date -I>.md` is append-only, for history no resume needs: what landed, what was tried, what an agent reported.
      No resume reads it; the docket and the follow-ups pass search it with `grep` when they need history.

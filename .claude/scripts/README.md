@@ -19,7 +19,10 @@ push:
   matches and the number cut, then the owner-quoted lines, then the rest, and
   the first line says when owner-quoted lines alone passed the limit.
   `--section <name>` (`board`, `cited`, `docs`, `records`, `commits`,
-  `scratch`) prints one section in full
+  `scratch`) prints one section in full. It reuses a board listing for 10
+  minutes, kept in the primary checkout's `scratch/`, and then prints when the
+  listing was read; `--fresh` lists both boards again and replaces the kept
+  listings
 - `context-size.mjs`, which prints the session's context size in tokens, read
   from the usage of the last model call in the session's transcript, against
   the compaction window `.claude/settings.json` sets
@@ -55,7 +58,10 @@ push:
   the head, a job waiting on a deployment approval, a conflict, a merge, a
   close -- and prints one line per event, recording each in a state file under
   the primary checkout's `scratch/` so a re-armed watch does not report it
-  again
+  again. A session runs one over all its pull requests, named in a `--list`
+  file it reads at every poll, so `--add` puts one under a watch already
+  running. The merge or close of a pull request no `--parent` names ends no
+  watch
 - `format-squash-message.mjs`, which rewraps the draft body of the squash
   message a pull request lands as, drops the markdown and list markers a
   commit message does not take, reports what it cannot fix without rewriting

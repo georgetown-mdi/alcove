@@ -15,6 +15,7 @@ import {
   repoRelativeClaimFile,
   rollUpVerdicts,
   summarizeInvariance,
+  unlandedPaths,
   violationLine,
 } from "./verify-rebase-invariance.mjs";
 
@@ -682,6 +683,267 @@ describe("the shape the path applies to", () => {
         git: fixture.git,
       }),
     ).toThrow();
+  });
+});
+
+describe("a branch stacked on a parent that was squash-merged", () => {
+  const BASE = {
+    "src/shared.ts": spaced(1),
+    "src/parent.ts": spaced(1),
+    "docs/notes.md": "# Notes\n",
+  };
+  const PARENT_LINE = "export const p = 1;\n";
+  const BRANCH_LINE = "export const h = 8;\n";
+
+  /**
+   * `branch` stacked on `parent`, both changing `src/shared.ts`, the parent at
+   * the top and the branch at the end. The parent is squash-merged into
+   * `staging`, with `atMerge` editing the squash before it is committed.
+   */
+  function stackedFixture(atMerge = () => {}) {
+    const fixture = rebaseFixture(BASE);
+    fixture.git(["branch", "-m", "parent"]);
+    fixture.write("src/parent.ts", spaced(1) + PARENT_LINE);
+    fixture.commit("Parent work");
+    fixture.write("src/shared.ts", spaced(11));
+    fixture.write("docs/notes.md", "# Notes\n\nThe parent's line.\n");
+    const parentHead = fixture.commit("More parent work");
+
+    fixture.git(["switch", "-q", "-c", "branch"]);
+    fixture.write("src/branch.ts", "export const b = 1;\n");
+    const firstCommit = fixture.commit("Branch work");
+    fixture.write("src/shared.ts", spaced(11) + BRANCH_LINE);
+    const oldHead = fixture.commit("More branch work");
+
+    fixture.git(["switch", "-q", "staging"]);
+    fixture.write("src/other.ts", "export const o = 1;\n");
+    fixture.commit("Staging moves on");
+    fixture.git(["merge", "-q", "--squash", "parent"]);
+    atMerge(fixture);
+    const newBase = fixture.commit("Parent work, squashed");
+    return { ...fixture, parentHead, firstCommit, oldHead, newBase };
+  }
+
+  /** Rebase the branch's commits after `from` onto staging; the new head. */
+  function rebaseStacked(fixture, { from = fixture.parentHead, resolve } = {}) {
+    fixture.git(["switch", "-q", "branch"]);
+    const attempt = fixture.run(["rebase", "--onto", "staging", from]);
+    if (resolve === undefined) {
+      expect(attempt.status).toBe(0);
+      return fixture.head();
+    }
+    expect(attempt.stdout + attempt.stderr).toMatch(/CONFLICT/);
+    resolve();
+    fixture.git(["add", "-A"]);
+    expect(fixture.run(["rebase", "--continue"]).status).toBe(0);
+    return fixture.head();
+  }
+
+  /** The shape error and, where there is none, the verdict per path. */
+  function verify(fixture, newHead, oldBase = fixture.parentHead) {
+    const refs = {
+      oldBase,
+      oldHead: fixture.oldHead,
+      newBase: fixture.newBase,
+      newHead,
+      git: fixture.git,
+      claims: NO_CLAIMS,
+    };
+    const shape = rebaseShapeError(refs);
+    if (shape !== null) return { shape };
+    const { results } = collectInvariance(refs);
+    return {
+      shape,
+      paths: byPath(results),
+      holds: summarizeInvariance(results).holds,
+    };
+  }
+
+  it("holds for a branch the rebase left unchanged", () => {
+    const fixture = stackedFixture();
+    const newHead = rebaseStacked(fixture);
+    expect(
+      isAncestor({
+        ancestor: fixture.parentHead,
+        descendant: fixture.newBase,
+        git: fixture.git,
+      }),
+    ).toBe(false);
+    expect(verify(fixture, newHead)).toEqual({
+      shape: null,
+      paths: { "src/branch.ts": "identical", "src/shared.ts": "identical" },
+      holds: true,
+    });
+  });
+
+  it("violates when the branch's own hunk changed", () => {
+    const fixture = stackedFixture();
+    rebaseStacked(fixture);
+    fixture.write("src/shared.ts", spaced(11) + "export const h = 9;\n");
+    fixture.git(["commit", "-q", "--amend", "-a", "--no-edit"]);
+    expect(verify(fixture, fixture.head())).toEqual({
+      shape: null,
+      paths: {
+        "src/branch.ts": "identical",
+        "src/shared.ts": "executable-delta",
+      },
+      holds: false,
+    });
+  });
+
+  it("violates when the rebase dropped one of the branch's commits", () => {
+    const fixture = stackedFixture();
+    const newHead = rebaseStacked(fixture, { from: fixture.firstCommit });
+    expect(verify(fixture, newHead)).toMatchObject({
+      shape: null,
+      paths: { "src/branch.ts": "executable-delta" },
+      holds: false,
+    });
+  });
+
+  it("holds when the merge added a change away from the branch's hunks", () => {
+    const fixture = stackedFixture(({ write }) => {
+      write("src/merge.ts", "export const m = 1;\n");
+      write(
+        "src/shared.ts",
+        spaced(11).replace("const c = 3;", "const c = 33;"),
+      );
+    });
+    expect(verify(fixture, rebaseStacked(fixture))).toEqual({
+      shape: null,
+      paths: { "src/branch.ts": "identical", "src/shared.ts": "same-hunks" },
+      holds: true,
+    });
+  });
+
+  it("violates when the merge added a change inside a branch hunk's context", () => {
+    const fixture = stackedFixture(({ write }) =>
+      write(
+        "src/shared.ts",
+        spaced(11).replace("const f = 6;", "const f = 66;"),
+      ),
+    );
+    const newHead = rebaseStacked(fixture);
+    expect(verify(fixture, newHead)).toMatchObject({
+      shape: null,
+      paths: { "src/shared.ts": "executable-delta" },
+      holds: false,
+    });
+  });
+
+  it("refuses when the merge rewrote or left out a line of the parent's", () => {
+    for (const parentFile of [spaced(1) + "export const p = 2;\n", spaced(1)]) {
+      const fixture = stackedFixture(({ write }) =>
+        write("src/parent.ts", parentFile),
+      );
+      expect(verify(fixture, rebaseStacked(fixture)).shape).toMatch(
+        /nor hold all its changes .*\(src\/parent\.ts\)/,
+      );
+    }
+  });
+
+  it("violates when a conflict resolution altered the parent's lines", () => {
+    const merged = spaced(11).replace("const g = 7;", "const g = 77;");
+    const fixture = stackedFixture(({ write }) =>
+      write("src/shared.ts", merged),
+    );
+    const resolveWith = (files) => {
+      fixture.git(["switch", "-q", "branch"]);
+      fixture.git(["reset", "-q", "--hard", fixture.oldHead]);
+      return rebaseStacked(fixture, {
+        resolve: () => {
+          for (const [path, text] of Object.entries(files))
+            fixture.write(path, text);
+        },
+      });
+    };
+
+    const inSharedFile = resolveWith({
+      "src/shared.ts": merged.replace("const a = 11;", "const a = 1;"),
+    });
+    expect(verify(fixture, inSharedFile)).toMatchObject({
+      shape: null,
+      paths: { "src/shared.ts": "executable-delta" },
+      holds: false,
+    });
+
+    const inParentFile = resolveWith({
+      "src/shared.ts": merged + BRANCH_LINE,
+      "src/parent.ts": spaced(1) + "export const p = 2;\n",
+    });
+    expect(verify(fixture, inParentFile)).toMatchObject({
+      shape: null,
+      paths: { "src/parent.ts": "executable-delta" },
+      holds: false,
+    });
+
+    // The branch's side taken whole reverts what the merge added.
+    const branchSide = resolveWith({
+      "src/shared.ts": spaced(11) + BRANCH_LINE,
+    });
+    expect(verify(fixture, branchSide)).toMatchObject({
+      shape: null,
+      paths: { "src/shared.ts": "executable-delta" },
+      holds: false,
+    });
+  });
+
+  it("refuses a pre-rebase base holding a commit of the branch that the rebase dropped", () => {
+    const fixture = stackedFixture();
+    const newHead = rebaseStacked(fixture, { from: fixture.firstCommit });
+    expect(verify(fixture, newHead, fixture.firstCommit).shape).toMatch(
+      /nor hold all its changes .*\(src\/branch\.ts\)/,
+    );
+  });
+
+  // The limit the script's header states.
+  it("does not see a branch commit that puts a line of the parent's back", () => {
+    const fixture = stackedFixture();
+    fixture.git(["switch", "-q", "-c", "undo", fixture.parentHead]);
+    fixture.write("src/parent.ts", spaced(1));
+    const undo = fixture.commit("Undo the parent's line");
+    expect(
+      unlandedPaths({
+        oldBase: undo,
+        newBase: fixture.newBase,
+        git: fixture.git,
+      }),
+    ).toEqual([]);
+  });
+
+  it("does not count markdown the merge reworded", () => {
+    const fixture = stackedFixture(({ write }) =>
+      write("docs/notes.md", "# Notes\n\nReworded at the merge.\n"),
+    );
+    expect(
+      unlandedPaths({
+        oldBase: fixture.parentHead,
+        newBase: fixture.newBase,
+        git: fixture.git,
+      }),
+    ).toEqual([]);
+    expect(verify(fixture, rebaseStacked(fixture)).holds).toBe(true);
+  });
+
+  it("reports HOLDS from the command line, naming the parent's old head", () => {
+    const fixture = stackedFixture();
+    const newHead = rebaseStacked(fixture);
+    const result = runScript(
+      [
+        fixture.parentHead,
+        fixture.oldHead,
+        fixture.newBase,
+        newHead,
+        "--ledger",
+        emptyLedger(),
+      ],
+      fixture.dir,
+    );
+    expect(result.stdout).toContain(
+      `${fixture.parentHead} is taken as the old head of a squash-merged parent`,
+    );
+    expect(result.stdout).toMatch(/rebase-invariance property: HOLDS/);
+    expect(result.status).toBe(0);
   });
 });
 

@@ -19,8 +19,21 @@
 // included, at both ends -- unless a claim in the ledger's rows names the path,
 // or any claim names no file.
 // Refuses on shape unless each base is an ancestor of its own head, the new base
-// descends from the old, and the pre-rebase head is not an ancestor of the new
-// head. A diff record it does not model fails the run.
+// descends from the old or holds all its changes (below), and the pre-rebase
+// head is not an ancestor of the new head. A diff record it does not model fails
+// the run.
+//
+// A branch stacked on a parent that was squash-merged since names the parent's
+// old head, the commit the reviewed head was stacked on, as its pre-rebase base.
+// The new base does not descend from it, so the run merges it into the new base
+// (`git merge-tree`, no ref or worktree touched) and takes it as a second parent
+// of the new base when that merge changes nothing there but exempt paths. A
+// change it holds that the new base lacks, or that conflicts with it, refuses,
+// so a base naming a commit of the branch's own is refused too, except where
+// that commit only puts a line of the parent's back to the text the parent
+// started from: the merge takes the new base's side, and a rebase that dropped
+// the commit reports HOLDS. The base to name is therefore the merged parent pull
+// request's head, as `gh pr view <parent> --json headRefOid` prints it.
 //
 // Exit codes: 0 the property holds; 1 it is violated or a changed path could
 // not be verified; 2 usage, a shape this path does not apply to, an unreadable
@@ -79,6 +92,32 @@ export function isAncestor({ ancestor, descendant, git }) {
 }
 
 /**
+ * The paths, exempt ones aside, that merging `oldBase` into `newBase` would
+ * change in `newBase`: where `oldBase` holds a change `newBase` lacks or
+ * conflicts with. Empty after a squash merge of `oldBase`. A three-way merge
+ * reads text `oldBase` put back to the merge base's as unchanged, so an empty
+ * result does not show that every commit of `oldBase` landed. `git merge-tree`
+ * exits 1 on a conflict and still prints the merged tree, whose conflicted files
+ * then differ; any other failure throws.
+ */
+export function unlandedPaths({ oldBase, newBase, git }) {
+  const mergeArgs = ["merge-tree", "--write-tree", "--no-messages"];
+  let output;
+  try {
+    output = git([...mergeArgs, newBase, oldBase]);
+  } catch (error) {
+    if (error.status !== 1) throw error;
+    output = String(error.stdout);
+  }
+  const [tree] = output.split("\n");
+  if (!/^[0-9a-f]{40,64}$/.test(tree))
+    throw new Error("git merge-tree printed no tree");
+  return git(["diff", "--name-only", "--no-renames", "-z", newBase, tree])
+    .split("\0")
+    .filter((path) => path !== "" && classifyPath(path) !== "exempt");
+}
+
+/**
  * The reason these four refs are not a rebase of a reviewed branch, or null
  * where they are. Each check names the shape it rules out; Step 4 routes the
  * shapes ruled out here through the rules it already states.
@@ -90,8 +129,13 @@ export function rebaseShapeError({ oldBase, oldHead, newBase, newHead, git }) {
     return `the pre-rebase base ${oldBase} is not an ancestor of the pre-rebase head ${oldHead}, so it is not that head's base`;
   if (!ancestry(newBase, newHead))
     return `the post-rebase base ${newBase} is not an ancestor of the post-rebase head ${newHead}, so it is not that head's base`;
-  if (!ancestry(oldBase, newBase))
-    return `the post-rebase base ${newBase} does not descend from the pre-rebase base ${oldBase}, so the branch was not rebased onto a moved base`;
+  if (ancestry(newBase, oldBase) && !ancestry(oldBase, newBase))
+    return `the post-rebase base ${newBase} does not descend from the pre-rebase base ${oldBase} but is its ancestor, so the two ends are in the wrong order or the branch moved backwards`;
+  if (!ancestry(oldBase, newBase)) {
+    const unlanded = unlandedPaths({ oldBase, newBase, git });
+    if (unlanded.length > 0)
+      return `the post-rebase base ${newBase} does not descend from the pre-rebase base ${oldBase}, nor hold all its changes as a squash merge of it would (${unlanded.join(", ")}), so the branch was not rebased onto a moved base`;
+  }
   if (ancestry(oldHead, newHead))
     return `the pre-rebase head ${oldHead} is an ancestor of ${newHead}, so the head moved by a merge or by added work rather than by a rebase`;
   return null;
@@ -418,7 +462,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
         "The pre-rebase head is the sha the checklist line attests. Where the bases were not\n" +
         "written down, derive them: the pre-rebase base is 'git merge-base <pre-rebase-head>\n" +
         "<post-rebase-head>' and the post-rebase base is 'git merge-base <post-rebase-head>\n" +
-        "origin/staging'.\n" +
+        "origin/staging'. For a branch stacked on a parent squash-merged since, the pre-rebase\n" +
+        "base is the parent's old head instead: the commit the pre-rebase head was stacked on.\n" +
         "All four refs resolve in the git worktree this is run from, whatever tree holds the\n" +
         "script, and that worktree is what the verdict is about. A per-worktree ref (HEAD,\n" +
         "HEAD~n, ORIG_HEAD) means a different commit in each linked tree, so name full shas\n" +
@@ -478,6 +523,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
 
   const refs = { oldBase, oldHead, newBase, newHead, git, claims };
   let collected;
+  let parentSquashed;
   try {
     for (const ref of [oldBase, oldHead, newBase, newHead]) {
       git(["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]);
@@ -489,6 +535,11 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       );
       process.exit(2);
     }
+    parentSquashed = !isAncestor({
+      ancestor: oldBase,
+      descendant: newBase,
+      git,
+    });
     collected = collectInvariance(refs);
   } catch (error) {
     process.stderr.write(`error: ${error.message ?? error}\n`);
@@ -508,6 +559,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   process.stdout.write(
     `branch diff after the rebase:  ${newBase}..${newHead}\n`,
   );
+  if (parentSquashed)
+    process.stdout.write(
+      `${oldBase} is taken as the old head of a squash-merged parent: ${newBase} does not descend from it, and merging it in changes nothing there, markdown aside\n`,
+    );
 
   if (collected.unreadable.length > 0) {
     for (const record of collected.unreadable) {

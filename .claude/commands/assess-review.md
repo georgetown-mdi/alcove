@@ -416,7 +416,12 @@ review nor "not re-reviewed".
   PRIMARY/scratch/review-rounds/<key>.jsonl`, which runs the comparison above
   twice over exactly those paths -- once between the two bases, once between
   the two heads -- compares the branch's own hunks to a source file the staging
-  range changed, and fails closed on a path it cannot read.
+  range changed, and fails closed on a path it cannot read. For a branch stacked
+  on a parent squash-merged since, `<pre-rebase-base>` is the parent's old head,
+  the commit the reviewed head was stacked on. Name the merged parent's head, as
+  `gh pr view <parent> --json headRefOid` prints it: the verifier refuses a base
+  whose changes the new base lacks, but not a branch commit that only undoes a
+  change to a line of the parent's.
   Recorded as a rebase-invariance verification naming both heads. An executable
   line a conflict resolution invented or changed in a branch hunk, a staging
   change inside a branch hunk or its three lines of context, a shared file a

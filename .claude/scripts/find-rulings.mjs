@@ -9,6 +9,7 @@
 // Usage:
 //   node find-rulings.mjs <word> [word ...]
 //   node find-rulings.mjs --section <name> <word> [word ...]
+//   node find-rulings.mjs --fresh <word> [word ...]
 //
 // A hit holds every given word, case-insensitively, each starting at a word
 // start: `poll` matches `polling`, and `sent` does not match `consent`. Pass the decision's 2-3 most specific subject words. Sections, in
@@ -64,6 +65,14 @@
 // to the item count the API reports. The completeness check and its limit:
 // fetchAllItems in lib/projectItems.mjs.
 //
+// Each board's listing is kept for 10 minutes in the primary checkout's
+// gitignored scratch/ (find-rulings.board-<n>.json) and reused by every run on
+// the host, whatever its words. A run that reuses one prints a note saying when
+// the listing was read; without that note the boards were read by the run
+// itself. An older listing is never used, not even when a fresh one fails.
+// Anything written since a listing is not in it: `--fresh` lists both boards
+// again, whatever is kept, and keeps the new listings in place of the old.
+//
 // Worked example, a made-up question of whether the default poll interval is
 // 5 seconds, which the owner had already ruled twice:
 //
@@ -77,7 +86,15 @@
 // among the design records.
 
 import { execFileSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { fetchAllItems } from "./lib/projectItems.mjs";
@@ -93,9 +110,10 @@ export const SECTION_NAMES = [
 ];
 
 const USAGE =
-  "Usage: node find-rulings.mjs [--section <name>] <word> [word ...]\n" +
+  "Usage: node find-rulings.mjs [--section <name>] [--fresh] <word> [word ...]\n" +
   "       (searches both boards in every status, docs, rules, the staging log, and scratch/;\n" +
-  "       --section prints one section in full, uncut)\n" +
+  "       --section prints one section in full, uncut; --fresh lists both boards again\n" +
+  "       instead of reusing a kept listing)\n" +
   `       section names: ${SECTION_NAMES.join(", ")}\n`;
 
 const BOARDS = [9, 10];
@@ -103,6 +121,9 @@ const STAGING_REF = "origin/staging";
 const LINE_LIMIT = 240;
 const COMMIT_LIMIT = 10;
 const ITEM_LINE_CAP = 8;
+
+/** How long a kept board listing is reused. */
+export const LISTING_REUSE_MS = 10 * 60 * 1000;
 
 /** The most characters the default output prints, `notes` aside. */
 export const OUTPUT_LIMIT = 29000;
@@ -356,30 +377,83 @@ function markdownFiles(dir) {
   return out;
 }
 
+/** The primary checkout's scratch/, which every linked worktree shares. */
+function primaryScratch(root) {
+  const commonDir = resolve(
+    root,
+    git(["rev-parse", "--git-common-dir"], root).trim(),
+  );
+  return join(dirname(commonDir), "scratch");
+}
+
 /**
  * The scratch/ directories to search: this checkout's and the main checkout's,
  * since a linked worktree has no scratch/ of its own.
  */
 function scratchDirs(root) {
-  const commonDir = resolve(
-    root,
-    git(["rev-parse", "--git-common-dir"], root).trim(),
-  );
-  const candidates = [
-    join(root, "scratch"),
-    join(dirname(commonDir), "scratch"),
-  ];
+  const candidates = [join(root, "scratch"), primaryScratch(root)];
   return [...new Set(candidates)].filter(
     (dir) => existsSync(dir) && statSync(dir).isDirectory(),
   );
 }
 
-async function boardHits(words) {
+/** The listing kept at `path`, or null where none can be read. */
+function keptListing(path) {
+  try {
+    const { readAt, items } = JSON.parse(readFileSync(path, "utf8"));
+    return Number.isFinite(readAt) && Array.isArray(items)
+      ? { readAt, items }
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Every item of `board`, as { items, readAt, reused }: the listing kept in
+ * `directory` when it was read less than LISTING_REUSE_MS ago and `fresh` is not
+ * set, else a new one, which is kept in its place. `readAt` is when the listing
+ * began, since a page already read misses a change made before the last one. The
+ * file is replaced by a rename, so runs side by side each read a whole one. A
+ * listing that cannot be kept is still returned.
+ */
+export async function boardListing(
+  board,
+  { directory, fresh = false, now = Date.now, fetchItems = fetchAllItems },
+) {
+  const path = join(directory, `find-rulings.board-${board}.json`);
+  const readAt = now();
+  const kept = fresh ? null : keptListing(path);
+  const age = kept === null ? Infinity : readAt - kept.readAt;
+  if (age >= 0 && age < LISTING_REUSE_MS) return { ...kept, reused: true };
+  const items = await fetchItems(board, { withBody: true });
+  const temporary = `${path}.${process.pid}.tmp`;
+  try {
+    mkdirSync(directory, { recursive: true });
+    writeFileSync(temporary, JSON.stringify({ readAt, items }));
+    renameSync(temporary, path);
+  } catch (err) {
+    process.stderr.write(
+      `note: could not keep the listing of board ${board}: ${err.message}\n`,
+    );
+  }
+  return { items, readAt, reused: false };
+}
+
+/** The line saying when a reused listing was read. */
+export function reuseNote(board, readAt, now = Date.now()) {
+  const minutes = Math.floor((now - readAt) / 60_000);
+  const time = new Date(readAt).toISOString().slice(0, 19);
+  return `note: board ${board} as listed at ${time}Z, ${minutes} min ago; anything written since is not in it, and --fresh reads the boards again`;
+}
+
+async function boardHits(words, { directory, fresh }) {
   const results = await Promise.allSettled(
-    BOARDS.map((board) => fetchAllItems(board, { withBody: true })),
+    BOARDS.map((board) => boardListing(board, { directory, fresh })),
   );
   const items = [];
   const failures = [];
+  const reused = [];
   results.forEach((result, i) => {
     if (result.status === "rejected") {
       failures.push(
@@ -387,7 +461,10 @@ async function boardHits(words) {
       );
       return;
     }
-    for (const item of result.value) {
+    if (result.value.reused) {
+      reused.push(reuseNote(BOARDS[i], result.value.readAt));
+    }
+    for (const item of result.value.items) {
       const ruling = rulingEntries(item.body);
       items.push({
         board: BOARDS[i],
@@ -404,7 +481,7 @@ async function boardHits(words) {
     holdsAllWords(`${item.title ?? ""}\n${item.body ?? ""}`, words),
   );
   hits.sort((a, b) => hitRank(b, words) - hitRank(a, words));
-  return { hits, cited: citedRulings(hits, items), failures };
+  return { hits, cited: citedRulings(hits, items), failures, reused };
 }
 
 /**
@@ -681,13 +758,14 @@ export function renderSection(section, { notes = [] } = {}) {
 }
 
 /**
- * The words and the `--section` name in `argv`, or an `error` message. A
- * `--section` value must be one of SECTION_NAMES, and at least one word is
- * required.
+ * The words, the `--section` name and whether `--fresh` is in `argv`, or an
+ * `error` message. A `--section` value must be one of SECTION_NAMES, and at
+ * least one word is required.
  */
 export function parseArgs(argv) {
   const words = [];
   let section = null;
+  let fresh = false;
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === "--section" || arg.startsWith("--section=")) {
@@ -697,10 +775,13 @@ export function parseArgs(argv) {
         return {
           words,
           section,
+          fresh,
           error: `unknown section ${value === undefined ? "(none given)" : JSON.stringify(value)}; the section names are ${SECTION_NAMES.join(", ")}`,
         };
       }
       section = value;
+    } else if (arg === "--fresh") {
+      fresh = true;
     } else if (arg.trim() !== "") {
       words.push(arg);
     }
@@ -708,6 +789,7 @@ export function parseArgs(argv) {
   return {
     words,
     section,
+    fresh,
     error: words.length === 0 ? "no words given" : null,
   };
 }
@@ -721,6 +803,7 @@ async function main() {
   const {
     words,
     section: onlySection,
+    fresh,
     error,
   } = parseArgs(process.argv.slice(2));
   if (error !== null) {
@@ -731,14 +814,15 @@ async function main() {
   const notes = [];
   let incomplete = false;
 
-  const boards = boardHits(words);
+  const boards = boardHits(words, { directory: primaryScratch(root), fresh });
   try {
     git(["fetch", "--quiet", "origin", "staging"], root);
   } catch {
     notes.push(`note: could not fetch ${STAGING_REF}; searching the local ref`);
   }
 
-  const { hits, cited, failures } = await boards;
+  const { hits, cited, failures, reused } = await boards;
+  notes.push(...reused);
   for (const failure of failures) {
     notes.push(`could not search ${failure}`);
     incomplete = true;

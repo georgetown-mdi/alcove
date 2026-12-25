@@ -129,9 +129,10 @@ each question and the route it took -- settled as obvious, paneled, or asked.
 Commit to the new branch following `CONTRIBUTING.md`, Commit Messages (no
 markdown, no top-level lists, no self-attribution). Never commit to staging or
 main. Each substantial set of changes should receive its own commit; small
-patches can be amendments. Once committed, run `npm run check:changed` once, as
-`CLAUDE.md`, Writing, tooling and commits, says, and commit what it reformats and
-the fix for any failure. Stop there -- do not push or open a PR unless
+patches can be amendments. Format and fix import order before the first commit
+(`CONTRIBUTING.md`, Code Conventions). Once committed, run `npm run check:changed`
+once, as `CLAUDE.md`, Writing, tooling and commits, says, and commit the fix for
+any failure. Stop there -- do not push or open a PR unless
 asked; an instruction to orchestrate is that ask (see Orchestrating, below).
 
 ## Step 5 -- Recommend the review tier

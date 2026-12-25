@@ -1,4 +1,4 @@
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import {
   chmodSync,
   existsSync,
@@ -11,14 +11,16 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   USAGE,
   VIEW_FIELDS,
+  addToList,
   ciResult,
   parseArgs,
   poll,
   watch,
+  withListed,
 } from "./watch-prs.mjs";
 
 const SCRIPT = fileURLToPath(new URL("./watch-prs.mjs", import.meta.url));
@@ -80,7 +82,7 @@ function viewFrom(fixtures) {
 function pollWith(path, fixtures, unfinishedRuns = () => 0, options = {}) {
   const { flags = [], ...rest } = options;
   const warnings = [];
-  const { lines, open } = poll({
+  const { lines } = poll({
     prs: parseArgs([...Object.keys(fixtures), ...flags]).prs,
     statePath: path,
     view: viewFrom(fixtures),
@@ -88,7 +90,7 @@ function pollWith(path, fixtures, unfinishedRuns = () => 0, options = {}) {
     warn: (text) => warnings.push(text),
     ...rest,
   });
-  return { lines, open, warnings };
+  return { lines, warnings };
 }
 
 const asParents = (...labels) => labels.flatMap((label) => ["--parent", label]);
@@ -775,14 +777,141 @@ describe("merges and closes", () => {
     expect(await run(1)).toEqual(["conflict 12"]);
   });
 
-  it("exits with the logged lines once no watched PR is open", async () => {
-    const fixtures = { 12: view(), 13: view() };
-    const { run } = watchWith(fixtures, []);
-    fixtures[13] = view(MERGED);
-    expect(await run(2)).toBeNull();
-    fixtures[12] = view({ state: "CLOSED" });
-    expect(await run(1)).toEqual([`merged 13 ${MERGE}`, "closed 12"]);
+  it("goes on past the merge of the last PR left, and reads it no more", async () => {
+    const path = statePath();
+    let reads = 0;
+    const lines = await watch({
+      prs: [pr("13")],
+      statePath: path,
+      view: () => {
+        reads += 1;
+        return view(MERGED);
+      },
+      warn: () => {},
+      sleep: async () => {},
+      polls: 3,
+    });
+    expect(lines).toBeNull();
+    expect(reads).toBe(1);
+    expect(readFileSync(join(path, "..", "watch-prs.logged"), "utf8")).toBe(
+      `merged 13 ${MERGE}\n`,
+    );
   });
+});
+
+describe("--list", () => {
+  // Watches the PRs of a list file, calling `between[n]` after poll n + 1.
+  function listed(fixtures, between, options = {}) {
+    const path = statePath();
+    const listPath = join(path, "..", "session.prs");
+    const add = (...argv) => addToList(listPath, parseArgs(argv).prs);
+    let slept = 0;
+    return {
+      listPath,
+      add,
+      run: () =>
+        watch({
+          prs: [],
+          listPath,
+          statePath: path,
+          view: viewFrom(fixtures),
+          unfinishedRuns: () => 0,
+          warn: () => {},
+          sleep: async () => between[slept++]?.(),
+          polls: between.length + 1,
+          ...options,
+        }),
+    };
+  }
+
+  it("takes in a PR added while the watch runs", async () => {
+    const fixtures = { 12: view(), 13: view({ mergeable: "CONFLICTING" }) };
+    const { run, add } = listed(fixtures, [() => {}, () => add("13")]);
+    add("12");
+    expect(await run()).toEqual(["conflict 13"]);
+  });
+
+  it("takes in a PR added after every other one merged", async () => {
+    const fixtures = {
+      12: view(MERGED),
+      13: view({ statusCheckRollup: GREEN }),
+    };
+    const { run, add } = listed(fixtures, [() => {}, () => add("13")]);
+    add("12");
+    expect(await run()).toEqual([`ci-green 13 ${HEAD}`, `merged 12 ${MERGE}`]);
+  });
+
+  it("takes in --mark-ready while the watch runs", async () => {
+    const marked = [];
+    const { run, add } = listed(
+      { 12: view({ statusCheckRollup: GREEN }), 14: view() },
+      [() => add("--mark-ready", `12@${HEAD}`), () => {}],
+      {
+        readiness: () => ({ head: HEAD, isDraft: true, findings: [] }),
+        markReady: (target) => marked.push(target.label),
+      },
+    );
+    add("14");
+    expect(await run()).toBeNull();
+    expect(marked).toEqual(["12"]);
+  });
+
+  it("wakes on the merge of a PR named a parent while the watch runs", async () => {
+    const fixtures = { 12: view() };
+    const { run, add } = listed(fixtures, [
+      () => add("--parent", "12"),
+      () => {
+        fixtures[12] = view(MERGED);
+      },
+    ]);
+    add("12");
+    expect(await run()).toEqual([`merged 12 ${MERGE}`]);
+  });
+
+  it("wakes once on a merge logged before its PR was named a parent", async () => {
+    const { run, add } = listed({ 12: view(MERGED) }, [
+      () => {},
+      () => add("--parent", "12"),
+    ]);
+    add("12");
+    expect(await run()).toEqual([`merged 12 ${MERGE}`]);
+    expect(await run()).toBeNull();
+  });
+
+  it("adds the file's flags to the command line's PRs, the file's sha last", () => {
+    const { listPath, add } = listed({}, []);
+    add("12", "--parent", "o/r#7", "--mark-ready", `12@${NEW_HEAD}`);
+    expect(readFileSync(listPath, "utf8")).toBe(
+      `12\n--mark-ready 12@${NEW_HEAD}\no/r#7\n--parent o/r#7\n`,
+    );
+    expect(
+      withListed(parseArgs(["--mark-ready", `12@${HEAD}`]).prs, listPath),
+    ).toEqual([
+      { label: "12", repo: undefined, number: 12, readyAt: NEW_HEAD },
+      { label: "o/r#7", repo: "o/r", number: 7, parent: true },
+    ]);
+  });
+
+  it("starts a new line after a hand-written last line without one", () => {
+    const { listPath, add } = listed({}, []);
+    writeFileSync(listPath, "12");
+    add("13");
+    expect(withListed([], listPath).map((each) => each.label)).toEqual([
+      "12",
+      "13",
+    ]);
+  });
+
+  it.each(["#12", "--interval 5", "12 13", "--parent", "--help"])(
+    "throws on the line '%s', which names no PR",
+    (line) => {
+      const { listPath } = listed({}, []);
+      writeFileSync(listPath, `12\n${line}\n`);
+      expect(() => withListed([], listPath)).toThrow(
+        `cannot read '${line}' in the list`,
+      );
+    },
+  );
 });
 
 describe("--mark-ready", () => {
@@ -979,7 +1108,19 @@ describe("parseArgs", () => {
       ],
       intervalSeconds: 30,
       statePath: "s",
+      add: false,
     });
+  });
+
+  it("takes --list with no PR, and --add only with a list and a PR", () => {
+    expect(parseArgs(["--list", "l"])).toMatchObject({
+      prs: [],
+      listPath: "l",
+      add: false,
+    });
+    expect(parseArgs(["--add", "--list", "l", "12"]).add).toBe(true);
+    expect(parseArgs(["--add", "12"]).error).toContain("--list");
+    expect(parseArgs(["--add", "--list", "l"]).error).toContain("name one");
   });
 
   it("refuses an argument that is not a pull request", () => {
@@ -1216,6 +1357,62 @@ describe("watch-prs.mjs", () => {
     );
     expect(gated.calls).not.toContain("pr ready");
   });
+
+  it("adds a PR to the list of a watch that is running", async () => {
+    const directory = mkdtempSync(join(tmpdir(), "watch-prs-cli-"));
+    directories.push(directory);
+    const bin = join(directory, "bin");
+    const seen = join(directory, "seen");
+    const list = join(directory, "session.prs");
+    mkdirSync(bin);
+    writeFileSync(
+      join(bin, "gh"),
+      [
+        "#!/bin/sh",
+        `touch '${seen}'`,
+        `if [ "$3" = 13 ]; then echo '${JSON.stringify(view({ mergeable: "CONFLICTING" }))}'; else echo '${JSON.stringify(view())}'; fi`,
+        "",
+      ].join("\n"),
+    );
+    chmodSync(join(bin, "gh"), 0o755);
+    const run = (...args) =>
+      spawnSync("node", [SCRIPT, ...args], { encoding: "utf8" });
+
+    const empty = run("--list", list);
+    expect(empty.status).toBe(2);
+    expect(empty.stderr).toContain("names no pull request");
+
+    const added = run("--add", "--list", list, "12");
+    expect(added.status).toBe(0);
+    expect(added.stdout).toContain(`added 12 to ${list}`);
+
+    const child = spawn(
+      "node",
+      [
+        SCRIPT,
+        "--list",
+        list,
+        "--interval",
+        "0.05",
+        "--state",
+        join(directory, "watch-prs.reported"),
+      ],
+      {
+        env: { ...process.env, PATH: `${bin}:${process.env.PATH}` },
+        stdio: ["ignore", "pipe", "inherit"],
+        timeout: 60_000,
+      },
+    );
+    let stdout = "";
+    child.stdout.on("data", (chunk) => {
+      stdout += chunk;
+    });
+    const closed = new Promise((settle) => child.on("close", settle));
+    await vi.waitFor(() => expect(existsSync(seen)).toBe(true), 30_000);
+    expect(run("--add", "--list", list, "13").status).toBe(0);
+    expect(await closed).toBe(0);
+    expect(stdout).toBe("conflict 13\n");
+  }, 60_000);
 
   it("prints its usage and exits 2 with no arguments", () => {
     const { status, stderr } = spawnSync("node", [SCRIPT], {

@@ -22,18 +22,19 @@ const SCRIPTS_DIR = fileURLToPath(new URL("..", import.meta.url));
  * { code, signal, stdout, stderr }. `listing: "short"` makes the stub serve a
  * listing one item short of the count it reports. `closeStdout` closes the
  * read end of the child's stdout before it writes, as `| head -0` would, so
- * its first write fails with EPIPE.
+ * its first write fails with EPIPE. `cwd` is the child's directory.
  */
 export function runBoardScript(
   script,
   args,
-  { listing = "full", closeStdout = false } = {},
+  { listing = "full", closeStdout = false, cwd } = {},
 ) {
   return new Promise((resolve, reject) => {
     const child = spawn(
       process.execPath,
       ["--import", STUB_PRELOAD, join(SCRIPTS_DIR, script), ...args],
       {
+        cwd,
         env: {
           ...process.env,
           GH_TOKEN: "stub-token",

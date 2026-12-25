@@ -1,7 +1,12 @@
 import { spawnSync } from "node:child_process";
+import { existsSync, readdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
+import { createGitFixtures } from "./lib/gitFixture.mjs";
+import { runBoardScript } from "./lib/stubbedBoardRun.mjs";
 import {
+  boardListing,
   capList,
   citedItemIds,
   citedRulings,
@@ -10,15 +15,163 @@ import {
   hitRank,
   holdsAllWords,
   itemEntry,
+  LISTING_REUSE_MS,
   OUTPUT_LIMIT,
   parseArgs,
   renderDefault,
   renderSection,
+  reuseNote,
   rulingEntries,
   rulingLines,
   rulingMarkerIndex,
   SECTION_NAMES,
 } from "./find-rulings.mjs";
+
+const { makeTempDir, makeFixture, cleanup } = createGitFixtures();
+
+afterEach(cleanup);
+
+describe("a kept board listing", () => {
+  const START = Date.parse("2026-01-05T14:00:00Z");
+
+  /** `boardListing` over one directory, each fetch numbering its one item. */
+  function listings() {
+    const directory = makeTempDir("find-rulings-");
+    let fetches = 0;
+    const list = (now, options = {}) =>
+      boardListing(9, {
+        directory,
+        now: () => now,
+        fetchItems: async () => [{ id: (fetches += 1) }],
+        ...options,
+      });
+    const file = join(directory, "find-rulings.board-9.json");
+    return { directory, file, list, fetches: () => fetches };
+  }
+
+  it("is reused for less than 10 minutes, keeping the time it was read", async () => {
+    const { list, fetches, directory } = listings();
+    const first = { items: [{ id: 1 }], readAt: START };
+    expect(await list(START)).toEqual({ ...first, reused: false });
+    for (const later of [START, START + LISTING_REUSE_MS - 1]) {
+      expect(await list(later)).toEqual({ ...first, reused: true });
+    }
+    expect(fetches()).toBe(1);
+    expect(LISTING_REUSE_MS).toBe(600_000);
+    expect(readdirSync(directory)).toEqual(["find-rulings.board-9.json"]);
+  });
+
+  it("is read again at 10 minutes, and the new one kept", async () => {
+    const { list } = listings();
+    await list(START);
+    const expiry = START + LISTING_REUSE_MS;
+    const second = { items: [{ id: 2 }], readAt: expiry };
+    expect(await list(expiry)).toEqual({ ...second, reused: false });
+    expect(await list(expiry + 1)).toEqual({ ...second, reused: true });
+  });
+
+  it("is dated from the start of the listing, not its end", async () => {
+    const { list } = listings();
+    let clock = START;
+    await list(START, {
+      now: () => clock,
+      fetchItems: async () => {
+        clock += 60_000;
+        return [];
+      },
+    });
+    expect((await list(clock)).readAt).toBe(START);
+  });
+
+  it("is not used once expired, even when the fresh listing fails", async () => {
+    const { list } = listings();
+    await list(START);
+    const failing = {
+      fetchItems: async () => {
+        throw new Error("HTTP 502");
+      },
+    };
+    await expect(list(START + LISTING_REUSE_MS, failing)).rejects.toThrow(
+      "HTTP 502",
+    );
+  });
+
+  it("is not used when dated ahead of the clock or not readable as a listing", async () => {
+    const { list, file } = listings();
+    await list(START);
+    expect((await list(START - 1)).reused).toBe(false);
+    for (const text of ["{", "null", '{"items": []}', '{"readAt": 1}']) {
+      writeFileSync(file, text);
+      expect((await list(START)).reused).toBe(false);
+    }
+  });
+
+  it("is kept per board, and one that cannot be kept is still returned", async () => {
+    const { list, directory } = listings();
+    await list(START);
+    const other = { directory, now: () => START, fetchItems: async () => [] };
+    expect((await boardListing(10, other)).reused).toBe(false);
+    writeFileSync(join(directory, "file"), "");
+    expect(
+      await list(START, { directory: join(directory, "file", "below") }),
+    ).toMatchObject({ reused: false, items: [{ id: 2 }] });
+  });
+
+  it("is read again on --fresh, and the new one kept", async () => {
+    const { list } = listings();
+    await list(START);
+    const second = { items: [{ id: 2 }], readAt: START + 1 };
+    expect(await list(START + 1, { fresh: true })).toEqual({
+      ...second,
+      reused: false,
+    });
+    expect(await list(START + 2)).toEqual({ ...second, reused: true });
+  });
+
+  it("is named with its time, its age and the flag that reads again", () => {
+    const note = reuseNote(9, START, START + 4.5 * 60_000);
+    expect(note).toContain(
+      "board 9 as listed at 2026-01-05T14:00:00Z, 4 min ago",
+    );
+    expect(note).toContain("anything written since is not in it");
+    expect(note).toContain("--fresh reads the boards again");
+    expect(note).not.toContain("\n");
+  });
+
+  // The stub's short listing fails a run that fetches, so a second run that
+  // prints the items reused the first one's listing.
+  it("is shared by runs from the primary checkout and a linked worktree, which say so", async () => {
+    const fixture = makeFixture("find-rulings-");
+    fixture.write("README.md", "# Fixture\n");
+    fixture.commit("Base");
+    const linked = fixture.addWorktree("linked");
+    const args = ["--section", "board", "item", "7"];
+    const first = await runBoardScript("find-rulings.mjs", args, {
+      cwd: linked.dir,
+    });
+    expect(first.stdout).toContain("Stub item 7");
+    expect(first.stdout).not.toContain("as listed at");
+    expect(existsSync(join(linked.dir, "scratch"))).toBe(false);
+
+    const second = await runBoardScript("find-rulings.mjs", args, {
+      cwd: fixture.dir,
+      listing: "short",
+    });
+    expect(second.stdout).toContain("Stub item 7");
+    expect(second.stdout).toMatch(/note: board 9 as listed at \S+Z, 0 min ago/);
+    expect(second.stdout).toMatch(/note: board 10 as listed at/);
+    expect(second.stdout).not.toContain("could not search board");
+
+    const third = await runBoardScript(
+      "find-rulings.mjs",
+      ["--fresh", ...args],
+      { cwd: fixture.dir, listing: "short" },
+    );
+    expect(third.stdout).toContain("could not search board 9");
+    expect(third.stdout).toContain("could not search board 10");
+    expect(third.stdout).not.toContain("as listed at");
+  });
+});
 
 describe("holdsAllWords", () => {
   it("matches every word case-insensitively, a suffix included", () => {
@@ -299,10 +452,15 @@ describe("parseArgs", () => {
     expect(parseArgs(["poll", "--section", "docs", "interval"])).toEqual({
       words: ["poll", "interval"],
       section: "docs",
+      fresh: false,
       error: null,
     });
     expect(parseArgs(["--section=commits", "poll"]).section).toBe("commits");
     expect(parseArgs(["poll"]).section).toBeNull();
+    expect(parseArgs(["poll", "--fresh"])).toMatchObject({
+      words: ["poll"],
+      fresh: true,
+    });
   });
 
   it("names the valid sections for an unknown or missing one", () => {
