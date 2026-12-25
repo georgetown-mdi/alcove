@@ -16,13 +16,13 @@ import {
 import { IconAlertCircle } from "@tabler/icons-react";
 
 import {
-  isBareSftpHost,
-  isSftpPort,
-} from "@alcove/connection-settings/sftpUrl";
-import {
   SFTP_CONNECTIONS_REFUSED_REMEDY,
   failureCauseSentence,
 } from "@alcove/failure-causes/failureCause";
+import {
+  isBareSftpHost,
+  isSftpPort,
+} from "@alcove/connection-settings/sftpUrl";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import { useDeferredAnnouncement } from "@components/useDeferredAnnouncement";

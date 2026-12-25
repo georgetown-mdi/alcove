@@ -596,10 +596,11 @@ export function managedRunCausePlacement(
 function errorBehindCatalogSentence(error: unknown): unknown {
   const cause = failureCauseOf(error);
   if (cause === undefined) return undefined;
-  const sentence = failureCauseSentence(cause);
+  const catalogSentence = failureCauseSentence(cause);
   let behind: unknown;
   causeChainSome(error, (link) => {
-    if (!(link instanceof Error) || link.message !== sentence) return false;
+    if (!(link instanceof Error) || link.message !== catalogSentence)
+      return false;
     behind = link.cause;
     return true;
   });
