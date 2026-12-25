@@ -19,11 +19,11 @@ import {
   OWN_FOLDER_LABEL,
   PARTNER_FOLDER_LABEL,
 } from "@recurring/managedDetailModel";
-import { BARE_HOST_REQUIREMENT } from "@console/sftpConnectionForm";
 import {
   PRE_RUN_TRUST_FOOTER,
   settledTrustFooter,
 } from "@exchange/trustFooter";
+import { BARE_HOST_REQUIREMENT } from "@console/sftpConnectionForm";
 
 import { RETAIN_MODE_OPTIONS } from "@alcove/core/config/invitationFileHandling";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";

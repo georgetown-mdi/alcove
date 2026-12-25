@@ -849,9 +849,9 @@ function possiblyNewerKeysOf(spec: unknown): Array<string> {
 }
 
 test("a key no build reads is possibly newer; one written twice is not", () => {
-  expect(
-    possiblyNewerKeysOf({ ...minimalSpec, zz_probe_key: "held" }),
-  ).toEqual(["zz_probe_key"]);
+  expect(possiblyNewerKeysOf({ ...minimalSpec, zz_probe_key: "held" })).toEqual(
+    ["zz_probe_key"],
+  );
   expect(
     possiblyNewerKeysOf({
       ...minimalSpec,
@@ -859,9 +859,9 @@ test("a key no build reads is possibly newer; one written twice is not", () => {
       csvDelimiter: ";",
     }),
   ).toEqual([]);
-  expect(
-    possiblyNewerKeysOf({ ...minimalSpec, csv_delimiter: ";;" }),
-  ).toEqual([]);
+  expect(possiblyNewerKeysOf({ ...minimalSpec, csv_delimiter: ";;" })).toEqual(
+    [],
+  );
 });
 
 test("a webrtc connection's or registrar's unknown key is possibly newer, but a misplaced sftp relay is not", () => {

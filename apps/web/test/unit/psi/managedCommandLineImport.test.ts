@@ -13,10 +13,10 @@ import {
   snakeizeKey,
   snakeizeKeys,
 } from "@alcove/document-schema/camelizeKeys";
+import { buildKeyStrings } from "@alcove/standardization/standardization";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { inferMetadata } from "@alcove/linkage-terms/metadata";
-import { buildKeyStrings } from "@alcove/standardization/standardization";
 import { parseSensitiveYaml } from "@alcove/document-schema/sensitiveFile";
 
 import { stringify as stringifyYaml } from "yaml";
@@ -811,7 +811,10 @@ describe("refusing what this app cannot hold", () => {
       const inSftp = refusal(
         configText({
           ...sftp,
-          connection: { ...sftp.connection, zzProbe: 1 },
+          connection: {
+            ...(sftp.connection as SFTPConnectionConfig),
+            zzProbe: 1,
+          },
         }),
       );
 

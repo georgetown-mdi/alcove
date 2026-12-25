@@ -1,8 +1,9 @@
 import { RETAIN_MODE_OPTIONS } from "@alcove/core/config/invitationFileHandling";
 import { isBareSftpHost } from "@alcove/connection-settings/sftpUrl";
 
-import { PRE_RUN_TRUST_FOOTER, settledTrustFooter } from "./trustFooter";
 import { BARE_HOST_REQUIREMENT } from "@console/sftpConnectionForm";
+
+import { PRE_RUN_TRUST_FOOTER, settledTrustFooter } from "./trustFooter";
 import { hostedSftpFolderErrors } from "./hostedSftpConnection";
 
 import type {
