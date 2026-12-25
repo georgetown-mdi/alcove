@@ -532,7 +532,10 @@ function metadataWithLoadedColumns(
  * column is still to choose is no such setting: the notice reads it from the
  * draft (`RunDisclosure.commonIdsWithoutColumn`). `notCovered` names the
  * other direction, the file holding columns the document's own set does not
- * state, each of which is held back rather than disclosed.
+ * state, each of which is held back rather than disclosed. `keysNotSupplied`
+ * names each matching key this file's columns cannot supply, which the load
+ * turns off on the steps; one lacking only a choice of common ID column is not
+ * among them.
  *
  * The steps are filled from the document alone: one stating no `metadata`
  * takes the roles inferred for the input, not those the draft holds, which an
@@ -552,8 +555,10 @@ export function editorWithLoadedTerms(
   editor: InviterEditor;
   notApplied: Array<string>;
   notCovered: Array<string>;
+  keysNotSupplied: Array<string>;
 } {
-  if (editor.sealed === true) return { editor, notApplied: [], notCovered: [] };
+  if (editor.sealed === true)
+    return { editor, notApplied: [], notCovered: [], keysNotSupplied: [] };
   const columns = metadataWithLoadedColumns(
     editor.seed.metadata,
     loaded.metadata,
@@ -582,5 +587,8 @@ export function editorWithLoadedTerms(
       ...(cleaning.notLoaded.length === 0 ? [] : ["standardization"]),
     ],
     notCovered: columns.covered ? [] : ["metadata"],
+    keysNotSupplied: cleaning.editor.draft.keys
+      .filter(({ enabled }) => !enabled)
+      .map(({ key }) => key.name),
   };
 }

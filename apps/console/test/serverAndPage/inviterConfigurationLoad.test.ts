@@ -270,6 +270,7 @@ function withLoadedTermsDerived(state: InviterScreenState): InviterScreenState {
     editor: applied.editor,
     notApplied: applied.notApplied,
     notCovered: applied.notCovered,
+    keysNotSupplied: applied.keysNotSupplied,
   });
 }
 
@@ -323,6 +324,12 @@ function termsEditedSinceOpened(
 
 function columnRole(state: InviterScreenState, name: string) {
   return state.editor?.draft.metadata.find((column) => column.name === name);
+}
+
+/** {@link noticesOf} without the one naming matching keys: the default terms
+ * most documents here state have keys over fields this file has no column for. */
+function settingNoticesOf(state: InviterScreenState): Array<string> {
+  return noticesOf(state).filter((text) => !text.includes("matching key"));
 }
 
 /** The notices the load control shows for a screen state, read the way the
@@ -1141,7 +1148,7 @@ describe("a loaded configuration reaches the editor once a file is read", () => 
       isPayload: true,
     });
     expect(columnRole(applied, "first_name")?.role).toBe("linkage");
-    expect(noticesOf(applied)).toEqual([]);
+    expect(settingNoticesOf(applied)).toEqual([]);
   });
 
   test("the document's cleaning steps replace the recommended pipeline", () => {
@@ -1244,7 +1251,7 @@ describe("a loaded configuration reaches the editor once a file is read", () => 
         (transformation) => transformation.output === "ssn4",
       ),
     ).toEqual({ output: "ssn4", input: "ssn", steps });
-    expect(noticesOf(applied)).toEqual([]);
+    expect(settingNoticesOf(applied)).toEqual([]);
   });
 
   test("an ssn field cleaned from an ssn4 column is named beside the load", () => {
@@ -1324,7 +1331,7 @@ describe("a loaded configuration reaches the editor once a file is read", () => 
     );
     expect(columnRole(applied, "dob")?.description).toBe("what dob holds");
     expect(columnRole(applied, "first_name")?.description).toBeUndefined();
-    expect(noticesOf(applied)).toEqual([]);
+    expect(settingNoticesOf(applied)).toEqual([]);
   });
 
   test("a second record identifier the columns rule demotes is named", () => {
@@ -1386,6 +1393,52 @@ describe("a loaded configuration reaches the editor once a file is read", () => 
     );
     expect(notice).toContain("metadata, standardization");
     expect(columnRole(applied, "household_id")).toBeUndefined();
+  });
+
+  test("matching keys the file cannot supply are named, until a file that supplies them", () => {
+    const withSsn: Metadata = [
+      ...statedColumns(),
+      { name: "ssn", type: "ssn", role: "linkage", isPayload: false },
+    ];
+    const terms = getDefaultLinkageTerms("County Health", withSsn);
+    const [ssnKey] = terms.linkageKeys.filter(({ elements }) =>
+      elements.some(({ field }) => field === "ssn"),
+    );
+    const [suppliedKey] = getDefaultLinkageTerms(
+      "County Health",
+      statedColumns(),
+    ).linkageKeys;
+    const linkageKeys = [
+      { ...ssnKey, name: "SSN\u202e alone" },
+      { ...suppliedKey, name: "Name and birth date" },
+    ];
+    const applied = withFileRead(
+      loadedInto(
+        INVITER_SCREEN_INITIAL,
+        sftpDocument({
+          metadata: withSsn,
+          linkageTerms: { ...terms, linkageKeys },
+        }),
+      ),
+    );
+    const named = (state: InviterScreenState) =>
+      mountedConfigurationNotices(state.mountedConfiguration).warnings.filter(
+        (text) => text.includes("your input file does not supply"),
+      );
+    expect(named(applied)).toHaveLength(1);
+    expect(named(applied)[0]).toContain("SSN\\u202e alone");
+    expect(named(applied)[0]).not.toContain("Name and birth date");
+    expect(applied.loadedConfiguration?.linkageTerms.linkageKeys).toHaveLength(
+      2,
+    );
+
+    const columns = [...COLUMNS, "ssn"];
+    const supplied = withFileRead(applied, {
+      ...acquired(),
+      columns,
+      rawRows: acquired().rawRows.map((row) => ({ ...row, ssn: "111223333" })),
+    });
+    expect(named(supplied)).toEqual([]);
   });
 });
 
@@ -1626,6 +1679,7 @@ describe("a configuration that does not say which column holds a common ID", () 
       ]),
     );
     expect(noticesOf(opened).join(" ")).not.toContain("cannot supply");
+    expect(noticesOf(opened).join(" ")).not.toContain("does not supply");
     expect(opened.mountedConfiguration).not.toHaveProperty(
       "notApplied",
       expect.anything(),
@@ -1914,7 +1968,7 @@ describe("a column the configuration does not name is kept back", () => {
         sftpDocument({ metadata: statedColumns() }),
       ),
     );
-    expect(noticesOf(whole)).toEqual([]);
+    expect(settingNoticesOf(whole)).toEqual([]);
   });
 
   test("with no configuration open the same file lists the column unsent too", () => {
@@ -1954,7 +2008,7 @@ describe("a document replaces the column roles the steps held", () => {
       role: "ignored",
       isPayload: false,
     });
-    expect(noticesOf(opened)).toEqual([]);
+    expect(settingNoticesOf(opened)).toEqual([]);
   });
 
   test("nothing an earlier open filled is left by a barer document", () => {
@@ -2736,7 +2790,7 @@ describe("a configuration whose cleaning splits a value", () => {
           (transformation) => transformation.output === "last_name",
         )?.steps,
       ).toEqual(splitSteps);
-      expect(noticesOf(state)).toEqual([]);
+      expect(settingNoticesOf(state)).toEqual([]);
 
       expect(spineProblems(editor)).toEqual([]);
       const validation = reviewValidation(editor);
@@ -3331,6 +3385,7 @@ describe("keys from an opened configuration", () => {
         used.mountedConfiguration,
         ["linkage_terms.linkage_fields.constraints"],
         ["metadata"],
+        ["SSN"],
       ),
     };
     expect(termsUpdateFileTermsNote(notPlaced.mountedConfiguration)).toBe(
@@ -3353,6 +3408,7 @@ describe("keys from an opened configuration", () => {
       saved.mountedConfiguration.status === "opened" &&
         saved.mountedConfiguration.notApplied,
     ).toBeUndefined();
+    expect(noticesOf(saved).join(" ")).not.toContain("does not supply");
   });
 
   test("a save answered after the configuration was closed moves nothing", () => {

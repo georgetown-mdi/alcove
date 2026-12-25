@@ -34,6 +34,7 @@ import {
   inPlaceSigningIdentityWithheldReason,
   inlineCredentialNotice,
   keyFileNotice,
+  keysNotSuppliedNotice,
   mountedConfigurationNotices,
   mountedConfigurationOfferable,
   mountedConfigurationRead,
@@ -690,6 +691,30 @@ describe("the notices name the settings and say what happens to them", () => {
         "unless you change a setting on the steps below.",
     );
     expect(termsNotAppliedNotice([])).toBeUndefined();
+  });
+
+  test("the matching keys the input cannot supply are named, with what a run does", () => {
+    expect(keysNotSuppliedNotice(["SSN"])).toBe(
+      "This matching key in alcove.yaml needs columns your input file does " +
+        "not supply: SSN. Running alcove.yaml as it is stops before it " +
+        "connects to your partner. Choose an input file whose columns supply " +
+        "every key, or agree on new terms with your partner.",
+    );
+    expect(keysNotSuppliedNotice(["SSN", "Name\u202e"])).toContain(
+      "These matching keys in alcove.yaml need columns your input file does " +
+        "not supply: SSN, Name\\u202e.",
+    );
+    expect(keysNotSuppliedNotice([])).toBeUndefined();
+
+    const read = mountedConfigurationRead(opened());
+    const named = withTermsNotApplied(read.state, [], [], ["SSN"]);
+    expect(mountedConfigurationNotices(named)).toEqual({
+      warnings: [keysNotSuppliedNotice(["SSN"])],
+      information: [],
+    });
+    expect(mountedConfigurationNotices(withTermsNotApplied(named, []))).toEqual(
+      NO_NOTICES,
+    );
   });
 
   test("each group keeps its own order", () => {

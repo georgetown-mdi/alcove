@@ -566,7 +566,7 @@ export type InviterScreenAction =
       stepsText: string;
     }
   /** The open configuration's terms reached the file the import binds them
-   * against, with the settings that file's own columns could not supply named
+   * against, with the settings and keys that file's own columns could not supply named
    * for the notice beside the load control. The transport the loaded channel
    * selects rides those terms, so it goes on the editor the import rebuilt, and
    * the file they are now in force over is booked beside them. */
@@ -576,6 +576,7 @@ export type InviterScreenAction =
       editor: InviterEditor;
       notApplied?: ReadonlyArray<string>;
       notCovered?: ReadonlyArray<string>;
+      keysNotSupplied?: ReadonlyArray<string>;
     }
   /** The operator closed the open configuration: it stops being an input, so
    * every card and draft it seeded returns to its own authoring default along
@@ -1220,6 +1221,7 @@ function applyAction(
           state.mountedConfiguration,
           action.notApplied ?? [],
           action.notCovered ?? [],
+          action.keysNotSupplied ?? [],
         ),
         loadedTermsFile: action.file,
         loadedTermsBaseline: canonicalPartnerBoundTerms({

@@ -956,6 +956,7 @@ export function InviterScreen() {
       editor: applied.editor,
       notApplied: applied.notApplied,
       notCovered: applied.notCovered,
+      keysNotSupplied: applied.keysNotSupplied,
     });
   }, [acquired, editor, loadedConfiguration, loadedTermsFile]);
 
