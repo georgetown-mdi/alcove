@@ -30,10 +30,10 @@ import type { ManagedLocalState } from "@psi/managed/managedLocalState";
 const NOW = Date.parse("2026-07-14T12:00:00.000Z");
 
 describe("savedExchangeRow", () => {
-  test("names the side and a never-run status", () => {
+  test("names the side and a status with no finished run", () => {
     const row = savedExchangeRow(record({ side: "inviter" }), undefined, NOW);
     expect(row.sideLabel).toBe("You sent the invitation");
-    expect(row.status).toBe("Not run yet");
+    expect(row.status).toBe("No finished run yet");
     expect(row.expired).toBe(false);
   });
 

@@ -1828,11 +1828,12 @@ above the entries:
 - **It is removed with the exchange**, and it is not in the backup file.
 
 A run whose tab or browser closed after it was about to send your columns files
-no record either, and nothing can tell whether your partner received them. The
-page lists that run by its time as one that may have sent your columns, and the
-exchange's next run says so as it starts. If you keep an account of disclosures,
-add that run to it; your partner can tell you whether they received anything.
-There is nothing to clear, and you can run the exchange again.
+no record either, and this browser cannot tell whether your partner received
+them. The page lists that run by its time as one that may have sent your
+columns, and the exchange's next run says so as it starts. If you keep an
+account of disclosures, add that run to it; your partner can tell you whether
+they received anything. There is nothing to clear, and you can run the exchange
+again.
 
 Filing can fail again for the same reason, most often an accounting this version
 cannot read: clear it first (below), then add the records again.

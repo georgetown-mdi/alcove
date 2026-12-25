@@ -2217,7 +2217,7 @@ describe("managed exchange detail accounting of disclosures", () => {
 
     await expect
       .element(
-        page.getByText("Each run that sent your columns files a record here", {
+        page.getByText("A run cut off, as by a closed tab, may leave none", {
           exact: false,
         }),
       )

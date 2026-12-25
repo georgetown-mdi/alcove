@@ -1412,9 +1412,9 @@ function DisclosureAccountingView({
     <div className={styles.callout}>
       <h2 className={styles.eyebrow}>Accounting of disclosures</h2>
       <p className={styles.small}>
-        Each run that sent your columns files a record here, even if it did not
-        finish. Records are unsigned and cannot prove to anyone else what was
-        sent.
+        Each run that sent your columns files a record here, even if it failed.
+        A run cut off, as by a closed tab, may leave none. Records are unsigned
+        and cannot prove to anyone else what was sent.
       </p>
       <UnfiledDisclosureNotice
         read={unfiledRead}
@@ -1542,7 +1542,7 @@ function UnfiledDisclosureNotice({
       {read?.kind === "unreadable" && (
         <Alert
           color="warn"
-          title="A run's record is missing from this accounting"
+          title="A run's record may be missing from this accounting"
           mt="sm"
         >
           <p>
@@ -1558,7 +1558,7 @@ function UnfiledDisclosureNotice({
       {read?.kind === "stale-page" && (
         <Alert
           color="warn"
-          title="A run's record is missing from this accounting"
+          title="A run's record may be missing from this accounting"
           mt="sm"
         >
           <p>

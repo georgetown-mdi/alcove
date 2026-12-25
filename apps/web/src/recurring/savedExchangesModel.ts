@@ -383,7 +383,7 @@ function lastRunStatus(
   const { tier } = reading;
   if (tier === "none") {
     const { lastRun } = record;
-    if (lastRun === undefined) return "Not run yet";
+    if (lastRun === undefined) return "No finished run yet";
     const when = dateTimeLabel(new Date(lastRun.at));
     // The two "none" readings with a recorded entry: a succeeded run, and a
     // window an earlier build's schedule skipped, whose standing condition has
