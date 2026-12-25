@@ -1848,9 +1848,7 @@ describe.each(COMPLETED_ENDINGS)(
               : `${saved}, but the run ${stopped} before it wrote the ` +
                 "configuration /k/alcove.yaml. ") + recreate,
           );
-        expect(
-          line({ ...files, state: "configuration-appeared-late" }),
-        ).toBe(
+        expect(line({ ...files, state: "configuration-appeared-late" })).toBe(
           `${saved}, but a file appeared at /k/alcove.yaml after the initial ` +
             "conflict check, so the configuration was not written, and then " +
             `the run ${stopped}. ` +
@@ -1880,10 +1878,7 @@ describe.each(COMPLETED_ENDINGS)(
         ])
           for (const keyStoreKind of ["file", "vault"] as const)
             expect(
-              keyFileStateStep(
-                { standing, onlineSetup, keyStoreKind },
-                ending,
-              ),
+              keyFileStateStep({ standing, onlineSetup, keyStoreKind }, ending),
             ).toBeUndefined();
       },
     );
