@@ -323,6 +323,7 @@ describe("the credential folder on Windows", () => {
       {
         rendezvousLegs: () => [],
         openedDocument: () => undefined,
+        shutdownCompleted: () => false,
       },
     );
     expect(

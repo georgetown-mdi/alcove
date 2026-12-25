@@ -341,6 +341,7 @@ describe("what covers the account's signing identity on Windows", () => {
       {
         rendezvousLegs: () => [],
         openedDocument: () => undefined,
+        shutdownCompleted: () => false,
       },
     );
     expect(() =>
